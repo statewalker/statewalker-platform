@@ -3111,8 +3111,8 @@ packages:
       '@lunora/x402':
         optional: true
 
-  '@lunora/notify@1.0.0-alpha.117':
-    resolution: {integrity: sha512-3SMbSuSsl7F9xm94B1rXpBu+07QeaPGtehfysBtq4cy0eJCZnCTlI+cWOaeaQtEJ/7Xjh2w7EF6glr2Da9Sakg==}
+  '@lunora/notify@1.0.0-alpha.118':
+    resolution: {integrity: sha512-my6MpBytYeI8JSMcRy4f498wRpMJ5mxaGBjf0S1UbGVXJ3X1Qe4AhL+y2etxka0YOuKzRVF6eFqeDeoUtT+kgA==}
     engines: {node: ^22.15.0 || >=24.11.0}
 
   '@lunora/observability@1.0.0-alpha.208':
@@ -9347,7 +9347,7 @@ snapshots:
       - vue
       - zod
 
-  '@lunora/notify@1.0.0-alpha.117(@visulima/email@4.2.1(@react-email/render@2.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/node@26.6.4))':
+  '@lunora/notify@1.0.0-alpha.118(@visulima/email@4.2.1(@react-email/render@2.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/node@26.6.4))':
     dependencies:
       '@lunora/errors': 1.0.0-alpha.98
       '@visulima/notification': 2.0.3(@visulima/email@4.2.1(@react-email/render@2.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/node@26.6.4))
@@ -9751,7 +9751,7 @@ snapshots:
       '@lunora/bindings': 1.0.0-alpha.154
       '@lunora/errors': 1.0.0-alpha.98
       '@lunora/mail': 1.0.0-alpha.143(@types/node@26.6.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@lunora/notify': 1.0.0-alpha.117(@visulima/email@4.2.1(@react-email/render@2.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/node@26.6.4))
+      '@lunora/notify': 1.0.0-alpha.118(@visulima/email@4.2.1(@react-email/render@2.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/node@26.6.4))
       '@lunora/platform': 1.0.0-alpha.85
       '@lunora/queue': 1.0.0-alpha.150
       '@lunora/scheduler': 1.0.0-alpha.178(@lunora/runtime@1.0.0-alpha.308(@cloudflare/workers-types@5.20261201.1)(@lunora/shard-engine@1.0.0-alpha.219(@cloudflare/workers-types@5.20261201.1)(zod@4.6.6))(@lunora/workflow@1.0.0-alpha.115)(zod@4.6.6))
