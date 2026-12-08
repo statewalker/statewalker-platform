@@ -4,7 +4,27 @@
 // workbench view instances (system.workbench's open-view, keyed by the file's URI), re-keyed on a
 // rename (update-view) and closed on a delete (close-view).
 import { commands, dialogs, host, notifications } from "@statewalker/client.core";
-import { resolveEditors, setAssociation } from "./default-editor.js";
+import {
+  basenameOf,
+  checkName,
+  childOf,
+  type EditorChoice,
+  type EntryInfo,
+  extensionOf,
+  filesError,
+  freeName,
+  fromBase64,
+  isMountRoot,
+  isTextType,
+  isWithin,
+  mimeTypeOf,
+  parentOf,
+  rebase,
+  resolveEditors,
+  setAssociation,
+  toBase64,
+  toUri,
+} from "@statewalker/files.core";
 import {
   changed,
   copyEntry,
@@ -26,25 +46,6 @@ import {
   writeBytes,
 } from "./files.js";
 import { t, tp } from "./i18n.js";
-import {
-  basenameOf,
-  checkName,
-  childOf,
-  type EditorChoice,
-  type EntryInfo,
-  extensionOf,
-  filesError,
-  freeName,
-  fromBase64,
-  isMountRoot,
-  isTextType,
-  isWithin,
-  mimeTypeOf,
-  parentOf,
-  rebase,
-  toBase64,
-  toUri,
-} from "./model.js";
 import { currentSelection, requestSelect } from "./selection.js";
 import {
   collapseAll,

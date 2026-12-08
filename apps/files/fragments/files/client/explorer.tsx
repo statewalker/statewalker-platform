@@ -4,13 +4,13 @@
 // workbench panel to the tree through a React context, so the tree can describe the item under
 // the pointer (`setContext`) before the workbench shows the `view/context` menu.
 import type { ViewPanel } from "@statewalker/client.core";
+import type { MountInfo } from "@statewalker/files.core";
 import { type A2ui, installedA2ui } from "@statewalker/system.a2ui";
 import { A2uiSurface, createRegistry } from "@statewalker/system.a2ui/client";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { welcomeOnce } from "./commands.js";
 import { FILES, mountTitle, onMountsChange, own, storage } from "./files.js";
 import { onLanguage, t } from "./i18n.js";
-import type { MountInfo } from "./model.js";
 import { PanelContext } from "./panel.js";
 import { refresh, startExplorer } from "./state.js";
 

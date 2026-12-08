@@ -1,0 +1,9 @@
+{
+  "$comment": "The tests run in Node: they may use its types and the DOM's (TextEncoder); the package's sources may not (../tsconfig.json).",
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM"],
+    "types": ["node"]
+  },
+  "include": ["./", "../src"]
+}

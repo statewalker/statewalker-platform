@@ -1,3 +1,10 @@
-// The files fragment's public contract (statewalker/statewalker-root#621). #626 folds mime.core,
-// explorer.core, file-mounts.core and file-panels.core into this package.
+// The files fragment's pure parts (statewalker/statewalker-root#626): file URIs, MIME types by
+// name, editor ordering and default editors, transfer plans and free names, the file panels' order,
+// the mount table over a composite FilesApi, and the mount-type point's contract. No DOM, no Node:
+// it runs in browsers, workers and Node alike.
+export * from "./default-editor.js";
+export * from "./model.js";
 export * from "./mount-types.js";
+export * from "./mounts.js";
+export * from "./panel-model.js";
+export * from "./transfer.js";

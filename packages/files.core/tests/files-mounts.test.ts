@@ -2,14 +2,10 @@
 // extensions' sources resolved, their mounts followed live (appear, change, disappear), ids
 // checked and clashes refused, and a composite that copies and moves across two FilesApis.
 
-import type { MountDescriptor, MountSource } from "@statewalker/files.core";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { describe, expect, it } from "vitest";
-import {
-  composeFiles,
-  MountRegistry,
-  type MountTypeExtension,
-} from "../fragments/files/client/mounts.js";
+import type { MountDescriptor, MountSource } from "../src/index.js";
+import { composeFiles, MountRegistry, type MountTypeExtension } from "../src/index.js";
 
 /** A mount source the test drives: `set` replaces its mounts and tells the listeners. */
 function testSource(initial: MountDescriptor[] = []) {

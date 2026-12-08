@@ -22,7 +22,7 @@ import {
   toBase64,
   toUri,
   uriOf,
-} from "../fragments/files/client/model.js";
+} from "../src/index.js";
 
 describe("file URIs", () => {
   it("name composite paths, encoded segment by segment", () => {

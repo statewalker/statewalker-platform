@@ -1,8 +1,9 @@
 // Every app fragment ships English, French, German and Russian texts: each bundle holds exactly
 // the English keys (the ones the workbench and system.settings derive from the manifest, plus
 // those the client code reads), so no text stays English after a switch and no key is stale.
+
+import { formatSize } from "@statewalker/files.core";
 import { describe, expect, it } from "vitest";
-import { formatSize } from "../fragments/files/client/model.js";
 import { formatBytes, formatZoom } from "../fragments/image-viewer/client/zoom.js";
 import { APP_FRAGMENTS, englishKeys, fragmentTexts, LOCALES } from "./l10n-keys.js";
 
