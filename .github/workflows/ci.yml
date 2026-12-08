@@ -22,14 +22,16 @@ jobs:
       # (a minor on 0.x). statewalker-platform is layer L4; the check reads only this project's own packages,
       # so it does not wait for the layers below (statewalker/statewalker-root#69).
       api-diff: true
-      # apps/notes' and apps/assistant's seam-2 tests drive Chromium through playwright (pinned in the catalog, which
-      # fixes the browser revision); the runner has no browsers, so install that one first.
+      # The apps' seam-2 tests (notes, assistant, files, template) drive Chromium through playwright
+      # (pinned in the catalog, which fixes the browser revision); the runner has no browsers, so
+      # install that one first.
       setup: pnpm --filter @statewalker/notes.app exec playwright install --with-deps chromium
 
   # The fragments' server halves on each Workers / Durable Objects runtime, one job each, so each
   # passes or fails on its own (statewalker/statewalker-root#279): apps/notes' server-half tests
-  # (tests/runtimes.ts) against CellB in the browser, CellB on Node, workerd (`wrangler dev`, for
-  # Cloudflare) and celld. The `ci` job runs every other test.
+  # and apps/template's (@statewalker/app-shell.node/runtimes picks the runtime) against CellB in
+  # the browser, CellB on Node, workerd (`wrangler dev`, for Cloudflare) and celld. The `ci` job
+  # runs every other test.
   runtimes:
     name: runtime (${{ matrix.runtime }})
     runs-on: ubuntu-latest
@@ -53,8 +55,8 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
-      - name: Build apps/notes and the packages it uses
-        run: pnpm --filter @statewalker/notes.app... run build
+      - name: Build apps/notes, apps/template and the packages they use
+        run: pnpm --filter @statewalker/notes.app... --filter @statewalker/template.app... run build
 
       - name: Chromium
         run: pnpm --filter @statewalker/notes.app exec playwright install --with-deps chromium
@@ -73,6 +75,11 @@ jobs:
 
       - name: Server-half tests on ${{ matrix.runtime }}
         run: pnpm --filter @statewalker/notes.app run test:runtimes ${{ matrix.runtime }}
+
+      - name: apps/template on ${{ matrix.runtime }}
+        env:
+          NOTES_RUNTIMES: ${{ matrix.runtime }}
+        run: pnpm --filter @statewalker/template.app test
 
   # The lockfile-only pull request that .github/workflows/statewalker-update.yml opens: merged
   # once every other check on it passes, after checking it changes pnpm-lock.yaml alone
