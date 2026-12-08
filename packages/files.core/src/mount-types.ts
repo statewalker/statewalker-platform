@@ -1,4 +1,4 @@
-// The `org.statewalker.files/mount-types` point's contract (fragment.client.jsonc). A mount type
+// The `org.statewalker.fragment-files/mount-types` point's contract (fragment.client.jsonc). A mount type
 // names, in its `reference`, an export that builds a mount source from the context; the files
 // fragment mounts what the source gives, live, each mount a root of the Explorer
 // (`file:///<id>/…`). Other fragments import these types by path; nothing here runs.

@@ -6,7 +6,7 @@ import { closeDecision, EditorSession, SessionRegistry } from "../src/session.js
 function panel(id: string, active = false): ViewPanel {
   return {
     id,
-    viewId: "org.statewalker.text-editor/editor",
+    viewId: "org.statewalker.fragment-text-editor/editor",
     setTitle() {},
     setDirty() {},
     setContext() {},
