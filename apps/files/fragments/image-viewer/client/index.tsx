@@ -2,12 +2,12 @@
 // org.statewalker.files for image/* through the `editors` point), read through
 // org.statewalker.files' `read` as base64 and shown from a blob: URL in an <img> (an SVG's scripts
 // never run there), on a checkerboard. Zoom: fit (the default), actual size, the presets in
-// between, ctrl+wheel; a click on the image toggles fit and actual size. React, shadcn and the
+// between, ctrl+wheel, the view's title buttons and keys; a click on the image toggles fit and
+// actual size. React, shadcn and the
 // client API come from the shell's import map.
 import { commands } from "@statewalker/client.core";
 import { Button } from "@statewalker/ui.view.shadcn";
-import { Maximize, Minimize, ZoomIn, ZoomOut } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   formatBytes,
   formatZoom,
@@ -211,30 +211,9 @@ export function ImageViewerView({ panel }: { readonly panel: ViewPanel }) {
       className="sw-image-viewer relative flex h-full min-h-0 flex-col bg-background"
       data-testid="image-viewer"
     >
-      <div className="absolute top-2 right-3 z-10 flex items-center gap-0.5 rounded-md border border-border bg-background/90 p-0.5 shadow-sm backdrop-blur">
-        <ToolButton title="Zoom Out (Ctrl+-)" onClick={() => setZoom((s) => stepZoom(s, -1))}>
-          <ZoomOut className="size-4" />
-        </ToolButton>
-        <span className="min-w-12 text-center text-muted-foreground text-xs tabular-nums">
-          {natural.width ? formatZoom(scale) : "–"}
-        </span>
-        <ToolButton title="Zoom In (Ctrl+=)" onClick={() => setZoom((s) => stepZoom(s, 1))}>
-          <ZoomIn className="size-4" />
-        </ToolButton>
-        <ToolButton title="Fit (Ctrl+0)" active={zoom === "fit"} onClick={() => setZoom("fit")}>
-          <Minimize className="size-4" />
-        </ToolButton>
-        <ToolButton title="Actual Size (Ctrl+1)" active={zoom === 1} onClick={() => setZoom(1)}>
-          <Maximize className="size-4" />
-        </ToolButton>
-      </div>
-      <div
-        ref={canvas}
-        className="grid min-h-0 flex-1 place-items-center overflow-auto"
-        style={{ padding: PADDING }}
-      >
+      <div ref={canvas} className="flex min-h-0 flex-1 overflow-auto" style={{ padding: PADDING }}>
         {error ? (
-          <div className="text-muted-foreground text-sm">
+          <div className="m-auto text-muted-foreground text-sm">
             {error}{" "}
             <Button variant="outline" size="sm" onClick={() => setReload((n) => n + 1)}>
               Reload
@@ -254,7 +233,7 @@ export function ImageViewerView({ panel }: { readonly panel: ViewPanel }) {
               })
             }
             onClick={() => setZoom(zoom === "fit" ? 1 : "fit")}
-            className={`sw-checkerboard max-w-none shadow-sm ring-1 ring-border ${
+            className={`sw-checkerboard m-auto max-w-none flex-none shadow-sm ring-1 ring-border ${
               zoom === "fit" ? "cursor-zoom-in" : "cursor-zoom-out"
             }`}
             style={{
@@ -264,38 +243,12 @@ export function ImageViewerView({ panel }: { readonly panel: ViewPanel }) {
             }}
           />
         ) : (
-          <div className="text-muted-foreground text-sm">Loading…</div>
+          <div className="m-auto text-muted-foreground text-sm">Loading…</div>
         )}
       </div>
       <div className="flex-none border-border border-t px-3 py-0.5 text-muted-foreground text-xs tabular-nums">
         {natural.width && image ? `${dimensions} · ${zoomText} · ${formatBytes(image.bytes)}` : " "}
       </div>
     </div>
-  );
-}
-
-function ToolButton({
-  title,
-  active,
-  onClick,
-  children,
-}: {
-  readonly title: string;
-  readonly active?: boolean;
-  readonly onClick: () => void;
-  readonly children: ReactNode;
-}) {
-  return (
-    <Button
-      variant="ghost"
-      size="icon"
-      title={title}
-      aria-label={title}
-      aria-pressed={active}
-      onClick={onClick}
-      className={`size-7 ${active ? "bg-accent text-accent-foreground" : ""}`}
-    >
-      {children}
-    </Button>
   );
 }

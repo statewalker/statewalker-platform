@@ -12,7 +12,7 @@
         "id": "viewer",
         "title": "Image Viewer",
         "multiple": true,
-        "icon": "image"
+        "icon": "file-image"
       },
       "reference": {
         "module": "./index.js",
@@ -283,7 +283,7 @@
         "menu": "view/title",
         "command": "org.statewalker.image-viewer/zoom-fit",
         "title": "Fit to Window",
-        "icon": "minimize",
+        "icon": "minimize-2",
         "group": "navigation",
         "order": 2,
         "when": "view == org.statewalker.image-viewer/viewer"
@@ -295,7 +295,7 @@
         "menu": "view/title",
         "command": "org.statewalker.image-viewer/zoom-actual",
         "title": "Actual Size",
-        "icon": "maximize",
+        "icon": "maximize-2",
         "group": "navigation",
         "order": 3,
         "when": "view == org.statewalker.image-viewer/viewer"
