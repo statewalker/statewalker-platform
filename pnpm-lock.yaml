@@ -1229,6 +1229,9 @@ importers:
       dockview-react:
         specifier: 'catalog:'
         version: 8.9.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      lucide-react:
+        specifier: 'catalog:'
+        version: 1.78.0(@types/react@19.3.0)(react@19.3.1)
     devDependencies:
       '@statewalker/shared-slots':
         specifier: 'catalog:'
