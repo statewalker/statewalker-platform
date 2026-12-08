@@ -128,6 +128,23 @@ describe.skipIf(!available)("S3 storages through the commands", () => {
     expect(stored.settings).toMatchObject([{ id, bucket, prefix: "work" }]);
     expect(Object.keys(stored.settings[0] ?? {})).not.toContain("secretAccessKey");
     expect(stored.names).toEqual(["S3_CONNECTION_TEAM_BUCKET"]);
+    // A second storage that would see the same keys (same endpoint and bucket, a prefix equal to,
+    // inside or around "work") is refused: copies and Replace between aliased mounts lose files.
+    for (const prefix of ["work", "work/sub", "", "/work/"])
+      await expect(
+        call(page, `${S3}/add-connection`, { ...input, title: `Alias ${prefix}`, prefix }),
+      ).rejects.toThrow(/overlaps/);
+    for (const endpoint of [`${S3_ENDPOINT}/`, S3_ENDPOINT.toUpperCase()])
+      await expect(
+        call(page, `${S3}/add-connection`, { ...input, title: "Alias endpoint", endpoint }),
+      ).rejects.toThrow(/overlaps/);
+    expect(
+      await page.evaluate(
+        () =>
+          JSON.parse(String(window.platform.settings.of("org.statewalker.s3").get("connections")))
+            .length,
+      ),
+    ).toBe(1);
     await expect.poll(() => mountState(page, id), { timeout: 30_000 }).toBe("ready");
     expect(await call(page, `${S3}/test-connection`, { id })).toEqual({ ok: true });
     const listed = await call<{ connections: { id: string; status: string }[] }>(

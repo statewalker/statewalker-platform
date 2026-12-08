@@ -194,6 +194,47 @@ function scopeOf(scope: S3SecretScope | undefined): S3SecretScope {
   return found;
 }
 
+/** Endpoint, as one URL names it (`HTTP://Host:9000/` and `http://host:9000` alike). */
+function endpointKey(endpoint: string): string {
+  try {
+    return new URL(endpoint).href.replace(/\/+$/, "");
+  } catch {
+    return endpoint.trim().toLowerCase().replace(/\/+$/, "");
+  }
+}
+
+/** Whether one prefix lies in the other (or both are the bucket's root): the same keys seen twice. */
+function prefixesOverlap(a: string, b: string): boolean {
+  return !a || !b || a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
+}
+
+/**
+ * Refuse a storage whose keys another storage already sees (same endpoint and bucket, a prefix in
+ * or around the other's): copies, moves and Replace between two such mounts would act on one object
+ * through two names and lose it (statewalker/statewalker-platform#152).
+ */
+function refuseOverlap(
+  connection: S3ConnectionSettings,
+  others: readonly S3ConnectionSettings[],
+): void {
+  const other = others.find(
+    (c) =>
+      c.id !== connection.id &&
+      c.bucket === connection.bucket &&
+      endpointKey(c.endpoint) === endpointKey(connection.endpoint) &&
+      prefixesOverlap(c.prefix ?? "", connection.prefix ?? ""),
+  );
+  if (other)
+    throw new ConnectionError(
+      t(
+        "error.overlaps",
+        { title: other.title },
+        "This storage overlaps “{title}”: the same bucket, and one folder holds the other.",
+      ),
+      "prefix",
+    );
+}
+
 /** Add a connection: its secret into the vault, then its entry into the settings. */
 export async function addConnection(
   input: ConnectionInput,
@@ -207,6 +248,7 @@ export async function addConnection(
       t("error.exists", { id: connection.id }, "A storage with the id {id} exists already."),
       "id",
     );
+  refuseOverlap(connection, list);
   const secretAccessKey = input.secretAccessKey?.trim() ?? "";
   if (!secretAccessKey)
     throw new ConnectionError(
@@ -239,6 +281,7 @@ export async function updateConnection(
       "id",
     );
   const connection = connectionOf(input);
+  refuseOverlap(connection, list);
   const secretAccessKey = input.secretAccessKey?.trim() ?? "";
   if (secretAccessKey) {
     await scopeOf(scope).put(
