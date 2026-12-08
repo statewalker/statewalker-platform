@@ -22,7 +22,8 @@
     "org.statewalker.files",
     "org.statewalker.text-editor",
     "org.statewalker.markdown",
-    "org.statewalker.image-viewer"
+    "org.statewalker.image-viewer",
+    "org.statewalker.portable-text"
   ],
   "layout": {
     "zones": {
