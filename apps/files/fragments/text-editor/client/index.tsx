@@ -2,8 +2,7 @@
 // org.statewalker.files for text files through the `editors` point) and its `save` command.
 // React and the client API come from the shell's import map; CodeMirror is bundled here.
 import type { ViewProps } from "@statewalker/client.core";
-import { FileEditor, saveCommand } from "./editor/file-editor.js";
-import { SessionRegistry } from "./editor/session.js";
+import { FileEditor, SessionRegistry, saveCommand } from "@statewalker/file-editor.view.react";
 
 const TEXT_EDITOR = "org.statewalker.text-editor";
 const registry = new SessionRegistry();

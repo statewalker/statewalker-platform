@@ -6,9 +6,9 @@
 // actual size. React, shadcn and the
 // client API come from the shell's import map.
 import { commands, type ListViewsResult, type ViewPanel } from "@statewalker/client.core";
+import { textIn, useLanguage } from "@statewalker/file-editor.view.react";
 import { Button } from "@statewalker/ui.view.shadcn";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { textIn, useLanguage } from "../../text-editor/client/editor/i18n.js";
 import {
   formatBytes,
   formatZoom,

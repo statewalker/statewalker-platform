@@ -24,18 +24,18 @@ import {
   type ViewPanel,
   type ViewProps,
 } from "@statewalker/client.core";
-import { useEffect, useRef, useState } from "react";
-import { useLanguage } from "../../text-editor/client/editor/i18n.js";
-import { basename } from "../../text-editor/client/editor/languages.js";
 import {
+  basename,
+  closeDecision,
   LIST_VIEWS,
   READ,
   type ReadResult,
   STAT,
   uriOf,
+  useLanguage,
   WRITE,
-} from "../../text-editor/client/editor/panel.js";
-import { closeDecision } from "../../text-editor/client/editor/session.js";
+} from "@statewalker/file-editor.view.react";
+import { useEffect, useRef, useState } from "react";
 import { markdownToBlocks } from "./markdown.js";
 import { DocumentUri, nodes } from "./nodes.js";
 import { schemaDefinition } from "./schema.js";

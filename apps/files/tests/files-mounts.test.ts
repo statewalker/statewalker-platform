@@ -1,9 +1,10 @@
 // The files fragment's mount registry (fragments/files/client/mounts.ts): the `mount-types`
 // extensions' sources resolved, their mounts followed live (appear, change, disappear), ids
 // checked and clashes refused, and a composite that copies and moves across two FilesApis.
+
+import type { MountDescriptor, MountSource } from "@statewalker/files.core";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { describe, expect, it } from "vitest";
-import type { MountDescriptor, MountSource } from "../fragments/files/client/mount-types.js";
 import {
   composeFiles,
   MountRegistry,
