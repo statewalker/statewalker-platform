@@ -72,8 +72,15 @@ async function answerDrop(page: Page, op: "Copy" | "Move"): Promise<void> {
 describe("file panels", () => {
   it("open from the File menu, navigate, sort, open files, and come back after a reload", async () => {
     const { page, errors } = await open();
-    await page.getByRole("menuitem", { name: "File" }).click();
-    await page.getByRole("menuitem", { name: /New File Panel/ }).click();
+    // The editor restored at start-up may take the focus after the menu opened (a slow machine),
+    // closing it: open the File menu until its entry shows.
+    const newPanel = page.getByRole("menuitem", { name: /New File Panel/ });
+    for (let attempt = 0; !(await newPanel.isVisible()); attempt++) {
+      if (attempt === 10) throw new Error("the File menu did not show New File Panel");
+      await page.getByRole("menuitem", { name: "File" }).click();
+      await newPanel.waitFor({ timeout: 2_000 }).catch(() => undefined);
+    }
+    await newPanel.click();
     const browserPanel = panelOn(page, "file:///browser");
     await browserPanel.waitFor();
     await tab(page, "Browser Storage").waitFor();
