@@ -139,9 +139,11 @@ describe("the files demo", () => {
     await row(page, "file:///browser/drafts/welcome%20copy.md").waitFor();
     expect(await exists(page, "file:///browser/welcome.md")).toBe(true);
 
-    // Drag a file onto another folder: it moves.
+    // Drag a file onto another folder: the drop dialog asks, Move moves it.
     await expand(page, "file:///browser/docs");
     await row(page, "file:///browser/drafts/roadmap.md").dragTo(row(page, "file:///browser/docs"));
+    await dialog(page).getByRole("option", { name: /^Move/ }).click();
+    await dialog(page).getByRole("button", { name: "OK" }).click();
     await row(page, "file:///browser/docs/roadmap.md").waitFor();
     expect(await exists(page, "file:///browser/drafts/roadmap.md")).toBe(false);
     await tab(page, "roadmap.md").waitFor();

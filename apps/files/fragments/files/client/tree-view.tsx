@@ -1,14 +1,17 @@
 // The FilesTree catalog component's view: the mounts as roots, folders expanded on click, file
 // icons by type, a selection moved with the arrow keys, Enter or a double click opening a file
-// (its `open` event, routed by system.a2ui to `org.statewalker.files/open`), drag and drop moving
-// an entry into a folder (its `move` event, to `org.statewalker.files/move`), and a right click
+// (its `open` event, routed by system.a2ui to `org.statewalker.files/open`), entries dragged onto
+// a folder (from the tree or a file panel) copied or moved there as the drop dialog asks
+// (transfers.ts), and a right click
 // describing the item under the pointer on the Explorer's panel (`filesItemKind`), so the
 // workbench's `view/context` menu shows that item's commands.
 import type { RenderProps } from "@statewalker/system.a2ui";
 import { type DragEvent, type KeyboardEvent, type MouseEvent, useEffect, useRef } from "react";
+import { dragUris, isFilesDrag, modifierOp, setDragData } from "./dnd.js";
 import { Chevron, EntryIcon, iconName } from "./icons.js";
 import { type EntryInfo, isWithin, parentOf } from "./model.js";
 import { usePanel, type ViewPanel } from "./panel.js";
+import { setSelectionSource } from "./selection.js";
 import {
   collapse,
   type ExplorerState,
@@ -20,9 +23,7 @@ import {
   toggle,
   useExplorer,
 } from "./state.js";
-
-/** The drag's data type: the dragged entry's URI. */
-const DRAG_TYPE = "application/x-statewalker-file";
+import { dropEntries } from "./transfers.js";
 
 interface Row {
   readonly entry: EntryInfo;
@@ -91,32 +92,14 @@ export function FilesTreeView({ props, emit }: TreeProps) {
   const rows = rowsOf(state, rootNames);
   const selectedRow = rows.find((r) => r.entry.uri === state.selected);
 
-  // The selection moves the panel's context (the status bar), and keeps the row in view. With
-  // nothing selected the first mount is described: the workbench offers the context menu only
-  // while it has entries for the panel's context, so `filesItemKind` is never left unset.
-  const describedRow = selectedRow ?? rows.find((r) => r.root);
+  // The selection moves the panel's context (the status bar), and keeps the row in view.
   useEffect(() => {
-    describeItem(panel, describedRow);
+    describeItem(panel, selectedRow);
     if (state.selected)
       list.current
         ?.querySelector(`[data-uri="${CSS.escape(state.selected)}"]`)
         ?.scrollIntoView({ block: "nearest" });
-  }, [panel, state.selected, describedRow?.entry.uri, describedRow?.open]);
-
-  // The dock activates a panel when focus enters it. The tree may still hold the focus from
-  // before the workbench made another panel active (a moved file's tab): then no focus enters on
-  // a click, so let it go and take it back once the dock has seen it leave (its focus tracker
-  // settles a blur in a timeout). (`panel.isActive()` cannot tell: the workbench's model and the
-  // dock disagree there.)
-  const focusTree = () => {
-    const tree = list.current;
-    if (!tree) return;
-    const group = tree.closest(".dv-groupview");
-    if (document.activeElement === tree && group && !group.classList.contains("dv-active-group")) {
-      tree.blur();
-      setTimeout(() => tree.focus());
-    } else tree.focus();
-  };
+  }, [panel, state.selected, selectedRow?.entry.uri, selectedRow?.open]);
 
   const activate = (row: Row) => {
     if (row.entry.kind === "directory") void toggle(row.entry.uri);
@@ -180,28 +163,30 @@ export function FilesTreeView({ props, emit }: TreeProps) {
     row.entry.kind === "directory" ? row.entry.uri : parentOf(row.entry.uri);
 
   const onDragStart = (row: Row) => (event: DragEvent) => {
-    event.dataTransfer.setData(DRAG_TYPE, row.entry.uri);
-    event.dataTransfer.setData("text/plain", row.entry.uri);
-    event.dataTransfer.effectAllowed = "move";
+    setDragData(event.dataTransfer, [row.entry.uri]);
     select(row.entry.uri);
+    setSelectionSource(undefined);
   };
 
   const onDragOver = (row: Row) => (event: DragEvent) => {
-    if (!event.dataTransfer.types.includes(DRAG_TYPE)) return;
+    if (!isFilesDrag(event.dataTransfer)) return;
     event.preventDefault();
-    event.dataTransfer.dropEffect = "move";
+    event.dataTransfer.dropEffect = modifierOp(event) ?? "move";
     setDropTarget(dropFolder(row));
   };
 
-  const onDrop = (row: Row) => (event: DragEvent) => {
-    const from = event.dataTransfer.getData(DRAG_TYPE);
+  /** A drop on a folder: the drop dialog (the keys held preselect Copy or Move). */
+  const drop = (event: DragEvent, to: string | undefined) => {
+    const from = dragUris(event.dataTransfer);
     setDropTarget(undefined);
-    if (!from) return;
+    if (from.length === 0 || !to) return;
     event.preventDefault();
-    const to = dropFolder(row);
-    if (parentOf(from) === to || isWithin(to, from)) return;
-    emit("move", { from, to });
+    event.stopPropagation();
+    if (from.every((uri) => parentOf(uri) === to)) return;
+    void dropEntries(from, to, modifierOp(event));
   };
+
+  const onDrop = (row: Row) => (event: DragEvent) => drop(event, dropFolder(row));
 
   return (
     <div
@@ -210,8 +195,11 @@ export function FilesTreeView({ props, emit }: TreeProps) {
       aria-label="Files"
       tabIndex={0}
       data-testid="files-tree"
+      data-files-drop=""
       className="files-tree flex min-h-full flex-col py-0.5 text-[13px] outline-none select-none"
       onKeyDown={onKeyDown}
+      onPointerDown={() => setSelectionSource(undefined)}
+      onFocus={() => setSelectionSource(undefined)}
       onContextMenu={onBackgroundContextMenu}
       onDragLeave={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null))
@@ -228,7 +216,9 @@ export function FilesTreeView({ props, emit }: TreeProps) {
           !row.root
             ? true
             : row.root && state.dropTarget === entry.uri;
-        const cut = state.clipboard?.mode === "cut" && isWithin(entry.uri, state.clipboard.uri);
+        const cut =
+          state.clipboard?.mode === "cut" &&
+          state.clipboard.uris.some((uri) => isWithin(entry.uri, uri));
         const error = state.errors.get(entry.uri);
         return (
           // The tree holds the focus and the keys (arrows, Enter) for its rows, as a single-tab-stop
@@ -256,7 +246,7 @@ export function FilesTreeView({ props, emit }: TreeProps) {
             onClick={() => {
               select(entry.uri);
               if (entry.kind === "directory") void toggle(entry.uri);
-              focusTree();
+              list.current?.focus();
             }}
             onDoubleClick={() => {
               if (entry.kind === "file") emit("open", { uri: entry.uri });
@@ -282,18 +272,11 @@ export function FilesTreeView({ props, emit }: TreeProps) {
       <div
         className="flex-1"
         onDragOver={(event) => {
-          if (!event.dataTransfer.types.includes(DRAG_TYPE)) return;
+          if (!isFilesDrag(event.dataTransfer)) return;
           event.preventDefault();
           setDropTarget(explorerState().roots[0]);
         }}
-        onDrop={(event) => {
-          const from = event.dataTransfer.getData(DRAG_TYPE);
-          const to = explorerState().roots[0];
-          setDropTarget(undefined);
-          if (!from || !to || parentOf(from) === to) return;
-          event.preventDefault();
-          emit("move", { from, to });
-        }}
+        onDrop={(event) => drop(event, explorerState().roots[0])}
       />
     </div>
   );
