@@ -2,6 +2,8 @@
 // platform. The shell shares it through its import map, so every fragment gets the same instance,
 // and installs its bindings at boot (`installClient`). React-free.
 
+export type { ContextValue, ListViewsResult, OpenView, ViewPanel, ViewProps } from "./views.js";
+
 /** The state a page's URL carries: a path and a query (platform.core's `UrlState`). */
 export interface UrlState {
   path: string;

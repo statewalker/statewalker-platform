@@ -8,7 +8,7 @@
 // context menu runs the files commands on its selection (it is the commands' selection source
 // while the user works in it), and it takes drops: on a folder row, on its background (its
 // folder), on `..` and on a breadcrumb segment.
-import { commands } from "@statewalker/client.core";
+import { commands, type ViewPanel } from "@statewalker/client.core";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -39,7 +39,6 @@ import {
   isMountRoot,
   parentOf,
 } from "./model.js";
-import type { ViewPanel } from "./panel.js";
 import {
   compareEntries,
   crumbsOf,

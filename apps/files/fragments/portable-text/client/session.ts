@@ -2,7 +2,7 @@
 // unchanged document is clean), the blocks being edited, and the registry the `save` command
 // finds the active one in. React-free, so the save path is testable.
 import type { PortableTextBlock } from "@portabletext/editor";
-import type { ViewPanel } from "../../text-editor/client/editor/panel.js";
+import type { ViewPanel } from "@statewalker/client.core";
 import { blocksToMarkdown } from "./markdown.js";
 
 export class RichTextSession {

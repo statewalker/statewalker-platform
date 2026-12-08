@@ -1,7 +1,7 @@
 // One open file in an editor: its saved text and time, the CodeMirror view holding the edits, and
 // the registry the editor fragments' `save` command finds the active one in.
 import type { EditorView } from "@codemirror/view";
-import type { ViewPanel } from "./panel.js";
+import type { ViewPanel } from "@statewalker/client.core";
 
 /** What the "Save changes?" dialog's answer means for a closing editor. */
 export type CloseDecision = "save" | "discard" | "keep";

@@ -2,7 +2,13 @@
 // org.statewalker.files, edits it in CodeMirror, marks the tab dirty, sets the status bar's
 // context keys (line, column, language), asks "Save changes?" before a dirty tab closes, and
 // re-reads the file when the tab comes back and the file changed meanwhile (unless it is dirty).
-import { commands, dialogs, notifications } from "@statewalker/client.core";
+import {
+  commands,
+  dialogs,
+  type ListViewsResult,
+  notifications,
+  type ViewPanel,
+} from "@statewalker/client.core";
 import { useEffect, useRef, useState } from "react";
 import {
   CODEMIRROR_PHRASES,
@@ -13,16 +19,7 @@ import {
 } from "./codemirror.js";
 import { onLanguage, textIn, useLanguage } from "./i18n.js";
 import { basename, type EditorLanguage, languageOf } from "./languages.js";
-import {
-  LIST_VIEWS,
-  type ListViewsResult,
-  READ,
-  type ReadResult,
-  STAT,
-  uriOf,
-  type ViewPanel,
-  WRITE,
-} from "./panel.js";
+import { LIST_VIEWS, READ, type ReadResult, STAT, uriOf, WRITE } from "./panel.js";
 import { closeDecision, EditorSession, type SessionRegistry } from "./session.js";
 
 /** What an editor fragment gives the shared panel. */

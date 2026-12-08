@@ -172,6 +172,8 @@ export function createSystemTasks(options: SystemTasksOptions): SystemTasks {
   let lastEntries: readonly CommandEntry[] = [];
   // The host-job commands whose subscription was made (or is being made).
   const hostJobs = new Set<string>();
+  // The subscriptions being made, by name: settled once made or failed.
+  const subscribing = new Map<string, Promise<void>>();
   // The running tasks of this host: a cancel makes each one's runner renew at once, so the
   // queue's "cancelled" reaches its handler without waiting for the next renew.
   const running = new Map<string, () => void>();
@@ -295,20 +297,31 @@ export function createSystemTasks(options: SystemTasksOptions): SystemTasks {
     };
   }
 
-  /** The subscription of a task-exposed command, made once at its home. */
-  async function subscribeOnce(entry: CommandEntry, home: QueueStore): Promise<void> {
+  /**
+   * The subscription of a task-exposed command, made once at its home. While it is being made a
+   * waited publish of its subject waits for it (`publish`): the command is live from its
+   * fragment's activation on, its subscription only once its home answered.
+   */
+  function subscribeOnce(entry: CommandEntry, home: QueueStore): Promise<void> {
     const name = subscriptionName(entry.id);
-    if (!(await home.listSubscriptions(P)).some((s) => s.name === name))
-      await home.subscribe(
-        P,
-        {
-          name,
-          filter: { subject: taskSubject(entry.id) },
-          ...(options.leaseMs !== undefined ? { lease_ms: options.leaseMs } : {}),
-          ...(options.maxAttempts !== undefined ? { max_attempts: options.maxAttempts } : {}),
-        },
-        TASKS_PRINCIPAL,
-      );
+    const made = (async () => {
+      if (!(await home.listSubscriptions(P)).some((s) => s.name === name))
+        await home.subscribe(
+          P,
+          {
+            name,
+            filter: { subject: taskSubject(entry.id) },
+            ...(options.leaseMs !== undefined ? { lease_ms: options.leaseMs } : {}),
+            ...(options.maxAttempts !== undefined ? { max_attempts: options.maxAttempts } : {}),
+          },
+          TASKS_PRINCIPAL,
+        );
+    })();
+    const pending = made.finally(() => {
+      if (subscribing.get(name) === pending) subscribing.delete(name);
+    });
+    subscribing.set(name, pending);
+    return pending;
   }
 
   async function serve(
@@ -317,17 +330,7 @@ export function createSystemTasks(options: SystemTasksOptions): SystemTasks {
     home: QueueStore,
   ): Promise<void> {
     const name = subscriptionName(entry.id);
-    if (!(await home.listSubscriptions(P)).some((s) => s.name === name))
-      await home.subscribe(
-        P,
-        {
-          name,
-          filter: { subject: taskSubject(entry.id) },
-          ...(options.leaseMs !== undefined ? { lease_ms: options.leaseMs } : {}),
-          ...(options.maxAttempts !== undefined ? { max_attempts: options.maxAttempts } : {}),
-        },
-        TASKS_PRINCIPAL,
-      );
+    await subscribeOnce(entry, home);
     if (stop.signal.aborted) return;
     await serveSubscription(home.api(own), {
       project: P,
@@ -422,6 +425,11 @@ export function createSystemTasks(options: SystemTasksOptions): SystemTasks {
         return id;
       };
       if (wait === false) return { task: remember((await home.publish(P, task, sender)).id) };
+      // A live command's subscription still being made is waited for, not taken for none.
+      const making = [...subscribing]
+        .filter(([name]) => subjectMatches(`fragments.${name}`, subject))
+        .map(([, made]) => made);
+      if (making.length > 0) await Promise.allSettled(making);
       // Nobody would answer: a waited publish no subscription serves is refused at once.
       const served = (await home.listSubscriptions(P)).some(
         (s) => !s.inbox && subjectMatches(s.filter.subject, subject),

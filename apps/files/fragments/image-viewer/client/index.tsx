@@ -5,7 +5,7 @@
 // between, ctrl+wheel, the view's title buttons and keys; a click on the image toggles fit and
 // actual size. React, shadcn and the
 // client API come from the shell's import map.
-import { commands } from "@statewalker/client.core";
+import { commands, type ListViewsResult, type ViewPanel } from "@statewalker/client.core";
 import { Button } from "@statewalker/ui.view.shadcn";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { textIn, useLanguage } from "../../text-editor/client/editor/i18n.js";
@@ -30,16 +30,6 @@ const READ = "org.statewalker.files/read";
 const STAT = "org.statewalker.files/stat";
 const LIST_VIEWS = "system.workbench/list-views";
 
-/** The parts of system.workbench's `ViewPanel` the viewer uses. */
-interface ViewPanel {
-  readonly id: string;
-  readonly instance?: string;
-  readonly input?: unknown;
-  setContext(keys: Record<string, string | number | boolean | undefined>): void;
-  isActive(): boolean;
-  onDidChangeActive(listener: (active: boolean) => void): () => void;
-}
-
 /** What one open viewer offers the zoom commands. */
 interface ViewerControl {
   readonly panel: ViewPanel;
@@ -52,7 +42,7 @@ async function activeViewer(id?: string): Promise<ViewerControl | undefined> {
   if (id) return viewers.get(id);
   for (const viewer of viewers.values()) if (viewer.panel.isActive()) return viewer;
   try {
-    const { active } = await commands.call<{ active?: string }>(LIST_VIEWS, {});
+    const { active } = await commands.call<ListViewsResult>(LIST_VIEWS, {});
     return active ? viewers.get(active) : undefined;
   } catch {
     return undefined;
