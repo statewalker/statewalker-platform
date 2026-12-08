@@ -150,7 +150,11 @@ function syncDock(
   for (const zone of zones)
     for (const id of layout.zones[zone])
       want.set(id, zone === "center" && side.has(id) ? "side" : zone);
-  // An instance `update-view` re-keyed takes its old panel's place.
+  // An instance `update-view` re-keyed takes its old panel's place. Swapping the panels may move
+  // dockview's active panel (its group becomes active, statewalker/statewalker-platform#147):
+  // the one active before stays so, or the re-keyed panel when it was the old one.
+  const activeBefore = api.activePanel?.id;
+  let activeAfter = activeBefore;
   for (const id of want.keys()) {
     if (api.getPanel(id)) continue;
     const previous = workbench.previousId(id);
@@ -170,8 +174,11 @@ function syncDock(
       },
       ...(api.activePanel?.id === old.id ? {} : { inactive: true }),
     });
+    if (activeAfter === old.id) activeAfter = id;
     old.api.close();
   }
+  if (activeAfter !== undefined && api.activePanel?.id !== activeAfter)
+    api.getPanel(activeAfter)?.api.setActive();
   for (const panel of [...api.panels]) {
     const keep = isSurface(panel.id) ? docked.some((d) => d.id === panel.id) : want.has(panel.id);
     if (!keep) panel.api.close();
@@ -498,9 +505,24 @@ function WorkbenchTab({ api }: IDockviewPanelHeaderProps) {
   );
 }
 
-function ViewPanel({ params }: IDockviewPanelProps<ViewParams>) {
+/**
+ * A view's dock panel. A press inside it makes it the dock's active panel: dockview activates a
+ * panel when the focus enters it, and none enters when its content still holds the focus from
+ * before another panel became active (statewalker/statewalker-platform#147).
+ */
+function ViewPanel({ api, params }: IDockviewPanelProps<ViewParams>) {
   const workbench = useContext(WorkbenchContext);
-  return workbench ? <ViewContent workbench={workbench} view={params.view} /> : null;
+  if (!workbench) return null;
+  return (
+    <div
+      className="contents"
+      onPointerDownCapture={() => {
+        if (!api.isActive || !api.isGroupActive) api.setActive();
+      }}
+    >
+      <ViewContent workbench={workbench} view={params.view} />
+    </div>
+  );
 }
 
 function SurfacePanel({ params }: IDockviewPanelProps<SurfaceParams>) {
@@ -554,8 +576,9 @@ export function ViewContent({ workbench, view }: { workbench: Workbench; view: s
 
 /**
  * The `view/context` entries for this view, on right click (none: the browser's own menu). The
- * entries are read when the menu opens, after the view set its context for what is under the
- * pointer.
+ * entries are read when the menu opens, after the view's own `onContextMenu` set its context for
+ * what is under the pointer: the inner element hears the event after the view and before the
+ * menu's trigger, and keeps it from the trigger when there is nothing to show.
  */
 function ViewContextMenu({
   workbench,
@@ -567,14 +590,27 @@ function ViewContextMenu({
   children: ReactNode;
 }) {
   useRevision(workbench);
-  const nodes = workbench.menu(
-    "view/context",
-    workbench.whenContext({ target: view, active: view }),
-  );
+  const entries = () =>
+    workbench.menu("view/context", workbench.whenContext({ target: view, active: view }));
+  const nodes = entries();
   return (
     <ContextMenu>
-      <ContextMenuTrigger asChild disabled={nodes.length === 0}>
-        <div className="h-full w-full overflow-auto">{children}</div>
+      <ContextMenuTrigger asChild>
+        <div className="h-full w-full overflow-auto">
+          {/* biome-ignore lint/a11y/noStaticElementInteractions: it only gates the menu's events */}
+          <div
+            className="contents"
+            onContextMenu={(event) => {
+              if (entries().length === 0) event.stopPropagation();
+            }}
+            onPointerDown={(event) => {
+              // A touch's long press opens the menu from its press, with the context as it is.
+              if (event.pointerType === "touch" && entries().length === 0) event.stopPropagation();
+            }}
+          >
+            {children}
+          </div>
+        </div>
       </ContextMenuTrigger>
       <ContextMenuContent>
         <MenuEntries

@@ -107,6 +107,25 @@ describe("instances", () => {
     expect(() => workbench.update(instanceId(EDITOR, "gone"), {})).toThrow(WorkbenchError);
   });
 
+  // statewalker/statewalker-platform#147: re-keying a tab never moves the active view; the dock
+  // follows the model (apps/notes' workbench-focus e2e test checks the dock).
+  it("keep the active view through update: another view stays active, a re-keyed active one follows", async () => {
+    const { workbench, bus } = await platform([files()]);
+    const a = workbench.open(EDITOR, undefined, { instance: "a" });
+    workbench.open(TREE);
+    workbench.setActive(TREE);
+    const b = workbench.update(a, { instance: "b" });
+    expect(workbench.layout().active).toBe(TREE);
+    await expect(bus.call("system.workbench/list-views", {})).resolves.toMatchObject({
+      active: TREE,
+    });
+    expect(workbench.panel(TREE).isActive()).toBe(true);
+    workbench.setActive(b);
+    const c = workbench.update(b, { instance: "c" });
+    expect(workbench.layout().active).toBe(c);
+    expect(workbench.panel(c).isActive()).toBe(true);
+  });
+
   it("come back after a reload with their input and title", async () => {
     const profile = createMemoryProfile();
     const first = await platform([files()], {}, { profile });
