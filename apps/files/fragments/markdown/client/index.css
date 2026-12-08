@@ -1,0 +1,130 @@
+/*
+ * The Markdown fragment's prebuilt CSS: the utilities it uses, the editors' syntax colours, and the
+ * preview's typography, all from the shared shadcn tokens, without preflight.
+ */
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@import "@statewalker/system.workbench/tokens.css";
+@import "../../text-editor/client/editor/code.css";
+
+@source "./";
+@source "../../text-editor/client/editor";
+
+/* The preview: prose sized like a document, every colour a token. */
+.sw-markdown {
+  color: var(--foreground);
+  font-size: 15px;
+  line-height: 1.65;
+  overflow-wrap: break-word;
+}
+.sw-markdown > :first-child {
+  margin-top: 0;
+}
+.sw-markdown h1,
+.sw-markdown h2,
+.sw-markdown h3,
+.sw-markdown h4,
+.sw-markdown h5,
+.sw-markdown h6 {
+  font-weight: 700;
+  line-height: 1.25;
+  margin: 1.6em 0 0.6em;
+  scroll-margin-top: 12px;
+}
+.sw-markdown h1 {
+  font-size: 2em;
+  margin-top: 0.4em;
+}
+.sw-markdown h2 {
+  font-size: 1.45em;
+}
+.sw-markdown h3 {
+  font-size: 1.2em;
+}
+.sw-markdown h4,
+.sw-markdown h5,
+.sw-markdown h6 {
+  font-size: 1em;
+}
+.sw-markdown p,
+.sw-markdown ul,
+.sw-markdown ol,
+.sw-markdown blockquote,
+.sw-markdown pre,
+.sw-markdown table {
+  margin: 0 0 1em;
+}
+.sw-markdown ul,
+.sw-markdown ol {
+  padding-left: 1.6em;
+}
+.sw-markdown ul {
+  list-style: disc;
+}
+.sw-markdown ol {
+  list-style: decimal;
+}
+.sw-markdown li + li {
+  margin-top: 0.25em;
+}
+.sw-markdown li > input[type="checkbox"] {
+  margin-right: 0.4em;
+}
+.sw-markdown a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.sw-markdown strong {
+  font-weight: 650;
+}
+.sw-markdown code {
+  font-family:
+    ui-monospace, "SFMono-Regular", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
+  font-size: 0.88em;
+  background: var(--muted);
+  border-radius: 4px;
+  padding: 0.12em 0.35em;
+}
+.sw-markdown pre {
+  background: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 12px 14px;
+  overflow: auto;
+  line-height: 1.5;
+}
+.sw-markdown pre code {
+  background: none;
+  padding: 0;
+  font-size: 0.86em;
+}
+.sw-markdown blockquote {
+  border-left: 3px solid var(--border);
+  color: var(--muted-foreground);
+  padding: 0 1em;
+}
+.sw-markdown hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 1.5em 0;
+}
+.sw-markdown table {
+  border-collapse: collapse;
+  display: block;
+  overflow: auto;
+}
+.sw-markdown th,
+.sw-markdown td {
+  border: 1px solid var(--border);
+  padding: 6px 12px;
+}
+.sw-markdown th {
+  background: var(--muted);
+  font-weight: 600;
+}
+.sw-markdown img {
+  max-width: 100%;
+  border-radius: 4px;
+}

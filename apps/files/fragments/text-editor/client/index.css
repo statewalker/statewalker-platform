@@ -1,0 +1,10 @@
+/*
+ * The text editor's prebuilt CSS: the utilities it uses, against the shared shadcn tokens, without
+ * preflight, and the editors' syntax colours (editor/code.css).
+ */
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@import "@statewalker/system.workbench/tokens.css";
+@import "./editor/code.css";
+
+@source "./";

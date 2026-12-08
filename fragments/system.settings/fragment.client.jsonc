@@ -111,6 +111,7 @@
       "point": "views",
       "data": {
         "id": "settings",
+        "icon": "settings",
         "title": "Settings"
       },
       "reference": {
@@ -122,6 +123,7 @@
       "point": "activitybar",
       "data": {
         "id": "settings",
+        "icon": "settings",
         "title": "Settings",
         "order": 1000,
         "view": "system.settings/settings"

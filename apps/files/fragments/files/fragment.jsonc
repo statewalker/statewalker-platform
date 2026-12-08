@@ -1,0 +1,17 @@
+// The files fragment of apps/files (statewalker/statewalker-root#611): the Theia prototype's
+// explorer over mounted FilesApi storages, rebuilt on the platform. Client-only: its client half
+// (fragment.client.jsonc, client/) holds the storages, the explorer, the commands and the
+// `editors` and `file-types` points editor fragments contribute to.
+{
+  "$schema": "../../node_modules/@statewalker/kernel.core/schemas/fragment.v1.schema.json",
+  "id": "org.statewalker.files",
+  "version": "0.1.0",
+  "name": "Files",
+  "description": "Browse, create, rename, move and delete files in the browser's storage, and open them in the editors other fragments contribute.",
+  "engines": {
+    "platform": "^0.1.0"
+  },
+  "aspects": {
+    "client": {}
+  }
+}

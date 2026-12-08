@@ -4,7 +4,7 @@ import { fillText } from "./requests.js";
 import { evaluateWhen, type WhenContext } from "./when.js";
 
 /** The inline texts alone. */
-const inlineText: TextOf = (_namespace, _key, fallback) => fillText(fallback);
+const inlineText: TextOf = (_namespace, _key, fallback, params) => fillText(fallback, params);
 
 /** One item of the status bar. */
 export interface StatusItem {
@@ -12,6 +12,8 @@ export interface StatusItem {
   readonly id: string;
   readonly fragment: string;
   readonly text: string;
+  /** A lucide icon's name (kebab case) shown before the text. */
+  readonly icon?: string;
   readonly tooltip?: string;
   readonly alignment: "left" | "right";
   readonly order: number;
@@ -25,6 +27,8 @@ export interface ActivityItem {
   readonly id: string;
   readonly fragment: string;
   readonly title: string;
+  /** A lucide icon's name (kebab case); the title's first letter without one. */
+  readonly icon?: string;
   readonly order: number;
   readonly view?: string;
   readonly command?: string;
@@ -33,6 +37,7 @@ export interface ActivityItem {
 interface StatusData {
   readonly id: string;
   readonly text: string;
+  readonly icon?: string;
   readonly tooltip?: string;
   readonly alignment?: "left" | "right";
   readonly order?: number;
@@ -43,12 +48,20 @@ interface StatusData {
 interface ActivityData {
   readonly id: string;
   readonly title: string;
+  readonly icon?: string;
   readonly order?: number;
   readonly view?: string;
   readonly command?: string;
 }
 
-/** The status bar: items whose `when` holds, left then right, each by order. */
+/** The `{key}` placeholders of a text. */
+const placeholders = (text: string) => [...text.matchAll(/\{([\w.-]+)\}/g)].map((m) => m[1] ?? "");
+
+/**
+ * The status bar: items whose `when` holds, left then right, each by order. An item's `{key}`
+ * placeholders are filled from `context` (the active panel's keys), a missing one left empty;
+ * an item none of whose placeholders `context` has is left out.
+ */
 export function buildStatusbar(
   extensions: readonly Extension[],
   hasCommand: (id: string) => boolean,
@@ -59,10 +72,14 @@ export function buildStatusbar(
   for (const extension of extensions) {
     const data = extension.data as StatusData;
     if (!evaluateWhen(data.when, context)) continue;
+    const keys = placeholders(data.text);
+    if (keys.length > 0 && keys.every((k) => context[k] === undefined)) continue;
+    const params = Object.fromEntries(keys.map((k) => [k, context[k] ?? ""]));
     items.push({
       id: `${extension.contributor}/${data.id}`,
       fragment: extension.contributor,
-      text: text(extension.contributor, `statusbar.${data.id}.text`, data.text),
+      text: text(extension.contributor, `statusbar.${data.id}.text`, data.text, params),
+      ...(data.icon !== undefined ? { icon: data.icon } : {}),
       ...(data.tooltip !== undefined
         ? { tooltip: text(extension.contributor, `statusbar.${data.id}.tooltip`, data.tooltip) }
         : {}),
@@ -91,6 +108,7 @@ export function buildActivitybar(
       id: `${extension.contributor}/${data.id}`,
       fragment: extension.contributor,
       title: text(extension.contributor, `activitybar.${data.id}.title`, data.title),
+      ...(data.icon !== undefined ? { icon: data.icon } : {}),
       order: data.order ?? 0,
       ...(data.view !== undefined ? { view: data.view } : { command: data.command }),
     });

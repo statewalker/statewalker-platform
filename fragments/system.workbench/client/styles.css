@@ -29,3 +29,96 @@
   --dv-separator-border: var(--border);
   --dv-paneview-header-border-color: var(--border);
 }
+
+/* Compact tabs, as an IDE's: 35px headers, small text, the icon before the title. */
+.dockview-theme-workbench {
+  --dv-tabs-and-actions-container-height: 35px;
+  --dv-tabs-and-actions-container-font-size: 13px;
+  --dv-tab-font-size: 13px;
+  --dv-activegroup-visiblepanel-tab-background-color: var(--background);
+  --dv-group-view-background-color: var(--background);
+}
+
+.dockview-theme-workbench .dv-tab {
+  border-right: 1px solid var(--border);
+}
+
+.dockview-theme-workbench .dv-default-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 4px 0 2px;
+}
+
+.dockview-theme-workbench .dv-tab-icon {
+  display: inline-flex;
+  color: var(--muted-foreground);
+}
+
+.dockview-theme-workbench .dv-default-tab-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  color: var(--muted-foreground);
+  visibility: hidden;
+}
+
+.dockview-theme-workbench .dv-tab.dv-active-tab .dv-default-tab-action,
+.dockview-theme-workbench .dv-tab:hover .dv-default-tab-action,
+.dockview-theme-workbench .dv-default-tab[data-dirty] .dv-default-tab-action {
+  visibility: visible;
+}
+
+.dockview-theme-workbench .dv-default-tab-action:hover {
+  background-color: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.dockview-theme-workbench .dv-tab-dirty {
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background-color: var(--foreground);
+}
+
+/* The active tab of the active group: a line in the brand's colour on top. */
+.dockview-theme-workbench .dv-groupview.dv-active-group .dv-tab.dv-active-tab {
+  box-shadow: inset 0 1px 0 var(--primary);
+}
+
+/*
+ * Side panels (the left and right zones): their header is the view's title in capitals, as an
+ * IDE's side bar ("EXPLORER"), on the side bar's colour; the view/title buttons on its right.
+ */
+.dockview-theme-workbench .dv-groupview[data-zone="left"],
+.dockview-theme-workbench .dv-groupview[data-zone="right"],
+.dockview-theme-workbench [data-zone="left"] .dv-groupview,
+.dockview-theme-workbench [data-zone="right"] .dv-groupview {
+  --dv-group-view-background-color: var(--muted);
+  --dv-tabs-and-actions-container-background-color: var(--muted);
+  --dv-activegroup-visiblepanel-tab-background-color: var(--muted);
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--muted);
+}
+
+.dockview-theme-workbench [data-zone="left"] .dv-tab,
+.dockview-theme-workbench [data-zone="right"] .dv-tab {
+  border-right: 0;
+  box-shadow: none !important;
+}
+
+.dockview-theme-workbench [data-zone="left"] .dv-default-tab-content,
+.dockview-theme-workbench [data-zone="right"] .dv-default-tab-content {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.dockview-theme-workbench [data-zone="left"] .dv-tab-icon,
+.dockview-theme-workbench [data-zone="right"] .dv-tab-icon {
+  display: none;
+}

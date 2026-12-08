@@ -1,0 +1,463 @@
+// The client aspect of the Markdown fragment: the Markdown editor (one tab per file, the default
+// editor of text/markdown on org.statewalker.files' `editors` point, priority 10), the preview (one
+// tab per file, also offered as an editor for "Open With"), the outline (right zone, following the
+// active Markdown editor), the commands "Markdown: Open Preview", "Open Preview to the Side"
+// (Ctrl+K V; Ctrl+Shift+V opens it in place), "Show Outline" and Save (Ctrl+S), their entries in
+// the editor's title, context and tab menus, the "Save changes?" dialog, and the status bar items
+// reading the active editor's context keys. Its code is client/index.js (CodeMirror and marked
+// bundled in), its CSS client/index.css.
+{
+  "$schema": "../../node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
+  "extensions": [
+    {
+      "point": "views",
+      "data": {
+        "id": "editor",
+        "title": "Markdown Editor",
+        "multiple": true,
+        "icon": "notebook-pen"
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "MarkdownEditorView"
+      }
+    },
+    {
+      "point": "views",
+      "data": {
+        "id": "preview",
+        "title": "Markdown Preview",
+        "multiple": true,
+        "icon": "book-open"
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "MarkdownPreviewView"
+      }
+    },
+    {
+      "point": "views",
+      "data": {
+        "id": "outline",
+        "title": "Outline",
+        "zone": "right",
+        "icon": "list-tree"
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "MarkdownOutlineView"
+      }
+    },
+    {
+      "point": "org.statewalker.files/editors",
+      "data": {
+        "id": "markdown",
+        "title": "Markdown Editor",
+        "view": "org.statewalker.markdown/editor",
+        "mimeTypes": ["text/markdown"],
+        "extensions": [".md", ".markdown"],
+        "priority": 10
+      }
+    },
+    {
+      "point": "org.statewalker.files/editors",
+      "data": {
+        "id": "markdown-preview",
+        "title": "Markdown Preview",
+        "view": "org.statewalker.markdown/preview",
+        "mimeTypes": ["text/markdown"],
+        "extensions": [".md", ".markdown"],
+        "priority": -10
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "open-preview",
+          "summary": "Markdown: Open Preview",
+          "description": "Open the preview of the active Markdown file (or `uri`) in the editor area.",
+          "requestBody": {
+            "required": false,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "uri": {
+                      "description": "The Markdown file (`file:///…`); the active Markdown editor's by default.",
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "The preview's view instance, if a file was found",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "openPreview"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "open-preview-to-side",
+          "summary": "Markdown: Open Preview to the Side",
+          "description": "Open the preview of the active Markdown file (or `uri`) beside its editor, live while typing.",
+          "requestBody": {
+            "required": false,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "uri": {
+                      "description": "The Markdown file (`file:///…`); the active Markdown editor's by default.",
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "The preview's view instance, if a file was found",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "openPreviewToSide"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "show-outline",
+          "summary": "Markdown: Show Outline",
+          "description": "Show the headings of the active Markdown file in the right zone.",
+          "responses": {
+            "200": {
+              "description": "The outline view",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "showOutline"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "save",
+          "summary": "Save",
+          "description": "Save the active Markdown editor's file (or the editor panel `id` names).",
+          "requestBody": {
+            "required": false,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "description": "The editor panel's identity; the active Markdown editor by default.",
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Whether a file was saved, and which",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": ["saved"],
+                    "properties": {
+                      "saved": {
+                        "type": "boolean"
+                      },
+                      "uri": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "save"
+      }
+    },
+    {
+      "point": "keybindings",
+      "data": {
+        "key": "ctrl+s",
+        "command": "org.statewalker.markdown/save",
+        "when": "activeView == org.statewalker.markdown/editor"
+      }
+    },
+    {
+      "point": "keybindings",
+      "data": {
+        "key": "ctrl+k v",
+        "command": "org.statewalker.markdown/open-preview-to-side",
+        "when": "activeView == org.statewalker.markdown/editor"
+      }
+    },
+    {
+      "point": "keybindings",
+      "data": {
+        "key": "ctrl+shift+v",
+        "command": "org.statewalker.markdown/open-preview",
+        "when": "activeView == org.statewalker.markdown/editor"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/title",
+        "command": "org.statewalker.markdown/open-preview-to-side",
+        "title": "Open Preview to the Side",
+        "icon": "columns-2",
+        "group": "navigation",
+        "when": "view == org.statewalker.markdown/editor"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/title",
+        "command": "org.statewalker.markdown/show-outline",
+        "title": "Show Outline",
+        "icon": "list-tree",
+        "group": "navigation",
+        "order": 1,
+        "when": "view == org.statewalker.markdown/editor"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/context",
+        "command": "org.statewalker.markdown/save",
+        "group": "1_save",
+        "when": "view == org.statewalker.markdown/editor"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/context",
+        "command": "org.statewalker.markdown/open-preview",
+        "title": "Open Preview",
+        "group": "2_markdown",
+        "when": "view == org.statewalker.markdown/editor"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/context",
+        "command": "org.statewalker.markdown/open-preview-to-side",
+        "title": "Open Preview to the Side",
+        "group": "2_markdown",
+        "order": 1,
+        "when": "view == org.statewalker.markdown/editor"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/context",
+        "command": "org.statewalker.markdown/show-outline",
+        "title": "Show Outline",
+        "group": "2_markdown",
+        "order": 2,
+        "when": "view == org.statewalker.markdown/editor"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/tab",
+        "command": "org.statewalker.markdown/open-preview-to-side",
+        "title": "Open Preview to the Side",
+        "group": "2_markdown",
+        "when": "view == org.statewalker.markdown/editor"
+      }
+    },
+    {
+      "point": "activitybar",
+      "data": {
+        "id": "outline",
+        "title": "Outline",
+        "view": "org.statewalker.markdown/outline",
+        "icon": "list-tree",
+        "order": 50
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "file",
+        "command": "org.statewalker.markdown/save",
+        "group": "2_save",
+        "when": "activeView == org.statewalker.markdown/editor"
+      }
+    },
+    {
+      "point": "dialogs",
+      "data": {
+        "id": "save-changes",
+        "title": "Save changes?",
+        "message": "Do you want to save the changes you made to {name}? Your changes will be lost if you don't save them.",
+        "severity": "warning",
+        "actions": [
+          {
+            "id": "save",
+            "label": "Save",
+            "primary": true
+          },
+          {
+            "id": "dont-save",
+            "label": "Don't Save"
+          },
+          {
+            "id": "cancel",
+            "label": "Cancel"
+          }
+        ]
+      }
+    },
+    {
+      "point": "notifications",
+      "data": {
+        "id": "save-failed",
+        "title": "Could not save {name}",
+        "message": "{error}",
+        "severity": "error"
+      }
+    },
+    {
+      "point": "statusbar",
+      "data": {
+        "id": "cursor",
+        "text": "Ln {line}, Col {column}",
+        "tooltip": "Line and column",
+        "alignment": "right",
+        "order": 10,
+        "when": "activeView == org.statewalker.markdown/editor"
+      }
+    },
+    {
+      "point": "statusbar",
+      "data": {
+        "id": "eol",
+        "text": "{eol}",
+        "tooltip": "Line endings",
+        "alignment": "right",
+        "order": 11,
+        "when": "activeView == org.statewalker.markdown/editor"
+      }
+    },
+    {
+      "point": "statusbar",
+      "data": {
+        "id": "encoding",
+        "text": "{encoding}",
+        "tooltip": "Encoding",
+        "alignment": "right",
+        "order": 12,
+        "when": "activeView == org.statewalker.markdown/editor"
+      }
+    },
+    {
+      "point": "statusbar",
+      "data": {
+        "id": "language",
+        "text": "{language}",
+        "tooltip": "Language",
+        "alignment": "right",
+        "order": 13,
+        "when": "activeView == org.statewalker.markdown/editor"
+      }
+    },
+    {
+      "point": "l10n",
+      "data": {
+        "locale": "en",
+        "messages": {
+          "views.editor.title": "Markdown Editor",
+          "views.preview.title": "Markdown Preview",
+          "views.outline.title": "Outline",
+          "activitybar.outline.title": "Outline",
+          "dialogs.save-changes.title": "Save changes?",
+          "dialogs.save-changes.actions.save": "Save",
+          "dialogs.save-changes.actions.dont-save": "Don't Save",
+          "dialogs.save-changes.actions.cancel": "Cancel"
+        }
+      }
+    }
+  ]
+}

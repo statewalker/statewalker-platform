@@ -14,6 +14,16 @@ import {
 import { type ActivityItem, buildActivitybar, buildStatusbar, type StatusItem } from "./bars.js";
 import { WorkbenchError } from "./errors.js";
 import {
+  type ContextValue,
+  instanceId,
+  type OpenOptions,
+  type OpenView,
+  parseInstanceId,
+  type UpdateOptions,
+  type ViewPanel,
+  viewOfId,
+} from "./instances.js";
+import {
   commandForKey,
   type KeyEventLike,
   normalizeChord,
@@ -29,6 +39,9 @@ import {
   layoutKey,
   placeView,
   readSavedLayout,
+  renameView,
+  setInstance,
+  setSide,
   toSaved,
   viewsOf,
   type WorkbenchLayout,
@@ -58,6 +71,10 @@ export interface ViewEntry {
   readonly title: string;
   /** The zone it opens in unless asked otherwise (`center` when it names none). */
   readonly zone: Zone;
+  /** Whether it opens as instances (`open(id, zone, { instance })`), one tab each. */
+  readonly multiple: boolean;
+  /** Its tab's icon: a lucide icon's name in kebab case. */
+  readonly icon?: string;
   readonly extension: Extension;
   /**
    * The view's component, resolved through the extension's lazy reference. Rejects with the
@@ -116,15 +133,53 @@ export interface Workbench {
   views(): readonly ViewEntry[];
   /** The live view `id` (`<fragment-id>/<view-id>`). */
   view(id: string): ViewEntry | undefined;
-  /** The open views' identities in the current mode, zone by zone, in tab order. */
+  /**
+   * The open views' identities in the current mode, zone by zone, in tab order: a view's id, or
+   * an instance's (`instanceId(view, instance)`).
+   */
   opened(): readonly string[];
   /**
-   * Open the view `id` at the end of `zone` (its preferred zone by default) and make it active;
-   * a view already open stays where it is. Throws `WorkbenchError`.
+   * Open the view `id` (or, with `options.instance`, an instance of a `multiple` view) at the
+   * end of `zone` (its preferred zone by default) and make it active; one already open stays
+   * where it is (moved when `zone` names another) and takes the input and title given; it is
+   * made active when `options` are given or `id` names an instance (a plain `open(view)` of an
+   * open view leaves the active view alone). Answers the identity opened. Throws `WorkbenchError` (`unknown-view`,
+   * `not-multiple`).
    */
-  open(id: string, zone?: Zone): void;
-  /** Close the view `id`, when open. */
+  open(id: string, zone?: Zone, options?: OpenOptions): string;
+  /** Close the view or instance `id`, when open, without asking it (see `requestClose`). */
   close(id: string): void;
+  /**
+   * Close `id` after its panel's close vetoes (`onWillClose`) agree; answers whether it closed
+   * (false when it was not open).
+   */
+  requestClose(id: string): Promise<boolean>;
+  /**
+   * Change the open `id` in place: a new instance (re-keyed: same zone and place, a new
+   * identity), a new input, a new title. Answers its identity. Throws `WorkbenchError`
+   * (`not-open`, `not-multiple`).
+   */
+  update(id: string, options: UpdateOptions): string;
+  /** The identity `id` was re-keyed from by `update`, while it stays open. */
+  previousId(id: string): string | undefined;
+  /** The title of the open `id`: its panel's, its instance's, else its view's. */
+  title(id: string): string;
+  /** The input `id` was opened or updated with. */
+  input(id: string): unknown;
+  /** Whether its panel marked it dirty. */
+  isDirty(id: string): boolean;
+  /** Whether the centre view `id` shows beside the others (opened with `side`). */
+  isSide(id: string): boolean;
+  /** The open views as `list-views` lists them, zone by zone. */
+  openViews(): readonly OpenView[];
+  /** The panel the component of `id` gets (one per identity, kept across a re-key). */
+  panel(id: string): ViewPanel;
+  /**
+   * The `when` context of the chrome: `activeView` and `activeInstance` (of `active`, the
+   * layout's active view by default) and its panel's keys; with `target`, `view` (the view a
+   * context or title menu is for) and the target's keys instead.
+   */
+  whenContext(options?: { readonly target?: string; readonly active?: string }): WhenContext;
   /** The current device mode (`desktop` until the host says otherwise). */
   mode(): DeviceMode;
   /** Switch to `mode`: its own layout, saved or default, shows. */
@@ -140,7 +195,7 @@ export interface Workbench {
    * Move the view `id` to `zone`, before its `index`-th view (the end by default), opening it
    * if closed. Throws `WorkbenchError`.
    */
-  move(id: string, zone: Zone, index?: number): void;
+  move(id: string, zone: Zone, index?: number, options?: { readonly side?: boolean }): void;
   /** Make the open view `id` the active one. */
   setActive(id: string): void;
   /** Set (or clear) where docked surfaces come from; clearing it empties the dock. */
@@ -157,8 +212,13 @@ export interface Workbench {
    * chords normalized, in the order contributed. Static, so listed before the code loads.
    */
   keybindings(): readonly WorkbenchKeybinding[];
-  /** The command a key event runs in `context` (the last matching binding wins), if any. */
-  keyCommand(event: KeyEventLike, context?: WhenContext): string | undefined;
+  /**
+   * The command a key event runs in `context` (the last matching binding wins), if any; after
+   * `prefix`, the first stroke of a two-stroke binding (`ctrl+k v`), the second stroke's.
+   */
+  keyCommand(event: KeyEventLike, context?: WhenContext, prefix?: string): string | undefined;
+  /** Whether `chord` starts a two-stroke binding (`ctrl+k` of `ctrl+k v`). */
+  isKeyPrefix(chord: string): boolean;
   /**
    * The command palette's entries: every command on the bus, titled and described in the
    * locale, with its keybinding, sorted by title.
@@ -266,11 +326,31 @@ export interface WorkbenchContext {
   } & ViewContext)[];
 }
 
+/** The input of `system.workbench/open-view`. */
+export interface OpenViewInput extends OpenOptions {
+  readonly view: string;
+  readonly zone?: Zone;
+}
+
+/** What the workbench keeps of an open view's panel while it lives (never saved). */
+interface Runtime {
+  title?: string;
+  dirty: boolean;
+  context: Record<string, ContextValue>;
+  readonly vetoes: Set<() => boolean | Promise<boolean>>;
+  readonly activeListeners: Set<(active: boolean) => void>;
+  panel?: ViewPanel;
+}
+
 /** The handlers of the fragment's commands, as its extensions' references name them. */
 export interface WorkbenchModule {
   readonly openSurface: (input: { surfaceId: string; title?: string }) => Record<string, never>;
   readonly closeSurface: (input: { surfaceId: string }) => Record<string, never>;
   readonly getContext: () => Promise<WorkbenchContext>;
+  readonly openView: (input: OpenViewInput) => { id: string };
+  readonly closeView: (input: { id: string }) => Promise<{ closed: boolean }>;
+  readonly updateView: (input: { id: string } & UpdateOptions) => { id: string };
+  readonly listViews: () => { active?: string; views: OpenView[] };
   readonly [name: string]: unknown;
 }
 
@@ -290,6 +370,8 @@ interface ViewData {
   readonly id: string;
   readonly title: string;
   readonly zone?: Zone;
+  readonly multiple?: boolean;
+  readonly icon?: string;
 }
 
 function entryOf(extension: Extension, text: TextOf): ViewEntry {
@@ -301,6 +383,8 @@ function entryOf(extension: Extension, text: TextOf): ViewEntry {
     fragment: extension.contributor,
     title: text(extension.contributor, `views.${data.id}.title`, data.title),
     zone: data.zone ?? "center",
+    multiple: data.multiple === true,
+    ...(data.icon !== undefined ? { icon: data.icon } : {}),
     extension,
     async component<T>() {
       if (!extension.reference) throw new WorkbenchError("no-component", id);
@@ -354,7 +438,30 @@ export function createSystemWorkbench(options: SystemWorkbenchOptions = {}): Sys
   let source: SurfaceSource | undefined;
   let unfollow: (() => void) | undefined;
   const listeners = new Set<(state: WorkbenchState) => void>();
-  const isLive = (id: string) => views.some((v) => v.id === id);
+  const isLive = (id: string) => {
+    const view = viewOfId(id);
+    return views.some((v) => v.id === view);
+  };
+  /** Each open view's panel state, by identity. */
+  const runtimes = new Map<string, Runtime>();
+  /** The identities `update` re-keyed, new → old, while open. */
+  const renames = new Map<string, string>();
+  /** The active view the last notification told the panels about. */
+  let toldActive: string | undefined;
+  function runtimeOf(id: string): Runtime {
+    let runtime = runtimes.get(id);
+    if (!runtime) {
+      runtime = { dirty: false, context: {}, vetoes: new Set(), activeListeners: new Set() };
+      runtimes.set(id, runtime);
+    }
+    return runtime;
+  }
+  /** Forget the panel state of identities no longer open in any mode. */
+  function forgetClosed() {
+    const open = new Set(DEVICE_MODES.flatMap((m) => viewsOf(rawLayout(m))));
+    for (const id of [...runtimes.keys()]) if (!open.has(id)) runtimes.delete(id);
+    for (const to of [...renames.keys()]) if (!open.has(to)) renames.delete(to);
+  }
   /** A mode's saved layout, read from the profile once. */
   function savedLayout(of: DeviceMode): WorkbenchLayout | undefined {
     if (!saved.has(of)) {
@@ -402,6 +509,23 @@ export function createSystemWorkbench(options: SystemWorkbenchOptions = {}): Sys
   });
   function notify() {
     const current = state();
+    const active = current.layout.active;
+    if (active !== toldActive) {
+      const before = toldActive;
+      toldActive = active;
+      const tellPanel = (id: string | undefined, isActive: boolean) => {
+        if (id === undefined) return;
+        for (const listener of [...(runtimes.get(id)?.activeListeners ?? [])]) {
+          try {
+            listener(isActive);
+          } catch (error) {
+            console.error("[system.workbench] an active listener threw:", error);
+          }
+        }
+      };
+      tellPanel(before, false);
+      tellPanel(active, true);
+    }
     for (const listener of [...listeners]) {
       try {
         listener(current);
@@ -479,19 +603,53 @@ export function createSystemWorkbench(options: SystemWorkbenchOptions = {}): Sys
     notify();
   }
 
+  /** The input and title of open/update options, if any is given. */
+  const metaOf = (options: { readonly input?: unknown; readonly title?: string }) =>
+    options.input === undefined && options.title === undefined
+      ? undefined
+      : {
+          ...(options.input !== undefined ? { input: options.input } : {}),
+          ...(options.title !== undefined ? { title: options.title } : {}),
+        };
+
   const workbench: Workbench = {
     views: () => views,
     view: (id) => views.find((v) => v.id === id),
     opened,
-    open(id, zone) {
-      const view = workbench.view(id);
-      if (!view) throw new WorkbenchError("unknown-view", id);
-      const at = zoneIn(currentLayout(), id);
+    open(id, zone, given) {
+      const options = given ?? {};
+      const parsed = parseInstanceId(id);
+      const view = workbench.view(parsed.view);
+      if (!view) throw new WorkbenchError("unknown-view", parsed.view);
+      const instance = options.instance ?? parsed.instance;
+      if (instance !== undefined && !view.multiple)
+        throw new WorkbenchError("not-multiple", view.id);
+      const identity = instance === undefined ? view.id : instanceId(view.id, instance);
+      const meta = metaOf(options);
+      const at = zoneIn(currentLayout(), identity);
+      const sideAsked = options.side === true ? true : undefined;
       if (at !== undefined) {
-        if (zone !== undefined && zone !== at) workbench.move(id, zone);
-        return;
+        const target = sideAsked ? "center" : zone;
+        if (target !== undefined && (target !== at || (sideAsked && !workbench.isSide(identity))))
+          workbench.move(identity, target, undefined, sideAsked ? { side: true } : {});
+        if (meta) {
+          change((layout) =>
+            setInstance(layout, identity, { ...layout.instances?.[identity], ...meta }),
+          );
+        }
+        // A plain `open(view)` of an open view leaves the active view as it is (as before
+        // instances: a URL naming several views opens them all); with options or an instance
+        // the view is brought to the front.
+        if (given !== undefined || instance !== undefined) workbench.setActive(identity);
+        return identity;
       }
-      change((layout) => ({ ...placeView(layout, id, zone ?? view.zone, isLive), active: id }));
+      change((layout) => {
+        let next = placeView(layout, identity, sideAsked ? "center" : (zone ?? view.zone), isLive);
+        if (meta) next = setInstance(next, identity, meta);
+        if (sideAsked) next = setSide(next, identity, true);
+        return { ...next, active: identity };
+      });
+      return identity;
     },
     close(id) {
       const current = currentLayout();
@@ -502,6 +660,162 @@ export function createSystemWorkbench(options: SystemWorkbenchOptions = {}): Sys
         const next = viewsOf(filterLayout(rest, isLive))[0];
         return next === undefined ? rest : { ...rest, active: next };
       });
+      forgetClosed();
+    },
+    async requestClose(id) {
+      if (zoneIn(currentLayout(), id) === undefined) return false;
+      for (const veto of [...(runtimes.get(id)?.vetoes ?? [])]) {
+        let keep: boolean;
+        try {
+          keep = !(await veto());
+        } catch (error) {
+          console.error(`[system.workbench] the close veto of ${id} threw:`, error);
+          keep = true;
+        }
+        if (keep) return false;
+      }
+      if (zoneIn(currentLayout(), id) === undefined) return true;
+      workbench.close(id);
+      return true;
+    },
+    update(id, options) {
+      if (zoneIn(currentLayout(), id) === undefined) throw new WorkbenchError("not-open", id);
+      const { view, instance } = parseInstanceId(id);
+      const entry = workbench.view(view);
+      if (options.instance !== undefined && entry && !entry.multiple)
+        throw new WorkbenchError("not-multiple", view);
+      const next =
+        options.instance === undefined || options.instance === instance
+          ? id
+          : instanceId(view, options.instance);
+      // Another open tab holds that identity: re-keying would drop it unasked (its veto, its edits).
+      if (next !== id && zoneIn(currentLayout(), next) !== undefined)
+        throw new WorkbenchError("already-open", next);
+      const meta = metaOf(options);
+      if (next === id && !meta) return id;
+      if (next !== id) {
+        // The panel goes with its tab: the same state under the new identity.
+        const runtime = runtimes.get(id);
+        runtimes.delete(id);
+        runtimes.delete(next);
+        if (runtime) runtimes.set(next, runtime);
+        renames.set(next, renames.get(id) ?? id);
+        renames.delete(id);
+        if (toldActive === id) toldActive = next;
+      }
+      change((layout) => {
+        let updated = next === id ? layout : renameView(layout, id, next);
+        if (meta) updated = setInstance(updated, next, { ...updated.instances?.[next], ...meta });
+        return updated;
+      });
+      return next;
+    },
+    previousId: (id) => renames.get(id),
+    title(id) {
+      const runtime = runtimes.get(id)?.title;
+      if (runtime !== undefined) return runtime;
+      const kept = rawLayout(mode).instances?.[id]?.title;
+      if (kept !== undefined) return kept;
+      return workbench.view(viewOfId(id))?.title ?? id;
+    },
+    input: (id) => rawLayout(mode).instances?.[id]?.input,
+    isDirty: (id) => runtimes.get(id)?.dirty === true,
+    isSide: (id) => currentLayout().side?.includes(id) === true,
+    openViews() {
+      const layout = currentLayout();
+      return viewsOf(layout).map((id): OpenView => {
+        const { view, instance } = parseInstanceId(id);
+        const input = layout.instances?.[id]?.input;
+        return {
+          id,
+          view,
+          ...(instance !== undefined ? { instance } : {}),
+          ...(input !== undefined ? { input } : {}),
+          title: workbench.title(id),
+          zone: zoneIn(layout, id) ?? "center",
+          dirty: workbench.isDirty(id),
+        };
+      });
+    },
+    panel(id) {
+      const runtime = runtimeOf(id);
+      if (runtime.panel) return runtime.panel;
+      /** The identity this panel has now (an `update` re-keys it). */
+      const current = () => {
+        for (const [key, r] of runtimes) if (r === runtime) return key;
+        return id;
+      };
+      const panel: ViewPanel = {
+        get id() {
+          return current();
+        },
+        get viewId() {
+          return viewOfId(current());
+        },
+        get instance() {
+          return parseInstanceId(current()).instance;
+        },
+        get input() {
+          return workbench.input(current());
+        },
+        setTitle(title) {
+          const key = current();
+          if (parseInstanceId(key).instance !== undefined && zoneIn(rawLayout(mode), key)) {
+            if (rawLayout(mode).instances?.[key]?.title === title) return;
+            runtime.title = undefined;
+            change((layout) => setInstance(layout, key, { ...layout.instances?.[key], title }));
+            return;
+          }
+          if (runtime.title === title) return;
+          runtime.title = title;
+          notify();
+        },
+        setDirty(dirty) {
+          if (runtime.dirty === dirty) return;
+          runtime.dirty = dirty;
+          notify();
+        },
+        setContext(keys) {
+          let changed = false;
+          for (const [key, value] of Object.entries(keys)) {
+            if (runtime.context[key] === value) continue;
+            changed = true;
+            if (value === undefined) delete runtime.context[key];
+            else runtime.context[key] = value;
+          }
+          if (changed) notify();
+        },
+        onWillClose(handler) {
+          runtime.vetoes.add(handler);
+          return () => {
+            runtime.vetoes.delete(handler);
+          };
+        },
+        isActive: () => currentLayout().active === current(),
+        onDidChangeActive(listener) {
+          runtime.activeListeners.add(listener);
+          return () => {
+            runtime.activeListeners.delete(listener);
+          };
+        },
+      };
+      runtime.panel = panel;
+      return panel;
+    },
+    whenContext(options = {}) {
+      const active = options.active ?? currentLayout().active;
+      const context: Record<string, string | number | boolean | undefined> = {};
+      if (options.target !== undefined) context.view = viewOfId(options.target);
+      if (active !== undefined) {
+        const { view, instance } = parseInstanceId(active);
+        context.activeView = view;
+        if (instance !== undefined) context.activeInstance = instance;
+      }
+      const keys = runtimes.get(options.target ?? active ?? "")?.context ?? {};
+      for (const [key, value] of Object.entries(keys)) {
+        if (value !== undefined && !(key in context)) context[key] = value;
+      }
+      return context;
     },
     mode: () => mode,
     setMode(next) {
@@ -511,13 +825,19 @@ export function createSystemWorkbench(options: SystemWorkbenchOptions = {}): Sys
     },
     layout: currentLayout,
     zoneOf: (id) => zoneIn(currentLayout(), id),
-    move(id, zone, index) {
-      if (!workbench.view(id)) throw new WorkbenchError("unknown-view", id);
+    move(id, zone, index, options = {}) {
+      if (!workbench.view(viewOfId(id))) throw new WorkbenchError("unknown-view", viewOfId(id));
       const current = currentLayout();
-      if (zoneIn(current, id) === zone && index === undefined) return;
+      const sideChange =
+        zone === "center" &&
+        options.side !== undefined &&
+        options.side !== (current.side?.includes(id) === true);
+      if (zoneIn(current, id) === zone && index === undefined && !sideChange) return;
       const opening = zoneIn(current, id) === undefined;
       change((layout) => {
-        const placed = placeView(layout, id, zone, isLive, index);
+        let placed = placeView(layout, id, zone, isLive, index);
+        if (zone === "center" && options.side !== undefined)
+          placed = setSide(placed, id, options.side);
         return opening ? { ...placed, active: id } : placed;
       });
     },
@@ -549,7 +869,9 @@ export function createSystemWorkbench(options: SystemWorkbenchOptions = {}): Sys
         })
         .sort((a, b) => a.title.localeCompare(b.title, locale()));
     },
-    keyCommand: (event, context) => commandForKey(keybindings(), event, context),
+    keyCommand: (event, context, prefix) => commandForKey(keybindings(), event, context, prefix),
+    isKeyPrefix: (chord) =>
+      keybindings().some((k) => k.key.startsWith(`${normalizeChord(chord)} `)),
     statusbar: (context = {}) =>
       buildStatusbar(read(STATUSBAR_POINT), (id) => runnable(id) !== undefined, context, text),
     activitybar: () =>
@@ -663,20 +985,33 @@ export function createSystemWorkbench(options: SystemWorkbenchOptions = {}): Sys
       workbench.closeSurface(surfaceId);
       return {};
     },
+    openView({ view, zone, ...options }) {
+      return { id: workbench.open(view, zone, options) };
+    },
+    async closeView({ id }) {
+      return { closed: await workbench.requestClose(id) };
+    },
+    updateView({ id, ...options }) {
+      return { id: workbench.update(id, options) };
+    },
+    listViews() {
+      const active = workbench.layout().active;
+      return { ...(active !== undefined ? { active } : {}), views: [...workbench.openViews()] };
+    },
     async getContext() {
       const { describe } = options;
       if (!describe) return { views: [] };
       const active = workbench.layout().active;
       const described = await Promise.all(
         workbench.opened().map(async (id) => {
-          const context = await describe(id).catch((error: unknown) => {
+          const context = await describe(viewOfId(id)).catch((error: unknown) => {
             console.warn(`[system.workbench] ${id} not described:`, error);
             return undefined;
           });
-          const view = workbench.view(id);
+          const view = workbench.view(viewOfId(id));
           const zone = workbench.zoneOf(id);
           if (!context || !view || !zone) return undefined;
-          return { view: id, title: view.title, zone, active: id === active, ...context };
+          return { view: id, title: workbench.title(id), zone, active: id === active, ...context };
         }),
       );
       return { views: described.filter((v) => v !== undefined) };

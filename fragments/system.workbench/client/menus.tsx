@@ -22,6 +22,7 @@ import {
 } from "@statewalker/ui.view.shadcn";
 import type { ComponentType, ReactNode } from "react";
 import { formatChord, type MenuNode } from "../src/index.js";
+import { Icon } from "./icons.js";
 
 /** The parts of one shadcn menu family the renderer needs. */
 export interface MenuFamily {
@@ -82,7 +83,10 @@ export function MenuEntries({
     if (node.kind === "submenu") {
       return (
         <Sub key={node.key}>
-          <SubTrigger>{node.title}</SubTrigger>
+          <SubTrigger>
+            {node.icon !== undefined && <Icon name={node.icon} className="size-4" />}
+            {node.title}
+          </SubTrigger>
           <SubContent>
             <MenuEntries nodes={node.children} family={family} run={run} />
           </SubContent>
@@ -91,6 +95,7 @@ export function MenuEntries({
     }
     return (
       <Item key={node.key} onSelect={() => run(node.command)}>
+        {node.icon !== undefined && <Icon name={node.icon} className="size-4" />}
         {node.title}
         {node.keybinding && <Shortcut>{formatChord(node.keybinding)}</Shortcut>}
       </Item>

@@ -1,6 +1,8 @@
 // The client aspect of system.workbench: the `views`, `layouts`, `menus`, `notifications`,
 // `dialogs`, `statusbar` and `activitybar` extension points, the workbench's own notification,
-// the commands that dock surfaces, get-context (agents' read tool), and the chrome's texts in French (system.l10n's `l10n` point).
+// the commands that dock surfaces, get-context (agents' read tool), the view commands fragments
+// call (open-view, close-view, update-view, list-views), and the chrome's texts in French
+// (system.l10n's `l10n` point).
 // Kept equal to src/archive.ts by tests/views.test.ts.
 {
   "$schema": "./node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
@@ -26,6 +28,16 @@
           "zone": {
             "description": "The zone it opens in unless asked otherwise; the centre by default.",
             "enum": ["center", "left", "right", "bottom"]
+          },
+          "multiple": {
+            "description": "The view opens as instances (one tab per instance, e.g. per file): `open-view` with an `instance`.",
+            "type": "boolean"
+          },
+          "icon": {
+            "description": "The icon of its tab. A lucide icon's name in kebab case (`files`, `list-tree`).",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+            "maxLength": 64
           }
         }
       }
@@ -118,8 +130,14 @@
             "minLength": 1
           },
           "group": {
-            "description": "Entries of one group sit together, groups in name order, separated.",
+            "description": "Entries of one group sit together, groups in name order, separated. In `view/title`, the `navigation` group's entries with an icon show as buttons in the panel's header.",
             "type": "string"
+          },
+          "icon": {
+            "description": "The entry's icon. A lucide icon's name in kebab case (`files`, `list-tree`).",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+            "maxLength": 64
           },
           "order": {
             "description": "The entry's place in its group (0 by default).",
@@ -237,6 +255,44 @@
               }
             }
           },
+          "choices": {
+            "description": "A list the user picks one of: the answer's `value` is the id of the choice picked. Either the choices, or `{param}` naming a param that holds them.",
+            "oneOf": [
+              {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "required": ["id", "label"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "label": {
+                      "description": "The choice's text.",
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "description": {
+                      "description": "A second line.",
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              {
+                "type": "string",
+                "pattern": "^\\{[\\w.-]+\\}$"
+              }
+            ]
+          },
+          "severity": {
+            "description": "How the primary action is styled: `danger` makes it destructive.",
+            "enum": ["info", "warning", "danger"],
+            "default": "info"
+          },
           "actions": {
             "description": "The buttons, in order; the one picked is the answer's `action`. One OK button when absent.",
             "type": "array",
@@ -280,9 +336,15 @@
             "maxLength": 64
           },
           "text": {
-            "description": "What the item shows.",
+            "description": "What the item shows. `{key}` is filled from the active panel's context keys (or `activeView`, `activeInstance`); an item none of whose keys are set hides.",
             "type": "string",
             "minLength": 1
+          },
+          "icon": {
+            "description": "An icon before the text. A lucide icon's name in kebab case (`files`, `list-tree`).",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+            "maxLength": 64
           },
           "tooltip": {
             "type": "string"
@@ -324,6 +386,12 @@
             "description": "The entry's title (its tooltip and accessible name).",
             "type": "string",
             "minLength": 1
+          },
+          "icon": {
+            "description": "The entry's icon. A lucide icon's name in kebab case (`files`, `list-tree`).",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+            "maxLength": 64
           },
           "order": {
             "description": "Its place in the bar (0 by default).",
@@ -517,6 +585,282 @@
       }
     },
     {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "open-view",
+          "summary": "Open a view, or an instance of a multiple view",
+          "description": "Opens the view (in its zone unless `zone` says otherwise) and makes it active; an instance already open is activated, its input and title updated when given. Answers its identity.",
+          "x-chrome": false,
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["view"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "view": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9.-]*/[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+                    },
+                    "instance": {
+                      "description": "The instance (of a `multiple` view), e.g. a file's URI.",
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2048
+                    },
+                    "input": {
+                      "description": "The view's input (JSON), its panel's `input`."
+                    },
+                    "title": {
+                      "description": "Its tab's title.",
+                      "type": "string",
+                      "maxLength": 256
+                    },
+                    "zone": {
+                      "enum": ["center", "left", "right", "bottom"]
+                    },
+                    "side": {
+                      "description": "Open it in the centre, in a group split to the right of the others (a preview opened to the side).",
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Done",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": ["id"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2048
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "openView"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "close-view",
+          "summary": "Close an open view",
+          "description": "Closes the open view or instance `id`, after its close veto (a view asking the user to save, say). Answers whether it closed.",
+          "x-chrome": false,
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["id"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2048
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Done",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": ["closed"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "closed": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "closeView"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "update-view",
+          "summary": "Re-key or retitle an open view",
+          "description": "Changes the open view `id` in place (same tab, same place): a new instance (after a rename), a new input, a new title. Answers its identity, new when re-keyed.",
+          "x-chrome": false,
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["id"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2048
+                    },
+                    "instance": {
+                      "description": "The instance (of a `multiple` view), e.g. a file's URI.",
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2048
+                    },
+                    "input": {
+                      "description": "The view's input (JSON), its panel's `input`."
+                    },
+                    "title": {
+                      "description": "Its tab's title.",
+                      "type": "string",
+                      "maxLength": 256
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Done",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": ["id"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2048
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "updateView"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "list-views",
+          "summary": "List the open views",
+          "description": "The open views and instances, zone by zone, with their input, title and dirty mark, and the active one.",
+          "x-chrome": false,
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {}
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Done",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": ["views"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "active": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2048
+                      },
+                      "views": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": ["id", "view", "title", "zone", "dirty"],
+                          "additionalProperties": false,
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 2048
+                            },
+                            "view": {
+                              "type": "string"
+                            },
+                            "instance": {
+                              "type": "string"
+                            },
+                            "input": {},
+                            "title": {
+                              "type": "string"
+                            },
+                            "zone": {
+                              "enum": ["center", "left", "right", "bottom"]
+                            },
+                            "dirty": {
+                              "type": "boolean"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "listViews"
+      }
+    },
+    {
       "point": "l10n",
       "data": {
         "locale": "fr",
@@ -526,6 +870,15 @@
           "commands.open-surface.title": "Détacher une surface dans le dock",
           "commands.close-surface.title": "Retirer une surface du dock",
           "commands.get-context.title": "Décrire les vues ouvertes à un agent",
+          "commands.open-view.title": "Ouvrir une vue",
+          "commands.close-view.title": "Fermer une vue",
+          "commands.update-view.title": "Modifier une vue ouverte",
+          "commands.list-views.title": "Lister les vues ouvertes",
+          "tab.close": "Fermer",
+          "tab.close-others": "Fermer les autres",
+          "tab.close-right": "Fermer à droite",
+          "tab.close-all": "Tout fermer",
+          "view.more": "Plus d'actions",
           "notifications.command-failed.title": "Échec de {command}",
           "palette.placeholder": "Saisir une commande…",
           "palette.empty": "Aucune commande trouvée.",

@@ -31,17 +31,18 @@ import {
   type WhenContext,
   type Workbench,
 } from "../src/index.js";
+import { Icon } from "./icons.js";
 import { MenuEntries, menubarFamily } from "./menus.js";
 
 /** The menu bar: one menu per submenu contributed to `menubar`. */
 export function MenuBar({ workbench, context }: { workbench: Workbench; context: WhenContext }) {
   const run = (command: string) => void workbench.execute(command);
   return (
-    <Menubar className="h-9 rounded-none border-0 border-b shadow-none">
+    <Menubar className="h-8 rounded-none border-0 border-b bg-muted px-1 py-0 text-[13px] shadow-none">
       {workbench.menu("menubar", context).map((node) =>
         node.kind === "submenu" ? (
           <MenubarMenu key={node.key}>
-            <MenubarTrigger>{node.title}</MenubarTrigger>
+            <MenubarTrigger className="px-2 py-0.5 font-normal">{node.title}</MenubarTrigger>
             <MenubarContent>
               <MenuEntries nodes={node.children} family={menubarFamily} run={run} />
             </MenubarContent>
@@ -52,67 +53,88 @@ export function MenuBar({ workbench, context }: { workbench: Workbench; context:
   );
 }
 
-/** The activity bar: entries opening a view or running a command. */
+/**
+ * The activity bar: entries opening a view or running a command, each its icon with its title
+ * as tooltip; the entry of the active view (or of a view open in a side zone) is highlighted.
+ */
 export function ActivityBar({ workbench }: { workbench: Workbench }) {
+  const active = workbench.layout().active;
   return (
     <nav
       data-testid="activitybar"
       aria-label={workbench.text("activitybar.label", "Activity bar")}
-      className="flex w-12 shrink-0 flex-col items-center gap-1 border-r bg-muted py-2"
+      className="flex w-12 shrink-0 flex-col items-center border-r bg-muted py-1"
     >
-      {workbench.activitybar().map((item) => (
-        <Button
-          key={item.id}
-          variant="ghost"
-          size="icon"
-          aria-label={item.title}
-          title={item.title}
-          onClick={() => {
-            if (item.view) {
-              workbench.open(item.view);
-              workbench.setActive(item.view);
-            } else if (item.command) void workbench.execute(item.command);
-          }}
-        >
-          <span aria-hidden="true" className="text-sm font-semibold">
-            {item.title.slice(0, 1).toUpperCase()}
-          </span>
-        </Button>
-      ))}
+      {workbench.activitybar().map((item) => {
+        const zone = item.view === undefined ? undefined : workbench.zoneOf(item.view);
+        const selected = item.view !== undefined && (active === item.view || zone === "left");
+        return (
+          <button
+            key={item.id}
+            type="button"
+            aria-label={item.title}
+            aria-pressed={item.view !== undefined ? selected : undefined}
+            title={item.title}
+            data-active={selected || undefined}
+            className="relative flex size-12 items-center justify-center text-muted-foreground hover:text-foreground data-[active]:text-foreground data-[active]:before:absolute data-[active]:before:inset-y-2 data-[active]:before:left-0 data-[active]:before:w-0.5 data-[active]:before:bg-primary"
+            onClick={() => {
+              if (item.view) {
+                workbench.open(item.view);
+                workbench.setActive(item.view);
+              } else if (item.command) void workbench.execute(item.command);
+            }}
+          >
+            <Icon
+              name={item.icon}
+              fallback={item.title.slice(0, 1).toUpperCase()}
+              className="size-6"
+            />
+          </button>
+        );
+      })}
     </nav>
   );
 }
 
-/** The status bar: items on the left and the right, a click running an item's command. */
+/**
+ * The status bar, in the brand's primary colour: items on the left and the right, each its
+ * icon and text, a click running an item's command.
+ */
 export function StatusBar({ workbench, context }: { workbench: Workbench; context: WhenContext }) {
   const items = workbench.statusbar(context);
   const side = (alignment: "left" | "right") =>
     items
       .filter((item) => item.alignment === alignment)
-      .map((item) =>
-        item.command ? (
+      .map((item) => {
+        const body = (
+          <>
+            {item.icon !== undefined && <Icon name={item.icon} className="size-3.5" />}
+            {item.text}
+          </>
+        );
+        return item.command ? (
           <button
             key={item.id}
             type="button"
             title={item.tooltip}
-            className="rounded-sm px-2 hover:bg-accent hover:text-accent-foreground"
+            className="flex h-full items-center gap-1 px-2 hover:bg-primary-foreground/15"
             onClick={() => item.command && void workbench.execute(item.command)}
           >
-            {item.text}
+            {body}
           </button>
         ) : (
-          <span key={item.id} title={item.tooltip} className="px-2">
-            {item.text}
+          <span key={item.id} title={item.tooltip} className="flex items-center gap-1 px-2">
+            {body}
           </span>
-        ),
-      );
+        );
+      });
   return (
     <footer
       data-testid="statusbar"
-      className="flex h-6 shrink-0 items-center border-t bg-muted text-xs text-muted-foreground"
+      className="flex h-6 shrink-0 items-center bg-primary text-xs text-primary-foreground"
     >
-      <div className="flex items-center">{side("left")}</div>
-      <div className="ml-auto flex items-center">{side("right")}</div>
+      <div className="flex h-full items-center">{side("left")}</div>
+      <div className="ml-auto flex h-full items-center">{side("right")}</div>
     </footer>
   );
 }
@@ -168,22 +190,39 @@ export function DialogHost({
   return <RequestDialog key={request.request} workbench={workbench} request={request} />;
 }
 
+/** The part of `value` a rename selects: the name without its extension. */
+function selectName(input: HTMLInputElement) {
+  const dot = input.value.lastIndexOf(".");
+  input.setSelectionRange(0, dot > 0 ? dot : input.value.length);
+}
+
 function RequestDialog({ workbench, request }: { workbench: Workbench; request: DialogRequest }) {
   const [value, setValue] = useState(request.input?.value ?? "");
+  const choices = request.choices;
+  const [choice, setChoice] = useState(choices?.[0]?.id);
   const inputId = useId();
   const primary = request.actions.find((a) => a.primary) ?? request.actions[0];
-  const answer = (action?: string) =>
+  const answer = (action?: string) => {
+    const answered = choices ? choice : request.input ? value : undefined;
     workbench.dialogs.answer(
       request.request,
-      action === undefined ? {} : { action, ...(request.input ? { value } : {}) },
+      action === undefined
+        ? {}
+        : { action, ...(answered !== undefined ? { value: answered } : {}) },
     );
+  };
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (primary) answer(primary.id);
   };
+  const primaryVariant = request.severity === "danger" ? "destructive" : "default";
   return (
     <Dialog open onOpenChange={(open) => !open && answer()}>
-      <DialogContent data-testid="dialog" data-fragment={request.fragment}>
+      <DialogContent
+        data-testid="dialog"
+        data-fragment={request.fragment}
+        data-severity={request.severity}
+      >
         <form onSubmit={submit} className="grid gap-4">
           <DialogHeader>
             <DialogTitle>{request.title}</DialogTitle>
@@ -191,7 +230,7 @@ function RequestDialog({ workbench, request }: { workbench: Workbench; request: 
               <DialogDescription>{request.message}</DialogDescription>
             )}
           </DialogHeader>
-          {request.input && (
+          {request.input && !choices && (
             <div className="grid gap-2">
               <Label htmlFor={inputId}>{request.input.label}</Label>
               <Input
@@ -199,14 +238,60 @@ function RequestDialog({ workbench, request }: { workbench: Workbench; request: 
                 autoFocus
                 placeholder={request.input.placeholder}
                 value={value}
+                onFocus={(event) => selectName(event.currentTarget)}
                 onChange={(event) => setValue(event.target.value)}
               />
+            </div>
+          )}
+          {choices && (
+            <div
+              role="listbox"
+              aria-label={request.input?.label ?? request.title}
+              className="grid max-h-72 gap-1 overflow-auto"
+            >
+              {choices.map((c, index) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  role="option"
+                  aria-selected={c.id === choice}
+                  className="grid rounded-md px-3 py-2 text-left text-sm hover:bg-accent aria-selected:bg-accent aria-selected:text-accent-foreground"
+                  onClick={() => setChoice(c.id)}
+                  onDoubleClick={() => {
+                    setChoice(c.id);
+                    if (primary)
+                      workbench.dialogs.answer(request.request, {
+                        action: primary.id,
+                        value: c.id,
+                      });
+                  }}
+                  onKeyDown={(event) => {
+                    const next = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
+                    if (next === 0) return;
+                    event.preventDefault();
+                    const to = choices[(index + next + choices.length) % choices.length];
+                    if (!to) return;
+                    setChoice(to.id);
+                    const sibling = (
+                      event.currentTarget.parentElement?.children as
+                        | HTMLCollectionOf<HTMLElement>
+                        | undefined
+                    )?.[(index + next + choices.length) % choices.length];
+                    sibling?.focus();
+                  }}
+                >
+                  <span>{c.label}</span>
+                  {c.description !== undefined && (
+                    <span className="text-xs text-muted-foreground">{c.description}</span>
+                  )}
+                </button>
+              ))}
             </div>
           )}
           <DialogFooter>
             {request.actions.map((action) =>
               action === primary ? (
-                <Button key={action.id} type="submit">
+                <Button key={action.id} type="submit" variant={primaryVariant}>
                   {action.label}
                 </Button>
               ) : (
