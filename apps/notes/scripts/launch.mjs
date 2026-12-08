@@ -648,8 +648,21 @@ async function freePort() {
   return port;
 }
 
-/** `wrangler dev` for one server half; resolves once it answers. */
-async function wranglerDev({ id, dir }, { persistTo, secret }) {
+/**
+ * `wrangler dev` for one server half; resolves once it answers. A port `freePort` found free can be
+ * taken by a parallel launch before wrangler binds it: start again on new ports then.
+ */
+async function wranglerDev(server, options) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await wranglerDevOnce(server, options);
+    } catch (error) {
+      if (attempt >= 3 || !String(error).includes("Address already in use")) throw error;
+    }
+  }
+}
+
+async function wranglerDevOnce({ id, dir }, { persistTo, secret }) {
   const port = await freePort();
   const inspector = await freePort();
   const bin = join(ROOT, "node_modules", ".bin", "wrangler");
