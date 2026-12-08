@@ -79,7 +79,7 @@ function propertiesSurface(a2ui: A2ui, file: FileProperties) {
       catalogId: a2ui.catalogId,
       components: [
         { id: "root", component: "Column", children: ["title", "uri", "card", "actions"] },
-        { id: "title", component: "Text", text: { "@path": "/file/name" }, variant: "h3" },
+        { id: "title", component: "Text", text: { "@path": "/file/name" } },
         { id: "uri", component: "Text", text: { "@path": "/file/uri" }, variant: "caption" },
         { id: "card", component: "Card", child: "rows" },
         {
@@ -93,9 +93,9 @@ function propertiesSurface(a2ui: A2ui, file: FileProperties) {
         ...row("type", "MIME type", "type"),
         ...row("editor", "Opens in", "editor"),
         ...row("storage", "Storage", "storage"),
-        { id: "actions", component: "Row", children: ["open", "copy-path", "reveal"] },
+        { id: "actions", component: "Row", children: ["open", "copyPath", "reveal"] },
         ...button("open", "Open", "open"),
-        ...button("copy-path", "Copy Path", "copy-path"),
+        ...button("copyPath", "Copy Path", "copy-path"),
         ...button("reveal", "Reveal in Explorer", "reveal"),
       ],
       dataModel: { file },

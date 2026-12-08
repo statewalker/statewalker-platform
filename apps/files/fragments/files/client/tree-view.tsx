@@ -248,7 +248,7 @@ export function FilesTreeView({ props, emit }: TreeProps) {
             className={[
               "files-row flex h-[22px] cursor-pointer items-center gap-1 pr-2 whitespace-nowrap",
               row.root ? "font-semibold uppercase text-[11px] tracking-wide" : "",
-              selected ? "bg-accent text-accent-foreground" : "hover:bg-muted",
+              selected ? "bg-primary/15" : "hover:bg-primary/5",
               dropping ? "bg-primary/10" : "",
               cut ? "opacity-50" : "",
             ].join(" ")}

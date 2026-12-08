@@ -199,6 +199,26 @@ describe("the files demo", () => {
     expect(errors).toEqual([]);
   });
 
+  it("shows the selection's properties in an A2UI surface whose buttons run the commands", async () => {
+    const { page, errors } = await open();
+    await expand(page, "file:///browser/media");
+    await contextMenu(page, "file:///browser/media/gradient.png", /Properties/);
+    const panel = page.getByTestId("files-properties");
+    await expect.poll(() => panel.innerText()).toContain("image/png");
+    expect(await panel.innerText()).toContain("Image Viewer");
+    // The selection moves: the surface follows.
+    await row(page, "file:///browser/welcome.md").click();
+    await expect.poll(() => panel.innerText()).toContain("text/markdown");
+    await panel.getByRole("button", { name: "Open" }).click();
+    await expect
+      .poll(
+        async () =>
+          (await views(page)).filter((v) => v.instance === "file:///browser/welcome.md").length,
+      )
+      .toBe(1);
+    expect(errors).toEqual([]);
+  });
+
   it("uses an editor that a fragment contributes by manifest data alone", async () => {
     const { page, errors } = await open();
     await page.evaluate(

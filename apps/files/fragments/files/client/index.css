@@ -15,7 +15,8 @@
 }
 
 /* The File Properties surface: the basic A2UI components, in the shadcn look. */
-.files-properties [data-a2ui-surface] .a2ui-text.h3 {
+/* The title: the surface's first Text (the basic catalog's Text takes only caption and body). */
+.files-properties [data-a2ui-surface] > [data-a2ui="Column"] > .a2ui-column > [data-a2ui="Text"]:first-child .a2ui-text {
   font-size: 1rem;
   font-weight: 600;
   word-break: break-all;
@@ -25,11 +26,11 @@
   color: var(--muted-foreground);
   word-break: break-all;
 }
-.files-properties [data-a2ui-surface] .a2ui-card .a2ui-row > .a2ui-text.caption:first-child {
+.files-properties [data-a2ui-surface] .a2ui-card .a2ui-row > [data-a2ui="Text"]:first-child .a2ui-text {
   min-width: 5.5rem;
   padding-top: 0.125rem;
 }
-.files-properties [data-a2ui-surface] .a2ui-card .a2ui-row > .a2ui-text:last-child {
+.files-properties [data-a2ui-surface] .a2ui-card .a2ui-row > [data-a2ui="Text"]:last-child .a2ui-text {
   font-size: 0.8125rem;
   word-break: break-all;
 }
@@ -44,4 +45,5 @@
 }
 .files-properties [data-a2ui-surface] .a2ui-row {
   flex-wrap: wrap;
+  align-items: baseline;
 }
