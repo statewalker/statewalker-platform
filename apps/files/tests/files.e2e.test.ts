@@ -294,7 +294,7 @@ describe("the files demo", () => {
     expect(errors).toEqual([]);
   });
 
-  it("shows the selection's properties in an A2UI surface whose buttons run the commands", async () => {
+  it("shows the selection's properties, whose buttons run the commands", async () => {
     const { page, errors } = await open();
     await expand(page, "file:///browser/media");
     await contextMenu(page, "file:///browser/media/gradient.png", /Properties/);

@@ -1,0 +1,7 @@
+/*
+ * Tailwind v4 content discovery for this package: a host's CSS `@import`s
+ * `@statewalker/files.view.react/styles` (or `@source`s this folder) so the utility classes the
+ * components use are emitted into its bundle.
+ */
+@source "./**/*.tsx";
+@source "./**/*.ts";

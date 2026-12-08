@@ -1,4 +1,4 @@
-// File icons by type (lucide), as the explorer, the properties view and the tests (data-icon) see them.
+// File icons by type (lucide), as the tree, the file panel and the tests (data-icon) see them.
 
 import type { EntryInfo, MountInfo } from "@statewalker/files.core";
 import {

@@ -1,49 +1,17 @@
 /*
- * The files fragment's prebuilt CSS: only the utilities it uses (its own sources and the shadcn
- * primitives it renders), against the shared shadcn tokens, without preflight.
+ * The files fragment's prebuilt CSS: only the utilities it uses (its own sources, the files
+ * components and the shadcn primitives it renders), against the shared shadcn tokens, without
+ * preflight.
  */
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @import "@statewalker/system.workbench/tokens.css";
 
 @source "./";
+@source "../../../node_modules/@statewalker/files.view.react/src";
 @source "../../../node_modules/@statewalker/ui.view.shadcn/src";
 
 /* The explorer's surface fills the panel, the tree its height (free space takes drops). */
 .files-explorer [data-a2ui-surface] {
   height: 100%;
-}
-
-/* The File Properties surface: the basic A2UI components, in the shadcn look. */
-/* The title: the surface's first Text (the basic catalog's Text takes only caption and body). */
-.files-properties [data-a2ui-surface] > [data-a2ui="Column"] > .a2ui-column > [data-a2ui="Text"]:first-child .a2ui-text {
-  font-size: 1rem;
-  font-weight: 600;
-  word-break: break-all;
-}
-.files-properties [data-a2ui-surface] .a2ui-text.caption {
-  font-size: 0.75rem;
-  color: var(--muted-foreground);
-  word-break: break-all;
-}
-.files-properties [data-a2ui-surface] .a2ui-card .a2ui-row > [data-a2ui="Text"]:first-child .a2ui-text {
-  min-width: 5.5rem;
-  padding-top: 0.125rem;
-}
-.files-properties [data-a2ui-surface] .a2ui-card .a2ui-row > [data-a2ui="Text"]:last-child .a2ui-text {
-  font-size: 0.8125rem;
-  word-break: break-all;
-}
-.files-properties [data-a2ui-surface] button {
-  font-size: 0.8125rem;
-  background: var(--background);
-  border-color: var(--border);
-  cursor: pointer;
-}
-.files-properties [data-a2ui-surface] button:hover {
-  background: var(--accent);
-}
-.files-properties [data-a2ui-surface] .a2ui-row {
-  flex-wrap: wrap;
-  align-items: baseline;
 }
