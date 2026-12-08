@@ -1,4 +1,6 @@
 // File icons by type (lucide), as the explorer, the properties view and the tests (data-icon) see them.
+
+import type { EntryInfo, MountInfo } from "@statewalker/files.core";
 import {
   ChevronRight,
   Cloud,
@@ -15,7 +17,6 @@ import {
   MemoryStick,
   Server,
 } from "lucide-react";
-import type { EntryInfo, MountInfo } from "./model.js";
 
 /** The icon's name for an entry (lucide's, kebab case). */
 export function iconName(entry: Pick<EntryInfo, "kind" | "mimeType">, open = false): string {

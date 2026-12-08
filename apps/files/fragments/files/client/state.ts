@@ -1,8 +1,7 @@
 // The explorer's state, kept by the fragment (one explorer): which folders are expanded, their
 // listings, the selection, the clipboard (copy or cut), and the folder a drag hovers. Views follow
 // it with `useExplorer` (useSyncExternalStore); the commands change it.
-import { useSyncExternalStore } from "react";
-import { changed as filesChanged, list, mounts, onChange, onMountsChange } from "./files.js";
+
 import {
   type EntryInfo,
   isWithin,
@@ -11,7 +10,9 @@ import {
   pathOf,
   rebase,
   uriOf,
-} from "./model.js";
+} from "@statewalker/files.core";
+import { useSyncExternalStore } from "react";
+import { changed as filesChanged, list, mounts, onChange, onMountsChange } from "./files.js";
 import { setFallbackSelection } from "./selection.js";
 
 export interface ExplorerState {

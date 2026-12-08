@@ -1,20 +1,20 @@
 // The pure parts of the file panels, the drop transfers and the default editors
 // (fragments/files/client/panel-model.ts, transfer.ts, default-editor.ts).
 import { describe, expect, it } from "vitest";
+import type { EditorData } from "../src/index.js";
 import {
   associationFor,
-  parseAssociations,
-  resolveEditors,
-  setAssociation,
-} from "../fragments/files/client/default-editor.js";
-import type { EditorData } from "../fragments/files/client/model.js";
-import {
   compareEntries,
   crumbsOf,
+  dropOptions,
+  invalidDrop,
   parentWithin,
+  parseAssociations,
+  planTransfer,
+  resolveEditors,
+  setAssociation,
   toggleSort,
-} from "../fragments/files/client/panel-model.js";
-import { dropOptions, invalidDrop, planTransfer } from "../fragments/files/client/transfer.js";
+} from "../src/index.js";
 
 const file = (name: string, size = 0, mtime = 0) => ({ name, kind: "file" as const, size, mtime });
 const dir = (name: string) => ({ name, kind: "directory" as const, size: 0, mtime: 0 });

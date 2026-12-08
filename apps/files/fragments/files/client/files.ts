@@ -11,12 +11,9 @@ import {
   points,
   settings,
 } from "@statewalker/client.core";
-import { type FilesApi, readFile } from "@statewalker/webrun-files";
-import { BrowserFilesApi } from "@statewalker/webrun-files-browser";
-import { MemFilesApi } from "@statewalker/webrun-files-mem";
-import { t, textOf } from "./i18n.js";
 import {
   childOf,
+  composeFiles,
   type EditorData,
   type EntryInfo,
   type FileTypeData,
@@ -25,14 +22,19 @@ import {
   isMountRoot,
   isWithin,
   type MountInfo,
+  MountRegistry,
+  type MountTypeExtension,
   mimeTypeOf,
   mountOf,
   parentOf,
   pathOf,
   sortEntries,
   uriOf,
-} from "./model.js";
-import { composeFiles, MountRegistry, type MountTypeExtension } from "./mounts.js";
+} from "@statewalker/files.core";
+import { type FilesApi, readFile } from "@statewalker/webrun-files";
+import { BrowserFilesApi } from "@statewalker/webrun-files-browser";
+import { MemFilesApi } from "@statewalker/webrun-files-mem";
+import { t, textOf } from "./i18n.js";
 import { seed } from "./seed.js";
 
 export const FILES = "org.statewalker.fragment-files";

@@ -10,6 +10,22 @@
 // folder), on `..` and on a breadcrumb segment.
 import { commands, type ViewPanel } from "@statewalker/client.core";
 import {
+  basenameOf,
+  compareEntries,
+  crumbsOf,
+  type EntryInfo,
+  extensionOf,
+  formatDate,
+  formatSize,
+  isMountRoot,
+  parentOf,
+  parentWithin,
+  type SortColumn,
+  type SortState,
+  sortOf,
+  toggleSort,
+} from "@statewalker/files.core";
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -31,24 +47,6 @@ import { dragUris, isFilesDrag, modifierOp, setDragData } from "./dnd.js";
 import { list, onChange, onMountsChange, own, stat } from "./files.js";
 import { onLanguage, sizeUnits, t, tp, useLanguage } from "./i18n.js";
 import { EntryIcon, iconName } from "./icons.js";
-import {
-  basenameOf,
-  type EntryInfo,
-  extensionOf,
-  formatSize,
-  isMountRoot,
-  parentOf,
-} from "./model.js";
-import {
-  compareEntries,
-  crumbsOf,
-  formatDate,
-  parentWithin,
-  type SortColumn,
-  type SortState,
-  sortOf,
-  toggleSort,
-} from "./panel-model.js";
 import {
   type FilesSelection,
   onSelectRequest,

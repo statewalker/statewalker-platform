@@ -2,7 +2,9 @@
 // `t(key, params, english)` reads the fragment's bundles (fragment.client.jsonc's `l10n` point),
 // the English inline text the fallback. Outside a page with the client API installed (the Node
 // tests of the pure parts) it gives the English text, filled. Views re-render on `useLanguage`.
+
 import { l10n, translator } from "@statewalker/client.core";
+import { setFilesErrorText } from "@statewalker/files.core";
 import { useEffect, useState } from "react";
 
 export const FILES_NAMESPACE = "org.statewalker.fragment-files";
@@ -102,3 +104,6 @@ export function tp(
 export function quote(name: string): string {
   return t("quote", { name }, "“{name}”");
 }
+
+// The refusals @statewalker/files.core makes (`FilesError`) read in the interface language.
+setFilesErrorText(t);

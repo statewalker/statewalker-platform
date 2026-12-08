@@ -2,7 +2,6 @@
 // paths they name in the composite FilesApi, MIME types by name (the built-ins and the
 // `file-types` point), the editors a file opens in (the `editors` point, by MIME type and
 // priority), free names for new entries and copies, and the explorer's sort order.
-import { t } from "./i18n.js";
 
 /** A mount: a storage shown as a root folder of the explorer, `file:///<id>/`. */
 export interface MountInfo {
@@ -49,18 +48,47 @@ export interface EditorData {
   readonly priority?: number;
 }
 
-/** Why a URI or a name was refused. */
+/** Why a URI or a name was refused: `key` names the text, `params` fill it. */
 export class FilesError extends Error {
   override readonly name = "FilesError";
+  constructor(
+    message: string,
+    readonly key?: string,
+    readonly params: Readonly<Record<string, unknown>> = {},
+  ) {
+    super(message);
+  }
 }
 
-/** A `FilesError` whose message is the fragment's text `errors.<key>` in the interface language. */
+/** Gives the text of `key` with `params` in the interface language, `english` by default. */
+export type FilesErrorText = (
+  key: string,
+  params: Readonly<Record<string, unknown>>,
+  english: string,
+) => string;
+
+/** English, `{name}` placeholders filled. */
+const englishText: FilesErrorText = (_key, params, english) =>
+  english.replace(/\{([\w.-]+)\}/g, (whole, name: string) =>
+    name in params ? String(params[name]) : whole,
+  );
+let errorText: FilesErrorText = englishText;
+
+/**
+ * Where `FilesError` messages take their text: the files fragment passes its translations
+ * (`errors.<key>`), so refusals read in the interface language. English when none is given.
+ */
+export function setFilesErrorText(text: FilesErrorText | undefined): void {
+  errorText = text ?? englishText;
+}
+
+/** A `FilesError` whose message is the text `errors.<key>`, as `setFilesErrorText` gives it. */
 export function filesError(
   key: string,
   params: Readonly<Record<string, unknown>>,
   english: string,
 ): FilesError {
-  return new FilesError(t(`errors.${key}`, params, english));
+  return new FilesError(errorText(`errors.${key}`, params, english), key, params);
 }
 
 const SCHEME = "file://";

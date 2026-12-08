@@ -1,5 +1,7 @@
 # @statewalker/mime.core
 
+> **Superseded by [`@statewalker/files.core`](../../packages/files.core/README.md)** (statewalker/statewalker-root#622, statewalker/statewalker-root#626). New code uses `files.core`; this package is kept for its current npm users and will be deprecated on npm once `files.core` is published.
+
 ## What it is
 
 The React-free dispatch core for opening files in MIME-typed viewers. It

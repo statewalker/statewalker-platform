@@ -5,6 +5,19 @@
 // of files onto the editor area opens them.
 import { dialogs } from "@statewalker/client.core";
 import {
+  basenameOf,
+  type ClashPolicy,
+  clashesOf,
+  dropOptions,
+  filesError,
+  invalidDrop,
+  parentOf,
+  planTransfer,
+  type TransferOp,
+  type TransferSource,
+  toUri,
+} from "@statewalker/files.core";
+import {
   choicesFor,
   closeViewsWithin,
   dialog,
@@ -19,17 +32,7 @@ import {
 import { dragUris, isFilesDrag } from "./dnd.js";
 import { changed, copyEntry, namesIn, removeEntry, roots, stat, statOrFail } from "./files.js";
 import { quote, t, tp } from "./i18n.js";
-import { basenameOf, filesError, parentOf, toUri } from "./model.js";
 import { requestSelect } from "./selection.js";
-import {
-  type ClashPolicy,
-  clashesOf,
-  dropOptions,
-  invalidDrop,
-  planTransfer,
-  type TransferOp,
-  type TransferSource,
-} from "./transfer.js";
 
 const CLASH_ACTIONS: readonly string[] = ["replace", "keep-both", "skip"];
 
