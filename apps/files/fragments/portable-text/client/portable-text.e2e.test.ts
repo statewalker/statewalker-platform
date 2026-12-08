@@ -138,7 +138,17 @@ describe("the PortableText editor", () => {
     // A link on a selected word, through the link dialog.
     await caretAfter(page, "Plain then");
     await page.keyboard.press("Home");
-    for (let i = 0; i < 5; i++) await page.keyboard.press("Shift+ArrowRight");
+    // The editor follows the DOM selection asynchronously: wait until the whole word is selected
+    // in the page before the link button reads the editor's selection.
+    await expect.poll(() => page.evaluate(() => window.getSelection()?.focusOffset)).toBe(0);
+    for (let i = 0; i < 5; i++) {
+      await page.keyboard.press("Shift+ArrowRight");
+      await expect
+        .poll(() => page.evaluate(() => window.getSelection()?.toString().length))
+        .toBe(i + 1);
+    }
+    await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe("Plain");
+    await page.waitForTimeout(100);
     await toolbar(page).getByTestId("pt-link").click();
     await dialog(page).getByRole("textbox").fill("https://example.com/");
     await dialog(page).getByRole("button", { name: "Apply" }).click();
