@@ -57,14 +57,19 @@ function rowsOf(state: ExplorerState, rootNames: ReadonlyMap<string, EntryInfo>)
 }
 
 /** The item kind the explorer's context menu entries test (`filesItemKind`). */
-const kindOf = (row: Row) => (row.root ? "root" : row.entry.kind === "directory" ? "folder" : "file");
+const kindOf = (row: Row) =>
+  row.root ? "root" : row.entry.kind === "directory" ? "folder" : "file";
 
 /** Describe the item on the panel (the menus' `when`, the status bar's selection). */
 export function describeItem(panel: ViewPanel | undefined, row: Row | undefined): void {
   panel?.setContext({
     filesItemKind: row ? kindOf(row) : undefined,
     filesUri: row?.entry.uri,
-    filesSelection: row ? (row.root ? row.entry.name : row.entry.uri.replace(/^file:\/\/\//, "")) : undefined,
+    filesSelection: row
+      ? row.root
+        ? row.entry.name
+        : row.entry.uri.replace(/^file:\/\/\//, "")
+      : undefined,
   });
 }
 
@@ -86,14 +91,32 @@ export function FilesTreeView({ props, emit }: TreeProps) {
   const rows = rowsOf(state, rootNames);
   const selectedRow = rows.find((r) => r.entry.uri === state.selected);
 
-  // The selection moves the panel's context (the status bar), and keeps the row in view.
+  // The selection moves the panel's context (the status bar), and keeps the row in view. With
+  // nothing selected the first mount is described: the workbench offers the context menu only
+  // while it has entries for the panel's context, so `filesItemKind` is never left unset.
+  const describedRow = selectedRow ?? rows.find((r) => r.root);
   useEffect(() => {
-    describeItem(panel, selectedRow);
+    describeItem(panel, describedRow);
     if (state.selected)
       list.current
         ?.querySelector(`[data-uri="${CSS.escape(state.selected)}"]`)
         ?.scrollIntoView({ block: "nearest" });
-  }, [panel, state.selected, selectedRow?.open]);
+  }, [panel, state.selected, describedRow?.entry.uri, describedRow?.open]);
+
+  // The dock activates a panel when focus enters it. The tree may still hold the focus from
+  // before the workbench made another panel active (a moved file's tab): then no focus enters on
+  // a click, so let it go and take it back once the dock has seen it leave (its focus tracker
+  // settles a blur in a timeout). (`panel.isActive()` cannot tell: the workbench's model and the
+  // dock disagree there.)
+  const focusTree = () => {
+    const tree = list.current;
+    if (!tree) return;
+    const group = tree.closest(".dv-groupview");
+    if (document.activeElement === tree && group && !group.classList.contains("dv-active-group")) {
+      tree.blur();
+      setTimeout(() => tree.focus());
+    } else tree.focus();
+  };
 
   const activate = (row: Row) => {
     if (row.entry.kind === "directory") void toggle(row.entry.uri);
@@ -191,7 +214,8 @@ export function FilesTreeView({ props, emit }: TreeProps) {
       onKeyDown={onKeyDown}
       onContextMenu={onBackgroundContextMenu}
       onDragLeave={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropTarget(undefined);
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+          setDropTarget(undefined);
       }}
       onDragEnd={() => setDropTarget(undefined)}
     >
@@ -207,6 +231,10 @@ export function FilesTreeView({ props, emit }: TreeProps) {
         const cut = state.clipboard?.mode === "cut" && isWithin(entry.uri, state.clipboard.uri);
         const error = state.errors.get(entry.uri);
         return (
+          // The tree holds the focus and the keys (arrows, Enter) for its rows, as a single-tab-stop
+          // tree does; a row takes clicks only.
+          // biome-ignore lint/a11y/useFocusableInteractive: the tree is the tab stop
+          // biome-ignore lint/a11y/useKeyWithClickEvents: the tree handles the keys
           <div
             key={entry.uri}
             role="treeitem"
@@ -228,7 +256,7 @@ export function FilesTreeView({ props, emit }: TreeProps) {
             onClick={() => {
               select(entry.uri);
               if (entry.kind === "directory") void toggle(entry.uri);
-              list.current?.focus();
+              focusTree();
             }}
             onDoubleClick={() => {
               if (entry.kind === "file") emit("open", { uri: entry.uri });
@@ -250,6 +278,7 @@ export function FilesTreeView({ props, emit }: TreeProps) {
         );
       })}
       {/* The free space: a drop there goes to the first mount, a right click is about it. */}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: a drop zone, no control */}
       <div
         className="flex-1"
         onDragOver={(event) => {

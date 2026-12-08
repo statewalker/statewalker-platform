@@ -7,10 +7,9 @@ import { type A2ui, installedA2ui } from "@statewalker/system.a2ui";
 import { A2uiSurface, createRegistry } from "@statewalker/system.a2ui/client";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { welcomeOnce } from "./commands.js";
-import { FILES, storage } from "./files.js";
-import { type ViewPanel, PanelContext } from "./panel.js";
+import { FILES, own, storage } from "./files.js";
+import { PanelContext, type ViewPanel } from "./panel.js";
 import { refresh, startExplorer } from "./state.js";
-import { own } from "./files.js";
 
 export const EXPLORER_SURFACE = `${FILES}/explorer`;
 
@@ -82,7 +81,12 @@ export function ExplorerView({ panel }: { panel?: ViewPanel }) {
         filesStorage: mounts[0]?.backend === "opfs" ? "Storage: OPFS" : "Storage: memory",
       });
       const roots = mounts.map((m) => ({ uri: `file:///${m.id}`, name: m.title }));
-      const failure = await ensureSurface(a2ui, EXPLORER_SURFACE, () => explorerSurface(a2ui, roots), "Explorer");
+      const failure = await ensureSurface(
+        a2ui,
+        EXPLORER_SURFACE,
+        () => explorerSurface(a2ui, roots),
+        "Explorer",
+      );
       if (live) setError(failure);
       await startExplorer();
       await welcomeOnce();

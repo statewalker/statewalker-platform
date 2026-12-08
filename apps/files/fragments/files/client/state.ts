@@ -126,7 +126,8 @@ export async function refresh(): Promise<void> {
 /** Expand the folders down to `uri` and select it. */
 export async function reveal(uri: string): Promise<void> {
   const segments = pathOf(uri).split("/").filter(Boolean);
-  for (let i = 1; i < segments.length; i++) await expand(uriOf(`/${segments.slice(0, i).join("/")}`));
+  for (let i = 1; i < segments.length; i++)
+    await expand(uriOf(`/${segments.slice(0, i).join("/")}`));
   select(uri);
 }
 
@@ -135,7 +136,8 @@ export async function reveal(uri: string): Promise<void> {
  * the selection and the clipboard inside it re-keyed or dropped.
  */
 export function entryMoved(from: string, to?: string): void {
-  const move = (uri: string) => (isWithin(uri, from) ? (to ? rebase(uri, from, to) : undefined) : uri);
+  const move = (uri: string) =>
+    isWithin(uri, from) ? (to ? rebase(uri, from, to) : undefined) : uri;
   const expanded = new Set<string>();
   for (const uri of state.expanded) {
     const next = move(uri);

@@ -11,7 +11,7 @@ import { useA2ui } from "./explorer.js";
 import { editors, FILES, fileTypes, onChange, stat, storage } from "./files.js";
 import { editorsFor, formatSize, mimeTypeOf, mountOf } from "./model.js";
 import type { ViewPanel } from "./panel.js";
-import { observeExplorer, explorerState } from "./state.js";
+import { explorerState, observeExplorer } from "./state.js";
 
 export const PROPERTIES_SURFACE = `${FILES}/properties`;
 
@@ -44,9 +44,10 @@ async function propertiesOf(uri: string | undefined): Promise<FileProperties> {
   if (!entry) return { ...NONE, name: "Gone", uri };
   const { mounts } = await storage();
   const mount = mounts.find((m) => m.id === mountOf(uri));
-  const mimeType = entry.mimeType ?? (entry.kind === "file" ? mimeTypeOf(entry.name, fileTypes()) : "");
+  const mimeType =
+    entry.mimeType ?? (entry.kind === "file" ? mimeTypeOf(entry.name, fileTypes()) : "");
   const editor =
-    entry.kind === "file" ? editorsFor(editors(), mimeType, entry.name)[0]?.title ?? "none" : "";
+    entry.kind === "file" ? (editorsFor(editors(), mimeType, entry.name)[0]?.title ?? "none") : "";
   return {
     uri: entry.uri,
     name: entry.name,
@@ -134,7 +135,10 @@ export function PropertiesView(_: { panel?: ViewPanel }) {
       if (!live) return;
       if (!a2ui.surface(PROPERTIES_SURFACE)) return;
       await a2ui.process(
-        { version: "1.0", updateDataModel: { surfaceId: PROPERTIES_SURFACE, path: "/file", value: file } },
+        {
+          version: "1.0",
+          updateDataModel: { surfaceId: PROPERTIES_SURFACE, path: "/file", value: file },
+        },
         { origin: "user" },
       );
     };

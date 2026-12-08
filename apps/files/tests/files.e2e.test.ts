@@ -1,0 +1,286 @@
+// The files demo in Chromium, served from `dist/` (`pnpm run build` first): the Explorer over the
+// seeded storage (memory, `?storage=memory`, so each test starts from the seed), files opened in
+// their editors' tabs, the file operations through the context menu, the keyboard, the dialogs
+// and drag and drop, the open-by-URI command, and an editor contributed by manifest data alone.
+import { existsSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { type Browser, chromium, type Page } from "playwright";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { type Launched, launch } from "../scripts/launch.mjs";
+
+const ROOT = resolve(import.meta.dirname, "..");
+const DIST = join(ROOT, "dist");
+const FILES = "org.statewalker.files";
+
+let browser: Browser;
+let app: Launched;
+beforeAll(async () => {
+  if (!existsSync(join(DIST, "index.html"))) {
+    throw new Error(`no build at ${DIST}: run \`pnpm run build\` in apps/files first`);
+  }
+  browser = await chromium.launch();
+  app = await launch("browser");
+});
+afterAll(async () => {
+  await browser?.close();
+  await app?.close();
+});
+
+/** The app in a fresh profile and fresh (memory) storage, the welcome file open. */
+async function open(): Promise<{ page: Page; errors: string[] }> {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 860 } });
+  const page = await context.newPage();
+  page.setDefaultTimeout(20_000);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto(`${app.url}?storage=memory`);
+  await page.waitForFunction(() => window.platform !== undefined);
+  await row(page, "file:///browser/welcome.md").waitFor();
+  await tab(page, "welcome.md").waitFor();
+  return { page, errors };
+}
+
+const row = (page: Page, uri: string) => page.locator(`[role="treeitem"][data-uri="${uri}"]`);
+const tab = (page: Page, title: string) =>
+  page.locator(".dv-tab", { has: page.getByText(title, { exact: true }) });
+const dialog = (page: Page) => page.getByTestId("dialog");
+
+/** The open view instances, as the workbench lists them. */
+const views = (page: Page) =>
+  page.evaluate(async () => {
+    const { views } = await window.platform.commands.call<{
+      views: { view: string; instance?: string; title?: string }[];
+    }>("system.workbench/list-views");
+    return views;
+  });
+
+/** Whether the storage has an entry (the files fragment's own `stat` command). */
+const exists = (page: Page, uri: string) =>
+  page.evaluate(
+    async ({ uri, id }) =>
+      (await window.platform.commands.call<{ exists: boolean }>(`${id}/stat`, { uri })).exists,
+    { uri, id: FILES },
+  );
+
+/** Right-click a row and pick a context menu entry. */
+async function contextMenu(page: Page, uri: string, entry: RegExp): Promise<void> {
+  // A dialog closing still holds the page's pointer events for its animation.
+  await dialog(page).waitFor({ state: "detached" });
+  await expect.poll(() => page.evaluate(() => document.body.style.pointerEvents)).not.toBe("none");
+  await row(page, uri).click({ button: "right" });
+  await page.getByRole("menuitem", { name: entry }).click();
+}
+
+/** Expand a folder row (a click toggles it). */
+async function expand(page: Page, uri: string): Promise<void> {
+  const folder = row(page, uri);
+  if ((await folder.getAttribute("aria-expanded")) !== "true") await folder.click();
+  await expect.poll(() => folder.getAttribute("aria-expanded")).toBe("true");
+}
+
+describe("the files demo", () => {
+  it("shows the mounts and the seed, and opens a file from the explorer in its editor", async () => {
+    const { page, errors } = await open();
+    await expect
+      .poll(() => page.locator('[role="treeitem"][data-kind="root"]').allInnerTexts())
+      .toEqual(["BROWSER STORAGE", "TEMPORARY"]);
+    await expand(page, "file:///browser/notes");
+    await row(page, "file:///browser/notes/ideas.md").dblclick();
+    await tab(page, "ideas.md").waitFor();
+    const opened = await views(page);
+    expect(opened).toContainEqual(
+      expect.objectContaining({ instance: "file:///browser/notes/ideas.md", title: "ideas.md" }),
+    );
+    // Markdown opens in the Markdown fragment's editor, the PNG in the image viewer.
+    const ideas = opened.find((v) => v.instance === "file:///browser/notes/ideas.md");
+    expect(ideas?.view).toMatch(/^org\.statewalker\.(markdown|text-editor)\//);
+    await expand(page, "file:///browser/media");
+    await row(page, "file:///browser/media/gradient.png").dblclick();
+    await tab(page, "gradient.png").waitFor();
+    expect(
+      (await views(page)).find((v) => v.instance === "file:///browser/media/gradient.png")?.view,
+    ).toBe("org.statewalker.image-viewer/viewer");
+    expect(errors).toEqual([]);
+  });
+
+  it("creates, renames, copies and pastes, moves by drag and deletes entries", async () => {
+    const { page, errors } = await open();
+
+    // A new folder in the mount, through the context menu and its dialog.
+    await contextMenu(page, "file:///browser", /New Folder/);
+    await dialog(page).getByRole("textbox").fill("drafts");
+    await dialog(page).getByRole("button", { name: "Create" }).click();
+    await row(page, "file:///browser/drafts").waitFor();
+
+    // A new file in it: it opens in its editor.
+    await contextMenu(page, "file:///browser/drafts", /New File/);
+    await dialog(page).getByRole("textbox").fill("plan.md");
+    await dialog(page).getByRole("button", { name: "Create" }).click();
+    await row(page, "file:///browser/drafts/plan.md").waitFor();
+    await tab(page, "plan.md").waitFor();
+
+    // F2 renames the selected entry; its open tab follows it.
+    await row(page, "file:///browser/drafts/plan.md").click();
+    await page.keyboard.press("F2");
+    await dialog(page).getByRole("textbox").fill("roadmap.md");
+    await dialog(page).getByRole("button", { name: "Rename" }).click();
+    await row(page, "file:///browser/drafts/roadmap.md").waitFor();
+    await tab(page, "roadmap.md").waitFor();
+    expect(await exists(page, "file:///browser/drafts/plan.md")).toBe(false);
+    expect((await views(page)).map((v) => v.instance)).toContain(
+      "file:///browser/drafts/roadmap.md",
+    );
+
+    // Copy, then paste into the same folder: a free name.
+    await contextMenu(page, "file:///browser/welcome.md", /^Copy(?! Path)/);
+    await contextMenu(page, "file:///browser/drafts", /Paste/);
+    await row(page, "file:///browser/drafts/welcome.md").waitFor();
+    await contextMenu(page, "file:///browser/drafts", /Paste/);
+    await row(page, "file:///browser/drafts/welcome%20copy.md").waitFor();
+    expect(await exists(page, "file:///browser/welcome.md")).toBe(true);
+
+    // Drag a file onto another folder: it moves.
+    await expand(page, "file:///browser/docs");
+    await row(page, "file:///browser/drafts/roadmap.md").dragTo(row(page, "file:///browser/docs"));
+    await row(page, "file:///browser/docs/roadmap.md").waitFor();
+    expect(await exists(page, "file:///browser/drafts/roadmap.md")).toBe(false);
+    await tab(page, "roadmap.md").waitFor();
+    expect((await views(page)).map((v) => v.instance)).toContain("file:///browser/docs/roadmap.md");
+
+    // Delete asks first; the folder and what it holds go.
+    await row(page, "file:///browser/drafts").click();
+    await page.locator(".dv-active-group [data-testid=files-tree]").waitFor();
+    await page.keyboard.press("Delete");
+    await expect.poll(() => dialog(page).innerText()).toContain("drafts");
+    await dialog(page).getByRole("button", { name: "Delete" }).click();
+    await row(page, "file:///browser/drafts").waitFor({ state: "detached" });
+    expect(await exists(page, "file:///browser/drafts/welcome.md")).toBe(false);
+
+    // Deleting an open file closes its tab.
+    await contextMenu(page, "file:///browser/docs/roadmap.md", /Delete/);
+    await dialog(page).getByRole("button", { name: "Delete" }).click();
+    await tab(page, "roadmap.md").waitFor({ state: "detached" });
+    expect(errors).toEqual([]);
+  });
+
+  it("opens a file by URI, revealing it, and reports a missing one", async () => {
+    const { page, errors } = await open();
+    await page.evaluate(
+      (id) => window.platform.commands.call(`${id}/open`, { uri: "file:///browser/src/hello.ts" }),
+      FILES,
+    );
+    await tab(page, "hello.ts").waitFor();
+    await expect
+      .poll(() => row(page, "file:///browser/src/hello.ts").getAttribute("aria-selected"))
+      .toBe("true");
+    const refused = await page.evaluate(
+      (id) =>
+        window.platform.commands.call(`${id}/open`, { uri: "file:///browser/nope.md" }).then(
+          () => "opened",
+          // The bus keeps the handler's error as the cause.
+          (error: Error) => String(error.cause ?? error),
+        ),
+      FILES,
+    );
+    expect(refused).toMatch(/nope\.md/);
+    // Reading and writing by URI, as other fragments do.
+    const text = await page.evaluate(async (id) => {
+      await window.platform.commands.call(`${id}/write`, {
+        uri: "file:///temp/a.txt",
+        text: "hello",
+      });
+      return (
+        await window.platform.commands.call<{ text: string }>(`${id}/read`, {
+          uri: "file:///temp/a.txt",
+        })
+      ).text;
+    }, FILES);
+    expect(text).toBe("hello");
+    expect(errors).toEqual([]);
+  });
+
+  it("uses an editor that a fragment contributes by manifest data alone", async () => {
+    const { page, errors } = await open();
+    await page.evaluate(
+      (id) =>
+        window.platform.commands.call(`${id}/write`, {
+          uri: "file:///temp/report.demo",
+          text: "x,y",
+        }),
+      FILES,
+    );
+    // No editor takes `application/x-demo` yet.
+    const before = await page.evaluate(
+      (id) =>
+        window.platform.commands.call<{ editors: { id: string }[] }>(`${id}/editors-for`, {
+          uri: "file:///temp/report.demo",
+        }),
+      FILES,
+    );
+    expect(before.editors.map((e) => e.id)).not.toContain("demo");
+
+    // A fragment with no code: a file type and an editor entry pointing at the text editor's view.
+    await page.evaluate(async () => {
+      const manifest = JSON.stringify({
+        $schema: "../../node_modules/@statewalker/kernel.core/schemas/fragment.v1.schema.json",
+        id: "org.example.demo-files",
+        version: "0.1.0",
+        name: "Demo files",
+        engines: { platform: "^0.1.0" },
+        aspects: { client: {} },
+      });
+      const client = JSON.stringify({
+        $schema:
+          "../../node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
+        extensions: [
+          {
+            point: "org.statewalker.files/file-types",
+            data: {
+              mimeType: "application/x-demo",
+              extensions: [".demo"],
+              title: "Demo",
+              binary: false,
+            },
+          },
+          {
+            point: "org.statewalker.files/editors",
+            data: {
+              id: "demo",
+              title: "Demo Editor",
+              view: "org.statewalker.text-editor/editor",
+              mimeTypes: ["application/x-demo"],
+              priority: 10,
+            },
+          },
+        ],
+      });
+      const { kernel } = window.platform;
+      const [installed] = await kernel.install([
+        { "fragment.jsonc": manifest, "fragment.client.jsonc": client },
+      ]);
+      if (installed) await kernel.enable(installed.id);
+    });
+    await expect
+      .poll(() =>
+        page.evaluate(
+          async (id) =>
+            (
+              await window.platform.commands.call<{
+                mimeType: string;
+                editors: { id: string; default: boolean }[];
+              }>(`${id}/editors-for`, { uri: "file:///temp/report.demo" })
+            ).editors[0],
+          FILES,
+        ),
+      )
+      .toEqual(expect.objectContaining({ id: "demo", default: true }));
+
+    await expand(page, "file:///temp");
+    await row(page, "file:///temp/report.demo").dblclick();
+    await tab(page, "report.demo").waitFor();
+    expect((await views(page)).find((v) => v.instance === "file:///temp/report.demo")?.view).toBe(
+      "org.statewalker.text-editor/editor",
+    );
+    expect(errors).toEqual([]);
+  });
+});

@@ -14,12 +14,7 @@
       "description": "Editors, each a `multiple` view opening one file, picked by MIME type and priority.",
       "schema": {
         "type": "object",
-        "required": [
-          "id",
-          "title",
-          "view",
-          "mimeTypes"
-        ],
+        "required": ["id", "title", "view", "mimeTypes"],
         "additionalProperties": false,
         "properties": {
           "id": {
@@ -66,9 +61,7 @@
       "description": "File names to MIME types: by extension or exact name, beside the built-ins.",
       "schema": {
         "type": "object",
-        "required": [
-          "mimeType"
-        ],
+        "required": ["mimeType"],
         "additionalProperties": false,
         "properties": {
           "mimeType": {
@@ -302,9 +295,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": [
-                    "uri"
-                  ],
+                  "required": ["uri"],
                   "properties": {
                     "uri": {
                       "type": "string",
@@ -312,10 +303,7 @@
                       "pattern": "^file:///"
                     },
                     "encoding": {
-                      "enum": [
-                        "text",
-                        "base64"
-                      ],
+                      "enum": ["text", "base64"],
                       "description": "`text` by default."
                     }
                   }
@@ -330,12 +318,7 @@
                 "application/json": {
                   "schema": {
                     "type": "object",
-                    "required": [
-                      "uri",
-                      "mimeType",
-                      "size",
-                      "mtime"
-                    ],
+                    "required": ["uri", "mimeType", "size", "mtime"],
                     "properties": {
                       "uri": {
                         "type": "string",
@@ -383,9 +366,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": [
-                    "uri"
-                  ],
+                  "required": ["uri"],
                   "properties": {
                     "uri": {
                       "type": "string",
@@ -410,11 +391,7 @@
                 "application/json": {
                   "schema": {
                     "type": "object",
-                    "required": [
-                      "uri",
-                      "size",
-                      "mtime"
-                    ],
+                    "required": ["uri", "size", "mtime"],
                     "properties": {
                       "uri": {
                         "type": "string",
@@ -453,9 +430,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": [
-                    "uri"
-                  ],
+                  "required": ["uri"],
                   "properties": {
                     "uri": {
                       "type": "string",
@@ -474,9 +449,7 @@
                 "application/json": {
                   "schema": {
                     "type": "object",
-                    "required": [
-                      "uri"
-                    ],
+                    "required": ["uri"],
                     "properties": {
                       "uri": {
                         "type": "string",
@@ -488,10 +461,7 @@
                         "description": "The entry's name (the mount's title for a mount root)."
                       },
                       "kind": {
-                        "enum": [
-                          "file",
-                          "directory"
-                        ]
+                        "enum": ["file", "directory"]
                       },
                       "size": {
                         "type": "integer",
@@ -535,9 +505,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": [
-                    "uri"
-                  ],
+                  "required": ["uri"],
                   "properties": {
                     "uri": {
                       "type": "string",
@@ -556,17 +524,13 @@
                 "application/json": {
                   "schema": {
                     "type": "object",
-                    "required": [
-                      "entries"
-                    ],
+                    "required": ["entries"],
                     "properties": {
                       "entries": {
                         "type": "array",
                         "items": {
                           "type": "object",
-                          "required": [
-                            "uri"
-                          ],
+                          "required": ["uri"],
                           "properties": {
                             "uri": {
                               "type": "string",
@@ -578,10 +542,7 @@
                               "description": "The entry's name (the mount's title for a mount root)."
                             },
                             "kind": {
-                              "enum": [
-                                "file",
-                                "directory"
-                              ]
+                              "enum": ["file", "directory"]
                             },
                             "size": {
                               "type": "integer",
@@ -628,9 +589,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": [
-                    "uri"
-                  ],
+                  "required": ["uri"],
                   "properties": {
                     "uri": {
                       "type": "string",
@@ -649,9 +608,7 @@
                 "application/json": {
                   "schema": {
                     "type": "object",
-                    "required": [
-                      "mimeType"
-                    ],
+                    "required": ["mimeType"],
                     "properties": {
                       "mimeType": {
                         "type": "string"
@@ -682,9 +639,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": [
-                    "uri"
-                  ],
+                  "required": ["uri"],
                   "properties": {
                     "uri": {
                       "type": "string",
@@ -703,9 +658,7 @@
                 "application/json": {
                   "schema": {
                     "type": "object",
-                    "required": [
-                      "editors"
-                    ],
+                    "required": ["editors"],
                     "properties": {
                       "editors": {
                         "type": "array",
@@ -933,9 +886,7 @@
                 "application/json": {
                   "schema": {
                     "type": "object",
-                    "required": [
-                      "deleted"
-                    ],
+                    "required": ["deleted"],
                     "properties": {
                       "deleted": {
                         "type": "boolean"
@@ -1150,10 +1101,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": [
-                    "from",
-                    "to"
-                  ],
+                  "required": ["from", "to"],
                   "properties": {
                     "from": {
                       "type": "string",
@@ -1177,9 +1125,7 @@
                 "application/json": {
                   "schema": {
                     "type": "object",
-                    "required": [
-                      "uri"
-                    ],
+                    "required": ["uri"],
                     "properties": {
                       "uri": {
                         "type": "string",
@@ -1266,9 +1212,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": [
-                    "uri"
-                  ],
+                  "required": ["uri"],
                   "properties": {
                     "uri": {
                       "type": "string",
@@ -2030,10 +1974,7 @@
               "type": "string",
               "title": "Browser Storage keeps files in",
               "description": "Takes effect on the next start. `?storage=memory` in the address overrides it.",
-              "enum": [
-                "browser",
-                "memory"
-              ],
+              "enum": ["browser", "memory"],
               "default": "browser"
             }
           }

@@ -46,8 +46,8 @@ import {
 import {
   collapseAll,
   entryMoved,
-  explorerState,
   expand,
+  explorerState,
   refresh,
   reveal,
   select,
@@ -110,7 +110,10 @@ async function openedViews(): Promise<readonly OpenedView[]> {
 /** The open views showing a file at or inside `uri` (instances keyed by a file URI). */
 async function viewsWithin(uri: string): Promise<OpenedView[]> {
   return (await openedViews()).filter(
-    (v) => typeof v.instance === "string" && v.instance.startsWith("file:///") && isWithin(v.instance, uri),
+    (v) =>
+      typeof v.instance === "string" &&
+      v.instance.startsWith("file:///") &&
+      isWithin(v.instance, uri),
   );
 }
 
@@ -172,7 +175,7 @@ async function openIn(entry: EntryInfo, editor: EditorChoice): Promise<string> {
   });
 }
 
-/** `open`: a file in its default editor (or the one named); a folder is revealed and expanded. */
+/** `open`: a file in its default editor (or the one named), revealed; a folder revealed and expanded. */
 export async function openCommand(input: { uri?: string; editor?: string } = {}) {
   try {
     const entry = await statOrFail(target(input.uri, "a file"));
@@ -183,10 +186,10 @@ export async function openCommand(input: { uri?: string; editor?: string } = {})
     }
     const choices = choicesFor(entry);
     const editor = input.editor
-      ? choices.find((c) => c.id === input.editor) ??
+      ? (choices.find((c) => c.id === input.editor) ??
         (() => {
           throw new FilesError(`The editor "${input.editor}" does not open ${entry.name}.`);
-        })()
+        })())
       : choices[0];
     if (!editor) {
       void notifications
@@ -197,7 +200,7 @@ export async function openCommand(input: { uri?: string; editor?: string } = {})
         .catch(() => {});
       return {};
     }
-    select(entry.uri);
+    await reveal(entry.uri);
     return { id: await openIn(entry, editor) };
   } catch (error) {
     report("Could not open the file", error);
@@ -273,7 +276,8 @@ export async function writeCommand(input: { uri: string; text?: string; base64?:
 
 export async function statCommand(input: { uri: string }) {
   const uri = toUri(input.uri);
-  return (await stat(uri)) ?? { uri, exists: false };
+  const entry = await stat(uri);
+  return entry ? { ...entry, exists: true } : { uri, exists: false };
 }
 
 export async function listCommand(input: { uri: string }) {
@@ -382,8 +386,7 @@ export async function deleteCommand(input: { uri?: string; confirm?: boolean } =
   if (isMountRoot(uri)) throw new FilesError("A mount's root cannot be deleted.");
   const entry = await statOrFail(uri);
   if (input.confirm !== false && settingsOf().confirmDelete) {
-    const contents =
-      entry.kind === "directory" ? ` and everything in it` : "";
+    const contents = entry.kind === "directory" ? ` and everything in it` : "";
     const answer = await dialogs.show(dialog("delete"), {
       name: entry.name,
       kind: entry.kind === "directory" ? "Folder" : "File",
@@ -445,7 +448,10 @@ export async function duplicateCommand(input: { uri?: string } = {}) {
   if (isMountRoot(uri)) throw new FilesError("A mount cannot be duplicated.");
   const entry = await statOrFail(uri);
   const folder = parentOf(uri);
-  const to = childOf(folder, freeName(entry.name, await namesIn(folder), entry.kind === "directory"));
+  const to = childOf(
+    folder,
+    freeName(entry.name, await namesIn(folder), entry.kind === "directory"),
+  );
   await copyEntry(uri, to);
   changed(folder);
   select(to);

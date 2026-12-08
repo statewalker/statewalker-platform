@@ -63,6 +63,7 @@ export function seed(): Seed {
     "/src/hello.ts": [
       "/** Greets someone. */",
       "export function hello(name: string): string {",
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the seeded file's own template string
       "  return `Hello, ${name}!`;",
       "}",
       "",
@@ -70,7 +71,13 @@ export function seed(): Seed {
       "",
     ].join("\n"),
     "/data/sample.json": `${JSON.stringify(
-      { name: "sample", items: [{ id: 1, title: "First" }, { id: 2, title: "Second" }] },
+      {
+        name: "sample",
+        items: [
+          { id: 1, title: "First" },
+          { id: 2, title: "Second" },
+        ],
+      },
       null,
       2,
     )}\n`,
