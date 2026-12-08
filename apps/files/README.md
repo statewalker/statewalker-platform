@@ -9,7 +9,7 @@ pnpm --filter @statewalker/files.app start      # http://127.0.0.1:4173/
 http://127.0.0.1:4173/?storage=memory           # the same, the browser storage in memory
 ```
 
-The kernel loads the core fragments, then the app's baseline (`application.json`): the files fragment (`org.statewalker.fragment-files`, in `fragments/files/`), four editors, the text editor, Markdown, PortableText and the image viewer (`fragments/text-editor/`, `markdown/`, `portable-text/`, `image-viewer/`), and the S3 fragment (`org.statewalker.fragment-s3`, `fragments/s3/`). The default layout puts the Explorer in the left zone.
+The kernel loads the core fragments, then the app's baseline (`application.json`): the files fragment (`org.statewalker.fragment-files`, in `fragments/files/`), four editors, the text editor, Markdown, PortableText and the image viewer (`fragments/text-editor/`, `markdown/`, `portable-text/`, `image-viewer/`), and the S3 fragment (`org.statewalker.fragment-s3`, `fragments/s3/`). Each baseline entry names its fragment with a version range (`{ "id", "range" }`): the boot installs the highest version inside it of the archives `dist/archives/index.json` lists (statewalker/statewalker-root#628). The default layout puts the Explorer in the left zone.
 
 ### Storages
 

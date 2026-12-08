@@ -2228,6 +2228,9 @@ importers:
       '@statewalker/cellb':
         specifier: 'catalog:'
         version: 0.21.1(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.0))(esbuild@0.28.2)(typescript@7.0.2)
+      '@statewalker/fragment-build.node':
+        specifier: workspace:^
+        version: link:../fragment-build.node
       '@statewalker/host-jobs.node':
         specifier: workspace:^
         version: link:../host-jobs.node

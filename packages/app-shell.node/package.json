@@ -49,6 +49,7 @@
   },
   "dependencies": {
     "@statewalker/cellb": "catalog:",
+    "@statewalker/fragment-build.node": "workspace:^",
     "@statewalker/host-jobs.node": "workspace:^",
     "@statewalker/kernel.core": "workspace:^",
     "@statewalker/system.commands": "workspace:^",

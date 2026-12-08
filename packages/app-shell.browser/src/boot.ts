@@ -19,6 +19,8 @@ import {
   type ActivationContext,
   type ArchiveStore,
   activeFragmentsSlot,
+  type BaselineEntry,
+  baselineId,
   type ClassMigration,
   createKernel,
   createProfileArchiveStore,
@@ -127,7 +129,16 @@ import {
   type Workbench,
 } from "@statewalker/system.workbench";
 import { type AppPoints, createAppPoints } from "./app-points.js";
-import { reinstallFromProfile } from "./archive-choice.js";
+import { type ArchiveRoots, archiveRoots, reinstallFromProfile } from "./archive-choice.js";
+
+export {
+  type ArchiveRoots,
+  archiveRoots,
+  type CatalogEntry,
+  type CatalogIndex,
+  catalogRoots,
+} from "./archive-choice.js";
+
 import { FRAGMENT_ARCHIVE_TOPIC, type TabSignals } from "./tab-signals.js";
 
 /** What the shell runs: also `window.platform`, for tests and the console. */
@@ -193,11 +204,14 @@ export interface Platform {
  * An application: its brand (as system.appearance's `branding` point takes it), its baseline
  * fragments (installed on first run; disableable, not removable) and its default layout: the views
  * it opens in the centre (`open`), or the views of each zone (a workbench layout contribution).
+ * A baseline entry is a fragment id (the catalog's own archive of it, whatever its version) or
+ * `{ id, range }` (the highest version of the catalog inside the semver range,
+ * statewalker/statewalker-root#628).
  */
 export interface ApplicationDefinition {
   readonly id: string;
   readonly brand: BrandData;
-  readonly baseline: readonly string[];
+  readonly baseline: readonly BaselineEntry[];
   readonly layout: { readonly open: readonly string[] } | LayoutContribution;
 }
 
@@ -254,7 +268,7 @@ export interface AgentsOptions {
 
 /** What the profile records of the application: its first run happened. */
 export interface ApplicationRecord {
-  readonly baseline: readonly string[];
+  readonly baseline: readonly BaselineEntry[];
 }
 
 /** The profile key of the application's record: `applications/<id>`. */
@@ -418,42 +432,6 @@ function once<T>(load: () => Promise<T>): () => Promise<T> {
   };
 }
 
-/**
- * `archives/index.json`: the fragments the app's catalog offers, and the later versions of each it
- * offers as upgrades (statewalker/statewalker-root#262), served at `archives/<id>@<version>/`.
- */
-interface CatalogIndex {
-  readonly fragments?: readonly string[];
-  readonly upgrades?: Readonly<Record<string, readonly string[]>>;
-}
-
-/** Where the app serves its archives: the catalog's index, and the folder of each version. */
-export interface ArchiveRoots {
-  index(): Promise<CatalogIndex>;
-  /** The folder of `id`'s archive at `version`: its own, else the catalog's (`archives/<id>/`). */
-  rootOf(id: string, version?: string): Promise<URL>;
-}
-
-export function archiveRoots(base: URL): ArchiveRoots {
-  let loaded: Promise<CatalogIndex> | undefined;
-  const index = () => {
-    loaded ??= fetch(new URL("archives/index.json", base))
-      .then((response) => (response.ok ? (response.json() as Promise<CatalogIndex>) : {}))
-      .catch(() => {
-        loaded = undefined; // tried again next time
-        return {};
-      });
-    return loaded;
-  };
-  return {
-    index,
-    async rootOf(id, version) {
-      const versioned = version !== undefined && (await index()).upgrades?.[id]?.includes(version);
-      return new URL(`archives/${versioned ? `${id}@${version}` : id}/`, base);
-    },
-  };
-}
-
 /** The folder of a fragment's aspect, relative to the page: its version's archive's. */
 async function aspectUrl(
   roots: ArchiveRoots,
@@ -557,7 +535,10 @@ function activateWhenResolved(
  * as recorded, with any baseline fragment it lacks (one an update of the application added);
  * a recorded fragment no longer served is skipped and its record dropped. One recorded at another
  * version than the catalog serves (upgraded or rolled back, statewalker/statewalker-root#262) is
- * installed again from the archive the profile keeps (`archives`).
+ * installed again from the archive the profile keeps (`archives`). Each fragment's archive is
+ * the one the catalog and its baseline entry pick (`installRootOf`): the highest version of the
+ * catalog inside an entry's range, the catalog's own for a plain id or a fragment outside the
+ * baseline (statewalker/statewalker-root#628).
  * Returns whether this was the first run.
  */
 async function installFragments(
@@ -578,7 +559,9 @@ async function installFragments(
         .map((k) => k.slice(fragmentRecordKey("").length))
         // The core fragments ship with the shell; `start` installed them.
         .filter((id) => !isSystemId(id));
-  const ids = [...new Set([...recorded, ...definition.baseline])];
+  /** The baseline's entries by id: what each installs (`pickArchive`); a recorded id alone otherwise. */
+  const baseline = new Map(definition.baseline.map((entry) => [baselineId(entry), entry]));
+  const ids = [...new Set([...recorded, ...baseline.keys()])];
   // The records before the installs rewrite them (installed, not enabled).
   const records = new Map<string, FragmentRecord | undefined>();
   for (const id of ids) {
@@ -588,7 +571,8 @@ async function installFragments(
   // stop every later boot; only a baseline fragment that cannot be fetched stops this one.
   const fetched = await Promise.allSettled(
     ids.map(async (id) => {
-      const served = await fetchArchive(await roots.rootOf(id));
+      // The archive the catalog and the baseline pick (statewalker/statewalker-root#628).
+      const served = await fetchArchive(await roots.installRootOf(baseline.get(id) ?? id));
       const record = records.get(id);
       const version = (parseJsonc(served["fragment.jsonc"] ?? "").value as { version?: unknown })
         ?.version;
@@ -612,7 +596,7 @@ async function installFragments(
           : undefined;
       if (changed) records.set(id, now);
       toInstall.push(changed ?? result.value);
-    } else if (definition.baseline.includes(id)) {
+    } else if (baseline.has(id)) {
       if (requireBaseline) throw result.reason;
       console.warn(`[shell] the baseline fragment ${id} is not served:`, result.reason);
     } else {

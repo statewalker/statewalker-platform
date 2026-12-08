@@ -17,6 +17,36 @@ app's tests set it in their vitest.config). An app is a folder with `package.jso
 `src/fragment-shard.ts` replace the ServiceWorker and the shard worker of
 `@statewalker/app-shell.browser` when the app has them.
 
+## The catalog
+
+In `app-shell build`, each fragment's built folder (`dist/archives/<id>/`, and
+`<id>@<version>/` for each later version its `upgrades/` holds) is packed by
+`@statewalker/fragment-build.node` into `dist/archives/<id>-<version>.fragment.json`, one
+content-hashed archive (statewalker/statewalker-root#628). A fragment folder with a
+`fragment.config.ts` has its root files generated from it first. `dist/archives/index.json` is the
+catalog:
+
+```json
+{
+  "fragments": ["org.statewalker.fragment-files"],
+  "upgrades": {},
+  "archives": [
+    {
+      "id": "org.statewalker.fragment-files",
+      "version": "0.1.0",
+      "hash": "sha256:…",
+      "path": "org.statewalker.fragment-files-0.1.0.fragment.json",
+      "root": "org.statewalker.fragment-files/"
+    }
+  ]
+}
+```
+
+`fragments` and `upgrades` are the ids served and the later versions offered as upgrades, as before;
+`archives` lists every archive with its id, version, hash and path, `root` the folder its files
+are served from unpacked, and `upgrade: true` for a version only offered as an upgrade. The browser
+boot picks the archive of each baseline entry from it (`pickArchive`, kernel.core).
+
 ## Modules
 
 - `@statewalker/app-shell.node/launch`: `launch(mode, { port, data, peerId })` starts a launch
