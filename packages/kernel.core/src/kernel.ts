@@ -1,6 +1,7 @@
 import { Slots } from "@statewalker/shared-slots";
 import semver from "semver";
 import { type ArchiveStore, archiveHash, createMemoryArchiveStore } from "./archives.js";
+import { type BaselineEntry, baselineId } from "./baseline.js";
 import {
   FragmentCascadeError,
   FragmentDeletesClassesError,
@@ -93,11 +94,12 @@ export interface KernelOptions extends ExtensionRegistryOptions {
    */
   readonly core?: readonly FragmentFiles[];
   /**
-   * The application's baseline fragments, by id: the host installs them on first run, and
-   * they can be disabled but not removed (`remove` refuses them, as it refuses a core
+   * The application's baseline fragments, by id or by id and version range (`BaselineEntry`;
+   * `pickArchive` picks the archive a host installs for each): the host installs them on first
+   * run, and they can be disabled but not removed (`remove` refuses them, as it refuses a core
    * fragment). Upgrades and every other operation are unaffected.
    */
-  readonly baseline?: readonly string[];
+  readonly baseline?: readonly BaselineEntry[];
   /** The host's activator per aspect; an aspect without one only changes state. */
   readonly activators?: Partial<Record<Aspect, AspectActivator>>;
   /**
@@ -969,7 +971,7 @@ export function createKernel(options: KernelOptions): Kernel {
         if (fragment.core) {
           throw new FragmentLifecycleError(`"${id}" ships with the platform and cannot be removed`);
         }
-        if (options.baseline?.includes(id)) {
+        if (options.baseline?.some((entry) => baselineId(entry) === id)) {
           throw new FragmentLifecycleError(
             `"${id}" is a baseline fragment of the application: it can be disabled, not removed`,
           );
