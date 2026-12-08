@@ -33,7 +33,7 @@ import "@statewalker/system.workbench/client.css"; // the workbench's prebuilt C
 | `Workbench` | Views: `views()`, `view(id)`, `opened()`, `open(id, zone?, { instance?, input?, title?, side? }?)`, `close(id)`, `requestClose(id)`, `update(id, { instance?, input?, title? })`, `openViews()`, `panel(id)`, `title(id)`, `input(id)`, `isDirty(id)`, `isSide(id)`, `previousId(id)`, `whenContext({ target?, active? }?)`. Zones and modes: `mode()`, `setMode(mode)`, `layout()`, `zoneOf(id)`, `move(id, zone, index?, { side? }?)`, `setActive(id)`. Chrome: `menu(menu, context?)`, `keybindings()`, `keyCommand(event, context?, prefix?)`, `isKeyPrefix(chord)`, `palette()`, `statusbar(context?)`, `activitybar()`, `dialogs`, `notifications`, `execute(id)`, `run(id, input?)`. Dock: `setSurfaceSource(source)`, `openSurface(surfaceId, { title? })`, `closeSurface(surfaceId)`, `docked()`. `observe(listener)`. |
 | `SurfaceSource`, `DockedSurface`, `SURFACE_PANEL_PREFIX` | Where docked surfaces come from (`title`, `component`, `docked`, optional `onRemoved`); a docked surface (panel id `surface:<surfaceId>`). |
 | `instanceId(view, instance)`, `parseInstanceId(id)`, `viewOfId(id)`, `INSTANCE_SEPARATOR` | An instance's identity, `<view>#<encodeURIComponent(instance)>`, and back. |
-| `ViewPanel`, `OpenView`, `OpenOptions`, `UpdateOptions`, `InstanceState`, `ContextValue` | What a view's component gets as its `panel` prop; an open view as `openViews()` and `list-views` give it; the options of `open` and `update`; what a saved layout keeps of an instance; a context key's value. |
+| `ViewPanel`, `OpenView`, `OpenOptions`, `UpdateOptions`, `InstanceState`, `ContextValue` | What a view's component gets as its `panel` prop; an open view as `openViews()` and `list-views` give it; the options of `open` and `update`; what a saved layout keeps of an instance; a context key's value. A fragment's view imports `ViewPanel`, `ViewProps`, `OpenView`, `ListViewsResult` and `ContextValue` from `@statewalker/client.core`, the shared client API, never from this fragment (statewalker-root#624); apps/files' `tests/shared-client-api.test.ts` keeps them identical to these. |
 | `ViewEntry`, `WorkbenchState` | A view (`id`, `viewId`, `fragment`, `title`, `zone`, `multiple`, `icon?`, `extension`, `component()`); the views, the open ones, the device mode and its layout, the pending dialogs and notifications, the docked surfaces. |
 | `Zone`, `ZONES`, `DeviceMode`, `DEVICE_MODES`, `DEVICE_BREAKPOINTS`, `deviceModeOf(width)` | The zones (`center`, `left`, `right`, `bottom`); the device modes and the widths choosing them (phone below 640 CSS pixels, tablet below 1024, desktop from there). |
 | `WorkbenchLayout`, `LayoutContribution`, `SavedLayout`, `LayoutStore`, `layoutKey(mode)`, `LAYOUT_VERSION`, `readSavedLayout`, `defaultLayout`, `filterLayout`, `placeView`, `withoutViews` | A layout (views per zone, the active one); a default layout as the `layouts` point takes it; the saved form (version 1) under `workbench/layouts/<mode>`; the store the workbench saves into; the pure layout operations. |
@@ -176,8 +176,7 @@ A file browser's editor is a `multiple` view: one tab per file, each an instance
 ```
 
 ```tsx
-import { commands } from "@statewalker/client.core";
-import type { ViewPanel } from "@statewalker/system.workbench/client";
+import { commands, type ViewPanel } from "@statewalker/client.core";
 
 await commands.call("system.workbench/open-view", {
   view: "org.example.files/editor",

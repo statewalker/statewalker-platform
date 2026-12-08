@@ -1,6 +1,6 @@
+import type { ViewPanel } from "@statewalker/client.core";
 import { describe, expect, it } from "vitest";
 import { basename, languageOf } from "./languages.js";
-import type { ViewPanel } from "./panel.js";
 import { closeDecision, EditorSession, SessionRegistry } from "./session.js";
 
 function panel(id: string, active = false): ViewPanel {

@@ -16,19 +16,23 @@ import {
 } from "@portabletext/editor";
 import { EditorRefPlugin, EventListenerPlugin, NodePlugin } from "@portabletext/editor/plugins";
 import { getActiveStyle } from "@portabletext/editor/selectors";
-import { commands, dialogs, notifications } from "@statewalker/client.core";
+import {
+  commands,
+  dialogs,
+  type ListViewsResult,
+  notifications,
+  type ViewPanel,
+  type ViewProps,
+} from "@statewalker/client.core";
 import { useEffect, useRef, useState } from "react";
 import { useLanguage } from "../../text-editor/client/editor/i18n.js";
 import { basename } from "../../text-editor/client/editor/languages.js";
 import {
   LIST_VIEWS,
-  type ListViewsResult,
   READ,
   type ReadResult,
   STAT,
   uriOf,
-  type ViewPanel,
-  type ViewProps,
   WRITE,
 } from "../../text-editor/client/editor/panel.js";
 import { closeDecision } from "../../text-editor/client/editor/session.js";

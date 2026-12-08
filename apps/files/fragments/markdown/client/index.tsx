@@ -3,7 +3,7 @@
 // outline of the active Markdown file (right zone), and their commands. The views share state
 // through ./store.js, inside this module. React and the client API come from the shell's import
 // map; CodeMirror and marked are bundled here.
-import { commands } from "@statewalker/client.core";
+import { commands, type ViewPanel, type ViewProps } from "@statewalker/client.core";
 import {
   type MouseEvent,
   useDeferredValue,
@@ -28,8 +28,6 @@ import {
   READ,
   type ReadResult,
   uriOf,
-  type ViewPanel,
-  type ViewProps,
 } from "../../text-editor/client/editor/panel.js";
 import { SessionRegistry } from "../../text-editor/client/editor/session.js";
 import { headingAt, parseOutline } from "./outline.js";

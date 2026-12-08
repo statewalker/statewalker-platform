@@ -2,7 +2,7 @@
 // Text, Button) bound to the data model's `/file`, which the view updates as the explorer's
 // selection moves or the files change. Its buttons are surface actions, sent to this view (the
 // surface's sender), which runs the files commands for them.
-import { commands } from "@statewalker/client.core";
+import { commands, type ViewPanel } from "@statewalker/client.core";
 import { type A2ui, installedA2ui, type SurfaceAction } from "@statewalker/system.a2ui";
 import { A2uiSurface, createRegistry } from "@statewalker/system.a2ui/client";
 import { useEffect, useMemo, useState } from "react";
@@ -11,7 +11,6 @@ import { useA2ui } from "./explorer.js";
 import { FILES, fileTypes, mountTitle, onChange, stat, storage } from "./files.js";
 import { locale, onLanguage, sizeUnits, t, tp } from "./i18n.js";
 import { formatSize, type MountInfo, mimeTypeOf, mountOf } from "./model.js";
-import type { ViewPanel } from "./panel.js";
 import { explorerState, observeExplorer } from "./state.js";
 
 export const PROPERTIES_SURFACE = `${FILES}/properties`;

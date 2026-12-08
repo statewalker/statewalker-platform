@@ -5,6 +5,7 @@
 // (transfers.ts), and a right click
 // describing the item under the pointer on the Explorer's panel (`filesItemKind`), so the
 // workbench's `view/context` menu shows that item's commands.
+import type { ViewPanel } from "@statewalker/client.core";
 import type { RenderProps } from "@statewalker/system.a2ui";
 import { type DragEvent, type KeyboardEvent, type MouseEvent, useEffect, useRef } from "react";
 import { dragUris, isFilesDrag, modifierOp, setDragData } from "./dnd.js";
@@ -12,7 +13,7 @@ import { mountTitle } from "./files.js";
 import { t } from "./i18n.js";
 import { Chevron, EntryIcon, iconName, MountIcon } from "./icons.js";
 import { type EntryInfo, isWithin, type MountInfo, parentOf } from "./model.js";
-import { usePanel, type ViewPanel } from "./panel.js";
+import { usePanel } from "./panel.js";
 import { setSelectionSource } from "./selection.js";
 import {
   collapse,
