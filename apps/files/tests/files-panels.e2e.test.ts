@@ -75,12 +75,15 @@ describe("file panels", () => {
     // The editor restored at start-up may take the focus after the menu opened (a slow machine),
     // closing it: open the File menu until its entry shows.
     const newPanel = page.getByRole("menuitem", { name: /New File Panel/ });
-    for (let attempt = 0; !(await newPanel.isVisible()); attempt++) {
+    for (let attempt = 0; ; attempt++) {
       if (attempt === 10) throw new Error("the File menu did not show New File Panel");
-      await page.getByRole("menuitem", { name: "File" }).click();
-      await newPanel.waitFor({ timeout: 2_000 }).catch(() => undefined);
+      if (!(await newPanel.isVisible())) await page.getByRole("menuitem", { name: "File" }).click();
+      const clicked = await newPanel.click({ timeout: 2_000 }).then(
+        () => true,
+        () => false,
+      );
+      if (clicked) break;
     }
-    await newPanel.click();
     const browserPanel = panelOn(page, "file:///browser");
     await browserPanel.waitFor();
     await tab(page, "Browser Storage").waitFor();

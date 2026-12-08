@@ -151,7 +151,15 @@ export function FileEditor({
         opts.onText?.(session, text);
         setCursor(1, 1);
         if (session.panel.isActive()) {
-          session.view.focus();
+          // The load ends later: take the focus only if nothing else holds it (an open menu would
+          // close otherwise).
+          const focused = document.activeElement;
+          if (
+            !focused ||
+            focused === document.body ||
+            session.view.dom.parentElement?.contains(focused)
+          )
+            session.view.focus();
           opts.onActive?.(session);
         }
       } catch (error) {
