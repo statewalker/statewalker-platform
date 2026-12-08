@@ -523,6 +523,30 @@ describe("publishes forwarded to a fragment's home", () => {
     expect(await tasks.store.jobsOf("local", after.task)).toHaveLength(0);
   });
 
+  it("waits for a live command's subscription its home is still making", async () => {
+    // A home that answers late, as a Node host over HTTP: the command is live once its fragment
+    // activated, its subscription only once the home answered.
+    const home = otherHost();
+    const slow = new Proxy(home.store, {
+      get: (target, key) => {
+        const value = Reflect.get(target, key);
+        if (key !== "subscribe" || typeof value !== "function") return value;
+        return async (...args: unknown[]) => {
+          await new Promise((r) => setTimeout(r, 100));
+          return value.apply(target, args);
+        };
+      },
+    });
+    const { bus } = await platform([fragment(NOTES, [taskCommand("export")])], handlers, {
+      storeOf: (f) => (f === NOTES ? slow : undefined),
+    });
+    const reply = await bus.call<PublishReply>("system.tasks/publish", {
+      subject: taskSubject(EXPORT),
+      payload: { n: 5 },
+    });
+    expect(reply).toMatchObject({ result: { doubled: 10 } });
+  });
+
   it("keeps wildcard and other subjects on this host", async () => {
     const { subjectFragment } = await import("../src/index.js");
     expect(subjectFragment("fragments.org.example.notes.export")).toBe("org.example.notes");
