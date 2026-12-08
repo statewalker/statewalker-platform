@@ -1,0 +1,2054 @@
+// The client aspect of the files fragment (statewalker/statewalker-root#611): the explorer over the
+// mounted storages (Browser Storage, OPFS or memory; Temporary, memory), its commands on
+// system.commands' bus (OpenAPI operations, JSON in and out, handlers in client/index.tsx), and the
+// chrome that reaches them: the File and Edit menus, the explorer's context menu (by the
+// `filesItemKind` the explorer sets on its panel) and header buttons, keybindings, dialogs,
+// notifications, an activity bar entry, status bar items and a settings page. It opens two points:
+// `editors` (views that open one file, picked by MIME type and priority) and `file-types` (names
+// to MIME types). The explorer's tree is a catalog component on system.a2ui's `catalog` point.
+// All static: the workbench shows it before client/index.js loads.
+{
+  "$schema": "../../node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
+  "extensionPoints": {
+    "editors": {
+      "description": "Editors, each a `multiple` view opening one file, picked by MIME type and priority.",
+      "schema": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "view",
+          "mimeTypes"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "The editor's id, unique among the editors (`open`'s `editor`).",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+            "maxLength": 64
+          },
+          "title": {
+            "description": "Its name in Open With.",
+            "type": "string",
+            "minLength": 1
+          },
+          "view": {
+            "description": "The full id (`<fragment-id>/<view-id>`) of a `multiple` view opening one file: opened with `{ instance: <uri>, input: { uri }, title: <basename> }`.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9.-]*/[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+          },
+          "mimeTypes": {
+            "description": "The MIME types it opens; an entry may end with `/*` (`text/*`).",
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9.+-]+/([a-z0-9.+-]+|\\*)$"
+            }
+          },
+          "extensions": {
+            "description": "File extensions it opens whatever their MIME type, with the dot, lower case (`.md`).",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^\\.[a-z0-9._-]+$"
+            }
+          },
+          "priority": {
+            "description": "The default editor is the one of highest priority (0 by default); an exact MIME type beats a wildcard on ties.",
+            "type": "number"
+          }
+        }
+      }
+    },
+    "file-types": {
+      "description": "File names to MIME types: by extension or exact name, beside the built-ins.",
+      "schema": {
+        "type": "object",
+        "required": [
+          "mimeType"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "mimeType": {
+            "description": "The MIME type these names have.",
+            "type": "string",
+            "pattern": "^[a-z0-9.+-]+/[a-z0-9.+-]+$"
+          },
+          "extensions": {
+            "description": "Extensions, with the dot, lower case (`.md`).",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^\\.[a-z0-9._-]+$"
+            }
+          },
+          "filenames": {
+            "description": "Exact file names (`Dockerfile`).",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "title": {
+            "description": "The type's name (`Markdown`).",
+            "type": "string"
+          },
+          "binary": {
+            "description": "Whether its content is bytes, not text.",
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  },
+  "extensions": [
+    {
+      "point": "views",
+      "data": {
+        "id": "explorer",
+        "title": "Explorer",
+        "zone": "left",
+        "icon": "files"
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "ExplorerView"
+      }
+    },
+    {
+      "point": "views",
+      "data": {
+        "id": "properties",
+        "title": "File Properties",
+        "zone": "right",
+        "icon": "info"
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "PropertiesView"
+      }
+    },
+    {
+      "point": "catalog",
+      "data": {
+        "name": "FilesTree"
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "FilesTree"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "open",
+          "summary": "Open",
+          "description": "Open a file in its default editor (the `editors` extension of highest priority for its MIME type), or in the editor named, as a workbench view instance keyed by the URI.",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "uri": {
+                      "type": "string",
+                      "description": "A file URI; the explorer's selection when absent.",
+                      "pattern": "^file:///"
+                    },
+                    "editor": {
+                      "type": "string",
+                      "description": "The `id` of an `editors` extension; the default editor when absent."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "The opened view instance",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "description": "The view instance opened."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "openCommand"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "open-with",
+          "summary": "Open With…",
+          "description": "List the editors that take the file in a dialog and open it in the one picked.",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "uri": {
+                      "type": "string",
+                      "description": "A file URI; the explorer's selection when absent.",
+                      "pattern": "^file:///"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "The opened view instance",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "description": "The view instance opened; absent when cancelled."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "openWithCommand"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "open-file",
+          "summary": "Open File…",
+          "description": "Ask for a file's URI or path in a dialog and open it.",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "uri": {
+                      "type": "string",
+                      "description": "A file URI; the explorer's selection when absent.",
+                      "pattern": "^file:///"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "The opened view instance",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "description": "The view instance opened; absent when cancelled."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "openFileCommand"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "read",
+          "summary": "Read a file",
+          "description": "A file's content, as UTF-8 text (default) or base64, with its MIME type, size and last change.",
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "uri"
+                  ],
+                  "properties": {
+                    "uri": {
+                      "type": "string",
+                      "description": "A file URI, `file:///<mount>/<path>`.",
+                      "pattern": "^file:///"
+                    },
+                    "encoding": {
+                      "enum": [
+                        "text",
+                        "base64"
+                      ],
+                      "description": "`text` by default."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "The content",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "uri",
+                      "mimeType",
+                      "size",
+                      "mtime"
+                    ],
+                    "properties": {
+                      "uri": {
+                        "type": "string",
+                        "description": "A file URI, `file:///<mount>/<path>`.",
+                        "pattern": "^file:///"
+                      },
+                      "text": {
+                        "type": "string"
+                      },
+                      "base64": {
+                        "type": "string"
+                      },
+                      "mimeType": {
+                        "type": "string"
+                      },
+                      "size": {
+                        "type": "integer"
+                      },
+                      "mtime": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "readCommand"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "write",
+          "summary": "Write a file",
+          "description": "Write a file's content (UTF-8 `text`, or `base64` bytes), creating it and its folders as needed.",
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "uri"
+                  ],
+                  "properties": {
+                    "uri": {
+                      "type": "string",
+                      "description": "A file URI, `file:///<mount>/<path>`.",
+                      "pattern": "^file:///"
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "base64": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "What was written",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "uri",
+                      "size",
+                      "mtime"
+                    ],
+                    "properties": {
+                      "uri": {
+                        "type": "string",
+                        "description": "A file URI, `file:///<mount>/<path>`.",
+                        "pattern": "^file:///"
+                      },
+                      "size": {
+                        "type": "integer"
+                      },
+                      "mtime": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "writeCommand"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "stat",
+          "summary": "Stat a file",
+          "description": "What is at a URI: a file (size, last change, MIME type) or a directory, or `exists: false`.",
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "uri"
+                  ],
+                  "properties": {
+                    "uri": {
+                      "type": "string",
+                      "description": "A file URI, `file:///<mount>/<path>`.",
+                      "pattern": "^file:///"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "The entry",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "uri"
+                    ],
+                    "properties": {
+                      "uri": {
+                        "type": "string",
+                        "description": "A file URI, `file:///<mount>/<path>`.",
+                        "pattern": "^file:///"
+                      },
+                      "name": {
+                        "type": "string",
+                        "description": "The entry's name (the mount's title for a mount root)."
+                      },
+                      "kind": {
+                        "enum": [
+                          "file",
+                          "directory"
+                        ]
+                      },
+                      "size": {
+                        "type": "integer",
+                        "description": "Bytes; 0 for a directory."
+                      },
+                      "mtime": {
+                        "type": "number",
+                        "description": "Last change, ms since the epoch; 0 when unknown."
+                      },
+                      "mimeType": {
+                        "type": "string",
+                        "description": "The file's MIME type (the `file-types` point, else the built-ins)."
+                      },
+                      "exists": {
+                        "type": "boolean",
+                        "description": "false when nothing is at the URI."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "statCommand"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "list",
+          "summary": "List a folder",
+          "description": "A folder's entries, folders first when the setting says so, hidden ones only when shown. `file:///` lists the mounts.",
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "uri"
+                  ],
+                  "properties": {
+                    "uri": {
+                      "type": "string",
+                      "description": "A file URI, `file:///<mount>/<path>`.",
+                      "pattern": "^file:///"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "The entries",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "entries"
+                    ],
+                    "properties": {
+                      "entries": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "uri"
+                          ],
+                          "properties": {
+                            "uri": {
+                              "type": "string",
+                              "description": "A file URI, `file:///<mount>/<path>`.",
+                              "pattern": "^file:///"
+                            },
+                            "name": {
+                              "type": "string",
+                              "description": "The entry's name (the mount's title for a mount root)."
+                            },
+                            "kind": {
+                              "enum": [
+                                "file",
+                                "directory"
+                              ]
+                            },
+                            "size": {
+                              "type": "integer",
+                              "description": "Bytes; 0 for a directory."
+                            },
+                            "mtime": {
+                              "type": "number",
+                              "description": "Last change, ms since the epoch; 0 when unknown."
+                            },
+                            "mimeType": {
+                              "type": "string",
+                              "description": "The file's MIME type (the `file-types` point, else the built-ins)."
+                            },
+                            "exists": {
+                              "type": "boolean",
+                              "description": "false when nothing is at the URI."
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "listCommand"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "mime-type",
+          "summary": "MIME type of a file",
+          "description": "The MIME type of a file name, from the `file-types` point, else the built-ins.",
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "uri"
+                  ],
+                  "properties": {
+                    "uri": {
+                      "type": "string",
+                      "description": "A file URI, `file:///<mount>/<path>`.",
+                      "pattern": "^file:///"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "The MIME type",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "mimeType"
+                    ],
+                    "properties": {
+                      "mimeType": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "mimeTypeCommand"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "editors-for",
+          "summary": "Editors for a file",
+          "description": "The `editors` extensions that take the file, the default one first.",
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "uri"
+                  ],
+                  "properties": {
+                    "uri": {
+                      "type": "string",
+                      "description": "A file URI, `file:///<mount>/<path>`.",
+                      "pattern": "^file:///"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "The editors",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "editors"
+                    ],
+                    "properties": {
+                      "editors": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "title": {
+                              "type": "string"
+                            },
+                            "view": {
+                              "type": "string"
+                            },
+                            "default": {
+                              "type": "boolean"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "editorsForCommand"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "new-file",
+          "summary": "New File…",
+          "description": "Create an empty file in the folder given (the selected one by default), its name asked in a dialog unless given, and open it.",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "uri": {
+                      "type": "string",
+                      "description": "A file URI; the explorer's selection when absent.",
+                      "pattern": "^file:///"
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "The new file's name."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "The new file",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "uri": {
+                        "type": "string",
+                        "description": "A file URI, `file:///<mount>/<path>`.",
+                        "pattern": "^file:///"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "newFileCommand"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "new-folder",
+          "summary": "New Folder…",
+          "description": "Create a folder in the folder given (the selected one by default), its name asked in a dialog unless given.",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "uri": {
+                      "type": "string",
+                      "description": "A file URI; the explorer's selection when absent.",
+                      "pattern": "^file:///"
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "The new folder's name."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "The new folder",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "uri": {
+                        "type": "string",
+                        "description": "A file URI, `file:///<mount>/<path>`.",
+                        "pattern": "^file:///"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "newFolderCommand"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "rename",
+          "summary": "Rename…",
+          "description": "Rename a file or folder (the selection by default), the new name asked in a dialog unless given; its open editors follow.",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "uri": {
+                      "type": "string",
+                      "description": "A file URI; the explorer's selection when absent.",
+                      "pattern": "^file:///"
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "The new name."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "The renamed entry",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "uri": {
+                        "type": "string",
+                        "description": "A file URI, `file:///<mount>/<path>`.",
+                        "pattern": "^file:///"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "renameCommand"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "delete",
+          "summary": "Delete",
+          "description": "Delete a file or folder (the selection by default) after confirming (the `confirmDelete` setting); its open editors close.",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "uri": {
+                      "type": "string",
+                      "description": "A file URI; the explorer's selection when absent.",
+                      "pattern": "^file:///"
+                    },
+                    "confirm": {
+                      "type": "boolean",
+                      "description": "false skips the confirmation."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Whether it was deleted",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "deleted"
+                    ],
+                    "properties": {
+                      "deleted": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "deleteCommand"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "copy",
+          "summary": "Copy",
+          "description": "Put a file or folder (the selection by default) on the explorer's clipboard.",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "uri": {
+                      "type": "string",
+                      "description": "A file URI; the explorer's selection when absent.",
+                      "pattern": "^file:///"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Done",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "copyCommand"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "cut",
+          "summary": "Cut",
+          "description": "Put a file or folder (the selection by default) on the explorer's clipboard, to move on paste.",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "uri": {
+                      "type": "string",
+                      "description": "A file URI; the explorer's selection when absent.",
+                      "pattern": "^file:///"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Done",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "cutCommand"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "paste",
+          "summary": "Paste",
+          "description": "Copy (or move, after Cut) the clipboard's entry into the folder given (the selected one, or the selected file's folder, by default); a taken name gets a ` copy` suffix.",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "uri": {
+                      "type": "string",
+                      "description": "A file URI; the explorer's selection when absent.",
+                      "pattern": "^file:///"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "The pasted entry",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "uri": {
+                        "type": "string",
+                        "description": "A file URI, `file:///<mount>/<path>`.",
+                        "pattern": "^file:///"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "pasteCommand"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "duplicate",
+          "summary": "Duplicate",
+          "description": "Copy a file or folder (the selection by default) beside itself, as `<name> copy`.",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "uri": {
+                      "type": "string",
+                      "description": "A file URI; the explorer's selection when absent.",
+                      "pattern": "^file:///"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "The copy",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "uri": {
+                        "type": "string",
+                        "description": "A file URI, `file:///<mount>/<path>`.",
+                        "pattern": "^file:///"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "duplicateCommand"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "move",
+          "summary": "Move",
+          "description": "Move a file or folder into a folder (dropped there in the explorer), or to a new URI; its open editors follow.",
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "from",
+                    "to"
+                  ],
+                  "properties": {
+                    "from": {
+                      "type": "string",
+                      "description": "A file URI, `file:///<mount>/<path>`.",
+                      "pattern": "^file:///"
+                    },
+                    "to": {
+                      "type": "string",
+                      "description": "The target: a folder to move into, or the new URI.",
+                      "pattern": "^file:///"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "The moved entry",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "uri"
+                    ],
+                    "properties": {
+                      "uri": {
+                        "type": "string",
+                        "description": "A file URI, `file:///<mount>/<path>`.",
+                        "pattern": "^file:///"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "moveCommand"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "refresh",
+          "summary": "Refresh Explorer",
+          "description": "Read the explorer's folders again.",
+          "responses": {
+            "200": {
+              "description": "Done",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "refreshCommand"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "collapse-all",
+          "summary": "Collapse Folders in Explorer",
+          "description": "Collapse every folder of the explorer.",
+          "responses": {
+            "200": {
+              "description": "Done",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "collapseAllCommand"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "reveal",
+          "summary": "Reveal in Explorer",
+          "description": "Show the explorer, expand the folders down to the entry and select it.",
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "uri"
+                  ],
+                  "properties": {
+                    "uri": {
+                      "type": "string",
+                      "description": "A file URI, `file:///<mount>/<path>`.",
+                      "pattern": "^file:///"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Done",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "revealCommand"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "copy-path",
+          "summary": "Copy Path",
+          "description": "Copy a file's URI (the selection's by default) to the clipboard.",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "uri": {
+                      "type": "string",
+                      "description": "A file URI; the explorer's selection when absent.",
+                      "pattern": "^file:///"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "The copied URI",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "uri": {
+                        "type": "string",
+                        "description": "A file URI, `file:///<mount>/<path>`.",
+                        "pattern": "^file:///"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "copyPathCommand"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "properties",
+          "summary": "File Properties",
+          "description": "Show the File Properties view for a file or folder (the selection by default).",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "uri": {
+                      "type": "string",
+                      "description": "A file URI; the explorer's selection when absent.",
+                      "pattern": "^file:///"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Done",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "propertiesCommand"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "show-explorer",
+          "summary": "Show Explorer",
+          "description": "Open the Explorer view.",
+          "responses": {
+            "200": {
+              "description": "Done",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "showExplorerCommand"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "menubar",
+        "submenu": "file",
+        "title": "File",
+        "order": 0
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "menubar",
+        "submenu": "edit",
+        "title": "Edit",
+        "order": 1
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "file",
+        "command": "org.statewalker.files/new-file",
+        "group": "1_new",
+        "order": 0
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "file",
+        "command": "org.statewalker.files/new-folder",
+        "group": "1_new",
+        "order": 1
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "file",
+        "command": "org.statewalker.files/open-file",
+        "group": "2_open",
+        "order": 0
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "file",
+        "command": "org.statewalker.files/open-with",
+        "group": "2_open",
+        "order": 1
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "file",
+        "command": "org.statewalker.files/show-explorer",
+        "group": "3_explorer",
+        "order": 0
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "file",
+        "command": "org.statewalker.files/refresh",
+        "group": "3_explorer",
+        "order": 1
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "file",
+        "command": "org.statewalker.files/properties",
+        "group": "4_properties"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "edit",
+        "command": "org.statewalker.files/cut",
+        "group": "1_clipboard",
+        "order": 0
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "edit",
+        "command": "org.statewalker.files/copy",
+        "group": "1_clipboard",
+        "order": 1
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "edit",
+        "command": "org.statewalker.files/paste",
+        "group": "1_clipboard",
+        "order": 2
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "edit",
+        "command": "org.statewalker.files/duplicate",
+        "group": "2_edit",
+        "order": 0
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "edit",
+        "command": "org.statewalker.files/rename",
+        "group": "2_edit",
+        "order": 1
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "edit",
+        "command": "org.statewalker.files/delete",
+        "group": "2_edit",
+        "order": 2
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "edit",
+        "command": "org.statewalker.files/copy-path",
+        "group": "3_path"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/context",
+        "command": "org.statewalker.files/open",
+        "group": "1_open",
+        "order": 0,
+        "when": "view == org.statewalker.files/explorer && filesItemKind == file"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/context",
+        "command": "org.statewalker.files/open-with",
+        "group": "1_open",
+        "order": 1,
+        "when": "view == org.statewalker.files/explorer && filesItemKind == file"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/context",
+        "command": "org.statewalker.files/new-file",
+        "group": "1_new",
+        "order": 0,
+        "when": "view == org.statewalker.files/explorer && filesItemKind == folder || view == org.statewalker.files/explorer && filesItemKind == root"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/context",
+        "command": "org.statewalker.files/new-folder",
+        "group": "1_new",
+        "order": 1,
+        "when": "view == org.statewalker.files/explorer && filesItemKind == folder || view == org.statewalker.files/explorer && filesItemKind == root"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/context",
+        "command": "org.statewalker.files/cut",
+        "group": "2_clipboard",
+        "order": 0,
+        "when": "view == org.statewalker.files/explorer && filesItemKind == file || view == org.statewalker.files/explorer && filesItemKind == folder"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/context",
+        "command": "org.statewalker.files/copy",
+        "group": "2_clipboard",
+        "order": 1,
+        "when": "view == org.statewalker.files/explorer && filesItemKind == file || view == org.statewalker.files/explorer && filesItemKind == folder"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/context",
+        "command": "org.statewalker.files/paste",
+        "group": "2_clipboard",
+        "order": 2,
+        "when": "view == org.statewalker.files/explorer && filesItemKind == folder || view == org.statewalker.files/explorer && filesItemKind == root"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/context",
+        "command": "org.statewalker.files/duplicate",
+        "group": "3_edit",
+        "order": 0,
+        "when": "view == org.statewalker.files/explorer && filesItemKind == file || view == org.statewalker.files/explorer && filesItemKind == folder"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/context",
+        "command": "org.statewalker.files/rename",
+        "group": "3_edit",
+        "order": 1,
+        "title": "Rename…",
+        "when": "view == org.statewalker.files/explorer && filesItemKind == file || view == org.statewalker.files/explorer && filesItemKind == folder"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/context",
+        "command": "org.statewalker.files/delete",
+        "group": "3_edit",
+        "order": 2,
+        "when": "view == org.statewalker.files/explorer && filesItemKind == file || view == org.statewalker.files/explorer && filesItemKind == folder"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/context",
+        "command": "org.statewalker.files/copy-path",
+        "group": "4_path",
+        "order": 0,
+        "when": "view == org.statewalker.files/explorer && filesItemKind == file || view == org.statewalker.files/explorer && filesItemKind == folder || view == org.statewalker.files/explorer && filesItemKind == root"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/context",
+        "command": "org.statewalker.files/properties",
+        "group": "4_path",
+        "order": 1,
+        "title": "Properties",
+        "when": "view == org.statewalker.files/explorer && filesItemKind == file || view == org.statewalker.files/explorer && filesItemKind == folder || view == org.statewalker.files/explorer && filesItemKind == root"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/context",
+        "command": "org.statewalker.files/refresh",
+        "group": "5_refresh",
+        "title": "Refresh",
+        "when": "view == org.statewalker.files/explorer && filesItemKind == root"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/title",
+        "command": "org.statewalker.files/new-file",
+        "group": "navigation",
+        "order": 0,
+        "title": "New File",
+        "icon": "file-plus",
+        "when": "view == org.statewalker.files/explorer"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/title",
+        "command": "org.statewalker.files/new-folder",
+        "group": "navigation",
+        "order": 1,
+        "title": "New Folder",
+        "icon": "folder-plus",
+        "when": "view == org.statewalker.files/explorer"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/title",
+        "command": "org.statewalker.files/refresh",
+        "group": "navigation",
+        "order": 2,
+        "title": "Refresh",
+        "icon": "refresh-cw",
+        "when": "view == org.statewalker.files/explorer"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/title",
+        "command": "org.statewalker.files/collapse-all",
+        "group": "navigation",
+        "order": 3,
+        "title": "Collapse All",
+        "icon": "chevrons-down-up",
+        "when": "view == org.statewalker.files/explorer"
+      }
+    },
+    {
+      "point": "keybindings",
+      "data": {
+        "key": "f2",
+        "command": "org.statewalker.files/rename",
+        "when": "activeView == org.statewalker.files/explorer && !inputFocus"
+      }
+    },
+    {
+      "point": "keybindings",
+      "data": {
+        "key": "delete",
+        "command": "org.statewalker.files/delete",
+        "when": "activeView == org.statewalker.files/explorer && !inputFocus"
+      }
+    },
+    {
+      "point": "keybindings",
+      "data": {
+        "key": "ctrl+c",
+        "command": "org.statewalker.files/copy",
+        "when": "activeView == org.statewalker.files/explorer && !inputFocus"
+      }
+    },
+    {
+      "point": "keybindings",
+      "data": {
+        "key": "ctrl+x",
+        "command": "org.statewalker.files/cut",
+        "when": "activeView == org.statewalker.files/explorer && !inputFocus"
+      }
+    },
+    {
+      "point": "keybindings",
+      "data": {
+        "key": "ctrl+v",
+        "command": "org.statewalker.files/paste",
+        "when": "activeView == org.statewalker.files/explorer && !inputFocus"
+      }
+    },
+    {
+      "point": "keybindings",
+      "data": {
+        "key": "ctrl+n",
+        "command": "org.statewalker.files/new-file"
+      }
+    },
+    {
+      "point": "keybindings",
+      "data": {
+        "key": "alt+n",
+        "command": "org.statewalker.files/new-file"
+      }
+    },
+    {
+      "point": "keybindings",
+      "data": {
+        "key": "ctrl+o",
+        "command": "org.statewalker.files/open-file"
+      }
+    },
+    {
+      "point": "keybindings",
+      "data": {
+        "key": "ctrl+shift+e",
+        "command": "org.statewalker.files/show-explorer"
+      }
+    },
+    {
+      "point": "dialogs",
+      "data": {
+        "id": "new-file",
+        "title": "New File",
+        "message": "In {folder}",
+        "input": {
+          "label": "File name",
+          "placeholder": "untitled.md",
+          "value": "{name}"
+        },
+        "actions": [
+          {
+            "id": "create",
+            "label": "Create",
+            "primary": true
+          },
+          {
+            "id": "cancel",
+            "label": "Cancel"
+          }
+        ]
+      }
+    },
+    {
+      "point": "dialogs",
+      "data": {
+        "id": "new-folder",
+        "title": "New Folder",
+        "message": "In {folder}",
+        "input": {
+          "label": "Folder name",
+          "placeholder": "folder",
+          "value": "{name}"
+        },
+        "actions": [
+          {
+            "id": "create",
+            "label": "Create",
+            "primary": true
+          },
+          {
+            "id": "cancel",
+            "label": "Cancel"
+          }
+        ]
+      }
+    },
+    {
+      "point": "dialogs",
+      "data": {
+        "id": "rename",
+        "title": "Rename",
+        "message": "Rename {name}",
+        "input": {
+          "label": "New name",
+          "value": "{name}"
+        },
+        "actions": [
+          {
+            "id": "rename",
+            "label": "Rename",
+            "primary": true
+          },
+          {
+            "id": "cancel",
+            "label": "Cancel"
+          }
+        ]
+      }
+    },
+    {
+      "point": "dialogs",
+      "data": {
+        "id": "delete",
+        "title": "Delete {kind}",
+        "message": "Do you want to delete {name}{contents}? This cannot be undone.",
+        "severity": "danger",
+        "actions": [
+          {
+            "id": "delete",
+            "label": "Delete",
+            "primary": true
+          },
+          {
+            "id": "cancel",
+            "label": "Cancel"
+          }
+        ]
+      }
+    },
+    {
+      "point": "dialogs",
+      "data": {
+        "id": "open-with",
+        "title": "Open With",
+        "message": "Open {name} with:",
+        "choices": "{choices}",
+        "actions": [
+          {
+            "id": "open",
+            "label": "Open",
+            "primary": true
+          },
+          {
+            "id": "cancel",
+            "label": "Cancel"
+          }
+        ]
+      }
+    },
+    {
+      "point": "dialogs",
+      "data": {
+        "id": "open-file",
+        "title": "Open File",
+        "message": "A file URI (file:///browser/welcome.md) or a path in a mount (/browser/welcome.md).",
+        "input": {
+          "label": "File",
+          "value": "{value}"
+        },
+        "actions": [
+          {
+            "id": "open",
+            "label": "Open",
+            "primary": true
+          },
+          {
+            "id": "cancel",
+            "label": "Cancel"
+          }
+        ]
+      }
+    },
+    {
+      "point": "notifications",
+      "data": {
+        "id": "failed",
+        "title": "{title}",
+        "message": "{message}",
+        "severity": "error"
+      }
+    },
+    {
+      "point": "notifications",
+      "data": {
+        "id": "copied-path",
+        "title": "Copied path",
+        "message": "{uri}",
+        "severity": "success"
+      }
+    },
+    {
+      "point": "notifications",
+      "data": {
+        "id": "no-editor",
+        "title": "No editor for {name}",
+        "message": "Nothing opens {mimeType} files.",
+        "severity": "warning"
+      }
+    },
+    {
+      "point": "activitybar",
+      "data": {
+        "id": "explorer",
+        "title": "Explorer",
+        "view": "org.statewalker.files/explorer",
+        "icon": "files",
+        "order": 0
+      }
+    },
+    {
+      "point": "statusbar",
+      "data": {
+        "id": "storage",
+        "text": "{filesStorage}",
+        "tooltip": "Where Browser Storage keeps its files",
+        "icon": "hard-drive",
+        "alignment": "left",
+        "command": "org.statewalker.files/show-explorer"
+      }
+    },
+    {
+      "point": "statusbar",
+      "data": {
+        "id": "selection",
+        "text": "{filesSelection}",
+        "tooltip": "The explorer's selection",
+        "alignment": "left",
+        "order": 1,
+        "when": "activeView == org.statewalker.files/explorer"
+      }
+    },
+    {
+      "point": "settings",
+      "data": {
+        "title": "Files",
+        "description": "How the Explorer shows your files, and where Browser Storage keeps them.",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "showHidden": {
+              "type": "boolean",
+              "title": "Show hidden files",
+              "description": "Show files and folders whose name starts with a dot.",
+              "default": false
+            },
+            "foldersFirst": {
+              "type": "boolean",
+              "title": "Sort folders first",
+              "default": true
+            },
+            "confirmDelete": {
+              "type": "boolean",
+              "title": "Confirm before deleting",
+              "default": true
+            },
+            "defaultStorage": {
+              "type": "string",
+              "title": "Browser Storage keeps files in",
+              "description": "Takes effect on the next start. `?storage=memory` in the address overrides it.",
+              "enum": [
+                "browser",
+                "memory"
+              ],
+              "default": "browser"
+            }
+          }
+        }
+      }
+    },
+    {
+      "point": "l10n",
+      "data": {
+        "locale": "en",
+        "messages": {
+          "settings.defaultStorage.enum.browser": "The browser's private storage (OPFS)",
+          "settings.defaultStorage.enum.memory": "Memory (lost on reload)"
+        }
+      }
+    }
+  ]
+}
