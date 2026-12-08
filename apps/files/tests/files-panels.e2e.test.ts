@@ -142,15 +142,16 @@ describe("file panels", () => {
     await call(page, `${FILES}/new-panel`, { uri: "file:///temp" });
     await panelOn(page, "file:///temp").waitFor();
     await page.reload();
+    // Boot restores the saved layout before it sets `window.platform`: the views are there at
+    // once, however long the page then takes to answer (not a poll, whose 1 s a loaded machine's
+    // first command after a reload outlasts: statewalker/statewalker-platform#155).
     await page.waitForFunction(() => window.platform !== undefined);
-    await expect
-      .poll(async () =>
-        (await views(page))
-          .filter((v) => v.view === PANEL)
-          .map((v) => v.input?.uri)
-          .sort(),
-      )
-      .toEqual(["file:///browser/docs", "file:///temp"]);
+    expect(
+      (await views(page))
+        .filter((v) => v.view === PANEL)
+        .map((v) => v.input?.uri)
+        .sort(),
+    ).toEqual(["file:///browser/docs", "file:///temp"]);
     await panelOn(page, "file:///temp").waitFor();
     await tab(page, "docs").click();
     await panelRow(page, "file:///browser/docs", "file:///browser/docs/cheatsheet.md").waitFor();
