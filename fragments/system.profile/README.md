@@ -44,9 +44,9 @@ await mail.get("api-key"); // throws VaultLockedError
 | `ProfileStore` | `get(key)` (a copy; `undefined` when absent or not JSON), `set(key, value)` (throws a `TypeError` for a value JSON cannot hold, and whatever the storage throws), `delete(key)`, `keys(prefix?)`. A `KernelProfile`. The `vault` key is the vault's: leave it alone. |
 | `Vault` | `state()` and `observe(listener)`: the public state (`status`: `absent`, `locked`, `unlocked` or `corrupt`; `reason` when corrupt, `{ code: "corrupt" \| "unknown-version", message }`; `remembered`; `notice`, what the last change could not do; the passkeys' ids and dates), never a secret. `load()`, `create(password, { remember })`, `unlock(password, { remember })` (false: wrong password), `unlockWithPasskey({ remember })`, `passkeysAvailable()`, `addPasskey(password)` (the password is checked before the browser asks), `removePasskey(id)`, `lock()`, `forget()` (drops the remembered key), `secrets(namespace)`. |
 | `SecretScope` | A namespace's secrets (`namespace` is a fragment id: `system.ai`, `org.example.mail`): `get(name)`, `put(name, value)`, `delete(name)`, `names()`. Names are 1 to 128 of `A-Za-z0-9._-`; values strings up to 64 KiB. Every call needs the vault unlocked (`VaultLockedError`). |
-| `FragmentSecrets` (`profile.secrets`) | The fragments' secrets (statewalker-root#265): `declared()` (each resolved fragment's declared secrets), `state()` and `observe(listener)` (the vault's `status` and, while unlocked, whether each is `set`; never a value), `settled()`, `of(fragment)` (a `FragmentSecretScope`), `bindings(fragment)` (the host's: the fragment's own set secrets by name, `{}` while the vault is not unlocked), `removeData(fragment)`. |
-| `FragmentSecretScope` | One fragment's secrets: `put(name, value)`, `delete(name)`, only for names it declares (`SecretsError`); no way to read a value back. |
-| `SecretsError` (`code`: `unknown-fragment`, `unknown-secret`), `SECRETS_POINT`, `secretSchema`, `SECRET_NAME_PATTERN`, `SecretsState`, `DeclaredSecret` | What a scope throws; the point's short id, schema and name form. |
+| `FragmentSecrets` (`profile.secrets`) | The fragments' secrets (statewalker-root#265): `declared()` (each resolved fragment's declared secrets), `state()` and `observe(listener)` (the vault's `status` and, while unlocked, whether each is `set`; never a value), `settled()`, `of(fragment)` (a `FragmentSecretScope`), `bindings(fragment)` (the host's: the fragment's own set secrets, its families' members included, by name, `{}` while the vault is not unlocked), `removeData(fragment)`. |
+| `FragmentSecretScope` | One fragment's secrets: `put(name, value)`, `delete(name)`, only for names it declares or members of its families (`SecretsError`); `names()`, the names that have a value (declared or members, sorted; `VaultLockedError` while not unlocked); no way to read a value back. |
+| `SecretsError` (`code`: `unknown-fragment`, `unknown-secret`), `SECRETS_POINT`, `secretSchema`, `SECRET_NAME_PATTERN`, `SECRET_FAMILY_SUFFIX_PATTERN`, `isFamilyMember(family, name)`, `SecretsState`, `DeclaredSecret` | What a scope throws; the point's short id, schema, name form and a family member's suffix form; whether a name is a family's member. |
 | `VaultLockedError`, `VaultUnavailableError` (`reason`), `PasskeyProblem`, `PASSKEY_MESSAGES` | What the vault throws; their messages never hold a secret. |
 | `createIndexedDbKeyStore(name)`, `createMemoryKeyStore()`, `VaultKeyStore` | Where a remembered key is kept, as a `CryptoKey` (structured clone), never as bytes. |
 | `createWebAuthnPasskeys({ rpName, rpId? })`, `createMemoryAuthenticator()`, `PasskeyAuthenticator` | The browser's passkeys (discoverable, user verification required, PRF); an authenticator in memory for tests. |
@@ -100,10 +100,26 @@ const vars = await profile.secrets.bindings(fragment.id);
 
 ### Fragments' secrets
 
-One extension of `secrets` declares one secret: `{ name, title?, description? }`, `name` an env binding name (`^[A-Z][A-Z0-9_]{0,63}$`); the kernel refuses any other. A fragment's secrets live in the vault under its id, `<fragment-id>/<name>`, so the same name in two fragments is two secrets. The declarations follow the registry: a disabled or removed fragment's leave `declared()`, and its values stay in the vault until it is removed with data.
+One extension of `secrets` declares one secret, or one family of secrets: `{ name, family?, title?, description? }`, `name` an env binding name (`^[A-Z][A-Z0-9_]{0,63}$`); the kernel refuses any other. A fragment's secrets live in the vault under its id, `<fragment-id>/<name>`, so the same name in two fragments is two secrets.
 
-- **A fragment reaches only its own.** `of(fragment)` sets and clears only the names that fragment declares while it is resolved (`SecretsError` otherwise), and has no read. In a page every fragment's client code shares one realm (ADR `2026-11-19-code-kinds-and-trust`), so the scope a fragment asks for is declared, not proven: the scope keeps fragments from reaching each other's names by mistake, not page code from the vault.
-- **Only the host reads values.** `bindings(fragment)` gives the fragment's own declared secrets that have a value, `{}` while the vault is locked, absent or unreadable. The host gives them to that fragment's server half alone (apps/notes: the shard pool's project `vars`, the server half loaded again when they change). Agents and sandboxes get no vault and no bindings.
+**Families.** With `"family": true` the extension declares every name `<name>_<SUFFIX>`, the suffix of `[A-Z0-9][A-Z0-9_]{0,47}` and the whole name still at most 64 characters: one secret per connection or account, whose suffix the fragment picks (`S3_CONNECTION_WORK`). The family's own name is no secret. The scope sets and clears its members, `state()` gives the family with `set` (any member has a value) and `members` (the set members' names, sorted, never a value), `of(fragment).names()` lists them with the plain secrets that have a value, and `bindings(fragment)` gives each one to the server half under its own name:
+
+```jsonc
+{
+  "point": "secrets",
+  "data": {
+    "name": "S3_CONNECTION",
+    "family": true,
+    "title": "S3 connections",
+    "description": "One per connection: its endpoint, bucket and keys, as JSON."
+  }
+}
+```
+
+The settings view shows a family as its title and the list of its set members, each with Remove; the fragment's own view (a settings category view, through its `secrets` prop) adds them. The declarations follow the registry: a disabled or removed fragment's leave `declared()`, and its values stay in the vault until it is removed with data.
+
+- **A fragment reaches only its own.** `of(fragment)` sets and clears only the names that fragment declares (and its families' members) while it is resolved (`SecretsError` otherwise), and has no read. In a page every fragment's client code shares one realm (ADR `2026-11-19-code-kinds-and-trust`), so the scope a fragment asks for is declared, not proven: the scope keeps fragments from reaching each other's names by mistake, not page code from the vault.
+- **Only the host reads values.** `bindings(fragment)` gives the fragment's own declared secrets (and families' members) that have a value, `{}` while the vault is locked, absent or unreadable. The host gives them to that fragment's server half alone (apps/notes: the shard pool's project `vars`, the server half loaded again when they change). Agents and sandboxes get no vault and no bindings.
 - **Removal.** A plain removal keeps the values; `removeData` (a removal with data) deletes the fragment's namespace from an unlocked vault, and leaves it in a locked one (reported on the console).
 - Nothing logs a value, and `state()` never holds one.
 

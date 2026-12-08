@@ -187,7 +187,32 @@ export interface SettingsSecrets {
   of(fragment: string): {
     put(name: string, value: string): Promise<void>;
     delete(name: string): Promise<void>;
+    /** The names that have a value (declared secrets and families' members). */
+    names(): Promise<string[]>;
   };
+}
+
+/**
+ * What a category view gets of its contributor's secrets (`SettingsCategoryProps.secrets`): that
+ * fragment's scope alone, to set and clear the names it declares (and its families' members) and
+ * to list the names that have a value; never a value, never another fragment's names.
+ */
+export interface CategorySecrets {
+  /** Store a value. Throws system.profile's `SecretsError` (an undeclared name), `VaultLockedError`. */
+  put(name: string, value: string): Promise<void>;
+  /** Forget a value. Throws as `put`. */
+  delete(name: string): Promise<void>;
+  /** The contributor's names that have a value, sorted. Throws while the vault is not unlocked. */
+  names(): Promise<string[]>;
+  /** The vault's status. */
+  state(): { readonly status: SettingsSecretsState["status"] };
+  /**
+   * Called at once, then after every change of the secrets (the vault's status, a value set or
+   * cleared: call `names()` again). Returns a disposer.
+   */
+  observe(
+    listener: (state: { readonly status: SettingsSecretsState["status"] }) => void,
+  ): () => void;
 }
 
 /** The fragments' secrets as the settings view shows them. */
@@ -200,8 +225,12 @@ export interface SettingsSecretsState {
       readonly name: string;
       readonly title: string;
       readonly description?: string;
-      /** Whether a value is stored; absent while the vault is not unlocked. */
+      /** Whether a value is stored (a family: any member); absent while the vault is not unlocked. */
       readonly set?: boolean;
+      /** A family of secrets (`<name>_<SUFFIX>`, system.profile's `"family": true`). */
+      readonly family?: boolean;
+      /** A family's set members' names; absent while the vault is not unlocked. */
+      readonly members?: readonly string[];
     }[];
   }[];
 }
@@ -220,6 +249,11 @@ export interface Settings {
   /** The root categories, each with its children. */
   tree(): readonly SettingsCategory[];
   category(id: string): SettingsCategory | undefined;
+  /**
+   * The secrets scope a category's view gets: its contributor's (`CategorySecrets`); `undefined`
+   * without the host's secrets, for an unknown category, or a page's implicit one.
+   */
+  categorySecrets(id: string): CategorySecrets | undefined;
   /** The view a category contributes (a React component), resolved through the host. */
   view(id: string): Promise<unknown>;
   /**
@@ -813,6 +847,20 @@ export function createSystemSettings(options: SystemSettingsOptions = {}): Syste
     tree: build,
     categories: () => flatten(build()),
     category: (id) => flatten(build()).find((c) => c.id === id),
+    categorySecrets(id) {
+      const { secrets } = options;
+      const category = contributed.get(id);
+      if (!secrets || !category) return undefined;
+      const scope = secrets.of(category.extension.contributor);
+      const status = () => ({ status: secrets.state().status });
+      return {
+        put: (name, value) => scope.put(name, value),
+        delete: (name) => scope.delete(name),
+        names: () => scope.names(),
+        state: status,
+        observe: (listener) => secrets.observe(() => listener(status())),
+      };
+    },
     async view(id) {
       const category = contributed.get(id);
       return category?.extension.reference ? category.extension.reference.resolve() : undefined;

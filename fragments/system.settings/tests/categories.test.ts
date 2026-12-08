@@ -2,6 +2,8 @@
 // `settings-categories` point (with an optional view of their own), schema pages name the category
 // they belong to, and the model gives the categories as a tree, searches settings across them,
 // marks modified values, and resets a whole category.
+
+import { SecretsError } from "@statewalker/system.profile";
 import { describe, expect, it } from "vitest";
 import { type SettingsCategory, SYSTEM_SETTINGS_ID } from "../src/index.js";
 import { fragmentWith, notesPage, platform } from "./helpers.js";
@@ -405,5 +407,56 @@ describe("hidden settings", () => {
     s3.reset("connections");
     expect(s3.values()).toEqual({ connections: "[]" });
     expect(() => s3.set("connections", 1)).toThrow();
+  });
+});
+
+describe("a category view's secrets", () => {
+  const A = "org.example.a";
+  const B = "org.example.b";
+  const withSecrets = (id: string, secret: string) =>
+    fragmentWith(id, [
+      { point: "settings-categories", data: { id: "main", title: id } },
+      { point: "secrets", data: { name: "CONNECTION", family: true } },
+      { point: "secrets", data: { name: secret } },
+    ]);
+
+  it("is its contributor's scope: writes its names, refuses another fragment's, never reads", async () => {
+    const { settings, profile } = await platform(
+      [withSecrets(A, "A_KEY"), withSecrets(B, "B_KEY")],
+      { secrets: true },
+    );
+    const a = settings.categorySecrets(`${A}/main`);
+    expect(a).toBeDefined();
+    if (!a) return;
+    await a.put("A_KEY", "a-value");
+    await a.put("CONNECTION_WORK", "a-work");
+    await expect(a.put("B_KEY", "x")).rejects.toThrow(SecretsError);
+    await expect(a.delete("B_KEY")).rejects.toThrow(SecretsError);
+    expect(await profile.vault.secrets(A).get("A_KEY")).toBe("a-value");
+    expect(await profile.vault.secrets(B).names()).toEqual([]);
+    expect(await a.names()).toEqual(["A_KEY", "CONNECTION_WORK"]);
+    // B's view gets B's scope: A's member is not among its names.
+    expect(await settings.categorySecrets(`${B}/main`)?.names()).toEqual([]);
+    expect("get" in a).toBe(false);
+
+    const seen: string[] = [];
+    const stop = a.observe((state) => seen.push(state.status));
+    expect(seen).toEqual(["unlocked"]);
+    profile.vault.lock();
+    await profile.secrets.settled();
+    stop();
+    expect(a.state()).toEqual({ status: "locked" });
+    expect(seen.at(-1)).toBe("locked");
+    await a.delete("A_KEY").then(
+      () => expect.unreachable(),
+      (error: unknown) => expect((error as Error).name).toBe("VaultLockedError"),
+    );
+  });
+
+  it("is absent without the host's secrets, and for an unknown category", async () => {
+    const { settings } = await platform([withSecrets(A, "A_KEY")]);
+    expect(settings.categorySecrets(`${A}/main`)).toBeUndefined();
+    const wired = await platform([withSecrets(A, "A_KEY")], { secrets: true });
+    expect(wired.settings.categorySecrets("org.example.none/x")).toBeUndefined();
   });
 });
