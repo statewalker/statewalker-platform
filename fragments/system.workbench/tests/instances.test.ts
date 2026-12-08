@@ -107,6 +107,18 @@ describe("instances", () => {
     expect(() => workbench.update(instanceId(EDITOR, "gone"), {})).toThrow(WorkbenchError);
   });
 
+  it("refuse to re-key a tab onto an identity already open, which keeps both tabs", async () => {
+    const { workbench } = await platform([files()]);
+    const a = workbench.open(EDITOR, undefined, { instance: "a" });
+    const b = workbench.open(EDITOR, undefined, { instance: "b" });
+    workbench.panel(b).setDirty(true);
+    expect(() => workbench.update(a, { instance: "b" })).toThrow(
+      expect.objectContaining({ kind: "already-open" }),
+    );
+    expect(workbench.opened()).toEqual([a, b]);
+    expect(workbench.isDirty(b)).toBe(true);
+  });
+
   // statewalker/statewalker-platform#147: re-keying a tab never moves the active view; the dock
   // follows the model (apps/notes' workbench-focus e2e test checks the dock).
   it("keep the active view through update: another view stays active, a re-keyed active one follows", async () => {

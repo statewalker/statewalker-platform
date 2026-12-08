@@ -49,7 +49,7 @@ const dialog = (page: Page) => page.getByTestId("dialog");
 const views = (page: Page) =>
   page.evaluate(async () => {
     const { views } = await window.platform.commands.call<{
-      views: { view: string; instance?: string; title?: string }[];
+      views: { view: string; instance?: string; title?: string; dirty?: boolean }[];
     }>("system.workbench/list-views");
     return views;
   });
@@ -162,6 +162,61 @@ describe("the files demo", () => {
     await contextMenu(page, "file:///browser/docs/roadmap.md", /Delete/);
     await dialog(page).getByRole("button", { name: "Delete" }).click();
     await tab(page, "roadmap.md").waitFor({ state: "detached" });
+    expect(errors).toEqual([]);
+  });
+
+  it("keeps a file whose dirty editor's Save changes? was cancelled, on delete and replace", async () => {
+    const { page, errors } = await open();
+    const welcome = "file:///browser/welcome.md";
+    await page.locator(".cm-content:visible").first().click();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type(" Unsaved.");
+    await expect
+      .poll(async () => (await views(page)).some((v) => v.instance === welcome && v.dirty))
+      .toBe(true);
+    const before = await page.evaluate(
+      async ({ uri, id }) =>
+        (await window.platform.commands.call<{ text: string }>(`${id}/read`, { uri })).text,
+      { uri: welcome, id: FILES },
+    );
+
+    // Delete, then Cancel at "Save changes?": the file and its dirty tab stay.
+    const deleting = page.evaluate(
+      ({ uri, id }) => window.platform.commands.call(`${id}/delete`, { uri }),
+      { uri: welcome, id: FILES },
+    );
+    await dialog(page).getByRole("button", { name: "Delete" }).click();
+    await dialog(page).getByText("Save changes?").waitFor();
+    await dialog(page).getByRole("button", { name: "Cancel" }).click();
+    expect(await deleting).toEqual({ deleted: false });
+    expect(await exists(page, welcome)).toBe(true);
+
+    // Replace it by a copy of another welcome.md, then Cancel: nothing is replaced.
+    const other = "file:///temp/welcome.md";
+    await page.evaluate(
+      ({ uri, id }) => window.platform.commands.call(`${id}/write`, { uri, text: "# Other\n" }),
+      { uri: other, id: FILES },
+    );
+    const copying = page.evaluate(
+      ({ from, id }) =>
+        window.platform.commands.call<{ uris: string[] }>(`${id}/copy-to`, {
+          from: [from],
+          to: "file:///browser",
+          clash: "replace",
+        }),
+      { from: other, id: FILES },
+    );
+    await dialog(page).getByText("Save changes?").waitFor();
+    await dialog(page).getByRole("button", { name: "Cancel" }).click();
+    expect((await copying).uris).toEqual([]);
+    expect(
+      await page.evaluate(
+        async ({ uri, id }) =>
+          (await window.platform.commands.call<{ text: string }>(`${id}/read`, { uri })).text,
+        { uri: welcome, id: FILES },
+      ),
+    ).toBe(before);
+    expect((await views(page)).some((v) => v.instance === welcome && v.dirty)).toBe(true);
     expect(errors).toEqual([]);
   });
 

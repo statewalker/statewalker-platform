@@ -221,6 +221,8 @@ The fragment declares four commands for other fragments to reach these through t
 | `system.workbench/update-view` | `{ id, instance?, input?, title? }` | `{ id }` (the new identity) |
 | `system.workbench/list-views` | `{}` | `{ active?, views: [{ id, view, instance?, input?, title, zone, dirty }] }` |
 
+`update-view` refuses to re-key a tab onto an identity another open tab holds (`WorkbenchError` `already-open`): that tab would go without its close veto being asked. Close it first (`close-view`, which answers `{ closed: false }` when its veto keeps it).
+
 ### Device modes and layouts
 
 The device mode is `phone` below 640 CSS pixels of window width, `tablet` below 1024 and `desktop` from there (`deviceModeOf`); the client sets it from the window's width, before the first paint and on every resize, and `setMode` switches the layout shown. A host that changes the layout before the client renders (restoring views from the URL, say) starts the workbench in the right mode (`createSystemWorkbench({ mode: deviceModeOf(window.innerWidth) })`): every change saves the current mode's layout, so a change made in the default `desktop` mode at a phone's width would overwrite the desktop layout. Each mode has its own layout:

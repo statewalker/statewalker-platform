@@ -497,22 +497,32 @@ export async function deleteCommand(input: { uri?: string; confirm?: boolean } =
   }
   let deleted = false;
   for (const uri of uris) {
-    await closeViewsWithin(uri);
+    // An editor kept open ("Save changes?" cancelled) keeps its file.
+    if (!(await closeViewsWithin(uri))) continue;
     deleted = (await removeEntry(uri)) || deleted;
     entryMoved(uri);
   }
   return { deleted };
 }
 
-/** Close the open editors of `uri` and what is inside it. */
-export async function closeViewsWithin(uri: string): Promise<void> {
+/**
+ * Close the open editors of `uri` and what is inside it. Answers whether all closed: false when
+ * one stayed (its "Save changes?" cancelled), and the caller then leaves the entry alone.
+ */
+export async function closeViewsWithin(uri: string): Promise<boolean> {
+  let all = true;
   for (const view of await viewsWithin(uri)) {
     try {
-      await commands.call("system.workbench/close-view", { id: view.id });
+      const { closed } = await commands.call<{ closed: boolean }>("system.workbench/close-view", {
+        id: view.id,
+      });
+      if (!closed) all = false;
     } catch (error) {
       console.warn(`[files] ${view.id} did not close:`, error);
+      all = false;
     }
   }
+  return all;
 }
 
 // --- The clipboard ---------------------------------------------------------------------------------

@@ -688,6 +688,9 @@ export function createSystemWorkbench(options: SystemWorkbenchOptions = {}): Sys
         options.instance === undefined || options.instance === instance
           ? id
           : instanceId(view, options.instance);
+      // Another open tab holds that identity: re-keying would drop it unasked (its veto, its edits).
+      if (next !== id && zoneIn(currentLayout(), next) !== undefined)
+        throw new WorkbenchError("already-open", next);
       const meta = metaOf(options);
       if (next === id && !meta) return id;
       if (next !== id) {

@@ -99,6 +99,22 @@ describe("a drop", () => {
     expect(skipped.skipped).toEqual(["file:///browser/a.md", "file:///browser/docs"]);
   });
 
+  it("never replaces an entry that holds the source: it keeps both instead", () => {
+    // T/d/d dropped onto T, Replace: removing T/d first would delete the source with it.
+    for (const op of ["move", "copy"] as const) {
+      const plan = planTransfer({
+        sources: [{ uri: "file:///browser/T/d/d", kind: "directory" }],
+        target: "file:///browser/T",
+        existing: new Set(["d"]),
+        op,
+        clash: "replace",
+      });
+      expect(plan.steps).toEqual([
+        { op, from: "file:///browser/T/d/d", to: "file:///browser/T/d%20copy", replace: false },
+      ]);
+    }
+  });
+
   it("copies onto the own folder under free names, and never overwrites what the batch wrote", () => {
     const own = planTransfer({
       sources: [{ uri: "file:///browser/a.md", kind: "file" }],

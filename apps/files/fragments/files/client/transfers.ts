@@ -85,7 +85,8 @@ export async function transfer(
   for (const step of plan.steps) {
     try {
       if (step.replace) {
-        await closeViewsWithin(step.to);
+        if (!(await closeViewsWithin(step.to)))
+          throw new FilesError(`“${basenameOf(step.to)}” is still open with unsaved changes.`);
         await removeEntry(step.to);
       }
       if (step.op === "move") await moveTo(step.from, step.to);
