@@ -17,6 +17,7 @@ import {
   type TransferSource,
   toUri,
 } from "@statewalker/files.core";
+import { dragUris, isFilesDrag } from "@statewalker/files.view.react";
 import {
   choicesFor,
   closeViewsWithin,
@@ -29,7 +30,6 @@ import {
   PANEL_VIEW,
   report,
 } from "./commands.js";
-import { dragUris, isFilesDrag } from "./dnd.js";
 import { changed, copyEntry, namesIn, removeEntry, roots, stat, statOrFail } from "./files.js";
 import { quote, t, tp } from "./i18n.js";
 import { requestSelect } from "./selection.js";

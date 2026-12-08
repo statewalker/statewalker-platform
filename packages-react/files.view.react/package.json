@@ -1,0 +1,66 @@
+{
+  "name": "@statewalker/files.view.react",
+  "version": "0.0.0",
+  "private": false,
+  "type": "module",
+  "description": "The files views as React components over @statewalker/files.core: the explorer's tree, the file panel and the file properties, given a model or its state, callbacks and labels. No client API, no workbench: the files fragment wraps them with commands and menus.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/statewalker/statewalker-platform.git",
+    "directory": "packages-react/files.view.react"
+  },
+  "bugs": {
+    "url": "https://github.com/statewalker/statewalker-platform/issues"
+  },
+  "homepage": "https://github.com/statewalker/statewalker-platform/tree/main/packages-react/files.view.react#readme",
+  "license": "MIT",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./styles": "./src/styles.css"
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check --write .",
+    "format": "biome format --write .",
+    "build": "tsdown"
+  },
+  "dependencies": {
+    "@statewalker/files.core": "workspace:^",
+    "@statewalker/ui.view.shadcn": "workspace:^",
+    "lucide-react": "catalog:"
+  },
+  "peerDependencies": {
+    "react": "catalog:peers",
+    "react-dom": "catalog:peers"
+  },
+  "devDependencies": {
+    "@statewalker/webrun-files": "catalog:",
+    "@statewalker/webrun-files-mem": "catalog:",
+    "@testing-library/jest-dom": "catalog:",
+    "@testing-library/react": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "jsdom": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}
