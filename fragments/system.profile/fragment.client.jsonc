@@ -38,6 +38,7 @@
       "point": "views",
       "data": {
         "id": "vault",
+        "icon": "key-round",
         "title": "Vault"
       },
       "reference": {
@@ -49,6 +50,7 @@
       "point": "activitybar",
       "data": {
         "id": "vault",
+        "icon": "key-round",
         "title": "Vault",
         "order": 990,
         "view": "system.profile/vault"

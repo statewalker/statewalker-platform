@@ -39,12 +39,12 @@ export const clientAspect = {
   extensions: [
     {
       point: "views",
-      data: { id: "vault", title: "Vault" },
+      data: { id: "vault", icon: "key-round", title: "Vault" },
       reference: { module: "./index.js", export: "VaultView" },
     },
     {
       point: "activitybar",
-      data: { id: "vault", title: "Vault", order: 990, view: VAULT_VIEW },
+      data: { id: "vault", icon: "key-round", title: "Vault", order: 990, view: VAULT_VIEW },
     },
   ],
 };

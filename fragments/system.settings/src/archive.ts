@@ -116,12 +116,18 @@ export const clientAspect = {
   extensions: [
     {
       point: "views",
-      data: { id: "settings", title: "Settings" },
+      data: { id: "settings", icon: "settings", title: "Settings" },
       reference: { module: "./index.js", export: "SettingsView" },
     },
     {
       point: "activitybar",
-      data: { id: "settings", title: "Settings", order: 1000, view: SETTINGS_VIEW },
+      data: {
+        id: "settings",
+        icon: "settings",
+        title: "Settings",
+        order: 1000,
+        view: SETTINGS_VIEW,
+      },
     },
     // The view's and its entry's texts in French (system.l10n's `l10n` point; English is inline).
     {

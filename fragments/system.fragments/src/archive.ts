@@ -31,12 +31,18 @@ export const systemFragmentsArchive: FragmentFiles = {
     extensions: [
       {
         point: "views",
-        data: { id: "fragments", title: "Fragments" },
+        data: { id: "fragments", icon: "blocks", title: "Fragments" },
         reference: { module: "./index.js", export: "FragmentsView" },
       },
       {
         point: "activitybar",
-        data: { id: "fragments", title: "Fragments", order: 900, view: FRAGMENTS_VIEW },
+        data: {
+          id: "fragments",
+          icon: "blocks",
+          title: "Fragments",
+          order: 900,
+          view: FRAGMENTS_VIEW,
+        },
       },
       {
         point: "commands",
