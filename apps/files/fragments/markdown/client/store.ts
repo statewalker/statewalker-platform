@@ -7,6 +7,8 @@ type Listener = () => void;
 /** A document as an editor holds it: its text, and how to move the editor to a line. */
 interface Doc {
   text: string;
+  /** The editor's cursor line, 0-based. */
+  line?: number;
   reveal?: (line: number) => void;
 }
 
@@ -37,7 +39,15 @@ export const markdownStore = {
   setText(uri: string, text: string, reveal?: (line: number) => void) {
     const doc = docs.get(uri);
     if (doc && doc.text === text && (!reveal || doc.reveal === reveal)) return;
-    docs.set(uri, { text, reveal: reveal ?? doc?.reveal });
+    docs.set(uri, { ...doc, text, reveal: reveal ?? doc?.reveal });
+    changed();
+  },
+  /** The 0-based line of the editor's cursor, if an editor holds `uri`. */
+  cursor: (uri: string): number | undefined => docs.get(uri)?.line,
+  setCursor(uri: string, line: number) {
+    const doc = docs.get(uri);
+    if (!doc || doc.line === line) return;
+    doc.line = line;
     changed();
   },
   /** An editor closed: previews read the file again. */

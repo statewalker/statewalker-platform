@@ -31,7 +31,7 @@ import {
   type ViewProps,
 } from "../../text-editor/client/editor/panel.js";
 import { SessionRegistry } from "../../text-editor/client/editor/session.js";
-import { parseOutline } from "./outline.js";
+import { headingAt, parseOutline } from "./outline.js";
 import { createRenderer } from "./render.js";
 import { markdownStore } from "./store.js";
 
@@ -48,6 +48,9 @@ const editorOptions: FileEditorOptions = {
     markdownStore.setText(session.uri, text, (line) => {
       if (session.view) revealLine(session.view, line);
     });
+  },
+  onCursor(session, line) {
+    markdownStore.setCursor(session.uri, line - 1);
   },
   onActive(session) {
     markdownStore.setActive(session.uri);
@@ -211,6 +214,8 @@ export function MarkdownOutlineView({ panel }: ViewProps) {
   const { text } = useMarkdownText(uri, activations) as { text?: string };
   const items = useMemo(() => (text === undefined ? [] : parseOutline(text)), [text]);
   const base = items.reduce((min, item) => Math.min(min, item.level), 6);
+  const cursor = uri ? markdownStore.cursor(uri) : undefined;
+  const current = cursor === undefined ? -1 : headingAt(items, cursor);
 
   if (!uri) {
     return (
@@ -230,10 +235,11 @@ export function MarkdownOutlineView({ panel }: ViewProps) {
               <button
                 type="button"
                 title={item.text}
+                aria-current={index === current ? "location" : undefined}
                 onClick={() => markdownStore.reveal(uri, item.line, index)}
                 className={`block w-full cursor-pointer truncate border-0 bg-transparent py-1 pr-3 text-left text-sm hover:bg-accent hover:text-accent-foreground ${
                   item.level === base ? "font-medium text-foreground" : "text-muted-foreground"
-                }`}
+                } ${index === current ? "bg-accent text-accent-foreground" : ""}`}
                 style={{ paddingLeft: `${12 + (item.level - base) * 12}px` }}
               >
                 {item.text || "(empty heading)"}

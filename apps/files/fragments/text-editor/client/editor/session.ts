@@ -22,8 +22,9 @@ export class EditorSession {
   mtime = 0;
   mimeType: string | undefined;
 
+  /** The panel showing it (a re-keyed instance may hand the view a new panel object). */
   constructor(
-    readonly panel: ViewPanel,
+    public panel: ViewPanel,
     public uri: string,
   ) {}
 
@@ -37,28 +38,32 @@ export class EditorSession {
   }
 }
 
-/** The sessions of one editor fragment's open panels, by panel id. */
+/**
+ * The sessions of one editor fragment's open panels, found by their panel's identity as it is now
+ * (a rename re-keys an instance: same session, new id).
+ */
 export class SessionRegistry {
-  readonly #sessions = new Map<string, EditorSession>();
+  readonly #sessions = new Set<EditorSession>();
 
   add(session: EditorSession): () => void {
-    this.#sessions.set(session.panel.id, session);
+    this.#sessions.add(session);
     return () => {
-      if (this.#sessions.get(session.panel.id) === session) this.#sessions.delete(session.panel.id);
+      this.#sessions.delete(session);
     };
   }
 
   get(id: string): EditorSession | undefined {
-    return this.#sessions.get(id);
+    for (const session of this.#sessions) if (session.panel.id === id) return session;
+    return undefined;
   }
 
   /** The session of the active panel, else of `activeId` (the workbench's active view), if ours. */
   active(activeId?: string): EditorSession | undefined {
-    for (const session of this.#sessions.values()) if (session.panel.isActive()) return session;
-    return activeId ? this.#sessions.get(activeId) : undefined;
+    for (const session of this.#sessions) if (session.panel.isActive()) return session;
+    return activeId ? this.get(activeId) : undefined;
   }
 
   all(): readonly EditorSession[] {
-    return [...this.#sessions.values()];
+    return [...this.#sessions];
   }
 }

@@ -56,10 +56,15 @@ describe("SessionRegistry", () => {
     const a = new EditorSession(panel("a"), "file:///browser/a.txt");
     const b = new EditorSession(panel("b", true), "file:///browser/b.txt");
     const removeA = registry.add(a);
-    registry.add(b);
+    const removeB = registry.add(b);
     expect(registry.active()).toBe(b);
-    registry.add(new EditorSession(panel("b"), "file:///browser/b.txt"));
+    removeB();
+    expect(registry.active()).toBeUndefined();
     expect(registry.active("a")).toBe(a);
+    // A re-keyed instance (a rename) is found by its new id.
+    a.panel = panel("a2");
+    expect(registry.get("a2")).toBe(a);
+    expect(registry.get("a")).toBeUndefined();
     removeA();
     expect(registry.active("a")).toBeUndefined();
   });

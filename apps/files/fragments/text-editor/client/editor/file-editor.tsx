@@ -27,6 +27,8 @@ export interface FileEditorOptions {
   readonly language?: EditorLanguage;
   /** Called with the text after every change, and once loaded (the Markdown preview follows it). */
   onText?(session: EditorSession, text: string): void;
+  /** Called when the cursor moves: its 1-based line. */
+  onCursor?(session: EditorSession, line: number): void;
   /** Called when the panel becomes active, and when its editor is ready. */
   onActive?(session: EditorSession): void;
   /** Called after a rename moved the panel to another file (`session.uri` is the new one). */
@@ -106,8 +108,10 @@ export function FileEditor({
     }
   }, [uri, panel]);
 
-  // The session and its editor live as long as the panel's component (one per file).
-  // Created once per panel; a rename keeps it (the effect above).
+  const refreshRef = useRef<() => Promise<void>>(async () => undefined);
+
+  // The session and its editor live as long as the panel's component (one per file). Created once;
+  // a rename keeps it (the effect above). Calls go through `session.panel`, the current panel.
   useEffect(() => {
     if (!uri) {
       setStatus({ kind: "error", message: "No file to open." });
@@ -116,10 +120,13 @@ export function FileEditor({
     const opts = optionsRef.current;
     const session = new EditorSession(panel, uri);
     sessionRef.current = session;
-    const disposers: (() => void)[] = [opts.registry.add(session)];
+    const unregister = opts.registry.add(session);
     let disposed = false;
 
-    const setCursor = (line: number, column: number) => panel.setContext({ line, column });
+    const setCursor = (line: number, column: number) => {
+      session.panel.setContext({ line, column });
+      optionsRef.current.onCursor?.(session, line);
+    };
 
     const load = async () => {
       setStatus({ kind: "loading" });
@@ -131,19 +138,19 @@ export function FileEditor({
         session.mtime = read.mtime;
         session.mimeType = read.mimeType;
         const language = opts.language ?? languageOf(session.uri, read.mimeType);
-        panel.setContext({ language: language.name, encoding: "UTF-8", eol: "LF" });
+        session.panel.setContext({ language: language.name, encoding: "UTF-8", eol: "LF" });
         setStatus(undefined);
         if (!host.current) return;
         session.view = createEditor(host.current, text, language, {
           onChange: (next) => {
-            panel.setDirty(next !== session.saved);
+            session.panel.setDirty(next !== session.saved);
             optionsRef.current.onText?.(session, next);
           },
           onCursor: setCursor,
         });
-        setCursor(1, 1);
         opts.onText?.(session, text);
-        if (panel.isActive()) {
+        setCursor(1, 1);
+        if (session.panel.isActive()) {
           session.view.focus();
           opts.onActive?.(session);
         }
@@ -157,7 +164,7 @@ export function FileEditor({
     };
 
     // Back to the tab: re-read a clean file that changed on disk (another tab saved it).
-    const refresh = async () => {
+    refreshRef.current = async () => {
       if (!session.view || session.dirty()) return;
       try {
         const stat = await commands.call<{ exists?: false; mtime?: number }>(STAT, {
@@ -170,46 +177,55 @@ export function FileEditor({
         session.saved = read.text ?? "";
         session.mtime = read.mtime;
         replaceText(session.view, session.saved);
-        panel.setDirty(false);
+        session.panel.setDirty(false);
       } catch {
         // Not readable now: keep what is shown.
       }
     };
 
-    disposers.push(
-      panel.onDidChangeActive((active) => {
-        if (!active) return;
-        optionsRef.current.onActive?.(session);
-        session.view?.focus();
-        void refresh();
-      }),
-      panel.onWillClose(async () => {
-        if (!session.dirty()) return true;
-        const answer = await dialogs.show(`${optionsRef.current.fragment}/save-changes`, {
-          name: basename(session.uri),
-        });
-        switch (closeDecision(answer.action)) {
-          case "save":
-            return saveSession(session, optionsRef.current.fragment);
-          case "discard":
-            // The preview of a discarded edit shows the file again.
-            optionsRef.current.onText?.(session, session.saved);
-            return true;
-          default:
-            return false;
-        }
-      }),
-    );
     void load();
     return () => {
       disposed = true;
-      for (const dispose of disposers) dispose();
+      unregister();
       optionsRef.current.onDispose?.(session);
       session.view?.destroy();
       session.view = undefined;
       sessionRef.current = undefined;
     };
   }, []);
+
+  // The panel's events, on the current panel object.
+  useEffect(() => {
+    const session = sessionRef.current;
+    if (!session) return;
+    session.panel = panel;
+    const offActive = panel.onDidChangeActive((active) => {
+      if (!active) return;
+      optionsRef.current.onActive?.(session);
+      session.view?.focus();
+      void refreshRef.current();
+    });
+    const offClose = panel.onWillClose(async () => {
+      if (!session.dirty()) return true;
+      const answer = await dialogs.show(`${optionsRef.current.fragment}/save-changes`, {
+        name: basename(session.uri),
+      });
+      switch (closeDecision(answer.action)) {
+        case "save":
+          return saveSession(session, optionsRef.current.fragment);
+        case "discard":
+          // The preview of a discarded edit shows the file again.
+          optionsRef.current.onText?.(session, session.saved);
+          return true;
+        default:
+          return false;
+      }
+    });
+    return () => {
+      offActive();
+      offClose();
+    };
+  }, [panel]);
 
   return (
     <div className="relative flex h-full min-h-0 w-full flex-col bg-background">
