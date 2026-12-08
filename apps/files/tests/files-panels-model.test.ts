@@ -115,6 +115,24 @@ describe("a drop", () => {
     }
   });
 
+  it("never replaces an entry that holds a later source of the batch either", () => {
+    // A/d replacing T/d would delete T/d/f, moved by the next step.
+    const plan = planTransfer({
+      sources: [
+        { uri: "file:///browser/A/d", kind: "directory" },
+        { uri: "file:///browser/T/d/f", kind: "file" },
+      ],
+      target: "file:///browser/T",
+      existing: new Set(["d"]),
+      op: "move",
+      clash: "replace",
+    });
+    expect(plan.steps).toEqual([
+      { op: "move", from: "file:///browser/A/d", to: "file:///browser/T/d%20copy", replace: false },
+      { op: "move", from: "file:///browser/T/d/f", to: "file:///browser/T/f", replace: false },
+    ]);
+  });
+
   it("copies onto the own folder under free names, and never overwrites what the batch wrote", () => {
     const own = planTransfer({
       sources: [{ uri: "file:///browser/a.md", kind: "file" }],

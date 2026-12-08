@@ -220,6 +220,44 @@ describe("the files demo", () => {
     expect(errors).toEqual([]);
   });
 
+  it("lets a renamed file's editor take the place of a stale tab on its new name", async () => {
+    const { page, errors } = await open();
+    const welcome = "file:///browser/welcome.md";
+    const stale = "file:///browser/gone.md";
+    const editor = (await views(page)).find((v) => v.instance === welcome)?.view;
+    expect(editor).toBeDefined();
+    // Unsaved edits in the file's editor: they must follow it to its new name.
+    await page.locator(".cm-content:visible").first().click();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type(" Unsaved.");
+    await expect
+      .poll(async () => (await views(page)).some((v) => v.instance === welcome && v.dirty))
+      .toBe(true);
+    // A tab on a file that is not there (removed by another client of the storage, say).
+    await page.evaluate(
+      ({ view, uri }) =>
+        window.platform.commands.call("system.workbench/open-view", {
+          view,
+          instance: uri,
+          input: { uri },
+          title: "gone.md",
+        }),
+      { view: editor, uri: stale },
+    );
+    await page.evaluate(
+      ({ uri, id }) => window.platform.commands.call(`${id}/rename`, { uri, name: "gone.md" }),
+      { uri: welcome, id: FILES },
+    );
+    await expect
+      .poll(async () =>
+        (await views(page))
+          .filter((v) => v.view === editor)
+          .map((v) => ({ instance: v.instance, dirty: v.dirty })),
+      )
+      .toEqual([{ instance: stale, dirty: true }]);
+    expect(errors).toEqual([]);
+  });
+
   it("opens a file by URI, revealing it, and reports a missing one", async () => {
     const { page, errors } = await open();
     await page.evaluate(

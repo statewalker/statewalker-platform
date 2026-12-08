@@ -142,6 +142,18 @@ export async function followMove(from: string, to: string): Promise<void> {
   for (const view of await viewsWithin(from)) {
     const instance = rebase(view.instance as string, from, to);
     try {
+      // A tab still open on the new name (its file gone meanwhile) makes way first: the workbench
+      // re-keys no tab onto an identity another holds.
+      const target = `${view.view}#${encodeURIComponent(instance)}`;
+      if ((await openedViews()).some((v) => v.id === target)) {
+        const { closed } = await commands.call<{ closed: boolean }>("system.workbench/close-view", {
+          id: target,
+        });
+        if (!closed)
+          throw new FilesError(
+            `“${basenameOf(instance)}” is open with unsaved changes; “${basenameOf(view.instance as string)}” stays open under its old name.`,
+          );
+      }
       await commands.call("system.workbench/update-view", {
         id: view.id,
         instance,
@@ -149,7 +161,7 @@ export async function followMove(from: string, to: string): Promise<void> {
         title: basenameOf(instance),
       });
     } catch (error) {
-      console.warn(`[files] ${view.id} could not follow the move:`, error);
+      report("The editor could not follow the move", error);
     }
   }
 }

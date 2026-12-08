@@ -81,11 +81,11 @@ export function planTransfer(request: {
     }
     if (!taken.has(name)) add(source, op, name, false);
     else if (clash === "skip") skipped.push(source.uri);
-    // Replacing an entry that holds the source would delete the source first: keep both instead.
+    // Replacing an entry that holds a source of the batch would delete it first: keep both instead.
     else if (
       clash === "replace" &&
       !written.has(name) &&
-      !isWithin(source.uri, childOf(target, name))
+      !sources.some((s) => isWithin(s.uri, childOf(target, name)))
     )
       add(source, op, name, true);
     else add(source, op, freeName(name, taken, folder), false);
