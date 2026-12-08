@@ -8,6 +8,12 @@ export default defineConfig({
     hookTimeout: 60_000,
     // Chromium takes its language from the environment, and the app translates itself to it
     // (system.l10n): on a French machine the tests would see French labels. Pin English.
-    env: { LANG: "en_US.UTF-8", LANGUAGE: "en", LC_ALL: "en_US.UTF-8" },
+    env: {
+      LANG: "en_US.UTF-8",
+      LANGUAGE: "en",
+      LC_ALL: "en_US.UTF-8",
+      // The app @statewalker/app-shell.node builds and launches: this one.
+      STATEWALKER_APP_ROOT: import.meta.dirname,
+    },
   },
 });

@@ -1,1 +1,1 @@
-export * from "../../notes/scripts/launch.mjs";
+export * from "@statewalker/app-shell.node/launch";

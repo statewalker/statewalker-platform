@@ -3,9 +3,9 @@
 // Chromium, in each launch configuration (browser, node, wrangler).
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { type Launched, launch } from "@statewalker/app-shell.node/launch";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type Launched, launch } from "../scripts/launch.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const DIST = join(ROOT, "dist");
@@ -49,7 +49,7 @@ async function say(page: Page, text: string) {
 /** The agent's last reply, once the turn has ended. */
 async function reply(page: Page): Promise<string> {
   await page.waitForFunction(() => {
-    const session = window.platform.agents.sessions()[0];
+    const session = window.platform.agents?.sessions()[0];
     return (
       session !== undefined && !session.busy() && session.events().at(-1)?.type === "assistant"
     );
@@ -138,7 +138,7 @@ for (const mode of ["browser", "node", "wrangler"] as const) {
       );
       // Nothing about the workbench reached the session before the call.
       await expect(
-        page.evaluate(() => JSON.stringify(window.platform.agents.sessions()[0]?.events() ?? [])),
+        page.evaluate(() => JSON.stringify(window.platform.agents?.sessions()[0]?.events() ?? [])),
       ).resolves.not.toContain("milk");
       await say(page, "call system.workbench/get-context");
       const answer = await reply(page);
@@ -236,7 +236,7 @@ for (const mode of ["browser", "node", "wrangler"] as const) {
       await page.getByTestId("todo-items").getByText("bread").waitFor();
       await page.getByTestId("todos").getByRole("button", { name: "Clear" }).click();
       await page.getByTestId("todos").getByText("Nothing to do.").waitFor();
-      await expect(page.evaluate(() => window.platform.agents.available())).resolves.toBe(false);
+      await expect(page.evaluate(() => window.platform.agents?.available())).resolves.toBe(false);
 
       // A reload keeps AI off.
       await page.reload();

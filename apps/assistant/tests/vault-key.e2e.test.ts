@@ -8,9 +8,9 @@ import { existsSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join, resolve } from "node:path";
+import { type Launched, launch } from "@statewalker/app-shell.node/launch";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { type Launched, launch } from "../scripts/launch.mjs";
 
 const DIST = resolve(import.meta.dirname, "..", "dist");
 const PROXY = "org.statewalker.model-proxy";
@@ -170,7 +170,7 @@ async function ask(page: Page, text: string): Promise<string> {
   await chat(page).getByRole("textbox", { name: "Message" }).fill(text);
   await chat(page).getByRole("button", { name: "Send" }).click();
   await chat(page).locator('[data-type="assistant"]').nth(before).waitFor();
-  await page.waitForFunction(() => !window.platform.agents.sessions()[0]?.busy());
+  await page.waitForFunction(() => !window.platform.agents?.sessions()[0]?.busy());
   return chat(page).locator('[data-type="assistant"]').last().innerText();
 }
 
@@ -215,7 +215,7 @@ describe("a provider key in the vault, used through the model proxy only", () =>
       // get-context's answer included), its tools, the messages the provider got from the
       // session, what the page sent to the proxy and got back, and the chat.
       const seen = await page.evaluate(() => {
-        const session = window.platform.agents.sessions()[0];
+        const session = window.platform.agents?.sessions()[0];
         return {
           events: JSON.stringify(session?.events()),
           tools: JSON.stringify(session?.tools()),

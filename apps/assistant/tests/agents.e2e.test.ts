@@ -4,9 +4,9 @@
 // policy (system.security), an Ask raised as a dialog and a notification wherever the user is.
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { type Launched, launch } from "@statewalker/app-shell.node/launch";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type Launched, launch } from "../scripts/launch.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const DIST = join(ROOT, "dist");
@@ -50,7 +50,7 @@ async function say(page: Page, text: string) {
 /** The agent's last reply, once the turn has ended. */
 async function reply(page: Page): Promise<string> {
   await page.waitForFunction(() => {
-    const session = window.platform.agents.sessions()[0];
+    const session = window.platform.agents?.sessions()[0];
     return session !== undefined && !session.busy() && session.events().length > 0;
   });
   const last = chat(page).locator('[data-type="assistant"]').last();
@@ -83,7 +83,7 @@ for (const mode of ["browser", "node", "wrangler"] as const) {
       expect(shown).not.toContain("clear-todos");
       const tools = await page.evaluate(() =>
         window.platform.agents
-          .sessions()[0]
+          ?.sessions()[0]
           ?.tools()
           .map((t) => t.id),
       );
@@ -139,7 +139,7 @@ for (const mode of ["browser", "node", "wrangler"] as const) {
       await dockTab(page, "Todos").click();
       await chat(page).waitFor({ state: "hidden" });
       await page.evaluate((text) => {
-        void window.platform.agents.sessions()[0]?.send(text);
+        void window.platform.agents?.sessions()[0]?.send(text);
       }, `call ${ADD} {"text":"eggs"}`);
       const dialog = page.getByRole("dialog", { name: `Allow ${ADD}?` });
       await dialog.waitFor();

@@ -5,9 +5,9 @@
 // surface, whose events reach it.
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { type Launched, launch } from "@statewalker/app-shell.node/launch";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type Launched, launch } from "../scripts/launch.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const DIST = join(ROOT, "dist");
@@ -50,13 +50,13 @@ const dockTab = (page: Page, title: string) => page.locator(".dv-tab", { hasText
 /** The agent's message, sent without waiting for the turn (it waits for the user). */
 const agentSays = (page: Page, text: string) =>
   page.evaluate((t) => {
-    void window.platform.agents.sessions()[0]?.send(t);
+    void window.platform.agents?.sessions()[0]?.send(t);
   }, text);
 
 /** The agent's last reply, once the turn has ended. */
 async function reply(page: Page): Promise<string> {
   await page.waitForFunction(() => {
-    const session = window.platform.agents.sessions()[0];
+    const session = window.platform.agents?.sessions()[0];
     return session !== undefined && !session.busy() && session.events().length > 0;
   });
   const last = chat(page).locator('[data-type="assistant"]').last();
