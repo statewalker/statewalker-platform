@@ -285,6 +285,29 @@ describe("opening the settings", () => {
   });
 });
 
+describe("a reveal request", () => {
+  // A window opened later (the activity bar's Settings entry) must not apply an old request.
+  it("is applied once: consumed, a later window gets none, the next request still counts", async () => {
+    const { settings } = await platform([filesFragment], {
+      workbench: { open: () => {} },
+    });
+    settings.open({ category: `${FILES}/files`, query: "hidden" });
+    const first = settings.revealed();
+    expect(first?.category).toBe(`${FILES}/files`);
+    settings.consumeReveal(first?.seq ?? 0);
+    expect(settings.revealed()).toBeUndefined();
+    const later: unknown[] = [];
+    settings.observeReveal((r) => later.push(r));
+    expect(later).toEqual([undefined]);
+    settings.open({ query: "editor" });
+    expect(settings.revealed()?.seq).toBeGreaterThan(first?.seq ?? 0);
+    expect(later.at(-1)).toMatchObject({ query: "editor" });
+    // Consuming an older request leaves a newer one alone.
+    settings.consumeReveal(first?.seq ?? 0);
+    expect(settings.revealed()?.query).toBe("editor");
+  });
+});
+
 describe("the core fragments' categories", () => {
   it("are accepted by the point: system.l10n's Language, system.workbench's Keyboard Shortcuts", async () => {
     const { systemWorkbenchArchive } = await import("@statewalker/system.workbench");

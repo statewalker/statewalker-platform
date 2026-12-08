@@ -116,6 +116,35 @@ describe("settings", () => {
     });
   });
 
+  it("keeps DOM ids unique with the view and the dialog both open, and applies a reveal once", async () => {
+    await withPage(async (page) => {
+      await openSettings(page);
+      await page.evaluate(() => window.platform.commands.call("system.settings/open-dialog", {}));
+      await page.locator('[data-testid="settings-view"][data-surface="dialog"]').waitFor();
+      const duplicates = await page.evaluate(() => {
+        const ids = [...document.querySelectorAll("[id]")].map((e) => e.id);
+        return ids.filter((id, i) => ids.indexOf(id) !== i);
+      });
+      expect(duplicates).toEqual([]);
+      await page.keyboard.press("Escape");
+      await page
+        .locator('[data-testid="settings-view"][data-surface="dialog"]')
+        .waitFor({ state: "detached" });
+
+      // A search asked by a command shows once: the view opened again later starts afresh.
+      await page.evaluate(() =>
+        window.platform.commands.call("system.settings/open", { query: "sort" }),
+      );
+      await expect
+        .poll(() => page.getByTestId("settings-search").first().inputValue())
+        .toBe("sort");
+      await page.evaluate(() => window.platform.workbench.close("system.settings/settings"));
+      await settingsView(page).waitFor({ state: "detached" });
+      await openSettings(page);
+      await expect(page.getByTestId("settings-search").first().inputValue()).resolves.toBe("");
+    });
+  });
+
   it("keeps the values over a reload, and resets them to the defaults", async () => {
     await withPage(async (page) => {
       await openSettings(page);

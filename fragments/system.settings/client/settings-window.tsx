@@ -15,9 +15,11 @@ import {
 import {
   Component,
   type ComponentType,
+  createContext,
   type ErrorInfo,
   type ReactNode,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -65,9 +67,21 @@ function useSettingsState(settings: Settings): SettingsState {
   return state;
 }
 
-/** A DOM id for a category's or a section's anchor. */
-const anchorOf = (kind: "category" | "section", id: string) =>
-  `settings-${kind}-${id.replace(/[^A-Za-z0-9_-]/g, "_")}`;
+/**
+ * The surface a window shows in, prefixing its DOM ids: the view and the dialog may both be
+ * mounted, and ids (anchors, `htmlFor`, `aria-describedby`) must not clash between them.
+ */
+const Surface = createContext<"view" | "dialog">("view");
+
+/** A DOM id for a category's or a section's anchor, in `surface`. */
+const anchorOf = (surface: string, kind: "category" | "section", id: string) =>
+  `settings-${surface}-${kind}-${id.replace(/[^A-Za-z0-9_-]/g, "_")}`;
+
+/** `anchorOf` for the surface the component renders in. */
+function useAnchor(): (kind: "category" | "section", id: string) => string {
+  const surface = useContext(Surface);
+  return (kind, id) => anchorOf(surface, kind, id);
+}
 
 export function SettingsWindow({
   settings,
@@ -106,10 +120,11 @@ export function SettingsWindow({
       settings.observeReveal((reveal) => {
         if (!reveal || reveal.seq <= applied.current) return;
         applied.current = reveal.seq;
+        settings.consumeReveal(reveal.seq);
         setQuery(reveal.query ?? "");
         if (reveal.category) {
           setSelected(reveal.category);
-          pending.current = anchorOf("category", reveal.category);
+          pending.current = anchorOf(surface, "category", reveal.category);
         }
       }),
     [settings],
@@ -139,127 +154,129 @@ export function SettingsWindow({
   const byId = new Map(matches.map((m) => [m.category.id, m]));
 
   return (
-    <div
-      data-testid="settings-view"
-      data-surface={surface}
-      className="flex h-full min-h-0 flex-col bg-background text-foreground"
-    >
-      <div className="flex items-center gap-3 border-b px-4 py-2">
-        <Input
-          ref={search}
-          data-testid="settings-search"
-          type="search"
-          autoFocus={surface === "dialog"}
-          aria-label={settings.text("view.search", "Search settings")}
-          placeholder={settings.text("view.search", "Search settings")}
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Escape" && query !== "") {
-              event.stopPropagation();
-              event.preventDefault();
-              setQuery("");
-            }
-          }}
-          className="h-8 max-w-xl"
-        />
-        {searching && (
-          <span
-            data-testid="settings-count"
-            className="whitespace-nowrap text-xs text-muted-foreground"
+    <Surface.Provider value={surface}>
+      <div
+        data-testid="settings-view"
+        data-surface={surface}
+        className="flex h-full min-h-0 flex-col bg-background text-foreground"
+      >
+        <div className="flex items-center gap-3 border-b px-4 py-2">
+          <Input
+            ref={search}
+            data-testid="settings-search"
+            type="search"
+            autoFocus={surface === "dialog"}
+            aria-label={settings.text("view.search", "Search settings")}
+            placeholder={settings.text("view.search", "Search settings")}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && query !== "") {
+                event.stopPropagation();
+                event.preventDefault();
+                setQuery("");
+              }
+            }}
+            className="h-8 max-w-xl"
+          />
+          {searching && (
+            <span
+              data-testid="settings-count"
+              className="whitespace-nowrap text-xs text-muted-foreground"
+            >
+              {settings.text("view.results", "{count} settings found", { count })}
+            </span>
+          )}
+        </div>
+        <div className="flex min-h-0 flex-1">
+          <nav
+            data-testid="settings-tree"
+            aria-label={settings.text("view.categories", "Categories")}
+            className="w-56 shrink-0 overflow-auto border-r py-2 text-sm"
           >
-            {settings.text("view.results", "{count} settings found", { count })}
-          </span>
-        )}
-      </div>
-      <div className="flex min-h-0 flex-1">
-        <nav
-          data-testid="settings-tree"
-          aria-label={settings.text("view.categories", "Categories")}
-          className="w-56 shrink-0 overflow-auto border-r py-2 text-sm"
-        >
-          <ul className="m-0 list-none p-0">
-            {tree.map((category) => (
-              <TreeNode
-                key={category.id}
-                category={category}
-                depth={0}
-                shown={shown}
-                searching={searching}
-                matches={byId}
-                selected={selected}
-                onSelect={(id, anchor) => {
-                  setSelected(id);
-                  scrollTo(anchor);
-                }}
-              />
-            ))}
-            {!searching && secretFragments.length > 0 && (
-              <li>
-                <TreeButton
+            <ul className="m-0 list-none p-0">
+              {tree.map((category) => (
+                <TreeNode
+                  key={category.id}
+                  category={category}
                   depth={0}
-                  label={settings.text("view.secrets.title", "Secrets")}
-                  icon="🔑"
-                  selected={selected === SECRETS}
-                  onClick={() => {
-                    setSelected(SECRETS);
-                    scrollTo(anchorOf("category", SECRETS));
+                  shown={shown}
+                  searching={searching}
+                  matches={byId}
+                  selected={selected}
+                  onSelect={(id, anchor) => {
+                    setSelected(id);
+                    scrollTo(anchor);
                   }}
                 />
-              </li>
-            )}
-          </ul>
-        </nav>
-        <div
-          ref={pane}
-          data-testid="settings-pane"
-          onScroll={onScroll}
-          className="relative min-w-0 flex-1 overflow-auto px-6 py-4"
-        >
-          <div className="flex max-w-3xl flex-col gap-6 pb-[40vh]">
-            {empty && (
-              <p className="m-0 text-sm text-muted-foreground">
-                {settings.text("view.empty", "No fragment has settings.")}
-              </p>
-            )}
-            {searching && matches.length === 0 && (
-              <p data-testid="settings-no-results" className="m-0 text-sm text-muted-foreground">
-                {settings.text("view.no-results", "No settings match “{query}”.", {
-                  query: query.trim(),
-                })}
-              </p>
-            )}
-            {matches.map((match) => (
-              <CategorySection
-                key={match.category.id}
-                settings={settings}
-                match={match}
-                state={state}
-                search={query.trim()}
-                searching={searching}
-              />
-            ))}
-            {!searching && settings.secrets && secretFragments.length > 0 && secrets && (
-              <section
-                id={anchorOf("category", SECRETS)}
-                data-category-section={SECRETS}
-                className="flex flex-col gap-4"
-              >
-                {secretFragments.map((entry) => (
-                  <SecretsCard
-                    key={`secrets:${entry.fragment}`}
-                    entry={entry}
-                    status={secrets.status}
-                    scope={settings.secrets?.of(entry.fragment) as never}
-                    text={settings.text}
+              ))}
+              {!searching && secretFragments.length > 0 && (
+                <li>
+                  <TreeButton
+                    depth={0}
+                    label={settings.text("view.secrets.title", "Secrets")}
+                    icon="🔑"
+                    selected={selected === SECRETS}
+                    onClick={() => {
+                      setSelected(SECRETS);
+                      scrollTo(anchorOf(surface, "category", SECRETS));
+                    }}
                   />
-                ))}
-              </section>
-            )}
+                </li>
+              )}
+            </ul>
+          </nav>
+          <div
+            ref={pane}
+            data-testid="settings-pane"
+            onScroll={onScroll}
+            className="relative min-w-0 flex-1 overflow-auto px-6 py-4"
+          >
+            <div className="flex max-w-3xl flex-col gap-6 pb-[40vh]">
+              {empty && (
+                <p className="m-0 text-sm text-muted-foreground">
+                  {settings.text("view.empty", "No fragment has settings.")}
+                </p>
+              )}
+              {searching && matches.length === 0 && (
+                <p data-testid="settings-no-results" className="m-0 text-sm text-muted-foreground">
+                  {settings.text("view.no-results", "No settings match “{query}”.", {
+                    query: query.trim(),
+                  })}
+                </p>
+              )}
+              {matches.map((match) => (
+                <CategorySection
+                  key={match.category.id}
+                  settings={settings}
+                  match={match}
+                  state={state}
+                  search={query.trim()}
+                  searching={searching}
+                />
+              ))}
+              {!searching && settings.secrets && secretFragments.length > 0 && secrets && (
+                <section
+                  id={anchorOf(surface, "category", SECRETS)}
+                  data-category-section={SECRETS}
+                  className="flex flex-col gap-4"
+                >
+                  {secretFragments.map((entry) => (
+                    <SecretsCard
+                      key={`secrets:${entry.fragment}`}
+                      entry={entry}
+                      status={secrets.status}
+                      scope={settings.secrets?.of(entry.fragment) as never}
+                      text={settings.text}
+                    />
+                  ))}
+                </section>
+              )}
+            </div>
           </div>
         </div>
       </div>
-    </div>
+    </Surface.Provider>
   );
 }
 
@@ -322,6 +339,7 @@ function TreeNode({
   selected: string | undefined;
   onSelect: (id: string, anchor: string) => void;
 }) {
+  const idOf = useAnchor();
   const visible = (c: SettingsCategory): boolean => shown.has(c.id) || c.children.some(visible);
   if (!visible(category)) return null;
   const match = matches.get(category.id);
@@ -336,7 +354,7 @@ function TreeNode({
         label={category.title}
         count={count}
         selected={selected === category.id}
-        onClick={() => onSelect(category.id, anchorOf("category", category.id))}
+        onClick={() => onSelect(category.id, idOf("category", category.id))}
       />
       {(sections.length > 0 || category.children.length > 0) && (
         <ul className="m-0 list-none p-0">
@@ -348,7 +366,7 @@ function TreeNode({
                 selected={false}
                 section
                 onClick={() =>
-                  onSelect(category.id, anchorOf("section", `${category.id}:${page.fragment}`))
+                  onSelect(category.id, idOf("section", `${category.id}:${page.fragment}`))
                 }
               />
             </li>
@@ -388,13 +406,14 @@ function CategorySection({
   search: string;
   searching: boolean;
 }) {
+  const idOf = useAnchor();
   const { category } = match;
   const hasValues = category.pages.length > 0;
   const showView = category.hasView && (!searching || match.matched);
   if (!showView && match.pages.length === 0 && category.implicit) return null;
   return (
     <section
-      id={anchorOf("category", category.id)}
+      id={idOf("category", category.id)}
       data-testid="settings-category"
       data-category={category.id}
       data-category-section={category.id}
@@ -425,7 +444,7 @@ function CategorySection({
       {match.pages.map(({ page, fields }) => (
         <SettingsPageCard
           key={page.fragment}
-          anchor={anchorOf("section", `${category.id}:${page.fragment}`)}
+          anchor={idOf("section", `${category.id}:${page.fragment}`)}
           page={page}
           fields={fields}
           values={state.values[page.fragment] ?? {}}
@@ -454,6 +473,7 @@ function SettingsPageCard({
   settings: Settings;
 }) {
   const scoped = settings.of(page.fragment);
+  const surface = useContext(Surface);
   return (
     <Card id={anchor} data-testid="settings-page" data-fragment={page.fragment}>
       <CardHeader>
@@ -466,7 +486,7 @@ function SettingsPageCard({
         {fields.map((field) => (
           <SettingControl
             key={field.key}
-            id={`setting-${page.fragment}-${field.key}`}
+            id={`setting-${surface}-${page.fragment}-${field.key}`}
             field={field}
             value={values[field.key]}
             modified={modified.includes(field.key)}

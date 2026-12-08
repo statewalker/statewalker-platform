@@ -238,6 +238,11 @@ export interface Settings {
   revealed(): SettingsReveal | undefined;
   /** Called at once, then on every request. Returns a disposer. */
   observeReveal(listener: (reveal: SettingsReveal | undefined) => void): () => void;
+  /**
+   * A window applied the request `seq`: it is cleared (when still the last), so a window mounted
+   * later (the activity bar's Settings entry, after closing) does not apply it again.
+   */
+  consumeReveal(seq: number): void;
   /** A text of the settings view itself (system.settings' key `key`), in the interface language. */
   text(key: string, fallback: string, params?: Readonly<Record<string, unknown>>): string;
   /**
@@ -608,6 +613,8 @@ export function createSystemSettings(options: SystemSettingsOptions = {}): Syste
   /** The contributed categories by identity: the first extension read per identity. */
   let contributed = new Map<string, ContributedCategory>();
   let reveal: SettingsReveal | undefined;
+  /** The last request's number, kept when a request is consumed. */
+  let revealSeq = 0;
   let dialogOpen = false;
   const revealListeners = new Set<(reveal: SettingsReveal | undefined) => void>();
   const dialogListeners = new Set<(state: SettingsDialogState) => void>();
@@ -761,7 +768,7 @@ export function createSystemSettings(options: SystemSettingsOptions = {}): Syste
     reveal = {
       ...(target.category === undefined ? {} : { category: target.category }),
       ...(target.query === undefined ? {} : { query: target.query }),
-      seq: (reveal?.seq ?? 0) + 1,
+      seq: ++revealSeq,
     };
     tell(revealListeners, reveal);
   }
@@ -820,6 +827,9 @@ export function createSystemSettings(options: SystemSettingsOptions = {}): Syste
       };
     },
     revealed: () => reveal,
+    consumeReveal(seq) {
+      if (reveal?.seq === seq) reveal = undefined;
+    },
     observeReveal(listener) {
       revealListeners.add(listener);
       listener(reveal);
