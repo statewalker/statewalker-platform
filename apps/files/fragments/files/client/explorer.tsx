@@ -7,7 +7,9 @@ import { type A2ui, installedA2ui } from "@statewalker/system.a2ui";
 import { A2uiSurface, createRegistry } from "@statewalker/system.a2ui/client";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { welcomeOnce } from "./commands.js";
-import { FILES, own, storage } from "./files.js";
+import { FILES, mountTitle, own, storage } from "./files.js";
+import { onLanguage, t } from "./i18n.js";
+import type { MountInfo } from "./model.js";
 import { PanelContext, type ViewPanel } from "./panel.js";
 import { refresh, startExplorer } from "./state.js";
 
@@ -52,6 +54,16 @@ export async function ensureSurface(
   return last;
 }
 
+/** The explorer's roots: the mounts, titled in the interface language. */
+function rootsOf(mounts: readonly MountInfo[]): { uri: string; name: string }[] {
+  return mounts.map((m) => ({ uri: `file:///${m.id}`, name: mountTitle(m) }));
+}
+
+/** What keeps Browser Storage's files, for the status bar (`Storage: {filesStorage}`). */
+function storageName(mounts: readonly MountInfo[]): string {
+  return mounts[0]?.backend === "opfs" ? "OPFS" : t("storage.memory", {}, "memory");
+}
+
 function explorerSurface(a2ui: A2ui, roots: { uri: string; name: string }[]) {
   return {
     version: "1.0",
@@ -77,15 +89,12 @@ export function ExplorerView({ panel }: { panel?: ViewPanel }) {
     let live = true;
     void (async () => {
       const { mounts } = await storage();
-      panel?.setContext({
-        filesStorage: mounts[0]?.backend === "opfs" ? "Storage: OPFS" : "Storage: memory",
-      });
-      const roots = mounts.map((m) => ({ uri: `file:///${m.id}`, name: m.title }));
+      panel?.setContext({ filesStorage: storageName(mounts) });
       const failure = await ensureSurface(
         a2ui,
         EXPLORER_SURFACE,
-        () => explorerSurface(a2ui, roots),
-        "Explorer",
+        () => explorerSurface(a2ui, rootsOf(mounts)),
+        t("views.explorer.title", {}, "Explorer"),
       );
       if (live) setError(failure);
       await startExplorer();
@@ -95,6 +104,30 @@ export function ExplorerView({ panel }: { panel?: ViewPanel }) {
       live = false;
     };
   }, [a2ui, panel]);
+
+  // Another interface language: the mounts' titles and the storage's name in it.
+  useEffect(
+    () =>
+      onLanguage(() => {
+        void (async () => {
+          const { mounts } = await storage();
+          panel?.setContext({ filesStorage: storageName(mounts) });
+          if (!a2ui.surface(EXPLORER_SURFACE)) return;
+          await a2ui.process(
+            {
+              version: "1.0",
+              updateDataModel: {
+                surfaceId: EXPLORER_SURFACE,
+                path: "/roots",
+                value: rootsOf(mounts),
+              },
+            },
+            { origin: "user" },
+          );
+        })();
+      }),
+    [a2ui, panel],
+  );
 
   // Showing hidden files or another order lists the folders again.
   useEffect(() => {

@@ -68,10 +68,10 @@ export function parentWithin(folder: string): string | undefined {
   return parentOf(folder);
 }
 
-/** A modification time as a panel shows it (the locale's short date and time). */
-export function formatDate(mtime: number): string {
+/** A modification time as a panel shows it (`locale`'s short date and time). */
+export function formatDate(mtime: number, locale?: string): string {
   if (!mtime) return "";
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "short", timeStyle: "short" }).format(
+  return new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(
     new Date(mtime),
   );
 }

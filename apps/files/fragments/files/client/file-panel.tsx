@@ -29,8 +29,16 @@ import {
 import { openCommand, report } from "./commands.js";
 import { dragUris, isFilesDrag, modifierOp, setDragData } from "./dnd.js";
 import { list, onChange, own, stat } from "./files.js";
+import { onLanguage, sizeUnits, t, tp, useLanguage } from "./i18n.js";
 import { EntryIcon, iconName } from "./icons.js";
-import { basenameOf, type EntryInfo, extensionOf, formatSize, parentOf } from "./model.js";
+import {
+  basenameOf,
+  type EntryInfo,
+  extensionOf,
+  formatSize,
+  isMountRoot,
+  parentOf,
+} from "./model.js";
 import type { ViewPanel } from "./panel.js";
 import {
   compareEntries,
@@ -55,20 +63,23 @@ interface PanelInput {
   readonly sort?: SortState;
 }
 
-const COLUMNS: readonly { id: SortColumn; title: string }[] = [
-  { id: "name", title: "Name" },
-  { id: "size", title: "Size" },
-  { id: "modified", title: "Modified" },
-  { id: "type", title: "Type" },
+const COLUMNS: readonly { id: SortColumn; title: () => string }[] = [
+  { id: "name", title: () => t("panel.column.name", {}, "Name") },
+  { id: "size", title: () => t("panel.column.size", {}, "Size") },
+  { id: "modified", title: () => t("panel.column.modified", {}, "Modified") },
+  { id: "type", title: () => t("panel.column.type", {}, "Type") },
 ];
 
 const GRID = "grid grid-cols-[minmax(0,1fr)_4.5rem_7.5rem_3.5rem] items-center gap-x-2";
 
 /** A row's type column: the extension, "Folder" for a folder. */
 const typeOf = (entry: EntryInfo) =>
-  entry.kind === "directory" ? "Folder" : extensionOf(entry.name).slice(1).toUpperCase() || "File";
+  entry.kind === "directory"
+    ? t("panel.type.folder", {}, "Folder")
+    : extensionOf(entry.name).slice(1).toUpperCase() || t("panel.type.file", {}, "File");
 
 export function FilePanelView({ panel }: { panel: ViewPanel }) {
+  const language = useLanguage();
   const input = (panel.input ?? {}) as PanelInput;
   const [mounts, setMounts] = useState<EntryInfo[]>([]);
   const folder = typeof input.uri === "string" ? input.uri : mounts[0]?.uri;
@@ -97,9 +108,11 @@ export function FilePanelView({ panel }: { panel: ViewPanel }) {
     };
   }, [panel, claim, source]);
 
+  // The mounts (their titles in the interface language: listed again when it changes).
   useEffect(() => {
+    void language;
     void list("file:///").then(setMounts, () => {});
-  }, []);
+  }, [language]);
 
   /** Show another folder (and sort): the panel's input and title follow, so a reload keeps it. */
   const navigate = useCallback(
@@ -112,9 +125,18 @@ export function FilePanelView({ panel }: { panel: ViewPanel }) {
           input: { uri, sort: next },
           title: name,
         })
-        .catch((e: unknown) => report("Could not show the folder", e));
+        .catch((e: unknown) => report(t("failed.show-folder", {}, "Could not show the folder"), e));
     },
     [panel, sort],
+  );
+
+  // A mount's root is titled by the mount, in the interface language: titled again when it changes.
+  useEffect(
+    () =>
+      onLanguage(() => {
+        if (folder && isMountRoot(folder)) void navigate(folder, sort, true);
+      }),
+    [folder, navigate, sort],
   );
 
   // List the folder; a folder gone falls back to its nearest existing ancestor, with a notice.
@@ -129,7 +151,11 @@ export function FilePanelView({ panel }: { panel: ViewPanel }) {
         const fallback = up ?? mounts[0]?.uri;
         if (live && fallback && fallback !== folder) {
           setNotice(
-            `“${basenameOf(folder)}” no longer exists — showing “${basenameOf(fallback) || fallback}”`,
+            t(
+              "panel.gone",
+              { name: basenameOf(folder), fallback: basenameOf(fallback) || fallback },
+              "“{name}” no longer exists — showing “{fallback}”",
+            ),
           );
           void navigate(fallback, sort, true);
         }
@@ -201,11 +227,17 @@ export function FilePanelView({ panel }: { panel: ViewPanel }) {
         filesUri: entry?.uri ?? folder,
         filesPanelInfo:
           uris.length > 0
-            ? `${uris.length} of ${count} selected`
-            : `${count} ${count === 1 ? "item" : "items"}`,
+            ? tp(
+                "panel.selected",
+                count,
+                { one: "{selected} of {count} selected", other: "{selected} of {count} selected" },
+                { selected: uris.length },
+              )
+            : tp("items", count, { one: "{count} item", other: "{count} items" }),
       });
     },
-    [panel, byUri, sorted.length, folder],
+    // The summary is in the interface language: described again when it changes.
+    [panel, byUri, sorted.length, folder, language],
   );
   useEffect(() => {
     describe(cursor && selected.includes(cursor) ? cursor : selected[0], selected);
@@ -382,7 +414,11 @@ export function FilePanelView({ panel }: { panel: ViewPanel }) {
         </div>
       )}
       {/* biome-ignore lint/a11y/useSemanticElements: an ARIA table over the rows, as in Theia */}
-      <div role="table" aria-label="Files" className="flex min-h-0 flex-1 flex-col">
+      <div
+        role="table"
+        aria-label={t("panel.table", {}, "Files")}
+        className="flex min-h-0 flex-1 flex-col"
+      >
         {/* biome-ignore lint/a11y/useFocusableInteractive: the headers' buttons take the focus */}
         <div role="row" className={`${GRID} h-6 border-b px-2 text-xs text-muted-foreground`}>
           {COLUMNS.map((column) => (
@@ -403,7 +439,7 @@ export function FilePanelView({ panel }: { panel: ViewPanel }) {
                 className="inline-flex items-center gap-1 hover:text-foreground"
                 onClick={() => void navigate(folder ?? "", toggleSort(sort, column.id))}
               >
-                {column.title}
+                {column.title()}
                 {sort.column === column.id && (
                   <ArrowUp
                     aria-hidden
@@ -420,7 +456,7 @@ export function FilePanelView({ panel }: { panel: ViewPanel }) {
           data-panel-body=""
           data-files-drop=""
           role="grid"
-          aria-label="Entries"
+          aria-label={t("panel.entries", {}, "Entries")}
           tabIndex={0}
           className={`min-h-0 flex-1 overflow-auto py-0.5 outline-none select-none ${
             dropTarget === folder ? "bg-primary/5" : ""
@@ -491,10 +527,10 @@ export function FilePanelView({ panel }: { panel: ViewPanel }) {
                   <span className="truncate">{entry.name}</span>
                 </span>
                 <span role="cell" className="text-right text-muted-foreground tabular-nums">
-                  {folderRow ? "" : formatSize(entry.size)}
+                  {folderRow ? "" : formatSize(entry.size, language, sizeUnits())}
                 </span>
                 <span role="cell" className="text-right text-muted-foreground tabular-nums">
-                  {formatDate(entry.mtime)}
+                  {formatDate(entry.mtime, language)}
                 </span>
                 <span role="cell" className="truncate text-right text-muted-foreground">
                   {typeOf(entry)}
@@ -504,18 +540,24 @@ export function FilePanelView({ panel }: { panel: ViewPanel }) {
           })}
           {error && (
             <div role="alert" className="flex items-center gap-2 p-2 text-destructive">
-              “{basenameOf(folder ?? "")}” is not available: {error}
+              {t(
+                "panel.unavailable",
+                { name: basenameOf(folder ?? ""), error },
+                "“{name}” is not available: {error}",
+              )}
               <button
                 type="button"
                 className="rounded border px-2 text-foreground hover:bg-accent"
                 onClick={() => setVersion((v) => v + 1)}
               >
-                Retry
+                {t("panel.retry", {}, "Retry")}
               </button>
             </div>
           )}
           {entries && entries.length === 0 && !error && (
-            <div className="p-2 text-muted-foreground">This folder is empty.</div>
+            <div className="p-2 text-muted-foreground">
+              {t("panel.empty", {}, "This folder is empty.")}
+            </div>
           )}
         </div>
       </div>
@@ -540,7 +582,7 @@ function Breadcrumb(props: BreadcrumbProps) {
   const crumbs = crumbsOf(folder);
   return (
     <nav
-      aria-label="Folder"
+      aria-label={t("panel.breadcrumb", {}, "Folder")}
       data-files-drop=""
       className="flex h-7 shrink-0 items-center gap-0.5 overflow-hidden border-b px-1 text-xs"
     >
@@ -595,16 +637,20 @@ function Siblings(props: {
   return (
     <DropdownMenu onOpenChange={(open) => open && void load()}>
       <DropdownMenuTrigger
-        aria-label={`Folders beside ${basenameOf(props.uri) || props.uri}`}
+        aria-label={t(
+          "panel.siblings",
+          { name: basenameOf(props.uri) || props.uri },
+          "Folders beside {name}",
+        )}
         className="rounded px-0.5 py-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
       >
         <ChevronDown aria-hidden className="size-3" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="max-h-80 overflow-auto">
         {siblings === undefined ? (
-          <DropdownMenuItem disabled>Loading…</DropdownMenuItem>
+          <DropdownMenuItem disabled>{t("loading", {}, "Loading…")}</DropdownMenuItem>
         ) : siblings.length === 0 ? (
-          <DropdownMenuItem disabled>No folders</DropdownMenuItem>
+          <DropdownMenuItem disabled>{t("panel.no-folders", {}, "No folders")}</DropdownMenuItem>
         ) : (
           siblings.map((s) => (
             <DropdownMenuItem key={s.uri} onSelect={() => props.onNavigate(s.uri)}>

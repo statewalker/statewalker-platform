@@ -2,4 +2,9 @@
 // prebuilt CSS is `@statewalker/system.workbench/client.css`, the token values `theme.css`.
 export type { OpenView, ViewPanel } from "../src/index.js";
 export { Icon, WORKBENCH_ICONS } from "./icons.js";
+export {
+  type KeyboardShortcutsProps,
+  KeyboardShortcutsSettings,
+  workbenchSettingsModule,
+} from "./keyboard-shortcuts.js";
 export { WorkbenchView } from "./workbench-view.js";

@@ -2,6 +2,7 @@
 // paths they name in the composite FilesApi, MIME types by name (the built-ins and the
 // `file-types` point), the editors a file opens in (the `editors` point, by MIME type and
 // priority), free names for new entries and copies, and the explorer's sort order.
+import { t } from "./i18n.js";
 
 /** A mount: a storage shown as a root folder of the explorer, `file:///<id>/`. */
 export interface MountInfo {
@@ -45,11 +46,21 @@ export class FilesError extends Error {
   override readonly name = "FilesError";
 }
 
+/** A `FilesError` whose message is the fragment's text `errors.<key>` in the interface language. */
+export function filesError(
+  key: string,
+  params: Readonly<Record<string, unknown>>,
+  english: string,
+): FilesError {
+  return new FilesError(t(`errors.${key}`, params, english));
+}
+
 const SCHEME = "file://";
 
 /** The composite path a `file:///<mount>/<path>` URI names (`/<mount>/<path>`), `/` for `file:///`. */
 export function pathOf(uri: string): string {
-  if (!uri.startsWith(`${SCHEME}/`)) throw new FilesError(`not a file URI: ${uri}`);
+  if (!uri.startsWith(`${SCHEME}/`))
+    throw filesError("not-a-uri", { uri }, "not a file URI: {uri}");
   const raw = uri.slice(SCHEME.length).split(/[?#]/)[0] ?? "/";
   const segments = raw.split("/").filter((s) => s !== "");
   const decoded = segments.map((s) => {
@@ -57,10 +68,10 @@ export function pathOf(uri: string): string {
     try {
       name = decodeURIComponent(s);
     } catch {
-      throw new FilesError(`not a file URI: ${uri}`);
+      throw filesError("not-a-uri", { uri }, "not a file URI: {uri}");
     }
     if (name === "." || name === ".." || name.includes("/"))
-      throw new FilesError(`not a file URI: ${uri}`);
+      throw filesError("not-a-uri", { uri }, "not a file URI: {uri}");
     return name;
   });
   return `/${decoded.join("/")}`;
@@ -125,8 +136,9 @@ export function rebase(uri: string, from: string, to: string): string {
 export function checkName(name: string): string {
   const trimmed = name.trim();
   if (trimmed === "" || trimmed === "." || trimmed === "..")
-    throw new FilesError("A name is required.");
-  if (/[/\\]/.test(trimmed)) throw new FilesError(`"${trimmed}" may not contain / or \\.`);
+    throw filesError("name-required", {}, "A name is required.");
+  if (/[/\\]/.test(trimmed))
+    throw filesError("name-separator", { name: trimmed }, '"{name}" may not contain / or \\.');
   return trimmed;
 }
 
@@ -258,17 +270,27 @@ export function sortEntries<T extends Pick<EntryInfo, "name" | "kind">>(
 /** Whether a name is hidden (starts with a dot). */
 export const isHidden = (name: string): boolean => name.startsWith(".");
 
-/** A size as people read it (`1.2 KB`). */
-export function formatSize(size: number): string {
-  if (size < 1024) return `${size} B`;
-  const units = ["KB", "MB", "GB", "TB"];
+/** Size units: bytes, then KB to TB (the interface language's, as `sizeUnits` gives them). */
+export const SIZE_UNITS: readonly string[] = ["B", "KB", "MB", "GB", "TB"];
+
+/**
+ * A size as people read it (`1.2 KB`), its number formatted with `Intl` for `locale` (`1,2 Ko`
+ * with French units).
+ */
+export function formatSize(size: number, locale = "en", units = SIZE_UNITS): string {
+  const number = (value: number, digits: number) =>
+    new Intl.NumberFormat(locale, {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    }).format(value);
+  if (size < 1024) return `${number(size, 0)} ${units[0]}`;
   let value = size / 1024;
-  let unit = 0;
+  let unit = 1;
   while (value >= 1024 && unit < units.length - 1) {
     value /= 1024;
     unit++;
   }
-  return `${value.toFixed(value < 10 ? 1 : 0)} ${units[unit]}`;
+  return `${number(value, value < 10 ? 1 : 0)} ${units[unit]}`;
 }
 
 /** Bytes as base64, and back (browser and Node alike). */

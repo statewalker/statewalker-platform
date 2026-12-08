@@ -87,6 +87,8 @@ system.appearance.setMode("dark"); // the user's choice over prefers-color-schem
 
 **The mode** is the user's choice (`setMode`), `system` by default; the host feeds the system's (`applyAppearance` from `prefers-color-scheme`). The choice lasts for the page's life; it goes to the profile once system.settings exists.
 
+**Settings category** (statewalker-root#611). The fragment contributes the `system.appearance/appearance` category ("Appearance", order 800) on system.settings' `settings-categories` point (dormant without it). Its view, `AppearanceSettings` (client half; `appearanceSettingsModule(appearance)` is the module the host resolves its reference to), chooses the light, dark or system mode, the brand (when there are several) and the theme (`data-testid="appearance-settings"`).
+
 ## License
 
 MIT. See [LICENSE](../../LICENSE).

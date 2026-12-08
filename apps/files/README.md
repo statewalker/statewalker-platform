@@ -77,6 +77,14 @@ File Properties (right zone) is a surface of the basic catalog only (Column, Row
 
 The "Files" page in system.settings: show hidden files, folders first, confirm delete, which storage Browser Storage uses (OPFS or memory, read at the next load), the default editor for Markdown (`editor.markdown`: Markdown Editor, Rich Text (PortableText), Text Editor or Markdown Preview) and the editor associations (`editor.associations`, `*.md=portable-text, image/*=image`).
 
+### Languages
+
+Every text of the five fragments exists in English, French, German and Russian: commands (titles and descriptions), menus, views, dialogs (titles, messages, inputs, choices, buttons), notifications, the status bar, the settings page and its choices, and what the React code shows (the Explorer, the file panels, File Properties, the editors, the PortableText toolbar, CodeMirror's search panel). The texts are system.l10n bundles in each `fragment.client.jsonc` (`l10n` point): the manifest's inline English is the fallback, and the keys are the ones system.workbench and system.settings derive (`commands.<command-id>.title`, `menus.<menu>.<command>.title`, `dialogs.<id>.message`, `settings.<key>.title`, `settings-categories.<id>.title`, ...); the client code reads its own keys through `translator`/`l10n.text` with the English text beside each call (`files/client/i18n.ts`, `text-editor/client/editor/i18n.ts`). Counted texts use `Intl.PluralRules` (`items.one`, `.few`, `.many`, `.other`); sizes, dates, zoom and lists go through `Intl` in the interface language.
+
+The language is the browser's at the first start. The status bar's language item (right) and View > Display Language… (`choose-language`) list every language the bundles cover; the one picked applies at once, without a reload, and is remembered in the profile (`l10n/locale`) for the next start. `?lang=fr` in the address asks for a language for that load. The settings window's Language category (system.l10n) switches it too.
+
+The settings window shows the fragment's pages under two categories it contributes (`settings-categories`): Files (the Files page) and Editor.
+
 ## How to run it
 
 From the repository root, after `pnpm install`:
@@ -105,5 +113,9 @@ From the repository root, after `pnpm install`:
 - Drag and drop: Copy from the Explorer into a panel; Move from panel to panel with a clash answered Keep Both (the open tab follows to `welcome copy.md`); drops onto a folder row and a breadcrumb segment; a file dropped onto the editor area opens.
 - `copy-to` and `move-to`: Skip and Replace, and the refusal of a folder into itself.
 - Open With marks the default; Configure Default Editor makes the Text Editor the default of `*.md`; in Settings, `editor.markdown` set to Markdown Preview opens the preview, and `*.md=text` in the associations wins over it.
+
+`tests/l10n-bundles.test.ts` (Node): each fragment's French, German and Russian bundles hold exactly the English keys (`tests/l10n-keys.ts` derives them from the manifest, plus the `en` bundle's), with the same placeholders; sizes and zoom formatted in French and German.
+
+`tests/files-l10n.e2e.test.ts`: French picked from the status bar's language item switches the running app (mounts, the Explorer's context menu, the New Folder dialog, the settings window's Files and Editor categories and the Files page, the PortableText toolbar); `?lang=de` starts in German (context menu, the Copy or Move dialog of a drop, settings, toolbar); `?lang=ru` shows the PortableText toolbar, its style list and the word count in Russian; a language switched without `?lang=` is kept after a reload. `L10N_SHOTS=<dir>` saves screenshots of these.
 
 The editors' own tests sit beside their code (`fragments/*/client/**/*.test.ts`).

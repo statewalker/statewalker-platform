@@ -9,3 +9,10 @@
 @source "./";
 /* The shadcn primitives the view renders (cards, inputs, selects, labels, buttons). */
 @source "../node_modules/@statewalker/ui.view.shadcn/src";
+/*
+ * The core fragments' category views render inside the settings window: their utilities are
+ * compiled here (system.appearance's Appearance, system.l10n's Language; system.workbench's
+ * Keyboard Shortcuts is in the workbench's own CSS).
+ */
+@source "../../system.appearance/client";
+@source "../../system.l10n/client";

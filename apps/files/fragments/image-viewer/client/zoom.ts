@@ -43,12 +43,24 @@ export function wheelZoom(current: number, deltaY: number): number {
   return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, next));
 }
 
-export function formatZoom(scale: number): string {
-  return `${Math.round(scale * 100)}%`;
+/** A scale as a percentage (`150%`, `150 %` in French), formatted with `Intl` for `locale`. */
+export function formatZoom(scale: number, locale = "en"): string {
+  return new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 }).format(
+    Math.round(scale * 100) / 100,
+  );
 }
 
-export function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+/** Size units: bytes, KB, MB (the interface language's, `o`, `Ko`, `Mo` in French). */
+export const BYTE_UNITS: readonly [string, string, string] = ["B", "KB", "MB"];
+
+/** A file size (`250.3 KB`), its number formatted with `Intl` for `locale`. */
+export function formatBytes(bytes: number, locale = "en", units = BYTE_UNITS): string {
+  const number = (value: number, digits: number) =>
+    new Intl.NumberFormat(locale, {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    }).format(value);
+  if (bytes < 1024) return `${number(bytes, 0)} ${units[0]}`;
+  if (bytes < 1024 * 1024) return `${number(bytes / 1024, 1)} ${units[1]}`;
+  return `${number(bytes / 1024 / 1024, 1)} ${units[2]}`;
 }

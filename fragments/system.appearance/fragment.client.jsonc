@@ -1,5 +1,5 @@
-// The client aspect of system.appearance: the `branding` and `themes` extension points.
-// Kept equal to src/archive.ts by tests/appearance.test.ts.
+// The client aspect of system.appearance: the `branding` and `themes` extension points, and its
+// Appearance category in the settings window. Kept equal to src/archive.ts by tests/appearance.test.ts.
 {
   "$schema": "./node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
   "extensionPoints": {
@@ -121,5 +121,40 @@
         }
       }
     }
-  }
+  },
+  "extensions": [
+    {
+      "point": "settings-categories",
+      "data": {
+        "id": "appearance",
+        "title": "Appearance",
+        "description": "Light or dark, the brand and the theme.",
+        "icon": "palette",
+        "order": 800,
+        "keywords": ["color", "colour", "theme", "dark", "light", "mode", "brand"]
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "AppearanceSettings"
+      }
+    },
+    {
+      "point": "l10n",
+      "data": {
+        "locale": "fr",
+        "messages": {
+          "settings-categories.appearance.title": "Apparence",
+          "settings-categories.appearance.description": "Clair ou sombre, la marque et le thème.",
+          "settings.mode.title": "Thème de couleur",
+          "settings.mode.light": "Clair",
+          "settings.mode.dark": "Sombre",
+          "settings.mode.system": "Système",
+          "settings.mode.description": "Clair ou sombre, ou comme le préfère le système (prefers-color-scheme).",
+          "settings.brand.title": "Marque",
+          "settings.theme.title": "Thème",
+          "settings.theme.none": "Aucun"
+        }
+      }
+    }
+  ]
 }

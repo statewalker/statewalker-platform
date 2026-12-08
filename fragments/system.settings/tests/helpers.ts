@@ -25,7 +25,7 @@ export function fragment(id: string, ...pages: unknown[]): Record<string, string
 /** A client-only fragment with these extensions. */
 export function fragmentWith(
   id: string,
-  extensions: readonly { point: string; data: unknown }[],
+  extensions: readonly { point: string; data: unknown; reference?: unknown }[],
 ): Record<string, string> {
   return {
     "fragment.jsonc": JSON.stringify({
@@ -70,19 +70,31 @@ export async function platform(
   {
     storage = createMemoryStorage(),
     locale,
-  }: { storage?: StorageLike /** With system.l10n, in this language. */; locale?: string } = {},
+    module,
+    workbench,
+  }: {
+    storage?: StorageLike;
+    /** With system.l10n, in this language. */
+    locale?: string;
+    /** The host's module resolver (category views). */
+    module?: (ref: unknown) => Promise<unknown>;
+    /** The workbench the settings view opens in. */
+    workbench?: { open(id: string): unknown };
+  } = {},
 ) {
   const profile = createSystemProfile({ storage, prefix: "app:" });
   const l10n = locale === undefined ? undefined : createSystemL10n({ locale });
   const system = createSystemSettings({
     profile: profile.store,
     ...(l10n ? { l10n: l10n.l10n } : {}),
+    ...(workbench ? { workbench } : {}),
   });
   const kernel: Kernel = createKernel({
     platform: { version: "1.0.0", bindings: [] },
     core: [systemProfileArchive, systemSettingsArchive, ...(l10n ? [systemL10nArchive] : [])],
     profile: profile.store,
     removeData: (f) => system.removeData(f.id),
+    ...(module ? { resolvers: { module } } : {}),
     activators: {
       client: (f, context) => {
         if (f.id === SYSTEM_PROFILE_ID) return profile.activate(context);

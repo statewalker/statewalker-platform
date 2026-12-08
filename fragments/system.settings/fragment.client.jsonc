@@ -26,6 +26,11 @@
             "description": "Pages are sorted by order (0 by default), then title.",
             "type": "number"
           },
+          "category": {
+            "description": "The category the page is a section of, `<fragment-id>/<category-id>` (a `settings-categories` contribution); a category of its own by default.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9.-]*/[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+          },
           "schema": {
             "description": "The settings: a JSON Schema 2020-12 object whose properties are the settings.",
             "type": "object",
@@ -104,6 +109,58 @@
           }
         }
       }
+    },
+    "settings-categories": {
+      "description": "A category of the settings window: nested in a parent, its sections the pages naming it, with an optional view of its own.",
+      "schema": {
+        "type": "object",
+        "required": ["id", "title"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Unique in the fragment; the category's identity is `<fragment-id>/<id>`.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+            "maxLength": 64
+          },
+          "title": {
+            "description": "The category's title in the settings' tree.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "icon": {
+            "description": "A lucide icon's name, kebab case (`palette`).",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+            "maxLength": 64
+          },
+          "order": {
+            "description": "Categories are sorted by order (0 by default), then title.",
+            "type": "number"
+          },
+          "parent": {
+            "description": "The category it is nested in, `<fragment-id>/<category-id>`.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9.-]*/[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+          },
+          "keywords": {
+            "description": "More words a search finds the category by (what its view shows).",
+            "type": "array",
+            "maxItems": 32,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        }
+      }
     }
   },
   "extensions": [
@@ -123,10 +180,270 @@
       "point": "activitybar",
       "data": {
         "id": "settings",
-        "icon": "settings",
+        "icon": "sliders",
         "title": "Settings",
         "order": 1000,
         "view": "system.settings/settings"
+      }
+    },
+    {
+      "point": "activitybar",
+      "data": {
+        "id": "manage",
+        "icon": "settings",
+        "title": "Manage",
+        "order": 1000,
+        "position": "bottom",
+        "menu": "system.settings/manage"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "open",
+          "summary": "Open Settings",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "category": {
+                      "description": "The category to show, `<fragment-id>/<category-id>`.",
+                      "type": "string",
+                      "maxLength": 256
+                    },
+                    "query": {
+                      "description": "The search to show.",
+                      "type": "string",
+                      "maxLength": 256
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Where the settings show",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": ["surface"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "surface": {
+                        "enum": ["view", "dialog"]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "open"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "open-dialog",
+          "summary": "Open Settings (Dialog)",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "category": {
+                      "description": "The category to show, `<fragment-id>/<category-id>`.",
+                      "type": "string",
+                      "maxLength": 256
+                    },
+                    "query": {
+                      "description": "The search to show.",
+                      "type": "string",
+                      "maxLength": 256
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Where the settings show",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": ["surface"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "surface": {
+                        "enum": ["view", "dialog"]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "openDialog"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "open-keyboard-shortcuts",
+          "summary": "Open Keyboard Shortcuts",
+          "responses": {
+            "200": {
+              "description": "Where the settings show",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": ["surface"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "surface": {
+                        "enum": ["view", "dialog"]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "openKeyboardShortcuts"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "open-color-theme",
+          "summary": "Color Theme",
+          "responses": {
+            "200": {
+              "description": "Where the settings show",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": ["surface"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "surface": {
+                        "enum": ["view", "dialog"]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "openColorTheme"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "open-language",
+          "summary": "Display Language",
+          "responses": {
+            "200": {
+              "description": "Where the settings show",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": ["surface"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "surface": {
+                        "enum": ["view", "dialog"]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "openLanguage"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "system.settings/manage",
+        "command": "system.settings/open",
+        "title": "Settings",
+        "order": 0
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "system.settings/manage",
+        "command": "system.settings/open-keyboard-shortcuts",
+        "title": "Keyboard Shortcuts",
+        "order": 1
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "system.settings/manage",
+        "command": "system.settings/open-color-theme",
+        "title": "Color Theme",
+        "order": 0,
+        "group": "themes"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "system.settings/manage",
+        "command": "system.settings/open-language",
+        "title": "Language",
+        "order": 1,
+        "group": "themes"
+      }
+    },
+    {
+      "point": "keybindings",
+      "data": {
+        "key": "ctrl+,",
+        "command": "system.settings/open-dialog"
       }
     },
     {
@@ -147,7 +464,29 @@
           "view.secrets.set": "Défini",
           "view.secrets.unset": "Non défini",
           "view.secrets.save": "Enregistrer",
-          "view.secrets.clear": "Effacer"
+          "view.secrets.clear": "Effacer",
+          "activitybar.manage.title": "Gérer",
+          "commands.open.title": "Ouvrir les paramètres",
+          "menus.system.settings/manage.system.settings/open.title": "Paramètres",
+          "menus.system.settings/manage.system.settings/open-keyboard-shortcuts.title": "Raccourcis clavier",
+          "menus.system.settings/manage.system.settings/open-color-theme.title": "Thème de couleur",
+          "menus.system.settings/manage.system.settings/open-language.title": "Langue",
+          "commands.open-dialog.title": "Ouvrir les paramètres (fenêtre)",
+          "commands.open-keyboard-shortcuts.title": "Raccourcis clavier",
+          "commands.open-color-theme.title": "Thème de couleur",
+          "commands.open-language.title": "Langue d'affichage",
+          "view.search": "Rechercher dans les paramètres",
+          "view.categories": "Catégories",
+          "view.reset-all": "Tout rétablir",
+          "view.reset-setting": "Rétablir la valeur par défaut",
+          "view.modified": "Modifié",
+          "view.no-results": "Aucun paramètre ne correspond à « {query} ».",
+          "view.results": "{count} paramètres trouvés",
+          "view.category-failed": "Cette catégorie ne peut pas s'afficher : {reason}",
+          "view.loading": "Chargement…",
+          "view.title": "Paramètres",
+          "view.close": "Fermer",
+          "view.open-in-editor": "Ouvrir dans un onglet"
         }
       }
     }

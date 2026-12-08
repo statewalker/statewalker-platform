@@ -8,7 +8,8 @@ import { A2uiSurface, createRegistry } from "@statewalker/system.a2ui/client";
 import { useEffect, useMemo, useState } from "react";
 import { choicesFor, describe, isText, report } from "./commands.js";
 import { useA2ui } from "./explorer.js";
-import { FILES, fileTypes, onChange, stat, storage } from "./files.js";
+import { FILES, fileTypes, mountTitle, onChange, stat, storage } from "./files.js";
+import { locale, onLanguage, sizeUnits, t, tp } from "./i18n.js";
 import { formatSize, mimeTypeOf, mountOf } from "./model.js";
 import type { ViewPanel } from "./panel.js";
 import { explorerState, observeExplorer } from "./state.js";
@@ -27,48 +28,85 @@ export interface FileProperties {
   readonly storage: string;
 }
 
-const NONE: FileProperties = {
+const none = (): FileProperties => ({
   uri: "",
-  name: "Nothing selected",
+  name: t("properties.nothing", {}, "Nothing selected"),
   kind: "",
   size: "",
   modified: "",
   type: "",
   editor: "",
   storage: "",
-};
+});
+
+/** The surface's own texts, in the interface language (bound under `/labels`). */
+function labels(): Record<string, string> {
+  return {
+    kind: t("properties.kind", {}, "Kind"),
+    size: t("properties.size", {}, "Size"),
+    modified: t("properties.modified", {}, "Modified"),
+    type: t("properties.type", {}, "MIME type"),
+    editor: t("properties.editor", {}, "Opens in"),
+    storage: t("properties.storage", {}, "Storage"),
+    open: t("properties.open", {}, "Open"),
+    copyPath: t("properties.copy-path", {}, "Copy Path"),
+    reveal: t("properties.reveal", {}, "Reveal in Explorer"),
+  };
+}
 
 async function propertiesOf(uri: string | undefined): Promise<FileProperties> {
-  if (!uri) return NONE;
+  if (!uri) return none();
   const entry = await stat(uri);
-  if (!entry) return { ...NONE, name: "Gone", uri };
+  if (!entry) return { ...none(), name: t("properties.gone", {}, "Gone"), uri };
   const { mounts } = await storage();
   const mount = mounts.find((m) => m.id === mountOf(uri));
   const mimeType =
     entry.mimeType ?? (entry.kind === "file" ? mimeTypeOf(entry.name, fileTypes()) : "");
   const editor =
-    entry.kind === "file" ? (choicesFor({ name: entry.name, mimeType })[0]?.title ?? "none") : "";
+    entry.kind === "file"
+      ? (choicesFor({ name: entry.name, mimeType })[0]?.title ??
+        t("properties.no-editor", {}, "none"))
+      : "";
   return {
     uri: entry.uri,
     name: entry.name,
-    kind: entry.kind === "directory" ? "Folder" : isText(entry) ? "Text file" : "Binary file",
-    size: entry.kind === "file" ? `${formatSize(entry.size)} (${entry.size} bytes)` : "",
-    modified: entry.mtime ? new Date(entry.mtime).toLocaleString() : "",
+    kind:
+      entry.kind === "directory"
+        ? t("properties.kind.folder", {}, "Folder")
+        : isText(entry)
+          ? t("properties.kind.text", {}, "Text file")
+          : t("properties.kind.binary", {}, "Binary file"),
+    size:
+      entry.kind === "file"
+        ? tp(
+            "properties.bytes",
+            entry.size,
+            { one: "{size} ({count} byte)", other: "{size} ({count} bytes)" },
+            { size: formatSize(entry.size, locale(), sizeUnits()) },
+          )
+        : "",
+    modified: entry.mtime
+      ? new Intl.DateTimeFormat(locale(), { dateStyle: "medium", timeStyle: "medium" }).format(
+          new Date(entry.mtime),
+        )
+      : "",
     type: mimeType,
     editor,
-    storage: mount ? `${mount.title} (${mount.backend === "opfs" ? "OPFS" : "memory"})` : "",
+    storage: mount
+      ? `${mountTitle(mount)} (${mount.backend === "opfs" ? "OPFS" : t("storage.memory", {}, "memory")})`
+      : "",
   };
 }
 
-const row = (id: string, label: string, path: string) => [
+const row = (id: string, path: string) => [
   { id, component: "Row", children: [`${id}_label`, `${id}_value`], align: "start" },
-  { id: `${id}_label`, component: "Text", text: label, variant: "caption" },
+  { id: `${id}_label`, component: "Text", text: { "@path": `/labels/${id}` }, variant: "caption" },
   { id: `${id}_value`, component: "Text", text: { "@path": `/file/${path}` } },
 ];
 
-const button = (id: string, text: string, name: string) => [
+const button = (id: string, name: string) => [
   { id, component: "Button", child: `${id}_label`, action: { event: { name, context: {} } } },
-  { id: `${id}_label`, component: "Text", text },
+  { id: `${id}_label`, component: "Text", text: { "@path": `/labels/${id}` } },
 ];
 
 function propertiesSurface(a2ui: A2ui, file: FileProperties) {
@@ -87,18 +125,18 @@ function propertiesSurface(a2ui: A2ui, file: FileProperties) {
           component: "Column",
           children: ["kind", "size", "modified", "type", "editor", "storage"],
         },
-        ...row("kind", "Kind", "kind"),
-        ...row("size", "Size", "size"),
-        ...row("modified", "Modified", "modified"),
-        ...row("type", "MIME type", "type"),
-        ...row("editor", "Opens in", "editor"),
-        ...row("storage", "Storage", "storage"),
+        ...row("kind", "kind"),
+        ...row("size", "size"),
+        ...row("modified", "modified"),
+        ...row("type", "type"),
+        ...row("editor", "editor"),
+        ...row("storage", "storage"),
         { id: "actions", component: "Row", children: ["open", "copyPath", "reveal"] },
-        ...button("open", "Open", "open"),
-        ...button("copyPath", "Copy Path", "copy-path"),
-        ...button("reveal", "Reveal in Explorer", "reveal"),
+        ...button("open", "open"),
+        ...button("copyPath", "copy-path"),
+        ...button("reveal", "reveal"),
       ],
-      dataModel: { file },
+      dataModel: { file, labels: labels() },
     },
   };
 }
@@ -113,7 +151,7 @@ function onAction(action: SurfaceAction): void {
     reveal: () => commands.call(`${FILES}/reveal`, { uri }),
   };
   run[action.name]?.().catch((error: unknown) => {
-    report(`${action.name} failed`, error);
+    report(t("failed.action", { action: action.name }, "{action} failed"), error);
     console.warn("[files]", describe(error));
   });
 }
@@ -134,13 +172,14 @@ export function PropertiesView(_: { panel?: ViewPanel }) {
       const file = await propertiesOf(explorerState().selected);
       if (!live) return;
       if (!a2ui.surface(PROPERTIES_SURFACE)) return;
-      await a2ui.process(
-        {
-          version: "1.0",
-          updateDataModel: { surfaceId: PROPERTIES_SURFACE, path: "/file", value: file },
-        },
-        { origin: "user" },
-      );
+      for (const [path, value] of [
+        ["/file", file],
+        ["/labels", labels()],
+      ] as const)
+        await a2ui.process(
+          { version: "1.0", updateDataModel: { surfaceId: PROPERTIES_SURFACE, path, value } },
+          { origin: "user" },
+        );
     };
     void (async () => {
       if (!a2ui.surface(PROPERTIES_SURFACE)) {
@@ -148,7 +187,7 @@ export function PropertiesView(_: { panel?: ViewPanel }) {
         const file = await propertiesOf(explorerState().selected);
         const { errors } = await a2ui.process(propertiesSurface(a2ui, file), {
           origin: "user",
-          title: "File Properties",
+          title: t("views.properties.title", {}, "File Properties"),
           onAction,
         });
         if (errors.length > 0 && live) setError(JSON.stringify(errors));
@@ -161,10 +200,13 @@ export function PropertiesView(_: { panel?: ViewPanel }) {
       void update();
     });
     const stopChanges = onChange(() => void update());
+    // Another interface language: the labels and the values in it.
+    const stopLanguage = onLanguage(() => void update());
     return () => {
       live = false;
       stopSelection();
       stopChanges();
+      stopLanguage();
     };
   }, [a2ui]);
 

@@ -78,8 +78,29 @@ export const clientAspect = {
       point: L10N_POINT,
       data: {
         locale: "fr",
-        messages: { "picker.label": "Langue" },
+        messages: {
+          "picker.label": "Langue",
+          "settings-categories.language.title": "Langue",
+          "settings-categories.language.description": "La langue de l'interface.",
+          "settings.language.title": "Langue d'affichage",
+          "settings.language.description":
+            "Les menus, les vues, les commandes et les paramètres changent aussitôt ; rien ne se recharge.",
+        },
       },
+    },
+    // The Language category of the settings window (system.settings' point; dormant without it):
+    // its view is the client module's `LanguageSettings`, which the host binds to the model.
+    {
+      point: "settings-categories",
+      data: {
+        id: "language",
+        title: "Language",
+        description: "The interface language.",
+        icon: "globe",
+        order: 810,
+        keywords: ["locale", "translation", "l10n", "i18n"],
+      },
+      reference: { module: "./index.js", export: "LanguageSettings" },
     },
   ],
 };

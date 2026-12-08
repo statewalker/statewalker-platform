@@ -1,5 +1,5 @@
-// The client aspect of system.l10n: the `l10n` extension point, and the fragment's own French
-// bundle. Kept equal to src/archive.ts by tests/l10n.test.ts.
+// The client aspect of system.l10n: the `l10n` extension point, the fragment's own French bundle,
+// and its Language category in the settings window. Kept equal to src/archive.ts by tests/l10n.test.ts.
 {
   "$schema": "./node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
   "extensionPoints": {
@@ -45,8 +45,27 @@
       "data": {
         "locale": "fr",
         "messages": {
-          "picker.label": "Langue"
+          "picker.label": "Langue",
+          "settings-categories.language.title": "Langue",
+          "settings-categories.language.description": "La langue de l'interface.",
+          "settings.language.title": "Langue d'affichage",
+          "settings.language.description": "Les menus, les vues, les commandes et les paramètres changent aussitôt ; rien ne se recharge."
         }
+      }
+    },
+    {
+      "point": "settings-categories",
+      "data": {
+        "id": "language",
+        "title": "Language",
+        "description": "The interface language.",
+        "icon": "globe",
+        "order": 810,
+        "keywords": ["locale", "translation", "l10n", "i18n"]
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "LanguageSettings"
       }
     }
   ]

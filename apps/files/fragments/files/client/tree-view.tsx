@@ -8,6 +8,7 @@
 import type { RenderProps } from "@statewalker/system.a2ui";
 import { type DragEvent, type KeyboardEvent, type MouseEvent, useEffect, useRef } from "react";
 import { dragUris, isFilesDrag, modifierOp, setDragData } from "./dnd.js";
+import { t } from "./i18n.js";
 import { Chevron, EntryIcon, iconName } from "./icons.js";
 import { type EntryInfo, isWithin, parentOf } from "./model.js";
 import { usePanel, type ViewPanel } from "./panel.js";
@@ -192,7 +193,7 @@ export function FilesTreeView({ props, emit }: TreeProps) {
     <div
       ref={list}
       role="tree"
-      aria-label="Files"
+      aria-label={t("tree.label", {}, "Files")}
       tabIndex={0}
       data-testid="files-tree"
       data-files-drop=""

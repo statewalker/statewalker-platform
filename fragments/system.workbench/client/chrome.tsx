@@ -15,6 +15,9 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
   Input,
   Label,
   Menubar,
@@ -25,6 +28,7 @@ import {
 } from "@statewalker/ui.view.shadcn";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import {
+  type ActivityItem,
   type DialogRequest,
   formatChord,
   type NotificationRequest,
@@ -32,7 +36,7 @@ import {
   type Workbench,
 } from "../src/index.js";
 import { Icon } from "./icons.js";
-import { MenuEntries, menubarFamily } from "./menus.js";
+import { dropdownMenuFamily, MenuEntries, menubarFamily } from "./menus.js";
 
 /** The menu bar: one menu per submenu contributed to `menubar`. */
 export function MenuBar({ workbench, context }: { workbench: Workbench; context: WhenContext }) {
@@ -59,39 +63,70 @@ export function MenuBar({ workbench, context }: { workbench: Workbench; context:
  */
 export function ActivityBar({ workbench }: { workbench: Workbench }) {
   const active = workbench.layout().active;
+  const items = workbench.activitybar();
+  const button =
+    "relative flex size-12 items-center justify-center text-muted-foreground hover:text-foreground data-[active]:text-foreground data-[active]:before:absolute data-[active]:before:inset-y-2 data-[active]:before:left-0 data-[active]:before:w-0.5 data-[active]:before:bg-primary data-[state=open]:text-foreground";
+  const render = (item: ActivityItem) => {
+    const icon = (
+      <Icon name={item.icon} fallback={item.title.slice(0, 1).toUpperCase()} className="size-6" />
+    );
+    if (item.menu !== undefined) {
+      // A menu entry (Theia's Manage gear): its menu's entries in a dropdown beside the bar.
+      return (
+        <DropdownMenu key={item.id}>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              aria-label={item.title}
+              title={item.title}
+              data-activity-menu={item.menu}
+              className={button}
+            >
+              {icon}
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="right" align="end" className="min-w-56">
+            <MenuEntries
+              nodes={workbench.menu(item.menu)}
+              family={dropdownMenuFamily}
+              run={(command) => void workbench.execute(command)}
+            />
+          </DropdownMenuContent>
+        </DropdownMenu>
+      );
+    }
+    const zone = item.view === undefined ? undefined : workbench.zoneOf(item.view);
+    const selected = item.view !== undefined && (active === item.view || zone === "left");
+    return (
+      <button
+        key={item.id}
+        type="button"
+        aria-label={item.title}
+        aria-pressed={item.view !== undefined ? selected : undefined}
+        title={item.title}
+        data-active={selected || undefined}
+        className={button}
+        onClick={() => {
+          if (item.view) {
+            workbench.open(item.view);
+            workbench.setActive(item.view);
+          } else if (item.command) void workbench.execute(item.command);
+        }}
+      >
+        {icon}
+      </button>
+    );
+  };
   return (
     <nav
       data-testid="activitybar"
       aria-label={workbench.text("activitybar.label", "Activity bar")}
       className="flex w-12 shrink-0 flex-col items-center border-r bg-muted py-1"
     >
-      {workbench.activitybar().map((item) => {
-        const zone = item.view === undefined ? undefined : workbench.zoneOf(item.view);
-        const selected = item.view !== undefined && (active === item.view || zone === "left");
-        return (
-          <button
-            key={item.id}
-            type="button"
-            aria-label={item.title}
-            aria-pressed={item.view !== undefined ? selected : undefined}
-            title={item.title}
-            data-active={selected || undefined}
-            className="relative flex size-12 items-center justify-center text-muted-foreground hover:text-foreground data-[active]:text-foreground data-[active]:before:absolute data-[active]:before:inset-y-2 data-[active]:before:left-0 data-[active]:before:w-0.5 data-[active]:before:bg-primary"
-            onClick={() => {
-              if (item.view) {
-                workbench.open(item.view);
-                workbench.setActive(item.view);
-              } else if (item.command) void workbench.execute(item.command);
-            }}
-          >
-            <Icon
-              name={item.icon}
-              fallback={item.title.slice(0, 1).toUpperCase()}
-              className="size-6"
-            />
-          </button>
-        );
-      })}
+      {items.filter((item) => item.position !== "bottom").map(render)}
+      <div className="mt-auto flex flex-col items-center">
+        {items.filter((item) => item.position === "bottom").map(render)}
+      </div>
     </nav>
   );
 }

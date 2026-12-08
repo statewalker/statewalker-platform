@@ -111,10 +111,16 @@ describe("the workbench chrome runs notes' command", () => {
       const palette = page.getByRole("dialog", { name: "Command Palette" });
       await palette.waitFor();
       // add-note needs a text, which the palette cannot give: it is not offered.
+      // system.settings' commands (statewalker-root#611) are there too, sorted with notes'.
       await expect(palette.getByRole("option").allInnerTexts()).resolves.toEqual([
+        "Color Theme",
         "Count the notes",
+        "Display Language",
         "List the notes",
         expect.stringMatching(/^New note…\s*Ctrl\+Alt\+N$/),
+        "Open Keyboard Shortcuts",
+        "Open Settings",
+        expect.stringMatching(/^Open Settings \(Dialog\)\s*Ctrl\+,$/),
       ]);
       await palette.getByRole("combobox").fill("new");
       await page.keyboard.press("Enter");
@@ -257,7 +263,8 @@ describe("static contributions", () => {
         const keys = await page.evaluate(() =>
           window.platform.workbench.keybindings().map((k) => `${k.key} ${k.command}`),
         );
-        expect(keys).toEqual([`ctrl+alt+n ${NOTES}/new-note`]);
+        // Beside system.settings' own `ctrl+,`.
+        expect(keys.filter((k) => k.includes(NOTES))).toEqual([`ctrl+alt+n ${NOTES}/new-note`]);
 
         // The keybinding runs the command, whose handler is in the held bundle: once it arrives,
         // the dialog opens.
@@ -287,14 +294,22 @@ describe("static contributions", () => {
       await expect(
         page.getByTestId("activitybar").getByRole("button", { name: "Notes" }).count(),
       ).resolves.toBe(0);
-      await expect(page.evaluate(() => window.platform.workbench.keybindings())).resolves.toEqual(
-        [],
-      );
+      // Only the core fragments' keybindings stay (system.settings' `ctrl+,`).
+      await expect(
+        page.evaluate(() => window.platform.workbench.keybindings().map((k) => k.fragment)),
+      ).resolves.not.toContain(NOTES);
       await page.keyboard.press("Control+Alt+KeyN");
       await page.keyboard.press("Control+Shift+P");
       const palette = page.getByRole("dialog", { name: "Command Palette" });
       await palette.waitFor();
-      await expect(palette.getByRole("option").count()).resolves.toBe(0);
+      // Only system.settings' commands are left.
+      await expect(palette.getByRole("option").allInnerTexts()).resolves.toEqual([
+        "Color Theme",
+        "Display Language",
+        "Open Keyboard Shortcuts",
+        "Open Settings",
+        expect.stringMatching(/^Open Settings \(Dialog\)\s*Ctrl\+,$/),
+      ]);
       await expect(newNoteDialog(page).count()).resolves.toBe(0);
     });
   });

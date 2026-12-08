@@ -301,7 +301,7 @@ export const statusItemSchema = {
 
 /**
  * The data of an extension to `activitybar`: an entry of the activity bar that opens a view
- * (`<fragment-id>/<view-id>`) or runs a command.
+ * (`<fragment-id>/<view-id>`), runs a command, or opens a menu.
  */
 export const activityItemSchema = {
   type: "object",
@@ -322,8 +322,18 @@ export const activityItemSchema = {
       type: "string",
       pattern: COMMAND_ID_PATTERN,
     },
+    menu: {
+      description: "The menu it opens (a `menus` menu id), shown while the menu has entries.",
+      type: "string",
+      minLength: 1,
+      maxLength: 128,
+    },
+    position: {
+      description: "`bottom` puts it in the group at the bar's foot (a Manage gear, say).",
+      enum: ["top", "bottom"],
+    },
   },
-  oneOf: [{ required: ["view"] }, { required: ["command"] }],
+  oneOf: [{ required: ["view"] }, { required: ["command"] }, { required: ["menu"] }],
 } as const;
 
 export const fragmentManifest = {
@@ -613,6 +623,20 @@ export const clientAspect = {
     updateViewCommand,
     listViewsCommand,
     {
+      // The Keyboard Shortcuts category of the Settings (system.settings' `settings-categories`
+      // point): a searchable, read-only table of the commands and their keybindings.
+      point: "settings-categories",
+      data: {
+        id: "keyboard-shortcuts",
+        title: "Keyboard Shortcuts",
+        description: "Every command and the keys that run it.",
+        icon: "keyboard",
+        order: 900,
+        keywords: ["keybinding", "shortcut", "key", "chord", "hotkey", "command"],
+      },
+      reference: { module: "./index.js", export: "KeyboardShortcutsSettings" },
+    },
+    {
       // The chrome's own texts in French, on system.l10n's `l10n` point (English is inline).
       point: "l10n",
       data: {
@@ -654,6 +678,15 @@ export const clientAspect = {
           "phone.more": "Plus",
           "phone.open": "Ouvrir",
           "phone.empty": "Ouvrir une vue depuis Plus.",
+          "settings-categories.keyboard-shortcuts.title": "Raccourcis clavier",
+          "settings-categories.keyboard-shortcuts.description":
+            "Toutes les commandes et les touches qui les lancent.",
+          "shortcuts.search": "Rechercher un raccourci",
+          "shortcuts.count": "{shown} sur {total}",
+          "shortcuts.command": "Commande",
+          "shortcuts.keybinding": "Raccourci",
+          "shortcuts.when": "Quand",
+          "shortcuts.empty": "Aucun raccourci ne correspond.",
         },
       },
     },

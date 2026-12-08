@@ -451,11 +451,26 @@ export async function boot({
     profile,
     l10n: l10n.l10n,
     secrets: system.secrets,
+    // The settings command opens the view in the workbench (else a dialog).
+    workbench: workbench.workbench,
   });
   // The manager view is React: its module loads with the view (or an agent's proposal).
   let fragments: FragmentManager | undefined;
   const coreModules: Record<string, () => Promise<Record<string, unknown>>> = {
-    [SYSTEM_WORKBENCH_ID]: async () => workbench.module,
+    // The chrome, and the Keyboard Shortcuts category of the settings (React, loaded with it).
+    [SYSTEM_WORKBENCH_ID]: once(async () => {
+      const client = await import("@statewalker/system.workbench/client");
+      return { ...workbench.module, ...client.workbenchSettingsModule(workbench.workbench) };
+    }),
+    // The Appearance and Language categories of the settings.
+    [SYSTEM_APPEARANCE_ID]: once(async () => {
+      const client = await import("@statewalker/system.appearance/client");
+      return client.appearanceSettingsModule(appearance.appearance);
+    }),
+    [SYSTEM_L10N_ID]: once(async () => {
+      const client = await import("@statewalker/system.l10n/client");
+      return client.l10nSettingsModule(l10n.l10n);
+    }),
     [SYSTEM_FRAGMENTS_ID]: once(async () => {
       const client = await import("@statewalker/system.fragments/client");
       return client.fragmentsModule(fragments as FragmentManager, {

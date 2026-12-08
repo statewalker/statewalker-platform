@@ -21,7 +21,7 @@ export interface StatusItem {
   readonly command?: string;
 }
 
-/** One entry of the activity bar: it opens a view or runs a command. */
+/** One entry of the activity bar: it opens a view, runs a command, or opens a menu. */
 export interface ActivityItem {
   /** Its identity, `<fragment-id>/<id>`. */
   readonly id: string;
@@ -30,8 +30,12 @@ export interface ActivityItem {
   /** A lucide icon's name (kebab case); the title's first letter without one. */
   readonly icon?: string;
   readonly order: number;
+  /** `bottom`: in the group at the bar's foot (Theia's Manage gear); at the top otherwise. */
+  readonly position?: "top" | "bottom";
   readonly view?: string;
   readonly command?: string;
+  /** The menu it opens (a `menus` menu id). */
+  readonly menu?: string;
 }
 
 interface StatusData {
@@ -50,8 +54,10 @@ interface ActivityData {
   readonly title: string;
   readonly icon?: string;
   readonly order?: number;
+  readonly position?: "top" | "bottom";
   readonly view?: string;
   readonly command?: string;
+  readonly menu?: string;
 }
 
 /** The `{key}` placeholders of a text. */
@@ -92,25 +98,40 @@ export function buildStatusbar(
   return items.sort((a, b) => side(a) - side(b) || a.order - b.order);
 }
 
-/** The activity bar: entries whose view or command is live, by order then title. */
+/**
+ * The activity bar: entries whose view or command is live, or whose menu has entries, by order
+ * then title.
+ */
 export function buildActivitybar(
   extensions: readonly Extension[],
   hasView: (id: string) => boolean,
   hasCommand: (id: string) => boolean,
   text: TextOf = inlineText,
   locale?: string,
+  hasMenu: (id: string) => boolean = () => false,
 ): ActivityItem[] {
   const items: ActivityItem[] = [];
   for (const extension of extensions) {
     const data = extension.data as ActivityData;
-    if (data.view !== undefined ? !hasView(data.view) : !hasCommand(data.command ?? "")) continue;
+    const live =
+      data.view !== undefined
+        ? hasView(data.view)
+        : data.menu !== undefined
+          ? hasMenu(data.menu)
+          : hasCommand(data.command ?? "");
+    if (!live) continue;
     items.push({
       id: `${extension.contributor}/${data.id}`,
       fragment: extension.contributor,
       title: text(extension.contributor, `activitybar.${data.id}.title`, data.title),
       ...(data.icon !== undefined ? { icon: data.icon } : {}),
       order: data.order ?? 0,
-      ...(data.view !== undefined ? { view: data.view } : { command: data.command }),
+      ...(data.position !== undefined ? { position: data.position } : {}),
+      ...(data.view !== undefined
+        ? { view: data.view }
+        : data.menu !== undefined
+          ? { menu: data.menu }
+          : { command: data.command }),
     });
   }
   return items.sort((a, b) => a.order - b.order || a.title.localeCompare(b.title, locale));

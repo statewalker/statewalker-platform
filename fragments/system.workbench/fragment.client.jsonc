@@ -406,6 +406,16 @@
             "description": "The command it runs.",
             "type": "string",
             "pattern": "^[a-z][a-z0-9.-]*/[a-z][a-z0-9-]*$"
+          },
+          "menu": {
+            "description": "The menu it opens (a `menus` menu id), shown while the menu has entries.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "position": {
+            "description": "`bottom` puts it in the group at the bar's foot (a Manage gear, say).",
+            "enum": ["top", "bottom"]
           }
         },
         "oneOf": [
@@ -414,6 +424,9 @@
           },
           {
             "required": ["command"]
+          },
+          {
+            "required": ["menu"]
           }
         ]
       }
@@ -861,6 +874,21 @@
       }
     },
     {
+      "point": "settings-categories",
+      "data": {
+        "id": "keyboard-shortcuts",
+        "title": "Keyboard Shortcuts",
+        "description": "Every command and the keys that run it.",
+        "icon": "keyboard",
+        "order": 900,
+        "keywords": ["keybinding", "shortcut", "key", "chord", "hotkey", "command"]
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "KeyboardShortcutsSettings"
+      }
+    },
+    {
       "point": "l10n",
       "data": {
         "locale": "fr",
@@ -900,7 +928,15 @@
           "phone.views": "Vues",
           "phone.more": "Plus",
           "phone.open": "Ouvrir",
-          "phone.empty": "Ouvrir une vue depuis Plus."
+          "phone.empty": "Ouvrir une vue depuis Plus.",
+          "settings-categories.keyboard-shortcuts.title": "Raccourcis clavier",
+          "settings-categories.keyboard-shortcuts.description": "Toutes les commandes et les touches qui les lancent.",
+          "shortcuts.search": "Rechercher un raccourci",
+          "shortcuts.count": "{shown} sur {total}",
+          "shortcuts.command": "Commande",
+          "shortcuts.keybinding": "Raccourci",
+          "shortcuts.when": "Quand",
+          "shortcuts.empty": "Aucun raccourci ne correspond."
         }
       }
     }
