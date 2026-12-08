@@ -44,6 +44,10 @@ export interface FilesSettings {
   readonly foldersFirst: boolean;
   readonly confirmDelete: boolean;
   readonly defaultStorage: "browser" | "memory";
+  /** The default editor of Markdown files (an `editors` id). */
+  readonly editorMarkdown: string;
+  /** `*.md=portable-text, image/*=image`: default editors by file name or MIME type. */
+  readonly editorAssociations: string;
 }
 
 export function settingsOf(values: ClientSettingsValues = own.values()): FilesSettings {
@@ -52,6 +56,10 @@ export function settingsOf(values: ClientSettingsValues = own.values()): FilesSe
     foldersFirst: values.foldersFirst !== false,
     confirmDelete: values.confirmDelete !== false,
     defaultStorage: values.defaultStorage === "memory" ? "memory" : "browser",
+    editorMarkdown:
+      typeof values["editor.markdown"] === "string" ? values["editor.markdown"] : "markdown",
+    editorAssociations:
+      typeof values["editor.associations"] === "string" ? values["editor.associations"] : "",
   };
 }
 

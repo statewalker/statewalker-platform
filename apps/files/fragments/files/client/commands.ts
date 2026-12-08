@@ -4,6 +4,7 @@
 // workbench view instances (system.workbench's open-view, keyed by the file's URI), re-keyed on a
 // rename (update-view) and closed on a delete (close-view).
 import { commands, dialogs, host, notifications } from "@statewalker/client.core";
+import { resolveEditors, setAssociation } from "./default-editor.js";
 import {
   changed,
   copyEntry,
@@ -14,6 +15,7 @@ import {
   makeFolder,
   moveEntry,
   namesIn,
+  own,
   readBytes,
   removeEntry,
   roots,
@@ -29,7 +31,6 @@ import {
   childOf,
   type EditorChoice,
   type EntryInfo,
-  editorsFor,
   extensionOf,
   FilesError,
   freeName,
@@ -43,6 +44,7 @@ import {
   toBase64,
   toUri,
 } from "./model.js";
+import { currentSelection, requestSelect } from "./selection.js";
 import {
   collapseAll,
   entryMoved,
@@ -57,8 +59,9 @@ import {
 
 export const EXPLORER_VIEW = `${FILES}/explorer`;
 export const PROPERTIES_VIEW = `${FILES}/properties`;
-const dialog = (id: string) => `${FILES}/${id}`;
-const notification = (id: string) => `${FILES}/${id}`;
+export const PANEL_VIEW = `${FILES}/panel`;
+export const dialog = (id: string) => `${FILES}/${id}`;
+export const notification = (id: string) => `${FILES}/${id}`;
 
 /** An error's message, with its causes (the bus wraps a handler's error as `cause`). */
 export function describe(failure: unknown): string {
@@ -80,7 +83,7 @@ export function report(title: string, failure: unknown): void {
 
 // --- The workbench (system.workbench's commands) ----------------------------------------------
 
-interface OpenedView {
+export interface OpenedView {
   readonly id: string;
   readonly view: string;
   readonly instance?: string;
@@ -88,17 +91,18 @@ interface OpenedView {
   readonly title?: string;
 }
 
-async function openView(input: {
+export async function openView(input: {
   view: string;
   instance?: string;
   input?: unknown;
   title?: string;
+  side?: boolean;
 }): Promise<string> {
   const { id } = await commands.call<{ id: string }>("system.workbench/open-view", input);
   return id;
 }
 
-async function openedViews(): Promise<readonly OpenedView[]> {
+export async function openedViews(): Promise<readonly OpenedView[]> {
   try {
     return (await commands.call<{ views: OpenedView[] }>("system.workbench/list-views", {})).views;
   } catch (error) {
@@ -117,8 +121,24 @@ async function viewsWithin(uri: string): Promise<OpenedView[]> {
   );
 }
 
-/** Re-key the open editors of what moved from `from` to `to`: same tabs, new URIs and titles. */
-async function followMove(from: string, to: string): Promise<void> {
+/**
+ * Re-key the open editors of what moved from `from` to `to`: same tabs, new URIs and titles; the
+ * file panels showing a folder inside it follow it too.
+ */
+export async function followMove(from: string, to: string): Promise<void> {
+  for (const view of await openedViews()) {
+    const folder = view.view === PANEL_VIEW && isObject(view.input) ? view.input.uri : undefined;
+    if (typeof folder !== "string" || !folder.startsWith("file:///") || !isWithin(folder, from))
+      continue;
+    const uri = rebase(folder, from, to);
+    await commands
+      .call("system.workbench/update-view", {
+        id: view.id,
+        input: { ...(view.input as object), uri },
+        title: basenameOf(uri) || uri,
+      })
+      .catch((error: unknown) => console.warn(`[files] ${view.id} could not follow:`, error));
+  }
   for (const view of await viewsWithin(from)) {
     const instance = rebase(view.instance as string, from, to);
     try {
@@ -139,17 +159,25 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 
 // --- Targets -----------------------------------------------------------------------------------
 
-/** The URI given, else the explorer's selection; a `FilesError` with neither. */
+/** The URI given, else the selection's first entry; a `FilesError` with neither. */
 function target(uri: string | undefined, what = "a file or folder"): string {
-  const chosen = uri ?? explorerState().selected;
+  const chosen = uri ?? currentSelection().uris[0];
   if (!chosen) throw new FilesError(`Select ${what} in the Explorer first.`);
   return toUri(chosen);
 }
 
+/** The URI given, else every selected entry; a `FilesError` with neither. */
+function targets(uri: string | undefined): string[] {
+  const chosen = uri !== undefined ? [uri] : [...currentSelection().uris];
+  if (chosen.length === 0) throw new FilesError("Select a file or folder in the Explorer first.");
+  return chosen.map(toUri);
+}
+
 /** The folder new entries go to: the URI given (a file's folder), else the selection's. */
-async function folderFor(uri: string | undefined): Promise<string> {
+export async function folderFor(uri: string | undefined): Promise<string> {
   await startExplorer();
-  const chosen = uri ?? explorerState().selected ?? explorerState().roots[0];
+  const selection = currentSelection();
+  const chosen = uri ?? selection.folder ?? selection.uris[0] ?? explorerState().roots[0];
   if (!chosen) throw new FilesError("There is no mount to create entries in.");
   const entry = await statOrFail(toUri(chosen));
   return entry.kind === "directory" ? entry.uri : parentOf(entry.uri);
@@ -162,11 +190,18 @@ async function displayName(uri: string): Promise<string> {
 
 // --- Opening -------------------------------------------------------------------------------------
 
-function choicesFor(entry: EntryInfo): EditorChoice[] {
-  return editorsFor(editors(), entry.mimeType ?? mimeTypeOf(entry.name, fileTypes()), entry.name);
+/** The editors that take a file, the user's default first (settings, then priorities). */
+export function choicesFor(entry: Pick<EntryInfo, "name" | "mimeType">): EditorChoice[] {
+  const settings = settingsOf();
+  return resolveEditors(
+    editors(),
+    entry.mimeType ?? mimeTypeOf(entry.name, fileTypes()),
+    entry.name,
+    { markdown: settings.editorMarkdown, associations: settings.editorAssociations },
+  );
 }
 
-async function openIn(entry: EntryInfo, editor: EditorChoice): Promise<string> {
+export async function openIn(entry: EntryInfo, editor: EditorChoice): Promise<string> {
   return openView({
     view: editor.view,
     instance: entry.uri,
@@ -219,18 +254,73 @@ export async function openWithCommand(input: { uri?: string } = {}) {
       .catch(() => {});
     return {};
   }
+  const pattern = associationPattern(entry);
   const answer = await dialogs.show(dialog("open-with"), {
     name: entry.name,
-    choices: choices.map((c) => ({
-      id: c.id,
-      label: c.title,
-      ...(c.default ? { description: "Default" } : {}),
-    })),
+    choices: [
+      ...choices.map((c) => ({
+        id: c.id,
+        label: c.title,
+        ...(c.default ? { description: "Default" } : {}),
+      })),
+      { id: CONFIGURE, label: `Configure Default Editor for '${pattern}'…` },
+    ],
   });
   if (answer.action === "cancel" || answer.action === undefined) return {};
+  if (answer.value === CONFIGURE) {
+    await configureDefaultEditorCommand({ uri: entry.uri });
+    return {};
+  }
   const editor = choices.find((c) => c.id === answer.value) ?? choices[0];
   if (!editor) return {};
   return { id: await openIn(entry, editor) };
+}
+
+const CONFIGURE = "configure-default-editor";
+
+/** What a default editor is set for: `*.<ext>`, else the exact file name. */
+function associationPattern(entry: Pick<EntryInfo, "name">): string {
+  const ext = extensionOf(entry.name);
+  return ext ? `*${ext}` : entry.name;
+}
+
+/** The `editor.markdown` setting's values (its enum). */
+const MARKDOWN_EDITORS = ["markdown", "portable-text", "text", "markdown-preview"];
+
+/**
+ * `configure-default-editor`: which editor opens files like this one (`*.<ext>`) from now on.
+ * Markdown goes to the `editor.markdown` setting (an association for the same pattern is
+ * dropped), anything else to `editor.associations`.
+ */
+export async function configureDefaultEditorCommand(input: { uri?: string; editor?: string } = {}) {
+  const entry = await statOrFail(target(input.uri, "a file"));
+  if (entry.kind !== "file") throw new FilesError(`${entry.name} is a folder.`);
+  const choices = choicesFor(entry);
+  if (choices.length === 0) throw new FilesError(`Nothing opens ${entry.name}.`);
+  const pattern = associationPattern(entry);
+  let id = input.editor;
+  if (id === undefined) {
+    const answer = await dialogs.show(dialog("default-editor"), {
+      pattern,
+      choices: choices.map((c) => ({
+        id: c.id,
+        label: c.title,
+        ...(c.default ? { description: "Current default" } : {}),
+      })),
+    });
+    if (answer.action !== "set" || answer.value === undefined) return {};
+    id = answer.value;
+  }
+  if (!choices.some((c) => c.id === id))
+    throw new FilesError(`The editor "${id}" does not open ${entry.name}.`);
+  const settings = settingsOf();
+  const markdown = entry.mimeType === "text/markdown" && MARKDOWN_EDITORS.includes(id);
+  if (markdown) {
+    own.set("editor.markdown", id);
+    const rest = setAssociation(settings.editorAssociations, pattern, undefined);
+    if (rest !== settings.editorAssociations) own.set("editor.associations", rest);
+  } else own.set("editor.associations", setAssociation(settings.editorAssociations, pattern, id));
+  return { pattern, editor: id };
 }
 
 /** `open-file`: a URI or a path asked in a dialog, then opened. */
@@ -291,7 +381,7 @@ export async function mimeTypeCommand(input: { uri: string }) {
 export async function editorsForCommand(input: { uri: string }) {
   const name = basenameOf(toUri(input.uri));
   return {
-    editors: editorsFor(editors(), mimeTypeOf(name, fileTypes()), name).map((e) => ({
+    editors: choicesFor({ name, mimeType: mimeTypeOf(name, fileTypes()) }).map((e) => ({
       id: e.id,
       title: e.title,
       view: e.view,
@@ -323,6 +413,7 @@ export async function newFileCommand(input: { uri?: string; name?: string } = {}
   await writeBytes(uri, new Uint8Array());
   await expand(folder);
   select(uri);
+  requestSelect(uri);
   if (choicesFor((await stat(uri)) as EntryInfo).length > 0) await openCommand({ uri });
   return { uri };
 }
@@ -339,13 +430,14 @@ export async function newFolderCommand(input: { uri?: string; name?: string } = 
   changed(folder);
   await expand(folder);
   select(uri);
+  requestSelect(uri);
   return { uri };
 }
 
 // --- Renaming, moving, deleting --------------------------------------------------------------
 
 /** Move an entry to a free URI, the explorer and the open editors following. */
-async function moveTo(from: string, to: string): Promise<void> {
+export async function moveTo(from: string, to: string): Promise<void> {
   await moveEntry(from, to);
   entryMoved(from, to);
   await followMove(from, to);
@@ -360,6 +452,7 @@ export async function renameCommand(input: { uri?: string; name?: string } = {})
   const to = childOf(parentOf(uri), checkName(name));
   await moveTo(uri, to);
   select(to);
+  requestSelect(to);
   return { uri: to };
 }
 
@@ -382,18 +475,37 @@ export async function moveCommand(input: { from: string; to: string }) {
 }
 
 export async function deleteCommand(input: { uri?: string; confirm?: boolean } = {}) {
-  const uri = target(input.uri);
-  if (isMountRoot(uri)) throw new FilesError("A mount's root cannot be deleted.");
-  const entry = await statOrFail(uri);
+  const uris = targets(input.uri);
+  if (uris.some(isMountRoot)) throw new FilesError("A mount's root cannot be deleted.");
+  const entries = await Promise.all(uris.map(statOrFail));
   if (input.confirm !== false && settingsOf().confirmDelete) {
-    const contents = entry.kind === "directory" ? ` and everything in it` : "";
-    const answer = await dialogs.show(dialog("delete"), {
-      name: entry.name,
-      kind: entry.kind === "directory" ? "Folder" : "File",
-      contents,
-    });
+    const [only] = entries;
+    const params =
+      entries.length === 1 && only
+        ? {
+            name: only.name,
+            kind: only.kind === "directory" ? "Folder" : "File",
+            contents: only.kind === "directory" ? ` and everything in it` : "",
+          }
+        : {
+            name: `${entries.length} items`,
+            kind: "Items",
+            contents: entries.some((e) => e.kind === "directory") ? ` and everything in them` : "",
+          };
+    const answer = await dialogs.show(dialog("delete"), params);
     if (answer.action !== "delete") return { deleted: false };
   }
+  let deleted = false;
+  for (const uri of uris) {
+    await closeViewsWithin(uri);
+    deleted = (await removeEntry(uri)) || deleted;
+    entryMoved(uri);
+  }
+  return { deleted };
+}
+
+/** Close the open editors of `uri` and what is inside it. */
+export async function closeViewsWithin(uri: string): Promise<void> {
   for (const view of await viewsWithin(uri)) {
     try {
       await commands.call("system.workbench/close-view", { id: view.id });
@@ -401,22 +513,19 @@ export async function deleteCommand(input: { uri?: string; confirm?: boolean } =
       console.warn(`[files] ${view.id} did not close:`, error);
     }
   }
-  const deleted = await removeEntry(uri);
-  entryMoved(uri);
-  return { deleted };
 }
 
 // --- The clipboard ---------------------------------------------------------------------------------
 
 export async function copyCommand(input: { uri?: string } = {}) {
-  setClipboard({ uri: target(input.uri), mode: "copy" });
+  setClipboard({ uris: targets(input.uri), mode: "copy" });
   return {};
 }
 
 export async function cutCommand(input: { uri?: string } = {}) {
-  const uri = target(input.uri);
-  if (isMountRoot(uri)) throw new FilesError("A mount cannot be cut.");
-  setClipboard({ uri, mode: "cut" });
+  const uris = targets(input.uri);
+  if (uris.some(isMountRoot)) throw new FilesError("A mount cannot be cut.");
+  setClipboard({ uris, mode: "cut" });
   return {};
 }
 
@@ -424,23 +533,28 @@ export async function pasteCommand(input: { uri?: string } = {}) {
   const clip = explorerState().clipboard;
   if (!clip) throw new FilesError("Nothing to paste: copy or cut a file first.");
   const folder = await folderFor(input.uri);
-  const source = await statOrFail(clip.uri);
-  if (clip.mode === "cut" && parentOf(clip.uri) === folder) {
-    setClipboard(undefined);
-    return { uri: clip.uri };
+  const pasted: string[] = [];
+  for (const uri of clip.uris) {
+    const source = await statOrFail(uri);
+    if (clip.mode === "cut" && parentOf(uri) === folder) {
+      pasted.push(uri);
+      continue;
+    }
+    const name = freeName(source.name, await namesIn(folder), source.kind === "directory");
+    const to = childOf(folder, name);
+    if (clip.mode === "cut") await moveTo(uri, to);
+    else {
+      await copyEntry(uri, to);
+      changed(folder);
+    }
+    pasted.push(to);
   }
-  const name = freeName(source.name, await namesIn(folder), source.kind === "directory");
-  const to = childOf(folder, name);
-  if (clip.mode === "cut") {
-    await moveTo(clip.uri, to);
-    setClipboard(undefined);
-  } else {
-    await copyEntry(clip.uri, to);
-    changed(folder);
-  }
+  if (clip.mode === "cut") setClipboard(undefined);
   await expand(folder);
-  select(to);
-  return { uri: to };
+  const [first] = pasted;
+  if (first) select(first);
+  requestSelect(...pasted);
+  return { uri: first };
 }
 
 export async function duplicateCommand(input: { uri?: string } = {}) {
@@ -455,6 +569,7 @@ export async function duplicateCommand(input: { uri?: string } = {}) {
   await copyEntry(uri, to);
   changed(folder);
   select(to);
+  requestSelect(to);
   return { uri: to };
 }
 
@@ -462,6 +577,13 @@ export async function duplicateCommand(input: { uri?: string } = {}) {
 
 export async function refreshCommand() {
   await refresh();
+  // The file panels list their folders again too.
+  const folders = (await openedViews()).flatMap((v) =>
+    v.view === PANEL_VIEW && isObject(v.input) && typeof v.input.uri === "string"
+      ? [v.input.uri]
+      : [],
+  );
+  if (folders.length > 0) changed(...folders);
   return {};
 }
 
@@ -470,10 +592,11 @@ export async function collapseAllCommand() {
   return {};
 }
 
-export async function revealCommand(input: { uri: string }) {
+export async function revealCommand(input: { uri?: string } = {}) {
+  const uri = target(input.uri);
   await openView({ view: EXPLORER_VIEW });
   await startExplorer();
-  await reveal(toUri(input.uri));
+  await reveal(uri);
   return {};
 }
 

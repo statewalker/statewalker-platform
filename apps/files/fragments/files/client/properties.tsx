@@ -6,10 +6,10 @@ import { commands } from "@statewalker/client.core";
 import { type A2ui, installedA2ui, type SurfaceAction } from "@statewalker/system.a2ui";
 import { A2uiSurface, createRegistry } from "@statewalker/system.a2ui/client";
 import { useEffect, useMemo, useState } from "react";
-import { describe, isText, report } from "./commands.js";
+import { choicesFor, describe, isText, report } from "./commands.js";
 import { useA2ui } from "./explorer.js";
-import { editors, FILES, fileTypes, onChange, stat, storage } from "./files.js";
-import { editorsFor, formatSize, mimeTypeOf, mountOf } from "./model.js";
+import { FILES, fileTypes, onChange, stat, storage } from "./files.js";
+import { formatSize, mimeTypeOf, mountOf } from "./model.js";
 import type { ViewPanel } from "./panel.js";
 import { explorerState, observeExplorer } from "./state.js";
 
@@ -47,7 +47,7 @@ async function propertiesOf(uri: string | undefined): Promise<FileProperties> {
   const mimeType =
     entry.mimeType ?? (entry.kind === "file" ? mimeTypeOf(entry.name, fileTypes()) : "");
   const editor =
-    entry.kind === "file" ? (editorsFor(editors(), mimeType, entry.name)[0]?.title ?? "none") : "";
+    entry.kind === "file" ? (choicesFor({ name: entry.name, mimeType })[0]?.title ?? "none") : "";
   return {
     uri: entry.uri,
     name: entry.name,

@@ -4,6 +4,7 @@
 import { useSyncExternalStore } from "react";
 import { changed as filesChanged, list, onChange, roots } from "./files.js";
 import { type EntryInfo, isWithin, parentOf, pathOf, rebase, uriOf } from "./model.js";
+import { setFallbackSelection } from "./selection.js";
 
 export interface ExplorerState {
   /** The mount roots, in order. */
@@ -14,7 +15,7 @@ export interface ExplorerState {
   /** Why a folder could not be listed, by URI. */
   readonly errors: ReadonlyMap<string, string>;
   readonly selected?: string;
-  readonly clipboard?: { readonly uri: string; readonly mode: "copy" | "cut" };
+  readonly clipboard?: { readonly uris: readonly string[]; readonly mode: "copy" | "cut" };
   /** The folder a drag hovers (drop target). */
   readonly dropTarget?: string;
 }
@@ -144,11 +145,11 @@ export function entryMoved(from: string, to?: string): void {
     if (next) expanded.add(next);
   }
   const selected = state.selected ? move(state.selected) : undefined;
-  const clip = state.clipboard ? move(state.clipboard.uri) : undefined;
+  const clip = state.clipboard?.uris.flatMap((uri) => move(uri) ?? []);
   set({
     expanded,
     selected,
-    clipboard: state.clipboard && clip ? { ...state.clipboard, uri: clip } : undefined,
+    clipboard: state.clipboard && clip?.length ? { ...state.clipboard, uris: clip } : undefined,
   });
   filesChanged(parentOf(from), ...(to ? [parentOf(to)] : []));
 }
@@ -158,3 +159,6 @@ onChange((folders) => {
   for (const folder of folders)
     if (state.expanded.has(folder) || state.children.has(folder)) void load(folder);
 });
+
+// The commands' selection is the Explorer's while no file panel is the source (selection.ts).
+setFallbackSelection(() => ({ uris: state.selected ? [state.selected] : [] }));

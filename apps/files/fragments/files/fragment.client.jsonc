@@ -125,6 +125,20 @@
       }
     },
     {
+      "point": "views",
+      "data": {
+        "id": "panel",
+        "title": "File Panel",
+        "zone": "center",
+        "icon": "folder-open",
+        "multiple": true
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "FilePanelView"
+      }
+    },
+    {
       "point": "catalog",
       "data": {
         "name": "FilesTree"
@@ -1149,6 +1163,316 @@
       "point": "commands",
       "data": {
         "operation": {
+          "operationId": "copy-to",
+          "summary": "Copy To…",
+          "description": "Copy files and folders into a folder (a drop picked Copy); names it holds already are replaced, kept both or skipped.",
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["from", "to"],
+                  "properties": {
+                    "from": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "string",
+                        "description": "A file URI, `file:///<mount>/<path>`.",
+                        "pattern": "^file:///"
+                      },
+                      "description": "The entries, file URIs."
+                    },
+                    "to": {
+                      "type": "string",
+                      "description": "The folder they go into.",
+                      "pattern": "^file:///"
+                    },
+                    "clash": {
+                      "type": "string",
+                      "enum": ["replace", "keep-both", "skip"],
+                      "description": "What happens to a name the folder holds already: replaced, both kept (the new one under a free name, `a copy.md`) or skipped; asked in a dialog when absent."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "The entries written",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "uris": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "The URIs written."
+                      },
+                      "skipped": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "The sources left where they are."
+                      },
+                      "cancelled": {
+                        "type": "boolean",
+                        "description": "The clash dialog was cancelled: nothing was done."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "copyToCommand"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "move-to",
+          "summary": "Move To…",
+          "description": "Move files and folders into a folder (a drop picked Move); their open editors follow; names it holds already are replaced, kept both or skipped.",
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["from", "to"],
+                  "properties": {
+                    "from": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "string",
+                        "description": "A file URI, `file:///<mount>/<path>`.",
+                        "pattern": "^file:///"
+                      },
+                      "description": "The entries, file URIs."
+                    },
+                    "to": {
+                      "type": "string",
+                      "description": "The folder they go into.",
+                      "pattern": "^file:///"
+                    },
+                    "clash": {
+                      "type": "string",
+                      "enum": ["replace", "keep-both", "skip"],
+                      "description": "What happens to a name the folder holds already: replaced, both kept (the new one under a free name, `a copy.md`) or skipped; asked in a dialog when absent."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "The entries written",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "uris": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "The URIs written."
+                      },
+                      "skipped": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "The sources left where they are."
+                      },
+                      "cancelled": {
+                        "type": "boolean",
+                        "description": "The clash dialog was cancelled: nothing was done."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "moveToCommand"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "new-panel",
+          "summary": "New File Panel",
+          "description": "Open a file panel (one folder, Midnight-Commander style) on a folder, the first mount by default; beside the panels open already.",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "uri": {
+                      "type": "string",
+                      "description": "The folder to show; the first mount when absent.",
+                      "pattern": "^file:///"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "The panel opened",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "description": "The view instance opened."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "newPanelCommand"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "open-panel",
+          "summary": "Open in File Panel",
+          "description": "Open a file panel on the selected folder (a file's folder).",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "uri": {
+                      "type": "string",
+                      "description": "A folder or a file URI; the selection when absent.",
+                      "pattern": "^file:///"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "The panel opened",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "description": "The view instance opened."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "openPanelCommand"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "configure-default-editor",
+          "summary": "Configure Default Editor…",
+          "description": "Choose the editor that opens files like this one (`*.<ext>`) by default: the `editor.markdown` setting for Markdown, else `editor.associations`.",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "uri": {
+                      "type": "string",
+                      "description": "A file URI; the selection when absent.",
+                      "pattern": "^file:///"
+                    },
+                    "editor": {
+                      "type": "string",
+                      "description": "The `editors` id to make the default; asked in a dialog when absent."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "The default set",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "pattern": {
+                        "type": "string",
+                        "description": "`*.<ext>`, or the file name."
+                      },
+                      "editor": {
+                        "type": "string",
+                        "description": "The editor's id."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "configureDefaultEditorCommand"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
           "operationId": "refresh",
           "summary": "Refresh Explorer",
           "description": "Read the explorer's folders again.",
@@ -1207,16 +1531,14 @@
           "summary": "Reveal in Explorer",
           "description": "Show the explorer, expand the folders down to the entry and select it.",
           "requestBody": {
-            "required": true,
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["uri"],
                   "properties": {
                     "uri": {
                       "type": "string",
-                      "description": "A file URI, `file:///<mount>/<path>`.",
+                      "description": "A file URI; the selection when absent.",
                       "pattern": "^file:///"
                     }
                   }
@@ -1421,6 +1743,15 @@
       "point": "menus",
       "data": {
         "menu": "file",
+        "command": "org.statewalker.files/new-panel",
+        "group": "3_explorer",
+        "order": -1
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "file",
         "command": "org.statewalker.files/show-explorer",
         "group": "3_explorer",
         "order": 0
@@ -1523,6 +1854,16 @@
         "group": "1_open",
         "order": 1,
         "when": "view == org.statewalker.files/explorer && filesItemKind == file"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/context",
+        "command": "org.statewalker.files/open-panel",
+        "group": "1_open",
+        "order": 2,
+        "when": "view == org.statewalker.files/explorer && filesItemKind == folder || view == org.statewalker.files/explorer && filesItemKind == root"
       }
     },
     {
@@ -1686,11 +2027,211 @@
       }
     },
     {
+      "point": "menus",
+      "data": {
+        "menu": "view/context",
+        "command": "org.statewalker.files/open",
+        "group": "1_open",
+        "order": 0,
+        "when": "view == org.statewalker.files/panel && filesItemKind == file || view == org.statewalker.files/panel && filesItemKind == folder"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/context",
+        "command": "org.statewalker.files/open-with",
+        "group": "1_open",
+        "order": 1,
+        "when": "view == org.statewalker.files/panel && filesItemKind == file"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/context",
+        "command": "org.statewalker.files/open-panel",
+        "group": "1_open",
+        "order": 2,
+        "when": "view == org.statewalker.files/panel && filesItemKind == folder || view == org.statewalker.files/panel && filesItemKind == panel"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/context",
+        "command": "org.statewalker.files/new-file",
+        "group": "1_new",
+        "order": 0,
+        "when": "view == org.statewalker.files/panel"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/context",
+        "command": "org.statewalker.files/new-folder",
+        "group": "1_new",
+        "order": 1,
+        "when": "view == org.statewalker.files/panel"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/context",
+        "command": "org.statewalker.files/cut",
+        "group": "2_clipboard",
+        "order": 0,
+        "when": "view == org.statewalker.files/panel && filesItemKind == file || view == org.statewalker.files/panel && filesItemKind == folder"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/context",
+        "command": "org.statewalker.files/copy",
+        "group": "2_clipboard",
+        "order": 1,
+        "when": "view == org.statewalker.files/panel && filesItemKind == file || view == org.statewalker.files/panel && filesItemKind == folder"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/context",
+        "command": "org.statewalker.files/paste",
+        "group": "2_clipboard",
+        "order": 2,
+        "when": "view == org.statewalker.files/panel"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/context",
+        "command": "org.statewalker.files/duplicate",
+        "group": "3_edit",
+        "order": 0,
+        "when": "view == org.statewalker.files/panel && filesItemKind == file || view == org.statewalker.files/panel && filesItemKind == folder"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/context",
+        "command": "org.statewalker.files/rename",
+        "group": "3_edit",
+        "order": 1,
+        "title": "Rename…",
+        "when": "view == org.statewalker.files/panel && filesItemKind == file || view == org.statewalker.files/panel && filesItemKind == folder"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/context",
+        "command": "org.statewalker.files/delete",
+        "group": "3_edit",
+        "order": 2,
+        "when": "view == org.statewalker.files/panel && filesItemKind == file || view == org.statewalker.files/panel && filesItemKind == folder"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/context",
+        "command": "org.statewalker.files/copy-path",
+        "group": "4_path",
+        "order": 0,
+        "when": "view == org.statewalker.files/panel"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/context",
+        "command": "org.statewalker.files/reveal",
+        "group": "4_path",
+        "order": 1,
+        "when": "view == org.statewalker.files/panel && filesItemKind == file || view == org.statewalker.files/panel && filesItemKind == folder"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/context",
+        "command": "org.statewalker.files/properties",
+        "group": "4_path",
+        "order": 2,
+        "title": "Properties",
+        "when": "view == org.statewalker.files/panel"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/context",
+        "command": "org.statewalker.files/refresh",
+        "group": "5_refresh",
+        "title": "Refresh",
+        "when": "view == org.statewalker.files/panel && filesItemKind == panel"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/title",
+        "command": "org.statewalker.files/new-file",
+        "group": "navigation",
+        "order": 0,
+        "title": "New File",
+        "icon": "file-plus",
+        "when": "view == org.statewalker.files/panel"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/title",
+        "command": "org.statewalker.files/new-folder",
+        "group": "navigation",
+        "order": 1,
+        "title": "New Folder",
+        "icon": "folder-plus",
+        "when": "view == org.statewalker.files/panel"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/title",
+        "command": "org.statewalker.files/new-panel",
+        "group": "navigation",
+        "order": 2,
+        "title": "New File Panel",
+        "icon": "columns-2",
+        "when": "view == org.statewalker.files/panel"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/title",
+        "command": "org.statewalker.files/refresh",
+        "group": "navigation",
+        "order": 3,
+        "title": "Refresh",
+        "icon": "refresh-cw",
+        "when": "view == org.statewalker.files/panel"
+      }
+    },
+    {
       "point": "keybindings",
       "data": {
         "key": "f2",
         "command": "org.statewalker.files/rename",
-        "when": "activeView == org.statewalker.files/explorer && !inputFocus"
+        "when": "activeView == org.statewalker.files/explorer && !inputFocus || activeView == org.statewalker.files/panel && !inputFocus"
       }
     },
     {
@@ -1698,7 +2239,7 @@
       "data": {
         "key": "delete",
         "command": "org.statewalker.files/delete",
-        "when": "activeView == org.statewalker.files/explorer && !inputFocus"
+        "when": "activeView == org.statewalker.files/explorer && !inputFocus || activeView == org.statewalker.files/panel && !inputFocus"
       }
     },
     {
@@ -1706,7 +2247,7 @@
       "data": {
         "key": "ctrl+c",
         "command": "org.statewalker.files/copy",
-        "when": "activeView == org.statewalker.files/explorer && !inputFocus"
+        "when": "activeView == org.statewalker.files/explorer && !inputFocus || activeView == org.statewalker.files/panel && !inputFocus"
       }
     },
     {
@@ -1714,7 +2255,7 @@
       "data": {
         "key": "ctrl+x",
         "command": "org.statewalker.files/cut",
-        "when": "activeView == org.statewalker.files/explorer && !inputFocus"
+        "when": "activeView == org.statewalker.files/explorer && !inputFocus || activeView == org.statewalker.files/panel && !inputFocus"
       }
     },
     {
@@ -1722,7 +2263,7 @@
       "data": {
         "key": "ctrl+v",
         "command": "org.statewalker.files/paste",
-        "when": "activeView == org.statewalker.files/explorer && !inputFocus"
+        "when": "activeView == org.statewalker.files/explorer && !inputFocus || activeView == org.statewalker.files/panel && !inputFocus"
       }
     },
     {
@@ -1888,6 +2429,74 @@
       }
     },
     {
+      "point": "dialogs",
+      "data": {
+        "id": "drop",
+        "title": "Copy or Move",
+        "message": "What to do with {what} in “{folder}”?",
+        "choices": "{choices}",
+        "actions": [
+          {
+            "id": "ok",
+            "label": "OK",
+            "primary": true
+          },
+          {
+            "id": "cancel",
+            "label": "Cancel"
+          }
+        ]
+      }
+    },
+    {
+      "point": "dialogs",
+      "data": {
+        "id": "clash",
+        "title": "Names Already There",
+        "message": "“{folder}” already holds {names}. Replace them, keep both (the new ones get free names) or skip them?",
+        "severity": "warning",
+        "actions": [
+          {
+            "id": "keep-both",
+            "label": "Keep Both",
+            "primary": true
+          },
+          {
+            "id": "replace",
+            "label": "Replace"
+          },
+          {
+            "id": "skip",
+            "label": "Skip"
+          },
+          {
+            "id": "cancel",
+            "label": "Cancel"
+          }
+        ]
+      }
+    },
+    {
+      "point": "dialogs",
+      "data": {
+        "id": "default-editor",
+        "title": "Default Editor",
+        "message": "Open '{pattern}' files with:",
+        "choices": "{choices}",
+        "actions": [
+          {
+            "id": "set",
+            "label": "Make Default",
+            "primary": true
+          },
+          {
+            "id": "cancel",
+            "label": "Cancel"
+          }
+        ]
+      }
+    },
+    {
       "point": "notifications",
       "data": {
         "id": "failed",
@@ -1947,10 +2556,22 @@
       }
     },
     {
+      "point": "statusbar",
+      "data": {
+        "id": "panel",
+        "text": "{filesPanelInfo}",
+        "tooltip": "The file panel's folder",
+        "icon": "folder-open",
+        "alignment": "left",
+        "order": 1,
+        "when": "activeView == org.statewalker.files/panel"
+      }
+    },
+    {
       "point": "settings",
       "data": {
         "title": "Files",
-        "description": "How the Explorer shows your files, and where Browser Storage keeps them.",
+        "description": "How the Explorer shows your files, where Browser Storage keeps them, and which editor opens each kind of file.",
         "schema": {
           "type": "object",
           "properties": {
@@ -1976,6 +2597,20 @@
               "description": "Takes effect on the next start. `?storage=memory` in the address overrides it.",
               "enum": ["browser", "memory"],
               "default": "browser"
+            },
+            "editor.markdown": {
+              "type": "string",
+              "title": "Default editor for Markdown",
+              "description": "The editor a Markdown file (.md) opens in. Open With… offers the others.",
+              "enum": ["markdown", "portable-text", "text", "markdown-preview"],
+              "default": "markdown"
+            },
+            "editor.associations": {
+              "type": "string",
+              "title": "Editor associations",
+              "description": "Default editors by file name or MIME type, before the editors' priorities: `*.md=portable-text, image/*=image` (an editor id after each `=`).",
+              "maxLength": 2000,
+              "default": ""
             }
           }
         }
@@ -1987,7 +2622,11 @@
         "locale": "en",
         "messages": {
           "settings.defaultStorage.enum.browser": "The browser's private storage (OPFS)",
-          "settings.defaultStorage.enum.memory": "Memory (lost on reload)"
+          "settings.defaultStorage.enum.memory": "Memory (lost on reload)",
+          "settings.editor.markdown.enum.markdown": "Markdown Editor (source)",
+          "settings.editor.markdown.enum.portable-text": "Rich Text (PortableText)",
+          "settings.editor.markdown.enum.text": "Text Editor",
+          "settings.editor.markdown.enum.markdown-preview": "Markdown Preview (read only)"
         }
       }
     }
