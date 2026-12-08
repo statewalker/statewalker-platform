@@ -9,4 +9,6 @@ export default defineConfig({
   clean: true,
   // `.js` / `.d.ts` to match the `exports` of package.json.
   outExtensions: () => ({ js: ".js", dts: ".d.ts" }),
+  // The dialog's own root: React DOM is the page's (shared), never bundled.
+  external: [/^react($|\/)/, /^react-dom($|\/)/],
 });

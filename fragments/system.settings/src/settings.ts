@@ -1,6 +1,11 @@
 import { Validator } from "@cfworker/json-schema";
 import type { ActivationContext, Extension } from "@statewalker/kernel.core";
-import { SETTINGS_POINT, SYSTEM_SETTINGS_ID } from "./archive.js";
+import {
+  SETTINGS_CATEGORIES_POINT,
+  SETTINGS_POINT,
+  SETTINGS_VIEW,
+  SYSTEM_SETTINGS_ID,
+} from "./archive.js";
 import { SettingsError } from "./errors.js";
 
 /** A setting's value: what the settings' schemas allow. */
@@ -28,6 +33,8 @@ export interface SettingsPageData {
   readonly title?: string;
   readonly description?: string;
   readonly order?: number;
+  /** The category the page is a section of, `<fragment-id>/<category-id>`; its own by default. */
+  readonly category?: string;
   readonly schema: {
     readonly type: "object";
     readonly properties: Readonly<Record<string, SettingSchema>>;
@@ -57,6 +64,8 @@ export interface SettingsPage {
   readonly title: string;
   readonly description?: string;
   readonly order: number;
+  /** The category the page names (`<fragment-id>/<category-id>`), if any. */
+  readonly category?: string;
   /** The settings, in the schema's order. */
   readonly fields: readonly SettingsField[];
 }
@@ -66,6 +75,80 @@ export interface SettingsState {
   readonly pages: readonly SettingsPage[];
   /** The values of each page's fragment, defaults applied. */
   readonly values: Readonly<Record<string, SettingsValues>>;
+  /**
+   * The keys each fragment has a value set for that is not its default (the view's "modified"
+   * marker), in schema order; a fragment with none is left out.
+   */
+  readonly modified: Readonly<Record<string, readonly string[]>>;
+}
+
+/** The data of an extension to `settings-categories`: a category of the settings. */
+export interface SettingsCategoryData {
+  /** Unique in the contributing fragment; the category's identity is `<fragment-id>/<id>`. */
+  readonly id: string;
+  readonly title: string;
+  readonly description?: string;
+  /** A lucide icon's name, kebab case. */
+  readonly icon?: string;
+  /** Categories are sorted by order (0 by default), then title. */
+  readonly order?: number;
+  /** The category it is nested in, `<fragment-id>/<category-id>`; a root without one. */
+  readonly parent?: string;
+  /** More words a search finds the category by (its view's contents, say). */
+  readonly keywords?: readonly string[];
+}
+
+/** A category of the settings, as the settings view shows it (a node of the tree). */
+export interface SettingsCategory {
+  /** `<fragment-id>/<id>`; a page naming no (contributed) category: its fragment's id. */
+  readonly id: string;
+  readonly fragment: string;
+  /** The title, in the interface language. */
+  readonly title: string;
+  readonly description?: string;
+  readonly icon?: string;
+  readonly order: number;
+  /** The parent's id, when it is contributed and makes no cycle. */
+  readonly parent?: string;
+  readonly keywords: readonly string[];
+  /** Whether the category has a view of its own (its extension's reference). */
+  readonly hasView: boolean;
+  /** A page's own category (no `settings-categories` extension behind it). */
+  readonly implicit: boolean;
+  /** Its sections: the pages naming it, by order then title. */
+  readonly pages: readonly SettingsPage[];
+  /** The categories nested in it, by order then title. */
+  readonly children: readonly SettingsCategory[];
+}
+
+/** One category a search found, with the settings that match, page by page. */
+export interface SettingsMatch {
+  readonly category: SettingsCategory;
+  /** Whether the category itself matched (title, description, keywords): its view shows. */
+  readonly matched: boolean;
+  readonly pages: readonly {
+    readonly page: SettingsPage;
+    readonly fields: readonly SettingsField[];
+  }[];
+}
+
+/** What a settings surface is asked to show: a category, a search. */
+export interface SettingsReveal {
+  readonly category?: string;
+  readonly query?: string;
+  /** Grows with every request, so a surface applies each one once. */
+  readonly seq: number;
+}
+
+/** The settings dialog's state. */
+export interface SettingsDialogState {
+  readonly open: boolean;
+}
+
+/** What the settings need of system.workbench: opening the settings view. */
+export interface SettingsWorkbench {
+  open(id: string): unknown;
+  setActive?(id: string): unknown;
 }
 
 /**
@@ -125,8 +208,48 @@ export interface Settings {
   page(fragment: string): SettingsPage | undefined;
   /** The settings of the fragment `fragment`, scoped to its namespace. */
   of(fragment: string): FragmentSettings;
+  /** The categories, depth first (each node with its pages and children). */
+  categories(): readonly SettingsCategory[];
+  /** The root categories, each with its children. */
+  tree(): readonly SettingsCategory[];
+  category(id: string): SettingsCategory | undefined;
+  /** The view a category contributes (a React component), resolved through the host. */
+  view(id: string): Promise<unknown>;
+  /**
+   * The settings whose label, description or key (with their page's and category's texts) hold
+   * every word of `query`, category by category; a category found by its own texts comes with
+   * all its settings. An empty query gives every category.
+   */
+  search(query: string): readonly SettingsMatch[];
+  /** Forget every value of the pages of a category. */
+  resetCategory(id: string): void;
+  /**
+   * Show the settings: the view (when the host wired the workbench), else the dialog, asked to
+   * reveal `target`. Answers where they show.
+   */
+  open(target?: { readonly category?: string; readonly query?: string }): "view" | "dialog";
+  /** Show the settings dialog, asked to reveal `target`. */
+  openDialog(target?: { readonly category?: string; readonly query?: string }): void;
+  closeDialog(): void;
+  dialog(): SettingsDialogState;
+  /** Called at once, then on every change. Returns a disposer. */
+  observeDialog(listener: (state: SettingsDialogState) => void): () => void;
+  /** The last request to reveal something, if any. */
+  revealed(): SettingsReveal | undefined;
+  /** Called at once, then on every request. Returns a disposer. */
+  observeReveal(listener: (reveal: SettingsReveal | undefined) => void): () => void;
   /** A text of the settings view itself (system.settings' key `key`), in the interface language. */
-  text(key: string, fallback: string): string;
+  text(key: string, fallback: string, params?: Readonly<Record<string, unknown>>): string;
+  /**
+   * A text of fragment `namespace` (its key `key`, `fallback` the default language's), its
+   * `{name}` filled from `params`: what a category's view gets as its `text`.
+   */
+  textIn(
+    namespace: string,
+    key: string,
+    fallback: string,
+    params?: Readonly<Record<string, unknown>>,
+  ): string;
   state(): SettingsState;
   /**
    * Called at once, then after every change (pages, values, or the interface language: labels and
@@ -159,7 +282,11 @@ export interface StoredSettings {
  * contribution's inline text as the fallback, and a change subscription.
  */
 export interface SettingsL10n {
-  text(namespace: string, key: string, options?: { readonly fallback?: string }): string;
+  text(
+    namespace: string,
+    key: string,
+    options?: { readonly fallback?: string; readonly params?: Readonly<Record<string, unknown>> },
+  ): string;
   /** Called at once, then after every change (the language, or the bundles). */
   observe(listener: () => void): () => void;
 }
@@ -178,6 +305,11 @@ export interface SystemSettingsOptions {
    * declared secrets, entered there into the vault. Without it, the view shows none.
    */
   readonly secrets?: SettingsSecrets;
+  /**
+   * system.workbench's model: `open` shows the settings view in it. Without it, `open` shows the
+   * settings dialog.
+   */
+  readonly workbench?: SettingsWorkbench;
 }
 
 /** The system.settings fragment's headless code. */
@@ -296,6 +428,7 @@ function compile(extension: Extension): Compiled {
       title: data.title ?? extension.contributor,
       ...(data.description === undefined ? {} : { description: data.description }),
       order: data.order ?? 0,
+      ...(data.category === undefined ? {} : { category: data.category }),
       fields,
     },
     validators,
@@ -308,11 +441,47 @@ function byOrder(a: SettingsPage, b: SettingsPage): number {
   );
 }
 
+/** A contributed category, as read from its extension. */
+interface ContributedCategory {
+  readonly id: string;
+  readonly localId: string;
+  readonly fragment: string;
+  readonly data: SettingsCategoryData;
+  readonly extension: Extension;
+}
+
+/** The lower-case words of a query. */
+const wordsOf = (query: string) =>
+  query
+    .toLocaleLowerCase()
+    .split(/\s+/)
+    .filter((word) => word !== "");
+
+/** Whether `text` holds every word. */
+const holds = (text: string, words: readonly string[]) => {
+  const lower = text.toLocaleLowerCase();
+  return words.every((word) => lower.includes(word));
+};
+
+const byCategoryOrder = (a: SettingsCategory, b: SettingsCategory) =>
+  a.order - b.order || a.title.localeCompare(b.title) || a.id.localeCompare(b.id);
+
 export function createSystemSettings(options: SystemSettingsOptions = {}): SystemSettings {
   const profile = options.profile ?? memoryStore();
   const { l10n } = options;
   const text: TextOf = (namespace, key, fallback) =>
     l10n ? l10n.text(namespace, key, { fallback }) : fallback;
+  const textIn = (
+    namespace: string,
+    key: string,
+    fallback: string,
+    params?: Readonly<Record<string, unknown>>,
+  ) =>
+    l10n
+      ? l10n.text(namespace, key, { fallback, ...(params ? { params } : {}) })
+      : fallback.replace(/\{([\w.-]+)\}/g, (whole, name: string) =>
+          params && Object.hasOwn(params, name) ? String(params[name]) : whole,
+        );
   /** The pages by fragment: the first extension read per fragment. */
   let compiled = new Map<string, Compiled>();
   /** Observers, each with the JSON of what it saw last: told only of a change. */
@@ -436,6 +605,173 @@ export function createSystemSettings(options: SystemSettingsOptions = {}): Syste
     };
   }
 
+  /** The contributed categories by identity: the first extension read per identity. */
+  let contributed = new Map<string, ContributedCategory>();
+  let reveal: SettingsReveal | undefined;
+  let dialogOpen = false;
+  const revealListeners = new Set<(reveal: SettingsReveal | undefined) => void>();
+  const dialogListeners = new Set<(state: SettingsDialogState) => void>();
+
+  function tell<T>(listeners: Set<(value: T) => void>, value: T) {
+    for (const listener of [...listeners]) {
+      try {
+        listener(value);
+      } catch (error) {
+        console.error("[system.settings] a listener threw:", error);
+      }
+    }
+  }
+
+  /** Every category, built from the contributed ones and the pages, as a tree. */
+  function build(): SettingsCategory[] {
+    const all = pages();
+    type Node = Omit<SettingsCategory, "pages" | "children"> & {
+      pages: SettingsPage[];
+      children: Node[];
+    };
+    const nodes = new Map<string, Node>();
+    for (const category of contributed.values()) {
+      const { data, fragment, localId } = category;
+      nodes.set(category.id, {
+        id: category.id,
+        fragment,
+        title: text(fragment, `settings-categories.${localId}.title`, data.title),
+        ...(data.description === undefined
+          ? {}
+          : {
+              description: text(
+                fragment,
+                `settings-categories.${localId}.description`,
+                data.description,
+              ),
+            }),
+        ...(data.icon === undefined ? {} : { icon: data.icon }),
+        order: data.order ?? 0,
+        keywords: data.keywords ?? [],
+        hasView: category.extension.reference !== undefined,
+        implicit: false,
+        pages: [],
+        children: [],
+      });
+    }
+    for (const page of all) {
+      const named = page.category === undefined ? undefined : nodes.get(page.category);
+      if (named) named.pages.push(page);
+      else {
+        nodes.set(page.fragment, {
+          id: page.fragment,
+          fragment: page.fragment,
+          title: page.title,
+          ...(page.description === undefined ? {} : { description: page.description }),
+          order: page.order,
+          keywords: [],
+          hasView: false,
+          implicit: true,
+          pages: [page],
+          children: [],
+        });
+      }
+    }
+    // A parent is kept when it is there and following parents never comes back to the node.
+    const parentOf = (node: Node): string | undefined => {
+      const wanted = contributed.get(node.id)?.data.parent;
+      if (wanted === undefined || !nodes.has(wanted)) return undefined;
+      const seen = new Set([node.id]);
+      for (let at: string | undefined = wanted; at !== undefined; ) {
+        if (seen.has(at)) return undefined;
+        seen.add(at);
+        const next: string | undefined = contributed.get(at)?.data.parent;
+        at = next !== undefined && nodes.has(next) ? next : undefined;
+      }
+      return wanted;
+    };
+    const roots: Node[] = [];
+    for (const node of nodes.values()) {
+      const parent = parentOf(node);
+      if (parent === undefined) roots.push(node);
+      else {
+        (node as { parent?: string }).parent = parent;
+        nodes.get(parent)?.children.push(node);
+      }
+    }
+    const sort = (list: Node[]) => {
+      list.sort(byCategoryOrder);
+      for (const node of list) {
+        node.pages.sort(byOrder);
+        sort(node.children);
+      }
+    };
+    sort(roots);
+    return roots;
+  }
+
+  const flatten = (nodes: readonly SettingsCategory[]): SettingsCategory[] =>
+    nodes.flatMap((node) => [node, ...flatten(node.children)]);
+
+  function search(query: string): SettingsMatch[] {
+    const words = wordsOf(query);
+    const matches: SettingsMatch[] = [];
+    for (const category of flatten(build())) {
+      const own = [category.title, category.description ?? "", ...category.keywords].join("\n");
+      const matched = words.length > 0 && holds(own, words);
+      const found = category.pages
+        .map((page) => ({
+          page,
+          fields: page.fields.filter((field) =>
+            holds(
+              [
+                own,
+                page.title,
+                page.description ?? "",
+                field.title,
+                field.description ?? "",
+                field.key,
+                ...(field.enumTitles ?? []),
+              ].join("\n"),
+              words,
+            ),
+          ),
+        }))
+        .filter((entry) => entry.fields.length > 0);
+      if (words.length === 0 || matched || found.length > 0) {
+        matches.push({ category, matched: words.length === 0 || matched, pages: found });
+      }
+    }
+    return matches;
+  }
+
+  function modified(): Record<string, readonly string[]> {
+    const out: Record<string, readonly string[]> = {};
+    for (const [fragment, page] of compiled) {
+      const raw = stored(fragment);
+      const keys = page.page.fields
+        .filter(
+          (field) =>
+            Object.hasOwn(raw, field.key) &&
+            !problemOf(page.validators.get(field.key), raw[field.key]) &&
+            raw[field.key] !== field.default,
+        )
+        .map((field) => field.key);
+      if (keys.length > 0) out[fragment] = keys;
+    }
+    return out;
+  }
+
+  function requestReveal(target: { readonly category?: string; readonly query?: string } = {}) {
+    reveal = {
+      ...(target.category === undefined ? {} : { category: target.category }),
+      ...(target.query === undefined ? {} : { query: target.query }),
+      seq: (reveal?.seq ?? 0) + 1,
+    };
+    tell(revealListeners, reveal);
+  }
+
+  function setDialog(open: boolean) {
+    if (dialogOpen === open) return;
+    dialogOpen = open;
+    tell(dialogListeners, { open });
+  }
+
   const settings: Settings = {
     ...(options.secrets ? { secrets: options.secrets } : {}),
     pages,
@@ -443,11 +779,58 @@ export function createSystemSettings(options: SystemSettingsOptions = {}): Syste
       const found = compiled.get(fragment);
       return found && localize(found.page, text);
     },
-    text: (key, fallback) => text(SYSTEM_SETTINGS_ID, key, fallback),
+    text: (key, fallback, params) => textIn(SYSTEM_SETTINGS_ID, key, fallback, params),
+    textIn,
     of: scoped,
+    tree: build,
+    categories: () => flatten(build()),
+    category: (id) => flatten(build()).find((c) => c.id === id),
+    async view(id) {
+      const category = contributed.get(id);
+      return category?.extension.reference ? category.extension.reference.resolve() : undefined;
+    },
+    search,
+    resetCategory(id) {
+      const category = flatten(build()).find((c) => c.id === id);
+      for (const page of category?.pages ?? []) write(page.fragment, {});
+      notify();
+    },
+    open(target) {
+      requestReveal(target);
+      const { workbench } = options;
+      if (!workbench) {
+        setDialog(true);
+        return "dialog";
+      }
+      workbench.open(SETTINGS_VIEW);
+      workbench.setActive?.(SETTINGS_VIEW);
+      return "view";
+    },
+    openDialog(target) {
+      requestReveal(target);
+      setDialog(true);
+    },
+    closeDialog: () => setDialog(false),
+    dialog: () => ({ open: dialogOpen }),
+    observeDialog(listener) {
+      dialogListeners.add(listener);
+      listener({ open: dialogOpen });
+      return () => {
+        dialogListeners.delete(listener);
+      };
+    },
+    revealed: () => reveal,
+    observeReveal(listener) {
+      revealListeners.add(listener);
+      listener(reveal);
+      return () => {
+        revealListeners.delete(listener);
+      };
+    },
     state: () => ({
       pages: pages(),
       values: Object.fromEntries(pages().map((p) => [p.fragment, valuesOf(p.fragment)])),
+      modified: modified(),
     }),
     observe: (listener) => watch(settings.state, listener, true),
   };
@@ -463,12 +846,32 @@ export function createSystemSettings(options: SystemSettingsOptions = {}): Syste
         compiled = next;
         notify();
       });
+      const stopCategories = context.extensions.observe(SETTINGS_CATEGORIES_POINT, (all) => {
+        const next = new Map<string, ContributedCategory>();
+        for (const extension of all) {
+          const data = extension.data as SettingsCategoryData;
+          const id = `${extension.contributor}/${data.id}`;
+          if (!next.has(id)) {
+            next.set(id, {
+              id,
+              localId: data.id,
+              fragment: extension.contributor,
+              data,
+              extension,
+            });
+          }
+        }
+        contributed = next;
+        notify(true);
+      });
       // The labels follow the interface language and the bundles.
       const stopL10n = l10n?.observe(() => notify(true));
       return () => {
         stop();
+        stopCategories();
         stopL10n?.();
         compiled = new Map();
+        contributed = new Map();
         notify();
       };
     },

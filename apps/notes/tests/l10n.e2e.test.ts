@@ -54,6 +54,18 @@ const menubar = (page: Page) => page.getByRole("menubar");
 const view = (page: Page) => page.getByTestId("notes-view");
 const picker = (page: Page) => page.getByTestId("language-picker");
 
+/** The palette in English: notes' commands and system.settings' (statewalker-root#611). */
+const ENGLISH_PALETTE = [
+  "Color Theme",
+  "Count the notes",
+  "Display Language",
+  "List the notes",
+  expect.stringMatching(/^New note…\s*Ctrl\+Alt\+N$/),
+  "Open Keyboard Shortcuts",
+  "Open Settings",
+  expect.stringMatching(/^Open Settings \(Dialog\)\s*Ctrl\+,$/),
+];
+
 /** The palette's entries, opened and closed again. */
 async function paletteEntries(page: Page): Promise<string[]> {
   await page.keyboard.press("Control+Shift+P");
@@ -116,11 +128,7 @@ describe("the interface language", () => {
       await expect(notesMenu(page, "Notes")).resolves.toEqual([
         expect.stringMatching(/^New note…\s*Ctrl\+Alt\+N$/),
       ]);
-      await expect(paletteEntries(page)).resolves.toEqual([
-        "Count the notes",
-        "List the notes",
-        expect.stringMatching(/^New note…\s*Ctrl\+Alt\+N$/),
-      ]);
+      await expect(paletteEntries(page)).resolves.toEqual(ENGLISH_PALETTE);
 
       await picker(page).selectOption("fr");
       await menubar(page).getByRole("menuitem", { name: "Bloc-notes" }).waitFor();
@@ -141,8 +149,13 @@ describe("the interface language", () => {
       ]);
       await expect(paletteEntries(page)).resolves.toEqual([
         "Compter les notes",
+        "Langue d'affichage",
         "Lister les notes",
         expect.stringMatching(/^Nouvelle note…\s*Ctrl\+Alt\+N$/),
+        "Ouvrir les paramètres",
+        expect.stringMatching(/^Ouvrir les paramètres \(fenêtre\)\s*Ctrl\+,$/),
+        "Raccourcis clavier",
+        "Thème de couleur",
       ]);
       await page.keyboard.press("Control+Shift+P");
       await expect(page.getByPlaceholder("Saisir une commande…").count()).resolves.toBe(1);
@@ -160,11 +173,7 @@ describe("the interface language", () => {
       await picker(page).selectOption("en");
       await menubar(page).getByRole("menuitem", { name: "Notes" }).waitFor();
       await expect(shown(page)).resolves.toEqual({ ...ENGLISH, count: "Notes: 1", lang: "en" });
-      await expect(paletteEntries(page)).resolves.toEqual([
-        "Count the notes",
-        "List the notes",
-        expect.stringMatching(/^New note…\s*Ctrl\+Alt\+N$/),
-      ]);
+      await expect(paletteEntries(page)).resolves.toEqual(ENGLISH_PALETTE);
       // The note written in French is still there: the page was never reloaded.
       await expect(view(page).getByRole("listitem").allInnerTexts()).resolves.toEqual([
         expect.stringMatching(/^Du lait/),

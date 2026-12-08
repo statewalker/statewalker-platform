@@ -94,6 +94,8 @@ const t = translator("org.statewalker.notes");
 
 **The language** is `locale` at start (any valid tag, even one no bundle has: its texts fall back), switched by `setLocale`, which tells observers. `locales()` lists the default language and every locale a bundle is contributed in. The choice lasts for the page's life; it goes to the profile once system.settings exists.
 
+**Settings category** (statewalker-root#611). The fragment contributes the `system.l10n/language` category ("Language", order 810) on system.settings' `settings-categories` point (dormant without it). Its view, `LanguageSettings` (client half; `l10nSettingsModule(l10n)` is the module the host resolves its reference to), lists the interface languages as radio buttons (`data-testid="language-settings"`, each `data-locale`).
+
 ### Dependencies
 
 - `@statewalker/kernel.core`: the activation context and the archive type.

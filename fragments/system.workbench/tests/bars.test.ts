@@ -83,4 +83,43 @@ describe("the activitybar point", () => {
     const refused = [...kernel.slots.getSnapshot(extensionRefusalsSlot("client")).values()];
     expect(refused.filter((r) => r.point === "activitybar")).toHaveLength(2);
   });
+
+  it("lists an entry opening a menu, at the bottom when asked, while its menu has entries", async () => {
+    const { workbench } = await platform([
+      fragment(NOTES, [
+        command("new-note"),
+        ext("menus", { menu: `${NOTES}/manage`, command: `${NOTES}/new-note` }),
+        ext("activitybar", {
+          id: "manage",
+          title: "Manage",
+          icon: "settings",
+          menu: `${NOTES}/manage`,
+          position: "bottom",
+        }),
+        ext("activitybar", { id: "empty", title: "Empty", menu: `${NOTES}/nothing` }),
+      ]),
+    ]);
+    expect(workbench.activitybar()).toEqual([
+      {
+        id: `${NOTES}/manage`,
+        fragment: NOTES,
+        title: "Manage",
+        icon: "settings",
+        order: 0,
+        position: "bottom",
+        menu: `${NOTES}/manage`,
+      },
+    ]);
+  });
+
+  it("refuses an entry naming a menu and a view", async () => {
+    const { kernel } = await platform([
+      fragment(NOTES, [
+        ext("activitybar", { id: "a", title: "A", menu: "m", view: `${NOTES}/x` }),
+        ext("activitybar", { id: "b", title: "B", menu: "m", position: "middle" }),
+      ]),
+    ]);
+    const refused = [...kernel.slots.getSnapshot(extensionRefusalsSlot("client")).values()];
+    expect(refused.filter((r) => r.point === "activitybar")).toHaveLength(2);
+  });
 });

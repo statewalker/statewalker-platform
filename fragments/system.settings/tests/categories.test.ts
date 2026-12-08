@@ -1,0 +1,311 @@
+// Seam 1: settings categories (statewalker-root#611). Fragments contribute categories on the
+// `settings-categories` point (with an optional view of their own), schema pages name the category
+// they belong to, and the model gives the categories as a tree, searches settings across them,
+// marks modified values, and resets a whole category.
+import { describe, expect, it } from "vitest";
+import { type SettingsCategory, SYSTEM_SETTINGS_ID } from "../src/index.js";
+import { fragmentWith, notesPage, platform } from "./helpers.js";
+
+const FILES = "org.example.files";
+const TEXT = "org.example.text";
+const MARKDOWN = "org.example.markdown";
+const NOTES = "org.example.notes";
+
+const filesFragment = fragmentWith(FILES, [
+  { point: "settings-categories", data: { id: "files", title: "Files", icon: "files", order: 10 } },
+  { point: "settings-categories", data: { id: "editor", title: "Editor", order: 20 } },
+  {
+    point: "settings-categories",
+    data: { id: "editor-fonts", title: "Fonts", parent: `${FILES}/editor`, order: 1 },
+  },
+  {
+    point: "settings",
+    data: {
+      title: "Explorer",
+      category: `${FILES}/files`,
+      schema: {
+        type: "object",
+        properties: {
+          hidden: { type: "boolean", title: "Show hidden files", default: false },
+          foldersFirst: {
+            type: "boolean",
+            title: "Folders first",
+            description: "Sort folders before files",
+            default: true,
+          },
+        },
+      },
+    },
+  },
+]);
+
+const textFragment = fragmentWith(TEXT, [
+  {
+    point: "settings",
+    data: {
+      title: "Text Editor",
+      category: `${FILES}/editor`,
+      order: 1,
+      schema: {
+        type: "object",
+        properties: { tabSize: { type: "integer", title: "Tab size", default: 2 } },
+      },
+    },
+  },
+]);
+
+const markdownFragment = fragmentWith(MARKDOWN, [
+  {
+    point: "settings",
+    data: {
+      title: "Markdown",
+      category: `${FILES}/editor`,
+      order: 2,
+      schema: {
+        type: "object",
+        properties: {
+          preview: { type: "boolean", title: "Open preview beside", default: false },
+        },
+      },
+    },
+  },
+]);
+
+const notesFragment = fragmentWith(NOTES, [{ point: "settings", data: notesPage }]);
+
+const shape = (categories: readonly SettingsCategory[]): unknown =>
+  categories.map((c) => ({
+    id: c.id,
+    pages: c.pages.map((p) => p.fragment),
+    ...(c.children.length > 0 ? { children: shape(c.children) } : {}),
+  }));
+
+describe("settings categories", () => {
+  it("nests contributed categories, puts each page in the category it names, by order", async () => {
+    const { settings } = await platform([
+      notesFragment,
+      markdownFragment,
+      textFragment,
+      filesFragment,
+    ]);
+    // A page naming no category is a category of its own (its fragment's id, its page's title).
+    expect(shape(settings.tree())).toEqual([
+      { id: NOTES, pages: [NOTES] },
+      { id: `${FILES}/files`, pages: [FILES] },
+      {
+        id: `${FILES}/editor`,
+        pages: [TEXT, MARKDOWN],
+        children: [{ id: `${FILES}/editor-fonts`, pages: [] }],
+      },
+    ]);
+    const editor = settings.category(`${FILES}/editor`);
+    expect(editor).toMatchObject({ title: "Editor", fragment: FILES, order: 20, hasView: false });
+    expect(settings.category(NOTES)).toMatchObject({ title: "Notes", implicit: true });
+    // The flat list, depth first.
+    expect(settings.categories().map((c) => c.id)).toEqual([
+      NOTES,
+      `${FILES}/files`,
+      `${FILES}/editor`,
+      `${FILES}/editor-fonts`,
+    ]);
+  });
+
+  it("gives a page naming a category nobody contributes a category of its own", async () => {
+    const { settings } = await platform([textFragment, markdownFragment]);
+    // Each its own category, sorted by the pages' order.
+    expect(shape(settings.tree())).toEqual([
+      { id: TEXT, pages: [TEXT] },
+      { id: MARKDOWN, pages: [MARKDOWN] },
+    ]);
+  });
+
+  it("puts a category whose parent is missing, or that names itself, at the root", async () => {
+    const { settings } = await platform([
+      fragmentWith(FILES, [
+        { point: "settings-categories", data: { id: "a", title: "A", parent: `${FILES}/b` } },
+        { point: "settings-categories", data: { id: "b", title: "B", parent: `${FILES}/a` } },
+        { point: "settings-categories", data: { id: "c", title: "C", parent: "nobody/x" } },
+        { point: "settings-categories", data: { id: "d", title: "D", parent: `${FILES}/d` } },
+      ]),
+    ]);
+    const roots = settings.tree().map((c) => c.id);
+    expect(roots).toContain(`${FILES}/c`);
+    expect(roots).toContain(`${FILES}/d`);
+    // A cycle is broken: every category shows exactly once.
+    expect(
+      settings
+        .categories()
+        .map((c) => c.id)
+        .sort(),
+    ).toEqual([`${FILES}/a`, `${FILES}/b`, `${FILES}/c`, `${FILES}/d`]);
+  });
+
+  it("follows the contributors: a disabled fragment's categories and pages leave", async () => {
+    const { settings, kernel } = await platform([filesFragment, textFragment]);
+    await kernel.disable(FILES);
+    expect(shape(settings.tree())).toEqual([{ id: TEXT, pages: [TEXT] }]);
+    await kernel.enable(FILES);
+    await kernel.activate("client");
+    expect(settings.category(`${FILES}/editor`)?.pages.map((p) => p.fragment)).toEqual([TEXT]);
+  });
+
+  it("refuses category data the point's schema refuses", async () => {
+    const { settings, refused } = await platform([
+      fragmentWith(FILES, [
+        { point: "settings-categories", data: { id: "Bad Id", title: "Bad" } },
+        { point: "settings-categories", data: { id: "ok", title: "Ok", extra: true } },
+      ]),
+    ]);
+    expect(settings.categories()).toEqual([]);
+    expect(refused().length).toBe(2);
+  });
+
+  it("marks a category with a view, and resolves it through the host", async () => {
+    const component = () => null;
+    const { settings } = await platform(
+      [
+        fragmentWith(FILES, [
+          {
+            point: "settings-categories",
+            data: { id: "keys", title: "Keyboard Shortcuts", keywords: ["keybinding"] },
+            reference: { module: "./index.js", export: "Keys" },
+          },
+        ]),
+      ],
+      { module: async () => component },
+    );
+    expect(settings.category(`${FILES}/keys`)).toMatchObject({ hasView: true, pages: [] });
+    await expect(settings.view(`${FILES}/keys`)).resolves.toBeTypeOf("function");
+    await expect(settings.view("nobody/none")).resolves.toBeUndefined();
+  });
+
+  it("titles categories in the interface language", async () => {
+    const { settings, l10n } = await platform(
+      [
+        fragmentWith(FILES, [
+          { point: "settings-categories", data: { id: "files", title: "Files" } },
+          {
+            point: "l10n",
+            data: {
+              locale: "fr",
+              messages: { "settings-categories.files.title": "Fichiers" },
+            },
+          },
+        ]),
+      ],
+      { locale: "fr" },
+    );
+    expect(settings.category(`${FILES}/files`)?.title).toBe("Fichiers");
+    l10n?.setLocale("en");
+    expect(settings.category(`${FILES}/files`)?.title).toBe("Files");
+  });
+});
+
+describe("searching settings", () => {
+  it("finds settings by label, description or key across categories, every word", async () => {
+    const { settings } = await platform([filesFragment, textFragment, markdownFragment]);
+    const found = (query: string) =>
+      settings.search(query).map((r) => ({
+        category: r.category.id,
+        fields: r.pages.flatMap((p) => p.fields.map((f) => `${p.page.fragment}:${f.key}`)),
+      }));
+    expect(found("folders")).toEqual([
+      { category: `${FILES}/files`, fields: [`${FILES}:foldersFirst`] },
+    ]);
+    expect(found("SORT before")).toEqual([
+      { category: `${FILES}/files`, fields: [`${FILES}:foldersFirst`] },
+    ]);
+    expect(found("tabsize")).toEqual([
+      { category: `${FILES}/editor`, fields: [`${TEXT}:tabSize`] },
+    ]);
+    // A category's own title brings every setting of it.
+    expect(found("editor")).toEqual([
+      { category: `${FILES}/editor`, fields: [`${TEXT}:tabSize`, `${MARKDOWN}:preview`] },
+    ]);
+    expect(found("nothing like this")).toEqual([]);
+    // An empty query finds nothing to filter: every category, every setting.
+    expect(found("  ").length).toBe(3);
+  });
+
+  it("finds a category with a view by its title and keywords", async () => {
+    const { settings } = await platform(
+      [
+        fragmentWith(FILES, [
+          {
+            point: "settings-categories",
+            data: { id: "keys", title: "Keyboard Shortcuts", keywords: ["keybinding", "chord"] },
+            reference: { module: "./index.js", export: "Keys" },
+          },
+        ]),
+      ],
+      { module: async () => () => null },
+    );
+    expect(settings.search("chord").map((r) => r.category.id)).toEqual([`${FILES}/keys`]);
+    expect(settings.search("keyboard").map((r) => r.category.id)).toEqual([`${FILES}/keys`]);
+    expect(settings.search("fonts")).toEqual([]);
+  });
+});
+
+describe("modified values and resets", () => {
+  it("marks the values set away from their default, and resets a category's pages", async () => {
+    const { settings } = await platform([filesFragment, textFragment, markdownFragment]);
+    settings.of(TEXT).set("tabSize", 4);
+    settings.of(MARKDOWN).set("preview", false); // the default: not modified
+    settings.of(FILES).set("hidden", true);
+    expect(settings.state().modified).toEqual({ [FILES]: ["hidden"], [TEXT]: ["tabSize"] });
+    settings.resetCategory(`${FILES}/editor`);
+    expect(settings.of(TEXT).values()).toEqual({ tabSize: 2 });
+    expect(settings.state().modified).toEqual({ [FILES]: ["hidden"] });
+  });
+});
+
+describe("opening the settings", () => {
+  it("opens the view through the workbench and asks it to reveal a category", async () => {
+    const opened: string[] = [];
+    const { settings } = await platform([filesFragment], {
+      workbench: { open: (id: string) => opened.push(id) },
+    });
+    const seen: unknown[] = [];
+    settings.observeReveal((r) => seen.push(r && { category: r.category, query: r.query }));
+    expect(settings.open({ category: `${FILES}/files`, query: "hidden" })).toBe("view");
+    expect(opened).toEqual([`${SYSTEM_SETTINGS_ID}/settings`]);
+    expect(seen.at(-1)).toEqual({ category: `${FILES}/files`, query: "hidden" });
+    expect(settings.dialog().open).toBe(false);
+  });
+
+  it("opens the dialog without a workbench, and closes it", async () => {
+    const { settings } = await platform([filesFragment]);
+    expect(settings.open({ category: `${FILES}/files` })).toBe("dialog");
+    expect(settings.dialog()).toEqual({ open: true });
+    expect(settings.revealed()?.category).toBe(`${FILES}/files`);
+    settings.closeDialog();
+    expect(settings.dialog()).toEqual({ open: false });
+    settings.openDialog();
+    expect(settings.dialog().open).toBe(true);
+  });
+});
+
+describe("the core fragments' categories", () => {
+  it("are accepted by the point: system.l10n's Language, system.workbench's Keyboard Shortcuts", async () => {
+    const { systemWorkbenchArchive } = await import("@statewalker/system.workbench");
+    const aspect = JSON.parse(systemWorkbenchArchive["fragment.client.jsonc"] ?? "{}") as {
+      extensions: { point: string; data: unknown; reference?: unknown }[];
+    };
+    const ours = aspect.extensions.filter((e) => e.point === "settings-categories");
+    expect(ours.length).toBe(1);
+    const { settings, refused } = await platform(
+      [fragmentWith("org.example.workbench-copy", ours)],
+      { locale: "en", module: async () => () => null },
+    );
+    expect(refused()).toEqual([]);
+    expect(settings.category("org.example.workbench-copy/keyboard-shortcuts")).toMatchObject({
+      title: "Keyboard Shortcuts",
+      hasView: true,
+    });
+    // system.l10n is a core fragment of this platform: its category comes with it.
+    expect(settings.category("system.l10n/language")).toMatchObject({
+      title: "Language",
+      hasView: true,
+    });
+  });
+});

@@ -117,6 +117,42 @@ export const clientAspect = {
       schema: themeSchema,
     },
   },
+  extensions: [
+    // The Appearance category of the settings window (system.settings' point; dormant without
+    // it): its view is the client module's `AppearanceSettings`, which the host binds to the model.
+    {
+      point: "settings-categories",
+      data: {
+        id: "appearance",
+        title: "Appearance",
+        description: "Light or dark, the brand and the theme.",
+        icon: "palette",
+        order: 800,
+        keywords: ["color", "colour", "theme", "dark", "light", "mode", "brand"],
+      },
+      reference: { module: "./index.js", export: "AppearanceSettings" },
+    },
+    // Its texts in French (system.l10n's point; English is inline).
+    {
+      point: "l10n",
+      data: {
+        locale: "fr",
+        messages: {
+          "settings-categories.appearance.title": "Apparence",
+          "settings-categories.appearance.description": "Clair ou sombre, la marque et le thème.",
+          "settings.mode.title": "Thème de couleur",
+          "settings.mode.light": "Clair",
+          "settings.mode.dark": "Sombre",
+          "settings.mode.system": "Système",
+          "settings.mode.description":
+            "Clair ou sombre, ou comme le préfère le système (prefers-color-scheme).",
+          "settings.brand.title": "Marque",
+          "settings.theme.title": "Thème",
+          "settings.theme.none": "Aucun",
+        },
+      },
+    },
+  ],
 };
 
 /** The fragment's archive, as the kernel takes it (`createKernel({ core: [...] })`). */

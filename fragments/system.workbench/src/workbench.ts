@@ -881,6 +881,7 @@ export function createSystemWorkbench(options: SystemWorkbenchOptions = {}): Sys
         (id) => runnable(id) !== undefined,
         text,
         locale(),
+        (id) => workbench.menu(id).length > 0,
       ),
     dialogs,
     notifications,

@@ -179,12 +179,12 @@ export async function tour({ out, scale = 1, log = () => {} }) {
     await settle();
     await shot();
 
-    await page.getByLabel("Language").selectOption("fr");
+    await page.getByLabel("Language", { exact: true }).selectOption("fr");
     await page.getByText("Bloc-notes").first().waitFor();
     await settle();
     await shot();
-    await page.getByLabel("Langue").selectOption("en");
-    await page.getByLabel("Language").waitFor();
+    await page.getByLabel("Langue", { exact: true }).selectOption("en");
+    await page.getByLabel("Language", { exact: true }).waitFor();
 
     // A2UI: a surface, an agent's update, the dock.
     await page.evaluate((id) => window.platform.workbench.open(id), SURFACES_VIEW);
