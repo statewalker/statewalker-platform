@@ -139,9 +139,17 @@ export async function migrateFragmentIds(
 ): Promise<void> {
   if (profile.get(PROFILE_DONE_KEY) !== true) {
     migrateProfile(profile);
-    const root = await opfs().catch(() => undefined);
-    if (root) await migrateOpfs(root);
-    profile.set(PROFILE_DONE_KEY, true);
+    // A move that fails (a full quota, a second tab removing the old folder) never stops the boot:
+    // the old folder stays, and the next start tries again.
+    let moved = true;
+    try {
+      const root = await opfs().catch(() => undefined);
+      if (root) await migrateOpfs(root);
+    } catch (error) {
+      moved = false;
+      console.error("[files] moving the files to the renamed fragment's folder:", error);
+    }
+    if (moved) profile.set(PROFILE_DONE_KEY, true);
   }
   if (profile.get(VAULT_DONE_KEY) === true) return;
   const run = async () => {

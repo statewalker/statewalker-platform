@@ -120,6 +120,25 @@ describe("migrateFragmentIds", () => {
     expect(await vault.secrets("org.statewalker.s3").names()).toEqual([]);
   });
 
+  it("starts on when the OPFS move fails, and tries again at the next start", async () => {
+    const { store, vault } = device();
+    await vault.load();
+    // The old folder is there, and the copy fails partway (a full quota).
+    const failing = async () =>
+      ({
+        getDirectoryHandle: async () => ({
+          // biome-ignore lint/correctness/useYield: fails before its first entry
+          async *entries() {
+            throw new DOMException("quota", "QuotaExceededError");
+          },
+        }),
+      }) as unknown as FileSystemDirectoryHandle;
+    await expect(migrateFragmentIds({ profile: store, vault }, failing)).resolves.toBeUndefined();
+    expect(store.get(PROFILE_DONE_KEY)).toBeUndefined();
+    await migrateFragmentIds({ profile: store, vault }, noOpfs);
+    expect(store.get(PROFILE_DONE_KEY)).toBe(true);
+  });
+
   it("marks the vault done when there is none", async () => {
     const { store, vault } = device();
     await vault.load();
