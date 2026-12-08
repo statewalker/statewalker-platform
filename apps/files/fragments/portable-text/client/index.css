@@ -1,0 +1,268 @@
+/*
+ * The PortableText fragment's prebuilt CSS: the utilities it uses (its own sources and the shadcn
+ * components), and the editor's typography, close to the Markdown preview's, every colour a
+ * shadcn token (light and dark alike), without preflight.
+ */
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@import "@statewalker/system.workbench/tokens.css";
+
+@source "./";
+@source "../../../node_modules/@statewalker/ui.view.shadcn/src";
+
+.sw-pt {
+  color: var(--foreground);
+  font-size: 15px;
+  line-height: 1.65;
+  overflow-wrap: break-word;
+  caret-color: var(--foreground);
+  counter-reset: pt1 pt2 pt3 pt4;
+}
+.sw-pt ::selection {
+  background: color-mix(in oklab, var(--primary) 28%, transparent);
+}
+.sw-pt h1,
+.sw-pt h2,
+.sw-pt h3,
+.sw-pt h4,
+.sw-pt h5,
+.sw-pt h6 {
+  font-weight: 700;
+  line-height: 1.25;
+  margin: 1.4em 0 0.5em;
+}
+.sw-pt h1 {
+  font-size: 2em;
+  margin-top: 0.4em;
+}
+.sw-pt h2 {
+  font-size: 1.45em;
+}
+.sw-pt h3 {
+  font-size: 1.2em;
+}
+.sw-pt h4,
+.sw-pt h5,
+.sw-pt h6 {
+  font-size: 1em;
+}
+.sw-pt p {
+  margin: 0 0 1em;
+}
+.sw-pt blockquote {
+  border-left: 3px solid var(--border);
+  color: var(--muted-foreground);
+  margin: 0 0 1em;
+  padding: 0 1em;
+}
+.sw-pt strong {
+  font-weight: 650;
+}
+.sw-pt-code,
+.sw-pt-pre {
+  font-family:
+    ui-monospace, "SFMono-Regular", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
+}
+.sw-pt-code {
+  font-size: 0.88em;
+  background: var(--muted);
+  border-radius: 4px;
+  padding: 0.12em 0.35em;
+}
+.sw-pt-link {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Lists: flat blocks with a level; bullets and numbers drawn here, numbers by CSS counters
+ * (a block that is no numbered item restarts them). */
+.sw-pt-li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4em;
+  margin: 0 0 0.25em;
+  position: relative;
+}
+.sw-pt-li[data-level="1"] {
+  padding-left: 1.6em;
+}
+.sw-pt-li[data-level="2"] {
+  padding-left: 3.2em;
+}
+.sw-pt-li[data-level="3"] {
+  padding-left: 4.8em;
+}
+.sw-pt-li[data-level="4"] {
+  padding-left: 6.4em;
+}
+.sw-pt-li-body {
+  flex: 1;
+  min-width: 0;
+}
+.sw-pt-li[data-list-item="bullet"]::before,
+.sw-pt-li[data-list-item="number"]::before {
+  position: absolute;
+  color: var(--muted-foreground);
+  transform: translateX(-1.65em);
+  width: 1.3em;
+  text-align: right;
+}
+.sw-pt-li[data-level="1"]::before {
+  left: 1.6em;
+}
+.sw-pt-li[data-level="2"]::before {
+  left: 3.2em;
+}
+.sw-pt-li[data-level="3"]::before {
+  left: 4.8em;
+}
+.sw-pt-li[data-level="4"]::before {
+  left: 6.4em;
+}
+.sw-pt-li[data-list-item="bullet"]::before {
+  content: "•";
+}
+.sw-pt-li[data-list-item="bullet"][data-level="2"]::before {
+  content: "◦";
+}
+.sw-pt-li[data-list-item="bullet"][data-level="3"]::before,
+.sw-pt-li[data-list-item="bullet"][data-level="4"]::before {
+  content: "▪";
+}
+.sw-pt > :not([data-list-item="number"]) {
+  counter-set: pt1 0 pt2 0 pt3 0 pt4 0;
+}
+.sw-pt-li[data-list-item="number"][data-level="1"] {
+  counter-increment: pt1;
+  counter-set: pt2 0 pt3 0 pt4 0;
+}
+.sw-pt-li[data-list-item="number"][data-level="2"] {
+  counter-increment: pt2;
+  counter-set: pt3 0 pt4 0;
+}
+.sw-pt-li[data-list-item="number"][data-level="3"] {
+  counter-increment: pt3;
+  counter-set: pt4 0;
+}
+.sw-pt-li[data-list-item="number"][data-level="4"] {
+  counter-increment: pt4;
+}
+.sw-pt-li[data-list-item="number"][data-level="1"]::before {
+  content: counter(pt1) ".";
+}
+.sw-pt-li[data-list-item="number"][data-level="2"]::before {
+  content: counter(pt2) ".";
+}
+.sw-pt-li[data-list-item="number"][data-level="3"]::before {
+  content: counter(pt3) ".";
+}
+.sw-pt-li[data-list-item="number"][data-level="4"]::before {
+  content: counter(pt4) ".";
+}
+.sw-pt-li[data-list-item="task"] {
+  padding-left: 0.3em;
+}
+.sw-pt-task input {
+  accent-color: var(--primary);
+  cursor: pointer;
+  margin: 0;
+  transform: translateY(1px);
+}
+.sw-pt-li[data-style="blockquote"] .sw-pt-li-body {
+  color: var(--muted-foreground);
+}
+
+/* Block objects: drawn, not edited in place; selected with an outline. */
+.sw-pt-object {
+  margin: 0 0 1em;
+  border-radius: 6px;
+}
+.sw-pt-object[data-selected] {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.sw-pt-object-label {
+  color: var(--muted-foreground);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+.sw-pt-pre {
+  background: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 12px 14px;
+  overflow: auto;
+  line-height: 1.5;
+  font-size: 0.86em;
+  margin: 0;
+  white-space: pre;
+}
+.sw-pt-table {
+  border-collapse: collapse;
+  display: block;
+  overflow: auto;
+}
+.sw-pt-table th,
+.sw-pt-table td {
+  border: 1px solid var(--border);
+  padding: 6px 12px;
+  text-align: left;
+}
+.sw-pt-table th {
+  background: var(--muted);
+  font-weight: 600;
+}
+.sw-pt-static + .sw-pt-static::before {
+  content: " ";
+}
+.sw-pt-hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 0.75em 0;
+}
+.sw-pt-image {
+  max-width: 100%;
+  border-radius: 4px;
+}
+.sw-pt-inline-image {
+  display: inline-block;
+  max-height: 1.6em;
+  vertical-align: middle;
+}
+.sw-pt-missing {
+  color: var(--muted-foreground);
+  font-style: italic;
+}
+.sw-pt-callout {
+  border-left: 3px solid var(--primary);
+  background: var(--muted);
+  border-radius: 4px;
+  padding: 8px 12px;
+}
+
+/* The style menu shows each style as it looks. */
+.sw-pt-style-h1 {
+  font-size: 1.35em;
+  font-weight: 700;
+}
+.sw-pt-style-h2 {
+  font-size: 1.2em;
+  font-weight: 700;
+}
+.sw-pt-style-h3 {
+  font-size: 1.08em;
+  font-weight: 700;
+}
+.sw-pt-style-h4,
+.sw-pt-style-h5,
+.sw-pt-style-h6 {
+  font-weight: 700;
+}
+
+/* A list's end: the block after it keeps a paragraph's distance. */
+.sw-pt-li + :not(.sw-pt-li) {
+  margin-top: 0.85em;
+}
