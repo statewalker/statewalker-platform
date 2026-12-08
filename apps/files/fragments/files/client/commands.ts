@@ -151,8 +151,10 @@ export async function followMove(from: string, to: string): Promise<void> {
           id: target,
         });
         if (!closed)
-          throw new FilesError(
-            `“${basenameOf(instance)}” is open with unsaved changes; “${basenameOf(view.instance as string)}” stays open under its old name.`,
+          throw filesError(
+            "unsaved-stays",
+            { name: basenameOf(instance), old: basenameOf(view.instance as string) },
+            "“{name}” is open with unsaved changes; “{old}” stays open under its old name.",
           );
       }
       await commands.call("system.workbench/update-view", {
@@ -162,7 +164,7 @@ export async function followMove(from: string, to: string): Promise<void> {
         title: basenameOf(instance),
       });
     } catch (error) {
-      report("The editor could not follow the move", error);
+      report(t("failed.follow-move", {}, "The editor could not follow the move"), error);
     }
   }
 }

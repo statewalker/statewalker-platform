@@ -92,7 +92,11 @@ export async function transfer(
     try {
       if (step.replace) {
         if (!(await closeViewsWithin(step.to)))
-          throw new FilesError(`“${basenameOf(step.to)}” is still open with unsaved changes.`);
+          throw filesError(
+            "unsaved-open",
+            { name: basenameOf(step.to) },
+            "“{name}” is still open with unsaved changes.",
+          );
         await removeEntry(step.to);
       }
       if (step.op === "move") await moveTo(step.from, step.to);
