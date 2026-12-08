@@ -38,9 +38,20 @@ const ALIASES: Record<string, string> = {
 
 /**
  * A chord as the registry compares it: lowercase, aliases resolved (`cmd` is `meta`, `option`
- * is `alt`), modifiers first in the order ctrl, shift, alt, meta, then one key.
+ * is `alt`), modifiers first in the order ctrl, shift, alt, meta, then one key. A two-stroke
+ * chord is two such chords separated by a space (`Ctrl+K V` → `ctrl+k v`).
  */
 export function normalizeChord(chord: string): string {
+  return chord
+    .trim()
+    .replace(/\s*\+\s*/g, "+")
+    .split(/\s+/)
+    .filter((stroke) => stroke !== "")
+    .map(normalizeStroke)
+    .join(" ");
+}
+
+function normalizeStroke(chord: string): string {
   const parts = chord
     .split("+")
     .map((part) => part.trim().toLowerCase())
@@ -84,15 +95,17 @@ export function typesText(chord: string): boolean {
  * The command `event` runs among `bindings`: the last one whose chord matches and `when` holds.
  * While a text field has the focus (`context.inputFocus`), a binding without a `when` leaves
  * chords that may type text (`typesText`) to the field; a binding whose `when` is given decides
- * for itself.
+ * for itself. After `prefix` (the first stroke of a two-stroke binding), `event` is the second.
  */
 export function commandForKey(
   bindings: readonly WorkbenchKeybinding[],
   event: KeyEventLike,
   context: WhenContext = {},
+  prefix?: string,
 ): string | undefined {
-  const chord = chordOf(event);
-  if (chord === undefined) return undefined;
+  const stroke = chordOf(event);
+  if (stroke === undefined) return undefined;
+  const chord = prefix === undefined ? stroke : `${normalizeChord(prefix)} ${stroke}`;
   for (let i = bindings.length - 1; i >= 0; i--) {
     const binding = bindings[i];
     if (binding?.key !== chord) continue;
@@ -104,10 +117,16 @@ export function commandForKey(
 
 /** A normalized chord as menus and the palette show it: `ctrl+alt+n` → `Ctrl+Alt+N`. */
 export function formatChord(chord: string): string {
+  const stroke = (s: string) =>
+    s
+      .split("+")
+      .map((part) => (part === " " ? "Space" : part.charAt(0).toUpperCase() + part.slice(1)))
+      .join("+");
+  // A chord of the space key alone (`ctrl+ `) holds a space: only a space between strokes splits.
   return chord
-    .split("+")
-    .map((part) => (part === " " ? "Space" : part.charAt(0).toUpperCase() + part.slice(1)))
-    .join("+");
+    .split(/(?<=[^+]) (?=[^ ])/)
+    .map(stroke)
+    .join(" ");
 }
 
 /** The chords that open the command palette (the workbench's own; not on the keybindings point). */

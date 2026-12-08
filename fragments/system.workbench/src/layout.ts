@@ -1,5 +1,6 @@
 // Zones, device modes and layouts: what the workbench keeps of where open views are, per device
 // mode. React-free; the client renders a layout as its mode's chrome.
+import type { InstanceState } from "./instances.js";
 
 /** The workbench's zones: a view sits in one of them. */
 export const ZONES = ["center", "left", "right", "bottom"] as const;
@@ -19,11 +20,21 @@ export function deviceModeOf(width: number): DeviceMode {
   return "phone";
 }
 
-/** Where open views are: the views of each zone, in tab order, and the active one. */
+/**
+ * Where open views are: the views (and instances, by identity) of each zone, in tab order, the
+ * active one, and what is kept of each instance (its input and title).
+ */
 export interface WorkbenchLayout {
   readonly zones: Readonly<Record<Zone, readonly string[]>>;
   /** The view shown in front (on a phone, the one panel shown). */
   readonly active?: string;
+  /** The input and title of open instances, by identity; only those given one. */
+  readonly instances?: Readonly<Record<string, InstanceState>>;
+  /**
+   * The centre zone's views shown beside the others, in a group split to the right (a preview
+   * opened "to the side"); none when absent.
+   */
+  readonly side?: readonly string[];
 }
 
 /** A default layout, as the `layouts` point (and the host) contribute it. */
@@ -62,7 +73,7 @@ const isStrings = (value: unknown): value is string[] =>
 /** A saved layout read back, or `undefined` when it is not one this version reads. */
 export function readSavedLayout(value: unknown): WorkbenchLayout | undefined {
   if (typeof value !== "object" || value === null) return undefined;
-  const { version, zones, active } = value as Record<string, unknown>;
+  const { version, zones, active, instances, side } = value as Record<string, unknown>;
   if (version !== LAYOUT_VERSION || typeof zones !== "object" || zones === null) return undefined;
   const read = emptyLayout().zones as Record<Zone, readonly string[]>;
   for (const zone of ZONES) {
@@ -71,7 +82,89 @@ export function readSavedLayout(value: unknown): WorkbenchLayout | undefined {
     if (!isStrings(ids)) return undefined;
     read[zone] = [...ids];
   }
-  return { zones: read, ...(typeof active === "string" ? { active } : {}) };
+  const kept: Record<string, InstanceState> = {};
+  if (typeof instances === "object" && instances !== null) {
+    for (const [id, state] of Object.entries(instances)) {
+      if (typeof state !== "object" || state === null) continue;
+      const { input, title } = state as Record<string, unknown>;
+      kept[id] = {
+        ...(input !== undefined ? { input } : {}),
+        ...(typeof title === "string" ? { title } : {}),
+      };
+    }
+  }
+  return withInstances(
+    {
+      zones: read,
+      ...(typeof active === "string" ? { active } : {}),
+      ...(isStrings(side) ? { side } : {}),
+    },
+    kept,
+    (id) => ZONES.some((zone) => read[zone].includes(id)),
+  );
+}
+
+/** `layout` with the instance states of `instances` its zones name (none: no `instances`). */
+function withInstances(
+  layout: WorkbenchLayout,
+  instances: Readonly<Record<string, InstanceState>> | undefined,
+  keep: (id: string) => boolean,
+): WorkbenchLayout {
+  const { instances: _instances, side, ...rest } = layout;
+  const kept = Object.entries(instances ?? {}).filter(
+    ([id, state]) => keep(id) && (state.input !== undefined || state.title !== undefined),
+  );
+  const center = rest.zones.center;
+  const beside = (side ?? []).filter((id) => center.includes(id));
+  return {
+    ...rest,
+    ...(kept.length > 0 ? { instances: Object.fromEntries(kept) } : {}),
+    ...(beside.length > 0 ? { side: beside } : {}),
+  };
+}
+
+/** `layout` with the centre view `id` shown beside the others (`side`), or among them. */
+export function setSide(layout: WorkbenchLayout, id: string, side: boolean): WorkbenchLayout {
+  const rest = (layout.side ?? []).filter((v) => v !== id);
+  return withInstances(
+    { ...layout, side: side ? [...rest, id] : rest },
+    layout.instances,
+    () => true,
+  );
+}
+
+/** `layout` with the instance `id`'s state replaced (`undefined`: forgotten). */
+export function setInstance(
+  layout: WorkbenchLayout,
+  id: string,
+  state: InstanceState | undefined,
+): WorkbenchLayout {
+  const instances: Record<string, InstanceState> = { ...layout.instances };
+  if (state === undefined) delete instances[id];
+  else instances[id] = state;
+  return withInstances(layout, instances, () => true);
+}
+
+/** `layout` with the open view `from` renamed `to`, in its place (and as the active view). */
+export function renameView(layout: WorkbenchLayout, from: string, to: string): WorkbenchLayout {
+  const zones = Object.fromEntries(
+    ZONES.map((z) => [
+      z,
+      layout.zones[z].filter((v) => v !== to).map((v) => (v === from ? to : v)),
+    ]),
+  ) as Record<Zone, string[]>;
+  const state = layout.instances?.[from];
+  const instances: Record<string, InstanceState> = { ...layout.instances };
+  delete instances[from];
+  delete instances[to];
+  if (state) instances[to] = state;
+  const active = layout.active === from ? to : layout.active;
+  const side = layout.side?.map((v) => (v === from ? to : v));
+  return withInstances(
+    { zones, ...(active !== undefined ? { active } : {}), ...(side ? { side } : {}) },
+    instances,
+    () => true,
+  );
 }
 
 /** `layout` as the profile keeps it. */
@@ -83,6 +176,8 @@ export function toSaved(layout: WorkbenchLayout): SavedLayout {
       string[]
     >,
     ...(layout.active !== undefined ? { active: layout.active } : {}),
+    ...(layout.instances ? { instances: JSON.parse(JSON.stringify(layout.instances)) } : {}),
+    ...(layout.side ? { side: [...layout.side] } : {}),
   };
 }
 
@@ -132,7 +227,12 @@ export function filterLayout(
   const { active } = layout;
   // The active view must be one shown.
   const shown = active !== undefined && ZONES.some((zone) => zones[zone].includes(active));
-  return shown ? { zones, active } : { zones };
+  const base = shown ? { zones, active } : { zones };
+  return withInstances(
+    layout.side ? { ...base, side: layout.side } : base,
+    layout.instances,
+    (id) => ZONES.some((zone) => zones[zone].includes(id)),
+  );
 }
 
 /**
@@ -163,7 +263,15 @@ export function placeView(
     }
   }
   target.splice(at, 0, id);
-  return { zones, ...(layout.active !== undefined ? { active: layout.active } : {}) };
+  return withInstances(
+    {
+      zones,
+      ...(layout.active !== undefined ? { active: layout.active } : {}),
+      ...(layout.side ? { side: layout.side } : {}),
+    },
+    layout.instances,
+    () => true,
+  );
 }
 
 /** `layout` without the views `drop` names. */

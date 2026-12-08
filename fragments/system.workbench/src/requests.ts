@@ -20,6 +20,16 @@ export interface RequestAnswer {
   readonly value?: string;
 }
 
+/** One choice of a dialog's list; picking it answers with its `id` as the value. */
+export interface DialogChoice {
+  readonly id: string;
+  readonly label: string;
+  readonly description?: string;
+}
+
+/** How a dialog's primary action is styled (`danger`: destructive). */
+export type DialogSeverity = "info" | "warning" | "danger";
+
 /** A dialog waiting for its answer, as the client shows it. */
 export interface DialogRequest {
   /** The request's number, to answer it with. */
@@ -35,6 +45,9 @@ export interface DialogRequest {
     readonly placeholder?: string;
     readonly value?: string;
   };
+  /** A list to pick one of: the answer's `value` is the id of the choice picked. */
+  readonly choices?: readonly DialogChoice[];
+  readonly severity?: DialogSeverity;
   readonly actions: readonly RequestAction[];
 }
 
@@ -71,8 +84,9 @@ interface DeclaredData {
   readonly id: string;
   readonly title: string;
   readonly message?: string;
-  readonly severity?: NotificationSeverity;
+  readonly severity?: NotificationSeverity | DialogSeverity;
   readonly input?: DialogRequest["input"];
+  readonly choices?: readonly DialogChoice[] | string;
   readonly actions?: readonly RequestAction[];
 }
 
@@ -168,6 +182,34 @@ export function createRequests<R extends { readonly request: number; readonly fr
   };
 }
 
+/** The choices of a dialog: declared (their texts translated and filled), or a param's. */
+function choicesOf(
+  declared: readonly DialogChoice[] | string,
+  params: RequestParams,
+  t: (key: string, fallback: string) => string,
+): DialogChoice[] {
+  if (typeof declared !== "string") {
+    return declared.map((c) => ({
+      id: c.id,
+      label: t(`choices.${c.id}.label`, c.label),
+      ...(c.description !== undefined
+        ? { description: t(`choices.${c.id}.description`, c.description) }
+        : {}),
+    }));
+  }
+  const name = /^\{([\w.-]+)\}$/.exec(declared)?.[1];
+  const value = name === undefined ? undefined : params[name];
+  if (!Array.isArray(value)) return [];
+  const choices: DialogChoice[] = [];
+  for (const item of value) {
+    if (typeof item !== "object" || item === null) continue;
+    const { id, label, description } = item as Record<string, unknown>;
+    if (typeof id !== "string" || typeof label !== "string") continue;
+    choices.push({ id, label, ...(typeof description === "string" ? { description } : {}) });
+  }
+  return choices;
+}
+
 /** A dialog request from its declaration. */
 export function dialogRequest(
   request: number,
@@ -199,6 +241,8 @@ export function dialogRequest(
           },
         }
       : {}),
+    ...(data.choices !== undefined ? { choices: choicesOf(data.choices, params, t) } : {}),
+    ...(data.severity !== undefined ? { severity: data.severity as DialogSeverity } : {}),
     actions: (data.actions ?? [{ id: "ok", label: ok, primary: true }]).map((a) => ({
       ...a,
       label: t(`actions.${a.id}`, a.label),
@@ -223,7 +267,7 @@ export function notificationRequest(
     fragment: ns,
     title: t("title", data.title),
     ...(data.message !== undefined ? { message: t("message", data.message) } : {}),
-    severity: data.severity ?? "info",
+    severity: (data.severity as NotificationSeverity | undefined) ?? "info",
     actions: (data.actions ?? []).map((a) => ({ ...a, label: t(`actions.${a.id}`, a.label) })),
   };
 }

@@ -5,7 +5,9 @@ export type WorkbenchErrorKind =
   | "no-commands"
   | "unknown-dialog"
   | "unknown-notification"
-  | "unknown-surface";
+  | "unknown-surface"
+  | "not-multiple"
+  | "not-open";
 
 const MESSAGES: Record<WorkbenchErrorKind, (subject: string) => string> = {
   "unknown-view": (view) => `no view ${view} is contributed`,
@@ -16,6 +18,8 @@ const MESSAGES: Record<WorkbenchErrorKind, (subject: string) => string> = {
   "unknown-notification": (notification) => `no notification ${notification} is declared`,
   "unknown-surface": (surface) =>
     `no surface ${surface} can be docked (no surface source holds it)`,
+  "not-multiple": (view) => `the view ${view} is not multiple: it opens once, never as an instance`,
+  "not-open": (view) => `the view ${view} is not open`,
 };
 
 /** The one error the workbench model throws. */

@@ -1,8 +1,9 @@
 /**
  * The context a `when` expression reads: `view` (the view a context menu is for), `activeView`
- * (the focused view), `inputFocus` (a text field has the focus), and whatever a host adds.
+ * (the focused view), `activeInstance` (its instance), `inputFocus` (a text field has the focus),
+ * the keys the active (or targeted) panel set (`ViewPanel.setContext`), and whatever a host adds.
  */
-export type WhenContext = Readonly<Record<string, string | boolean | undefined>>;
+export type WhenContext = Readonly<Record<string, string | number | boolean | undefined>>;
 
 /**
  * Evaluate a `when` expression against `context`. The language is deliberately small: terms
@@ -32,6 +33,6 @@ function evaluateTerm(term: string, context: WhenContext): boolean {
   const flag = /^(!?)\s*([\w.-]+)$/.exec(term);
   if (!flag) return false;
   const value = context[flag[2] ?? ""];
-  const truthy = value !== undefined && value !== false && value !== "";
+  const truthy = value !== undefined && value !== false && value !== "" && value !== 0;
   return flag[1] ? !truthy : truthy;
 }

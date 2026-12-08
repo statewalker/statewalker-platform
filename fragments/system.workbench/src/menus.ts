@@ -12,6 +12,10 @@ export type MenuNode =
       readonly title: string;
       /** The command's first live keybinding, when it has one (`ctrl+alt+n`). */
       readonly keybinding?: string;
+      /** The entry's icon: a lucide icon's name in kebab case. */
+      readonly icon?: string;
+      /** The entry's group (`navigation` in `view/title`: a button in the panel's header). */
+      readonly group?: string;
       /** The contributing fragment. */
       readonly fragment: string;
     }
@@ -22,6 +26,8 @@ export type MenuNode =
       readonly submenu: string;
       readonly title: string;
       readonly children: readonly MenuNode[];
+      readonly icon?: string;
+      readonly group?: string;
       readonly fragment: string;
     }
   | { readonly kind: "separator"; readonly key: string };
@@ -35,6 +41,7 @@ export interface MenuData {
   readonly group?: string;
   readonly order?: number;
   readonly when?: string;
+  readonly icon?: string;
 }
 
 /** What building a menu needs to know about commands. */
@@ -73,6 +80,10 @@ export function buildMenu(
     if (data.menu !== menu || !evaluateWhen(data.when, context)) continue;
     const group = data.group ?? "";
     const order = data.order ?? 0;
+    const decoration = {
+      ...(data.icon !== undefined ? { icon: data.icon } : {}),
+      ...(data.group !== undefined ? { group: data.group } : {}),
+    };
     if (data.command !== undefined) {
       // Shown only while the command is on the bus, whatever title the entry carries.
       const commandTitle = commands.title(data.command);
@@ -95,6 +106,7 @@ export function buildMenu(
           command: data.command,
           title,
           ...(keybinding ? { keybinding } : {}),
+          ...decoration,
           fragment: extension.contributor,
         },
       });
@@ -124,6 +136,7 @@ export function buildMenu(
             data.title ??
             data.submenu,
           children,
+          ...decoration,
           fragment: extension.contributor,
         },
       });

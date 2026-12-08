@@ -44,6 +44,14 @@ export const COMMAND_FAILED_NOTIFICATION = "system.workbench/command-failed";
 
 const KERNEL_SCHEMAS = "./node_modules/@statewalker/kernel.core/schemas";
 
+/** An icon: a lucide icon's name in kebab case (`files`, `list-tree`), as the chrome draws it. */
+const iconSchema = {
+  description: "A lucide icon's name in kebab case (`files`, `list-tree`).",
+  type: "string",
+  pattern: VIEW_ID_PATTERN,
+  maxLength: 64,
+} as const;
+
 /**
  * The data of an extension to `views`: one view, its id unique within the contributing
  * fragment, and its title. The view's component is the extension's lazy reference (a client
@@ -65,6 +73,12 @@ export const viewSchema = {
       description: "The zone it opens in unless asked otherwise; the centre by default.",
       enum: ZONE_NAMES,
     },
+    multiple: {
+      description:
+        "The view opens as instances (one tab per instance, e.g. per file): `open-view` with an `instance`.",
+      type: "boolean",
+    },
+    icon: { ...iconSchema, description: `The icon of its tab. ${iconSchema.description}` },
   },
 } as const;
 
@@ -140,9 +154,11 @@ export const menuSchema = {
       minLength: 1,
     },
     group: {
-      description: "Entries of one group sit together, groups in name order, separated.",
+      description:
+        "Entries of one group sit together, groups in name order, separated. In `view/title`, the `navigation` group's entries with an icon show as buttons in the panel's header.",
       type: "string",
     },
+    icon: { ...iconSchema, description: `The entry's icon. ${iconSchema.description}` },
     order: { description: "The entry's place in its group (0 by default).", type: "number" },
     when: {
       description: "A context expression; the entry shows only where it holds.",
@@ -203,6 +219,32 @@ export const dialogSchema = {
         value: { description: "The field's initial text.", type: "string" },
       },
     },
+    choices: {
+      description:
+        "A list the user picks one of: the answer's `value` is the id of the choice picked. Either the choices, or `{param}` naming a param that holds them.",
+      oneOf: [
+        {
+          type: "array",
+          minItems: 1,
+          items: {
+            type: "object",
+            required: ["id", "label"],
+            additionalProperties: false,
+            properties: {
+              id: { type: "string", minLength: 1 },
+              label: text("The choice's text."),
+              description: { description: "A second line.", type: "string" },
+            },
+          },
+        },
+        { type: "string", pattern: "^\\{[\\w.-]+\\}$" },
+      ],
+    },
+    severity: {
+      description: "How the primary action is styled: `danger` makes it destructive.",
+      enum: ["info", "warning", "danger"],
+      default: "info",
+    },
     actions: {
       ...actionsSchema,
       description: `${actionsSchema.description} One OK button when absent.`,
@@ -238,7 +280,10 @@ export const statusItemSchema = {
   additionalProperties: false,
   properties: {
     id: localId("item"),
-    text: text("What the item shows."),
+    text: text(
+      "What the item shows. `{key}` is filled from the active panel's context keys (or `activeView`, `activeInstance`); an item none of whose keys are set hides.",
+    ),
+    icon: { ...iconSchema, description: `An icon before the text. ${iconSchema.description}` },
     tooltip: { type: "string" },
     alignment: { enum: ["left", "right"], default: "left" },
     order: { description: "Its place on its side (0 by default).", type: "number" },
@@ -265,6 +310,7 @@ export const activityItemSchema = {
   properties: {
     id: localId("entry"),
     title: text("The entry's title (its tooltip and accessible name)."),
+    icon: { ...iconSchema, description: `The entry's icon. ${iconSchema.description}` },
     order: { description: "Its place in the bar (0 by default).", type: "number" },
     view: {
       description: "The view it opens, `<fragment-id>/<view-id>`.",
@@ -321,6 +367,148 @@ const command = (operationId: string, summary: string, withTitle: boolean, handl
   },
   reference: { module: "./index.js", export: handler },
 });
+
+/** A command of the workbench's own for fragments: JSON in, JSON out, never offered by the chrome. */
+const viewCommand = (
+  operationId: string,
+  summary: string,
+  description: string,
+  input: Record<string, unknown>,
+  output: Record<string, unknown>,
+  handler: string,
+) => ({
+  point: "commands",
+  data: {
+    operation: {
+      operationId,
+      summary,
+      description,
+      // For fragments to call with an input (and agents' answers would show nowhere).
+      "x-chrome": false,
+      requestBody: {
+        required: true,
+        content: { "application/json": { schema: input } },
+      },
+      responses: {
+        "200": { description: "Done", content: { "application/json": { schema: output } } },
+      },
+    },
+  },
+  reference: { module: "./index.js", export: handler },
+});
+
+/** An open view's or instance's identity: `<fragment>/<view>` or `<fragment>/<view>#<instance>`. */
+const identitySchema = { type: "string", minLength: 1, maxLength: 2048 } as const;
+const instanceSchema = {
+  description: "The instance (of a `multiple` view), e.g. a file's URI.",
+  type: "string",
+  minLength: 1,
+  maxLength: 2048,
+} as const;
+const inputSchema = { description: "The view's input (JSON), its panel's `input`." } as const;
+const titleSchema = { description: "Its tab's title.", type: "string", maxLength: 256 } as const;
+const idAnswer = {
+  type: "object",
+  required: ["id"],
+  additionalProperties: false,
+  properties: { id: identitySchema },
+} as const;
+
+const openViewCommand = viewCommand(
+  "open-view",
+  "Open a view, or an instance of a multiple view",
+  "Opens the view (in its zone unless `zone` says otherwise) and makes it active; an instance already open is activated, its input and title updated when given. Answers its identity.",
+  {
+    type: "object",
+    required: ["view"],
+    additionalProperties: false,
+    properties: {
+      view: { type: "string", pattern: VIEW_IDENTITY_PATTERN },
+      instance: instanceSchema,
+      input: inputSchema,
+      title: titleSchema,
+      zone: { enum: ZONE_NAMES },
+      side: {
+        description:
+          "Open it in the centre, in a group split to the right of the others (a preview opened to the side).",
+        type: "boolean",
+      },
+    },
+  },
+  idAnswer,
+  "openView",
+);
+
+const closeViewCommand = viewCommand(
+  "close-view",
+  "Close an open view",
+  "Closes the open view or instance `id`, after its close veto (a view asking the user to save, say). Answers whether it closed.",
+  {
+    type: "object",
+    required: ["id"],
+    additionalProperties: false,
+    properties: { id: identitySchema },
+  },
+  {
+    type: "object",
+    required: ["closed"],
+    additionalProperties: false,
+    properties: { closed: { type: "boolean" } },
+  },
+  "closeView",
+);
+
+const updateViewCommand = viewCommand(
+  "update-view",
+  "Re-key or retitle an open view",
+  "Changes the open view `id` in place (same tab, same place): a new instance (after a rename), a new input, a new title. Answers its identity, new when re-keyed.",
+  {
+    type: "object",
+    required: ["id"],
+    additionalProperties: false,
+    properties: {
+      id: identitySchema,
+      instance: instanceSchema,
+      input: inputSchema,
+      title: titleSchema,
+    },
+  },
+  idAnswer,
+  "updateView",
+);
+
+const listViewsCommand = viewCommand(
+  "list-views",
+  "List the open views",
+  "The open views and instances, zone by zone, with their input, title and dirty mark, and the active one.",
+  { type: "object", additionalProperties: false, properties: {} },
+  {
+    type: "object",
+    required: ["views"],
+    additionalProperties: false,
+    properties: {
+      active: identitySchema,
+      views: {
+        type: "array",
+        items: {
+          type: "object",
+          required: ["id", "view", "title", "zone", "dirty"],
+          additionalProperties: false,
+          properties: {
+            id: identitySchema,
+            view: { type: "string" },
+            instance: { type: "string" },
+            input: {},
+            title: { type: "string" },
+            zone: { enum: ZONE_NAMES },
+            dirty: { type: "boolean" },
+          },
+        },
+      },
+    },
+  },
+  "listViews",
+);
 
 /**
  * `get-context`: the workbench as an agent may see it, on request only (statewalker-root#271). A
@@ -420,6 +608,10 @@ export const clientAspect = {
     command("open-surface", "Pop a surface out into the workbench's dock", true, "openSurface"),
     command("close-surface", "Take a surface out of the dock", false, "closeSurface"),
     getContextCommand,
+    openViewCommand,
+    closeViewCommand,
+    updateViewCommand,
+    listViewsCommand,
     {
       // The chrome's own texts in French, on system.l10n's `l10n` point (English is inline).
       point: "l10n",
@@ -431,6 +623,15 @@ export const clientAspect = {
           "commands.open-surface.title": "Détacher une surface dans le dock",
           "commands.close-surface.title": "Retirer une surface du dock",
           "commands.get-context.title": "Décrire les vues ouvertes à un agent",
+          "commands.open-view.title": "Ouvrir une vue",
+          "commands.close-view.title": "Fermer une vue",
+          "commands.update-view.title": "Modifier une vue ouverte",
+          "commands.list-views.title": "Lister les vues ouvertes",
+          "tab.close": "Fermer",
+          "tab.close-others": "Fermer les autres",
+          "tab.close-right": "Fermer à droite",
+          "tab.close-all": "Tout fermer",
+          "view.more": "Plus d'actions",
           "notifications.command-failed.title": "Échec de {command}",
           "palette.placeholder": "Saisir une commande…",
           "palette.empty": "Aucune commande trouvée.",
