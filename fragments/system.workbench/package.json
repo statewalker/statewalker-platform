@@ -55,7 +55,8 @@
     "@statewalker/kernel.core": "workspace:^",
     "@statewalker/system.commands": "workspace:^",
     "@statewalker/ui.view.shadcn": "workspace:^",
-    "dockview-react": "catalog:"
+    "dockview-react": "catalog:",
+    "lucide-react": "catalog:"
   },
   "peerDependencies": {
     "react": "catalog:peers",

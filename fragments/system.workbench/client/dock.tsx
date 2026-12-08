@@ -7,6 +7,8 @@ import {
   Button,
   ContextMenu,
   ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
   ContextMenuTrigger,
   DropdownMenu,
   DropdownMenuContent,
@@ -21,6 +23,7 @@ import {
   type DockviewReadyEvent,
   type DockviewTheme,
   type IDockviewHeaderActionsProps,
+  type IDockviewPanelHeaderProps,
   type IDockviewPanelProps,
   themeLight,
 } from "dockview-react";
@@ -28,20 +31,26 @@ import {
   Component,
   type ComponentType,
   createContext,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import {
   fillText,
+  type MenuNode,
   SURFACE_PANEL_PREFIX,
+  type ViewPanel as ViewPanelModel,
+  viewOfId,
   type Workbench,
   type WorkbenchState,
   type Zone,
 } from "../src/index.js";
+import { Icon } from "./icons.js";
 import { contextMenuFamily, dropdownMenuFamily, MenuEntries } from "./menus.js";
 
 export const WorkbenchContext = createContext<Workbench | undefined>(undefined);
@@ -62,8 +71,21 @@ interface SurfaceParams {
 
 const isSurface = (id: string) => id.startsWith(SURFACE_PANEL_PREFIX);
 
-/** What a group holds: a zone's views, or the docked surfaces (`dock`, at the right edge). */
-type GroupTag = Zone | "dock";
+/**
+ * What a group holds: a zone's views, the centre's views opened to the side (`side`, a group
+ * split right of the centre), or the docked surfaces (`dock`, at the right edge).
+ */
+type GroupTag = Zone | "side" | "dock";
+
+/** Tag `group` (its element too, `data-zone`, which the CSS styles side panels' headers by). */
+function tagGroup(tags: Map<string, GroupTag>, group: DockviewGroupPanel, tag: GroupTag) {
+  tags.set(group.id, tag);
+  group.element.setAttribute("data-zone", tag);
+}
+
+/** The zone of a group's tag (the side group is in the centre zone). */
+const zoneOfTag = (tag: GroupTag): Zone | undefined =>
+  tag === "dock" ? undefined : tag === "side" ? "center" : tag;
 
 /** A group of `zone`, if the dock has one. */
 function groupOf(
@@ -90,6 +112,14 @@ function positionFor(
     return dock ? { referenceGroup: dock, direction: "left" } : { direction: "right" };
   }
   if (zone === "bottom") return { direction: "below" };
+  if (zone === "side") {
+    const center = groupOf(api, tags, "center");
+    if (center) return { referenceGroup: center, direction: "right" };
+    const right = groupOf(api, tags, "right") ?? groupOf(api, tags, "dock");
+    return right ? { referenceGroup: right, direction: "left" } : { direction: "right" };
+  }
+  const side = groupOf(api, tags, "side");
+  if (side) return { referenceGroup: side, direction: "left" };
   const left = groupOf(api, tags, "left");
   if (left) return { referenceGroup: left, direction: "right" };
   const right = groupOf(api, tags, "right");
@@ -102,19 +132,46 @@ function positionFor(
 }
 
 /**
- * Make the dock's panels the open views of `zones` and the docked surfaces: close the gone, add
- * the new ones to their zone's group, move those whose zone changed, and show the active view
- * when it changed since `shown` (a surface the user brings forward stays in front).
+ * Make the dock's panels the open views of `zones` and the docked surfaces: re-key the renamed
+ * in place, close the gone, add the new ones to their zone's group, move those whose zone
+ * changed, and show the active view when it changed since `shown` (a surface the user brings
+ * forward stays in front).
  */
 function syncDock(
   api: DockviewApi,
-  { views, layout, docked }: WorkbenchState,
+  workbench: Workbench,
+  { layout, docked }: WorkbenchState,
   zones: readonly Zone[],
   tags: Map<string, GroupTag>,
   shown: string | undefined,
 ) {
   const want = new Map<string, GroupTag>();
-  for (const zone of zones) for (const id of layout.zones[zone]) want.set(id, zone);
+  const side = new Set(layout.side ?? []);
+  for (const zone of zones)
+    for (const id of layout.zones[zone])
+      want.set(id, zone === "center" && side.has(id) ? "side" : zone);
+  // An instance `update-view` re-keyed takes its old panel's place.
+  for (const id of want.keys()) {
+    if (api.getPanel(id)) continue;
+    const previous = workbench.previousId(id);
+    const old = previous === undefined ? undefined : api.getPanel(previous);
+    if (!old || want.has(old.id)) continue;
+    const view = workbench.view(viewOfId(id));
+    if (!view) continue;
+    api.addPanel<ViewParams>({
+      id,
+      component: "view",
+      title: workbench.title(id),
+      params: { view: id },
+      position: {
+        referenceGroup: old.group,
+        direction: "within",
+        index: old.group.panels.indexOf(old),
+      },
+      ...(api.activePanel?.id === old.id ? {} : { inactive: true }),
+    });
+    old.api.close();
+  }
   for (const panel of [...api.panels]) {
     const keep = isSurface(panel.id) ? docked.some((d) => d.id === panel.id) : want.has(panel.id);
     if (!keep) panel.api.close();
@@ -125,33 +182,34 @@ function syncDock(
       const group = groupOf(api, tags, zone);
       add(group ? { referenceGroup: group, direction: "within" } : positionFor(api, tags, zone));
       const added = api.getPanel(id);
-      if (added && !tags.has(added.group.id)) tags.set(added.group.id, zone);
+      if (added && !tags.has(added.group.id)) tagGroup(tags, added.group, zone);
       return;
     }
-    if (!tags.has(panel.group.id)) tags.set(panel.group.id, zone);
+    if (!tags.has(panel.group.id)) tagGroup(tags, panel.group, zone);
     if (tags.get(panel.group.id) === zone) return;
     let group = groupOf(api, tags, zone);
     if (!group) {
       group = api.addGroup(positionFor(api, tags, zone) ?? { direction: "right" });
-      tags.set(group.id, zone);
+      tagGroup(tags, group, zone);
     }
     panel.api.moveTo({ group, position: "center" });
   };
   for (const [id, zone] of want) {
-    const view = views.find((v) => v.id === id);
+    const view = workbench.view(viewOfId(id));
     if (!view) continue;
+    const title = workbench.title(id);
     place(id, zone, (position) =>
       api.addPanel<ViewParams>({
         id,
         component: "view",
-        title: view.title,
+        title,
         params: { view: id },
         ...(position ? { position } : {}),
       }),
     );
-    // A view's title follows the interface language.
+    // A view's title follows the interface language, and its panel.
     const panel = api.getPanel(id);
-    if (panel && panel.title !== view.title) panel.api.setTitle(view.title);
+    if (panel && panel.title !== title) panel.api.setTitle(title);
   }
   // Docked surfaces share a group of their own, at the right edge.
   for (const surface of docked) {
@@ -212,13 +270,17 @@ export function ZoneDock({
         if (current === undefined) continue;
         let tag = tags.get(panel.group.id);
         if (tag === undefined) {
-          tag = current;
-          tags.set(panel.group.id, tag);
+          tag = current === "center" && workbench.isSide(panel.id) ? "side" : current;
+          tagGroup(tags, panel.group, tag);
         }
         // The docked surfaces' group is no zone: a view there keeps its zone, and the next sync
         // moves it back to that zone's group.
-        if (tag === "dock") continue;
-        if (tag !== current) workbench.move(panel.id, tag);
+        const zone = zoneOfTag(tag);
+        if (zone === undefined) continue;
+        const side = tag === "side";
+        if (zone !== current) workbench.move(panel.id, zone, undefined, { side });
+        else if (zone === "center" && side !== workbench.isSide(panel.id))
+          workbench.move(panel.id, zone, undefined, { side });
       }
     }
     const subscriptions = [
@@ -226,6 +288,7 @@ export function ZoneDock({
         if (!user()) return;
         if (isSurface(panel.id))
           workbench.closeSurface(panel.id.slice(SURFACE_PANEL_PREFIX.length));
+        // A panel closed by dockview itself (not our tab, which asks the view first).
         else workbench.close(panel.id);
       }),
       api.onDidRemoveGroup((group) => {
@@ -243,7 +306,7 @@ export function ZoneDock({
     const stop = workbench.observe((state) => {
       syncing = true;
       try {
-        syncDock(api, state, zones, tags, shown);
+        syncDock(api, workbench, state, zones, tags, shown);
         shown = state.layout.active;
       } finally {
         syncing = false;
@@ -260,6 +323,7 @@ export function ZoneDock({
     <div data-testid="dock" data-dnd={dnd} className="h-full min-w-0 flex-1">
       <DockviewReact
         components={components}
+        defaultTabComponent={WorkbenchTab}
         rightHeaderActionsComponent={ViewActions}
         onReady={(event: DockviewReadyEvent) => setApi(event.api)}
         theme={theme}
@@ -277,34 +341,160 @@ const theme: DockviewTheme = {
   className: `${themeLight.className} dockview-theme-workbench`,
 };
 
-/** The group's tab-bar menu: the `view/title` entries for its active view. */
+/**
+ * The group's header actions for its active view: the `view/title` entries of the `navigation`
+ * group that have an icon as buttons, and every entry in the "View actions" menu.
+ */
 function ViewActions({ activePanel }: IDockviewHeaderActionsProps) {
   const workbench = useContext(WorkbenchContext);
   useRevision(workbench);
   const view = activePanel?.id;
-  const nodes = workbench && view ? workbench.menu("view/title", { view, activeView: view }) : [];
-  if (!workbench || nodes.length === 0) return null;
+  if (!workbench || !view || isSurface(view)) return null;
+  const nodes = workbench.menu("view/title", workbench.whenContext({ target: view, active: view }));
+  if (nodes.length === 0) return null;
+  const run = (command: string) => void workbench.execute(command);
+  const buttons = nodes.filter(
+    (n): n is Extract<MenuNode, { kind: "command" }> =>
+      n.kind === "command" && n.group === "navigation" && n.icon !== undefined,
+  );
   return (
-    <div className="flex h-full items-center px-1">
+    <div className="flex h-full items-center gap-0.5 px-1">
+      {buttons.map((node) => (
+        <Button
+          key={node.key}
+          variant="ghost"
+          size="icon-xs"
+          aria-label={node.title}
+          title={node.title}
+          onClick={() => run(node.command)}
+        >
+          <Icon name={node.icon} className="size-3.5" />
+        </Button>
+      ))}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
             variant="ghost"
             size="icon-xs"
             aria-label={workbench.text("view.actions", "View actions")}
+            title={workbench.text("view.actions", "View actions")}
           >
-            <span aria-hidden="true">⋯</span>
+            <Icon name="ellipsis" className="size-3.5" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <MenuEntries
-            nodes={nodes}
-            family={dropdownMenuFamily}
-            run={(command) => void workbench.execute(command)}
-          />
+          <MenuEntries nodes={nodes} family={dropdownMenuFamily} run={run} />
         </DropdownMenuContent>
       </DropdownMenu>
     </div>
+  );
+}
+
+/** Close `ids` one after another, each asking its view first (`requestClose`). */
+async function closeAll(workbench: Workbench, ids: readonly string[]) {
+  for (const id of ids) {
+    if (isSurface(id)) workbench.closeSurface(id.slice(SURFACE_PANEL_PREFIX.length));
+    else await workbench.requestClose(id);
+  }
+}
+
+/**
+ * A tab: the view's icon, its title, and a close button that shows a dot while the view is
+ * dirty; a middle click closes it; its context menu closes it, the others, those to its right
+ * or all, then the `view/tab` entries. Closing asks the view first (`onWillClose`).
+ */
+function WorkbenchTab({ api }: IDockviewPanelHeaderProps) {
+  const workbench = useContext(WorkbenchContext);
+  useRevision(workbench);
+  const middle = useRef(false);
+  const id = api.id;
+  const [title, setTitle] = useState(api.title ?? id);
+  useEffect(() => {
+    const d = api.onDidTitleChange((event) => setTitle(event.title));
+    return () => d.dispose();
+  }, [api]);
+  if (!workbench) return <span className="dv-default-tab-content">{title}</span>;
+  const surface = isSurface(id);
+  const view = surface ? undefined : workbench.view(viewOfId(id));
+  const dirty = !surface && workbench.isDirty(id);
+  const close = (ids: readonly string[]) => void closeAll(workbench, ids);
+  const siblings = api.group.panels.map((p) => p.id);
+  const at = siblings.indexOf(id);
+  const t = (key: string, fallback: string) => workbench.text(key, fallback);
+  const entries = surface
+    ? []
+    : workbench.menu("view/tab", workbench.whenContext({ target: id, active: id }));
+  const stop = (event: { preventDefault(): void }) => event.preventDefault();
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <div
+          data-testid="dockview-dv-default-tab"
+          data-dirty={dirty || undefined}
+          className="dv-default-tab group/tab"
+          onPointerDown={(event) => {
+            middle.current = event.button === 1;
+          }}
+          onPointerUp={(event) => {
+            if (middle.current && event.button === 1) close([id]);
+            middle.current = false;
+          }}
+          onPointerLeave={() => {
+            middle.current = false;
+          }}
+        >
+          {view?.icon !== undefined && (
+            <span className="dv-tab-icon">
+              <Icon name={view.icon} className="size-3.5" />
+            </span>
+          )}
+          <span className="dv-default-tab-content">{title}</span>
+          <button
+            type="button"
+            className="dv-default-tab-action"
+            aria-label={workbench.text("view.close", "Close {title}", { title })}
+            onPointerDown={stop}
+            onClick={(event: ReactMouseEvent) => {
+              event.preventDefault();
+              close([id]);
+            }}
+          >
+            {dirty ? (
+              <>
+                <span className="dv-tab-dirty group-hover/tab:hidden" aria-hidden="true" />
+                <Icon name="x" className="hidden size-3.5 group-hover/tab:block" />
+              </>
+            ) : (
+              <Icon name="x" className="size-3.5" />
+            )}
+          </button>
+        </div>
+      </ContextMenuTrigger>
+      <ContextMenuContent>
+        <ContextMenuItem onSelect={() => close([id])}>{t("tab.close", "Close")}</ContextMenuItem>
+        <ContextMenuItem
+          disabled={siblings.length < 2}
+          onSelect={() => close(siblings.filter((s) => s !== id))}
+        >
+          {t("tab.close-others", "Close Others")}
+        </ContextMenuItem>
+        <ContextMenuItem
+          disabled={at === siblings.length - 1}
+          onSelect={() => close(siblings.slice(at + 1))}
+        >
+          {t("tab.close-right", "Close to the Right")}
+        </ContextMenuItem>
+        <ContextMenuItem onSelect={() => close(siblings)}>
+          {t("tab.close-all", "Close All")}
+        </ContextMenuItem>
+        {entries.length > 0 && <ContextMenuSeparator />}
+        <MenuEntries
+          nodes={entries}
+          family={contextMenuFamily}
+          run={(command) => void workbench.execute(command)}
+        />
+      </ContextMenuContent>
+    </ContextMenu>
   );
 }
 
@@ -322,33 +512,39 @@ const components = { view: ViewPanel, surface: SurfacePanel };
 
 /**
  * One open view, wherever it shows (a dock panel, a drawer, a phone's one panel): its
- * component, resolved through the view's lazy reference, with its context menu.
+ * component, resolved through the view's lazy reference and given its `panel`, with its
+ * context menu. `view` is the open view's identity (a view's id, or an instance's).
  */
 export function ViewContent({ workbench, view }: { workbench: Workbench; view: string }) {
-  const [loaded, setLoaded] = useState<{ View?: ComponentType; error?: unknown }>({});
+  useRevision(workbench);
+  const [loaded, setLoaded] = useState<{
+    View?: ComponentType<{ panel: ViewPanelModel }>;
+    error?: unknown;
+  }>({});
+  const viewId = viewOfId(view);
   useEffect(() => {
-    const entry = workbench.view(view);
+    const entry = workbench.view(viewId);
     if (!entry) return;
     let live = true;
     setLoaded({});
-    entry.component<ComponentType>().then(
+    entry.component<ComponentType<{ panel: ViewPanelModel }>>().then(
       (View) => live && setLoaded({ View }),
       (error: unknown) => live && setLoaded({ error }),
     );
     return () => {
       live = false;
     };
-  }, [workbench, view]);
+  }, [workbench, viewId]);
+  const panel = workbench.panel(view);
+  const input = workbench.input(view);
+  const { View } = loaded;
+  // Rendered again when the view, its panel or its input changes, not on every model change.
+  const element = useMemo(() => (View ? <View panel={panel} /> : undefined), [View, panel, input]);
 
   let content: ReactNode;
   if (loaded.error !== undefined) content = <ViewFailure view={view} error={loaded.error} />;
-  else if (!loaded.View) content = <Loading />;
-  else
-    content = (
-      <ViewBoundary view={view}>
-        <loaded.View />
-      </ViewBoundary>
-    );
+  else if (!element) content = <Loading />;
+  else content = <ViewBoundary view={view}>{element}</ViewBoundary>;
   return (
     <ViewContextMenu workbench={workbench} view={view}>
       {content}
@@ -356,7 +552,11 @@ export function ViewContent({ workbench, view }: { workbench: Workbench; view: s
   );
 }
 
-/** The `view/context` entries for this view, on right click; none: the browser's own menu. */
+/**
+ * The `view/context` entries for this view, on right click (none: the browser's own menu). The
+ * entries are read when the menu opens, after the view set its context for what is under the
+ * pointer.
+ */
 function ViewContextMenu({
   workbench,
   view,
@@ -367,7 +567,10 @@ function ViewContextMenu({
   children: ReactNode;
 }) {
   useRevision(workbench);
-  const nodes = workbench.menu("view/context", { view, activeView: view });
+  const nodes = workbench.menu(
+    "view/context",
+    workbench.whenContext({ target: view, active: view }),
+  );
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild disabled={nodes.length === 0}>

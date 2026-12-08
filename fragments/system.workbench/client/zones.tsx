@@ -33,8 +33,8 @@ const zoneShort = (workbench: Workbench, zone: Zone) =>
 const closeLabel = (workbench: Workbench, title: string) =>
   workbench.text("view.close", "Close {title}", { title });
 
-const titleOf = (state: WorkbenchState, id: string) =>
-  state.views.find((v) => v.id === id)?.title ?? id;
+/** An open view's title (its panel's, its instance's, else its view's). */
+const titleOf = (workbench: Workbench, id: string) => workbench.title(id);
 
 /**
  * A tablet's side and bottom zones: a button per zone in a strip above the dock, each opening
@@ -137,13 +137,13 @@ function Drawer({
                     workbench.setActive(id);
                   }}
                 >
-                  {titleOf(state, id)}
+                  {titleOf(workbench, id)}
                 </button>
                 <button
                   type="button"
-                  aria-label={closeLabel(workbench, titleOf(state, id))}
+                  aria-label={closeLabel(workbench, titleOf(workbench, id))}
                   className="px-1 text-muted-foreground"
-                  onClick={() => workbench.close(id)}
+                  onClick={() => void workbench.requestClose(id)}
                 >
                   ×
                 </button>
@@ -198,7 +198,7 @@ export function PhoneShell({
 }) {
   const [surfaceShown, setSurfaceShown] = useState<string>();
   const entries: PhoneEntry[] = [
-    ...state.opened.map((id) => ({ id, title: titleOf(state, id) })),
+    ...state.opened.map((id) => ({ id, title: titleOf(workbench, id) })),
     ...state.docked.map((d) => ({ id: d.id, title: d.title, surface: d.surfaceId })),
   ];
   const surface = state.docked.find((d) => d.surfaceId === surfaceShown);
@@ -207,7 +207,7 @@ export function PhoneShell({
   let tabs = entries.slice(0, PHONE_TABS);
   if (shown && !tabs.includes(shown)) tabs = [...tabs.slice(0, PHONE_TABS - 1), shown];
   const overflow = entries.filter((e) => !tabs.includes(e));
-  const closed = state.views.filter((v) => !state.opened.includes(v.id));
+  const closed = state.views.filter((v) => !v.multiple && !state.opened.includes(v.id));
   const menus = workbench.menu("menubar", context);
   const show = (entry: PhoneEntry) => {
     if (entry.surface) {
@@ -228,7 +228,9 @@ export function PhoneShell({
             size="icon-xs"
             aria-label={closeLabel(workbench, shown.title)}
             onClick={() =>
-              shown.surface ? workbench.closeSurface(shown.surface) : workbench.close(shown.id)
+              shown.surface
+                ? workbench.closeSurface(shown.surface)
+                : void workbench.requestClose(shown.id)
             }
           >
             <span aria-hidden="true">✕</span>

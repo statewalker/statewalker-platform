@@ -78,9 +78,19 @@ export function WorkbenchView({
   const [dockActive, setDockActive] = useState<string>();
   const [inputFocus, setInputFocus] = useState(false);
   const activeView = state.mode === "phone" ? (state.layout.active ?? state.opened[0]) : dockActive;
-  const context = useMemo(() => ({ activeView, inputFocus }), [activeView, inputFocus]);
+  // The active panel's context keys come with it (`activeInstance`, `line`, ...); the state is
+  // new after every model change, so the context is read again then.
+  const context = useMemo(
+    () => ({
+      ...workbench.whenContext(activeView === undefined ? {} : { active: activeView }),
+      inputFocus,
+    }),
+    [workbench, activeView, inputFocus, state],
+  );
   const activeViewRef = useRef<string | undefined>(undefined);
   activeViewRef.current = activeView;
+  /** The first stroke of a two-stroke keybinding typed, waiting for the second. */
+  const keyPrefix = useRef<string | undefined>(undefined);
   const paletteOpen = useRef(false);
   paletteOpen.current = palette;
   const onDockActive = useCallback((panel: string | undefined) => setDockActive(panel), []);
@@ -116,11 +126,23 @@ export function WorkbenchView({
         setPalette(true);
         return;
       }
-      const command = workbench.keyCommand(event, {
-        activeView: activeViewRef.current,
+      if (chord === undefined) return;
+      const active = activeViewRef.current;
+      const context = {
+        ...workbench.whenContext(active === undefined ? {} : { active }),
         inputFocus: isTextInput(event.target),
-      });
-      if (command === undefined) return;
+      };
+      const prefix = keyPrefix.current;
+      keyPrefix.current = undefined;
+      const command = workbench.keyCommand(event, context, prefix);
+      if (command === undefined) {
+        // A first stroke (`ctrl+k` of `ctrl+k v`) waits for the second.
+        if (prefix === undefined && workbench.isKeyPrefix(chord)) {
+          event.preventDefault();
+          keyPrefix.current = chord;
+        } else if (prefix !== undefined) event.preventDefault();
+        return;
+      }
       event.preventDefault();
       void workbench.execute(command);
     };
