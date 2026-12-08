@@ -1,5 +1,5 @@
 // The S3 fragment's server half, as the client half reaches it: the client API's
-// `servers.of("org.statewalker.s3")` (the fragment's own, at `<app base>fragments/<id>/`). Each
+// `servers.of("org.statewalker.fragment-s3")` (the fragment's own, at `<app base>fragments/<id>/`). Each
 // connection's files are a webrun-files-http client stub over it; nothing names an endpoint or
 // a key here, the server half takes both from its own env.
 import { type ClientServer, servers } from "@statewalker/client.core";

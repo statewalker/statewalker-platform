@@ -1,15 +1,18 @@
 // The PortableText fragment of apps/files: a client-only fragment with a rich-text (WYSIWYG)
-// editor for Markdown files on @portabletext/editor, registered on org.statewalker.files'
+// editor for Markdown files on @portabletext/editor, registered on org.statewalker.fragment-files'
 // `editors` point for text/markdown below the Markdown source editor (an alternative the user
 // picks with Open With, or makes the default).
 {
   "$schema": "../../node_modules/@statewalker/kernel.core/schemas/fragment.v1.schema.json",
-  "id": "org.statewalker.portable-text",
+  "id": "org.statewalker.fragment-portable-text",
   "version": "0.1.0",
   "name": "Rich Text (PortableText)",
   "description": "Edit Markdown files as rich text: headings, marks, links, lists, quotes and code blocks under a toolbar, saved back as Markdown.",
   "engines": {
     "platform": "^0.1.0"
+  },
+  "requires": {
+    "org.statewalker.fragment-files": "^0.1.0"
   },
   "aspects": {
     "client": {}

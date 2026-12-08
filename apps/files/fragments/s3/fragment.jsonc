@@ -7,12 +7,15 @@
 // mounts. No secret ever reaches the client half.
 {
   "$schema": "../../node_modules/@statewalker/kernel.core/schemas/fragment.v1.schema.json",
-  "id": "org.statewalker.s3",
+  "id": "org.statewalker.fragment-s3",
   "version": "0.1.0",
   "name": "S3 Storage",
   "description": "Mount buckets of Amazon S3 and S3-compatible stores (MinIO, RustFS, R2) in the Explorer, their keys kept in the vault.",
   "engines": {
     "platform": "^0.1.0"
+  },
+  "requires": {
+    "org.statewalker.fragment-files": "^0.1.0"
   },
   "aspects": {
     "server": {},

@@ -1,7 +1,7 @@
 // Markdown → HTML for the preview, with `marked`. File content is data, never code: raw HTML is
 // shown as text, and links and images keep only safe URLs (http, https, mailto, fragments and
 // paths relative to the document). Relative links and images are resolved against the document's
-// URI and marked with data attributes, so the preview opens them through org.statewalker.files
+// URI and marked with data attributes, so the preview opens them through org.statewalker.fragment-files
 // (and loads images through its `read`) instead of letting the browser follow a file:// URL.
 import { Marked, type Tokens } from "marked";
 

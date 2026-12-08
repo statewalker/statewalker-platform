@@ -1,0 +1,48 @@
+{
+  "name": "@statewalker/file-editor.view.react",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The editor fragments' shared kit: the CodeMirror setup, the file editor panel, editing sessions, the files fragment's command contract and l10n helpers. Shipped as TypeScript sources and bundled into each editor fragment that imports it, so no fragment imports another's sources.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/statewalker/statewalker-platform.git",
+    "directory": "packages-react/file-editor.view.react"
+  },
+  "exports": {
+    "./package.json": "./package.json",
+    ".": "./src/index.ts",
+    "./code.css": "./src/code.css"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@codemirror/commands": "catalog:",
+    "@codemirror/lang-css": "catalog:",
+    "@codemirror/lang-html": "catalog:",
+    "@codemirror/lang-javascript": "catalog:",
+    "@codemirror/lang-json": "catalog:",
+    "@codemirror/lang-markdown": "catalog:",
+    "@codemirror/language": "catalog:",
+    "@codemirror/search": "catalog:",
+    "@codemirror/state": "catalog:",
+    "@codemirror/view": "catalog:",
+    "@lezer/highlight": "catalog:",
+    "@statewalker/client.core": "workspace:^"
+  },
+  "peerDependencies": {
+    "react": "catalog:peers"
+  },
+  "devDependencies": {
+    "@types/react": "catalog:",
+    "react": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

@@ -23,6 +23,7 @@ import { WorkbenchView } from "@statewalker/system.workbench/client";
 import { createRoot } from "react-dom/client";
 import application from "../application.json" with { type: "json" };
 import platformDefinition from "../platform.json" with { type: "json" };
+import { migrateFragmentIds } from "./fragment-ids.js";
 
 // `?lang=fr` asks for a language; else the one chosen last, else the browser's.
 const lang = new URLSearchParams(location.search).get("lang") ?? undefined;
@@ -32,6 +33,8 @@ const { platform } = await startApp({
   ...(lang ? { locale: lang } : {}),
   defaultLocale: navigator.language,
   rememberLocale: true,
+  // Data stored under the fragments' ids before their rename to `org.statewalker.fragment-*`.
+  migrate: (stores) => migrateFragmentIds(stores),
   // No agents and no tasks.
   agents: false,
   tasks: false,

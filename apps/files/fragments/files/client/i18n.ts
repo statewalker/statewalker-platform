@@ -5,7 +5,7 @@
 import { l10n, translator } from "@statewalker/client.core";
 import { useEffect, useState } from "react";
 
-export const FILES_NAMESPACE = "org.statewalker.files";
+export const FILES_NAMESPACE = "org.statewalker.fragment-files";
 
 const translate = translator(FILES_NAMESPACE);
 

@@ -1,5 +1,5 @@
 // The client aspect of the image viewer: its `viewer` view (one instance per image), the editor it
-// registers on org.statewalker.files' `editors` point for image/* (priority 10), the zoom commands
+// registers on org.statewalker.fragment-files' `editors` point for image/* (priority 10), the zoom commands
 // (in, out, fit, actual size) with their keys while a viewer is active and their entries in the
 // view's title and context menus, and the status bar items reading the active viewer's context
 // keys (dimensions, zoom, imageSize). Its code is client/index.js, its CSS client/index.css.
@@ -20,11 +20,11 @@
       }
     },
     {
-      "point": "org.statewalker.files/editors",
+      "point": "org.statewalker.fragment-files/editors",
       "data": {
         "id": "image",
         "title": "Image Viewer",
-        "view": "org.statewalker.image-viewer/viewer",
+        "view": "org.statewalker.fragment-image-viewer/viewer",
         "mimeTypes": ["image/*"],
         "priority": 10
       }
@@ -225,124 +225,124 @@
       "point": "keybindings",
       "data": {
         "key": "ctrl+=",
-        "command": "org.statewalker.image-viewer/zoom-in",
-        "when": "activeView == org.statewalker.image-viewer/viewer"
+        "command": "org.statewalker.fragment-image-viewer/zoom-in",
+        "when": "activeView == org.statewalker.fragment-image-viewer/viewer"
       }
     },
     {
       "point": "keybindings",
       "data": {
         "key": "ctrl+-",
-        "command": "org.statewalker.image-viewer/zoom-out",
-        "when": "activeView == org.statewalker.image-viewer/viewer"
+        "command": "org.statewalker.fragment-image-viewer/zoom-out",
+        "when": "activeView == org.statewalker.fragment-image-viewer/viewer"
       }
     },
     {
       "point": "keybindings",
       "data": {
         "key": "ctrl+0",
-        "command": "org.statewalker.image-viewer/zoom-fit",
-        "when": "activeView == org.statewalker.image-viewer/viewer"
+        "command": "org.statewalker.fragment-image-viewer/zoom-fit",
+        "when": "activeView == org.statewalker.fragment-image-viewer/viewer"
       }
     },
     {
       "point": "keybindings",
       "data": {
         "key": "ctrl+1",
-        "command": "org.statewalker.image-viewer/zoom-actual",
-        "when": "activeView == org.statewalker.image-viewer/viewer"
+        "command": "org.statewalker.fragment-image-viewer/zoom-actual",
+        "when": "activeView == org.statewalker.fragment-image-viewer/viewer"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/title",
-        "command": "org.statewalker.image-viewer/zoom-in",
+        "command": "org.statewalker.fragment-image-viewer/zoom-in",
         "title": "Zoom In",
         "icon": "zoom-in",
         "group": "navigation",
         "order": 0,
-        "when": "view == org.statewalker.image-viewer/viewer"
+        "when": "view == org.statewalker.fragment-image-viewer/viewer"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/title",
-        "command": "org.statewalker.image-viewer/zoom-out",
+        "command": "org.statewalker.fragment-image-viewer/zoom-out",
         "title": "Zoom Out",
         "icon": "zoom-out",
         "group": "navigation",
         "order": 1,
-        "when": "view == org.statewalker.image-viewer/viewer"
+        "when": "view == org.statewalker.fragment-image-viewer/viewer"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/title",
-        "command": "org.statewalker.image-viewer/zoom-fit",
+        "command": "org.statewalker.fragment-image-viewer/zoom-fit",
         "title": "Fit to Window",
         "icon": "minimize-2",
         "group": "navigation",
         "order": 2,
-        "when": "view == org.statewalker.image-viewer/viewer"
+        "when": "view == org.statewalker.fragment-image-viewer/viewer"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/title",
-        "command": "org.statewalker.image-viewer/zoom-actual",
+        "command": "org.statewalker.fragment-image-viewer/zoom-actual",
         "title": "Actual Size",
         "icon": "maximize-2",
         "group": "navigation",
         "order": 3,
-        "when": "view == org.statewalker.image-viewer/viewer"
+        "when": "view == org.statewalker.fragment-image-viewer/viewer"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.image-viewer/zoom-in",
+        "command": "org.statewalker.fragment-image-viewer/zoom-in",
         "title": "Zoom In",
         "group": "1_zoom",
         "order": 0,
-        "when": "view == org.statewalker.image-viewer/viewer"
+        "when": "view == org.statewalker.fragment-image-viewer/viewer"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.image-viewer/zoom-out",
+        "command": "org.statewalker.fragment-image-viewer/zoom-out",
         "title": "Zoom Out",
         "group": "1_zoom",
         "order": 1,
-        "when": "view == org.statewalker.image-viewer/viewer"
+        "when": "view == org.statewalker.fragment-image-viewer/viewer"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.image-viewer/zoom-fit",
+        "command": "org.statewalker.fragment-image-viewer/zoom-fit",
         "title": "Fit to Window",
         "group": "1_zoom",
         "order": 2,
-        "when": "view == org.statewalker.image-viewer/viewer"
+        "when": "view == org.statewalker.fragment-image-viewer/viewer"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.image-viewer/zoom-actual",
+        "command": "org.statewalker.fragment-image-viewer/zoom-actual",
         "title": "Actual Size",
         "group": "1_zoom",
         "order": 3,
-        "when": "view == org.statewalker.image-viewer/viewer"
+        "when": "view == org.statewalker.fragment-image-viewer/viewer"
       }
     },
     {
@@ -353,7 +353,7 @@
         "tooltip": "Image size in pixels",
         "alignment": "right",
         "order": 10,
-        "when": "activeView == org.statewalker.image-viewer/viewer"
+        "when": "activeView == org.statewalker.fragment-image-viewer/viewer"
       }
     },
     {
@@ -364,8 +364,8 @@
         "tooltip": "Zoom",
         "alignment": "right",
         "order": 11,
-        "command": "org.statewalker.image-viewer/zoom-fit",
-        "when": "activeView == org.statewalker.image-viewer/viewer"
+        "command": "org.statewalker.fragment-image-viewer/zoom-fit",
+        "when": "activeView == org.statewalker.fragment-image-viewer/viewer"
       }
     },
     {
@@ -376,7 +376,7 @@
         "tooltip": "File size",
         "alignment": "right",
         "order": 12,
-        "when": "activeView == org.statewalker.image-viewer/viewer"
+        "when": "activeView == org.statewalker.fragment-image-viewer/viewer"
       }
     },
     {
@@ -412,14 +412,14 @@
           "commands.zoom-in.title": "Image : zoom avant",
           "commands.zoom-out.title": "Image : zoom arrière",
           "editors.image.title": "Visionneuse d'images",
-          "menus.view/context.org.statewalker.image-viewer/zoom-actual.title": "Taille réelle",
-          "menus.view/context.org.statewalker.image-viewer/zoom-fit.title": "Ajuster à la fenêtre",
-          "menus.view/context.org.statewalker.image-viewer/zoom-in.title": "Zoom avant",
-          "menus.view/context.org.statewalker.image-viewer/zoom-out.title": "Zoom arrière",
-          "menus.view/title.org.statewalker.image-viewer/zoom-actual.title": "Taille réelle",
-          "menus.view/title.org.statewalker.image-viewer/zoom-fit.title": "Ajuster à la fenêtre",
-          "menus.view/title.org.statewalker.image-viewer/zoom-in.title": "Zoom avant",
-          "menus.view/title.org.statewalker.image-viewer/zoom-out.title": "Zoom arrière",
+          "menus.view/context.org.statewalker.fragment-image-viewer/zoom-actual.title": "Taille réelle",
+          "menus.view/context.org.statewalker.fragment-image-viewer/zoom-fit.title": "Ajuster à la fenêtre",
+          "menus.view/context.org.statewalker.fragment-image-viewer/zoom-in.title": "Zoom avant",
+          "menus.view/context.org.statewalker.fragment-image-viewer/zoom-out.title": "Zoom arrière",
+          "menus.view/title.org.statewalker.fragment-image-viewer/zoom-actual.title": "Taille réelle",
+          "menus.view/title.org.statewalker.fragment-image-viewer/zoom-fit.title": "Ajuster à la fenêtre",
+          "menus.view/title.org.statewalker.fragment-image-viewer/zoom-in.title": "Zoom avant",
+          "menus.view/title.org.statewalker.fragment-image-viewer/zoom-out.title": "Zoom arrière",
           "size.B": "o",
           "size.KB": "Ko",
           "size.MB": "Mo",
@@ -448,14 +448,14 @@
           "commands.zoom-in.title": "Bild: Vergrößern",
           "commands.zoom-out.title": "Bild: Verkleinern",
           "editors.image.title": "Bildbetrachter",
-          "menus.view/context.org.statewalker.image-viewer/zoom-actual.title": "Originalgröße",
-          "menus.view/context.org.statewalker.image-viewer/zoom-fit.title": "An Fenster anpassen",
-          "menus.view/context.org.statewalker.image-viewer/zoom-in.title": "Vergrößern",
-          "menus.view/context.org.statewalker.image-viewer/zoom-out.title": "Verkleinern",
-          "menus.view/title.org.statewalker.image-viewer/zoom-actual.title": "Originalgröße",
-          "menus.view/title.org.statewalker.image-viewer/zoom-fit.title": "An Fenster anpassen",
-          "menus.view/title.org.statewalker.image-viewer/zoom-in.title": "Vergrößern",
-          "menus.view/title.org.statewalker.image-viewer/zoom-out.title": "Verkleinern",
+          "menus.view/context.org.statewalker.fragment-image-viewer/zoom-actual.title": "Originalgröße",
+          "menus.view/context.org.statewalker.fragment-image-viewer/zoom-fit.title": "An Fenster anpassen",
+          "menus.view/context.org.statewalker.fragment-image-viewer/zoom-in.title": "Vergrößern",
+          "menus.view/context.org.statewalker.fragment-image-viewer/zoom-out.title": "Verkleinern",
+          "menus.view/title.org.statewalker.fragment-image-viewer/zoom-actual.title": "Originalgröße",
+          "menus.view/title.org.statewalker.fragment-image-viewer/zoom-fit.title": "An Fenster anpassen",
+          "menus.view/title.org.statewalker.fragment-image-viewer/zoom-in.title": "Vergrößern",
+          "menus.view/title.org.statewalker.fragment-image-viewer/zoom-out.title": "Verkleinern",
           "size.B": "B",
           "size.KB": "KB",
           "size.MB": "MB",
@@ -484,14 +484,14 @@
           "commands.zoom-in.title": "Изображение: увеличить",
           "commands.zoom-out.title": "Изображение: уменьшить",
           "editors.image.title": "Просмотр изображений",
-          "menus.view/context.org.statewalker.image-viewer/zoom-actual.title": "Реальный размер",
-          "menus.view/context.org.statewalker.image-viewer/zoom-fit.title": "По размеру окна",
-          "menus.view/context.org.statewalker.image-viewer/zoom-in.title": "Увеличить",
-          "menus.view/context.org.statewalker.image-viewer/zoom-out.title": "Уменьшить",
-          "menus.view/title.org.statewalker.image-viewer/zoom-actual.title": "Реальный размер",
-          "menus.view/title.org.statewalker.image-viewer/zoom-fit.title": "По размеру окна",
-          "menus.view/title.org.statewalker.image-viewer/zoom-in.title": "Увеличить",
-          "menus.view/title.org.statewalker.image-viewer/zoom-out.title": "Уменьшить",
+          "menus.view/context.org.statewalker.fragment-image-viewer/zoom-actual.title": "Реальный размер",
+          "menus.view/context.org.statewalker.fragment-image-viewer/zoom-fit.title": "По размеру окна",
+          "menus.view/context.org.statewalker.fragment-image-viewer/zoom-in.title": "Увеличить",
+          "menus.view/context.org.statewalker.fragment-image-viewer/zoom-out.title": "Уменьшить",
+          "menus.view/title.org.statewalker.fragment-image-viewer/zoom-actual.title": "Реальный размер",
+          "menus.view/title.org.statewalker.fragment-image-viewer/zoom-fit.title": "По размеру окна",
+          "menus.view/title.org.statewalker.fragment-image-viewer/zoom-in.title": "Увеличить",
+          "menus.view/title.org.statewalker.fragment-image-viewer/zoom-out.title": "Уменьшить",
           "size.B": "Б",
           "size.KB": "КБ",
           "size.MB": "МБ",

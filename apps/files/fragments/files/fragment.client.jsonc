@@ -1737,7 +1737,7 @@
       "point": "menus",
       "data": {
         "menu": "file",
-        "command": "org.statewalker.files/new-file",
+        "command": "org.statewalker.fragment-files/new-file",
         "group": "1_new",
         "order": 0
       }
@@ -1746,7 +1746,7 @@
       "point": "menus",
       "data": {
         "menu": "file",
-        "command": "org.statewalker.files/new-folder",
+        "command": "org.statewalker.fragment-files/new-folder",
         "group": "1_new",
         "order": 1
       }
@@ -1755,7 +1755,7 @@
       "point": "menus",
       "data": {
         "menu": "file",
-        "command": "org.statewalker.files/open-file",
+        "command": "org.statewalker.fragment-files/open-file",
         "group": "2_open",
         "order": 0
       }
@@ -1764,7 +1764,7 @@
       "point": "menus",
       "data": {
         "menu": "file",
-        "command": "org.statewalker.files/open-with",
+        "command": "org.statewalker.fragment-files/open-with",
         "group": "2_open",
         "order": 1
       }
@@ -1773,7 +1773,7 @@
       "point": "menus",
       "data": {
         "menu": "file",
-        "command": "org.statewalker.files/new-panel",
+        "command": "org.statewalker.fragment-files/new-panel",
         "group": "3_explorer",
         "order": -1
       }
@@ -1782,7 +1782,7 @@
       "point": "menus",
       "data": {
         "menu": "file",
-        "command": "org.statewalker.files/show-explorer",
+        "command": "org.statewalker.fragment-files/show-explorer",
         "group": "3_explorer",
         "order": 0
       }
@@ -1791,7 +1791,7 @@
       "point": "menus",
       "data": {
         "menu": "file",
-        "command": "org.statewalker.files/refresh",
+        "command": "org.statewalker.fragment-files/refresh",
         "group": "3_explorer",
         "order": 1
       }
@@ -1800,7 +1800,7 @@
       "point": "menus",
       "data": {
         "menu": "file",
-        "command": "org.statewalker.files/properties",
+        "command": "org.statewalker.fragment-files/properties",
         "group": "4_properties"
       }
     },
@@ -1808,7 +1808,7 @@
       "point": "menus",
       "data": {
         "menu": "edit",
-        "command": "org.statewalker.files/cut",
+        "command": "org.statewalker.fragment-files/cut",
         "group": "1_clipboard",
         "order": 0
       }
@@ -1817,7 +1817,7 @@
       "point": "menus",
       "data": {
         "menu": "edit",
-        "command": "org.statewalker.files/copy",
+        "command": "org.statewalker.fragment-files/copy",
         "group": "1_clipboard",
         "order": 1
       }
@@ -1826,7 +1826,7 @@
       "point": "menus",
       "data": {
         "menu": "edit",
-        "command": "org.statewalker.files/paste",
+        "command": "org.statewalker.fragment-files/paste",
         "group": "1_clipboard",
         "order": 2
       }
@@ -1835,7 +1835,7 @@
       "point": "menus",
       "data": {
         "menu": "edit",
-        "command": "org.statewalker.files/duplicate",
+        "command": "org.statewalker.fragment-files/duplicate",
         "group": "2_edit",
         "order": 0
       }
@@ -1844,7 +1844,7 @@
       "point": "menus",
       "data": {
         "menu": "edit",
-        "command": "org.statewalker.files/rename",
+        "command": "org.statewalker.fragment-files/rename",
         "group": "2_edit",
         "order": 1
       }
@@ -1853,7 +1853,7 @@
       "point": "menus",
       "data": {
         "menu": "edit",
-        "command": "org.statewalker.files/delete",
+        "command": "org.statewalker.fragment-files/delete",
         "group": "2_edit",
         "order": 2
       }
@@ -1862,7 +1862,7 @@
       "point": "menus",
       "data": {
         "menu": "edit",
-        "command": "org.statewalker.files/copy-path",
+        "command": "org.statewalker.fragment-files/copy-path",
         "group": "3_path"
       }
     },
@@ -1870,458 +1870,458 @@
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.files/open",
+        "command": "org.statewalker.fragment-files/open",
         "group": "1_open",
         "order": 0,
-        "when": "view == org.statewalker.files/explorer && filesItemKind == file"
+        "when": "view == org.statewalker.fragment-files/explorer && filesItemKind == file"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.files/open-with",
+        "command": "org.statewalker.fragment-files/open-with",
         "group": "1_open",
         "order": 1,
-        "when": "view == org.statewalker.files/explorer && filesItemKind == file"
+        "when": "view == org.statewalker.fragment-files/explorer && filesItemKind == file"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.files/open-panel",
+        "command": "org.statewalker.fragment-files/open-panel",
         "group": "1_open",
         "order": 2,
-        "when": "view == org.statewalker.files/explorer && filesItemKind == folder || view == org.statewalker.files/explorer && filesItemKind == root"
+        "when": "view == org.statewalker.fragment-files/explorer && filesItemKind == folder || view == org.statewalker.fragment-files/explorer && filesItemKind == root"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.files/new-file",
+        "command": "org.statewalker.fragment-files/new-file",
         "group": "1_new",
         "order": 0,
-        "when": "view == org.statewalker.files/explorer && filesItemKind == folder || view == org.statewalker.files/explorer && filesItemKind == root"
+        "when": "view == org.statewalker.fragment-files/explorer && filesItemKind == folder || view == org.statewalker.fragment-files/explorer && filesItemKind == root"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.files/new-folder",
+        "command": "org.statewalker.fragment-files/new-folder",
         "group": "1_new",
         "order": 1,
-        "when": "view == org.statewalker.files/explorer && filesItemKind == folder || view == org.statewalker.files/explorer && filesItemKind == root"
+        "when": "view == org.statewalker.fragment-files/explorer && filesItemKind == folder || view == org.statewalker.fragment-files/explorer && filesItemKind == root"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.files/cut",
+        "command": "org.statewalker.fragment-files/cut",
         "group": "2_clipboard",
         "order": 0,
-        "when": "view == org.statewalker.files/explorer && filesItemKind == file || view == org.statewalker.files/explorer && filesItemKind == folder"
+        "when": "view == org.statewalker.fragment-files/explorer && filesItemKind == file || view == org.statewalker.fragment-files/explorer && filesItemKind == folder"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.files/copy",
+        "command": "org.statewalker.fragment-files/copy",
         "group": "2_clipboard",
         "order": 1,
-        "when": "view == org.statewalker.files/explorer && filesItemKind == file || view == org.statewalker.files/explorer && filesItemKind == folder"
+        "when": "view == org.statewalker.fragment-files/explorer && filesItemKind == file || view == org.statewalker.fragment-files/explorer && filesItemKind == folder"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.files/paste",
+        "command": "org.statewalker.fragment-files/paste",
         "group": "2_clipboard",
         "order": 2,
-        "when": "view == org.statewalker.files/explorer && filesItemKind == folder || view == org.statewalker.files/explorer && filesItemKind == root"
+        "when": "view == org.statewalker.fragment-files/explorer && filesItemKind == folder || view == org.statewalker.fragment-files/explorer && filesItemKind == root"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.files/duplicate",
+        "command": "org.statewalker.fragment-files/duplicate",
         "group": "3_edit",
         "order": 0,
-        "when": "view == org.statewalker.files/explorer && filesItemKind == file || view == org.statewalker.files/explorer && filesItemKind == folder"
+        "when": "view == org.statewalker.fragment-files/explorer && filesItemKind == file || view == org.statewalker.fragment-files/explorer && filesItemKind == folder"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.files/rename",
+        "command": "org.statewalker.fragment-files/rename",
         "group": "3_edit",
         "order": 1,
         "title": "Rename…",
-        "when": "view == org.statewalker.files/explorer && filesItemKind == file || view == org.statewalker.files/explorer && filesItemKind == folder"
+        "when": "view == org.statewalker.fragment-files/explorer && filesItemKind == file || view == org.statewalker.fragment-files/explorer && filesItemKind == folder"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.files/delete",
+        "command": "org.statewalker.fragment-files/delete",
         "group": "3_edit",
         "order": 2,
-        "when": "view == org.statewalker.files/explorer && filesItemKind == file || view == org.statewalker.files/explorer && filesItemKind == folder"
+        "when": "view == org.statewalker.fragment-files/explorer && filesItemKind == file || view == org.statewalker.fragment-files/explorer && filesItemKind == folder"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.files/copy-path",
+        "command": "org.statewalker.fragment-files/copy-path",
         "group": "4_path",
         "order": 0,
-        "when": "view == org.statewalker.files/explorer && filesItemKind == file || view == org.statewalker.files/explorer && filesItemKind == folder || view == org.statewalker.files/explorer && filesItemKind == root"
+        "when": "view == org.statewalker.fragment-files/explorer && filesItemKind == file || view == org.statewalker.fragment-files/explorer && filesItemKind == folder || view == org.statewalker.fragment-files/explorer && filesItemKind == root"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.files/properties",
+        "command": "org.statewalker.fragment-files/properties",
         "group": "4_path",
         "order": 1,
         "title": "Properties",
-        "when": "view == org.statewalker.files/explorer && filesItemKind == file || view == org.statewalker.files/explorer && filesItemKind == folder || view == org.statewalker.files/explorer && filesItemKind == root"
+        "when": "view == org.statewalker.fragment-files/explorer && filesItemKind == file || view == org.statewalker.fragment-files/explorer && filesItemKind == folder || view == org.statewalker.fragment-files/explorer && filesItemKind == root"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.files/refresh",
+        "command": "org.statewalker.fragment-files/refresh",
         "group": "5_refresh",
         "title": "Refresh",
-        "when": "view == org.statewalker.files/explorer && filesItemKind == root"
+        "when": "view == org.statewalker.fragment-files/explorer && filesItemKind == root"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/title",
-        "command": "org.statewalker.files/new-file",
+        "command": "org.statewalker.fragment-files/new-file",
         "group": "navigation",
         "order": 0,
         "title": "New File",
         "icon": "file-plus",
-        "when": "view == org.statewalker.files/explorer"
+        "when": "view == org.statewalker.fragment-files/explorer"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/title",
-        "command": "org.statewalker.files/new-folder",
+        "command": "org.statewalker.fragment-files/new-folder",
         "group": "navigation",
         "order": 1,
         "title": "New Folder",
         "icon": "folder-plus",
-        "when": "view == org.statewalker.files/explorer"
+        "when": "view == org.statewalker.fragment-files/explorer"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/title",
-        "command": "org.statewalker.files/refresh",
+        "command": "org.statewalker.fragment-files/refresh",
         "group": "navigation",
         "order": 2,
         "title": "Refresh",
         "icon": "refresh-cw",
-        "when": "view == org.statewalker.files/explorer"
+        "when": "view == org.statewalker.fragment-files/explorer"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/title",
-        "command": "org.statewalker.files/collapse-all",
+        "command": "org.statewalker.fragment-files/collapse-all",
         "group": "navigation",
         "order": 3,
         "title": "Collapse All",
         "icon": "chevrons-down-up",
-        "when": "view == org.statewalker.files/explorer"
+        "when": "view == org.statewalker.fragment-files/explorer"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.files/open",
+        "command": "org.statewalker.fragment-files/open",
         "group": "1_open",
         "order": 0,
-        "when": "view == org.statewalker.files/panel && filesItemKind == file || view == org.statewalker.files/panel && filesItemKind == folder"
+        "when": "view == org.statewalker.fragment-files/panel && filesItemKind == file || view == org.statewalker.fragment-files/panel && filesItemKind == folder"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.files/open-with",
+        "command": "org.statewalker.fragment-files/open-with",
         "group": "1_open",
         "order": 1,
-        "when": "view == org.statewalker.files/panel && filesItemKind == file"
+        "when": "view == org.statewalker.fragment-files/panel && filesItemKind == file"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.files/open-panel",
+        "command": "org.statewalker.fragment-files/open-panel",
         "group": "1_open",
         "order": 2,
-        "when": "view == org.statewalker.files/panel && filesItemKind == folder || view == org.statewalker.files/panel && filesItemKind == panel"
+        "when": "view == org.statewalker.fragment-files/panel && filesItemKind == folder || view == org.statewalker.fragment-files/panel && filesItemKind == panel"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.files/new-file",
+        "command": "org.statewalker.fragment-files/new-file",
         "group": "1_new",
         "order": 0,
-        "when": "view == org.statewalker.files/panel"
+        "when": "view == org.statewalker.fragment-files/panel"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.files/new-folder",
+        "command": "org.statewalker.fragment-files/new-folder",
         "group": "1_new",
         "order": 1,
-        "when": "view == org.statewalker.files/panel"
+        "when": "view == org.statewalker.fragment-files/panel"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.files/cut",
+        "command": "org.statewalker.fragment-files/cut",
         "group": "2_clipboard",
         "order": 0,
-        "when": "view == org.statewalker.files/panel && filesItemKind == file || view == org.statewalker.files/panel && filesItemKind == folder"
+        "when": "view == org.statewalker.fragment-files/panel && filesItemKind == file || view == org.statewalker.fragment-files/panel && filesItemKind == folder"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.files/copy",
+        "command": "org.statewalker.fragment-files/copy",
         "group": "2_clipboard",
         "order": 1,
-        "when": "view == org.statewalker.files/panel && filesItemKind == file || view == org.statewalker.files/panel && filesItemKind == folder"
+        "when": "view == org.statewalker.fragment-files/panel && filesItemKind == file || view == org.statewalker.fragment-files/panel && filesItemKind == folder"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.files/paste",
+        "command": "org.statewalker.fragment-files/paste",
         "group": "2_clipboard",
         "order": 2,
-        "when": "view == org.statewalker.files/panel"
+        "when": "view == org.statewalker.fragment-files/panel"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.files/duplicate",
+        "command": "org.statewalker.fragment-files/duplicate",
         "group": "3_edit",
         "order": 0,
-        "when": "view == org.statewalker.files/panel && filesItemKind == file || view == org.statewalker.files/panel && filesItemKind == folder"
+        "when": "view == org.statewalker.fragment-files/panel && filesItemKind == file || view == org.statewalker.fragment-files/panel && filesItemKind == folder"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.files/rename",
+        "command": "org.statewalker.fragment-files/rename",
         "group": "3_edit",
         "order": 1,
         "title": "Rename…",
-        "when": "view == org.statewalker.files/panel && filesItemKind == file || view == org.statewalker.files/panel && filesItemKind == folder"
+        "when": "view == org.statewalker.fragment-files/panel && filesItemKind == file || view == org.statewalker.fragment-files/panel && filesItemKind == folder"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.files/delete",
+        "command": "org.statewalker.fragment-files/delete",
         "group": "3_edit",
         "order": 2,
-        "when": "view == org.statewalker.files/panel && filesItemKind == file || view == org.statewalker.files/panel && filesItemKind == folder"
+        "when": "view == org.statewalker.fragment-files/panel && filesItemKind == file || view == org.statewalker.fragment-files/panel && filesItemKind == folder"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.files/copy-path",
+        "command": "org.statewalker.fragment-files/copy-path",
         "group": "4_path",
         "order": 0,
-        "when": "view == org.statewalker.files/panel"
+        "when": "view == org.statewalker.fragment-files/panel"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.files/reveal",
+        "command": "org.statewalker.fragment-files/reveal",
         "group": "4_path",
         "order": 1,
-        "when": "view == org.statewalker.files/panel && filesItemKind == file || view == org.statewalker.files/panel && filesItemKind == folder"
+        "when": "view == org.statewalker.fragment-files/panel && filesItemKind == file || view == org.statewalker.fragment-files/panel && filesItemKind == folder"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.files/properties",
+        "command": "org.statewalker.fragment-files/properties",
         "group": "4_path",
         "order": 2,
         "title": "Properties",
-        "when": "view == org.statewalker.files/panel"
+        "when": "view == org.statewalker.fragment-files/panel"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.files/refresh",
+        "command": "org.statewalker.fragment-files/refresh",
         "group": "5_refresh",
         "title": "Refresh",
-        "when": "view == org.statewalker.files/panel && filesItemKind == panel"
+        "when": "view == org.statewalker.fragment-files/panel && filesItemKind == panel"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/title",
-        "command": "org.statewalker.files/new-file",
+        "command": "org.statewalker.fragment-files/new-file",
         "group": "navigation",
         "order": 0,
         "title": "New File",
         "icon": "file-plus",
-        "when": "view == org.statewalker.files/panel"
+        "when": "view == org.statewalker.fragment-files/panel"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/title",
-        "command": "org.statewalker.files/new-folder",
+        "command": "org.statewalker.fragment-files/new-folder",
         "group": "navigation",
         "order": 1,
         "title": "New Folder",
         "icon": "folder-plus",
-        "when": "view == org.statewalker.files/panel"
+        "when": "view == org.statewalker.fragment-files/panel"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/title",
-        "command": "org.statewalker.files/new-panel",
+        "command": "org.statewalker.fragment-files/new-panel",
         "group": "navigation",
         "order": 2,
         "title": "New File Panel",
         "icon": "columns-2",
-        "when": "view == org.statewalker.files/panel"
+        "when": "view == org.statewalker.fragment-files/panel"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/title",
-        "command": "org.statewalker.files/refresh",
+        "command": "org.statewalker.fragment-files/refresh",
         "group": "navigation",
         "order": 3,
         "title": "Refresh",
         "icon": "refresh-cw",
-        "when": "view == org.statewalker.files/panel"
+        "when": "view == org.statewalker.fragment-files/panel"
       }
     },
     {
       "point": "keybindings",
       "data": {
         "key": "f2",
-        "command": "org.statewalker.files/rename",
-        "when": "activeView == org.statewalker.files/explorer && !inputFocus || activeView == org.statewalker.files/panel && !inputFocus"
+        "command": "org.statewalker.fragment-files/rename",
+        "when": "activeView == org.statewalker.fragment-files/explorer && !inputFocus || activeView == org.statewalker.fragment-files/panel && !inputFocus"
       }
     },
     {
       "point": "keybindings",
       "data": {
         "key": "delete",
-        "command": "org.statewalker.files/delete",
-        "when": "activeView == org.statewalker.files/explorer && !inputFocus || activeView == org.statewalker.files/panel && !inputFocus"
+        "command": "org.statewalker.fragment-files/delete",
+        "when": "activeView == org.statewalker.fragment-files/explorer && !inputFocus || activeView == org.statewalker.fragment-files/panel && !inputFocus"
       }
     },
     {
       "point": "keybindings",
       "data": {
         "key": "ctrl+c",
-        "command": "org.statewalker.files/copy",
-        "when": "activeView == org.statewalker.files/explorer && !inputFocus || activeView == org.statewalker.files/panel && !inputFocus"
+        "command": "org.statewalker.fragment-files/copy",
+        "when": "activeView == org.statewalker.fragment-files/explorer && !inputFocus || activeView == org.statewalker.fragment-files/panel && !inputFocus"
       }
     },
     {
       "point": "keybindings",
       "data": {
         "key": "ctrl+x",
-        "command": "org.statewalker.files/cut",
-        "when": "activeView == org.statewalker.files/explorer && !inputFocus || activeView == org.statewalker.files/panel && !inputFocus"
+        "command": "org.statewalker.fragment-files/cut",
+        "when": "activeView == org.statewalker.fragment-files/explorer && !inputFocus || activeView == org.statewalker.fragment-files/panel && !inputFocus"
       }
     },
     {
       "point": "keybindings",
       "data": {
         "key": "ctrl+v",
-        "command": "org.statewalker.files/paste",
-        "when": "activeView == org.statewalker.files/explorer && !inputFocus || activeView == org.statewalker.files/panel && !inputFocus"
+        "command": "org.statewalker.fragment-files/paste",
+        "when": "activeView == org.statewalker.fragment-files/explorer && !inputFocus || activeView == org.statewalker.fragment-files/panel && !inputFocus"
       }
     },
     {
       "point": "keybindings",
       "data": {
         "key": "ctrl+n",
-        "command": "org.statewalker.files/new-file"
+        "command": "org.statewalker.fragment-files/new-file"
       }
     },
     {
       "point": "keybindings",
       "data": {
         "key": "alt+n",
-        "command": "org.statewalker.files/new-file"
+        "command": "org.statewalker.fragment-files/new-file"
       }
     },
     {
       "point": "keybindings",
       "data": {
         "key": "ctrl+o",
-        "command": "org.statewalker.files/open-file"
+        "command": "org.statewalker.fragment-files/open-file"
       }
     },
     {
       "point": "keybindings",
       "data": {
         "key": "ctrl+shift+e",
-        "command": "org.statewalker.files/show-explorer"
+        "command": "org.statewalker.fragment-files/show-explorer"
       }
     },
     {
@@ -2558,7 +2558,7 @@
       "data": {
         "id": "explorer",
         "title": "Explorer",
-        "view": "org.statewalker.files/explorer",
+        "view": "org.statewalker.fragment-files/explorer",
         "icon": "files",
         "order": 0
       }
@@ -2571,7 +2571,7 @@
         "tooltip": "Where Browser Storage keeps its files",
         "icon": "hard-drive",
         "alignment": "left",
-        "command": "org.statewalker.files/show-explorer"
+        "command": "org.statewalker.fragment-files/show-explorer"
       }
     },
     {
@@ -2582,7 +2582,7 @@
         "tooltip": "The explorer's selection",
         "alignment": "left",
         "order": 1,
-        "when": "activeView == org.statewalker.files/explorer"
+        "when": "activeView == org.statewalker.fragment-files/explorer"
       }
     },
     {
@@ -2594,7 +2594,7 @@
         "icon": "folder-open",
         "alignment": "left",
         "order": 1,
-        "when": "activeView == org.statewalker.files/panel"
+        "when": "activeView == org.statewalker.fragment-files/panel"
       }
     },
     {
@@ -2657,7 +2657,7 @@
       "point": "menus",
       "data": {
         "menu": "view",
-        "command": "org.statewalker.files/show-explorer",
+        "command": "org.statewalker.fragment-files/show-explorer",
         "group": "1_views",
         "order": 0
       }
@@ -2666,7 +2666,7 @@
       "point": "menus",
       "data": {
         "menu": "view",
-        "command": "org.statewalker.files/new-panel",
+        "command": "org.statewalker.fragment-files/new-panel",
         "group": "1_views",
         "order": 1
       }
@@ -2675,7 +2675,7 @@
       "point": "menus",
       "data": {
         "menu": "view",
-        "command": "org.statewalker.files/choose-language",
+        "command": "org.statewalker.fragment-files/choose-language",
         "group": "9_language",
         "order": 0
       }
@@ -2689,7 +2689,7 @@
         "icon": "globe",
         "alignment": "right",
         "order": 100,
-        "command": "org.statewalker.files/choose-language"
+        "command": "org.statewalker.fragment-files/choose-language"
       }
     },
     {
@@ -2724,7 +2724,7 @@
       "point": "settings",
       "data": {
         "title": "Files",
-        "category": "org.statewalker.files/files",
+        "category": "org.statewalker.fragment-files/files",
         "description": "How the Explorer shows your files, where Browser Storage keeps them, and which editor opens each kind of file.",
         "schema": {
           "type": "object",
@@ -3074,14 +3074,14 @@
           "menus.edit.title": "Édition",
           "menus.file.title": "Fichier",
           "menus.view.title": "Affichage",
-          "menus.view/context.org.statewalker.files/properties.title": "Propriétés",
-          "menus.view/context.org.statewalker.files/refresh.title": "Actualiser",
-          "menus.view/context.org.statewalker.files/rename.title": "Renommer…",
-          "menus.view/title.org.statewalker.files/collapse-all.title": "Tout replier",
-          "menus.view/title.org.statewalker.files/new-file.title": "Nouveau fichier",
-          "menus.view/title.org.statewalker.files/new-folder.title": "Nouveau dossier",
-          "menus.view/title.org.statewalker.files/new-panel.title": "Nouveau panneau de fichiers",
-          "menus.view/title.org.statewalker.files/refresh.title": "Actualiser",
+          "menus.view/context.org.statewalker.fragment-files/properties.title": "Propriétés",
+          "menus.view/context.org.statewalker.fragment-files/refresh.title": "Actualiser",
+          "menus.view/context.org.statewalker.fragment-files/rename.title": "Renommer…",
+          "menus.view/title.org.statewalker.fragment-files/collapse-all.title": "Tout replier",
+          "menus.view/title.org.statewalker.fragment-files/new-file.title": "Nouveau fichier",
+          "menus.view/title.org.statewalker.fragment-files/new-folder.title": "Nouveau dossier",
+          "menus.view/title.org.statewalker.fragment-files/new-panel.title": "Nouveau panneau de fichiers",
+          "menus.view/title.org.statewalker.fragment-files/refresh.title": "Actualiser",
           "mounts.browser": "Stockage du navigateur",
           "mounts.temp": "Temporaire",
           "notifications.copied-path.message": "{uri}",
@@ -3351,14 +3351,14 @@
           "menus.edit.title": "Bearbeiten",
           "menus.file.title": "Datei",
           "menus.view.title": "Ansicht",
-          "menus.view/context.org.statewalker.files/properties.title": "Eigenschaften",
-          "menus.view/context.org.statewalker.files/refresh.title": "Aktualisieren",
-          "menus.view/context.org.statewalker.files/rename.title": "Umbenennen…",
-          "menus.view/title.org.statewalker.files/collapse-all.title": "Alle einklappen",
-          "menus.view/title.org.statewalker.files/new-file.title": "Neue Datei",
-          "menus.view/title.org.statewalker.files/new-folder.title": "Neuer Ordner",
-          "menus.view/title.org.statewalker.files/new-panel.title": "Neuer Dateibereich",
-          "menus.view/title.org.statewalker.files/refresh.title": "Aktualisieren",
+          "menus.view/context.org.statewalker.fragment-files/properties.title": "Eigenschaften",
+          "menus.view/context.org.statewalker.fragment-files/refresh.title": "Aktualisieren",
+          "menus.view/context.org.statewalker.fragment-files/rename.title": "Umbenennen…",
+          "menus.view/title.org.statewalker.fragment-files/collapse-all.title": "Alle einklappen",
+          "menus.view/title.org.statewalker.fragment-files/new-file.title": "Neue Datei",
+          "menus.view/title.org.statewalker.fragment-files/new-folder.title": "Neuer Ordner",
+          "menus.view/title.org.statewalker.fragment-files/new-panel.title": "Neuer Dateibereich",
+          "menus.view/title.org.statewalker.fragment-files/refresh.title": "Aktualisieren",
           "mounts.browser": "Browser-Speicher",
           "mounts.temp": "Temporär",
           "notifications.copied-path.message": "{uri}",
@@ -3628,14 +3628,14 @@
           "menus.edit.title": "Правка",
           "menus.file.title": "Файл",
           "menus.view.title": "Вид",
-          "menus.view/context.org.statewalker.files/properties.title": "Свойства",
-          "menus.view/context.org.statewalker.files/refresh.title": "Обновить",
-          "menus.view/context.org.statewalker.files/rename.title": "Переименовать…",
-          "menus.view/title.org.statewalker.files/collapse-all.title": "Свернуть всё",
-          "menus.view/title.org.statewalker.files/new-file.title": "Новый файл",
-          "menus.view/title.org.statewalker.files/new-folder.title": "Новая папка",
-          "menus.view/title.org.statewalker.files/new-panel.title": "Новая файловая панель",
-          "menus.view/title.org.statewalker.files/refresh.title": "Обновить",
+          "menus.view/context.org.statewalker.fragment-files/properties.title": "Свойства",
+          "menus.view/context.org.statewalker.fragment-files/refresh.title": "Обновить",
+          "menus.view/context.org.statewalker.fragment-files/rename.title": "Переименовать…",
+          "menus.view/title.org.statewalker.fragment-files/collapse-all.title": "Свернуть всё",
+          "menus.view/title.org.statewalker.fragment-files/new-file.title": "Новый файл",
+          "menus.view/title.org.statewalker.fragment-files/new-folder.title": "Новая папка",
+          "menus.view/title.org.statewalker.fragment-files/new-panel.title": "Новая файловая панель",
+          "menus.view/title.org.statewalker.fragment-files/refresh.title": "Обновить",
           "mounts.browser": "Хранилище браузера",
           "mounts.temp": "Временные",
           "notifications.copied-path.message": "{uri}",

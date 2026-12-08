@@ -26,6 +26,7 @@ import {
   useToolbarSchema,
 } from "@portabletext/toolbar";
 import { dialogs } from "@statewalker/client.core";
+import { textIn, useLanguage } from "@statewalker/file-editor.view.react";
 import {
   Button,
   DropdownMenu,
@@ -53,9 +54,8 @@ import {
   Undo2,
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { textIn, useLanguage } from "../../text-editor/client/editor/i18n.js";
 
-const FRAGMENT = "org.statewalker.portable-text";
+const FRAGMENT = "org.statewalker.fragment-portable-text";
 /** This fragment's texts in the interface language (its bundles in fragment.client.jsonc). */
 export const t = textIn(FRAGMENT);
 

@@ -3,7 +3,7 @@
 // `@statewalker/client.core`.
 import type { ViewPanel } from "@statewalker/client.core";
 
-export const FILES = "org.statewalker.files";
+export const FILES = "org.statewalker.fragment-files";
 export const READ = `${FILES}/read`;
 export const WRITE = `${FILES}/write`;
 export const STAT = `${FILES}/stat`;
@@ -17,7 +17,7 @@ export function uriOf(panel: ViewPanel): string | undefined {
   return panel.instance;
 }
 
-/** What `org.statewalker.files/read` answers. */
+/** What `org.statewalker.fragment-files/read` answers. */
 export interface ReadResult {
   readonly uri: string;
   readonly text?: string;

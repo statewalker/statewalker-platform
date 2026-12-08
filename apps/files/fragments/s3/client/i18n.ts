@@ -4,7 +4,7 @@
 import { l10n, translator } from "@statewalker/client.core";
 import { useEffect, useState } from "react";
 
-export const S3 = "org.statewalker.s3";
+export const S3 = "org.statewalker.fragment-s3";
 
 const translate = translator(S3);
 

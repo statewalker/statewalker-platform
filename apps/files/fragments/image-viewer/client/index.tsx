@@ -1,14 +1,14 @@
 // The client half of the image viewer: one tab per image (the `viewer` view, opened by
-// org.statewalker.files for image/* through the `editors` point), read through
-// org.statewalker.files' `read` as base64 and shown from a blob: URL in an <img> (an SVG's scripts
+// org.statewalker.fragment-files for image/* through the `editors` point), read through
+// org.statewalker.fragment-files' `read` as base64 and shown from a blob: URL in an <img> (an SVG's scripts
 // never run there), on a checkerboard. Zoom: fit (the default), actual size, the presets in
 // between, ctrl+wheel, the view's title buttons and keys; a click on the image toggles fit and
 // actual size. React, shadcn and the
 // client API come from the shell's import map.
 import { commands, type ListViewsResult, type ViewPanel } from "@statewalker/client.core";
+import { textIn, useLanguage } from "@statewalker/file-editor.view.react";
 import { Button } from "@statewalker/ui.view.shadcn";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { textIn, useLanguage } from "../../text-editor/client/editor/i18n.js";
 import {
   formatBytes,
   formatZoom,
@@ -20,14 +20,14 @@ import {
 } from "./zoom.js";
 
 /** This fragment's texts in the interface language (its bundles in fragment.client.jsonc). */
-const t = textIn("org.statewalker.image-viewer");
+const t = textIn("org.statewalker.fragment-image-viewer");
 const byteUnits = (): readonly [string, string, string] => [
   t("size.B", {}, "B"),
   t("size.KB", {}, "KB"),
   t("size.MB", {}, "MB"),
 ];
-const READ = "org.statewalker.files/read";
-const STAT = "org.statewalker.files/stat";
+const READ = "org.statewalker.fragment-files/read";
+const STAT = "org.statewalker.fragment-files/stat";
 const LIST_VIEWS = "system.workbench/list-views";
 
 /** What one open viewer offers the zoom commands. */

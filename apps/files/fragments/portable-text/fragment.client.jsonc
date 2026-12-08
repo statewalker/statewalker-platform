@@ -1,5 +1,5 @@
 // The client aspect of the PortableText fragment: the rich-text editor (one tab per Markdown file,
-// an `editors` entry of org.statewalker.files for text/markdown at priority 5, below the Markdown
+// an `editors` entry of org.statewalker.fragment-files for text/markdown at priority 5, below the Markdown
 // editor's 10), its Save command (Ctrl+S) and "Open Markdown Source", their entries in the
 // editor's title, context, tab and File menus, the "Save changes?" and link dialogs, and the
 // status bar items reading the active editor's context keys (block style, words, encoding,
@@ -22,11 +22,11 @@
       }
     },
     {
-      "point": "org.statewalker.files/editors",
+      "point": "org.statewalker.fragment-files/editors",
       "data": {
         "id": "portable-text",
         "title": "Rich Text (PortableText)",
-        "view": "org.statewalker.portable-text/editor",
+        "view": "org.statewalker.fragment-portable-text/editor",
         "mimeTypes": ["text/markdown"],
         "extensions": [".md", ".markdown"],
         "priority": 5
@@ -136,57 +136,57 @@
       "point": "keybindings",
       "data": {
         "key": "ctrl+s",
-        "command": "org.statewalker.portable-text/save",
-        "when": "activeView == org.statewalker.portable-text/editor"
+        "command": "org.statewalker.fragment-portable-text/save",
+        "when": "activeView == org.statewalker.fragment-portable-text/editor"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/title",
-        "command": "org.statewalker.portable-text/open-source",
+        "command": "org.statewalker.fragment-portable-text/open-source",
         "title": "Open Markdown Source",
         "icon": "file-code",
         "group": "navigation",
-        "when": "view == org.statewalker.portable-text/editor"
+        "when": "view == org.statewalker.fragment-portable-text/editor"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.portable-text/save",
+        "command": "org.statewalker.fragment-portable-text/save",
         "group": "1_save",
-        "when": "view == org.statewalker.portable-text/editor"
+        "when": "view == org.statewalker.fragment-portable-text/editor"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.portable-text/open-source",
+        "command": "org.statewalker.fragment-portable-text/open-source",
         "title": "Open Markdown Source",
         "group": "2_markdown",
-        "when": "view == org.statewalker.portable-text/editor"
+        "when": "view == org.statewalker.fragment-portable-text/editor"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/tab",
-        "command": "org.statewalker.portable-text/open-source",
+        "command": "org.statewalker.fragment-portable-text/open-source",
         "title": "Open Markdown Source",
         "group": "2_markdown",
-        "when": "view == org.statewalker.portable-text/editor"
+        "when": "view == org.statewalker.fragment-portable-text/editor"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "file",
-        "command": "org.statewalker.portable-text/save",
+        "command": "org.statewalker.fragment-portable-text/save",
         "group": "2_save",
-        "when": "activeView == org.statewalker.portable-text/editor"
+        "when": "activeView == org.statewalker.fragment-portable-text/editor"
       }
     },
     {
@@ -258,7 +258,7 @@
         "tooltip": "Block style",
         "alignment": "right",
         "order": 9,
-        "when": "activeView == org.statewalker.portable-text/editor"
+        "when": "activeView == org.statewalker.fragment-portable-text/editor"
       }
     },
     {
@@ -269,7 +269,7 @@
         "tooltip": "Words",
         "alignment": "right",
         "order": 10,
-        "when": "activeView == org.statewalker.portable-text/editor"
+        "when": "activeView == org.statewalker.fragment-portable-text/editor"
       }
     },
     {
@@ -280,7 +280,7 @@
         "tooltip": "Encoding",
         "alignment": "right",
         "order": 12,
-        "when": "activeView == org.statewalker.portable-text/editor"
+        "when": "activeView == org.statewalker.fragment-portable-text/editor"
       }
     },
     {
@@ -291,7 +291,7 @@
         "tooltip": "Language",
         "alignment": "right",
         "order": 13,
-        "when": "activeView == org.statewalker.portable-text/editor"
+        "when": "activeView == org.statewalker.fragment-portable-text/editor"
       }
     },
     {
@@ -382,9 +382,9 @@
           "editor.placeholder": "Commencez à écrire…",
           "editor.unreadable": "{name} ne peut pas être lu : {error}",
           "editors.portable-text.title": "Texte enrichi (PortableText)",
-          "menus.view/context.org.statewalker.portable-text/open-source.title": "Ouvrir la source Markdown",
-          "menus.view/tab.org.statewalker.portable-text/open-source.title": "Ouvrir la source Markdown",
-          "menus.view/title.org.statewalker.portable-text/open-source.title": "Ouvrir la source Markdown",
+          "menus.view/context.org.statewalker.fragment-portable-text/open-source.title": "Ouvrir la source Markdown",
+          "menus.view/tab.org.statewalker.fragment-portable-text/open-source.title": "Ouvrir la source Markdown",
+          "menus.view/title.org.statewalker.fragment-portable-text/open-source.title": "Ouvrir la source Markdown",
           "notifications.save-failed.message": "{error}",
           "notifications.save-failed.title": "Impossible d'enregistrer {name}",
           "schema.annotation.link": "Lien",
@@ -457,9 +457,9 @@
           "editor.placeholder": "Schreiben Sie los…",
           "editor.unreadable": "{name} kann nicht gelesen werden: {error}",
           "editors.portable-text.title": "Rich Text (PortableText)",
-          "menus.view/context.org.statewalker.portable-text/open-source.title": "Markdown-Quelltext öffnen",
-          "menus.view/tab.org.statewalker.portable-text/open-source.title": "Markdown-Quelltext öffnen",
-          "menus.view/title.org.statewalker.portable-text/open-source.title": "Markdown-Quelltext öffnen",
+          "menus.view/context.org.statewalker.fragment-portable-text/open-source.title": "Markdown-Quelltext öffnen",
+          "menus.view/tab.org.statewalker.fragment-portable-text/open-source.title": "Markdown-Quelltext öffnen",
+          "menus.view/title.org.statewalker.fragment-portable-text/open-source.title": "Markdown-Quelltext öffnen",
           "notifications.save-failed.message": "{error}",
           "notifications.save-failed.title": "{name} konnte nicht gespeichert werden",
           "schema.annotation.link": "Link",
@@ -532,9 +532,9 @@
           "editor.placeholder": "Начните писать…",
           "editor.unreadable": "Не удаётся прочитать {name}: {error}",
           "editors.portable-text.title": "Форматированный текст (PortableText)",
-          "menus.view/context.org.statewalker.portable-text/open-source.title": "Открыть исходный Markdown",
-          "menus.view/tab.org.statewalker.portable-text/open-source.title": "Открыть исходный Markdown",
-          "menus.view/title.org.statewalker.portable-text/open-source.title": "Открыть исходный Markdown",
+          "menus.view/context.org.statewalker.fragment-portable-text/open-source.title": "Открыть исходный Markdown",
+          "menus.view/tab.org.statewalker.fragment-portable-text/open-source.title": "Открыть исходный Markdown",
+          "menus.view/title.org.statewalker.fragment-portable-text/open-source.title": "Открыть исходный Markdown",
           "notifications.save-failed.message": "{error}",
           "notifications.save-failed.title": "Не удалось сохранить {name}",
           "schema.annotation.link": "Ссылка",

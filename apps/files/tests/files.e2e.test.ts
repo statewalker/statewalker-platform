@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const DIST = join(ROOT, "dist");
-const FILES = "org.statewalker.files";
+const FILES = "org.statewalker.fragment-files";
 
 let browser: Browser;
 let app: Launched;
@@ -93,13 +93,13 @@ describe("the files demo", () => {
     );
     // Markdown opens in the Markdown fragment's editor, the PNG in the image viewer.
     const ideas = opened.find((v) => v.instance === "file:///browser/notes/ideas.md");
-    expect(ideas?.view).toMatch(/^org\.statewalker\.(markdown|text-editor)\//);
+    expect(ideas?.view).toMatch(/^org\.statewalker\.fragment-(markdown|text-editor)\//);
     await expand(page, "file:///browser/media");
     await row(page, "file:///browser/media/gradient.png").dblclick();
     await tab(page, "gradient.png").waitFor();
     expect(
       (await views(page)).find((v) => v.instance === "file:///browser/media/gradient.png")?.view,
-    ).toBe("org.statewalker.image-viewer/viewer");
+    ).toBe("org.statewalker.fragment-image-viewer/viewer");
     expect(errors).toEqual([]);
   });
 
@@ -349,7 +349,7 @@ describe("the files demo", () => {
           "../../node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
         extensions: [
           {
-            point: "org.statewalker.files/file-types",
+            point: "org.statewalker.fragment-files/file-types",
             data: {
               mimeType: "application/x-demo",
               extensions: [".demo"],
@@ -358,11 +358,11 @@ describe("the files demo", () => {
             },
           },
           {
-            point: "org.statewalker.files/editors",
+            point: "org.statewalker.fragment-files/editors",
             data: {
               id: "demo",
               title: "Demo Editor",
-              view: "org.statewalker.text-editor/editor",
+              view: "org.statewalker.fragment-text-editor/editor",
               mimeTypes: ["application/x-demo"],
               priority: 10,
             },
@@ -394,7 +394,7 @@ describe("the files demo", () => {
     await row(page, "file:///temp/report.demo").dblclick();
     await tab(page, "report.demo").waitFor();
     expect((await views(page)).find((v) => v.instance === "file:///temp/report.demo")?.view).toBe(
-      "org.statewalker.text-editor/editor",
+      "org.statewalker.fragment-text-editor/editor",
     );
     expect(errors).toEqual([]);
   });

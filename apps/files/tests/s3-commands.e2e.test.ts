@@ -1,6 +1,6 @@
 // The S3 fragment through its commands in Chromium (`pnpm run build` first), against rustfs
 // (tests/s3-support.ts; skipped when it does not answer): the vault created, a storage added with
-// `org.statewalker.s3/add-connection`, its key kept in the vault and handed to the server half,
+// `org.statewalker.fragment-s3/add-connection`, its key kept in the vault and handed to the server half,
 // which serves the bucket as a FilesApi; the mount `file:///s3-<id>` in the Explorer, unavailable
 // while the vault is locked (after a reload too) and back once unlocked; files written, read,
 // copied and moved within the bucket and across Browser Storage and Temporary through the files
@@ -24,8 +24,8 @@ import {
 
 const ROOT = resolve(import.meta.dirname, "..");
 const DIST = join(ROOT, "dist");
-const FILES = "org.statewalker.files";
-const S3 = "org.statewalker.s3";
+const FILES = "org.statewalker.fragment-files";
+const S3 = "org.statewalker.fragment-s3";
 const PASSWORD = "a long test password";
 const available = await s3Available();
 
@@ -121,9 +121,11 @@ describe.skipIf(!available)("S3 storages through the commands", () => {
     const mount = `file:///s3-${id}`;
     const stored = await page.evaluate(async () => ({
       settings: JSON.parse(
-        String(window.platform.settings.of("org.statewalker.s3").get("connections")),
+        String(window.platform.settings.of("org.statewalker.fragment-s3").get("connections")),
       ) as Record<string, unknown>[],
-      names: await window.platform.settings.categorySecrets("org.statewalker.s3/storages")?.names(),
+      names: await window.platform.settings
+        .categorySecrets("org.statewalker.fragment-s3/storages")
+        ?.names(),
     }));
     expect(stored.settings).toMatchObject([{ id, bucket, prefix: "work" }]);
     expect(Object.keys(stored.settings[0] ?? {})).not.toContain("secretAccessKey");
@@ -141,8 +143,9 @@ describe.skipIf(!available)("S3 storages through the commands", () => {
     expect(
       await page.evaluate(
         () =>
-          JSON.parse(String(window.platform.settings.of("org.statewalker.s3").get("connections")))
-            .length,
+          JSON.parse(
+            String(window.platform.settings.of("org.statewalker.fragment-s3").get("connections")),
+          ).length,
       ),
     ).toBe(1);
     await expect.poll(() => mountState(page, id), { timeout: 30_000 }).toBe("ready");
@@ -251,7 +254,7 @@ describe.skipIf(!available)("S3 storages through the commands", () => {
     await row(page, mount).waitFor({ state: "detached" });
     expect(
       await page.evaluate(() =>
-        window.platform.settings.categorySecrets("org.statewalker.s3/storages")?.names(),
+        window.platform.settings.categorySecrets("org.statewalker.fragment-s3/storages")?.names(),
       ),
     ).toEqual([]);
     expect(await objectText(bucket, "work/hi.md")).toBe("# Hello");

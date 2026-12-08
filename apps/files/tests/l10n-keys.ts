@@ -109,11 +109,11 @@ export function derivedKeys(aspect: Aspect): Map<string, string> {
         put(`settings-categories.${data.id}.title`, data.title);
         put(`settings-categories.${data.id}.description`, data.description);
         break;
-      case "org.statewalker.files/editors":
+      case "org.statewalker.fragment-files/editors":
         // Open With's names, read by the files fragment in the contributor's namespace.
         put(`editors.${data.id}.title`, data.title);
         break;
-      case "org.statewalker.files/file-types":
+      case "org.statewalker.fragment-files/file-types":
         put(`file-types.${data.mimeType}.title`, data.title);
         break;
     }

@@ -3,15 +3,16 @@
 // change, checked (the id's pattern, no clash with a built-in mount or an earlier one), and the
 // whole told to the files fragment, which rebuilds its composite FilesApi from them. Free of the
 // client API, so Node tests drive it with plain extensions.
-import type { FilesApi } from "@statewalker/webrun-files";
-import { CompositeFilesApi } from "@statewalker/webrun-files-composite";
-import { MemFilesApi } from "@statewalker/webrun-files-mem";
+
 import {
   MOUNT_ID_PATTERN,
   type MountDescriptor,
   type MountSource,
   type MountTypeData,
-} from "./mount-types.js";
+} from "@statewalker/files.core";
+import type { FilesApi } from "@statewalker/webrun-files";
+import { CompositeFilesApi } from "@statewalker/webrun-files-composite";
+import { MemFilesApi } from "@statewalker/webrun-files-mem";
 
 /** A `mount-types` extension as the registry needs it (the client API's `ClientExtension`). */
 export interface MountTypeExtension {

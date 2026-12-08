@@ -13,12 +13,11 @@ import {
   useEditor,
 } from "@portabletext/editor";
 import { commands } from "@statewalker/client.core";
+import { READ, type ReadResult, textIn } from "@statewalker/file-editor.view.react";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
-import { textIn } from "../../text-editor/client/editor/i18n.js";
-import { READ, type ReadResult } from "../../text-editor/client/editor/panel.js";
 
 /** This fragment's texts in the interface language (its bundles in fragment.client.jsonc). */
-const t = textIn("org.statewalker.portable-text");
+const t = textIn("org.statewalker.fragment-portable-text");
 
 /** The document's URI, so relative image paths resolve against it. */
 export const DocumentUri = createContext<string | undefined>(undefined);

@@ -1,6 +1,6 @@
 // The FilesTree catalog component's view: the mounts as roots, folders expanded on click, file
 // icons by type, a selection moved with the arrow keys, Enter or a double click opening a file
-// (its `open` event, routed by system.a2ui to `org.statewalker.files/open`), entries dragged onto
+// (its `open` event, routed by system.a2ui to `org.statewalker.fragment-files/open`), entries dragged onto
 // a folder (from the tree or a file panel) copied or moved there as the drop dialog asks
 // (transfers.ts), and a right click
 // describing the item under the pointer on the Explorer's panel (`filesItemKind`), so the

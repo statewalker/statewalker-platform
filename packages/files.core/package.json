@@ -1,0 +1,31 @@
+{
+  "name": "@statewalker/files.core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The files fragment's public contract: the mount-type point's types. statewalker/statewalker-root#626 folds mime.core, explorer.core, file-mounts.core and file-panels.core into it before its first release. Shipped as TypeScript sources for now.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/statewalker/statewalker-platform.git",
+    "directory": "packages/files.core"
+  },
+  "exports": {
+    "./package.json": "./package.json",
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "test": "vitest run --passWithNoTests",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@statewalker/webrun-files": "catalog:"
+  },
+  "devDependencies": {
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

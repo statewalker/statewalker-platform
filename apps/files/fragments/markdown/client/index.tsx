@@ -5,6 +5,23 @@
 // map; CodeMirror and marked are bundled here.
 import { commands, type ViewPanel, type ViewProps } from "@statewalker/client.core";
 import {
+  basename,
+  FILES,
+  FileEditor,
+  type FileEditorOptions,
+  languageOf,
+  OPEN_VIEW,
+  READ,
+  type ReadResult,
+  revealLine,
+  SessionRegistry,
+  saveCommand,
+  targetSession,
+  textIn,
+  uriOf,
+  useLanguage,
+} from "@statewalker/file-editor.view.react";
+import {
   type MouseEvent,
   useDeferredValue,
   useEffect,
@@ -13,28 +30,11 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { revealLine } from "../../text-editor/client/editor/codemirror.js";
-import {
-  FileEditor,
-  type FileEditorOptions,
-  saveCommand,
-  targetSession,
-} from "../../text-editor/client/editor/file-editor.js";
-import { textIn, useLanguage } from "../../text-editor/client/editor/i18n.js";
-import { basename, languageOf } from "../../text-editor/client/editor/languages.js";
-import {
-  FILES,
-  OPEN_VIEW,
-  READ,
-  type ReadResult,
-  uriOf,
-} from "../../text-editor/client/editor/panel.js";
-import { SessionRegistry } from "../../text-editor/client/editor/session.js";
 import { headingAt, parseOutline } from "./outline.js";
 import { createRenderer } from "./render.js";
 import { markdownStore } from "./store.js";
 
-const MARKDOWN = "org.statewalker.markdown";
+const MARKDOWN = "org.statewalker.fragment-markdown";
 /** This fragment's texts in the interface language (its bundles in fragment.client.jsonc). */
 const t = textIn(MARKDOWN);
 const PREVIEW_VIEW = `${MARKDOWN}/preview`;
@@ -139,7 +139,7 @@ export function MarkdownPreviewView({ panel }: ViewProps) {
   const html = useMemo(() => (deferred === undefined ? "" : render(deferred)), [deferred, render]);
   const body = useRef<HTMLDivElement>(null);
 
-  // Images next to the document: read through org.statewalker.files, shown as data URLs.
+  // Images next to the document: read through org.statewalker.fragment-files, shown as data URLs.
   useEffect(() => {
     const root = body.current;
     if (!root) return;

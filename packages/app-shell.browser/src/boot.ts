@@ -315,6 +315,15 @@ export interface BootOptions {
   /** The user's profile; localStorage under `<application id>:` by default. */
   readonly profile?: ProfileStore;
   /**
+   * Runs once the profile and the vault are loaded, before anything reads them (the kernel's
+   * records, settings, layouts, secrets): the app's own migrations of stored data, such as
+   * renamed fragment ids (statewalker-root#625). A rejection stops the boot.
+   */
+  readonly migrate?: (stores: {
+    readonly profile: ProfileStore;
+    readonly vault: Vault;
+  }) => Promise<void> | void;
+  /**
    * The fragments' server halves, as the launch configuration runs them (statewalker-root#436):
    * the client API's `servers`. None: no server halves, the client halves keep their own state.
    */
@@ -710,6 +719,7 @@ export async function boot({
   awaitServerHalf = true,
   requireBaseline = true,
   profile,
+  migrate,
   servers,
   removeServerData,
   serverHalf,
@@ -733,6 +743,7 @@ export async function boot({
   // Locked, unlocked by a key remembered on this device, absent, or unreadable (and left alone).
   await system.vault.load();
   const userProfile = profile ?? system.store;
+  await migrate?.({ profile: userProfile, vault: system.vault });
   const appearance = createSystemAppearance({ brand: definition.brand });
   // One slot bus for the kernel and system.security, whose approvals system.agents follows.
   const slots = new Slots();

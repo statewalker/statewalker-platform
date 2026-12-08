@@ -1,8 +1,12 @@
 import type { PortableTextBlock } from "@portabletext/editor";
 import { describe, expect, it } from "vitest";
-import { seed } from "../../files/client/seed.js";
-import { blocksToMarkdown, markdownToBlocks, normalizeMarkdown } from "./markdown.js";
-import { blockTypes, schemaDefinition } from "./schema.js";
+import { seed } from "../fragments/files/client/seed.js";
+import {
+  blocksToMarkdown,
+  markdownToBlocks,
+  normalizeMarkdown,
+} from "../fragments/portable-text/client/markdown.js";
+import { blockTypes, schemaDefinition } from "../fragments/portable-text/client/schema.js";
 
 /** Blocks without their keys (regenerated on every parse): what must survive a round trip. */
 function structure(value: unknown): unknown {

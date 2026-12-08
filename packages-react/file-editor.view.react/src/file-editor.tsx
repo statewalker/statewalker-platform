@@ -1,5 +1,5 @@
 // The editor panel the text and Markdown editors share: it reads its file through
-// org.statewalker.files, edits it in CodeMirror, marks the tab dirty, sets the status bar's
+// org.statewalker.fragment-files, edits it in CodeMirror, marks the tab dirty, sets the status bar's
 // context keys (line, column, language), asks "Save changes?" before a dirty tab closes, and
 // re-reads the file when the tab comes back and the file changed meanwhile (unless it is dirty).
 import {

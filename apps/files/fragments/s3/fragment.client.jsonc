@@ -10,7 +10,7 @@
   "$schema": "../../node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
   "extensions": [
     {
-      "point": "org.statewalker.files/mount-types",
+      "point": "org.statewalker.fragment-files/mount-types",
       "data": {
         "id": "s3",
         "title": "S3 Storage",
@@ -51,7 +51,7 @@
       "data": {
         "title": "S3 Storages",
         "description": "The S3 connections the Storages view edits.",
-        "category": "org.statewalker.s3/storages",
+        "category": "org.statewalker.fragment-s3/storages",
         "schema": {
           "type": "object",
           "properties": {
@@ -523,18 +523,18 @@
       "point": "menus",
       "data": {
         "menu": "view/title",
-        "command": "org.statewalker.s3/add-storage",
+        "command": "org.statewalker.fragment-s3/add-storage",
         "group": "navigation",
         "order": 3,
         "icon": "cloud",
-        "when": "view == org.statewalker.files/explorer"
+        "when": "view == org.statewalker.fragment-files/explorer"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "file",
-        "command": "org.statewalker.s3/add-storage",
+        "command": "org.statewalker.fragment-s3/add-storage",
         "group": "1_new",
         "order": 5
       }

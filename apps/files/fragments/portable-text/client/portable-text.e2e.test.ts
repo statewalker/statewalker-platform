@@ -11,8 +11,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const DIST = join(ROOT, "dist");
-const ID = "org.statewalker.portable-text";
-const FILES = "org.statewalker.files";
+const ID = "org.statewalker.fragment-portable-text";
+const FILES = "org.statewalker.fragment-files";
 
 let browser: Browser;
 let app: Launched;
@@ -41,7 +41,7 @@ async function openIn(uri: string): Promise<{ page: Page; errors: string[] }> {
   await page.evaluate(async (id) => {
     const { kernel } = window.platform;
     const known = await window.platform.commands.call<{ editors: { id: string }[] }>(
-      "org.statewalker.files/editors-for",
+      "org.statewalker.fragment-files/editors-for",
       { uri: "file:///browser/welcome.md" },
     );
     if (known.editors.some((e) => e.id === "portable-text")) return;
