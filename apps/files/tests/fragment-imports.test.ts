@@ -30,7 +30,8 @@ export function relativeSpecifiers(text: string): string[] {
     /["'](\.{1,2}\/[^"']*)["']/g,
   ];
   const found = new Set<string>();
-  for (const pattern of patterns) for (const match of text.matchAll(pattern)) found.add(match[1]);
+  for (const pattern of patterns)
+    for (const match of text.matchAll(pattern)) found.add(match[1] as string);
   return [...found];
 }
 
@@ -83,5 +84,26 @@ describe("fragment imports", () => {
       "markdown/client/index.css: ../../text-editor/client",
       "s3/fragment.client.jsonc: ../files/client/index.js",
     ]);
+  });
+});
+
+describe("requires", () => {
+  it("every editor and storage fragment requires the files fragment with a version range", () => {
+    const files = "org.statewalker.fragment-files";
+    const others = readdirSync(FRAGMENTS).filter((name) => name !== "files");
+    expect(others.sort()).toEqual([
+      "image-viewer",
+      "markdown",
+      "portable-text",
+      "s3",
+      "text-editor",
+    ]);
+    for (const name of others) {
+      const text = readFileSync(join(FRAGMENTS, name, "fragment.jsonc"), "utf8");
+      const manifest = JSON.parse(text.replace(/^\s*\/\/.*$/gm, "")) as {
+        requires?: Record<string, string>;
+      };
+      expect(manifest.requires?.[files], name).toMatch(/^[\^~]\d+\.\d+\.\d+$/);
+    }
   });
 });

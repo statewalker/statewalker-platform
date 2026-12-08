@@ -34,7 +34,7 @@ import { headingAt, parseOutline } from "./outline.js";
 import { createRenderer } from "./render.js";
 import { markdownStore } from "./store.js";
 
-const MARKDOWN = "org.statewalker.markdown";
+const MARKDOWN = "org.statewalker.fragment-markdown";
 /** This fragment's texts in the interface language (its bundles in fragment.client.jsonc). */
 const t = textIn(MARKDOWN);
 const PREVIEW_VIEW = `${MARKDOWN}/preview`;
@@ -139,7 +139,7 @@ export function MarkdownPreviewView({ panel }: ViewProps) {
   const html = useMemo(() => (deferred === undefined ? "" : render(deferred)), [deferred, render]);
   const body = useRef<HTMLDivElement>(null);
 
-  // Images next to the document: read through org.statewalker.files, shown as data URLs.
+  // Images next to the document: read through org.statewalker.fragment-files, shown as data URLs.
   useEffect(() => {
     const root = body.current;
     if (!root) return;

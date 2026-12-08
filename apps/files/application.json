@@ -19,16 +19,16 @@
     }
   },
   "baseline": [
-    "org.statewalker.files",
-    "org.statewalker.text-editor",
-    "org.statewalker.markdown",
-    "org.statewalker.image-viewer",
-    "org.statewalker.portable-text",
-    "org.statewalker.s3"
+    "org.statewalker.fragment-files",
+    "org.statewalker.fragment-text-editor",
+    "org.statewalker.fragment-markdown",
+    "org.statewalker.fragment-image-viewer",
+    "org.statewalker.fragment-portable-text",
+    "org.statewalker.fragment-s3"
   ],
   "layout": {
     "zones": {
-      "left": ["org.statewalker.files/explorer"]
+      "left": ["org.statewalker.fragment-files/explorer"]
     }
   }
 }

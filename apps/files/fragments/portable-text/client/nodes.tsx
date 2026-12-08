@@ -17,7 +17,7 @@ import { READ, type ReadResult, textIn } from "@statewalker/file-editor.view.rea
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 
 /** This fragment's texts in the interface language (its bundles in fragment.client.jsonc). */
-const t = textIn("org.statewalker.portable-text");
+const t = textIn("org.statewalker.fragment-portable-text");
 
 /** The document's URI, so relative image paths resolve against it. */
 export const DocumentUri = createContext<string | undefined>(undefined);

@@ -9,20 +9,20 @@ pnpm --filter @statewalker/files.app start      # http://127.0.0.1:4173/
 http://127.0.0.1:4173/?storage=memory           # the same, the browser storage in memory
 ```
 
-The kernel loads the core fragments, then the app's baseline (`application.json`): the files fragment (`org.statewalker.files`, in `fragments/files/`), four editors, the text editor, Markdown, PortableText and the image viewer (`fragments/text-editor/`, `markdown/`, `portable-text/`, `image-viewer/`), and the S3 fragment (`org.statewalker.s3`, `fragments/s3/`). The default layout puts the Explorer in the left zone.
+The kernel loads the core fragments, then the app's baseline (`application.json`): the files fragment (`org.statewalker.fragment-files`, in `fragments/files/`), four editors, the text editor, Markdown, PortableText and the image viewer (`fragments/text-editor/`, `markdown/`, `portable-text/`, `image-viewer/`), and the S3 fragment (`org.statewalker.fragment-s3`, `fragments/s3/`). The default layout puts the Explorer in the left zone.
 
 ### Storages
 
 The files fragment mounts two storages into one `CompositeFilesApi`, each shown as a root of the Explorer and named by a URI, `file:///<mount>/<path>`:
 
-- `browser`, "Browser Storage": the browser's private storage (OPFS), in the directory `org.statewalker.files`, so files outlive a reload. Where OPFS is missing, or with `?storage=memory`, or with the setting "Browser Storage" set to memory, it is kept in memory instead. On first use it is seeded with a few files (`welcome.md`, notes, a TypeScript file, JSON, an SVG and a generated PNG), and `welcome.md` opens.
+- `browser`, "Browser Storage": the browser's private storage (OPFS), in the directory `org.statewalker.fragment-files`, so files outlive a reload. Where OPFS is missing, or with `?storage=memory`, or with the setting "Browser Storage" set to memory, it is kept in memory instead. On first use it is seeded with a few files (`welcome.md`, notes, a TypeScript file, JSON, an SVG and a generated PNG), and `welcome.md` opens.
 - `temp`, "Temporary": memory, emptied by a reload.
 
 Other fragments mount more storages beside these two (see Mount types).
 
 ### Mount types
 
-Other fragments add storages through the files fragment's point `org.statewalker.files/mount-types`: `{ id, title, description?, icon? }` with a `reference` (`{ module, export }`) to a mount source factory. The factory is called once with `{ fragment }` (the contributor's id) and returns a `MountSource`; the types are in `fragments/files/client/mount-types.ts`, which a contributor imports by path for its types only (no runtime import across fragments):
+Other fragments add storages through the files fragment's point `org.statewalker.fragment-files/mount-types`: `{ id, title, description?, icon? }` with a `reference` (`{ module, export }`) to a mount source factory. The factory is called once with `{ fragment }` (the contributor's id) and returns a `MountSource`; the types are in `fragments/files/client/mount-types.ts`, which a contributor imports by path for its types only (no runtime import across fragments):
 
 ```ts
 interface MountSource {
@@ -47,15 +47,15 @@ In the Explorer each mount is a root with its icon, after Browser Storage and Te
 
 ### S3 storages
 
-The S3 fragment (`org.statewalker.s3`, `fragments/s3/`) mounts buckets of S3 and S3-compatible stores (AWS, MinIO, RustFS, R2) through the mount types point: one mount `file:///s3-<id>` per connection, with the cloud icon, backend `s3`.
+The S3 fragment (`org.statewalker.fragment-s3`, `fragments/s3/`) mounts buckets of S3 and S3-compatible stores (AWS, MinIO, RustFS, R2) through the mount types point: one mount `file:///s3-<id>` per connection, with the cloud icon, backend `s3`.
 
-**Adding one.** "Add S3 Storage…" (the Explorer's title bar, and the File menu) opens Settings at the Storages category, on its form: a name, the endpoint, region, bucket, an optional folder in the bucket (the key prefix), path-style addresses (on by default, as MinIO and RustFS need), the access key ID and the secret access key. The category's view lists the storages with their state (Mounted, Checking…, Unavailable and why) and offers Test Connection, Edit and Remove. The secret is a password field and is never shown back: editing leaves it empty ("Leave empty to keep"), and changing the endpoint, region, bucket, folder or access key asks for it again. The same through commands, each `org.statewalker.s3/<id>`: `add-connection`, `update-connection`, `remove-connection`, `list-connections` (never a secret), `test-connection`, and `add-storage` (the menu entry).
+**Adding one.** "Add S3 Storage…" (the Explorer's title bar, and the File menu) opens Settings at the Storages category, on its form: a name, the endpoint, region, bucket, an optional folder in the bucket (the key prefix), path-style addresses (on by default, as MinIO and RustFS need), the access key ID and the secret access key. The category's view lists the storages with their state (Mounted, Checking…, Unavailable and why) and offers Test Connection, Edit and Remove. The secret is a password field and is never shown back: editing leaves it empty ("Leave empty to keep"), and changing the endpoint, region, bucket, folder or access key asks for it again. The same through commands, each `org.statewalker.fragment-s3/<id>`: `add-connection`, `update-connection`, `remove-connection`, `list-connections` (never a secret), `test-connection`, and `add-storage` (the menu entry).
 
 **Where the parts are kept.** The list of storages, without their keys, is the fragment's setting `connections` (a JSON string, hidden from the settings page). Each storage's whole connection, its secret key with it, is one member of the secret family `S3_CONNECTION` in the vault (system.profile): `S3_CONNECTION_<ID>` (the id upper-cased, `-` as `_`). Writing it needs the vault unlocked; with no vault, or a locked one, adding and editing are refused and say why.
 
 **Who reads the key.** Only the host does. The fragment's client code writes connections and never reads one back: the Storages view writes through the category's `secrets` (system.settings gives a category its fragment's scope), the commands through the scope the host binds to the module. That is the demo host's wiring (`@statewalker/app-shell.browser`'s boot, `ownSecretScope`): a host gives a fragment its own write-only scope, `put`, `delete`, `names()`, the vault's state, never a value, by calling the module's exported `bindHost({ secrets })` once when it loads it. The host hands the family's members to the fragment's server half as env bindings, and reloads that half when they change (the vault unlocked, locked, a key written).
 
-**The server half** (`fragments/s3/server/`, a fragment DO on CellB: in the page for the `browser` launch, on the server for the others) serves each connection it holds a binding for as an `S3FilesApi` (`@statewalker/webrun-files-s3`) over `@statewalker/webrun-files-http`, at `fragments/org.statewalker.s3/connections/<id>/`. `GET connections` lists the ids it holds (and an unusable binding's error, never a value), `GET status/<id>` lists the bucket once with the stored key; anything else is 404. It trusts only its bindings: the endpoint, bucket and key never come from a request. In a browser's Worker the AWS SDK's browser XML parser finds no `DOMParser`, so the server half installs a minimal one (`server/dom-parser.ts`). A write of no bytes creates an empty object (S3FilesApi alone would create nothing).
+**The server half** (`fragments/s3/server/`, a fragment DO on CellB: in the page for the `browser` launch, on the server for the others) serves each connection it holds a binding for as an `S3FilesApi` (`@statewalker/webrun-files-s3`) over `@statewalker/webrun-files-http`, at `fragments/org.statewalker.fragment-s3/connections/<id>/`. `GET connections` lists the ids it holds (and an unusable binding's error, never a value), `GET status/<id>` lists the bucket once with the stored key; anything else is 404. It trusts only its bindings: the endpoint, bucket and key never come from a request. In a browser's Worker the AWS SDK's browser XML parser finds no `DOMParser`, so the server half installs a minimal one (`server/dom-parser.ts`). A write of no bytes creates an empty object (S3FilesApi alone would create nothing).
 
 **The mount** follows the state live (`client/state.ts`): ready, with a client stub over the server half (`newClientStub`, copy and move as `POST ?op=`), once the vault is unlocked, the key stored, the server half loaded with it, and the bucket answering; otherwise unavailable with the reason: the vault locked or missing, no key stored, the server half not running here or still loading the key, or the store's error (a wrong key, an unknown bucket). Locking the vault greys the mount at once; after a reload it stays unavailable until the vault is unlocked. Everything the files fragment does across mounts works with it: open, edit and save, new file and folder, rename, delete, duplicate, copy, move and drag and drop within the bucket and to and from Browser Storage and Temporary (a copy between mounts streams through the page; within the bucket it is a server-side `CopyObject`). A move or a folder copy in S3 is many requests, not atomic.
 
@@ -63,14 +63,14 @@ The S3 fragment (`org.statewalker.s3`, `fragments/s3/`) mounts buckets of S3 and
 
 The files fragment opens two points that other fragments fill with data alone:
 
-- `org.statewalker.files/editors`: `{ id, title, view, mimeTypes, extensions?, priority? }`. `view` is a workbench view (`<fragment>/<view>`, a `multiple` view) opened with one instance per file: `system.workbench/open-view { view, instance: <uri>, input: { uri }, title: <name> }`. `mimeTypes` may end in `/*`. The editors that take a file are ordered by `priority` (0 by default), an exact MIME type or extension before a wildcard, then title; the first is the default unless the user's settings pick another (see Default editors), the others are offered by Open With.
-- `org.statewalker.files/file-types`: `{ mimeType, extensions?, filenames?, title?, binary? }`, names to MIME types beside the built-ins (Markdown, text, TypeScript, JavaScript, JSON, CSS, HTML, SVG, PNG, JPEG, GIF, WebP, PDF); a later contribution wins.
+- `org.statewalker.fragment-files/editors`: `{ id, title, view, mimeTypes, extensions?, priority? }`. `view` is a workbench view (`<fragment>/<view>`, a `multiple` view) opened with one instance per file: `system.workbench/open-view { view, instance: <uri>, input: { uri }, title: <name> }`. `mimeTypes` may end in `/*`. The editors that take a file are ordered by `priority` (0 by default), an exact MIME type or extension before a wildcard, then title; the first is the default unless the user's settings pick another (see Default editors), the others are offered by Open With.
+- `org.statewalker.fragment-files/file-types`: `{ mimeType, extensions?, filenames?, title?, binary? }`, names to MIME types beside the built-ins (Markdown, text, TypeScript, JavaScript, JSON, CSS, HTML, SVG, PNG, JPEG, GIF, WebP, PDF); a later contribution wins.
 
 An editor reads and writes its file through the files commands (`read`, `write`), so it needs nothing of the storage. A fragment with no code at all, only a `file-types` entry and an `editors` entry naming another fragment's view, makes files of its type open in that view: the tests install one.
 
 ### Commands
 
-Each is `org.statewalker.files/<id>`; those with no required input appear in the menus, the palette and keybindings.
+Each is `org.statewalker.fragment-files/<id>`; those with no required input appear in the menus, the palette and keybindings.
 
 | Command | What it does |
 | --- | --- |
@@ -96,7 +96,7 @@ Without a `uri`, a command acts on the selection of the view last used: the Expl
 
 ### File panels
 
-`org.statewalker.files/panel` is a `multiple` centre view, one instance per panel (`panel-<n>`), its folder and sort kept in its input through `update-view` (`{ uri, sort }`), so panels come back after a reload. "New File Panel" (File menu, a panel's toolbar) and "Open in File Panel" (a folder's or a storage's context menu) open one; a second opens beside the first (`side: true`).
+`org.statewalker.fragment-files/panel` is a `multiple` centre view, one instance per panel (`panel-<n>`), its folder and sort kept in its input through `update-view` (`{ uri, sort }`), so panels come back after a reload. "New File Panel" (File menu, a panel's toolbar) and "Open in File Panel" (a folder's or a storage's context menu) open one; a second opens beside the first (`side: true`).
 
 A panel is a Midnight-Commander-style list: a breadcrumb whose segments navigate and whose ▾ lists the sibling folders (the storages at the root), columns Name, Size, Modified and Type sorted by a click on their header (folders stay first), a `..` row, a double click or Enter to open a file or enter a folder, Backspace to go up, Ctrl/Shift-click and Ctrl+A to select several, arrows, Home, End and Page keys. Its context menu is the workbench's `view/context` (`filesItemKind` = `file`, `folder` or `panel`), the status bar shows `n items` / `k of n selected`, and a folder deleted under it falls back to the nearest one left.
 

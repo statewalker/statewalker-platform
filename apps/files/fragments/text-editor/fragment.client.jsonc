@@ -1,5 +1,5 @@
 // The client aspect of the text editor: its `editor` view (one instance per file), the editor it
-// registers on org.statewalker.files' `editors` point, its `save` command with Ctrl+S while an
+// registers on org.statewalker.fragment-files' `editors` point, its `save` command with Ctrl+S while an
 // editor is active, the "Save changes?" dialog a dirty tab raises on close, the notification of a
 // failed save, and the status bar items reading the active editor's context keys (line, column,
 // language). Its code is client/index.js (CodeMirror bundled in), its CSS client/index.css.
@@ -20,11 +20,11 @@
       }
     },
     {
-      "point": "org.statewalker.files/editors",
+      "point": "org.statewalker.fragment-files/editors",
       "data": {
         "id": "text",
         "title": "Text Editor",
-        "view": "org.statewalker.text-editor/editor",
+        "view": "org.statewalker.fragment-text-editor/editor",
         "mimeTypes": ["text/*", "application/json", "application/javascript", "image/svg+xml"],
         "priority": 0
       }
@@ -81,26 +81,26 @@
       "point": "keybindings",
       "data": {
         "key": "ctrl+s",
-        "command": "org.statewalker.text-editor/save",
-        "when": "activeView == org.statewalker.text-editor/editor"
+        "command": "org.statewalker.fragment-text-editor/save",
+        "when": "activeView == org.statewalker.fragment-text-editor/editor"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.text-editor/save",
+        "command": "org.statewalker.fragment-text-editor/save",
         "group": "1_save",
-        "when": "view == org.statewalker.text-editor/editor"
+        "when": "view == org.statewalker.fragment-text-editor/editor"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "file",
-        "command": "org.statewalker.text-editor/save",
+        "command": "org.statewalker.fragment-text-editor/save",
         "group": "2_save",
-        "when": "activeView == org.statewalker.text-editor/editor"
+        "when": "activeView == org.statewalker.fragment-text-editor/editor"
       }
     },
     {
@@ -134,7 +134,7 @@
         "tooltip": "Line and column",
         "alignment": "right",
         "order": 10,
-        "when": "activeView == org.statewalker.text-editor/editor"
+        "when": "activeView == org.statewalker.fragment-text-editor/editor"
       }
     },
     {
@@ -145,7 +145,7 @@
         "tooltip": "Line endings",
         "alignment": "right",
         "order": 11,
-        "when": "activeView == org.statewalker.text-editor/editor"
+        "when": "activeView == org.statewalker.fragment-text-editor/editor"
       }
     },
     {
@@ -156,7 +156,7 @@
         "tooltip": "Encoding",
         "alignment": "right",
         "order": 12,
-        "when": "activeView == org.statewalker.text-editor/editor"
+        "when": "activeView == org.statewalker.fragment-text-editor/editor"
       }
     },
     {
@@ -167,7 +167,7 @@
         "tooltip": "Language",
         "alignment": "right",
         "order": 13,
-        "when": "activeView == org.statewalker.text-editor/editor"
+        "when": "activeView == org.statewalker.fragment-text-editor/editor"
       }
     },
     {

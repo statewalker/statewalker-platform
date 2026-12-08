@@ -35,9 +35,9 @@ import {
 import { composeFiles, MountRegistry, type MountTypeExtension } from "./mounts.js";
 import { seed } from "./seed.js";
 
-export const FILES = "org.statewalker.files";
+export const FILES = "org.statewalker.fragment-files";
 /** The OPFS folder Browser Storage keeps its files in. */
-const OPFS_FOLDER = "org.statewalker.files";
+const OPFS_FOLDER = "org.statewalker.fragment-files";
 
 /** This fragment's settings (its page in fragment.client.jsonc). */
 export const own = settings.of(FILES);

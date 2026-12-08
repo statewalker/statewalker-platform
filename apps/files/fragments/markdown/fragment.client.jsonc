@@ -1,5 +1,5 @@
 // The client aspect of the Markdown fragment: the Markdown editor (one tab per file, the default
-// editor of text/markdown on org.statewalker.files' `editors` point, priority 10), the preview (one
+// editor of text/markdown on org.statewalker.fragment-files' `editors` point, priority 10), the preview (one
 // tab per file, also offered as an editor for "Open With"), the outline (right zone, following the
 // active Markdown editor), the commands "Markdown: Open Preview", "Open Preview to the Side"
 // (Ctrl+K V; Ctrl+Shift+V opens it in place), "Show Outline" and Save (Ctrl+S), their entries in
@@ -49,22 +49,22 @@
       }
     },
     {
-      "point": "org.statewalker.files/editors",
+      "point": "org.statewalker.fragment-files/editors",
       "data": {
         "id": "markdown",
         "title": "Markdown Editor",
-        "view": "org.statewalker.markdown/editor",
+        "view": "org.statewalker.fragment-markdown/editor",
         "mimeTypes": ["text/markdown"],
         "extensions": [".md", ".markdown"],
         "priority": 10
       }
     },
     {
-      "point": "org.statewalker.files/editors",
+      "point": "org.statewalker.fragment-files/editors",
       "data": {
         "id": "markdown-preview",
         "title": "Markdown Preview",
-        "view": "org.statewalker.markdown/preview",
+        "view": "org.statewalker.fragment-markdown/preview",
         "mimeTypes": ["text/markdown"],
         "extensions": [".md", ".markdown"],
         "priority": -10
@@ -253,98 +253,98 @@
       "point": "keybindings",
       "data": {
         "key": "ctrl+s",
-        "command": "org.statewalker.markdown/save",
-        "when": "activeView == org.statewalker.markdown/editor"
+        "command": "org.statewalker.fragment-markdown/save",
+        "when": "activeView == org.statewalker.fragment-markdown/editor"
       }
     },
     {
       "point": "keybindings",
       "data": {
         "key": "ctrl+k v",
-        "command": "org.statewalker.markdown/open-preview-to-side",
-        "when": "activeView == org.statewalker.markdown/editor"
+        "command": "org.statewalker.fragment-markdown/open-preview-to-side",
+        "when": "activeView == org.statewalker.fragment-markdown/editor"
       }
     },
     {
       "point": "keybindings",
       "data": {
         "key": "ctrl+shift+v",
-        "command": "org.statewalker.markdown/open-preview",
-        "when": "activeView == org.statewalker.markdown/editor"
+        "command": "org.statewalker.fragment-markdown/open-preview",
+        "when": "activeView == org.statewalker.fragment-markdown/editor"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/title",
-        "command": "org.statewalker.markdown/open-preview-to-side",
+        "command": "org.statewalker.fragment-markdown/open-preview-to-side",
         "title": "Open Preview to the Side",
         "icon": "columns-2",
         "group": "navigation",
-        "when": "view == org.statewalker.markdown/editor"
+        "when": "view == org.statewalker.fragment-markdown/editor"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/title",
-        "command": "org.statewalker.markdown/show-outline",
+        "command": "org.statewalker.fragment-markdown/show-outline",
         "title": "Show Outline",
         "icon": "list-tree",
         "group": "navigation",
         "order": 1,
-        "when": "view == org.statewalker.markdown/editor"
+        "when": "view == org.statewalker.fragment-markdown/editor"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.markdown/save",
+        "command": "org.statewalker.fragment-markdown/save",
         "group": "1_save",
-        "when": "view == org.statewalker.markdown/editor"
+        "when": "view == org.statewalker.fragment-markdown/editor"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.markdown/open-preview",
+        "command": "org.statewalker.fragment-markdown/open-preview",
         "title": "Open Preview",
         "group": "2_markdown",
-        "when": "view == org.statewalker.markdown/editor"
+        "when": "view == org.statewalker.fragment-markdown/editor"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.markdown/open-preview-to-side",
+        "command": "org.statewalker.fragment-markdown/open-preview-to-side",
         "title": "Open Preview to the Side",
         "group": "2_markdown",
         "order": 1,
-        "when": "view == org.statewalker.markdown/editor"
+        "when": "view == org.statewalker.fragment-markdown/editor"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/context",
-        "command": "org.statewalker.markdown/show-outline",
+        "command": "org.statewalker.fragment-markdown/show-outline",
         "title": "Show Outline",
         "group": "2_markdown",
         "order": 2,
-        "when": "view == org.statewalker.markdown/editor"
+        "when": "view == org.statewalker.fragment-markdown/editor"
       }
     },
     {
       "point": "menus",
       "data": {
         "menu": "view/tab",
-        "command": "org.statewalker.markdown/open-preview-to-side",
+        "command": "org.statewalker.fragment-markdown/open-preview-to-side",
         "title": "Open Preview to the Side",
         "group": "2_markdown",
-        "when": "view == org.statewalker.markdown/editor"
+        "when": "view == org.statewalker.fragment-markdown/editor"
       }
     },
     {
@@ -352,7 +352,7 @@
       "data": {
         "id": "outline",
         "title": "Outline",
-        "view": "org.statewalker.markdown/outline",
+        "view": "org.statewalker.fragment-markdown/outline",
         "icon": "list-tree",
         "order": 50
       }
@@ -361,9 +361,9 @@
       "point": "menus",
       "data": {
         "menu": "file",
-        "command": "org.statewalker.markdown/save",
+        "command": "org.statewalker.fragment-markdown/save",
         "group": "2_save",
-        "when": "activeView == org.statewalker.markdown/editor"
+        "when": "activeView == org.statewalker.fragment-markdown/editor"
       }
     },
     {
@@ -407,7 +407,7 @@
         "tooltip": "Line and column",
         "alignment": "right",
         "order": 10,
-        "when": "activeView == org.statewalker.markdown/editor"
+        "when": "activeView == org.statewalker.fragment-markdown/editor"
       }
     },
     {
@@ -418,7 +418,7 @@
         "tooltip": "Line endings",
         "alignment": "right",
         "order": 11,
-        "when": "activeView == org.statewalker.markdown/editor"
+        "when": "activeView == org.statewalker.fragment-markdown/editor"
       }
     },
     {
@@ -429,7 +429,7 @@
         "tooltip": "Encoding",
         "alignment": "right",
         "order": 12,
-        "when": "activeView == org.statewalker.markdown/editor"
+        "when": "activeView == org.statewalker.fragment-markdown/editor"
       }
     },
     {
@@ -440,7 +440,7 @@
         "tooltip": "Language",
         "alignment": "right",
         "order": 13,
-        "when": "activeView == org.statewalker.markdown/editor"
+        "when": "activeView == org.statewalker.fragment-markdown/editor"
       }
     },
     {
@@ -522,12 +522,12 @@
           "editors.markdown-preview.title": "Aperçu Markdown",
           "editors.markdown.title": "Éditeur Markdown",
           "languages.plaintext": "Texte brut",
-          "menus.view/context.org.statewalker.markdown/open-preview-to-side.title": "Ouvrir l'aperçu sur le côté",
-          "menus.view/context.org.statewalker.markdown/open-preview.title": "Ouvrir l'aperçu",
-          "menus.view/context.org.statewalker.markdown/show-outline.title": "Afficher le plan",
-          "menus.view/tab.org.statewalker.markdown/open-preview-to-side.title": "Ouvrir l'aperçu sur le côté",
-          "menus.view/title.org.statewalker.markdown/open-preview-to-side.title": "Ouvrir l'aperçu sur le côté",
-          "menus.view/title.org.statewalker.markdown/show-outline.title": "Afficher le plan",
+          "menus.view/context.org.statewalker.fragment-markdown/open-preview-to-side.title": "Ouvrir l'aperçu sur le côté",
+          "menus.view/context.org.statewalker.fragment-markdown/open-preview.title": "Ouvrir l'aperçu",
+          "menus.view/context.org.statewalker.fragment-markdown/show-outline.title": "Afficher le plan",
+          "menus.view/tab.org.statewalker.fragment-markdown/open-preview-to-side.title": "Ouvrir l'aperçu sur le côté",
+          "menus.view/title.org.statewalker.fragment-markdown/open-preview-to-side.title": "Ouvrir l'aperçu sur le côté",
+          "menus.view/title.org.statewalker.fragment-markdown/show-outline.title": "Afficher le plan",
           "notifications.save-failed.message": "{error}",
           "notifications.save-failed.title": "Impossible d'enregistrer {name}",
           "outline.empty": "{name} n'a pas de titres.",
@@ -585,12 +585,12 @@
           "editors.markdown-preview.title": "Markdown-Vorschau",
           "editors.markdown.title": "Markdown-Editor",
           "languages.plaintext": "Nur Text",
-          "menus.view/context.org.statewalker.markdown/open-preview-to-side.title": "Vorschau seitlich öffnen",
-          "menus.view/context.org.statewalker.markdown/open-preview.title": "Vorschau öffnen",
-          "menus.view/context.org.statewalker.markdown/show-outline.title": "Gliederung anzeigen",
-          "menus.view/tab.org.statewalker.markdown/open-preview-to-side.title": "Vorschau seitlich öffnen",
-          "menus.view/title.org.statewalker.markdown/open-preview-to-side.title": "Vorschau seitlich öffnen",
-          "menus.view/title.org.statewalker.markdown/show-outline.title": "Gliederung anzeigen",
+          "menus.view/context.org.statewalker.fragment-markdown/open-preview-to-side.title": "Vorschau seitlich öffnen",
+          "menus.view/context.org.statewalker.fragment-markdown/open-preview.title": "Vorschau öffnen",
+          "menus.view/context.org.statewalker.fragment-markdown/show-outline.title": "Gliederung anzeigen",
+          "menus.view/tab.org.statewalker.fragment-markdown/open-preview-to-side.title": "Vorschau seitlich öffnen",
+          "menus.view/title.org.statewalker.fragment-markdown/open-preview-to-side.title": "Vorschau seitlich öffnen",
+          "menus.view/title.org.statewalker.fragment-markdown/show-outline.title": "Gliederung anzeigen",
           "notifications.save-failed.message": "{error}",
           "notifications.save-failed.title": "{name} konnte nicht gespeichert werden",
           "outline.empty": "{name} hat keine Überschriften.",
@@ -648,12 +648,12 @@
           "editors.markdown-preview.title": "Просмотр Markdown",
           "editors.markdown.title": "Редактор Markdown",
           "languages.plaintext": "Обычный текст",
-          "menus.view/context.org.statewalker.markdown/open-preview-to-side.title": "Открыть просмотр сбоку",
-          "menus.view/context.org.statewalker.markdown/open-preview.title": "Открыть просмотр",
-          "menus.view/context.org.statewalker.markdown/show-outline.title": "Показать структуру",
-          "menus.view/tab.org.statewalker.markdown/open-preview-to-side.title": "Открыть просмотр сбоку",
-          "menus.view/title.org.statewalker.markdown/open-preview-to-side.title": "Открыть просмотр сбоку",
-          "menus.view/title.org.statewalker.markdown/show-outline.title": "Показать структуру",
+          "menus.view/context.org.statewalker.fragment-markdown/open-preview-to-side.title": "Открыть просмотр сбоку",
+          "menus.view/context.org.statewalker.fragment-markdown/open-preview.title": "Открыть просмотр",
+          "menus.view/context.org.statewalker.fragment-markdown/show-outline.title": "Показать структуру",
+          "menus.view/tab.org.statewalker.fragment-markdown/open-preview-to-side.title": "Открыть просмотр сбоку",
+          "menus.view/title.org.statewalker.fragment-markdown/open-preview-to-side.title": "Открыть просмотр сбоку",
+          "menus.view/title.org.statewalker.fragment-markdown/show-outline.title": "Показать структуру",
           "notifications.save-failed.message": "{error}",
           "notifications.save-failed.title": "Не удалось сохранить {name}",
           "outline.empty": "В {name} нет заголовков.",

@@ -202,7 +202,7 @@ export function createS3State(): S3State {
     timer = undefined;
     const next = queue.then(async () => {
       const { states, pending } = await evaluate().catch((error: unknown) => {
-        console.error("[org.statewalker.s3] evaluating the storages failed:", error);
+        console.error("[org.statewalker.fragment-s3] evaluating the storages failed:", error);
         return { states: [...current], pending: false };
       });
       current = states;

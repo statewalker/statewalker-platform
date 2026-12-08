@@ -1,5 +1,5 @@
 // The client half of the PortableText fragment: a rich-text (WYSIWYG) editor for Markdown files on
-// @portabletext/editor, one tab per file. It reads the file through org.statewalker.files, turns
+// @portabletext/editor, one tab per file. It reads the file through org.statewalker.fragment-files, turns
 // the Markdown into PortableText blocks (@portabletext/markdown), edits them under a toolbar
 // (@portabletext/toolbar's hooks, shadcn buttons), marks the tab dirty, sets the status bar's
 // context keys, saves the blocks back as Markdown (Ctrl+S, its `save` command), asks "Save
@@ -42,7 +42,7 @@ import { schemaDefinition } from "./schema.js";
 import { countWords, RichTextRegistry, RichTextSession } from "./session.js";
 import { schemaTitle, Toolbar, t } from "./toolbar.js";
 
-const FRAGMENT = "org.statewalker.portable-text";
+const FRAGMENT = "org.statewalker.fragment-portable-text";
 const registry = new RichTextRegistry();
 
 const STYLE_TITLES = new Map<string, string>(
@@ -91,7 +91,10 @@ export async function save(input?: { id?: string }): Promise<{ saved: boolean; u
 export async function openSource(input?: { uri?: string }): Promise<{ id?: string }> {
   const uri = input?.uri ?? (await targetSession())?.uri;
   if (!uri) return {};
-  return commands.call<{ id: string }>("org.statewalker.files/open", { uri, editor: "markdown" });
+  return commands.call<{ id: string }>("org.statewalker.fragment-files/open", {
+    uri,
+    editor: "markdown",
+  });
 }
 
 /** The status bar's block style: the focused block's style, kept on the panel's context. */

@@ -1,10 +1,10 @@
 // The client half of the text editor: one CodeMirror tab per file (the `editor` view, opened by
-// org.statewalker.files for text files through the `editors` point) and its `save` command.
+// org.statewalker.fragment-files for text files through the `editors` point) and its `save` command.
 // React and the client API come from the shell's import map; CodeMirror is bundled here.
 import type { ViewProps } from "@statewalker/client.core";
 import { FileEditor, SessionRegistry, saveCommand } from "@statewalker/file-editor.view.react";
 
-const TEXT_EDITOR = "org.statewalker.text-editor";
+const TEXT_EDITOR = "org.statewalker.fragment-text-editor";
 const registry = new SessionRegistry();
 const options = { fragment: TEXT_EDITOR, registry };
 

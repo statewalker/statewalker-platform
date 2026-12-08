@@ -25,7 +25,7 @@ import {
 
 const ROOT = resolve(import.meta.dirname, "..");
 const DIST = join(ROOT, "dist");
-const FILES = "org.statewalker.files";
+const FILES = "org.statewalker.fragment-files";
 const PASSWORD = "a long test password";
 const SCREENSHOTS = process.env.SCREENSHOTS;
 const available = await s3Available();
@@ -263,7 +263,7 @@ describe.skipIf(!available)("S3 storages through the UI", () => {
     await page.locator('[data-testid="vault-view"][data-status="unlocked"]').waitFor();
     await page.evaluate(() =>
       window.platform.commands.call("system.settings/open", {
-        category: "org.statewalker.s3/storages",
+        category: "org.statewalker.fragment-s3/storages",
       }),
     );
     await connectionRow(page, id).getByTestId("s3-remove").click();

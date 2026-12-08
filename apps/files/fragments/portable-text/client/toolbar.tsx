@@ -55,7 +55,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
-const FRAGMENT = "org.statewalker.portable-text";
+const FRAGMENT = "org.statewalker.fragment-portable-text";
 /** This fragment's texts in the interface language (its bundles in fragment.client.jsonc). */
 export const t = textIn(FRAGMENT);
 

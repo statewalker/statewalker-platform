@@ -1,4 +1,4 @@
-// The S3 mount type's source (`org.statewalker.files/mount-types`, reference `s3Mounts`): one
+// The S3 mount type's source (`org.statewalker.fragment-files/mount-types`, reference `s3Mounts`): one
 // mount per connection, `s3-<connection id>`, ready with its files from the server half or
 // unavailable with the reason (the vault locked, no key, no server half, the store not answering).
 import type { MountDescriptor, MountSource, MountSourceFactory } from "@statewalker/files.core";

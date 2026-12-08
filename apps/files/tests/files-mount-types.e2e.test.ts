@@ -1,5 +1,5 @@
 // Mount types in Chromium, served from `dist/` (`pnpm run build` first): a test-only fragment,
-// installed at run time, contributes a mount type on `org.statewalker.files/mount-types` whose
+// installed at run time, contributes a mount type on `org.statewalker.fragment-files/mount-types` whose
 // reference (its client module, served by the test) gives a mount source over a tiny in-memory
 // FilesApi the test drives from the page. Its mounts appear as Explorer roots, change, become
 // unavailable (greyed, the reason under them, no children), disappear, and go with the fragment
@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const DIST = join(ROOT, "dist");
-const FILES = "org.statewalker.files";
+const FILES = "org.statewalker.fragment-files";
 const TEST_FRAGMENT = "org.example.test-mounts";
 
 let browser: Browser;
@@ -176,7 +176,7 @@ async function installTestMounts(page: Page): Promise<void> {
       $schema: "../../node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
       extensions: [
         {
-          point: "org.statewalker.files/mount-types",
+          point: "org.statewalker.fragment-files/mount-types",
           data: { id: "test", title: "Test Storage", icon: "database" },
           reference: { module: "./index.js", export: "testMounts" },
         },

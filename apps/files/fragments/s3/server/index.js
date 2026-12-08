@@ -1,15 +1,15 @@
 // The server half of the S3 fragment (statewalker/statewalker-root#611): one fragment DO,
-// `FRAGMENT`, at `idFromName("org.statewalker.s3")`, serving each S3 connection the host gave it
+// `FRAGMENT`, at `idFromName("org.statewalker.fragment-s3")`, serving each S3 connection the host gave it
 // as a secret binding (`S3_CONNECTION_<ID>`) as a FilesApi over HTTP (server/handler.ts). It keeps
 // no data: its connections are its env, which the host loads again when the secrets change.
 //
-// The fragment hosts route `/fragments/org.statewalker.s3/<path>` to the object at
-// `idFromName("org.statewalker.s3")` themselves; the Worker's own fetch does the same, so that
+// The fragment hosts route `/fragments/org.statewalker.fragment-s3/<path>` to the object at
+// `idFromName("org.statewalker.fragment-s3")` themselves; the Worker's own fetch does the same, so that
 // `wrangler dev` serves the same paths.
 import { DurableObject } from "cloudflare:workers";
 import { createS3Handler } from "./handler.ts";
 
-const ID = "org.statewalker.s3";
+const ID = "org.statewalker.fragment-s3";
 const PREFIX = `/fragments/${ID}`;
 
 const json = (body, status = 200) =>
@@ -36,7 +36,7 @@ function fromLaunch(request, env) {
 }
 
 export default {
-  /** `/fragments/org.statewalker.s3/<path>` → the fragment DO at `/<path>` (wrangler dev). */
+  /** `/fragments/org.statewalker.fragment-s3/<path>` → the fragment DO at `/<path>` (wrangler dev). */
   async fetch(request, env) {
     if (!fromLaunch(request, env))
       return json({ error: "this Worker answers only its launch server" }, 403);

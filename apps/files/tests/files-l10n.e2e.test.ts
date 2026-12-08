@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const DIST = join(ROOT, "dist");
-const FILES = "org.statewalker.files";
+const FILES = "org.statewalker.fragment-files";
 const SHOTS = process.env.L10N_SHOTS;
 
 let browser: Browser;

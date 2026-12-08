@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const DIST = join(ROOT, "dist");
-const FILES = "org.statewalker.files";
+const FILES = "org.statewalker.fragment-files";
 const PANEL = `${FILES}/panel`;
 
 let browser: Browser;
@@ -313,7 +313,7 @@ describe("default editors", () => {
     await call(page, `${FILES}/open`, { uri: "file:///browser/notes/ideas.md" });
     expect(
       (await views(page)).find((v) => v.instance === "file:///browser/notes/ideas.md")?.view,
-    ).toBe("org.statewalker.text-editor/editor");
+    ).toBe("org.statewalker.fragment-text-editor/editor");
     expect(errors).toEqual([]);
   });
 
@@ -321,7 +321,7 @@ describe("default editors", () => {
     const { page, errors } = await open();
     await call(page, "system.workbench/open-view", { view: "system.settings/settings" });
     const files = page.locator(
-      '[data-testid="settings-page"][data-fragment="org.statewalker.files"]',
+      '[data-testid="settings-page"][data-fragment="org.statewalker.fragment-files"]',
     );
     await files.waitFor();
     await files.getByRole("combobox", { name: "Default editor for Markdown" }).click();
@@ -332,7 +332,7 @@ describe("default editors", () => {
         return (await views(page)).find((v) => v.instance === "file:///browser/docs/cheatsheet.md")
           ?.view;
       })
-      .toBe("org.statewalker.markdown/preview");
+      .toBe("org.statewalker.fragment-markdown/preview");
     // An association wins over it.
     await call(page, "system.workbench/open-view", { view: "system.settings/settings" });
     const field = files.getByRole("textbox", { name: "Editor associations" });
@@ -344,7 +344,7 @@ describe("default editors", () => {
         return (await views(page)).find((v) => v.instance === "file:///browser/notes/ideas.md")
           ?.view;
       })
-      .toBe("org.statewalker.text-editor/editor");
+      .toBe("org.statewalker.fragment-text-editor/editor");
     expect(errors).toEqual([]);
   });
 });
