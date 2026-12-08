@@ -358,6 +358,15 @@
       }
     },
     {
+      "point": "menus",
+      "data": {
+        "menu": "file",
+        "command": "org.statewalker.markdown/save",
+        "group": "2_save",
+        "when": "activeView == org.statewalker.markdown/editor"
+      }
+    },
+    {
       "point": "dialogs",
       "data": {
         "id": "save-changes",

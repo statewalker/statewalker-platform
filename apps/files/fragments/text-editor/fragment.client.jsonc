@@ -95,6 +95,15 @@
       }
     },
     {
+      "point": "menus",
+      "data": {
+        "menu": "file",
+        "command": "org.statewalker.text-editor/save",
+        "group": "2_save",
+        "when": "activeView == org.statewalker.text-editor/editor"
+      }
+    },
+    {
       "point": "dialogs",
       "data": {
         "id": "save-changes",
