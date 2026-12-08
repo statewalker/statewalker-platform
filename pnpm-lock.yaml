@@ -21,9 +21,27 @@ catalogs:
     '@codemirror/commands':
       specifier: ^6.11.1
       version: 6.11.1
+    '@codemirror/lang-css':
+      specifier: ^6.3.1
+      version: 6.3.1
+    '@codemirror/lang-html':
+      specifier: ^6.4.12
+      version: 6.4.12
+    '@codemirror/lang-javascript':
+      specifier: ^6.2.5
+      version: 6.2.5
+    '@codemirror/lang-json':
+      specifier: ^6.0.2
+      version: 6.0.2
     '@codemirror/lang-markdown':
       specifier: ^6.5.2
       version: 6.5.2
+    '@codemirror/language':
+      specifier: ^6.13.1
+      version: 6.13.1
+    '@codemirror/search':
+      specifier: ^6.7.3
+      version: 6.7.3
     '@codemirror/state':
       specifier: ^6.7.6
       version: 6.7.6
@@ -36,12 +54,24 @@ catalogs:
     '@json-render/react':
       specifier: ^0.22.0
       version: 0.22.0
+    '@lezer/highlight':
+      specifier: ^1.2.5
+      version: 1.2.5
     '@lunora/react':
       specifier: 1.0.0-alpha.308
       version: 1.0.0-alpha.308
     '@modelcontextprotocol/sdk':
       specifier: ^1.32.2
       version: 1.32.2
+    '@portabletext/editor':
+      specifier: ^8.3.0
+      version: 8.3.0
+    '@portabletext/markdown':
+      specifier: ^2.9.7
+      version: 2.9.7
+    '@portabletext/toolbar':
+      specifier: ^9.0.32
+      version: 9.0.32
     '@radix-ui/react-alert-dialog':
       specifier: ^1.1.23
       version: 1.2.1
@@ -213,6 +243,9 @@ catalogs:
     lunorash:
       specifier: 1.0.0-alpha.483
       version: 1.0.0-alpha.483
+    marked:
+      specifier: ^16.0.0
+      version: 16.4.2
     playwright:
       specifier: 1.63.0
       version: 1.63.0
@@ -415,25 +448,25 @@ importers:
         specifier: 'catalog:'
         version: 6.11.1
       '@codemirror/lang-css':
-        specifier: ^6.3.1
+        specifier: 'catalog:'
         version: 6.3.1
       '@codemirror/lang-html':
-        specifier: ^6.4.12
+        specifier: 'catalog:'
         version: 6.4.12
       '@codemirror/lang-javascript':
-        specifier: ^6.2.5
+        specifier: 'catalog:'
         version: 6.2.5
       '@codemirror/lang-json':
-        specifier: ^6.0.2
+        specifier: 'catalog:'
         version: 6.0.2
       '@codemirror/lang-markdown':
         specifier: 'catalog:'
         version: 6.5.2
       '@codemirror/language':
-        specifier: ^6.13.1
+        specifier: 'catalog:'
         version: 6.13.1
       '@codemirror/search':
-        specifier: ^6.7.3
+        specifier: 'catalog:'
         version: 6.7.3
       '@codemirror/state':
         specifier: 'catalog:'
@@ -442,16 +475,16 @@ importers:
         specifier: 'catalog:'
         version: 6.43.15
       '@lezer/highlight':
-        specifier: ^1.2.5
+        specifier: 'catalog:'
         version: 1.2.5
       '@portabletext/editor':
-        specifier: ^8.3.0
+        specifier: 'catalog:'
         version: 8.3.0(@types/react@19.3.0)(react@19.3.1)
       '@portabletext/markdown':
-        specifier: ^2.9.7
+        specifier: 'catalog:'
         version: 2.9.7
       '@portabletext/toolbar':
-        specifier: ^9.0.32
+        specifier: 'catalog:'
         version: 9.0.32(@portabletext/editor@8.3.0(@types/react@19.3.0)(react@19.3.1))(@types/react@19.3.0)(react@19.3.1)
       '@statewalker/cellb':
         specifier: 'catalog:'
@@ -526,7 +559,7 @@ importers:
         specifier: 'catalog:'
         version: 1.78.0(@types/react@19.3.0)(react@19.3.1)
       marked:
-        specifier: ^16.0.0
+        specifier: 'catalog:'
         version: 16.4.2
       react:
         specifier: 'catalog:'
