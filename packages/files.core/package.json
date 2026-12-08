@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": false,
   "type": "module",
-  "description": "The files fragment's pure parts: file URIs, MIME types by name, editor ordering and default editors, transfer plans and free names, file panels' order, the mount table over a composite FilesApi, and the mount-type contract. No DOM, no Node: runs in browsers, workers and Node. Supersedes @statewalker/mime.core and @statewalker/explorer.core.",
+  "description": "The files fragment's pure parts: file URIs, MIME types by name, editor ordering and default editors, transfer plans and free names, file panels' order, the explorer's state, the mount table over a composite FilesApi, and the mount-type contract. No DOM, no Node: runs in browsers, workers and Node. Supersedes @statewalker/mime.core and @statewalker/explorer.core.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/statewalker/statewalker-platform.git",
