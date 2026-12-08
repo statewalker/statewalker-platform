@@ -141,8 +141,9 @@ export interface Workbench {
   /**
    * Open the view `id` (or, with `options.instance`, an instance of a `multiple` view) at the
    * end of `zone` (its preferred zone by default) and make it active; one already open stays
-   * where it is (moved when `zone` names another), is made active, and takes the input and
-   * title given. Answers the identity opened. Throws `WorkbenchError` (`unknown-view`,
+   * where it is (moved when `zone` names another) and takes the input and title given; it is
+   * made active when `options` are given or `id` names an instance (a plain `open(view)` of an
+   * open view leaves the active view alone). Answers the identity opened. Throws `WorkbenchError` (`unknown-view`,
    * `not-multiple`).
    */
   open(id: string, zone?: Zone, options?: OpenOptions): string;
@@ -615,7 +616,8 @@ export function createSystemWorkbench(options: SystemWorkbenchOptions = {}): Sys
     views: () => views,
     view: (id) => views.find((v) => v.id === id),
     opened,
-    open(id, zone, options = {}) {
+    open(id, zone, given) {
+      const options = given ?? {};
       const parsed = parseInstanceId(id);
       const view = workbench.view(parsed.view);
       if (!view) throw new WorkbenchError("unknown-view", parsed.view);
@@ -635,7 +637,10 @@ export function createSystemWorkbench(options: SystemWorkbenchOptions = {}): Sys
             setInstance(layout, identity, { ...layout.instances?.[identity], ...meta }),
           );
         }
-        workbench.setActive(identity);
+        // A plain `open(view)` of an open view leaves the active view as it is (as before
+        // instances: a URL naming several views opens them all); with options or an instance
+        // the view is brought to the front.
+        if (given !== undefined || instance !== undefined) workbench.setActive(identity);
         return identity;
       }
       change((layout) => {

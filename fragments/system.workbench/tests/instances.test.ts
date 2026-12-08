@@ -62,6 +62,16 @@ describe("instances", () => {
     expect(workbench.zoneOf(a)).toBe("center");
   });
 
+  it("a plain `open(view)` of an open view leaves the active view alone; with options it activates", async () => {
+    const { workbench } = await platform([files()]);
+    workbench.open(TREE);
+    const a = workbench.open(EDITOR, undefined, { instance: "a" });
+    workbench.open(TREE);
+    expect(workbench.layout().active).toBe(a);
+    workbench.open(TREE, undefined, {});
+    expect(workbench.layout().active).toBe(TREE);
+  });
+
   it("refuse an instance of a view that is not `multiple`", async () => {
     const { workbench } = await platform([files()]);
     expect(() => workbench.open(TREE, undefined, { instance: "x" })).toThrow(WorkbenchError);
