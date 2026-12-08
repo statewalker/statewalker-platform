@@ -18,6 +18,7 @@ import { EditorRefPlugin, EventListenerPlugin, NodePlugin } from "@portabletext/
 import { getActiveStyle } from "@portabletext/editor/selectors";
 import { commands, dialogs, notifications } from "@statewalker/client.core";
 import { useEffect, useRef, useState } from "react";
+import { useLanguage } from "../../text-editor/client/editor/i18n.js";
 import { basename } from "../../text-editor/client/editor/languages.js";
 import {
   LIST_VIEWS,
@@ -35,7 +36,7 @@ import { markdownToBlocks } from "./markdown.js";
 import { DocumentUri, nodes } from "./nodes.js";
 import { schemaDefinition } from "./schema.js";
 import { countWords, RichTextRegistry, RichTextSession } from "./session.js";
-import { Toolbar } from "./toolbar.js";
+import { schemaTitle, Toolbar, t } from "./toolbar.js";
 
 const FRAGMENT = "org.statewalker.portable-text";
 const registry = new RichTextRegistry();
@@ -93,9 +94,15 @@ export async function openSource(input?: { uri?: string }): Promise<{ id?: strin
 function StatusPlugin({ panel }: { panel: ViewPanel }) {
   const editor = useEditor();
   const style = useEditorSelector(editor, getActiveStyle);
+  const language = useLanguage();
   useEffect(() => {
-    panel.setContext({ blockStyle: style ? (STYLE_TITLES.get(style) ?? style) : undefined });
-  }, [panel, style]);
+    void language;
+    panel.setContext({
+      blockStyle: style
+        ? schemaTitle({ name: style, title: STYLE_TITLES.get(style) ?? style }, "style")
+        : undefined,
+    });
+  }, [panel, style, language]);
   return null;
 }
 
@@ -121,7 +128,7 @@ export function RichTextEditorView({ panel }: ViewProps) {
   // The session lives as long as the panel's component (one per file).
   useEffect(() => {
     if (!uri) {
-      setStatus({ kind: "error", message: "No file to open." });
+      setStatus({ kind: "error", message: t("editor.no-file", {}, "No file to open.") });
       return;
     }
     const session = new RichTextSession(panel, uri);
@@ -159,7 +166,14 @@ export function RichTextEditorView({ panel }: ViewProps) {
         if (disposed) return;
         setStatus({
           kind: "error",
-          message: `${basename(session.uri)} cannot be read: ${error instanceof Error ? error.message : String(error)}`,
+          message: t(
+            "editor.unreadable",
+            {
+              name: basename(session.uri),
+              error: error instanceof Error ? error.message : String(error),
+            },
+            "{name} cannot be read: {error}",
+          ),
         });
       }
     };
@@ -266,7 +280,9 @@ export function RichTextEditorView({ panel }: ViewProps) {
                 data-testid="pt-editable"
                 spellCheck
                 renderPlaceholder={() => (
-                  <span className="text-muted-foreground">Start writing…</span>
+                  <span className="text-muted-foreground">
+                    {t("editor.placeholder", {}, "Start writing…")}
+                  </span>
                 )}
               />
             </div>
@@ -274,7 +290,7 @@ export function RichTextEditorView({ panel }: ViewProps) {
         </DocumentUri.Provider>
       ) : (
         <div className="absolute inset-0 flex items-center justify-center p-6 text-muted-foreground text-sm">
-          {status.kind === "loading" ? "Loading…" : status.message}
+          {status.kind === "loading" ? t("editor.loading", {}, "Loading…") : status.message}
         </div>
       )}
     </div>

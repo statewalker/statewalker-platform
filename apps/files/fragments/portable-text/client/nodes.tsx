@@ -14,7 +14,11 @@ import {
 } from "@portabletext/editor";
 import { commands } from "@statewalker/client.core";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
+import { textIn } from "../../text-editor/client/editor/i18n.js";
 import { READ, type ReadResult } from "../../text-editor/client/editor/panel.js";
+
+/** This fragment's texts in the interface language (its bundles in fragment.client.jsonc). */
+const t = textIn("org.statewalker.portable-text");
 
 /** The document's URI, so relative image paths resolve against it. */
 export const DocumentUri = createContext<string | undefined>(undefined);
@@ -72,7 +76,7 @@ function TaskBox({ checked, path }: { checked: boolean; path: unknown }) {
       <input
         type="checkbox"
         checked={checked}
-        aria-label={checked ? "Done" : "To do"}
+        aria-label={checked ? t("task.done", {}, "Done") : t("task.todo", {}, "To do")}
         onChange={() => {
           editor.send({
             type: "block.set",
@@ -174,7 +178,7 @@ const codeBlock = defineBlockObject({
     <ObjectBlock
       attributes={attributes}
       selected={selected}
-      label={str(node.language) || "code"}
+      label={str(node.language) || t("code.label", {}, "code")}
       body={<pre className="sw-pt-pre">{str(node.code) || " "}</pre>}
     >
       {children}
@@ -295,7 +299,7 @@ const html = defineBlockObject({
     <ObjectBlock
       attributes={attributes}
       selected={selected}
-      label="HTML"
+      label={t("schema.block.html", {}, "HTML")}
       body={<pre className="sw-pt-pre">{str(node.html)}</pre>}
     >
       {children}

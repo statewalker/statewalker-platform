@@ -13,12 +13,13 @@ import { type FilesApi, readFile } from "@statewalker/webrun-files";
 import { BrowserFilesApi } from "@statewalker/webrun-files-browser";
 import { CompositeFilesApi } from "@statewalker/webrun-files-composite";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
+import { t, textOf } from "./i18n.js";
 import {
   childOf,
   type EditorData,
   type EntryInfo,
-  FilesError,
   type FileTypeData,
+  filesError,
   isHidden,
   isMountRoot,
   isWithin,
@@ -167,7 +168,11 @@ function follow(): void {
 /** The editors other fragments contribute (the `editors` point), live. */
 export function editors(): readonly EditorData[] {
   follow();
-  return editorExtensions.map((e) => e.data as EditorData);
+  // Their names in the interface language: `editors.<id>.title` in the contributor's bundles.
+  return editorExtensions.map((e) => {
+    const data = e.data as EditorData;
+    return { ...data, title: textOf(e.contributor, `editors.${data.id}.title`, data.title) };
+  });
 }
 
 /** The file types other fragments contribute (the `file-types` point), live. */
@@ -185,11 +190,16 @@ export async function roots(): Promise<string[]> {
   return (await storage()).mounts.map((m) => uriOf(`/${m.id}`));
 }
 
+/** A mount's title in the interface language (`mounts.<id>`), its own English title the fallback. */
+export function mountTitle(mount: MountInfo): string {
+  return t(`mounts.${mount.id}`, {}, mount.title);
+}
+
 /** The mount a URI is in; a `FilesError` for a URI outside every mount. */
 async function mountFor(uri: string): Promise<MountInfo> {
   const id = mountOf(uri);
   const mount = (await storage()).mounts.find((m) => m.id === id);
-  if (!mount) throw new FilesError(`no mount holds ${uri}`);
+  if (!mount) throw filesError("no-mount", { uri }, "no mount holds {uri}");
   return mount;
 }
 
@@ -200,7 +210,7 @@ export async function stat(uri: string): Promise<EntryInfo | undefined> {
   const { files } = await storage();
   if (isMountRoot(uri)) {
     const mount = await mountFor(uri);
-    return { uri: uriOf(path), name: mount.title, kind: "directory", size: 0, mtime: 0 };
+    return { uri: uriOf(path), name: mountTitle(mount), kind: "directory", size: 0, mtime: 0 };
   }
   await mountFor(uri);
   const stats = await files.stats(path);
@@ -221,7 +231,7 @@ export async function stat(uri: string): Promise<EntryInfo | undefined> {
 /** What is at `uri`; a `FilesError` when nothing is. */
 export async function statOrFail(uri: string): Promise<EntryInfo> {
   const entry = await stat(uri);
-  if (!entry) throw new FilesError(`${uri} does not exist`);
+  if (!entry) throw filesError("missing", { uri }, "{uri} does not exist");
   return entry;
 }
 
@@ -239,13 +249,14 @@ export async function list(
   if (path === "/")
     return mounts.map((m) => ({
       uri: uriOf(`/${m.id}`),
-      name: m.title,
+      name: mountTitle(m),
       kind: "directory",
       size: 0,
       mtime: 0,
     }));
   const entry = await statOrFail(uri);
-  if (entry.kind !== "directory") throw new FilesError(`${uri} is not a folder`);
+  if (entry.kind !== "directory")
+    throw filesError("not-a-folder", { uri }, "{uri} is not a folder");
   const types = fileTypes();
   const entries: EntryInfo[] = [];
   for await (const info of files.list(path)) {
@@ -270,16 +281,17 @@ export async function list(
 /** A file's bytes; a `FilesError` when it is not a file. */
 export async function readBytes(uri: string): Promise<{ entry: EntryInfo; bytes: Uint8Array }> {
   const entry = await statOrFail(uri);
-  if (entry.kind !== "file") throw new FilesError(`${uri} is a folder`);
+  if (entry.kind !== "file") throw filesError("is-a-folder", { uri }, "{uri} is a folder");
   return { entry, bytes: await readFile((await storage()).files, pathOf(uri)) };
 }
 
 /** Write a file (its folders made as needed); a `FilesError` on a mount root or a folder. */
 export async function writeBytes(uri: string, bytes: Uint8Array): Promise<EntryInfo> {
-  if (pathOf(uri) === "/" || isMountRoot(uri)) throw new FilesError(`${uri} is not a file`);
+  if (pathOf(uri) === "/" || isMountRoot(uri))
+    throw filesError("not-a-file", { uri }, "{uri} is not a file");
   await mountFor(uri);
   const existing = await stat(uri);
-  if (existing?.kind === "directory") throw new FilesError(`${uri} is a folder`);
+  if (existing?.kind === "directory") throw filesError("is-a-folder", { uri }, "{uri} is a folder");
   await (await storage()).files.write(pathOf(uri), [bytes]);
   changed(parentOf(uri));
   return statOrFail(uri);
@@ -288,37 +300,39 @@ export async function writeBytes(uri: string, bytes: Uint8Array): Promise<EntryI
 /** Make a folder (and its parents). */
 export async function makeFolder(uri: string): Promise<void> {
   await mountFor(uri);
-  if ((await stat(uri))?.kind === "file") throw new FilesError(`${uri} is a file`);
+  if ((await stat(uri))?.kind === "file") throw filesError("is-a-file", { uri }, "{uri} is a file");
   await (await storage()).files.mkdir(pathOf(uri));
 }
 
 /** Remove a file or folder; a `FilesError` for a mount root. */
 export async function removeEntry(uri: string): Promise<boolean> {
   if (pathOf(uri) === "/" || isMountRoot(uri))
-    throw new FilesError("A mount's root cannot be deleted.");
+    throw filesError("mount-delete", {}, "A mount's root cannot be deleted.");
   await mountFor(uri);
   return (await storage()).files.remove(pathOf(uri));
 }
 
 /** Move `from` to `to` (a free URI); a `FilesError` when it cannot. */
 export async function moveEntry(from: string, to: string): Promise<void> {
-  if (isMountRoot(from)) throw new FilesError("A mount's root cannot be moved.");
-  if (isWithin(to, from)) throw new FilesError("A folder cannot be moved into itself.");
+  if (isMountRoot(from)) throw filesError("mount-move", {}, "A mount's root cannot be moved.");
+  if (isWithin(to, from))
+    throw filesError("move-into-itself", {}, "A folder cannot be moved into itself.");
   await mountFor(from);
   await mountFor(to);
-  if (await stat(to)) throw new FilesError(`${to} exists already`);
+  if (await stat(to)) throw filesError("exists", { uri: to }, "{uri} exists already");
   const moved = await (await storage()).files.move(pathOf(from), pathOf(to));
-  if (!moved) throw new FilesError(`${from} could not be moved to ${to}`);
+  if (!moved) throw filesError("move-failed", { from, to }, "{from} could not be moved to {to}");
 }
 
 /** Copy `from` to `to` (a free URI). */
 export async function copyEntry(from: string, to: string): Promise<void> {
-  if (isWithin(to, from)) throw new FilesError("A folder cannot be copied into itself.");
+  if (isWithin(to, from))
+    throw filesError("copy-into-itself", {}, "A folder cannot be copied into itself.");
   await mountFor(from);
   await mountFor(to);
-  if (await stat(to)) throw new FilesError(`${to} exists already`);
+  if (await stat(to)) throw filesError("exists", { uri: to }, "{uri} exists already");
   const copied = await (await storage()).files.copy(pathOf(from), pathOf(to));
-  if (!copied) throw new FilesError(`${from} could not be copied`);
+  if (!copied) throw filesError("copy-failed", { from }, "{from} could not be copied");
 }
 
 /** The names in a folder (hidden ones too), for free names. */

@@ -53,8 +53,20 @@ import {
   Undo2,
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { textIn, useLanguage } from "../../text-editor/client/editor/i18n.js";
 
 const FRAGMENT = "org.statewalker.portable-text";
+/** This fragment's texts in the interface language (its bundles in fragment.client.jsonc). */
+export const t = textIn(FRAGMENT);
+
+/** What a schema type is: its texts are `schema.<kind>.<name>` (`code` is a decorator and a block). */
+export type SchemaKind = "style" | "decorator" | "list" | "annotation" | "block";
+
+/** A schema type's name in the interface language, its title the fallback. */
+export const schemaTitle = (
+  type: { readonly name: string; readonly title?: string },
+  kind: SchemaKind,
+) => t(`schema.${kind}.${type.name}`, {}, type.title ?? type.name);
 
 /** A keyboard shortcut as @portabletext/keyboard-shortcuts describes one: Ctrl (⌘ on a Mac). */
 export function shortcut(key: string, modifiers: { shift?: boolean; alt?: boolean } = {}) {
@@ -169,7 +181,7 @@ function HistoryButtons() {
   return (
     <>
       <ToolButton
-        label="Undo"
+        label={t("toolbar.undo", {}, "Undo")}
         keys={keysOf(shortcut("z"))}
         icon={Undo2}
         disabled={disabled}
@@ -179,7 +191,7 @@ function HistoryButtons() {
         }}
       />
       <ToolButton
-        label="Redo"
+        label={t("toolbar.redo", {}, "Redo")}
         keys={keysOf(shortcut("z", { shift: true }))}
         icon={Redo2}
         disabled={disabled}
@@ -206,11 +218,17 @@ function StyleMenu({ styles }: { styles: readonly ToolbarStyleSchemaType[] }) {
           variant="ghost"
           size="sm"
           className="h-8 w-32 justify-between px-2 font-normal"
-          aria-label="Block style"
+          aria-label={t("toolbar.block-style", {}, "Block style")}
           data-testid="pt-style"
           onMouseDown={(event) => event.preventDefault()}
         >
-          <span className="truncate">{current?.title ?? (active ? active : "Paragraph")}</span>
+          <span className="truncate">
+            {current
+              ? schemaTitle(current, "style")
+              : active
+                ? active
+                : t("schema.style.normal", {}, "Paragraph")}
+          </span>
           <ChevronDown className="size-3.5 opacity-60" />
         </Button>
       </DropdownMenuTrigger>
@@ -229,7 +247,7 @@ function StyleMenu({ styles }: { styles: readonly ToolbarStyleSchemaType[] }) {
             className={style.name === active ? "bg-accent/60" : undefined}
             onSelect={() => selector.send({ type: "toggle", style: style.name })}
           >
-            <span className={`sw-pt-style-${style.name}`}>{style.title ?? style.name}</span>
+            <span className={`sw-pt-style-${style.name}`}>{schemaTitle(style, "style")}</span>
             {style.shortcut && (
               <DropdownMenuShortcut>{keysOf(style.shortcut)}</DropdownMenuShortcut>
             )}
@@ -248,7 +266,7 @@ function QuoteButton({ styles }: { styles: readonly ToolbarStyleSchemaType[] }) 
   if (!quote) return null;
   return (
     <ToolButton
-      label="Quote"
+      label={schemaTitle(quote, "style")}
       keys={keysOf(quote.shortcut)}
       icon={Quote}
       active={selector.snapshot.context.activeStyle === "blockquote"}
@@ -266,7 +284,7 @@ function DecoratorButton({ schemaType }: { schemaType: ToolbarDecoratorSchemaTyp
   const button = useDecoratorButton({ schemaType });
   return (
     <ToolButton
-      label={schemaType.title ?? schemaType.name}
+      label={schemaTitle(schemaType, "decorator")}
       keys={keysOf(schemaType.shortcut)}
       icon={schemaType.icon}
       testId={`pt-${schemaType.name}`}
@@ -285,7 +303,7 @@ function ListButton({ schemaType }: { schemaType: ToolbarListSchemaType }) {
   const button = useListButton({ schemaType });
   return (
     <ToolButton
-      label={schemaType.title ?? schemaType.name}
+      label={schemaTitle(schemaType, "list")}
       icon={schemaType.icon}
       testId={`pt-list-${schemaType.name}`}
       active={button.snapshot.matches({ enabled: "active" })}
@@ -345,7 +363,9 @@ function LinkButton({ schemaType }: { schemaType: ToolbarAnnotationSchemaType })
 
   return (
     <ToolButton
-      label={active ? "Edit link" : "Link"}
+      label={
+        active ? t("toolbar.edit-link", {}, "Edit link") : schemaTitle(schemaType, "annotation")
+      }
       keys={keysOf(schemaType.shortcut)}
       icon={Link}
       testId="pt-link"
@@ -404,14 +424,14 @@ function CodeBlockStrip({ schemaType }: { schemaType: ToolbarBlockObjectSchemaTy
       data-testid="pt-code-strip"
     >
       <input
-        aria-label="Language"
-        placeholder="language"
+        aria-label={t("code.language", {}, "Language")}
+        placeholder={t("code.language-placeholder", {}, "language")}
         value={draft.language}
         onChange={(event) => apply({ ...draft, language: event.target.value })}
         className="h-8 w-28 rounded-md border bg-background px-2 font-mono text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
       />
       <textarea
-        aria-label="Code"
+        aria-label={t("code.code", {}, "Code")}
         value={draft.code}
         rows={Math.min(12, Math.max(3, draft.code.split("\n").length))}
         spellCheck={false}
@@ -424,7 +444,7 @@ function CodeBlockStrip({ schemaType }: { schemaType: ToolbarBlockObjectSchemaTy
         size="sm"
         onClick={() => popover.send({ type: "remove", at: selected.at })}
       >
-        Remove
+        {t("code.remove", {}, "Remove")}
       </Button>
     </div>
   );
@@ -433,6 +453,7 @@ function CodeBlockStrip({ schemaType }: { schemaType: ToolbarBlockObjectSchemaTy
 const TOOLBAR_DECORATORS = ["strong", "em", "strike-through", "code"];
 
 export function Toolbar({ end }: { end?: ReactNode }) {
+  useLanguage();
   const schema = useToolbarSchema({
     extendDecorator,
     extendStyle,
@@ -448,7 +469,7 @@ export function Toolbar({ end }: { end?: ReactNode }) {
     <>
       <div
         role="toolbar"
-        aria-label="Formatting"
+        aria-label={t("toolbar.label", {}, "Formatting")}
         data-testid="pt-toolbar"
         className="flex shrink-0 flex-wrap items-center gap-0.5 border-b bg-background px-2 py-1"
       >
@@ -467,8 +488,8 @@ export function Toolbar({ end }: { end?: ReactNode }) {
         ))}
         <QuoteButton styles={styles} />
         <Separator />
-        {code && <InsertButton schemaType={code} label="Code block" />}
-        {rule && <InsertButton schemaType={rule} label="Horizontal rule" />}
+        {code && <InsertButton schemaType={code} label={schemaTitle(code, "block")} />}
+        {rule && <InsertButton schemaType={rule} label={schemaTitle(rule, "block")} />}
         {end && <div className="ml-auto flex items-center gap-1">{end}</div>}
       </div>
       {code && <CodeBlockStrip schemaType={code} />}

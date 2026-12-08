@@ -18,7 +18,8 @@ import {
 } from "./commands.js";
 import { dragUris, isFilesDrag } from "./dnd.js";
 import { changed, copyEntry, namesIn, removeEntry, roots, stat, statOrFail } from "./files.js";
-import { basenameOf, FilesError, parentOf, toUri } from "./model.js";
+import { quote, t, tp } from "./i18n.js";
+import { basenameOf, filesError, parentOf, toUri } from "./model.js";
 import { requestSelect } from "./selection.js";
 import {
   type ClashPolicy,
@@ -44,12 +45,17 @@ async function sourcesOf(from: readonly string[]): Promise<TransferSource[]> {
 
 async function targetFolder(to: string): Promise<string> {
   const entry = await statOrFail(toUri(to));
-  if (entry.kind !== "directory") throw new FilesError(`${entry.name} is not a folder.`);
+  if (entry.kind !== "directory")
+    throw filesError("not-a-folder-name", { name: entry.name }, "{name} is not a folder.");
   return entry.uri;
 }
 
 const insideItself = (source: TransferSource) =>
-  new FilesError(`Cannot put “${basenameOf(source.uri)}” inside itself.`);
+  filesError(
+    "inside-itself",
+    { name: basenameOf(source.uri) },
+    "Cannot put “{name}” inside itself.",
+  );
 
 /**
  * Copy or move `from` into the folder `to`. Names the folder holds already are replaced, kept
@@ -72,7 +78,7 @@ export async function transfer(
   if (clashing.length > 0 && policy === undefined) {
     const answer = await dialogs.show(dialog("clash"), {
       folder: await folderName(target),
-      names: clashing.map((n) => `“${n}”`).join(", "),
+      names: clashing.map((n) => quote(n)),
       count: clashing.length,
     });
     if (!answer.action || !CLASH_ACTIONS.includes(answer.action))
@@ -101,7 +107,12 @@ export async function transfer(
   if (failures.length > 0) {
     const total = plan.steps.length;
     report(
-      `${failures.length} of ${total} ${total === 1 ? "item" : "items"} failed`,
+      tp(
+        "transfer.failed",
+        total,
+        { one: "{failed} of {count} item failed", other: "{failed} of {count} items failed" },
+        { failed: failures.length },
+      ),
       failures.join("\n"),
     );
   }
@@ -139,22 +150,27 @@ export async function dropEntries(
     const first = preset ?? lastOp ?? "copy";
     const ordered = ops.includes(first) ? [first, ...ops.filter((o) => o !== first)] : ops;
     const what =
-      sources.length === 1 ? `“${basenameOf(sources[0]?.uri ?? "")}”` : `${sources.length} items`;
+      sources.length === 1
+        ? quote(basenameOf(sources[0]?.uri ?? ""))
+        : tp("items", sources.length, { one: "{count} item", other: "{count} items" });
     const folder = await folderName(target);
     const answer = await dialogs.show(dialog("drop"), {
       what,
       folder,
       choices: ordered.map((op) => ({
         id: op,
-        label: op === "copy" ? "Copy" : "Move",
-        description: `${op === "copy" ? "Copy" : "Move"} ${what} to “${folder}”`,
+        label: op === "copy" ? t("drop.copy", {}, "Copy") : t("drop.move", {}, "Move"),
+        description:
+          op === "copy"
+            ? t("drop.copy-description", { what, folder }, "Copy {what} to “{folder}”")
+            : t("drop.move-description", { what, folder }, "Move {what} to “{folder}”"),
       })),
     });
     if (answer.action !== "ok" || (answer.value !== "copy" && answer.value !== "move")) return;
     lastOp = answer.value;
     await transfer(answer.value, from, target);
   } catch (error) {
-    report("Could not drop", error);
+    report(t("failed.drop", {}, "Could not drop"), error);
   }
 }
 
@@ -165,7 +181,8 @@ let panels = 0;
 /** Open a new file panel on `folder`: beside the panels open already, else in the centre. */
 export async function openPanel(folder: string): Promise<string> {
   const entry = await statOrFail(toUri(folder));
-  if (entry.kind !== "directory") throw new FilesError(`${entry.name} is not a folder.`);
+  if (entry.kind !== "directory")
+    throw filesError("not-a-folder-name", { name: entry.name }, "{name} is not a folder.");
   const open = (await openedViews()).some((v) => v.view === PANEL_VIEW);
   panels++;
   const instance = `panel-${Date.now().toString(36)}-${panels}`;
@@ -181,7 +198,7 @@ export async function openPanel(folder: string): Promise<string> {
 /** `new-panel`: a file panel on `uri`, else on the first mount. */
 export async function newPanelCommand(input: { uri?: string } = {}) {
   const folder = input.uri ?? (await roots())[0];
-  if (!folder) throw new FilesError("There is no mount to show.");
+  if (!folder) throw filesError("no-mount-to-show", {}, "There is no mount to show.");
   return { id: await openPanel(folder) };
 }
 
@@ -198,7 +215,7 @@ async function openDropped(uris: readonly string[]): Promise<void> {
       if (entry.kind === "directory") await openPanel(entry.uri);
       else if (choicesFor(entry).length > 0) await openCommand({ uri: entry.uri });
     } catch (error) {
-      report("Could not open", error);
+      report(t("failed.open-dropped", {}, "Could not open"), error);
     }
   }
 }

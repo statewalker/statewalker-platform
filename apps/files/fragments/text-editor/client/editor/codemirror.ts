@@ -187,6 +187,52 @@ export interface EditorCallbacks {
   onChange(text: string): void;
   /** The main selection moved: 1-based line and column. */
   onCursor(line: number, column: number): void;
+  /** CodeMirror's own texts (its search panel's) in the interface language. */
+  phrases?(): Record<string, string>;
+}
+
+/** The phrases of CodeMirror's search panel and go-to-line prompt, by the key bundles use. */
+export const CODEMIRROR_PHRASES: Readonly<Record<string, string>> = {
+  find: "Find",
+  replace: "Replace",
+  next: "next",
+  previous: "previous",
+  all: "all",
+  "match-case": "match case",
+  regexp: "regexp",
+  "by-word": "by word",
+  "replace-one": "replace",
+  "replace-all": "replace all",
+  close: "close",
+  "current-match": "current match",
+  "on-line": "on line",
+  "go-to-line": "Go to line",
+  go: "go",
+};
+
+/** CodeMirror's English phrase of each key (`replace-one` and `replace` differ only in case). */
+const PHRASE_OF: Readonly<Record<string, string>> = {
+  ...CODEMIRROR_PHRASES,
+  "replace-one": "replace",
+};
+
+/** Translated phrases (by key) as CodeMirror's `phrases` facet takes them (by English text). */
+export function phrasesOf(translated: Readonly<Record<string, string>>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(translated).flatMap(([key, text]) => {
+      const english = PHRASE_OF[key];
+      return english === undefined ? [] : [[english, text]];
+    }),
+  );
+}
+
+const phraseCompartments = new WeakMap<EditorView, Compartment>();
+
+/** Give an editor its phrases again (the interface language changed). */
+export function setPhrases(view: EditorView, phrases: Record<string, string>): void {
+  const compartment = phraseCompartments.get(view);
+  if (compartment)
+    view.dispatch({ effects: compartment.reconfigure(EditorState.phrases.of(phrases)) });
 }
 
 /** A CodeMirror view in `parent` holding `text`, in `language`'s mode. */
@@ -205,6 +251,7 @@ export function createEditor(
     }
   });
   const mode = new Compartment();
+  const phrases = new Compartment();
   const view = new EditorView({
     parent,
     state: EditorState.create({
@@ -234,12 +281,14 @@ export function createEditor(
         ]),
         syntaxHighlighting(highlight),
         mode.of([]),
+        phrases.of(EditorState.phrases.of(callbacks.phrases?.() ?? {})),
         language.id === "markdown" ? EditorView.lineWrapping : [],
         theme,
         listener,
       ],
     }),
   });
+  phraseCompartments.set(view, phrases);
   void languageSupport(language.id).then(
     (support) => {
       // The editor may be gone by now (its tab closed while the mode loaded).

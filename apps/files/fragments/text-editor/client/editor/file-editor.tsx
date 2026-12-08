@@ -4,7 +4,14 @@
 // re-reads the file when the tab comes back and the file changed meanwhile (unless it is dirty).
 import { commands, dialogs, notifications } from "@statewalker/client.core";
 import { useEffect, useRef, useState } from "react";
-import { createEditor, replaceText } from "./codemirror.js";
+import {
+  CODEMIRROR_PHRASES,
+  createEditor,
+  phrasesOf,
+  replaceText,
+  setPhrases,
+} from "./codemirror.js";
+import { onLanguage, textIn, useLanguage } from "./i18n.js";
 import { basename, type EditorLanguage, languageOf } from "./languages.js";
 import {
   LIST_VIEWS,
@@ -80,6 +87,24 @@ export function saveCommand(fragment: string, registry: SessionRegistry) {
   };
 }
 
+/** A language's name in the status bar, in the interface language (`languages.<id>`). */
+function languageName(fragment: string, language: EditorLanguage): string {
+  return textIn(fragment)(`languages.${language.id}`, {}, language.name);
+}
+
+/** CodeMirror's search panel texts in the interface language (`codemirror.<key>`). */
+function editorPhrases(fragment: string): Record<string, string> {
+  const t = textIn(fragment);
+  return phrasesOf(
+    Object.fromEntries(
+      Object.entries(CODEMIRROR_PHRASES).map(([key, english]) => [
+        key,
+        t(`codemirror.${key}`, {}, english),
+      ]),
+    ),
+  );
+}
+
 type Status = { readonly kind: "loading" } | { readonly kind: "error"; readonly message: string };
 
 export function FileEditor({
@@ -95,6 +120,8 @@ export function FileEditor({
   const [status, setStatus] = useState<Status | undefined>({ kind: "loading" });
   const optionsRef = useRef(options);
   optionsRef.current = options;
+  useLanguage();
+  const t = textIn(options.fragment);
 
   // A rename (update-view) changes the input's uri: the same session, a new file name.
   useEffect(() => {
@@ -104,7 +131,7 @@ export function FileEditor({
       session.uri = uri;
       optionsRef.current.onRename?.(session, from);
       const language = optionsRef.current.language ?? languageOf(uri, session.mimeType);
-      panel.setContext({ language: language.name });
+      panel.setContext({ language: languageName(optionsRef.current.fragment, language) });
     }
   }, [uri, panel]);
 
@@ -114,7 +141,7 @@ export function FileEditor({
   // a rename keeps it (the effect above). Calls go through `session.panel`, the current panel.
   useEffect(() => {
     if (!uri) {
-      setStatus({ kind: "error", message: "No file to open." });
+      setStatus({ kind: "error", message: t("editor.no-file", {}, "No file to open.") });
       return;
     }
     const opts = optionsRef.current;
@@ -138,7 +165,11 @@ export function FileEditor({
         session.mtime = read.mtime;
         session.mimeType = read.mimeType;
         const language = opts.language ?? languageOf(session.uri, read.mimeType);
-        session.panel.setContext({ language: language.name, encoding: "UTF-8", eol: "LF" });
+        session.panel.setContext({
+          language: languageName(optionsRef.current.fragment, language),
+          encoding: "UTF-8",
+          eol: "LF",
+        });
         setStatus(undefined);
         if (!host.current) return;
         session.view = createEditor(host.current, text, language, {
@@ -147,6 +178,7 @@ export function FileEditor({
             optionsRef.current.onText?.(session, next);
           },
           onCursor: setCursor,
+          phrases: () => editorPhrases(optionsRef.current.fragment),
         });
         opts.onText?.(session, text);
         setCursor(1, 1);
@@ -166,7 +198,14 @@ export function FileEditor({
         if (disposed) return;
         setStatus({
           kind: "error",
-          message: `${basename(session.uri)} cannot be read: ${error instanceof Error ? error.message : String(error)}`,
+          message: textIn(opts.fragment)(
+            "editor.unreadable",
+            {
+              name: basename(session.uri),
+              error: error instanceof Error ? error.message : String(error),
+            },
+            "{name} cannot be read: {error}",
+          ),
         });
       }
     };
@@ -191,9 +230,18 @@ export function FileEditor({
       }
     };
 
+    // Another interface language: the status bar's language name in it.
+    const offLanguage = onLanguage(() => {
+      if (!session.view) return;
+      const language = optionsRef.current.language ?? languageOf(session.uri, session.mimeType);
+      session.panel.setContext({ language: languageName(optionsRef.current.fragment, language) });
+      setPhrases(session.view, editorPhrases(optionsRef.current.fragment));
+    });
+
     void load();
     return () => {
       disposed = true;
+      offLanguage();
       unregister();
       optionsRef.current.onDispose?.(session);
       session.view?.destroy();
@@ -240,7 +288,7 @@ export function FileEditor({
       <div ref={host} className="min-h-0 flex-1 overflow-hidden" data-testid="code-editor" />
       {status && (
         <div className="absolute inset-0 flex items-center justify-center p-6 text-muted-foreground text-sm">
-          {status.kind === "loading" ? "Loading…" : status.message}
+          {status.kind === "loading" ? t("editor.loading", {}, "Loading…") : status.message}
         </div>
       )}
     </div>

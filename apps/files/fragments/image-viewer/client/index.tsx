@@ -8,6 +8,7 @@
 import { commands } from "@statewalker/client.core";
 import { Button } from "@statewalker/ui.view.shadcn";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { textIn, useLanguage } from "../../text-editor/client/editor/i18n.js";
 import {
   formatBytes,
   formatZoom,
@@ -18,6 +19,13 @@ import {
   type Zoom,
 } from "./zoom.js";
 
+/** This fragment's texts in the interface language (its bundles in fragment.client.jsonc). */
+const t = textIn("org.statewalker.image-viewer");
+const byteUnits = (): readonly [string, string, string] => [
+  t("size.B", {}, "B"),
+  t("size.KB", {}, "KB"),
+  t("size.MB", {}, "MB"),
+];
 const READ = "org.statewalker.files/read";
 const STAT = "org.statewalker.files/stat";
 const LIST_VIEWS = "system.workbench/list-views";
@@ -88,6 +96,7 @@ interface Loaded {
 }
 
 export function ImageViewerView({ panel }: { readonly panel: ViewPanel }) {
+  const language = useLanguage();
   const uri = uriOf(panel);
   const canvas = useRef<HTMLDivElement>(null);
   const [image, setImage] = useState<Loaded>();
@@ -117,7 +126,7 @@ export function ImageViewerView({ panel }: { readonly panel: ViewPanel }) {
   // Read the file; again when the tab comes back and the file changed meanwhile.
   useEffect(() => {
     if (!uri) {
-      setError("No image to show.");
+      setError(t("viewer.no-image", {}, "No image to show."));
       return;
     }
     let current = true;
@@ -139,7 +148,13 @@ export function ImageViewerView({ panel }: { readonly panel: ViewPanel }) {
       .catch((e) => {
         if (!current) return;
         setImage(undefined);
-        setError(`${basename(uri)} cannot be read: ${e instanceof Error ? e.message : String(e)}`);
+        setError(
+          t(
+            "viewer.unreadable",
+            { name: basename(uri), error: e instanceof Error ? e.message : String(e) },
+            "{name} cannot be read: {error}",
+          ),
+        );
       });
     return () => {
       current = false;
@@ -177,17 +192,22 @@ export function ImageViewerView({ panel }: { readonly panel: ViewPanel }) {
   }, []);
 
   // The status bar reads these.
-  const dimensions = natural.width ? `${natural.width} × ${natural.height}` : undefined;
-  const zoomText = natural.width
-    ? `${formatZoom(scale)}${zoom === "fit" ? " (fit)" : ""}`
+  const dimensions = natural.width
+    ? t("viewer.dimensions", { width: natural.width, height: natural.height }, "{width} × {height}")
     : undefined;
+  const zoomText = natural.width
+    ? zoom === "fit"
+      ? t("viewer.zoom-fit", { zoom: formatZoom(scale, language) }, "{zoom} (fit)")
+      : formatZoom(scale, language)
+    : undefined;
+  const sizeText = image ? formatBytes(image.bytes, language, byteUnits()) : undefined;
   useEffect(() => {
     panel.setContext({
       dimensions,
       zoom: zoomText,
-      imageSize: image ? formatBytes(image.bytes) : undefined,
+      imageSize: sizeText,
     });
-  }, [panel, dimensions, zoomText, image]);
+  }, [panel, dimensions, zoomText, sizeText]);
 
   // Ctrl+wheel (and a trackpad's pinch) zooms; a passive React listener could not keep the page's
   // own zoom from happening too.
@@ -216,7 +236,7 @@ export function ImageViewerView({ panel }: { readonly panel: ViewPanel }) {
           <div className="m-auto text-muted-foreground text-sm">
             {error}{" "}
             <Button variant="outline" size="sm" onClick={() => setReload((n) => n + 1)}>
-              Reload
+              {t("viewer.reload", {}, "Reload")}
             </Button>
           </div>
         ) : image ? (
@@ -225,7 +245,11 @@ export function ImageViewerView({ panel }: { readonly panel: ViewPanel }) {
             src={image.url}
             alt={uri ? basename(uri) : ""}
             draggable={false}
-            title={zoom === "fit" ? "Click for actual size" : "Click to fit"}
+            title={
+              zoom === "fit"
+                ? t("viewer.click-actual", {}, "Click for actual size")
+                : t("viewer.click-fit", {}, "Click to fit")
+            }
             onLoad={(event) =>
               setNatural({
                 width: event.currentTarget.naturalWidth,
@@ -243,11 +267,13 @@ export function ImageViewerView({ panel }: { readonly panel: ViewPanel }) {
             }}
           />
         ) : (
-          <div className="m-auto text-muted-foreground text-sm">Loading…</div>
+          <div className="m-auto text-muted-foreground text-sm">
+            {t("viewer.loading", {}, "Loading…")}
+          </div>
         )}
       </div>
       <div className="flex-none border-border border-t px-3 py-0.5 text-muted-foreground text-xs tabular-nums">
-        {natural.width && image ? `${dimensions} · ${zoomText} · ${formatBytes(image.bytes)}` : " "}
+        {natural.width && image ? `${dimensions} · ${zoomText} · ${sizeText}` : " "}
       </div>
     </div>
   );

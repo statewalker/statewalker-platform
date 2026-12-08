@@ -139,9 +139,15 @@ declare global {
 export interface BootOptions {
   /** Where the app's fragment archives are served: `<base>archives/<id>/...`. */
   readonly base: URL;
+  /** The interface language asked for (`?lang=`): over the one the user chose last. */
   readonly locale?: string;
+  /** The language when none is asked for or remembered: the browser's. */
+  readonly defaultLocale?: string;
   readonly bindings?: readonly string[];
 }
+
+/** Where the profile remembers the interface language the user chose last. */
+export const LOCALE_KEY = "l10n/locale";
 
 /** `load` run once, its promise shared. */
 function once<T>(load: () => Promise<T>): () => Promise<T> {
@@ -285,7 +291,12 @@ async function installFragments(
   return firstRun;
 }
 
-export async function boot({ base, locale, bindings }: BootOptions): Promise<Platform> {
+export async function boot({
+  base,
+  locale,
+  defaultLocale,
+  bindings,
+}: BootOptions): Promise<Platform> {
   const definition: ApplicationDefinition = application as ApplicationDefinition;
   const system = createSystemProfile({
     storage: localStorage,
@@ -302,7 +313,18 @@ export async function boot({ base, locale, bindings }: BootOptions): Promise<Pla
   const slots = new Slots();
   const security = createSystemSecurity({ slots, attended: true });
   const commands = createSystemCommands({ gate: security.gate });
-  const l10n = createSystemL10n({ ...(locale ? { locale } : {}) });
+  const remembered = profile.get(LOCALE_KEY);
+  const interfaceLocale =
+    locale ?? (typeof remembered === "string" ? remembered : undefined) ?? defaultLocale;
+  const l10n = createSystemL10n({ ...(interfaceLocale ? { locale: interfaceLocale } : {}) });
+  // A language switched in the chrome (the status bar, View > Display Language…, the settings'
+  // Language category) is remembered for the next start.
+  let lastLocale = l10n.l10n.locale();
+  l10n.l10n.observe((state) => {
+    if (state.locale === lastLocale) return;
+    lastLocale = state.locale;
+    profile.set(LOCALE_KEY, state.locale);
+  });
   const workbench = createSystemWorkbench({
     commands: commands.bus,
     l10n: l10n.l10n,
@@ -317,10 +339,24 @@ export async function boot({ base, locale, bindings }: BootOptions): Promise<Pla
     profile,
     l10n: l10n.l10n,
     secrets: system.secrets,
+    workbench: workbench.workbench,
   });
   let fragments: FragmentManager | undefined;
   const coreModules: Record<string, () => Promise<Record<string, unknown>>> = {
-    [SYSTEM_WORKBENCH_ID]: async () => workbench.module,
+    [SYSTEM_WORKBENCH_ID]: once(async () => ({
+      ...workbench.module,
+      ...(await import("@statewalker/system.workbench/client")).workbenchSettingsModule(
+        workbench.workbench,
+      ),
+    })),
+    [SYSTEM_APPEARANCE_ID]: once(async () =>
+      (await import("@statewalker/system.appearance/client")).appearanceSettingsModule(
+        appearance.appearance,
+      ),
+    ),
+    [SYSTEM_L10N_ID]: once(async () =>
+      (await import("@statewalker/system.l10n/client")).l10nSettingsModule(l10n.l10n),
+    ),
     [SYSTEM_FRAGMENTS_ID]: once(async () => {
       const client = await import("@statewalker/system.fragments/client");
       return client.fragmentsModule(fragments as FragmentManager, {

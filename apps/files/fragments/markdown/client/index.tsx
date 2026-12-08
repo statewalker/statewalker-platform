@@ -20,6 +20,7 @@ import {
   saveCommand,
   targetSession,
 } from "../../text-editor/client/editor/file-editor.js";
+import { textIn, useLanguage } from "../../text-editor/client/editor/i18n.js";
 import { basename, languageOf } from "../../text-editor/client/editor/languages.js";
 import {
   FILES,
@@ -36,6 +37,8 @@ import { createRenderer } from "./render.js";
 import { markdownStore } from "./store.js";
 
 const MARKDOWN = "org.statewalker.markdown";
+/** This fragment's texts in the interface language (its bundles in fragment.client.jsonc). */
+const t = textIn(MARKDOWN);
 const PREVIEW_VIEW = `${MARKDOWN}/preview`;
 const OUTLINE_VIEW = `${MARKDOWN}/outline`;
 const registry = new SessionRegistry();
@@ -127,6 +130,7 @@ const slug = (text: string) =>
     .replace(/\s+/g, "-");
 
 export function MarkdownPreviewView({ panel }: ViewProps) {
+  useLanguage();
   const uri = uriOf(panel);
   const activations = useActivations(panel, () => {
     if (uri) markdownStore.setActive(uri);
@@ -189,7 +193,11 @@ export function MarkdownPreviewView({ panel }: ViewProps) {
     <div className="h-full overflow-auto bg-background" data-testid="markdown-preview">
       {error ? (
         <div className="p-6 text-muted-foreground text-sm">
-          {uri ? basename(uri) : ""} cannot be read: {error}
+          {t(
+            "editor.unreadable",
+            { name: uri ? basename(uri) : "", error },
+            "{name} cannot be read: {error}",
+          )}
         </div>
       ) : (
         // Clicks on the rendered links are delegated here; the links themselves take the keyboard
@@ -209,6 +217,7 @@ export function MarkdownPreviewView({ panel }: ViewProps) {
 
 export function MarkdownOutlineView({ panel }: ViewProps) {
   useStore();
+  useLanguage();
   const uri = markdownStore.active();
   const activations = useActivations(panel);
   const { text } = useMarkdownText(uri, activations) as { text?: string };
@@ -220,14 +229,16 @@ export function MarkdownOutlineView({ panel }: ViewProps) {
   if (!uri) {
     return (
       <div className="p-4 text-muted-foreground text-sm">
-        Open a Markdown file to see its outline.
+        {t("outline.none", {}, "Open a Markdown file to see its outline.")}
       </div>
     );
   }
   return (
     <div className="h-full overflow-auto py-1" data-testid="markdown-outline">
       {items.length === 0 ? (
-        <div className="p-4 text-muted-foreground text-sm">{basename(uri)} has no headings.</div>
+        <div className="p-4 text-muted-foreground text-sm">
+          {t("outline.empty", { name: basename(uri) }, "{name} has no headings.")}
+        </div>
       ) : (
         <ul className="m-0 list-none p-0">
           {items.map((item, index) => (
@@ -242,7 +253,7 @@ export function MarkdownOutlineView({ panel }: ViewProps) {
                 } ${index === current ? "bg-primary/10" : "bg-transparent"}`}
                 style={{ paddingLeft: `${12 + (item.level - base) * 12}px` }}
               >
-                {item.text || "(empty heading)"}
+                {item.text || t("outline.empty-heading", {}, "(empty heading)")}
               </button>
             </li>
           ))}
@@ -268,7 +279,7 @@ async function openPreviewIn(
     view: PREVIEW_VIEW,
     instance: uri,
     input: { uri },
-    title: `Preview ${basename(uri)}`,
+    title: t("preview.title", { name: basename(uri) }, "Preview {name}"),
     ...placement,
   });
 }

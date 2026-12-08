@@ -11,6 +11,7 @@ import { FilesTreeView } from "./tree-view.js";
 export * from "./commands.js";
 export { ExplorerView } from "./explorer.js";
 export { FilePanelView } from "./file-panel.js";
+export { chooseLanguageCommand } from "./language.js";
 export { PropertiesView } from "./properties.js";
 export { copyToCommand, moveToCommand, newPanelCommand, openPanelCommand } from "./transfers.js";
 

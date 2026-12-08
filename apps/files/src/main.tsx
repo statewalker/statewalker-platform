@@ -25,9 +25,12 @@ if (await dropFragmentsServiceWorker(base)) {
   location.reload();
   await new Promise<never>(() => {});
 }
+// `?lang=fr` asks for a language; else the one chosen last, else the browser's.
+const lang = new URLSearchParams(location.search).get("lang") ?? undefined;
 const platform = await boot({
   base,
-  locale: navigator.language,
+  ...(lang ? { locale: lang } : {}),
+  defaultLocale: navigator.language,
   ...(launch.bindings ? { bindings: launch.bindings } : {}),
 });
 window.platform = platform;

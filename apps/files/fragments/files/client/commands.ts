@@ -25,6 +25,7 @@ import {
   storage,
   writeBytes,
 } from "./files.js";
+import { t, tp } from "./i18n.js";
 import {
   basenameOf,
   checkName,
@@ -32,7 +33,7 @@ import {
   type EditorChoice,
   type EntryInfo,
   extensionOf,
-  FilesError,
+  filesError,
   freeName,
   fromBase64,
   isMountRoot,
@@ -172,16 +173,20 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 // --- Targets -----------------------------------------------------------------------------------
 
 /** The URI given, else the selection's first entry; a `FilesError` with neither. */
-function target(uri: string | undefined, what = "a file or folder"): string {
+function target(uri: string | undefined, what: "file" | "entry" = "entry"): string {
   const chosen = uri ?? currentSelection().uris[0];
-  if (!chosen) throw new FilesError(`Select ${what} in the Explorer first.`);
+  if (!chosen)
+    throw what === "file"
+      ? filesError("select-file", {}, "Select a file in the Explorer first.")
+      : filesError("select-entry", {}, "Select a file or folder in the Explorer first.");
   return toUri(chosen);
 }
 
 /** The URI given, else every selected entry; a `FilesError` with neither. */
 function targets(uri: string | undefined): string[] {
   const chosen = uri !== undefined ? [uri] : [...currentSelection().uris];
-  if (chosen.length === 0) throw new FilesError("Select a file or folder in the Explorer first.");
+  if (chosen.length === 0)
+    throw filesError("select-entry", {}, "Select a file or folder in the Explorer first.");
   return chosen.map(toUri);
 }
 
@@ -190,7 +195,7 @@ export async function folderFor(uri: string | undefined): Promise<string> {
   await startExplorer();
   const selection = currentSelection();
   const chosen = uri ?? selection.folder ?? selection.uris[0] ?? explorerState().roots[0];
-  if (!chosen) throw new FilesError("There is no mount to create entries in.");
+  if (!chosen) throw filesError("no-mounts", {}, "There is no mount to create entries in.");
   const entry = await statOrFail(toUri(chosen));
   return entry.kind === "directory" ? entry.uri : parentOf(entry.uri);
 }
@@ -225,7 +230,7 @@ export async function openIn(entry: EntryInfo, editor: EditorChoice): Promise<st
 /** `open`: a file in its default editor (or the one named), revealed; a folder revealed and expanded. */
 export async function openCommand(input: { uri?: string; editor?: string } = {}) {
   try {
-    const entry = await statOrFail(target(input.uri, "a file"));
+    const entry = await statOrFail(target(input.uri, "file"));
     if (entry.kind === "directory") {
       await reveal(entry.uri);
       await expand(entry.uri);
@@ -235,14 +240,18 @@ export async function openCommand(input: { uri?: string; editor?: string } = {})
     const editor = input.editor
       ? (choices.find((c) => c.id === input.editor) ??
         (() => {
-          throw new FilesError(`The editor "${input.editor}" does not open ${entry.name}.`);
+          throw filesError(
+            "editor-refuses",
+            { editor: input.editor, name: entry.name },
+            'The editor "{editor}" does not open {name}.',
+          );
         })())
       : choices[0];
     if (!editor) {
       void notifications
         .show(notification("no-editor"), {
           name: entry.name,
-          mimeType: entry.mimeType ?? "these",
+          mimeType: entry.mimeType ?? t("these", {}, "these"),
         })
         .catch(() => {});
       return {};
@@ -250,19 +259,23 @@ export async function openCommand(input: { uri?: string; editor?: string } = {})
     await reveal(entry.uri);
     return { id: await openIn(entry, editor) };
   } catch (error) {
-    report("Could not open the file", error);
+    report(t("failed.open", {}, "Could not open the file"), error);
     throw error;
   }
 }
 
 /** `open-with`: pick one of the editors that take the file in a dialog. */
 export async function openWithCommand(input: { uri?: string } = {}) {
-  const entry = await statOrFail(target(input.uri, "a file"));
-  if (entry.kind !== "file") throw new FilesError(`${entry.name} is a folder.`);
+  const entry = await statOrFail(target(input.uri, "file"));
+  if (entry.kind !== "file")
+    throw filesError("is-folder", { name: entry.name }, "{name} is a folder.");
   const choices = choicesFor(entry);
   if (choices.length === 0) {
     void notifications
-      .show(notification("no-editor"), { name: entry.name, mimeType: entry.mimeType ?? "these" })
+      .show(notification("no-editor"), {
+        name: entry.name,
+        mimeType: entry.mimeType ?? t("these", {}, "these"),
+      })
       .catch(() => {});
     return {};
   }
@@ -273,9 +286,12 @@ export async function openWithCommand(input: { uri?: string } = {}) {
       ...choices.map((c) => ({
         id: c.id,
         label: c.title,
-        ...(c.default ? { description: "Default" } : {}),
+        ...(c.default ? { description: t("open-with.default", {}, "Default") } : {}),
       })),
-      { id: CONFIGURE, label: `Configure Default Editor for '${pattern}'…` },
+      {
+        id: CONFIGURE,
+        label: t("open-with.configure", { pattern }, "Configure Default Editor for '{pattern}'…"),
+      },
     ],
   });
   if (answer.action === "cancel" || answer.action === undefined) return {};
@@ -305,10 +321,12 @@ const MARKDOWN_EDITORS = ["markdown", "portable-text", "text", "markdown-preview
  * dropped), anything else to `editor.associations`.
  */
 export async function configureDefaultEditorCommand(input: { uri?: string; editor?: string } = {}) {
-  const entry = await statOrFail(target(input.uri, "a file"));
-  if (entry.kind !== "file") throw new FilesError(`${entry.name} is a folder.`);
+  const entry = await statOrFail(target(input.uri, "file"));
+  if (entry.kind !== "file")
+    throw filesError("is-folder", { name: entry.name }, "{name} is a folder.");
   const choices = choicesFor(entry);
-  if (choices.length === 0) throw new FilesError(`Nothing opens ${entry.name}.`);
+  if (choices.length === 0)
+    throw filesError("no-editor", { name: entry.name }, "Nothing opens {name}.");
   const pattern = associationPattern(entry);
   let id = input.editor;
   if (id === undefined) {
@@ -317,14 +335,18 @@ export async function configureDefaultEditorCommand(input: { uri?: string; edito
       choices: choices.map((c) => ({
         id: c.id,
         label: c.title,
-        ...(c.default ? { description: "Current default" } : {}),
+        ...(c.default ? { description: t("default-editor.current", {}, "Current default") } : {}),
       })),
     });
     if (answer.action !== "set" || answer.value === undefined) return {};
     id = answer.value;
   }
   if (!choices.some((c) => c.id === id))
-    throw new FilesError(`The editor "${id}" does not open ${entry.name}.`);
+    throw filesError(
+      "editor-refuses",
+      { editor: id, name: entry.name },
+      'The editor "{editor}" does not open {name}.',
+    );
   const settings = settingsOf();
   const markdown = entry.mimeType === "text/markdown" && MARKDOWN_EDITORS.includes(id);
   if (markdown) {
@@ -367,7 +389,7 @@ export async function readCommand(input: { uri: string; encoding?: "text" | "bas
 
 export async function writeCommand(input: { uri: string; text?: string; base64?: string }) {
   if (input.text !== undefined && input.base64 !== undefined)
-    throw new FilesError("Give `text` or `base64`, not both.");
+    throw filesError("text-and-base64", {}, "Give `text` or `base64`, not both.");
   const bytes =
     input.base64 !== undefined
       ? fromBase64(input.base64)
@@ -421,7 +443,8 @@ export async function newFileCommand(input: { uri?: string; name?: string } = {}
     (await askName("new-file", { folder: await displayName(folder), name: "" }, "create"));
   if (name === undefined) return {};
   const uri = childOf(folder, checkName(name));
-  if (await stat(uri)) throw new FilesError(`${checkName(name)} exists already.`);
+  if (await stat(uri))
+    throw filesError("name-taken", { name: checkName(name) }, "{name} exists already.");
   await writeBytes(uri, new Uint8Array());
   await expand(folder);
   select(uri);
@@ -437,7 +460,8 @@ export async function newFolderCommand(input: { uri?: string; name?: string } = 
     (await askName("new-folder", { folder: await displayName(folder), name: "" }, "create"));
   if (name === undefined) return {};
   const uri = childOf(folder, checkName(name));
-  if (await stat(uri)) throw new FilesError(`${checkName(name)} exists already.`);
+  if (await stat(uri))
+    throw filesError("name-taken", { name: checkName(name) }, "{name} exists already.");
   await makeFolder(uri);
   changed(folder);
   await expand(folder);
@@ -457,7 +481,7 @@ export async function moveTo(from: string, to: string): Promise<void> {
 
 export async function renameCommand(input: { uri?: string; name?: string } = {}) {
   const uri = target(input.uri);
-  if (isMountRoot(uri)) throw new FilesError("A mount cannot be renamed.");
+  if (isMountRoot(uri)) throw filesError("mount-rename", {}, "A mount cannot be renamed.");
   const entry = await statOrFail(uri);
   const name = input.name ?? (await askName("rename", { name: entry.name }, "rename"));
   if (name === undefined || checkName(name) === entry.name) return {};
@@ -481,14 +505,15 @@ export async function moveCommand(input: { from: string; to: string }) {
     select(to);
     return { uri: to };
   } catch (error) {
-    report("Could not move", error);
+    report(t("failed.move", {}, "Could not move"), error);
     throw error;
   }
 }
 
 export async function deleteCommand(input: { uri?: string; confirm?: boolean } = {}) {
   const uris = targets(input.uri);
-  if (uris.some(isMountRoot)) throw new FilesError("A mount's root cannot be deleted.");
+  if (uris.some(isMountRoot))
+    throw filesError("mount-delete", {}, "A mount's root cannot be deleted.");
   const entries = await Promise.all(uris.map(statOrFail));
   if (input.confirm !== false && settingsOf().confirmDelete) {
     const [only] = entries;
@@ -496,13 +521,21 @@ export async function deleteCommand(input: { uri?: string; confirm?: boolean } =
       entries.length === 1 && only
         ? {
             name: only.name,
-            kind: only.kind === "directory" ? "Folder" : "File",
-            contents: only.kind === "directory" ? ` and everything in it` : "",
+            kind:
+              only.kind === "directory"
+                ? t("delete.kind.folder", {}, "Folder")
+                : t("delete.kind.file", {}, "File"),
+            contents:
+              only.kind === "directory"
+                ? t("delete.contents-one", {}, " and everything in it")
+                : "",
           }
         : {
-            name: `${entries.length} items`,
-            kind: "Items",
-            contents: entries.some((e) => e.kind === "directory") ? ` and everything in them` : "",
+            name: tp("items", entries.length, { one: "{count} item", other: "{count} items" }),
+            kind: t("delete.kind.items", {}, "Items"),
+            contents: entries.some((e) => e.kind === "directory")
+              ? t("delete.contents-many", {}, " and everything in them")
+              : "",
           };
     const answer = await dialogs.show(dialog("delete"), params);
     if (answer.action !== "delete") return { deleted: false };
@@ -546,14 +579,15 @@ export async function copyCommand(input: { uri?: string } = {}) {
 
 export async function cutCommand(input: { uri?: string } = {}) {
   const uris = targets(input.uri);
-  if (uris.some(isMountRoot)) throw new FilesError("A mount cannot be cut.");
+  if (uris.some(isMountRoot)) throw filesError("mount-cut", {}, "A mount cannot be cut.");
   setClipboard({ uris, mode: "cut" });
   return {};
 }
 
 export async function pasteCommand(input: { uri?: string } = {}) {
   const clip = explorerState().clipboard;
-  if (!clip) throw new FilesError("Nothing to paste: copy or cut a file first.");
+  if (!clip)
+    throw filesError("nothing-to-paste", {}, "Nothing to paste: copy or cut a file first.");
   const folder = await folderFor(input.uri);
   const pasted: string[] = [];
   for (const uri of clip.uris) {
@@ -581,7 +615,7 @@ export async function pasteCommand(input: { uri?: string } = {}) {
 
 export async function duplicateCommand(input: { uri?: string } = {}) {
   const uri = target(input.uri);
-  if (isMountRoot(uri)) throw new FilesError("A mount cannot be duplicated.");
+  if (isMountRoot(uri)) throw filesError("mount-duplicate", {}, "A mount cannot be duplicated.");
   const entry = await statOrFail(uri);
   const folder = parentOf(uri);
   const to = childOf(
