@@ -8,5 +8,5 @@
     "verbatimModuleSyntax": true,
     "noUncheckedIndexedAccess": true
   },
-  "include": ["src", "tests", "fragments", "scripts/*.d.mts", "vitest.config.ts"]
+  "include": ["src", "tests", "fragments", "vitest.config.ts"]
 }

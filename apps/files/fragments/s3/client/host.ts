@@ -1,5 +1,5 @@
 // What the host gives the S3 fragment's client half: its own secrets scope, write-only (the demo
-// host's wiring, apps/files/src/boot.ts: a host gives a fragment its own scope through the
+// host's wiring, @statewalker/app-shell.browser's boot: a host gives a fragment its own scope through the
 // module's `bindHost` export, as it gives the core fragments their modules). It sets and clears
 // the fragment's own secrets and lists their names; it never reads a value back. The settings
 // category view gets the same scope as its `secrets` prop (system.settings).

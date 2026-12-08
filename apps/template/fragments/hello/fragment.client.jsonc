@@ -1,0 +1,133 @@
+// The client aspect of hello: a view, a command (`greet`, which its server half answers) and the
+// chrome that reaches it (a menu, an activity bar entry), its texts in English and French on
+// system.l10n's `l10n` point. All static: the workbench shows them before client/index.js loads.
+// Its code is client/index.js, built from client/index.tsx with the shared modules (react,
+// @statewalker/ui.view.shadcn, @statewalker/client.core) left to the shell's import map; its CSS
+// is client/index.css.
+{
+  "$schema": "../../node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
+  "extensions": [
+    {
+      "point": "views",
+      "data": {
+        "id": "hello",
+        "title": "Hello"
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "HelloView"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "greet",
+          "summary": "Greet someone",
+          "description": "Greet name, or the world when no name is given, and count the greeting in the server half.",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "The greeting, and how many the server half has counted",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": ["message", "count"],
+                    "properties": {
+                      "message": {
+                        "type": "string"
+                      },
+                      "count": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "labels": {
+          "fr": {
+            "title": "Saluer quelqu'un"
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "greet"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "menubar",
+        "submenu": "hello",
+        "title": "Hello"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "hello",
+        "command": "org.statewalker.hello/greet"
+      }
+    },
+    {
+      "point": "activitybar",
+      "data": {
+        "id": "hello",
+        "title": "Hello",
+        "view": "org.statewalker.hello/hello"
+      }
+    },
+    {
+      "point": "l10n",
+      "data": {
+        "locale": "en",
+        "messages": {
+          "view.title": "Hello",
+          "view.field": "Name",
+          "view.placeholder": "Who should be greeted?",
+          "view.greet": "Greet",
+          "view.count": "Greetings counted by the server half: {count}",
+          "view.local": "No server half in this launch configuration: greetings are counted in this page."
+        }
+      }
+    },
+    {
+      "point": "l10n",
+      "data": {
+        "locale": "fr",
+        "messages": {
+          "views.hello.title": "Bonjour",
+          "menus.hello.title": "Bonjour",
+          "activitybar.hello.title": "Bonjour",
+          "view.title": "Bonjour",
+          "view.field": "Nom",
+          "view.placeholder": "Qui saluer ?",
+          "view.greet": "Saluer",
+          "view.count": "Salutations comptées par la moitié serveur : {count}",
+          "view.local": "Pas de moitié serveur dans cette configuration : les salutations sont comptées dans cette page."
+        }
+      }
+    }
+  ]
+}

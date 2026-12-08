@@ -1,0 +1,25 @@
+{
+  "$comment": "The application definition of apps/template (statewalker/statewalker-root#623): its brand, its baseline fragments (the hello fragment, with a client half and a server half) and its default layout (the views a fresh profile opens in the centre). Copy this app to start another: change the id, the brand, the baseline and the layout.",
+  "id": "org.statewalker.apps.template",
+  "brand": {
+    "id": "template",
+    "name": "Template",
+    "logo": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%3E%3Crect%20x='3'%20y='3'%20width='18'%20height='18'%20rx='4'%20fill='%230f766e'/%3E%3Cpath%20d='M8%208h8M12%208v9'%20stroke='%23f0fdfa'%20stroke-width='2'%20stroke-linecap='round'/%3E%3C/svg%3E",
+    "tokens": {
+      "light": {
+        "primary": "oklch(0.511 0.096 186.391)",
+        "primary-foreground": "oklch(0.984 0.014 180.72)",
+        "ring": "oklch(0.6 0.118 184.704)"
+      },
+      "dark": {
+        "primary": "oklch(0.704 0.14 182.503)",
+        "primary-foreground": "oklch(0.277 0.046 192.524)",
+        "ring": "oklch(0.511 0.096 186.391)"
+      }
+    }
+  },
+  "baseline": ["org.statewalker.hello"],
+  "layout": {
+    "open": ["org.statewalker.hello/hello"]
+  }
+}

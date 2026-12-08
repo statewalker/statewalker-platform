@@ -7,9 +7,9 @@
 // while notes keeps working. Each test opens a new browser context: a fresh profile and OPFS.
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { type Launched, launch } from "@statewalker/app-shell.node/launch";
 import { type Browser, type BrowserContext, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type Launched, launch } from "../scripts/launch.mjs";
 
 const DIST = resolve(import.meta.dirname, "..", "dist");
 const NOTES = "org.statewalker.notes";

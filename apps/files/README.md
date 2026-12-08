@@ -5,7 +5,7 @@
 The files demo of the platform (statewalker/statewalker-root#611): the browser-only Theia prototype (statewalker-shell-theia) rebuilt from fragments. It opens on an Explorer at the left over two storages, the file open in an editor tab at the centre, and the workbench chrome around them: a File and an Edit menu, context menus, dialogs, notifications, an activity bar, a status bar and a settings page. Everything runs in the page; the one server half, the S3 fragment's, runs there too, on CellB (see S3 storages).
 
 ```
-node apps/files/scripts/launch.mjs browser      # http://127.0.0.1:4173/
+pnpm --filter @statewalker/files.app start      # http://127.0.0.1:4173/
 http://127.0.0.1:4173/?storage=memory           # the same, the browser storage in memory
 ```
 
@@ -53,7 +53,7 @@ The S3 fragment (`org.statewalker.s3`, `fragments/s3/`) mounts buckets of S3 and
 
 **Where the parts are kept.** The list of storages, without their keys, is the fragment's setting `connections` (a JSON string, hidden from the settings page). Each storage's whole connection, its secret key with it, is one member of the secret family `S3_CONNECTION` in the vault (system.profile): `S3_CONNECTION_<ID>` (the id upper-cased, `-` as `_`). Writing it needs the vault unlocked; with no vault, or a locked one, adding and editing are refused and say why.
 
-**Who reads the key.** Only the host does. The fragment's client code writes connections and never reads one back: the Storages view writes through the category's `secrets` (system.settings gives a category its fragment's scope), the commands through the scope the host binds to the module. That is the demo host's wiring (`src/boot.ts`, `ownSecretScope`): a host gives a fragment its own write-only scope, `put`, `delete`, `names()`, the vault's state, never a value, by calling the module's exported `bindHost({ secrets })` once when it loads it. The host hands the family's members to the fragment's server half as env bindings, and reloads that half when they change (the vault unlocked, locked, a key written).
+**Who reads the key.** Only the host does. The fragment's client code writes connections and never reads one back: the Storages view writes through the category's `secrets` (system.settings gives a category its fragment's scope), the commands through the scope the host binds to the module. That is the demo host's wiring (`@statewalker/app-shell.browser`'s boot, `ownSecretScope`): a host gives a fragment its own write-only scope, `put`, `delete`, `names()`, the vault's state, never a value, by calling the module's exported `bindHost({ secrets })` once when it loads it. The host hands the family's members to the fragment's server half as env bindings, and reloads that half when they change (the vault unlocked, locked, a key written).
 
 **The server half** (`fragments/s3/server/`, a fragment DO on CellB: in the page for the `browser` launch, on the server for the others) serves each connection it holds a binding for as an `S3FilesApi` (`@statewalker/webrun-files-s3`) over `@statewalker/webrun-files-http`, at `fragments/org.statewalker.s3/connections/<id>/`. `GET connections` lists the ids it holds (and an unusable binding's error, never a value), `GET status/<id>` lists the bucket once with the stored key; anything else is 404. It trusts only its bindings: the endpoint, bucket and key never come from a request. In a browser's Worker the AWS SDK's browser XML parser finds no `DOMParser`, so the server half installs a minimal one (`server/dom-parser.ts`). A write of no bytes creates an empty object (S3FilesApi alone would create nothing).
 
@@ -131,7 +131,7 @@ The settings window shows the fragment's pages under two categories it contribut
 From the repository root, after `pnpm install`:
 
 1. `pnpm --filter @statewalker/files.app... run build` builds the app and the packages it uses into `apps/files/dist/`.
-2. `node apps/files/scripts/launch.mjs browser` serves it (`PORT` or `--port` to change the port).
+2. `pnpm --filter @statewalker/files.app start` serves it (`PORT` or `--port` to change the port; `start:node` and `start:wrangler` for the other launch configurations). The build and the launch configurations are `@statewalker/app-shell.node`'s (`app-shell build`, `app-shell launch`), the boot and the server halves' wiring `@statewalker/app-shell.browser`'s `startApp` with the options `src/main.tsx` gives (statewalker/statewalker-root#623).
 3. `pnpm --filter @statewalker/files.app test` runs the tests (Chromium through Playwright, against `dist/`). The S3 tests need an S3 endpoint, by default a local RustFS (`docker run -d --name rustfs -p 9000:9000 rustfs/rustfs`, keys `rustfsadmin`/`rustfsadmin`; `S3_TEST_ENDPOINT`, `S3_TEST_ACCESS_KEY`, `S3_TEST_SECRET_KEY` for another), and skip without one.
 
 ## What the tests show

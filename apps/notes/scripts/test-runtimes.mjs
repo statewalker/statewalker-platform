@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The server-half tests on the runtimes named (statewalker/statewalker-root#279), else on every one
-// that can start here (tests/runtimes.ts):
+// that can start here (@statewalker/app-shell.node/runtimes):
 //
 //   node scripts/test-runtimes.mjs [browser|node|wrangler|celld ...] [-- <vitest arguments>]
 //

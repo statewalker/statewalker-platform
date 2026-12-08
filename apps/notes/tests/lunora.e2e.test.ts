@@ -1,6 +1,6 @@
 // Seam 2 (statewalker/statewalker-root#532, step 2): Lunora's todo-app as a fragment
 // (fragments/lunora-todos), on CellB in the browser and on Node, and under wrangler and celld (which
-// run: tests/runtimes.ts).
+// run: @statewalker/app-shell.node/runtimes).
 // The user installs it from the catalog through the consent screen. Its view renders the todos with
 // Lunora's React client against /fragments/org.statewalker.lunora-todos, and a todo added in one
 // tab shows in a second tab live, over a WebSocket through the fragment DO to Lunora's ShardDO. A
@@ -9,11 +9,11 @@
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { type Launched, launch } from "@statewalker/app-shell.node/launch";
+import { runtimes } from "@statewalker/app-shell.node/runtimes";
 import { type Browser, type BrowserContext, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
-import { type Launched, launch } from "../scripts/launch.mjs";
-import { runtimes } from "./runtimes.js";
 
 const DIST = resolve(import.meta.dirname, "..", "dist");
 const TODOS = "org.statewalker.lunora-todos";

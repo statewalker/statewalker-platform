@@ -41,7 +41,7 @@ From the repository root, after `pnpm install`:
 2. `pnpm --filter @statewalker/assistant.app start` serves `dist/` on http://127.0.0.1:4173/ (`PORT` or `--port` changes it). Use `start:browser` (what `start` runs), `start:node` or `start:wrangler` for the three launch configurations, which run the core fragments' server halves (system.tasks) in the page, on CellB on Node or on `wrangler dev`.
 3. `pnpm --filter @statewalker/assistant.app test`: the browser tests, against `dist/` (build first), in each launch configuration (wrangler's are skipped when wrangler is not installed).
 
-The build and the launch configurations are apps/notes' scripts run on this folder (`scripts/build.mjs` and `scripts/launch.mjs` set `STATEWALKER_APP_ROOT`, `../notes/scripts/app-root.mjs`). The shell's ServiceWorker, shard worker and server-half wiring are apps/notes' too (`src/fragments-sw.ts`, `src/fragment-shard.ts`, `src/main.tsx` import them). A template app is to hold them for every demo (statewalker/statewalker-platform#68). apps/notes' README says what each launch configuration does.
+The build and the launch configurations are `@statewalker/app-shell.node`'s (`app-shell build`, `app-shell launch`); the boot, the ServiceWorker, the shard worker and the server halves' wiring are `@statewalker/app-shell.browser`'s, which `src/main.tsx` starts with the assistant's options (`startApp`: agents with surfaces, on the model of `src/model.ts`) (statewalker/statewalker-root#623). apps/notes' README says what each launch configuration does.
 
 `window.platform` holds the kernel, the command bus, the workbench model, the vault and fragments' secrets (`vault`, `secrets`), system.settings (`settings`), system.security (`security`: `setPolicy`, `approvals()`, `answer`) and system.agents (`agents`: `start()`, `sessions()`), for the console and the tests.
 
@@ -114,19 +114,18 @@ Not covered yet, each filed: the vault-held key under `node` and `wrangler`, who
 ```
 application.json      the application definition: brand, baseline fragments, default layout
 platform.json         the platform version and the shared modules (apps/notes')
-src/boot.ts           the shell: kernel, core fragments (with system.security and system.agents), client API
-src/main.tsx          renders the workbench and the questions; starts the server halves where the launch configuration says
+src/model.ts          the sessions' model: the model proxy once its key is in the vault, else the fake one
+src/main.tsx          starts the platform (@statewalker/app-shell.browser) and renders the workbench and the questions
 src/questions.tsx     the questions agents ask (ask-user), over any view
 fragments/todos/      a todo list: list-todos (agent read), add-todo (agent write), clear-todos (not exposed)
 fragments/chat/       the chat view of an agent session (the client API's agents)
 fragments/model-proxy/ the model proxy: its secrets (client), the proxy (server/proxy.js) in its fragment DO
 fragments/tally/      a server half placing its own A2UI surface, and its client half
 fragments/planner/    an agent plugin only (agent aspect), offered by the catalog
-scripts/              apps/notes' build and launch run on this folder
 tests/                the seam-2 browser tests
 ```
 
-`boot()` creates one slot bus for the kernel and system.security, system.security attended, system.commands with its gate, system.a2ui, and system.agents with the bus, system.security, the slot bus, the workbench's dialogs and notifications and system.a2ui's model (for `ask-user`) (the workbench's `describe` is its `describeView`), resolves system.agents' references to its module, activates the agent aspect after the client aspect (and both for every fragment resolving later), creates system.fragments' manager over the app's catalog (`archives/index.json`), its module opening the Fragments view for an agent's proposal, then installs the client API with `agents`. Sessions get the assistant's model: the proxy model (system.agents' `createProxyModel`, reaching model-proxy's server half through `BootOptions.modelProxy`, given by `main.tsx` in the launch configuration `browser`) while the key and endpoint are set, else the fake model. The rest is apps/notes' boot, trimmed: no placement or language picker.
+The boot (`@statewalker/app-shell.browser`'s `boot`) creates one slot bus for the kernel and system.security, system.security attended, system.commands with its gate, system.a2ui, and system.agents with the bus, system.security, the slot bus, the workbench's dialogs and notifications and system.a2ui's model (for `ask-user`) (the workbench's `describe` is its `describeView`), resolves system.agents' references to its module, activates the agent aspect after the client aspect (and both for every fragment resolving later), creates system.fragments' manager over the app's catalog (`archives/index.json`), its module opening the Fragments view for an agent's proposal, then installs the client API with `agents`. Sessions get the assistant's model: the proxy model (system.agents' `createProxyModel`, reaching model-proxy's server half, which `main.tsx` makes sure runs before each step, in the launch configuration `browser`) while the key and endpoint are set, else the fake model. Unlike apps/notes, no placement or language picker.
 
 ## License
 

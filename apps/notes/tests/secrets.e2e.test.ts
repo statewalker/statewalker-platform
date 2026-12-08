@@ -1,24 +1,24 @@
 // Seam 2 (statewalker/statewalker-root#265, statewalker/statewalker-platform#103 and #111): fragment
-// secrets in apps/notes, on each runtime (tests/runtimes.ts picks them). notes-export declares
+// secrets in apps/notes, on each runtime (@statewalker/app-shell.node/runtimes picks them). notes-export declares
 // EXPORT_SIGNING_KEY on system.profile's `secrets` point; the user enters it in the settings view,
 // the vault keeps it, and the server half gets it as an env binding: its exports come back signed
 // with it (HMAC-SHA-256), so the test checks the binding without the key ever leaving the server
 // half. Another fragment cannot reach it.
 //
-// On `browser` the shard pool loads the server half again with its secrets (src/fragment-servers.ts).
+// On `browser` the shard pool loads the server half again with its secrets (app-shell.browser's fragment-servers.ts).
 // On `node`, `wrangler` and `celld` the page sends them to the launch (`POST
-// /_launch/fragments/<id>/secrets`, src/server-secrets.ts), which keeps them in memory and gives
-// them to the server half sealed (scripts/sealed-vars.mjs): no file the launch or its runtime
+// /_launch/fragments/<id>/secrets`, app-shell.browser's server-secrets.ts), which keeps them in memory and gives
+// them to the server half sealed (app-shell.node's sealed-vars.mjs): no file the launch or its runtime
 // writes, and nothing it logs, holds the value. Each test opens a new browser context.
 import { createHmac } from "node:crypto";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { type Launched, launch, type Runtime } from "@statewalker/app-shell.node/launch";
+import { runtimes } from "@statewalker/app-shell.node/runtimes";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type Launched, launch, type Runtime } from "../scripts/launch.mjs";
-import { runtimes } from "./runtimes.js";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const DIST = join(ROOT, "dist");

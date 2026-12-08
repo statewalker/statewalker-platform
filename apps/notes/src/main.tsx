@@ -10,6 +10,24 @@ import "@statewalker/system.profile/client.css";
 import "@statewalker/system.l10n/client.css";
 import "./app.css";
 import {
+  type ApplicationDefinition,
+  archiveRoots,
+  boot,
+  type PlatformDefinition,
+} from "@statewalker/app-shell.browser/boot";
+import {
+  answerRelayed,
+  serveOverLaunchServer,
+  serveOverServiceWorker,
+} from "@statewalker/app-shell.browser/endpoints";
+import {
+  dropFragmentsServiceWorker,
+  readLaunchConfig,
+  recordedArchiveOf,
+} from "@statewalker/app-shell.browser/fragment-servers";
+import { sendServerSecrets } from "@statewalker/app-shell.browser/server-secrets";
+import { createTabSignals, type TabSignals } from "@statewalker/app-shell.browser/tab-signals";
+import {
   type ClassMigration,
   type InstalledFragment,
   installedFragmentsSlot,
@@ -23,24 +41,14 @@ import { createStorageProfile } from "@statewalker/system.profile";
 import { WorkbenchView } from "@statewalker/system.workbench/client";
 import { createRoot } from "react-dom/client";
 import application from "../application.json" with { type: "json" };
-import { archiveRoots, boot } from "./boot.js";
-import { answerRelayed, serveOverLaunchServer, serveOverServiceWorker } from "./endpoints.js";
-import {
-  dropFragmentsServiceWorker,
-  readLaunchConfig,
-  recordedArchiveOf,
-} from "./fragment-servers.js";
+import platformDefinition from "../platform.json" with { type: "json" };
 import { createPlacement, type FragmentRoute, type Placement, ROUTES_KEY } from "./placement.js";
-import { type ServerSecrets, sendServerSecrets } from "./server-secrets.js";
-import { createTabSignals, type TabSignals } from "./tab-signals.js";
 import { bindLayoutToUrl } from "./url-layout.js";
 
 declare global {
   interface Window {
     /** The signals between the app's open tabs (statewalker/statewalker-platform#131). */
     tabSignals?: TabSignals;
-    /** The secrets this tab sends to a server host (launch.json `secrets`). */
-    serverSecrets?: ServerSecrets;
   }
 }
 
@@ -92,7 +100,9 @@ function ready(): Promise<void> {
   if (launch.fragments !== "browser") return Promise.resolve();
   attempt ??= kernel
     .then(async (known) => {
-      const { startFragmentServers } = await import("./fragment-servers.js");
+      const { startFragmentServers } = await import(
+        "@statewalker/app-shell.browser/fragment-servers"
+      );
       // Each server half with its own secrets as env bindings (statewalker-root#265).
       const roots = archiveRoots(base);
       window.fragmentServers = await startFragmentServers(
@@ -139,7 +149,7 @@ function checkMigration(id: string, migration: ClassMigration, unsupported: read
 
 /**
  * Each migration using a key `allowed` lacks, as `<tag> (<key>, …)`; none when `allowed` is
- * undefined. The launch says the same (scripts/dev-migrations.mjs).
+ * undefined. The launch says the same (app-shell.node's dev-migrations.mjs).
  */
 function unsupportedMigrations(
   migrations: readonly ClassMigration[],
@@ -191,6 +201,10 @@ async function swapServerHalf(id: string): Promise<readonly string[]> {
 }
 
 const platform = await boot({
+  application: application as ApplicationDefinition,
+  platform: platformDefinition as PlatformDefinition,
+  // Peers and agents ask for nothing here: an Ask is a refusal (system.security unattended).
+  attended: false,
   base,
   tabs,
   // Who cannot run another version of a server half (statewalker-root#262): the host of a fragment
@@ -310,7 +324,7 @@ const platform = await boot({
                   }
                 : {}),
               // The server the page came from deletes the server half's data
-              // (scripts/launch.mjs); one that cannot refuses, and the kernel keeps its record.
+              // (app-shell.node's launch.mjs); one that cannot refuses, and the kernel keeps its record.
               removeServerData: async (id: string) => {
                 const response = await fetch(
                   new URL(`_launch/fragments/${encodeURIComponent(id)}/data/remove`, base),

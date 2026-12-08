@@ -5,9 +5,9 @@
 // follow. The French bundle leaves `view.count` out: French shows the default language's text.
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { type StaticServer, serveStatic } from "@statewalker/app-shell.node/static-server";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type StaticServer, serveStatic } from "../scripts/static-server.mjs";
 
 const DIST = resolve(import.meta.dirname, "..", "dist");
 

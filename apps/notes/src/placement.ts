@@ -13,10 +13,11 @@
 // change without moving data (`setRoute`) is allowed only while the fragment has no data at its home.
 // A move copies data without transforming it: both hosts run the same version of the fragment.
 //
-// Each host does its own part under `/_launch/` (scripts/placement.mjs); the page runs the steps.
-// Only `node` hosts can (statewalker/statewalker-platform#112): before the first step, the page asks
-// both hosts' `/_launch/host.json` for `placement: true`, and refuses a Move whose source or target
-// lacks it, naming that host and its launch configuration, with nothing done anywhere.
+// Each host does its own part under `/_launch/` (app-shell.node's placement.mjs); the page runs
+// the steps. Only `node` hosts can (statewalker/statewalker-platform#112): before the first step,
+// the page asks both hosts' `/_launch/host.json` for `placement: true`, and refuses a Move whose
+// source or target lacks it, naming that host and its launch configuration, with nothing done
+// anywhere.
 
 declare global {
   interface Window {

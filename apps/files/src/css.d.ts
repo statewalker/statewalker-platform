@@ -1,2 +1,2 @@
-// CSS imports are bundled by the build (scripts/build.mjs), not typed.
+// CSS imports are bundled by the build (app-shell build: @statewalker/app-shell.node), not typed.
 declare module "*.css";

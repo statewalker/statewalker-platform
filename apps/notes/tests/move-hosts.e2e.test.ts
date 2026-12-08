@@ -3,14 +3,14 @@
 // before its first step, the reason naming that host and its launch configuration: nothing is
 // installed, disabled or exported anywhere, and the source keeps serving the fragment with its data.
 // The `wrangler` and `celld` launches also answer their placement paths with a refusal, for a page
-// that skips the check. Which runtimes run: tests/runtimes.ts (each paired with a `node` host).
+// that skips the check. Which runtimes run: @statewalker/app-shell.node/runtimes (each paired with a `node` host).
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { type Launched, launch } from "@statewalker/app-shell.node/launch";
+import { runtimes } from "@statewalker/app-shell.node/runtimes";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type Launched, launch } from "../scripts/launch.mjs";
-import { runtimes } from "./runtimes.js";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const DIST = join(ROOT, "dist");

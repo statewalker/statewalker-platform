@@ -1,15 +1,15 @@
 // Seam 2 (statewalker/statewalker-kernel#73): "remove with data" of a server half where a server
-// host runs it (the launch configurations node, wrangler and celld; which run: tests/runtimes.ts).
+// host runs it (the launch configurations node, wrangler and celld; which run: @statewalker/app-shell.node/runtimes).
 // A plain removal keeps the fragment's DO data, so a reinstall finds it; "remove with data"
 // deletes it, so a reinstall starts empty.
 // The browser launch configuration's twin is tests/notes-export.e2e.test.ts.
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { type Launched, launch } from "@statewalker/app-shell.node/launch";
+import { runtimes } from "@statewalker/app-shell.node/runtimes";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type Launched, launch } from "../scripts/launch.mjs";
-import { runtimes } from "./runtimes.js";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const DIST = join(ROOT, "dist");

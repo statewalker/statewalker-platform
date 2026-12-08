@@ -6,16 +6,18 @@
   "description": "The assistant demo of the platform: agent sessions (system.agents) on a fake model, the agent-exposed commands as tools under system.security's Allow/Ask/Block policy, approvals and ask-user surfaces from any view, a server half's own A2UI surface, and a minimal chat fragment.",
   "license": "MIT",
   "scripts": {
-    "build": "node scripts/build.mjs",
-    "start": "node scripts/launch.mjs browser",
-    "start:browser": "node scripts/launch.mjs browser",
-    "start:node": "node scripts/launch.mjs node",
-    "start:wrangler": "node scripts/launch.mjs wrangler",
+    "build": "app-shell build",
+    "start": "app-shell launch browser",
+    "start:browser": "app-shell launch browser",
+    "start:node": "app-shell launch node",
+    "start:wrangler": "app-shell launch wrangler",
+    "start:celld": "app-shell launch celld",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@sqlite.org/sqlite-wasm": "catalog:",
+    "@statewalker/app-shell.browser": "workspace:^",
     "@statewalker/cellb": "catalog:",
     "@statewalker/client.core": "workspace:^",
     "@statewalker/kernel.core": "workspace:^",
@@ -40,6 +42,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@statewalker/app-shell.node": "workspace:^",
     "@tailwindcss/cli": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",

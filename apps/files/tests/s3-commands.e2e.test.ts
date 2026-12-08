@@ -7,9 +7,9 @@
 // fragment's commands, every change checked in the bucket itself; the storage edited and removed.
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { type Launched, launch } from "@statewalker/app-shell.node/launch";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type Launched, launch } from "../scripts/launch.mjs";
 import {
   emptyBucket,
   freshBucket,
