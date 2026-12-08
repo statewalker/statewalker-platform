@@ -136,18 +136,34 @@ describe("the PortableText editor", () => {
     await page.keyboard.type("first");
 
     // A link on a selected word, through the link dialog.
+    // Select the word through a DOM range (key presses were lost on a loaded runner): the editor
+    // follows the DOM selection asynchronously, so select until the page keeps it.
     await caretAfter(page, "Plain then");
-    await page.keyboard.press("Home");
-    // The editor follows the DOM selection asynchronously: wait until the whole word is selected
-    // in the page before the link button reads the editor's selection.
-    await expect.poll(() => page.evaluate(() => window.getSelection()?.focusOffset)).toBe(0);
-    for (let i = 0; i < 5; i++) {
-      await page.keyboard.press("Shift+ArrowRight");
-      await expect
-        .poll(() => page.evaluate(() => window.getSelection()?.toString().length))
-        .toBe(i + 1);
-    }
-    await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe("Plain");
+    const selectWord = () =>
+      page.evaluate(() => {
+        const root = document.querySelector(
+          '[data-testid="portable-text-editor"] [data-testid="pt-editable"]',
+        );
+        const walker = document.createTreeWalker(root as Node, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          if (!node.textContent?.startsWith("Plain then")) continue;
+          const range = document.createRange();
+          range.setStart(node, 0);
+          range.setEnd(node, 5);
+          const selection = window.getSelection();
+          selection?.removeAllRanges();
+          selection?.addRange(range);
+          return true;
+        }
+        return false;
+      });
+    await expect
+      .poll(async () => {
+        if (!(await selectWord())) return "";
+        await page.waitForTimeout(150);
+        return page.evaluate(() => window.getSelection()?.toString());
+      })
+      .toBe("Plain");
     await page.waitForTimeout(100);
     await toolbar(page).getByTestId("pt-link").click();
     await dialog(page).getByRole("textbox").fill("https://example.com/");
