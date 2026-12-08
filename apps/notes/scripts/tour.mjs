@@ -8,8 +8,8 @@
 // Build first (`pnpm run build`). Screenshots go to `tour/` by default (gitignored).
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
+import { launch } from "@statewalker/app-shell.node/launch";
 import { chromium } from "playwright";
-import { launch } from "./launch.mjs";
 
 const NOTES = "org.statewalker.notes";
 const EXPORT = "org.statewalker.notes-export";

@@ -4,7 +4,7 @@
 // answers 503. A live page that is slow to answer keeps the full timeout. Fake timers: no test
 // waits for real time.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createRelay, PING_EVERY, RELAY_TIMEOUT, STALE_AFTER } from "../scripts/relay.mjs";
+import { createRelay, PING_EVERY, RELAY_TIMEOUT, STALE_AFTER } from "../src/relay.mjs";
 
 type Relay = ReturnType<typeof createRelay>;
 interface Event {

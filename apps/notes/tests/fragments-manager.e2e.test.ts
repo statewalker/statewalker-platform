@@ -6,10 +6,10 @@
 // starts from a fresh profile. The app is `dist/`.
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { type StaticServer, serveStatic } from "@statewalker/app-shell.node/static-server";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import application from "../application.json" with { type: "json" };
-import { type StaticServer, serveStatic } from "../scripts/static-server.mjs";
 
 const DIST = resolve(import.meta.dirname, "..", "dist");
 const NOTES = "org.statewalker.notes";
@@ -143,7 +143,7 @@ describe("the fragment manager view", () => {
       await agents.getByRole("button", { name: "Turn off" }).click();
       await agents.getByRole("button", { name: "Turn on" }).waitFor();
       await expect(agentsEnabled()).resolves.toBe(false);
-      await expect(page.evaluate(() => window.platform.agents.available())).resolves.toBe(false);
+      await expect(page.evaluate(() => window.platform.agents?.available())).resolves.toBe(false);
 
       // Notes works: the view, its command, the palette.
       await page.locator(".dv-tab", { hasText: "Notes" }).click();
@@ -165,7 +165,7 @@ describe("the fragment manager view", () => {
       await openFragments(page);
       await agents.getByRole("button", { name: "Turn on" }).click();
       await agents.getByRole("button", { name: "Turn off" }).waitFor();
-      await expect(page.evaluate(() => window.platform.agents.available())).resolves.toBe(true);
+      await expect(page.evaluate(() => window.platform.agents?.available())).resolves.toBe(true);
     });
   });
 

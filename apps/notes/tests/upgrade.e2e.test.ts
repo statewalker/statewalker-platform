@@ -1,7 +1,7 @@
 // Seam 2 (statewalker/statewalker-root#262, its acceptance criteria): notes-export upgraded live in
-// apps/notes through system.fragments, on every host that runs its server half (scripts/launch.mjs:
+// apps/notes through system.fragments, on every host that runs its server half (app-shell.node's launch.mjs:
 // browser, node, wrangler and celld, statewalker/statewalker-root#543; which run:
-// tests/runtimes.ts). The app's catalog offers four versions of it
+// @statewalker/app-shell.node/runtimes). The app's catalog offers four versions of it
 // (`fragments/notes-export/upgrades/`):
 //
 //   0.1.0  the catalog's own: migration v1 creates ExportsFragment
@@ -19,10 +19,10 @@
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { type Launched, launch } from "@statewalker/app-shell.node/launch";
+import { runtimes } from "@statewalker/app-shell.node/runtimes";
 import { type Browser, type BrowserContext, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type Launched, launch } from "../scripts/launch.mjs";
-import { runtimes } from "./runtimes.js";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const DIST = join(ROOT, "dist");

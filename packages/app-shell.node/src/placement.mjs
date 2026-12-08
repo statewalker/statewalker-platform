@@ -1,6 +1,6 @@
 // Placement on a server host (statewalker/statewalker-root#263): what a Move of a fragment's server
 // half asks of the host it leaves and of the host it goes to, under `/_launch/` (the `node` launch
-// configuration). The page that moves a fragment (src/placement.ts) runs the steps; each host only
+// configuration). The page that moves a fragment (app-shell.browser\'s placement.ts) runs the steps; each host only
 // does its own part:
 //
 //   GET  /_launch/host.json                         this host: its fragments, their versions and states

@@ -1,17 +1,19 @@
-// The shell's boot: the kernel with its core fragments (system.profile, the user's profile in
-// localStorage; system.commands, gated by system.security (peers' and agents' capabilities);
-// system.security; system.agents, agent sessions the user may turn off, notes working the same
-// without them; system.workbench, its chrome running commands on system.commands'
-// bus and keeping its layouts per device mode in the profile; system.a2ui; system.appearance;
-// system.host with the browser's host services as defaults; system.settings, every fragment's
-// settings in one view, the values in the profile; system.fragments, the fragment manager), the client API (commands, dialogs,
-// notifications, host services, settings) and the A2UI model installed, the vault (system.profile:
-// secrets encrypted in the profile, a remembered key in IndexedDB, passkeys through WebAuthn PRF)
-// loaded, and the app's fragments fetched,
-// installed, enabled and activated. The application definition (application.json) gives
-// system.appearance its brand and the kernel its baseline fragments: installed on a fresh profile,
-// restored from the profile afterwards; its default layout is the workbench's default layout for
-// every device mode. React-free; main.tsx renders the result.
+// An application's boot (statewalker/statewalker-root#623, moved from apps/notes): the kernel with
+// its core fragments (system.profile, the user's profile in localStorage; system.commands, gated by
+// system.security (peers' and agents' capabilities); system.security; system.agents, agent
+// sessions the user may turn off, the app working the same without them (or none: `agents:
+// false`); system.workbench, its chrome running commands on system.commands' bus and keeping its
+// layouts per device mode in the profile; system.a2ui; system.appearance; system.host with the
+// browser's host services as defaults; system.settings, every fragment's settings in one view, the
+// values in the profile; system.fragments, the fragment manager; system.tasks where server halves
+// run), the client API (commands, dialogs, notifications, host services, settings, agents, points)
+// and the A2UI model installed, the vault (system.profile: secrets encrypted in the profile, a
+// remembered key in IndexedDB, passkeys through WebAuthn PRF) loaded, and the app's fragments
+// fetched, installed, enabled and activated. The application definition (the app's
+// application.json) gives system.appearance its brand and the kernel its baseline fragments:
+// installed on a fresh profile, restored from the profile afterwards; its default layout is the
+// workbench's default layout for every device mode. React-free; the app's main.tsx renders the
+// result. What differs between apps is an option of `boot`, not a copy of it.
 import { type ClientServersHost, installClient } from "@statewalker/client.core";
 import {
   type ActivationContext,
@@ -42,6 +44,7 @@ import {
   systemA2uiArchive,
 } from "@statewalker/system.a2ui";
 import {
+  type AgentModel,
   type Agents,
   createSystemAgents,
   SYSTEM_AGENTS_ID,
@@ -64,6 +67,7 @@ import {
 } from "@statewalker/system.commands";
 import {
   createFragmentManager,
+  FRAGMENTS_VIEW,
   type FragmentCatalog,
   type FragmentManager,
   SYSTEM_FRAGMENTS_ID,
@@ -122,8 +126,6 @@ import {
   systemWorkbenchArchive,
   type Workbench,
 } from "@statewalker/system.workbench";
-import application from "../application.json" with { type: "json" };
-import platform from "../platform.json" with { type: "json" };
 import { type AppPoints, createAppPoints } from "./app-points.js";
 import { reinstallFromProfile } from "./archive-choice.js";
 import { FRAGMENT_ARCHIVE_TOPIC, type TabSignals } from "./tab-signals.js";
@@ -155,10 +157,10 @@ export interface Platform {
   /** system.fragments: the app's fragments installed with the user's consent, and their lifecycle. */
   readonly fragments: FragmentManager;
   /**
-   * system.agents, the one core fragment the user may turn off (in the Fragments view): notes
-   * works the same without it (statewalker-root#271).
+   * system.agents, the one core fragment the user may turn off (in the Fragments view): the app
+   * works the same without it (statewalker-root#271). None when the app boots without agents.
    */
-  readonly agents: Agents;
+  readonly agents?: Agents;
   /** system.tasks, where server halves run: `rehome()` once a fragment's route changes. */
   readonly tasks?: SystemTasks;
   /** The application definition this shell runs (application.json). */
@@ -166,13 +168,14 @@ export interface Platform {
   /** Whether this run started from a fresh profile (and installed the baseline). */
   readonly firstRun: boolean;
   /**
-   * system.security: the capabilities of principals other than the user (peers, agents) and the
-   * user's policy; the gate of the bus. Its key lives in this page only, for now.
+   * system.security: the capabilities of principals other than the user (peers, agents), the
+   * user's Allow/Ask/Block policy and the approvals waiting; the gate of the bus. Its key lives in
+   * this page only, for now.
    */
-  readonly security: Pick<SystemSecurity, "issue" | "revoke" | "policy" | "setPolicy" | "mayCall">;
+  readonly security: SystemSecurity;
   /**
    * The HTTP and MCP endpoints of the bus (statewalker-root#260): the index, `http`-exposed
-   * commands and MCP, as the host relays them to this page (src/endpoints.ts).
+   * commands and MCP, as the host relays them to this page (endpoints.ts).
    */
   readonly endpoints: CommandEndpoints;
   /** The kernel's lifecycle slots, for tests and the console. */
@@ -188,13 +191,65 @@ export interface Platform {
 
 /**
  * An application: its brand (as system.appearance's `branding` point takes it), its baseline
- * fragments (installed on first run; disableable, not removable) and its default layout.
+ * fragments (installed on first run; disableable, not removable) and its default layout: the views
+ * it opens in the centre (`open`), or the views of each zone (a workbench layout contribution).
  */
 export interface ApplicationDefinition {
   readonly id: string;
   readonly brand: BrandData;
   readonly baseline: readonly string[];
-  readonly layout: { readonly open: readonly string[] };
+  readonly layout: { readonly open: readonly string[] } | LayoutContribution;
+}
+
+/** The platform an app's shell implements (its platform.json): fragments' `engines.platform`. */
+export interface PlatformDefinition {
+  readonly version: string;
+}
+
+/**
+ * What the host gives a fragment's client module through its `bindHost` export (the host's
+ * wiring, as the core fragments get their modules bound to the system): the fragment's own
+ * secrets scope, write-only. It sets, clears and lists the names of that fragment's secrets (its
+ * declared names and secret families) and tells the vault's state; it never reads a value, which
+ * only the host does, for the fragment's server half (statewalker-root#265).
+ */
+export interface FragmentHostBinding {
+  readonly secrets: {
+    put(name: string, value: string): Promise<void>;
+    delete(name: string): Promise<void>;
+    names(): Promise<string[]>;
+    state(): { readonly status: string };
+    observe(listener: () => void): () => void;
+  };
+}
+
+/** Fragment `id`'s own write-only secrets scope, from system.profile's secrets. */
+export function ownSecretScope(
+  secrets: FragmentSecrets,
+  id: string,
+): FragmentHostBinding["secrets"] {
+  const scope = secrets.of(id);
+  return {
+    put: (name, value) => scope.put(name, value),
+    delete: (name) => scope.delete(name),
+    names: () => scope.names(),
+    state: () => ({ status: secrets.state().status }),
+    observe: (listener) => secrets.observe(() => listener()),
+  };
+}
+
+/** Where the profile remembers the interface language the user chose last (`rememberLocale`). */
+export const LOCALE_KEY = "l10n/locale";
+
+/** system.agents as an app boots it. */
+export interface AgentsOptions {
+  /**
+   * The model of the sessions, given the fragments' secrets (apps/assistant: the model proxy once
+   * the provider's key is in the vault, else the fake one). None: system.agents' default.
+   */
+  readonly model?: (system: { readonly secrets: FragmentSecrets }) => AgentModel;
+  /** Whether ask-user's questions are placed as system.a2ui surfaces (the agent's). */
+  readonly surfaces?: boolean;
 }
 
 /** What the profile records of the application: its first run happened. */
@@ -212,13 +267,51 @@ declare global {
 }
 
 export interface BootOptions {
+  /** The application definition this shell runs (the app's application.json). */
+  readonly application: ApplicationDefinition;
+  /** The platform version this shell implements (the app's platform.json). */
+  readonly platform: PlatformDefinition;
   /**
    * Where the app's fragment archives are served: `<base>archives/<id>/...`. (`<base>fragments/<id>/`
    * is the fragments' server halves, statewalker/statewalker-root#259.)
    */
   readonly base: URL;
-  /** The interface language at start (`navigator.language`); system.l10n's default otherwise. */
+  /**
+   * The interface language at start (`navigator.language`, or a `?lang=` asked for): over the one
+   * remembered (`rememberLocale`); system.l10n's default otherwise.
+   */
   readonly locale?: string;
+  /** The language when none is asked for or remembered (the browser's). */
+  readonly defaultLocale?: string;
+  /**
+   * Whether the language the user switches to is remembered in the profile (`l10n/locale`) for the
+   * next start. Default false.
+   */
+  readonly rememberLocale?: boolean;
+  /**
+   * Whether the user is here to answer system.security's approvals: an Ask then waits for the
+   * answer instead of being refused. Default true.
+   */
+  readonly attended?: boolean;
+  /** system.agents' sessions, or `false` for none (the core fragment is then not installed). */
+  readonly agents?: AgentsOptions | false;
+  /**
+   * Whether system.tasks runs where the server halves run (its queue in its fragment DO). Default
+   * true; it never runs without server halves.
+   */
+  readonly tasks?: boolean;
+  /**
+   * Whether a fragment with a server half is activated only once that half runs (`serverHalf`).
+   * Default true. False: the server half is started, not waited for, and a failure logged (a
+   * fragment that reports its server half unavailable itself, and a page whose ServiceWorkers are
+   * blocked still boots).
+   */
+  readonly awaitServerHalf?: boolean;
+  /**
+   * Whether a baseline fragment that cannot be fetched stops the boot. Default true. False: it is
+   * left out with a warning (one editor missing leaves the rest working).
+   */
+  readonly requireBaseline?: boolean;
   /** The user's profile; localStorage under `<application id>:` by default. */
   readonly profile?: ProfileStore;
   /**
@@ -395,8 +488,16 @@ async function activateClient(
   context: ActivationContext,
   appPoints: AppPoints,
   serverHalf?: (id: string) => Promise<void>,
+  awaitServerHalf = true,
 ): Promise<() => void> {
-  if (fragment.manifest.aspects.server && serverHalf) await serverHalf(fragment.id);
+  if (fragment.manifest.aspects.server && serverHalf) {
+    if (awaitServerHalf) await serverHalf(fragment.id);
+    // Started, not waited for (BootOptions.awaitServerHalf).
+    else
+      serverHalf(fragment.id).catch((error: unknown) => {
+        console.warn(`[fragments] ${fragment.id}: its server half did not start:`, error);
+      });
+  }
   const release = appPoints.attach(fragment.id, context.extensions);
   const link = document.createElement("link");
   link.rel = "stylesheet";
@@ -421,13 +522,16 @@ async function activateClient(
  * a disable, or installed and enabled later. Its extensions come back on resolve; activation links
  * its stylesheet. Returns the disposer.
  */
-function activateWhenResolved(kernel: Kernel): () => void {
+function activateWhenResolved(
+  kernel: Kernel,
+  aspects: readonly ("client" | "agent")[],
+): () => void {
   let known = new Set(kernel.slots.getSnapshot(resolvedFragmentsSlot).keys());
   return kernel.slots.observe(resolvedFragmentsSlot, (resolved) => {
     const fresh = [...resolved.values()].filter((f) => !known.has(f.id));
     known = new Set(resolved.keys());
     for (const fragment of fresh) {
-      for (const aspect of ["client", "agent"] as const) {
+      for (const aspect of aspects) {
         if (!fragment.manifest.aspects[aspect]) continue;
         // Queued after the operation that resolved it; a fragment gone by then is refused, harmlessly.
         kernel.activate(aspect, fragment.id).catch((error: unknown) => {
@@ -453,6 +557,7 @@ async function installFragments(
   roots: ArchiveRoots,
   archives: ArchiveStore,
   definition: ApplicationDefinition,
+  requireBaseline = true,
 ): Promise<boolean> {
   const key = applicationRecordKey(definition.id);
   const firstRun = (await profile.get(key)) === undefined;
@@ -498,8 +603,10 @@ async function installFragments(
           : undefined;
       if (changed) records.set(id, now);
       toInstall.push(changed ?? result.value);
-    } else if (definition.baseline.includes(id)) throw result.reason;
-    else {
+    } else if (definition.baseline.includes(id)) {
+      if (requireBaseline) throw result.reason;
+      console.warn(`[shell] the baseline fragment ${id} is not served:`, result.reason);
+    } else {
       console.warn(`[shell] ${id} is no longer served; its record is dropped:`, result.reason);
       await profile.delete(fragmentRecordKey(id));
     }
@@ -515,10 +622,11 @@ async function installFragments(
 
 /**
  * The application's default layout as the workbench's (the host's `layouts`, before the `layouts`
- * point's): the views it opens, in the centre, in every device mode.
+ * point's), in every device mode: the views it opens, in the centre, or its views per zone.
  */
 export function applicationLayouts(definition: ApplicationDefinition): LayoutContribution[] {
-  return [{ zones: { center: [...definition.layout.open] } }];
+  const { layout } = definition;
+  return "open" in layout ? [{ zones: { center: [...layout.open] } }] : [layout];
 }
 
 /**
@@ -590,8 +698,17 @@ function archiveCatalog(roots: ArchiveRoots): FragmentCatalog {
 }
 
 export async function boot({
+  application,
+  platform,
   base,
   locale,
+  defaultLocale,
+  rememberLocale = false,
+  attended = true,
+  agents: agentsOptions = {},
+  tasks: withTasks = true,
+  awaitServerHalf = true,
+  requireBaseline = true,
   profile,
   servers,
   removeServerData,
@@ -603,7 +720,7 @@ export async function boot({
   migrateServerHalf,
   tabs,
 }: BootOptions): Promise<Platform> {
-  const definition: ApplicationDefinition = application;
+  const definition = application;
   const system = createSystemProfile({
     ...(profile ? {} : { storage: localStorage, prefix: `${definition.id}:` }),
     vault: {
@@ -619,12 +736,26 @@ export async function boot({
   const appearance = createSystemAppearance({ brand: definition.brand });
   // One slot bus for the kernel and system.security, whose approvals system.agents follows.
   const slots = new Slots();
-  // Peers and agents call through the gate: their capabilities, the user's policy. Nobody answers
-  // approvals in this shell yet, so a call the policy asks about is refused.
-  const security = createSystemSecurity({ slots, attended: false });
+  // Peers and agents call through the gate: their capabilities, the user's policy. Unattended (no
+  // one answers approvals), a call the policy asks about is refused; attended, it waits.
+  const security = createSystemSecurity({ slots, attended });
   const commands = createSystemCommands({ gate: security.gate });
-  // The interface language: the browser's at start, switched live by the user.
-  const l10n = createSystemL10n({ ...(locale ? { locale } : {}) });
+  // The interface language: the one asked for, else the one chosen last (`rememberLocale`), else
+  // the default; switched live by the user.
+  const remembered = rememberLocale ? userProfile.get(LOCALE_KEY) : undefined;
+  const interfaceLocale =
+    locale ?? (typeof remembered === "string" ? remembered : undefined) ?? defaultLocale;
+  const l10n = createSystemL10n({ ...(interfaceLocale ? { locale: interfaceLocale } : {}) });
+  if (rememberLocale) {
+    // A language switched in the chrome (the status bar, View > Display Language…, the settings'
+    // Language category) is remembered for the next start.
+    let lastLocale = l10n.l10n.locale();
+    l10n.l10n.observe((state) => {
+      if (state.locale === lastLocale) return;
+      lastLocale = state.locale;
+      userProfile.set(LOCALE_KEY, state.locale);
+    });
+  }
   const workbench = createSystemWorkbench({
     commands: commands.bus,
     // Every label of the chrome is read through system.l10n, in the interface language.
@@ -634,20 +765,30 @@ export async function boot({
     mode: deviceModeOf(window.innerWidth),
     profile: userProfile,
     layouts: applicationLayouts(definition),
-    describe: (view) => agents.describeView(view),
-  });
-  // Agent sessions (the fake model), approvals raised over any view; the user may turn it off.
-  const agents = createSystemAgents({
-    commands: commands.bus,
-    security,
-    slots,
-    dialogs: workbench.workbench.dialogs,
-    notifications: workbench.workbench.notifications,
-    ...(locale ? { locale } : {}),
+    // What views tell agents about themselves (system.agents' agent-context), read only when an
+    // agent calls system.workbench/get-context.
+    ...(agentsOptions
+      ? { describe: (view) => agents?.describeView(view) ?? Promise.resolve(undefined) }
+      : {}),
   });
   // Agents' surfaces ask before an event runs a command; until system.security answers, nothing
   // is approved (fail-closed).
   const a2ui = createSystemA2ui({ commands: commands.bus });
+  // Agent sessions (the fake model by default, or the app's), approvals raised over any view as
+  // the workbench's dialog and notification; ask-user's questions as A2UI surfaces when the app
+  // shows them. The user may turn it off.
+  const agents = agentsOptions
+    ? createSystemAgents({
+        ...(agentsOptions.model ? { model: agentsOptions.model({ secrets: system.secrets }) } : {}),
+        commands: commands.bus,
+        security,
+        slots,
+        dialogs: workbench.workbench.dialogs,
+        notifications: workbench.workbench.notifications,
+        ...(agentsOptions.surfaces ? { surfaces: a2ui.a2ui } : {}),
+        ...(interfaceLocale ? { locale: interfaceLocale } : {}),
+      })
+    : undefined;
   // The browser's clipboard, file picker and URL hash, until a fragment contributes its own.
   const host = createSystemHost({ defaults: createBrowserHostServices() });
   // Every fragment's settings page, its values in the profile (`settings/<fragment-id>`).
@@ -686,11 +827,18 @@ export async function boot({
       const client = await import("@statewalker/system.settings/client");
       return client.settingsModule(settings.settings);
     }),
-    // The manager view is React: its module loads with the view, bound to the manager.
+    // The manager view is React: its module loads with the view (or an agent's proposal), bound
+    // to the manager.
     [SYSTEM_FRAGMENTS_ID]: once(async () => {
       const client = await import("@statewalker/system.fragments/client");
-      return client.fragmentsModule(fragments);
+      return client.fragmentsModule(fragments, {
+        open: () => workbench.workbench.open(FRAGMENTS_VIEW),
+      });
     }),
+    // system.agents' commands (ask-user) run in this process.
+    ...(agents
+      ? { [SYSTEM_AGENTS_ID]: async () => agents.module as unknown as Record<string, unknown> }
+      : {}),
   };
   // system.tasks, with its queue in its fragment DO: only where server halves run (with none,
   // tasks would have nowhere to wait, so the platform has no queue).
@@ -702,6 +850,8 @@ export async function boot({
   // Every archive installed, upgraded to or rolled back to, kept in the profile: the next start
   // installs again the version the profile records, and can still roll it back.
   const archives = createProfileArchiveStore(userProfile);
+  /** The fragment modules whose `bindHost` the host called. */
+  const boundModules = new Set<string>();
   const kernel = createKernel({
     platform: { version: platform.version, bindings: [...(bindings ?? [])] },
     slots,
@@ -709,7 +859,7 @@ export async function boot({
       systemProfileArchive,
       systemCommandsArchive,
       systemSecurityArchive,
-      systemAgentsArchive,
+      ...(agents ? [systemAgentsArchive] : []),
       systemWorkbenchArchive,
       systemA2uiArchive,
       systemAppearanceArchive,
@@ -717,7 +867,7 @@ export async function boot({
       systemSettingsArchive,
       systemL10nArchive,
       systemFragmentsArchive,
-      ...(servers ? [systemTasksArchive] : []),
+      ...(servers && withTasks ? [systemTasksArchive] : []),
     ],
     profile: userProfile,
     archives,
@@ -762,6 +912,15 @@ export async function boot({
             `${contributor.id}: "${ref.module}" is not a module of its client folder`,
           );
         const module = (await import(/* @vite-ignore */ url)) as Record<string, unknown>;
+        // A module asking for its host binding (`bindHost`) gets its own fragment's, once.
+        const bind = module.bindHost;
+        if (typeof bind === "function" && !boundModules.has(url)) {
+          boundModules.add(url);
+          const binding: FragmentHostBinding = {
+            secrets: ownSecretScope(system.secrets, contributor.id),
+          };
+          await bind(binding);
+        }
         return module[ref.export ?? "default"];
       },
       command: (ref) => (input: unknown) => commands.bus.call(ref.command, input),
@@ -771,7 +930,7 @@ export async function boot({
         if (fragment.id === SYSTEM_PROFILE_ID) return system.activate(context);
         if (fragment.id === SYSTEM_COMMANDS_ID) return commands.activate(context);
         if (fragment.id === SYSTEM_SECURITY_ID) return security.activate(context);
-        if (fragment.id === SYSTEM_AGENTS_ID) return agents.activate(context);
+        if (fragment.id === SYSTEM_AGENTS_ID && agents) return agents.activate(context);
         if (fragment.id === SYSTEM_WORKBENCH_ID) return workbench.activate(context);
         if (fragment.id === SYSTEM_A2UI_ID) return a2ui.activate(context);
         if (fragment.id === SYSTEM_APPEARANCE_ID) return appearance.activate(context);
@@ -781,10 +940,12 @@ export async function boot({
         // Its view is all it brings; the stylesheet is the shell's (main.tsx).
         if (fragment.id === SYSTEM_FRAGMENTS_ID) return () => {};
         if (fragment.id === SYSTEM_TASKS_ID && tasks) return tasks.activate(context);
-        return activateClient(roots, fragment, context, appPoints, serverHalf);
+        return activateClient(roots, fragment, context, appPoints, serverHalf, awaitServerHalf);
       },
+      // The agent aspect: system.agents follows the agent-plugins point; a fragment's own agent
+      // aspect is data (its plugins), with no code to run.
       agent: (fragment, context) =>
-        fragment.id === SYSTEM_AGENTS_ID ? agents.activateAgent(context) : undefined,
+        fragment.id === SYSTEM_AGENTS_ID && agents ? agents.activateAgent(context) : undefined,
     },
   });
   // Another tab's upgrade or rollback, its record written: this tab's kernel follows it. Heard from
@@ -809,11 +970,11 @@ export async function boot({
     host: host.services,
     settings: settings.settings,
     l10n: l10n.l10n,
-    agents: agents.agents,
+    ...(agents ? { agents: agents.agents } : {}),
     ...(servers ? { servers } : {}),
     points: appPoints.points,
   });
-  if (servers)
+  if (servers && withTasks)
     tasks = createSystemTasks({
       commands: commands.bus,
       callAs: commands.callAs,
@@ -851,7 +1012,14 @@ export async function boot({
   installA2ui(a2ui.a2ui);
   await kernel.start();
 
-  const firstRun = await installFragments(kernel, userProfile, roots, archives, definition);
+  const firstRun = await installFragments(
+    kernel,
+    userProfile,
+    roots,
+    archives,
+    definition,
+    requireBaseline,
+  );
   appInstalled();
   if (tabs)
     for (const fragment of kernel.slots.getSnapshot(installedFragmentsSlot).values()) {
@@ -862,8 +1030,8 @@ export async function boot({
     }
   started?.(kernel, { secrets: system.secrets, profile: userProfile });
   await kernel.activate("client");
-  await kernel.activate("agent");
-  activateWhenResolved(kernel);
+  if (agents) await kernel.activate("agent");
+  activateWhenResolved(kernel, agents ? ["client", "agent"] : ["client"]);
   const endpoints = createCommandEndpoints({
     bus: commands.bus,
     mayCall: security.mayCall,
@@ -890,15 +1058,9 @@ export async function boot({
     settings: settings.settings,
     l10n: l10n.l10n,
     fragments,
-    agents: agents.agents,
+    ...(agents ? { agents: agents.agents } : {}),
     ...(tasks ? { tasks } : {}),
-    security: {
-      issue: security.issue,
-      revoke: security.revoke,
-      policy: security.policy,
-      setPolicy: security.setPolicy,
-      mayCall: security.mayCall,
-    },
+    security,
     endpoints,
     application: definition,
     firstRun,

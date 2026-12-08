@@ -1,13 +1,13 @@
 // Seam 2 (statewalker/statewalker-root#259, the server-half tracer): the notes fragment's server half,
 // one fragment DO at `idFromName("org.statewalker.notes")`, reached at
-// `/fragments/org.statewalker.notes/…` in each launch configuration (scripts/launch.mjs):
+// `/fragments/org.statewalker.notes/…` in each launch configuration (app-shell.node's launch.mjs):
 //
 //   browser   CellB in the page's origin: a ServiceWorker routing to a pool of shard workers;
 //   node      CellB on Node: one fragment host serving every server half;
 //   wrangler  `wrangler dev` behind the app's server;
 //   celld     `celld dev` behind the app's server.
 //
-// Which of them run: tests/runtimes.ts (`NOTES_RUNTIMES`, statewalker/statewalker-root#279).
+// Which of them run: @statewalker/app-shell.node/runtimes (`NOTES_RUNTIMES`, statewalker/statewalker-root#279).
 //
 // The built app (`pnpm run build`) is served by each; the page saves and reads notes through the
 // fragment DO. Unknown fragments answer 404 and disabled ones 503 without waking a DO, and
@@ -17,16 +17,16 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { createServer as createHttpServer, request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { type Launched, launch } from "@statewalker/app-shell.node/launch";
+import { type Runtime, runtimes } from "@statewalker/app-shell.node/runtimes";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type Launched, launch } from "../scripts/launch.mjs";
-import { type Runtime, runtimes } from "./runtimes.js";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const DIST = join(ROOT, "dist");
 const NOTES = "org.statewalker.notes";
 const PEER = "peer-self";
-/** Whether this run tests a runtime (tests/runtimes.ts). */
+/** Whether this run tests a runtime (@statewalker/app-shell.node/runtimes). */
 const runs = (runtime: Runtime) => runtimes([runtime]).length > 0;
 
 let browser: Browser;

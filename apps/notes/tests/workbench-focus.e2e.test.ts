@@ -5,9 +5,9 @@
 // item under the pointer on right click, and a `view/context` entry shown only for that item.
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { type StaticServer, serveStatic } from "@statewalker/app-shell.node/static-server";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type StaticServer, serveStatic } from "../scripts/static-server.mjs";
 
 const DIST = resolve(import.meta.dirname, "..", "dist");
 const NOTES = "org.statewalker.notes";

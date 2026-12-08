@@ -2,8 +2,8 @@ import { defineConfig } from "vitest/config";
 
 /**
  * The tests that run the fragments' server halves on each runtime (statewalker/statewalker-root#279):
- * `pnpm test:runtimes` runs them (tests/runtimes.ts picks the runtimes, `NOTES_RUNTIMES`), and CI
- * runs them once per runtime. `pnpm test` runs every other test.
+ * `pnpm test:runtimes` runs them (@statewalker/app-shell.node/runtimes picks the runtimes,
+ * `NOTES_RUNTIMES`), and CI runs them once per runtime. `pnpm test` runs every other test.
  */
 const RUNTIME_SUITE = [
   "tests/fragments.e2e.test.ts",
@@ -29,6 +29,12 @@ export default defineConfig({
     hookTimeout: 60_000,
     // Chromium takes its language from the environment, and the app translates itself to it
     // (system.l10n): on a French machine the tests would see French labels. Pin English.
-    env: { LANG: "en_US.UTF-8", LANGUAGE: "en", LC_ALL: "en_US.UTF-8" },
+    env: {
+      LANG: "en_US.UTF-8",
+      LANGUAGE: "en",
+      LC_ALL: "en_US.UTF-8",
+      // The app @statewalker/app-shell.node builds and launches: this one.
+      STATEWALKER_APP_ROOT: import.meta.dirname,
+    },
   },
 });

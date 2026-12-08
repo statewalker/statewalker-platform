@@ -1,0 +1,67 @@
+{
+  "name": "@statewalker/app-shell.node",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "An application's build and launch configurations on Node: the build into dist/ (shell, shared modules, fragment archives, the browser's ServiceWorker and shard worker) and the launch configurations browser, node, wrangler and celld, as the `app-shell` command.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/statewalker/statewalker-platform.git",
+    "directory": "packages/app-shell.node"
+  },
+  "bin": {
+    "app-shell": "./src/cli.mjs"
+  },
+  "exports": {
+    "./launch": {
+      "types": "./src/launch.d.mts",
+      "default": "./src/launch.mjs"
+    },
+    "./runtimes": {
+      "types": "./src/runtimes.d.mts",
+      "default": "./src/runtimes.mjs"
+    },
+    "./static-server": {
+      "types": "./src/static-server.d.mts",
+      "default": "./src/static-server.mjs"
+    },
+    "./relay": {
+      "types": "./src/relay.d.mts",
+      "default": "./src/relay.mjs"
+    },
+    "./ws-bridge": {
+      "types": "./src/ws-bridge.d.mts",
+      "default": "./src/ws-bridge.mjs"
+    },
+    "./dev-migrations": {
+      "types": "./src/dev-migrations.d.mts",
+      "default": "./src/dev-migrations.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@statewalker/cellb": "catalog:",
+    "@statewalker/host-jobs.node": "workspace:^",
+    "@statewalker/kernel.core": "workspace:^",
+    "@statewalker/system.commands": "workspace:^",
+    "@statewalker/system.tasks": "workspace:^",
+    "semver": "catalog:",
+    "vite": "catalog:",
+    "ws": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@types/semver": "catalog:",
+    "@types/ws": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

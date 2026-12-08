@@ -1,5 +1,4 @@
-#!/usr/bin/env node
-// Builds apps/notes (or the app STATEWALKER_APP_ROOT names: scripts/app-root.mjs) into dist/:
+// Builds an app (the current directory, or the one STATEWALKER_APP_ROOT names: app-root.mjs) into dist/:
 //
 //   dist/index.html                    the page, with the import map
 //   dist/shared/<module>.js            the shared modules (React, react-dom, dockview, shadcn, the
@@ -20,7 +19,7 @@
 //   dist/fragment-shard.js             ServiceWorker) and the shard worker running the server
 //                                      halves (statewalker/statewalker-root#259)
 //   dist/launch.json                   who serves `/fragments/{id}/…`: `none` here; the launch
-//                                      scripts serve their own (scripts/launch.mjs)
+//                                      scripts serve their own (launch.mjs)
 //
 // The shell and every fragment bundle leave the shared modules external, as bare specifiers the
 // import map resolves, so each one loads once. Fragment CSS is prebuilt with Tailwind per fragment,
@@ -333,6 +332,15 @@ ${JSON.stringify({ imports }, null, 2)}
 }
 
 /**
+ * A worker of the launch configuration `browser`: the app's own `src/<name>.ts` when it has one,
+ * else @statewalker/app-shell.browser's, as the app resolves it.
+ */
+function hostEntry(name) {
+  const own = join(ROOT, "src", `${name}.ts`);
+  return existsSync(own) ? own : require.resolve(`@statewalker/app-shell.browser/${name}`);
+}
+
+/**
  * The launch configuration `browser`: CellB's router as the app's ServiceWorker and its shard
  * worker, each one ES module with everything it uses (SQLite WASM's file beside it, in assets/).
  */
@@ -340,6 +348,8 @@ async function buildFragmentHost() {
   await build({
     root: ROOT,
     configFile: false,
+    // The platform version the ServiceWorker reports in `.well-known/host.json`.
+    define: { __APP_PLATFORM_VERSION__: JSON.stringify(platform.version) },
     logLevel: "warn",
     publicDir: false,
     worker: { format: "es" },
@@ -354,8 +364,8 @@ async function buildFragmentHost() {
       modulePreload: false,
       rolldownOptions: {
         input: {
-          "fragments-sw": join(ROOT, "src", "fragments-sw.ts"),
-          "fragment-shard": join(ROOT, "src", "fragment-shard.ts"),
+          "fragments-sw": hostEntry("fragments-sw"),
+          "fragment-shard": hostEntry("fragment-shard"),
         },
         output: {
           entryFileNames: "[name].js",

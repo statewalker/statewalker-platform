@@ -1,6 +1,6 @@
 // Seam 2 (statewalker/statewalker-platform#131): an upgrade or a rollback of notes-export in one tab
 // reaches every other open tab of apps/notes live, on the hosts that run its server half and its
-// upgrades (browser and node; which run: tests/runtimes.ts). Two pages of one browser context share
+// upgrades (browser and node; which run: @statewalker/app-shell.node/runtimes). Two pages of one browser context share
 // the profile (localStorage), so the record of the archive a fragment runs (`fragments/<id>`) is
 // one: the tab that upgrades writes it and says so on a BroadcastChannel; the others follow it.
 //
@@ -10,10 +10,10 @@
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { type Launched, launch } from "@statewalker/app-shell.node/launch";
+import { runtimes } from "@statewalker/app-shell.node/runtimes";
 import { type Browser, type BrowserContext, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type Launched, launch } from "../scripts/launch.mjs";
-import { runtimes } from "./runtimes.js";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const DIST = join(ROOT, "dist");

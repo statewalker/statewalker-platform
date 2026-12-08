@@ -4,9 +4,9 @@
 // back. The app is the built `dist/` (`pnpm run build`), served as static files.
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { type StaticServer, serveStatic } from "@statewalker/app-shell.node/static-server";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type StaticServer, serveStatic } from "../scripts/static-server.mjs";
 
 const DIST = resolve(import.meta.dirname, "..", "dist");
 const SURFACES_VIEW = "org.statewalker.surfaces/surfaces";

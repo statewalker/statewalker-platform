@@ -1,6 +1,6 @@
 // The platform's core fragments that have a server half (statewalker/statewalker-root#409): built
-// into `dist/archives/<id>/server/bundle.js` for the browser's shard pool (scripts/build.mjs), and
-// run by the Node and wrangler launch configurations beside the app's own (scripts/launch.mjs).
+// into `dist/archives/<id>/server/bundle.js` for the browser's shard pool (build.mjs), and
+// run by the Node and wrangler launch configurations beside the app's own (launch.mjs).
 // They are not in the app's catalog: the shell installs them as core fragments.
 import { readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";

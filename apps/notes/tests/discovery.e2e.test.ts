@@ -1,5 +1,5 @@
 // Seam 2 (statewalker/statewalker-root#260): discovery and the HTTP and MCP endpoints, in each
-// launch configuration (scripts/launch.mjs):
+// launch configuration (app-shell.node's launch.mjs):
 //
 //   - `/fragments/{id}/.well-known/openapi.json` from the archive, no DO woken (a disabled server
 //     half still has its catalogue served);
@@ -18,9 +18,9 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { type Launched, launch } from "@statewalker/app-shell.node/launch";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type Launched, launch } from "../scripts/launch.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const DIST = join(ROOT, "dist");

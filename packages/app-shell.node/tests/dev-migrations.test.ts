@@ -11,7 +11,7 @@ import {
   planWranglerMigrations,
   unsupportedMigrations,
   workerdObjectId,
-} from "../scripts/dev-migrations.mjs";
+} from "../src/dev-migrations.mjs";
 
 const SCRIPT = "org-statewalker-notes-export";
 const ID = "org.statewalker.notes-export";

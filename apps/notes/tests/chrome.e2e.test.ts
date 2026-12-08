@@ -5,9 +5,9 @@
 // reports through the notification, and the answers reach it.
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { type StaticServer, serveStatic } from "@statewalker/app-shell.node/static-server";
 import { type Browser, chromium, type Page, type Route } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type StaticServer, serveStatic } from "../scripts/static-server.mjs";
 
 const DIST = resolve(import.meta.dirname, "..", "dist");
 const NOTES = "org.statewalker.notes";

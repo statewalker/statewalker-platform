@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
-// The app's ServiceWorker for the launch configuration `browser` (statewalker/statewalker-root#259):
+// An app's ServiceWorker for the launch configuration `browser` (statewalker/statewalker-root#259):
 // CellB's router. `<scope>fragments/{id}/…` (and `<scope>peers/<self>/fragments/{id}/…`) go to the
-// pool of shard workers the tabs run (src/fragment-servers.ts); every other request is left to the
+// pool of shard workers the tabs run (fragment-servers.ts); every other request is left to the
 // network. It answers 404 for a fragment no tab knows and 503 for a disabled one itself.
 //
 // Before the router, discovery and the endpoints (statewalker/statewalker-root#260), each also
@@ -9,7 +9,7 @@
 //   - `.well-known/host.json`: CellB's description of this browser host, and the platform's;
 //   - `fragments/{id}/.well-known/openapi.json`: the archive's catalogue, no shard woken;
 //   - `fragments/.well-known/index.json`, `http`-exposed command paths, `fragments/{id}/.well-known/mcp`
-//     and `.well-known/mcp`: posted to a page serving endpoints (src/endpoints.ts), which answers
+//     and `.well-known/mcp`: posted to a page serving endpoints (endpoints.ts), which answers
 //     from the bus. With none open, 503.
 import { hostDescription } from "@statewalker/cellb";
 import { installProjectRouter } from "@statewalker/cellb/tabs";
@@ -21,10 +21,11 @@ import {
   relayedRequest,
   responseOf,
 } from "@statewalker/system.commands";
-import platform from "../platform.json" with { type: "json" };
 import { ENDPOINT_REQUEST, ENDPOINTS_ASK, ENDPOINTS_READY } from "./endpoints.js";
 
 declare const self: ServiceWorkerGlobalScope;
+/** The app's platform version (platform.json), defined by the build (app-shell.node's build.mjs). */
+declare const __APP_PLATFORM_VERSION__: string;
 self.addEventListener("install", () => void self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
@@ -151,7 +152,7 @@ async function hostJson(): Promise<Response> {
     // The shard pool loads modules; its projects get no AI, containers or outside services.
     host: { loadModules: true },
   });
-  return json({ ...description, platform: { version: platform.version, bindings: [] } });
+  return json({ ...description, platform: { version: __APP_PLATFORM_VERSION__, bindings: [] } });
 }
 
 async function openapi(id: string): Promise<Response> {

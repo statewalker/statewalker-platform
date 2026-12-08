@@ -1,7 +1,7 @@
 // Fragment secrets on a server host (statewalker/statewalker-platform#103, #111): the vault stays in
 // the page (system.profile), and the page sends each fragment's bindings to the server it came from
-// (`POST _launch/fragments/<id>/secrets`, scripts/launch.mjs) when launch.json says it takes them
-// (`secrets`). The server keeps them in memory and loads that server half again with them.
+// (`POST _launch/fragments/<id>/secrets`, app-shell.node's launch.mjs) when launch.json says it
+// takes them (`secrets`). The server keeps them in memory and loads that server half again with them.
 //
 // When this tab sends:
 //   - a fragment's bindings changed in this tab (a value set or cleared, the vault unlocked): its
@@ -36,6 +36,13 @@ export interface ServerSecrets {
   /** Settles once what the last change asked for has been sent. */
   settled(): Promise<void>;
   close(): void;
+}
+
+declare global {
+  interface Window {
+    /** The secrets this tab sends to a server host (launch.json `secrets`). */
+    serverSecrets?: ServerSecrets;
+  }
 }
 
 /** Keeps the server's copy of each fragment's secrets in step with this tab's vault. */

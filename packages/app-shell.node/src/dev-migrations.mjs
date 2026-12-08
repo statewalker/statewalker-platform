@@ -22,7 +22,7 @@ export const RUNTIME_MIGRATIONS = {
 
 /**
  * Each migration using a key `allowed` lacks, as `<tag> (<key>, …)`. `allowed` undefined: none.
- * The page says the same (src/main.tsx, `upgradeRefusal`).
+ * The page says the same (app-shell.browser\'s main.tsx, `upgradeRefusal`).
  * @param {readonly Record<string, unknown>[]} migrations
  * @param {readonly string[] | undefined} allowed
  */

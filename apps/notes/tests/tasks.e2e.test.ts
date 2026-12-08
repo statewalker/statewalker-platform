@@ -1,6 +1,6 @@
 // Seam 2 (statewalker/statewalker-root#409): system.tasks' queue in its fragment DO, on every host
-// of the server-half tracer (scripts/launch.mjs: browser, node, wrangler, celld; which run:
-// tests/runtimes.ts). notes-export's
+// of the server-half tracer (app-shell.node's launch.mjs: browser, node, wrangler, celld; which run:
+// @statewalker/app-shell.node/runtimes). notes-export's
 // `export-slowly` is exposed as a task: the Exports view starts it, follows its job log (over a
 // reload, after the last stamp it showed), shows the reply, and cancels it. A task waiting while its
 // fragment is disabled survives a restart of the host and is processed once the fragment returns.
@@ -8,10 +8,10 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { type Launched, launch } from "@statewalker/app-shell.node/launch";
+import { runtimes } from "@statewalker/app-shell.node/runtimes";
 import { type Browser, type BrowserContext, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type Launched, launch } from "../scripts/launch.mjs";
-import { runtimes } from "./runtimes.js";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const DIST = join(ROOT, "dist");

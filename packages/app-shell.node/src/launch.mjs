@@ -1,10 +1,10 @@
-#!/usr/bin/env node
-// The launch configurations of apps/notes (statewalker/statewalker-root#259), or of the app
-// STATEWALKER_APP_ROOT names (scripts/app-root.mjs): the built app (`dist/`,
+// The launch configurations of an app (statewalker/statewalker-root#259, moved from apps/notes in
+// statewalker/statewalker-root#623): the app in the current directory, or the one
+// STATEWALKER_APP_ROOT names (app-root.mjs): the built app (`dist/`,
 // `pnpm run build` first) with its fragments' server halves served at `/fragments/{id}/…` by
 //
 //   browser   CellB in the page's origin: a ServiceWorker and a pool of shard workers the tabs
-//             share (src/fragment-servers.ts); this server serves files only;
+//             share (app-shell.browser\'s fragment-servers.ts); this server serves files only;
 //   node      CellB on Node: one fragment host holding every server half (`createFragmentHost`),
 //             its data under `--data` (memory by default); `/peers/<peer-id>/fragments/…` too;
 //   wrangler  `wrangler dev` (workerd), one per server half, each fragment's Worker routing
@@ -15,23 +15,23 @@
 //
 // Each server configuration runs the version of a server half an upgrade or a rollback swapped in
 // (`POST /_launch/fragments/<id>/version`, statewalker/statewalker-root#262 and #543), its data
-// kept; wrangler and celld apply its class migrations as scripts/dev-migrations.mjs says.
+// kept; wrangler and celld apply its class migrations as dev-migrations.mjs says.
 //
-//   node scripts/launch.mjs <browser|node|wrangler|celld> [--port 4173] [--data <dir>] [--peer-id <id>]
+//   app-shell launch <browser|node|wrangler|celld> [--port 4173] [--data <dir>] [--peer-id <id>]
 //
 // Discovery and the endpoints (statewalker/statewalker-root#260), on `node` and `wrangler` here (on
-// `browser`, the ServiceWorker: src/fragments-sw.ts), each also under `/peers/<peer-id>/`:
+// `browser`, the ServiceWorker: app-shell.browser\'s fragments-sw.ts), each also under `/peers/<peer-id>/`:
 //
 //   GET  /.well-known/host.json                   this host: runtime, version, bindings, limits
 //   GET  /fragments/<id>/.well-known/openapi.json the archive's catalogue; no server half reached
 //   GET  /fragments/.well-known/index.json        \
 //   POST /fragments/<id>/<http path>               > relayed to an open page of the app, which
 //   POST /fragments/<id>/.well-known/mcp           | answers from the bus as the caller's
-//   POST /.well-known/mcp                         /  capability allows (src/endpoints.ts)
+//   POST /.well-known/mcp                         /  capability allows (app-shell.browser\'s endpoints.ts)
 //
 // The page holds `GET /_launch/endpoints` (an event stream of `{ id, request }`, and pings) and posts each
 // answer to `/_launch/endpoints/<id>`, acknowledging what it receives at `<id>/received`; a page
-// gone silent is dropped within seconds (scripts/relay.mjs). With no page open, the relayed
+// gone silent is dropped within seconds (relay.mjs). With no page open, the relayed
 // endpoints answer 503.
 //
 // `launch(mode, options)` is the same for the tests.
@@ -49,9 +49,13 @@ import {
 } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { APP_NAME, APP_PACKAGE, APP_ROOT } from "./app-root.mjs";
+import { celldBin } from "./runtimes.mjs";
+
+export { celldBin };
+
 import {
   planWranglerMigrations,
   RUNTIME_MIGRATIONS,
@@ -104,16 +108,14 @@ const { coreServerFragments } = await import("./core-fragments.mjs");
 const { catalogueHttpPaths, endpointRoute, ownPath } = await import("@statewalker/system.commands");
 const PLATFORM = JSON.parse(readFileSync(join(ROOT, "platform.json"), "utf8"));
 
-/** Run from the command line, a message and exit 1; imported (the tests), a thrown error. */
+/** A launch that cannot start: thrown, and printed as its message alone by the `app-shell` CLI. */
 function fail(error) {
-  if (import.meta.url !== `file://${process.argv[1]}`) throw error;
-  console.error(error.message);
-  process.exit(1);
+  throw error;
 }
 
 /**
  * The fragments whose server halves a server host runs: the platform's core ones
- * (scripts/core-fragments.mjs), then the app's own.
+ * (core-fragments.mjs), then the app's own.
  */
 export function serverFragments() {
   return [
@@ -438,7 +440,7 @@ async function answerRemoveData(request, id, known, remove, allowed = NO_ORIGINS
 /**
  * `POST /_launch/fragments/<id>/secrets` `{ bindings }`: a fragment's secrets, sent by a page of the
  * app from its vault (statewalker/statewalker-platform#103, #111). The host keeps them in memory
- * and loads that one server half again with them (scripts/sealed-vars.mjs), its data kept. An
+ * and loads that one server half again with them (sealed-vars.mjs), its data kept. An
  * empty set (the vault locked, the values cleared) loads it again without them. The answer never
  * holds a value.
  */
@@ -524,7 +526,7 @@ function createSecretsStore() {
       if (!keys.has(id)) keys.set(id, newFragmentKey());
       const config = wranglerConfig(dir);
       if (!config) throw new Error(`${id}: no wrangler.jsonc in ${dir}`);
-      root ??= mkdtempSync(join(tmpdir(), "notes-sealed-"));
+      root ??= mkdtempSync(join(tmpdir(), "app-sealed-"));
       const out = join(root, id);
       rmSync(out, { recursive: true, force: true });
       const vars = await sealedVars(id, config, bindings.get(id), keys.get(id), reserved);
@@ -616,7 +618,7 @@ async function ownDocument(route, mode, bindings) {
 
 const ENDPOINTS_STREAM = "/_launch/endpoints";
 // A page's answer to a relayed request, or (`/received`) its acknowledgement of a ping or a
-// request (scripts/relay.mjs).
+// request (relay.mjs).
 const ENDPOINT_ANSWER = /^\/_launch\/endpoints\/([^/]+)(\/received)?$/;
 /**
  * The endpoints' share of a server host's requests: the host's own documents, the relayed
@@ -733,11 +735,6 @@ async function wranglerDevOnce({ id, dir }, { persistTo, secret }) {
   };
 }
 
-/** Where the `celld` launch configuration finds celld: CELLD_BIN, else ~/.cache/celld/celld. */
-export function celldBin() {
-  return process.env.CELLD_BIN ?? join(homedir(), ".cache", "celld", "celld");
-}
-
 /** The esbuild binary wrangler depends on. */
 function esbuildBin() {
   const wrangler = realpathSync(join(ROOT, "node_modules", "wrangler", "package.json"));
@@ -780,7 +777,7 @@ async function celldDev({ id, dir }, { persistTo, secret }) {
   const wranglerBin = join(ROOT, "node_modules", ".bin", "wrangler");
   const bundled = join(project, "bundle");
   // Bundled afresh each start: the file is named after the entry, which differs for a server half
-  // with secrets (scripts/sealed-vars.mjs), so an earlier bundle must not be the one celld runs.
+  // with secrets (sealed-vars.mjs), so an earlier bundle must not be the one celld runs.
   rmSync(bundled, { recursive: true, force: true });
   await new Promise((done, failed) => {
     const run = spawnGroup(wranglerBin, ["deploy", "--dry-run", "--outdir", bundled], {
@@ -966,7 +963,7 @@ export async function launch(mode, options = {}) {
         if (state === "disabled") await host.disable(id);
         return { reloaded: true };
       });
-    // What runs from the start, as placement left it (scripts/placement.mjs): the fragments moved
+    // What runs from the start, as placement left it (placement.mjs): the fragments moved
     // here too, not those moved away for good, nor data handed over to another host (it waits,
     // not running, for a confirm or a rollback).
     const record = readPlacementRecord(data);
@@ -1118,7 +1115,7 @@ export async function launch(mode, options = {}) {
     const versionOf = (id) => running.get(id) ?? fragments.get(id)?.version;
     const dirOf = (id) => versions.get(id)?.get(versionOf(id)) ?? fragments.get(id)?.dir;
     // Each fragment's secrets, as this app's pages send them (#111): in memory only, sealed in the
-    // project its dev server runs (scripts/sealed-vars.mjs). LAUNCH_SECRET is never replaced.
+    // project its dev server runs (sealed-vars.mjs). LAUNCH_SECRET is never replaced.
     const secrets = createSecretsStore();
     const start = async (id, dir = dirOf(id)) => {
       const project = await secrets.project(id, dir, ["LAUNCH_SECRET"]);
@@ -1345,21 +1342,4 @@ export async function launch(mode, options = {}) {
     };
   }
   throw new Error(`unknown launch configuration "${mode}": browser, node, wrangler or celld`);
-}
-
-if (import.meta.url === `file://${process.argv[1]}`) {
-  const [mode = "browser", ...rest] = process.argv.slice(2);
-  const flag = (name) => {
-    const i = rest.indexOf(`--${name}`);
-    return i < 0 ? undefined : rest[i + 1];
-  };
-  const app = await launch(/** @type {"browser" | "node" | "wrangler" | "celld"} */ (mode), {
-    port: Number(flag("port") ?? process.env.PORT ?? 4173),
-    data: flag("data"),
-    peerId: flag("peer-id"),
-  });
-  console.log(`${APP_NAME} (${app.mode}) on ${app.url}`);
-  const stop = () => void app.close().then(() => process.exit(0));
-  process.on("SIGINT", stop);
-  process.on("SIGTERM", stop);
 }

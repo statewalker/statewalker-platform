@@ -15,8 +15,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { WebSocket, WebSocketServer } from "ws";
-import { serveStatic } from "../scripts/static-server.mjs";
-import { bridgeToUpstream, bridgeUpgrade } from "../scripts/ws-bridge.mjs";
+import { serveStatic } from "../src/static-server.mjs";
+import { bridgeToUpstream, bridgeUpgrade } from "../src/ws-bridge.mjs";
 
 /** Writes a raw request to the server and resolves with what it answers before closing. */
 function raw(url: string, text: string): Promise<string> {

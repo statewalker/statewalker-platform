@@ -6,11 +6,11 @@
 //
 // How a request reaches the page depends on the launch configuration:
 //
-//   browser   the ServiceWorker (src/fragments-sw.ts) posts it to a page that said it serves
+//   browser   the ServiceWorker (fragments-sw.ts) posts it to a page that said it serves
 //             endpoints, with a port for the answer;
 //   server    the page holds an event stream from its server (`GET _launch/endpoints`, an
 //             EventSource that reconnects by itself) and posts each answer to
-//             `_launch/endpoints/<id>` (scripts/launch.mjs).
+//             `_launch/endpoints/<id>` (app-shell.node's launch.mjs).
 import {
   type CommandEndpoints,
   ownPath,
@@ -112,7 +112,8 @@ export function serveOverServiceWorker(
 /**
  * Serve the requests the page's server relays (launch configurations `node`, `wrangler` and
  * `celld`): an event stream of `{ id, request }` and of pings `{ id, ping }`, each event
- * acknowledged on receipt and each answer posted back (scripts/relay.mjs). Returns the disposer.
+ * acknowledged on receipt and each answer posted back (app-shell.node's relay.mjs). Returns the
+ * disposer.
  */
 export function serveOverLaunchServer(
   base: URL,
