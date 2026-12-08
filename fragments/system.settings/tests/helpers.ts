@@ -72,6 +72,7 @@ export async function platform(
     locale,
     module,
     workbench,
+    secrets = false,
   }: {
     storage?: StorageLike;
     /** With system.l10n, in this language. */
@@ -80,14 +81,25 @@ export async function platform(
     module?: (ref: unknown) => Promise<unknown>;
     /** The workbench the settings view opens in. */
     workbench?: { open(id: string): unknown };
+    /** Wire system.profile's secrets, the vault created and unlocked. */
+    secrets?: boolean;
   } = {},
 ) {
-  const profile = createSystemProfile({ storage, prefix: "app:" });
+  const profile = createSystemProfile({
+    storage,
+    prefix: "app:",
+    ...(secrets ? { vault: { iterations: 1000 } } : {}),
+  });
+  if (secrets) {
+    await profile.vault.load();
+    await profile.vault.create("a long password");
+  }
   const l10n = locale === undefined ? undefined : createSystemL10n({ locale });
   const system = createSystemSettings({
     profile: profile.store,
     ...(l10n ? { l10n: l10n.l10n } : {}),
     ...(workbench ? { workbench } : {}),
+    ...(secrets ? { secrets: profile.secrets } : {}),
   });
   const kernel: Kernel = createKernel({
     platform: { version: "1.0.0", bindings: [] },
@@ -115,5 +127,6 @@ export async function platform(
     storage,
     refused,
     l10n: l10n?.l10n,
+    profile,
   };
 }

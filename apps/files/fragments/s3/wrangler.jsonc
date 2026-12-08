@@ -1,0 +1,12 @@
+// The server half of the S3 fragment (statewalker/statewalker-root#611): one fragment DO,
+// `FRAGMENT`, at `idFromName("org.statewalker.s3")`, serving the S3 connections whose secrets the
+// host binds (`S3_CONNECTION_<ID>`, from the vault) as FilesApis over HTTP. Its Worker name is the
+// fragment id with dots as dashes, as the kernel checks.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "org-statewalker-s3",
+  "main": "server/index.js",
+  "compatibility_date": "2025-06-01",
+  "durable_objects": { "bindings": [{ "name": "FRAGMENT", "class_name": "S3Fragment" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["S3Fragment"] }]
+}

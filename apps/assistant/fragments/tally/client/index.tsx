@@ -30,6 +30,18 @@ async function send(action: { readonly name: string; readonly context: unknown }
   if (errors.length > 0) console.warn("[tally] the server half's update was refused:", errors);
 }
 
+/**
+ * The surface's events, sent one at a time in the order the user gave them: each waits until the
+ * previous one's answer is applied. Separate requests reach the server half, and their answers the
+ * page, in any order (a slow Reset after a quick +1 would leave the tally and the surface wrong).
+ */
+let sending: Promise<void> = Promise.resolve();
+function enqueue(action: { readonly name: string; readonly context: unknown }): void {
+  sending = sending
+    .then(() => send(action))
+    .catch((error: unknown) => console.warn("[tally]", error));
+}
+
 /** Place the server half's surface, once. */
 let placing: Promise<void> | undefined;
 function place(): Promise<void> {
@@ -40,9 +52,7 @@ function place(): Promise<void> {
       const { errors } = await a2ui.process(messages, {
         origin: "server",
         title: "Tally",
-        onAction: (action) => {
-          send(action).catch((error: unknown) => console.warn("[tally]", error));
-        },
+        onAction: enqueue,
       });
       if (errors.length > 0) throw new Error(JSON.stringify(errors));
     })

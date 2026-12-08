@@ -15,6 +15,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "catalog:",
     "@codemirror/commands": "catalog:",
     "@codemirror/lang-css": "catalog:",
     "@codemirror/lang-html": "catalog:",
@@ -50,7 +51,9 @@
     "@statewalker/webrun-files": "catalog:",
     "@statewalker/webrun-files-browser": "catalog:",
     "@statewalker/webrun-files-composite": "catalog:",
+    "@statewalker/webrun-files-http": "catalog:",
     "@statewalker/webrun-files-mem": "catalog:",
+    "@statewalker/webrun-files-s3": "catalog:",
     "dockview-react": "catalog:",
     "lucide-react": "catalog:",
     "marked": "catalog:",

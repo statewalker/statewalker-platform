@@ -27,6 +27,7 @@ import {
   useState,
 } from "react";
 import type {
+  CategorySecrets,
   Settings,
   SettingsCategory,
   SettingsField,
@@ -55,6 +56,12 @@ export interface SettingsCategoryProps {
     fallback: string,
     params?: Readonly<Record<string, unknown>>,
   ) => string;
+  /**
+   * The contributing fragment's secrets (system.profile's `secrets` point): set, clear and list
+   * the names it declares (its families' members included), never read a value, never another
+   * fragment's. Present when the host gave system.settings its `secrets`.
+   */
+  readonly secrets?: CategorySecrets;
 }
 
 /** The id of the pseudo-category holding the fragments' secrets. */
@@ -495,7 +502,15 @@ function SettingsPageCard({
           />
         ))}
         <div>
-          <Button type="button" variant="outline" size="sm" onClick={() => scoped.reset()}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              // The settings shown: hidden ones keep their values.
+              for (const field of page.fields) scoped.reset(field.key);
+            }}
+          >
             {settings.text("view.reset", "Reset to defaults")}
           </Button>
         </div>
@@ -514,6 +529,8 @@ function CategoryView({
   category: SettingsCategory;
   search: string;
 }) {
+  // One scope per category: a view may keep it in its effects' dependencies.
+  const scope = useMemo(() => settings.categorySecrets(category.id), [settings, category.id]);
   const [loaded, setLoaded] = useState<
     { view: ComponentType<SettingsCategoryProps> } | { error: string } | undefined
   >();
@@ -560,6 +577,7 @@ function CategoryView({
           text={(key, fallback, params) =>
             settings.textIn(category.fragment, key, fallback, params)
           }
+          {...(scope ? { secrets: scope } : {})}
         />
       </Boundary>
     </div>

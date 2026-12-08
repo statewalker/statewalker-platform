@@ -1,0 +1,840 @@
+// The client aspect of the S3 fragment (statewalker/statewalker-root#611): the mount type `s3`
+// on the files fragment's `mount-types` point (each S3 connection a root of the Explorer), the
+// secret family `S3_CONNECTION` on system.profile's `secrets` point (one secret per connection,
+// the whole connection with its key: only the server half reads it), the Storages category on
+// system.settings with its view (S3ConnectionsView) and a hidden `connections` setting (the list,
+// as JSON, which the view edits), the connection commands, "Add S3 Storage…" in the Explorer's
+// title bar and the File menu, and its texts in English, French, German and Russian. Generated
+// keys follow system.workbench's and system.settings' l10n rules. Its code is client/index.js.
+{
+  "$schema": "../../node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
+  "extensions": [
+    {
+      "point": "org.statewalker.files/mount-types",
+      "data": {
+        "id": "s3",
+        "title": "S3 Storage",
+        "description": "Buckets of S3 and S3-compatible stores, one mount per connection.",
+        "icon": "cloud"
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "s3Mounts"
+      }
+    },
+    {
+      "point": "secrets",
+      "data": {
+        "name": "S3_CONNECTION",
+        "family": true,
+        "title": "S3 connections",
+        "description": "One per S3 storage (S3_CONNECTION_<ID>): the whole connection with its secret key, as JSON. Set from the Storages settings; only the S3 fragment's server half reads it."
+      }
+    },
+    {
+      "point": "settings-categories",
+      "data": {
+        "id": "storages",
+        "title": "Storages",
+        "description": "S3 buckets mounted in the Explorer.",
+        "icon": "cloud",
+        "order": 30,
+        "keywords": ["s3", "bucket", "cloud", "minio", "rustfs", "r2", "storage"]
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "S3ConnectionsView"
+      }
+    },
+    {
+      "point": "settings",
+      "data": {
+        "title": "S3 Storages",
+        "description": "The S3 connections the Storages view edits.",
+        "category": "org.statewalker.s3/storages",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "connections": {
+              "type": "string",
+              "hidden": true,
+              "default": "[]"
+            }
+          }
+        }
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "add-connection",
+          "summary": "Add an S3 connection",
+          "description": "Add an S3 storage: its settings into the Storages list, its whole connection with the secret key into the vault.",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "title",
+                    "endpoint",
+                    "region",
+                    "bucket",
+                    "accessKeyId",
+                    "secretAccessKey"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+                      "description": "The connection's id (its mount is s3-<id>); made from the title when left out."
+                    },
+                    "title": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Its name in the Explorer."
+                    },
+                    "endpoint": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "The S3 endpoint URL (https://s3.us-east-1.amazonaws.com, http://127.0.0.1:9000)."
+                    },
+                    "region": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "bucket": {
+                      "type": "string",
+                      "minLength": 3
+                    },
+                    "prefix": {
+                      "type": "string",
+                      "description": "A folder in the bucket the storage shows as its root."
+                    },
+                    "pathStyle": {
+                      "type": "boolean",
+                      "description": "Path-style addressing (MinIO, RustFS); true by default."
+                    },
+                    "accessKeyId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "secretAccessKey": {
+                      "type": "string",
+                      "description": "Kept in the vault, never returned. Required to add; to update, left out keeps the stored one (only the title may then change)."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "The answer",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": ["connection"],
+                    "properties": {
+                      "connection": {
+                        "type": "object",
+                        "required": ["id", "title", "mount", "status"],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "endpoint": {
+                            "type": "string"
+                          },
+                          "region": {
+                            "type": "string"
+                          },
+                          "bucket": {
+                            "type": "string"
+                          },
+                          "prefix": {
+                            "type": "string"
+                          },
+                          "pathStyle": {
+                            "type": "boolean"
+                          },
+                          "accessKeyId": {
+                            "type": "string"
+                          },
+                          "mount": {
+                            "type": "string",
+                            "description": "The mount id: file:///<mount>/…"
+                          },
+                          "status": {
+                            "enum": ["ready", "unavailable", "checking"]
+                          },
+                          "reason": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "addConnectionCommand"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "update-connection",
+          "summary": "Change an S3 connection",
+          "description": "Change an S3 storage. Without a new secret key only its name may change.",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["id", "title", "endpoint", "region", "bucket", "accessKeyId"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+                      "description": "The connection's id (its mount is s3-<id>); made from the title when left out."
+                    },
+                    "title": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Its name in the Explorer."
+                    },
+                    "endpoint": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "The S3 endpoint URL (https://s3.us-east-1.amazonaws.com, http://127.0.0.1:9000)."
+                    },
+                    "region": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "bucket": {
+                      "type": "string",
+                      "minLength": 3
+                    },
+                    "prefix": {
+                      "type": "string",
+                      "description": "A folder in the bucket the storage shows as its root."
+                    },
+                    "pathStyle": {
+                      "type": "boolean",
+                      "description": "Path-style addressing (MinIO, RustFS); true by default."
+                    },
+                    "accessKeyId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "secretAccessKey": {
+                      "type": "string",
+                      "description": "Kept in the vault, never returned. Required to add; to update, left out keeps the stored one (only the title may then change)."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "The answer",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": ["connection"],
+                    "properties": {
+                      "connection": {
+                        "type": "object",
+                        "required": ["id", "title", "mount", "status"],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "endpoint": {
+                            "type": "string"
+                          },
+                          "region": {
+                            "type": "string"
+                          },
+                          "bucket": {
+                            "type": "string"
+                          },
+                          "prefix": {
+                            "type": "string"
+                          },
+                          "pathStyle": {
+                            "type": "boolean"
+                          },
+                          "accessKeyId": {
+                            "type": "string"
+                          },
+                          "mount": {
+                            "type": "string",
+                            "description": "The mount id: file:///<mount>/…"
+                          },
+                          "status": {
+                            "enum": ["ready", "unavailable", "checking"]
+                          },
+                          "reason": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "updateConnectionCommand"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "remove-connection",
+          "summary": "Remove an S3 connection",
+          "description": "Remove an S3 storage and its key from the vault; the bucket is left as it is.",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["id"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+                      "description": "The connection's id (its mount is s3-<id>); made from the title when left out."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "The answer",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": ["removed"],
+                    "properties": {
+                      "removed": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "removeConnectionCommand"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "list-connections",
+          "summary": "List the S3 connections",
+          "description": "The S3 storages, each with its mount and whether it is mounted (never a secret).",
+          "responses": {
+            "200": {
+              "description": "The answer",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": ["connections"],
+                    "properties": {
+                      "connections": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": ["id", "title", "mount", "status"],
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "title": {
+                              "type": "string"
+                            },
+                            "endpoint": {
+                              "type": "string"
+                            },
+                            "region": {
+                              "type": "string"
+                            },
+                            "bucket": {
+                              "type": "string"
+                            },
+                            "prefix": {
+                              "type": "string"
+                            },
+                            "pathStyle": {
+                              "type": "boolean"
+                            },
+                            "accessKeyId": {
+                              "type": "string"
+                            },
+                            "mount": {
+                              "type": "string",
+                              "description": "The mount id: file:///<mount>/…"
+                            },
+                            "status": {
+                              "enum": ["ready", "unavailable", "checking"]
+                            },
+                            "reason": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "listConnectionsCommand"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "test-connection",
+          "summary": "Test an S3 connection",
+          "description": "List the storage's bucket once with its stored key.",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["id"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+                      "description": "The connection's id (its mount is s3-<id>); made from the title when left out."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "The answer",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": ["ok"],
+                    "properties": {
+                      "ok": {
+                        "type": "boolean"
+                      },
+                      "error": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "testConnectionCommand"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "add-storage",
+          "summary": "Add S3 Storage…",
+          "responses": {
+            "200": {
+              "description": "The answer",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": ["opened"],
+                    "properties": {
+                      "opened": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "addStorageCommand"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/title",
+        "command": "org.statewalker.s3/add-storage",
+        "group": "navigation",
+        "order": 3,
+        "icon": "cloud",
+        "when": "view == org.statewalker.files/explorer"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "file",
+        "command": "org.statewalker.s3/add-storage",
+        "group": "1_new",
+        "order": 5
+      }
+    },
+    {
+      "point": "l10n",
+      "data": {
+        "locale": "en",
+        "messages": {
+          "error.unknown": "No storage has the id {id}.",
+          "mount.checking": "Checking the storage…",
+          "error.endpoint": "The endpoint must be an http:// or https:// URL.",
+          "error.bucket": "A bucket name has 3 to 63 lower-case letters, digits, dots and dashes.",
+          "error.id": "An id has lower-case letters, digits and dashes (at most 40).",
+          "error.no-vault-access": "This app gives the S3 fragment no access to the vault.",
+          "error.locked": "Unlock the vault first: it keeps the key.",
+          "error.absent": "Create the vault first (Settings, Secrets): it keeps the key.",
+          "error.corrupt": "The vault cannot be read.",
+          "error.exists": "A storage with the id {id} exists already.",
+          "error.overlaps": "This storage overlaps “{title}”: the same bucket, and one folder holds the other.",
+          "error.required.secretAccessKey": "Enter the secret access key.",
+          "error.key-again": "Enter the secret access key again: the endpoint, region, bucket, prefix or access key changed.",
+          "mount.locked": "The vault is locked: unlock it to mount this storage.",
+          "mount.absent": "There is no vault: create one in Settings to keep the key.",
+          "mount.corrupt": "The vault cannot be read.",
+          "mount.no-server": "Server halves do not run here: S3 storages need the S3 fragment's server half.",
+          "mount.server-error": "The S3 fragment's server half does not answer: {error}",
+          "mount.no-key": "No secret key is stored for this storage: edit it to enter one.",
+          "mount.loading": "Waiting for the server half to load the key…",
+          "mount.bad-secret": "The stored connection is unusable: {error}",
+          "mount.error": "The storage does not answer: {error}",
+          "view.test-ok": "Connected: the bucket answers.",
+          "view.intro": "Buckets of S3 and S3-compatible stores, mounted in the Explorer. Their keys stay in the vault.",
+          "view.add": "Add Storage",
+          "view.empty": "No S3 storage yet.",
+          "view.status.ready": "Mounted",
+          "view.status.checking": "Checking…",
+          "view.status.unavailable": "Unavailable",
+          "view.test": "Test Connection",
+          "view.edit": "Edit",
+          "view.remove-confirm": "Remove",
+          "view.cancel": "Cancel",
+          "view.remove": "Remove…",
+          "view.remove-question": "Remove “{title}” and its key from the vault? The bucket is left as it is.",
+          "view.form.add": "Add S3 Storage",
+          "view.form.edit": "Edit “{title}”",
+          "view.field.title": "Name",
+          "view.field.title.placeholder": "Team bucket",
+          "view.field.endpoint": "Endpoint",
+          "view.field.region": "Region",
+          "view.field.bucket": "Bucket",
+          "view.field.prefix": "Folder in the bucket (optional)",
+          "view.field.pathStyle": "Path-style addresses (MinIO, RustFS)",
+          "view.field.accessKeyId": "Access key ID",
+          "view.field.secretAccessKey": "Secret access key",
+          "view.field.secret.keep": "Leave empty to keep",
+          "view.field.secret.hint": "Kept in the vault, never shown again. Enter it again to change the endpoint, bucket, prefix or access key.",
+          "view.field.secret.new": "Kept in the vault, never shown again.",
+          "view.save": "Save",
+          "error.required.title": "Enter a name for the storage.",
+          "error.required.endpoint": "Enter the endpoint URL.",
+          "error.required.region": "Enter the region (us-east-1 when the store has none).",
+          "error.required.bucket": "Enter the bucket.",
+          "error.required.accessKeyId": "Enter the access key ID."
+        }
+      }
+    },
+    {
+      "point": "l10n",
+      "data": {
+        "locale": "fr",
+        "messages": {
+          "commands.add-connection.title": "Ajouter une connexion S3",
+          "commands.add-connection.description": "Ajouter un stockage S3 : ses réglages dans la liste des stockages, toute sa connexion avec la clé secrète dans le coffre.",
+          "commands.update-connection.title": "Modifier une connexion S3",
+          "commands.update-connection.description": "Modifier un stockage S3. Sans nouvelle clé secrète, seul son nom peut changer.",
+          "commands.remove-connection.title": "Supprimer une connexion S3",
+          "commands.remove-connection.description": "Supprimer un stockage S3 et sa clé du coffre ; le bucket reste tel quel.",
+          "commands.list-connections.title": "Lister les connexions S3",
+          "commands.list-connections.description": "Les stockages S3, chacun avec son montage et son état (jamais un secret).",
+          "commands.test-connection.title": "Tester une connexion S3",
+          "commands.test-connection.description": "Lister une fois le bucket du stockage avec sa clé enregistrée.",
+          "commands.add-storage.title": "Ajouter un stockage S3…",
+          "settings-categories.storages.title": "Stockages",
+          "settings-categories.storages.description": "Les buckets S3 montés dans l'explorateur.",
+          "settings.title": "Stockages S3",
+          "settings.description": "Les connexions S3 que la vue Stockages modifie.",
+          "error.required.title": "Saisissez un nom pour le stockage.",
+          "error.required.endpoint": "Saisissez l'URL du point d'accès.",
+          "error.required.region": "Saisissez la région (us-east-1 si le service n'en a pas).",
+          "error.required.bucket": "Saisissez le bucket.",
+          "error.required.accessKeyId": "Saisissez l'ID de la clé d'accès.",
+          "error.unknown": "Aucun stockage n'a l'identifiant {id}.",
+          "mount.checking": "Vérification du stockage…",
+          "error.endpoint": "Le point d'accès doit être une URL http:// ou https://.",
+          "error.bucket": "Un nom de bucket a de 3 à 63 lettres minuscules, chiffres, points et tirets.",
+          "error.id": "Un identifiant a des lettres minuscules, des chiffres et des tirets (40 au plus).",
+          "error.no-vault-access": "Cette application ne donne pas au fragment S3 l'accès au coffre.",
+          "error.locked": "Déverrouillez d'abord le coffre : il garde la clé.",
+          "error.absent": "Créez d'abord le coffre (Paramètres, Secrets) : il garde la clé.",
+          "error.corrupt": "Le coffre ne peut pas être lu.",
+          "error.exists": "Un stockage d'identifiant {id} existe déjà.",
+          "error.overlaps": "Ce stockage chevauche « {title} » : le même bucket, et un dossier contient l'autre.",
+          "error.required.secretAccessKey": "Saisissez la clé d'accès secrète.",
+          "error.key-again": "Saisissez de nouveau la clé d'accès secrète : le point d'accès, la région, le bucket, le préfixe ou la clé d'accès a changé.",
+          "mount.locked": "Le coffre est verrouillé : déverrouillez-le pour monter ce stockage.",
+          "mount.absent": "Il n'y a pas de coffre : créez-en un dans les Paramètres pour garder la clé.",
+          "mount.corrupt": "Le coffre ne peut pas être lu.",
+          "mount.no-server": "Les moitiés serveur ne tournent pas ici : les stockages S3 ont besoin de celle du fragment S3.",
+          "mount.server-error": "La moitié serveur du fragment S3 ne répond pas : {error}",
+          "mount.no-key": "Aucune clé secrète n'est enregistrée pour ce stockage : modifiez-le pour en saisir une.",
+          "mount.loading": "En attente du chargement de la clé par la moitié serveur…",
+          "mount.bad-secret": "La connexion enregistrée est inutilisable : {error}",
+          "mount.error": "Le stockage ne répond pas : {error}",
+          "view.test-ok": "Connecté : le bucket répond.",
+          "view.intro": "Des buckets S3 et compatibles S3, montés dans l'explorateur. Leurs clés restent dans le coffre.",
+          "view.add": "Ajouter un stockage",
+          "view.empty": "Aucun stockage S3 pour l'instant.",
+          "view.status.ready": "Monté",
+          "view.status.checking": "Vérification…",
+          "view.status.unavailable": "Indisponible",
+          "view.test": "Tester la connexion",
+          "view.edit": "Modifier",
+          "view.remove-confirm": "Supprimer",
+          "view.cancel": "Annuler",
+          "view.remove": "Supprimer…",
+          "view.remove-question": "Supprimer « {title} » et sa clé du coffre ? Le bucket reste tel quel.",
+          "view.form.add": "Ajouter un stockage S3",
+          "view.form.edit": "Modifier « {title} »",
+          "view.field.title": "Nom",
+          "view.field.title.placeholder": "Bucket de l'équipe",
+          "view.field.endpoint": "Point d'accès",
+          "view.field.region": "Région",
+          "view.field.bucket": "Bucket",
+          "view.field.prefix": "Dossier dans le bucket (facultatif)",
+          "view.field.pathStyle": "Adresses de style chemin (MinIO, RustFS)",
+          "view.field.accessKeyId": "ID de la clé d'accès",
+          "view.field.secretAccessKey": "Clé d'accès secrète",
+          "view.field.secret.keep": "Laisser vide pour la garder",
+          "view.field.secret.hint": "Gardée dans le coffre, jamais réaffichée. Saisissez-la de nouveau pour changer le point d'accès, le bucket, le préfixe ou la clé d'accès.",
+          "view.field.secret.new": "Gardée dans le coffre, jamais réaffichée.",
+          "view.save": "Enregistrer"
+        }
+      }
+    },
+    {
+      "point": "l10n",
+      "data": {
+        "locale": "de",
+        "messages": {
+          "commands.add-connection.title": "S3-Verbindung hinzufügen",
+          "commands.add-connection.description": "Einen S3-Speicher hinzufügen: seine Einstellungen in die Speicherliste, die ganze Verbindung mit dem geheimen Schlüssel in den Tresor.",
+          "commands.update-connection.title": "S3-Verbindung ändern",
+          "commands.update-connection.description": "Einen S3-Speicher ändern. Ohne neuen geheimen Schlüssel kann nur sein Name geändert werden.",
+          "commands.remove-connection.title": "S3-Verbindung entfernen",
+          "commands.remove-connection.description": "Einen S3-Speicher und seinen Schlüssel aus dem Tresor entfernen; der Bucket bleibt unverändert.",
+          "commands.list-connections.title": "S3-Verbindungen auflisten",
+          "commands.list-connections.description": "Die S3-Speicher, jeweils mit Einhängepunkt und Zustand (nie ein Geheimnis).",
+          "commands.test-connection.title": "S3-Verbindung testen",
+          "commands.test-connection.description": "Den Bucket des Speichers einmal mit dem gespeicherten Schlüssel auflisten.",
+          "commands.add-storage.title": "S3-Speicher hinzufügen…",
+          "settings-categories.storages.title": "Speicher",
+          "settings-categories.storages.description": "Im Explorer eingehängte S3-Buckets.",
+          "settings.title": "S3-Speicher",
+          "settings.description": "Die S3-Verbindungen, die die Ansicht Speicher bearbeitet.",
+          "error.required.title": "Geben Sie einen Namen für den Speicher ein.",
+          "error.required.endpoint": "Geben Sie die Endpunkt-URL ein.",
+          "error.required.region": "Geben Sie die Region ein (us-east-1, wenn der Dienst keine hat).",
+          "error.required.bucket": "Geben Sie den Bucket ein.",
+          "error.required.accessKeyId": "Geben Sie die Zugriffsschlüssel-ID ein.",
+          "error.unknown": "Kein Speicher hat die ID {id}.",
+          "mount.checking": "Speicher wird geprüft…",
+          "error.endpoint": "Der Endpunkt muss eine http://- oder https://-URL sein.",
+          "error.bucket": "Ein Bucket-Name hat 3 bis 63 Kleinbuchstaben, Ziffern, Punkte und Bindestriche.",
+          "error.id": "Eine ID besteht aus Kleinbuchstaben, Ziffern und Bindestrichen (höchstens 40).",
+          "error.no-vault-access": "Diese App gibt dem S3-Fragment keinen Zugriff auf den Tresor.",
+          "error.locked": "Entsperren Sie zuerst den Tresor: Er bewahrt den Schlüssel.",
+          "error.absent": "Legen Sie zuerst den Tresor an (Einstellungen, Geheimnisse): Er bewahrt den Schlüssel.",
+          "error.corrupt": "Der Tresor kann nicht gelesen werden.",
+          "error.exists": "Ein Speicher mit der ID {id} existiert bereits.",
+          "error.overlaps": "Dieser Speicher überschneidet sich mit „{title}“: derselbe Bucket, und ein Ordner enthält den anderen.",
+          "error.required.secretAccessKey": "Geben Sie den geheimen Zugriffsschlüssel ein.",
+          "error.key-again": "Geben Sie den geheimen Zugriffsschlüssel erneut ein: Endpunkt, Region, Bucket, Präfix oder Zugriffsschlüssel haben sich geändert.",
+          "mount.locked": "Der Tresor ist gesperrt: Entsperren Sie ihn, um diesen Speicher einzuhängen.",
+          "mount.absent": "Es gibt keinen Tresor: Legen Sie in den Einstellungen einen an, um den Schlüssel zu bewahren.",
+          "mount.corrupt": "Der Tresor kann nicht gelesen werden.",
+          "mount.no-server": "Hier laufen keine Serverhälften: S3-Speicher brauchen die des S3-Fragments.",
+          "mount.server-error": "Die Serverhälfte des S3-Fragments antwortet nicht: {error}",
+          "mount.no-key": "Für diesen Speicher ist kein geheimer Schlüssel gespeichert: Bearbeiten Sie ihn, um einen einzugeben.",
+          "mount.loading": "Warten, bis die Serverhälfte den Schlüssel lädt…",
+          "mount.bad-secret": "Die gespeicherte Verbindung ist unbrauchbar: {error}",
+          "mount.error": "Der Speicher antwortet nicht: {error}",
+          "view.test-ok": "Verbunden: Der Bucket antwortet.",
+          "view.intro": "Buckets von S3 und S3-kompatiblen Diensten, im Explorer eingehängt. Ihre Schlüssel bleiben im Tresor.",
+          "view.add": "Speicher hinzufügen",
+          "view.empty": "Noch kein S3-Speicher.",
+          "view.status.ready": "Eingehängt",
+          "view.status.checking": "Wird geprüft…",
+          "view.status.unavailable": "Nicht verfügbar",
+          "view.test": "Verbindung testen",
+          "view.edit": "Bearbeiten",
+          "view.remove-confirm": "Entfernen",
+          "view.cancel": "Abbrechen",
+          "view.remove": "Entfernen…",
+          "view.remove-question": "„{title}“ und seinen Schlüssel aus dem Tresor entfernen? Der Bucket bleibt unverändert.",
+          "view.form.add": "S3-Speicher hinzufügen",
+          "view.form.edit": "„{title}“ bearbeiten",
+          "view.field.title": "Name",
+          "view.field.title.placeholder": "Team-Bucket",
+          "view.field.endpoint": "Endpunkt",
+          "view.field.region": "Region",
+          "view.field.bucket": "Bucket",
+          "view.field.prefix": "Ordner im Bucket (optional)",
+          "view.field.pathStyle": "Pfad-Adressen (MinIO, RustFS)",
+          "view.field.accessKeyId": "Zugriffsschlüssel-ID",
+          "view.field.secretAccessKey": "Geheimer Zugriffsschlüssel",
+          "view.field.secret.keep": "Leer lassen, um ihn zu behalten",
+          "view.field.secret.hint": "Im Tresor bewahrt, nie wieder angezeigt. Geben Sie ihn erneut ein, um Endpunkt, Bucket, Präfix oder Zugriffsschlüssel zu ändern.",
+          "view.field.secret.new": "Im Tresor bewahrt, nie wieder angezeigt.",
+          "view.save": "Speichern"
+        }
+      }
+    },
+    {
+      "point": "l10n",
+      "data": {
+        "locale": "ru",
+        "messages": {
+          "commands.add-connection.title": "Добавить подключение S3",
+          "commands.add-connection.description": "Добавить хранилище S3: его настройки — в список хранилищ, всё подключение с секретным ключом — в сейф.",
+          "commands.update-connection.title": "Изменить подключение S3",
+          "commands.update-connection.description": "Изменить хранилище S3. Без нового секретного ключа можно изменить только название.",
+          "commands.remove-connection.title": "Удалить подключение S3",
+          "commands.remove-connection.description": "Удалить хранилище S3 и его ключ из сейфа; бакет остаётся как есть.",
+          "commands.list-connections.title": "Список подключений S3",
+          "commands.list-connections.description": "Хранилища S3, каждое со своей точкой монтирования и состоянием (никаких секретов).",
+          "commands.test-connection.title": "Проверить подключение S3",
+          "commands.test-connection.description": "Один раз получить список бакета хранилища с сохранённым ключом.",
+          "commands.add-storage.title": "Добавить хранилище S3…",
+          "settings-categories.storages.title": "Хранилища",
+          "settings-categories.storages.description": "Бакеты S3, смонтированные в проводнике.",
+          "settings.title": "Хранилища S3",
+          "settings.description": "Подключения S3, которые изменяет раздел «Хранилища».",
+          "error.required.title": "Введите название хранилища.",
+          "error.required.endpoint": "Введите URL конечной точки.",
+          "error.required.region": "Введите регион (us-east-1, если у сервиса его нет).",
+          "error.required.bucket": "Введите бакет.",
+          "error.required.accessKeyId": "Введите идентификатор ключа доступа.",
+          "error.unknown": "Нет хранилища с идентификатором {id}.",
+          "mount.checking": "Проверка хранилища…",
+          "error.endpoint": "Конечная точка должна быть URL http:// или https://.",
+          "error.bucket": "Имя бакета — от 3 до 63 строчных букв, цифр, точек и дефисов.",
+          "error.id": "Идентификатор состоит из строчных букв, цифр и дефисов (не более 40).",
+          "error.no-vault-access": "Это приложение не даёт фрагменту S3 доступа к сейфу.",
+          "error.locked": "Сначала откройте сейф: в нём хранится ключ.",
+          "error.absent": "Сначала создайте сейф (Настройки, Секреты): в нём хранится ключ.",
+          "error.corrupt": "Сейф не читается.",
+          "error.exists": "Хранилище с идентификатором {id} уже есть.",
+          "error.overlaps": "Это хранилище пересекается с «{title}»: тот же бакет, и одна папка содержит другую.",
+          "error.required.secretAccessKey": "Введите секретный ключ доступа.",
+          "error.key-again": "Введите секретный ключ доступа ещё раз: изменились конечная точка, регион, бакет, префикс или ключ доступа.",
+          "mount.locked": "Сейф заперт: откройте его, чтобы смонтировать это хранилище.",
+          "mount.absent": "Сейфа нет: создайте его в настройках, чтобы хранить ключ.",
+          "mount.corrupt": "Сейф не читается.",
+          "mount.no-server": "Серверные половины здесь не запущены: хранилищам S3 нужна серверная половина фрагмента S3.",
+          "mount.server-error": "Серверная половина фрагмента S3 не отвечает: {error}",
+          "mount.no-key": "Для этого хранилища не сохранён секретный ключ: измените его, чтобы ввести ключ.",
+          "mount.loading": "Ожидание загрузки ключа серверной половиной…",
+          "mount.bad-secret": "Сохранённое подключение непригодно: {error}",
+          "mount.error": "Хранилище не отвечает: {error}",
+          "view.test-ok": "Подключено: бакет отвечает.",
+          "view.intro": "Бакеты S3 и S3-совместимых сервисов, смонтированные в проводнике. Их ключи остаются в сейфе.",
+          "view.add": "Добавить хранилище",
+          "view.empty": "Хранилищ S3 пока нет.",
+          "view.status.ready": "Смонтировано",
+          "view.status.checking": "Проверка…",
+          "view.status.unavailable": "Недоступно",
+          "view.test": "Проверить подключение",
+          "view.edit": "Изменить",
+          "view.remove-confirm": "Удалить",
+          "view.cancel": "Отмена",
+          "view.remove": "Удалить…",
+          "view.remove-question": "Удалить «{title}» и его ключ из сейфа? Бакет останется как есть.",
+          "view.form.add": "Добавить хранилище S3",
+          "view.form.edit": "Изменить «{title}»",
+          "view.field.title": "Название",
+          "view.field.title.placeholder": "Бакет команды",
+          "view.field.endpoint": "Конечная точка",
+          "view.field.region": "Регион",
+          "view.field.bucket": "Бакет",
+          "view.field.prefix": "Папка в бакете (необязательно)",
+          "view.field.pathStyle": "Адреса в стиле пути (MinIO, RustFS)",
+          "view.field.accessKeyId": "Идентификатор ключа доступа",
+          "view.field.secretAccessKey": "Секретный ключ доступа",
+          "view.field.secret.keep": "Оставьте пустым, чтобы сохранить",
+          "view.field.secret.hint": "Хранится в сейфе и больше не показывается. Введите его снова, чтобы изменить конечную точку, бакет, префикс или ключ доступа.",
+          "view.field.secret.new": "Хранится в сейфе и больше не показывается.",
+          "view.save": "Сохранить"
+        }
+      }
+    }
+  ]
+}

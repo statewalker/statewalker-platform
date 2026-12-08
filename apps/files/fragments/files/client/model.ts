@@ -8,8 +8,16 @@ import { t } from "./i18n.js";
 export interface MountInfo {
   readonly id: string;
   readonly title: string;
-  /** What keeps it: `opfs` (the browser's private storage) or `memory`. */
-  readonly backend: "opfs" | "memory";
+  /** What keeps it: `opfs` (the browser's private storage), `memory`, or a contributed one (`s3`). */
+  readonly backend: string;
+  /** A workbench icon name for its root (contributed mounts). */
+  readonly icon?: string;
+  /** `unavailable`: listed, but holding nothing until it is ready (contributed mounts). */
+  readonly status: "ready" | "unavailable";
+  /** Why it is unavailable, in the interface language. */
+  readonly reason?: string;
+  /** The fragment that contributed it (`mount-types`); none for the built-in mounts. */
+  readonly contributor?: string;
 }
 
 /** An entry as the explorer and the commands describe it. */

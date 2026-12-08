@@ -65,6 +65,11 @@ export const settingSchema = {
     minLength: { type: "integer", minimum: 0 },
     maxLength: { type: "integer", minimum: 0 },
     pattern: { type: "string", maxLength: 512 },
+    hidden: {
+      description:
+        "Left out of the settings page and the search; the fragment's own view edits it.",
+      type: "boolean",
+    },
   },
 } as const;
 
@@ -305,6 +310,9 @@ export const clientAspect = {
           "view.secrets.unset": "Non défini",
           "view.secrets.save": "Enregistrer",
           "view.secrets.clear": "Effacer",
+          "view.secrets.remove": "Supprimer",
+          "view.secrets.remove-member": "Supprimer {name}",
+          "view.secrets.no-members": "Aucun défini",
           "activitybar.manage.title": "Gérer",
           "commands.open.title": "Ouvrir les paramètres",
           "menus.system.settings/manage.system.settings/open.title": "Paramètres",

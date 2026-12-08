@@ -3,9 +3,10 @@
 // system.commands' bus (OpenAPI operations, JSON in and out, handlers in client/index.tsx), and the
 // chrome that reaches them: the File and Edit menus, the explorer's context menu (by the
 // `filesItemKind` the explorer sets on its panel) and header buttons, keybindings, dialogs,
-// notifications, an activity bar entry, status bar items and a settings page. It opens two points:
-// `editors` (views that open one file, picked by MIME type and priority) and `file-types` (names
-// to MIME types). The explorer's tree is a catalog component on system.a2ui's `catalog` point.
+// notifications, an activity bar entry, status bar items and a settings page. It opens three
+// points: `editors` (views that open one file, picked by MIME type and priority), `file-types`
+// (names to MIME types) and `mount-types` (storages mounted beside the built-in ones, live). The
+// explorer's tree is a catalog component on system.a2ui's `catalog` point.
 // All static: the workbench shows it before client/index.js loads.
 {
   "$schema": "../../node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
@@ -92,6 +93,35 @@
           "binary": {
             "description": "Whether its content is bytes, not text.",
             "type": "boolean"
+          }
+        }
+      }
+    },
+    "mount-types": {
+      "description": "Kinds of storages mounted beside Browser Storage and Temporary: the extension's reference names a mount source factory, called with { fragment }, whose mounts (MountSource in client/mount-types.ts: id, title, icon, status ready or unavailable, reason, files, backend) become Explorer roots, live.",
+      "schema": {
+        "type": "object",
+        "required": ["id", "title"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "The mount type's id, unique among the mount types.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+            "maxLength": 64
+          },
+          "title": {
+            "description": "Its name (`S3 Storage`).",
+            "type": "string",
+            "minLength": 1
+          },
+          "description": {
+            "description": "What its mounts hold.",
+            "type": "string"
+          },
+          "icon": {
+            "description": "A workbench icon name (`cloud`), the default of its mounts' roots.",
+            "type": "string"
           }
         }
       }
@@ -2755,6 +2785,9 @@
           "errors.name-required": "A name is required.",
           "errors.name-separator": "\"{name}\" may not contain / or \\.",
           "errors.no-mount": "no mount holds {uri}",
+          "errors.unavailable": "{mount} is unavailable: {reason}",
+          "mount.unavailable": "Unavailable",
+          "properties.unavailable": "{storage}: {reason}",
           "errors.missing": "{uri} does not exist",
           "errors.not-a-folder": "{uri} is not a folder",
           "errors.is-a-folder": "{uri} is a folder",
@@ -3012,6 +3045,9 @@
           "errors.name-taken": "{name} existe déjà.",
           "errors.no-editor": "Rien n'ouvre {name}.",
           "errors.no-mount": "aucun montage ne contient {uri}",
+          "errors.unavailable": "{mount} est indisponible : {reason}",
+          "mount.unavailable": "Indisponible",
+          "properties.unavailable": "{storage} : {reason}",
           "errors.no-mount-to-show": "Aucun montage à afficher.",
           "errors.no-mounts": "Aucun montage où créer des entrées.",
           "errors.not-a-file": "{uri} n'est pas un fichier",
@@ -3286,6 +3322,9 @@
           "errors.name-taken": "{name} existiert bereits.",
           "errors.no-editor": "Nichts öffnet {name}.",
           "errors.no-mount": "kein Einhängepunkt enthält {uri}",
+          "errors.unavailable": "{mount} ist nicht verfügbar: {reason}",
+          "mount.unavailable": "Nicht verfügbar",
+          "properties.unavailable": "{storage}: {reason}",
           "errors.no-mount-to-show": "Es gibt keinen Einhängepunkt zum Anzeigen.",
           "errors.no-mounts": "Es gibt keinen Einhängepunkt, in dem Einträge angelegt werden können.",
           "errors.not-a-file": "{uri} ist keine Datei",
@@ -3560,6 +3599,9 @@
           "errors.name-taken": "{name} уже существует.",
           "errors.no-editor": "Нечем открыть {name}.",
           "errors.no-mount": "ни одна точка монтирования не содержит {uri}",
+          "errors.unavailable": "{mount} недоступно: {reason}",
+          "mount.unavailable": "Недоступно",
+          "properties.unavailable": "{storage}: {reason}",
           "errors.no-mount-to-show": "Нет точки монтирования для показа.",
           "errors.no-mounts": "Нет точки монтирования, где можно создавать элементы.",
           "errors.not-a-file": "{uri} — не файл",

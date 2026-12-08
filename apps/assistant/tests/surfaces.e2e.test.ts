@@ -26,10 +26,14 @@ afterAll(async () => {
   await browser?.close();
 });
 
-/** The app opened in a fresh profile, the chat view showing, reads allowed. */
-async function open(app: Launched): Promise<{ page: Page; errors: string[] }> {
+/**
+ * The app opened in a fresh profile, the chat view showing, reads allowed. `init` runs in the page
+ * before the app's own scripts.
+ */
+async function open(app: Launched, init?: () => void): Promise<{ page: Page; errors: string[] }> {
   const context = await browser.newContext();
   const page = await context.newPage();
+  if (init) await page.addInitScript(init);
   page.setDefaultTimeout(20_000);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -192,6 +196,51 @@ for (const mode of ["browser", "node", "wrangler"] as const) {
       }, TALLY);
       expect(state.count).toBe(2);
       expect(state.events.slice(-3)).toEqual(["reset", "increment", "increment"]);
+      await page.close();
+      expect(errors).toEqual([]);
+    });
+
+    it("a server half's surface sends its events in the user's order, even when one is slow", async () => {
+      // The page's first event to the tally is held back a while, as a loaded machine may slow one
+      // request: separate requests reach the server half, and their answers the page, in any
+      // order, so the surface must send its next event only once the previous one is answered
+      // (on a busy CI runner a slow Reset reached the server half after the +1 that followed it).
+      const { page, errors } = await open(app, () => {
+        const send = window.fetch.bind(window);
+        let held = false;
+        window.fetch = async (input, init) => {
+          const request = new Request(input, init);
+          if (
+            !held &&
+            request.method === "POST" &&
+            request.url.endsWith("/org.statewalker.tally/events")
+          ) {
+            held = true;
+            await new Promise((resolve) => setTimeout(resolve, 1_000));
+          }
+          return send(request);
+        };
+      });
+      await page.evaluate((id) => window.platform.workbench.open(`${id}/tally`), TALLY);
+      const surface = page.locator(`[data-surface-view="${TALLY}/tally"][data-where="inline"]`);
+      await surface.getByText(/^Count: \d+$/).waitFor();
+      // The server half's data outlives a page where the host keeps it (node, wrangler).
+      const state = () =>
+        page.evaluate(async (id) => {
+          const response = await fetch(new URL(`fragments/${id}/state`, document.baseURI));
+          return (await response.json()) as { count: number; events: string[] };
+        }, TALLY);
+      const before = (await state()).events.length;
+      await surface.getByRole("button", { name: "+1" }).click();
+      await surface.getByRole("button", { name: "Reset" }).click();
+      await surface.getByRole("button", { name: "+1" }).click();
+      await expect
+        .poll(async () => (await state()).events.length, { timeout: 10_000 })
+        .toBe(before + 3);
+      expect((await state()).events.slice(before)).toEqual(["increment", "reset", "increment"]);
+      // The surface shows the last answer, the server half's count.
+      await surface.getByText("Count: 1").waitFor();
+      expect((await state()).count).toBe(1);
       await page.close();
       expect(errors).toEqual([]);
     });

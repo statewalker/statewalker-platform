@@ -74,7 +74,9 @@ catalog:
   "@statewalker/webrun-files": "^0.12.0"
   "@statewalker/webrun-files-browser": "^0.12.0"
   "@statewalker/webrun-files-composite": "^0.12.0"
+  "@statewalker/webrun-files-http": "^0.12.0"
   "@statewalker/webrun-files-mem": "^0.12.0"
+  "@statewalker/webrun-files-s3": "^0.12.0"
   "@types/node": ^26.6.4
   import-meta-resolve: ^4.2.0
   jsdom: ^31.0.0
@@ -86,6 +88,8 @@ catalog:
   typescript: ^7.0.2
   vitest: ^5.0.3
   zod: ^4.6.5
+  # apps/files: S3 mounts (the S3 fragment's server half, webrun-files-s3's peer).
+  "@aws-sdk/client-s3": ^3.1032.0
   # system.a2ui: A2UI 1.0 is pinned (statewalker-root ADR 2026-11-20-a2ui-client-spec-layer); a newer
   # web_core is adopted by ticket.
   "@a2ui/web_core": 0.15.0

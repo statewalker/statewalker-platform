@@ -23,7 +23,8 @@
     "org.statewalker.text-editor",
     "org.statewalker.markdown",
     "org.statewalker.image-viewer",
-    "org.statewalker.portable-text"
+    "org.statewalker.portable-text",
+    "org.statewalker.s3"
   ],
   "layout": {
     "zones": {

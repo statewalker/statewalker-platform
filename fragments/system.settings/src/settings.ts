@@ -26,6 +26,11 @@ export interface SettingSchema {
   readonly minLength?: number;
   readonly maxLength?: number;
   readonly pattern?: string;
+  /**
+   * Left out of the settings page and the search: the value is stored, read and reset like any
+   * other, edited by the fragment's own view (a category view).
+   */
+  readonly hidden?: boolean;
 }
 
 /** The data of an extension to `settings`. */
@@ -53,6 +58,8 @@ export interface SettingsField {
   readonly enum?: readonly (string | number)[];
   /** Each `enum` value's label, in order: `settings.<key>.enum.<value>`, else the value. */
   readonly enumTitles?: readonly string[];
+  /** `hidden` in its schema: the view and the search leave it out (the model never lists it). */
+  readonly hidden?: true;
   readonly schema: SettingSchema;
 }
 
@@ -180,7 +187,32 @@ export interface SettingsSecrets {
   of(fragment: string): {
     put(name: string, value: string): Promise<void>;
     delete(name: string): Promise<void>;
+    /** The names that have a value (declared secrets and families' members). */
+    names(): Promise<string[]>;
   };
+}
+
+/**
+ * What a category view gets of its contributor's secrets (`SettingsCategoryProps.secrets`): that
+ * fragment's scope alone, to set and clear the names it declares (and its families' members) and
+ * to list the names that have a value; never a value, never another fragment's names.
+ */
+export interface CategorySecrets {
+  /** Store a value. Throws system.profile's `SecretsError` (an undeclared name), `VaultLockedError`. */
+  put(name: string, value: string): Promise<void>;
+  /** Forget a value. Throws as `put`. */
+  delete(name: string): Promise<void>;
+  /** The contributor's names that have a value, sorted. Throws while the vault is not unlocked. */
+  names(): Promise<string[]>;
+  /** The vault's status. */
+  state(): { readonly status: SettingsSecretsState["status"] };
+  /**
+   * Called at once, then after every change of the secrets (the vault's status, a value set or
+   * cleared: call `names()` again). Returns a disposer.
+   */
+  observe(
+    listener: (state: { readonly status: SettingsSecretsState["status"] }) => void,
+  ): () => void;
 }
 
 /** The fragments' secrets as the settings view shows them. */
@@ -193,8 +225,12 @@ export interface SettingsSecretsState {
       readonly name: string;
       readonly title: string;
       readonly description?: string;
-      /** Whether a value is stored; absent while the vault is not unlocked. */
+      /** Whether a value is stored (a family: any member); absent while the vault is not unlocked. */
       readonly set?: boolean;
+      /** A family of secrets (`<name>_<SUFFIX>`, system.profile's `"family": true`). */
+      readonly family?: boolean;
+      /** A family's set members' names; absent while the vault is not unlocked. */
+      readonly members?: readonly string[];
     }[];
   }[];
 }
@@ -213,6 +249,11 @@ export interface Settings {
   /** The root categories, each with its children. */
   tree(): readonly SettingsCategory[];
   category(id: string): SettingsCategory | undefined;
+  /**
+   * The secrets scope a category's view gets: its contributor's (`CategorySecrets`); `undefined`
+   * without the host's secrets, for an unknown category, or a page's implicit one.
+   */
+  categorySecrets(id: string): CategorySecrets | undefined;
   /** The view a category contributes (a React component), resolved through the host. */
   view(id: string): Promise<unknown>;
   /**
@@ -385,8 +426,9 @@ function localize(page: SettingsPage, text: TextOf): SettingsPage {
 }
 
 function validatorOf(schema: SettingSchema): Validator | undefined {
+  const { hidden: _hidden, ...validated } = schema;
   try {
-    return new Validator(schema as never, "2020-12", false);
+    return new Validator(validated as never, "2020-12", false);
   } catch {
     return undefined; // a pattern JavaScript cannot compile: nothing validates, nothing is stored
   }
@@ -424,6 +466,7 @@ function compile(extension: Extension): Compiled {
       ...(schema.enum === undefined
         ? {}
         : { enum: schema.enum, enumTitles: schema.enum.map((value) => String(value)) }),
+      ...(schema.hidden === true ? { hidden: true as const } : {}),
       schema,
     });
   }
@@ -537,7 +580,18 @@ export function createSystemSettings(options: SystemSettingsOptions = {}): Syste
     return values;
   }
 
-  const pages = () => [...compiled.values()].map((c) => localize(c.page, text)).sort(byOrder);
+  /** The page as shown: without its hidden settings; none when every setting is hidden. */
+  function shown(page: SettingsPage): SettingsPage | undefined {
+    if (!page.fields.some((f) => f.hidden)) return localize(page, text);
+    const fields = page.fields.filter((f) => !f.hidden);
+    return fields.length === 0 ? undefined : localize({ ...page, fields }, text);
+  }
+
+  const pages = () =>
+    [...compiled.values()]
+      .map((c) => shown(c.page))
+      .filter((p): p is SettingsPage => p !== undefined)
+      .sort(byOrder);
 
   /** Write a fragment's stored values (none: the key is deleted). Profile errors are thrown. */
   function write(fragment: string, values: Record<string, unknown>) {
@@ -754,6 +808,7 @@ export function createSystemSettings(options: SystemSettingsOptions = {}): Syste
       const keys = page.page.fields
         .filter(
           (field) =>
+            !field.hidden &&
             Object.hasOwn(raw, field.key) &&
             !problemOf(page.validators.get(field.key), raw[field.key]) &&
             raw[field.key] !== field.default,
@@ -784,7 +839,7 @@ export function createSystemSettings(options: SystemSettingsOptions = {}): Syste
     pages,
     page: (fragment) => {
       const found = compiled.get(fragment);
-      return found && localize(found.page, text);
+      return found && shown(found.page);
     },
     text: (key, fallback, params) => textIn(SYSTEM_SETTINGS_ID, key, fallback, params),
     textIn,
@@ -792,6 +847,20 @@ export function createSystemSettings(options: SystemSettingsOptions = {}): Syste
     tree: build,
     categories: () => flatten(build()),
     category: (id) => flatten(build()).find((c) => c.id === id),
+    categorySecrets(id) {
+      const { secrets } = options;
+      const category = contributed.get(id);
+      if (!secrets || !category) return undefined;
+      const scope = secrets.of(category.extension.contributor);
+      const status = () => ({ status: secrets.state().status });
+      return {
+        put: (name, value) => scope.put(name, value),
+        delete: (name) => scope.delete(name),
+        names: () => scope.names(),
+        state: status,
+        observe: (listener) => secrets.observe(() => listener(status())),
+      };
+    },
     async view(id) {
       const category = contributed.get(id);
       return category?.extension.reference ? category.extension.reference.resolve() : undefined;
@@ -799,7 +868,16 @@ export function createSystemSettings(options: SystemSettingsOptions = {}): Syste
     search,
     resetCategory(id) {
       const category = flatten(build()).find((c) => c.id === id);
-      for (const page of category?.pages ?? []) write(page.fragment, {});
+      // The pages as shown: their hidden settings keep their values.
+      for (const page of category?.pages ?? []) {
+        const next = stored(page.fragment);
+        for (const field of page.fields) delete next[field.key];
+        const hidden = compiled.get(page.fragment)?.page.fields.filter((f) => f.hidden) ?? [];
+        const kept = Object.fromEntries(
+          Object.entries(next).filter(([key]) => hidden.some((f) => f.key === key)),
+        );
+        write(page.fragment, kept);
+      }
       notify();
     },
     open(target) {

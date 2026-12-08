@@ -5,10 +5,12 @@
 // system.settings, where the files fragment's page shows), the client API installed (with
 // `points`, so the files fragment reads the `editors` and `file-types` its own aspect opens), and
 // the app's fragments (application.json's baseline on a fresh profile, the profile's records
-// afterwards) installed, enabled and activated. Every fragment here is client-only: no server
-// halves, no system.tasks, no agents. React-free; main.tsx renders the result. apps/assistant's
-// boot (../../assistant/src/boot.ts) is the one this trims.
-import { installClient } from "@statewalker/client.core";
+// afterwards) installed, enabled and activated. A fragment's server half (the S3 fragment's) runs
+// where the launch configuration runs them (`servers`, as apps/notes does: CellB in this origin
+// under `browser`), its own secrets from the vault as env bindings; no system.tasks, no agents.
+// React-free; main.tsx renders the result. apps/assistant's boot (../../assistant/src/boot.ts) is
+// the one this trims.
+import { type ClientServersHost, installClient } from "@statewalker/client.core";
 import {
   type ActivationContext,
   activeFragmentsSlot,
@@ -70,9 +72,11 @@ import {
   createIndexedDbKeyStore,
   createSystemProfile,
   createWebAuthnPasskeys,
+  type FragmentSecrets,
   type ProfileStore,
   SYSTEM_PROFILE_ID,
   systemProfileArchive,
+  type Vault,
 } from "@statewalker/system.profile";
 import {
   createSystemSecurity,
@@ -105,6 +109,8 @@ export interface Platform {
   readonly workbench: Workbench;
   readonly a2ui: A2ui;
   readonly profile: ProfileStore;
+  /** The secrets vault (system.profile): fragments' secrets, given to their server halves. */
+  readonly vault: Vault;
   readonly appearance: Appearance;
   readonly l10n: L10n;
   readonly security: SystemSecurity;
@@ -144,6 +150,59 @@ export interface BootOptions {
   /** The language when none is asked for or remembered: the browser's. */
   readonly defaultLocale?: string;
   readonly bindings?: readonly string[];
+  /**
+   * The fragments' server halves, as the launch configuration runs them (statewalker-root#436):
+   * the client API's `servers`. None: no server halves.
+   */
+  readonly servers?: ClientServersHost;
+  /**
+   * Settles once fragment `id`'s server half runs, rejecting with why it cannot. A fragment with
+   * a server half is activated without waiting for it (unlike apps/notes, whose client halves
+   * call theirs while activating): this app's (the S3 fragment's) reports a storage unavailable
+   * until its server half answers, and a page whose ServiceWorkers are blocked still boots. A
+   * failure is logged. None: nothing is started for it.
+   */
+  readonly serverHalf?: (id: string) => Promise<void>;
+  /**
+   * Called once the kernel has installed the app's fragments, before their client aspects are
+   * activated: what runs the server halves starts here. Their client halves do not wait for it.
+   */
+  readonly started?: (
+    kernel: Kernel,
+    system: { readonly secrets: FragmentSecrets; readonly profile: ProfileStore },
+  ) => void;
+}
+
+/**
+ * What the host gives a fragment's client module through its `bindHost` export (the demo host's
+ * wiring, as the core fragments get their modules bound to the system): the fragment's own
+ * secrets scope, write-only. It sets, clears and lists the names of that fragment's secrets (its
+ * declared names and secret families) and tells the vault's state; it never reads a value, which
+ * only the host does, for the fragment's server half (statewalker-root#265).
+ */
+export interface FragmentHostBinding {
+  readonly secrets: {
+    put(name: string, value: string): Promise<void>;
+    delete(name: string): Promise<void>;
+    names(): Promise<string[]>;
+    state(): { readonly status: string };
+    observe(listener: () => void): () => void;
+  };
+}
+
+/** Fragment `id`'s own write-only secrets scope, from system.profile's secrets. */
+export function ownSecretScope(
+  secrets: FragmentSecrets,
+  id: string,
+): FragmentHostBinding["secrets"] {
+  const scope = secrets.of(id);
+  return {
+    put: (name, value) => scope.put(name, value),
+    delete: (name) => scope.delete(name),
+    names: () => scope.names(),
+    state: () => ({ status: secrets.state().status }),
+    observe: (listener) => secrets.observe(() => listener()),
+  };
 }
 
 /** Where the profile remembers the interface language the user chose last. */
@@ -193,7 +252,13 @@ async function activateClient(
   fragment: InstalledFragment,
   context: ActivationContext,
   appPoints: AppPoints,
+  serverHalf?: (id: string) => Promise<void>,
 ): Promise<() => void> {
+  // Its server half is started, not waited for (BootOptions.serverHalf).
+  if (fragment.manifest.aspects.server && serverHalf)
+    serverHalf(fragment.id).catch((error: unknown) => {
+      console.warn(`[fragments] ${fragment.id}: its server half did not start:`, error);
+    });
   const release = appPoints.attach(fragment.id, context.extensions);
   const link = document.createElement("link");
   link.rel = "stylesheet";
@@ -296,6 +361,9 @@ export async function boot({
   locale,
   defaultLocale,
   bindings,
+  servers,
+  serverHalf,
+  started,
 }: BootOptions): Promise<Platform> {
   const definition: ApplicationDefinition = application as ApplicationDefinition;
   const system = createSystemProfile({
@@ -373,6 +441,8 @@ export async function boot({
     }),
   };
   const appPoints = createAppPoints();
+  /** The fragment modules whose `bindHost` the host called. */
+  const boundModules = new Set<string>();
   const kernel = createKernel({
     platform: { version: platform.version, bindings: [...(bindings ?? [])] },
     slots,
@@ -406,6 +476,15 @@ export async function boot({
             `${contributor.id}: "${ref.module}" is not a module of its client folder`,
           );
         const module = (await import(/* @vite-ignore */ url)) as Record<string, unknown>;
+        // A module asking for its host binding (`bindHost`) gets its own fragment's, once.
+        const bind = module.bindHost;
+        if (typeof bind === "function" && !boundModules.has(url)) {
+          boundModules.add(url);
+          const binding: FragmentHostBinding = {
+            secrets: ownSecretScope(system.secrets, contributor.id),
+          };
+          await bind(binding);
+        }
         return module[ref.export ?? "default"];
       },
       command: (ref) => (input: unknown) => commands.bus.call(ref.command, input),
@@ -421,7 +500,7 @@ export async function boot({
         if (fragment.id === SYSTEM_HOST_ID) return host.activate(context);
         if (fragment.id === SYSTEM_L10N_ID) return l10n.activate(context);
         if (fragment.id === SYSTEM_SETTINGS_ID) return settings.activate(context);
-        return activateClient(base, fragment, context, appPoints);
+        return activateClient(base, fragment, context, appPoints, serverHalf);
       },
     },
   });
@@ -433,6 +512,7 @@ export async function boot({
     l10n: l10n.l10n,
     settings: settings.settings,
     points: appPoints.points,
+    ...(servers ? { servers } : {}),
   });
   fragments = createFragmentManager({
     kernel,
@@ -443,6 +523,7 @@ export async function boot({
   await kernel.start();
 
   const firstRun = await installFragments(kernel, profile, base, definition);
+  started?.(kernel, { secrets: system.secrets, profile });
   await kernel.activate("client");
   activateWhenResolved(kernel);
   return {
@@ -451,6 +532,7 @@ export async function boot({
     workbench: workbench.workbench,
     a2ui: a2ui.a2ui,
     profile,
+    vault: system.vault,
     appearance: appearance.appearance,
     l10n: l10n.l10n,
     security,

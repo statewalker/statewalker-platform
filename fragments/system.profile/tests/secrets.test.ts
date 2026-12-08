@@ -193,3 +193,102 @@ describe("removal", () => {
     expect(await vault.secrets(MAIL).names()).toEqual([]);
   });
 });
+
+describe("secret families", () => {
+  const connections = {
+    name: "S3_CONNECTION",
+    family: true,
+    title: "S3 connections",
+    description: "One per connection.",
+  };
+
+  it("declare every name <NAME>_<SUFFIX>, and refuse other names", async () => {
+    const { secrets, vault } = await platform([
+      fragment(MAIL, connections, { name: "API_KEY" }),
+      fragment(NOTES, signingKey),
+    ]);
+    const mail = secrets.of(MAIL);
+    await mail.put("S3_CONNECTION_WORK", '{"bucket":"a"}');
+    await mail.put("S3_CONNECTION_2_HOME", '{"bucket":"b"}');
+    expect(await vault.secrets(MAIL).get("S3_CONNECTION_WORK")).toBe('{"bucket":"a"}');
+    // The family's own name, an empty or malformed suffix, a lower-case one: not members.
+    for (const name of [
+      "S3_CONNECTION",
+      "S3_CONNECTION_",
+      "S3_CONNECTION__X",
+      "S3_CONNECTION_work",
+      "S3_CONNECTIONX",
+      `S3_CONNECTION_${"A".repeat(49)}`,
+    ])
+      await expect(mail.put(name, "x"), name).rejects.toThrow(SecretsError);
+    // Another fragment's family is not this one's.
+    await expect(secrets.of(NOTES).put("S3_CONNECTION_WORK", "x")).rejects.toThrow(SecretsError);
+    await mail.delete("S3_CONNECTION_WORK");
+    expect(await vault.secrets(MAIL).get("S3_CONNECTION_WORK")).toBeUndefined();
+  });
+
+  it("keeps a member's whole name within 64 characters", async () => {
+    const family = { name: `F${"A".repeat(20)}`, family: true };
+    const { secrets } = await platform([fragment(MAIL, family)]);
+    const scope = secrets.of(MAIL);
+    await scope.put(`${family.name}_${"B".repeat(42)}`, "x"); // 21 + 1 + 42 = 64
+    await expect(scope.put(`${family.name}_${"B".repeat(43)}`, "x")).rejects.toThrow(SecretsError);
+  });
+
+  it("show their set members in the state (names only), and the scope lists the set names", async () => {
+    const { secrets } = await platform([fragment(MAIL, connections, { name: "API_KEY" })]);
+    const mail = secrets.of(MAIL);
+    await mail.put("S3_CONNECTION_WORK", "secret-work");
+    await mail.put("S3_CONNECTION_HOME", "secret-home");
+    await mail.put("API_KEY", "secret-api");
+    await secrets.settled();
+    expect(secrets.state()).toEqual({
+      status: "unlocked",
+      fragments: [
+        {
+          fragment: MAIL,
+          secrets: [
+            {
+              name: "S3_CONNECTION",
+              title: "S3 connections",
+              description: "One per connection.",
+              family: true,
+              set: true,
+              members: ["S3_CONNECTION_HOME", "S3_CONNECTION_WORK"],
+            },
+            { name: "API_KEY", title: "API_KEY", set: true },
+          ],
+        },
+      ],
+    });
+    expect(JSON.stringify(secrets.state())).not.toContain("secret-");
+    expect(await mail.names()).toEqual(["API_KEY", "S3_CONNECTION_HOME", "S3_CONNECTION_WORK"]);
+  });
+
+  it("are bound with their members, and nothing the fragment does not declare", async () => {
+    const { secrets, vault } = await platform([fragment(MAIL, connections)]);
+    await secrets.of(MAIL).put("S3_CONNECTION_WORK", "work");
+    await vault.secrets(MAIL).put("OTHER_KEY", "old");
+    expect(await secrets.bindings(MAIL)).toEqual({ S3_CONNECTION_WORK: "work" });
+    expect(await secrets.of(MAIL).names()).toEqual(["S3_CONNECTION_WORK"]);
+  });
+
+  it("list no members while the vault is locked, and names() needs it unlocked", async () => {
+    const { secrets, vault } = await platform([fragment(MAIL, connections)]);
+    await secrets.of(MAIL).put("S3_CONNECTION_WORK", "work");
+    vault.lock();
+    await secrets.settled();
+    expect(secrets.state().fragments[0]?.secrets[0]).toEqual({
+      name: "S3_CONNECTION",
+      title: "S3 connections",
+      description: "One per connection.",
+      family: true,
+    });
+    await expect(secrets.of(MAIL).names()).rejects.toThrow(VaultLockedError);
+  });
+
+  it("names() refuses a fragment that declares no secrets", async () => {
+    const { secrets } = await platform([fragment(MAIL, connections)]);
+    await expect(secrets.of("org.example.none").names()).rejects.toThrow(SecretsError);
+  });
+});

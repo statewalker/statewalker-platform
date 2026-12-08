@@ -17,6 +17,10 @@
             "type": "string",
             "pattern": "^[A-Z][A-Z0-9_]{0,63}$"
           },
+          "family": {
+            "description": "A family: declares every name `<name>_<SUFFIX>` (one secret per connection, account, ...), the suffix `[A-Z0-9][A-Z0-9_]{0,47}`, the whole name at most 64 characters.",
+            "type": "boolean"
+          },
           "title": {
             "description": "Its label in the settings view; the name by default.",
             "type": "string",

@@ -2,6 +2,8 @@
 // `settings-categories` point (with an optional view of their own), schema pages name the category
 // they belong to, and the model gives the categories as a tree, searches settings across them,
 // marks modified values, and resets a whole category.
+
+import { SecretsError } from "@statewalker/system.profile";
 import { describe, expect, it } from "vitest";
 import { type SettingsCategory, SYSTEM_SETTINGS_ID } from "../src/index.js";
 import { fragmentWith, notesPage, platform } from "./helpers.js";
@@ -330,5 +332,131 @@ describe("the core fragments' categories", () => {
       title: "Language",
       hasView: true,
     });
+  });
+});
+
+describe("hidden settings", () => {
+  const S3 = "org.example.s3";
+  const s3Fragment = fragmentWith(S3, [
+    { point: "settings-categories", data: { id: "storages", title: "Storages" } },
+    {
+      point: "settings",
+      data: {
+        title: "S3",
+        category: `${S3}/storages`,
+        schema: {
+          type: "object",
+          properties: {
+            connections: {
+              type: "string",
+              title: "Connections",
+              hidden: true,
+              default: "[]",
+            },
+          },
+        },
+      },
+    },
+    {
+      point: "settings",
+      data: { title: "Second page: ignored", schema: { type: "object", properties: {} } },
+    },
+  ]);
+  const mixed = fragmentWith(NOTES, [
+    {
+      point: "settings",
+      data: {
+        title: "Notes",
+        schema: {
+          type: "object",
+          properties: {
+            secretList: { type: "string", title: "Secret list", hidden: true, default: "[]" },
+            sort: { type: "string", title: "Sort", enum: ["a", "b"], default: "a" },
+          },
+        },
+      },
+    },
+  ]);
+
+  it("are stored, read and reset like any other, but the pages and the search leave them out", async () => {
+    const { settings, store, refused } = await platform([s3Fragment, mixed]);
+    expect(refused()).toEqual([]);
+    const s3 = settings.of(S3);
+    expect(s3.values()).toEqual({ connections: "[]" });
+    s3.set("connections", '[{"id":"work"}]');
+    expect(s3.get("connections")).toBe('[{"id":"work"}]');
+    expect(store.get(`settings/${S3}`)).toEqual({
+      version: 1,
+      values: { connections: '[{"id":"work"}]' },
+    });
+    // A page whose every setting is hidden is no section; the category (with its view) stays.
+    expect(settings.page(S3)).toBeUndefined();
+    expect(settings.pages().map((p) => p.fragment)).toEqual([NOTES]);
+    expect(settings.category(`${S3}/storages`)?.pages).toEqual([]);
+    expect(settings.page(NOTES)?.fields.map((f) => f.key)).toEqual(["sort"]);
+    // The search finds no hidden field, by title or key.
+    expect(settings.search("connections").flatMap((m) => m.pages)).toEqual([]);
+    expect(settings.search("secret").flatMap((m) => m.pages)).toEqual([]);
+    // No modified marker; "Reset all" of a category keeps them.
+    settings.of(NOTES).set("secretList", '["x"]');
+    settings.of(NOTES).set("sort", "b");
+    expect(settings.state().modified[NOTES]).toEqual(["sort"]);
+    settings.resetCategory(NOTES);
+    expect(settings.of(NOTES).values()).toEqual({ secretList: '["x"]', sort: "a" });
+    // An explicit reset clears them.
+    s3.reset("connections");
+    expect(s3.values()).toEqual({ connections: "[]" });
+    expect(() => s3.set("connections", 1)).toThrow();
+  });
+});
+
+describe("a category view's secrets", () => {
+  const A = "org.example.a";
+  const B = "org.example.b";
+  const withSecrets = (id: string, secret: string) =>
+    fragmentWith(id, [
+      { point: "settings-categories", data: { id: "main", title: id } },
+      { point: "secrets", data: { name: "CONNECTION", family: true } },
+      { point: "secrets", data: { name: secret } },
+    ]);
+
+  it("is its contributor's scope: writes its names, refuses another fragment's, never reads", async () => {
+    const { settings, profile } = await platform(
+      [withSecrets(A, "A_KEY"), withSecrets(B, "B_KEY")],
+      { secrets: true },
+    );
+    const a = settings.categorySecrets(`${A}/main`);
+    expect(a).toBeDefined();
+    if (!a) return;
+    await a.put("A_KEY", "a-value");
+    await a.put("CONNECTION_WORK", "a-work");
+    await expect(a.put("B_KEY", "x")).rejects.toThrow(SecretsError);
+    await expect(a.delete("B_KEY")).rejects.toThrow(SecretsError);
+    expect(await profile.vault.secrets(A).get("A_KEY")).toBe("a-value");
+    expect(await profile.vault.secrets(B).names()).toEqual([]);
+    expect(await a.names()).toEqual(["A_KEY", "CONNECTION_WORK"]);
+    // B's view gets B's scope: A's member is not among its names.
+    expect(await settings.categorySecrets(`${B}/main`)?.names()).toEqual([]);
+    expect("get" in a).toBe(false);
+
+    const seen: string[] = [];
+    const stop = a.observe((state) => seen.push(state.status));
+    expect(seen).toEqual(["unlocked"]);
+    profile.vault.lock();
+    await profile.secrets.settled();
+    stop();
+    expect(a.state()).toEqual({ status: "locked" });
+    expect(seen.at(-1)).toBe("locked");
+    await a.delete("A_KEY").then(
+      () => expect.unreachable(),
+      (error: unknown) => expect((error as Error).name).toBe("VaultLockedError"),
+    );
+  });
+
+  it("is absent without the host's secrets, and for an unknown category", async () => {
+    const { settings } = await platform([withSecrets(A, "A_KEY")]);
+    expect(settings.categorySecrets(`${A}/main`)).toBeUndefined();
+    const wired = await platform([withSecrets(A, "A_KEY")], { secrets: true });
+    expect(wired.settings.categorySecrets("org.example.none/x")).toBeUndefined();
   });
 });
