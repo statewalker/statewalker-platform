@@ -202,8 +202,10 @@ describe.skipIf(!available)("S3 storages through the UI", () => {
     await expect.poll(() => dialog(page).innerText()).toContain("Copy or Move");
     await screenshot(page, "drop-dialog");
     await answerDrop(page, "Copy");
-    await expect.poll(() => exists(page, "file:///browser/plan.md")).toBe(true);
-    expect(await read(page, "file:///browser/plan.md")).toBe("# Plan\n\nKept in S3.");
+    // The copy streams: the file exists before its bytes are all written, so wait for them.
+    await expect
+      .poll(() => read(page, "file:///browser/plan.md").catch(() => undefined))
+      .toBe("# Plan\n\nKept in S3.");
     expect(await objectText(bucket, "ui/drafts/plan.md")).toBe("# Plan\n\nKept in S3.");
     // …and from Browser Storage into the bucket's root: Move.
     await row(page, "file:///browser/plan.md").waitFor();
