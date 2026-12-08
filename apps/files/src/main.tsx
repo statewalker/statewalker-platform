@@ -37,6 +37,8 @@ const app = document.getElementById("app");
 if (!app) throw new Error("no #app element");
 createRoot(app).render(
   <div className="app-frame">
-    <WorkbenchView workbench={platform.workbench} />
+    <div className="app-workbench">
+      <WorkbenchView workbench={platform.workbench} />
+    </div>
   </div>,
 );
