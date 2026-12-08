@@ -15,7 +15,7 @@
         "id": "editor",
         "title": "Markdown Editor",
         "multiple": true,
-        "icon": "file-pen-line"
+        "icon": "notebook-pen"
       },
       "reference": {
         "module": "./index.js",

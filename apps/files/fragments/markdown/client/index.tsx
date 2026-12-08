@@ -237,9 +237,9 @@ export function MarkdownOutlineView({ panel }: ViewProps) {
                 title={item.text}
                 aria-current={index === current ? "location" : undefined}
                 onClick={() => markdownStore.reveal(uri, item.line, index)}
-                className={`block w-full cursor-pointer truncate border-0 bg-transparent py-1 pr-3 text-left text-sm hover:bg-accent hover:text-accent-foreground ${
+                className={`block w-full cursor-pointer truncate border-0 py-1 pr-3 text-left text-sm hover:bg-accent hover:text-accent-foreground ${
                   item.level === base ? "font-medium text-foreground" : "text-muted-foreground"
-                } ${index === current ? "bg-accent text-accent-foreground" : ""}`}
+                } ${index === current ? "bg-primary/10" : "bg-transparent"}`}
                 style={{ paddingLeft: `${12 + (item.level - base) * 12}px` }}
               >
                 {item.text || "(empty heading)"}

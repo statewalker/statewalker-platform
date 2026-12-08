@@ -131,7 +131,15 @@ const theme = EditorView.theme({
   ".cm-searchMatch.cm-searchMatch-selected": {
     backgroundColor: "color-mix(in oklab, var(--primary) 30%, transparent)",
   },
-  ".cm-foldGutter .cm-gutterElement": { padding: "0 4px", cursor: "pointer" },
+  // Fold markers show while the pointer is over the gutter, as in VS Code.
+  ".cm-foldGutter .cm-gutterElement": {
+    padding: "0 4px",
+    cursor: "pointer",
+    color: "var(--muted-foreground)",
+    opacity: "0",
+    transition: "opacity 120ms",
+  },
+  ".cm-gutters:hover .cm-foldGutter .cm-gutterElement": { opacity: "1" },
   ".cm-foldPlaceholder": {
     backgroundColor: "var(--muted)",
     border: "1px solid var(--border)",
