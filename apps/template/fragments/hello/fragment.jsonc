@@ -1,0 +1,19 @@
+// The hello fragment of apps/template: the one fragment an application starts from. Its client
+// half (fragment.client.jsonc, client/) contributes a view, a command and its texts; its server
+// half (wrangler.jsonc, server/) counts greetings in its fragment DO, at
+// `idFromName("org.statewalker.hello")`, reached at `/fragments/org.statewalker.hello/…` in every
+// launch configuration (browser, node, wrangler, celld).
+{
+  "$schema": "../../node_modules/@statewalker/kernel.core/schemas/fragment.v1.schema.json",
+  "id": "org.statewalker.hello",
+  "version": "0.1.0",
+  "name": "Hello",
+  "description": "Greet someone; the server half counts the greetings.",
+  "engines": {
+    "platform": "^0.1.0"
+  },
+  "aspects": {
+    "server": {},
+    "client": {}
+  }
+}

@@ -1,0 +1,13 @@
+// The server half of the hello fragment: one fragment DO, `FRAGMENT`, at
+// `idFromName("org.statewalker.hello")`. The fragment hosts (CellB in a browser, CellB on Node) route
+// `/fragments/org.statewalker.hello/<path>` to it with the path `/<path>`; under `wrangler dev` and
+// `celld dev`, the Worker's own fetch does the same. Its Worker name is the fragment id with dots as
+// dashes, as the kernel checks.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "org-statewalker-hello",
+  "main": "server/index.js",
+  "compatibility_date": "2025-06-01",
+  "durable_objects": { "bindings": [{ "name": "FRAGMENT", "class_name": "HelloFragment" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["HelloFragment"] }]
+}
