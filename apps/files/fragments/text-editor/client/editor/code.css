@@ -1,0 +1,32 @@
+/*
+ * Syntax colours of the files demo's editors (VS Code's light and dark palettes), as CSS variables
+ * the CodeMirror highlight style reads, so the shell's `.dark` switches them live. Everything else
+ * in the editor uses the shadcn tokens.
+ */
+:root {
+  --sw-code-keyword: #0000ff;
+  --sw-code-string: #a31515;
+  --sw-code-number: #098658;
+  --sw-code-comment: #008000;
+  --sw-code-function: #795e26;
+  --sw-code-type: #267f99;
+  --sw-code-property: #001080;
+  --sw-code-tag: #800000;
+  --sw-code-heading: #0000ff;
+  --sw-code-link: #0451a5;
+  --sw-code-meta: #6e7781;
+}
+
+.dark {
+  --sw-code-keyword: #569cd6;
+  --sw-code-string: #ce9178;
+  --sw-code-number: #b5cea8;
+  --sw-code-comment: #6a9955;
+  --sw-code-function: #dcdcaa;
+  --sw-code-type: #4ec9b0;
+  --sw-code-property: #9cdcfe;
+  --sw-code-tag: #569cd6;
+  --sw-code-heading: #569cd6;
+  --sw-code-link: #3794ff;
+  --sw-code-meta: #8b949e;
+}

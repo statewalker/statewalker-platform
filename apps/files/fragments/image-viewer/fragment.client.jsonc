@@ -1,0 +1,395 @@
+// The client aspect of the image viewer: its `viewer` view (one instance per image), the editor it
+// registers on org.statewalker.files' `editors` point for image/* (priority 10), the zoom commands
+// (in, out, fit, actual size) with their keys while a viewer is active and their entries in the
+// view's title and context menus, and the status bar items reading the active viewer's context
+// keys (dimensions, zoom, imageSize). Its code is client/index.js, its CSS client/index.css.
+{
+  "$schema": "../../node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
+  "extensions": [
+    {
+      "point": "views",
+      "data": {
+        "id": "viewer",
+        "title": "Image Viewer",
+        "multiple": true,
+        "icon": "image"
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "ImageViewerView"
+      }
+    },
+    {
+      "point": "org.statewalker.files/editors",
+      "data": {
+        "id": "image",
+        "title": "Image Viewer",
+        "view": "org.statewalker.image-viewer/viewer",
+        "mimeTypes": ["image/*"],
+        "priority": 10
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "zoom-in",
+          "summary": "Image: Zoom In",
+          "requestBody": {
+            "required": false,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "description": "The viewer panel's identity; the active viewer by default.",
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Whether a viewer was zoomed",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": ["zoomed"],
+                    "properties": {
+                      "zoomed": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "zoomIn"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "zoom-out",
+          "summary": "Image: Zoom Out",
+          "requestBody": {
+            "required": false,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "description": "The viewer panel's identity; the active viewer by default.",
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Whether a viewer was zoomed",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": ["zoomed"],
+                    "properties": {
+                      "zoomed": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "zoomOut"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "zoom-fit",
+          "summary": "Image: Fit to Window",
+          "requestBody": {
+            "required": false,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "description": "The viewer panel's identity; the active viewer by default.",
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Whether a viewer was zoomed",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": ["zoomed"],
+                    "properties": {
+                      "zoomed": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "zoomFit"
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "zoom-actual",
+          "summary": "Image: Actual Size",
+          "requestBody": {
+            "required": false,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "description": "The viewer panel's identity; the active viewer by default.",
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Whether a viewer was zoomed",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": ["zoomed"],
+                    "properties": {
+                      "zoomed": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "zoomActual"
+      }
+    },
+    {
+      "point": "keybindings",
+      "data": {
+        "key": "ctrl+=",
+        "command": "org.statewalker.image-viewer/zoom-in",
+        "when": "activeView == org.statewalker.image-viewer/viewer"
+      }
+    },
+    {
+      "point": "keybindings",
+      "data": {
+        "key": "ctrl+-",
+        "command": "org.statewalker.image-viewer/zoom-out",
+        "when": "activeView == org.statewalker.image-viewer/viewer"
+      }
+    },
+    {
+      "point": "keybindings",
+      "data": {
+        "key": "ctrl+0",
+        "command": "org.statewalker.image-viewer/zoom-fit",
+        "when": "activeView == org.statewalker.image-viewer/viewer"
+      }
+    },
+    {
+      "point": "keybindings",
+      "data": {
+        "key": "ctrl+1",
+        "command": "org.statewalker.image-viewer/zoom-actual",
+        "when": "activeView == org.statewalker.image-viewer/viewer"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/title",
+        "command": "org.statewalker.image-viewer/zoom-in",
+        "title": "Zoom In",
+        "icon": "zoom-in",
+        "group": "navigation",
+        "order": 0,
+        "when": "view == org.statewalker.image-viewer/viewer"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/title",
+        "command": "org.statewalker.image-viewer/zoom-out",
+        "title": "Zoom Out",
+        "icon": "zoom-out",
+        "group": "navigation",
+        "order": 1,
+        "when": "view == org.statewalker.image-viewer/viewer"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/title",
+        "command": "org.statewalker.image-viewer/zoom-fit",
+        "title": "Fit to Window",
+        "icon": "minimize",
+        "group": "navigation",
+        "order": 2,
+        "when": "view == org.statewalker.image-viewer/viewer"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/title",
+        "command": "org.statewalker.image-viewer/zoom-actual",
+        "title": "Actual Size",
+        "icon": "maximize",
+        "group": "navigation",
+        "order": 3,
+        "when": "view == org.statewalker.image-viewer/viewer"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/context",
+        "command": "org.statewalker.image-viewer/zoom-in",
+        "title": "Zoom In",
+        "group": "1_zoom",
+        "order": 0,
+        "when": "view == org.statewalker.image-viewer/viewer"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/context",
+        "command": "org.statewalker.image-viewer/zoom-out",
+        "title": "Zoom Out",
+        "group": "1_zoom",
+        "order": 1,
+        "when": "view == org.statewalker.image-viewer/viewer"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/context",
+        "command": "org.statewalker.image-viewer/zoom-fit",
+        "title": "Fit to Window",
+        "group": "1_zoom",
+        "order": 2,
+        "when": "view == org.statewalker.image-viewer/viewer"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/context",
+        "command": "org.statewalker.image-viewer/zoom-actual",
+        "title": "Actual Size",
+        "group": "1_zoom",
+        "order": 3,
+        "when": "view == org.statewalker.image-viewer/viewer"
+      }
+    },
+    {
+      "point": "statusbar",
+      "data": {
+        "id": "dimensions",
+        "text": "{dimensions}",
+        "tooltip": "Image size in pixels",
+        "alignment": "right",
+        "order": 10,
+        "when": "activeView == org.statewalker.image-viewer/viewer"
+      }
+    },
+    {
+      "point": "statusbar",
+      "data": {
+        "id": "zoom",
+        "text": "{zoom}",
+        "tooltip": "Zoom",
+        "alignment": "right",
+        "order": 11,
+        "command": "org.statewalker.image-viewer/zoom-fit",
+        "when": "activeView == org.statewalker.image-viewer/viewer"
+      }
+    },
+    {
+      "point": "statusbar",
+      "data": {
+        "id": "size",
+        "text": "{imageSize}",
+        "tooltip": "File size",
+        "alignment": "right",
+        "order": 12,
+        "when": "activeView == org.statewalker.image-viewer/viewer"
+      }
+    },
+    {
+      "point": "l10n",
+      "data": {
+        "locale": "en",
+        "messages": {
+          "views.viewer.title": "Image Viewer",
+          "statusbar.dimensions.tooltip": "Image size in pixels",
+          "statusbar.zoom.tooltip": "Zoom",
+          "statusbar.size.tooltip": "File size"
+        }
+      }
+    }
+  ]
+}

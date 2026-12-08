@@ -1,0 +1,15 @@
+// The text editor of apps/files: a client-only fragment editing text files in CodeMirror, one tab
+// per file, registered on org.statewalker.files' `editors` point for text MIME types.
+{
+  "$schema": "../../node_modules/@statewalker/kernel.core/schemas/fragment.v1.schema.json",
+  "id": "org.statewalker.text-editor",
+  "version": "0.1.0",
+  "name": "Text Editor",
+  "description": "Edit text files: line numbers, search, undo, syntax colours.",
+  "engines": {
+    "platform": "^0.1.0"
+  },
+  "aspects": {
+    "client": {}
+  }
+}

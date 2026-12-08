@@ -1,0 +1,15 @@
+// The image viewer of apps/files: a client-only fragment showing image files, one tab per image,
+// registered on org.statewalker.files' `editors` point for image/*.
+{
+  "$schema": "../../node_modules/@statewalker/kernel.core/schemas/fragment.v1.schema.json",
+  "id": "org.statewalker.image-viewer",
+  "version": "0.1.0",
+  "name": "Image Viewer",
+  "description": "View images: fit, actual size, zoom in and out, transparency on a checkerboard.",
+  "engines": {
+    "platform": "^0.1.0"
+  },
+  "aspects": {
+    "client": {}
+  }
+}

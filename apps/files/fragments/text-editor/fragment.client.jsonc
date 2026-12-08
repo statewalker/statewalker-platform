@@ -1,0 +1,178 @@
+// The client aspect of the text editor: its `editor` view (one instance per file), the editor it
+// registers on org.statewalker.files' `editors` point, its `save` command with Ctrl+S while an
+// editor is active, the "Save changes?" dialog a dirty tab raises on close, the notification of a
+// failed save, and the status bar items reading the active editor's context keys (line, column,
+// language). Its code is client/index.js (CodeMirror bundled in), its CSS client/index.css.
+{
+  "$schema": "../../node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
+  "extensions": [
+    {
+      "point": "views",
+      "data": {
+        "id": "editor",
+        "title": "Text Editor",
+        "multiple": true,
+        "icon": "file-text"
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "TextEditorView"
+      }
+    },
+    {
+      "point": "org.statewalker.files/editors",
+      "data": {
+        "id": "text",
+        "title": "Text Editor",
+        "view": "org.statewalker.text-editor/editor",
+        "mimeTypes": ["text/*", "application/json", "application/javascript", "image/svg+xml"],
+        "priority": 0
+      }
+    },
+    {
+      "point": "commands",
+      "data": {
+        "operation": {
+          "operationId": "save",
+          "summary": "Save",
+          "description": "Save the active text editor's file (or the editor panel `id` names).",
+          "requestBody": {
+            "required": false,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "description": "The editor panel's identity; the active editor by default.",
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Whether a file was saved, and which",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": ["saved"],
+                    "properties": {
+                      "saved": { "type": "boolean" },
+                      "uri": { "type": "string" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "reference": {
+        "module": "./index.js",
+        "export": "save"
+      }
+    },
+    {
+      "point": "keybindings",
+      "data": {
+        "key": "ctrl+s",
+        "command": "org.statewalker.text-editor/save",
+        "when": "activeView == org.statewalker.text-editor/editor"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/context",
+        "command": "org.statewalker.text-editor/save",
+        "group": "1_save",
+        "when": "view == org.statewalker.text-editor/editor"
+      }
+    },
+    {
+      "point": "dialogs",
+      "data": {
+        "id": "save-changes",
+        "title": "Save changes?",
+        "message": "Do you want to save the changes you made to {name}? Your changes will be lost if you don't save them.",
+        "severity": "warning",
+        "actions": [
+          { "id": "save", "label": "Save", "primary": true },
+          { "id": "dont-save", "label": "Don't Save" },
+          { "id": "cancel", "label": "Cancel" }
+        ]
+      }
+    },
+    {
+      "point": "notifications",
+      "data": {
+        "id": "save-failed",
+        "title": "Could not save {name}",
+        "message": "{error}",
+        "severity": "error"
+      }
+    },
+    {
+      "point": "statusbar",
+      "data": {
+        "id": "cursor",
+        "text": "Ln {line}, Col {column}",
+        "tooltip": "Line and column",
+        "alignment": "right",
+        "order": 10,
+        "when": "activeView == org.statewalker.text-editor/editor"
+      }
+    },
+    {
+      "point": "statusbar",
+      "data": {
+        "id": "eol",
+        "text": "{eol}",
+        "tooltip": "Line endings",
+        "alignment": "right",
+        "order": 11,
+        "when": "activeView == org.statewalker.text-editor/editor"
+      }
+    },
+    {
+      "point": "statusbar",
+      "data": {
+        "id": "encoding",
+        "text": "{encoding}",
+        "tooltip": "Encoding",
+        "alignment": "right",
+        "order": 12,
+        "when": "activeView == org.statewalker.text-editor/editor"
+      }
+    },
+    {
+      "point": "statusbar",
+      "data": {
+        "id": "language",
+        "text": "{language}",
+        "tooltip": "Language",
+        "alignment": "right",
+        "order": 13,
+        "when": "activeView == org.statewalker.text-editor/editor"
+      }
+    },
+    {
+      "point": "l10n",
+      "data": {
+        "locale": "en",
+        "messages": {
+          "views.editor.title": "Text Editor",
+          "dialogs.save-changes.title": "Save changes?",
+          "dialogs.save-changes.actions.save": "Save",
+          "dialogs.save-changes.actions.dont-save": "Don't Save",
+          "dialogs.save-changes.actions.cancel": "Cancel"
+        }
+      }
+    }
+  ]
+}
