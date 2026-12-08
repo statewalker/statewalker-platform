@@ -101,6 +101,10 @@
                     "pattern": {
                       "type": "string",
                       "maxLength": 512
+                    },
+                    "hidden": {
+                      "description": "Left out of the settings page and the search; the fragment's own view edits it.",
+                      "type": "boolean"
                     }
                   }
                 }

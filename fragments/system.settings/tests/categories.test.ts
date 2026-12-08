@@ -332,3 +332,78 @@ describe("the core fragments' categories", () => {
     });
   });
 });
+
+describe("hidden settings", () => {
+  const S3 = "org.example.s3";
+  const s3Fragment = fragmentWith(S3, [
+    { point: "settings-categories", data: { id: "storages", title: "Storages" } },
+    {
+      point: "settings",
+      data: {
+        title: "S3",
+        category: `${S3}/storages`,
+        schema: {
+          type: "object",
+          properties: {
+            connections: {
+              type: "string",
+              title: "Connections",
+              hidden: true,
+              default: "[]",
+            },
+          },
+        },
+      },
+    },
+    {
+      point: "settings",
+      data: { title: "Second page: ignored", schema: { type: "object", properties: {} } },
+    },
+  ]);
+  const mixed = fragmentWith(NOTES, [
+    {
+      point: "settings",
+      data: {
+        title: "Notes",
+        schema: {
+          type: "object",
+          properties: {
+            secretList: { type: "string", title: "Secret list", hidden: true, default: "[]" },
+            sort: { type: "string", title: "Sort", enum: ["a", "b"], default: "a" },
+          },
+        },
+      },
+    },
+  ]);
+
+  it("are stored, read and reset like any other, but the pages and the search leave them out", async () => {
+    const { settings, store, refused } = await platform([s3Fragment, mixed]);
+    expect(refused()).toEqual([]);
+    const s3 = settings.of(S3);
+    expect(s3.values()).toEqual({ connections: "[]" });
+    s3.set("connections", '[{"id":"work"}]');
+    expect(s3.get("connections")).toBe('[{"id":"work"}]');
+    expect(store.get(`settings/${S3}`)).toEqual({
+      version: 1,
+      values: { connections: '[{"id":"work"}]' },
+    });
+    // A page whose every setting is hidden is no section; the category (with its view) stays.
+    expect(settings.page(S3)).toBeUndefined();
+    expect(settings.pages().map((p) => p.fragment)).toEqual([NOTES]);
+    expect(settings.category(`${S3}/storages`)?.pages).toEqual([]);
+    expect(settings.page(NOTES)?.fields.map((f) => f.key)).toEqual(["sort"]);
+    // The search finds no hidden field, by title or key.
+    expect(settings.search("connections").flatMap((m) => m.pages)).toEqual([]);
+    expect(settings.search("secret").flatMap((m) => m.pages)).toEqual([]);
+    // No modified marker; "Reset all" of a category keeps them.
+    settings.of(NOTES).set("secretList", '["x"]');
+    settings.of(NOTES).set("sort", "b");
+    expect(settings.state().modified[NOTES]).toEqual(["sort"]);
+    settings.resetCategory(NOTES);
+    expect(settings.of(NOTES).values()).toEqual({ secretList: '["x"]', sort: "a" });
+    // An explicit reset clears them.
+    s3.reset("connections");
+    expect(s3.values()).toEqual({ connections: "[]" });
+    expect(() => s3.set("connections", 1)).toThrow();
+  });
+});

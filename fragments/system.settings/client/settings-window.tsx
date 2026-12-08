@@ -495,7 +495,15 @@ function SettingsPageCard({
           />
         ))}
         <div>
-          <Button type="button" variant="outline" size="sm" onClick={() => scoped.reset()}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              // The settings shown: hidden ones keep their values.
+              for (const field of page.fields) scoped.reset(field.key);
+            }}
+          >
             {settings.text("view.reset", "Reset to defaults")}
           </Button>
         </div>

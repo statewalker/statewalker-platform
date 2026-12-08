@@ -65,6 +65,11 @@ export const settingSchema = {
     minLength: { type: "integer", minimum: 0 },
     maxLength: { type: "integer", minimum: 0 },
     pattern: { type: "string", maxLength: 512 },
+    hidden: {
+      description:
+        "Left out of the settings page and the search; the fragment's own view edits it.",
+      type: "boolean",
+    },
   },
 } as const;
 
