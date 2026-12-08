@@ -18,6 +18,33 @@ The files fragment mounts two storages into one `CompositeFilesApi`, each shown 
 - `browser`, "Browser Storage": the browser's private storage (OPFS), in the directory `org.statewalker.files`, so files outlive a reload. Where OPFS is missing, or with `?storage=memory`, or with the setting "Browser Storage" set to memory, it is kept in memory instead. On first use it is seeded with a few files (`welcome.md`, notes, a TypeScript file, JSON, an SVG and a generated PNG), and `welcome.md` opens.
 - `temp`, "Temporary": memory, emptied by a reload.
 
+Other fragments mount more storages beside these two (see Mount types).
+
+### Mount types
+
+Other fragments add storages through the files fragment's point `org.statewalker.files/mount-types`: `{ id, title, description?, icon? }` with a `reference` (`{ module, export }`) to a mount source factory. The factory is called once with `{ fragment }` (the contributor's id) and returns a `MountSource`; the types are in `fragments/files/client/mount-types.ts`, which a contributor imports by path for its types only (no runtime import across fragments):
+
+```ts
+interface MountSource {
+  mounts(): Promise<readonly MountDescriptor[]> | readonly MountDescriptor[]; // read again after each onChange
+  onChange(listener: () => void): () => void;
+  dispose?(): void; // called when the mount type goes
+}
+interface MountDescriptor {
+  id: string;            // the URI segment, file:///<id>/…: ^[a-z][a-z0-9-]{0,62}$
+  title: string;         // the root's label, already in the interface language
+  icon?: string;         // cloud, database, server, hard-drive, memory-stick, folder
+  status: "ready" | "unavailable";
+  reason?: string;       // why unavailable, shown under the root
+  files?: FilesApi;      // when ready
+  backend?: string;      // shown in File Properties (s3)
+}
+```
+
+The files fragment observes the point from its start, resolves each new extension's reference, and keeps the mounts in step (`fragments/files/client/mounts.ts`, `MountRegistry`): after each `onChange` it reads the source's mounts again and rebuilds its composite FilesApi from the built-in mounts and the ready contributed ones (the composite cannot unmount), so mounts appear, change and disappear while the app runs. A mount whose id is not a mount id, or is taken by a built-in mount (`browser`, `temp`) or an earlier mount, is refused with a console warning; a source that fails to resolve or to list leaves the others working. When the mount type's fragment is disabled or removed, its source is disposed and its mounts go.
+
+In the Explorer each mount is a root with its icon, after Browser Storage and Temporary. An unavailable mount is greyed, cannot be expanded or dropped on, and shows its reason as a row under it and as its tooltip; the commands on paths inside it fail with `<mount> is unavailable: <reason>`, and a file panel on it shows that message. File Properties shows the mount's backend. Everything else works across mounts as within one: Open and Open With, New File and New Folder, Rename, Delete, Duplicate, Copy/Cut/Paste, drag and drop, `copy-to` and `move-to`; a copy or move between two mounts streams each file's chunks from one FilesApi into the other (a move is a copy, then a removal of the source). A URI of a contributed mount not known yet (a tab restored at start) waits a few seconds for the mount types to resolve.
+
 ### Editors, by manifest data
 
 The files fragment opens two points that other fragments fill with data alone:
@@ -113,6 +140,10 @@ From the repository root, after `pnpm install`:
 - Drag and drop: Copy from the Explorer into a panel; Move from panel to panel with a clash answered Keep Both (the open tab follows to `welcome copy.md`); drops onto a folder row and a breadcrumb segment; a file dropped onto the editor area opens.
 - `copy-to` and `move-to`: Skip and Replace, and the refusal of a folder into itself.
 - Open With marks the default; Configure Default Editor makes the Text Editor the default of `*.md`; in Settings, `editor.markdown` set to Markdown Preview opens the preview, and `*.md=text` in the associations wins over it.
+
+`tests/files-mounts.test.ts` (Node): the mount registry builds each source with its contributor's context and follows it (appear, unavailable, disappear), disposes a source whose extension goes, refuses bad, reserved and clashing ids with a warning (the first mount winning), keeps the other mount types when one fails, and the composite copies and moves files and folders between two FilesApis.
+
+`tests/files-mount-types.e2e.test.ts`: a test-only fragment installed at run time (its client module served by the test) contributes a mount type over a small in-memory FilesApi. Its mount appears as a root with its icon, a second one appears and goes, a clash with `browser` is refused, an unavailable mount is greyed with its reason and no children and refuses `list` and `write`, it comes back, and it disappears when the fragment is disabled. Through the commands, the clipboard and drag and drop: write and read, a new folder, `copy-to` of a file and a folder from Browser Storage and back, `move-to` to Temporary and back (an open tab following), rename, duplicate, delete, paste into the mount, a drop answered Move and one answered Copy; File Properties names the backend.
 
 `tests/l10n-bundles.test.ts` (Node): each fragment's French, German and Russian bundles hold exactly the English keys (`tests/l10n-keys.ts` derives them from the manifest, plus the `en` bundle's), with the same placeholders; sizes and zoom formatted in French and German.
 
