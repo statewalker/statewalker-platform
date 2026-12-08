@@ -2,13 +2,23 @@
 // listings, the selection, the clipboard (copy or cut), and the folder a drag hovers. Views follow
 // it with `useExplorer` (useSyncExternalStore); the commands change it.
 import { useSyncExternalStore } from "react";
-import { changed as filesChanged, list, onChange, roots } from "./files.js";
-import { type EntryInfo, isWithin, parentOf, pathOf, rebase, uriOf } from "./model.js";
+import { changed as filesChanged, list, mounts, onChange, onMountsChange } from "./files.js";
+import {
+  type EntryInfo,
+  isWithin,
+  type MountInfo,
+  parentOf,
+  pathOf,
+  rebase,
+  uriOf,
+} from "./model.js";
 import { setFallbackSelection } from "./selection.js";
 
 export interface ExplorerState {
   /** The mount roots, in order. */
   readonly roots: readonly string[];
+  /** The mounts behind the roots (title, icon, whether available and why not). */
+  readonly mounts: readonly MountInfo[];
   readonly expanded: ReadonlySet<string>;
   /** Each listed folder's entries, by URI. */
   readonly children: ReadonlyMap<string, readonly EntryInfo[]>;
@@ -22,6 +32,7 @@ export interface ExplorerState {
 
 let state: ExplorerState = {
   roots: [],
+  mounts: [],
   expanded: new Set(),
   children: new Map(),
   errors: new Map(),
@@ -56,11 +67,47 @@ export function observeExplorer(listener: (state: ExplorerState) => void): () =>
 
 let started: Promise<void> | undefined;
 
+const rootOf = (mount: MountInfo) => uriOf(`/${mount.id}`);
+
+/**
+ * The mounts changed (a contributed one appeared, changed or went): the roots follow, what was
+ * under a gone or unavailable mount is dropped, and the shown folders of the others listed again.
+ */
+function mountsChanged(next: readonly MountInfo[]): void {
+  const roots = next.map(rootOf);
+  const usable = new Set(next.filter((m) => m.status === "ready").map(rootOf));
+  const keep = (uri: string) => [...usable].some((root) => isWithin(uri, root));
+  const expanded = new Set([...state.expanded].filter(keep));
+  // A mount that came back (or appeared) where it was expanded before lists again on expand.
+  const children = new Map([...state.children].filter(([uri]) => keep(uri)));
+  const errors = new Map([...state.errors].filter(([uri]) => keep(uri)));
+  const selected =
+    state.selected && roots.some((r) => isWithin(state.selected ?? "", r))
+      ? state.selected
+      : undefined;
+  const clip = state.clipboard?.uris.filter(keep);
+  set({
+    roots,
+    mounts: next,
+    expanded,
+    children,
+    errors,
+    selected,
+    clipboard: state.clipboard && clip?.length ? { ...state.clipboard, uris: clip } : undefined,
+  });
+  for (const uri of expanded) void load(uri);
+}
+
+onMountsChange((next) => {
+  if (started) mountsChanged(next);
+});
+
 /** Read the mounts and expand the first one (once). */
 export function startExplorer(): Promise<void> {
   started ??= (async () => {
-    const all = await roots();
-    set({ roots: all, expanded: new Set(all.slice(0, 1)) });
+    const known = await mounts();
+    const all = known.map(rootOf);
+    set({ roots: all, mounts: known, expanded: new Set(all.slice(0, 1)) });
     await Promise.all(all.slice(0, 1).map(load));
   })();
   return started;
@@ -117,7 +164,8 @@ export function setDropTarget(uri: string | undefined): void {
 
 /** List every expanded folder again; drop the listings of the others. */
 export async function refresh(): Promise<void> {
-  set({ roots: await roots() });
+  const known = await mounts();
+  set({ roots: known.map(rootOf), mounts: known });
   const children = new Map(state.children);
   for (const uri of children.keys()) if (!state.expanded.has(uri)) children.delete(uri);
   set({ children });

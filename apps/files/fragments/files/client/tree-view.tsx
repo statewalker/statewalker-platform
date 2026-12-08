@@ -8,9 +8,10 @@
 import type { RenderProps } from "@statewalker/system.a2ui";
 import { type DragEvent, type KeyboardEvent, type MouseEvent, useEffect, useRef } from "react";
 import { dragUris, isFilesDrag, modifierOp, setDragData } from "./dnd.js";
+import { mountTitle } from "./files.js";
 import { t } from "./i18n.js";
-import { Chevron, EntryIcon, iconName } from "./icons.js";
-import { type EntryInfo, isWithin, parentOf } from "./model.js";
+import { Chevron, EntryIcon, iconName, MountIcon } from "./icons.js";
+import { type EntryInfo, isWithin, type MountInfo, parentOf } from "./model.js";
 import { usePanel, type ViewPanel } from "./panel.js";
 import { setSelectionSource } from "./selection.js";
 import {
@@ -31,6 +32,10 @@ interface Row {
   readonly depth: number;
   readonly root: boolean;
   readonly open: boolean;
+  /** A root's mount. */
+  readonly mount?: MountInfo;
+  /** The row under an unavailable mount saying why: not an entry. */
+  readonly reason?: string;
 }
 
 /** The rows shown: each root, and the entries of the expanded folders under it. */
@@ -43,16 +48,31 @@ function rowsOf(state: ExplorerState, rootNames: ReadonlyMap<string, EntryInfo>)
       if (open) walk(entry.uri, depth + 1);
     }
   };
+  const mounts = new Map(state.mounts.map((m) => [`file:///${m.id}`, m]));
   for (const uri of state.roots) {
+    const mount = mounts.get(uri);
     const entry = rootNames.get(uri) ?? {
       uri,
-      name: uri.slice("file:///".length),
+      name: mount ? mountTitle(mount) : uri.slice("file:///".length),
       kind: "directory" as const,
       size: 0,
       mtime: 0,
     };
+    if (mount && mount.status !== "ready") {
+      // Greyed, closed, and the reason under it in place of children.
+      rows.push({ entry, depth: 0, root: true, open: false, mount });
+      rows.push({
+        entry: { ...entry, uri: `${uri}#unavailable`, name: "" },
+        depth: 1,
+        root: false,
+        open: false,
+        mount,
+        reason: mount.reason || t("mount.unavailable", {}, "Unavailable"),
+      });
+      continue;
+    }
     const open = state.expanded.has(uri);
-    rows.push({ entry, depth: 0, root: true, open });
+    rows.push({ entry, depth: 0, root: true, open, ...(mount ? { mount } : {}) });
     if (open) walk(uri, 1);
   }
   return rows;
@@ -90,7 +110,9 @@ export function FilesTreeView({ props, emit }: TreeProps) {
       { uri: r.uri, name: r.name, kind: "directory", size: 0, mtime: 0 },
     ]),
   );
-  const rows = rowsOf(state, rootNames);
+  const all = rowsOf(state, rootNames);
+  /** The rows the keys move through: entries, not the reasons under unavailable mounts. */
+  const rows = all.filter((r) => !r.reason);
   const selectedRow = rows.find((r) => r.entry.uri === state.selected);
 
   // The selection moves the panel's context (the status bar), and keeps the row in view.
@@ -102,7 +124,10 @@ export function FilesTreeView({ props, emit }: TreeProps) {
         ?.scrollIntoView({ block: "nearest" });
   }, [panel, state.selected, selectedRow?.entry.uri, selectedRow?.open]);
 
+  const unavailable = (row: Row | undefined) => row?.root && row.mount?.status === "unavailable";
+
   const activate = (row: Row) => {
+    if (unavailable(row)) return;
     if (row.entry.kind === "directory") void toggle(row.entry.uri);
     else emit("open", { uri: row.entry.uri });
   };
@@ -128,7 +153,7 @@ export function FilesTreeView({ props, emit }: TreeProps) {
         move(rows.length - 1);
         break;
       case "ArrowRight":
-        if (row?.entry.kind === "directory") {
+        if (row?.entry.kind === "directory" && !unavailable(row)) {
           if (!row.open) void expand(row.entry.uri);
           else move(index + 1);
         }
@@ -170,7 +195,7 @@ export function FilesTreeView({ props, emit }: TreeProps) {
   };
 
   const onDragOver = (row: Row) => (event: DragEvent) => {
-    if (!isFilesDrag(event.dataTransfer)) return;
+    if (!isFilesDrag(event.dataTransfer) || unavailable(row)) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = modifierOp(event) ?? "move";
     setDropTarget(dropFolder(row));
@@ -187,7 +212,10 @@ export function FilesTreeView({ props, emit }: TreeProps) {
     void dropEntries(from, to, modifierOp(event));
   };
 
-  const onDrop = (row: Row) => (event: DragEvent) => drop(event, dropFolder(row));
+  const onDrop = (row: Row) => (event: DragEvent) => {
+    if (unavailable(row)) return setDropTarget(undefined);
+    drop(event, dropFolder(row));
+  };
 
   return (
     <div
@@ -208,8 +236,23 @@ export function FilesTreeView({ props, emit }: TreeProps) {
       }}
       onDragEnd={() => setDropTarget(undefined)}
     >
-      {rows.map((row) => {
+      {all.map((row) => {
         const { entry } = row;
+        if (row.reason)
+          return (
+            <div
+              key={entry.uri}
+              role="note"
+              data-testid="files-mount-reason"
+              data-mount={row.mount?.id}
+              title={row.reason}
+              className="files-row flex h-[22px] items-center gap-1 pr-2 whitespace-nowrap text-muted-foreground italic text-xs"
+              style={{ paddingLeft: `${4 + row.depth * 12 + 16}px` }}
+            >
+              <span className="truncate">{row.reason}</span>
+            </div>
+          );
+        const off = unavailable(row);
         const selected = entry.uri === state.selected;
         const dropping =
           state.dropTarget !== undefined &&
@@ -231,22 +274,28 @@ export function FilesTreeView({ props, emit }: TreeProps) {
             role="treeitem"
             aria-level={row.depth + 1}
             aria-selected={selected}
-            aria-expanded={entry.kind === "directory" ? row.open : undefined}
+            aria-expanded={entry.kind === "directory" && !off ? row.open : undefined}
+            aria-disabled={off || undefined}
             data-uri={entry.uri}
             data-kind={kindOf(row)}
+            data-status={row.root ? (row.mount?.status ?? "ready") : undefined}
             draggable={!row.root}
-            title={error ?? entry.uri}
+            title={
+              off
+                ? row.mount?.reason || t("mount.unavailable", {}, "Unavailable")
+                : (error ?? entry.uri)
+            }
             className={[
               "files-row flex h-[22px] cursor-pointer items-center gap-1 pr-2 whitespace-nowrap",
               row.root ? "font-semibold uppercase text-[11px] tracking-wide" : "",
               selected ? "bg-primary/15" : "hover:bg-primary/5",
               dropping ? "bg-primary/10" : "",
-              cut ? "opacity-50" : "",
+              cut || off ? "opacity-50" : "",
             ].join(" ")}
             style={{ paddingLeft: `${4 + row.depth * 12}px` }}
             onClick={() => {
               select(entry.uri);
-              if (entry.kind === "directory") void toggle(entry.uri);
+              if (entry.kind === "directory" && !off) void toggle(entry.uri);
               list.current?.focus();
             }}
             onDoubleClick={() => {
@@ -257,12 +306,16 @@ export function FilesTreeView({ props, emit }: TreeProps) {
             onDragOver={onDragOver(row)}
             onDrop={onDrop(row)}
           >
-            {entry.kind === "directory" ? (
+            {entry.kind === "directory" && !off ? (
               <Chevron open={row.open} />
             ) : (
               <span className="inline-block w-4 shrink-0" />
             )}
-            {!row.root && <EntryIcon name={iconName(entry, row.open)} />}
+            {row.root ? (
+              <MountIcon mount={row.mount} />
+            ) : (
+              <EntryIcon name={iconName(entry, row.open)} />
+            )}
             <span className="truncate">{entry.name}</span>
             {error && <span className="ml-1 truncate text-destructive text-xs">{error}</span>}
           </div>

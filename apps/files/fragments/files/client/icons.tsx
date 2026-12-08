@@ -1,6 +1,8 @@
 // File icons by type (lucide), as the explorer, the properties view and the tests (data-icon) see them.
 import {
   ChevronRight,
+  Cloud,
+  Database,
   File,
   FileCode,
   FileImage,
@@ -11,8 +13,9 @@ import {
   FolderOpen,
   HardDrive,
   MemoryStick,
+  Server,
 } from "lucide-react";
-import type { EntryInfo } from "./model.js";
+import type { EntryInfo, MountInfo } from "./model.js";
 
 /** The icon's name for an entry (lucide's, kebab case). */
 export function iconName(entry: Pick<EntryInfo, "kind" | "mimeType">, open = false): string {
@@ -37,6 +40,9 @@ const ICONS = {
   file: File,
   "hard-drive": HardDrive,
   "memory-stick": MemoryStick,
+  cloud: Cloud,
+  database: Database,
+  server: Server,
 } as const;
 
 const COLORS: Record<string, string> = {
@@ -50,6 +56,9 @@ const COLORS: Record<string, string> = {
   file: "text-muted-foreground",
   "hard-drive": "text-primary",
   "memory-stick": "text-primary",
+  cloud: "text-primary",
+  database: "text-primary",
+  server: "text-primary",
 };
 
 export function EntryIcon({ name }: { name: string }) {
@@ -64,4 +73,14 @@ export function Chevron({ open }: { open: boolean }) {
       className={`size-4 shrink-0 text-muted-foreground transition-transform ${open ? "rotate-90" : ""}`}
     />
   );
+}
+
+/** A mount root's icon: its own (a contributed mount's), else by what keeps it. */
+export function mountIconName(mount: Pick<MountInfo, "icon" | "backend"> | undefined): string {
+  if (mount?.icon && mount.icon in ICONS) return mount.icon;
+  return mount?.backend === "memory" ? "memory-stick" : "hard-drive";
+}
+
+export function MountIcon({ mount }: { mount: MountInfo | undefined }) {
+  return <EntryIcon name={mountIconName(mount)} />;
 }

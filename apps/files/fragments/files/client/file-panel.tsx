@@ -28,7 +28,7 @@ import {
 } from "react";
 import { openCommand, report } from "./commands.js";
 import { dragUris, isFilesDrag, modifierOp, setDragData } from "./dnd.js";
-import { list, onChange, own, stat } from "./files.js";
+import { list, onChange, onMountsChange, own, stat } from "./files.js";
 import { onLanguage, sizeUnits, t, tp, useLanguage } from "./i18n.js";
 import { EntryIcon, iconName } from "./icons.js";
 import {
@@ -108,11 +108,15 @@ export function FilePanelView({ panel }: { panel: ViewPanel }) {
     };
   }, [panel, claim, source]);
 
-  // The mounts (their titles in the interface language: listed again when it changes).
+  // The mounts (their titles in the interface language: listed again when it changes, and when a
+  // contributed mount comes, changes or goes).
+  const [mountsVersion, setMountsVersion] = useState(0);
+  useEffect(() => onMountsChange(() => setMountsVersion((v) => v + 1)), []);
   useEffect(() => {
     void language;
+    void mountsVersion;
     void list("file:///").then(setMounts, () => {});
-  }, [language]);
+  }, [language, mountsVersion]);
 
   /** Show another folder (and sort): the panel's input and title follow, so a reload keeps it. */
   const navigate = useCallback(

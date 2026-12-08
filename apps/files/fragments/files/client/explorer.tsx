@@ -7,7 +7,7 @@ import { type A2ui, installedA2ui } from "@statewalker/system.a2ui";
 import { A2uiSurface, createRegistry } from "@statewalker/system.a2ui/client";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { welcomeOnce } from "./commands.js";
-import { FILES, mountTitle, own, storage } from "./files.js";
+import { FILES, mountTitle, onMountsChange, own, storage } from "./files.js";
 import { onLanguage, t } from "./i18n.js";
 import type { MountInfo } from "./model.js";
 import { PanelContext, type ViewPanel } from "./panel.js";
@@ -105,29 +105,34 @@ export function ExplorerView({ panel }: { panel?: ViewPanel }) {
     };
   }, [a2ui, panel]);
 
-  // Another interface language: the mounts' titles and the storage's name in it.
-  useEffect(
-    () =>
-      onLanguage(() => {
-        void (async () => {
-          const { mounts } = await storage();
-          panel?.setContext({ filesStorage: storageName(mounts) });
-          if (!a2ui.surface(EXPLORER_SURFACE)) return;
-          await a2ui.process(
-            {
-              version: "1.0",
-              updateDataModel: {
-                surfaceId: EXPLORER_SURFACE,
-                path: "/roots",
-                value: rootsOf(mounts),
-              },
+  // Another interface language, or the mounts changed (a contributed one came, changed or went):
+  // the roots and their titles, and the storage's name.
+  useEffect(() => {
+    const update = () => {
+      void (async () => {
+        const { mounts } = await storage();
+        panel?.setContext({ filesStorage: storageName(mounts) });
+        if (!a2ui.surface(EXPLORER_SURFACE)) return;
+        await a2ui.process(
+          {
+            version: "1.0",
+            updateDataModel: {
+              surfaceId: EXPLORER_SURFACE,
+              path: "/roots",
+              value: rootsOf(mounts),
             },
-            { origin: "user" },
-          );
-        })();
-      }),
-    [a2ui, panel],
-  );
+          },
+          { origin: "user" },
+        );
+      })();
+    };
+    const offLanguage = onLanguage(update);
+    const offMounts = onMountsChange(update);
+    return () => {
+      offLanguage();
+      offMounts();
+    };
+  }, [a2ui, panel]);
 
   // Showing hidden files or another order lists the folders again.
   useEffect(() => {

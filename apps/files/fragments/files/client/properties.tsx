@@ -10,7 +10,7 @@ import { choicesFor, describe, isText, report } from "./commands.js";
 import { useA2ui } from "./explorer.js";
 import { FILES, fileTypes, mountTitle, onChange, stat, storage } from "./files.js";
 import { locale, onLanguage, sizeUnits, t, tp } from "./i18n.js";
-import { formatSize, mimeTypeOf, mountOf } from "./model.js";
+import { formatSize, type MountInfo, mimeTypeOf, mountOf } from "./model.js";
 import type { ViewPanel } from "./panel.js";
 import { explorerState, observeExplorer } from "./state.js";
 
@@ -54,9 +54,27 @@ function labels(): Record<string, string> {
   };
 }
 
+/** What keeps a mount, as File Properties shows it: `OPFS`, `memory`, or a contributed backend. */
+export function backendLabel(backend: string): string {
+  if (backend === "opfs") return "OPFS";
+  if (backend === "memory") return t("storage.memory", {}, "memory");
+  return backend.length <= 3 ? backend.toUpperCase() : backend;
+}
+
+/** A mount's line in File Properties: its title, its backend, and why it is unavailable. */
+function storageOf(mount: MountInfo): string {
+  const line = `${mountTitle(mount)} (${backendLabel(mount.backend)})`;
+  if (mount.status === "ready") return line;
+  return t(
+    "properties.unavailable",
+    { storage: line, reason: mount.reason || t("mount.unavailable", {}, "Unavailable") },
+    "{storage}: {reason}",
+  );
+}
+
 async function propertiesOf(uri: string | undefined): Promise<FileProperties> {
   if (!uri) return none();
-  const entry = await stat(uri);
+  const entry = await stat(uri).catch(() => undefined);
   if (!entry) return { ...none(), name: t("properties.gone", {}, "Gone"), uri };
   const { mounts } = await storage();
   const mount = mounts.find((m) => m.id === mountOf(uri));
@@ -92,9 +110,7 @@ async function propertiesOf(uri: string | undefined): Promise<FileProperties> {
       : "",
     type: mimeType,
     editor,
-    storage: mount
-      ? `${mountTitle(mount)} (${mount.backend === "opfs" ? "OPFS" : t("storage.memory", {}, "memory")})`
-      : "",
+    storage: mount ? storageOf(mount) : "",
   };
 }
 

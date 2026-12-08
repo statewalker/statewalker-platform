@@ -1,8 +1,10 @@
 // The files fragment's storage: the mounts (Browser Storage in the browser's private storage,
 // OPFS through webrun-files-browser, memory when OPFS is missing or `?storage=memory` asks;
-// Temporary in memory) behind one composite FilesApi, `/<mount>/<path>`, seeded when Browser
-// Storage is empty; the operations the commands run on it, by URI; the change events the
-// explorer follows; and what the fragment's own points (`editors`, `file-types`) and settings say.
+// Temporary in memory; and the mounts other fragments contribute on the `mount-types` point, ready
+// or unavailable, followed live) behind one composite FilesApi, `/<mount>/<path>`, rebuilt when
+// the mounts change; Browser Storage seeded when empty; the operations the commands run on it, by
+// URI (across two mounts a copy or move streams the bytes from one FilesApi into the other); the
+// change events the explorer follows; and what the fragment's own points and settings say.
 import {
   type ClientExtension,
   type ClientSettingsValues,
@@ -11,7 +13,6 @@ import {
 } from "@statewalker/client.core";
 import { type FilesApi, readFile } from "@statewalker/webrun-files";
 import { BrowserFilesApi } from "@statewalker/webrun-files-browser";
-import { CompositeFilesApi } from "@statewalker/webrun-files-composite";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { t, textOf } from "./i18n.js";
 import {
@@ -31,6 +32,7 @@ import {
   sortEntries,
   uriOf,
 } from "./model.js";
+import { composeFiles, MountRegistry, type MountTypeExtension } from "./mounts.js";
 import { seed } from "./seed.js";
 
 export const FILES = "org.statewalker.files";
@@ -64,13 +66,22 @@ export function settingsOf(values: ClientSettingsValues = own.values()): FilesSe
   };
 }
 
-/** The storages, opened once. */
+/** The storages as they are now: built-in and contributed mounts behind one FilesApi. */
 export interface Storage {
   readonly files: FilesApi;
   readonly mounts: readonly MountInfo[];
   /** Whether Browser Storage was empty and got the sample files. */
   readonly seeded: boolean;
 }
+
+/** The built-in mounts, opened once. */
+interface Builtins {
+  readonly mounts: readonly { readonly info: MountInfo; readonly files: FilesApi }[];
+  readonly seeded: boolean;
+}
+
+/** The ids of the built-in mounts, which no contributed mount may take. */
+export const BUILTIN_MOUNTS = ["browser", "temp"] as const;
 
 async function opfs(): Promise<FilesApi | undefined> {
   try {
@@ -92,20 +103,29 @@ function memoryAsked(): boolean {
   }
 }
 
-async function openStorage(): Promise<Storage> {
+async function openBuiltins(): Promise<Builtins> {
   const memory = memoryAsked() || settingsOf().defaultStorage === "memory";
   const browser = (memory ? undefined : await opfs()) ?? new MemFilesApi();
-  const mounts: MountInfo[] = [
+  const mounts = [
     {
-      id: "browser",
-      title: "Browser Storage",
-      backend: browser instanceof BrowserFilesApi ? "opfs" : "memory",
+      info: {
+        id: "browser",
+        title: "Browser Storage",
+        backend: browser instanceof BrowserFilesApi ? "opfs" : "memory",
+        status: "ready",
+      } satisfies MountInfo,
+      files: browser,
     },
-    { id: "temp", title: "Temporary", backend: "memory" },
+    {
+      info: {
+        id: "temp",
+        title: "Temporary",
+        backend: "memory",
+        status: "ready",
+      } satisfies MountInfo,
+      files: new MemFilesApi(),
+    },
   ];
-  const files = new CompositeFilesApi(new MemFilesApi())
-    .mount("/browser", browser)
-    .mount("/temp", new MemFilesApi());
   let seeded = false;
   let empty = true;
   for await (const _ of browser.list("/")) {
@@ -118,15 +138,69 @@ async function openStorage(): Promise<Storage> {
       await browser.write(path, [typeof content === "string" ? encoder.encode(content) : content]);
     seeded = true;
   }
-  return { files, mounts, seeded };
+  return { mounts, seeded };
 }
 
-let opened: Promise<Storage> | undefined;
+/** The mounts other fragments contribute (`mount-types`), followed live. */
+const contributed = new MountRegistry({ reserved: BUILTIN_MOUNTS });
 
-/** The storages, opened (and seeded) on first use. */
-export function storage(): Promise<Storage> {
-  opened ??= openStorage();
-  return opened;
+let builtins: Promise<Builtins> | undefined;
+let current: Storage | undefined;
+
+/** The storage of the built-in mounts and the contributed ones as they are now. */
+function compose(base: Builtins): Storage {
+  const others = contributed.mounts();
+  const mounts: MountInfo[] = [
+    ...base.mounts.map((m) => m.info),
+    ...others.map(
+      (m): MountInfo => ({
+        id: m.id,
+        title: m.title,
+        backend: m.backend ?? m.type,
+        status: m.status,
+        contributor: m.contributor,
+        ...(m.icon ? { icon: m.icon } : {}),
+        ...(m.reason ? { reason: m.reason } : {}),
+      }),
+    ),
+  ];
+  const files = composeFiles([
+    ...base.mounts.map((m) => ({ id: m.info.id, files: m.files })),
+    ...others.flatMap((m) => (m.files ? [{ id: m.id, files: m.files }] : [])),
+  ]);
+  return { files, mounts, seeded: base.seeded };
+}
+
+/** The storages now (the built-in ones opened and seeded on first use). */
+export async function storage(): Promise<Storage> {
+  builtins ??= openBuiltins();
+  const base = await builtins;
+  current ??= compose(base);
+  return current;
+}
+
+type MountsListener = (mounts: readonly MountInfo[]) => void;
+const mountsListeners = new Set<MountsListener>();
+
+/** Follow the mounts (contributed ones appear, change and go). Returns a disposer. */
+export function onMountsChange(listener: MountsListener): () => void {
+  mountsListeners.add(listener);
+  return () => {
+    mountsListeners.delete(listener);
+  };
+}
+
+contributed.onChange(() => {
+  current = undefined;
+  void storage().then(({ mounts }) => {
+    for (const listener of [...mountsListeners]) listener(mounts);
+    changed(uriOf("/"));
+  });
+});
+
+/** Wait (a while at most) for the contributed mounts being resolved: a reload's open tabs. */
+async function contributedSettled(): Promise<void> {
+  await Promise.race([contributed.settled(), new Promise((done) => setTimeout(done, 5000))]);
 }
 
 // --- Changes ---------------------------------------------------------------------------------
@@ -163,6 +237,10 @@ function follow(): void {
   points.observe(FILES, "file-types", (extensions) => {
     fileTypeExtensions = extensions;
   });
+  // The mount types: each one's source built from its reference, its mounts kept in step.
+  points.observe(FILES, "mount-types", (extensions) => {
+    contributed.update(extensions as readonly MountTypeExtension[]);
+  });
 }
 
 /** The editors other fragments contribute (the `editors` point), live. */
@@ -190,16 +268,38 @@ export async function roots(): Promise<string[]> {
   return (await storage()).mounts.map((m) => uriOf(`/${m.id}`));
 }
 
-/** A mount's title in the interface language (`mounts.<id>`), its own English title the fallback. */
+/**
+ * A mount's title in the interface language: a built-in one's `mounts.<id>` (its English title the
+ * fallback), a contributed one's as its contributor gave it.
+ */
 export function mountTitle(mount: MountInfo): string {
-  return t(`mounts.${mount.id}`, {}, mount.title);
+  return mount.contributor ? mount.title : t(`mounts.${mount.id}`, {}, mount.title);
 }
 
-/** The mount a URI is in; a `FilesError` for a URI outside every mount. */
-async function mountFor(uri: string): Promise<MountInfo> {
+/** The mounts now, in the Explorer's order. */
+export async function mounts(): Promise<readonly MountInfo[]> {
+  return (await storage()).mounts;
+}
+
+/**
+ * The mount a URI is in; a `FilesError` for a URI outside every mount, and (unless `root` asks
+ * only for the mount) for one in an unavailable mount. A mount not known yet is waited for while
+ * the contributed mounts are still being resolved (a reload's open tabs).
+ */
+async function mountFor(uri: string, root = false): Promise<MountInfo> {
   const id = mountOf(uri);
-  const mount = (await storage()).mounts.find((m) => m.id === id);
+  let mount = (await storage()).mounts.find((m) => m.id === id);
+  if (!mount) {
+    await contributedSettled();
+    mount = (await storage()).mounts.find((m) => m.id === id);
+  }
   if (!mount) throw filesError("no-mount", { uri }, "no mount holds {uri}");
+  if (!root && mount.status !== "ready")
+    throw filesError(
+      "unavailable",
+      { mount: mountTitle(mount), reason: mount.reason ?? "" },
+      "{mount} is unavailable: {reason}",
+    );
   return mount;
 }
 
@@ -209,7 +309,7 @@ export async function stat(uri: string): Promise<EntryInfo | undefined> {
   if (path === "/") return { uri: uriOf("/"), name: "", kind: "directory", size: 0, mtime: 0 };
   const { files } = await storage();
   if (isMountRoot(uri)) {
-    const mount = await mountFor(uri);
+    const mount = await mountFor(uri, true);
     return { uri: uriOf(path), name: mountTitle(mount), kind: "directory", size: 0, mtime: 0 };
   }
   await mountFor(uri);
@@ -257,6 +357,7 @@ export async function list(
   const entry = await statOrFail(uri);
   if (entry.kind !== "directory")
     throw filesError("not-a-folder", { uri }, "{uri} is not a folder");
+  await mountFor(uri);
   const types = fileTypes();
   const entries: EntryInfo[] = [];
   for await (const info of files.list(path)) {
