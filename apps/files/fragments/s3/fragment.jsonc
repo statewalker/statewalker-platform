@@ -1,0 +1,21 @@
+// The S3 fragment of apps/files (statewalker/statewalker-root#611): S3 storages mounted in the
+// Explorer. Its client half (fragment.client.jsonc, client/) contributes the mount type
+// `s3` to the files fragment, the Storages settings category with its view, the connection
+// commands and the secret family `S3_CONNECTION` the connections' keys are kept under. Its server
+// half (wrangler.jsonc, server/) holds the S3 clients: the host gives it each connection's secret
+// as an env binding, and it serves each connection as a FilesApi over HTTP, which the client half
+// mounts. No secret ever reaches the client half.
+{
+  "$schema": "../../node_modules/@statewalker/kernel.core/schemas/fragment.v1.schema.json",
+  "id": "org.statewalker.s3",
+  "version": "0.1.0",
+  "name": "S3 Storage",
+  "description": "Mount buckets of Amazon S3 and S3-compatible stores (MinIO, RustFS, R2) in the Explorer, their keys kept in the vault.",
+  "engines": {
+    "platform": "^0.1.0"
+  },
+  "aspects": {
+    "server": {},
+    "client": {}
+  }
+}
