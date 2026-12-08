@@ -2,11 +2,6 @@
 // search, bracket matching, a syntax mode per language, and a theme drawn from the shadcn tokens
 // (light and dark follow the shell's `.dark`, through the CSS variables code.css defines).
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
-import { css } from "@codemirror/lang-css";
-import { html } from "@codemirror/lang-html";
-import { javascript } from "@codemirror/lang-javascript";
-import { json } from "@codemirror/lang-json";
-import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import {
   bracketMatching,
   foldGutter,
@@ -16,7 +11,7 @@ import {
   syntaxHighlighting,
 } from "@codemirror/language";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
-import { EditorState, type Extension } from "@codemirror/state";
+import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import {
   crosshairCursor,
   drawSelection,
@@ -32,22 +27,37 @@ import {
 import { tags as t } from "@lezer/highlight";
 import type { EditorLanguage } from "./languages.js";
 
-/** The syntax mode of a language. */
-export function languageSupport(id: EditorLanguage["id"]): Extension {
+/**
+ * The syntax mode of a language, loaded on demand (each mode is a chunk of its own, so a fragment
+ * only downloads the modes of the files it opens). Module objects, never destructured imports.
+ */
+export async function languageSupport(id: EditorLanguage["id"]): Promise<Extension> {
   switch (id) {
-    case "markdown":
-      return markdown({ base: markdownLanguage });
-    case "javascript":
-      return javascript({ jsx: true });
-    case "typescript":
-      return javascript({ typescript: true, jsx: true });
-    case "json":
-      return json();
-    case "css":
-      return css();
+    case "markdown": {
+      const m = await import("@codemirror/lang-markdown");
+      return m.markdown({ base: m.markdownLanguage });
+    }
+    case "javascript": {
+      const m = await import("@codemirror/lang-javascript");
+      return m.javascript({ jsx: true });
+    }
+    case "typescript": {
+      const m = await import("@codemirror/lang-javascript");
+      return m.javascript({ typescript: true, jsx: true });
+    }
+    case "json": {
+      const m = await import("@codemirror/lang-json");
+      return m.json();
+    }
+    case "css": {
+      const m = await import("@codemirror/lang-css");
+      return m.css();
+    }
     case "html":
-    case "xml":
-      return html();
+    case "xml": {
+      const m = await import("@codemirror/lang-html");
+      return m.html();
+    }
     default:
       return [];
   }
@@ -186,6 +196,7 @@ export function createEditor(
       callbacks.onCursor(line.number, head - line.from + 1);
     }
   });
+  const mode = new Compartment();
   const view = new EditorView({
     parent,
     state: EditorState.create({
@@ -214,13 +225,20 @@ export function createEditor(
           indentWithTab,
         ]),
         syntaxHighlighting(highlight),
-        languageSupport(language.id),
+        mode.of([]),
         language.id === "markdown" ? EditorView.lineWrapping : [],
         theme,
         listener,
       ],
     }),
   });
+  void languageSupport(language.id).then(
+    (support) => {
+      // The editor may be gone by now (its tab closed while the mode loaded).
+      if (view.dom.isConnected) view.dispatch({ effects: mode.reconfigure(support) });
+    },
+    () => undefined,
+  );
   return view;
 }
 
