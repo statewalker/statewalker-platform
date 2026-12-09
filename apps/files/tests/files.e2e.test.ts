@@ -100,6 +100,16 @@ describe("the files demo", () => {
     expect(
       (await views(page)).find((v) => v.instance === "file:///browser/media/gradient.png")?.view,
     ).toBe("org.statewalker.fragment-image-viewer/viewer");
+    // The viewer read the image through the streamed `read`: the picture decoded.
+    await expect
+      .poll(() =>
+        page
+          .locator('img[src^="blob:"]')
+          .first()
+          .evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)
+          .catch(() => false),
+      )
+      .toBe(true);
     expect(errors).toEqual([]);
   });
 
@@ -398,4 +408,96 @@ describe("the files demo", () => {
     );
     expect(errors).toEqual([]);
   });
+
+  it("streams 200 MB through `write` and `read` between two mounts, in chunks of at most 1 MiB", async () => {
+    const { page, errors } = await open();
+    const result = await page.evaluate(async (id) => {
+      const SIZE = 200 * 1024 * 1024;
+      const MADE = 4 * 1024 * 1024;
+      const MAX = 1024 * 1024;
+      const call = window.platform.commands.call.bind(window.platform.commands);
+      // The source: 4 MiB chunks made only when pulled, never the file at once.
+      let made = 0;
+      let consumed = 0;
+      let ahead = 0;
+      const source = new ReadableStream<Uint8Array>(
+        {
+          pull(controller) {
+            if (made >= SIZE) return controller.close();
+            const chunk = new Uint8Array(Math.min(MADE, SIZE - made)).fill((made / MADE) % 251);
+            made += chunk.length;
+            ahead = Math.max(ahead, made - consumed);
+            controller.enqueue(chunk);
+          },
+        },
+        { highWaterMark: 0 },
+      );
+      const counted = source.pipeThrough(
+        new TransformStream<Uint8Array, Uint8Array>({
+          transform(chunk, controller) {
+            consumed += chunk.length;
+            controller.enqueue(chunk);
+          },
+        }),
+      );
+      const written = await call<{ size: number }>(`${id}/write`, {
+        uri: "file:///temp/big.bin",
+        stream: counted,
+      });
+      // Temporary to Browser Storage: the read stream written into the other mount.
+      let chunks = 0;
+      let largest = 0;
+      const read = await call<{ stream: ReadableStream<Uint8Array>; size: number }>(`${id}/read`, {
+        uri: "file:///temp/big.bin",
+        encoding: "stream",
+      });
+      const watched = read.stream.pipeThrough(
+        new TransformStream<Uint8Array, Uint8Array>({
+          transform(chunk, controller) {
+            chunks += 1;
+            largest = Math.max(largest, chunk.length);
+            controller.enqueue(chunk);
+          },
+        }),
+      );
+      const copied = await call<{ size: number }>(`${id}/write`, {
+        uri: "file:///browser/big.bin",
+        stream: watched,
+      });
+      // The copy, read back as a stream: its bytes checked chunk by chunk.
+      const back = await call<{ stream: ReadableStream<Uint8Array> }>(`${id}/read`, {
+        uri: "file:///browser/big.bin",
+        encoding: "stream",
+      });
+      let offset = 0;
+      let wrong = 0;
+      for await (const chunk of back.stream as unknown as AsyncIterable<Uint8Array>) {
+        for (let i = 0; i < chunk.length; i += 65536)
+          if (chunk[i] !== Math.floor((offset + i) / MADE) % 251) wrong += 1;
+        offset += chunk.length;
+      }
+      return {
+        written: written.size,
+        size: read.size,
+        copied: copied.size,
+        chunks,
+        largest,
+        ahead,
+        offset,
+        wrong,
+        max: MAX,
+        made: MADE,
+      };
+    }, FILES);
+    expect(result.written).toBe(200 * 1024 * 1024);
+    expect(result.size).toBe(200 * 1024 * 1024);
+    expect(result.copied).toBe(200 * 1024 * 1024);
+    expect(result.offset).toBe(200 * 1024 * 1024);
+    expect(result.wrong).toBe(0);
+    expect(result.largest).toBeLessThanOrEqual(result.max);
+    expect(result.chunks).toBeGreaterThanOrEqual(200);
+    // The writer took the source chunk by chunk: never more than a couple of chunks ahead.
+    expect(result.ahead).toBeLessThanOrEqual(2 * result.made);
+    expect(errors).toEqual([]);
+  }, 120_000);
 });

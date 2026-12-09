@@ -12,7 +12,9 @@ import {
   settings,
 } from "@statewalker/client.core";
 import {
+  type ByteStream,
   childOf,
+  chunksOf,
   composeFiles,
   type EditorData,
   type EntryInfo,
@@ -29,6 +31,7 @@ import {
   parentOf,
   pathOf,
   sortEntries,
+  streamOf,
   uriOf,
 } from "@statewalker/files.core";
 import { type FilesApi, readFile } from "@statewalker/webrun-files";
@@ -388,14 +391,50 @@ export async function readBytes(uri: string): Promise<{ entry: EntryInfo; bytes:
   return { entry, bytes: await readFile((await storage()).files, pathOf(uri)) };
 }
 
+/**
+ * A file as a stream of its bytes (statewalker/statewalker-root#629): chunks read from its mount
+ * only as the stream is pulled, none larger than `STREAM_CHUNK`; cancelling it closes the file.
+ */
+export async function readStream(uri: string): Promise<{ entry: EntryInfo; stream: ByteStream }> {
+  const entry = await statOrFail(uri);
+  if (entry.kind !== "file") throw filesError("is-a-folder", { uri }, "{uri} is a folder");
+  return { entry, stream: streamOf((await storage()).files.read(pathOf(uri))) };
+}
+
 /** Write a file (its folders made as needed); a `FilesError` on a mount root or a folder. */
 export async function writeBytes(uri: string, bytes: Uint8Array): Promise<EntryInfo> {
+  return writeChunks(uri, [bytes]);
+}
+
+/**
+ * Write a file from a stream of its bytes, chunk by chunk as the mount takes them; a `FilesError`
+ * on a mount root or a folder (the stream then cancelled).
+ */
+export async function writeStream(uri: string, stream: ByteStream): Promise<EntryInfo> {
+  try {
+    await checkWritable(uri);
+  } catch (error) {
+    await stream.cancel(error).catch(() => {});
+    throw error;
+  }
+  return writeChunks(uri, chunksOf(stream), true);
+}
+
+async function checkWritable(uri: string): Promise<void> {
   if (pathOf(uri) === "/" || isMountRoot(uri))
     throw filesError("not-a-file", { uri }, "{uri} is not a file");
   await mountFor(uri);
   const existing = await stat(uri);
   if (existing?.kind === "directory") throw filesError("is-a-folder", { uri }, "{uri} is a folder");
-  await (await storage()).files.write(pathOf(uri), [bytes]);
+}
+
+async function writeChunks(
+  uri: string,
+  chunks: Iterable<Uint8Array> | AsyncIterable<Uint8Array>,
+  checked = false,
+): Promise<EntryInfo> {
+  if (!checked) await checkWritable(uri);
+  await (await storage()).files.write(pathOf(uri), chunks);
   changed(parentOf(uri));
   return statOrFail(uri);
 }

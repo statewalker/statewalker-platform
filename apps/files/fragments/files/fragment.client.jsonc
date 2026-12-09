@@ -332,7 +332,7 @@
         "operation": {
           "operationId": "read",
           "summary": "Read a file",
-          "description": "A file's content, as UTF-8 text (default) or base64, with its MIME type, size and last change.",
+          "description": "A file's content, as UTF-8 text (default), base64, or a stream of its bytes, with its MIME type, size and last change. `stream` (a ReadableStream of Uint8Array chunks, read from the storage as it is pulled) is for callers on the command bus itself; gated callers (agents, MCP, HTTP) use `text` or `base64`.",
           "requestBody": {
             "required": true,
             "content": {
@@ -347,8 +347,8 @@
                       "pattern": "^file:///"
                     },
                     "encoding": {
-                      "enum": ["text", "base64"],
-                      "description": "`text` by default."
+                      "enum": ["text", "base64", "stream"],
+                      "description": "`text` by default; `stream` answers with `stream` in place of the content (on the command bus only)."
                     }
                   }
                 }
@@ -374,6 +374,10 @@
                       },
                       "base64": {
                         "type": "string"
+                      },
+                      "stream": {
+                        "description": "With `encoding: stream`: a ReadableStream of the file's bytes (Uint8Array chunks of at most 1 MiB, read from the storage as it is pulled; cancel it to stop). Not JSON: it passes only on the command bus.",
+                        "contentMediaType": "application/octet-stream"
                       },
                       "mimeType": {
                         "type": "string"
@@ -403,7 +407,7 @@
         "operation": {
           "operationId": "write",
           "summary": "Write a file",
-          "description": "Write a file's content (UTF-8 `text`, or `base64` bytes), creating it and its folders as needed.",
+          "description": "Write a file's content (UTF-8 `text`, `base64` bytes, or a `stream` of bytes), creating it and its folders as needed. `stream` (a ReadableStream of Uint8Array chunks, written as the storage takes them) is for callers on the command bus itself; gated callers (agents, MCP, HTTP) use `text` or `base64`.",
           "requestBody": {
             "required": true,
             "content": {
@@ -422,6 +426,10 @@
                     },
                     "base64": {
                       "type": "string"
+                    },
+                    "stream": {
+                      "description": "A ReadableStream of the file's bytes (Uint8Array chunks), written chunk by chunk as the storage takes them. Not JSON: it passes only on the command bus. One of `text`, `base64` and `stream`.",
+                      "contentMediaType": "application/octet-stream"
                     }
                   }
                 }
@@ -2806,7 +2814,9 @@
           "errors.editor-refuses": "The editor \"{editor}\" does not open {name}.",
           "errors.is-folder": "{name} is a folder.",
           "errors.no-editor": "Nothing opens {name}.",
-          "errors.text-and-base64": "Give `text` or `base64`, not both.",
+          "errors.one-content": "Give one of `text`, `base64` or `stream`.",
+          "errors.stream-user-only": "A `stream` passes only on the command bus; use `text` or `base64`.",
+          "errors.not-a-stream": "`stream` must be a ReadableStream of bytes.",
           "errors.name-taken": "{name} exists already.",
           "errors.mount-rename": "A mount cannot be renamed.",
           "errors.mount-cut": "A mount cannot be cut.",
@@ -2950,7 +2960,7 @@
           "commands.paste.title": "Coller",
           "commands.properties.description": "Afficher la vue Propriétés du fichier pour un fichier ou un dossier (la sélection par défaut).",
           "commands.properties.title": "Propriétés du fichier",
-          "commands.read.description": "Le contenu d'un fichier, en texte UTF-8 (par défaut) ou en base64, avec son type MIME, sa taille et sa dernière modification.",
+          "commands.read.description": "Le contenu d'un fichier, en texte UTF-8 (par défaut), en base64 ou en flux de ses octets, avec son type MIME, sa taille et sa dernière modification. Le `stream` (un ReadableStream de morceaux Uint8Array, lus au fur et à mesure) est réservé aux appels sur le bus de commandes ; les appelants contrôlés (agents, MCP, HTTP) utilisent `text` ou `base64`.",
           "commands.read.title": "Lire un fichier",
           "commands.refresh.description": "Relire les dossiers de l'explorateur.",
           "commands.refresh.title": "Actualiser l'explorateur",
@@ -2962,7 +2972,7 @@
           "commands.show-explorer.title": "Afficher l'explorateur",
           "commands.stat.description": "Ce qui se trouve à une URI : un fichier (taille, dernière modification, type MIME) ou un dossier, ou `exists: false`.",
           "commands.stat.title": "Informations sur un fichier",
-          "commands.write.description": "Écrire le contenu d'un fichier (`text` UTF-8 ou octets `base64`), en créant le fichier et ses dossiers si besoin.",
+          "commands.write.description": "Écrire le contenu d'un fichier (`text` UTF-8, octets `base64` ou `stream` d'octets), en créant le fichier et ses dossiers si besoin. Le `stream` (un ReadableStream de morceaux Uint8Array, écrits au fur et à mesure) est réservé aux appels sur le bus de commandes ; les appelants contrôlés (agents, MCP, HTTP) utilisent `text` ou `base64`.",
           "commands.write.title": "Écrire un fichier",
           "default-editor.current": "Par défaut actuel",
           "delete.contents-many": " et tout leur contenu",
@@ -3057,7 +3067,9 @@
           "errors.nothing-to-paste": "Rien à coller : copiez ou coupez d'abord un fichier.",
           "errors.select-entry": "Sélectionnez d'abord un fichier ou un dossier dans l'explorateur.",
           "errors.select-file": "Sélectionnez d'abord un fichier dans l'explorateur.",
-          "errors.text-and-base64": "Donnez `text` ou `base64`, pas les deux.",
+          "errors.one-content": "Donnez un seul de `text`, `base64` ou `stream`.",
+          "errors.stream-user-only": "Un `stream` ne passe que sur le bus de commandes ; utilisez `text` ou `base64`.",
+          "errors.not-a-stream": "`stream` doit être un ReadableStream d'octets.",
           "failed.action": "Échec de « {action} »",
           "failed.drop": "Impossible de déposer",
           "failed.move": "Impossible de déplacer",
@@ -3227,7 +3239,7 @@
           "commands.paste.title": "Einfügen",
           "commands.properties.description": "Die Ansicht Dateieigenschaften für eine Datei oder einen Ordner (standardmäßig die Auswahl) anzeigen.",
           "commands.properties.title": "Dateieigenschaften",
-          "commands.read.description": "Der Inhalt einer Datei als UTF-8-Text (Standard) oder base64, mit MIME-Typ, Größe und letzter Änderung.",
+          "commands.read.description": "Der Inhalt einer Datei als UTF-8-Text (Standard), base64 oder als Strom ihrer Bytes, mit MIME-Typ, Größe und letzter Änderung. `stream` (ein ReadableStream von Uint8Array-Stücken, gelesen, während er gelesen wird) ist nur für Aufrufe auf dem Befehlsbus; geprüfte Aufrufer (Agenten, MCP, HTTP) verwenden `text` oder `base64`.",
           "commands.read.title": "Datei lesen",
           "commands.refresh.description": "Die Ordner des Explorers neu einlesen.",
           "commands.refresh.title": "Explorer aktualisieren",
@@ -3239,7 +3251,7 @@
           "commands.show-explorer.title": "Explorer anzeigen",
           "commands.stat.description": "Was sich unter einer URI befindet: eine Datei (Größe, letzte Änderung, MIME-Typ), ein Ordner oder `exists: false`.",
           "commands.stat.title": "Dateiinformationen",
-          "commands.write.description": "Den Inhalt einer Datei schreiben (UTF-8-`text` oder `base64`-Bytes) und Datei und Ordner bei Bedarf anlegen.",
+          "commands.write.description": "Den Inhalt einer Datei schreiben (UTF-8-`text`, `base64`-Bytes oder ein `stream` von Bytes) und Datei und Ordner bei Bedarf anlegen. `stream` (ein ReadableStream von Uint8Array-Stücken, Stück für Stück geschrieben) ist nur für Aufrufe auf dem Befehlsbus; geprüfte Aufrufer (Agenten, MCP, HTTP) verwenden `text` oder `base64`.",
           "commands.write.title": "Datei schreiben",
           "default-editor.current": "Aktueller Standard",
           "delete.contents-many": " samt Inhalt",
@@ -3334,7 +3346,9 @@
           "errors.nothing-to-paste": "Nichts einzufügen: Kopieren oder schneiden Sie zuerst eine Datei aus.",
           "errors.select-entry": "Wählen Sie zuerst eine Datei oder einen Ordner im Explorer aus.",
           "errors.select-file": "Wählen Sie zuerst eine Datei im Explorer aus.",
-          "errors.text-and-base64": "Geben Sie `text` oder `base64` an, nicht beides.",
+          "errors.one-content": "Geben Sie genau eines von `text`, `base64` oder `stream` an.",
+          "errors.stream-user-only": "Ein `stream` geht nur über den Befehlsbus; verwenden Sie `text` oder `base64`.",
+          "errors.not-a-stream": "`stream` muss ein ReadableStream von Bytes sein.",
           "failed.action": "„{action}“ fehlgeschlagen",
           "failed.drop": "Ablegen fehlgeschlagen",
           "failed.move": "Verschieben fehlgeschlagen",
@@ -3504,7 +3518,7 @@
           "commands.paste.title": "Вставить",
           "commands.properties.description": "Показать представление «Свойства файла» для файла или папки (по умолчанию выделенных).",
           "commands.properties.title": "Свойства файла",
-          "commands.read.description": "Содержимое файла в виде текста UTF-8 (по умолчанию) или base64, с MIME-типом, размером и временем изменения.",
+          "commands.read.description": "Содержимое файла в виде текста UTF-8 (по умолчанию), base64 или потока его байтов, с MIME-типом, размером и временем изменения. `stream` (ReadableStream из фрагментов Uint8Array, читаемых по мере запроса) доступен только при вызове по шине команд; проверяемые вызывающие (агенты, MCP, HTTP) используют `text` или `base64`.",
           "commands.read.title": "Прочитать файл",
           "commands.refresh.description": "Заново прочитать папки проводника.",
           "commands.refresh.title": "Обновить проводник",
@@ -3516,7 +3530,7 @@
           "commands.show-explorer.title": "Показать проводник",
           "commands.stat.description": "Что находится по URI: файл (размер, время изменения, MIME-тип), папка или `exists: false`.",
           "commands.stat.title": "Сведения о файле",
-          "commands.write.description": "Записать содержимое файла (`text` в UTF-8 или байты `base64`), создав файл и папки при необходимости.",
+          "commands.write.description": "Записать содержимое файла (`text` в UTF-8, байты `base64` или `stream` байтов), создав файл и папки при необходимости. `stream` (ReadableStream из фрагментов Uint8Array, записываемых по частям) доступен только при вызове по шине команд; проверяемые вызывающие (агенты, MCP, HTTP) используют `text` или `base64`.",
           "commands.write.title": "Записать файл",
           "default-editor.current": "Текущий по умолчанию",
           "delete.contents-many": " со всем содержимым",
@@ -3611,7 +3625,9 @@
           "errors.nothing-to-paste": "Нечего вставлять: сначала скопируйте или вырежьте файл.",
           "errors.select-entry": "Сначала выберите файл или папку в проводнике.",
           "errors.select-file": "Сначала выберите файл в проводнике.",
-          "errors.text-and-base64": "Укажите `text` или `base64`, но не оба.",
+          "errors.one-content": "Укажите только одно из `text`, `base64` или `stream`.",
+          "errors.stream-user-only": "`stream` передаётся только по шине команд; используйте `text` или `base64`.",
+          "errors.not-a-stream": "`stream` должен быть ReadableStream байтов.",
           "failed.action": "Не удалось: {action}",
           "failed.drop": "Не удалось перетащить",
           "failed.move": "Не удалось переместить",
