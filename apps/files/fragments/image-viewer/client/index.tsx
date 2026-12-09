@@ -1,6 +1,6 @@
 // The client half of the image viewer: one tab per image (the `viewer` view, opened by
 // org.statewalker.fragment-files for image/* through the `editors` point), read through
-// org.statewalker.fragment-files' `read` as base64 and shown from a blob: URL in an <img> (an SVG's scripts
+// org.statewalker.fragment-files' `read` as a stream (statewalker/statewalker-root#629) and shown from a blob: URL in an <img> (an SVG's scripts
 // never run there), on a checkerboard. Zoom: fit (the default), actual size, the presets in
 // between, ctrl+wheel, the view's title buttons and keys; a click on the image toggles fit and
 // actual size. React, shadcn and the
@@ -122,18 +122,21 @@ export function ImageViewerView({ panel }: { readonly panel: ViewPanel }) {
     let current = true;
     let url: string | undefined;
     commands
-      .call<{ base64?: string; mimeType: string; size: number; mtime: number }>(READ, {
+      .call<{ stream: ReadableStream<Uint8Array>; mimeType: string; mtime: number }>(READ, {
         uri,
-        encoding: "base64",
+        encoding: "stream",
       })
-      .then((read) => {
+      .then(async (read) => {
+        if (!current) {
+          await read.stream.cancel();
+          return;
+        }
+        // The file's chunks, gathered by the browser into a Blob as they arrive.
+        const content = await new Response(read.stream).blob();
         if (!current) return;
-        const binary = atob(read.base64 ?? "");
-        const bytes = new Uint8Array(binary.length);
-        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-        url = URL.createObjectURL(new Blob([bytes], { type: read.mimeType }));
+        url = URL.createObjectURL(new Blob([content], { type: read.mimeType }));
         setError(undefined);
-        setImage({ url, bytes: bytes.length, mtime: read.mtime });
+        setImage({ url, bytes: content.size, mtime: read.mtime });
       })
       .catch((e) => {
         if (!current) return;

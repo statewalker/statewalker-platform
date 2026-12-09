@@ -14,6 +14,7 @@ import {
   filesError,
   freeName,
   fromBase64,
+  isByteStream,
   isMountRoot,
   isTextType,
   isWithin,
@@ -37,6 +38,7 @@ import {
   namesIn,
   own,
   readBytes,
+  readStream,
   removeEntry,
   roots,
   settingsOf,
@@ -44,6 +46,7 @@ import {
   statOrFail,
   storage,
   writeBytes,
+  writeStream,
 } from "./files.js";
 import { t, tp } from "./i18n.js";
 import { currentSelection, requestSelect } from "./selection.js";
@@ -375,10 +378,43 @@ export async function openFileCommand(input: { uri?: string } = {}) {
 
 // --- Reading and writing ---------------------------------------------------------------------
 
-export async function readCommand(input: { uri: string; encoding?: "text" | "base64" }) {
+/**
+ * `stream` (a `ReadableStream`) passes only on the bus itself: for the user and system code, not
+ * for a gated caller (an agent, MCP, HTTP), whose input and output are JSON.
+ */
+function streamsAllowed(context: CommandContext | undefined): void {
+  const caller = context?.caller;
+  if (caller && !("kind" in caller && caller.kind === "user"))
+    throw filesError(
+      "stream-user-only",
+      {},
+      "A `stream` passes only on the command bus; use `text` or `base64`.",
+    );
+}
+
+/** What a handler gets beside its input (system.commands' `CommandContext`), as far as used. */
+interface CommandContext {
+  readonly caller?: { readonly kind: "user" } | { readonly capability: string };
+}
+
+export async function readCommand(
+  input: { uri: string; encoding?: "text" | "base64" | "stream" },
+  context?: CommandContext,
+) {
+  const encoding = input.encoding ?? "text";
+  if (encoding === "stream") {
+    streamsAllowed(context);
+    const { entry, stream } = await readStream(toUri(input.uri));
+    return {
+      uri: entry.uri,
+      stream,
+      mimeType: entry.mimeType ?? "application/octet-stream",
+      size: entry.size,
+      mtime: entry.mtime,
+    };
+  }
   const { entry, bytes } = await readBytes(toUri(input.uri));
   const mimeType = entry.mimeType ?? "application/octet-stream";
-  const encoding = input.encoding ?? "text";
   return {
     uri: entry.uri,
     ...(encoding === "base64"
@@ -390,9 +426,19 @@ export async function readCommand(input: { uri: string; encoding?: "text" | "bas
   };
 }
 
-export async function writeCommand(input: { uri: string; text?: string; base64?: string }) {
-  if (input.text !== undefined && input.base64 !== undefined)
-    throw filesError("text-and-base64", {}, "Give `text` or `base64`, not both.");
+export async function writeCommand(
+  input: { uri: string; text?: string; base64?: string; stream?: unknown },
+  context?: CommandContext,
+) {
+  const given = [input.text, input.base64, input.stream].filter((v) => v !== undefined).length;
+  if (given > 1) throw filesError("one-content", {}, "Give one of `text`, `base64` or `stream`.");
+  if (input.stream !== undefined) {
+    streamsAllowed(context);
+    if (!isByteStream(input.stream))
+      throw filesError("not-a-stream", {}, "`stream` must be a ReadableStream of bytes.");
+    const entry = await writeStream(toUri(input.uri), input.stream);
+    return { uri: entry.uri, size: entry.size, mtime: entry.mtime };
+  }
   const bytes =
     input.base64 !== undefined
       ? fromBase64(input.base64)
