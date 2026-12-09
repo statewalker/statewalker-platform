@@ -2890,8 +2890,8 @@ packages:
     resolution: {integrity: sha512-AG+olLB+teKhkQ2WYJeaZqJwNLjtWTz1waQIP/tEYITzVzpdHLP7IXx2c/bH2JTsNCgvWlkqdCv91xcb8lul8Q==}
     engines: {node: '>=6.9.0'}
 
-  '@babel/parser@7.29.17':
-    resolution: {integrity: sha512-I+0olVqWMm9bimQJc/5B3jn1nivNDXtnMtDVs07XdHzZLcWa2N/mlCTPmAsQg95QcKoXSuFD2Yz4fwdtoyk7DQ==}
+  '@babel/parser@7.29.18':
+    resolution: {integrity: sha512-4FReFlhYgNWMP0TtJaRKdaaARKakI6Gy6j47eOX5fEqVDO3UyftaxM9vHWvGLgWcX88sYJ8w+3ofHuBTrrpXDA==}
     engines: {node: '>=6.0.0'}
     hasBin: true
 
@@ -2899,8 +2899,8 @@ packages:
     resolution: {integrity: sha512-CvlZdpED5dsu21yK0DfpXksJWt1zeW09lY49hp7P9cA5Qedx/QkwEs1PfluSJjijH9i94oT9LmtgGWlPY8ISzw==}
     engines: {node: '>=6.9.0'}
 
-  '@babel/types@7.29.17':
-    resolution: {integrity: sha512-kzo3lZUbI0gARA4QvhmOTH/aws2SrZ880ECQRIjPPSrdfBM0bZCkj1U7UN2fB0GNeXayqCiLVXa2+1jAhn377Q==}
+  '@babel/types@7.29.18':
+    resolution: {integrity: sha512-mE7CnaDw8d6YZeACu9N6OVAI/XJ0G4QmWGBfQ0jC+1UOvZheAwPeygLhDZ1sCce9lR4q/NuCfa4r6Jqs86Mgcg==}
     engines: {node: '>=6.9.0'}
 
   '@balena/dockerignore@1.0.2':
@@ -3769,6 +3769,10 @@ packages:
 
   '@lunora/platform@1.0.0-alpha.85':
     resolution: {integrity: sha512-yrJDAeEzSWzdRrPTNkiFK20zPSfC/1t808pk9hdhH92SkYE9RIUl08UZXP3V8MnhCeTX/Audkxp+V2E1uh44rg==}
+    engines: {node: ^22.15.0 || >=24.11.0}
+
+  '@lunora/platform@1.0.0-alpha.87':
+    resolution: {integrity: sha512-FC9OergF8I2KCTcsgcKlaqghMUjZrI07IF1VX5f97td8foEvyj93WmJEMEDS+E1X9ly2PAugE7u/YGD5npFVcw==}
     engines: {node: ^22.15.0 || >=24.11.0}
 
   '@lunora/queue@1.0.0-alpha.147':
@@ -7853,8 +7857,8 @@ packages:
     peerDependencies:
       seroval: ^1.8.0
 
-  seroval@1.9.0:
-    resolution: {integrity: sha512-i/AC8EzI3LzDwAsFSZagNXviWzaOu3WXm9s740209cC1QMURLgfu0FCDhzgY2M6IExuMgjBJJDvd9IxLL5BSiA==}
+  seroval@1.9.1:
+    resolution: {integrity: sha512-sbu29ChyHTsd9QlGijwu1O89KPToJWudE2rIZAjybMd7jfZv3ZeWG2XUxhmI6JZPQityPb6MI0c6NmfqYuNfKg==}
     engines: {node: '>=20'}
 
   serve-static@2.2.1:
@@ -8762,13 +8766,13 @@ snapshots:
 
   '@babel/helper-validator-identifier@7.29.17': {}
 
-  '@babel/parser@7.29.17':
+  '@babel/parser@7.29.18':
     dependencies:
-      '@babel/types': 7.29.17
+      '@babel/types': 7.29.18
 
   '@babel/runtime@7.29.17': {}
 
-  '@babel/types@7.29.17':
+  '@babel/types@7.29.18':
     dependencies:
       '@babel/helper-string-parser': 7.29.17
       '@babel/helper-validator-identifier': 7.29.17
@@ -9571,7 +9575,7 @@ snapshots:
       '@lunora/ai': 1.0.0-alpha.167(zod@4.6.6)
       '@lunora/errors': 1.0.0-alpha.98
       '@lunora/mail': 1.0.0-alpha.143(@types/node@26.6.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@lunora/platform': 1.0.0-alpha.85
+      '@lunora/platform': 1.0.0-alpha.87
       '@lunora/server': 1.0.0-alpha.292(@cloudflare/workers-types@5.20261201.1)(@lunora/runtime@1.0.0-alpha.308(@cloudflare/workers-types@5.20261201.1)(@lunora/shard-engine@1.0.0-alpha.219(@cloudflare/workers-types@5.20261201.1)(zod@4.6.6))(@lunora/workflow@1.0.0-alpha.115)(zod@4.6.6))(zod@4.6.6)
       '@lunora/values': 1.0.0-alpha.97
       '@lunora/workflow': 1.0.0-alpha.115
@@ -10421,6 +10425,8 @@ snapshots:
 
   '@lunora/platform@1.0.0-alpha.85': {}
 
+  '@lunora/platform@1.0.0-alpha.87': {}
+
   '@lunora/queue@1.0.0-alpha.147':
     dependencies:
       '@lunora/errors': 1.0.0-alpha.96
@@ -10430,7 +10436,7 @@ snapshots:
   '@lunora/queue@1.0.0-alpha.150':
     dependencies:
       '@lunora/errors': 1.0.0-alpha.98
-      '@lunora/platform': 1.0.0-alpha.85
+      '@lunora/platform': 1.0.0-alpha.87
       '@lunora/wire': 1.0.0-alpha.8
       '@standard-schema/spec': 1.1.0
 
@@ -10543,7 +10549,7 @@ snapshots:
   '@lunora/scheduler@1.0.0-alpha.178(@lunora/runtime@1.0.0-alpha.308(@cloudflare/workers-types@5.20261201.1)(@lunora/shard-engine@1.0.0-alpha.219(@cloudflare/workers-types@5.20261201.1)(zod@4.6.6))(@lunora/workflow@1.0.0-alpha.115)(zod@4.6.6))':
     dependencies:
       '@lunora/errors': 1.0.0-alpha.98
-      '@lunora/platform': 1.0.0-alpha.85
+      '@lunora/platform': 1.0.0-alpha.87
       '@lunora/wire': 1.0.0-alpha.8
       '@visulima/cron-parser': 2.0.1
     optionalDependencies:
@@ -10741,7 +10747,7 @@ snapshots:
       '@lunora/errors': 1.0.0-alpha.98
       '@lunora/mail': 1.0.0-alpha.143(@types/node@26.6.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@lunora/notify': 1.0.0-alpha.118(@visulima/email@4.2.1(@react-email/render@2.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/node@26.6.4))
-      '@lunora/platform': 1.0.0-alpha.85
+      '@lunora/platform': 1.0.0-alpha.87
       '@lunora/queue': 1.0.0-alpha.150
       '@lunora/scheduler': 1.0.0-alpha.178(@lunora/runtime@1.0.0-alpha.308(@cloudflare/workers-types@5.20261201.1)(@lunora/shard-engine@1.0.0-alpha.219(@cloudflare/workers-types@5.20261201.1)(zod@4.6.6))(@lunora/workflow@1.0.0-alpha.115)(zod@4.6.6))
       '@lunora/server': 1.0.0-alpha.292(@cloudflare/workers-types@5.20261201.1)(@lunora/runtime@1.0.0-alpha.308(@cloudflare/workers-types@5.20261201.1)(@lunora/shard-engine@1.0.0-alpha.219(@cloudflare/workers-types@5.20261201.1)(zod@4.6.6))(@lunora/workflow@1.0.0-alpha.115)(zod@4.6.6))(zod@4.6.6)
@@ -12747,7 +12753,7 @@ snapshots:
 
   '@vue/compiler-core@3.5.47':
     dependencies:
-      '@babel/parser': 7.29.17
+      '@babel/parser': 7.29.18
       '@vue/shared': 3.5.47
       entities: 7.0.1
       estree-walker: 2.0.2
@@ -12760,7 +12766,7 @@ snapshots:
 
   '@vue/compiler-sfc@3.5.47':
     dependencies:
-      '@babel/parser': 7.29.17
+      '@babel/parser': 7.29.18
       '@vue/compiler-core': 3.5.47
       '@vue/compiler-dom': 3.5.47
       '@vue/compiler-ssr': 3.5.47
@@ -14569,11 +14575,11 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  seroval-plugins@1.9.0(seroval@1.9.0):
+  seroval-plugins@1.9.0(seroval@1.9.1):
     dependencies:
-      seroval: 1.9.0
+      seroval: 1.9.1
 
-  seroval@1.9.0: {}
+  seroval@1.9.1: {}
 
   serve-static@2.2.1:
     dependencies:
@@ -14671,8 +14677,8 @@ snapshots:
   solid-js@2.0.4:
     dependencies:
       '@solidjs/signals': 2.0.5
-      seroval: 1.9.0
-      seroval-plugins: 1.9.0(seroval@1.9.0)
+      seroval: 1.9.1
+      seroval-plugins: 1.9.0(seroval@1.9.1)
 
   sonic-boom@4.2.1:
     dependencies:
