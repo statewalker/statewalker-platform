@@ -1,4 +1,5 @@
 export * from "./archives.js";
+export * from "./baseline.js";
 export * from "./errors.js";
 export {
   type Extension,

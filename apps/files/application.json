@@ -1,5 +1,5 @@
 {
-  "$comment": "The application definition of apps/files (statewalker/statewalker-root#611): the browser-only Theia prototype (statewalker-shell-theia) rebuilt on the platform. Its brand (Theia's blue), its baseline fragments (the files fragment with the explorer and the mounts, and the three editors it picks from by MIME type) and its default layout: the Explorer in the left zone, the centre left to the editors the user opens.",
+  "$comment": "The application definition of apps/files (statewalker/statewalker-root#611): the browser-only Theia prototype (statewalker-shell-theia) rebuilt on the platform. Its brand (Theia's blue), its baseline fragments (the files fragment with the explorer and the mounts, and the editors it picks from by MIME type), each with the version range whose highest catalog archive it installs (statewalker/statewalker-root#628), and its default layout: the Explorer in the left zone, the centre left to the editors the user opens.",
   "id": "org.statewalker.apps.files",
   "brand": {
     "id": "files",
@@ -19,12 +19,12 @@
     }
   },
   "baseline": [
-    "org.statewalker.fragment-files",
-    "org.statewalker.fragment-text-editor",
-    "org.statewalker.fragment-markdown",
-    "org.statewalker.fragment-image-viewer",
-    "org.statewalker.fragment-portable-text",
-    "org.statewalker.fragment-s3"
+    { "id": "org.statewalker.fragment-files", "range": "^0.1.0" },
+    { "id": "org.statewalker.fragment-text-editor", "range": "^0.1.0" },
+    { "id": "org.statewalker.fragment-markdown", "range": "^0.1.0" },
+    { "id": "org.statewalker.fragment-image-viewer", "range": "^0.1.0" },
+    { "id": "org.statewalker.fragment-portable-text", "range": "^0.1.0" },
+    { "id": "org.statewalker.fragment-s3", "range": "^0.1.0" }
   ],
   "layout": {
     "zones": {

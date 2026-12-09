@@ -17,7 +17,11 @@ const { platform: booted } = await startApp({ application, platform, locale: nav
 HTTP and MCP endpoints the host relays to the page. Its options are `boot`'s (`BootOptions`): what
 differs between apps is an option, not a copy of the boot:
 
-- `application`, `platform`: the app's definitions;
+- `application`, `platform`: the app's definitions; a baseline entry is a fragment id (the
+  catalog's own archive of it) or `{ "id", "range" }` (the highest version of the catalog,
+  `archives/index.json`, inside the semver range: kernel.core's `pickArchive`), whose root files
+  the boot fetches from the archive's folder and installs, and whose code loads from there
+  (statewalker/statewalker-root#628);
 - `locale`, `defaultLocale`, `rememberLocale`: the interface language;
 - `attended` (system.security's attended mode), `agents` (`false`, or the model and whether
   agents get surfaces), `tasks`;
@@ -32,7 +36,7 @@ apps/notes, which places fragments on other hosts, calls `boot` itself with the 
 ## Modules
 
 - `start`: `startApp`, `serverHalves`, `within`.
-- `boot`: `boot`, `archiveRoots`, `ownSecretScope`, the `Platform` it returns.
+- `boot`: `boot`, `archiveRoots`, `catalogRoots`, `ownSecretScope`, the `Platform` it returns.
 - `fragment-servers`: the launch configuration (`readLaunchConfig`) and CellB's pool in the page
   (`startFragmentServers`).
 - `fragments-sw`, `fragment-shard`: the ServiceWorker and the shard worker `app-shell build`

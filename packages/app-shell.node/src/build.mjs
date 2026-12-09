@@ -15,6 +15,15 @@
 //                                      with the root files that folder overrides, its server half
 //                                      bundled from its own wrangler.jsonc; archives/index.json
 //                                      lists them under `upgrades`
+//   dist/archives/<id>-<version>.fragment.json
+//                                      each of those folders packed by fragment-build into one
+//                                      content-hashed archive (statewalker/statewalker-root#628)
+//   dist/archives/index.json           the catalog: the ids it serves (`fragments`), the later
+//                                      versions it offers as upgrades (`upgrades`), and every
+//                                      archive (`archives`: id, version, hash, the archive's path,
+//                                      the folder its files are served from unpacked, `upgrade`
+//                                      for the versions only offered as upgrades), from which a
+//                                      boot picks the archive of each baseline entry
 //   dist/fragments-sw.js,              the launch configuration `browser`: CellB's router (a
 //   dist/fragment-shard.js             ServiceWorker) and the shard worker running the server
 //                                      halves (statewalker/statewalker-root#259)
@@ -36,8 +45,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { bundleWorkerForBrowser } from "@statewalker/cellb/node";
+import { buildFragment, generateFragment } from "@statewalker/fragment-build.node";
 import { parseJsonc } from "@statewalker/kernel.core";
 import { commandCatalogue } from "@statewalker/system.commands";
 import semver from "semver";
@@ -245,15 +255,39 @@ async function buildUpgrades(source, manifest, out) {
   return versions.sort(semver.compare);
 }
 
+/**
+ * Pack a built archive folder with fragment-build (`<id>-<version>.fragment.json` beside it, in
+ * `archives/`): its catalog entry, `root` the folder its files are served from unpacked.
+ */
+async function packFolder(out, upgrade = false) {
+  const { id, version, hash, path } = await buildFragment(out, {
+    outDir: join(DIST, "archives"),
+  });
+  const archives = join(DIST, "archives");
+  return {
+    id,
+    version,
+    hash,
+    path: relative(archives, path).split(sep).join("/"),
+    root: `${relative(archives, out).split(sep).join("/")}/`,
+    ...(upgrade ? { upgrade: true } : {}),
+  };
+}
+
 async function buildFragments() {
   const ids = [];
   /** Each fragment's later versions, by id. */
   const upgrades = {};
+  /** Every archive packed: the catalog's entries. */
+  const archives = [];
   const fragments = join(ROOT, "fragments");
   for (const folder of readdirSync(fragments, { withFileTypes: true })) {
     if (!folder.isDirectory()) continue;
     const source = join(fragments, folder.name);
     generateLunora(source);
+    // A fragment.config.ts, when the folder has one, generates its root files first: the
+    // generated JSON is the contract (statewalker-root's fragment-manifest ADR).
+    await generateFragment(source);
     const manifest = parseJsonc(readFileSync(join(source, "fragment.jsonc"), "utf8")).value;
     const out = join(DIST, "archives", manifest.id);
     mkdirSync(out, { recursive: true });
@@ -289,10 +323,14 @@ async function buildFragments() {
       tailwind(join(source, dir, "index.css"), join(out, dir, "index.css"));
     }
     const versions = await buildUpgrades(source, manifest, out);
+    archives.push(await packFolder(out));
+    for (const version of versions) {
+      archives.push(await packFolder(join(DIST, "archives", `${manifest.id}@${version}`), true));
+    }
     if (versions.length) upgrades[manifest.id] = versions;
     ids.push(manifest.id);
   }
-  return { ids, upgrades };
+  return { ids, upgrades, archives };
 }
 
 /** The core fragments' server halves, for the browser's shard pool (not in the catalog). */
@@ -304,7 +342,7 @@ async function buildCoreServerHalves() {
   }
 }
 
-function writeIndex(fragments, upgrades) {
+function writeIndex(fragments, upgrades, archives) {
   const imports = Object.fromEntries(SHARED.map((s) => [s, `./shared/${fileOf(s)}`]));
   const html = `<!doctype html>
 <html lang="en">
@@ -327,7 +365,7 @@ ${JSON.stringify({ imports }, null, 2)}
   writeFileSync(join(DIST, "index.html"), html);
   writeFileSync(
     join(DIST, "archives", "index.json"),
-    `${JSON.stringify({ fragments, upgrades }, null, 2)}\n`,
+    `${JSON.stringify({ fragments, upgrades, archives }, null, 2)}\n`,
   );
 }
 
@@ -382,9 +420,9 @@ rmSync(DIST, { recursive: true, force: true });
 // The shell's build empties dist/: it goes first, the shared modules and the fragments beside it.
 await bundle({ entry: { main: join(ROOT, "src", "main.tsx") }, outDir: DIST, cssFileName: "main" });
 await bundle({ entry: writeShims(), outDir: join(DIST, "shared") });
-const { ids: fragments, upgrades } = await buildFragments();
+const { ids: fragments, upgrades, archives } = await buildFragments();
 await buildCoreServerHalves();
-writeIndex(fragments, upgrades);
+writeIndex(fragments, upgrades, archives);
 await buildFragmentHost();
 writeFileSync(join(DIST, "launch.json"), `${JSON.stringify({ fragments: "none" }, null, 2)}\n`);
 console.log(`${APP_NAME} built in ${DIST} (fragments: ${fragments.join(", ")})`);
