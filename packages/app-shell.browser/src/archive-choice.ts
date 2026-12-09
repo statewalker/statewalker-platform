@@ -62,20 +62,27 @@ export function catalogRoots(base: URL, index: () => Promise<CatalogIndex>): Arc
       return new URL(`archives/${versioned ? `${id}@${version}` : id}/`, base);
     },
     async installRootOf(entry) {
-      const picked = pickArchive((await index()).archives ?? [], entry);
+      const archives = (await index()).archives ?? [];
+      const picked = pickArchive(archives, entry);
       if (picked) return folderOf(base, picked);
-      if (typeof entry === "string") return new URL(`archives/${entry}/`, base);
+      // No catalog of archives (an older build, or index.json not answering): the fragment's
+      // folder, as before ranges. Only a catalog that lists archives can refuse a range.
+      if (typeof entry === "string" || archives.length === 0)
+        return new URL(`archives/${typeof entry === "string" ? entry : entry.id}/`, base);
       throw new Error(`The catalog has no archive of ${entry.id} in the range ${entry.range}`);
     },
   };
 }
 
-/** The archive roots the app serves under `base`, its catalog fetched once (again after a failure). */
+/** The archive roots the app serves under `base`, its catalog fetched once (again after any failure: a network error or a status other than 2xx). */
 export function archiveRoots(base: URL): ArchiveRoots {
   let loaded: Promise<CatalogIndex> | undefined;
   return catalogRoots(base, () => {
     loaded ??= fetch(new URL("archives/index.json", base))
-      .then((response) => (response.ok ? (response.json() as Promise<CatalogIndex>) : {}))
+      .then((response) => {
+        if (!response.ok) throw new Error(`archives/index.json: ${response.status}`);
+        return response.json() as Promise<CatalogIndex>;
+      })
       .catch(() => {
         loaded = undefined; // tried again next time
         return {};

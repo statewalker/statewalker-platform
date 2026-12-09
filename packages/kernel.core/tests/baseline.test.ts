@@ -48,9 +48,11 @@ describe("pickArchive", () => {
     const all = await catalog();
     expect(pickArchive(all, { id: FILES, range: "^0.1.0" })?.version).toBe("0.1.4");
     expect(pickArchive(all, { id: FILES, range: ">=0.1.0 <1.0.0" })?.version).toBe("0.3.0");
-    // A range may pick a version the catalog offers as an upgrade.
-    expect(pickArchive(all, { id: FILES, range: "*" })?.version).toBe("1.0.0");
-    expect(pickArchive(all, { id: EDITOR, range: "^2.0.0" })?.version).toBe("2.1.0");
+    // Never a version the catalog only offers as an upgrade: those are the user's to take, and a
+    // boot installing one would undo the user's rollback.
+    expect(pickArchive(all, { id: FILES, range: "*" })?.version).toBe("0.3.0");
+    expect(pickArchive(all, { id: EDITOR, range: "^2.0.0" })?.version).toBe("2.0.0");
+    expect(pickArchive(all, { id: EDITOR, range: "^2.1.0" })).toBeUndefined();
   });
 
   it("picks, for a plain id, the highest version the catalog serves as the fragment's own", async () => {

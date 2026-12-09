@@ -3,7 +3,7 @@ import semver from "semver";
 /**
  * One fragment of an application's baseline: its id alone, any version the catalog serves as
  * its own (the version it does not merely offer as an upgrade), or its id and a semver range,
- * the highest version of the catalog inside the range.
+ * the highest of those versions inside the range.
  */
 export type BaselineEntry = string | { readonly id: string; readonly range: string };
 
@@ -32,8 +32,9 @@ const RANGE_OPTIONS = { includePrerelease: true };
 
 /**
  * The catalog archive a baseline entry installs: for a plain id, the highest version the
- * catalog serves as the fragment's own (never one it only offers as an upgrade); for a range,
- * the highest version of the fragment inside it, upgrades included. `undefined` when none
+ * catalog serves as the fragment's own; for a range, the highest of those inside it. Never a
+ * version the catalog only offers as an upgrade: upgrades are the user's to take (and to roll
+ * back), so a boot that installed one would undo a rollback. `undefined` when none
  * matches. Throws for a range that is not a semver range. Archives whose version is not semver
  * are never picked.
  */
@@ -49,12 +50,8 @@ export function pickArchive<A extends CatalogArchive>(
   let best: A | undefined;
   for (const archive of catalog) {
     if (archive.id !== id || !semver.valid(archive.version)) continue;
-    if (
-      range === undefined
-        ? archive.upgrade
-        : !semver.satisfies(archive.version, range, RANGE_OPTIONS)
-    )
-      continue;
+    if (archive.upgrade) continue;
+    if (range !== undefined && !semver.satisfies(archive.version, range, RANGE_OPTIONS)) continue;
     if (!best || semver.gt(archive.version, best.version)) best = archive;
   }
   return best;

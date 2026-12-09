@@ -2,7 +2,12 @@
 // one the profile keeps only when an upgrade or a rollback left it; otherwise the catalog's, so an
 // update of the app that brings a fragment's new version reaches the user.
 import { describe, expect, it } from "vitest";
-import { type CatalogIndex, catalogRoots, reinstallFromProfile } from "../src/archive-choice.js";
+import {
+  archiveRoots,
+  type CatalogIndex,
+  catalogRoots,
+  reinstallFromProfile,
+} from "../src/archive-choice.js";
 
 const record = (version: string, upgrade?: boolean) => ({
   version,
@@ -55,15 +60,24 @@ describe("catalogRoots", () => {
   const roots = catalogRoots(base, async () => index);
 
   it("installs the highest catalog version inside a baseline entry's range", async () => {
-    expect((await roots.installRootOf({ id: ID, range: "^0.1.0" })).href).toBe(
+    const more = catalogRoots(base, async () => ({
+      ...index,
+      archives: [...(index.archives ?? []), entry("0.1.4", `${ID}-0.1.4/`)],
+    }));
+    expect((await more.installRootOf({ id: ID, range: "^0.1.0" })).href).toBe(
+      `https://app.example/archives/${ID}-0.1.4/`,
+    );
+    expect((await more.installRootOf({ id: ID, range: "~0.1.0 <0.1.4" })).href).toBe(
       `https://app.example/archives/${ID}/`,
     );
-    expect((await roots.installRootOf({ id: ID, range: ">=0.1.0 <1.0.0" })).href).toBe(
-      `https://app.example/archives/${ID}@0.2.0/`,
-    );
+  });
+
+  it("never installs a version the catalog only offers as an upgrade, for a range either", async () => {
+    // Upgrades are the user's to take and to roll back: a boot installing one would undo a rollback.
     expect((await roots.installRootOf({ id: ID, range: "*" })).href).toBe(
-      `https://app.example/archives/${ID}@1.0.0/`,
+      `https://app.example/archives/${ID}/`,
     );
+    await expect(roots.installRootOf({ id: ID, range: "^0.2.0" })).rejects.toThrow(/range/);
   });
 
   it("installs the catalog's own archive for a plain id, not a version offered as an upgrade", async () => {
@@ -81,11 +95,46 @@ describe("catalogRoots", () => {
     );
   });
 
+  it("looks for a ranged entry in its own folder when the catalog lists no archives", async () => {
+    // An older build, or an index.json that did not answer: as before ranges.
+    const bare = catalogRoots(base, async () => ({}));
+    expect((await bare.installRootOf({ id: ID, range: "^0.1.0" })).href).toBe(
+      `https://app.example/archives/${ID}/`,
+    );
+  });
+
   it("loads each installed version's code from that version's folder", async () => {
     expect((await roots.rootOf(ID, "0.2.0")).href).toBe(
       `https://app.example/archives/${ID}@0.2.0/`,
     );
     expect((await roots.rootOf(ID, "0.1.0")).href).toBe(`https://app.example/archives/${ID}/`);
     expect((await roots.rootOf(ID)).href).toBe(`https://app.example/archives/${ID}/`);
+  });
+});
+
+describe("archiveRoots", () => {
+  it("fetches the catalog again after a failed answer, rather than keeping it empty", async () => {
+    const answers = [
+      new Response("unavailable", { status: 503 }),
+      Response.json({
+        archives: [{ id: "org.example.a", version: "1.0.0", hash: "h", path: "p", root: "a-1/" }],
+      }),
+    ];
+    const fetches: string[] = [];
+    const original = globalThis.fetch;
+    globalThis.fetch = (async (url: URL) => {
+      fetches.push(String(url));
+      return answers.shift() as Response;
+    }) as typeof fetch;
+    try {
+      const roots = archiveRoots(new URL("https://app.example/"));
+      expect(await roots.index()).toEqual({});
+      expect((await roots.installRootOf({ id: "org.example.a", range: "^1.0.0" })).href).toBe(
+        "https://app.example/archives/a-1/",
+      );
+      expect(fetches).toHaveLength(2);
+    } finally {
+      globalThis.fetch = original;
+    }
   });
 });
