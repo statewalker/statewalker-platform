@@ -392,6 +392,20 @@ function streamsAllowed(context: CommandContext | undefined): void {
     );
 }
 
+/**
+ * A caller other than the user (an agent) names what it acts on: the selection it cannot see is
+ * never its default, so the approval the user gives shows the target (statewalker-root#630).
+ */
+function uriOfCaller(
+  uri: string | undefined,
+  context: CommandContext | undefined,
+): string | undefined {
+  const caller = context?.caller;
+  if (uri === undefined && caller && !("kind" in caller && caller.kind === "user"))
+    throw filesError("uri-required", {}, "Name the `uri`: an agent never acts on the selection.");
+  return uri;
+}
+
 /** What a handler gets beside its input (system.commands' `CommandContext`), as far as used. */
 interface CommandContext {
   readonly caller?: { readonly kind: "user" } | { readonly capability: string };
@@ -485,8 +499,11 @@ async function askName(
   return answer.value;
 }
 
-export async function newFileCommand(input: { uri?: string; name?: string } = {}) {
-  const folder = await folderFor(input.uri);
+export async function newFileCommand(
+  input: { uri?: string; name?: string } = {},
+  context?: CommandContext,
+) {
+  const folder = await folderFor(uriOfCaller(input.uri, context));
   const name =
     input.name ??
     (await askName("new-file", { folder: await displayName(folder), name: "" }, "create"));
@@ -502,8 +519,11 @@ export async function newFileCommand(input: { uri?: string; name?: string } = {}
   return { uri };
 }
 
-export async function newFolderCommand(input: { uri?: string; name?: string } = {}) {
-  const folder = await folderFor(input.uri);
+export async function newFolderCommand(
+  input: { uri?: string; name?: string } = {},
+  context?: CommandContext,
+) {
+  const folder = await folderFor(uriOfCaller(input.uri, context));
   const name =
     input.name ??
     (await askName("new-folder", { folder: await displayName(folder), name: "" }, "create"));
@@ -528,8 +548,11 @@ export async function moveTo(from: string, to: string): Promise<void> {
   await followMove(from, to);
 }
 
-export async function renameCommand(input: { uri?: string; name?: string } = {}) {
-  const uri = target(input.uri);
+export async function renameCommand(
+  input: { uri?: string; name?: string } = {},
+  context?: CommandContext,
+) {
+  const uri = target(uriOfCaller(input.uri, context));
   if (isMountRoot(uri)) throw filesError("mount-rename", {}, "A mount cannot be renamed.");
   const entry = await statOrFail(uri);
   const name = input.name ?? (await askName("rename", { name: entry.name }, "rename"));
@@ -559,8 +582,11 @@ export async function moveCommand(input: { from: string; to: string }) {
   }
 }
 
-export async function deleteCommand(input: { uri?: string; confirm?: boolean } = {}) {
-  const uris = targets(input.uri);
+export async function deleteCommand(
+  input: { uri?: string; confirm?: boolean } = {},
+  context?: CommandContext,
+) {
+  const uris = targets(uriOfCaller(input.uri, context));
   if (uris.some(isMountRoot))
     throw filesError("mount-delete", {}, "A mount's root cannot be deleted.");
   const entries = await Promise.all(uris.map(statOrFail));
@@ -662,8 +688,8 @@ export async function pasteCommand(input: { uri?: string } = {}) {
   return { uri: first };
 }
 
-export async function duplicateCommand(input: { uri?: string } = {}) {
-  const uri = target(input.uri);
+export async function duplicateCommand(input: { uri?: string } = {}, context?: CommandContext) {
+  const uri = target(uriOfCaller(input.uri, context));
   if (isMountRoot(uri)) throw filesError("mount-duplicate", {}, "A mount cannot be duplicated.");
   const entry = await statOrFail(uri);
   const folder = parentOf(uri);

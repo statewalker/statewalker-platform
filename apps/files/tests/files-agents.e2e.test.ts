@@ -168,6 +168,16 @@ describe("the files commands exposed to agents", () => {
     await expect(reply(page)).resolves.toMatch(new RegExp(`^${FILES}/write failed: `));
     await expect(fileText(page, "file:///browser/welcome.md")).resolves.toBe(before);
 
+    // Without a `uri` an agent's delete acts on nothing: the selection (here welcome.md, the open
+    // file's) is never its target, even once the call is allowed.
+    await page.locator('[role="treeitem"][data-uri="file:///browser/welcome.md"]').click();
+    await send(page, `call ${FILES}/delete {"confirm":false}`);
+    await approve(page, "delete", "Allow", '"confirm":false');
+    await expect(reply(page)).resolves.toBe(
+      `${FILES}/delete failed: handler-error: ${FILES}/delete`,
+    );
+    await expect(fileText(page, "file:///browser/welcome.md")).resolves.toBe(before);
+
     // Allowed, it writes.
     await send(
       page,
