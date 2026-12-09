@@ -35,8 +35,9 @@ const { platform } = await startApp({
   rememberLocale: true,
   // Data stored under the fragments' ids before their rename to `org.statewalker.fragment-*`.
   migrate: (stores) => migrateFragmentIds(stores),
-  // No agents and no tasks.
-  agents: false,
+  // Agent sessions on system.agents' default model (the fake one: no provider is configured), for
+  // the files commands exposed to agents (statewalker/statewalker-root#630); no tasks.
+  agents: {},
   tasks: false,
   // A fragment with a server half is activated without waiting for it: the S3 fragment reports a
   // storage unavailable until its server half answers, and a page whose ServiceWorkers are

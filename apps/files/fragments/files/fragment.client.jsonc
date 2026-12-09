@@ -394,6 +394,9 @@
               }
             }
           }
+        },
+        "exposures": {
+          "agent": { "action": "read" }
         }
       },
       "reference": {
@@ -462,6 +465,9 @@
               }
             }
           }
+        },
+        "exposures": {
+          "agent": { "action": "write" }
         }
       },
       "reference": {
@@ -537,6 +543,9 @@
               }
             }
           }
+        },
+        "exposures": {
+          "agent": { "action": "read" }
         }
       },
       "reference": {
@@ -621,6 +630,9 @@
               }
             }
           }
+        },
+        "exposures": {
+          "agent": { "action": "read" }
         }
       },
       "reference": {
@@ -791,6 +803,9 @@
               }
             }
           }
+        },
+        "exposures": {
+          "agent": { "action": "write" }
         }
       },
       "reference": {
@@ -844,6 +859,9 @@
               }
             }
           }
+        },
+        "exposures": {
+          "agent": { "action": "write" }
         }
       },
       "reference": {
@@ -897,6 +915,9 @@
               }
             }
           }
+        },
+        "exposures": {
+          "agent": { "action": "write" }
         }
       },
       "reference": {
@@ -949,6 +970,9 @@
               }
             }
           }
+        },
+        "exposures": {
+          "agent": { "action": "write" }
         }
       },
       "reference": {
@@ -1133,6 +1157,9 @@
               }
             }
           }
+        },
+        "exposures": {
+          "agent": { "action": "write" }
         }
       },
       "reference": {
@@ -1190,6 +1217,9 @@
               }
             }
           }
+        },
+        "exposures": {
+          "agent": { "action": "write" }
         }
       },
       "reference": {
@@ -1269,6 +1299,9 @@
               }
             }
           }
+        },
+        "exposures": {
+          "agent": { "action": "write" }
         }
       },
       "reference": {
@@ -1348,6 +1381,9 @@
               }
             }
           }
+        },
+        "exposures": {
+          "agent": { "action": "write" }
         }
       },
       "reference": {
