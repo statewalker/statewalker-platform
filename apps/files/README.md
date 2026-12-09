@@ -77,8 +77,8 @@ Each is `org.statewalker.fragment-files/<id>`; those with no required input appe
 | `open { uri?, editor? }` | Open a file in its default editor (or the one named) and reveal it; a folder is revealed and expanded |
 | `open-with { uri? }` | Pick one of the file's editors in a dialog |
 | `open-file` | Ask for a path or URI and open it |
-| `read { uri, encoding? }` → `{ text \| base64, mimeType, size, mtime }` | Read a file |
-| `write { uri, text \| base64 }` | Write a file, creating its folders |
+| `read { uri, encoding? }` → `{ text \| base64 \| stream, mimeType, size, mtime }` | Read a file; `encoding: "stream"` answers a `ReadableStream` of its bytes (chunks of at most 1 MiB, read as pulled), on the bus only |
+| `write { uri, text \| base64 \| stream }` | Write a file, creating its folders; a `stream` is written chunk by chunk, on the bus only |
 | `stat { uri }` → entry with `exists`, or `{ uri, exists: false }` | What is at a URI |
 | `list { uri }` → `{ entries }` | A folder's entries (`file:///` lists the mounts) |
 | `mime-type { uri }`, `editors-for { uri }` | A name's MIME type; the editors that take it |
@@ -93,6 +93,8 @@ Each is `org.statewalker.fragment-files/<id>`; those with no required input appe
 | `configure-default-editor { uri?, editor? }` | Make an editor the default of the file's kind: `editor.markdown` for Markdown, else an `editor.associations` entry (`*.ext=<id>`) |
 
 Without a `uri`, a command acts on the selection of the view last used: the Explorer, or a file panel once it is clicked, focused or brought to the front. `delete`, `copy`, `cut` and `paste` take a panel's whole selection.
+
+**Exposed to agents** (statewalker/statewalker-root#630): `list`, `stat` and `read` are agent tools of action kind read; `write`, `new-file`, `new-folder`, `rename`, `delete`, `duplicate`, `move`, `copy-to` and `move-to` of kind write. The other commands (opening, the clipboard, the Explorer's own, settings) stay internal. None is exposed over HTTP or MCP: the fragment has no server half to serve them. The exposures are in the fragment's `.well-known/openapi.json` (`x-exposures`). The app boots system.agents on its default model (the fake one: no provider is set), so an agent session gets those tools, each call under the user's policy: Ask by default, raised as a dialog and a notification. A stream never passes to an agent (its `read` with `encoding: "stream"` fails); agents use `text` or `base64`. An agent names what it acts on: `new-file`, `new-folder`, `rename`, `delete` and `duplicate` without a `uri` fail for it (the selection is the user's, and the approval would not show it).
 
 ### File panels
 
@@ -147,6 +149,8 @@ From the repository root, after `pnpm install`:
 - `open` by URI opens and reveals a file, and a missing one is refused with the file named; `write` then `read` round-trip text.
 - File Properties shows the selected file (MIME type, the editor it opens in), follows the selection, and its Open button opens the file.
 - A fragment installed at run time with only manifest data (a `file-types` entry for `.demo` and an `editors` entry naming the text editor's view) becomes the default editor of `application/x-demo`, and a double click opens the file there.
+
+`tests/files-agents.e2e.test.ts`: the files fragment's `openapi.json` gives `list`, `stat`, `read` an agent read exposure and the nine mutating commands an agent write one, the other commands none (no `http`, no `mcp`); an agent session gets exactly those as tools (`refresh` is refused unrun); under the default Ask policy, `list` and `read` run once allowed, a streamed `read` fails, a denied `write` leaves the file as it was and an allowed one writes.
 
 `tests/files-panels.e2e.test.ts`:
 
