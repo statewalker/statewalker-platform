@@ -25,6 +25,12 @@
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
+    "./runtime": {
+      "source": "./src/runtime.ts",
+      "types": "./dist/runtime.d.ts",
+      "import": "./dist/runtime.js",
+      "default": "./dist/runtime.js"
+    },
     "./schemas/fragment.v1.schema.json": "./schemas/fragment.v1.schema.json",
     "./schemas/fragment-aspect.v1.schema.json": "./schemas/fragment-aspect.v1.schema.json",
     "./schemas/feature.v1.schema.json": "./schemas/feature.v1.schema.json",

@@ -6,7 +6,7 @@
 
 import { readText, writeText } from "@statewalker/webrun-files";
 import type { Project, Resource, Workspace } from "@statewalker/workspace.core";
-import type { FragmentContext, FragmentModule } from "../src/index.js";
+import type { FragmentContext, FragmentModule } from "../src/runtime.js";
 
 export const FILES = "org.example.fragment-files";
 export const MARKDOWN = "org.example.fragment-markdown";

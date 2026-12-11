@@ -6,19 +6,21 @@
 
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import {
-  AppRuntime,
-  type AppRuntimeHost,
   type CatalogFragment,
   createAppRuntime,
   createMemoryRuntimeStorage,
   type FeatureManifest,
-  type FragmentModule,
-  type InstanceLink,
   type RuntimeCatalog,
   type RuntimeOverlay,
   type RuntimeStorage,
   readFeatureManifest,
 } from "../src/index.js";
+import {
+  AppRuntime,
+  type AppRuntimeHost,
+  type FragmentModule,
+  type InstanceLink,
+} from "../src/runtime.js";
 
 const FEATURE_SCHEMA = "https://example.org/schemas/feature.v1.schema.json";
 const FRAGMENT_SCHEMA = "https://example.org/schemas/fragment.v1.schema.json";

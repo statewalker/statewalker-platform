@@ -4,11 +4,8 @@
 // subjects/platform/research/app-runtime-scenario) with lazy stand-ins and per-fragment contexts.
 
 import { beforeEach, describe, expect, it } from "vitest";
-import {
-  ContributionRemoved,
-  loadRuntimeConfiguration,
-  type RuntimeCatalog,
-} from "../src/index.js";
+import { loadRuntimeConfiguration, type RuntimeCatalog } from "../src/index.js";
+import { ContributionRemoved } from "../src/runtime.js";
 import {
   CLOCK,
   calls,
