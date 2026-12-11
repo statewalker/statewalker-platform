@@ -47,7 +47,6 @@ async function platform(archives: Record<string, string>[], { unlock = true } = 
   const kernel: Kernel = createKernel({
     platform: { version: "1.0.0", bindings: [] },
     core: [systemProfileArchive],
-    profile: profile.store,
     removeData: (f) => profile.secrets.removeData(f.id),
     activators: {
       client: (f, context) => (f.id === SYSTEM_PROFILE_ID ? profile.activate(context) : undefined),

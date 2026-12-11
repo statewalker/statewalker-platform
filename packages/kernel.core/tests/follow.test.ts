@@ -1,4 +1,4 @@
-// Two kernels sharing one profile and its archive store, as two tabs of an app share their origin's
+// Two kernels sharing their records and archive store, as two tabs of an app share their origin's
 // localStorage (statewalker/statewalker-platform#131): an upgrade or a rollback in one changes the
 // record the other reads, and `follow` brings the other to it without running the work again.
 import { Slots } from "@statewalker/shared-slots";
@@ -8,7 +8,7 @@ import {
   appliedMigrationsKey,
   archiveHash,
   createKernel,
-  createMemoryProfile,
+  createMemoryRecords,
   createProfileArchiveStore,
   FragmentLifecycleError,
   failedFragmentsSlot,
@@ -31,14 +31,14 @@ function serverArchive(version: string, migrations: Record<string, unknown>[] = 
 const V1 = { tag: "v1", new_sqlite_classes: ["Notes"] };
 const V2 = { tag: "v2", renamed_classes: [{ from: "Notes", to: "Pages" }] };
 
-/** Two tabs: kernels on one profile, each logging its activations and migrations. */
+/** Two tabs: kernels on the same records, each logging its activations and migrations. */
 async function twoTabs(
   options: Partial<KernelOptions> = {},
   /** Tab b's own options, over `options`. */
   bOptions: Partial<KernelOptions> = {},
 ) {
-  const profile = createMemoryProfile();
-  const archives = createProfileArchiveStore(profile);
+  const records = createMemoryRecords();
+  const archives = createProfileArchiveStore(records);
   const tab = (name: string, own: Partial<KernelOptions> = {}) => {
     const log: string[] = [];
     const changed: string[] = [];
@@ -46,7 +46,7 @@ async function twoTabs(
     const kernel = createKernel({
       platform: { version: "1.0.0", bindings: [] },
       slots,
-      profile,
+      records,
       archives,
       activators: {
         client: (f) => {
@@ -76,17 +76,17 @@ async function twoTabs(
     await t.kernel.activate("client");
     t.log.length = 0;
   }
-  return { profile, archives, a, b, v1 };
+  return { records, archives, a, b, v1 };
 }
 
 const version = (t: { slots: Slots }) => t.slots.get(installedFragmentsSlot, A)?.manifest.version;
 
 describe("follow", () => {
   it("brings a tab to the archive another tab upgraded to: deactivate, swap, activate", async () => {
-    const { profile, a, b } = await twoTabs();
+    const { records, a, b } = await twoTabs();
     const v2 = serverArchive("1.1.0");
     await a.kernel.upgrade(A, v2);
-    const record = await profile.get(fragmentRecordKey(A));
+    const record = await records.get(fragmentRecordKey(A));
 
     const followed = await b.kernel.follow(A);
     expect(followed?.manifest.version).toBe("1.1.0");
@@ -95,12 +95,12 @@ describe("follow", () => {
     expect(b.slots.get(activeFragmentsSlot("client"), A)?.manifest.version).toBe("1.1.0");
     expect(b.log).toEqual(["cleanup 1.0.0", "activate 1.1.0"]);
     // The record is the other tab's, unchanged: its rollback stays offered from both tabs.
-    expect(await profile.get(fragmentRecordKey(A))).toEqual(record);
+    expect(await records.get(fragmentRecordKey(A))).toEqual(record);
     expect((await b.kernel.upgradeOf(A))?.from.version).toBe("1.0.0");
   });
 
   it("follows a rollback made in another tab, though from its own view it goes back", async () => {
-    const { profile, a, b } = await twoTabs();
+    const { records, a, b } = await twoTabs();
     const v2 = serverArchive("1.1.0");
     await a.kernel.upgrade(A, v2);
     await b.kernel.follow(A);
@@ -111,17 +111,17 @@ describe("follow", () => {
     expect(version(b)).toBe("1.0.0");
     expect(b.log).toEqual(["cleanup 1.1.0", "activate 1.0.0"]);
     expect(await b.kernel.upgradeOf(A)).toBeUndefined();
-    expect(await profile.get(fragmentRecordKey(A))).toMatchObject({ version: "1.0.0" });
+    expect(await records.get(fragmentRecordKey(A))).toMatchObject({ version: "1.0.0" });
   });
 
   it("runs no migration again: the other tab ran and recorded them", async () => {
-    const { profile, a, b } = await twoTabs();
+    const { records, a, b } = await twoTabs();
     await a.kernel.upgrade(A, serverArchive("1.1.0", [V1, V2]));
     expect(a.log).toEqual(["cleanup 1.0.0", "migrate v2 on 1.1.0", "activate 1.1.0"]);
 
     await b.kernel.follow(A);
     expect(b.log).toEqual(["cleanup 1.0.0", "activate 1.1.0"]);
-    expect(await profile.get(appliedMigrationsKey(A))).toEqual({ applied: ["v1", "v2"] });
+    expect(await records.get(appliedMigrationsKey(A))).toEqual({ applied: ["v1", "v2"] });
   });
 
   it("is a no-op when the tab already runs the recorded archive", async () => {
@@ -135,18 +135,18 @@ describe("follow", () => {
   });
 
   it("is a no-op for a fragment not installed in this tab, or with no record", async () => {
-    const { profile, b } = await twoTabs();
+    const { records, b } = await twoTabs();
     expect(await b.kernel.follow("org.example.other")).toBeUndefined();
-    await profile.delete(fragmentRecordKey(A));
+    await records.delete(fragmentRecordKey(A));
     expect(await b.kernel.follow(A)).toBeUndefined();
     expect(version(b)).toBe("1.0.0");
   });
 
   it("refuses, changing nothing, when the recorded archive is not in the store", async () => {
-    const { profile, a, b } = await twoTabs();
+    const { records, a, b } = await twoTabs();
     const v2 = serverArchive("1.1.0");
     await a.kernel.upgrade(A, v2);
-    await profile.delete(profileArchiveKey(await archiveHash(v2)));
+    await records.delete(profileArchiveKey(await archiveHash(v2)));
 
     await expect(b.kernel.follow(A)).rejects.toThrow(FragmentLifecycleError);
     await expect(b.kernel.follow(A)).rejects.toThrow(/not in the store/);
@@ -182,21 +182,21 @@ describe("follow", () => {
 
 describe("onArchiveChange", () => {
   it("is called once an upgrade or a rollback has settled, its records written, not on follow", async () => {
-    const { profile, a, b } = await twoTabs({
+    const { records, a, b } = await twoTabs({
       migrate: () => {},
     });
     const seen: unknown[] = [];
     const watched = createKernel({
       platform: { version: "1.0.0", bindings: [] },
-      profile,
-      archives: createProfileArchiveStore(profile),
+      records,
+      archives: createProfileArchiveStore(records),
       migrate: () => {},
       onArchiveChange: async (id) => {
         // Settled: the record and the migrations it ran are written when it is called.
         seen.push(
           id,
-          ((await profile.get(fragmentRecordKey(id))) as { version: string }).version,
-          await profile.get(appliedMigrationsKey(id)),
+          ((await records.get(fragmentRecordKey(id))) as { version: string }).version,
+          await records.get(appliedMigrationsKey(id)),
         );
       },
     });

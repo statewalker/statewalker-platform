@@ -104,7 +104,6 @@ export async function platform(
   const kernel: Kernel = createKernel({
     platform: { version: "1.0.0", bindings: [] },
     core: [systemProfileArchive, systemSettingsArchive, ...(l10n ? [systemL10nArchive] : [])],
-    profile: profile.store,
     removeData: (f) => system.removeData(f.id),
     ...(module ? { resolvers: { module } } : {}),
     activators: {

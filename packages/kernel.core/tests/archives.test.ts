@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   archiveHash,
   createMemoryArchiveStore,
-  createMemoryProfile,
+  createMemoryRecords,
   createProfileArchiveStore,
   installedFragmentsSlot,
   profileArchiveKey,
@@ -51,17 +51,17 @@ describe("the content-addressed archive store", () => {
     await expect(archives.put(hash, { "fragment.jsonc": "other" })).rejects.toThrow(/hash/);
   });
 
-  it("can live in the profile, under `archives/<hash>`, so a host's next start reads it back", async () => {
-    const profile = createMemoryProfile();
+  it("can live in the records, under `archives/<hash>`, so a host's next start reads it back", async () => {
+    const records = createMemoryRecords();
     const files = archive(fragment("org.example.a"));
     const hash = await archiveHash(files);
-    await createProfileArchiveStore(profile).put(hash, files);
-    expect(await profile.get(profileArchiveKey(hash))).toEqual(files);
+    await createProfileArchiveStore(records).put(hash, files);
+    expect(await records.get(profileArchiveKey(hash))).toEqual(files);
     // Another store over the same profile (the next start) reads it.
-    expect(await createProfileArchiveStore(profile).get(hash)).toEqual(files);
-    expect(await createProfileArchiveStore(profile).get("sha256:00")).toBeUndefined();
+    expect(await createProfileArchiveStore(records).get(hash)).toEqual(files);
+    expect(await createProfileArchiveStore(records).get("sha256:00")).toBeUndefined();
     await expect(
-      createProfileArchiveStore(profile).put(hash, { "fragment.jsonc": "other" }),
+      createProfileArchiveStore(records).put(hash, { "fragment.jsonc": "other" }),
     ).rejects.toThrow(/hash/);
   });
 });

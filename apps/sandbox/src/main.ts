@@ -119,7 +119,6 @@ async function boot(base: URL) {
     platform: { version: PLATFORM_VERSION, bindings: [] },
     slots,
     core: [systemProfileArchive, systemCommandsArchive, systemSecurityArchive],
-    profile: profile.store,
     onError: (id, aspect, error) => console.error(`[kernel] ${id} (${aspect}):`, error),
     resolvers: {
       module: async (ref, { contributor }) => {

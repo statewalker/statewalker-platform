@@ -864,7 +864,10 @@ export async function boot({
       systemFragmentsArchive,
       ...(servers && withTasks ? [systemTasksArchive] : []),
     ],
-    profile: userProfile,
+    // The installed set belongs to an app runtime's runtime configuration (statewalker-root#733);
+    // until this shell attaches to one instead of booting the fragments (statewalker-root#739),
+    // the page keeps the kernel's records beside the profile, in the same localStorage.
+    records: userProfile,
     archives,
     baseline: definition.baseline,
     // A migration of an upgrade (statewalker-root#262), with the new archive swapped in: its server

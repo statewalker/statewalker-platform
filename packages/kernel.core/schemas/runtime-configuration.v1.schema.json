@@ -1,0 +1,299 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Runtime configuration of an app runtime, format 1",
+  "type": "object",
+  "required": ["formatVersion", "id", "overlay", "resolved"],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "formatVersion": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "id": {
+      "description": "The app runtime's id, <user>/<name>; it never changes.",
+      "type": "string",
+      "pattern": "^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?/[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$"
+    },
+    "application": {
+      "description": "The application it was created from (a reference, never a copy).",
+      "type": "object",
+      "required": ["id", "version"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z](?:[a-z0-9-]*[a-z0-9])?)+$"
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "overlay": {
+      "$ref": "#/$defs/overlay"
+    },
+    "resolved": {
+      "$ref": "#/$defs/resolved"
+    }
+  },
+  "$defs": {
+    "reference": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z](?:[a-z0-9-]*[a-z0-9])?)+$"
+        },
+        "range": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "addOrExclude": {
+      "type": "object",
+      "properties": {
+        "add": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/reference"
+          }
+        },
+        "exclude": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z](?:[a-z0-9-]*[a-z0-9])?)+$"
+          }
+        }
+      }
+    },
+    "vaultReference": {
+      "description": "A secret, only ever as a reference to a vault key.",
+      "type": "string",
+      "pattern": "^vault:.+"
+    },
+    "overlay": {
+      "description": "The user's changes, kept apart from the application.",
+      "type": "object",
+      "properties": {
+        "features": {
+          "$ref": "#/$defs/addOrExclude"
+        },
+        "fragments": {
+          "$ref": "#/$defs/addOrExclude"
+        },
+        "mounts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "type"],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "type": {
+                "type": "string",
+                "minLength": 1
+              },
+              "config": {
+                "type": "object"
+              },
+              "secret": {
+                "$ref": "#/$defs/vaultReference"
+              }
+            }
+          }
+        },
+        "projects": {
+          "description": "Project roots only; a project's details stay in its .project/.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "root"],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "root": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "settings": {
+          "description": "App-runtime settings, <fragment-id>/<key>.",
+          "type": "object"
+        },
+        "l10n": {
+          "type": "object",
+          "properties": {
+            "locale": {
+              "type": "string"
+            },
+            "fallback": {
+              "type": "string"
+            }
+          }
+        },
+        "access": {
+          "description": "The access list and path rules.",
+          "type": "object",
+          "properties": {
+            "members": {
+              "type": "array"
+            },
+            "rules": {
+              "type": "array"
+            }
+          }
+        },
+        "consent": {
+          "description": "Fragment consent (Allow, Ask, Block).",
+          "type": "object"
+        }
+      }
+    },
+    "snapshot": {
+      "description": "The fragment's contributions, registered as stand-ins on wake.",
+      "type": "object",
+      "required": ["commands", "adapters", "extensions"],
+      "properties": {
+        "commands": {
+          "type": "array"
+        },
+        "adapters": {
+          "type": "array"
+        },
+        "extensions": {
+          "type": "array"
+        }
+      }
+    },
+    "resolvedFragment": {
+      "type": "object",
+      "required": ["id", "version", "placement", "activation", "via", "requiredBy", "snapshot"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z](?:[a-z0-9-]*[a-z0-9])?)+$"
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "placement": {
+          "enum": ["instance", "process"]
+        },
+        "activation": {
+          "enum": ["lazy", "eager"]
+        },
+        "via": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "requiredBy": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "snapshot": {
+          "$ref": "#/$defs/snapshot"
+        }
+      }
+    },
+    "resolvedFeature": {
+      "type": "object",
+      "required": ["id", "version", "via", "requiredBy"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z](?:[a-z0-9-]*[a-z0-9])?)+$"
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "via": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "requiredBy": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "resolved": {
+      "description": "Written by the host: what the application and the overlay resolve to.",
+      "type": "object",
+      "required": ["features", "fragments", "settings"],
+      "properties": {
+        "features": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resolvedFeature"
+          }
+        },
+        "fragments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resolvedFragment"
+          }
+        },
+        "settings": {
+          "description": "The features' setting defaults.",
+          "type": "object"
+        },
+        "installed": {
+          "description": "The kernel's record of each installed fragment.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["version", "archive", "enabled"],
+            "properties": {
+              "version": {
+                "type": "string"
+              },
+              "archive": {
+                "type": "string"
+              },
+              "enabled": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "migrations": {
+          "description": "The migrations applied to each fragment's data.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["applied"],
+            "properties": {
+              "applied": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

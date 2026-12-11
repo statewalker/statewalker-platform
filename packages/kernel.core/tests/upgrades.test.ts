@@ -4,7 +4,7 @@ import {
   activeFragmentsSlot,
   archiveHash,
   createMemoryArchiveStore,
-  createMemoryProfile,
+  createMemoryRecords,
   type Extension,
   enabledFragmentsSlot,
   FragmentInstallError,
@@ -24,10 +24,10 @@ const B = "org.example.b";
 async function setup(options: Partial<KernelOptions> = {}) {
   const log: string[] = [];
   const archives = createMemoryArchiveStore();
-  const profile = createMemoryProfile();
+  const records = createMemoryRecords();
   const { kernel, slots } = newKernel({
     archives,
-    profile,
+    records,
     activators: {
       client: (f) => {
         log.push(`activate ${f.id}@${f.manifest.version}`);
@@ -44,12 +44,12 @@ async function setup(options: Partial<KernelOptions> = {}) {
   await kernel.enable(B);
   await kernel.activate("client");
   log.length = 0;
-  return { kernel, slots, log, archives, profile, v1 };
+  return { kernel, slots, log, archives, records, v1 };
 }
 
 describe("upgrade", () => {
   it("deactivates, swaps the archive and reactivates; the previous archive is kept", async () => {
-    const { kernel, slots, log, archives, profile, v1 } = await setup();
+    const { kernel, slots, log, archives, records, v1 } = await setup();
     const v2 = archive(fragment(A, { version: "1.1.0" }));
     await kernel.upgrade(A, v2);
 
@@ -70,8 +70,8 @@ describe("upgrade", () => {
 
     expect(await archives.get(hash)).toEqual(v2);
     expect(await archives.get(await archiveHash(v1))).toEqual(v1);
-    // The profile records the version, its archive and the one it replaced.
-    expect(await profile.get(fragmentRecordKey(A))).toEqual({
+    // The records hold the version, its archive and the one it replaced.
+    expect(await records.get(fragmentRecordKey(A))).toEqual({
       version: "1.1.0",
       archive: hash,
       enabled: true,
@@ -80,7 +80,7 @@ describe("upgrade", () => {
   });
 
   it("can be rolled back before any migration ran: the previous archive is active again", async () => {
-    const { kernel, slots, log, profile, v1 } = await setup();
+    const { kernel, slots, log, records, v1 } = await setup();
     await kernel.upgrade(A, archive(fragment(A, { version: "1.1.0" })));
     log.length = 0;
     await kernel.rollback(A);
@@ -99,7 +99,7 @@ describe("upgrade", () => {
       expect(slots.get(slot, A)?.archive).toBe(hash);
     }
     expect(slots.get(installedFragmentsSlot, A)?.files).toEqual(v1);
-    expect(await profile.get(fragmentRecordKey(A))).toEqual({
+    expect(await records.get(fragmentRecordKey(A))).toEqual({
       version: "1.0.0",
       archive: hash,
       enabled: true,
@@ -109,8 +109,8 @@ describe("upgrade", () => {
   });
 
   it("refuses an archive that is not a later version, does not fit the host, or breaks a dependent; nothing changes", async () => {
-    const { kernel, slots, log, profile } = await setup();
-    const before = await profile.get(fragmentRecordKey(A));
+    const { kernel, slots, log, records } = await setup();
+    const before = await records.get(fragmentRecordKey(A));
     const installedBefore = slots.get(installedFragmentsSlot, A);
     const codes = async (files: Record<string, string>, id = A) => {
       const error = await kernel.upgrade(id, files).catch((e: unknown) => e);
@@ -145,7 +145,7 @@ describe("upgrade", () => {
     expect(log).toEqual([]);
     expect(slots.get(installedFragmentsSlot, A)).toBe(installedBefore);
     expect(ids(slots.getSnapshot(activeFragmentsSlot("client")))).toEqual([A, B]);
-    expect(await profile.get(fragmentRecordKey(A))).toEqual(before);
+    expect(await records.get(fragmentRecordKey(A))).toEqual(before);
   });
 
   it("refuses to upgrade a core fragment, shipped with the platform", async () => {
@@ -190,11 +190,11 @@ describe("upgradeOf", () => {
 
 describe("an upgrade over a restart", () => {
   it("is kept when the host installs the upgraded archive again: it can still be rolled back", async () => {
-    const { kernel, archives, profile, v1 } = await setup();
+    const { kernel, archives, records, v1 } = await setup();
     const v2 = archive(fragment(A, { version: "1.1.0" }));
     await kernel.upgrade(A, v2);
-    // The next start: a new kernel on the same profile and store installs what it recorded.
-    const next = newKernel({ archives, profile }).kernel;
+    // The next start: a new kernel on the same records and store installs what it recorded.
+    const next = newKernel({ archives, records }).kernel;
     await next.install([v2, archive(fragment(B, { requires: { [A]: "^1.0.0" } }))]);
     expect(await next.upgradeOf(A)).toEqual({
       from: { version: "1.0.0", archive: await archiveHash(v1) },
@@ -202,13 +202,13 @@ describe("an upgrade over a restart", () => {
     });
     await next.enable(A);
     await next.rollback(A);
-    expect(await profile.get(fragmentRecordKey(A))).toMatchObject({ version: "1.0.0" });
+    expect(await records.get(fragmentRecordKey(A))).toMatchObject({ version: "1.0.0" });
   });
 
   it("is dropped when the host installs another archive than the one recorded", async () => {
-    const { kernel, archives, profile, v1 } = await setup();
+    const { kernel, archives, records, v1 } = await setup();
     await kernel.upgrade(A, archive(fragment(A, { version: "1.1.0" })));
-    const next = newKernel({ archives, profile }).kernel;
+    const next = newKernel({ archives, records }).kernel;
     await next.install([v1]);
     expect(await next.upgradeOf(A)).toBeUndefined();
     await expect(next.rollback(A)).rejects.toBeInstanceOf(FragmentRollbackError);

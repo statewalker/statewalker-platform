@@ -1,7 +1,6 @@
 // Seam 1: views opened as instances (`"multiple": true`: one editor tab per file), the panel a
 // view's component gets, the close veto, and the four commands fragments drive the workbench with
 // through system.commands' bus (`open-view`, `close-view`, `update-view`, `list-views`).
-import { createMemoryProfile } from "@statewalker/kernel.core";
 import { describe, expect, it } from "vitest";
 import {
   instanceId,
@@ -10,7 +9,7 @@ import {
   type ViewPanel,
   WorkbenchError,
 } from "../src/index.js";
-import { ext, fragment, platform } from "./helpers.js";
+import { ext, fragment, memoryLayoutStore, platform } from "./helpers.js";
 
 const FILES = "org.example.files";
 const EDITOR = `${FILES}/editor`;
@@ -139,7 +138,7 @@ describe("instances", () => {
   });
 
   it("come back after a reload with their input and title", async () => {
-    const profile = createMemoryProfile();
+    const profile = memoryLayoutStore();
     const first = await platform([files()], {}, { profile });
     const a = first.workbench.open(EDITOR, undefined, {
       instance: "file:///a.md",
@@ -163,7 +162,7 @@ describe("instances", () => {
 
 describe("views opened to the side", () => {
   it("sit in the centre, beside the others, saved as such; moving one back clears it", async () => {
-    const profile = createMemoryProfile();
+    const profile = memoryLayoutStore();
     const { workbench, bus } = await platform([files()], {}, { profile });
     const a = workbench.open(EDITOR, undefined, { instance: "a" });
     const { id: b } = await bus.call<{ id: string }>("system.workbench/open-view", {

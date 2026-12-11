@@ -36,21 +36,6 @@ describe("the system.profile fragment", () => {
       expect(onDisk).toEqual(JSON.parse(systemProfileArchive[file] ?? "null"));
     }
   });
-
-  it("keeps the kernel's records: its store is a KernelProfile", async () => {
-    const { store } = createSystemProfile();
-    const kernel = createKernel({
-      platform: { version: "1.0.0", bindings: [] },
-      core: [systemProfileArchive],
-      profile: store,
-    });
-    await kernel.start();
-    expect(store.keys("fragments/")).toEqual([`fragments/${SYSTEM_PROFILE_ID}`]);
-    expect(store.get(`fragments/${SYSTEM_PROFILE_ID}`)).toMatchObject({
-      version: "0.1.0",
-      enabled: true,
-    });
-  });
 });
 
 describe("the profile store", () => {
