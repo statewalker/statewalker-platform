@@ -1,7 +1,7 @@
 // The browser client for HTTP runtimes (workerd, CellB on Node): served by the configuration's
-// Worker at /client. It attaches to an active runtime, reads a resource's markdown view, writes it back.
-export const CLIENT_PAGE = `<!doctype html><meta charset="utf-8"><title>Active runtime client</title>
-<h1>Active runtime client</h1>
+// Worker at /client. It attaches to an active app runtime, reads a resource's markdown view, writes it back.
+export const CLIENT_PAGE = `<!doctype html><meta charset="utf-8"><title>Active app runtime client</title>
+<h1>Active app runtime client</h1>
 <label>Configuration <input id="config"></label>
 <button id="read">Read markdown view</button> <button id="write">Write back</button>
 <textarea id="md" rows="8" cols="60"></textarea><div id="html"></div>

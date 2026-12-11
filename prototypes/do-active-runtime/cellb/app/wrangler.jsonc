@@ -1,4 +1,4 @@
-// The configuration's project: RuntimeConfig, the fragment classes for the "stub" placement,
+// The configuration's project: AppRuntime, the fragment classes for the "stub" placement,
 // facets and a Worker Loader for variant C, service bindings to the fragments' own projects.
 {
   "name": "app",
@@ -7,13 +7,13 @@
   "durable_objects": {
     "bindings": [
       { "name": "FRAGMENT", "class_name": "Router" },
-      { "name": "CONFIG", "class_name": "RuntimeConfig" },
+      { "name": "CONFIG", "class_name": "AppRuntime" },
       { "name": "FILES", "class_name": "FilesInstance" },
       { "name": "MARKDOWN", "class_name": "MarkdownInstance" }
     ]
   },
   "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["Router", "RuntimeConfig", "FilesInstance", "MarkdownInstance", "FilesFacet", "MarkdownFacet"] }
+    { "tag": "v1", "new_sqlite_classes": ["Router", "AppRuntime", "FilesInstance", "MarkdownInstance", "FilesFacet", "MarkdownFacet"] }
   ],
   "services": [
     { "binding": "FILES_SVC", "service": "org.example.files", "entrypoint": "FragmentApi" },

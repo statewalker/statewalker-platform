@@ -1,6 +1,6 @@
 // Two tiny fragments. Each has three parts, as in the consolidation note (D3, D5):
 // - manifest: what it contributes (commands, adapters, extensions), as data;
-// - client:   the in-process part that runs in the active runtime and builds adapters and command
+// - client:   the in-process part that runs in the active app runtime and builds adapters and command
 //             handlers over `call(method, ...args)`, a cloneable call to its fragment instance;
 // - Server:   the server half, which runs in the fragment instance (a DO, a facet, or a dynamic
 //             Worker's class) over that instance's own SQLite.

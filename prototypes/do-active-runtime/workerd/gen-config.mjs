@@ -1,5 +1,5 @@
 // Writes workerd/config.capnp: three Workers in one workerd process, all from dist/worker.js.
-//   app       the configuration's Worker: RuntimeConfig, and for the "stub" placement the fragment
+//   app       the configuration's Worker: AppRuntime, and for the "stub" placement the fragment
 //             instance classes too; facets and a Worker Loader for variant C
 //   files     the files fragment's own Worker: FilesInstance behind FragmentApi
 //   markdown  the markdown fragment's own Worker
@@ -28,8 +28,8 @@ const config :Workerd.Config = (
   ],
   sockets = [ (name = "http", address = "127.0.0.1:${port}", http = (), service = "app") ],
 );
-${worker("app", [["RuntimeConfig", "app-RuntimeConfig"], ["FilesInstance", "app-FilesInstance"], ["MarkdownInstance", "app-MarkdownInstance"]], [
-  `(name = "CONFIG", durableObjectNamespace = "RuntimeConfig")`,
+${worker("app", [["AppRuntime", "app-AppRuntime"], ["FilesInstance", "app-FilesInstance"], ["MarkdownInstance", "app-MarkdownInstance"]], [
+  `(name = "CONFIG", durableObjectNamespace = "AppRuntime")`,
   `(name = "FILES", durableObjectNamespace = "FilesInstance")`,
   `(name = "MARKDOWN", durableObjectNamespace = "MarkdownInstance")`,
   `(name = "FILES_SVC", service = (name = "files", entrypoint = "FragmentApi"))`,

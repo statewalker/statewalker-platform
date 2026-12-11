@@ -1,4 +1,4 @@
-// The host's wiring: from a runtime configuration's fragment references to adapters, commands and
+// The host's wiring: from an app runtime's fragment references to adapters, commands and
 // extensions on a Workspace. Workspace / Project / Resource never see a stub; they see factories.
 //
 // wiring "eager" (variant A): on wake, connect to every fragment instance, call activate(), and

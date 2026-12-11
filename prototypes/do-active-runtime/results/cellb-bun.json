@@ -1,10 +1,10 @@
 {
  "runtime": "CellB 0.24.2 on bun 1.4.4",
  "hibernateMs": 1000,
- "at": "2026-12-11T15:03:01.043Z",
- "hostStartMs": 227,
+ "at": "2026-12-11T15:11:15.828Z",
+ "hostStartMs": 649,
  "host": {
-  "startMs": 86,
+  "startMs": 144,
   "slept": 0,
   "unhandled": [],
   "unsupported": {
@@ -17,7 +17,7 @@
   "sleepInfo": {
    "mode": "idle 3000 ms",
    "host": {
-    "startMs": 86,
+    "startMs": 144,
     "slept": 17,
     "unhandled": [],
     "unsupported": {
@@ -31,13 +31,13 @@
    {
     "placement": "stub",
     "wiring": "eager",
-    "id": "cb-bun-idle-stub-eager-esrv",
+    "id": "cb-bun-idle-stub-eager-i4sd",
     "before": {
-     "createMs": 29,
+     "createMs": 49,
      "create": {
       "instanceNo": 1,
       "wakes": 1,
-      "ms": 10,
+      "ms": 12,
       "callsDuringWake": 2
      },
      "headings": [
@@ -50,13 +50,13 @@
       "wake": {
        "instanceNo": 1,
        "wakes": 1,
-       "ms": 10,
+       "ms": 12,
        "callsDuringWake": 2
       },
       "callsSinceWake": 6,
       "lazyConnects": 0,
       "workspace": {
-       "uri": "workspace://cb-bun-idle-stub-eager-esrv",
+       "uri": "workspace://cb-bun-idle-stub-eager-i4sd",
        "commands": [
         "files.list",
         "files.read",
@@ -90,7 +90,7 @@
      }
     },
     "after": {
-     "firstRequestMs": 10,
+     "firstRequestMs": 9,
      "headings": [
       "Notes",
       "Todo"
@@ -99,7 +99,7 @@
      "wake": {
       "instanceNo": 17,
       "wakes": 2,
-      "ms": 2,
+      "ms": 3,
       "callsDuringWake": 2
      },
      "lazyConnects": 0,
@@ -139,7 +139,7 @@
    {
     "placement": "stub",
     "wiring": "lazy",
-    "id": "cb-bun-idle-stub-lazy-esrv",
+    "id": "cb-bun-idle-stub-lazy-i4sd",
     "before": {
      "createMs": 6,
      "create": {
@@ -164,7 +164,7 @@
       "callsSinceWake": 4,
       "lazyConnects": 2,
       "workspace": {
-       "uri": "workspace://cb-bun-idle-stub-lazy-esrv",
+       "uri": "workspace://cb-bun-idle-stub-lazy-i4sd",
        "commands": [
         "files.list",
         "files.read",
@@ -198,7 +198,7 @@
      }
     },
     "after": {
-     "firstRequestMs": 6,
+     "firstRequestMs": 5,
      "headings": [
       "Notes",
       "Todo"
@@ -207,7 +207,7 @@
      "wake": {
       "instanceNo": 20,
       "wakes": 2,
-      "ms": 1,
+      "ms": 0,
       "callsDuringWake": 0
      },
      "lazyConnects": 2,
@@ -247,13 +247,13 @@
    {
     "placement": "service",
     "wiring": "eager",
-    "id": "cb-bun-idle-service-eager-esrv",
+    "id": "cb-bun-idle-service-eager-i4sd",
     "before": {
-     "createMs": 15,
+     "createMs": 13,
      "create": {
       "instanceNo": 7,
       "wakes": 1,
-      "ms": 10,
+      "ms": 9,
       "callsDuringWake": 2
      },
      "headings": [
@@ -266,13 +266,13 @@
       "wake": {
        "instanceNo": 7,
        "wakes": 1,
-       "ms": 10,
+       "ms": 9,
        "callsDuringWake": 2
       },
       "callsSinceWake": 6,
       "lazyConnects": 0,
       "workspace": {
-       "uri": "workspace://cb-bun-idle-service-eager-esrv",
+       "uri": "workspace://cb-bun-idle-service-eager-i4sd",
        "commands": [
         "files.list",
         "files.read",
@@ -306,7 +306,7 @@
      }
     },
     "after": {
-     "firstRequestMs": 8,
+     "firstRequestMs": 7,
      "headings": [
       "Notes",
       "Todo"
@@ -315,7 +315,7 @@
      "wake": {
       "instanceNo": 23,
       "wakes": 2,
-      "ms": 2,
+      "ms": 3,
       "callsDuringWake": 2
      },
      "lazyConnects": 0,
@@ -355,9 +355,9 @@
    {
     "placement": "service",
     "wiring": "lazy",
-    "id": "cb-bun-idle-service-lazy-esrv",
+    "id": "cb-bun-idle-service-lazy-i4sd",
     "before": {
-     "createMs": 5,
+     "createMs": 6,
      "create": {
       "instanceNo": 8,
       "wakes": 1,
@@ -380,7 +380,7 @@
       "callsSinceWake": 4,
       "lazyConnects": 2,
       "workspace": {
-       "uri": "workspace://cb-bun-idle-service-lazy-esrv",
+       "uri": "workspace://cb-bun-idle-service-lazy-i4sd",
        "commands": [
         "files.list",
         "files.read",
@@ -414,7 +414,7 @@
      }
     },
     "after": {
-     "firstRequestMs": 5,
+     "firstRequestMs": 6,
      "headings": [
       "Notes",
       "Todo"
@@ -463,13 +463,13 @@
    {
     "placement": "facet",
     "wiring": "eager",
-    "id": "cb-bun-idle-facet-eager-esrv",
+    "id": "cb-bun-idle-facet-eager-i4sd",
     "before": {
-     "createMs": 14,
+     "createMs": 12,
      "create": {
       "instanceNo": 9,
       "wakes": 1,
-      "ms": 9,
+      "ms": 8,
       "callsDuringWake": 2
      },
      "headings": [
@@ -482,13 +482,13 @@
       "wake": {
        "instanceNo": 9,
        "wakes": 1,
-       "ms": 9,
+       "ms": 8,
        "callsDuringWake": 2
       },
       "callsSinceWake": 6,
       "lazyConnects": 0,
       "workspace": {
-       "uri": "workspace://cb-bun-idle-facet-eager-esrv",
+       "uri": "workspace://cb-bun-idle-facet-eager-i4sd",
        "commands": [
         "files.list",
         "files.read",
@@ -571,9 +571,9 @@
    {
     "placement": "facet",
     "wiring": "lazy",
-    "id": "cb-bun-idle-facet-lazy-esrv",
+    "id": "cb-bun-idle-facet-lazy-i4sd",
     "before": {
-     "createMs": 5,
+     "createMs": 9,
      "create": {
       "instanceNo": 12,
       "wakes": 1,
@@ -596,7 +596,7 @@
       "callsSinceWake": 4,
       "lazyConnects": 2,
       "workspace": {
-       "uri": "workspace://cb-bun-idle-facet-lazy-esrv",
+       "uri": "workspace://cb-bun-idle-facet-lazy-i4sd",
        "commands": [
         "files.list",
         "files.read",
@@ -630,7 +630,7 @@
      }
     },
     "after": {
-     "firstRequestMs": 4,
+     "firstRequestMs": 3,
      "headings": [
       "Notes",
       "Todo"
@@ -679,13 +679,13 @@
    {
     "placement": "loader",
     "wiring": "eager",
-    "id": "cb-bun-idle-loader-eager-esrv",
+    "id": "cb-bun-idle-loader-eager-i4sd",
     "before": {
-     "createMs": 229,
+     "createMs": 245,
      "create": {
       "instanceNo": 15,
       "wakes": 1,
-      "ms": 225,
+      "ms": 240,
       "callsDuringWake": 2
      },
      "headings": [
@@ -698,13 +698,13 @@
       "wake": {
        "instanceNo": 15,
        "wakes": 1,
-       "ms": 225,
+       "ms": 240,
        "callsDuringWake": 2
       },
       "callsSinceWake": 6,
       "lazyConnects": 0,
       "workspace": {
-       "uri": "workspace://cb-bun-idle-loader-eager-esrv",
+       "uri": "workspace://cb-bun-idle-loader-eager-i4sd",
        "commands": [
         "files.list",
         "files.read",
@@ -738,7 +738,7 @@
      }
     },
     "after": {
-     "firstRequestMs": 10,
+     "firstRequestMs": 14,
      "headings": [
       "Notes",
       "Todo"
@@ -747,7 +747,7 @@
      "wake": {
       "instanceNo": 27,
       "wakes": 2,
-      "ms": 5,
+      "ms": 4,
       "callsDuringWake": 2
      },
      "lazyConnects": 0,
@@ -787,7 +787,7 @@
    {
     "placement": "loader",
     "wiring": "lazy",
-    "id": "cb-bun-idle-loader-lazy-esrv",
+    "id": "cb-bun-idle-loader-lazy-i4sd",
     "before": {
      "createMs": 5,
      "create": {
@@ -812,7 +812,7 @@
       "callsSinceWake": 4,
       "lazyConnects": 2,
       "workspace": {
-       "uri": "workspace://cb-bun-idle-loader-lazy-esrv",
+       "uri": "workspace://cb-bun-idle-loader-lazy-i4sd",
        "commands": [
         "files.list",
         "files.read",
@@ -846,7 +846,7 @@
      }
     },
     "after": {
-     "firstRequestMs": 6,
+     "firstRequestMs": 5,
      "headings": [
       "Notes",
       "Todo"
@@ -855,7 +855,7 @@
      "wake": {
       "instanceNo": 28,
       "wakes": 2,
-      "ms": 1,
+      "ms": 0,
       "callsDuringWake": 0
      },
      "lazyConnects": 2,
@@ -897,15 +897,15 @@
  "restart": {
   "sleepInfo": {
    "mode": "process restarted",
-   "hostStartMs": 215
+   "hostStartMs": 213
   },
   "results": [
    {
     "placement": "stub",
     "wiring": "eager",
-    "id": "cb-bun-restart-stub-eager-w2tn",
+    "id": "cb-bun-restart-stub-eager-idoo",
     "before": {
-     "createMs": 12,
+     "createMs": 11,
      "create": {
       "instanceNo": 29,
       "wakes": 1,
@@ -928,7 +928,7 @@
       "callsSinceWake": 6,
       "lazyConnects": 0,
       "workspace": {
-       "uri": "workspace://cb-bun-restart-stub-eager-w2tn",
+       "uri": "workspace://cb-bun-restart-stub-eager-idoo",
        "commands": [
         "files.list",
         "files.read",
@@ -962,7 +962,7 @@
      }
     },
     "after": {
-     "firstRequestMs": 25,
+     "firstRequestMs": 19,
      "headings": [
       "Notes",
       "Todo"
@@ -971,7 +971,7 @@
      "wake": {
       "instanceNo": 1,
       "wakes": 2,
-      "ms": 7,
+      "ms": 6,
       "callsDuringWake": 2
      },
      "lazyConnects": 0,
@@ -1011,7 +1011,7 @@
    {
     "placement": "stub",
     "wiring": "lazy",
-    "id": "cb-bun-restart-stub-lazy-w2tn",
+    "id": "cb-bun-restart-stub-lazy-idoo",
     "before": {
      "createMs": 4,
      "create": {
@@ -1036,7 +1036,7 @@
       "callsSinceWake": 4,
       "lazyConnects": 2,
       "workspace": {
-       "uri": "workspace://cb-bun-restart-stub-lazy-w2tn",
+       "uri": "workspace://cb-bun-restart-stub-lazy-idoo",
        "commands": [
         "files.list",
         "files.read",
@@ -1079,7 +1079,7 @@
      "wake": {
       "instanceNo": 4,
       "wakes": 2,
-      "ms": 0,
+      "ms": 1,
       "callsDuringWake": 0
      },
      "lazyConnects": 2,
@@ -1119,13 +1119,13 @@
    {
     "placement": "service",
     "wiring": "eager",
-    "id": "cb-bun-restart-service-eager-w2tn",
+    "id": "cb-bun-restart-service-eager-idoo",
     "before": {
      "createMs": 11,
      "create": {
       "instanceNo": 35,
       "wakes": 1,
-      "ms": 8,
+      "ms": 7,
       "callsDuringWake": 2
      },
      "headings": [
@@ -1138,13 +1138,13 @@
       "wake": {
        "instanceNo": 35,
        "wakes": 1,
-       "ms": 8,
+       "ms": 7,
        "callsDuringWake": 2
       },
       "callsSinceWake": 6,
       "lazyConnects": 0,
       "workspace": {
-       "uri": "workspace://cb-bun-restart-service-eager-w2tn",
+       "uri": "workspace://cb-bun-restart-service-eager-idoo",
        "commands": [
         "files.list",
         "files.read",
@@ -1178,7 +1178,7 @@
      }
     },
     "after": {
-     "firstRequestMs": 12,
+     "firstRequestMs": 13,
      "headings": [
       "Notes",
       "Todo"
@@ -1187,7 +1187,7 @@
      "wake": {
       "instanceNo": 7,
       "wakes": 2,
-      "ms": 6,
+      "ms": 7,
       "callsDuringWake": 2
      },
      "lazyConnects": 0,
@@ -1227,9 +1227,9 @@
    {
     "placement": "service",
     "wiring": "lazy",
-    "id": "cb-bun-restart-service-lazy-w2tn",
+    "id": "cb-bun-restart-service-lazy-idoo",
     "before": {
-     "createMs": 5,
+     "createMs": 7,
      "create": {
       "instanceNo": 36,
       "wakes": 1,
@@ -1252,7 +1252,7 @@
       "callsSinceWake": 4,
       "lazyConnects": 2,
       "workspace": {
-       "uri": "workspace://cb-bun-restart-service-lazy-w2tn",
+       "uri": "workspace://cb-bun-restart-service-lazy-idoo",
        "commands": [
         "files.list",
         "files.read",
@@ -1335,13 +1335,13 @@
    {
     "placement": "facet",
     "wiring": "eager",
-    "id": "cb-bun-restart-facet-eager-w2tn",
+    "id": "cb-bun-restart-facet-eager-idoo",
     "before": {
-     "createMs": 13,
+     "createMs": 18,
      "create": {
       "instanceNo": 37,
       "wakes": 1,
-      "ms": 6,
+      "ms": 14,
       "callsDuringWake": 2
      },
      "headings": [
@@ -1354,13 +1354,13 @@
       "wake": {
        "instanceNo": 37,
        "wakes": 1,
-       "ms": 6,
+       "ms": 14,
        "callsDuringWake": 2
       },
       "callsSinceWake": 6,
       "lazyConnects": 0,
       "workspace": {
-       "uri": "workspace://cb-bun-restart-facet-eager-w2tn",
+       "uri": "workspace://cb-bun-restart-facet-eager-idoo",
        "commands": [
         "files.list",
         "files.read",
@@ -1403,7 +1403,7 @@
      "wake": {
       "instanceNo": 9,
       "wakes": 2,
-      "ms": 4,
+      "ms": 3,
       "callsDuringWake": 2
      },
      "lazyConnects": 0,
@@ -1443,9 +1443,9 @@
    {
     "placement": "facet",
     "wiring": "lazy",
-    "id": "cb-bun-restart-facet-lazy-w2tn",
+    "id": "cb-bun-restart-facet-lazy-idoo",
     "before": {
-     "createMs": 4,
+     "createMs": 6,
      "create": {
       "instanceNo": 40,
       "wakes": 1,
@@ -1468,7 +1468,7 @@
       "callsSinceWake": 4,
       "lazyConnects": 2,
       "workspace": {
-       "uri": "workspace://cb-bun-restart-facet-lazy-w2tn",
+       "uri": "workspace://cb-bun-restart-facet-lazy-idoo",
        "commands": [
         "files.list",
         "files.read",
@@ -1502,7 +1502,7 @@
      }
     },
     "after": {
-     "firstRequestMs": 6,
+     "firstRequestMs": 7,
      "headings": [
       "Notes",
       "Todo"
@@ -1551,13 +1551,13 @@
    {
     "placement": "loader",
     "wiring": "eager",
-    "id": "cb-bun-restart-loader-eager-w2tn",
+    "id": "cb-bun-restart-loader-eager-idoo",
     "before": {
      "createMs": 21,
      "create": {
       "instanceNo": 43,
       "wakes": 1,
-      "ms": 18,
+      "ms": 16,
       "callsDuringWake": 2
      },
      "headings": [
@@ -1570,13 +1570,13 @@
       "wake": {
        "instanceNo": 43,
        "wakes": 1,
-       "ms": 18,
+       "ms": 16,
        "callsDuringWake": 2
       },
       "callsSinceWake": 6,
       "lazyConnects": 0,
       "workspace": {
-       "uri": "workspace://cb-bun-restart-loader-eager-w2tn",
+       "uri": "workspace://cb-bun-restart-loader-eager-idoo",
        "commands": [
         "files.list",
         "files.read",
@@ -1610,13 +1610,13 @@
      }
     },
     "after": {
-     "firstRequestMs": 237,
+     "firstRequestMs": 223,
      "headings": [],
      "callsAtFirstRequest": 4,
      "wake": {
       "instanceNo": 15,
       "wakes": 2,
-      "ms": 228,
+      "ms": 215,
       "callsDuringWake": 2
      },
      "lazyConnects": 0,
@@ -1651,7 +1651,7 @@
    {
     "placement": "loader",
     "wiring": "lazy",
-    "id": "cb-bun-restart-loader-lazy-w2tn",
+    "id": "cb-bun-restart-loader-lazy-idoo",
     "before": {
      "createMs": 5,
      "create": {
@@ -1676,7 +1676,7 @@
       "callsSinceWake": 4,
       "lazyConnects": 2,
       "workspace": {
-       "uri": "workspace://cb-bun-restart-loader-lazy-w2tn",
+       "uri": "workspace://cb-bun-restart-loader-lazy-idoo",
        "commands": [
         "files.list",
         "files.read",
@@ -1710,7 +1710,7 @@
      }
     },
     "after": {
-     "firstRequestMs": 16,
+     "firstRequestMs": 17,
      "headings": [],
      "callsAtFirstRequest": 2,
      "wake": {
@@ -1766,7 +1766,7 @@
    "ok": true,
    "value": {
     "fragment": "org.example.files",
-    "name": "cb-bun-probe1-w9ih/org.example.files",
+    "name": "cb-bun-probe1-om9r/org.example.files",
     "instanceNo": 20,
     "wakes": 1
    }
@@ -1775,14 +1775,14 @@
    "ok": true,
    "value": {
     "fragment": "org.example.files",
-    "name": "cb-bun-probe2-w9ih/org.example.files",
+    "name": "cb-bun-probe2-om9r/org.example.files",
     "instanceNo": 21,
     "wakes": 1
    }
   },
   "p3_controlTouch": {
    "fragment": "org.example.files",
-   "name": "cb-bun-probe3-w9ih/org.example.files",
+   "name": "cb-bun-probe3-om9r/org.example.files",
    "instanceNo": 22,
    "wakes": 1
   },
@@ -1790,7 +1790,7 @@
    "ok": true,
    "value": {
     "fragment": "org.example.files",
-    "name": "cb-bun-probe1-w9ih/org.example.files",
+    "name": "cb-bun-probe1-om9r/org.example.files",
     "instanceNo": 23,
     "wakes": 2
    }
@@ -1799,14 +1799,14 @@
    "ok": true,
    "value": {
     "fragment": "org.example.files",
-    "name": "cb-bun-probe2-w9ih/org.example.files",
+    "name": "cb-bun-probe2-om9r/org.example.files",
     "instanceNo": 21,
     "wakes": 1
    }
   },
   "p3_controlAfterIdle": {
    "fragment": "org.example.files",
-   "name": "cb-bun-probe3-w9ih/org.example.files",
+   "name": "cb-bun-probe3-om9r/org.example.files",
    "instanceNo": 24,
    "wakes": 2
   },
@@ -1814,7 +1814,7 @@
    "ok": true,
    "value": {
     "fragment": "org.example.files",
-    "name": "cb-bun-probe4-w9ih/org.example.files",
+    "name": "cb-bun-probe4-om9r/org.example.files",
     "instanceNo": 26,
     "wakes": 1
    }
@@ -1823,7 +1823,7 @@
    "ok": true,
    "value": {
     "fragment": "org.example.files",
-    "name": "cb-bun-probe4-w9ih/org.example.files",
+    "name": "cb-bun-probe4-om9r/org.example.files",
     "instanceNo": 26,
     "wakes": 1
    }
@@ -1834,7 +1834,7 @@
   },
   "p4_fragmentAfterAbort": {
    "fragment": "org.example.files",
-   "name": "cb-bun-probe4-w9ih/org.example.files",
+   "name": "cb-bun-probe4-om9r/org.example.files",
    "instanceNo": 27,
    "wakes": 2
   },
@@ -1842,7 +1842,7 @@
    "ok": true,
    "value": {
     "fragment": "org.example.files",
-    "name": "cb-bun-probe4-w9ih/org.example.files",
+    "name": "cb-bun-probe4-om9r/org.example.files",
     "instanceNo": 27,
     "wakes": 2
    }
@@ -1851,7 +1851,7 @@
    "ok": true,
    "value": {
     "fragment": "org.example.files",
-    "name": "cb-bun-probe4-w9ih/org.example.files",
+    "name": "cb-bun-probe4-om9r/org.example.files",
     "instanceNo": 27,
     "wakes": 2
    }
@@ -1860,7 +1860,7 @@
    "ok": true,
    "value": {
     "fragment": "org.example.files",
-    "name": "cb-bun-probe4-w9ih/org.example.files",
+    "name": "cb-bun-probe4-om9r/org.example.files",
     "instanceNo": 26,
     "wakes": 1
    }
@@ -1874,7 +1874,7 @@
    "configInstanceNo": 28
   },
   "p5_abortConfig": {
-   "error": "Error: probe: abort\n    at #probe (/tmp/cells-worker-pPqKQ7/worker.mjs:504:28)\n    at fetch (/tmp/cells-worker-pPqKQ7/worker.mjs:466:76)\n    at <anonymous> (/home/user/statewalker-platform/prototypes/do-active-runtime/node_modules/@statewalker/cellb/dist/core/namespace.js:46:45)\n    at <anonymous> (/home/user/statewalker-platform/prototypes/do-active-runtime/node_modules/@statewalker/cellb/dist/core/namespace.js:45:39)\n    at run (node:async_hooks:144:29)\n    at run (node:async_hooks:144:29)\n    at runInAsyncScope (node:async_hooks:207:23)\n    at <anonymous> (node:async_hooks:125:25)\n    at <anonymous> (/home/user/statewalker-platform/prototypes/do-active-runtime/node_modules/@statewalker/cellb/dist/core/object-host.js:352:52)\n    at #pump (/home/user/statewalker-platform/prototypes/do-active-runtime/node_modules/@statewalker/cellb/dist/core/object-host.js:395:31)"
+   "error": "Error: probe: abort\n    at #probe (/tmp/cells-worker-s93m6Z/worker.mjs:504:28)\n    at fetch (/tmp/cells-worker-s93m6Z/worker.mjs:466:76)\n    at <anonymous> (/home/user/statewalker-platform/prototypes/do-active-runtime/node_modules/@statewalker/cellb/dist/core/namespace.js:46:45)\n    at <anonymous> (/home/user/statewalker-platform/prototypes/do-active-runtime/node_modules/@statewalker/cellb/dist/core/namespace.js:45:39)\n    at run (node:async_hooks:144:29)\n    at run (node:async_hooks:144:29)\n    at runInAsyncScope (node:async_hooks:207:23)\n    at <anonymous> (node:async_hooks:125:25)\n    at <anonymous> (/home/user/statewalker-platform/prototypes/do-active-runtime/node_modules/@statewalker/cellb/dist/core/object-host.js:352:52)\n    at #pump (/home/user/statewalker-platform/prototypes/do-active-runtime/node_modules/@statewalker/cellb/dist/core/object-host.js:395:31)"
   },
   "p5_callbackAfterConfigAbort": {
    "calledBack": true,
@@ -1904,7 +1904,7 @@
    "error": "DataCloneError: services[FILES_SVC] → \"org.example.files\" FragmentApi.remember(): the arguments[1] is a function; only structured-cloneable values and streams cross between fragments"
   },
   "hostAfterProbes": {
-   "startMs": 74,
+   "startMs": 67,
    "slept": 19,
    "unhandled": [],
    "unsupported": {
@@ -1915,7 +1915,7 @@
   }
  },
  "logTail": [
-  "listening 8797 startMs=86",
-  "listening 8797 startMs=74"
+  "listening 8797 startMs=144",
+  "listening 8797 startMs=67"
  ]
 }

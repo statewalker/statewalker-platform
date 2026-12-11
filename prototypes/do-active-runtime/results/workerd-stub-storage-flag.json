@@ -1,12 +1,12 @@
 {
  "runtime": "workerd workerd 2026-12-09",
- "at": "2026-12-11T15:02:06.663Z",
+ "at": "2026-12-11T15:10:21.552Z",
  "probes": {
   "p1_holdStub": {
    "ok": true,
    "value": {
     "fragment": "org.example.files",
-    "name": "wd-probe1-ushu/org.example.files",
+    "name": "wd-probe1-eyqi/org.example.files",
     "instanceNo": 4,
     "wakes": 1
    }
@@ -15,14 +15,14 @@
    "ok": true,
    "value": {
     "fragment": "org.example.files",
-    "name": "wd-probe2-ushu/org.example.files",
+    "name": "wd-probe2-eyqi/org.example.files",
     "instanceNo": 5,
     "wakes": 1
    }
   },
   "p3_controlTouch": {
    "fragment": "org.example.files",
-   "name": "wd-probe3-ushu/org.example.files",
+   "name": "wd-probe3-eyqi/org.example.files",
    "instanceNo": 6,
    "wakes": 1
   },
@@ -30,7 +30,7 @@
    "ok": true,
    "value": {
     "fragment": "org.example.files",
-    "name": "wd-probe1-ushu/org.example.files",
+    "name": "wd-probe1-eyqi/org.example.files",
     "instanceNo": 7,
     "wakes": 2
    }
@@ -39,14 +39,14 @@
    "ok": true,
    "value": {
     "fragment": "org.example.files",
-    "name": "wd-probe2-ushu/org.example.files",
+    "name": "wd-probe2-eyqi/org.example.files",
     "instanceNo": 5,
     "wakes": 1
    }
   },
   "p3_controlAfterIdle": {
    "fragment": "org.example.files",
-   "name": "wd-probe3-ushu/org.example.files",
+   "name": "wd-probe3-eyqi/org.example.files",
    "instanceNo": 8,
    "wakes": 2
   },
@@ -54,7 +54,7 @@
    "ok": true,
    "value": {
     "fragment": "org.example.files",
-    "name": "wd-probe4-ushu/org.example.files",
+    "name": "wd-probe4-eyqi/org.example.files",
     "instanceNo": 10,
     "wakes": 1
    }
@@ -63,7 +63,7 @@
    "ok": true,
    "value": {
     "fragment": "org.example.files",
-    "name": "wd-probe4-ushu/org.example.files",
+    "name": "wd-probe4-eyqi/org.example.files",
     "instanceNo": 10,
     "wakes": 1
    }
@@ -74,7 +74,7 @@
   },
   "p4_fragmentAfterAbort": {
    "fragment": "org.example.files",
-   "name": "wd-probe4-ushu/org.example.files",
+   "name": "wd-probe4-eyqi/org.example.files",
    "instanceNo": 11,
    "wakes": 2
   },
@@ -123,7 +123,7 @@
    "ok": true,
    "value": {
     "fragment": "org.example.files",
-    "name": "wd-probe1-ushu/org.example.files",
+    "name": "wd-probe1-eyqi/org.example.files",
     "instanceNo": 1,
     "wakes": 1
    }

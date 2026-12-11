@@ -1,11 +1,11 @@
 {
  "runtime": "CellB 0.24.2 in Chromium 158.0.8127.88",
  "hibernateMs": 1000,
- "at": "2026-12-11T15:03:10.335Z",
+ "at": "2026-12-11T15:11:25.571Z",
  "first": {
-  "reloadToReadyMs": 439,
+  "reloadToReadyMs": 502,
   "host": {
-   "loadMs": 326,
+   "loadMs": 372,
    "unsupported": [
     "services[FILES_SVC] → \"org.example.files\" (only this script's own entrypoints)",
     "services[MARKDOWN_SVC] → \"org.example.markdown\" (only this script's own entrypoints)"
@@ -17,7 +17,7 @@
   "sleepInfo": {
    "mode": "idle 3000 ms",
    "host": {
-    "loadMs": 326,
+    "loadMs": 372,
     "unsupported": [
      "services[FILES_SVC] → \"org.example.files\" (only this script's own entrypoints)",
      "services[MARKDOWN_SVC] → \"org.example.markdown\" (only this script's own entrypoints)"
@@ -29,13 +29,13 @@
    {
     "placement": "stub",
     "wiring": "eager",
-    "id": "cb-browser-idle-stub-eager-e2h9",
+    "id": "cb-browser-idle-stub-eager-57fl",
     "before": {
-     "createMs": 76,
+     "createMs": 63,
      "create": {
       "instanceNo": 1,
       "wakes": 1,
-      "ms": 36,
+      "ms": 30,
       "callsDuringWake": 2
      },
      "headings": [
@@ -48,13 +48,13 @@
       "wake": {
        "instanceNo": 1,
        "wakes": 1,
-       "ms": 36,
+       "ms": 30,
        "callsDuringWake": 2
       },
       "callsSinceWake": 6,
       "lazyConnects": 0,
       "workspace": {
-       "uri": "workspace://cb-browser-idle-stub-eager-e2h9",
+       "uri": "workspace://cb-browser-idle-stub-eager-57fl",
        "commands": [
         "files.list",
         "files.read",
@@ -88,7 +88,7 @@
      }
     },
     "after": {
-     "firstRequestMs": 39,
+     "firstRequestMs": 30,
      "headings": [
       "Notes",
       "Todo"
@@ -97,7 +97,7 @@
      "wake": {
       "instanceNo": 15,
       "wakes": 2,
-      "ms": 17,
+      "ms": 13,
       "callsDuringWake": 2
      },
      "lazyConnects": 0,
@@ -137,9 +137,9 @@
    {
     "placement": "stub",
     "wiring": "lazy",
-    "id": "cb-browser-idle-stub-lazy-e2h9",
+    "id": "cb-browser-idle-stub-lazy-57fl",
     "before": {
-     "createMs": 22,
+     "createMs": 20,
      "create": {
       "instanceNo": 4,
       "wakes": 1,
@@ -162,7 +162,7 @@
       "callsSinceWake": 4,
       "lazyConnects": 2,
       "workspace": {
-       "uri": "workspace://cb-browser-idle-stub-lazy-e2h9",
+       "uri": "workspace://cb-browser-idle-stub-lazy-57fl",
        "commands": [
         "files.list",
         "files.read",
@@ -196,7 +196,7 @@
      }
     },
     "after": {
-     "firstRequestMs": 28,
+     "firstRequestMs": 29,
      "headings": [
       "Notes",
       "Todo"
@@ -245,13 +245,13 @@
    {
     "placement": "facet",
     "wiring": "eager",
-    "id": "cb-browser-idle-facet-eager-e2h9",
+    "id": "cb-browser-idle-facet-eager-57fl",
     "before": {
-     "createMs": 47,
+     "createMs": 45,
      "create": {
       "instanceNo": 7,
       "wakes": 1,
-      "ms": 28,
+      "ms": 22,
       "callsDuringWake": 2
      },
      "headings": [
@@ -264,13 +264,13 @@
       "wake": {
        "instanceNo": 7,
        "wakes": 1,
-       "ms": 28,
+       "ms": 22,
        "callsDuringWake": 2
       },
       "callsSinceWake": 6,
       "lazyConnects": 0,
       "workspace": {
-       "uri": "workspace://cb-browser-idle-facet-eager-e2h9",
+       "uri": "workspace://cb-browser-idle-facet-eager-57fl",
        "commands": [
         "files.list",
         "files.read",
@@ -304,7 +304,7 @@
      }
     },
     "after": {
-     "firstRequestMs": 15,
+     "firstRequestMs": 17,
      "headings": [
       "Notes",
       "Todo"
@@ -313,7 +313,7 @@
      "wake": {
       "instanceNo": 21,
       "wakes": 2,
-      "ms": 1,
+      "ms": 0,
       "callsDuringWake": 2
      },
      "lazyConnects": 0,
@@ -353,9 +353,9 @@
    {
     "placement": "facet",
     "wiring": "lazy",
-    "id": "cb-browser-idle-facet-lazy-e2h9",
+    "id": "cb-browser-idle-facet-lazy-57fl",
     "before": {
-     "createMs": 31,
+     "createMs": 22,
      "create": {
       "instanceNo": 10,
       "wakes": 1,
@@ -378,7 +378,7 @@
       "callsSinceWake": 4,
       "lazyConnects": 2,
       "workspace": {
-       "uri": "workspace://cb-browser-idle-facet-lazy-e2h9",
+       "uri": "workspace://cb-browser-idle-facet-lazy-57fl",
        "commands": [
         "files.list",
         "files.read",
@@ -412,7 +412,7 @@
      }
     },
     "after": {
-     "firstRequestMs": 20,
+     "firstRequestMs": 17,
      "headings": [
       "Notes",
       "Todo"
@@ -461,13 +461,13 @@
    {
     "placement": "loader",
     "wiring": "eager",
-    "id": "cb-browser-idle-loader-eager-e2h9",
+    "id": "cb-browser-idle-loader-eager-57fl",
     "before": {
-     "createMs": 420,
+     "createMs": 427,
      "create": {
       "instanceNo": 13,
       "wakes": 1,
-      "ms": 401,
+      "ms": 406,
       "callsDuringWake": 2
      },
      "headings": [
@@ -480,13 +480,13 @@
       "wake": {
        "instanceNo": 13,
        "wakes": 1,
-       "ms": 401,
+       "ms": 406,
        "callsDuringWake": 2
       },
       "callsSinceWake": 6,
       "lazyConnects": 0,
       "workspace": {
-       "uri": "workspace://cb-browser-idle-loader-eager-e2h9",
+       "uri": "workspace://cb-browser-idle-loader-eager-57fl",
        "commands": [
         "files.list",
         "files.read",
@@ -520,7 +520,7 @@
      }
     },
     "after": {
-     "firstRequestMs": 23,
+     "firstRequestMs": 24,
      "headings": [
       "Notes",
       "Todo"
@@ -529,7 +529,7 @@
      "wake": {
       "instanceNo": 23,
       "wakes": 2,
-      "ms": 6,
+      "ms": 8,
       "callsDuringWake": 2
      },
      "lazyConnects": 0,
@@ -569,9 +569,9 @@
    {
     "placement": "loader",
     "wiring": "lazy",
-    "id": "cb-browser-idle-loader-lazy-e2h9",
+    "id": "cb-browser-idle-loader-lazy-57fl",
     "before": {
-     "createMs": 21,
+     "createMs": 23,
      "create": {
       "instanceNo": 14,
       "wakes": 1,
@@ -594,7 +594,7 @@
       "callsSinceWake": 4,
       "lazyConnects": 2,
       "workspace": {
-       "uri": "workspace://cb-browser-idle-loader-lazy-e2h9",
+       "uri": "workspace://cb-browser-idle-loader-lazy-57fl",
        "commands": [
         "files.list",
         "files.read",
@@ -628,7 +628,7 @@
      }
     },
     "after": {
-     "firstRequestMs": 16,
+     "firstRequestMs": 19,
      "headings": [
       "Notes",
       "Todo"
@@ -679,9 +679,9 @@
  "restart": {
   "sleepInfo": {
    "mode": "page reload",
-   "reloadToReadyMs": 411,
+   "reloadToReadyMs": 515,
    "host": {
-    "loadMs": 303,
+    "loadMs": 390,
     "unsupported": [
      "services[FILES_SVC] → \"org.example.files\" (only this script's own entrypoints)",
      "services[MARKDOWN_SVC] → \"org.example.markdown\" (only this script's own entrypoints)"
@@ -693,13 +693,13 @@
    {
     "placement": "stub",
     "wiring": "eager",
-    "id": "cb-browser-reload-stub-eager-it4b",
+    "id": "cb-browser-reload-stub-eager-0u5e",
     "before": {
-     "createMs": 40,
+     "createMs": 50,
      "create": {
       "instanceNo": 25,
       "wakes": 1,
-      "ms": 20,
+      "ms": 26,
       "callsDuringWake": 2
      },
      "headings": [
@@ -712,13 +712,13 @@
       "wake": {
        "instanceNo": 25,
        "wakes": 1,
-       "ms": 20,
+       "ms": 26,
        "callsDuringWake": 2
       },
       "callsSinceWake": 6,
       "lazyConnects": 0,
       "workspace": {
-       "uri": "workspace://cb-browser-reload-stub-eager-it4b",
+       "uri": "workspace://cb-browser-reload-stub-eager-0u5e",
        "commands": [
         "files.list",
         "files.read",
@@ -752,7 +752,7 @@
      }
     },
     "after": {
-     "firstRequestMs": 70,
+     "firstRequestMs": 68,
      "headings": [
       "Notes",
       "Todo"
@@ -761,7 +761,7 @@
      "wake": {
       "instanceNo": 1,
       "wakes": 2,
-      "ms": 34,
+      "ms": 31,
       "callsDuringWake": 2
      },
      "lazyConnects": 0,
@@ -801,9 +801,9 @@
    {
     "placement": "stub",
     "wiring": "lazy",
-    "id": "cb-browser-reload-stub-lazy-it4b",
+    "id": "cb-browser-reload-stub-lazy-0u5e",
     "before": {
-     "createMs": 25,
+     "createMs": 24,
      "create": {
       "instanceNo": 28,
       "wakes": 1,
@@ -826,7 +826,7 @@
       "callsSinceWake": 4,
       "lazyConnects": 2,
       "workspace": {
-       "uri": "workspace://cb-browser-reload-stub-lazy-it4b",
+       "uri": "workspace://cb-browser-reload-stub-lazy-0u5e",
        "commands": [
         "files.list",
         "files.read",
@@ -860,7 +860,7 @@
      }
     },
     "after": {
-     "firstRequestMs": 63,
+     "firstRequestMs": 56,
      "headings": [
       "Notes",
       "Todo"
@@ -909,13 +909,13 @@
    {
     "placement": "facet",
     "wiring": "eager",
-    "id": "cb-browser-reload-facet-eager-it4b",
+    "id": "cb-browser-reload-facet-eager-0u5e",
     "before": {
-     "createMs": 52,
+     "createMs": 56,
      "create": {
       "instanceNo": 31,
       "wakes": 1,
-      "ms": 24,
+      "ms": 31,
       "callsDuringWake": 2
      },
      "headings": [
@@ -928,13 +928,13 @@
       "wake": {
        "instanceNo": 31,
        "wakes": 1,
-       "ms": 24,
+       "ms": 31,
        "callsDuringWake": 2
       },
       "callsSinceWake": 6,
       "lazyConnects": 0,
       "workspace": {
-       "uri": "workspace://cb-browser-reload-facet-eager-it4b",
+       "uri": "workspace://cb-browser-reload-facet-eager-0u5e",
        "commands": [
         "files.list",
         "files.read",
@@ -968,7 +968,7 @@
      }
     },
     "after": {
-     "firstRequestMs": 53,
+     "firstRequestMs": 64,
      "headings": [
       "Notes",
       "Todo"
@@ -977,7 +977,7 @@
      "wake": {
       "instanceNo": 7,
       "wakes": 2,
-      "ms": 27,
+      "ms": 31,
       "callsDuringWake": 2
      },
      "lazyConnects": 0,
@@ -1017,9 +1017,9 @@
    {
     "placement": "facet",
     "wiring": "lazy",
-    "id": "cb-browser-reload-facet-lazy-it4b",
+    "id": "cb-browser-reload-facet-lazy-0u5e",
     "before": {
-     "createMs": 35,
+     "createMs": 23,
      "create": {
       "instanceNo": 34,
       "wakes": 1,
@@ -1042,7 +1042,7 @@
       "callsSinceWake": 4,
       "lazyConnects": 2,
       "workspace": {
-       "uri": "workspace://cb-browser-reload-facet-lazy-it4b",
+       "uri": "workspace://cb-browser-reload-facet-lazy-0u5e",
        "commands": [
         "files.list",
         "files.read",
@@ -1076,7 +1076,7 @@
      }
     },
     "after": {
-     "firstRequestMs": 49,
+     "firstRequestMs": 61,
      "headings": [
       "Notes",
       "Todo"
@@ -1125,13 +1125,13 @@
    {
     "placement": "loader",
     "wiring": "eager",
-    "id": "cb-browser-reload-loader-eager-it4b",
+    "id": "cb-browser-reload-loader-eager-0u5e",
     "before": {
-     "createMs": 103,
+     "createMs": 122,
      "create": {
       "instanceNo": 37,
       "wakes": 1,
-      "ms": 83,
+      "ms": 100,
       "callsDuringWake": 2
      },
      "headings": [
@@ -1144,13 +1144,13 @@
       "wake": {
        "instanceNo": 37,
        "wakes": 1,
-       "ms": 83,
+       "ms": 100,
        "callsDuringWake": 2
       },
       "callsSinceWake": 6,
       "lazyConnects": 0,
       "workspace": {
-       "uri": "workspace://cb-browser-reload-loader-eager-it4b",
+       "uri": "workspace://cb-browser-reload-loader-eager-0u5e",
        "commands": [
         "files.list",
         "files.read",
@@ -1184,7 +1184,7 @@
      }
     },
     "after": {
-     "firstRequestMs": 411,
+     "firstRequestMs": 346,
      "headings": [
       "Notes",
       "Todo"
@@ -1193,7 +1193,7 @@
      "wake": {
       "instanceNo": 13,
       "wakes": 2,
-      "ms": 382,
+      "ms": 318,
       "callsDuringWake": 2
      },
      "lazyConnects": 0,
@@ -1233,9 +1233,9 @@
    {
     "placement": "loader",
     "wiring": "lazy",
-    "id": "cb-browser-reload-loader-lazy-it4b",
+    "id": "cb-browser-reload-loader-lazy-0u5e",
     "before": {
-     "createMs": 24,
+     "createMs": 27,
      "create": {
       "instanceNo": 38,
       "wakes": 1,
@@ -1258,7 +1258,7 @@
       "callsSinceWake": 4,
       "lazyConnects": 2,
       "workspace": {
-       "uri": "workspace://cb-browser-reload-loader-lazy-it4b",
+       "uri": "workspace://cb-browser-reload-loader-lazy-0u5e",
        "commands": [
         "files.list",
         "files.read",
@@ -1292,7 +1292,7 @@
      }
     },
     "after": {
-     "firstRequestMs": 63,
+     "firstRequestMs": 65,
      "headings": [
       "Notes",
       "Todo"
@@ -1356,7 +1356,7 @@
    "ok": true,
    "value": {
     "fragment": "org.example.files",
-    "name": "cb-browser-probe1-vxwa/org.example.files",
+    "name": "cb-browser-probe1-9inh/org.example.files",
     "instanceNo": 18,
     "wakes": 1
    }
@@ -1365,14 +1365,14 @@
    "ok": true,
    "value": {
     "fragment": "org.example.files",
-    "name": "cb-browser-probe2-vxwa/org.example.files",
+    "name": "cb-browser-probe2-9inh/org.example.files",
     "instanceNo": 19,
     "wakes": 1
    }
   },
   "p3_controlTouch": {
    "fragment": "org.example.files",
-   "name": "cb-browser-probe3-vxwa/org.example.files",
+   "name": "cb-browser-probe3-9inh/org.example.files",
    "instanceNo": 20,
    "wakes": 1
   },
@@ -1380,7 +1380,7 @@
    "ok": true,
    "value": {
     "fragment": "org.example.files",
-    "name": "cb-browser-probe1-vxwa/org.example.files",
+    "name": "cb-browser-probe1-9inh/org.example.files",
     "instanceNo": 21,
     "wakes": 2
    }
@@ -1389,14 +1389,14 @@
    "ok": true,
    "value": {
     "fragment": "org.example.files",
-    "name": "cb-browser-probe2-vxwa/org.example.files",
+    "name": "cb-browser-probe2-9inh/org.example.files",
     "instanceNo": 19,
     "wakes": 1
    }
   },
   "p3_controlAfterIdle": {
    "fragment": "org.example.files",
-   "name": "cb-browser-probe3-vxwa/org.example.files",
+   "name": "cb-browser-probe3-9inh/org.example.files",
    "instanceNo": 22,
    "wakes": 2
   },
@@ -1404,7 +1404,7 @@
    "ok": true,
    "value": {
     "fragment": "org.example.files",
-    "name": "cb-browser-probe4-vxwa/org.example.files",
+    "name": "cb-browser-probe4-9inh/org.example.files",
     "instanceNo": 24,
     "wakes": 1
    }
@@ -1413,7 +1413,7 @@
    "ok": true,
    "value": {
     "fragment": "org.example.files",
-    "name": "cb-browser-probe4-vxwa/org.example.files",
+    "name": "cb-browser-probe4-9inh/org.example.files",
     "instanceNo": 24,
     "wakes": 1
    }
@@ -1424,7 +1424,7 @@
   },
   "p4_fragmentAfterAbort": {
    "fragment": "org.example.files",
-   "name": "cb-browser-probe4-vxwa/org.example.files",
+   "name": "cb-browser-probe4-9inh/org.example.files",
    "instanceNo": 25,
    "wakes": 2
   },
@@ -1432,7 +1432,7 @@
    "ok": true,
    "value": {
     "fragment": "org.example.files",
-    "name": "cb-browser-probe4-vxwa/org.example.files",
+    "name": "cb-browser-probe4-9inh/org.example.files",
     "instanceNo": 25,
     "wakes": 2
    }
@@ -1441,7 +1441,7 @@
    "ok": true,
    "value": {
     "fragment": "org.example.files",
-    "name": "cb-browser-probe4-vxwa/org.example.files",
+    "name": "cb-browser-probe4-9inh/org.example.files",
     "instanceNo": 25,
     "wakes": 2
    }
@@ -1450,7 +1450,7 @@
    "ok": true,
    "value": {
     "fragment": "org.example.files",
-    "name": "cb-browser-probe4-vxwa/org.example.files",
+    "name": "cb-browser-probe4-9inh/org.example.files",
     "instanceNo": 24,
     "wakes": 1
    }
@@ -1464,7 +1464,7 @@
    "configInstanceNo": 26
   },
   "p5_abortConfig": {
-   "error": "Error: probe: abort\n    at #probe (blob:http://127.0.0.1:8798/0fa55c60-aab2-451e-87e8-00bb258bb105:561:24)\n    at RuntimeConfig.fetch (blob:http://127.0.0.1:8798/0fa55c60-aab2-451e-87e8-00bb258bb105:523:77)\n    at http://127.0.0.1:8798/cell-worker.bundle.js:52174:34\n    at _ObjectHost.traced (http://127.0.0.1:8798/cell-worker.bundle.js:51600:14)\n    at http://127.0.0.1:8798/cell-worker.bundle.js:52173:29\n    at http://127.0.0.1:8798/cell-worker.bundle.js:51631:88\n    at DurableObjectStorage.runEvent (http://127.0.0.1:8798/cell-worker.bundle.js:51152:54)\n    at http://127.0.0.1:8798/cell-worker.bundle.js:51631:73\n    at http://127.0.0.1:8798/cell-worker.bundle.js:78977:59\n    at http://127.0.0.1:8798/cell-worker.bundle.js:79028:42"
+   "error": "Error: probe: abort\n    at #probe (blob:http://127.0.0.1:8798/96357ffc-f49b-485e-8256-f2ea8b202e5c:561:24)\n    at AppRuntime.fetch (blob:http://127.0.0.1:8798/96357ffc-f49b-485e-8256-f2ea8b202e5c:523:77)\n    at http://127.0.0.1:8798/cell-worker.bundle.js:52174:34\n    at _ObjectHost.traced (http://127.0.0.1:8798/cell-worker.bundle.js:51600:14)\n    at http://127.0.0.1:8798/cell-worker.bundle.js:52173:29\n    at http://127.0.0.1:8798/cell-worker.bundle.js:51631:88\n    at DurableObjectStorage.runEvent (http://127.0.0.1:8798/cell-worker.bundle.js:51152:54)\n    at http://127.0.0.1:8798/cell-worker.bundle.js:51631:73\n    at http://127.0.0.1:8798/cell-worker.bundle.js:78977:59\n    at http://127.0.0.1:8798/cell-worker.bundle.js:79028:42"
   },
   "p5_callbackAfterConfigAbort": {
    "calledBack": true,
@@ -1494,7 +1494,7 @@
    "error": "TypeError: Cannot read properties of undefined (reading 'remember')"
   },
   "hostAfterProbes": {
-   "loadMs": 303,
+   "loadMs": 390,
    "unsupported": [
     "services[FILES_SVC] → \"org.example.files\" (only this script's own entrypoints)",
     "services[MARKDOWN_SVC] → \"org.example.markdown\" (only this script's own entrypoints)"

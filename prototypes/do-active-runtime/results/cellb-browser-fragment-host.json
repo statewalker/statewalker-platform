@@ -1,9 +1,9 @@
 {
  "runtime": "CellB fragment host in Chromium 158.0.8127.88",
- "at": "2026-12-11T15:02:23.953Z",
+ "at": "2026-12-11T15:11:46.059Z",
  "first": {
-  "reloadToReadyMs": 373,
-  "loadMs": 342,
+  "reloadToReadyMs": 348,
+  "loadMs": 323,
   "unsupported": {
    "org.example.app": [],
    "org.example.files": [],
@@ -13,8 +13,8 @@
  "reload": {
   "sleepInfo": {
    "mode": "page reload",
-   "reloadToReadyMs": 307,
-   "loadMs": 282,
+   "reloadToReadyMs": 315,
+   "loadMs": 286,
    "unsupported": {
     "org.example.app": [],
     "org.example.files": [],
@@ -25,13 +25,13 @@
    {
     "placement": "service",
     "wiring": "eager",
-    "id": "cb-browser-fh-service-eager-c9gy",
+    "id": "cb-browser-fh-service-eager-k7uh",
     "before": {
-     "createMs": 1034,
+     "createMs": 851,
      "create": {
       "instanceNo": 1,
       "wakes": 1,
-      "ms": 32,
+      "ms": 26,
       "callsDuringWake": 2
      },
      "headings": [
@@ -44,13 +44,13 @@
       "wake": {
        "instanceNo": 1,
        "wakes": 1,
-       "ms": 32,
+       "ms": 26,
        "callsDuringWake": 2
       },
       "callsSinceWake": 6,
       "lazyConnects": 0,
       "workspace": {
-       "uri": "workspace://cb-browser-fh-service-eager-c9gy",
+       "uri": "workspace://cb-browser-fh-service-eager-k7uh",
        "commands": [
         "files.list",
         "files.read",
@@ -84,7 +84,7 @@
      }
     },
     "after": {
-     "firstRequestMs": 535,
+     "firstRequestMs": 623,
      "headings": [
       "Notes",
       "Todo"
@@ -93,7 +93,7 @@
      "wake": {
       "instanceNo": 1,
       "wakes": 2,
-      "ms": 35,
+      "ms": 39,
       "callsDuringWake": 2
      },
      "lazyConnects": 0,
@@ -133,13 +133,13 @@
    {
     "placement": "service",
     "wiring": "lazy",
-    "id": "cb-browser-fh-service-lazy-c9gy",
+    "id": "cb-browser-fh-service-lazy-k7uh",
     "before": {
-     "createMs": 24,
+     "createMs": 20,
      "create": {
       "instanceNo": 2,
       "wakes": 1,
-      "ms": 1,
+      "ms": 0,
       "callsDuringWake": 0
      },
      "headings": [
@@ -152,13 +152,13 @@
       "wake": {
        "instanceNo": 2,
        "wakes": 1,
-       "ms": 1,
+       "ms": 0,
        "callsDuringWake": 0
       },
       "callsSinceWake": 4,
       "lazyConnects": 2,
       "workspace": {
-       "uri": "workspace://cb-browser-fh-service-lazy-c9gy",
+       "uri": "workspace://cb-browser-fh-service-lazy-k7uh",
        "commands": [
         "files.list",
         "files.read",
@@ -192,7 +192,7 @@
      }
     },
     "after": {
-     "firstRequestMs": 56,
+     "firstRequestMs": 55,
      "headings": [
       "Notes",
       "Todo"
@@ -201,7 +201,7 @@
      "wake": {
       "instanceNo": 2,
       "wakes": 2,
-      "ms": 0,
+      "ms": 1,
       "callsDuringWake": 0
      },
      "lazyConnects": 2,
@@ -241,13 +241,13 @@
    {
     "placement": "stub",
     "wiring": "eager",
-    "id": "cb-browser-fh-stub-eager-c9gy",
+    "id": "cb-browser-fh-stub-eager-k7uh",
     "before": {
-     "createMs": 52,
+     "createMs": 59,
      "create": {
       "instanceNo": 3,
       "wakes": 1,
-      "ms": 24,
+      "ms": 29,
       "callsDuringWake": 2
      },
      "headings": [
@@ -260,13 +260,13 @@
       "wake": {
        "instanceNo": 3,
        "wakes": 1,
-       "ms": 24,
+       "ms": 29,
        "callsDuringWake": 2
       },
       "callsSinceWake": 6,
       "lazyConnects": 0,
       "workspace": {
-       "uri": "workspace://cb-browser-fh-stub-eager-c9gy",
+       "uri": "workspace://cb-browser-fh-stub-eager-k7uh",
        "commands": [
         "files.list",
         "files.read",
@@ -309,7 +309,7 @@
      "wake": {
       "instanceNo": 3,
       "wakes": 2,
-      "ms": 27,
+      "ms": 29,
       "callsDuringWake": 2
      },
      "lazyConnects": 0,

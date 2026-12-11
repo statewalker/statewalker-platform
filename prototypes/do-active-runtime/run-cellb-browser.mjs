@@ -51,7 +51,7 @@ try {
   console.table(summarize(out.idle.results));
   out.restart = await runScenario({ api, combos, label: "cb-browser-reload", sleep: async () => ({ mode: "page reload", ...(await open()) }) });
   console.table(summarize(out.restart.results));
-  // the browser client: attach to an active runtime, read the markdown view, write it back
+  // the browser client: attach to an active app runtime, read the markdown view, write it back
   const id = out.restart.results[0].id;
   await page.fill("#config", id);
   out.client = { read: (await page.evaluate(() => readView())).result.headings.map((h) => h.text) };

@@ -2,14 +2,14 @@
 // it (workerd/*.capnp, cellb/*), it plays the configuration's Worker, a fragment's Worker, or all
 // of them in one project.
 //
-//   RuntimeConfig   the runtime configuration DO, one per configuration (idFromName(configId));
-//                   on wake it rebuilds the active runtime: a Workspace wired by src/host.js
+//   AppRuntime   the app runtime DO, one per configuration (idFromName(configId));
+//                   on wake it rebuilds the active app runtime: a Workspace wired by src/host.js
 //   FilesInstance   a fragment instance DO, one per (configuration, fragment)
 //   MarkdownInstance
-//   FilesFacet, MarkdownFacet   the same classes, used as facets of RuntimeConfig (variant C)
+//   FilesFacet, MarkdownFacet   the same classes, used as facets of AppRuntime (variant C)
 //   FragmentApi     a fragment Worker's entrypoint, for the service-binding placement
 //   Router          the fragment DO of the configuration project on CellB's fragment host, whose
-//                   ingress reaches only idFromName(<fragment id>): it forwards to RuntimeConfig
+//                   ingress reaches only idFromName(<fragment id>): it forwards to AppRuntime
 
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import { filesFragment, markdownFragment } from "./fragments.js";
@@ -28,7 +28,7 @@ const BY_FRAGMENT = {
   [markdownFragment.manifest.id]: { binding: "MARKDOWN", service: "MARKDOWN_SVC", facet: "MarkdownFacet", loader: "markdown" },
 };
 
-/** How the active runtime reaches a fragment instance, per placement. Counts the calls. */
+/** How the active app runtime reaches a fragment instance, per placement. Counts the calls. */
 function makeLinks(ctx, env, doc, stats) {
   const count = (p) => {
     stats.calls = (stats.calls ?? 0) + 1;
@@ -70,7 +70,7 @@ function makeLinks(ctx, env, doc, stats) {
   };
 }
 
-export class RuntimeConfig extends DurableObject {
+export class AppRuntime extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.instanceNo = nextInstanceNo();
@@ -215,7 +215,7 @@ export class Router extends DurableObject {
 }
 
 const TEMPLATE = {
-  // an application: a template that creates runtime configurations
+  // an application: a template that creates app runtimes
   projects: [{ name: "notes" }],
   fragments: [filesFragment.manifest, markdownFragment.manifest],
 };
