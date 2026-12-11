@@ -36,7 +36,17 @@ function dataDir(): string {
 
 /** A process: CellB's fragment host over `data`, the notes app's ingress taking every request. */
 async function start(data: string): Promise<FragmentHost> {
-  const host = createFragmentHost({ data, ingress: INGRESS, hibernateAfterMs: false });
+  // `ingress` and `hibernateAfterMs` are options of the CellB with statewalker/cellb.dev#447: typed
+  // here until this repository moves to that release.
+  const options: Parameters<typeof createFragmentHost>[0] & {
+    ingress: string;
+    hibernateAfterMs: false;
+  } = {
+    data,
+    ingress: INGRESS,
+    hibernateAfterMs: false,
+  };
+  const host = createFragmentHost(options);
   hosts.push(host);
   await host.add(NOTES, join(APP, "fragments", "notes"));
   await host.add(INGRESS, join(APP, "runtime"));
