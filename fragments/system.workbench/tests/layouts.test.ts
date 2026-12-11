@@ -2,10 +2,9 @@
 // name its preferred zone; default layouts come from the `layouts` point (and the host's own);
 // the layout of each device mode is kept in the profile, apart from the others, and drops the
 // views of a fragment that leaves.
-import { createMemoryProfile } from "@statewalker/kernel.core";
 import { describe, expect, it } from "vitest";
 import { DEVICE_BREAKPOINTS, deviceModeOf, layoutKey, type WorkbenchState } from "../src/index.js";
-import { ext, fragment, platform } from "./helpers.js";
+import { ext, fragment, memoryLayoutStore, platform } from "./helpers.js";
 
 const NOTES = "org.example.notes";
 const TODO = "org.example.todo";
@@ -148,7 +147,7 @@ describe("default layouts", () => {
 
 describe("saved layouts", () => {
   it("are kept in the profile per device mode once changed, apart from the other modes", async () => {
-    const profile = createMemoryProfile();
+    const profile = memoryLayoutStore();
     const { workbench } = await platform([notes(), todo()], {}, { profile });
     workbench.open(`${NOTES}/notes`);
     expect(profile.get(layoutKey("desktop"))).toEqual({
@@ -166,7 +165,7 @@ describe("saved layouts", () => {
   });
 
   it("survive a reload: a new workbench over the same profile restores each mode's layout", async () => {
-    const profile = createMemoryProfile();
+    const profile = memoryLayoutStore();
     const first = await platform([notes(), todo()], {}, { profile });
     first.workbench.open(`${NOTES}/notes`);
     first.workbench.move(`${NOTES}/notes`, "left");
@@ -182,7 +181,7 @@ describe("saved layouts", () => {
   });
 
   it("win over the default layout, which no longer changes them", async () => {
-    const profile = createMemoryProfile();
+    const profile = memoryLayoutStore();
     const withDefault = () => notes([ext("layouts", { zones: { center: [`${NOTES}/notes`] } })]);
     const first = await platform([withDefault()], {}, { profile });
     expect(first.workbench.opened()).toEqual([`${NOTES}/notes`]);
@@ -193,7 +192,7 @@ describe("saved layouts", () => {
   });
 
   it("drop the views of a fragment that leaves, in every mode, for good", async () => {
-    const profile = createMemoryProfile();
+    const profile = memoryLayoutStore();
     const { kernel, workbench } = await platform([notes(), todo()], {}, { profile });
     workbench.open(`${NOTES}/notes`);
     workbench.open(`${TODO}/list`);
@@ -214,7 +213,7 @@ describe("saved layouts", () => {
   });
 
   it("keep, unshown, the views of a fragment not there yet", async () => {
-    const profile = createMemoryProfile();
+    const profile = memoryLayoutStore();
     const first = await platform([notes(), todo()], {}, { profile });
     first.workbench.open(`${TODO}/list`);
     first.workbench.open(`${NOTES}/notes`);
@@ -230,7 +229,7 @@ describe("saved layouts", () => {
   });
 
   it("are ignored when unreadable (another version, broken), the default layout applying", async () => {
-    const profile = createMemoryProfile();
+    const profile = memoryLayoutStore();
     profile.set(layoutKey("desktop"), { version: 2, zones: { center: [`${NOTES}/notes`] } });
     profile.set(layoutKey("phone"), { version: 1, zones: "nope" });
     const { workbench } = await platform(
@@ -244,7 +243,7 @@ describe("saved layouts", () => {
   });
 
   it("are not touched when the workbench is deactivated", async () => {
-    const profile = createMemoryProfile();
+    const profile = memoryLayoutStore();
     const { kernel, workbench } = await platform([notes()], {}, { profile });
     workbench.open(`${NOTES}/notes`);
     await kernel.deactivate("client", "system.workbench");

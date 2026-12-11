@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   activeFragmentsSlot,
-  createMemoryProfile,
+  createMemoryRecords,
   enabledFragmentsSlot,
   FragmentCascadeError,
   FragmentLifecycleError,
@@ -140,15 +140,15 @@ describe("removal", () => {
     expect(ids(slots.getSnapshot(enabledFragmentsSlot))).toEqual(["system.tasks"]);
   });
 
-  it("keeps system.agents disabled across a restart, as the profile records it", async () => {
-    const profile = createMemoryProfile();
+  it("keeps system.agents disabled across a restart, as the records records it", async () => {
+    const records = createMemoryRecords();
     const core = [archive(fragment("system.tasks")), archive(fragment("system.agents"))];
-    const first = newKernel({ core, profile });
+    const first = newKernel({ core, records });
     await first.kernel.start();
     await first.kernel.disable("system.agents");
 
     // The next start (a reload) reads the user's choice: AI stays off until enabled again.
-    const second = newKernel({ core, profile });
+    const second = newKernel({ core, records });
     await second.kernel.start();
     expect(ids(second.slots.getSnapshot(installedFragmentsSlot)).sort()).toEqual([
       "system.agents",
@@ -157,7 +157,7 @@ describe("removal", () => {
     expect(ids(second.slots.getSnapshot(enabledFragmentsSlot))).toEqual(["system.tasks"]);
     await second.kernel.enable("system.agents");
 
-    const third = newKernel({ core, profile });
+    const third = newKernel({ core, records });
     await third.kernel.start();
     expect(ids(third.slots.getSnapshot(enabledFragmentsSlot)).sort()).toEqual([
       "system.agents",
@@ -166,10 +166,10 @@ describe("removal", () => {
   });
 
   it("does not mistake a start interrupted before system.agents was enabled for the user's choice", async () => {
-    const memory = createMemoryProfile();
+    const memory = createMemoryRecords();
     let failing = true;
     // The first start dies while enabling the core fragment before system.agents (a closed tab).
-    const profile = {
+    const records = {
       ...memory,
       async set(key: string, value: unknown) {
         if (
@@ -182,9 +182,9 @@ describe("removal", () => {
       },
     };
     const core = [archive(fragment("system.tasks")), archive(fragment("system.agents"))];
-    await expect(newKernel({ core, profile }).kernel.start()).rejects.toThrow(/went away/);
+    await expect(newKernel({ core, records }).kernel.start()).rejects.toThrow(/went away/);
     failing = false;
-    const next = newKernel({ core, profile });
+    const next = newKernel({ core, records });
     await next.kernel.start();
     expect(ids(next.slots.getSnapshot(enabledFragmentsSlot)).sort()).toEqual([
       "system.agents",
@@ -192,14 +192,14 @@ describe("removal", () => {
     ]);
   });
 
-  it("enables every other core fragment on start, whatever the profile records", async () => {
-    const profile = createMemoryProfile();
-    await profile.set(fragmentRecordKey("system.tasks"), {
+  it("enables every other core fragment on start, whatever the records records", async () => {
+    const records = createMemoryRecords();
+    await records.set(fragmentRecordKey("system.tasks"), {
       version: "1.0.0",
       archive: "sha256:00",
       enabled: false,
     });
-    const { kernel, slots } = newKernel({ core: [archive(fragment("system.tasks"))], profile });
+    const { kernel, slots } = newKernel({ core: [archive(fragment("system.tasks"))], records });
     await kernel.start();
     expect(ids(slots.getSnapshot(enabledFragmentsSlot))).toEqual(["system.tasks"]);
   });

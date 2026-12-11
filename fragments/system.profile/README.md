@@ -2,7 +2,7 @@
 
 ## What it is
 
-The core fragment that keeps the user's profile on this device: JSON values under string keys, in Web Storage (`localStorage`) or in memory, and the **vault**, where secrets are kept encrypted. system.workbench keeps its layouts per device mode in the profile, system.settings each fragment's settings values (under `settings/<fragment-id>`), and the store is a `KernelProfile`, so the kernel keeps its fragment records in it too. Its client half is the vault view, with an entry in the activity bar. It opens the `secrets` point in its client aspect: a fragment declares there the secrets it uses, the user enters them (in system.settings' view), the vault keeps them under the fragment's id, and the host gives the fragment's server half its own as env bindings (statewalker-root#265). It is a private workspace package, `@statewalker/system.profile`: `src/` has no React, no DOM rendering and no Node built-ins; `client/` is React.
+The core fragment that keeps the user's profile on this device: JSON values under string keys, in Web Storage (`localStorage`) or in memory, and the **vault**, where secrets are kept encrypted. system.workbench keeps its layouts per device mode in the profile, and system.settings each fragment's settings values (under `settings/<fragment-id>`). The installed set is not the profile's: each app runtime keeps it in its runtime configuration (statewalker/statewalker-root#733); the browser shell still hands the kernel this store for its records until it attaches to an app runtime (statewalker/statewalker-root#739). Its client half is the vault view, with an entry in the activity bar. It opens the `secrets` point in its client aspect: a fragment declares there the secrets it uses, the user enters them (in system.settings' view), the vault keeps them under the fragment's id, and the host gives the fragment's server half its own as env bindings (statewalker-root#265). It is a private workspace package, `@statewalker/system.profile`: `src/` has no React, no DOM rendering and no Node built-ins; `client/` is React.
 
 ## Why it exists
 
@@ -41,7 +41,7 @@ await mail.get("api-key"); // throws VaultLockedError
 | --- | --- |
 | `systemProfileArchive`, `SYSTEM_PROFILE_ID`, `VAULT_VIEW` | The fragment's files (`fragment.jsonc`, `fragment.client.jsonc`: the vault view and its activity bar entry), for `createKernel({ core })`. |
 | `createSystemProfile({ storage?, prefix?, vault? })` → `{ store, vault, activate }` | The fragment's code: its store over `storage` (memory by default), every key under `prefix`, its vault (its record under the `vault` key of the same storage), and the body of its client activator. `vault`: `keys` (where a remembered key is kept; memory by default), `authenticator` (passkeys), `iterations`, `passkeyName`. |
-| `ProfileStore` | `get(key)` (a copy; `undefined` when absent or not JSON), `set(key, value)` (throws a `TypeError` for a value JSON cannot hold, and whatever the storage throws), `delete(key)`, `keys(prefix?)`. A `KernelProfile`. The `vault` key is the vault's: leave it alone. |
+| `ProfileStore` | `get(key)` (a copy; `undefined` when absent or not JSON), `set(key, value)` (throws a `TypeError` for a value JSON cannot hold, and whatever the storage throws), `delete(key)`, `keys(prefix?)`. The `vault` key is the vault's: leave it alone. |
 | `Vault` | `state()` and `observe(listener)`: the public state (`status`: `absent`, `locked`, `unlocked` or `corrupt`; `reason` when corrupt, `{ code: "corrupt" \| "unknown-version", message }`; `remembered`; `notice`, what the last change could not do; the passkeys' ids and dates), never a secret. `load()`, `create(password, { remember })`, `unlock(password, { remember })` (false: wrong password), `unlockWithPasskey({ remember })`, `passkeysAvailable()`, `addPasskey(password)` (the password is checked before the browser asks), `removePasskey(id)`, `lock()`, `forget()` (drops the remembered key), `secrets(namespace)`. |
 | `SecretScope` | A namespace's secrets (`namespace` is a fragment id: `system.ai`, `org.example.mail`): `get(name)`, `put(name, value)`, `delete(name)`, `names()`. Names are 1 to 128 of `A-Za-z0-9._-`; values strings up to 64 KiB. Every call needs the vault unlocked (`VaultLockedError`). |
 | `FragmentSecrets` (`profile.secrets`) | The fragments' secrets (statewalker-root#265): `declared()` (each resolved fragment's declared secrets), `state()` and `observe(listener)` (the vault's `status` and, while unlocked, whether each is `set`; never a value), `settled()`, `of(fragment)` (a `FragmentSecretScope`), `bindings(fragment)` (the host's: the fragment's own set secrets, its families' members included, by name, `{}` while the vault is not unlocked), `removeData(fragment)`. |
@@ -172,7 +172,7 @@ The record is versioned (`version: 1`). This code reads and writes only version 
 
 ### Dependencies
 
-- `@statewalker/kernel.core`: the `KernelProfile` and activation context types, the archive type, `isFragmentId` (namespaces).
+- `@statewalker/kernel.core`: the activation context type, the archive type, `isFragmentId` (namespaces).
 - `@statewalker/ui.view.shadcn` (client): the vault view's cards, fields and buttons; React as a peer.
 
 ## License

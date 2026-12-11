@@ -1,10 +1,11 @@
 /**
- * The part of the user's profile the kernel writes: plain JSON values under string keys.
- * The host supplies it (`system.profile` keeps it with the settings values, layouts and
- * route table); the kernel stays storage-free. Keys the kernel uses: `fragmentRecordKey`
- * and `appliedMigrationsKey`.
+ * Where the kernel records an app runtime's installed set: plain JSON values under string keys.
+ * The host supplies it; the kernel stays storage-free. An app runtime keeps them in its runtime
+ * configuration's `resolved` section (`createRuntimeRecords`), not in the user's profile, which
+ * keeps personal settings, layouts, identity keys and the vault. Keys the kernel uses:
+ * `fragmentRecordKey` and `appliedMigrationsKey`.
  */
-export interface KernelProfile {
+export interface KernelRecords {
   get(key: string): unknown | Promise<unknown>;
   set(key: string, value: unknown): void | Promise<void>;
   delete(key: string): void | Promise<void>;
@@ -17,7 +18,7 @@ export interface ArchiveRef {
 }
 
 /**
- * What the profile records of an installed fragment (under `fragmentRecordKey(id)`): its
+ * What the kernel records of an installed fragment (under `fragmentRecordKey(id)`): its
  * version, the hash of its archive, whether it is enabled and, after an upgrade, the
  * archive it replaced and the migrations that upgrade ran. Deleted on removal.
  */
@@ -32,7 +33,7 @@ export interface FragmentRecord extends ArchiveRef {
   };
 }
 
-/** The profile key of an installed fragment's `FragmentRecord`: `fragments/<id>`. */
+/** The key of an installed fragment's `FragmentRecord`: `fragments/<id>`. */
 export function fragmentRecordKey(id: string): string {
   return `fragments/${id}`;
 }
@@ -54,13 +55,13 @@ export interface MigrationState {
   readonly failed?: string;
 }
 
-/** The profile key of a fragment's `MigrationState`: `migrations/<id>`. */
+/** The key of a fragment's `MigrationState`: `migrations/<id>`. */
 export function appliedMigrationsKey(id: string): string {
   return `migrations/${id}`;
 }
 
-/** A `KernelProfile` in memory, for tests. Values are copied in and out. */
-export function createMemoryProfile(): KernelProfile & { keys(): string[] } {
+/** `KernelRecords` in memory, the kernel's default, and for tests. Values are copied in and out. */
+export function createMemoryRecords(): KernelRecords & { keys(): string[] } {
   const values = new Map<string, unknown>();
   return {
     get: (key) => (values.has(key) ? structuredClone(values.get(key)) : undefined),

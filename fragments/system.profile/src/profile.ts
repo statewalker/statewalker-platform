@@ -1,4 +1,4 @@
-import type { ActivationContext, KernelProfile } from "@statewalker/kernel.core";
+import type { ActivationContext } from "@statewalker/kernel.core";
 import { createMemoryKeyStore, type VaultKeyStore } from "./key-store.js";
 import type { PasskeyAuthenticator } from "./passkeys.js";
 import { createFragmentSecrets, type FragmentSecrets } from "./secrets.js";
@@ -18,10 +18,10 @@ export interface StorageLike {
 
 /**
  * The user's profile on this device: JSON values under string keys, read and written at once.
- * A `KernelProfile` (the kernel keeps its fragment records in it); system.workbench keeps its
- * layouts per device mode under `workbench/layouts/<mode>`.
+ * system.workbench keeps its layouts per device mode under `workbench/layouts/<mode>`. The
+ * installed set is not the profile's: an app runtime keeps it in its runtime configuration.
  */
-export interface ProfileStore extends KernelProfile {
+export interface ProfileStore {
   /** The value under `key`, a copy; `undefined` when absent or unreadable. */
   get(key: string): unknown;
   /** Keep a copy of `value` (JSON) under `key`. Throws when JSON cannot hold it or storage refuses. */

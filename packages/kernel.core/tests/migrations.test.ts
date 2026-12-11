@@ -4,7 +4,7 @@ import {
   appliedMigrationsKey,
   archiveHash,
   createMemoryArchiveStore,
-  createMemoryProfile,
+  createMemoryRecords,
   FragmentDeletesClassesError,
   FragmentInstallError,
   FragmentMigrationError,
@@ -32,9 +32,9 @@ const V3 = { tag: "v3", deleted_classes: ["Tags"] };
 
 async function setup(options: Partial<KernelOptions> = {}) {
   const log: string[] = [];
-  const profile = createMemoryProfile();
+  const records = createMemoryRecords();
   const { kernel, slots } = newKernel({
-    profile,
+    records,
     activators: {
       client: (f) => {
         log.push(`activate ${f.manifest.version}`);
@@ -52,22 +52,22 @@ async function setup(options: Partial<KernelOptions> = {}) {
   await kernel.enable(A);
   await kernel.activate("client");
   log.length = 0;
-  return { kernel, slots, log, profile };
+  return { kernel, slots, log, records };
 }
 
 describe("migrations", () => {
   it("are the installed archive's tags, recorded as applied, without running them", async () => {
-    const { log, profile } = await setup();
+    const { log, records } = await setup();
     expect(log).toEqual([]);
-    expect(await profile.get(appliedMigrationsKey(A))).toEqual({ applied: ["v1"] });
+    expect(await records.get(appliedMigrationsKey(A))).toEqual({ applied: ["v1"] });
   });
 
   it("an upgrade runs the new tags once, after the swap and before activation, and records them", async () => {
-    const { kernel, log, profile } = await setup();
+    const { kernel, log, records } = await setup();
     await kernel.upgrade(A, serverArchive("1.1.0", [V1, V2]));
     expect(log).toEqual(["cleanup 1.0.0", "migrate v2 on 1.1.0", "activate 1.1.0"]);
-    expect(await profile.get(appliedMigrationsKey(A))).toEqual({ applied: ["v1", "v2"] });
-    expect(await profile.get(fragmentRecordKey(A))).toMatchObject({
+    expect(await records.get(appliedMigrationsKey(A))).toEqual({ applied: ["v1", "v2"] });
+    expect(await records.get(fragmentRecordKey(A))).toMatchObject({
       version: "1.1.0",
       upgrade: { migrations: ["v2"] },
     });
@@ -76,11 +76,11 @@ describe("migrations", () => {
     log.length = 0;
     await kernel.upgrade(A, serverArchive("1.2.0", [V1, V2]));
     expect(log).toEqual(["cleanup 1.1.0", "activate 1.2.0"]);
-    expect(await profile.get(appliedMigrationsKey(A))).toEqual({ applied: ["v1", "v2"] });
+    expect(await records.get(appliedMigrationsKey(A))).toEqual({ applied: ["v1", "v2"] });
   });
 
   it("refuse a rollback once one has run; the upgraded version stays active", async () => {
-    const { kernel, slots, log, profile } = await setup();
+    const { kernel, slots, log, records } = await setup();
     const v2 = serverArchive("1.1.0", [V1, V2]);
     await kernel.upgrade(A, v2);
     log.length = 0;
@@ -90,7 +90,7 @@ describe("migrations", () => {
     expect(log).toEqual([]);
     expect(slots.get(installedFragmentsSlot, A)?.manifest.version).toBe("1.1.0");
     expect(slots.get(activeFragmentsSlot("client"), A)?.archive).toBe(await archiveHash(v2));
-    expect(await profile.get(fragmentRecordKey(A))).toMatchObject({ version: "1.1.0" });
+    expect(await records.get(fragmentRecordKey(A))).toMatchObject({ version: "1.1.0" });
   });
 
   it("an upgrade that ran none can be rolled back, though an earlier upgrade ran some", async () => {
@@ -102,23 +102,23 @@ describe("migrations", () => {
   });
 
   it("keep their record when the fragment is removed with its data kept, and drop it with the data", async () => {
-    const { kernel, profile } = await setup({ removeData: () => {} });
+    const { kernel, records } = await setup({ removeData: () => {} });
     await kernel.remove(A);
-    expect(await profile.get(appliedMigrationsKey(A))).toEqual({ applied: ["v1"] });
+    expect(await records.get(appliedMigrationsKey(A))).toEqual({ applied: ["v1"] });
     await kernel.install([serverArchive("1.0.0", [V1])]);
     await kernel.remove(A, { withData: true });
-    expect(await profile.get(appliedMigrationsKey(A))).toBeUndefined();
+    expect(await records.get(appliedMigrationsKey(A))).toBeUndefined();
   });
 
   it("an upgrade deleting classes stops for confirmation and changes nothing without it", async () => {
     const archives = createMemoryArchiveStore();
-    const { kernel, slots, log, profile } = await setup({ archives });
+    const { kernel, slots, log, records } = await setup({ archives });
     await kernel.upgrade(A, serverArchive("1.1.0", [V1, V2]));
     log.length = 0;
     const before = {
       installed: slots.get(installedFragmentsSlot, A),
-      record: await profile.get(fragmentRecordKey(A)),
-      applied: await profile.get(appliedMigrationsKey(A)),
+      record: await records.get(fragmentRecordKey(A)),
+      applied: await records.get(appliedMigrationsKey(A)),
     };
     const v3 = serverArchive("1.2.0", [V1, V2, V3]);
     const error = await kernel.upgrade(A, v3).catch((e: unknown) => e);
@@ -129,14 +129,14 @@ describe("migrations", () => {
     expect(log).toEqual([]);
     expect(slots.get(installedFragmentsSlot, A)).toBe(before.installed);
     expect(slots.get(activeFragmentsSlot("client"), A)).toBe(before.installed);
-    expect(await profile.get(fragmentRecordKey(A))).toEqual(before.record);
-    expect(await profile.get(appliedMigrationsKey(A))).toEqual(before.applied);
+    expect(await records.get(fragmentRecordKey(A))).toEqual(before.record);
+    expect(await records.get(appliedMigrationsKey(A))).toEqual(before.applied);
     expect(await archives.get(await archiveHash(v3))).toBeUndefined();
 
     // Confirmed, it runs.
     await kernel.upgrade(A, v3, { confirmDeletedClasses: true });
     expect(log).toEqual(["cleanup 1.1.0", "migrate v3 on 1.2.0", "activate 1.2.0"]);
-    expect(await profile.get(appliedMigrationsKey(A))).toEqual({ applied: ["v1", "v2", "v3"] });
+    expect(await records.get(appliedMigrationsKey(A))).toEqual({ applied: ["v1", "v2", "v3"] });
   });
 
   it("refuse, at install and at upgrade, a wrangler.jsonc whose migrations lack a tag or repeat one", async () => {
@@ -157,7 +157,7 @@ describe("migrations", () => {
 
   it("that fails stops the upgrade with the new archive in place, inactive; the tags that ran stay recorded", async () => {
     const V4 = { tag: "v4" };
-    const { kernel, slots, log, profile } = await setup({
+    const { kernel, slots, log, records } = await setup({
       migrate: (_f, migration) => {
         log.push(`migrate ${migration.tag}`);
         if (migration.tag === "v4") throw new Error("disk full");
@@ -172,7 +172,7 @@ describe("migrations", () => {
     expect(log).toEqual(["cleanup 1.0.0", "migrate v2", "migrate v4"]);
     expect(slots.get(installedFragmentsSlot, A)?.manifest.version).toBe("1.1.0");
     expect(slots.getSnapshot(activeFragmentsSlot("client")).has(A)).toBe(false);
-    expect(await profile.get(appliedMigrationsKey(A))).toEqual({
+    expect(await records.get(appliedMigrationsKey(A))).toEqual({
       applied: ["v1", "v2"],
       failed: "v4",
     });
@@ -181,7 +181,7 @@ describe("migrations", () => {
   });
 
   it("that fails, even first, refuses a rollback: it may have changed the data", async () => {
-    const { kernel, slots, profile } = await setup({
+    const { kernel, slots, records } = await setup({
       migrate: () => {
         throw new Error("no");
       },
@@ -189,7 +189,7 @@ describe("migrations", () => {
     await expect(kernel.upgrade(A, serverArchive("1.1.0", [V1, V2]))).rejects.toBeInstanceOf(
       FragmentMigrationError,
     );
-    expect(await profile.get(appliedMigrationsKey(A))).toEqual({ applied: ["v1"], failed: "v2" });
+    expect(await records.get(appliedMigrationsKey(A))).toEqual({ applied: ["v1"], failed: "v2" });
     const error = await kernel.rollback(A).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(FragmentRollbackError);
     expect((error as FragmentRollbackError).migrations).toEqual(["v2"]);
@@ -197,27 +197,27 @@ describe("migrations", () => {
   });
 
   it("refuse a reinstall over kept data that would need migrations; the removed version reinstalls", async () => {
-    const { kernel, profile } = await setup();
+    const { kernel, records } = await setup();
     await kernel.remove(A);
     const error = await kernel.install([serverArchive("1.1.0", [V1, V2])]).catch((e: unknown) => e);
     expect((error as FragmentInstallError).refusals).toEqual([
       expect.objectContaining({ id: A, code: "pending-migrations" }),
     ]);
-    expect(await profile.get(appliedMigrationsKey(A))).toEqual({ applied: ["v1"] });
+    expect(await records.get(appliedMigrationsKey(A))).toEqual({ applied: ["v1"] });
     await kernel.install([serverArchive("1.0.0", [V1])]);
     await kernel.enable(A);
     await kernel.upgrade(A, serverArchive("1.1.0", [V1, V2]));
-    expect(await profile.get(appliedMigrationsKey(A))).toEqual({ applied: ["v1", "v2"] });
+    expect(await records.get(appliedMigrationsKey(A))).toEqual({ applied: ["v1", "v2"] });
   });
 
   it("keep their record when removing with data fails: the data is still there", async () => {
-    const { kernel, profile } = await setup({
+    const { kernel, records } = await setup({
       removeData: () => {
         throw new Error("storage down");
       },
     });
     await expect(kernel.remove(A, { withData: true })).rejects.toThrow(/storage down/);
-    expect(await profile.get(appliedMigrationsKey(A))).toEqual({ applied: ["v1"] });
+    expect(await records.get(appliedMigrationsKey(A))).toEqual({ applied: ["v1"] });
   });
 
   it("refuse an install or an upgrade whose archive lacks a tag the data has had", async () => {
@@ -236,10 +236,10 @@ describe("migrations", () => {
   });
 
   it("are recorded as started before they run; one whose end went unrecorded is never rerun silently", async () => {
-    const memory = createMemoryProfile();
+    const memory = createMemoryRecords();
     let failWrites = false;
     const seen: unknown[] = [];
-    const profile = {
+    const records = {
       get: memory.get,
       delete: memory.delete,
       set: (key: string, value: unknown) => {
@@ -249,7 +249,7 @@ describe("migrations", () => {
     };
     const ran: string[] = [];
     const { kernel } = newKernel({
-      profile,
+      records,
       migrate: async (_f, migration) => {
         seen.push(await memory.get(appliedMigrationsKey(A)));
         ran.push(migration.tag);
@@ -280,7 +280,7 @@ describe("migrations", () => {
   it("left pending by a failed upgrade keep the fragment from activating, until an upgrade to the same archive resumes them", async () => {
     const V5 = { tag: "v5" };
     let broken = true;
-    const { kernel, slots, log, profile } = await setup({
+    const { kernel, slots, log, records } = await setup({
       migrate: (_f, migration) => {
         log.push(`migrate ${migration.tag}`);
         if (migration.tag === "v5" && broken) throw new Error("boom");
@@ -307,8 +307,8 @@ describe("migrations", () => {
     broken = false;
     await kernel.upgrade(A, v2);
     expect(log).toEqual(["migrate v5"]);
-    expect(await profile.get(appliedMigrationsKey(A))).toEqual({ applied: ["v1", "v2", "v5"] });
-    expect(await profile.get(fragmentRecordKey(A))).toMatchObject({
+    expect(await records.get(appliedMigrationsKey(A))).toEqual({ applied: ["v1", "v2", "v5"] });
+    expect(await records.get(fragmentRecordKey(A))).toMatchObject({
       version: "2.0.0",
       upgrade: { from: { version: "1.0.0" }, migrations: ["v2", "v5"] },
     });

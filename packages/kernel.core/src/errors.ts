@@ -154,8 +154,8 @@ export class FragmentMigrationError extends FragmentLifecycleError {
 /**
  * A fragment whose data lacks migrations its archive brings, or whose last migration
  * started and never recorded its end (`unfinished`). Its code does not run, and no upgrade
- * reruns an unfinished migration: the host checks the data and records the outcome in the
- * profile (`appliedMigrationsKey`) first.
+ * reruns an unfinished migration: the host checks the data and writes the outcome to the
+ * kernel's records (`appliedMigrationsKey`) first.
  */
 export class FragmentMigrationsPendingError extends FragmentLifecycleError {
   readonly id: string;

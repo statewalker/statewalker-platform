@@ -30,12 +30,12 @@ import { orderNodes } from "./order.js";
 import { parseJsonc, readAspectFiles, readManifest } from "./parse-manifest.js";
 import {
   appliedMigrationsKey,
-  createMemoryProfile,
+  createMemoryRecords,
   type FragmentRecord,
   fragmentRecordKey,
-  type KernelProfile,
+  type KernelRecords,
   type MigrationState,
-} from "./profile.js";
+} from "./records.js";
 import {
   activeFragmentsSlot,
   enabledFragmentsSlot,
@@ -119,10 +119,11 @@ export interface KernelOptions extends ExtensionRegistryOptions {
    */
   readonly archives?: ArchiveStore;
   /**
-   * Where the kernel records each installed fragment's version, archive and enabled state,
-   * its last upgrade and the migration tags applied to its data; one in memory by default.
+   * Where the kernel records the installed set: each installed fragment's version, archive and
+   * enabled state, its last upgrade and the migration tags applied to its data; one in memory by
+   * default. An app runtime keeps them in its runtime configuration (`createRuntimeRecords`).
    */
-  readonly profile?: KernelProfile;
+  readonly records?: KernelRecords;
   /**
    * The host's code that runs one migration of a fragment being upgraded, with the new
    * archive in place and every aspect of it inactive: the Durable Object class changes of
@@ -137,8 +138,8 @@ export interface KernelOptions extends ExtensionRegistryOptions {
   /**
    * Called once an upgrade or a rollback of fragment `id` has settled (its record and the
    * migrations it ran written, its aspects active again or failed) whenever it changed the
-   * archive the profile records, a failed migration included. Not called by `follow`. A host
-   * whose profile other kernels share (the tabs of a browser app) tells them here to `follow`.
+   * archive the records name, a failed migration included. Not called by `follow`. A host
+   * whose records other kernels share (the tabs of a browser app) tells them here to `follow`.
    * Errors it throws are reported to `onError` and change nothing.
    */
   readonly onArchiveChange?: (id: string) => void | Promise<void>;
@@ -232,8 +233,8 @@ export interface Kernel {
    */
   rollback(id: string): Promise<InstalledFragment>;
   /**
-   * Bring fragment `id` to the archive the profile records, when another kernel sharing the
-   * profile (another tab) upgraded or rolled it back: deactivate it (its dependents first), swap
+   * Bring fragment `id` to the archive the records name, when another kernel sharing the
+   * records (another tab) upgraded or rolled it back: deactivate it (its dependents first), swap
    * the archive in from the store, and activate again what was active. The record is
    * authoritative, so an older archive is accepted. Nothing is run again and nothing is written:
    * the migrations and the record are the other kernel's. Resolves the fragment swapped in, or
@@ -243,7 +244,7 @@ export interface Kernel {
    */
   follow(id: string): Promise<InstalledFragment | undefined>;
   /**
-   * The last upgrade of fragment `id` the profile records: the version and archive it replaced
+   * The last upgrade of fragment `id` the records hold: the version and archive it replaced
    * (what `rollback` goes back to) and the migrations it ran (`rollback` is refused once there
    * is one). Undefined when none is recorded: never upgraded, rolled back, or not installed.
    */
@@ -266,18 +267,18 @@ const RANGE_OPTIONS = { includePrerelease: true };
 export function createKernel(options: KernelOptions): Kernel {
   const slots = options.slots ?? new Slots();
   const archiveStore = options.archives ?? createMemoryArchiveStore();
-  const profile = options.profile ?? createMemoryProfile();
+  const records = options.records ?? createMemoryRecords();
   async function readRecord(id: string): Promise<FragmentRecord | undefined> {
-    return (await profile.get(fragmentRecordKey(id))) as FragmentRecord | undefined;
+    return (await records.get(fragmentRecordKey(id))) as FragmentRecord | undefined;
   }
   async function writeRecord(id: string, record: FragmentRecord): Promise<void> {
-    await profile.set(fragmentRecordKey(id), record);
+    await records.set(fragmentRecordKey(id), record);
   }
   async function readMigrationState(id: string): Promise<MigrationState | undefined> {
-    return (await profile.get(appliedMigrationsKey(id))) as MigrationState | undefined;
+    return (await records.get(appliedMigrationsKey(id))) as MigrationState | undefined;
   }
   async function writeMigrationState(id: string, state: MigrationState): Promise<void> {
-    await profile.set(appliedMigrationsKey(id), state);
+    await records.set(appliedMigrationsKey(id), state);
   }
   /** The archive's migration tags its data has not had, and a migration left unfinished. */
   async function pendingMigrations(
@@ -881,7 +882,7 @@ export function createKernel(options: KernelOptions): Kernel {
 
   /**
    * `op` (an upgrade or a rollback of its first argument), then `onArchiveChange` once it has
-   * settled, when the archive the profile records changed: also after a failed migration, whose
+   * settled, when the archive the records name changed: also after a failed migration, whose
    * record names the new archive.
    */
   function announced<A extends [string, ...unknown[]], R>(op: (...args: A) => Promise<R>) {
@@ -940,7 +941,7 @@ export function createKernel(options: KernelOptions): Kernel {
     },
     start: serial(async () => {
       // A disableable core fragment the user disabled stays disabled: read before the install
-      // records it afresh. Every other core fragment is enabled, whatever the profile says.
+      // records it afresh. Every other core fragment is enabled, whatever the records say.
       const disabled = new Set<string>();
       for (const id of DISABLEABLE_CORE) {
         if ((await readRecord(id))?.enabled === false) disabled.add(id);
@@ -983,11 +984,11 @@ export function createKernel(options: KernelOptions): Kernel {
         }
         await disable(id, cascade, "remove");
         leave(installedFragmentsSlot, id);
-        await profile.delete(fragmentRecordKey(id));
+        await records.delete(fragmentRecordKey(id));
         if (withData) {
           await hook(() => options.removeData?.(fragment));
           // Only once the data is gone: kept data keeps its record.
-          await profile.delete(appliedMigrationsKey(id));
+          await records.delete(appliedMigrationsKey(id));
         }
       },
     ),

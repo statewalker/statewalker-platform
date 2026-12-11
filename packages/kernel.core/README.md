@@ -16,10 +16,15 @@ pnpm add @statewalker/kernel.core
 
 | Import | Provides |
 | --- | --- |
-| `createKernel`, `Kernel`, `KernelOptions`, `RemoveOptions`, `UpgradeOptions`, `PlatformInfo`, `AspectActivator`, `ActivationContext` | The kernel: `start`, `install`, `check` (the refusals an install would raise, installing nothing), `enable`, `disable`, `dependentsOf`, `remove`, `activate`, `retry`, `deactivate`, `upgrade`, `rollback`, `follow` (the archive the profile records, after another kernel sharing it upgraded or rolled back), `upgradeOf` (the last upgrade the profile records: what a rollback goes back to, and the migrations that forbid it), `checkUpgrade` (the refusals an upgrade would raise, upgrading nothing), `stop`. |
+| `createKernel`, `Kernel`, `KernelOptions`, `RemoveOptions`, `UpgradeOptions`, `PlatformInfo`, `AspectActivator`, `ActivationContext` | The kernel: `start`, `install`, `check` (the refusals an install would raise, installing nothing), `enable`, `disable`, `dependentsOf`, `remove`, `activate`, `retry`, `deactivate`, `upgrade`, `rollback`, `follow` (the archive the records name, after another kernel sharing them upgraded or rolled back), `upgradeOf` (the last upgrade the records hold: what a rollback goes back to, and the migrations that forbid it), `checkUpgrade` (the refusals an upgrade would raise, upgrading nothing), `stop`. |
 | `BaselineEntry`, `baselineId`, `CatalogArchive`, `pickArchive` | An application's baseline entries (an id, or `{ id, range }`), and the catalog archive each installs: the highest version inside the range, or for a plain id the highest the catalog serves as the fragment's own. |
 | `ArchiveStore`, `createMemoryArchiveStore`, `createProfileArchiveStore`, `profileArchiveKey`, `archiveHash` | The host's content-addressed store of installed archives (in memory, or in the user's profile under `archives/<hash>`, read back on the host's next start), and the hash naming each archive. |
-| `KernelProfile`, `createMemoryProfile`, `FragmentRecord`, `ArchiveRef`, `fragmentRecordKey`, `MigrationState`, `appliedMigrationsKey` | What the kernel records in the user's profile: each fragment's version, archive, enabled state and last upgrade, and the migrations of its data (applied, started, failed). |
+| `KernelRecords`, `createMemoryRecords`, `FragmentRecord`, `ArchiveRef`, `fragmentRecordKey`, `MigrationState`, `appliedMigrationsKey` | What the kernel records of the installed set: each fragment's version, archive, enabled state and last upgrade, and the migrations of its data (applied, started, failed). |
+| `createAppRuntime`, `CreateAppRuntimeOptions` | Create an app runtime's runtime configuration in its storage, from an application or blank. |
+| `RuntimeConfiguration`, `RuntimeOverlay`, `ResolvedSection`, `ResolvedFragment`, `ResolvedFeature`, `ContributionSnapshot`, `RuntimeStorage`, `createMemoryRuntimeStorage`, `loadRuntimeConfiguration`, `saveRuntimeConfiguration`, `validateRuntimeConfiguration`, `checkOverlaySecrets`, `runtimeConfigurationSchemaV1`, `RUNTIME_CONFIGURATION_FORMAT_VERSION`, `RuntimeConfigurationError` | The runtime configuration: the stored form of an app runtime, its schema and `formatVersion`, loaded (migrated forward, unknown fields kept) and saved (validated, secrets only as `vault:` references). |
+| `createRuntimeRecords` | The kernel's records kept in an app runtime's runtime configuration (`resolved.installed`, `resolved.migrations`). |
+| `FeatureManifest`, `readFeatureManifest`, `featureManifestSchemaV1`, `FeatureManifestError`, `isApplication`, `FEATURE_FILE` | `feature.jsonc`: includes, requires and setting defaults; an application is a feature with a brand and a layout. |
+| `RuntimeCatalog`, `CatalogFragment`, `catalogFragmentOf`, `resolveRuntime`, `RuntimeResolutionError` | The host's catalog of features and fragments, and the resolver that flattens an application and an overlay into the resolved section. |
 | `ClassMigration`, `readMigrations` | The Durable Object class migrations of a server half's `wrangler.jsonc`. |
 | `OwnedExtensionPoints`, `Extension`, `ExtensionChange`, `ExtensionListener`, `extensionPointId` | What a point's owner reads: its points, their extensions, the changes. |
 | `LazyReference`, `ReferenceResolvers`, `ReferenceResolver`, `ReferenceContext`, `referenceKind`, `ExtensionUnavailable` | Lazy references to a contributor's code, the host's resolvers, and the error once the contributor is gone. |
@@ -29,7 +34,7 @@ pnpm add @statewalker/kernel.core
 | `fragmentManifestSchemaV1`, `FragmentManifest`, `ASPECTS`, `MANIFEST_FILE`, `parseJsonc` | The manifest, its schema and its parser. |
 | `fragmentAspectSchemaV1`, `AspectManifest`, `aspectFileOf` | The aspect files (`fragment.<aspect>.jsonc`) and their schema. A module reference, like an aspect's `dir`, must be a path inside the fragment (`RELATIVE_PATH`: no URL, no absolute path, no `..`), so a host never loads an archive's code from elsewhere. |
 | `isFragmentId`, `isSystemId`, `workerNameOf`, `SYSTEM_PREFIX` | Fragment ids and the server half's Worker name. |
-| `@statewalker/kernel.core/schemas/fragment.v1.schema.json`, `.../fragment-aspect.v1.schema.json` | The schema files, for `$schema`. |
+| `@statewalker/kernel.core/schemas/fragment.v1.schema.json`, `.../fragment-aspect.v1.schema.json`, `.../feature.v1.schema.json`, `.../runtime-configuration.v1.schema.json` | The schema files, for `$schema`. |
 
 ## Examples
 
@@ -104,13 +109,13 @@ await kernel.remove("org.example.fragment-pdf"); // data kept: a reinstall finds
 await kernel.remove("org.example.fragment-pdf", { withData: true }); // after the user confirmed
 ```
 
-Upgrade a fragment to a later archive, and roll back while no migration has run. The host stores archives and the profile, and runs migrations:
+Upgrade a fragment to a later archive, and roll back while no migration has run. The host stores archives and the records, and runs migrations:
 
 ```ts
 const kernel = createKernel({
   platform,
   archives: hostArchiveStore, // content-addressed; createMemoryArchiveStore() by default
-  profile: hostProfile, // system.profile's storage; createMemoryProfile() by default
+  records: createRuntimeRecords(appRuntimeStorage), // the app runtime's; createMemoryRecords() by default
   migrate: async (fragment, migration) => {
     // with the new archive in place and the fragment inactive
     await fragmentHost.applyClassMigration(fragment.id, migration); // new/renamed/deleted classes
@@ -221,22 +226,22 @@ Each state is a keyed slot, and a fragment is in every slot whose state it has r
 - **Failed**: per aspect. A fragment whose activator throws stays inactive, joins `failedFragmentsSlot(aspect)` with the error (a `FragmentFailure`) and is reported to `onError`. The fragments requiring it, directly or through fragments that lack the aspect, are not activated in that aspect: those an activation was asked for join `waitingFragmentsSlot(aspect)` (a `FragmentWaiting`, whose `blockers` are the requirements with the aspect that are not active), so a fragment waiting for a failed one is told apart from one nobody asked to activate. Every other fragment is activated (carried over from `backbone.core`). Other aspects and the resolved state do not change. `retry(aspect, id?)` activates the failed fragment again (or every failed one of the aspect), then the fragments waiting for it, which leave the waiting slot as they activate; one still failing stays failed with the new error. Deactivating, disabling, removing and `stop` return a failed or waiting aspect to inactive.
 - **Deactivation** runs in reverse activation order: `deactivate(aspect, id)` first deactivates the fragments requiring `id` (again also through fragments that lack the aspect), `stop()` deactivates everything. Cleanups that throw are reported and the rest goes on.
 - **Disable** cascades only once confirmed. `dependentsOf(id)` lists the resolved fragments requiring it, directly or not, in dependency order; without `{ cascade: true }` a disable with dependents changes nothing and rejects with a `FragmentCascadeError` carrying them. Confirmed, they are deactivated first and become unresolved, staying enabled.
-- **Core fragments** cannot be disabled, except those in `DISABLEABLE_CORE` (only `system.agents`, so the platform runs without AI; statewalker-root ADR 2026-11-20-kernel-and-core-fragments). `start` enables every core fragment except a disableable one whose profile record says it is disabled: the user's choice survives a restart.
+- **Core fragments** cannot be disabled, except those in `DISABLEABLE_CORE` (only `system.agents`, so the platform runs without AI; statewalker-root ADR 2026-11-20-kernel-and-core-fragments). `start` enables every core fragment except a disableable one whose record says it is disabled: the user's choice survives a restart.
 - **Remove** deactivates, disables and uninstalls a fragment, with the same confirmed cascade (its dependents stay installed and enabled, unresolved). Core fragments cannot be removed, nor can the application's baseline fragments (`KernelOptions.baseline`, the ids the host installs on first run), which can still be disabled. The fragment's data and profile entries are kept by default, so a reinstall finds them: the kernel stores no data, and only `remove(id, { withData: true })` (the user's separate confirmation) calls the host's `KernelOptions.removeData` with the fragment, once it is gone. A host without `removeData` refuses `withData` before anything changes; an error from `removeData` rejects the removal, the fragment staying removed.
 - **Repair.** On disable and removal the extension registry repairs itself from the slots: the fragment's static and runtime extensions leave every point, each owner's `observe` receiving them as `removed`; their refusals go too; extensions to its points go dormant, with their refusals, and come back when it does; no other extension, point or state changes. The commands, keybindings, menus, settings pages, views, layouts and agent tools of the core fragments are extensions to their points, so they go the same way.
 
-### Archives, the profile and upgrades
+### Archives, the records and upgrades
 
 **Archives.** An install's input is an archive's files by name, as text. The kernel names it by `archiveHash`: `sha256:` and the hex SHA-256 (Web Crypto) of the UTF-8 JSON text of `[[name, text], ...]` sorted by name (UTF-16 code units). Every archive installed, upgraded to or rolled back to is put in the host's `ArchiveStore` under that hash, and `InstalledFragment.archive` carries it. The store is content-addressed and immutable: other files under a stored hash are refused (the in-memory store checks the hash), and the kernel deletes nothing, so the archive an upgrade replaced stays there (removal keeps archives too; collecting unused ones is the host's business).
 
 **The baseline and the catalog.** `KernelOptions.baseline` names the application's baseline fragments (removal refuses them) by `BaselineEntry`: a fragment id, or `{ id, range }` with a semver range. A host picks the archive each one installs from its catalog with `pickArchive(catalog, entry)`, the catalog being `CatalogArchive`s (`id`, `version`, `hash`, `path`, and `upgrade` for a version offered only as an upgrade of the one served): for a range, the highest version inside it (prereleases included, as for `requires`), upgrades included; for a plain id, the highest version that is not only an upgrade. Archives whose version is not semver are never picked; a range that is not one throws (statewalker/statewalker-root#628).
 
-**The profile.** The kernel stays storage-free: it writes JSON values to the host's `KernelProfile` (get, set, delete by key), which `system.profile` keeps with the user's settings.
+**The records.** The kernel stays storage-free: it writes JSON values to the host's `KernelRecords` (get, set, delete by key). They are the app runtime's installed set, not the user's: an app runtime keeps them in its runtime configuration's `resolved` section (`createRuntimeRecords`: `resolved.installed[<id>]` and `resolved.migrations[<id>]`), and the user's profile keeps only personal settings, layouts, identity keys and the vault. The browser shell keeps them in the page's `localStorage` until it attaches to an app runtime (statewalker/statewalker-root#739).
 
 - `fragments/<id>` (`fragmentRecordKey`) holds a `FragmentRecord`: `version`, `archive`, `enabled`, and after an upgrade `upgrade: { from: { version, archive }, migrations }`, the archive it replaced and the tags it ran (`upgradeOf(id)` reads it). Written on install (enabled `false`, except that a disableable core fragment keeps the user's choice, on by default), enable, disable, upgrade and rollback; deleted on removal. An install of the archive the record names (a host's next start) keeps its `upgrade`, so the fragment can still be rolled back; an install of another archive drops it.
 - `migrations/<id>` (`appliedMigrationsKey`) holds the fragment's data's `MigrationState`: `{ applied, started?, failed? }`, the tags applied in order, a tag started whose end was never recorded, and a tag whose migration threw. It describes the data, so a removal keeps it unless the data goes too (`withData`), and then only once `removeData` has succeeded.
 
-The kernel records the profile but does not restore from it: a host reinstalls the recorded archives from its store on start.
+The kernel writes the records but does not restore from them: a host reinstalls the recorded archives from its store on start.
 
 **Migrations** are the `migrations` of the server half's `wrangler.jsonc`, as on Cloudflare: entries with distinct string `tag`s and class changes (`new_classes`, `new_sqlite_classes`, `renamed_classes`, `deleted_classes`, `transferred_classes`), in order; a list that is not one, or a tag missing or repeated, is refused (`invalid-manifest`). A tag also keys the fragment's own data migrations, so a tag without class changes is a data migration alone. An install runs none: a new project's tags are recorded as applied (the runtime creates its classes as they end up). A reinstall over kept data whose archive brings tags the record lacks is refused (`pending-migrations`): reinstall the removed version, then upgrade. An install or upgrade whose archive lacks a tag the data has had is refused (`data-too-new`): there is no going back after a migration, by rollback or by reinstall.
 
@@ -251,15 +256,63 @@ The kernel records the profile but does not restore from it: a host reinstalls t
 
 A migration that throws stops the upgrade with a `FragmentMigrationError` (its `tag` and `cause`), recorded as `failed`: the new archive stays installed, nothing is activated again (activation is gated, see above), and the tags that ran before stay recorded. Upgrading to the same archive again resumes: it runs the tags still pending, the failed one first, keeping the upgrade's `from` and the tags it ran. Any other archive of the same version, or the same one with nothing pending, is `not-an-upgrade`.
 
-A `started` tag that never got its end recorded (the process died, a profile write failed) may or may not have run. The kernel never reruns it or rolls back over it: an upgrade is refused with a `FragmentMigrationsPendingError` naming it `unfinished`, and activation is gated, until the host checks the data and writes `migrations/<id>` itself (the tag in `applied`, or `started` dropped).
+A `started` tag that never got its end recorded (the process died, a records write failed) may or may not have run. The kernel never reruns it or rolls back over it: an upgrade is refused with a `FragmentMigrationsPendingError` naming it `unfinished`, and activation is gated, until the host checks the data and writes `migrations/<id>` itself (the tag in `applied`, or `started` dropped).
 
 **Rollback.** `rollback(id)` goes back to the record's `upgrade.from`, read from the store, the same way (deactivate, swap, activate again), and clears `upgrade`. It is refused with a `FragmentRollbackError`, nothing changed and the upgraded version still active, when no upgrade is recorded, when a migration has run on the data or may have (`migrations` lists them: one the upgrade ran, one started or failed, one applied that the previous archive lacks; Durable Object migrations do not run backwards, so the old code would meet migrated data), or when the store lacks the archive. Only the last upgrade rolls back; one that ran no migration can be rolled back even when an earlier one ran some.
 
-**Following another kernel.** Kernels that share one profile and archive store (the tabs of a browser app over one `localStorage`) each hold their own view of a fragment. `follow(id)` brings this kernel to the archive the record names: deactivate, swap it in from the store, activate again what was active, as an upgrade does. The record is authoritative, so the archive may be older (another kernel rolled back). It runs no migration and writes nothing: the migrations and the record are the other kernel's. It resolves undefined when there is nothing to follow (the fragment not installed here, no record, or the installed archive is the recorded one), and is refused, nothing changed, when the store lacks the archive or the swap would be refused (a dependent's requirement). A new archive that does not activate leaves the fragment failed with the reason, as after an upgrade. `KernelOptions.onArchiveChange(id)` is how a kernel tells the others: it is called once an upgrade or a rollback has settled, its record and migrations written, whenever the recorded archive changed (a failed migration included), never by `follow`.
+**Following another kernel.** Kernels that share their records and archive store (the tabs of a browser app over one `localStorage`) each hold their own view of a fragment. `follow(id)` brings this kernel to the archive the record names: deactivate, swap it in from the store, activate again what was active, as an upgrade does. The record is authoritative, so the archive may be older (another kernel rolled back). It runs no migration and writes nothing: the migrations and the record are the other kernel's. It resolves undefined when there is nothing to follow (the fragment not installed here, no record, or the installed archive is the recorded one), and is refused, nothing changed, when the store lacks the archive or the swap would be refused (a dependent's requirement). A new archive that does not activate leaves the fragment failed with the reason, as after an upgrade. `KernelOptions.onArchiveChange(id)` is how a kernel tells the others: it is called once an upgrade or a rollback has settled, its record and migrations written, whenever the recorded archive changed (a failed migration included), never by `follow`.
 
 **An upgrade in the slots** is dispose plus register, as ADR 2026-11-20-fragment-lifecycle §6 says: keyed slots refuse a new value under an existing id and `shared-slots` has no `replace`. An observer of `installed`, `enabled` or `resolved` sees the fragment leave and come back within the upgrade, synchronously, and it moves to the end of the slot's registration order. Nothing in the kernel misreads this: the fragment and its dependents are already inactive, and an owner of a point it extends sees its extensions removed, then added in their new version, which an upgrade changes anyway. A `replace` in `shared-slots` is worth adding only if an observer turns out to treat the gap as a removal.
 
 Operations run one after another, in the order they were called. An operation called while an activator or a cleanup runs is rejected at once with a `FragmentLifecycleError`: an activator that awaited the kernel would otherwise wait for its own operation forever. This also refuses a call from elsewhere that lands while a hook runs; call again once the running operation has settled.
+
+### Runtime configuration and features
+
+An **app runtime** (`<user>/<name>`) stores one JSON document, its **runtime configuration** (statewalker-root ADR 2026-12-11-app-runtimes-and-fragment-instances): `formatVersion` (1), its `id`, the `application` it was created from (`{ id, version }`, a reference, never a copy; absent for a blank one), the user's `overlay`, and the host-written `resolved` section.
+
+```jsonc
+{
+  "$schema": "https://statewalker.dev/schemas/runtime-configuration/1.json",
+  "formatVersion": 1,
+  "id": "john-smith/notes",
+  "application": { "id": "org.statewalker.app-notes", "version": "1.2.0" },
+  "overlay": {
+    "features": { "add": [{ "id": "org.statewalker.feature-tasks", "range": "^0.3" }], "exclude": [] },
+    "fragments": { "add": [], "exclude": ["org.statewalker.fragment-outline"] },
+    "mounts": [{ "name": "work", "type": "s3", "config": { "bucket": "acme" }, "secret": "vault:s3/acme" }],
+    "projects": [{ "name": "work", "root": "mount://work/" }],
+    "settings": { "org.statewalker.fragment-markdown/lineWrap": false },
+    "l10n": { "locale": "fr", "fallback": "en" },
+    "access": { "members": [], "rules": [] },
+    "consent": {}
+  },
+  "resolved": {
+    "features": [{ "id": "org.statewalker.app-notes", "version": "1.2.0", "via": [], "requiredBy": [] }],
+    "fragments": [{ "id": "org.statewalker.fragment-files", "version": "0.4.2", "placement": "instance",
+                    "activation": "lazy", "via": ["org.statewalker.feature-files"], "requiredBy": [],
+                    "snapshot": { "commands": [], "adapters": [], "extensions": [] } }],
+    "settings": { "org.statewalker.fragment-files/sort": "name" },
+    "installed": {},
+    "migrations": {}
+  }
+}
+```
+
+```ts
+const storage = createMemoryRuntimeStorage(); // the app runtime DO's storage on a host
+const document = await createAppRuntime(storage, {
+  id: "john-smith/notes",
+  application: { id: "org.statewalker.app-notes" }, // absent: a blank app runtime
+  catalog: { features: hostFeatures, fragments: hostArchives.map(catalogFragmentOf) },
+});
+const kernel = createKernel({ platform, records: createRuntimeRecords(storage) });
+```
+
+- **The schema** (`runtimeConfigurationSchemaV1`, shipped as `schemas/runtime-configuration.v1.schema.json`) allows unknown fields everywhere, so a document a later host wrote keeps them through a load and a save. `loadRuntimeConfiguration` migrates an older `formatVersion` forward (none exists yet) and refuses a newer one; `saveRuntimeConfiguration` refuses a document that does not match. Instance names and other derivable values are not stored.
+- **Secrets** appear only as `vault:` references: a mount's `secret`, and any `secret` or `secrets` field anywhere in the overlay. Anything else there is refused with a `RuntimeConfigurationError`, at creation, load and save. Other keys are never judged by their name (a `maxTokens` setting is not a secret): a fragment declares its secrets on the `secrets` point, and the vault keeps them.
+- **`feature.jsonc`** (`featureManifestSchemaV1`): `id`, `version`, `includes` (`{ fragment | feature, range?, optional? }`), `requires` (`{ fragment | feature, range? }`), `settings` defaults keyed `<fragment-id>/<key>`; an application is a feature with a `brand` and a default `layout`. `readFeatureManifest` checks the schema, the version and the ranges.
+- **Resolution** (`resolveRuntime`) runs at creation (and later at upgrade and install): the application and the overlay's added features and fragments flatten to fragments, each once, at the highest version satisfying every range naming it (prereleases included). Excluded features are not entered, so what only they brought in goes; excluded fragments are not taken. A missing optional include is skipped; a fragment's or feature's `requires` not otherwise present is added, `requiredBy` naming what needs it. `via` lists the features including an item; both lists empty means the user added it. Setting defaults go to `resolved.settings`, a nearer feature winning (the application first). A failure is a `RuntimeResolutionError` with a `code` (`conflict`, `missing`, `excluded`), the item's `id` and the `paths` that clash, each from its root (the application's id, or `overlay`); nothing is stored.
+- **Placement** is `instance` for a fragment with a server half, `process` otherwise; **activation** is `lazy` unless the catalog entry opts in to `eager`. The **snapshot** holds the contributions the manifests declare (for now the aspect files' extensions, each tagged with its aspect).
 
 ### Extensions
 

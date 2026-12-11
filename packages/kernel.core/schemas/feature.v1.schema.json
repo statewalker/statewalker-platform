@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Feature manifest (feature.jsonc), version 1",
+  "type": "object",
+  "required": ["$schema", "id", "version"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "description": "The URL or path of this schema; its file name carries the version.",
+      "type": "string",
+      "pattern": "(^|/)feature\\.v1\\.schema\\.json$"
+    },
+    "id": {
+      "description": "Reverse-domain id, never changed (org.example.feature-files).",
+      "type": "string",
+      "pattern": "^[a-z](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z](?:[a-z0-9-]*[a-z0-9])?)+$"
+    },
+    "version": {
+      "description": "The feature's version (semver).",
+      "type": "string",
+      "minLength": 1
+    },
+    "name": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "includes": {
+      "description": "What the feature brings in: fragments and other features, each with a semver range (any version when absent), optionally marked optional (skipped when the catalog lacks it).",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/include"
+      }
+    },
+    "requires": {
+      "description": "Fragments and features this one needs without including them: added to an app runtime as required by this feature when nothing includes them.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/requirement"
+      }
+    },
+    "settings": {
+      "description": "Setting defaults for what the feature includes, keyed <fragment-id>/<key>.",
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z](?:[a-z0-9-]*[a-z0-9])?)+/[A-Za-z0-9_.-]+$"
+      }
+    },
+    "brand": {
+      "description": "An application's brand (name, icons, colours): a feature with one is an application.",
+      "type": "object"
+    },
+    "layout": {
+      "description": "An application's default layout.",
+      "type": "object"
+    }
+  },
+  "$defs": {
+    "range": {
+      "description": "A semver range.",
+      "type": "string",
+      "minLength": 1
+    },
+    "include": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["fragment"],
+          "additionalProperties": false,
+          "properties": {
+            "fragment": {
+              "type": "string",
+              "pattern": "^[a-z](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z](?:[a-z0-9-]*[a-z0-9])?)+$"
+            },
+            "range": {
+              "$ref": "#/$defs/range"
+            },
+            "optional": {
+              "type": "boolean"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["feature"],
+          "additionalProperties": false,
+          "properties": {
+            "feature": {
+              "type": "string",
+              "pattern": "^[a-z](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z](?:[a-z0-9-]*[a-z0-9])?)+$"
+            },
+            "range": {
+              "$ref": "#/$defs/range"
+            },
+            "optional": {
+              "type": "boolean"
+            }
+          }
+        }
+      ]
+    },
+    "requirement": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["fragment"],
+          "additionalProperties": false,
+          "properties": {
+            "fragment": {
+              "type": "string",
+              "pattern": "^[a-z](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z](?:[a-z0-9-]*[a-z0-9])?)+$"
+            },
+            "range": {
+              "$ref": "#/$defs/range"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["feature"],
+          "additionalProperties": false,
+          "properties": {
+            "feature": {
+              "type": "string",
+              "pattern": "^[a-z](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z](?:[a-z0-9-]*[a-z0-9])?)+$"
+            },
+            "range": {
+              "$ref": "#/$defs/range"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

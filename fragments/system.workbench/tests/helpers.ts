@@ -8,6 +8,7 @@ import {
 } from "@statewalker/system.commands";
 import {
   createSystemWorkbench,
+  type LayoutStore,
   SYSTEM_WORKBENCH_ID,
   type SystemWorkbenchOptions,
   systemWorkbenchArchive,
@@ -82,4 +83,16 @@ export async function platform(
   for (const f of await kernel.install(archives)) await kernel.enable(f.id);
   await kernel.activate("client");
   return { kernel, bus: commands.bus, workbench: system.workbench, loaded };
+}
+
+/** A layout store in memory, as the user's profile keeps layouts: values copied in and out. */
+export function memoryLayoutStore(): LayoutStore & { keys(): string[] } {
+  const values = new Map<string, unknown>();
+  return {
+    keys: () => [...values.keys()],
+    get: (key) => (values.has(key) ? structuredClone(values.get(key)) : undefined),
+    set: (key, value) => {
+      values.set(key, structuredClone(value));
+    },
+  };
 }
