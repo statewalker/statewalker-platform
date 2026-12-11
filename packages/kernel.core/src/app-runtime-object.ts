@@ -165,6 +165,8 @@ interface Active {
   readonly standIns: Map<string, (() => void)[]>;
   readonly activations: Map<string, Promise<Activation>>;
   readonly links: Map<string, Promise<InstanceLink>>;
+  /** Fragments being deactivated: an activation waits for it to finish. */
+  readonly deactivating: Map<string, Promise<void>>;
 }
 
 interface AdapterEntry {
@@ -230,10 +232,24 @@ export class AppRuntime {
     const pending = active.activations.get(fragmentId);
     if (!pending) return;
     active.activations.delete(fragmentId);
-    const activation = await pending.catch(() => undefined);
-    if (!activation) return;
-    await undo(activation);
-    this.#registerStandIns(active, fragmentId);
+    // A use arriving meanwhile waits for this to finish (#activate), then activates anew.
+    const deactivating = (async () => {
+      const activation = await pending.catch(() => undefined);
+      if (!activation) return;
+      try {
+        await undo(activation);
+      } finally {
+        this.#registerStandIns(active, fragmentId);
+      }
+    })();
+    active.deactivating.set(fragmentId, deactivating);
+    try {
+      await deactivating;
+    } finally {
+      if (active.deactivating.get(fragmentId) === deactivating) {
+        active.deactivating.delete(fragmentId);
+      }
+    }
   }
 
   /** The runtime evicted the app runtime: everything in memory goes, the storage stays. */
@@ -265,6 +281,7 @@ export class AppRuntime {
       standIns: new Map(),
       activations: new Map(),
       links: new Map(),
+      deactivating: new Map(),
     };
     for (const fragment of config.resolved.fragments) this.#registerStandIns(active, fragment.id);
     for (const fragment of config.resolved.fragments) {
@@ -359,7 +376,10 @@ export class AppRuntime {
   #activate(active: Active, fragmentId: string): Promise<Activation> {
     let pending = active.activations.get(fragmentId);
     if (!pending) {
-      pending = this.#runInit(active, fragmentId);
+      const deactivating = active.deactivating.get(fragmentId);
+      pending = deactivating
+        ? deactivating.catch(() => undefined).then(() => this.#runInit(active, fragmentId))
+        : this.#runInit(active, fragmentId);
       active.activations.set(fragmentId, pending);
       const started = pending;
       started.catch(() => {

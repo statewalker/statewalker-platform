@@ -309,6 +309,48 @@ describe("seam 1: deactivation undoes every registration", () => {
   });
 });
 
+describe("seam 1: a use while a fragment is being deactivated", () => {
+  it("waits for the deactivation, then activates the fragment anew", async () => {
+    const SLOW = "org.example.fragment-slow";
+    abstract class Tok {
+      static readonly adapterId = `${SLOW}/Tok`;
+      abstract ping(): Promise<string>;
+    }
+    const factory = () => ({ ping: async () => "real" });
+    let inits = 0;
+    const h = await createHarness({
+      catalog: {
+        features: [],
+        fragments: [
+          catalogFragment(SLOW, { adapters: [{ token: Tok.adapterId, level: "workspace" }] }),
+        ],
+      },
+      overlay: { fragments: { add: [{ id: SLOW }] } },
+      modules: {
+        [SLOW]: {
+          init: (ctx) => {
+            inits += 1;
+            ctx.adapters.register("workspace", Tok, factory);
+            return () => new Promise<void>((resolve) => setTimeout(resolve, 20));
+          },
+        },
+      },
+    });
+    const { workspace } = await h.runtime.attach();
+    const tok = workspace.requireAdapter(Tok);
+    expect(await tok.ping()).toBe("real");
+
+    const deactivating = h.runtime.deactivate(SLOW);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(await tok.ping()).toBe("real"); // used during the cleanup
+    await deactivating;
+
+    expect(inits).toBe(2);
+    expect(await tok.ping()).toBe("real");
+    expect(await workspace.requireAdapter(Tok).ping()).toBe("real");
+  });
+});
+
 describe("seam 1: a contribution gone from the fragment's code", () => {
   it("fails with ContributionRemoved once, then is gone, also from the stored snapshot", async () => {
     const h = await scenario({ stale: true });
