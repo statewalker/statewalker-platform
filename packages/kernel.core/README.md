@@ -279,7 +279,7 @@ An **app runtime** (`<user>/<name>`) stores one JSON document, its **runtime con
   "id": "john-smith/notes",
   "application": { "id": "org.statewalker.app-notes", "version": "1.2.0" },
   "overlay": {
-    "features": { "add": [{ "id": "org.statewalker.feature-tasks", "range": "^0.3" }], "exclude": [] },
+    "features": { "add": [{ "id": "org.statewalker.feature-todos", "range": "^0.3" }], "exclude": [] },
     "fragments": { "add": [], "exclude": ["org.statewalker.fragment-outline"] },
     "mounts": [{ "name": "work", "type": "s3", "config": { "bucket": "acme" }, "secret": "vault:s3/acme" }],
     "projects": [{ "name": "work", "root": "mount://work/" }],
@@ -325,7 +325,7 @@ const runtime = new AppRuntime({ id: "john-smith/notes", storage, files, host })
 const session = await runtime.attach(); // wakes it: no identity yet
 const readme = await session.workspace.getResource("/notes/readme.md");
 await readme?.requireAdapter(Markdown).outline(); // the markdown fragment's init runs now
-await session.call("tasks/complete", { path: "/notes/readme.md", text: "buy milk" });
+await session.call("todos/complete", { path: "/notes/readme.md", text: "buy milk" });
 runtime.sleep(); // in-memory state goes; the next request wakes it again
 ```
 

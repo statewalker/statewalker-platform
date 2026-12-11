@@ -17,14 +17,14 @@ import {
   MARKDOWN,
   Markdown,
   markdownModule,
-  ProjectTasks,
+  ProjectTodos,
   resetCalls,
   Stale,
-  TASKS,
-  TasksDebug,
-  TasksInstance,
-  tasksModule,
-  WorkspaceTasks,
+  TODOS,
+  TodosDebug,
+  TodosInstance,
+  todosModule,
+  WorkspaceTodos,
 } from "./app-runtime-fixtures.js";
 import { catalogFragment, createHarness, feature } from "./app-runtime-harness.js";
 
@@ -37,7 +37,7 @@ const SEED = {
   "/work/plan.md": "# Plan\n- [ ] ship prototype",
 };
 
-/** The notes application: files and markdown; tasks beside them. */
+/** The notes application: files and markdown; todos beside them. */
 function notesCatalog(options: { stale?: boolean; eagerClock?: boolean } = {}): RuntimeCatalog {
   return {
     features: [
@@ -48,7 +48,7 @@ function notesCatalog(options: { stale?: boolean; eagerClock?: boolean } = {}): 
         includes: [
           { fragment: FILES },
           { fragment: MARKDOWN },
-          { fragment: TASKS },
+          { fragment: TODOS },
           ...(options.eagerClock ? [{ fragment: CLOCK }] : []),
         ],
       }),
@@ -71,13 +71,13 @@ function notesCatalog(options: { stale?: boolean; eagerClock?: boolean } = {}): 
         commands: [{ id: "markdown/outline" }],
         adapters: [{ token: Markdown.adapterId, level: "resource", when: { name: "*.md" } }],
       }),
-      catalogFragment(TASKS, {
+      catalogFragment(TODOS, {
         requires: { [FILES]: "^1.0.0", [MARKDOWN]: "^1.0.0" },
         instance: true,
-        commands: [{ id: "tasks/complete" }],
+        commands: [{ id: "todos/complete" }],
         adapters: [
-          { token: ProjectTasks.adapterId, level: "project" },
-          { token: WorkspaceTasks.adapterId, level: "workspace" },
+          { token: ProjectTodos.adapterId, level: "project" },
+          { token: WorkspaceTodos.adapterId, level: "workspace" },
         ],
       }),
       catalogFragment(CLOCK, { activation: "eager", commands: [{ id: "clock/now" }] }),
@@ -92,10 +92,10 @@ function scenario(options: { stale?: boolean; eagerClock?: boolean } = {}) {
     modules: {
       [FILES]: filesModule,
       [MARKDOWN]: markdownModule,
-      [TASKS]: tasksModule,
+      [TODOS]: todosModule,
       [CLOCK]: clockModule,
     },
-    instances: { [TASKS]: TasksInstance },
+    instances: { [TODOS]: TodosInstance },
     files: SEED,
   });
 }
@@ -115,7 +115,7 @@ describe("seam 1: attach, commands and adapters at three levels", () => {
     const h = await scenario();
     const session = await h.runtime.attach();
     expect(session.id).toBe("john-smith/notes");
-    expect(session.fragments.map((f) => f.id)).toEqual([FILES, MARKDOWN, TASKS]);
+    expect(session.fragments.map((f) => f.id)).toEqual([FILES, MARKDOWN, TODOS]);
     expect(session.fragments.find((f) => f.id === MARKDOWN)?.snapshot.commands).toEqual([
       { id: "markdown/outline" },
     ]);
@@ -131,11 +131,11 @@ describe("seam 1: attach, commands and adapters at three levels", () => {
     expect((await resource(workspace, "/notes/logo.png")).getAdapter(Markdown)).toBeNull();
 
     const notes = await workspace.getProject("notes");
-    expect((await notes?.requireAdapter(ProjectTasks).open())?.map((t) => t.text)).toEqual([
+    expect((await notes?.requireAdapter(ProjectTodos).open())?.map((t) => t.text)).toEqual([
       "buy milk",
       "write ADR",
     ]);
-    expect((await workspace.requireAdapter(WorkspaceTasks).open()).map((t) => t.text)).toEqual([
+    expect((await workspace.requireAdapter(WorkspaceTodos).open()).map((t) => t.text)).toEqual([
       "buy milk",
       "write ADR",
       "ship prototype",
@@ -145,7 +145,7 @@ describe("seam 1: attach, commands and adapters at three levels", () => {
   it("chains a command across fragments through the command registry", async () => {
     const h = await scenario();
     const session = await h.runtime.attach();
-    const left = await session.call("tasks/complete", { path: README, text: "buy milk" });
+    const left = await session.call("todos/complete", { path: README, text: "buy milk" });
     expect(left).toBe(1);
     expect(await session.call("files/read", { path: README })).toContain("- [x] buy milk");
     expect(await session.call("markdown/outline", { path: README })).toEqual(["Notes", "Today"]);
@@ -162,27 +162,27 @@ describe("seam 1: sleep and wake", () => {
   it("keeps files and an instance's own state across sleep, and fragments register again", async () => {
     const h = await scenario();
     const before = await h.runtime.attach();
-    await before.call("tasks/complete", { path: README, text: "buy milk" });
-    expect(calls.init.get(TASKS)).toBe(1);
+    await before.call("todos/complete", { path: README, text: "buy milk" });
+    expect(calls.init.get(TODOS)).toBe(1);
 
     h.sleep();
     const after = await h.runtime.attach();
     expect(after.workspace).not.toBe(before.workspace);
-    const tasks = after.workspace.requireAdapter(WorkspaceTasks);
-    expect(await tasks.completedCount()).toBe(1);
-    expect((await tasks.open()).map((t) => t.text)).toEqual(["write ADR", "ship prototype"]);
-    expect(calls.init.get(TASKS)).toBe(2);
+    const todos = after.workspace.requireAdapter(WorkspaceTodos);
+    expect(await todos.completedCount()).toBe(1);
+    expect((await todos.open()).map((t) => t.text)).toEqual(["write ADR", "ship prototype"]);
+    expect(calls.init.get(TODOS)).toBe(2);
     // The instance was evicted with the app runtime and came back over its storage.
-    const instance = `john-smith/notes/${TASKS}`;
+    const instance = `john-smith/notes/${TODOS}`;
     expect(h.instancesCreated).toEqual([instance, instance]);
   });
 
   it("wakes a new app runtime object over the same storage after a restart", async () => {
     const h = await scenario();
-    await (await h.runtime.attach()).call("tasks/complete", { path: README, text: "write ADR" });
+    await (await h.runtime.attach()).call("todos/complete", { path: README, text: "write ADR" });
     h.restart();
     const session = await h.runtime.attach();
-    expect(await session.workspace.requireAdapter(WorkspaceTasks).completedCount()).toBe(1);
+    expect(await session.workspace.requireAdapter(WorkspaceTodos).completedCount()).toBe(1);
     expect(await session.call("files/read", { path: README })).toContain("- [x] write ADR");
   });
 });
@@ -201,7 +201,7 @@ describe("seam 1: lazy stand-ins and eager activation", () => {
     expect(await markdown?.outline()).toEqual(["Notes", "Today"]);
     expect(calls.init.get(MARKDOWN)).toBe(1);
     expect(calls.init.get(FILES)).toBe(1); // markdown read through files' FileContent
-    expect(calls.init.has(TASKS)).toBe(false);
+    expect(calls.init.has(TODOS)).toBe(false);
     expect(h.links).toEqual([]); // no instance was reached
   });
 
@@ -229,18 +229,18 @@ describe("seam 1: links to fragment instances", () => {
   it("links an instance on its first call, and rebuilds the link after an error", async () => {
     const h = await scenario();
     const { workspace } = await h.runtime.attach();
-    const tasks = workspace.requireAdapter(WorkspaceTasks);
+    const todos = workspace.requireAdapter(WorkspaceTodos);
     expect(h.links).toEqual([]);
-    expect(await tasks.completedCount()).toBe(0);
-    expect(await tasks.completedCount()).toBe(0);
+    expect(await todos.completedCount()).toBe(0);
+    expect(await todos.completedCount()).toBe(0);
     expect(h.links).toHaveLength(1);
 
     h.breakLinks();
-    await expect(tasks.completedCount()).rejects.toThrow(/broken/);
-    expect(await tasks.completedCount()).toBe(0);
+    await expect(todos.completedCount()).rejects.toThrow(/broken/);
+    expect(await todos.completedCount()).toBe(0);
     expect(h.links).toEqual([
-      "john-smith/notes/org.example.fragment-tasks",
-      "john-smith/notes/org.example.fragment-tasks",
+      "john-smith/notes/org.example.fragment-todos",
+      "john-smith/notes/org.example.fragment-todos",
     ]);
   });
 
@@ -266,18 +266,18 @@ describe("seam 1: deactivation undoes every registration", () => {
     const h = await scenario();
     const session = await h.runtime.attach();
     const { workspace } = session;
-    expect(await workspace.requireAdapter(WorkspaceTasks).open()).toHaveLength(3);
-    expect(await session.call("tasks/debug")).toBe("debug"); // registered, not in the snapshot
-    expect(await workspace.requireAdapter(TasksDebug).ping()).toBe("pong");
+    expect(await workspace.requireAdapter(WorkspaceTodos).open()).toHaveLength(3);
+    expect(await session.call("todos/debug")).toBe("debug"); // registered, not in the snapshot
+    expect(await workspace.requireAdapter(TodosDebug).ping()).toBe("pong");
 
-    await h.runtime.deactivate(TASKS);
-    expect(calls.cleanup.get(TASKS)).toBe(1);
-    await expect(session.call("tasks/debug")).rejects.toThrow(/tasks\/debug/);
-    expect(workspace.getAdapter(TasksDebug)).toBeNull();
+    await h.runtime.deactivate(TODOS);
+    expect(calls.cleanup.get(TODOS)).toBe(1);
+    await expect(session.call("todos/debug")).rejects.toThrow(/todos\/debug/);
+    expect(workspace.getAdapter(TodosDebug)).toBeNull();
 
     // The declared contributions are stand-ins again: using one activates the fragment anew.
-    expect(await workspace.requireAdapter(WorkspaceTasks).open()).toHaveLength(3);
-    expect(calls.init.get(TASKS)).toBe(2);
+    expect(await workspace.requireAdapter(WorkspaceTodos).open()).toHaveLength(3);
+    expect(calls.init.get(TODOS)).toBe(2);
   });
 
   it("removes the event listeners a fragment added", async () => {
