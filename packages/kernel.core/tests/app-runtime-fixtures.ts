@@ -1,7 +1,7 @@
 // The three fragments of the app-runtime scenario (statewalker-root
 // subjects/platform/research/app-runtime-scenario), written against the per-fragment context:
 // files (resource and project adapters over the app runtime's files), markdown (built on files'
-// FileContent, for *.md only) and tasks (built on both, with a counter in its own fragment
+// FileContent, for *.md only) and todos (built on both, with a counter in its own fragment
 // instance). Each publishes its adapter tokens as abstract classes named by id.
 
 import { readText, writeText } from "@statewalker/webrun-files";
@@ -10,7 +10,7 @@ import type { FragmentContext, FragmentModule } from "../src/runtime.js";
 
 export const FILES = "org.example.fragment-files";
 export const MARKDOWN = "org.example.fragment-markdown";
-export const TASKS = "org.example.fragment-tasks";
+export const TODOS = "org.example.fragment-todos";
 export const PREFS = "org.example.fragment-prefs";
 export const CLOCK = "org.example.fragment-clock";
 
@@ -38,25 +38,25 @@ export abstract class Stale {
 export abstract class Markdown {
   static readonly adapterId = `${MARKDOWN}/Markdown`;
   abstract outline(): Promise<string[]>;
-  abstract tasks(): Promise<{ text: string; done: boolean }[]>;
+  abstract todos(): Promise<{ text: string; done: boolean }[]>;
 }
 
-/** tasks' project adapter: the open tasks of the project's markdown files. */
-export abstract class ProjectTasks {
-  static readonly adapterId = `${TASKS}/ProjectTasks`;
+/** todos' project adapter: the open todos of the project's markdown files. */
+export abstract class ProjectTodos {
+  static readonly adapterId = `${TODOS}/ProjectTodos`;
   abstract open(): Promise<{ text: string; path: string }[]>;
 }
 
-/** tasks' workspace adapter: open tasks across projects, and how many were completed. */
-export abstract class WorkspaceTasks {
-  static readonly adapterId = `${TASKS}/WorkspaceTasks`;
+/** todos' workspace adapter: open todos across projects, and how many were completed. */
+export abstract class WorkspaceTodos {
+  static readonly adapterId = `${TODOS}/WorkspaceTodos`;
   abstract open(): Promise<{ text: string; path: string }[]>;
   abstract completedCount(): Promise<number>;
 }
 
-/** A workspace adapter tasks registers without declaring it in its snapshot. */
-export abstract class TasksDebug {
-  static readonly adapterId = `${TASKS}/Debug`;
+/** A workspace adapter todos registers without declaring it in its snapshot. */
+export abstract class TodosDebug {
+  static readonly adapterId = `${TODOS}/Debug`;
   abstract ping(): Promise<string>;
 }
 
@@ -123,7 +123,7 @@ export const markdownModule = counted(MARKDOWN, (ctx: FragmentContext) => {
     return {
       outline: async () =>
         (await lines()).filter((l) => l.startsWith("#")).map((l) => l.replace(/^#+\s*/, "")),
-      tasks: async () =>
+      todos: async () =>
         (await lines())
           .map((l) => l.match(/^- \[( |x)\] (.*)$/))
           .filter((m): m is RegExpMatchArray => m !== null)
@@ -136,32 +136,32 @@ export const markdownModule = counted(MARKDOWN, (ctx: FragmentContext) => {
   });
 });
 
-export const tasksModule = counted(TASKS, (ctx: FragmentContext) => {
+export const todosModule = counted(TODOS, (ctx: FragmentContext) => {
   const { workspace } = ctx;
   const openIn = async (project: Project) => {
     const open: { text: string; path: string }[] = [];
     for (const path of await project.requireAdapter(Folder).list()) {
       const md = (await resourceOf(workspace, path)).getAdapter(Markdown); // null for non-markdown
       if (!md) continue;
-      for (const t of await md.tasks()) if (!t.done) open.push({ text: t.text, path });
+      for (const t of await md.todos()) if (!t.done) open.push({ text: t.text, path });
     }
     return open;
   };
-  ctx.adapters.register("project", ProjectTasks, (project: Project) => ({
+  ctx.adapters.register("project", ProjectTodos, (project: Project) => ({
     open: () => openIn(project),
   }));
-  ctx.adapters.register("workspace", WorkspaceTasks, (ws: Workspace) => ({
+  ctx.adapters.register("workspace", WorkspaceTodos, (ws: Workspace) => ({
     open: async () => {
       const open: { text: string; path: string }[] = [];
       for (const project of await ws.getProjects()) {
-        open.push(...(await project.requireAdapter(ProjectTasks).open()));
+        open.push(...(await project.requireAdapter(ProjectTodos).open()));
       }
       return open;
     },
     completedCount: () => ctx.call<number>("completed"),
   }));
-  ctx.adapters.register("workspace", TasksDebug, () => ({ ping: async () => "pong" }));
-  ctx.commands.register("tasks/complete", async (input) => {
+  ctx.adapters.register("workspace", TodosDebug, () => ({ ping: async () => "pong" }));
+  ctx.commands.register("todos/complete", async (input) => {
     const { path, text } = input as { path: string; text: string };
     const before = (await ctx.commands.call("files/read", { path })) as string; // via commands
     await ctx.commands.call("files/write", {
@@ -170,13 +170,13 @@ export const tasksModule = counted(TASKS, (ctx: FragmentContext) => {
     });
     await ctx.call("increment");
     const project = await workspace.getProject(path.split("/").filter(Boolean)[0] as string);
-    return (await project?.requireAdapter(ProjectTasks).open())?.length;
+    return (await project?.requireAdapter(ProjectTodos).open())?.length;
   });
-  ctx.commands.register("tasks/debug", async () => "debug");
+  ctx.commands.register("todos/debug", async () => "debug");
 });
 
-/** The tasks fragment instance: its own storage holds the completed counter. */
-export class TasksInstance {
+/** The todos fragment instance: its own storage holds the completed counter. */
+export class TodosInstance {
   constructor(private readonly storage: Map<string, unknown>) {}
   increment(): number {
     const next = ((this.storage.get("completed") as number | undefined) ?? 0) + 1;
