@@ -310,9 +310,13 @@ export function createMemoryRuntimeStorage(): RuntimeStorage {
 
 const validator = new Validator(runtimeConfigurationSchemaV1 as never, "2020-12", false);
 
-/** Keys whose values are secrets: they may hold only `vault:` references. */
-const SECRET_KEY =
-  /secret|password|passphrase|token|api[-_]?key|access[-_]?key|private[-_]?key|credential/i;
+/**
+ * The fields that hold secrets: a mount's `secret`, and any `secret` or `secrets` field elsewhere
+ * in the overlay. Their values may only be `vault:` references. Other keys are never guessed at
+ * by name (a `maxTokens` setting is not a secret); a fragment declares its secrets on the
+ * `secrets` point, and the vault keeps them.
+ */
+const SECRET_FIELDS = new Set(["secret", "secrets"]);
 
 /** Where the overlay holds a secret that is not a `vault:` reference. */
 function plainSecrets(value: unknown, path: string, inSecret: boolean, out: string[]): void {
@@ -320,8 +324,7 @@ function plainSecrets(value: unknown, path: string, inSecret: boolean, out: stri
     for (const [i, item] of value.entries()) plainSecrets(item, `${path}/${i}`, inSecret, out);
   } else if (value && typeof value === "object") {
     for (const [key, item] of Object.entries(value)) {
-      const secret = inSecret || SECRET_KEY.test(key.slice(key.lastIndexOf("/") + 1));
-      plainSecrets(item, `${path}/${key}`, secret, out);
+      plainSecrets(item, `${path}/${key}`, inSecret || SECRET_FIELDS.has(key), out);
     }
   } else if (inSecret && value !== null && value !== undefined) {
     if (typeof value !== "string" || !value.startsWith(VAULT_PREFIX) || value === VAULT_PREFIX) {

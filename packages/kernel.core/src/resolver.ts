@@ -180,10 +180,12 @@ export function resolveRuntime(catalog: RuntimeCatalog, input: ResolveInput): Re
 
   /**
    * Walk the graph breadth first from the roots, each item expanded once at the version
-   * `chosen` holds for it (or the highest its first edge allows): every edge reaching an item,
+   * `chosen` holds for it. An item the last round decided to skip (in `decided`, not in `chosen`)
+   * is not expanded, so nothing it would bring in enters; one reached for the first time is
+   * expanded at the highest version its first edge allows, until the next round decides it: every edge reaching an item,
    * the setting defaults (nearer features first), and the excluded items something requires.
    */
-  function walk(chosen: ReadonlyMap<string, string>) {
+  function walk(chosen: ReadonlyMap<string, string>, decided: ReadonlySet<string>) {
     const edges = new Map<string, Edge[]>();
     const settings: Record<string, unknown> = {};
     const excludedRequired: Edge[] = [];
@@ -198,7 +200,9 @@ export function resolveRuntime(catalog: RuntimeCatalog, input: ResolveInput): Re
       edges.set(key, [...(edges.get(key) ?? []), edge]);
       if (expanded.has(key)) continue;
       expanded.add(key);
-      const version = chosen.get(key) ?? highest(versionsOf(edge.kind, edge.id), [edge.range]);
+      const version = decided.has(key)
+        ? chosen.get(key)
+        : highest(versionsOf(edge.kind, edge.id), [edge.range]);
       if (version === undefined) continue;
       const next = (
         kind: Kind,
@@ -299,17 +303,25 @@ export function resolveRuntime(catalog: RuntimeCatalog, input: ResolveInput): Re
   }
 
   let chosen = new Map<string, string>();
+  let decided = new Set<string>();
   for (let round = 0; round < MAX_ROUNDS; round++) {
-    const { edges, settings, excludedRequired } = walk(chosen);
+    const { edges, settings, excludedRequired } = walk(chosen, decided);
     const next = new Map<string, string>();
     for (const [key, reaching] of edges) {
       const [kind, id] = [key.slice(0, key.indexOf(":")) as Kind, key.slice(key.indexOf(":") + 1)];
       const version = decide(kind, id, reaching);
       if (version !== undefined) next.set(key, version);
     }
-    const settled = next.size === chosen.size && [...next].every(([k, v]) => chosen.get(k) === v);
+    // Settled once every item reached was decided last round, each at the same version: the walk
+    // then expanded only what the decisions keep.
+    const settled =
+      edges.size === decided.size &&
+      [...edges.keys()].every((k) => decided.has(k)) &&
+      next.size === chosen.size &&
+      [...next].every(([k, v]) => chosen.get(k) === v);
     if (!settled) {
       chosen = next;
+      decided = new Set(edges.keys());
       continue;
     }
     const first = excludedRequired[0];

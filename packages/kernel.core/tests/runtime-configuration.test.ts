@@ -318,6 +318,30 @@ describe("resolution failures", () => {
     expect(created.resolved.fragments.find((f) => f.id === OUTLINE)?.via).toEqual([APP]);
   });
 
+  it("leaves out what a skipped optional item would have brought in", async () => {
+    const OPT = "org.example.feature-opt";
+    const F1 = "org.example.feature-one";
+    const F2 = "org.example.feature-two";
+    const X = "org.example.fragment-x";
+    const created = await createAppRuntime(createMemoryRuntimeStorage(), {
+      id: "john-smith/notes",
+      application: { id: APP },
+      catalog: {
+        features: [
+          feature({ id: APP, brand: {}, includes: [{ feature: F1 }, { feature: F2 }] }),
+          // Both include opt, optionally, at ranges no version satisfies together.
+          feature({ id: F1, includes: [{ feature: OPT, range: "^1.0.0", optional: true }] }),
+          feature({ id: F2, includes: [{ feature: OPT, range: "^2.0.0", optional: true }] }),
+          feature({ id: OPT, version: "1.0.0", includes: [{ fragment: X }] }),
+          feature({ id: OPT, version: "2.0.0", includes: [{ fragment: X }] }),
+        ],
+        fragments: [catalogFragment(X)],
+      },
+    });
+    expect(created.resolved.features.map((f) => f.id)).toEqual([APP, F1, F2]);
+    expect(created.resolved.fragments).toEqual([]);
+  });
+
   it("fails on a missing required include, naming its path", async () => {
     const catalog = notesCatalog();
     const error = await createAppRuntime(createMemoryRuntimeStorage(), {
@@ -398,21 +422,33 @@ describe("secrets", () => {
       id: "john-smith/notes",
       overlay: {
         mounts: [{ name: "work", type: "s3", config: { bucket: "a" }, secret: "vault:s3/acme" }],
-        settings: { [`${TASKS}/apiToken`]: "vault:tasks/token" },
+        consent: { proxy: { secrets: ["vault:proxy/user", "vault:proxy/password"] } },
       },
       catalog: notesCatalog(),
     });
     expect(created.overlay.mounts?.[0]?.secret).toBe("vault:s3/acme");
   });
 
+  it("keeps ordinary values whose keys merely mention a token or a key", async () => {
+    const overlay = {
+      settings: { "org.example.fragment-chat/maxTokens": 4096, [`${TASKS}/tokenizer`]: "bpe" },
+      mounts: [{ name: "w", type: "s3", config: { accessKeyId: "AKIA-public-id" } }],
+    };
+    const storage = createMemoryRuntimeStorage();
+    const created = await createAppRuntime(storage, {
+      id: "john-smith/chat",
+      overlay,
+      catalog: notesCatalog(),
+    });
+    expect(created.overlay).toEqual(overlay);
+    expect((await loadRuntimeConfiguration(storage))?.overlay).toEqual(overlay);
+  });
+
   it.each([
     ["a mount's secret", { mounts: [{ name: "w", type: "s3", secret: "AKIA-plain" }] }],
-    [
-      "a credential in a mount's config",
-      { mounts: [{ name: "w", type: "s3", config: { secretAccessKey: "plain" } }] },
-    ],
-    ["a token setting", { settings: { [`${TASKS}/apiToken`]: "plain-token" } }],
-    ["a password nested deeper", { consent: { proxy: { password: "hunter2" } } }],
+    ["a secret nested deeper", { consent: { proxy: { secret: "hunter2" } } }],
+    ["one of a list of secrets", { access: { rules: [{ secrets: ["vault:a", "plain"] }] } }],
+    ["an empty vault: reference", { mounts: [{ name: "w", type: "s3", secret: "vault:" }] }],
   ])("refuses %s that is not a vault: reference", async (_, overlay) => {
     const storage = createMemoryRuntimeStorage();
     const error = await createAppRuntime(storage, {
