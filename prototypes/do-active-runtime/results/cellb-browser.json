@@ -1,0 +1,1506 @@
+{
+ "runtime": "CellB 0.24.2 in Chromium 158.0.8127.88",
+ "hibernateMs": 1000,
+ "at": "2026-12-11T15:03:10.335Z",
+ "first": {
+  "reloadToReadyMs": 439,
+  "host": {
+   "loadMs": 326,
+   "unsupported": [
+    "services[FILES_SVC] → \"org.example.files\" (only this script's own entrypoints)",
+    "services[MARKDOWN_SVC] → \"org.example.markdown\" (only this script's own entrypoints)"
+   ],
+   "slept": 0
+  }
+ },
+ "idle": {
+  "sleepInfo": {
+   "mode": "idle 3000 ms",
+   "host": {
+    "loadMs": 326,
+    "unsupported": [
+     "services[FILES_SVC] → \"org.example.files\" (only this script's own entrypoints)",
+     "services[MARKDOWN_SVC] → \"org.example.markdown\" (only this script's own entrypoints)"
+    ],
+    "slept": 10
+   }
+  },
+  "results": [
+   {
+    "placement": "stub",
+    "wiring": "eager",
+    "id": "cb-browser-idle-stub-eager-e2h9",
+    "before": {
+     "createMs": 76,
+     "create": {
+      "instanceNo": 1,
+      "wakes": 1,
+      "ms": 36,
+      "callsDuringWake": 2
+     },
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "state": {
+      "placement": "stub",
+      "wiring": "eager",
+      "wake": {
+       "instanceNo": 1,
+       "wakes": 1,
+       "ms": 36,
+       "callsDuringWake": 2
+      },
+      "callsSinceWake": 6,
+      "lazyConnects": 0,
+      "workspace": {
+       "uri": "workspace://cb-browser-idle-stub-eager-e2h9",
+       "commands": [
+        "files.list",
+        "files.read",
+        "files.write",
+        "markdown.headings",
+        "markdown.stats"
+       ],
+       "extensions": {
+        "workspace.views": [
+         {
+          "fragment": "org.example.files",
+          "view": "text",
+          "adapter": "files/content"
+         },
+         {
+          "fragment": "org.example.markdown",
+          "view": "markdown",
+          "adapter": "markdown/view"
+         }
+        ]
+       },
+       "adapters": {
+        "workspace": [],
+        "project": [],
+        "resource": [
+         "files/content",
+         "markdown/view"
+        ]
+       }
+      }
+     }
+    },
+    "after": {
+     "firstRequestMs": 39,
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "callsAtFirstRequest": 4,
+     "wake": {
+      "instanceNo": 15,
+      "wakes": 2,
+      "ms": 17,
+      "callsDuringWake": 2
+     },
+     "lazyConnects": 0,
+     "commands": [
+      "files.list",
+      "files.read",
+      "files.write",
+      "markdown.headings",
+      "markdown.stats"
+     ],
+     "adapters": [
+      "files/content",
+      "markdown/view"
+     ],
+     "extensions": [
+      "text",
+      "markdown"
+     ],
+     "filesList": [
+      "readme.md"
+     ],
+     "headingsCommand": [
+      "Notes",
+      "Todo"
+     ],
+     "headingsAfterWrite": [
+      "Notes",
+      "Todo",
+      "Done"
+     ],
+     "markdownParses": 6
+    },
+    "ok": true,
+    "woke": true,
+    "works": true
+   },
+   {
+    "placement": "stub",
+    "wiring": "lazy",
+    "id": "cb-browser-idle-stub-lazy-e2h9",
+    "before": {
+     "createMs": 22,
+     "create": {
+      "instanceNo": 4,
+      "wakes": 1,
+      "ms": 0,
+      "callsDuringWake": 0
+     },
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "state": {
+      "placement": "stub",
+      "wiring": "lazy",
+      "wake": {
+       "instanceNo": 4,
+       "wakes": 1,
+       "ms": 0,
+       "callsDuringWake": 0
+      },
+      "callsSinceWake": 4,
+      "lazyConnects": 2,
+      "workspace": {
+       "uri": "workspace://cb-browser-idle-stub-lazy-e2h9",
+       "commands": [
+        "files.list",
+        "files.read",
+        "files.write",
+        "markdown.headings",
+        "markdown.stats"
+       ],
+       "extensions": {
+        "workspace.views": [
+         {
+          "fragment": "org.example.files",
+          "view": "text",
+          "adapter": "files/content"
+         },
+         {
+          "fragment": "org.example.markdown",
+          "view": "markdown",
+          "adapter": "markdown/view"
+         }
+        ]
+       },
+       "adapters": {
+        "workspace": [],
+        "project": [],
+        "resource": [
+         "files/content",
+         "markdown/view"
+        ]
+       }
+      }
+     }
+    },
+    "after": {
+     "firstRequestMs": 28,
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "callsAtFirstRequest": 2,
+     "wake": {
+      "instanceNo": 18,
+      "wakes": 2,
+      "ms": 0,
+      "callsDuringWake": 0
+     },
+     "lazyConnects": 2,
+     "commands": [
+      "files.list",
+      "files.read",
+      "files.write",
+      "markdown.headings",
+      "markdown.stats"
+     ],
+     "adapters": [
+      "files/content",
+      "markdown/view"
+     ],
+     "extensions": [
+      "text",
+      "markdown"
+     ],
+     "filesList": [
+      "readme.md"
+     ],
+     "headingsCommand": [
+      "Notes",
+      "Todo"
+     ],
+     "headingsAfterWrite": [
+      "Notes",
+      "Todo",
+      "Done"
+     ],
+     "markdownParses": 6
+    },
+    "ok": true,
+    "woke": true,
+    "works": true
+   },
+   {
+    "placement": "facet",
+    "wiring": "eager",
+    "id": "cb-browser-idle-facet-eager-e2h9",
+    "before": {
+     "createMs": 47,
+     "create": {
+      "instanceNo": 7,
+      "wakes": 1,
+      "ms": 28,
+      "callsDuringWake": 2
+     },
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "state": {
+      "placement": "facet",
+      "wiring": "eager",
+      "wake": {
+       "instanceNo": 7,
+       "wakes": 1,
+       "ms": 28,
+       "callsDuringWake": 2
+      },
+      "callsSinceWake": 6,
+      "lazyConnects": 0,
+      "workspace": {
+       "uri": "workspace://cb-browser-idle-facet-eager-e2h9",
+       "commands": [
+        "files.list",
+        "files.read",
+        "files.write",
+        "markdown.headings",
+        "markdown.stats"
+       ],
+       "extensions": {
+        "workspace.views": [
+         {
+          "fragment": "org.example.files",
+          "view": "text",
+          "adapter": "files/content"
+         },
+         {
+          "fragment": "org.example.markdown",
+          "view": "markdown",
+          "adapter": "markdown/view"
+         }
+        ]
+       },
+       "adapters": {
+        "workspace": [],
+        "project": [],
+        "resource": [
+         "files/content",
+         "markdown/view"
+        ]
+       }
+      }
+     }
+    },
+    "after": {
+     "firstRequestMs": 15,
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "callsAtFirstRequest": 4,
+     "wake": {
+      "instanceNo": 21,
+      "wakes": 2,
+      "ms": 1,
+      "callsDuringWake": 2
+     },
+     "lazyConnects": 0,
+     "commands": [
+      "files.list",
+      "files.read",
+      "files.write",
+      "markdown.headings",
+      "markdown.stats"
+     ],
+     "adapters": [
+      "files/content",
+      "markdown/view"
+     ],
+     "extensions": [
+      "text",
+      "markdown"
+     ],
+     "filesList": [
+      "readme.md"
+     ],
+     "headingsCommand": [
+      "Notes",
+      "Todo"
+     ],
+     "headingsAfterWrite": [
+      "Notes",
+      "Todo",
+      "Done"
+     ],
+     "markdownParses": 6
+    },
+    "ok": true,
+    "woke": true,
+    "works": true
+   },
+   {
+    "placement": "facet",
+    "wiring": "lazy",
+    "id": "cb-browser-idle-facet-lazy-e2h9",
+    "before": {
+     "createMs": 31,
+     "create": {
+      "instanceNo": 10,
+      "wakes": 1,
+      "ms": 0,
+      "callsDuringWake": 0
+     },
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "state": {
+      "placement": "facet",
+      "wiring": "lazy",
+      "wake": {
+       "instanceNo": 10,
+       "wakes": 1,
+       "ms": 0,
+       "callsDuringWake": 0
+      },
+      "callsSinceWake": 4,
+      "lazyConnects": 2,
+      "workspace": {
+       "uri": "workspace://cb-browser-idle-facet-lazy-e2h9",
+       "commands": [
+        "files.list",
+        "files.read",
+        "files.write",
+        "markdown.headings",
+        "markdown.stats"
+       ],
+       "extensions": {
+        "workspace.views": [
+         {
+          "fragment": "org.example.files",
+          "view": "text",
+          "adapter": "files/content"
+         },
+         {
+          "fragment": "org.example.markdown",
+          "view": "markdown",
+          "adapter": "markdown/view"
+         }
+        ]
+       },
+       "adapters": {
+        "workspace": [],
+        "project": [],
+        "resource": [
+         "files/content",
+         "markdown/view"
+        ]
+       }
+      }
+     }
+    },
+    "after": {
+     "firstRequestMs": 20,
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "callsAtFirstRequest": 2,
+     "wake": {
+      "instanceNo": 22,
+      "wakes": 2,
+      "ms": 0,
+      "callsDuringWake": 0
+     },
+     "lazyConnects": 2,
+     "commands": [
+      "files.list",
+      "files.read",
+      "files.write",
+      "markdown.headings",
+      "markdown.stats"
+     ],
+     "adapters": [
+      "files/content",
+      "markdown/view"
+     ],
+     "extensions": [
+      "text",
+      "markdown"
+     ],
+     "filesList": [
+      "readme.md"
+     ],
+     "headingsCommand": [
+      "Notes",
+      "Todo"
+     ],
+     "headingsAfterWrite": [
+      "Notes",
+      "Todo",
+      "Done"
+     ],
+     "markdownParses": 6
+    },
+    "ok": true,
+    "woke": true,
+    "works": true
+   },
+   {
+    "placement": "loader",
+    "wiring": "eager",
+    "id": "cb-browser-idle-loader-eager-e2h9",
+    "before": {
+     "createMs": 420,
+     "create": {
+      "instanceNo": 13,
+      "wakes": 1,
+      "ms": 401,
+      "callsDuringWake": 2
+     },
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "state": {
+      "placement": "loader",
+      "wiring": "eager",
+      "wake": {
+       "instanceNo": 13,
+       "wakes": 1,
+       "ms": 401,
+       "callsDuringWake": 2
+      },
+      "callsSinceWake": 6,
+      "lazyConnects": 0,
+      "workspace": {
+       "uri": "workspace://cb-browser-idle-loader-eager-e2h9",
+       "commands": [
+        "files.list",
+        "files.read",
+        "files.write",
+        "markdown.headings",
+        "markdown.stats"
+       ],
+       "extensions": {
+        "workspace.views": [
+         {
+          "fragment": "org.example.files",
+          "view": "text",
+          "adapter": "files/content"
+         },
+         {
+          "fragment": "org.example.markdown",
+          "view": "markdown",
+          "adapter": "markdown/view"
+         }
+        ]
+       },
+       "adapters": {
+        "workspace": [],
+        "project": [],
+        "resource": [
+         "files/content",
+         "markdown/view"
+        ]
+       }
+      }
+     }
+    },
+    "after": {
+     "firstRequestMs": 23,
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "callsAtFirstRequest": 4,
+     "wake": {
+      "instanceNo": 23,
+      "wakes": 2,
+      "ms": 6,
+      "callsDuringWake": 2
+     },
+     "lazyConnects": 0,
+     "commands": [
+      "files.list",
+      "files.read",
+      "files.write",
+      "markdown.headings",
+      "markdown.stats"
+     ],
+     "adapters": [
+      "files/content",
+      "markdown/view"
+     ],
+     "extensions": [
+      "text",
+      "markdown"
+     ],
+     "filesList": [
+      "readme.md"
+     ],
+     "headingsCommand": [
+      "Notes",
+      "Todo"
+     ],
+     "headingsAfterWrite": [
+      "Notes",
+      "Todo",
+      "Done"
+     ],
+     "markdownParses": 6
+    },
+    "ok": true,
+    "woke": true,
+    "works": true
+   },
+   {
+    "placement": "loader",
+    "wiring": "lazy",
+    "id": "cb-browser-idle-loader-lazy-e2h9",
+    "before": {
+     "createMs": 21,
+     "create": {
+      "instanceNo": 14,
+      "wakes": 1,
+      "ms": 0,
+      "callsDuringWake": 0
+     },
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "state": {
+      "placement": "loader",
+      "wiring": "lazy",
+      "wake": {
+       "instanceNo": 14,
+       "wakes": 1,
+       "ms": 0,
+       "callsDuringWake": 0
+      },
+      "callsSinceWake": 4,
+      "lazyConnects": 2,
+      "workspace": {
+       "uri": "workspace://cb-browser-idle-loader-lazy-e2h9",
+       "commands": [
+        "files.list",
+        "files.read",
+        "files.write",
+        "markdown.headings",
+        "markdown.stats"
+       ],
+       "extensions": {
+        "workspace.views": [
+         {
+          "fragment": "org.example.files",
+          "view": "text",
+          "adapter": "files/content"
+         },
+         {
+          "fragment": "org.example.markdown",
+          "view": "markdown",
+          "adapter": "markdown/view"
+         }
+        ]
+       },
+       "adapters": {
+        "workspace": [],
+        "project": [],
+        "resource": [
+         "files/content",
+         "markdown/view"
+        ]
+       }
+      }
+     }
+    },
+    "after": {
+     "firstRequestMs": 16,
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "callsAtFirstRequest": 2,
+     "wake": {
+      "instanceNo": 24,
+      "wakes": 2,
+      "ms": 0,
+      "callsDuringWake": 0
+     },
+     "lazyConnects": 2,
+     "commands": [
+      "files.list",
+      "files.read",
+      "files.write",
+      "markdown.headings",
+      "markdown.stats"
+     ],
+     "adapters": [
+      "files/content",
+      "markdown/view"
+     ],
+     "extensions": [
+      "text",
+      "markdown"
+     ],
+     "filesList": [
+      "readme.md"
+     ],
+     "headingsCommand": [
+      "Notes",
+      "Todo"
+     ],
+     "headingsAfterWrite": [
+      "Notes",
+      "Todo",
+      "Done"
+     ],
+     "markdownParses": 6
+    },
+    "ok": true,
+    "woke": true,
+    "works": true
+   }
+  ]
+ },
+ "restart": {
+  "sleepInfo": {
+   "mode": "page reload",
+   "reloadToReadyMs": 411,
+   "host": {
+    "loadMs": 303,
+    "unsupported": [
+     "services[FILES_SVC] → \"org.example.files\" (only this script's own entrypoints)",
+     "services[MARKDOWN_SVC] → \"org.example.markdown\" (only this script's own entrypoints)"
+    ],
+    "slept": 0
+   }
+  },
+  "results": [
+   {
+    "placement": "stub",
+    "wiring": "eager",
+    "id": "cb-browser-reload-stub-eager-it4b",
+    "before": {
+     "createMs": 40,
+     "create": {
+      "instanceNo": 25,
+      "wakes": 1,
+      "ms": 20,
+      "callsDuringWake": 2
+     },
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "state": {
+      "placement": "stub",
+      "wiring": "eager",
+      "wake": {
+       "instanceNo": 25,
+       "wakes": 1,
+       "ms": 20,
+       "callsDuringWake": 2
+      },
+      "callsSinceWake": 6,
+      "lazyConnects": 0,
+      "workspace": {
+       "uri": "workspace://cb-browser-reload-stub-eager-it4b",
+       "commands": [
+        "files.list",
+        "files.read",
+        "files.write",
+        "markdown.headings",
+        "markdown.stats"
+       ],
+       "extensions": {
+        "workspace.views": [
+         {
+          "fragment": "org.example.files",
+          "view": "text",
+          "adapter": "files/content"
+         },
+         {
+          "fragment": "org.example.markdown",
+          "view": "markdown",
+          "adapter": "markdown/view"
+         }
+        ]
+       },
+       "adapters": {
+        "workspace": [],
+        "project": [],
+        "resource": [
+         "files/content",
+         "markdown/view"
+        ]
+       }
+      }
+     }
+    },
+    "after": {
+     "firstRequestMs": 70,
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "callsAtFirstRequest": 4,
+     "wake": {
+      "instanceNo": 1,
+      "wakes": 2,
+      "ms": 34,
+      "callsDuringWake": 2
+     },
+     "lazyConnects": 0,
+     "commands": [
+      "files.list",
+      "files.read",
+      "files.write",
+      "markdown.headings",
+      "markdown.stats"
+     ],
+     "adapters": [
+      "files/content",
+      "markdown/view"
+     ],
+     "extensions": [
+      "text",
+      "markdown"
+     ],
+     "filesList": [
+      "readme.md"
+     ],
+     "headingsCommand": [
+      "Notes",
+      "Todo"
+     ],
+     "headingsAfterWrite": [
+      "Notes",
+      "Todo",
+      "Done"
+     ],
+     "markdownParses": 6
+    },
+    "ok": true,
+    "woke": true,
+    "works": true
+   },
+   {
+    "placement": "stub",
+    "wiring": "lazy",
+    "id": "cb-browser-reload-stub-lazy-it4b",
+    "before": {
+     "createMs": 25,
+     "create": {
+      "instanceNo": 28,
+      "wakes": 1,
+      "ms": 0,
+      "callsDuringWake": 0
+     },
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "state": {
+      "placement": "stub",
+      "wiring": "lazy",
+      "wake": {
+       "instanceNo": 28,
+       "wakes": 1,
+       "ms": 0,
+       "callsDuringWake": 0
+      },
+      "callsSinceWake": 4,
+      "lazyConnects": 2,
+      "workspace": {
+       "uri": "workspace://cb-browser-reload-stub-lazy-it4b",
+       "commands": [
+        "files.list",
+        "files.read",
+        "files.write",
+        "markdown.headings",
+        "markdown.stats"
+       ],
+       "extensions": {
+        "workspace.views": [
+         {
+          "fragment": "org.example.files",
+          "view": "text",
+          "adapter": "files/content"
+         },
+         {
+          "fragment": "org.example.markdown",
+          "view": "markdown",
+          "adapter": "markdown/view"
+         }
+        ]
+       },
+       "adapters": {
+        "workspace": [],
+        "project": [],
+        "resource": [
+         "files/content",
+         "markdown/view"
+        ]
+       }
+      }
+     }
+    },
+    "after": {
+     "firstRequestMs": 63,
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "callsAtFirstRequest": 2,
+     "wake": {
+      "instanceNo": 4,
+      "wakes": 2,
+      "ms": 0,
+      "callsDuringWake": 0
+     },
+     "lazyConnects": 2,
+     "commands": [
+      "files.list",
+      "files.read",
+      "files.write",
+      "markdown.headings",
+      "markdown.stats"
+     ],
+     "adapters": [
+      "files/content",
+      "markdown/view"
+     ],
+     "extensions": [
+      "text",
+      "markdown"
+     ],
+     "filesList": [
+      "readme.md"
+     ],
+     "headingsCommand": [
+      "Notes",
+      "Todo"
+     ],
+     "headingsAfterWrite": [
+      "Notes",
+      "Todo",
+      "Done"
+     ],
+     "markdownParses": 6
+    },
+    "ok": true,
+    "woke": true,
+    "works": true
+   },
+   {
+    "placement": "facet",
+    "wiring": "eager",
+    "id": "cb-browser-reload-facet-eager-it4b",
+    "before": {
+     "createMs": 52,
+     "create": {
+      "instanceNo": 31,
+      "wakes": 1,
+      "ms": 24,
+      "callsDuringWake": 2
+     },
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "state": {
+      "placement": "facet",
+      "wiring": "eager",
+      "wake": {
+       "instanceNo": 31,
+       "wakes": 1,
+       "ms": 24,
+       "callsDuringWake": 2
+      },
+      "callsSinceWake": 6,
+      "lazyConnects": 0,
+      "workspace": {
+       "uri": "workspace://cb-browser-reload-facet-eager-it4b",
+       "commands": [
+        "files.list",
+        "files.read",
+        "files.write",
+        "markdown.headings",
+        "markdown.stats"
+       ],
+       "extensions": {
+        "workspace.views": [
+         {
+          "fragment": "org.example.files",
+          "view": "text",
+          "adapter": "files/content"
+         },
+         {
+          "fragment": "org.example.markdown",
+          "view": "markdown",
+          "adapter": "markdown/view"
+         }
+        ]
+       },
+       "adapters": {
+        "workspace": [],
+        "project": [],
+        "resource": [
+         "files/content",
+         "markdown/view"
+        ]
+       }
+      }
+     }
+    },
+    "after": {
+     "firstRequestMs": 53,
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "callsAtFirstRequest": 4,
+     "wake": {
+      "instanceNo": 7,
+      "wakes": 2,
+      "ms": 27,
+      "callsDuringWake": 2
+     },
+     "lazyConnects": 0,
+     "commands": [
+      "files.list",
+      "files.read",
+      "files.write",
+      "markdown.headings",
+      "markdown.stats"
+     ],
+     "adapters": [
+      "files/content",
+      "markdown/view"
+     ],
+     "extensions": [
+      "text",
+      "markdown"
+     ],
+     "filesList": [
+      "readme.md"
+     ],
+     "headingsCommand": [
+      "Notes",
+      "Todo"
+     ],
+     "headingsAfterWrite": [
+      "Notes",
+      "Todo",
+      "Done"
+     ],
+     "markdownParses": 6
+    },
+    "ok": true,
+    "woke": true,
+    "works": true
+   },
+   {
+    "placement": "facet",
+    "wiring": "lazy",
+    "id": "cb-browser-reload-facet-lazy-it4b",
+    "before": {
+     "createMs": 35,
+     "create": {
+      "instanceNo": 34,
+      "wakes": 1,
+      "ms": 0,
+      "callsDuringWake": 0
+     },
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "state": {
+      "placement": "facet",
+      "wiring": "lazy",
+      "wake": {
+       "instanceNo": 34,
+       "wakes": 1,
+       "ms": 0,
+       "callsDuringWake": 0
+      },
+      "callsSinceWake": 4,
+      "lazyConnects": 2,
+      "workspace": {
+       "uri": "workspace://cb-browser-reload-facet-lazy-it4b",
+       "commands": [
+        "files.list",
+        "files.read",
+        "files.write",
+        "markdown.headings",
+        "markdown.stats"
+       ],
+       "extensions": {
+        "workspace.views": [
+         {
+          "fragment": "org.example.files",
+          "view": "text",
+          "adapter": "files/content"
+         },
+         {
+          "fragment": "org.example.markdown",
+          "view": "markdown",
+          "adapter": "markdown/view"
+         }
+        ]
+       },
+       "adapters": {
+        "workspace": [],
+        "project": [],
+        "resource": [
+         "files/content",
+         "markdown/view"
+        ]
+       }
+      }
+     }
+    },
+    "after": {
+     "firstRequestMs": 49,
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "callsAtFirstRequest": 2,
+     "wake": {
+      "instanceNo": 10,
+      "wakes": 2,
+      "ms": 0,
+      "callsDuringWake": 0
+     },
+     "lazyConnects": 2,
+     "commands": [
+      "files.list",
+      "files.read",
+      "files.write",
+      "markdown.headings",
+      "markdown.stats"
+     ],
+     "adapters": [
+      "files/content",
+      "markdown/view"
+     ],
+     "extensions": [
+      "text",
+      "markdown"
+     ],
+     "filesList": [
+      "readme.md"
+     ],
+     "headingsCommand": [
+      "Notes",
+      "Todo"
+     ],
+     "headingsAfterWrite": [
+      "Notes",
+      "Todo",
+      "Done"
+     ],
+     "markdownParses": 6
+    },
+    "ok": true,
+    "woke": true,
+    "works": true
+   },
+   {
+    "placement": "loader",
+    "wiring": "eager",
+    "id": "cb-browser-reload-loader-eager-it4b",
+    "before": {
+     "createMs": 103,
+     "create": {
+      "instanceNo": 37,
+      "wakes": 1,
+      "ms": 83,
+      "callsDuringWake": 2
+     },
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "state": {
+      "placement": "loader",
+      "wiring": "eager",
+      "wake": {
+       "instanceNo": 37,
+       "wakes": 1,
+       "ms": 83,
+       "callsDuringWake": 2
+      },
+      "callsSinceWake": 6,
+      "lazyConnects": 0,
+      "workspace": {
+       "uri": "workspace://cb-browser-reload-loader-eager-it4b",
+       "commands": [
+        "files.list",
+        "files.read",
+        "files.write",
+        "markdown.headings",
+        "markdown.stats"
+       ],
+       "extensions": {
+        "workspace.views": [
+         {
+          "fragment": "org.example.files",
+          "view": "text",
+          "adapter": "files/content"
+         },
+         {
+          "fragment": "org.example.markdown",
+          "view": "markdown",
+          "adapter": "markdown/view"
+         }
+        ]
+       },
+       "adapters": {
+        "workspace": [],
+        "project": [],
+        "resource": [
+         "files/content",
+         "markdown/view"
+        ]
+       }
+      }
+     }
+    },
+    "after": {
+     "firstRequestMs": 411,
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "callsAtFirstRequest": 4,
+     "wake": {
+      "instanceNo": 13,
+      "wakes": 2,
+      "ms": 382,
+      "callsDuringWake": 2
+     },
+     "lazyConnects": 0,
+     "commands": [
+      "files.list",
+      "files.read",
+      "files.write",
+      "markdown.headings",
+      "markdown.stats"
+     ],
+     "adapters": [
+      "files/content",
+      "markdown/view"
+     ],
+     "extensions": [
+      "text",
+      "markdown"
+     ],
+     "filesList": [
+      "readme.md"
+     ],
+     "headingsCommand": [
+      "Notes",
+      "Todo"
+     ],
+     "headingsAfterWrite": [
+      "Notes",
+      "Todo",
+      "Done"
+     ],
+     "markdownParses": 6
+    },
+    "ok": true,
+    "woke": true,
+    "works": true
+   },
+   {
+    "placement": "loader",
+    "wiring": "lazy",
+    "id": "cb-browser-reload-loader-lazy-it4b",
+    "before": {
+     "createMs": 24,
+     "create": {
+      "instanceNo": 38,
+      "wakes": 1,
+      "ms": 0,
+      "callsDuringWake": 0
+     },
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "state": {
+      "placement": "loader",
+      "wiring": "lazy",
+      "wake": {
+       "instanceNo": 38,
+       "wakes": 1,
+       "ms": 0,
+       "callsDuringWake": 0
+      },
+      "callsSinceWake": 4,
+      "lazyConnects": 2,
+      "workspace": {
+       "uri": "workspace://cb-browser-reload-loader-lazy-it4b",
+       "commands": [
+        "files.list",
+        "files.read",
+        "files.write",
+        "markdown.headings",
+        "markdown.stats"
+       ],
+       "extensions": {
+        "workspace.views": [
+         {
+          "fragment": "org.example.files",
+          "view": "text",
+          "adapter": "files/content"
+         },
+         {
+          "fragment": "org.example.markdown",
+          "view": "markdown",
+          "adapter": "markdown/view"
+         }
+        ]
+       },
+       "adapters": {
+        "workspace": [],
+        "project": [],
+        "resource": [
+         "files/content",
+         "markdown/view"
+        ]
+       }
+      }
+     }
+    },
+    "after": {
+     "firstRequestMs": 63,
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "callsAtFirstRequest": 2,
+     "wake": {
+      "instanceNo": 14,
+      "wakes": 2,
+      "ms": 0,
+      "callsDuringWake": 0
+     },
+     "lazyConnects": 2,
+     "commands": [
+      "files.list",
+      "files.read",
+      "files.write",
+      "markdown.headings",
+      "markdown.stats"
+     ],
+     "adapters": [
+      "files/content",
+      "markdown/view"
+     ],
+     "extensions": [
+      "text",
+      "markdown"
+     ],
+     "filesList": [
+      "readme.md"
+     ],
+     "headingsCommand": [
+      "Notes",
+      "Todo"
+     ],
+     "headingsAfterWrite": [
+      "Notes",
+      "Todo",
+      "Done"
+     ],
+     "markdownParses": 6
+    },
+    "ok": true,
+    "woke": true,
+    "works": true
+   }
+  ]
+ },
+ "client": {
+  "read": [
+   "Notes",
+   "Todo",
+   "Done"
+  ],
+  "readAfterWrite": [
+   "Edited in the browser"
+  ],
+  "html": "<h1>Edited in the browser</h1><p>from the client page</p>"
+ },
+ "probes": {
+  "p1_holdStub": {
+   "ok": true,
+   "value": {
+    "fragment": "org.example.files",
+    "name": "cb-browser-probe1-vxwa/org.example.files",
+    "instanceNo": 18,
+    "wakes": 1
+   }
+  },
+  "p2_holdRpcTarget": {
+   "ok": true,
+   "value": {
+    "fragment": "org.example.files",
+    "name": "cb-browser-probe2-vxwa/org.example.files",
+    "instanceNo": 19,
+    "wakes": 1
+   }
+  },
+  "p3_controlTouch": {
+   "fragment": "org.example.files",
+   "name": "cb-browser-probe3-vxwa/org.example.files",
+   "instanceNo": 20,
+   "wakes": 1
+  },
+  "p1_heldStubCallAfterIdle": {
+   "ok": true,
+   "value": {
+    "fragment": "org.example.files",
+    "name": "cb-browser-probe1-vxwa/org.example.files",
+    "instanceNo": 21,
+    "wakes": 2
+   }
+  },
+  "p2_rpcTargetCallAfterIdle": {
+   "ok": true,
+   "value": {
+    "fragment": "org.example.files",
+    "name": "cb-browser-probe2-vxwa/org.example.files",
+    "instanceNo": 19,
+    "wakes": 1
+   }
+  },
+  "p3_controlAfterIdle": {
+   "fragment": "org.example.files",
+   "name": "cb-browser-probe3-vxwa/org.example.files",
+   "instanceNo": 22,
+   "wakes": 2
+  },
+  "p4_holdStub": {
+   "ok": true,
+   "value": {
+    "fragment": "org.example.files",
+    "name": "cb-browser-probe4-vxwa/org.example.files",
+    "instanceNo": 24,
+    "wakes": 1
+   }
+  },
+  "p4_holdRpcTarget": {
+   "ok": true,
+   "value": {
+    "fragment": "org.example.files",
+    "name": "cb-browser-probe4-vxwa/org.example.files",
+    "instanceNo": 24,
+    "wakes": 1
+   }
+  },
+  "p4_abortFragment": {
+   "ok": false,
+   "error": "Error: probe: abort"
+  },
+  "p4_fragmentAfterAbort": {
+   "fragment": "org.example.files",
+   "name": "cb-browser-probe4-vxwa/org.example.files",
+   "instanceNo": 25,
+   "wakes": 2
+  },
+  "p4_heldStubCallAfterAbort": {
+   "ok": true,
+   "value": {
+    "fragment": "org.example.files",
+    "name": "cb-browser-probe4-vxwa/org.example.files",
+    "instanceNo": 25,
+    "wakes": 2
+   }
+  },
+  "p4_heldStubCallAgain": {
+   "ok": true,
+   "value": {
+    "fragment": "org.example.files",
+    "name": "cb-browser-probe4-vxwa/org.example.files",
+    "instanceNo": 25,
+    "wakes": 2
+   }
+  },
+  "p4_rpcTargetCallAfterAbort": {
+   "ok": true,
+   "value": {
+    "fragment": "org.example.files",
+    "name": "cb-browser-probe4-vxwa/org.example.files",
+    "instanceNo": 24,
+    "wakes": 1
+   }
+  },
+  "p5_giveCallback": {
+   "ok": true,
+   "value": true
+  },
+  "p5_callbackWhileAlive": {
+   "calledBack": true,
+   "configInstanceNo": 26
+  },
+  "p5_abortConfig": {
+   "error": "Error: probe: abort\n    at #probe (blob:http://127.0.0.1:8798/0fa55c60-aab2-451e-87e8-00bb258bb105:561:24)\n    at RuntimeConfig.fetch (blob:http://127.0.0.1:8798/0fa55c60-aab2-451e-87e8-00bb258bb105:523:77)\n    at http://127.0.0.1:8798/cell-worker.bundle.js:52174:34\n    at _ObjectHost.traced (http://127.0.0.1:8798/cell-worker.bundle.js:51600:14)\n    at http://127.0.0.1:8798/cell-worker.bundle.js:52173:29\n    at http://127.0.0.1:8798/cell-worker.bundle.js:51631:88\n    at DurableObjectStorage.runEvent (http://127.0.0.1:8798/cell-worker.bundle.js:51152:54)\n    at http://127.0.0.1:8798/cell-worker.bundle.js:51631:73\n    at http://127.0.0.1:8798/cell-worker.bundle.js:78977:59\n    at http://127.0.0.1:8798/cell-worker.bundle.js:79028:42"
+  },
+  "p5_callbackAfterConfigAbort": {
+   "calledBack": true,
+   "configInstanceNo": 26
+  },
+  "p5_configAfterAbort": {
+   "instanceNo": 28,
+   "wakes": 2
+  },
+  "storeStub": {
+   "ok": false,
+   "error": "DataCloneError: Only ctx.exports.<name>({ props }) stubs and class handles can be stored."
+  },
+  "storeExportsHandle": {
+   "ok": true,
+   "value": {
+    "stored": true,
+    "typeofBack": "object"
+   }
+  },
+  "serviceReturnsStub": {
+   "ok": false,
+   "error": "TypeError: Cannot read properties of undefined (reading 'stub')"
+  },
+  "serviceTakesCallback": {
+   "ok": false,
+   "error": "TypeError: Cannot read properties of undefined (reading 'remember')"
+  },
+  "hostAfterProbes": {
+   "loadMs": 303,
+   "unsupported": [
+    "services[FILES_SVC] → \"org.example.files\" (only this script's own entrypoints)",
+    "services[MARKDOWN_SVC] → \"org.example.markdown\" (only this script's own entrypoints)"
+   ],
+   "slept": 13
+  }
+ },
+ "console": []
+}

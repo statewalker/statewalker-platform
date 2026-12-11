@@ -126,7 +126,8 @@ export async function runProbes({ api, idle, label, log = console.log }) {
   const p4 = await mk(4);
   out.p4_holdStub = await p(p4, "hold-stub");
   out.p4_holdRpcTarget = await p(p4, "hold-rpc-target");
-  out.p4_abortFragment = await frag(p4, "abort");
+  out.p4_abortFragment = await p(p4, "abort-fragment");
+  out.p4_fragmentAfterAbort = await frag(p4, "whoami");
   out.p4_heldStubCallAfterAbort = await p(p4, "held-stub-call");
   out.p4_heldStubCallAgain = await p(p4, "held-stub-call");
   out.p4_rpcTargetCallAfterAbort = await p(p4, "rpc-target-call");
@@ -142,5 +143,6 @@ export async function runProbes({ api, idle, label, log = console.log }) {
   out.storeExportsHandle = await p(p1, "store-exports-handle");
   out.serviceReturnsStub = await p(p1, "service-stub");
   out.serviceTakesCallback = await p(p1, "service-callback");
+  out.hostAfterProbes = await api("/__host").catch(() => undefined);
   return out;
 }

@@ -16,6 +16,7 @@ import { filesFragment, markdownFragment } from "./fragments.js";
 import { fragmentInstanceClass, nextInstanceNo, wakeCounter } from "./instance.js";
 import { activateRuntime } from "./host.js";
 import { LOADER_CODE } from "./generated/loader-code.js";
+import { CLIENT_PAGE } from "./client-page.js";
 
 export const FilesInstance = fragmentInstanceClass(filesFragment);
 export const MarkdownInstance = fragmentInstanceClass(markdownFragment);
@@ -158,6 +159,11 @@ export class RuntimeConfig extends DurableObject {
         const me = this.instanceNo;
         return run(() => stub().remember(() => ({ calledBack: true, configInstanceNo: me })));
       }
+      case "abort-fragment":
+        // ctx.abort() inside the fragment instance, called from here; bounded, since CellB hangs
+        return run(() =>
+          Promise.race([stub().abortMe(), new Promise((_, no) => setTimeout(() => no(new Error("no answer in 2 s")), 2000))]),
+        );
       case "abort-self":
         this.ctx.abort(new Error("probe: abort"));
         return "aborted";
@@ -217,6 +223,7 @@ const TEMPLATE = {
 function routeToConfig(req, env) {
   const url = new URL(req.url);
   const parts = url.pathname.split("/").filter(Boolean);
+  if (parts[0] === "client") return new Response(CLIENT_PAGE, { headers: { "content-type": "text/html" } });
   if (parts[0] === "configs" && parts[1]) return env.CONFIG.getByName(parts[1]).fetch(req);
   if (parts[0] === "apps" && parts[2] === "configs" && parts[3]) {
     // POST /apps/notes/configs/<id>?placement=stub&wiring=lazy : a configuration from the template

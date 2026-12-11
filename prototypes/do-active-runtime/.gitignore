@@ -2,3 +2,11 @@ node_modules/
 dist/
 data/
 workerd/config.capnp
+web/app/
+web/files/
+web/markdown/
+web/*.bundle.js
+web/fh/*.bundle.js
+web/isolate-worker.js
+web/*.wasm
+web/fh/*.wasm

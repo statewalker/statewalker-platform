@@ -1,0 +1,33 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Active runtime client</title>
+<!-- The browser client: attaches to an active runtime, reads a resource's markdown view, writes it back. -->
+<h1>Active runtime client</h1>
+<label>Configuration <input id="config" /></label>
+<button id="read">Read markdown view</button> <button id="write">Write back</button>
+<textarea id="md" rows="8" cols="60"></textarea>
+<div id="html"></div>
+<script type="module">
+  const worker = new Worker("/cell-worker.bundle.js", { type: "module" });
+  let n = 0;
+  const pending = new Map();
+  worker.onmessage = ({ data }) => pending.get(data.id)?.(data);
+  window.api = (path, init = {}) =>
+    new Promise((resolve) => {
+      const id = ++n;
+      pending.set(id, ({ status, text }) => {
+        try { resolve(JSON.parse(text)); } catch { resolve({ error: `${status} ${text.slice(0, 300)}` }); }
+      });
+      worker.postMessage({ id, path, method: init.method, body: init.body });
+    });
+  const url = () => `/configs/${document.querySelector("#config").value}/resource/notes/readme.md?view=markdown`;
+  window.readView = async () => {
+    const r = await api(url());
+    document.querySelector("#md").value = r.result.markdown;
+    document.querySelector("#html").innerHTML = r.result.html;
+    return r;
+  };
+  window.writeBack = async () => api(url(), { method: "PUT", body: document.querySelector("#md").value });
+  document.querySelector("#read").onclick = readView;
+  document.querySelector("#write").onclick = writeBack;
+</script>

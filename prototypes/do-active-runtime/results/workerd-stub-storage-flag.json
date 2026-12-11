@@ -1,0 +1,143 @@
+{
+ "runtime": "workerd workerd 2026-12-09",
+ "at": "2026-12-11T15:02:06.663Z",
+ "probes": {
+  "p1_holdStub": {
+   "ok": true,
+   "value": {
+    "fragment": "org.example.files",
+    "name": "wd-probe1-ushu/org.example.files",
+    "instanceNo": 4,
+    "wakes": 1
+   }
+  },
+  "p2_holdRpcTarget": {
+   "ok": true,
+   "value": {
+    "fragment": "org.example.files",
+    "name": "wd-probe2-ushu/org.example.files",
+    "instanceNo": 5,
+    "wakes": 1
+   }
+  },
+  "p3_controlTouch": {
+   "fragment": "org.example.files",
+   "name": "wd-probe3-ushu/org.example.files",
+   "instanceNo": 6,
+   "wakes": 1
+  },
+  "p1_heldStubCallAfterIdle": {
+   "ok": true,
+   "value": {
+    "fragment": "org.example.files",
+    "name": "wd-probe1-ushu/org.example.files",
+    "instanceNo": 7,
+    "wakes": 2
+   }
+  },
+  "p2_rpcTargetCallAfterIdle": {
+   "ok": true,
+   "value": {
+    "fragment": "org.example.files",
+    "name": "wd-probe2-ushu/org.example.files",
+    "instanceNo": 5,
+    "wakes": 1
+   }
+  },
+  "p3_controlAfterIdle": {
+   "fragment": "org.example.files",
+   "name": "wd-probe3-ushu/org.example.files",
+   "instanceNo": 8,
+   "wakes": 2
+  },
+  "p4_holdStub": {
+   "ok": true,
+   "value": {
+    "fragment": "org.example.files",
+    "name": "wd-probe4-ushu/org.example.files",
+    "instanceNo": 10,
+    "wakes": 1
+   }
+  },
+  "p4_holdRpcTarget": {
+   "ok": true,
+   "value": {
+    "fragment": "org.example.files",
+    "name": "wd-probe4-ushu/org.example.files",
+    "instanceNo": 10,
+    "wakes": 1
+   }
+  },
+  "p4_abortFragment": {
+   "ok": false,
+   "error": "Error: Error: probe: abort"
+  },
+  "p4_fragmentAfterAbort": {
+   "fragment": "org.example.files",
+   "name": "wd-probe4-ushu/org.example.files",
+   "instanceNo": 11,
+   "wakes": 2
+  },
+  "p4_heldStubCallAfterAbort": {
+   "ok": false,
+   "error": "Error: Error: probe: abort"
+  },
+  "p4_heldStubCallAgain": {
+   "ok": false,
+   "error": "Error: Error: probe: abort"
+  },
+  "p4_rpcTargetCallAfterAbort": {
+   "ok": false,
+   "error": "Error: The execution context which hosts this callback is no longer running."
+  },
+  "p5_giveCallback": {
+   "ok": true,
+   "value": true
+  },
+  "p5_callbackWhileAlive": {
+   "calledBack": true,
+   "configInstanceNo": 12
+  },
+  "p5_abortConfig": {
+   "error": "500 Internal Server Error"
+  },
+  "p5_callbackAfterConfigAbort": {
+   "error": "Error: The execution context which hosts this callback is no longer running."
+  },
+  "p5_configAfterAbort": {
+   "instanceNo": 14,
+   "wakes": 2
+  },
+  "storeStub": {
+   "ok": false,
+   "error": "DataCloneError: Cannot store this stub because the target worker does not have the allow_irrevocable_stub_storage compatibility flag enabled."
+  },
+  "storeExportsHandle": {
+   "ok": true,
+   "value": {
+    "stored": true,
+    "typeofBack": "object"
+   }
+  },
+  "serviceReturnsStub": {
+   "ok": true,
+   "value": {
+    "fragment": "org.example.files",
+    "name": "wd-probe1-ushu/org.example.files",
+    "instanceNo": 1,
+    "wakes": 1
+   }
+  },
+  "serviceTakesCallback": {
+   "ok": true,
+   "value": true
+  },
+  "hostAfterProbes": {
+   "error": "404 not found"
+  }
+ },
+ "logTail": [
+  "Listening on http://127.0.0.1:8790",
+  "workerd/server/server/listen/mod.rs:393: error: Uncaught exception: workerd/jsg/value.h:1456: failed: remote.jsg.Error: Error: probe: abort"
+ ]
+}

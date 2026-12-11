@@ -3,6 +3,7 @@
 import { spawn, execSync } from "node:child_process";
 import { writeFileSync, mkdirSync, rmSync } from "node:fs";
 import { runScenario, runProbes, summarize } from "./scenario.mjs";
+import { runBrowserClient } from "./client.mjs";
 
 const PORT = 8790;
 const DATA = process.env.DATA ?? "/tmp/do-active-runtime/workerd";
@@ -27,7 +28,9 @@ async function stop() {
   await new Promise((r) => proc.once("exit", r));
 }
 const api = async (path, init) => {
-  const res = await fetch(base + path, init);
+  let res;
+  try { res = await fetch(base + path, { ...init, signal: AbortSignal.timeout(8000) }); }
+  catch (e) { return { error: `client: ${e.name} ${e.message}`.slice(0, 200) }; }
   const text = await res.text();
   try { return JSON.parse(text); } catch { return { error: `${res.status} ${text.slice(0, 300)}` }; }
 };
@@ -40,10 +43,14 @@ const idle = async (keep, ms = 13000) => {
 const out = { runtime: `workerd ${execSync("npx workerd --version").toString().trim()}`, at: new Date().toISOString() };
 await start();
 try {
+  if (!process.env.PROBES_ONLY) {
   out.idle = await runScenario({ api, label: "wd-idle", sleep: async () => { await wait(13000); return "idle 13 s (workerd evicts after 10 s)"; } });
   console.table(summarize(out.idle.results));
   out.restart = await runScenario({ api, label: "wd-restart", sleep: async () => { await stop(); await start(); return "process restarted"; } });
   console.table(summarize(out.restart.results));
+  out.client = await runBrowserClient(base, out.restart.results[0].id);
+  console.log("browser client", out.client);
+  }
   out.probes = await runProbes({ api, idle, label: "wd" });
   console.log(JSON.stringify(out.probes, null, 1));
 } finally {

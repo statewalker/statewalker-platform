@@ -1,0 +1,8 @@
+// The files fragment's own project: its instances behind FragmentApi.
+{
+  "name": "files",
+  "main": "../../src/worker.js",
+  "compatibility_date": "2026-11-01",
+  "durable_objects": { "bindings": [{ "name": "INSTANCE", "class_name": "FilesInstance" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["FilesInstance"] }]
+}

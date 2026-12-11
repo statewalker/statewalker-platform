@@ -43,6 +43,9 @@ export function fragmentInstanceClass(fragment) {
       return { fragment: fragment.manifest.id, name: this.ctx.id?.name ?? null, instanceNo: this.instanceNo, wakes: this.wakes };
     }
     // RPC probes
+    abortMe() {
+      this.ctx.abort(new Error("probe: abort"));
+    }
     openSession() {
       return new Session(this);
     }

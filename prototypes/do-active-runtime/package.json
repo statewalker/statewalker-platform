@@ -10,6 +10,8 @@
   },
   "scripts": {
     "build": "node build.mjs",
-    "workerd": "node run-workerd.mjs"
+    "workerd": "node run-workerd.mjs",
+    "all": "./run-all.sh",
+    "report": "node report.mjs"
   }
 }

@@ -1,0 +1,23 @@
+// The configuration's project: RuntimeConfig, the fragment classes for the "stub" placement,
+// facets and a Worker Loader for variant C, service bindings to the fragments' own projects.
+{
+  "name": "app",
+  "main": "../../src/worker.js",
+  "compatibility_date": "2026-11-01",
+  "durable_objects": {
+    "bindings": [
+      { "name": "FRAGMENT", "class_name": "Router" },
+      { "name": "CONFIG", "class_name": "RuntimeConfig" },
+      { "name": "FILES", "class_name": "FilesInstance" },
+      { "name": "MARKDOWN", "class_name": "MarkdownInstance" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Router", "RuntimeConfig", "FilesInstance", "MarkdownInstance", "FilesFacet", "MarkdownFacet"] }
+  ],
+  "services": [
+    { "binding": "FILES_SVC", "service": "org.example.files", "entrypoint": "FragmentApi" },
+    { "binding": "MARKDOWN_SVC", "service": "org.example.markdown", "entrypoint": "FragmentApi" }
+  ],
+  "worker_loaders": [{ "binding": "LOADER" }]
+}
