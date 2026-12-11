@@ -1,0 +1,15 @@
+{
+  "name": "do-active-runtime-prototypes",
+  "private": true,
+  "type": "module",
+  "description": "Throwaway prototypes for statewalker/statewalker-root#720. Never merged.",
+  "dependencies": {
+    "@statewalker/cellb": "^0.24.2",
+    "esbuild": "^0.28.2",
+    "workerd": "^1.20261209.1"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "workerd": "node run-workerd.mjs"
+  }
+}

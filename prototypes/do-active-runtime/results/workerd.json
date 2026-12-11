@@ -1,0 +1,1870 @@
+{
+ "runtime": "workerd workerd 2026-12-09",
+ "at": "2026-12-11T14:50:22.090Z",
+ "idle": {
+  "sleepInfo": "idle 13 s (workerd evicts after 10 s)",
+  "results": [
+   {
+    "placement": "stub",
+    "wiring": "eager",
+    "id": "wd-idle-stub-eager-px8p",
+    "before": {
+     "createMs": 13,
+     "create": {
+      "instanceNo": 1,
+      "wakes": 1,
+      "ms": 5,
+      "callsDuringWake": 2
+     },
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "state": {
+      "placement": "stub",
+      "wiring": "eager",
+      "wake": {
+       "instanceNo": 1,
+       "wakes": 1,
+       "ms": 5,
+       "callsDuringWake": 2
+      },
+      "callsSinceWake": 6,
+      "lazyConnects": 0,
+      "workspace": {
+       "uri": "workspace://wd-idle-stub-eager-px8p",
+       "commands": [
+        "files.list",
+        "files.read",
+        "files.write",
+        "markdown.headings",
+        "markdown.stats"
+       ],
+       "extensions": {
+        "workspace.views": [
+         {
+          "fragment": "org.example.files",
+          "view": "text",
+          "adapter": "files/content"
+         },
+         {
+          "fragment": "org.example.markdown",
+          "view": "markdown",
+          "adapter": "markdown/view"
+         }
+        ]
+       },
+       "adapters": {
+        "workspace": [],
+        "project": [],
+        "resource": [
+         "files/content",
+         "markdown/view"
+        ]
+       }
+      }
+     }
+    },
+    "after": {
+     "firstRequestMs": 18,
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "callsAtFirstRequest": 4,
+     "wake": {
+      "instanceNo": 17,
+      "wakes": 2,
+      "ms": 4,
+      "callsDuringWake": 2
+     },
+     "lazyConnects": 0,
+     "commands": [
+      "files.list",
+      "files.read",
+      "files.write",
+      "markdown.headings",
+      "markdown.stats"
+     ],
+     "adapters": [
+      "files/content",
+      "markdown/view"
+     ],
+     "extensions": [
+      "text",
+      "markdown"
+     ],
+     "filesList": [
+      "readme.md"
+     ],
+     "headingsCommand": [
+      "Notes",
+      "Todo"
+     ],
+     "headingsAfterWrite": [
+      "Notes",
+      "Todo",
+      "Done"
+     ],
+     "markdownParses": 6
+    },
+    "ok": true,
+    "woke": true,
+    "works": true
+   },
+   {
+    "placement": "stub",
+    "wiring": "lazy",
+    "id": "wd-idle-stub-lazy-px8p",
+    "before": {
+     "createMs": 5,
+     "create": {
+      "instanceNo": 4,
+      "wakes": 1,
+      "ms": 0,
+      "callsDuringWake": 0
+     },
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "state": {
+      "placement": "stub",
+      "wiring": "lazy",
+      "wake": {
+       "instanceNo": 4,
+       "wakes": 1,
+       "ms": 0,
+       "callsDuringWake": 0
+      },
+      "callsSinceWake": 4,
+      "lazyConnects": 2,
+      "workspace": {
+       "uri": "workspace://wd-idle-stub-lazy-px8p",
+       "commands": [
+        "files.list",
+        "files.read",
+        "files.write",
+        "markdown.headings",
+        "markdown.stats"
+       ],
+       "extensions": {
+        "workspace.views": [
+         {
+          "fragment": "org.example.files",
+          "view": "text",
+          "adapter": "files/content"
+         },
+         {
+          "fragment": "org.example.markdown",
+          "view": "markdown",
+          "adapter": "markdown/view"
+         }
+        ]
+       },
+       "adapters": {
+        "workspace": [],
+        "project": [],
+        "resource": [
+         "files/content",
+         "markdown/view"
+        ]
+       }
+      }
+     }
+    },
+    "after": {
+     "firstRequestMs": 6,
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "callsAtFirstRequest": 2,
+     "wake": {
+      "instanceNo": 20,
+      "wakes": 2,
+      "ms": 0,
+      "callsDuringWake": 0
+     },
+     "lazyConnects": 2,
+     "commands": [
+      "files.list",
+      "files.read",
+      "files.write",
+      "markdown.headings",
+      "markdown.stats"
+     ],
+     "adapters": [
+      "files/content",
+      "markdown/view"
+     ],
+     "extensions": [
+      "text",
+      "markdown"
+     ],
+     "filesList": [
+      "readme.md"
+     ],
+     "headingsCommand": [
+      "Notes",
+      "Todo"
+     ],
+     "headingsAfterWrite": [
+      "Notes",
+      "Todo",
+      "Done"
+     ],
+     "markdownParses": 6
+    },
+    "ok": true,
+    "woke": true,
+    "works": true
+   },
+   {
+    "placement": "service",
+    "wiring": "eager",
+    "id": "wd-idle-service-eager-px8p",
+    "before": {
+     "createMs": 11,
+     "create": {
+      "instanceNo": 7,
+      "wakes": 1,
+      "ms": 8,
+      "callsDuringWake": 2
+     },
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "state": {
+      "placement": "service",
+      "wiring": "eager",
+      "wake": {
+       "instanceNo": 7,
+       "wakes": 1,
+       "ms": 8,
+       "callsDuringWake": 2
+      },
+      "callsSinceWake": 6,
+      "lazyConnects": 0,
+      "workspace": {
+       "uri": "workspace://wd-idle-service-eager-px8p",
+       "commands": [
+        "files.list",
+        "files.read",
+        "files.write",
+        "markdown.headings",
+        "markdown.stats"
+       ],
+       "extensions": {
+        "workspace.views": [
+         {
+          "fragment": "org.example.files",
+          "view": "text",
+          "adapter": "files/content"
+         },
+         {
+          "fragment": "org.example.markdown",
+          "view": "markdown",
+          "adapter": "markdown/view"
+         }
+        ]
+       },
+       "adapters": {
+        "workspace": [],
+        "project": [],
+        "resource": [
+         "files/content",
+         "markdown/view"
+        ]
+       }
+      }
+     }
+    },
+    "after": {
+     "firstRequestMs": 11,
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "callsAtFirstRequest": 4,
+     "wake": {
+      "instanceNo": 23,
+      "wakes": 2,
+      "ms": 5,
+      "callsDuringWake": 2
+     },
+     "lazyConnects": 0,
+     "commands": [
+      "files.list",
+      "files.read",
+      "files.write",
+      "markdown.headings",
+      "markdown.stats"
+     ],
+     "adapters": [
+      "files/content",
+      "markdown/view"
+     ],
+     "extensions": [
+      "text",
+      "markdown"
+     ],
+     "filesList": [
+      "readme.md"
+     ],
+     "headingsCommand": [
+      "Notes",
+      "Todo"
+     ],
+     "headingsAfterWrite": [
+      "Notes",
+      "Todo",
+      "Done"
+     ],
+     "markdownParses": 6
+    },
+    "ok": true,
+    "woke": true,
+    "works": true
+   },
+   {
+    "placement": "service",
+    "wiring": "lazy",
+    "id": "wd-idle-service-lazy-px8p",
+    "before": {
+     "createMs": 6,
+     "create": {
+      "instanceNo": 8,
+      "wakes": 1,
+      "ms": 0,
+      "callsDuringWake": 0
+     },
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "state": {
+      "placement": "service",
+      "wiring": "lazy",
+      "wake": {
+       "instanceNo": 8,
+       "wakes": 1,
+       "ms": 0,
+       "callsDuringWake": 0
+      },
+      "callsSinceWake": 4,
+      "lazyConnects": 2,
+      "workspace": {
+       "uri": "workspace://wd-idle-service-lazy-px8p",
+       "commands": [
+        "files.list",
+        "files.read",
+        "files.write",
+        "markdown.headings",
+        "markdown.stats"
+       ],
+       "extensions": {
+        "workspace.views": [
+         {
+          "fragment": "org.example.files",
+          "view": "text",
+          "adapter": "files/content"
+         },
+         {
+          "fragment": "org.example.markdown",
+          "view": "markdown",
+          "adapter": "markdown/view"
+         }
+        ]
+       },
+       "adapters": {
+        "workspace": [],
+        "project": [],
+        "resource": [
+         "files/content",
+         "markdown/view"
+        ]
+       }
+      }
+     }
+    },
+    "after": {
+     "firstRequestMs": 6,
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "callsAtFirstRequest": 2,
+     "wake": {
+      "instanceNo": 24,
+      "wakes": 2,
+      "ms": 0,
+      "callsDuringWake": 0
+     },
+     "lazyConnects": 2,
+     "commands": [
+      "files.list",
+      "files.read",
+      "files.write",
+      "markdown.headings",
+      "markdown.stats"
+     ],
+     "adapters": [
+      "files/content",
+      "markdown/view"
+     ],
+     "extensions": [
+      "text",
+      "markdown"
+     ],
+     "filesList": [
+      "readme.md"
+     ],
+     "headingsCommand": [
+      "Notes",
+      "Todo"
+     ],
+     "headingsAfterWrite": [
+      "Notes",
+      "Todo",
+      "Done"
+     ],
+     "markdownParses": 6
+    },
+    "ok": true,
+    "woke": true,
+    "works": true
+   },
+   {
+    "placement": "facet",
+    "wiring": "eager",
+    "id": "wd-idle-facet-eager-px8p",
+    "before": {
+     "createMs": 15,
+     "create": {
+      "instanceNo": 9,
+      "wakes": 1,
+      "ms": 10,
+      "callsDuringWake": 2
+     },
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "state": {
+      "placement": "facet",
+      "wiring": "eager",
+      "wake": {
+       "instanceNo": 9,
+       "wakes": 1,
+       "ms": 10,
+       "callsDuringWake": 2
+      },
+      "callsSinceWake": 6,
+      "lazyConnects": 0,
+      "workspace": {
+       "uri": "workspace://wd-idle-facet-eager-px8p",
+       "commands": [
+        "files.list",
+        "files.read",
+        "files.write",
+        "markdown.headings",
+        "markdown.stats"
+       ],
+       "extensions": {
+        "workspace.views": [
+         {
+          "fragment": "org.example.files",
+          "view": "text",
+          "adapter": "files/content"
+         },
+         {
+          "fragment": "org.example.markdown",
+          "view": "markdown",
+          "adapter": "markdown/view"
+         }
+        ]
+       },
+       "adapters": {
+        "workspace": [],
+        "project": [],
+        "resource": [
+         "files/content",
+         "markdown/view"
+        ]
+       }
+      }
+     }
+    },
+    "after": {
+     "firstRequestMs": 6,
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "callsAtFirstRequest": 4,
+     "wake": {
+      "instanceNo": 25,
+      "wakes": 2,
+      "ms": 2,
+      "callsDuringWake": 2
+     },
+     "lazyConnects": 0,
+     "commands": [
+      "files.list",
+      "files.read",
+      "files.write",
+      "markdown.headings",
+      "markdown.stats"
+     ],
+     "adapters": [
+      "files/content",
+      "markdown/view"
+     ],
+     "extensions": [
+      "text",
+      "markdown"
+     ],
+     "filesList": [
+      "readme.md"
+     ],
+     "headingsCommand": [
+      "Notes",
+      "Todo"
+     ],
+     "headingsAfterWrite": [
+      "Notes",
+      "Todo",
+      "Done"
+     ],
+     "markdownParses": 6
+    },
+    "ok": true,
+    "woke": true,
+    "works": true
+   },
+   {
+    "placement": "facet",
+    "wiring": "lazy",
+    "id": "wd-idle-facet-lazy-px8p",
+    "before": {
+     "createMs": 6,
+     "create": {
+      "instanceNo": 12,
+      "wakes": 1,
+      "ms": 0,
+      "callsDuringWake": 0
+     },
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "state": {
+      "placement": "facet",
+      "wiring": "lazy",
+      "wake": {
+       "instanceNo": 12,
+       "wakes": 1,
+       "ms": 0,
+       "callsDuringWake": 0
+      },
+      "callsSinceWake": 4,
+      "lazyConnects": 2,
+      "workspace": {
+       "uri": "workspace://wd-idle-facet-lazy-px8p",
+       "commands": [
+        "files.list",
+        "files.read",
+        "files.write",
+        "markdown.headings",
+        "markdown.stats"
+       ],
+       "extensions": {
+        "workspace.views": [
+         {
+          "fragment": "org.example.files",
+          "view": "text",
+          "adapter": "files/content"
+         },
+         {
+          "fragment": "org.example.markdown",
+          "view": "markdown",
+          "adapter": "markdown/view"
+         }
+        ]
+       },
+       "adapters": {
+        "workspace": [],
+        "project": [],
+        "resource": [
+         "files/content",
+         "markdown/view"
+        ]
+       }
+      }
+     }
+    },
+    "after": {
+     "firstRequestMs": 6,
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "callsAtFirstRequest": 2,
+     "wake": {
+      "instanceNo": 28,
+      "wakes": 2,
+      "ms": 0,
+      "callsDuringWake": 0
+     },
+     "lazyConnects": 2,
+     "commands": [
+      "files.list",
+      "files.read",
+      "files.write",
+      "markdown.headings",
+      "markdown.stats"
+     ],
+     "adapters": [
+      "files/content",
+      "markdown/view"
+     ],
+     "extensions": [
+      "text",
+      "markdown"
+     ],
+     "filesList": [
+      "readme.md"
+     ],
+     "headingsCommand": [
+      "Notes",
+      "Todo"
+     ],
+     "headingsAfterWrite": [
+      "Notes",
+      "Todo",
+      "Done"
+     ],
+     "markdownParses": 6
+    },
+    "ok": true,
+    "woke": true,
+    "works": true
+   },
+   {
+    "placement": "loader",
+    "wiring": "eager",
+    "id": "wd-idle-loader-eager-px8p",
+    "before": {
+     "createMs": 25,
+     "create": {
+      "instanceNo": 15,
+      "wakes": 1,
+      "ms": 20,
+      "callsDuringWake": 2
+     },
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "state": {
+      "placement": "loader",
+      "wiring": "eager",
+      "wake": {
+       "instanceNo": 15,
+       "wakes": 1,
+       "ms": 20,
+       "callsDuringWake": 2
+      },
+      "callsSinceWake": 6,
+      "lazyConnects": 0,
+      "workspace": {
+       "uri": "workspace://wd-idle-loader-eager-px8p",
+       "commands": [
+        "files.list",
+        "files.read",
+        "files.write",
+        "markdown.headings",
+        "markdown.stats"
+       ],
+       "extensions": {
+        "workspace.views": [
+         {
+          "fragment": "org.example.files",
+          "view": "text",
+          "adapter": "files/content"
+         },
+         {
+          "fragment": "org.example.markdown",
+          "view": "markdown",
+          "adapter": "markdown/view"
+         }
+        ]
+       },
+       "adapters": {
+        "workspace": [],
+        "project": [],
+        "resource": [
+         "files/content",
+         "markdown/view"
+        ]
+       }
+      }
+     }
+    },
+    "after": {
+     "firstRequestMs": 9,
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "callsAtFirstRequest": 4,
+     "wake": {
+      "instanceNo": 31,
+      "wakes": 2,
+      "ms": 5,
+      "callsDuringWake": 2
+     },
+     "lazyConnects": 0,
+     "commands": [
+      "files.list",
+      "files.read",
+      "files.write",
+      "markdown.headings",
+      "markdown.stats"
+     ],
+     "adapters": [
+      "files/content",
+      "markdown/view"
+     ],
+     "extensions": [
+      "text",
+      "markdown"
+     ],
+     "filesList": [
+      "readme.md"
+     ],
+     "headingsCommand": [
+      "Notes",
+      "Todo"
+     ],
+     "headingsAfterWrite": [
+      "Notes",
+      "Todo",
+      "Done"
+     ],
+     "markdownParses": 6
+    },
+    "ok": true,
+    "woke": true,
+    "works": true
+   },
+   {
+    "placement": "loader",
+    "wiring": "lazy",
+    "id": "wd-idle-loader-lazy-px8p",
+    "before": {
+     "createMs": 5,
+     "create": {
+      "instanceNo": 16,
+      "wakes": 1,
+      "ms": 0,
+      "callsDuringWake": 0
+     },
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "state": {
+      "placement": "loader",
+      "wiring": "lazy",
+      "wake": {
+       "instanceNo": 16,
+       "wakes": 1,
+       "ms": 0,
+       "callsDuringWake": 0
+      },
+      "callsSinceWake": 4,
+      "lazyConnects": 2,
+      "workspace": {
+       "uri": "workspace://wd-idle-loader-lazy-px8p",
+       "commands": [
+        "files.list",
+        "files.read",
+        "files.write",
+        "markdown.headings",
+        "markdown.stats"
+       ],
+       "extensions": {
+        "workspace.views": [
+         {
+          "fragment": "org.example.files",
+          "view": "text",
+          "adapter": "files/content"
+         },
+         {
+          "fragment": "org.example.markdown",
+          "view": "markdown",
+          "adapter": "markdown/view"
+         }
+        ]
+       },
+       "adapters": {
+        "workspace": [],
+        "project": [],
+        "resource": [
+         "files/content",
+         "markdown/view"
+        ]
+       }
+      }
+     }
+    },
+    "after": {
+     "firstRequestMs": 7,
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "callsAtFirstRequest": 2,
+     "wake": {
+      "instanceNo": 32,
+      "wakes": 2,
+      "ms": 0,
+      "callsDuringWake": 0
+     },
+     "lazyConnects": 2,
+     "commands": [
+      "files.list",
+      "files.read",
+      "files.write",
+      "markdown.headings",
+      "markdown.stats"
+     ],
+     "adapters": [
+      "files/content",
+      "markdown/view"
+     ],
+     "extensions": [
+      "text",
+      "markdown"
+     ],
+     "filesList": [
+      "readme.md"
+     ],
+     "headingsCommand": [
+      "Notes",
+      "Todo"
+     ],
+     "headingsAfterWrite": [
+      "Notes",
+      "Todo",
+      "Done"
+     ],
+     "markdownParses": 6
+    },
+    "ok": true,
+    "woke": true,
+    "works": true
+   }
+  ]
+ },
+ "restart": {
+  "sleepInfo": "process restarted",
+  "results": [
+   {
+    "placement": "stub",
+    "wiring": "eager",
+    "id": "wd-restart-stub-eager-4bpy",
+    "before": {
+     "createMs": 9,
+     "create": {
+      "instanceNo": 33,
+      "wakes": 1,
+      "ms": 5,
+      "callsDuringWake": 2
+     },
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "state": {
+      "placement": "stub",
+      "wiring": "eager",
+      "wake": {
+       "instanceNo": 33,
+       "wakes": 1,
+       "ms": 5,
+       "callsDuringWake": 2
+      },
+      "callsSinceWake": 6,
+      "lazyConnects": 0,
+      "workspace": {
+       "uri": "workspace://wd-restart-stub-eager-4bpy",
+       "commands": [
+        "files.list",
+        "files.read",
+        "files.write",
+        "markdown.headings",
+        "markdown.stats"
+       ],
+       "extensions": {
+        "workspace.views": [
+         {
+          "fragment": "org.example.files",
+          "view": "text",
+          "adapter": "files/content"
+         },
+         {
+          "fragment": "org.example.markdown",
+          "view": "markdown",
+          "adapter": "markdown/view"
+         }
+        ]
+       },
+       "adapters": {
+        "workspace": [],
+        "project": [],
+        "resource": [
+         "files/content",
+         "markdown/view"
+        ]
+       }
+      }
+     }
+    },
+    "after": {
+     "firstRequestMs": 15,
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "callsAtFirstRequest": 4,
+     "wake": {
+      "instanceNo": 1,
+      "wakes": 2,
+      "ms": 5,
+      "callsDuringWake": 2
+     },
+     "lazyConnects": 0,
+     "commands": [
+      "files.list",
+      "files.read",
+      "files.write",
+      "markdown.headings",
+      "markdown.stats"
+     ],
+     "adapters": [
+      "files/content",
+      "markdown/view"
+     ],
+     "extensions": [
+      "text",
+      "markdown"
+     ],
+     "filesList": [
+      "readme.md"
+     ],
+     "headingsCommand": [
+      "Notes",
+      "Todo"
+     ],
+     "headingsAfterWrite": [
+      "Notes",
+      "Todo",
+      "Done"
+     ],
+     "markdownParses": 6
+    },
+    "ok": true,
+    "woke": true,
+    "works": true
+   },
+   {
+    "placement": "stub",
+    "wiring": "lazy",
+    "id": "wd-restart-stub-lazy-4bpy",
+    "before": {
+     "createMs": 15,
+     "create": {
+      "instanceNo": 36,
+      "wakes": 1,
+      "ms": 0,
+      "callsDuringWake": 0
+     },
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "state": {
+      "placement": "stub",
+      "wiring": "lazy",
+      "wake": {
+       "instanceNo": 36,
+       "wakes": 1,
+       "ms": 0,
+       "callsDuringWake": 0
+      },
+      "callsSinceWake": 4,
+      "lazyConnects": 2,
+      "workspace": {
+       "uri": "workspace://wd-restart-stub-lazy-4bpy",
+       "commands": [
+        "files.list",
+        "files.read",
+        "files.write",
+        "markdown.headings",
+        "markdown.stats"
+       ],
+       "extensions": {
+        "workspace.views": [
+         {
+          "fragment": "org.example.files",
+          "view": "text",
+          "adapter": "files/content"
+         },
+         {
+          "fragment": "org.example.markdown",
+          "view": "markdown",
+          "adapter": "markdown/view"
+         }
+        ]
+       },
+       "adapters": {
+        "workspace": [],
+        "project": [],
+        "resource": [
+         "files/content",
+         "markdown/view"
+        ]
+       }
+      }
+     }
+    },
+    "after": {
+     "firstRequestMs": 13,
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "callsAtFirstRequest": 2,
+     "wake": {
+      "instanceNo": 4,
+      "wakes": 2,
+      "ms": 0,
+      "callsDuringWake": 0
+     },
+     "lazyConnects": 2,
+     "commands": [
+      "files.list",
+      "files.read",
+      "files.write",
+      "markdown.headings",
+      "markdown.stats"
+     ],
+     "adapters": [
+      "files/content",
+      "markdown/view"
+     ],
+     "extensions": [
+      "text",
+      "markdown"
+     ],
+     "filesList": [
+      "readme.md"
+     ],
+     "headingsCommand": [
+      "Notes",
+      "Todo"
+     ],
+     "headingsAfterWrite": [
+      "Notes",
+      "Todo",
+      "Done"
+     ],
+     "markdownParses": 6
+    },
+    "ok": true,
+    "woke": true,
+    "works": true
+   },
+   {
+    "placement": "service",
+    "wiring": "eager",
+    "id": "wd-restart-service-eager-4bpy",
+    "before": {
+     "createMs": 10,
+     "create": {
+      "instanceNo": 39,
+      "wakes": 1,
+      "ms": 6,
+      "callsDuringWake": 2
+     },
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "state": {
+      "placement": "service",
+      "wiring": "eager",
+      "wake": {
+       "instanceNo": 39,
+       "wakes": 1,
+       "ms": 6,
+       "callsDuringWake": 2
+      },
+      "callsSinceWake": 6,
+      "lazyConnects": 0,
+      "workspace": {
+       "uri": "workspace://wd-restart-service-eager-4bpy",
+       "commands": [
+        "files.list",
+        "files.read",
+        "files.write",
+        "markdown.headings",
+        "markdown.stats"
+       ],
+       "extensions": {
+        "workspace.views": [
+         {
+          "fragment": "org.example.files",
+          "view": "text",
+          "adapter": "files/content"
+         },
+         {
+          "fragment": "org.example.markdown",
+          "view": "markdown",
+          "adapter": "markdown/view"
+         }
+        ]
+       },
+       "adapters": {
+        "workspace": [],
+        "project": [],
+        "resource": [
+         "files/content",
+         "markdown/view"
+        ]
+       }
+      }
+     }
+    },
+    "after": {
+     "firstRequestMs": 10,
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "callsAtFirstRequest": 4,
+     "wake": {
+      "instanceNo": 7,
+      "wakes": 2,
+      "ms": 5,
+      "callsDuringWake": 2
+     },
+     "lazyConnects": 0,
+     "commands": [
+      "files.list",
+      "files.read",
+      "files.write",
+      "markdown.headings",
+      "markdown.stats"
+     ],
+     "adapters": [
+      "files/content",
+      "markdown/view"
+     ],
+     "extensions": [
+      "text",
+      "markdown"
+     ],
+     "filesList": [
+      "readme.md"
+     ],
+     "headingsCommand": [
+      "Notes",
+      "Todo"
+     ],
+     "headingsAfterWrite": [
+      "Notes",
+      "Todo",
+      "Done"
+     ],
+     "markdownParses": 6
+    },
+    "ok": true,
+    "woke": true,
+    "works": true
+   },
+   {
+    "placement": "service",
+    "wiring": "lazy",
+    "id": "wd-restart-service-lazy-4bpy",
+    "before": {
+     "createMs": 3,
+     "create": {
+      "instanceNo": 40,
+      "wakes": 1,
+      "ms": 0,
+      "callsDuringWake": 0
+     },
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "state": {
+      "placement": "service",
+      "wiring": "lazy",
+      "wake": {
+       "instanceNo": 40,
+       "wakes": 1,
+       "ms": 0,
+       "callsDuringWake": 0
+      },
+      "callsSinceWake": 4,
+      "lazyConnects": 2,
+      "workspace": {
+       "uri": "workspace://wd-restart-service-lazy-4bpy",
+       "commands": [
+        "files.list",
+        "files.read",
+        "files.write",
+        "markdown.headings",
+        "markdown.stats"
+       ],
+       "extensions": {
+        "workspace.views": [
+         {
+          "fragment": "org.example.files",
+          "view": "text",
+          "adapter": "files/content"
+         },
+         {
+          "fragment": "org.example.markdown",
+          "view": "markdown",
+          "adapter": "markdown/view"
+         }
+        ]
+       },
+       "adapters": {
+        "workspace": [],
+        "project": [],
+        "resource": [
+         "files/content",
+         "markdown/view"
+        ]
+       }
+      }
+     }
+    },
+    "after": {
+     "firstRequestMs": 10,
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "callsAtFirstRequest": 2,
+     "wake": {
+      "instanceNo": 8,
+      "wakes": 2,
+      "ms": 0,
+      "callsDuringWake": 0
+     },
+     "lazyConnects": 2,
+     "commands": [
+      "files.list",
+      "files.read",
+      "files.write",
+      "markdown.headings",
+      "markdown.stats"
+     ],
+     "adapters": [
+      "files/content",
+      "markdown/view"
+     ],
+     "extensions": [
+      "text",
+      "markdown"
+     ],
+     "filesList": [
+      "readme.md"
+     ],
+     "headingsCommand": [
+      "Notes",
+      "Todo"
+     ],
+     "headingsAfterWrite": [
+      "Notes",
+      "Todo",
+      "Done"
+     ],
+     "markdownParses": 6
+    },
+    "ok": true,
+    "woke": true,
+    "works": true
+   },
+   {
+    "placement": "facet",
+    "wiring": "eager",
+    "id": "wd-restart-facet-eager-4bpy",
+    "before": {
+     "createMs": 10,
+     "create": {
+      "instanceNo": 41,
+      "wakes": 1,
+      "ms": 8,
+      "callsDuringWake": 2
+     },
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "state": {
+      "placement": "facet",
+      "wiring": "eager",
+      "wake": {
+       "instanceNo": 41,
+       "wakes": 1,
+       "ms": 8,
+       "callsDuringWake": 2
+      },
+      "callsSinceWake": 6,
+      "lazyConnects": 0,
+      "workspace": {
+       "uri": "workspace://wd-restart-facet-eager-4bpy",
+       "commands": [
+        "files.list",
+        "files.read",
+        "files.write",
+        "markdown.headings",
+        "markdown.stats"
+       ],
+       "extensions": {
+        "workspace.views": [
+         {
+          "fragment": "org.example.files",
+          "view": "text",
+          "adapter": "files/content"
+         },
+         {
+          "fragment": "org.example.markdown",
+          "view": "markdown",
+          "adapter": "markdown/view"
+         }
+        ]
+       },
+       "adapters": {
+        "workspace": [],
+        "project": [],
+        "resource": [
+         "files/content",
+         "markdown/view"
+        ]
+       }
+      }
+     }
+    },
+    "after": {
+     "firstRequestMs": 8,
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "callsAtFirstRequest": 4,
+     "wake": {
+      "instanceNo": 9,
+      "wakes": 2,
+      "ms": 4,
+      "callsDuringWake": 2
+     },
+     "lazyConnects": 0,
+     "commands": [
+      "files.list",
+      "files.read",
+      "files.write",
+      "markdown.headings",
+      "markdown.stats"
+     ],
+     "adapters": [
+      "files/content",
+      "markdown/view"
+     ],
+     "extensions": [
+      "text",
+      "markdown"
+     ],
+     "filesList": [
+      "readme.md"
+     ],
+     "headingsCommand": [
+      "Notes",
+      "Todo"
+     ],
+     "headingsAfterWrite": [
+      "Notes",
+      "Todo",
+      "Done"
+     ],
+     "markdownParses": 6
+    },
+    "ok": true,
+    "woke": true,
+    "works": true
+   },
+   {
+    "placement": "facet",
+    "wiring": "lazy",
+    "id": "wd-restart-facet-lazy-4bpy",
+    "before": {
+     "createMs": 4,
+     "create": {
+      "instanceNo": 44,
+      "wakes": 1,
+      "ms": 0,
+      "callsDuringWake": 0
+     },
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "state": {
+      "placement": "facet",
+      "wiring": "lazy",
+      "wake": {
+       "instanceNo": 44,
+       "wakes": 1,
+       "ms": 0,
+       "callsDuringWake": 0
+      },
+      "callsSinceWake": 4,
+      "lazyConnects": 2,
+      "workspace": {
+       "uri": "workspace://wd-restart-facet-lazy-4bpy",
+       "commands": [
+        "files.list",
+        "files.read",
+        "files.write",
+        "markdown.headings",
+        "markdown.stats"
+       ],
+       "extensions": {
+        "workspace.views": [
+         {
+          "fragment": "org.example.files",
+          "view": "text",
+          "adapter": "files/content"
+         },
+         {
+          "fragment": "org.example.markdown",
+          "view": "markdown",
+          "adapter": "markdown/view"
+         }
+        ]
+       },
+       "adapters": {
+        "workspace": [],
+        "project": [],
+        "resource": [
+         "files/content",
+         "markdown/view"
+        ]
+       }
+      }
+     }
+    },
+    "after": {
+     "firstRequestMs": 6,
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "callsAtFirstRequest": 2,
+     "wake": {
+      "instanceNo": 12,
+      "wakes": 2,
+      "ms": 0,
+      "callsDuringWake": 0
+     },
+     "lazyConnects": 2,
+     "commands": [
+      "files.list",
+      "files.read",
+      "files.write",
+      "markdown.headings",
+      "markdown.stats"
+     ],
+     "adapters": [
+      "files/content",
+      "markdown/view"
+     ],
+     "extensions": [
+      "text",
+      "markdown"
+     ],
+     "filesList": [
+      "readme.md"
+     ],
+     "headingsCommand": [
+      "Notes",
+      "Todo"
+     ],
+     "headingsAfterWrite": [
+      "Notes",
+      "Todo",
+      "Done"
+     ],
+     "markdownParses": 6
+    },
+    "ok": true,
+    "woke": true,
+    "works": true
+   },
+   {
+    "placement": "loader",
+    "wiring": "eager",
+    "id": "wd-restart-loader-eager-4bpy",
+    "before": {
+     "createMs": 13,
+     "create": {
+      "instanceNo": 47,
+      "wakes": 1,
+      "ms": 9,
+      "callsDuringWake": 2
+     },
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "state": {
+      "placement": "loader",
+      "wiring": "eager",
+      "wake": {
+       "instanceNo": 47,
+       "wakes": 1,
+       "ms": 9,
+       "callsDuringWake": 2
+      },
+      "callsSinceWake": 6,
+      "lazyConnects": 0,
+      "workspace": {
+       "uri": "workspace://wd-restart-loader-eager-4bpy",
+       "commands": [
+        "files.list",
+        "files.read",
+        "files.write",
+        "markdown.headings",
+        "markdown.stats"
+       ],
+       "extensions": {
+        "workspace.views": [
+         {
+          "fragment": "org.example.files",
+          "view": "text",
+          "adapter": "files/content"
+         },
+         {
+          "fragment": "org.example.markdown",
+          "view": "markdown",
+          "adapter": "markdown/view"
+         }
+        ]
+       },
+       "adapters": {
+        "workspace": [],
+        "project": [],
+        "resource": [
+         "files/content",
+         "markdown/view"
+        ]
+       }
+      }
+     }
+    },
+    "after": {
+     "firstRequestMs": 19,
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "callsAtFirstRequest": 4,
+     "wake": {
+      "instanceNo": 15,
+      "wakes": 2,
+      "ms": 15,
+      "callsDuringWake": 2
+     },
+     "lazyConnects": 0,
+     "commands": [
+      "files.list",
+      "files.read",
+      "files.write",
+      "markdown.headings",
+      "markdown.stats"
+     ],
+     "adapters": [
+      "files/content",
+      "markdown/view"
+     ],
+     "extensions": [
+      "text",
+      "markdown"
+     ],
+     "filesList": [
+      "readme.md"
+     ],
+     "headingsCommand": [
+      "Notes",
+      "Todo"
+     ],
+     "headingsAfterWrite": [
+      "Notes",
+      "Todo",
+      "Done"
+     ],
+     "markdownParses": 6
+    },
+    "ok": true,
+    "woke": true,
+    "works": true
+   },
+   {
+    "placement": "loader",
+    "wiring": "lazy",
+    "id": "wd-restart-loader-lazy-4bpy",
+    "before": {
+     "createMs": 5,
+     "create": {
+      "instanceNo": 48,
+      "wakes": 1,
+      "ms": 0,
+      "callsDuringWake": 0
+     },
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "state": {
+      "placement": "loader",
+      "wiring": "lazy",
+      "wake": {
+       "instanceNo": 48,
+       "wakes": 1,
+       "ms": 0,
+       "callsDuringWake": 0
+      },
+      "callsSinceWake": 4,
+      "lazyConnects": 2,
+      "workspace": {
+       "uri": "workspace://wd-restart-loader-lazy-4bpy",
+       "commands": [
+        "files.list",
+        "files.read",
+        "files.write",
+        "markdown.headings",
+        "markdown.stats"
+       ],
+       "extensions": {
+        "workspace.views": [
+         {
+          "fragment": "org.example.files",
+          "view": "text",
+          "adapter": "files/content"
+         },
+         {
+          "fragment": "org.example.markdown",
+          "view": "markdown",
+          "adapter": "markdown/view"
+         }
+        ]
+       },
+       "adapters": {
+        "workspace": [],
+        "project": [],
+        "resource": [
+         "files/content",
+         "markdown/view"
+        ]
+       }
+      }
+     }
+    },
+    "after": {
+     "firstRequestMs": 6,
+     "headings": [
+      "Notes",
+      "Todo"
+     ],
+     "callsAtFirstRequest": 2,
+     "wake": {
+      "instanceNo": 16,
+      "wakes": 2,
+      "ms": 0,
+      "callsDuringWake": 0
+     },
+     "lazyConnects": 2,
+     "commands": [
+      "files.list",
+      "files.read",
+      "files.write",
+      "markdown.headings",
+      "markdown.stats"
+     ],
+     "adapters": [
+      "files/content",
+      "markdown/view"
+     ],
+     "extensions": [
+      "text",
+      "markdown"
+     ],
+     "filesList": [
+      "readme.md"
+     ],
+     "headingsCommand": [
+      "Notes",
+      "Todo"
+     ],
+     "headingsAfterWrite": [
+      "Notes",
+      "Todo",
+      "Done"
+     ],
+     "markdownParses": 6
+    },
+    "ok": true,
+    "woke": true,
+    "works": true
+   }
+  ]
+ },
+ "probes": {
+  "p1_holdStub": {
+   "ok": true,
+   "value": {
+    "fragment": "org.example.files",
+    "name": "wd-probe1-druz/org.example.files",
+    "instanceNo": 20,
+    "wakes": 1
+   }
+  },
+  "p2_holdRpcTarget": {
+   "ok": true,
+   "value": {
+    "fragment": "org.example.files",
+    "name": "wd-probe2-druz/org.example.files",
+    "instanceNo": 21,
+    "wakes": 1
+   }
+  },
+  "p3_controlTouch": {
+   "fragment": "org.example.files",
+   "name": "wd-probe3-druz/org.example.files",
+   "instanceNo": 22,
+   "wakes": 1
+  },
+  "p1_heldStubCallAfterIdle": {
+   "ok": true,
+   "value": {
+    "fragment": "org.example.files",
+    "name": "wd-probe1-druz/org.example.files",
+    "instanceNo": 23,
+    "wakes": 2
+   }
+  },
+  "p2_rpcTargetCallAfterIdle": {
+   "ok": true,
+   "value": {
+    "fragment": "org.example.files",
+    "name": "wd-probe2-druz/org.example.files",
+    "instanceNo": 21,
+    "wakes": 1
+   }
+  },
+  "p3_controlAfterIdle": {
+   "fragment": "org.example.files",
+   "name": "wd-probe3-druz/org.example.files",
+   "instanceNo": 24,
+   "wakes": 2
+  },
+  "p4_holdStub": {
+   "ok": true,
+   "value": {
+    "fragment": "org.example.files",
+    "name": "wd-probe4-druz/org.example.files",
+    "instanceNo": 26,
+    "wakes": 1
+   }
+  },
+  "p4_holdRpcTarget": {
+   "ok": true,
+   "value": {
+    "fragment": "org.example.files",
+    "name": "wd-probe4-druz/org.example.files",
+    "instanceNo": 26,
+    "wakes": 1
+   }
+  },
+  "p4_abortFragment": {
+   "error": "500 Internal Server Error"
+  },
+  "p4_heldStubCallAfterAbort": {
+   "ok": false,
+   "error": "Error: Error: probe: abort"
+  },
+  "p4_heldStubCallAgain": {
+   "ok": false,
+   "error": "Error: Error: probe: abort"
+  },
+  "p4_rpcTargetCallAfterAbort": {
+   "ok": false,
+   "error": "Error: The execution context which hosts this callback is no longer running."
+  },
+  "p5_giveCallback": {
+   "ok": true,
+   "value": true
+  },
+  "p5_callbackWhileAlive": {
+   "calledBack": true,
+   "configInstanceNo": 27
+  },
+  "p5_abortConfig": {
+   "error": "500 Internal Server Error"
+  },
+  "p5_callbackAfterConfigAbort": {
+   "error": "Error: The execution context which hosts this callback is no longer running."
+  },
+  "p5_configAfterAbort": {
+   "instanceNo": 29,
+   "wakes": 2
+  },
+  "storeStub": {
+   "ok": false,
+   "error": "DataCloneError: ServiceStub cannot be serialized in this context."
+  },
+  "storeExportsHandle": {
+   "ok": false,
+   "error": "DataCloneError: ServiceStub cannot be serialized in this context."
+  },
+  "serviceReturnsStub": {
+   "ok": true,
+   "value": {
+    "fragment": "org.example.files",
+    "name": "wd-probe1-druz/org.example.files",
+    "instanceNo": 3,
+    "wakes": 1
+   }
+  },
+  "serviceTakesCallback": {
+   "ok": true,
+   "value": true
+  }
+ },
+ "logTail": [
+  "Listening on http://127.0.0.1:8790",
+  "Listening on http://127.0.0.1:8790",
+  "workerd/server/server/listen/mod.rs:393: error: Uncaught exception: workerd/jsg/value.h:1456: failed: remote.jsg.Error: Error: probe: abort",
+  "workerd/server/server/listen/mod.rs:393: error: Uncaught exception: workerd/jsg/value.h:1456: failed: remote.jsg.Error: Error: probe: abort"
+ ]
+}
