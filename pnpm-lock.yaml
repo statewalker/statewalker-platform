@@ -724,6 +724,9 @@ importers:
       '@statewalker/ui.view.shadcn':
         specifier: workspace:^
         version: link:../../packages-react/ui.view.shadcn
+      '@statewalker/webrun-files-mem':
+        specifier: 'catalog:'
+        version: 0.12.0
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.108.3(@types/react@19.3.0)(react@19.3.1)

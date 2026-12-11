@@ -42,6 +42,12 @@ export interface AppRuntimeHost {
   connect(name: string): InstanceLink | Promise<InstanceLink>;
   /** The user's profile settings, keyed `<fragment-id>/<key>`. */
   readonly profile?: { getSetting(key: string): unknown | Promise<unknown> };
+  /**
+   * Every event a fragment emits (`ctx.events.emit`), for the clients attached from outside the
+   * process (a host pushes it over their WebSockets). Called after the in-process listeners;
+   * the payload must be cloneable. It outlives sleep: the host gives it once.
+   */
+  publish?(type: string, payload: unknown): void;
 }
 
 /** How to run an app runtime. */
@@ -497,7 +503,7 @@ export class AppRuntime {
         ),
       events: {
         on: (type, listener) => record(this.#on(active, type, listener)),
-        emit: (type, payload) => emit(active, type, payload),
+        emit: (type, payload) => this.#emit(active, type, payload),
       },
       settings: {
         get: async <T>(key: string, options: SettingOptions = {}) =>
@@ -531,6 +537,15 @@ export class AppRuntime {
     if (now?.handler) return now.handler(input);
     if (now === entry) active.commands.delete(id); // the stand-in unregisters itself
     throw new ContributionRemoved(entry.fragment, id);
+  }
+
+  #emit(active: Active, type: string, payload: unknown): void {
+    emit(active, type, payload);
+    try {
+      this.options.host.publish?.(type, payload);
+    } catch (error) {
+      console.error(`[app-runtime] publishing a "${type}" event failed:`, error);
+    }
   }
 
   #on(active: Active, type: string, listener: (payload: unknown) => void): () => void {

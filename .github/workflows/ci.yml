@@ -81,6 +81,40 @@ jobs:
           NOTES_RUNTIMES: ${{ matrix.runtime }}
         run: pnpm --filter @statewalker/template.app test
 
+  # Seam 2 of the app runtimes (statewalker/statewalker-root#735, spec #732): a client attaches at
+  # /runtimes/<user>/<name>/ through apps/notes' ingress Worker, writes and reads a note through
+  # the notes fragment instance, across idle eviction and a process restart. One job per runtime:
+  # CellB on Node here; workerd, CellB in Chromium and on Bun come with #737 and #738.
+  seam2:
+    name: seam 2 (${{ matrix.runtime }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: [cellb-node]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # The Workers import kernel.core's dist.
+      - name: Build kernel.core and the packages it uses
+        run: pnpm --filter "@statewalker/kernel.core..." run build
+
+      - name: Seam 2 on ${{ matrix.runtime }}
+        run: pnpm --filter @statewalker/notes.app run test:seam2
+
   # The lockfile-only pull request that .github/workflows/statewalker-update.yml opens: merged
   # once every other check on it passes, after checking it changes pnpm-lock.yaml alone
   # (statewalker/statewalker-ci's merge-lockfile.yml; statewalker-root docs/process/merging.md).
@@ -118,7 +152,7 @@ jobs:
   # breaking line), then opens or updates the "chore: version packages" pull request. Never
   # publishes.
   version:
-    needs: [ci, runtimes]
+    needs: [ci, runtimes, seam2]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     concurrency:

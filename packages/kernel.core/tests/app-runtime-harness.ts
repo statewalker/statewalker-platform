@@ -91,6 +91,8 @@ export interface Harness {
   readonly links: string[];
   /** The fragment instances the host created (a sleep evicts them), by instance name, in order. */
   readonly instancesCreated: string[];
+  /** The events the app runtime handed to the host's `publish`, in order. */
+  readonly published: { type: string; payload: unknown }[];
   /** Make every link made so far fail on its next call, as a broken connection would. */
   breakLinks(): void;
   /** The runtime evicts the app runtime and its instances: in-memory state goes, storage stays. */
@@ -118,6 +120,7 @@ export async function createHarness(options: HarnessOptions): Promise<Harness> {
   let live = new Map<string, object>();
   const links: string[] = [];
   const instancesCreated: string[] = [];
+  const published: { type: string; payload: unknown }[] = [];
   let broken = new Set<string>();
   let linkCount = 0;
   const linkKeys: string[] = [];
@@ -159,6 +162,9 @@ export async function createHarness(options: HarnessOptions): Promise<Harness> {
       };
     },
     profile: { getSetting: (key) => structuredClone(options.profile?.[key]) },
+    publish: (type, payload) => {
+      published.push({ type, payload: structuredClone(payload) });
+    },
   };
   const make = () => new AppRuntime({ id, storage, files, host });
 
@@ -171,6 +177,7 @@ export async function createHarness(options: HarnessOptions): Promise<Harness> {
     },
     links,
     instancesCreated,
+    published,
     breakLinks: () => {
       broken = new Set(linkKeys);
     },

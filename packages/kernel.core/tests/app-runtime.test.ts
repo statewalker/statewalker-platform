@@ -309,6 +309,38 @@ describe("seam 1: deactivation undoes every registration", () => {
   });
 });
 
+describe("seam 1: events reach the host, for attached clients", () => {
+  it("hands every event to the host's publish, before and after a sleep", async () => {
+    const EMITTER = "org.example.fragment-emitter";
+    const h = await createHarness({
+      catalog: {
+        features: [],
+        fragments: [catalogFragment(EMITTER, { commands: [{ id: "emitter/emit" }] })],
+      },
+      overlay: { fragments: { add: [{ id: EMITTER }] } },
+      modules: {
+        [EMITTER]: {
+          init: (ctx) => {
+            ctx.commands.register("emitter/emit", (input) =>
+              ctx.events.emit("resource-changed", input),
+            );
+          },
+        },
+      },
+    });
+    await h.runtime.call("emitter/emit", { path: "/a.md" });
+    h.sleep();
+    await h.runtime.call("emitter/emit", { path: "/b.md" });
+    h.restart();
+    await h.runtime.call("emitter/emit", { path: "/c.md" });
+    expect(h.published).toEqual([
+      { type: "resource-changed", payload: { path: "/a.md" } },
+      { type: "resource-changed", payload: { path: "/b.md" } },
+      { type: "resource-changed", payload: { path: "/c.md" } },
+    ]);
+  });
+});
+
 describe("seam 1: a use while a fragment is being deactivated", () => {
   it("waits for the deactivation, then activates the fragment anew", async () => {
     const SLOW = "org.example.fragment-slow";

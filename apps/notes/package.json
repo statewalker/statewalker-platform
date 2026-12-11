@@ -15,6 +15,7 @@
     "tour": "node scripts/tour.mjs",
     "test": "vitest run",
     "test:runtimes": "node scripts/test-runtimes.mjs",
+    "test:seam2": "NOTES_SUITE=seam2 vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -28,6 +29,7 @@
     "@statewalker/client.core": "workspace:^",
     "@statewalker/host-jobs.node": "workspace:^",
     "@statewalker/kernel.core": "workspace:^",
+    "@statewalker/webrun-files-mem": "catalog:",
     "@statewalker/platform.browser": "workspace:^",
     "@statewalker/shared-slots": "catalog:",
     "@statewalker/system.a2ui": "workspace:^",

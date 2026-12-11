@@ -31,6 +31,12 @@
       "import": "./dist/runtime.js",
       "default": "./dist/runtime.js"
     },
+    "./worker": {
+      "source": "./src/worker.ts",
+      "types": "./dist/worker.d.ts",
+      "import": "./dist/worker.js",
+      "default": "./dist/worker.js"
+    },
     "./schemas/fragment.v1.schema.json": "./schemas/fragment.v1.schema.json",
     "./schemas/fragment-aspect.v1.schema.json": "./schemas/fragment-aspect.v1.schema.json",
     "./schemas/feature.v1.schema.json": "./schemas/feature.v1.schema.json",

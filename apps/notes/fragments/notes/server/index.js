@@ -1,6 +1,16 @@
 // The server half of the notes fragment (statewalker/statewalker-root#259): its fragment DO keeps the
 // notes in SQLite.
 //
+// As a fragment instance (statewalker/statewalker-root#735): one object per app runtime,
+// `<user>/<name>/org.statewalker.notes`, reached only by the host through `NotesEntrypoint`
+// (`serveFragment`); its methods take the envelope first and return cloneable values:
+//
+//   list(envelope)        → [{ id, text, at }], oldest first
+//   add(envelope, text)   → { id, text, at, count }
+//   remove(envelope, id)  → { id }, or throws for a note it does not have
+//
+// The earlier routes, until the client attaches to an app runtime (#736, #739):
+//
 //   GET  /notes          → 200 { notes: [{ id, text, at }] }, oldest first
 //   POST /notes { text } → 201 { id, text, at, count }
 //   DELETE /notes/<id>   → 200 { id }, or 404
@@ -9,6 +19,7 @@
 // `idFromName("org.statewalker.notes")` themselves; the Worker's own fetch does the same, so that
 // `wrangler dev` serves the same paths.
 import { DurableObject } from "cloudflare:workers";
+import { serveFragment } from "@statewalker/kernel.core/worker";
 
 const ID = "org.statewalker.notes";
 const PREFIX = `/fragments/${ID}`;
@@ -21,11 +32,56 @@ const json = (body, status = 200) =>
     headers: { "content-type": "application/json; charset=utf-8" },
   });
 
+/** Why a note is refused: its text is empty, not a string or too long. */
+function textProblem(text) {
+  return typeof text !== "string" || text.trim() === "" || text.length > MAX_TEXT
+    ? `text must be a non-empty string of at most ${MAX_TEXT} characters`
+    : undefined;
+}
+
 export class NotesFragment extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     ctx.storage.sql.exec(
       "CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, at INTEGER NOT NULL)",
+    );
+  }
+
+  /** The notes, oldest first. */
+  list(_envelope) {
+    return this.#notes();
+  }
+
+  /** Add a note. */
+  add(_envelope, text) {
+    const problem = textProblem(text);
+    if (problem) throw new TypeError(problem);
+    return this.#add(text);
+  }
+
+  /** Remove a note. */
+  remove(_envelope, id) {
+    if (!this.#remove(Number(id))) throw new Error(`no note ${id}`);
+    return { id: Number(id) };
+  }
+
+  #notes() {
+    return this.ctx.storage.sql.exec("SELECT id, text, at FROM notes ORDER BY id").toArray();
+  }
+
+  #add(text) {
+    const at = Date.now();
+    const [row] = this.ctx.storage.sql
+      .exec("INSERT INTO notes (text, at) VALUES (?, ?) RETURNING id", text, at)
+      .toArray();
+    const [{ count }] = this.ctx.storage.sql.exec("SELECT count(*) AS count FROM notes").toArray();
+    return { id: row.id, text, at, count };
+  }
+
+  #remove(id) {
+    return (
+      this.ctx.storage.sql.exec("DELETE FROM notes WHERE id = ? RETURNING id", id).toArray()
+        .length > 0
     );
   }
 
@@ -35,18 +91,10 @@ export class NotesFragment extends DurableObject {
     if (one) {
       if (request.method !== "DELETE") return json({ error: "method not allowed" }, 405);
       const id = Number(one[1]);
-      const removed = this.ctx.storage.sql
-        .exec("DELETE FROM notes WHERE id = ? RETURNING id", id)
-        .toArray();
-      return removed.length ? json({ id }) : json({ error: "no such note" }, 404);
+      return this.#remove(id) ? json({ id }) : json({ error: "no such note" }, 404);
     }
     if (pathname !== "/notes") return json({ error: "not found" }, 404);
-    if (request.method === "GET") {
-      const notes = this.ctx.storage.sql
-        .exec("SELECT id, text, at FROM notes ORDER BY id")
-        .toArray();
-      return json({ notes });
-    }
+    if (request.method === "GET") return json({ notes: this.#notes() });
     if (request.method === "POST") {
       let text;
       try {
@@ -54,23 +102,16 @@ export class NotesFragment extends DurableObject {
       } catch {
         return json({ error: "the body is not JSON" }, 400);
       }
-      if (typeof text !== "string" || text.trim() === "" || text.length > MAX_TEXT)
-        return json(
-          { error: `text must be a non-empty string of at most ${MAX_TEXT} characters` },
-          400,
-        );
-      const at = Date.now();
-      const [row] = this.ctx.storage.sql
-        .exec("INSERT INTO notes (text, at) VALUES (?, ?) RETURNING id", text, at)
-        .toArray();
-      const [{ count }] = this.ctx.storage.sql
-        .exec("SELECT count(*) AS count FROM notes")
-        .toArray();
-      return json({ id: row.id, text, at, count }, 201);
+      const problem = textProblem(text);
+      if (problem) return json({ error: problem }, 400);
+      return json(this.#add(text), 201);
     }
     return json({ error: "method not allowed" }, 405);
   }
 }
+
+/** The fragment's entrypoint: the host calls an app runtime's notes instance through it. */
+export const NotesEntrypoint = serveFragment(NotesFragment, { id: ID });
 
 /**
  * Under `wrangler dev` behind the app's launch server (apps/notes/scripts/launch.mjs), a request
