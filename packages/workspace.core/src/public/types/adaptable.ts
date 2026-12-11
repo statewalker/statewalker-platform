@@ -6,6 +6,7 @@ import type {
   AdaptersRegistry,
   ConcreteAdapterCtor,
 } from "./adapters-registry.js";
+import { adapterIdOf } from "./adapters-registry.js";
 
 /**
  * Optional teardown hook an adapter MAY expose. Called by `setAdapter` when an
@@ -31,7 +32,10 @@ type AnyFactory = AdapterFactory<any, any>;
  *
  * Constructed adapter **instances are cached strongly** per handle (stable
  * identity); a factory MAY return `null` ("not applicable"), which is cached so
- * the factory runs once. Weak-ref caching lives at the value level inside
+ * the factory runs once. An instance built from the shared registry is dropped once
+ * its token's registration changes (`AdaptersRegistry.revisionOf`), so handles follow
+ * registrations added and removed later. A token carrying an `adapterId` is never
+ * self-hosted. Weak-ref caching lives at the value level inside
  * adapters (see `references.ts`), never here.
  */
 export abstract class Adaptable extends BaseClass {
@@ -42,6 +46,8 @@ export abstract class Adaptable extends BaseClass {
 
   private readonly _registrations = new Map<AnyKey, AnyCtor | AnyFactory>();
   private readonly _instances = new Map<AnyKey, unknown>();
+  /** The registry revision each instance built from a shared factory was built at. */
+  private readonly _revisions = new Map<AnyKey, number>();
   private readonly _instantiating = new Set<AnyKey>();
 
   setAdapter<T>(type: ConcreteAdapterCtor<T>): this;
@@ -55,22 +61,40 @@ export abstract class Adaptable extends BaseClass {
       const existing = this._instances.get(type);
       if (existing) void this._closeInstance(existing);
       this._instances.delete(type);
+      this._revisions.delete(type);
     }
     this._registrations.set(type, implementation);
     return this;
   }
 
   getAdapter<T>(type: AdapterCtor<T>): T | null {
-    if (this._instances.has(type)) return this._instances.get(type) as T | null;
+    if (this._instances.has(type)) {
+      const builtAt = this._revisions.get(type);
+      if (builtAt === undefined || builtAt === this.adaptersRegistry?.revisionOf(type)) {
+        return this._instances.get(type) as T | null;
+      }
+      // The shared registration changed since this instance was built: resolve again.
+      this._instances.delete(type);
+      this._revisions.delete(type);
+    }
 
     // Resolve the impl: handle-local registration, then a level-scoped factory
     // from the shared registry, then self-host when the token is itself a class.
     const ctor = type as unknown as AnyCtor;
-    const impl =
-      this._registrations.get(type) ??
-      this.adaptersRegistry?.getFactory(this.adapterLevel, type) ??
-      (isClass(ctor) ? ctor : null);
-    if (!impl) return null;
+    const local = this._registrations.get(type);
+    const shared = local ? undefined : this.adaptersRegistry?.getFactory(this.adapterLevel, type);
+    // A token named by id (`adapterIdOf`) is a contract, never its own implementation.
+    const selfHost = isClass(ctor) && adapterIdOf(type) === undefined ? ctor : null;
+    const impl = local ?? shared ?? selfHost;
+    // Handle-local registrations are stable; anything else follows the shared registry.
+    const revision = local ? undefined : this.adaptersRegistry?.revisionOf(type);
+    if (!impl) {
+      if (revision !== undefined) {
+        this._instances.set(type, null);
+        this._revisions.set(type, revision);
+      }
+      return null;
+    }
 
     if (this._instantiating.has(type)) {
       throw new Error(`Adapter cycle detected while constructing ${describe(type)}`);
@@ -79,6 +103,7 @@ export abstract class Adaptable extends BaseClass {
     try {
       const instance = (isClass(impl) ? new impl(this) : impl(this)) as T | null;
       this._instances.set(type, instance);
+      if (revision !== undefined) this._revisions.set(type, revision);
       return instance;
     } finally {
       this._instantiating.delete(type);

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "The platform kernel: fragment manifests (fragment.jsonc) validated against a versioned JSON Schema, the fragment lifecycle (installed, enabled, resolved, active or failed per aspect, removed) as membership in keyed slots, the extension registry routing extensions to the owners of extension points, features (feature.jsonc), and an app runtime's runtime configuration with the resolver that flattens an application into it.",
+  "description": "The platform kernel: fragment manifests (fragment.jsonc) validated against a versioned JSON Schema, the fragment lifecycle (installed, enabled, resolved, active or failed per aspect, removed) as membership in keyed slots, the extension registry routing extensions to the owners of extension points, features (feature.jsonc), an app runtime's runtime configuration with the resolver that flattens an application into it, and the app runtime itself: wake with lazy stand-ins, per-fragment contexts, settings by scope, sleep.",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },
@@ -24,6 +24,12 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./runtime": {
+      "source": "./src/runtime.ts",
+      "types": "./dist/runtime.d.ts",
+      "import": "./dist/runtime.js",
+      "default": "./dist/runtime.js"
     },
     "./schemas/fragment.v1.schema.json": "./schemas/fragment.v1.schema.json",
     "./schemas/fragment-aspect.v1.schema.json": "./schemas/fragment-aspect.v1.schema.json",
@@ -48,10 +54,13 @@
   "dependencies": {
     "@cfworker/json-schema": "catalog:",
     "@statewalker/shared-slots": "catalog:",
+    "@statewalker/webrun-files": "catalog:",
+    "@statewalker/workspace.core": "workspace:^",
     "jsonc-parser": "catalog:",
     "semver": "catalog:"
   },
   "devDependencies": {
+    "@statewalker/webrun-files-mem": "catalog:",
     "@types/node": "catalog:",
     "@types/semver": "catalog:",
     "rimraf": "catalog:",
