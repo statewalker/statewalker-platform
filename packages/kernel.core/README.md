@@ -21,6 +21,8 @@ pnpm add @statewalker/kernel.core
 | `ArchiveStore`, `createMemoryArchiveStore`, `createProfileArchiveStore`, `profileArchiveKey`, `archiveHash` | The host's content-addressed store of installed archives (in memory, or in the user's profile under `archives/<hash>`, read back on the host's next start), and the hash naming each archive. |
 | `KernelRecords`, `createMemoryRecords`, `FragmentRecord`, `ArchiveRef`, `fragmentRecordKey`, `MigrationState`, `appliedMigrationsKey` | What the kernel records of the installed set: each fragment's version, archive, enabled state and last upgrade, and the migrations of its data (applied, started, failed). |
 | `createAppRuntime`, `CreateAppRuntimeOptions` | Create an app runtime's runtime configuration in its storage, from an application or blank. |
+| `AppRuntime`, `AppRuntimeOptions`, `AppRuntimeHost`, `FragmentModule`, `FragmentContext`, `InstanceLink`, `RuntimeSession`, `AttachedFragment`, `RuntimeExtension`, `CommandHandler`, `Cleanup`, `SettingOptions`, `ContributionRemoved` | Run an app runtime: wake (the authoritative Workspace, lazy stand-ins, eager fragments), attach, commands, per-fragment contexts, deactivation, sleep. |
+| `readSetting`, `settingDeclarationOf`, `SettingDeclaration`, `SettingScope`, `ReadSettingInput`, `PROJECT_SETTINGS_FILE` | A fragment's setting by precedence and scope. |
 | `RuntimeConfiguration`, `RuntimeOverlay`, `ResolvedSection`, `ResolvedFragment`, `ResolvedFeature`, `ContributionSnapshot`, `RuntimeStorage`, `createMemoryRuntimeStorage`, `loadRuntimeConfiguration`, `saveRuntimeConfiguration`, `validateRuntimeConfiguration`, `checkOverlaySecrets`, `runtimeConfigurationSchemaV1`, `RUNTIME_CONFIGURATION_FORMAT_VERSION`, `RuntimeConfigurationError` | The runtime configuration: the stored form of an app runtime, its schema and `formatVersion`, loaded (migrated forward, unknown fields kept) and saved (validated, secrets only as `vault:` references). |
 | `createRuntimeRecords` | The kernel's records kept in an app runtime's runtime configuration (`resolved.installed`, `resolved.migrations`). |
 | `FeatureManifest`, `readFeatureManifest`, `featureManifestSchemaV1`, `FeatureManifestError`, `isApplication`, `FEATURE_FILE` | `feature.jsonc`: includes, requires and setting defaults; an application is a feature with a brand and a layout. |
@@ -314,6 +316,40 @@ const kernel = createKernel({ platform, records: createRuntimeRecords(storage) }
 - **Resolution** (`resolveRuntime`) runs at creation (and later at upgrade and install): the application and the overlay's added features and fragments flatten to fragments, each once, at the highest version satisfying every range naming it (prereleases included). Excluded features are not entered, so what only they brought in goes; excluded fragments are not taken. A missing optional include is skipped; a fragment's or feature's `requires` not otherwise present is added, `requiredBy` naming what needs it. `via` lists the features including an item; both lists empty means the user added it. Setting defaults go to `resolved.settings`, a nearer feature winning (the application first). A failure is a `RuntimeResolutionError` with a `code` (`conflict`, `missing`, `excluded`), the item's `id` and the `paths` that clash, each from its root (the application's id, or `overlay`); nothing is stored.
 - **Placement** is `instance` for a fragment with a server half, `process` otherwise; **activation** is `lazy` unless the catalog entry opts in to `eager`. The **snapshot** holds the contributions the manifests declare (for now the aspect files' extensions, each tagged with its aspect).
 
+### Running an app runtime
+
+`AppRuntime` is the object a host instantiates for each app runtime (in its Durable Object; in process for tests). It takes the app runtime's id, its storage (holding the runtime configuration that `createAppRuntime` wrote), its files, and the host: `loadModule(id, version)` gives a fragment's in-process module, `connect(name)` a link to the fragment instance `<app runtime>/<fragment id>`, and `profile.getSetting(key)` the user's profile settings.
+
+```ts
+const runtime = new AppRuntime({ id: "john-smith/notes", storage, files, host });
+const session = await runtime.attach(); // wakes it: no identity yet
+const readme = await session.workspace.getResource("/notes/readme.md");
+await readme?.requireAdapter(Markdown).outline(); // the markdown fragment's init runs now
+await session.call("tasks/complete", { path: "/notes/readme.md", text: "buy milk" });
+runtime.sleep(); // in-memory state goes; the next request wakes it again
+```
+
+A fragment's module exports `init(ctx)`, which may return a cleanup:
+
+```ts
+export abstract class Markdown {
+  static readonly adapterId = "org.example.fragment-markdown/Markdown"; // named by data
+  abstract outline(): Promise<string[]>;
+}
+export const markdown: FragmentModule = {
+  init(ctx) {
+    ctx.adapters.register("resource", Markdown, (res) =>
+      res.path.endsWith(".md") ? new MarkdownOf(res.requireAdapter(FileContent)) : null);
+    ctx.commands.register("markdown/outline", (input) => outlineOf(ctx.workspace, input));
+  },
+};
+```
+
+- **Wake** loads the runtime configuration, builds the Workspace over the files, and registers one stand-in per contribution the resolved fragments' snapshots declare: a command `{ id }`, an adapter `{ token, level, when? }` (`token` is the token's `adapterId`; `when.name` a glob on the resource's or project's name). A stand-in adapter is a `Proxy`: `getAdapter` stays synchronous, and only its methods, all async, activate the fragment and call the real adapter. A fragment whose catalog entry opted in to `eager` activation runs at wake; any other runs when a contribution is first used, once however many stand-ins are used at once.
+- **The context** records every registration (adapters, commands, event listeners) and undoes them, after the cleanup `init` returned, on `deactivate(id)`; the fragment's declared contributions are stand-ins again. `ctx.call(method, ...args)` reaches the fragment's own instance only (a fragment placed in the process has none): the link is made on the first call and made again after any error, and nothing else keeps it. `ctx.extensions(point)` lists every fragment's snapshot extensions to the point, with their `contributor`. `ctx.l10n` is the overlay's locale.
+- **Settings**: a fragment declares each setting as a property of a page's `schema` on its `settings` extension, with its `scope` (`profile`, `app-runtime` by default, or `project`) beside its `default`. `ctx.settings.get(key, { project })` takes, strongest first, the project's `.project/settings.json`, the overlay's `settings`, the profile, the application's defaults, its features' defaults and the declared default; values are keyed `<fragment-id>/<key>` everywhere. A `profile`-scoped setting skips the project and the overlay.
+- **Snapshot drift**: after a fragment's first activation, a contribution its snapshot names but its code did not register is dropped from the stored snapshot. A stand-in for it fails once with `ContributionRemoved` (its `fragment` and `contribution`) and unregisters itself; then `getAdapter` gives `null` and the command is unknown.
+
 ### Extensions
 
 Points and extensions live in the **aspect files**, one per aspect at the archive's root, each with its own versioned `$schema` (`fragment-aspect.v<N>.schema.json`, JSON Schema 2020-12) and validated at install, all or nothing like the manifest. `fragment.client.jsonc` and `fragment.agent.jsonc` are required for each of those aspects `fragment.jsonc` lists; the server aspect's file is `wrangler.jsonc`, standard wrangler that cannot carry them, so its points and extensions go in an optional `fragment.server.jsonc` beside it. An aspect file without its aspect in `fragment.jsonc` is refused, and `fragment.jsonc` keeps only the aspects present (with `dir`).
@@ -331,6 +367,7 @@ A **reference** is handed only to the owner, as `extension.reference`. The kerne
 ### Dependencies
 
 - `@statewalker/shared-slots`: the slot bus.
+- `@statewalker/workspace.core`: the Workspace an app runtime builds; `@statewalker/webrun-files`: its files.
 - `@cfworker/json-schema`: JSON Schema 2020-12 validation without code generation, so it runs under a strict CSP and in Workers.
 - `jsonc-parser`: VS Code's JSONC parser.
 - `semver`: npm's semver.

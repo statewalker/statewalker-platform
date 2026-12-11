@@ -175,9 +175,21 @@ Workspace  (FilesApi, AdaptersRegistry, open/close lifecycle)
   +-- Resource
 ```
 
-`Workspace`, `Project` and `Resource` extend `Adaptable`. `requireAdapter(Type)` looks in this order: a handle-local `setAdapter` registration, then a factory registered for that level in the shared `AdaptersRegistry`, then the class itself if it is concrete (it is constructed with the handle). Adapter instances are cached strongly per handle, so their identity is stable. Derived values inside adapters (`TextAdapter.textRef` -> `JsonAdapter.jsonRef`) use `newReference`: weak, dependency-tracked, recomputed when garbage-collected or when a dependency changed. Instances are strong and values weak so that subscribers keep a stable adapter while large file contents can still be freed.
+`Workspace`, `Project` and `Resource` extend `Adaptable`. `requireAdapter(Type)` looks in this order: a handle-local `setAdapter` registration, then a factory registered for that level in the shared `AdaptersRegistry`, then the class itself if it is concrete (it is constructed with the handle). Adapter instances are cached strongly per handle, so their identity is stable while their token's registration stays the same: once a factory for the token is registered or removed in the shared registry (`revisionOf` changes), the handle resolves it again. Derived values inside adapters (`TextAdapter.textRef` -> `JsonAdapter.jsonRef`) use `newReference`: weak, dependency-tracked, recomputed when garbage-collected or when a dependency changed. Instances are strong and values weak so that subscribers keep a stable adapter while large file contents can still be freed.
 
 The workspace caches resources (up to 1000) and projects (up to 256) in LRUs with a one-hour maximum age. A second `getProject(name)` after eviction returns a new `Project` with new adapter instances; adapters that hold state should keep it on disk, not only in memory.
+
+### Tokens named by id
+
+A token class may carry a static `adapterId` (`<fragment-id>/<name>`). The registry then keys it by that id: `register(level, "<id>", factory)` and `register(level, Token, factory)` take the same place, the later replacing the earlier, and `getFactory` accepts either. This lets an app runtime register a lazy stand-in from stored data before the code defining the class is loaded (statewalker/statewalker-root#734). A token with an `adapterId` is a contract: it is never constructed as its own implementation, so `getAdapter` gives `null` when nothing is registered.
+
+```ts
+abstract class FileContent {
+  static readonly adapterId = "org.example.fragment-files/FileContent";
+  abstract read(): Promise<string>;
+}
+workspace.adaptersRegistry.register("resource", FileContent.adapterId, (res) => standIn(res));
+```
 
 ### Lifecycle rules
 
@@ -205,7 +217,7 @@ The workspace caches resources (up to 1000) and projects (up to 256) in LRUs wit
 
 ### API reference
 
-- Hosts: `Workspace`, `Project`, `Resource`, `Adaptable`, `AdaptersRegistry`, `DEFAULT_SYSTEM_FOLDER` (`.project`); types `AdapterLevel`, `AdapterCtor`, `ConcreteAdapterCtor`, `AdapterFactory`, `AdaptableAdapter`, `WorkspaceAdapter`.
+- Hosts: `Workspace`, `Project`, `Resource`, `Adaptable`, `AdaptersRegistry` (`register`, `getFactory`, `revisionOf`), `adapterIdOf`, `DEFAULT_SYSTEM_FOLDER` (`.project`); types `AdapterLevel`, `AdapterCtor`, `ConcreteAdapterCtor`, `AdapterFactory`, `AdaptableAdapter`, `WorkspaceAdapter`.
 - Context: `getWorkspace(ctx)`, `resetWorkspace(ctx)`; `getWorkspaceConfig`, `setWorkspaceConfig`, `removeWorkspaceConfig`, `WorkspaceConfig`, `DEFAULT_WORKSPACE_CONFIG`.
 - Workspace adapters: `SystemFiles`, `Secrets`, `Settings`, `initWorkspace({ workspace, filesApi, systemDir?, label? })`.
 - Resource/project adapters: `ResourceAdapter`, `ContentReadAdapter`, `ContentWriteAdapter`, `TextAdapter`, `JsonAdapter`, `Json`, `ProjectAdapter`, `newReference`, `Reference`.
