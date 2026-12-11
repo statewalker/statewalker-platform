@@ -41,11 +41,18 @@ async function call(path: string, init?: RequestInit): Promise<unknown> {
   return body ? JSON.parse(body) : undefined;
 }
 
-/** The count the server half keeps, read once the view opens. */
+/** How many greetings this page sent: a count read before the last of them is stale. */
+let greetings = 0;
+
+/**
+ * The count the server half keeps, read once the view opens. An answer that arrives after a
+ * greeting was sent is older than that greeting's own count, so it is dropped.
+ */
 async function load(): Promise<void> {
   if (!server.available()) return;
+  const sent = greetings;
   const answer = (await call("greetings")) as { count: number };
-  set({ ...state, count: answer.count });
+  if (greetings === sent) set({ ...state, count: answer.count });
 }
 
 /**
@@ -57,6 +64,7 @@ export async function greet({ name = "World" }: { name?: string } = {}): Promise
   message: string;
   count: number;
 }> {
+  greetings += 1;
   const answer = server.available()
     ? ((await call("greetings", {
         method: "POST",
