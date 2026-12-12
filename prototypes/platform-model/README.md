@@ -1,8 +1,8 @@
 # Prototype: one platform model (throwaway)
 
 Branch `prototype/platform-model`, never merged. The findings and what they consolidate are in
-[NOTES.md](NOTES.md). The model it tests is the human's note `notes/2026/2026-12/2026-12-12/platform.md`
-(statewalker-root): profiles, applications, fragments, app runtimes as Durable Objects, and
+[NOTES.md](NOTES.md), the verdicts on the spike ticket statewalker/statewalker-root#747. The model
+it tests is statewalker-root's `subjects/platform/research/platform-model-spike.md`: profiles, applications, fragments, app runtimes as Durable Objects, and
 Workspace / Project / Resource extended by the adapters fragments contribute.
 
 **The question:** can the five adapter mechanisms, the two porcelain designs, the fragment manifest
