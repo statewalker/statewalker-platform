@@ -9,5 +9,10 @@ export default defineConfig({
   },
   resolve: {
     conditions: ["source", "import", "module", "default"],
+    // The Workers runtime's module, for tests of src/worker.ts in Node.
+    alias: {
+      "cloudflare:workers": new URL("./tests/fakes/cloudflare-workers.ts", import.meta.url)
+        .pathname,
+    },
   },
 });

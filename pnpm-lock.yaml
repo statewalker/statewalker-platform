@@ -102,6 +102,9 @@ catalogs:
     '@statewalker/cellb':
       specifier: ^0.21.1
       version: 0.21.1
+    '@statewalker/cellb-ingress':
+      specifier: npm:@statewalker/cellb@^0.26.0
+      version: 0.26.0
     '@statewalker/shared-adapters':
       specifier: ^0.1.0
       version: 0.1.4
@@ -724,6 +727,9 @@ importers:
       '@statewalker/ui.view.shadcn':
         specifier: workspace:^
         version: link:../../packages-react/ui.view.shadcn
+      '@statewalker/webrun-files-mem':
+        specifier: 'catalog:'
+        version: 0.12.0
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.108.3(@types/react@19.3.0)(react@19.3.1)
@@ -749,6 +755,9 @@ importers:
       '@statewalker/app-shell.node':
         specifier: workspace:^
         version: link:../../packages/app-shell.node
+      '@statewalker/cellb-ingress':
+        specifier: 'catalog:'
+        version: '@statewalker/cellb@0.26.0(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.0))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)'
       '@tailwindcss/cli':
         specifier: 'catalog:'
         version: 4.3.5
@@ -4838,6 +4847,21 @@ packages:
       react: ^18.0 || ^19.0 || ^19.0.0-rc
       react-dom: ^18.0 || ^19.0 || ^19.0.0-rc
 
+  '@rivet-dev/durable-object-migrator@1.0.3':
+    resolution: {integrity: sha512-mM+i1pSYDYqRecE+lhwpK+hi/ZUewiBFOPHGdzrtOu5Y62OxoHf804dTaxH7tQz4fzjfbnh1GluL8CXs3+2OFw==}
+    engines: {node: '>=24'}
+    peerDependencies:
+      '@alchemy.run/cloudflare': 2.0.0-beta.84
+      alchemy: 2.0.0-beta.84
+      effect: ^4.0.6
+    peerDependenciesMeta:
+      '@alchemy.run/cloudflare':
+        optional: true
+      alchemy:
+        optional: true
+      effect:
+        optional: true
+
   '@rolldown/binding-android-arm-eabi@1.2.19':
     resolution: {integrity: sha512-e+Ebe0WT+9tbXmNKPIiC8YrWAHYwug3m6i4p3rZGGulfZri1jtI4HslT+OZnFf/OIHowWF71DTlHwXBP2SiA7A==}
     engines: {node: ^20.19.0 || >=22.12.0}
@@ -5038,6 +5062,31 @@ packages:
       '@statewalker/webrun-site-host':
         optional: true
       esbuild:
+        optional: true
+
+  '@statewalker/cellb@0.26.0':
+    resolution: {integrity: sha512-1XxKWF3r2rQL775tbYZUH1E0J2ykpvN9TDkAi/nHO4v/a7jvNMKAKWnc0YMBYCgNSwQKh0QBB89zVAvjfeCoOQ==}
+    engines: {node: '>=22.13'}
+    hasBin: true
+    peerDependencies:
+      '@statewalker/webrun-bundler': ^0.2.0
+      '@statewalker/webrun-modules': ^0.4.0
+      '@statewalker/webrun-site-builder': ^0.3.0
+      '@statewalker/webrun-site-host': ^0.6.0
+      esbuild: '>=0.25'
+      sharp: '>=0.33'
+    peerDependenciesMeta:
+      '@statewalker/webrun-bundler':
+        optional: true
+      '@statewalker/webrun-modules':
+        optional: true
+      '@statewalker/webrun-site-builder':
+        optional: true
+      '@statewalker/webrun-site-host':
+        optional: true
+      esbuild:
+        optional: true
+      sharp:
         optional: true
 
   '@statewalker/shared-adapters@0.1.4':
@@ -6488,6 +6537,9 @@ packages:
 
   detect-node-es@1.1.0:
     resolution: {integrity: sha512-ypdmJU/TbBby2Dxibuv7ZLW3Bs1QEmM7nHjEANfohJLvE0XVujisn1qPJcZxg+qDucsr+bP6fLD1rPS3AhJ7EQ==}
+
+  devalue@5.9.4:
+    resolution: {integrity: sha512-sPAT4pztbu6586/hrhOnMKS17IJrvg12mXiSPSS3W5qDeN2RGgvZ0diZCm31dBbnevfVmujNO3IM2wrS4Y2Rhg==}
 
   devalue@6.0.4:
     resolution: {integrity: sha512-8L3d5HaKt6/wnWKRtwmJu7qrLM6YiGb6mxktIFfgjQzQzIAR5vAZdHioZv/252Pp4SN/xu47oxe7RlwoZzWTTA==}
@@ -11905,6 +11957,10 @@ snapshots:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
+  '@rivet-dev/durable-object-migrator@1.0.3':
+    dependencies:
+      devalue: 5.9.4
+
   '@rolldown/binding-android-arm-eabi@1.2.19':
     optional: true
 
@@ -12049,6 +12105,45 @@ snapshots:
       esbuild: 0.28.2
     transitivePeerDependencies:
       - bufferutil
+      - typescript
+      - utf-8-validate
+
+  '@statewalker/cellb@0.26.0(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.0))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)':
+    dependencies:
+      '@noble/hashes': 2.4.0
+      '@rivet-dev/durable-object-migrator': 1.0.3
+      '@sqlite.org/sqlite-wasm': 3.54.1-build1
+      '@statewalker/webrun-files': 0.12.0
+      '@statewalker/webrun-files-browser': 0.12.0
+      '@statewalker/webrun-files-mem': 0.12.0
+      '@statewalker/webrun-files-node': 0.12.0
+      '@statewalker/webrun-http-browser': 0.19.0
+      '@statewalker/webrun-http-streams': 0.8.2
+      '@statewalker/webrun-msgpack': 0.16.0
+      '@statewalker/webrun-rpc': 0.17.0
+      '@statewalker/webrun-streams': 0.6.2
+      '@statewalker/webrun-streams-ws': 0.5.3
+      acorn: 8.19.0
+      assert: 2.1.0
+      buffer: 6.0.3
+      capnp-es: 0.0.17(typescript@7.0.2)
+      devalue: 5.9.4
+      events: 3.3.0
+      path-browserify: 1.0.1
+      sqlite-vec: 0.1.9
+      util: 0.12.5
+      worker-timers: 8.0.34
+      ws: 8.23.0
+    optionalDependencies:
+      '@statewalker/webrun-modules': 0.4.0
+      '@statewalker/webrun-site-builder': 0.3.1(@statewalker/webrun-files@0.12.0)
+      esbuild: 0.28.2
+      sharp: 0.35.5(@types/node@26.6.4)
+    transitivePeerDependencies:
+      - '@alchemy.run/cloudflare'
+      - alchemy
+      - bufferutil
+      - effect
       - typescript
       - utf-8-validate
 
@@ -13239,6 +13334,8 @@ snapshots:
   detect-libc@2.1.2: {}
 
   detect-node-es@1.1.0: {}
+
+  devalue@5.9.4: {}
 
   devalue@6.0.4: {}
 

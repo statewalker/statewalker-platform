@@ -22,6 +22,7 @@ pnpm add @statewalker/kernel.core
 | `KernelRecords`, `createMemoryRecords`, `FragmentRecord`, `ArchiveRef`, `fragmentRecordKey`, `MigrationState`, `appliedMigrationsKey` | What the kernel records of the installed set: each fragment's version, archive, enabled state and last upgrade, and the migrations of its data (applied, started, failed). |
 | `createAppRuntime`, `CreateAppRuntimeOptions` | Create an app runtime's runtime configuration in its storage, from an application or blank. |
 | `@statewalker/kernel.core/runtime`: `AppRuntime`, `AppRuntimeOptions`, `AppRuntimeHost`, `FragmentModule`, `FragmentContext`, `InstanceLink`, `RuntimeSession`, `AttachedFragment`, `RuntimeExtension`, `CommandHandler`, `Cleanup`, `SettingOptions`, `ContributionRemoved` | Run an app runtime: wake (the authoritative Workspace, lazy stand-ins, eager fragments), attach, commands, per-fragment contexts, deactivation, sleep. |
+| `@statewalker/kernel.core/worker`: `serveFragment`, `appRuntimeObject`, `serveIngress`, `Envelope`, `Role`, `runtimePathOf`, `parseInstanceName`, `instanceNameOf`, `isAppRuntimeId` | Inside a Workers runtime (it imports `cloudflare:workers`): a fragment's entrypoint, the app runtime's Durable Object class, and the ingress Worker routing `/runtimes/<user>/<name>/…`. |
 | `@statewalker/kernel.core/runtime`: `readSetting`, `settingDeclarationOf`, `SettingDeclaration`, `SettingScope`, `ReadSettingInput`, `PROJECT_SETTINGS_FILE` | A fragment's setting by precedence and scope. |
 | `RuntimeConfiguration`, `RuntimeOverlay`, `ResolvedSection`, `ResolvedFragment`, `ResolvedFeature`, `ContributionSnapshot`, `RuntimeStorage`, `createMemoryRuntimeStorage`, `loadRuntimeConfiguration`, `saveRuntimeConfiguration`, `validateRuntimeConfiguration`, `checkOverlaySecrets`, `runtimeConfigurationSchemaV1`, `RUNTIME_CONFIGURATION_FORMAT_VERSION`, `RuntimeConfigurationError` | The runtime configuration: the stored form of an app runtime, its schema and `formatVersion`, loaded (migrated forward, unknown fields kept) and saved (validated, secrets only as `vault:` references). |
 | `createRuntimeRecords` | The kernel's records kept in an app runtime's runtime configuration (`resolved.installed`, `resolved.migrations`). |
@@ -349,6 +350,29 @@ export const markdown: FragmentModule = {
 - **The context** records every registration (adapters, commands, event listeners) and undoes them, after the cleanup `init` returned, on `deactivate(id)`; the fragment's declared contributions are stand-ins again. `ctx.call(method, ...args)` reaches the fragment's own instance only (a fragment placed in the process has none): the link is made on the first call and made again after any error, and nothing else keeps it. `ctx.extensions(point)` lists every fragment's snapshot extensions to the point, with their `contributor`. `ctx.l10n` is the overlay's locale.
 - **Settings**: a fragment declares each setting as a property of a page's `schema` on its `settings` extension, with its `scope` (`profile`, `app-runtime` by default, or `project`) beside its `default`. `ctx.settings.get(key, { project })` takes, strongest first, the project's `.project/settings.json`, the overlay's `settings`, the profile, the application's defaults, its features' defaults and the declared default; values are keyed `<fragment-id>/<key>` everywhere. A `profile`-scoped setting skips the project and the overlay.
 - **Snapshot drift**: after a fragment's first activation, a contribution its snapshot names but its code did not register is dropped from the stored snapshot. A stand-in for it fails once with `ContributionRemoved` (its `fragment` and `contribution`) and unregisters itself; then `getAdapter` gives `null` and the command is unknown.
+- **Events**: `ctx.events.emit(type, payload)` reaches the in-process listeners, then the host's `publish(type, payload)`, which pushes it to the clients attached from outside the process.
+
+### On a Workers runtime
+
+`@statewalker/kernel.core/worker` runs an app runtime and its fragment instances on workerd, CellB or Cloudflare (statewalker-root#735). Only a Worker imports it: it imports `cloudflare:workers`.
+
+- **`serveFragment(FragmentClass, { id, binding? })`** is a fragment's entrypoint: export it from the server half's Worker. The host calls `invoke(name, envelope, method, args)` through a service binding; it checks that `name` is `<envelope.appRuntime>/<id>` and that `method` is a public method of the class (not `fetch`, `alarm`, the `webSocket*` handlers or a `_`-prefixed name), then calls `getByName(name)[method](envelope, ...args)` on the `binding` namespace (`FRAGMENT` by default). The envelope is `{ appRuntime, principal, role }` (`principal` and `role` are `null` until statewalker-root#740). Its `fetch` answers 404: no URL reaches an instance.
+- **`appRuntimeObject({ catalog, modules, services, files, globals? })`** is the app runtime's Durable Object class, one object per `getByName("<user>/<name>")`, running `AppRuntime` over the object's storage. Its `connect(name)` calls the fragment's entrypoint through the service binding `services[<fragment id>]`. Under `/runtimes/<user>/<name>`: `PUT /` creates it from `{ application?, overlay? }` (201, 409 if it exists); `GET /attach` gives `{ id, fragments }`; `POST /commands/<id>` with `{ input }` gives `{ result }`; `GET /events` (a WebSocket upgrade) is a hibernatable WebSocket receiving every event as `{ type, payload }`. CellB gives the Workers globals only to the Worker's own files, so the Worker passes `globals: { WebSocketPair, Response }`.
+- **`serveIngress({ binding?, base? })`** is the ingress Worker's handler: every request of the host reaches it unchanged (statewalker/cellb.dev#447); `<base>runtimes/<user>/<name>/…` goes, unchanged, to the app runtime object, and anything else answers 404.
+
+```js
+// The app's ingress Worker (apps/notes/runtime/worker.js)
+import { appRuntimeObject, serveIngress } from "@statewalker/kernel.core/worker";
+export const AppRuntime = appRuntimeObject({
+  catalog, modules: { "org.statewalker.notes": notes }, services: { "org.statewalker.notes": "NOTES" },
+  files: () => new MemFilesApi(), globals: { WebSocketPair, Response },
+});
+export default serveIngress();
+
+// The fragment's server half (apps/notes/fragments/notes/server/index.js)
+export class NotesFragment extends DurableObject { add(envelope, text) { … } }
+export const NotesEntrypoint = serveFragment(NotesFragment, { id: "org.statewalker.notes" });
+```
 
 ### Extensions
 

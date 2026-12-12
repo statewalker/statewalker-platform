@@ -15,12 +15,22 @@ const RUNTIME_SUITE = [
   "tests/move-hosts.e2e.test.ts",
   "tests/secrets.e2e.test.ts",
 ];
+/**
+ * Seam 2 of the app runtimes (statewalker/statewalker-root#735): `pnpm test:seam2` runs it, on CellB
+ * on Node, after kernel.core is built.
+ */
+const SEAM2_SUITE = ["tests/app-runtime.cellb-node.test.ts"];
 const runtimeSuite = process.env.NOTES_SUITE === "runtimes";
+const seam2Suite = process.env.NOTES_SUITE === "seam2";
 
 export default defineConfig({
   test: {
-    include: runtimeSuite ? RUNTIME_SUITE : ["tests/**/*.test.ts"],
-    exclude: ["**/node_modules/**", ...(runtimeSuite ? [] : RUNTIME_SUITE)],
+    include: runtimeSuite ? RUNTIME_SUITE : seam2Suite ? SEAM2_SUITE : ["tests/**/*.test.ts"],
+    exclude: [
+      "**/node_modules/**",
+      ...(runtimeSuite ? [] : RUNTIME_SUITE),
+      ...(seam2Suite ? [] : SEAM2_SUITE),
+    ],
     // One file at a time there: each starts its runtime's processes (workerd, celld), and the
     // test of a failed wrangler launch counts them.
     fileParallelism: !runtimeSuite,

@@ -1,0 +1,14 @@
+// The notes app's ingress (statewalker/statewalker-root#735): the Worker every request reaches,
+// and the app runtimes' Durable Object class. `NOTES` is the notes fragment's entrypoint; on a
+// fragment host it names the fragment by its id.
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "org-statewalker-app-notes",
+  "main": "worker.js",
+  "compatibility_date": "2025-06-01",
+  "durable_objects": { "bindings": [{ "name": "APP_RUNTIME", "class_name": "AppRuntime" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AppRuntime"] }],
+  "services": [
+    { "binding": "NOTES", "service": "org.statewalker.notes", "entrypoint": "NotesEntrypoint" }
+  ]
+}
