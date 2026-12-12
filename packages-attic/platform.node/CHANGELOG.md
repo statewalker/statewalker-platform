@@ -1,5 +1,20 @@
 # @statewalker/platform.node
 
+## 0.10.0
+
+### Minor Changes
+
+- Release of the changes since the last published version:
+  
+  - @statewalker/workspace.core crosses a breaking line
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies [6addc8c]
+  - @statewalker/platform.core@0.10.0
+  - @statewalker/workspace.core@0.10.0
+
 ## 0.9.0
 
 ### Minor Changes
