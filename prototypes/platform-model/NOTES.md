@@ -141,13 +141,90 @@ One synchronous JSON key-value port over the Durable Object's SQLite (`ctx.stora
 workerd and CellB share) or a Map. It replaces kernel.core `RuntimeStorage`, workspace.core's
 json-per-key store and system.profile's Web Storage wrapper for this model.
 
+## 6. Storages: FilesApi backends registered by the host (`src/files-backends.js`, `src/hosts/`)
+
+A project is a declaration, `{ name, files?: { backend, root | handle } }`. The workspace does not
+read `files`: only the files fragment does. Its instance opens the FilesApi from the host's backend
+registry, and its adapters (`files/content`, `files/folder`) are the only way to reach content. A
+command or another fragment's adapter never sees a FilesApi or a path. It resolves a URI and asks
+the resource.
+
+| Backend | Host | FilesApi | Run by |
+|---|---|---|---|
+| `kv` | every host | a small FilesApi over the instance's kv (in `files-backends.js`) | all four runs |
+| `node` | CellB on Node, the in-process host | `@statewalker/webrun-files-node` `NodeFilesApi` | `node`, `cellb`, `npm test` |
+| `opfs` | CellB in a browser | `@statewalker/webrun-files-browser` over an OPFS directory | `browser` |
+| `local` | CellB in a browser | the same, over a folder handle the page picked and stored in IndexedDB | `browser` |
+
+- **Registering is host code, not fragment code.** Each host has an entry module:
+  - `src/entry-node.js` (wrangler `main`, CellB on Node, `nodejs_compat`);
+  - `src/entry-browser.js` (bundled by cellb's `bundleWorkerForBrowser`);
+  - `src/worker.js` (workerd, `kv` only).
+
+  Each one imports the backends it can run before the Worker. A runtime lists what its host offers
+  with `describe().backends`, and the explorer offers to mount on those.
+- **On CellB, a Durable Object reaches a real folder.** On Node, `node:fs` works inside the object
+  with `nodejs_compat`. In a browser, the Worker's code runs in the CellB worker's realm, so OPFS
+  and IndexedDB are the page's origin's.
+- **A picked folder crosses from the page to the worker as a handle in IndexedDB.** A worker
+  cannot ask for permission, so the page asks when the user picks the folder. After a reload, the
+  backend fails with `Permission for folder "…" not granted` until the page re-grants it (the
+  "Grant folder access again" button). Headless runs can't show the picker, so the browser run
+  stores an OPFS directory handle under the same key. The backend code is the same, only the
+  picker is skipped.
+- Sources:
+  - files.core's mount table and `files/mount-types` point (`packages/files.core/src/`);
+  - apps/files `fragments/files/client/files.ts` (a storage per mount) and `fragments/s3`.
+
+  Dropped: the mount-table UI, several storages per project, the S3 mount type, and watching.
+
+## 7. Commands and UI as A2UI from the runtime (`src/a2ui.js`, `app/explorer.js`, `web/`)
+
+- **A command is fragment data**, `commands: { "explorer/open": { title, run } }`, registered in
+  the same `Registry` as adapters, so removing a fragment takes both. It runs in the app runtime
+  with `{ workspace, f, runtime }` and returns JSON: A2UI messages for UI commands.
+- **Commands open resources, not files.** `explorer/open { uri }` is
+  `workspace.resolve(uri).view("editor").open()`. An **editor is a view**, `resource+editor://…`,
+  chosen by MIME type and priority like any adapter:
+  - markdown → `markdown/editor` (a text field, Save, the outline);
+  - `image/*` → `image/viewer`;
+  - anything else → `files/text-editor` at priority −10.
+
+  apps/files' `editors` extension point becomes this view, and needs no point of its own.
+- **The UI is sent, not shipped.** The page holds no application code. It asks for
+  `explorer/show`, draws the A2UI messages, and sends each Button press back as an A2UI 1.0
+  `action` message: `runtime.action(message)` runs the command named by `action.name`, with
+  `action.context` as its arguments, and the reply is more messages.
+  - Bound values travel in the context: Save's `{ text: { "@path": "/text" } }` carries what the
+    user typed.
+  - The explorer's list is an A2UI `List` template over the data model, with relative bindings
+    per item.
+- **The explorer is a fragment of its own** (`org.example.explorer`), with no data and no files.
+  It lists through `files/folder`, opens through views and mounts through `runtime.addProject`.
+  Taken from apps/files `fragments/files/client/{commands,explorer,state}.ts`. Dropped: the tree,
+  selection, clipboard, rename, move, delete, upload and properties.
+- **The renderer is 150 lines of plain DOM** (`web/a2ui.js`), for the basic components the
+  fragments send. The platform's `fragments/system.a2ui` does what it leaves out: strict
+  validation on `@a2ui/web_core`, catalog extensions by `defineComponent`, a policy for agents'
+  surfaces, and no remount on update. On the wire the messages are the same, so a fragment's
+  surfaces do not depend on which renderer draws them.
+- **One page, four hosts.** `?host=server` posts to `/api` on the server that served the page
+  (`run.mjs serve node|cellb`). `?host=browser` starts CellB in a Dedicated Worker
+  (`web/cellb-host.js`) and posts the same requests to it, so the whole platform runs in the tab.
+
 ## Open, not answered here
 
 - **Identity and access** (root#704): no principal reaches a handle yet. The obvious place is the
   envelope `serveFragment` already carries, checked by providers' `create` (decline = invisible).
 - **Server halves that need a secret** (S3 keys): with an opaque vault, the client must deliver
   it (platform#103/#111's encrypted delivery). Not run.
-- **Changes from outside the runtime** (another runtime, a peer, a sync): `changed()` is local.
+- **Changes from outside the runtime** (another runtime, a peer, a sync, an editor on the mounted
+  folder): `changed()` is local, so `files/content` serves its memoized text until the resource
+  changes through the runtime or the runtime sleeps. Mounted folders make this concrete: a
+  watcher (or a version from `stats().lastModified`) belongs to the files fragment.
+- **Pushing UI**: a reply updates only the surfaces of the page that asked. Another tab, or a
+  change made by an agent, needs a channel from the runtime to the page (SSE or a WebSocket on
+  the Worker).
 - **Client attach** (root#739): a browser client here is the JSON API; a client-side Workspace
   built from the same provider data is the next prototype.
 - **Natures, builders, history** as project-level providers.

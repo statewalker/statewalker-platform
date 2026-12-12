@@ -1,3 +1,4 @@
-node_modules/
 data/
-workerd/config.capnp
+node_modules/
+workerd/
+web/build/

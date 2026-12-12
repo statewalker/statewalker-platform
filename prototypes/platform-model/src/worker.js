@@ -15,7 +15,8 @@ import { RuntimeCell } from "./runtime.js";
 class Cell extends DurableObject {
   call(method, args = []) {
     const fn = this.cell[method];
-    if (typeof fn !== "function" || method === "constructor") throw new Error(`No method "${method}"`);
+    if (typeof fn !== "function" || method === "constructor")
+      throw new Error(`No method "${method}"`);
     return fn.apply(this.cell, args);
   }
 }
@@ -48,7 +49,10 @@ export default {
   async fetch(request, env) {
     const [, api, kind, method] = new URL(request.url).pathname.split("/");
     if (api !== "api" || !BINDINGS[kind] || request.method !== "POST")
-      return Response.json({ error: "POST /api/<runtime|fragment|profile>/<method>" }, { status: 404 });
+      return Response.json(
+        { error: "POST /api/<runtime|fragment|profile>/<method>" },
+        { status: 404 },
+      );
     const { name, args = [] } = await request.json();
     try {
       const value = await env[BINDINGS[kind]].getByName(name).call(method, args);

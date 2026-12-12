@@ -9,7 +9,9 @@
 //   - version-keyed caches: statewalker-root#702 (prior art)
 //
 // Simplified: no FilesApi in the workspace (files are an adapter like any other, contributed by the
-// files fragment); projects are declared names; no LRU; one memo per (resource, key) keyed by version.
+// files fragment); a project is a declaration `{ name, ...options }` whose options the workspace does
+// not read (the files fragment reads `files`, its storage); no LRU; one memo per (resource, key)
+// keyed by version.
 
 import { Adaptable } from "./adapters.js";
 
@@ -35,7 +37,13 @@ export function parseUri(uri) {
   if (scheme === "workspace") return { kind: "workspace", id: `${url.hostname}${url.pathname}` };
   if (scheme === "project") return { kind: "project", project: url.hostname };
   if (scheme === "resource")
-    return { kind: view ? "view" : "resource", project: url.hostname, path: url.pathname.slice(1), view, params };
+    return {
+      kind: view ? "view" : "resource",
+      project: url.hostname,
+      path: url.pathname.slice(1),
+      view,
+      params,
+    };
   throw new Error(`Unknown URI scheme: ${uri}`);
 }
 
@@ -44,11 +52,11 @@ export class Workspace extends Adaptable {
   #versions = new Map();
   #listeners = new Set();
 
-  /** @param {{ id: string, registry: import("./adapters.js").Registry, projects: string[] }} o */
+  /** @param {{ id: string, registry: import("./adapters.js").Registry, projects: (string | { name: string })[] }} o */
   constructor({ id, registry, projects }) {
     super("workspace", `workspace://${id}`, undefined, registry);
     this.id = id;
-    for (const name of projects) this.#projects.set(name, new Project(this, name));
+    for (const p of projects) this.addProject(p);
   }
 
   projects() {
@@ -61,9 +69,11 @@ export class Workspace extends Adaptable {
     return p;
   }
 
-  addProject(name) {
-    if (!this.#projects.has(name)) this.#projects.set(name, new Project(this, name));
-    return this.#projects.get(name);
+  addProject(declaration) {
+    const options = typeof declaration === "string" ? { name: declaration } : declaration;
+    if (!this.#projects.has(options.name))
+      this.#projects.set(options.name, new Project(this, options));
+    return this.#projects.get(options.name);
   }
 
   resolve(uri) {
@@ -93,10 +103,11 @@ export class Workspace extends Adaptable {
 export class Project extends Adaptable {
   #resources = new Map();
 
-  constructor(workspace, name) {
-    super("project", `project://${name}`, workspace, workspace.registry);
+  constructor(workspace, options) {
+    super("project", `project://${options.name}`, workspace, workspace.registry);
     this.workspace = workspace;
-    this.name = name;
+    this.name = options.name;
+    this.options = options;
   }
 
   resource(path) {
@@ -150,7 +161,8 @@ export class ResourceView {
 
   async open() {
     const provider = this.resource.registry.view(this.resource, this.name);
-    if (!provider) throw new Error(`No view "${this.name}" for ${this.resource.uri} (${this.resource.mime})`);
+    if (!provider)
+      throw new Error(`No view "${this.name}" for ${this.resource.uri} (${this.resource.mime})`);
     return this.resource.require(provider.id).open(this.params);
   }
 }

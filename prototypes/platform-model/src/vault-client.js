@@ -10,9 +10,13 @@ const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const random = (n) => crypto.getRandomValues(new Uint8Array(n));
 
 async function passwordKey(password, salt) {
-  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, [
-    "deriveKey",
-  ]);
+  const base = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(password),
+    "PBKDF2",
+    false,
+    ["deriveKey"],
+  );
   return crypto.subtle.deriveKey(
     { name: "PBKDF2", salt, iterations: 200_000, hash: "SHA-256" },
     base,
@@ -24,10 +28,16 @@ async function passwordKey(password, salt) {
 
 /** A new vault: the header to store in the profile, and the unlocked key to keep in memory. */
 export async function createVault(password) {
-  const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, true, ["encrypt", "decrypt"]);
+  const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, true, [
+    "encrypt",
+    "decrypt",
+  ]);
   const salt = random(16);
   const iv = random(12);
-  const wrapped = await crypto.subtle.wrapKey("raw", key, await passwordKey(password, salt), { name: "AES-GCM", iv });
+  const wrapped = await crypto.subtle.wrapKey("raw", key, await passwordKey(password, salt), {
+    name: "AES-GCM",
+    iv,
+  });
   return { header: { salt: b64(salt), iv: b64(iv), wrapped: b64(wrapped) }, key };
 }
 
@@ -46,11 +56,19 @@ export async function unlockVault(header, password) {
 
 export async function seal(key, value) {
   const iv = random(12);
-  const data = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(JSON.stringify(value)));
+  const data = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv },
+    key,
+    new TextEncoder().encode(JSON.stringify(value)),
+  );
   return { iv: b64(iv), data: b64(data) };
 }
 
 export async function unseal(key, sealed) {
-  const data = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(sealed.iv) }, key, unb64(sealed.data));
+  const data = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: unb64(sealed.iv) },
+    key,
+    unb64(sealed.data),
+  );
   return JSON.parse(new TextDecoder().decode(data));
 }

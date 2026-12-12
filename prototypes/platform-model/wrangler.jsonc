@@ -1,9 +1,12 @@
-// PROTOTYPE: the whole platform model as one Worker (CellB reads this; workerd gets a generated
-// config.capnp from run.mjs with the same three classes and bindings).
+// PROTOTYPE: the whole platform model as one Worker, as CellB on Node runs it (the Node host's
+// FilesApi backends included: src/entry-node.js). workerd gets a generated config.capnp from
+// run.mjs with the same three classes and bindings over src/worker.js; a browser bundles
+// src/entry-browser.js (run.mjs build-browser).
 {
   "name": "platform-model",
-  "main": "src/worker.js",
+  "main": "src/entry-node.js",
   "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
   "durable_objects": {
     "bindings": [
       { "name": "RUNTIME", "class_name": "AppRuntimeDO" },

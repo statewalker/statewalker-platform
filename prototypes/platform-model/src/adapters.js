@@ -31,7 +31,27 @@
 export class Registry {
   /** @type {Provider[]} */
   #providers = [];
+  /** @type {Map<string, { id: string, source: string, title?: string, run: (args: any) => any }>} */
+  #commands = new Map();
   revision = 0;
+
+  /**
+   * Commands: named actions over the workspace (open a resource, save, mount). JSON in, JSON out
+   * (an A2UI reply is a list of messages). One table with the adapters so a fragment's removal
+   * takes both. Replaces system.commands' bus for the prototype: no keybindings, menus or gates.
+   */
+  addCommand(command) {
+    if (this.#commands.has(command.id)) throw new Error(`Command "${command.id}" is taken`);
+    this.#commands.set(command.id, command);
+  }
+
+  command(id) {
+    return this.#commands.get(id);
+  }
+
+  commands() {
+    return [...this.#commands.values()].map(({ id, source, title }) => ({ id, source, title }));
+  }
 
   /** @param {Provider} provider @returns {() => void} removal */
   add(provider) {
@@ -47,13 +67,16 @@ export class Registry {
 
   removeSource(source) {
     this.#providers = this.#providers.filter((p) => p.source !== source);
+    for (const [id, c] of this.#commands) if (c.source === source) this.#commands.delete(id);
     this.revision++;
   }
 
   /** Providers serving `handle`, best first; all ids when `id` is omitted. */
   match(handle, id) {
     return this.#providers
-      .filter((p) => p.level === handle.level && (!id || p.id === id) && mimeMatches(p.mime, handle.mime))
+      .filter(
+        (p) => p.level === handle.level && (!id || p.id === id) && mimeMatches(p.mime, handle.mime),
+      )
       .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
   }
 
@@ -79,7 +102,10 @@ export class Adaptable {
     const hit = this.#cache.get(id);
     if (hit && hit.revision === this.registry.revision) return hit.value;
     let value;
-    for (const p of this.registry.match(this, id)) if ((value = p.create(this)) !== undefined) break;
+    for (const p of this.registry.match(this, id)) {
+      value = p.create(this);
+      if (value !== undefined) break;
+    }
     value ??= this.parent?.get(id);
     this.#cache.set(id, { revision: this.registry.revision, value });
     return value;
@@ -93,7 +119,9 @@ export class Adaptable {
 
   /** What this handle offers now: "Open with…", agents, debugging. */
   list() {
-    return this.registry.match(this).map(({ id, source, priority = 0, view }) => ({ id, source, priority, view }));
+    return this.registry
+      .match(this)
+      .map(({ id, source, priority = 0, view }) => ({ id, source, priority, view }));
   }
 }
 

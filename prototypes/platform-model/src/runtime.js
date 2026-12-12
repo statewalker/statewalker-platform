@@ -1,7 +1,8 @@
 // PROTOTYPE: the app runtime: one per <user>/<name>, defines one workspace.
 //
 // Stored state (its "runtime configuration"), plain JSON in its kv:
-//   config = { id, owner, application: { id, version }, overlay: { add: [], exclude: [] }, projects: [] }
+//   config = { id, owner, application: { id, version }, overlay: { add: [], exclude: [] },
+//              projects: [{ name, files?: { backend, root | handle } }] }   ("notes" = { name: "notes" })
 //   settings/workspace/<fragment>/<key>, settings/project/<name>/<fragment>/<key>
 // Active state (rebuilt on every wake, dropped on sleep): a Registry and a Workspace.
 //
@@ -12,9 +13,11 @@
 //
 // Simplified (NOTES.md §3): fragment code is bundled with the runtime, so wake just re-runs
 // `contribute` (no stored contribution snapshots, no stand-ins); no versions resolution; one
-// generic call surface for clients: call(uri, adapter, method, args) and open(viewUri).
+// generic call surface for clients: call(uri, adapter, method, args), open(viewUri), run(command,
+// args) and action(a2uiActionMessage).
 
 import { Registry } from "./adapters.js";
+import { filesBackends } from "./files-backends.js";
 import { contribute } from "./fragment.js";
 import { Workspace } from "./workspace.js";
 
@@ -55,7 +58,9 @@ export class RuntimeCell {
 
   fragmentIds(config = this.config) {
     const app = this.catalog.applications.get(config.application.id);
-    const ids = [...app.fragments, ...config.overlay.add].filter((id) => !config.overlay.exclude.includes(id));
+    const ids = [...app.fragments, ...config.overlay.add].filter(
+      (id) => !config.overlay.exclude.includes(id),
+    );
     return [...new Set(ids)];
   }
 
@@ -69,18 +74,30 @@ export class RuntimeCell {
     const registry = new Registry();
     const workspace = new Workspace({ id: config.id, registry, projects: config.projects });
     this.#runtimeAdapters(registry, config);
-    for (const id of this.fragmentIds(config)) this.#contribute(registry, id);
-    return { registry, workspace };
+    const active = { registry, workspace };
+    for (const id of this.fragmentIds(config)) this.#contribute(active, id);
+    return active;
   }
 
-  #contribute(registry, fragmentId) {
+  #contribute({ registry, workspace }, fragmentId) {
     const fragment = this.catalog.fragments.get(fragmentId);
     if (!fragment) throw new Error(`No fragment "${fragmentId}"`);
     const name = `${this.config.id}/${fragmentId}`;
-    contribute(registry, fragment, (method, args) => {
+    const link = (method, args) => {
       this.links[fragmentId] = (this.links[fragmentId] ?? 0) + 1;
-      return this.env.FRAGMENT.getByName(name).call("invoke", [this.config.id, fragmentId, method, args]);
-    });
+      return this.env.FRAGMENT.getByName(name).call("invoke", [
+        this.config.id,
+        fragmentId,
+        method,
+        args,
+      ]);
+    };
+    const runtime = {
+      addProject: (declaration) => this.addProject(declaration),
+      run: (command, args) => this.run(command, args),
+      backends: () => filesBackends(),
+    };
+    contribute(registry, fragment, link, { workspace, runtime });
   }
 
   install(fragmentId) {
@@ -90,7 +107,7 @@ export class RuntimeCell {
     config.overlay.exclude = config.overlay.exclude.filter((id) => id !== fragmentId);
     if (!this.fragmentIds(config).includes(fragmentId)) config.overlay.add.push(fragmentId);
     this.kv.put("config", config);
-    if (this.#active) this.#contribute(this.#active.registry, fragmentId);
+    if (this.#active) this.#contribute(this.#active, fragmentId);
     return this.fragmentIds(config);
   }
 
@@ -103,13 +120,14 @@ export class RuntimeCell {
     return this.fragmentIds(config); // the instance's data is kept (ADR fragment-lifecycle)
   }
 
-  addProject(name) {
+  addProject(declaration) {
     const config = this.config;
-    if (!config.projects.includes(name)) {
-      config.projects.push(name);
+    const name = typeof declaration === "string" ? declaration : declaration.name;
+    if (!config.projects.some((p) => (p.name ?? p) === name)) {
+      config.projects.push(declaration);
       this.kv.put("config", config);
     }
-    this.#ws.addProject(name);
+    this.#ws.addProject(declaration);
     return config.projects;
   }
 
@@ -117,12 +135,31 @@ export class RuntimeCell {
 
   async call(uri, adapter, method, args = []) {
     const target = this.#ws.resolve(uri).require(adapter);
-    if (typeof target[method] !== "function") throw new Error(`"${adapter}" has no method "${method}"`);
+    if (typeof target[method] !== "function")
+      throw new Error(`"${adapter}" has no method "${method}"`);
     return await target[method](...args);
   }
 
   open(viewUri) {
     return this.#ws.resolve(viewUri).open();
+  }
+
+  /** Runs a command a fragment contributed; its reply is JSON (A2UI messages for UI commands). */
+  async run(command, args = {}) {
+    const c = this.#ws.registry.command(command);
+    if (!c) throw new Error(`No command "${command}"`);
+    return await c.run(args);
+  }
+
+  /** An A2UI 1.0 `action` message from a surface: the event name is a command, its context the args. */
+  async action(message) {
+    const { name, context } = message.action;
+    const reply = await this.run(name, context);
+    return Array.isArray(reply) ? reply : [];
+  }
+
+  commands() {
+    return this.#ws.registry.commands();
   }
 
   adapters(uri) {
@@ -140,7 +177,13 @@ export class RuntimeCell {
 
   describe() {
     const config = this.config;
-    return { ...config, fragments: this.fragmentIds(config), wakes: this.wakes, links: this.links };
+    return {
+      ...config,
+      fragments: this.fragmentIds(config),
+      backends: filesBackends(),
+      wakes: this.wakes,
+      links: this.links,
+    };
   }
 
   // ---- what every app runtime provides (platform.md: "by default the Application Runtime
@@ -159,7 +202,8 @@ export class RuntimeCell {
         if (own !== undefined) return { value: own, from: "workspace" };
         const fromProfile = await profile().call("getSetting", [key]);
         if (fromProfile !== undefined) return { value: fromProfile, from: "profile" };
-        if (app.settings?.[key] !== undefined) return { value: app.settings[key], from: "application" };
+        if (app.settings?.[key] !== undefined)
+          return { value: app.settings[key], from: "application" };
         const slash = key.indexOf("/");
         const fragment = catalog.fragments.get(key.slice(0, slash));
         return { value: fragment?.settings?.[key.slice(slash + 1)], from: "fragment" };
@@ -167,7 +211,12 @@ export class RuntimeCell {
       get: async (key) => (await workspaceSettings.resolve(key)).value,
       set: (key, value) => kv.put(`settings/workspace/${key}`, value),
     };
-    registry.add({ id: "runtime/settings", level: "workspace", source: "runtime", create: () => workspaceSettings });
+    registry.add({
+      id: "runtime/settings",
+      level: "workspace",
+      source: "runtime",
+      create: () => workspaceSettings,
+    });
     registry.add({
       id: "runtime/settings",
       level: "project",
@@ -176,7 +225,9 @@ export class RuntimeCell {
         const settings = {
           async resolve(key) {
             const own = kv.get(`settings/project/${project.name}/${key}`);
-            return own !== undefined ? { value: own, from: "project" } : workspaceSettings.resolve(key);
+            return own !== undefined
+              ? { value: own, from: "project" }
+              : workspaceSettings.resolve(key);
           },
           get: async (key) => (await settings.resolve(key)).value,
           set: (key, value) => kv.put(`settings/project/${project.name}/${key}`, value),

@@ -1,0 +1,39 @@
+<!doctype html>
+<!-- PROTOTYPE: the page. Everything inside #explorer and #editor is A2UI sent by the app runtime. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>platform-model · notes</title>
+    <style>
+      body { font: 14px/1.4 system-ui, sans-serif; margin: 0; display: grid; grid-template: auto 1fr / 22rem 1fr; height: 100vh; }
+      header { grid-column: 1 / 3; display: flex; gap: 1rem; align-items: center; padding: 0.5rem 1rem; background: #2f6fde; color: white; }
+      header button { font: inherit; }
+      #status { margin-left: auto; opacity: 0.9; }
+      #explorer { border-right: 1px solid #ddd; padding: 0.5rem 1rem; overflow: auto; }
+      #editor, #other { padding: 0.5rem 1rem; overflow: auto; }
+      .a2ui-column, .a2ui-list { display: flex; flex-direction: column; gap: 0.4rem; }
+      .a2ui-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: end; }
+      .a2ui-card { border: 1px solid #ddd; border-radius: 6px; padding: 0.5rem; }
+      .a2ui-button.borderless { border: none; background: none; text-align: left; color: #2f6fde; cursor: pointer; padding: 0 0 0 0.5rem; }
+      .a2ui-button.primary { background: #2f6fde; color: white; border: none; border-radius: 4px; padding: 0.3rem 1rem; }
+      .a2ui-textfield { display: flex; flex-direction: column; gap: 0.2rem; }
+      .a2ui-textfield span { font-size: 12px; color: #666; }
+      textarea { width: 100%; min-height: 18rem; font: 13px/1.5 ui-monospace, monospace; box-sizing: border-box; }
+      .a2ui-divider { align-self: stretch; width: 100%; border: none; border-top: 1px solid #ddd; }
+      h3, h4 { margin: 0.4rem 0; }
+      small { color: #666; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <strong>Notes</strong>
+      <span id="host">connecting…</span>
+      <button type="button" id="local" hidden>Mount a local folder…</button>
+      <button type="button" id="regrant" hidden>Grant folder access again</button>
+      <span id="status"></span>
+    </header>
+    <aside id="explorer"></aside>
+    <main><div id="editor"></div><div id="other"></div></main>
+    <script type="module" src="./build/app.js"></script>
+  </body>
+</html>
