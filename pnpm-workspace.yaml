@@ -114,6 +114,9 @@ catalog:
   wrangler: ^4.150.0
   # apps/notes' server halves (statewalker/statewalker-root#259): CellB in the browser and on Node.
   "@statewalker/cellb": ^0.21.1
+  # CellB 0.26 (statewalker/cellb.dev#447: no host routing, an ingress Worker), for seam 2 of the
+  # app runtimes only, until app-shell's launch configurations move to it (#172).
+  "@statewalker/cellb-ingress": npm:@statewalker/cellb@^0.26.0
   "@sqlite.org/sqlite-wasm": ^3.54.1-build1
   # apps/notes' MCP endpoints tests (statewalker/statewalker-root#260): the official client.
   "@modelcontextprotocol/sdk": ^1.32.2
