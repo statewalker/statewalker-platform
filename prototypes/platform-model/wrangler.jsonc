@@ -1,0 +1,15 @@
+// PROTOTYPE: the whole platform model as one Worker (CellB reads this; workerd gets a generated
+// config.capnp from run.mjs with the same three classes and bindings).
+{
+  "name": "platform-model",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-11-01",
+  "durable_objects": {
+    "bindings": [
+      { "name": "RUNTIME", "class_name": "AppRuntimeDO" },
+      { "name": "FRAGMENT", "class_name": "FragmentDO" },
+      { "name": "PROFILE", "class_name": "ProfileDO" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AppRuntimeDO", "FragmentDO", "ProfileDO"] }]
+}

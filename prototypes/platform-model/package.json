@@ -1,0 +1,18 @@
+{
+  "name": "platform-model-prototypes",
+  "private": true,
+  "type": "module",
+  "description": "PROTOTYPE (throwaway, never merged): one consolidated platform model. See README.md.",
+  "devDependencies": {
+    "@statewalker/cellb": "0.26.0",
+    "esbuild": "^0.28.2",
+    "workerd": "1.20261210.1"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "workerd": "node run.mjs workerd",
+    "cellb": "node run.mjs cellb",
+    "node": "node run.mjs node",
+    "all": "node --test test/*.test.mjs && node run.mjs workerd && node run.mjs cellb"
+  }
+}
