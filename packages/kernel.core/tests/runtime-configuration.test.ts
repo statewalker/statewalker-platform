@@ -20,11 +20,11 @@ const FEATURE_SCHEMA = "https://example.org/schemas/feature.v1.schema.json";
 
 const APP = "org.example.app-notes";
 const FEATURE_FILES = "org.example.feature-files";
-const FEATURE_TASKS = "org.example.feature-tasks";
+const FEATURE_TODOS = "org.example.feature-todos";
 const FILES = "org.example.fragment-files";
 const MARKDOWN = "org.example.fragment-markdown";
 const OUTLINE = "org.example.fragment-outline";
-const TASKS = "org.example.fragment-tasks";
+const TODOS = "org.example.fragment-todos";
 const MIME = "org.example.fragment-mime";
 
 /** A `feature.jsonc`'s text read back, as a host's catalog holds it. */
@@ -45,7 +45,7 @@ function catalogFragment(
 
 /**
  * The notes application: it includes the files feature (files at ^0.4, mime optional) and
- * markdown, which requires mime; outline is included and optional too. Tasks is a feature
+ * markdown, which requires mime; outline is included and optional too. Todos is a feature
  * offered beside it.
  */
 function notesCatalog(): RuntimeCatalog {
@@ -71,9 +71,9 @@ function notesCatalog(): RuntimeCatalog {
         settings: { [`${FILES}/sort`]: "date", [`${FILES}/hidden`]: false },
       }),
       feature({
-        id: FEATURE_TASKS,
+        id: FEATURE_TODOS,
         version: "0.3.1",
-        includes: [{ fragment: TASKS, range: "^0.3.0" }],
+        includes: [{ fragment: TODOS, range: "^0.3.0" }],
       }),
     ],
     fragments: [
@@ -94,7 +94,7 @@ function notesCatalog(): RuntimeCatalog {
         { activation: "eager" },
       ),
       catalogFragment(MIME, { version: "1.4.0" }),
-      catalogFragment(TASKS, { version: "0.3.5", aspects: { server: {} } }),
+      catalogFragment(TODOS, { version: "0.3.5", aspects: { server: {} } }),
     ],
   };
 }
@@ -184,21 +184,21 @@ describe("creating an app runtime from an application", () => {
       id: "john-smith/notes",
       application: { id: APP },
       overlay: {
-        features: { add: [{ id: FEATURE_TASKS, range: "^0.3" }], exclude: [FEATURE_FILES] },
+        features: { add: [{ id: FEATURE_TODOS, range: "^0.3" }], exclude: [FEATURE_FILES] },
         fragments: { add: [{ id: FILES, range: "^0.5.0" }], exclude: [] },
       },
       catalog: notesCatalog(),
     });
     expect(created.resolved.features.map((f) => [f.id, f.version, f.via])).toEqual([
       [APP, "1.2.0", []],
-      [FEATURE_TASKS, "0.3.1", []],
+      [FEATURE_TODOS, "0.3.1", []],
     ]);
     expect(created.resolved.fragments.map((f) => [f.id, f.version, f.via, f.requiredBy])).toEqual([
       // Added by the user alone: no feature brought it in, nothing requires it.
       [FILES, "0.5.0", [], []],
       [MARKDOWN, "2.1.0", [APP], []],
       [MIME, "1.4.0", [], [MARKDOWN]],
-      [TASKS, "0.3.5", [FEATURE_TASKS], []],
+      [TODOS, "0.3.5", [FEATURE_TODOS], []],
     ]);
     // The excluded feature's defaults are gone with it.
     expect(created.resolved.settings).toEqual({
@@ -431,7 +431,7 @@ describe("secrets", () => {
 
   it("keeps ordinary values whose keys merely mention a token or a key", async () => {
     const overlay = {
-      settings: { "org.example.fragment-chat/maxTokens": 4096, [`${TASKS}/tokenizer`]: "bpe" },
+      settings: { "org.example.fragment-chat/maxTokens": 4096, [`${TODOS}/tokenizer`]: "bpe" },
       mounts: [{ name: "w", type: "s3", config: { accessKeyId: "AKIA-public-id" } }],
     };
     const storage = createMemoryRuntimeStorage();
