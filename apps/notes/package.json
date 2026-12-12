@@ -55,6 +55,7 @@
   "devDependencies": {
     "@modelcontextprotocol/sdk": "catalog:",
     "@statewalker/app-shell.node": "workspace:^",
+    "@statewalker/cellb-ingress": "npm:@statewalker/cellb@^0.26.0",
     "@tailwindcss/cli": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",

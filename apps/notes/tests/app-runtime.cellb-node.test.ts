@@ -11,7 +11,10 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { createFragmentHost, type FragmentHost } from "@statewalker/cellb/node";
+// CellB 0.26 (statewalker/cellb.dev#447), under an alias: the launch configurations of
+// app-shell.node and app-shell.browser stay on the CellB that routes `/fragments/{id}/` until they
+// move to an ingress too.
+import { createFragmentHost, type FragmentHost } from "@statewalker/cellb-ingress/node";
 import { afterEach, describe, expect, it } from "vitest";
 
 const APP = resolve(import.meta.dirname, "..");
@@ -36,17 +39,7 @@ function dataDir(): string {
 
 /** A process: CellB's fragment host over `data`, the notes app's ingress taking every request. */
 async function start(data: string): Promise<FragmentHost> {
-  // `ingress` and `hibernateAfterMs` are options of the CellB with statewalker/cellb.dev#447: typed
-  // here until this repository moves to that release.
-  const options: Parameters<typeof createFragmentHost>[0] & {
-    ingress: string;
-    hibernateAfterMs: false;
-  } = {
-    data,
-    ingress: INGRESS,
-    hibernateAfterMs: false,
-  };
-  const host = createFragmentHost(options);
+  const host = createFragmentHost({ data, ingress: INGRESS, hibernateAfterMs: false });
   hosts.push(host);
   await host.add(NOTES, join(APP, "fragments", "notes"));
   await host.add(INGRESS, join(APP, "runtime"));

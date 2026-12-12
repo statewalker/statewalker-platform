@@ -84,7 +84,8 @@ jobs:
   # Seam 2 of the app runtimes (statewalker/statewalker-root#735, spec #732): a client attaches at
   # /runtimes/<user>/<name>/ through apps/notes' ingress Worker, writes and reads a note through
   # the notes fragment instance, across idle eviction and a process restart. One job per runtime:
-  # CellB on Node here; workerd, CellB in Chromium and on Bun come with #737 and #738.
+  # CellB on Node here (CellB 0.26, the alias @statewalker/cellb-ingress, until #172); workerd,
+  # CellB in Chromium and on Bun come with statewalker-root#737 and #738.
   seam2:
     name: seam 2 (${{ matrix.runtime }})
     runs-on: ubuntu-latest
