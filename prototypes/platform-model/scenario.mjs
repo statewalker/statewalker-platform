@@ -11,6 +11,28 @@ const R = "alice/research";
 const README = "resource://notes/readme.md";
 const THEME = "org.example.markdown/theme";
 
+/** A one-page PDF saying `line`, all ASCII (so it travels as text), with exact xref offsets. */
+export function minimalPdf(line) {
+  const stream = `BT /F1 24 Tf 72 720 Td (${line}) Tj ET`;
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ];
+  let pdf = "%PDF-1.4\n";
+  const offsets = objects.map((body, i) => {
+    const at = pdf.length;
+    pdf += `${i + 1} 0 obj\n${body}\nendobj\n`;
+    return at;
+  });
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (const at of offsets) pdf += `${String(at).padStart(10, "0")} 00000 n \n`;
+  return `${pdf}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+}
+
 /** An A2UI 1.0 `action` message, as the page sends when a Button is pressed. */
 const action = (surfaceId, name, context) => ({
   version: "1.0",
@@ -60,6 +82,7 @@ export async function scenario({ api, restart, mounts = [], log = console.log })
     "org.example.files",
     "org.example.markdown",
     "org.example.explorer",
+    "org.example.pdf",
     "org.example.image",
   ]);
 
@@ -217,6 +240,20 @@ export async function scenario({ api, restart, mounts = [], log = console.log })
     `${R} photo.png opens in the image viewer`,
     componentsOf(image, "editor").map((c) => c.text),
   );
+  await rt(A, "call", "resource://notes/paper.pdf", "files/content", "write", [
+    minimalPdf("Hello from a PDF"),
+  ]);
+  const pdf = await rt(
+    A,
+    "action",
+    action("explorer", "explorer/open", { uri: "resource://notes/paper.pdf" }),
+  );
+  const viewer = componentsOf(pdf, "editor").find((c) => c.component === "PdfViewer");
+  show("paper.pdf opens in the PDF fragment's viewer", viewer);
+  assert.equal(viewer?.uri, "resource://notes/paper.pdf");
+  const bytes = atob(await rt(A, "call", "resource://notes/paper.pdf", "files/content", "base64"));
+  assert.match(bytes, /^%PDF-1\.4/);
+  show("client halves the page loads", await rt(A, "clientModules"));
   show(
     "commands",
     (await rt(A, "commands")).map((c) => c.id),

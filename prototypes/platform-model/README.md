@@ -33,21 +33,25 @@ Node, CellB in a browser tab) and checks each step:
 10. The **UI comes from the runtime as A2UI**:
     - `explorer/show` lists the projects;
     - opening `resource://notes/readme.md` gives the markdown editor, `todo.txt` the plain one,
-      and a PNG the image viewer;
+      a PNG the image viewer, and a PDF the PDF fragment's viewer;
     - Save writes through `files/content` and sends back the new outline.
 11. **Projects on the host's storages**: each FilesApi backend the host registered (`node`, or
     `opfs` and `local`) gets a project mounted, a note created and saved. The file is then read
     back the way the host sees it (`node:fs`, OPFS).
 12. Sleep again: the mounted projects and their notes come back.
 
-In the browser run, the page is then driven by clicks: open a note, edit it, save, read the
-outline, create a note. A screenshot goes to `data/browser.png`.
+In the browser run, the page is then driven by clicks:
+- open a note, edit it, save, read the outline, create a note;
+- open a PDF: the page loads the PDF fragment's client half, and EmbedPDF draws the pages.
+
+Screenshots go to `data/browser.png` and `data/browser-pdf.png`.
 
 ## How to run it
 
 ```sh
 npm install          # workerd 1.20261210.1, @statewalker/cellb 0.26.0, esbuild,
-                     # @statewalker/webrun-files{,-node,-browser} 0.12.0, playwright-core 1.63.0
+                     # @statewalker/webrun-files{,-node,-browser} 0.12.0, playwright-core 1.63.0,
+                     # @embedpdf/snippet 2.15.1 (the PDF viewer, served from web/build/vendor)
 npm test             # adapter rules + the scenario in process, with a node folder (node:test)
 node run.mjs node    # the scenario, in process (src/local.js), a project in data/node-folder
 node run.mjs workerd # on workerd (src/worker.js bundled), restart = process restart
@@ -62,7 +66,7 @@ node run.mjs serve browser 8080   #   … http://127.0.0.1:8080/?host=browser: a
 Plain ES modules. Three things are bundled:
 - workerd's Worker, since workerd resolves no npm packages;
 - the browser's Worker, with cellb's `bundleWorkerForBrowser`;
-- the page and its CellB worker host, into `web/build`.
+- the page, its CellB worker host and the fragments' client halves, into `web/build`.
 
 `run.mjs` does all three before it needs them.
 
@@ -84,7 +88,8 @@ Plain ES modules. Three things are bundled:
 | `src/a2ui.js` | A2UI 1.0 message builders, used by commands and editor views |
 | `web/` | the page: `a2ui.js` (the renderer), `app.js` (two transports), `cellb-host.js` (CellB in a Dedicated Worker) |
 | `src/local.js` | the same cells in one Node process |
-| `app/*.js` | declared data: four fragments (files, markdown, image, explorer) and the application template (`catalog.js`) |
+| `app/*.js` | declared data: five fragments (files, markdown, image, explorer, pdf) and the application template (`catalog.js`) |
+| `app/pdf.client.js` | the PDF fragment's client half: the `PdfViewer` A2UI component, on EmbedPDF |
 | `scenario.mjs`, `run.mjs`, `test/` | the runs |
 
 ## What will surprise you
@@ -103,4 +108,8 @@ Plain ES modules. Three things are bundled:
   again.
 - A file changed on a mounted folder by another program shows its old text until the runtime
   sleeps: the runtime memoizes content per resource version and does not watch folders.
+- `PDF viewer failed: …` in place of a PDF: the client half could not import
+  `build/vendor/embedpdf/embedpdf.js`, or the bytes did not arrive. `run.mjs` copies EmbedPDF at
+  every build, and a page served from an old `web/build` lacks it. The first PDF opened loads
+  about 7 MB (the viewer and PDFium's wasm); later ones reuse it.
 - `serve workerd` is not wired. Run `node run.mjs workerd` once to get `workerd/config.capnp`.

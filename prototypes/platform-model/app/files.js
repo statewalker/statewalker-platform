@@ -6,7 +6,7 @@
 //
 // Replaces (for the prototype): files.core FilesApi + mount table, workspace.core's ContentRead/
 // ContentWrite/Text adapters and files:* commands; apps/files fragments/files' storages (NOTES.md §2).
-import { tryReadText, writeText } from "@statewalker/webrun-files";
+import { tryReadFile, tryReadText, writeText } from "@statewalker/webrun-files";
 import { bind, button, column, data, field, row, surface, text } from "../src/a2ui.js";
 import { defineFragment } from "../src/fragment.js";
 
@@ -23,6 +23,11 @@ export default defineFragment({
   server: {
     read: async ({ files }, spec, path) => tryReadText(await files(spec), path),
     write: async ({ files }, spec, path, content) => writeText(await files(spec), path, content),
+    // Binary content crosses RPC and the JSON API as base64 (PDFs, images).
+    readBase64: async ({ files }, spec, path) => {
+      const bytes = await tryReadFile(await files(spec), path);
+      return bytes && btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(""));
+    },
     remove: async ({ files }, spec, path) => (await files(spec)).remove(path),
     list: async ({ files }, spec) => {
       const paths = [];
@@ -44,6 +49,7 @@ export default defineFragment({
         const path = `/${resource.path}`;
         return {
           read: () => resource.memo("files/text", () => f.call("read", spec, path)),
+          base64: () => resource.memo("files/base64", () => f.call("readBase64", spec, path)),
           write: async (content) => {
             await f.call("write", spec, path, content);
             resource.changed(); // every derived view recomputes

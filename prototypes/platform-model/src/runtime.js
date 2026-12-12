@@ -162,6 +162,14 @@ export class RuntimeCell {
     return this.#ws.registry.commands();
   }
 
+  /** The client halves of this runtime's fragments: what the page imports (built by run.mjs). */
+  clientModules() {
+    return this.fragmentIds()
+      .map((id) => this.catalog.fragments.get(id))
+      .filter((f) => f.client)
+      .map((f) => ({ id: f.id, module: `fragments/${f.id}.js`, components: f.client.components }));
+  }
+
   adapters(uri) {
     const handle = this.#ws.resolve(uri);
     return (handle.resource ?? handle).list();

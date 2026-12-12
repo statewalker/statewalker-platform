@@ -212,6 +212,35 @@ the resource.
   (`run.mjs serve node|cellb`). `?host=browser` starts CellB in a Dedicated Worker
   (`web/cellb-host.js`) and posts the same requests to it, so the whole platform runs in the tab.
 
+## 8. A fragment with a client half: PDFs (`app/pdf.js`, `app/pdf.client.js`)
+
+- **The PDF fragment has two halves.**
+  - The runtime half contributes the `editor` view for `application/pdf`: a surface whose main
+    component, `PdfViewer { uri, name }`, is not in the basic catalog.
+  - The client half defines that component for the page.
+
+  The fragment declares `client: { source, components }`. `run.mjs` builds it to
+  `build/fragments/<id>.js`, and the page imports every module `runtime.clientModules()` lists,
+  before the first surface arrives. Each module's `activate(renderer)` calls
+  `renderer.define(name, render)`. This is system.a2ui's `catalog` extension point, without
+  `defineComponent`'s declared and validated props.
+- **The client half reaches content as the page does: through the runtime, by URI.**
+  `PdfViewer` asks for `call(uri, "files/content", "base64")` and hands the bytes to EmbedPDF.
+  The surface carries only the URI. `files/content` gained `base64()`: binary content crosses RPC
+  and the JSON API as base64. A real API would stream it, or give the page a URL.
+- **EmbedPDF** (`@embedpdf/snippet` 2.15.1, MIT) is self-contained ES modules plus PDFium's wasm.
+  It is served as published from `build/vendor/embedpdf`, with `wasmUrl` pointing there instead of
+  the CDN. It is imported on the first PDF, so pages without PDFs never load it. It brings its own
+  toolbar, thumbnails, search, zoom and annotation tools. Annotations are not saved back: the
+  viewer edits its in-memory copy.
+- **Without the fragment, a PDF still opens**, in `files/text-editor` (priority −10), as for any
+  unknown type. Removing the fragment takes away the view, and the page stops loading the client
+  half on its next start.
+- Open: client halves are trusted page code, with no isolation from the page and its other
+  fragments. The renderer redraws a surface on every update, which would remount the viewer. No
+  PDF surface updates today, but system.a2ui's renderer keeps component identity, and this one
+  would need to.
+
 ## Open, not answered here
 
 - **Identity and access** (root#704): no principal reaches a handle yet. The obvious place is the

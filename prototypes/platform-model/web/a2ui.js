@@ -10,7 +10,9 @@
 //
 // Source: statewalker-platform fragments/system.a2ui (client/basic-renderers.tsx, surface-view.tsx:
 // the React renderer over @a2ui/web_core). Simplified: no validation (the platform validates
-// strictly against the catalog), no catalog extensions, no functions (`@call`), redraw per update.
+// strictly against the catalog), no functions (`@call`), redraw per update. Catalog extensions are
+// `define(name, render)`: the page loads the client halves of the runtime's fragments
+// (runtime.clientModules) and each one defines its components (app/pdf.client.js: PdfViewer).
 
 const pointer = (path) => path.split("/").filter(Boolean);
 
@@ -32,8 +34,12 @@ function setAt(data, path, value) {
 const absolute = (path, scope) => (path.startsWith("/") ? path : `${scope}/${path}`);
 const isBinding = (v) => v && typeof v === "object" && "@path" in v;
 
-export function createRenderer({ slots = {}, fallback, onAction }) {
+export function createRenderer({ slots = {}, fallback, onAction, context = {} }) {
   const surfaces = new Map();
+  // Components fragments add to the catalog (their client halves): name -> render(props, context),
+  // which returns an element. `context` is what the page lends them (its runtime API).
+  const extensions = new Map();
+  const define = (name, render) => extensions.set(name, render);
 
   function process(messages) {
     const touched = new Set();
@@ -137,11 +143,19 @@ export function createRenderer({ slots = {}, fallback, onAction }) {
         return label;
       }
       default:
+        if (extensions.has(c.component)) {
+          const props = Object.fromEntries(
+            Object.entries(c)
+              .filter(([k]) => k !== "id" && k !== "component")
+              .map(([k, v]) => [k, value(v)]),
+          );
+          return el("div", "extension", [extensions.get(c.component)(props, context)]);
+        }
         return Object.assign(el("span", "unsupported"), {
           textContent: `[${c.component} is not in this catalog]`,
         });
     }
   }
 
-  return { process, surfaces };
+  return { process, surfaces, define };
 }

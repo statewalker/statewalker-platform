@@ -22,6 +22,7 @@ const MIME = {
   js: "text/javascript",
   ts: "text/typescript",
   png: "image/png",
+  pdf: "application/pdf",
   jpg: "image/jpeg",
   html: "text/html",
 };

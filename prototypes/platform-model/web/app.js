@@ -55,7 +55,16 @@ const renderer = createRenderer({
   slots: { explorer: $("explorer"), editor: $("editor") },
   fallback: $("other"),
   onAction: (message) => act(message),
+  context: { runtime: (method, ...args) => rt(method, ...args) },
 });
+
+/** The client halves of the runtime's fragments: each defines its A2UI components. */
+async function loadClientModules() {
+  for (const { module } of await rt("clientModules")) {
+    const url = new URL(module, import.meta.url).href; // this module runs as build/app.js
+    (await import(url)).activate(renderer);
+  }
+}
 
 async function act(message) {
   try {
@@ -94,6 +103,7 @@ async function boot() {
     `${HOST === "browser" ? "CellB in this tab" : "server"} · ${RUNTIME} · storages: ${info.backends.join(", ")}`;
   $("local").hidden = !info.backends.includes("local");
   $("regrant").hidden = !info.backends.includes("local");
+  await loadClientModules();
   renderer.process(await rt("run", "explorer/show"));
 }
 

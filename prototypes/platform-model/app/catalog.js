@@ -5,6 +5,7 @@ import explorer from "./explorer.js";
 import files from "./files.js";
 import image from "./image.js";
 import markdown from "./markdown.js";
+import pdf from "./pdf.js";
 
 export const applications = new Map(
   [
@@ -12,13 +13,18 @@ export const applications = new Map(
       id: "org.example.notes-app",
       version: "1.0.0",
       title: "Notes",
-      fragments: ["org.example.files", "org.example.markdown", "org.example.explorer"],
+      fragments: [
+        "org.example.files",
+        "org.example.markdown",
+        "org.example.explorer",
+        "org.example.pdf",
+      ],
       branding: { title: "Notes", accent: "#2f6fde" },
       settings: { "org.example.markdown/theme": "notes-light" }, // application-level defaults
     },
   ].map((a) => [a.id, a]),
 );
 
-export const fragments = new Map([files, markdown, image, explorer].map((f) => [f.id, f]));
+export const fragments = new Map([files, markdown, image, explorer, pdf].map((f) => [f.id, f]));
 
 export const catalog = { applications, fragments };

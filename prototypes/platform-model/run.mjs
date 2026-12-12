@@ -12,10 +12,10 @@
 // `node run.mjs serve <node|workerd|cellb|browser> [port]` serves the page (web/) for a person:
 // the first three answer /api on this server; `browser` serves only files, the tab runs CellB.
 import { spawn } from "node:child_process";
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname } from "node:path";
-import { scenario } from "./scenario.mjs";
+import { minimalPdf, scenario } from "./scenario.mjs";
 
 const host = process.argv[2] ?? "node";
 const root = new URL(".", import.meta.url).pathname;
@@ -168,6 +168,20 @@ async function buildWeb() {
     entryPoints: [`${root}web/cellb-host.js`],
     outfile: `${out}/cellb-host.js`,
   });
+  // The fragments' client halves (app/<client.source> -> build/fragments/<id>.js)
+  const { catalog } = await import("./app/catalog.js");
+  for (const f of catalog.fragments.values())
+    if (f.client)
+      await build({
+        ...common,
+        entryPoints: [`${root}app/${f.client.source}`],
+        outfile: `${out}/fragments/${f.id}.js`,
+      });
+  // EmbedPDF as published (self-contained ES modules + PDFium wasm), for the PDF fragment
+  const embedpdf = `${dirname(createRequire(import.meta.url).resolve("@embedpdf/snippet"))}`;
+  mkdirSync(`${out}/vendor/embedpdf`, { recursive: true });
+  for (const file of readdirSync(embedpdf).filter((f) => /\.(js|wasm)$/.test(f)))
+    copyFileSync(`${embedpdf}/${file}`, `${out}/vendor/embedpdf/${file}`);
   const sqlite = dirname(createRequire(import.meta.url).resolve("@sqlite.org/sqlite-wasm"));
   copyFileSync(`${sqlite}/sqlite3.wasm`, `${out}/sqlite3.wasm`);
   writeFileSync(
@@ -282,7 +296,32 @@ async function runBrowser() {
       await page.locator('#editor [data-id="title"]').textContent(),
     );
     await page.screenshot({ path: `${root}data/browser.png` });
-    console.log("   screenshot: data/browser.png\n\nOK: the page works");
+
+    console.log(
+      "\n14. A PDF opens in the PDF fragment's viewer (EmbedPDF, loaded by its client half)",
+    );
+    await page.evaluate(
+      (pdf) =>
+        window.pm.call(
+          "runtime",
+          "carol/notes",
+          "call",
+          "resource://notes/paper.pdf",
+          "files/content",
+          "write",
+          [pdf],
+        ),
+      minimalPdf("Hello from a PDF"),
+    );
+    await open("runtime=carol/notes"); // the explorer lists paper.pdf
+    await page.getByRole("button", { name: "paper.pdf" }).click();
+    await page.locator("#editor .pdf-viewer").waitFor();
+    // EmbedPDF draws pages as images inside its (open) shadow root; Playwright's locators pierce it
+    await page.locator("#editor .pdf-viewer img").first().waitFor({ timeout: 30000 });
+    console.log("   pages drawn:", await page.locator("#editor .pdf-viewer img").count());
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `${root}data/browser-pdf.png` });
+    console.log("   screenshots: data/browser.png, data/browser-pdf.png\n\nOK: the page works");
   } finally {
     await browser.close();
     server.close();
