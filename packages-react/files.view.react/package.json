@@ -1,6 +1,6 @@
 {
   "name": "@statewalker/files.view.react",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": false,
   "type": "module",
   "description": "The files views as React components over @statewalker/files.core: the explorer's tree, the file panel and the file properties, given a model or its state, callbacks and labels. No client API, no workbench: the files fragment wraps them with commands and menus.",
