@@ -1,6 +1,6 @@
 // The workbench's state in the app runtime, one per workspace (the `Workbench` adapter): the
-// dialogs waiting for an answer (a queue: one shows at a time) and the last notifications. Both
-// are shown by the workbench view object (views.ts), which every connection subscribes to, so a
+// dialogs waiting for an answer (a queue: one shows at a time), the last notifications, and the
+// view last brought to the front. All are shown by the workbench view object (views.ts), which every connection subscribes to, so a
 // dialog a command asks shows in every tab and an agent may answer it. A command that asks waits
 // for the answer: it should take its answers as arguments too, so that a caller with no page
 // (the JSON API, an agent) does not have to answer.
@@ -34,6 +34,8 @@ export class WorkbenchState implements WorkbenchApi {
   #dialogs: { id: string; spec: DialogSpec; resolve(a: DialogAnswer): void }[] = [];
   #next = 0;
   notifications: Notification[] = [];
+  /** The view last brought to the front, and a count the page tells one request from the next by. */
+  focused: { id: string; n: number } | null = null;
 
   constructor(workspace: Workspace) {
     this.#workspace = workspace;
@@ -59,6 +61,11 @@ export class WorkbenchState implements WorkbenchApi {
       ...this.notifications,
       { id: `note-${++this.#next}`, level, message, at: Date.now() },
     ].slice(-KEEP);
+    this.#show();
+  }
+
+  focus(surfaceId: string): void {
+    this.focused = { id: surfaceId, n: ++this.#next };
     this.#show();
   }
 

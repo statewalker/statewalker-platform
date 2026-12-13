@@ -1000,6 +1000,41 @@ theirs, and a runtime's own database storage stays the runtime's.
 - **RustFS's key ID and key can be the same string** (`rustfsadmin`), so "the key is not in the
   answer" is checked on the reference, not by searching for the key's text.
 
+## 18. Four explorer fixes (branch `fix/explorer-ui`, merged here)
+
+**Reported by the human on 2026-12-13, with screenshots.** Each fix, and what caused the bug:
+- **Open With's dialog was broken**: five choices in one row of buttons overflowed the dialog,
+  and the editors were named by id (`markdown/editor`).
+  - A dialog with more than three choices now lists them as a column, with Cancel below
+    (`DialogView`, web/workbench.tsx).
+  - Editors are named as people say them, in Open With and in File Properties (`editorName`:
+    "Markdown Editor (source and preview)", "Rich Text (Portable Text)", "Text Editor", "Image
+    Viewer", "PDF Viewer").
+- **Clicking a file whose editor was open did nothing visible**: `Views.open` finds the open
+  object, so no surface came, and the page had nothing to react to.
+  - The workbench gained `focus(surfaceId)`, data `focus: { id, n }`. Opening an editor, new or
+    open, calls it, and the page brings that view to the front (`useFocus`: DockView's
+    `setActive`, or the phone's stack).
+- **The explorer's toolbar icons were blank**: §16's shared-chunk build moved `Icon` into
+  `build/chunks/`, and it resolved asset icons against its own module's URL, so every mask
+  404'd. The page's entry (build/app.js) now sets the base (`setAssetBase`).
+- **Upload was the browser's file input** under the tree. It is now two commands: `files/upload
+  { uri?, files: [{ name, base64 }] }` and `files/download { uri? } → { name, base64 }`. They are
+  menu items with icons (the toolbar, File, and the context menu of folders and of files).
+  - A menu item may name what the page does around its command (`page: "upload" | "download"`,
+    web/page-actions.ts). Upload picks the files in the click (a user gesture, as the browser
+    asks) and sends them; Download saves the answer. An agent or the JSON API calls the commands
+    with the files itself.
+  - The explorer's client half (`FileTransfer`) is gone.
+
+Tests: `test/editors.test.ts` (Open With's labels; the focus of an open file), `test/explorer.test.ts`
+(upload into a file's folder, download, a folder refused). Page step 20 checks:
+- every toolbar icon's file loads;
+- clicking an open file shows its tab;
+- Open With lists the editors by name;
+- upload works from the toolbar and from a folder's context menu (Playwright's file chooser);
+- Download saves the file (`data/files-16-open-with.png`, `files-17-toolbar.png`).
+
 ## Open, not answered here
 
 

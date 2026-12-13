@@ -1,7 +1,8 @@
 // The workbench's two view objects:
 //
 //   workbench (one per workspace)  data: menus (the menu bar's menus and every other menu, for
-//            the views whose context menus name them), the dialog on show, notifications, and
+//            the views whose context menus name them), the dialog on show, notifications, focus
+//            (the view last brought to the front: { id, n }, n counting requests), and
 //            the user's preferences the page applies: locale, texts (the page's own, in it),
 //            theme. Every title is in the interface language (fragments/l10n).
 //            actions: run {command, args}  runs a command WITHOUT waiting for it (a command may
@@ -48,7 +49,7 @@ const message = (e: unknown) => String((e as Error)?.message ?? e);
 export const views = () => [
   viewType({
     type: WORKBENCH_TYPE,
-    data: ["menus", "dialog", "notifications", "locale", "texts", "theme"],
+    data: ["menus", "dialog", "notifications", "focus", "locale", "texts", "theme"],
     async load(object, { workspace }) {
       const l10n = workspace.require(L10n);
       const t = await l10n.translator(WORKBENCH);
@@ -73,6 +74,7 @@ export const views = () => [
       const state = stateOf(workspace);
       object.data.dialog = state.current();
       object.data.notifications = state.notifications;
+      object.data.focus = state.focused;
       // the page's own texts in the interface language: every `page.*` key a bundle covers (the
       // page keeps the English inline), and the user's theme
       object.data.locale = t.locale;

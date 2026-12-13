@@ -702,6 +702,75 @@ async function runBrowser() {
     await settings.getByLabel("Mount point: browser").waitFor();
     await shot("15-mounts");
     await page.keyboard.press("Escape");
+    await settings.waitFor({ state: "detached" });
+
+    console.log("\n20. The toolbar's icons, Open With, an open file's tab, upload and download");
+    // every toolbar icon is drawn: an asset icon is a mask whose file loads
+    const tools = tree.getByRole("toolbar");
+    const masks = await tools.evaluate((el) =>
+      [...el.querySelectorAll<HTMLElement>("[style*=mask]")].map(
+        (m) => m.style.mask.match(/url\("?([^")]+)/)?.[1] ?? "",
+      ),
+    );
+    const loaded = await page.evaluate(
+      (urls) => Promise.all(urls.map(async (u) => (await fetch(u)).headers.get("content-type"))),
+      masks,
+    );
+    if (masks.length !== 4 || loaded.some((type) => type !== "image/svg+xml"))
+      throw new Error(`toolbar icons: ${JSON.stringify({ masks, loaded })}`);
+    console.log(`   the toolbar's ${masks.length} asset icons load`);
+    // a file whose editor is open, clicked again: its tab comes to the front
+    await row("welcome.md").click();
+    await second.getByRole("treeitem", { name: "rich.md" }).click();
+    await tab("rich.md").and(page.locator(".dv-active-tab")).waitFor();
+    await row("welcome.md").click();
+    await tab("welcome.md").and(page.locator(".dv-active-tab")).waitFor();
+    console.log("   clicking an open file again shows its tab");
+    // Open With: the editors by name, as a list
+    await row("welcome.md").click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Open With…" }).click();
+    const openWith = page.getByRole("dialog", { name: "Open welcome.md with…" });
+    await openWith.getByRole("button", { name: "Rich Text (Portable Text)" }).waitFor();
+    await shot("16-open-with");
+    await openWith.getByRole("button", { name: "Rich Text (Portable Text)" }).click();
+    await panel("editor:resource://notes/welcome.md#portable-text/editor")
+      .locator("[contenteditable]")
+      .first()
+      .waitFor();
+    console.log("   Open With… lists the editors by name; welcome.md opened in Rich Text");
+    // upload from the toolbar (into the selection's folder) and from a folder's context menu
+    const upload = async (click: () => Promise<void>, name: string) => {
+      const chooser = page.waitForEvent("filechooser");
+      await click();
+      await (await chooser).setFiles({
+        name,
+        mimeType: "text/plain",
+        buffer: Buffer.from(`uploaded ${name}`),
+      });
+    };
+    await upload(() => tools.getByRole("button", { name: "Upload Files…" }).click(), "up.txt");
+    await row("up.txt").waitFor();
+    await upload(async () => {
+      await row("docs").click({ button: "right" });
+      await page.getByRole("menuitem", { name: "Upload Files…" }).click();
+    }, "into-docs.txt");
+    await tree.locator('[data-uri="resource://notes/docs/into-docs.txt"]').waitFor();
+    if (
+      (await call("files/read", { uri: "resource://notes/docs/into-docs.txt" })).text !==
+      "uploaded into-docs.txt"
+    )
+      throw new Error("the uploaded file's text");
+    console.log("   uploaded from the toolbar (up.txt) and a folder's context menu (docs/)");
+    await row("up.txt").click();
+    const download = page.waitForEvent("download");
+    await tools.getByRole("button", { name: "Download" }).click();
+    const saved = await download;
+    if (saved.suggestedFilename() !== "up.txt") throw new Error(saved.suggestedFilename());
+    const { readFileSync } = await import("node:fs");
+    if (readFileSync(await saved.path(), "utf8") !== "uploaded up.txt")
+      throw new Error("the downloaded bytes");
+    console.log("   Download saved up.txt");
+    await shot("17-toolbar");
     console.log(
       "   screenshots: data/browser.png, data/browser-phone.png, data/browser-pdf.png\n\nOK: the page works",
     );

@@ -4,7 +4,7 @@
 
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
-import { NewExplorer, ShowExplorer } from "../fragments/explorer/api.ts";
+import { Download, NewExplorer, ShowExplorer, Upload } from "../fragments/explorer/api.ts";
 import { WriteFile } from "../fragments/files/api.ts";
 import { localHost } from "../src/hosts/local-host.ts";
 import { Subscriber } from "../src/views/subscriber.ts";
@@ -67,3 +67,33 @@ test("a folder of 2000 files: windows of rows; a second explorer on that folder"
   expect(tab.model("explorer").total).toBe(N + 4); // small/a.md shows: small is open there
   h.sleep();
 }, 120_000);
+
+test("Upload writes the files into a folder; Download answers a file's bytes", async () => {
+  const h = localHost(catalog);
+  const R = "test/transfer";
+  const run = (command: { id: string }, args: object) =>
+    h.api("runtime", R, "run", command.id, args) as Promise<Json>;
+  await h.api("runtime", R, "create", {
+    id: R,
+    owner: "test",
+    application: "org.example.files-app",
+  });
+  await run(WriteFile, { uri: "resource://notes/docs/a.md", text: "# A" });
+  const bytes = btoa("\u0000ÿ\u0010");
+  // a file as the place: its folder
+  expect(
+    await run(Upload, {
+      uri: "resource://notes/docs/a.md",
+      files: [
+        { name: "b.bin", base64: bytes },
+        { name: "c.txt", base64: btoa("hello") },
+      ],
+    }),
+  ).toEqual({ uris: ["resource://notes/docs/b.bin", "resource://notes/docs/c.txt"] });
+  expect(await run(Download, { uri: "resource://notes/docs/b.bin" })).toEqual({
+    name: "b.bin",
+    base64: bytes,
+  });
+  await expect(run(Download, { uri: "resource://notes/docs" })).rejects.toThrow(/Not a file/);
+  h.sleep();
+}, 60_000);

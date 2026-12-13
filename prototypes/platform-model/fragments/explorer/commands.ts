@@ -9,6 +9,7 @@ import { Settings, Views } from "../../src/model/runtime-api.ts";
 import type { View } from "../../src/model/tokens.ts";
 import { mountPointOf, type Resource, type Workspace } from "../../src/model/workspace.ts";
 import type { ViewRef } from "../../src/views/runtime-views.ts";
+import { FileContent } from "../files/api.ts";
 import { L10n, type Translate } from "../l10n/api.ts";
 import { Workbench } from "../workbench/api.ts";
 import {
@@ -19,6 +20,7 @@ import {
   CopyTo,
   Cut,
   Delete,
+  Download,
   Drop,
   Duplicate,
   EditMount,
@@ -46,6 +48,7 @@ import {
   Reveal,
   ShowExplorer,
   Unmount,
+  Upload,
 } from "./api.ts";
 import {
   childUri,
@@ -80,9 +83,13 @@ const EDITOR_NAMES: Record<string, string> = {
   "markdown/editor": "Markdown Editor (source and preview)",
   "portable-text/editor": "Rich Text (Portable Text)",
   "files/text-editor": "Text Editor",
+  "image/viewer": "Image Viewer",
+  "pdf/viewer": "PDF Viewer",
 };
+/** An editor's name as people say it ("Text Editor"), its id when it has none. */
+export const editorName = (id: string) => EDITOR_NAMES[id] ?? id;
 export const editorChoices = (resource: Resource) =>
-  editorsOf(resource).map((e) => ({ value: e.id, label: EDITOR_NAMES[e.id] ?? e.id }));
+  editorsOf(resource).map((e) => ({ value: e.id, label: editorName(e.id) }));
 
 const MARKDOWN_EDITOR = `${EXPLORER}/markdownEditor`;
 
@@ -124,7 +131,11 @@ async function openEditor(workspace: Workspace, uri: string, editor?: string) {
     throw new Error(`No editor ${editor ?? ""} for ${uri} (${resource.mime})`.replace("  ", " "));
   const ref = await provider.open();
   const isDefault = chosen === (await defaultEditor(workspace, resource));
-  return workspace.require(Views).open(isDefault ? ref : { ...ref, id: `${ref.id}#${chosen}` });
+  const id = await workspace
+    .require(Views)
+    .open(isDefault ? ref : { ...ref, id: `${ref.id}#${chosen}` });
+  workspace.require(Workbench).focus(id); // open before: its tab comes to the front
+  return id;
 }
 
 const showExplorer = (workspace: Workspace) =>
@@ -236,7 +247,9 @@ export const commands = () => [
             ...editorsOf(resource).map((e) => ({
               id: e.id,
               label:
-                e.id === def ? t("openWith.default", "{editor} (default)", { editor: e.id }) : e.id,
+                e.id === def
+                  ? t("openWith.default", "{editor} (default)", { editor: editorName(e.id) })
+                  : editorName(e.id),
               variant: e.id === def ? ("primary" as const) : ("default" as const),
             })),
             {
@@ -597,6 +610,34 @@ export const commands = () => [
       return { ok: true as const };
     },
     "Reveal in Explorer",
+  ),
+
+  command(
+    Upload,
+    async ({ workspace }, { uri, files }) => {
+      const folder = await workspace.require(State).folder(uri);
+      const uris: string[] = [];
+      for (const file of files) {
+        const target = childUri(folder, file.name);
+        await workspace.resource(target).require(FileContent).writeBase64(file.base64);
+        uris.push(target);
+      }
+      if (uris[0]) await reveal(workspace, uris[0]);
+      return { uris };
+    },
+    "Upload Files…",
+  ),
+
+  command(
+    Download,
+    async ({ workspace }, { uri }) => {
+      const target = await workspace.require(State).target(uri);
+      const at = locate(workspace, target);
+      if ((await kindOf(at)) !== "file") throw new Error(`Not a file: ${target}`);
+      const base64 = await workspace.resource(target).require(FileContent).base64();
+      return { name: nameOf(target), base64: base64 ?? "" };
+    },
+    "Download",
   ),
 
   command(

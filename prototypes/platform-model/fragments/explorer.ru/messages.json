@@ -116,7 +116,10 @@
   "properties.openWithDefault": "Открыть в {editor} (по умолчанию)",
   "properties.openWith": "Открыть в {editor}",
   "panel.selected": "Выбрано: {selected} из {count}",
-  "transfer.upload": "Загрузить",
-  "transfer.files": "Загрузить файлы",
-  "transfer.download": "Скачать"
+  "menus.file.files/upload": "Загрузить файлы…",
+  "menus.file.files/download": "Скачать",
+  "menus.explorer/title.files/upload": "Загрузить файлы…",
+  "menus.explorer/title.files/download": "Скачать",
+  "menus.explorer/context.files/upload": "Загрузить файлы…",
+  "menus.explorer/context.files/download": "Скачать"
 }

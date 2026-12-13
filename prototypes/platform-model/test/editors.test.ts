@@ -3,7 +3,7 @@
 
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
-import { EditorsFor, OpenResource } from "../fragments/explorer/api.ts";
+import { EditorsFor, OpenResource, OpenWith } from "../fragments/explorer/api.ts";
 import { WriteFile } from "../fragments/files/api.ts";
 import { SetSetting } from "../fragments/workbench/api.ts";
 import { localHost } from "../src/hosts/local-host.ts";
@@ -55,5 +55,44 @@ test("Markdown opens in the editor the setting names; Open With offers the other
   const json = await run(OpenResource, { uri: "resource://notes/b.json" });
   await tab.until(() => tab.components(json.surfaceId).length);
   expect(main(json.surfaceId)).toBe("CodeEditor");
+  h.sleep();
+}, 60_000);
+
+test("Open With names the editors; opening an open file again brings it to the front", async () => {
+  const h = localHost(catalog);
+  const R = "test/open-with";
+  const run = (command: { id: string }, args: object) =>
+    h.api("runtime", R, "run", command.id, args) as Promise<Json>;
+  await h.api("runtime", R, "create", {
+    id: R,
+    owner: "test",
+    application: "org.example.files-app",
+  });
+  await run(WriteFile, { uri: NOTE, text: "# A\n" });
+  await run(WriteFile, { uri: "resource://notes/b.md", text: "# B\n" });
+  const tab = new Subscriber("tab", h.connect(R));
+
+  // the dialog's choices are the editors' names, the default marked, then Configure and Cancel
+  const chosen = run(OpenWith, { uri: NOTE });
+  await tab.until(() => tab.model("workbench")?.dialog);
+  const dialog = tab.model("workbench").dialog;
+  expect(dialog.choices.map((c: Json) => c.label)).toEqual([
+    "Markdown Editor (source and preview) (default)",
+    "Rich Text (Portable Text)",
+    "Text Editor",
+    "Configure Default Editor for '*.md'…",
+    "Cancel",
+  ]);
+  await tab.act("workbench", "answer", { id: dialog.id, choice: "portable-text/editor" });
+  expect(await chosen).toEqual({ surfaceId: `editor:${NOTE}#portable-text/editor` });
+
+  // a.md, then b.md, then a.md again: the workbench asks the pages to show a.md's editor
+  const a = (await run(OpenResource, { uri: NOTE })).surfaceId;
+  await run(OpenResource, { uri: "resource://notes/b.md" });
+  await tab.until(() => tab.model("workbench")?.focus?.id === "editor:resource://notes/b.md");
+  const before = tab.model("workbench").focus.n;
+  expect((await run(OpenResource, { uri: NOTE })).surfaceId).toBe(a);
+  await tab.until(() => tab.model("workbench").focus.n > before);
+  expect(tab.model("workbench").focus.id).toBe(a);
   h.sleep();
 }, 60_000);
