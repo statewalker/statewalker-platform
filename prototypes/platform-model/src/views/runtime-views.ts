@@ -68,7 +68,16 @@ export interface ViewType {
   actions?: Readonly<Record<string, (context: ActionContext) => Promise<void>>>;
   /** Whether a change of this resource reloads the object (default: never). */
   watches?(view: View, uri: string): boolean;
+  /** The action a subscriber's writes run by themselves, once typing pauses (an editor's
+   * `save`). Until it has run, a reload keeps the fields as they were typed. */
+  autosave?: string;
 }
+
+/** How long typing pauses before an `autosave` action runs. */
+export const AUTOSAVE_MS = 500;
+
+/** A subscriber's writes to one object, and how many of them the last autosave covered. */
+type Edits = { n: number; saved: number; timer?: ReturnType<typeof setTimeout> };
 
 /** web_core accepts only UAX #31 identifiers as component ids; the fragments name theirs with
  * dots (`head.title`). Each id, and each reference to one (`child`, `children`, a template's
@@ -112,6 +121,7 @@ export class RuntimeViews {
   #forms = new WeakMap<ViewType, A2uiForm<RuntimeView>>();
   #handled = new Set<string>();
   #chains = new Map<string, Promise<unknown>>();
+  #edits = new Map<string, Edits>();
 
   constructor(types: (type: string) => ViewType | undefined, scope: CommandScope) {
     this.#types = types;
@@ -128,6 +138,13 @@ export class RuntimeViews {
         canWrite: (clientId, object, field) =>
           clientId === APP || !!this.#types(object.type)?.fields?.includes(field),
       },
+    });
+    this.hub.subscribe((event) => {
+      if (event.kind === "field" && event.by !== APP) this.#edited(event.id);
+      if (event.kind === "removed") {
+        clearTimeout(this.#edits.get(event.id)?.timer);
+        this.#edits.delete(event.id);
+      }
     });
   }
 
@@ -188,24 +205,52 @@ export class RuntimeViews {
       const key = `${type.type}/${action}`;
       if (this.#handled.has(key)) continue;
       this.#handled.add(key);
-      this.hub.handle(type.type, action, ({ object, input, by }) => {
-        if (action === "close") {
-          this.hub.remove(object.id);
+      this.hub.handle(type.type, action, ({ object, input, by }) =>
+        this.#serial(object.id, async () => {
+          if (action === "close") {
+            // What was typed and not yet saved is saved before the object goes.
+            const edits = this.#edits.get(object.id);
+            const save = this.#types(object.type)?.autosave;
+            if (save && edits && edits.n > edits.saved) await this.#act(object, save, {}, APP);
+            this.hub.remove(object.id);
+          } else await this.#act(object, action, input, by);
           return undefined;
-        }
-        return this.#serial(object.id, async () => {
-          const current = this.#types(object.type); // the fragment may have changed since
-          const run = current?.actions?.[action];
-          if (!current || !run) throw new Error(`no action "${action}" on ${object.type}`);
-          const view = this.#view(object);
-          const before = structuredClone(view);
-          await run({ object: view, input, by, scope: this.#scope });
-          await current.load(view, this.#scope); // its data follows what the action changed
-          if (this.hub.get(object.id) === object) this.#sync(view, before, by);
-          return undefined;
-        });
-      });
+        }),
+      );
     }
+  }
+
+  /** Runs an action of the object, then reloads it; inside the object's #serial chain. An
+   * `autosave` action, however it was started, covers the writes made before it. */
+  async #act(object: ViewObject, action: string, input: Json, by: string) {
+    const current = this.#types(object.type); // the fragment may have changed since
+    const run = current?.actions?.[action];
+    if (!current || !run) throw new Error(`no action "${action}" on ${object.type}`);
+    const edits = this.#edits.get(object.id);
+    const covered = edits?.n ?? 0;
+    const view = this.#view(object);
+    const before = structuredClone(view);
+    await run({ object: view, input, by, scope: this.#scope });
+    if (edits && action === current.autosave) edits.saved = Math.max(edits.saved, covered);
+    await current.load(view, this.#scope); // its data follows what the action changed
+    if (this.hub.get(object.id) === object) this.#sync(view, before, by);
+  }
+
+  /** A subscriber wrote a field: an `autosave` object runs its action once typing pauses. */
+  #edited(id: string) {
+    const object = this.hub.get(id);
+    const save = object && this.#types(object.type)?.autosave;
+    if (!object || !save) return;
+    const edits = this.#edits.get(id) ?? { n: 0, saved: 0 };
+    this.#edits.set(id, edits);
+    edits.n++;
+    clearTimeout(edits.timer);
+    edits.timer = setTimeout(() => {
+      void this.#serial(id, async () => {
+        if (this.hub.get(id) !== object || edits.saved >= edits.n) return;
+        await this.#act(object, save, {}, APP);
+      }).catch((e) => console.warn(`autosave ${id}: ${(e as Error)?.message ?? e}`));
+    }, AUTOSAVE_MS);
   }
 
   /** Publishes the object `ref` names, loading it first; an open object is returned as it is. */
@@ -265,8 +310,11 @@ export class RuntimeViews {
       if (!object || !type) return;
       const view = this.#view(object);
       const before = structuredClone(view);
+      const edits = this.#edits.get(id);
+      const typed = edits && edits.n > edits.saved ? before.fields : undefined;
       try {
         await type.load(view, this.#scope);
+        if (typed) view.fields = structuredClone(typed); // not saved yet: what was typed stays
       } catch (e) {
         // A storage gone (a revoked grant, a refused key): the object keeps what it showed.
         console.warn(`reload ${id}: ${(e as Error)?.message ?? e}`);

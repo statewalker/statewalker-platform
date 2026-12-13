@@ -14,6 +14,12 @@ type Json = any;
 const RT = "test/editors";
 const NOTE = "resource://notes/a.md";
 
+async function eventually(check: () => Promise<boolean>, ms = 10_000) {
+  for (const end = Date.now() + ms; !(await check()); )
+    if (Date.now() > end) throw new Error(`timed out waiting for ${check}`);
+    else await new Promise((r) => setTimeout(r, 50));
+}
+
 test("Markdown opens in the editor the setting names; Open With offers the others", async () => {
   const h = localHost(catalog);
   const run = (command: { id: string }, args: object) =>
@@ -94,5 +100,30 @@ test("Open With names the editors; opening an open file again brings it to the f
   expect((await run(OpenResource, { uri: NOTE })).surfaceId).toBe(a);
   await tab.until(() => tab.model("workbench").focus.n > before);
   expect(tab.model("workbench").focus.id).toBe(a);
+  h.sleep();
+}, 60_000);
+
+test("an editor saves what is typed by itself; typing during a save is kept", async () => {
+  const h = localHost(catalog);
+  const R = "test/autosave";
+  const run = (command: { id: string }, args: object) =>
+    h.api("runtime", R, "run", command.id, args) as Promise<Json>;
+  const content = () => h.api("runtime", R, "call", NOTE, "files/content", "text");
+  await h.api("runtime", R, "create", {
+    id: R,
+    owner: "test",
+    application: "org.example.files-app",
+  });
+  await run(WriteFile, { uri: NOTE, text: "# A\n" });
+  const tab = new Subscriber("tab", h.connect(R));
+  const { surfaceId } = await run(OpenResource, { uri: NOTE });
+  await tab.until(() => tab.model(surfaceId)?.text === "# A\n");
+
+  expect(await tab.write(surfaceId, "/text", "# A\n\none\n")).toEqual({ ok: true });
+  await eventually(async () => (await content()) === "# A\n\none\n");
+  // the reload that follows a save does not take back what was typed meanwhile
+  expect(await tab.write(surfaceId, "/text", "# A\n\none\ntwo\n")).toEqual({ ok: true });
+  await eventually(async () => (await content()) === "# A\n\none\ntwo\n");
+  expect(tab.model(surfaceId).text).toBe("# A\n\none\ntwo\n");
   h.sleep();
 }, 60_000);

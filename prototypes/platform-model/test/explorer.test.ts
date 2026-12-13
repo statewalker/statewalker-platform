@@ -4,7 +4,13 @@
 
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
-import { Download, NewExplorer, ShowExplorer, Upload } from "../fragments/explorer/api.ts";
+import {
+  Download,
+  NewExplorer,
+  Properties,
+  ShowExplorer,
+  Upload,
+} from "../fragments/explorer/api.ts";
 import { WriteFile } from "../fragments/files/api.ts";
 import { localHost } from "../src/hosts/local-host.ts";
 import { Subscriber } from "../src/views/subscriber.ts";
@@ -95,5 +101,35 @@ test("Upload writes the files into a folder; Download answers a file's bytes", a
     base64: bytes,
   });
   await expect(run(Download, { uri: "resource://notes/docs" })).rejects.toThrow(/Not a file/);
+  h.sleep();
+}, 60_000);
+
+test("Properties shows the file it is given, its panel open or not, and brings it to the front", async () => {
+  const h = localHost(catalog);
+  const R = "test/properties";
+  const run = (command: { id: string }, args: object) =>
+    h.api("runtime", R, "run", command.id, args) as Promise<Json>;
+  await h.api("runtime", R, "create", {
+    id: R,
+    owner: "test",
+    application: "org.example.files-app",
+  });
+  await run(WriteFile, { uri: "resource://notes/a.md", text: "# A" });
+  await run(WriteFile, { uri: "resource://notes/b.txt", text: "b" });
+  const tab = new Subscriber("tab", h.connect(R));
+
+  expect(await run(Properties, { uri: "resource://notes/a.md" })).toEqual({
+    surfaceId: "properties",
+  });
+  await tab.until(() => tab.model("properties")?.uri === "resource://notes/a.md");
+  await tab.until(() => tab.model("workbench")?.focus?.id === "properties");
+  const n = tab.model("workbench").focus.n;
+  // already open: it follows the file named, and comes to the front again
+  await run(Properties, { uri: "resource://notes/b.txt" });
+  await tab.until(() =>
+    tab.model("properties")?.lines.some((l: Json) => l.text === "Type: text/plain"),
+  );
+  expect(tab.model("properties").uri).toBe("resource://notes/b.txt");
+  await tab.until(() => tab.model("workbench").focus.n > n);
   h.sleep();
 }, 60_000);

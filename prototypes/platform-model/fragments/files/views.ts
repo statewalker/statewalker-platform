@@ -1,7 +1,7 @@
 // The editor of last resort: any resource as text (CodeMirror, the client half's CodeEditor, in
 // the file's language), below every other editor. A view object
 // per resource (src/views): its text is a field every connection shares (a draft: the last writer
-// wins), Save writes it through `FileContent`, and a write from anywhere reloads it.
+// wins), Save (or a pause in typing) writes it through `FileContent`, and a write from anywhere reloads it.
 
 import { act, bind, column, row, text } from "../../src/a2ui/messages.ts";
 import { Editor, editorHead, editorRef, watchesOwn } from "../../src/a2ui/views.ts";
@@ -35,6 +35,7 @@ export const views = () => [
       object.fields.text = (await resource.require(FileContent).text()) ?? "";
     },
     watches: watchesOwn,
+    autosave: "save",
     components: (object) => [
       column("root", ["head", "body", "actions", "status"]),
       ...editorHead(bind("/title")),

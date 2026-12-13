@@ -1,7 +1,7 @@
 // The rich-text editor of Markdown files: an "editor" view for text/markdown at priority -5
 // (after the Markdown editor, before the text editor; the setting "Markdown editor" or Open With
 // picks it), and its view object, the same shape as the Markdown editor's: the Markdown is a
-// draft field every connection shares, Save writes it, a write from anywhere reloads it.
+// draft field every connection shares, Save (or a pause in typing) writes it, a write from anywhere reloads it.
 
 import { act, bind, column, row, text } from "../../src/a2ui/messages.ts";
 import { Editor, editorHead, editorRef, watchesOwn } from "../../src/a2ui/views.ts";
@@ -39,6 +39,7 @@ export const views = () => [
       object.fields.text = (await resource.require(FileContent).text()) ?? "";
     },
     watches: watchesOwn,
+    autosave: "save",
     components: (object) => [
       column("root", ["head", "body", "actions", "status"]),
       ...editorHead(bind("/title")),
