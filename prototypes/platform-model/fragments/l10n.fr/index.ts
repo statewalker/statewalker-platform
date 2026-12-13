@@ -4,4 +4,5 @@ import { defineSidecar } from "../../src/model/fragment.ts";
 import { L10N } from "../l10n/api.ts";
 import messages from "./messages.json" with { type: "json" };
 
-export default defineSidecar({ of: L10N, locale: "fr", messages });
+// language.svg: this language's badge, in place of the English one on View > Display Language…
+export default defineSidecar({ of: L10N, locale: "fr", messages, assets: ["language.svg"] });

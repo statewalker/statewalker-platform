@@ -182,12 +182,6 @@ const runItem = (scope: CommandScope, input: Record<string, unknown>) =>
 const fromList = (v: unknown) =>
   (Array.isArray(v) ? v.map(String) : String(v ?? "").split("\n")).filter(Boolean);
 
-/** A row of tool buttons from the data at `path` ({ title, command } each). */
-const toolbar = (id: string, path: string) => [
-  { id, component: "Row", children: { componentId: `${id}.item`, path }, align: "center" },
-  ...act(`${id}.item`, bind("title"), "run", { command: bind("command") }, "borderless"),
-];
-
 export const views = () => [
   viewType({
     type: EXPLORER_TYPE,
@@ -224,7 +218,8 @@ export const views = () => [
       column("root", ["head", "tree", "transfer"]),
       row("head", ["head.title", "tools"], { justify: "spaceBetween" }),
       text("head.title", bind("/labels/title"), "h4"),
-      ...toolbar("tools", "/toolbar"),
+      // the toolbar's items, icons from the explorer's assets (web/workbench.tsx `Toolbar`)
+      { id: "tools", component: "Toolbar", menu: "toolbar" },
       {
         id: "tree",
         component: "Column",

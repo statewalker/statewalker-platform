@@ -28,6 +28,8 @@ export interface MenuItem {
   when?: string[];
   key?: string;
   args?: Json;
+  /** A name the page draws, or an asset's URL (the runtime resolved "asset:<file>"). */
+  icon?: string;
 }
 
 /** Items only the page can run, by menu id ("file", "view"). */
@@ -67,6 +69,7 @@ export const runOn = (client: ClientStub, surfaceId: string, name: string, conte
 export const entries = (items: MenuItem[], select: (item: MenuItem) => void): MenuEntry[] =>
   items.map((item, i) => ({
     label: item.title,
+    icon: item.icon,
     hint: item.key,
     separator: i > 0 && items[i - 1]?.group !== item.group,
     destructive: item.command === "files/delete",
@@ -147,6 +150,35 @@ export function useDrop(p: Pick<ComponentProps, "client" | "surfaceId">, to: str
 }
 
 // ---- keys -------------------------------------------------------------------------------------
+
+/**
+ * A view object's menu items (its data at `menu`, "toolbar" by default) as a row of buttons: an
+ * item with an icon shows the icon (its title the tooltip and the accessible name), any other its
+ * title. A click runs the object's `run` action with the item's command.
+ */
+export function Toolbar({ client, surfaceId, props }: ComponentProps) {
+  const model = useModel(client, surfaceId);
+  const items: MenuItem[] = model[String(props.menu ?? "toolbar")] ?? [];
+  return (
+    <div className="flex items-center gap-0.5" role="toolbar">
+      {items.map((item) => (
+        <Button
+          key={`${item.command}-${item.title}`}
+          size={item.icon ? "icon" : "sm"}
+          variant="ghost"
+          className={item.icon ? "size-8" : undefined}
+          title={item.title}
+          aria-label={item.title}
+          onClick={() =>
+            runOn(client, surfaceId, "run", { command: item.command, args: item.args })
+          }
+        >
+          {item.icon ? <Icon name={item.icon} /> : item.title}
+        </Button>
+      ))}
+    </div>
+  );
+}
 
 /** Does a keydown match "Ctrl+Shift+N", "F2", "Delete", "Ctrl+,"? (Ctrl is Cmd on a Mac.) */
 function matches(spec: string, e: KeyboardEvent): boolean {

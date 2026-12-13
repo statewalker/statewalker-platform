@@ -6,14 +6,24 @@
 //                   does: the AWS SDK's fetch-based build (its package.json "browser" field), which
 //                   CellB's own esbuild bundling would not pick
 //   buildWeb()      web/build: the page (app.js, React; app.css, Tailwind), CellB's worker host (cellb-host.js), the
-//                   fragments' client halves (fragments/<id>.js), the Worker for the browser
+//                   fragments' client halves (fragments/<id>.js) and assets (fragments/<id>/assets/,
+//                   from each fragment folder's assets/: icons, a sidecar's per language), the
+//                   Worker for the browser
 //                   (worker.js, by cellb's bundleWorkerForBrowser), wrangler.json, and the vendored
 //                   files the page loads at run time (EmbedPDF, sqlite3.wasm)
 //
 // `node scripts/build.ts` builds both.
 
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { dirname } from "node:path";
 import { rolldown } from "rolldown";
@@ -43,6 +53,22 @@ async function bundle(
   await build.close();
 }
 
+/** The files a fragment declares, copied; a declared file missing, or a file not declared,
+ * fails the build (the runtime knows only the declared ones). */
+export function copyAssets(from: string, fragment: AnyFragment, to: string): void {
+  const present = existsSync(from) ? readdirSync(from) : [];
+  const declared = fragment.assets ?? [];
+  const missing = declared.filter((f) => !present.includes(f));
+  const undeclared = present.filter((f) => !declared.includes(f));
+  if (missing.length || undeclared.length)
+    throw new Error(
+      `${fragment.id}: assets ${[...missing.map((f) => `missing ${f}`), ...undeclared.map((f) => `not declared ${f}`)].join(", ")}`,
+    );
+  if (!declared.length) return;
+  mkdirSync(to, { recursive: true });
+  for (const file of declared) copyFileSync(`${from}/${file}`, `${to}/${file}`);
+}
+
 export async function buildWorkerd(): Promise<void> {
   mkdirSync(`${root}workerd`, { recursive: true });
   await bundle(`${root}src/hosts/worker.ts`, `${root}workerd/worker.js`, "browser", [
@@ -67,7 +93,8 @@ export async function buildWeb(): Promise<void> {
   );
   await bundle(`${root}web/cellb-host.ts`, `${out}/cellb-host.js`, "browser");
 
-  // The fragments' client halves: fragments/<folder>/<client.source> -> build/fragments/<id>.js
+  // The fragments' client halves: fragments/<folder>/<client.source> -> build/fragments/<id>.js;
+  // their assets: fragments/<folder>/assets/<file> -> build/fragments/<id>/assets/<file>
   for (const folder of readdirSync(`${root}fragments`)) {
     const fragment = (await import(`${root}fragments/${folder}/index.ts`)).default as AnyFragment;
     if (fragment.client)
@@ -76,6 +103,11 @@ export async function buildWeb(): Promise<void> {
         `${out}/fragments/${fragment.id}.js`,
         "browser",
       );
+    copyAssets(
+      `${root}fragments/${folder}/assets`,
+      fragment,
+      `${out}/fragments/${fragment.id}/assets`,
+    );
   }
 
   // EmbedPDF as published (self-contained ES modules + PDFium wasm), for the PDF fragment

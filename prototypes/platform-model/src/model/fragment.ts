@@ -118,6 +118,9 @@ export interface MenuItem {
   key?: string;
   /** Fixed arguments; a context menu adds `uri`. */
   args?: Record<string, unknown>;
+  /** An icon: one the page draws by name ("folder"), or an asset of the contributing fragment,
+   * "asset:<file>", which the runtime turns into its URL in the interface language. */
+  icon?: string;
 }
 
 export interface MenuContribution extends MenuItem {
@@ -265,6 +268,14 @@ export interface Fragment<
   /** A sidecar's main fragment: its texts count as that fragment's own, and a runtime with the
    * main fragment loads it too (unless excluded). See `defineSidecar`. */
   sidecarOf?: string;
+  /** A sidecar's locale. */
+  locale?: string;
+  /**
+   * Files of its `assets/` folder (icons, images), by name: the build serves them beside the page
+   * (`fragments/<id>/assets/<file>`). A sidecar's file of the same name replaces the main
+   * fragment's in its locale (`L10n.asset`).
+   */
+  assets?: readonly string[];
   settings?: St;
   /** Adapters and commands of other fragments (or the runtime) this one needs, by token. */
   requires?: readonly Token[];
@@ -287,10 +298,14 @@ export const defineSidecar = (o: {
   locale: string;
   version?: string;
   messages: Readonly<Record<string, string>>;
+  /** Files of its `assets/` folder: the main fragment's of the same name, for this locale. */
+  assets?: readonly string[];
 }): Fragment => ({
   id: `${o.of}.${o.locale}`,
   version: o.version ?? "1.0.0",
   sidecarOf: o.of,
+  locale: o.locale,
+  assets: o.assets,
   contributes: () => [messages(o.locale, o.messages)],
 });
 
@@ -323,6 +338,13 @@ export function contribute(
     setting: (handle, key) => handle.require(Settings).get(`${fragment.id}/${key}`),
   };
   const contributions = fragment.contributes?.(f) ?? [];
+  if (fragment.assets?.length)
+    registry.addAssets({
+      namespace: fragment.sidecarOf ?? fragment.id,
+      source: fragment.id,
+      locale: fragment.locale,
+      files: fragment.assets,
+    });
   for (const c of contributions) {
     if (c.kind === "command" && registry.command(c.id))
       throw new Error(`Fragment "${fragment.id}": command "${c.id}" is taken`);

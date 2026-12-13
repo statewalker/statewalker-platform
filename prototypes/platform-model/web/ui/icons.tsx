@@ -66,7 +66,18 @@ const PATHS: Record<string, ReactNode> = {
   ],
 };
 
+/** An icon by name, or a fragment's asset by its URL ("fragments/<id>/assets/x.svg"): drawn as a
+ * mask in the text's colour, as the named ones are. */
 export function Icon({ name, className }: { name: string; className?: string }) {
+  if (name.includes("/"))
+    return (
+      <span
+        aria-hidden="true"
+        className={cn("inline-block size-4 shrink-0 bg-current", className)}
+        // relative to the page's modules, as a fragment's client half is (this runs as build/app.js)
+        style={{ mask: `url("${new URL(name, import.meta.url)}") center / contain no-repeat` }}
+      />
+    );
   return (
     <svg
       viewBox="0 0 24 24"

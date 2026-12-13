@@ -19,6 +19,8 @@ export default defineFragment({
   version: "1.0.0",
   title: "Language",
   settings: defaults,
+  // its badge on View > Display Language… ("EN"); each sidecar gives its own ("FR", "DE", "RU")
+  assets: ["language.svg"],
   requires: [Settings, Workbench],
   contributes: () => [
     provide(L10n, { level: "workspace", create: (ws) => new WorkspaceL10n(ws) }),
@@ -72,6 +74,11 @@ export default defineFragment({
       },
       "Set the display language",
     ),
-    menu(SetLanguage, { menu: "view", title: "Display Language…", group: "9" }),
+    menu(SetLanguage, {
+      menu: "view",
+      title: "Display Language…",
+      group: "9",
+      icon: "asset:language.svg",
+    }),
   ],
 });

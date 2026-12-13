@@ -66,6 +66,8 @@ export default defineFragment({
   version: "1.0.0",
   title: "Files",
   settings: defaults,
+  // the toolbar's icons (Lucide's), served beside the page; a sidecar may replace any per language
+  assets: ["new-file.svg", "new-folder.svg", "refresh.svg", "collapse.svg"],
   requires: [ProjectFiles, FileContent, Views, Settings, Workbench, L10n],
   client: { source: "client.ts", components: [FILE_TRANSFER] },
   contributes: () => [

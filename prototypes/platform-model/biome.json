@@ -7,7 +7,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!data", "!workerd", "!web/build", "!**/*.css", "!**/*.md"]
+    "includes": ["**", "!data", "!workerd", "!web/build", "!**/*.css", "!**/*.md", "!**/*.svg"]
   },
   "formatter": {
     "enabled": true,

@@ -642,6 +642,23 @@ export async function scenario({
       .rows.map((r: Json) => r.size)
       .filter(Boolean),
   });
+  // Assets: the menu item's icon is the French sidecar's badge; the explorer's toolbar icons are
+  // its own (no sidecar replaces them)
+  const languageItem = tab
+    .model(WB)
+    .menus.bar[2].items.find((i: Json) => i.command === SetLanguage.id);
+  assert.equal(languageItem.icon, "fragments/org.example.l10n.fr/assets/language.svg");
+  assert.deepEqual(
+    tab.model(EXP).toolbar.map((i: Json) => i.icon),
+    [
+      "fragments/org.example.explorer/assets/new-file.svg",
+      "fragments/org.example.explorer/assets/new-folder.svg",
+      "fragments/org.example.explorer/assets/refresh.svg",
+      "fragments/org.example.explorer/assets/collapse.svg",
+      undefined, // "+ S3": a title, no icon
+    ].slice(0, tab.model(EXP).toolbar.length),
+  );
+  show("icons in French", { language: languageItem.icon, toolbar: tab.model(EXP).toolbar.length });
   const frenchDelete = run(Delete, { uri: `${DOCS}/data.json` });
   const frenchAsk = await dialog(agent);
   show("a dialog in French", {

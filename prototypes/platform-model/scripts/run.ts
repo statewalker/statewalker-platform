@@ -229,6 +229,7 @@ const TYPES: Record<string, string> = {
   json: "application/json",
   css: "text/css",
   png: "image/png",
+  svg: "image/svg+xml",
 };
 
 /** The page's files, and /api answered by `handler` (a Request => Response), if any. */
@@ -522,8 +523,17 @@ async function runBrowser() {
     await bar.getByRole("button", { name: "Fichier" }).click();
     await page.getByRole("menuitem", { name: "Nouveau fichier…" }).waitFor();
     await shot("6-french-menu");
+    // the French sidecar's asset, served beside the page as an SVG
+    const badge = await page.evaluate(() =>
+      fetch("build/fragments/org.example.l10n.fr/assets/language.svg").then(
+        async (r) => `${r.headers.get("content-type")} ${(await r.text()).includes(">FR<")}`,
+      ),
+    );
+    if (badge !== "image/svg+xml true") throw new Error(`the French badge: ${badge}`);
     await page.keyboard.press("Escape");
     await bar.getByRole("button", { name: "Affichage" }).click();
+    await page.getByRole("menuitem", { name: "Langue d'affichage…" }).waitFor();
+    await shot("6-french-view-menu"); // the language item's badge: the French sidecar's asset
     await page.getByRole("menuitem", { name: "Paramètres" }).click();
     const parametres = page.getByRole("dialog", { name: "Paramètres" });
     await parametres.getByText("Confirmer la suppression").waitFor();

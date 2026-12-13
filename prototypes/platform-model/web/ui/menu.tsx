@@ -4,10 +4,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { Icon } from "./icons.tsx";
 import { cn } from "./utils.ts";
 
 export interface MenuEntry {
   label: string;
+  /** An icon at the left (web/ui/icons.tsx: a name, or an asset's URL). */
+  icon?: string;
   /** A key shown at the right ("Ctrl+C"). */
   hint?: string;
   /** A line above it (the start of a group). */
@@ -89,6 +92,13 @@ export function Menu({
             onPointerEnter={() => setActive(i)}
             onClick={() => choose(item)}
           >
+            {items.some((x) => x.icon) ? (
+              item.icon ? (
+                <Icon name={item.icon} className="size-4 text-muted-foreground" />
+              ) : (
+                <span className="size-4" />
+              )
+            ) : null}
             <span className="flex-1">{item.label}</span>
             {item.hint ? (
               <span className="ml-auto pl-4 text-xs tracking-widest text-muted-foreground">

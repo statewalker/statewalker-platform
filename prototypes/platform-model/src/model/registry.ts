@@ -20,6 +20,14 @@ import type { MenuItem, SettingSpec, SettingsGroup } from "./fragment.ts";
 
 /** A message bundle as the registry keeps it: whose keys (namespace), from whom (source), and
  * whether the namespace's owner gave it (the fragment or a sidecar of it) or a pack. */
+/** A fragment's asset files: its own (no locale), or a sidecar's for its main fragment. */
+export interface Assets {
+  namespace: string;
+  source: string;
+  locale?: string;
+  files: readonly string[];
+}
+
 export interface Bundle {
   locale: string;
   namespace: string;
@@ -58,6 +66,7 @@ export class Registry {
   #settingsGroups: (SettingsGroup & { source: string })[] = [];
   #settings: (SettingSpec & { source: string })[] = [];
   #bundles: Bundle[] = [];
+  #assets: Assets[] = [];
   revision = 0;
 
   add(provider: Provider): () => void {
@@ -95,6 +104,15 @@ export class Registry {
 
   addMessages(bundle: Bundle): void {
     this.#bundles.push(bundle);
+  }
+
+  addAssets(assets: Assets): void {
+    this.#assets.push(assets);
+  }
+
+  /** Every fragment's asset files, in contribution order. */
+  assets(): readonly Assets[] {
+    return this.#assets;
   }
 
   /** Every message bundle, in contribution order. */
@@ -178,6 +196,7 @@ export class Registry {
     this.#settingsGroups = this.#settingsGroups.filter((g) => g.source !== source);
     this.#settings = this.#settings.filter((s) => s.source !== source);
     this.#bundles = this.#bundles.filter((b) => b.source !== source);
+    this.#assets = this.#assets.filter((a) => a.source !== source);
     this.revision++;
   }
 

@@ -34,8 +34,20 @@ const ENTRIES = ["file", "directory"];
 const ANY = ["file", "directory", "mount"];
 
 export const menus = () => [
-  menu(NewFile, { menu: "file", title: "New File…", group: "1", key: "Alt+N" }),
-  menu(NewFolder, { menu: "file", title: "New Folder…", group: "1", key: "Alt+Shift+N" }),
+  menu(NewFile, {
+    menu: "file",
+    title: "New File…",
+    group: "1",
+    key: "Alt+N",
+    icon: "asset:new-file.svg",
+  }),
+  menu(NewFolder, {
+    menu: "file",
+    title: "New Folder…",
+    group: "1",
+    key: "Alt+Shift+N",
+    icon: "asset:new-folder.svg",
+  }),
   menu(OpenFile, { menu: "file", title: "Open File…", group: "2", key: "Alt+O" }),
   menu(NewPanel, { menu: "file", title: "New File Panel", group: "3" }),
   menu(Refresh, { menu: "file", title: "Refresh", group: "8" }),
@@ -52,10 +64,10 @@ export const menus = () => [
   menu(Properties, { menu: "view", title: "File Properties", group: "1", key: "Alt+Enter" }),
   menu(CollapseAll, { menu: "view", title: "Collapse All", group: "2" }),
 
-  menu(NewFile, { menu: "explorer/title", title: "+ File" }),
-  menu(NewFolder, { menu: "explorer/title", title: "+ Folder" }),
-  menu(Refresh, { menu: "explorer/title", title: "Refresh" }),
-  menu(CollapseAll, { menu: "explorer/title", title: "Collapse" }),
+  menu(NewFile, { menu: "explorer/title", title: "New File…", icon: "asset:new-file.svg" }),
+  menu(NewFolder, { menu: "explorer/title", title: "New Folder…", icon: "asset:new-folder.svg" }),
+  menu(Refresh, { menu: "explorer/title", title: "Refresh", icon: "asset:refresh.svg" }),
+  menu(CollapseAll, { menu: "explorer/title", title: "Collapse All", icon: "asset:collapse.svg" }),
 
   menu(OpenResource, { menu: "explorer/context", title: "Open", group: "1", when: FILE }),
   menu(OpenWith, { menu: "explorer/context", title: "Open With…", group: "1", when: FILE }),

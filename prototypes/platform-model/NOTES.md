@@ -784,6 +784,24 @@ preferences are stored in settings.
     reload.
   - `test/sidecars.test.ts`; scenario step 14 removes the explorer's French sidecar (the
     workbench stays French, the explorer's items fall back to English) and installs it back.
+- **Assets** (asked on 2026-12-13: "add assets"): files a fragment ships, a sidecar's per
+  language.
+  - A fragment lists the files of its `assets/` folder (`assets: [...]` on the fragment or in
+    `defineSidecar`). The runtime knows only the names (workerd has no file system); the build
+    copies the files to `web/build/fragments/<id>/assets/` and fails on a declared file missing
+    or a file not declared (`copyAssets`, also checked by a test).
+  - `L10n.asset(namespace, file)` gives the URL in the interface language: a sidecar's file for
+    a locale of the chain, else the fragment's own (`assetUrl`). URLs are relative to the page's
+    modules, as a client half's `module` is.
+  - Menu items take `icon`: a name the page draws, or `"asset:<file>"` of the contributor,
+    resolved by `L10n.menus`. The page draws an asset icon as a CSS mask in the text's colour, so
+    it follows the theme like the named ones.
+  - Used: the explorer's toolbar is icon buttons (`Toolbar`, its four icons copied from Lucide,
+    ISC, in `fragments/explorer/assets/`), and New File / New Folder carry them in the File menu.
+    The localized one: View > Display Language… shows a badge, "EN" from the l10n fragment,
+    "DE", "FR", "RU" from its sidecars.
+  - Biome skips `*.svg` (it lints them as HTML and asks for a title; these are masks, labelled
+    by their buttons).
 - **Resolution** after system.l10n:
   - for each locale of the chain (`fr-CA`, `fr`, then `en`), the namespace's own bundles, then
     language packs';
@@ -824,14 +842,12 @@ preferences are stored in settings.
 - **A fragment's client component takes string props only** (`web/components.tsx` declares each
   as a bindable string), so FileTransfer's labels are three props, not one object.
 
-**Screenshots:** `data/files-6-french-menu.png`, `files-6-french-settings.png` (the User scope
+**Screenshots:** `data/files-6-french-menu.png`, `files-6-french-view-menu.png` (the French
+badge), `files-6-french-settings.png` (the User scope
 sets the language), `files-6-french-dark.png` (after a reload: still French, dark).
 
 ## Open, not answered here
 
-- **Sidecars' assets** (localized icons, images): a sidecar gives texts only, which covers labels
-  and descriptions (settings, groups, dialogs). An icon per language needs assets served from a
-  fragment's folder; today icons are names the page draws (`web/ui/icons.tsx`).
 
 - **Identity and access** (root#704): no principal reaches a handle yet. The obvious place is the
   envelope `serveFragment` already carries, checked by providers' `create` (decline = invisible).

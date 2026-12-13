@@ -26,7 +26,7 @@ import { Button as UiButton } from "./ui/button.tsx";
 import { CardContent, Separator, Card as UiCard } from "./ui/card.tsx";
 import { Input, Label, Textarea } from "./ui/input.tsx";
 import { cn } from "./ui/utils.ts";
-import { Workbench } from "./workbench.tsx";
+import { Toolbar, Workbench } from "./workbench.tsx";
 
 const str = (v: unknown) => (v === undefined || v === null ? "" : String(v));
 const def = (name: string) => ({
@@ -289,6 +289,7 @@ export function pageRegistry(context: ClientContext) {
     },
     // Components that draw their view object's whole data model (no bound properties)
     Workbench: { render: Workbench, schema: schema("Workbench", {}) },
+    Toolbar: { render: Toolbar, schema: schema("Toolbar", { menu: { type: "string" } }) },
     FilePanel: { render: FilePanel, schema: schema("FilePanel", {}) },
     SettingsDialog: { render: SettingsDialog, schema: schema("SettingsDialog", {}) },
   });

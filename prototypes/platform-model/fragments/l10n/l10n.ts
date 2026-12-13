@@ -7,7 +7,7 @@
 // text always wins over a pack's. Plurals (not in system.l10n): with a numeric `count`, the key's
 // `Intl.PluralRules` form comes first (`items.few`: "{count} элемента").
 
-import type { Bundle } from "../../src/model/registry.ts";
+import type { Assets, Bundle } from "../../src/model/registry.ts";
 import { Settings } from "../../src/model/runtime-api.ts";
 import type { Workspace } from "../../src/model/workspace.ts";
 import {
@@ -47,6 +47,22 @@ export function translator(bundles: readonly Bundle[], namespace: string, locale
   return Object.assign(t, { locale }) as Translate;
 }
 
+/** The URL (relative to the page) of `namespace`'s asset `file` in `locale`: the file of a
+ * sidecar for a locale of the chain (`fr-CA`, then `fr`), else the fragment's own. */
+export function assetUrl(
+  assets: readonly Assets[],
+  namespace: string,
+  file: string,
+  locale: string,
+): string | undefined {
+  const ours = assets.filter((a) => a.namespace === namespace && a.files.includes(file));
+  const found =
+    localeChain(locale)
+      .map((l) => ours.find((a) => a.locale && same(a.locale, l)))
+      .find(Boolean) ?? ours.find((a) => !a.locale);
+  return found && `fragments/${found.source}/assets/${file}`;
+}
+
 export class WorkspaceL10n implements L10nApi {
   #workspace: Workspace;
 
@@ -72,11 +88,16 @@ export class WorkspaceL10n implements L10nApi {
     return translator(this.#workspace.registry.bundles(), namespace, await this.locale());
   }
 
-  async menus<T extends { menu: string; command: string; title: string; source: string }>(
-    items: T[],
-  ) {
+  async asset(namespace: string, file: string) {
+    return assetUrl(this.#workspace.registry.assets(), namespace, file, await this.locale());
+  }
+
+  async menus<
+    T extends { menu: string; command: string; title: string; source: string; icon?: string },
+  >(items: T[]) {
     const locale = await this.locale();
     const bundles = this.#workspace.registry.bundles();
+    const assets = this.#workspace.registry.assets();
     const bySource = new Map<string, Translate>();
     const t = (source: string) => {
       const found = bySource.get(source) ?? translator(bundles, source, locale);
@@ -86,6 +107,9 @@ export class WorkspaceL10n implements L10nApi {
     return items.map((item) => ({
       ...item,
       title: t(item.source)(`menus.${item.menu}.${item.command}`, item.title),
+      ...(item.icon?.startsWith("asset:")
+        ? { icon: assetUrl(assets, item.source, item.icon.slice(6), locale) }
+        : {}),
     }));
   }
 }

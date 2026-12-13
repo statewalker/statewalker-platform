@@ -43,10 +43,15 @@ export interface L10nApi {
   locales(): string[];
   /** The texts of `namespace` (a fragment id) in the interface language. */
   translator(namespace: string): Promise<Translate>;
-  /** Menu items with their titles translated (each by its contributor's texts). */
-  menus<T extends { menu: string; command: string; title: string; source: string }>(
+  /** Menu items with their titles translated (each by its contributor's texts) and their
+   * "asset:<file>" icons turned into URLs. */
+  menus<T extends { menu: string; command: string; title: string; source: string; icon?: string }>(
     items: T[],
   ): Promise<T[]>;
+  /** The URL of `namespace`'s asset `file` in the interface language, relative to the page's
+   * modules (as a client half's `module` is: web/build/): a
+   * sidecar's file for the language's chain, else the fragment's own; undefined when none has it. */
+  asset(namespace: string, file: string): Promise<string | undefined>;
 }
 
 export const L10n = adapterToken<L10nApi>("l10n/api");
