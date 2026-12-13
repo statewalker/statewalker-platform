@@ -655,11 +655,12 @@ export const commands = () => [
     Properties,
     async ({ workspace }, { uri }) => {
       if (uri) await reveal(workspace, uri);
-      return {
-        surfaceId: await workspace
-          .require(Views)
-          .open({ id: PROPERTIES_VIEW, type: PROPERTIES_TYPE }),
-      };
+      const views = workspace.require(Views);
+      // An open panel is not loaded again by open: it shows the selection reveal just made.
+      if (await views.get(PROPERTIES_VIEW)) await views.reload(PROPERTIES_VIEW);
+      const surfaceId = await views.open({ id: PROPERTIES_VIEW, type: PROPERTIES_TYPE });
+      workspace.require(Workbench).focus(surfaceId);
+      return { surfaceId };
     },
     "Properties",
   ),

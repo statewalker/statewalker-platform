@@ -771,6 +771,31 @@ async function runBrowser() {
       throw new Error("the downloaded bytes");
     console.log("   Download saved up.txt");
     await shot("17-toolbar");
+
+    console.log("\n21. Editors save by themselves; Properties shows a file and comes to the front");
+    await row("up.txt").click();
+    const UP = "editor:resource://notes/up.txt";
+    await code(UP).fill("typed, never saved by hand\n");
+    await page.waitForFunction(
+      async ([r]) =>
+        (
+          await (window as Json).pm.call("runtime", r, "run", "files/read", {
+            uri: "resource://notes/up.txt",
+          })
+        ).text === "typed, never saved by hand\n",
+      [RT],
+      { polling: 200, timeout: 10000 },
+    );
+    console.log("   typed in up.txt: written to the file with no Save");
+    // on a phone one view shows at a time: Properties must replace the explorer on screen
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.getByRole("button", { name: "Files", exact: true }).click();
+    await row("welcome.md").click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Properties", exact: true }).click();
+    await panel("properties").getByText("URI: resource://notes/welcome.md").waitFor();
+    await shot("18-properties-phone");
+    await page.setViewportSize({ width: 1280, height: 800 });
+    console.log("   context menu > Properties: the panel shows welcome.md, in front");
     console.log(
       "   screenshots: data/browser.png, data/browser-phone.png, data/browser-pdf.png\n\nOK: the page works",
     );

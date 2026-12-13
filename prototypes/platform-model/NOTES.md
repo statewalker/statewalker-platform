@@ -1035,6 +1035,33 @@ Tests: `test/editors.test.ts` (Open With's labels; the focus of an open file), `
 - upload works from the toolbar and from a folder's context menu (Playwright's file chooser);
 - Download saves the file (`data/files-16-open-with.png`, `files-17-toolbar.png`).
 
+## 19. Editors save by themselves; Properties comes to the front (branch `feat/autosave-properties`, merged here)
+
+**Asked by the human on 2026-12-13.**
+- **Auto-save** is a property of a view type, not of each editor's client: `autosave: "save"`
+  (`ViewType`, src/views/runtime-views.ts) names the action a subscriber's writes run once typing
+  pauses for `AUTOSAVE_MS` (500 ms). The text editor, the Markdown editor and the rich-text editor
+  set it. Done in the runtime, it saves what any subscriber types (a page, an agent writing
+  `/text`), and a page closed mid-typing loses nothing the runtime received.
+  - The catch: the save writes the file, the file's change reloads the editor, and the reload put
+    back the file's text, taking away what was typed during the save. `RuntimeViews` now counts a
+    subscriber's writes per object and the writes each run of the autosave action covered; while
+    some are not covered, a reload keeps the fields as typed. The manual Save (button, Mod-S) is
+    the same action and counts the same way.
+  - Closing an editor with writes not yet saved runs the save first. `close` now runs in the
+    object's chain, after its pending actions.
+  - Last writer wins, as before: a change of the file from elsewhere while typing is overwritten
+    by the next save.
+- **Properties** (`files/properties`) revealed the file and opened the panel, but an open panel is
+  not loaded again by `Views.open`, and nothing brought it forward. It now reloads an open panel
+  and calls `Workbench.focus` (§18), so the panel shows the file named and comes to the front, in
+  DockView and in the phone's stack.
+
+Tests: `test/editors.test.ts` (typing saves; typing during a save is kept), `test/explorer.test.ts`
+(Properties on a second file while open; focus). Page step 21: typing writes the file with no
+Save; at phone width, the context menu's Properties shows welcome.md
+(`data/files-18-properties-phone.png`).
+
 ## Open, not answered here
 
 

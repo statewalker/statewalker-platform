@@ -48,7 +48,7 @@ export const views = (f: Link) => [
     view: Editor,
     create: (resource) => ({ open: async () => editorRef(EDITOR, resource.uri) }),
   }),
-  // The editor, a view object per note: the text is a shared field, Save writes it, and any write
+  // The editor, a view object per note: the text is a shared field, Save (or a pause in typing) writes it, and any write
   // of the note (from this editor, another connection or a command) reloads text and outline.
   viewType({
     type: EDITOR,
@@ -72,6 +72,7 @@ export const views = (f: Link) => [
       object.fields.text = (await resource.require(FileContent).text()) ?? "";
     },
     watches: watchesOwn,
+    autosave: "save",
     components: (object) => [
       column("root", ["head", "body", "actions", "status", "divider", "outline.title", "outline"]),
       ...editorHead(bind("/title")),
