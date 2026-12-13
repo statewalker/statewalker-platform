@@ -93,8 +93,14 @@ test("an S3 key is in the user's vault: sealed by a page, never stored in clear"
   const [mount] = (await h.api("profile", "alice", "getSetting", USER_MOUNTS)) as Json[];
   expect(mount.files.s3.secretAccessKey).toBe(`vault:${KEY}`);
   expect(await h.api("profile", "alice", "vaultKeys")).toEqual([KEY]);
-  expect(JSON.stringify(await h.api("profile", "alice", "dump"))).not.toContain("s3cr3t-value");
   expect(await fill(F, { key: `vault:${KEY}` })).toEqual({ key: "s3cr3t-value" });
+  // in clear nowhere on disk: not the profile, not the runtime, not the files instance that used it
+  for (const [kind, name] of [
+    ["profile", "alice"],
+    ["runtime", F],
+    ["fragment", `${F}/org.example.files`],
+  ] as const)
+    expect(JSON.stringify(await h.api(kind, name, "dump")), kind).not.toContain("s3cr3t-value");
 
   // after a sleep the runtime holds no secret: with no page it is locked; a page unseals it
   first.close();

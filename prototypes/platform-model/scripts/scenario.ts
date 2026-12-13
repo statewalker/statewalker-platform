@@ -50,6 +50,7 @@ import {
   THEME_SETTING,
   ToggleTheme,
 } from "../fragments/workbench/api.ts";
+import { apiPath, type Kind } from "../src/cells/rpc.ts";
 import { Vault } from "../src/model/runtime-api.ts";
 import type { CommandToken } from "../src/model/tokens.ts";
 import { servePageFiles } from "../src/storage/page-files.ts";
@@ -66,12 +67,23 @@ import { Subscriber } from "../src/views/subscriber.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON, checked by the asserts
 type Json = any;
-export type Api = (
-  kind: "runtime" | "fragment" | "profile",
-  name: string,
-  method: string,
-  ...args: unknown[]
-) => Promise<Json>;
+export type Api = (kind: Kind, name: string, method: string, ...args: unknown[]) => Promise<Json>;
+
+/** The scenario's calls as requests to an edge (src/hosts/edge.ts): the runtime's public methods,
+ * and everything it inspects by the debug routes (the edge must serve them: DEBUG_API "1"). */
+export const viaFetch =
+  (fetcher: (request: Request) => Promise<Response>): Api =>
+  async (kind, name, method, ...args) => {
+    const res = await fetcher(
+      new Request(`http://local${apiPath(kind, method)}`, {
+        method: "POST",
+        body: JSON.stringify({ name, args }),
+      }),
+    );
+    const body = (await res.json()) as { value?: unknown; error?: string };
+    if (body.error) throw new Error(body.error);
+    return body.value ?? undefined;
+  };
 
 export interface S3Target {
   endpoint: string;
@@ -350,7 +362,10 @@ export async function scenario({
   show("paper.pdf opens in the PDF fragment's viewer", viewer);
   assert.equal(viewer?.uri, "resource://notes/paper.pdf");
   assert.match(
-    atob(await rt(A, "call", "resource://notes/paper.pdf", CONTENT, "base64")),
+    atob(
+      (await rt(A, "run", "files/read", { uri: "resource://notes/paper.pdf", encoding: "base64" }))
+        .base64,
+    ),
     /^%PDF-1\.4/,
   );
   show(

@@ -3,8 +3,10 @@
 //
 // Simplified against kernel.core (NOTES.md §3): one Worker holds every class ("stub" placement of
 // do-active-runtime); one generic FragmentDO hosts every fragment's server half, named
-// "<app runtime>/<fragment id>"; one RPC method per class, `call(method, args)`, instead of
-// serveFragment's envelope + method allowlist.
+// "<app runtime>/<fragment id>"; one RPC method per class, `call(method, args)`, answering only the
+// methods its kind lists (src/cells/rpc.ts). Requests go through the edge (src/hosts/edge.ts):
+// the runtime's public methods, the content route and the WebSocket upgrades; the debug routes
+// only with DEBUG_API = "1".
 //
 // Subscribers of the runtime's view hub connect with a WebSocket: GET /ws/runtime/<name> is
 // forwarded to that runtime's Durable Object, which accepts the socket and serves its hub over it
@@ -17,23 +19,24 @@ import { catalog } from "../../apps/catalog.ts";
 import type { Env } from "../cells/env.ts";
 import { FragmentCell } from "../cells/fragment-cell.ts";
 import { ProfileCell } from "../cells/profile-cell.ts";
+import { dispatch, type Kind } from "../cells/rpc.ts";
 import { RuntimeCell } from "../cells/runtime-cell.ts";
 import { socketPort } from "../views/runtime-views.ts";
+import { edge } from "./edge.ts";
 
 declare const WebSocketPair: new () => { 0: WebSocket; 1: WebSocket & { accept(): void } };
 
 abstract class Cell extends DurableObject<Env> {
   abstract cell: object;
+  abstract kind: Kind;
 
   call(method: string, args: unknown[] = []) {
-    const fn = (this.cell as Record<string, unknown>)[method];
-    if (typeof fn !== "function" || method === "constructor")
-      throw new Error(`No method "${method}"`);
-    return fn.apply(this.cell, args);
+    return dispatch(this.kind, this.cell, method, args);
   }
 }
 
 export class AppRuntimeDO extends Cell {
+  kind = "runtime" as const;
   cell = new RuntimeCell(this.ctx.storage, this.env, catalog);
 
   /** A subscriber connection to the view hub (/ws/runtime/…), or a page's storage connection
@@ -55,33 +58,15 @@ export class AppRuntimeDO extends Cell {
 }
 
 export class FragmentDO extends Cell {
+  kind = "fragment" as const;
   cell = new FragmentCell(this.ctx.storage, catalog);
 }
 
 export class ProfileDO extends Cell {
+  kind = "profile" as const;
   cell = new ProfileCell(this.ctx.storage);
 }
 
-const BINDINGS = { runtime: "RUNTIME", fragment: "FRAGMENT", profile: "PROFILE" } as const;
-
-// POST /api/<runtime|fragment|profile>/<method>  { name, args }  ->  { value } | { error }
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
-    const [, api, kind, method] = new URL(request.url).pathname.split("/");
-    if (api === "ws" && (kind === "runtime" || kind === "storage") && method)
-      return env.RUNTIME.getByName(decodeURIComponent(method)).fetch(request);
-    const binding = BINDINGS[kind as keyof typeof BINDINGS];
-    if (api !== "api" || !binding || request.method !== "POST")
-      return Response.json(
-        { error: "POST /api/<runtime|fragment|profile>/<method>" },
-        { status: 404 },
-      );
-    const { name, args = [] } = (await request.json()) as { name: string; args?: unknown[] };
-    try {
-      const value = await env[binding].getByName(name).call(method, args);
-      return Response.json({ value: value ?? null });
-    } catch (e) {
-      return Response.json({ error: String((e as Error)?.message ?? e) }, { status: 500 });
-    }
-  },
+  fetch: (request: Request, env: Env): Promise<Response> => edge(request, env),
 };

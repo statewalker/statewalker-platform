@@ -35,6 +35,7 @@ import type { Catalog } from "../model/catalog.ts";
 import { checkRequires, contribute } from "../model/fragment.ts";
 import { Registry } from "../model/registry.ts";
 import {
+  Content,
   isVaultRef,
   PageFiles,
   type RuntimeApi,
@@ -439,6 +440,21 @@ export class RuntimeCell {
     return view.open();
   }
 
+  /** A resource's bytes and MIME type, for the content route (src/hosts/edge.ts); undefined when
+   * it has none. */
+  async readContent(uri: string) {
+    await this.#ready();
+    const resource = this.#ws.resource(uri);
+    const bytes = await resource.require(Content).bytes();
+    return bytes && { bytes, mime: resource.mime ?? "application/octet-stream" };
+  }
+
+  /** Writes a resource's bytes, from the content route. */
+  async writeContent(uri: string, bytes: Uint8Array) {
+    await this.#ready();
+    await this.#ws.resource(uri).require(Content).write(bytes);
+  }
+
   /** Runs a command a fragment contributed; its reply is JSON (A2UI messages for UI commands). */
   async run(command: string, args: unknown = {}) {
     await this.#ready();
@@ -490,6 +506,11 @@ export class RuntimeCell {
       wakes: this.wakes,
       links: this.links,
     };
+  }
+
+  /** Everything stored, as the host's disk holds it (debug: the checks that no secret is kept). */
+  dump() {
+    return Object.fromEntries(this.kv.list());
   }
 
   // ---- what every app runtime provides (platform.md: "by default the Application Runtime

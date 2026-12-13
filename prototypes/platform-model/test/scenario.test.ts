@@ -1,19 +1,18 @@
 // The scenario on the in-process host: SqliteFilesApi on stand-in Durable Object storage, and a
-// project in a temporary directory through the node backend.
+// project in a temporary directory through the node backend; every call through the edge.
 
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
 import { s3Target } from "../scripts/s3-target.ts";
-import { type Api, scenario } from "../scripts/scenario.ts";
+import { scenario, viaFetch } from "../scripts/scenario.ts";
 import "../src/hosts/node-backends.ts";
 import { localHost } from "../src/hosts/local-host.ts";
 
 test("the scenario, in process", async () => {
-  const h = localHost(catalog);
-  const api: Api = async (kind, name, method, ...args) =>
-    JSON.parse(JSON.stringify((await h.api(kind, name, method, ...args)) ?? null)) ?? undefined;
+  const h = localHost(catalog, { debug: true });
+  const api = viaFetch(h.fetch); // through the edge, as on the Worker hosts
   const dir = mkdtempSync(`${tmpdir()}/platform-model-`);
   await scenario({
     api,

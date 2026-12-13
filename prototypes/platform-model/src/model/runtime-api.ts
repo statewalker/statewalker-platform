@@ -46,6 +46,15 @@ export const isVaultRef = (value: unknown): value is string =>
 export const Settings = adapterToken<SettingsApi>("runtime/settings");
 export const Vault = adapterToken<VaultApi>("runtime/vault");
 
+/** A resource's bytes, as the runtime serves them to its clients (the content route,
+ * src/hosts/edge.ts): what a client half reads and uploads. The fragment that stores resources
+ * provides it (the files fragment). */
+export interface ContentApi {
+  bytes(): Promise<Uint8Array | undefined>;
+  write(bytes: Uint8Array): Promise<void>;
+}
+export const Content = adapterToken<ContentApi>("runtime/content");
+
 /** The runtime's view hub, as fragments reach it: publish a view object (every subscriber
  * connection gets its surface), reload or close one. */
 export interface ViewsApi {

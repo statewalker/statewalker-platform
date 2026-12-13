@@ -46,6 +46,9 @@ const meta = (resource: Resource) =>
     return { format: f, width: Number(w), height: Number(h) };
   });
 
+const base64 = (bytes: Uint8Array) =>
+  btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(""));
+
 export const views = () => [
   provide(Meta, {
     level: "resource",
@@ -95,7 +98,7 @@ export const views = () => [
           })
         : t("viewer.info", "{format} image", { format: m.format });
       object.data.src = real
-        ? `data:${resource.mime};base64,${await resource.require(FileContent).base64()}`
+        ? `data:${resource.mime};base64,${base64((await resource.require(FileContent).bytes()) ?? new Uint8Array())}`
         : "";
       object.data.thumb = real
         ? ""

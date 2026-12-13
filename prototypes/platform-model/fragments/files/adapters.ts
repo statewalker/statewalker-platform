@@ -7,7 +7,7 @@
 import { tryReadFile, tryReadText, writeText } from "@statewalker/webrun-files";
 import { type FilesRpc, newFilesRpcClient } from "@statewalker/webrun-files-rpc";
 import { provide } from "../../src/model/fragment.ts";
-import { PageFiles, Vault } from "../../src/model/runtime-api.ts";
+import { Content, PageFiles, Vault } from "../../src/model/runtime-api.ts";
 import type { Project } from "../../src/model/workspace.ts";
 import { isPageBackend } from "../../src/storage/page-files.ts";
 import { FileContent, type FilesSpec, ProjectFiles } from "./api.ts";
@@ -18,9 +18,6 @@ const LIST_LIMIT = 500; // a project mounted on a big folder lists its first 500
 /** The storage a project declares; a project with none keeps its files in this instance. */
 const storageOf = (project: Project): FilesSpec =>
   (project.options.files as FilesSpec | undefined) ?? { backend: "sqlite", root: project.name };
-
-const base64 = (bytes: Uint8Array) =>
-  btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(""));
 
 export const adapters = (f: Link) => [
   provide(ProjectFiles, {
@@ -67,17 +64,10 @@ export const adapters = (f: Link) => [
         path,
         text: () => resource.memo("files/text", () => tryReadText(files, path)),
         bytes,
-        base64: async () => {
-          const b = await bytes();
-          return b && base64(b);
-        },
         async write(content) {
           if (typeof content === "string") await writeText(files, path, content);
           else await files.write(path, [content]);
           resource.changed();
-        },
-        async writeBase64(content) {
-          await this.write(Uint8Array.from(atob(content), (c) => c.charCodeAt(0)));
         },
         async remove() {
           const removed = await files.remove(path);
@@ -87,5 +77,11 @@ export const adapters = (f: Link) => [
         exists: () => files.exists(path),
       };
     },
+  }),
+
+  // What the runtime serves to clients by URI (its content route) is this resource's FileContent.
+  provide(Content, {
+    level: "resource",
+    create: (resource) => resource.get(FileContent),
   }),
 ];

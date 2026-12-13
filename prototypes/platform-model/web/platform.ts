@@ -5,8 +5,11 @@
 //   ?host=browser  the platform runs in this tab: CellB in a Dedicated Worker (cellb-host.ts)
 //                  answers the API and relays the runtime's WebSocket to a MessagePort
 //
-// JSON API: POST /api/<runtime|fragment|profile>/<method> { name, args } -> { value } | { error }
+// The runtime's edge (src/hosts/edge.ts): POST /api/runtime/<method> { name, args } -> { value } |
+// { error }; a resource's bytes by GET and PUT /api/runtime/content; with `?debug=1` (the
+// scenario's run in a tab), the debug routes too.
 
+import { apiPath, contentPath, type Kind } from "../src/cells/rpc.ts";
 import type { CommandToken } from "../src/model/tokens.ts";
 import { type Port, socketPort } from "../src/views/runtime-views.ts";
 
@@ -17,28 +20,37 @@ export const RUNTIME = params.get("runtime") ?? "alice/files";
 export const APPLICATION = params.get("app") ?? "org.example.files-app";
 export const BOOT = params.get("boot") !== "none";
 
-type Send = (path: string, body: string) => Promise<string>;
+/** A request to the edge: the server's by fetch, or the tab's CellB by a message. */
+type Send = (
+  path: string,
+  init: { method: string; body?: string | Uint8Array },
+) => Promise<Response>;
 
 function workerTransport() {
-  const worker = new Worker(
-    new URL("./cellb-host.js", import.meta.url) /* this module runs as build/app.js */,
-    { type: "module" },
-  );
-  const pending = new Map<number, (body: string) => void>();
+  const url = new URL("./cellb-host.js", import.meta.url); /* this module runs as build/app.js */
+  if (params.get("debug") === "1") url.searchParams.set("debug", "1");
+  const worker = new Worker(url, { type: "module" });
+  const pending = new Map<number, (response: Response) => void>();
   let next = 0;
   const ready = new Promise<void>((resolve, reject) => {
     worker.addEventListener("message", ({ data }) => {
       if (data.ready) resolve();
       if (data.failed) reject(new Error(data.failed));
-      if (data.id !== undefined) pending.get(data.id)?.(data.body);
+      if (data.id !== undefined)
+        pending.get(data.id)?.(
+          new Response(data.body, {
+            status: data.status,
+            headers: data.type ? { "content-type": data.type } : {},
+          }),
+        );
     });
   });
-  const send: Send = async (path, body) => {
+  const send: Send = async (path, { method, body }) => {
     await ready;
     const id = next++;
     return new Promise((resolve) => {
       pending.set(id, resolve);
-      worker.postMessage({ id, path, body });
+      worker.postMessage({ id, path, method, body });
     });
   };
   /** A connection to a runtime's view hub, relayed by the worker. */
@@ -53,13 +65,32 @@ function workerTransport() {
 
 const worker = HOST === "browser" ? workerTransport() : undefined;
 const send: Send =
-  worker?.send ?? ((path, body) => fetch(path, { method: "POST", body }).then((r) => r.text()));
+  worker?.send ?? ((path, { method, body }) => fetch(path, { method, body: body as BodyInit }));
 
-export async function call(kind: string, name: string, method: string, ...args: unknown[]) {
-  const reply = JSON.parse(await send(`/api/${kind}/${method}`, JSON.stringify({ name, args })));
+/** A method of a Durable Object: the runtime's public ones, or, on a debug edge, any listed. */
+export async function call(kind: Kind, name: string, method: string, ...args: unknown[]) {
+  const res = await send(apiPath(kind, method), {
+    method: "POST",
+    body: JSON.stringify({ name, args }),
+  });
+  const reply = await res.json();
   if (reply.error) throw new Error(reply.error);
   return reply.value ?? undefined;
 }
+
+/** Resources' bytes of this page's runtime, by URI: what client halves read and upload. */
+export const content = {
+  async read(uri: string): Promise<Uint8Array | undefined> {
+    const res = await send(contentPath(RUNTIME, uri), { method: "GET" });
+    if (res.status === 404) return undefined;
+    if (!res.ok) throw new Error((await res.json()).error);
+    return new Uint8Array(await res.arrayBuffer());
+  },
+  async write(uri: string, bytes: Uint8Array): Promise<void> {
+    const res = await send(contentPath(RUNTIME, uri), { method: "PUT", body: bytes });
+    if (!res.ok) throw new Error((await res.json()).error);
+  },
+};
 
 /** A method of this page's app runtime. */
 export const rt = (method: string, ...args: unknown[]) => call("runtime", RUNTIME, method, ...args);

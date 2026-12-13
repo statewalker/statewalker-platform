@@ -48,4 +48,25 @@ export class FragmentCell {
   stats() {
     return { wakes: this.wakes, keys: this.kv.list().map(([k]) => k) };
   }
+
+  /** Everything in its kv and the tables beside it (the `sqlite` storages' files), as the host's
+   * disk holds them (debug: the checks that no secret is kept). */
+  dump() {
+    const { sql } = this.#storage;
+    const tables = sql
+      .exec("SELECT name FROM sqlite_master WHERE type = 'table'")
+      .toArray()
+      .map((r) => String(r.name));
+    return Object.fromEntries(
+      tables.map((t) => [
+        t,
+        sql
+          .exec(`SELECT * FROM "${t}"`)
+          .toArray()
+          .map((row) =>
+            Object.values(row).map((v) => (v instanceof Uint8Array ? `<${v.length} bytes>` : v)),
+          ),
+      ]),
+    );
+  }
 }

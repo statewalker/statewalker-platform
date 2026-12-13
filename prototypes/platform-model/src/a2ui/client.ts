@@ -1,12 +1,21 @@
 // PROTOTYPE: what a fragment's client half gets from the page: a renderer to define catalog
-// components on, and the page's runtime API (the same JSON API every host answers). A client half
+// components on, and what the runtime's edge offers a client (src/hosts/edge.ts): its commands,
+// and resources' bytes by URI. Never an adapter's method: the runtime's edge is closed. A client half
 // builds plain DOM (or renders into it with the page's React, a shared chunk of the page's build),
 // so it needs no framework of the page's: the page wraps each element in a React component of
 // its registry (web/components.tsx).
 
 export interface ClientContext {
-  /** A method of the app runtime the page is attached to: call, open, run, action, … */
-  runtime(method: string, ...args: unknown[]): Promise<unknown>;
+  /** Runs a command of the app runtime the page is attached to; its reply is JSON. */
+  run(command: string, args?: unknown): Promise<unknown>;
+  /** Resources' bytes, by URI, through the runtime's content route. */
+  content: ResourceContent;
+}
+
+export interface ResourceContent {
+  /** The bytes; undefined when the resource has none. */
+  read(uri: string): Promise<Uint8Array | undefined>;
+  write(uri: string, bytes: Uint8Array): Promise<void>;
 }
 
 /** What one instance of a component gets: the page's context, and its surface's input. */

@@ -23,7 +23,7 @@ import { createRoot } from "react-dom/client";
 import { type ClientRenderer, draftText, type InstanceContext } from "../../src/a2ui/client.ts";
 import { RICH_TEXT_EDITOR, type RichTextEditorProps } from "./api.ts";
 import { blocksToMarkdown, markdownToBlocks, normalizeMarkdown } from "./markdown.ts";
-import { DocumentUri, nodes, Runtime } from "./nodes.tsx";
+import { Content, DocumentUri, nodes } from "./nodes.tsx";
 import { schemaDefinition } from "./schema.ts";
 import { Toolbar } from "./toolbar.tsx";
 
@@ -72,7 +72,7 @@ function RichText({
         }
       }}
     >
-      <Runtime.Provider value={context.runtime}>
+      <Content.Provider value={context.content}>
         <DocumentUri.Provider value={shown.uri}>
           <EditorProvider
             key={shown.revision}
@@ -101,7 +101,7 @@ function RichText({
             </div>
           </EditorProvider>
         </DocumentUri.Provider>
-      </Runtime.Provider>
+      </Content.Provider>
     </div>
   );
 }

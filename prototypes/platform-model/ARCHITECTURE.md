@@ -395,8 +395,9 @@ await workspace.require(Workbench).ask({
 - **A throwing `create` breaks the lookup**; to decline, return `undefined`.
 - **A view object's data is recomputed by its type's `load` after every action**, so an action
   that wants to leave a message keeps it in a key `load` does not set (`status ??= ""`).
-- **The JSON API cannot carry bytes.** `FileContent.bytes()` returns a `Uint8Array`, which turns
-  into an object of numbers over JSON. The page asks for `base64()`.
+- **The JSON API carries no bytes.** A client half reads and uploads a resource's bytes through
+  the runtime's content route (`GET`/`PUT /api/runtime/content`, the `runtime/content` adapter),
+  and JSON callers pass base64 to `files/read` and `files/write`.
 
 ## Reference
 
@@ -411,6 +412,6 @@ await workspace.require(Workbench).ask({
 | `resource.memo(key, compute)` / `changed()` | `src/model/workspace.ts` | derived values, recomputed after a change |
 | `Settings`, `Vault`, `RuntimeApi` | `src/model/runtime-api.ts` | what every runtime provides |
 | `registerFilesBackend(name, open)`, `FilesSpec` | `src/storage/files-backends.ts` | FilesApi backends per host |
-| `runtime.run(id, args)` / `commands()` / `call(uri, id, method, args)` / `serve(port)` | `src/cells/runtime-cell.ts` | the client surface; `serve` serves the view hub to one connection |
+| `runtime.run(id, args)` / `commands()` / `readContent(uri)` / `serve(port)` | `src/cells/runtime-cell.ts` | the client surface (the edge: `src/hosts/edge.ts`, the methods by caller: `src/cells/rpc.ts`); `serve` serves the view hub to one connection. `call(uri, id, method, args)` and `open` are debug only |
 | `viewType({...})`, `Views` (`open`, `reload`, `close`, `list`) | `src/model/fragment.ts`, `src/model/runtime-api.ts` | view types and the hub, for fragments |
 | `ViewHub`, `serve(hub, port)`, `ViewClient` | `src/views/` | the hub, one connection, a subscriber without a screen |

@@ -18,6 +18,8 @@ import {
   WriteFile,
 } from "./api.ts";
 
+const base64 = (bytes: Uint8Array) =>
+  btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(""));
 const unbase64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
 /** The project and path a resource URI names ("" for a project's root). */
@@ -51,7 +53,7 @@ export const commands = () => [
       const content = resource.require(FileContent);
       return {
         ...(encoding === "base64"
-          ? { base64: (await content.base64()) ?? "" }
+          ? { base64: base64((await content.bytes()) ?? new Uint8Array()) }
           : { text: (await content.text()) ?? "" }),
         mimeType: resource.mime,
         size: stats.size,

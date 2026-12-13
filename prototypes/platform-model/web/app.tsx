@@ -47,7 +47,7 @@ import {
   pageStorages,
   servePageStorages,
 } from "./page-storages.ts";
-import { APPLICATION, BOOT, call, connect, HOST, RUNTIME, rt, run } from "./platform.ts";
+import { APPLICATION, BOOT, call, connect, content, HOST, RUNTIME, rt, run } from "./platform.ts";
 import { type SurfaceMirror, useSurfaceMirror, ViewsSurface } from "./shared-views-react/index.ts";
 import { Button } from "./ui/button.tsx";
 import { Badge } from "./ui/card.tsx";
@@ -424,7 +424,7 @@ async function boot() {
     for (const [uri, text] of Object.entries(SEED)) await run(WriteFile, { uri, text });
   }
   // The fragments' client halves define their components before the first surface arrives.
-  const page = pageRegistry({ runtime: rt });
+  const page = pageRegistry({ run: (command, args) => rt("run", command, args), content });
   for (const { module } of (await rt("clientModules")) as { module: string }[]) {
     const url = new URL(module, import.meta.url).href; // this module runs as build/app.js
     ((await import(/* @vite-ignore */ url)) as ClientModule).activate(page);
