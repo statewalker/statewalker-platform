@@ -9,7 +9,6 @@
 import { type ClientRenderer, draftText, type InstanceContext } from "../../src/a2ui/client.ts";
 import { createCodeEditor, languageOf } from "../../src/a2ui/code-editor.ts";
 import { OpenResource } from "../explorer/api.ts";
-import { FileContent } from "../files/api.ts";
 import { MARKDOWN_EDITOR, type MarkdownEditorProps } from "./api.ts";
 import { createRenderer } from "./render.ts";
 
@@ -49,10 +48,10 @@ function preview(uri: string, context: InstanceContext) {
     for (const img of element.querySelectorAll<HTMLImageElement>("img[data-file-src]")) {
       const src = img.dataset.fileSrc ?? "";
       const type = IMAGE_TYPES[src.split(".").pop()?.toLowerCase() ?? ""] ?? "image/png";
-      void context
-        .runtime("call", src, FileContent.id, "base64")
-        .then((b64) => {
-          if (b64) img.src = `data:${type};base64,${b64}`;
+      void context.content
+        .read(src)
+        .then((bytes) => {
+          if (bytes) img.src = URL.createObjectURL(new Blob([bytes.slice()], { type }));
         })
         .catch(() => undefined);
     }
@@ -62,7 +61,7 @@ function preview(uri: string, context: InstanceContext) {
     if (!a) return;
     if (a.dataset.fileUri) {
       e.preventDefault();
-      void context.runtime("run", OpenResource.id, { uri: a.dataset.fileUri });
+      void context.run(OpenResource.id, { uri: a.dataset.fileUri });
     } else if (a.getAttribute("href")?.startsWith("#")) {
       e.preventDefault();
       element

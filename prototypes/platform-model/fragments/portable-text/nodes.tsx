@@ -14,17 +14,15 @@ import {
   useEditor,
 } from "@portabletext/editor";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
-import { FileContent } from "../files/api.ts";
+import type { ResourceContent } from "../../src/a2ui/client.ts";
 import { t } from "./i18n.ts";
 
 /** This fragment's texts in the interface language (its bundles in fragment.client.jsonc). */
 
 /** The document's URI, so relative image paths resolve against it. */
 export const DocumentUri = createContext<string | undefined>(undefined);
-/** The runtime's API (the page's): images next to the document are read through it. */
-export const Runtime = createContext<
-  ((method: string, ...args: unknown[]) => Promise<unknown>) | undefined
->(undefined);
+/** Resources' bytes through the runtime's content route: images next to the document. */
+export const Content = createContext<ResourceContent | undefined>(undefined);
 
 const HEADINGS = { h1: "h1", h2: "h2", h3: "h3", h4: "h4", h5: "h5", h6: "h6" } as const;
 
@@ -231,7 +229,7 @@ const table = defineBlockObject({
 /** An image's source: web and data URLs as they are, paths read through the files commands. */
 function FileImage({ src, alt, className }: { src: string; alt: string; className: string }) {
   const base = useContext(DocumentUri);
-  const runtime = useContext(Runtime);
+  const content = useContext(Content);
   const [url, setUrl] = useState<string | undefined>();
   useEffect(() => {
     if (/^(https?|data|blob):/i.test(src)) {
@@ -244,19 +242,20 @@ function FileImage({ src, alt, className }: { src: string; alt: string; classNam
     } catch {
       target = undefined;
     }
-    if (!target?.startsWith("resource:") || !runtime) return;
+    if (!target?.startsWith("resource:") || !content) return;
     let current = true;
     const ext = target.split(".").pop()?.toLowerCase();
     const type = ext === "svg" ? "image/svg+xml" : ext === "jpg" ? "image/jpeg" : `image/${ext}`;
-    runtime("call", decodeURI(target), FileContent.id, "base64")
-      .then((b64) => {
-        if (current && b64) setUrl(`data:${type};base64,${b64}`);
+    content
+      .read(decodeURI(target))
+      .then((bytes) => {
+        if (current && bytes) setUrl(URL.createObjectURL(new Blob([bytes.slice()], { type })));
       })
       .catch(() => undefined);
     return () => {
       current = false;
     };
-  }, [src, base, runtime]);
+  }, [src, base, content]);
   return url ? (
     <img src={url} alt={alt} className={className} />
   ) : (

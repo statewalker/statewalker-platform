@@ -4,25 +4,34 @@
 // Object's (@statewalker/db-sqlite-do/fake: node:sqlite with DO's limits); `sleep()` drops every
 // live cell and keeps the storages. `connect(runtime)` is a subscriber connection to a runtime's
 // view hub over a MessageChannel; `sleep()` closes them, as eviction closes a Durable Object's
-// sockets.
+// sockets. `fetch(request)` is the edge (edge.ts), as the Worker answers it; `debug` serves its
+// debug routes. `api` calls a Durable Object directly (the tests' inspection), and like every
+// host answers only the methods its kind lists (src/cells/rpc.ts).
 
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { newFakeDoStorage } from "@statewalker/db-sqlite-do/fake";
-import type { CellNamespace, Env } from "../cells/env.ts";
+import type { Env } from "../cells/env.ts";
 import { FragmentCell } from "../cells/fragment-cell.ts";
 import { ProfileCell } from "../cells/profile-cell.ts";
+import { dispatch, type Kind } from "../cells/rpc.ts";
 import { RuntimeCell } from "../cells/runtime-cell.ts";
 import type { Catalog } from "../model/catalog.ts";
 import type { Port } from "../views/runtime-views.ts";
+import { edge } from "./edge.ts";
 
-export type Kind = "runtime" | "fragment" | "profile";
+export type { Kind };
 
-export function localHost(catalog: Catalog) {
+interface Stub {
+  call(method: string, args?: unknown[]): Promise<unknown>;
+  fetch(request: Request): Promise<Response>;
+}
+
+export function localHost(catalog: Catalog, { debug = false } = {}) {
   const disks = new Map<string, DoSqlStorage>();
   const live = new Map<string, object>();
   const channels = new Set<MessageChannel>();
-  const namespace = (kind: Kind, make: (storage: DoSqlStorage) => object): CellNamespace => ({
-    getByName: (name) => ({
+  const namespace = (kind: Kind, make: (storage: DoSqlStorage) => object) => ({
+    getByName: (name: string): Stub => ({
       async call(method, args = []) {
         const key = `${kind}:${name}`;
         let storage = disks.get(key);
@@ -35,27 +44,28 @@ export function localHost(catalog: Catalog) {
           cell = make(storage);
           live.set(key, cell);
         }
-        const fn = (cell as Record<string, unknown>)[method];
-        if (typeof fn !== "function") throw new Error(`No method "${method}"`);
-        return structuredClone(await fn.apply(cell, structuredClone(args)));
+        return structuredClone(await dispatch(kind, cell, method, structuredClone(args)));
       },
       fetch: async () => new Response("no fetch in process", { status: 501 }),
     }),
   });
-  const env: Env = {
-    RUNTIME: namespace("runtime", (storage) => new RuntimeCell(storage, env, catalog)),
-    FRAGMENT: namespace("fragment", (storage) => new FragmentCell(storage, catalog)),
-    PROFILE: namespace("profile", (storage) => new ProfileCell(storage)),
+  const kinds = {
+    runtime: namespace("runtime", (storage) => new RuntimeCell(storage, env, catalog)),
+    fragment: namespace("fragment", (storage) => new FragmentCell(storage, catalog)),
+    profile: namespace("profile", (storage) => new ProfileCell(storage)),
   };
-  const kinds: Record<Kind, CellNamespace> = {
-    runtime: env.RUNTIME,
-    fragment: env.FRAGMENT,
-    profile: env.PROFILE,
-  };
+  const env = {
+    RUNTIME: kinds.runtime,
+    FRAGMENT: kinds.fragment,
+    PROFILE: kinds.profile,
+    DEBUG_API: debug ? "1" : undefined,
+  } as unknown as Env;
   return {
     env,
     api: (kind: Kind, name: string, method: string, ...args: unknown[]) =>
       kinds[kind].getByName(name).call(method, args),
+    /** A request to the edge, as the Worker answers it (no WebSocket upgrades: `connect`). */
+    fetch: (request: Request) => edge(request, env),
     /** A subscriber connection to the view hub of runtime `name` (or, `storage`, a page's
      * storage connection to it): the client's end. */
     connect(name: string, kind: "runtime" | "storage" = "runtime"): Port {

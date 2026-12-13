@@ -33,12 +33,8 @@ export interface FileContent {
   readonly path: string;
   text(): Promise<string | undefined>;
   bytes(): Promise<Uint8Array | undefined>;
-  /** For JSON transports (the page's API): the bytes as base64. */
-  base64(): Promise<string | undefined>;
   /** Writes, then marks the resource changed: every view derived from it recomputes. */
   write(content: string | Uint8Array): Promise<void>;
-  /** For JSON transports (the page's uploads): writes bytes given as base64. */
-  writeBase64(content: string): Promise<void>;
   remove(): Promise<boolean>;
   exists(): Promise<boolean>;
 }

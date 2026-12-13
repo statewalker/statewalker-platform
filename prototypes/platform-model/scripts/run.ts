@@ -21,12 +21,12 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
 import { createRequire } from "node:module";
 import { catalog } from "../apps/catalog.ts";
-import { type Kind, localHost } from "../src/hosts/local-host.ts";
+import { localHost } from "../src/hosts/local-host.ts";
 import { type Port, socketPort } from "../src/views/runtime-views.ts";
 import { Subscriber } from "../src/views/subscriber.ts";
 import { buildWeb, buildWorkerd, root } from "./build.ts";
 import { s3Target } from "./s3-target.ts";
-import { type Api, type Mounted, minimalPdf, scenario } from "./scenario.ts";
+import { type Api, type Mounted, minimalPdf, scenario, viaFetch } from "./scenario.ts";
 import { acceptWebSocket, bridge } from "./ws-server.ts";
 
 const host = process.argv[2] ?? "node";
@@ -35,20 +35,6 @@ const host = process.argv[2] ?? "node";
 type Json = any;
 
 type Fetcher = (request: Request) => Promise<Response>;
-
-const viaFetch =
-  (fetcher: Fetcher): Api =>
-  async (kind, name, method, ...args) => {
-    const res = await fetcher(
-      new Request(`http://local/api/${kind}/${method}`, {
-        method: "POST",
-        body: JSON.stringify({ name, args }),
-      }),
-    );
-    const body = (await res.json()) as { value?: unknown; error?: string };
-    if (body.error) throw new Error(body.error);
-    return body.value ?? undefined;
-  };
 
 /** A project in a directory of this machine (the `node` backend), checked with node:fs. */
 const nodeMount = (dir: string): Mounted => {
@@ -63,10 +49,8 @@ const nodeMount = (dir: string): Mounted => {
 
 async function runNode() {
   await import("../src/hosts/node-backends.ts");
-  const h = localHost(catalog);
-  // JSON round trip, as over HTTP: undefined becomes null
-  const api: Api = async (kind, name, method, ...args) =>
-    JSON.parse(JSON.stringify((await h.api(kind, name, method, ...args)) ?? null)) ?? undefined;
+  const h = localHost(catalog, { debug: true });
+  const api = viaFetch(h.fetch);
   await scenario({
     api,
     connect: async (name, kind) => h.connect(name, kind),
@@ -101,7 +85,9 @@ const app :Workerd.Worker = (
   durableObjectStorage = (localDisk = "disk"),
   bindings = [ (name = "RUNTIME", durableObjectNamespace = "AppRuntimeDO"),
                (name = "FRAGMENT", durableObjectNamespace = "FragmentDO"),
-               (name = "PROFILE", durableObjectNamespace = "ProfileDO") ],
+               (name = "PROFILE", durableObjectNamespace = "ProfileDO"),
+               # the scenario inspects the Durable Objects through the debug routes
+               (name = "DEBUG_API", text = "1") ],
 );
 `,
   );
@@ -158,7 +144,22 @@ async function runCellb() {
   rmSync(data, { recursive: true, force: true });
   mkdirSync(data, { recursive: true });
   const mounts = [nodeMount(`${root}data/cellb-folder`)];
-  let project = await loadProject(root, { data });
+  // wrangler.jsonc with the debug routes on (DEBUG_API, for the scenario's inspection), the same
+  // Worker: a project folder of its own, since CellB reads the config from the folder
+  const folder = `${root}data/cellb-project`;
+  mkdirSync(folder, { recursive: true });
+  const config = JSON.parse(
+    readFileSync(`${root}wrangler.jsonc`, "utf8").replace(/^\s*\/\/.*$/gm, ""),
+  );
+  writeFileSync(
+    `${folder}/wrangler.json`,
+    JSON.stringify({
+      ...config,
+      main: "../../workerd/worker-node.js",
+      vars: { ...config.vars, DEBUG_API: "1" },
+    }),
+  );
+  let project = await loadProject(folder, { data });
   const sockets: { close(): void }[] = []; // open sockets keep the process alive
   if (project.unsupported.length) console.log("cellb unsupported:", project.unsupported);
   try {
@@ -182,7 +183,7 @@ async function runCellb() {
       restart: async () => {
         for (const ws of sockets.splice(0)) ws.close();
         await project.close();
-        project = await loadProject(root, { data });
+        project = await loadProject(folder, { data });
       },
       s3: await s3Target("cellb"),
     });
@@ -250,9 +251,14 @@ async function servePage(port: number, handler?: Fetcher, connect?: Connect): Pr
       const chunks = [];
       for await (const c of req) chunks.push(c);
       const response = await handler(
-        new Request(url, { method: req.method, body: Buffer.concat(chunks) }),
+        new Request(url, {
+          method: req.method,
+          body: req.method === "GET" || req.method === "HEAD" ? undefined : Buffer.concat(chunks),
+        }),
       );
-      res.writeHead(response.status, { "content-type": "application/json" });
+      res.writeHead(response.status, {
+        "content-type": response.headers.get("content-type") ?? "application/octet-stream",
+      });
       res.end(Buffer.from(await response.arrayBuffer()));
       return;
     }
@@ -295,7 +301,8 @@ async function runBrowser() {
   const page = await (await browser.newContext()).newPage();
   page.on("pageerror", (e) => console.log("page error:", e.message));
   const open = async (query: string) => {
-    await page.goto(`http://127.0.0.1:8798/?host=browser&${query}`);
+    // debug=1: the tab's Worker serves the debug routes the scenario inspects through
+    await page.goto(`http://127.0.0.1:8798/?host=browser&debug=1&${query}`);
     await page.evaluate(() => (window as Json).pm.booted);
   };
   try {
@@ -817,18 +824,8 @@ async function serve() {
   let connect: Connect | undefined;
   if (kind === "node") {
     await import("../src/hosts/node-backends.ts");
-    const h = localHost(catalog);
-    handler = async (req) => {
-      const [, , kindName, method] = new URL(req.url).pathname.split("/");
-      const { name, args = [] } = (await req.json()) as { name: string; args?: unknown[] };
-      try {
-        return Response.json({
-          value: (await h.api(kindName as Kind, name, method, ...args)) ?? null,
-        });
-      } catch (e) {
-        return Response.json({ error: String((e as Error)?.message ?? e) }, { status: 500 });
-      }
-    };
+    const h = localHost(catalog); // no debug routes: a person's page
+    handler = h.fetch;
     connect = async (name, kind) => {
       const port = h.connect(name, kind) as MessagePort;
       return { port, close: () => port.close() };

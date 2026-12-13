@@ -1,8 +1,9 @@
 // PROTOTYPE: CellB in the page's Dedicated Worker: the same Worker and Durable Objects as on
 // workerd and Node (src/hosts/entry-browser.ts, bundled by scripts/build.ts with cellb's
 // bundleWorkerForBrowser), cells in SQLite on OPFS (opfs-sahpool), files backends `sqlite`,
-// `opfs` and `local`. The page sends `{ id, path, body }`; the reply is `{ id, body }` (the JSON
-// the API answers).
+// `opfs` and `local`. The page sends `{ id, path, method, body }`, a request to the edge
+// (src/hosts/edge.ts); the reply is `{ id, status, type, body }` (the response's bytes). Loaded
+// with `?debug=1` (the scenario's run), the Worker's DEBUG_API is "1": the debug routes answer.
 //
 // A subscriber connection: the page sends `{ connect: <runtime> }` with a MessagePort; this worker
 // opens the runtime's WebSocket (GET /ws/runtime/<name>, the same route as on workerd and CellB
@@ -22,7 +23,7 @@ interface Socket {
 }
 const scope = self as unknown as {
   onmessage: (e: MessageEvent) => void;
-  postMessage(message: unknown): void;
+  postMessage(message: unknown, transfer?: Transferable[]): void;
 };
 
 try {
@@ -30,6 +31,8 @@ try {
     fetch(new URL("./wrangler.json", import.meta.url)).then((r) => r.json()),
     fetch(new URL("./worker.js", import.meta.url)).then((r) => r.text()),
   ]);
+  if (new URL(import.meta.url).searchParams.get("debug") === "1")
+    config.vars = { ...config.vars, DEBUG_API: "1" };
   const sqlite3 = await sqlite3InitModule();
   // The pool is exclusive per worker: a reload can find the previous worker still holding it.
   let host: Host | undefined;
@@ -48,10 +51,14 @@ try {
     }
   }
   const runtime = host.runtime;
-  scope.onmessage = async ({ data: { id, path, body, connect, kind }, ports }) => {
+  scope.onmessage = async ({ data: { id, path, method, body, connect, kind }, ports }) => {
     if (connect) return relay(String(connect), ports[0], kind === "storage" ? kind : "runtime");
-    const res = await runtime.fetch(new Request(`http://browser${path}`, { method: "POST", body }));
-    scope.postMessage({ id, body: await res.text() });
+    const res = await runtime.fetch(new Request(`http://browser${path}`, { method, body }));
+    const bytes = await res.arrayBuffer();
+    scope.postMessage(
+      { id, status: res.status, type: res.headers.get("content-type"), body: bytes },
+      [bytes],
+    );
   };
   scope.postMessage({ ready: true });
 

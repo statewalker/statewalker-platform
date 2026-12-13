@@ -4,6 +4,7 @@
 // workspace what changed, which reloads the views showing it.
 
 import { Editor } from "../../src/a2ui/views.ts";
+import { fromBase64, toBase64 } from "../../src/model/base64.ts";
 import { command } from "../../src/model/fragment.ts";
 import { Settings, Views } from "../../src/model/runtime-api.ts";
 import type { View } from "../../src/model/tokens.ts";
@@ -619,7 +620,7 @@ export const commands = () => [
       const uris: string[] = [];
       for (const file of files) {
         const target = childUri(folder, file.name);
-        await workspace.resource(target).require(FileContent).writeBase64(file.base64);
+        await workspace.resource(target).require(FileContent).write(fromBase64(file.base64));
         uris.push(target);
       }
       if (uris[0]) await reveal(workspace, uris[0]);
@@ -634,8 +635,8 @@ export const commands = () => [
       const target = await workspace.require(State).target(uri);
       const at = locate(workspace, target);
       if ((await kindOf(at)) !== "file") throw new Error(`Not a file: ${target}`);
-      const base64 = await workspace.resource(target).require(FileContent).base64();
-      return { name: nameOf(target), base64: base64 ?? "" };
+      const bytes = await workspace.resource(target).require(FileContent).bytes();
+      return { name: nameOf(target), base64: toBase64(bytes ?? new Uint8Array()) };
     },
     "Download",
   ),

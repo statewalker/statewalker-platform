@@ -1062,6 +1062,67 @@ Tests: `test/editors.test.ts` (typing saves; typing during a save is kept), `tes
 Save; at phone width, the context menu's Properties shows welcome.md
 (`data/files-18-properties-phone.png`).
 
+## 20. One edge, a closed client surface (`src/hosts/edge.ts`, `src/cells/rpc.ts`)
+
+**Asked by the human on 2026-12-13:** start N0 of the consolidated specification (notes
+`2026/2026-12/2026-12-13/platform-spec-consolidated.md`): T1 (one edge), T2 (client halves stop
+calling adapters), T3 (no secret in clear anywhere on disk). Branch
+`prototype/platform-model-edge`, from §17's commit, then merged with §18.
+
+**Before:** the Worker answered `POST /api/<runtime|fragment|profile>/<method>`, and each Durable
+Object ran any method of its cell by name. Anyone reaching the Worker could read a profile
+(`dump`), delete a vault entry, or call a fragment's server half without its runtime. The page's
+client halves called adapters' methods (`call(uri, "files/content", "writeBase64", …)`), and
+bytes travelled as base64 in JSON.
+
+**What is built:**
+- **The methods each Durable Object answers, by caller** (`src/cells/rpc.ts`): `edge` (the
+  public JSON API, the app runtime only: `run`, `describe`, `commands`, `clientModules`, `create`,
+  `install`, `remove`), `host` (the content route's `readContent` / `writeContent`), `internal`
+  (the runtime calling its profile and its fragments' instances), `debug`. `dispatch` refuses
+  any other method on every host, so a stub typed by these lists (`src/cells/env.ts`:
+  `call<K>(method, args)` takes the method's parameters and gives its result) is the only way in.
+- **One edge, host-free** (`src/hosts/edge.ts`): the Worker's `fetch`, the in-process host's
+  `fetch` and the dev server answer through it. The profile and the fragment instances have no
+  route. The debug routes (`POST /debug/<kind>/<method>`, any listed method) answer only when the
+  Worker's `DEBUG_API` is "1": workerd's generated config, a CellB project folder written for the
+  run (`data/cellb-project/wrangler.json`, `vars`), `?debug=1` for the tab's CellB, and
+  `localHost(catalog, { debug: true })`. The scenario inspects through them (`viaFetch`), and
+  `serve` never sets it.
+- **The content route**: `GET`/`PUT /api/runtime/content?name=<runtime>&uri=<resource>`, a
+  resource's bytes with its MIME type, through the runtime's own contract `runtime/content`
+  (`Content` in `src/model/runtime-api.ts`), which the files fragment provides with its
+  `FileContent`. A client half gets `run(command, args)` and `content.read` / `content.write`
+  (`src/a2ui/client.ts`), never the runtime's methods. The PDF viewer and the images of the
+  Markdown preview and the Portable Text editor use it. `FileContent.base64` and `writeBase64`
+  are gone; the commands that carry bytes in JSON (`files/read`, `files/write`, §18's
+  `files/upload` and `files/download`) convert with `src/model/base64.ts`.
+- **T3 checked:** §17 had already put S3 keys in the vault. `test/user-mounts.test.ts` now also
+  checks that the key is in clear in none of the disks (the profile, the runtime, the files
+  instance that used it), through `dump` on each (debug).
+- Tests: `test/edge.test.ts` (closed routes, debug only when served, `dispatch` on every call,
+  the content route). All four hosts pass, and `serve node|cellb` answers 404 for the profile, fragment and debug routes.
+
+**Decisions:**
+- **Debug routes, not a second API.** The scenario checks the model itself (outlines, views,
+  disks) through adapters a client must not reach. They stay reachable for checks behind one
+  switch, off unless a run turns it on, rather than kept public or removed with the checks.
+- **The JSON API stays `POST /api/runtime/<method> { name, args }`.** The consolidated spec
+  sketches `/runtime/<name>/…` paths; what closes the edge is the list of methods, not the URL
+  shape, and the page, the runner and CellB's relay keep working unchanged.
+- **The page's storage connection already carries the vault** (§17), so T1's "one page-services
+  connection" needed no change: `/ws/storage/<name>` is it.
+- **Whole bytes, not a stream.** `readContent` returns the resource's bytes over DO RPC, as
+  `FileContent.bytes()` reads them. Streaming the route is possible later without changing a
+  client half.
+
+**What will surprise you:**
+- **CellB on Node reads a project's config from its folder only** (`loadProject(folder)`), so the
+  run writes `data/cellb-project/wrangler.json` with `main: "../../workerd/worker-node.js"` and the
+  `DEBUG_API` var; `serve cellb` loads the repository's `wrangler.jsonc`, without it.
+- **An image in a client half is an object URL now** (`URL.createObjectURL(new Blob([bytes]))`),
+  not a data URL; the image viewer's view object still sends a data URL, built by the runtime.
+
 ## Open, not answered here
 
 

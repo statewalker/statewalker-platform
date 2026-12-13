@@ -2,6 +2,7 @@
 // URI. Each goes through `FileContent` / `ProjectFiles` (so writes mark the resource changed and
 // open views follow); none knows a backend.
 
+import { fromBase64, toBase64 } from "../../src/model/base64.ts";
 import { command } from "../../src/model/fragment.ts";
 import type { Workspace } from "../../src/model/workspace.ts";
 import { L10n } from "../l10n/api.ts";
@@ -17,8 +18,6 @@ import {
   StatFile,
   WriteFile,
 } from "./api.ts";
-
-const unbase64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
 /** The project and path a resource URI names ("" for a project's root). */
 const locate = (workspace: Workspace, uri: string) => {
@@ -51,7 +50,7 @@ export const commands = () => [
       const content = resource.require(FileContent);
       return {
         ...(encoding === "base64"
-          ? { base64: (await content.base64()) ?? "" }
+          ? { base64: toBase64((await content.bytes()) ?? new Uint8Array()) }
           : { text: (await content.text()) ?? "" }),
         mimeType: resource.mime,
         size: stats.size,
@@ -65,7 +64,7 @@ export const commands = () => [
     WriteFile,
     async ({ workspace }, { uri, text, base64 }) => {
       if (text === undefined && base64 === undefined) throw new Error("write: text or base64");
-      const bytes = base64 !== undefined ? unbase64(base64) : new TextEncoder().encode(text);
+      const bytes = base64 !== undefined ? fromBase64(base64) : new TextEncoder().encode(text);
       await workspace.resource(uri).require(FileContent).write(bytes);
       return { uri, size: bytes.length };
     },

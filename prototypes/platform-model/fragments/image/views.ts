@@ -7,6 +7,7 @@
 
 import { bind, column, image, text } from "../../src/a2ui/messages.ts";
 import { Editor, editorHead, editorRef, watchesOwn } from "../../src/a2ui/views.ts";
+import { toBase64 } from "../../src/model/base64.ts";
 import { provide, viewType } from "../../src/model/fragment.ts";
 import { adapterToken, type Rendition, type View } from "../../src/model/tokens.ts";
 import type { Resource } from "../../src/model/workspace.ts";
@@ -95,7 +96,7 @@ export const views = () => [
           })
         : t("viewer.info", "{format} image", { format: m.format });
       object.data.src = real
-        ? `data:${resource.mime};base64,${await resource.require(FileContent).base64()}`
+        ? `data:${resource.mime};base64,${toBase64((await resource.require(FileContent).bytes()) ?? new Uint8Array())}`
         : "";
       object.data.thumb = real
         ? ""
