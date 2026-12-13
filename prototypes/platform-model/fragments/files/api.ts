@@ -60,16 +60,22 @@ export interface Entry {
 export const ReadFile = commandToken<
   { uri: string; encoding?: "text" | "base64" },
   { text?: string; base64?: string; mimeType: string; size: number; mtime?: number }
->("files/read");
+>("files/read", { access: "read", expose: ["agent", "mcp"] });
 /** Writes a file (creating its folders): `text`, or bytes as `base64`. */
 export const WriteFile = commandToken<
   { uri: string; text?: string; base64?: string },
   { uri: string; size: number }
->("files/write");
+>("files/write", { expose: ["agent", "mcp"] });
 export const StatFile = commandToken<
   { uri: string },
   (Entry & { exists: true }) | { uri: string; exists: false }
->("files/stat");
+>("files/stat", { access: "read", expose: ["agent", "mcp"] });
 /** A folder's entries; with no `uri`, the projects (each a root folder). */
-export const ListFiles = commandToken<{ uri?: string }, { entries: Entry[] }>("files/list");
-export const MimeType = commandToken<{ uri: string }, { mimeType: string }>("files/mime-type");
+export const ListFiles = commandToken<{ uri?: string }, { entries: Entry[] }>("files/list", {
+  access: "read",
+  expose: ["agent", "mcp"],
+});
+export const MimeType = commandToken<{ uri: string }, { mimeType: string }>("files/mime-type", {
+  access: "read",
+  expose: ["agent", "mcp"],
+});

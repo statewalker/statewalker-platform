@@ -14,6 +14,8 @@
 
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import { browserProjectRuntime } from "@statewalker/cellb/browser";
+import { generateKeypair } from "@statewalker/webrun-biscuit";
+import { hex } from "../src/auth/auth.ts";
 
 type Host = Awaited<ReturnType<typeof browserProjectRuntime>>;
 interface Socket {
@@ -33,6 +35,15 @@ try {
   ]);
   if (new URL(import.meta.url).searchParams.get("debug") === "1")
     config.vars = { ...config.vars, DEBUG_API: "1" };
+  // The gateway's key pair, made in this tab for its platform (Q2: the Worker holds it); the
+  // development issuer signs the page in (Q1).
+  const keys = generateKeypair();
+  config.vars = {
+    ...config.vars,
+    AUTH_PUBLIC_KEY: hex(keys.publicKey),
+    AUTH_SECRET_KEY: hex(keys.secretKey),
+    AUTH_DEV: "1",
+  };
   const sqlite3 = await sqlite3InitModule();
   // The pool is exclusive per worker: a reload can find the previous worker still holding it.
   let host: Host | undefined;
@@ -51,9 +62,15 @@ try {
     }
   }
   const runtime = host.runtime;
-  scope.onmessage = async ({ data: { id, path, method, body, connect, kind }, ports }) => {
-    if (connect) return relay(String(connect), ports[0], kind === "storage" ? kind : "runtime");
-    const res = await runtime.fetch(new Request(`http://browser${path}`, { method, body }));
+  scope.onmessage = async ({
+    data: { id, path, method, body, headers, connect, kind, token },
+    ports,
+  }) => {
+    if (connect)
+      return relay(String(connect), ports[0], kind === "storage" ? kind : "runtime", token);
+    const res = await runtime.fetch(
+      new Request(`http://browser${path}`, { method, body, headers }),
+    );
     const bytes = await res.arrayBuffer();
     scope.postMessage(
       { id, status: res.status, type: res.headers.get("content-type"), body: bytes },
@@ -62,8 +79,15 @@ try {
   };
   scope.postMessage({ ready: true });
 
-  async function relay(name: string, port: MessagePort, kind: "runtime" | "storage") {
-    const request = new Request(`http://browser/ws/${kind}/${encodeURIComponent(name)}`);
+  async function relay(
+    name: string,
+    port: MessagePort,
+    kind: "runtime" | "storage",
+    token: string,
+  ) {
+    const request = new Request(
+      `http://browser/ws/${kind}/${encodeURIComponent(name)}?token=${encodeURIComponent(token)}`,
+    );
     // A browser drops `Upgrade` from every Request; CellB reads it from an own `headers`
     // (cellb's `withUpgrade`, src/ws/upgrade.ts).
     const headers = new Headers({ Upgrade: "websocket" });

@@ -30,6 +30,7 @@
 // refs and field values (kv "views") and reopened on the first connection or command after a wake.
 
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
+import { AuthError, authorize, type Facts, type Level } from "../auth/auth.ts";
 import type { Adaptable } from "../model/adaptable.ts";
 import type { Catalog } from "../model/catalog.ts";
 import { checkRequires, contribute } from "../model/fragment.ts";
@@ -63,7 +64,42 @@ export interface RuntimeConfig {
   application: { id: string; version: string };
   overlay: { add: string[]; exclude: string[] };
   projects: (string | ProjectDeclaration)[];
+  /** Who else may use it, and how (the owner holds "admin"): the authorizer's `right` facts. */
+  access?: Record<string, Level>;
 }
+
+/** What a public method needs (src/auth/auth.ts): its operation's name and level. */
+const NEEDS: Record<string, Level> = {
+  describe: "read",
+  commands: "read",
+  clientModules: "read",
+  readContent: "read",
+  writeContent: "write",
+  create: "admin",
+  install: "admin",
+  remove: "admin",
+  share: "admin",
+};
+const OPERATION: Record<string, string> = {
+  readContent: "read-content",
+  writeContent: "write-content",
+};
+
+/** One authorized or refused call at the runtime's entry points; never a token. */
+export interface AuditLine {
+  id: string;
+  at: string;
+  user?: string;
+  runtime: string;
+  operation: string;
+  command?: string;
+  resource?: string;
+  decision: "allow" | "deny";
+  reason?: string;
+}
+
+/** What `entry` answers: the method's value, or why it was refused. */
+export type EntryReply = { value: unknown } | { status: 401 | 403; error: string };
 
 export interface CreateOptions {
   id: string;
@@ -104,6 +140,8 @@ export class RuntimeCell {
   #mounts: ProjectDeclaration[] | undefined;
   /** Secrets unsealed for this runtime, by vault key: in memory only, gone at sleep. */
   #secrets = new Map<string, Promise<unknown>>();
+  /** The last entry-point decisions (in memory; a real host ships them to its logs). */
+  #audit: AuditLine[] = [];
   #runtime: RuntimeApi = {
     addProject: async (declaration) => void (await this.addProject(declaration)),
     removeProject: async (name) => void (await this.removeProject(name)),
@@ -295,7 +333,7 @@ export class RuntimeCell {
 
   /** Serves the hub to one subscriber connection; returns the function that stops it. Frames
    * that arrive while the hub reopens wait. */
-  serve(port: Port): () => void {
+  serve(port: Port, as?: { user: string; readOnly: boolean }): () => void {
     const queued: { data: unknown }[] = [];
     let deliver: ((e: { data: unknown }) => void) | undefined;
     port.addEventListener("message", (e) => (deliver ? deliver(e) : queued.push(e)));
@@ -305,16 +343,19 @@ export class RuntimeCell {
     let stopped = false;
     void this.#views().then((hub) => {
       if (stopped) return;
-      stop = hub.serve({
-        postMessage: (data) => port.postMessage(data),
-        addEventListener: (_: "message", listener: (e: { data: unknown }) => void) => {
-          deliver = listener;
-          for (const e of queued.splice(0)) listener(e);
+      stop = hub.serve(
+        {
+          postMessage: (data) => port.postMessage(data),
+          addEventListener: (_: "message", listener: (e: { data: unknown }) => void) => {
+            deliver = listener;
+            for (const e of queued.splice(0)) listener(e);
+          },
+          removeEventListener: () => {
+            deliver = undefined;
+          },
         },
-        removeEventListener: () => {
-          deliver = undefined;
-        },
-      });
+        as,
+      );
     });
     return () => {
       stopped = true;
@@ -414,6 +455,122 @@ export class RuntimeCell {
     }
     this.#ws.removeProject(name);
     return this.#projects();
+  }
+
+  // ---- the entry points: a token, the authorizer, an audit line ---------------------------
+
+  /** Decides one request of `token` on this runtime (`name`: the runtime the edge routed to);
+   * writes its audit line. Returns the user, or throws an AuthError. */
+  #authorize(
+    token: string,
+    name: string,
+    operation: string,
+    needs: Level,
+    extra: { owner?: string; command?: Facts["command"]; resource?: string } = {},
+  ): string {
+    const config = this.kv.get<RuntimeConfig>("config");
+    const line = {
+      id: crypto.randomUUID(),
+      at: new Date().toISOString(),
+      runtime: name,
+      operation,
+      ...(extra.command ? { command: extra.command.id } : {}),
+      ...(extra.resource ? { resource: extra.resource } : {}),
+    };
+    try {
+      const user = authorize(token, this.#env.AUTH_PUBLIC_KEY, {
+        runtime: name,
+        owner: extra.owner ?? config?.owner ?? "",
+        operation,
+        needs,
+        command: extra.command,
+        resource: extra.resource,
+        rights: config?.access ?? {},
+      });
+      this.#log({ ...line, user, decision: "allow" });
+      return user;
+    } catch (e) {
+      const user = (e as AuthError).user;
+      this.#log({
+        ...line,
+        ...(user ? { user } : {}),
+        decision: "deny",
+        reason: (e as Error).message,
+      });
+      throw e;
+    }
+  }
+
+  #log(line: AuditLine) {
+    this.#audit.push(line);
+    if (this.#audit.length > 500) this.#audit.shift();
+  }
+
+  /** The public API's one entry (src/hosts/edge.ts): authorizes `method` for the token's user,
+   * then runs it. A refusal is a reply, not an error: it keeps its status over RPC. */
+  async entry(token: string, name: string, method: string, args: unknown[]): Promise<EntryReply> {
+    try {
+      if (method === "create") {
+        const options = args[0] as CreateOptions;
+        if (options?.id !== name) throw new Error(`create: the id is "${name}"`);
+        this.#authorize(token, name, "create", "admin", { owner: options.owner });
+      } else if (method === "run") {
+        const id = String(args[0]);
+        const command = this.kv.get("config") ? this.#ws.registry.command(id) : undefined;
+        this.#authorize(token, name, "run", command?.access ?? "write", {
+          command: { id, access: command?.access ?? "write", expose: command?.expose ?? [] },
+        });
+      } else {
+        const needs = NEEDS[method];
+        if (!needs) throw new Error(`No method "${method}" on a runtime's API`);
+        const resource = method.endsWith("Content") ? String(args[0]) : undefined;
+        this.#authorize(token, name, OPERATION[method] ?? method, needs, { resource });
+      }
+    } catch (e) {
+      if (e instanceof AuthError) return { status: e.status, error: e.message };
+      throw e;
+    }
+    const fn = (this as unknown as Record<string, (...a: unknown[]) => unknown>)[method];
+    return { value: await fn.apply(this, args) };
+  }
+
+  /** A connection's admission: "runtime" (the view hub) needs read, and only reads without
+   * write; "storage" (the page's storages and vault) is the owner's. */
+  admit(
+    token: string,
+    name: string,
+    kind: "runtime" | "storage",
+  ): { user: string; readOnly: boolean } | { status: 401 | 403; error: string } {
+    try {
+      const user = this.#authorize(
+        token,
+        name,
+        kind === "storage" ? "storage" : "view",
+        kind === "storage" ? "admin" : "read",
+      );
+      const config = this.kv.get<RuntimeConfig>("config");
+      const level = user === config?.owner ? "admin" : config?.access?.[user];
+      return { user, readOnly: level === "read" };
+    } catch (e) {
+      if (e instanceof AuthError) return { status: e.status, error: e.message };
+      throw e;
+    }
+  }
+
+  /** Gives `user` a level on this runtime, or (null) takes it back. */
+  share(user: string, level: Level | null) {
+    const config = this.config;
+    const access = { ...config.access };
+    if (level) access[user] = level;
+    else delete access[user];
+    config.access = access;
+    this.kv.put("config", config);
+    return access;
+  }
+
+  /** The last entry-point decisions (debug). */
+  audit() {
+    return this.#audit;
   }
 
   // ---- the client surface: every argument and result is cloneable -------------------------

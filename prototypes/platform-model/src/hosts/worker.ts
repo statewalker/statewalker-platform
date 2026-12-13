@@ -16,6 +16,7 @@
 
 import { DurableObject } from "cloudflare:workers";
 import { catalog } from "../../apps/catalog.ts";
+import { bearer } from "../auth/auth.ts";
 import type { Env } from "../cells/env.ts";
 import { FragmentCell } from "../cells/fragment-cell.ts";
 import { ProfileCell } from "../cells/profile-cell.ts";
@@ -44,13 +45,20 @@ export class AppRuntimeDO extends Cell {
   fetch(request: Request): Response {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket")
       return new Response("expected a WebSocket upgrade", { status: 426 });
+    const [, , kind, name] = new URL(request.url).pathname.split("/");
+    const storage = kind === "storage";
+    // the edge checked the token; the runtime decides whether its user may connect
+    const admitted = this.cell.admit(
+      bearer(request) ?? "",
+      decodeURIComponent(name ?? ""),
+      storage ? "storage" : "runtime",
+    );
+    if ("status" in admitted) return Response.json({ error: admitted.error }, admitted);
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
     server.accept();
     const port = socketPort(server);
-    const stop = new URL(request.url).pathname.startsWith("/ws/storage/")
-      ? this.cell.serveStorage(port)
-      : this.cell.serve(port);
+    const stop = storage ? this.cell.serveStorage(port) : this.cell.serve(port, admitted);
     server.addEventListener("close", () => stop());
     server.addEventListener("error", () => stop());
     return new Response(null, { status: 101, webSocket: client } as ResponseInit);

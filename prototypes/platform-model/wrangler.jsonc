@@ -3,6 +3,9 @@
 // scripts/build.ts). workerd gets a generated config.capnp
 // from scripts/run.ts with the same three classes and bindings over src/hosts/worker.ts; a
 // browser bundles src/hosts/entry-browser.ts (scripts/build.ts).
+// The auth bindings (AUTH_PUBLIC_KEY, AUTH_SECRET_KEY: the gateway's key pair; AUTH_DEV) are not
+// here: the runner adds them to a project folder per run (scripts/run.ts `cellbProject`); a
+// deployment sets the keys as secrets.
 {
   "name": "platform-model",
   "main": "workerd/worker-node.js",

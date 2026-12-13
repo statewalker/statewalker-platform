@@ -1,8 +1,10 @@
 // PROTOTYPE: the methods each Durable Object answers, by who may call them (the consolidated
 // spec's T1: one edge, explicit RPC interfaces instead of calling any method of a cell by name).
 //
-//   edge      the public JSON API (/api/runtime/<method>, src/hosts/edge.ts): the app runtime only
-//   host      the Worker's own routes (the content route: a resource's bytes)
+//   edge      what the edge calls (src/hosts/edge.ts), with the request's token: `entry` runs one
+//             of `public` once the authorizer allows it, `admit` lets a connection in
+//   public    the public API (/api/runtime/<method>, the content route): reached through `entry`
+//             only from outside; the in-process host's `api` calls them directly (tests)
 //   internal  Durable Object to Durable Object: the app runtime calls its profile and its
 //             fragments' instances; nothing outside reaches them
 //   debug     inspection for the scenario and tests (/debug/<kind>/<method>), served only when
@@ -14,20 +16,31 @@
 
 export const METHODS = {
   runtime: {
-    edge: ["run", "describe", "commands", "clientModules", "create", "install", "remove"],
-    host: ["readContent", "writeContent"],
+    edge: ["entry", "admit"],
+    public: [
+      "run",
+      "describe",
+      "commands",
+      "clientModules",
+      "create",
+      "install",
+      "remove",
+      "share",
+      "readContent",
+      "writeContent",
+    ],
     internal: [],
-    debug: ["call", "open", "adapters", "setting", "setSetting", "views", "dump"],
+    debug: ["call", "open", "adapters", "setting", "setSetting", "views", "dump", "audit"],
   },
   fragment: {
     edge: [],
-    host: [],
+    public: [],
     internal: ["invoke"],
     debug: ["stats", "dump"],
   },
   profile: {
     edge: [],
-    host: [],
+    public: [],
     internal: [
       "getSetting",
       "setSetting",
@@ -55,7 +68,7 @@ const listed = (kind: Kind, list: keyof (typeof METHODS)[Kind], method: string) 
   (METHODS[kind][list] as readonly string[]).includes(method);
 
 /** A method of the public JSON API. */
-export const isEdge = (method: string) => listed("runtime", "edge", method);
+export const isPublic = (method: string) => listed("runtime", "public", method);
 
 /** Runs `method` of a cell if its kind answers it; throws otherwise. */
 export function dispatch(kind: Kind, cell: object, method: string, args: unknown[]): unknown {
@@ -67,9 +80,9 @@ export function dispatch(kind: Kind, cell: object, method: string, args: unknown
   return fn.apply(cell, args);
 }
 
-/** Where a JSON call goes: the public API for the edge's methods, the debug route otherwise. */
+/** Where a JSON call goes: the public API for its methods, the debug route otherwise. */
 export const apiPath = (kind: Kind, method: string) =>
-  kind === "runtime" && isEdge(method) ? `/api/runtime/${method}` : `/debug/${kind}/${method}`;
+  kind === "runtime" && isPublic(method) ? `/api/runtime/${method}` : `/debug/${kind}/${method}`;
 
 /** The content route of a runtime: a resource's bytes (GET), or new ones (PUT). */
 export const contentPath = (runtime: string, uri: string) =>

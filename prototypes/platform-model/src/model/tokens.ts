@@ -26,6 +26,11 @@ export interface AdapterToken<T> {
 export interface CommandToken<A, R> {
   readonly kind: "command";
   readonly id: string;
+  /** What running it needs (the authorizer's `class`, src/auth/auth.ts): "write" when absent. */
+  readonly access?: CommandAccess;
+  /** Who may run it besides a person's page (ADR commands-exposures-and-agents): "agent",
+   * "mcp", "http". */
+  readonly expose?: readonly string[];
   readonly [COMMAND_ARGS]?: A;
   readonly [COMMAND_RESULT]?: R;
 }
@@ -41,7 +46,12 @@ export type Token = AdapterToken<unknown> | CommandToken<unknown, unknown>;
 
 export const adapterToken = <T>(id: string): AdapterToken<T> => ({ kind: "adapter", id });
 
-export const commandToken = <A, R>(id: string): CommandToken<A, R> => ({ kind: "command", id });
+export type CommandAccess = "read" | "write" | "admin";
+
+export const commandToken = <A, R>(
+  id: string,
+  meta: { access?: CommandAccess; expose?: readonly string[] } = {},
+): CommandToken<A, R> => ({ kind: "command", id, ...meta });
 
 export const viewToken = <R>(id: string): ViewToken<R> => ({ kind: "view", id });
 

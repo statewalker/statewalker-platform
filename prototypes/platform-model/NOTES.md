@@ -1123,6 +1123,73 @@ bytes travelled as base64 in JSON.
 - **An image in a client half is an object URL now** (`URL.createObjectURL(new Blob([bytes]))`),
   not a data URL; the image viewer's view object still sends a data URL, built by the runtime.
 
+## 21. Tokens at the edge, the authorizer in the runtime (`src/auth/auth.ts`, N1)
+
+**Asked by the human on 2026-12-13:** implement N1 of the consolidated specification (§12 there:
+Biscuit at the edge, the authorizer facts, read-only sharing, agent tokens, audit), test-first.
+
+**Before:** anyone reaching the edge could create, read and change any runtime; a view connection
+said who it was in its own `hello`.
+
+**What is built:**
+- **Tokens** (`src/auth/auth.ts`, on `@statewalker/webrun-biscuit` 0.3.1, pure TypeScript): a
+  session token `user(u); session(id); expires(date); check if time($t), expires($e), $t < $e;`,
+  signed with the gateway's root key (`AUTH_SECRET_KEY` / `AUTH_PUBLIC_KEY`, hex bindings: Q2's
+  answer, the Worker holds it). `POST /auth/dev-login { user }` issues one when `AUTH_DEV` is "1"
+  (Q1's answer for now: a development issuer). Every value goes in as a parameter (`datalog`).
+- **The edge checks the token** (`Authorization: Bearer`, or `?token=` on a WebSocket's URL):
+  missing, forged or expired is a 401 before any Durable Object is reached. `/debug/*` needs none.
+- **The runtime authorizes** (`RuntimeCell.entry(token, name, method, args)`, the edge's one
+  call for the public API and the content route; `admit(token, name, kind)` for connections).
+  Facts: `runtime`, `owner`, `operation` (the method, `read-content`, `write-content`, `view`,
+  `storage`), `needs` (read / write / admin), `command` with `class` and `exposed`, `resource`,
+  `time`, and the access list as `right(user, runtime, level)`. Policy: the owner holds admin,
+  others what the list gives; a level covers the ones below it. Deny by default.
+  - `create` is allowed only when the token's user is the requested owner, and its id is the
+    routed name; `install`, `remove`, `share` and the storage connection are the owner's (admin).
+  - `share(user, level | null)` (a public method) writes the access list into the runtime's
+    configuration (`config.access`).
+  - A refusal is a reply (`{ status, error }`), not an error, so its status survives DO RPC.
+- **Commands say what they need** (`commandToken(id, { access, expose })` in
+  `src/model/tokens.ts`, carried to the registry): `access` "read" / "write" (default) / "admin",
+  and `expose` ("agent", "mcp"). `files/read`, `stat`, `list`, `mime-type` are read and exposed;
+  `files/write` and `files/delete` are exposed writes; `files/editors-for` and `download` read.
+- **Read-only connections:** the view hub's client ids are pinned by the server to
+  `<user>/<claimed id>` (shared-views `ServeOptions.clientId`), and a user given "read" is in the
+  hub's read-only set: every field is `canWrite` false (marked `readOnly` in the surface), and a
+  new `AccessPolicy.canRun` refuses its actions (`not-writable`).
+- **Agent tokens** are attenuated by their holder: `attenuate(token, 'check if operation("run"),
+  command($c), class($c, "read"), exposed($c, "agent");')`. A later block that adds `user("root")`
+  or `operation("run")` counts for nothing: the authorizer trusts the first block and its own facts.
+- **Audit:** each decision is one line (`AuditLine`: id, time, user, runtime, operation,
+  command, resource, decision, reason), kept in memory (500), read by the debug method `audit`.
+  Never the token.
+- **Every host signs in:** the runner makes a key pair per run (workerd text bindings, a CellB
+  project folder's `vars`, also for `serve cellb` now); the tab's CellB makes its own; the
+  in-process host its own (`login(user)`, `connectWith(token, name, kind)`). The scenario
+  (`viaFetch`, `devLogin`) and the page (`web/platform.ts`) sign in as the runtime's user, the
+  first part of its name (`alice/files` → alice).
+- Tests: `test/auth.test.ts` (401s; Alice and Bob; read sharing with refused writes and actions;
+  an agent token and a widening attempt; audit lines). All four hosts pass; `serve node|cellb`
+  answer 401 without a token, and refuse Bob's WebSocket to Alice's runtime.
+
+**Decisions:**
+- **The authorizer runs in the runtime, the signature is checked at the edge too.** The runtime
+  holds the facts (owner, access list, command classes); the edge refuses a bad token before
+  waking a Durable Object. Both verify: a VerifiedBiscuit does not cross RPC.
+- **Expiry is read at the edge** (`expires` fact) and checked again in the authority block's
+  check: an agent token's own checks would fail at the edge, which has no request facts.
+- **A reader cannot run any view action**, including `close` and a click: the hub is shared, and
+  every action changes what the other connections see. Per-user views stay deferred (spec §12.4).
+- **The in-process `connect` and `api` stay unchecked**: they are the tests' direct access to
+  the cells, like the debug routes. Everything from outside goes through `edge` and `admit`.
+
+**What will surprise you:**
+- A runtime that does not exist answers 403 to everyone but `create` (no owner to match): the
+  page's boot (`describe`, then `create` on failure) still works.
+- Revocation (session ids listed in the profile) is not built; tokens last an hour.
+- A Biscuit date term is seconds since the epoch as a `bigint` (`expires` read at the edge).
+
 ## Reported, to do (2026-12-13)
 
 Asked by the human; not built yet.

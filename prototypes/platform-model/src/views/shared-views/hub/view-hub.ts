@@ -142,6 +142,9 @@ export interface AccessPolicy {
   /** Whether `clientId` may write `field` of `object` (one it sees): a forbidden write is refused
    * `not-writable`, and the field is rendered read-only in that subscriber's surface. */
   canWrite?(clientId: string, object: ViewObject, field: string): boolean;
+  /** Whether `clientId` may run `action` of `object` (one it sees): a forbidden run is refused
+   * `not-writable`. */
+  canRun?(clientId: string, object: ViewObject, action: string): boolean;
 }
 
 export interface ViewHubOptions {
@@ -332,6 +335,8 @@ export class ViewHub {
     const action = Object.hasOwn(object.actions, r.action) ? object.actions[r.action] : undefined;
     if (!action) return { accepted: false, refusal: "gone", detail: `no action ${r.action}` };
     if (!action.enabled) return { accepted: false, refusal: "disabled", detail: r.action };
+    if (!(this.access.canRun?.(r.by, object, r.action) ?? true))
+      return { accepted: false, refusal: "not-writable", detail: r.action };
     if (r.base !== undefined) {
       const writer = r.session !== undefined ? `${r.by}#${r.session}` : r.by;
       const by = this.changedByOthers(object, r.base, writer);

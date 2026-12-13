@@ -11,24 +11,29 @@ import { localHost } from "../src/hosts/local-host.ts";
 const RT = "alice/files";
 const APP = "org.example.files-app";
 
-function edgeOf(debug: boolean) {
+async function edgeOf(debug: boolean) {
   const h = localHost(catalog, { debug });
+  const headers = { authorization: `Bearer ${await h.login("alice")}` };
   const post = (path: string, name: string, args: unknown[] = []) =>
     h.fetch(
-      new Request(`http://local${path}`, { method: "POST", body: JSON.stringify({ name, args }) }),
+      new Request(`http://local${path}`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ name, args }),
+      }),
     );
   const content = (uri: string, init: RequestInit = {}) =>
     h.fetch(
       new Request(
         `http://local/api/runtime/content?name=${encodeURIComponent(RT)}&uri=${encodeURIComponent(uri)}`,
-        init,
+        { ...init, headers },
       ),
     );
   return { h, post, content };
 }
 
 test("only the runtime's public methods answer; the profile and fragments have no route", async () => {
-  const { post } = edgeOf(false);
+  const { post } = await edgeOf(false);
   expect(
     (await post("/api/runtime/create", RT, [{ id: RT, owner: "alice", application: APP }])).status,
   ).toBe(200);
@@ -54,7 +59,7 @@ test("only the runtime's public methods answer; the profile and fragments have n
 });
 
 test("the debug routes answer only the methods a kind lists", async () => {
-  const { post } = edgeOf(true);
+  const { post } = await edgeOf(true);
   await post("/api/runtime/create", RT, [{ id: RT, owner: "alice", application: APP }]);
   expect((await post("/debug/profile/dump", "alice")).status).toBe(200);
   for (const [path, name] of [
@@ -69,13 +74,13 @@ test("the debug routes answer only the methods a kind lists", async () => {
 });
 
 test("a Durable Object refuses an unlisted method on every call, not only at the edge", async () => {
-  const { h } = edgeOf(false);
+  const { h } = await edgeOf(false);
   await expect(h.api("runtime", RT, "serveStorage")).rejects.toThrow(/No method "serveStorage"/);
   await expect(h.api("profile", "alice", "kv")).rejects.toThrow(/No method/);
 });
 
 test("the content route: a resource's bytes in and out, typed; none is 404", async () => {
-  const { h, post, content } = edgeOf(false);
+  const { h, post, content } = await edgeOf(false);
   await post("/api/runtime/create", RT, [{ id: RT, owner: "alice", application: APP }]);
   const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 255]);
 

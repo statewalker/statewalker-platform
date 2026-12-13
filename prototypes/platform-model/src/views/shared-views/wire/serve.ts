@@ -54,6 +54,9 @@ export interface ServeOptions {
   catalogId?: string;
   /** Every frame in and out of this connection (for logs). */
   onFrame?(direction: "in" | "out", frame: unknown): void;
+  /** Who the connection is, from the id its `hello` claims: the server's own answer (an
+   * authenticated user's), so a client cannot take another's id. Default: the claimed id. */
+  clientId?(claimed: string): string;
 }
 
 /** Serves `hub` over `port`, from the client's `hello` on; returns the function that stops. */
@@ -244,7 +247,7 @@ export function serve(hub: ViewHub, port: Port, options: ServeOptions = {}): () 
     if ("callAgentFunction" in frame) return call(frame);
     if ("action" in frame) return void act(frame);
     if ("hello" in frame) {
-      clientId = frame.hello.clientId;
+      clientId = options.clientId?.(frame.hello.clientId) ?? frame.hello.clientId;
       offHub?.();
       // The client's surfaces are what it says it has, not what this connection sent before.
       const known = new Set(

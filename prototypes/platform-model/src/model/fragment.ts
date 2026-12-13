@@ -30,7 +30,14 @@ import type { ViewType } from "../views/runtime-views.ts";
 import type { Adaptable, Level } from "./adaptable.ts";
 import type { Registry } from "./registry.ts";
 import { type RuntimeApi, Settings } from "./runtime-api.ts";
-import type { AdapterToken, CommandToken, Token, View, ViewToken } from "./tokens.ts";
+import type {
+  AdapterToken,
+  CommandAccess,
+  CommandToken,
+  Token,
+  View,
+  ViewToken,
+} from "./tokens.ts";
 import type { Project, Resource, Workspace } from "./workspace.ts";
 
 // ---- the server half ----------------------------------------------------------------------------
@@ -96,6 +103,8 @@ export interface CommandContribution {
   kind: "command";
   id: string;
   title?: string;
+  access?: CommandAccess;
+  expose?: readonly string[];
   run: (scope: CommandScope, args: unknown) => Promise<unknown>;
 }
 
@@ -259,6 +268,8 @@ export function command<A, R>(
     kind: "command",
     id: token.id,
     title,
+    access: token.access,
+    expose: token.expose,
     run: run as (scope: CommandScope, args: unknown) => Promise<unknown>,
   };
 }
@@ -383,6 +394,8 @@ export function contribute(
         id: c.id,
         source: fragment.id,
         title: c.title,
+        access: c.access ?? "write",
+        expose: c.expose ?? [],
         run: (args) => c.run(scope, args),
       });
   }

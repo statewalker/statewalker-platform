@@ -26,6 +26,11 @@ export interface Env {
   PROFILE: CellNamespace<ProfileCell, MethodOf<"profile">>;
   /** "1": the edge serves the debug routes (src/hosts/edge.ts). */
   DEBUG_API?: string;
+  /** The gateway's root key pair (hex), which signs and checks tokens (src/auth/auth.ts). */
+  AUTH_PUBLIC_KEY: string;
+  AUTH_SECRET_KEY?: string;
+  /** "1": POST /auth/dev-login { user } signs anyone in (the development issuer, Q1). */
+  AUTH_DEV?: string;
 }
 
 /** A stub called with a method name that arrives as a string (the edge, the debug route): the

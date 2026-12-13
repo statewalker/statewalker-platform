@@ -122,6 +122,8 @@ export class RuntimeViews {
   #handled = new Set<string>();
   #chains = new Map<string, Promise<unknown>>();
   #edits = new Map<string, Edits>();
+  /** The connections that only read (a user given "read" on the runtime), by client id. */
+  #readOnly = new Set<string>();
 
   constructor(types: (type: string) => ViewType | undefined, scope: CommandScope) {
     this.#types = types;
@@ -136,7 +138,9 @@ export class RuntimeViews {
     this.hub = new ViewHub(forms, {
       access: {
         canWrite: (clientId, object, field) =>
-          clientId === APP || !!this.#types(object.type)?.fields?.includes(field),
+          clientId === APP ||
+          (!this.#readOnly.has(clientId) && !!this.#types(object.type)?.fields?.includes(field)),
+        canRun: (clientId) => !this.#readOnly.has(clientId),
       },
     });
     this.hub.subscribe((event) => {
@@ -354,9 +358,18 @@ export class RuntimeViews {
     for (const { fields, ...ref } of snapshot) await this.open(ref, fields).catch(() => {});
   }
 
-  /** Serves the hub to one subscriber connection (shared-views' server stub). */
-  serve(port: Parameters<typeof serve>[1]): () => void {
-    return serve(this.hub, port);
+  /** Serves the hub to one subscriber connection (shared-views' server stub). `as`: the
+   * authenticated user, whose client ids are "<user>/<claimed id>"; `readOnly`: they only read. */
+  serve(port: Parameters<typeof serve>[1], as?: { user: string; readOnly: boolean }): () => void {
+    if (!as) return serve(this.hub, port);
+    return serve(this.hub, port, {
+      clientId: (claimed) => {
+        const id = `${as.user}/${claimed}`;
+        if (as.readOnly) this.#readOnly.add(id);
+        else this.#readOnly.delete(id);
+        return id;
+      },
+    });
   }
 }
 

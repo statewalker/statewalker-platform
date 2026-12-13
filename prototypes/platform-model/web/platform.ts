@@ -7,7 +7,9 @@
 //
 // The runtime's edge (src/hosts/edge.ts): POST /api/runtime/<method> { name, args } -> { value } |
 // { error }; a resource's bytes by GET and PUT /api/runtime/content; with `?debug=1` (the
-// scenario's run in a tab), the debug routes too.
+// scenario's run in a tab), the debug routes too. Every call carries a session token of the
+// runtime's user ("<user>/<name>"), from the development issuer (POST /auth/dev-login, Q1): a
+// header on requests, `?token=` on the WebSocket's URL.
 
 import { apiPath, contentPath, type Kind } from "../src/cells/rpc.ts";
 import type { CommandToken } from "../src/model/tokens.ts";
@@ -23,7 +25,7 @@ export const BOOT = params.get("boot") !== "none";
 /** A request to the edge: the server's by fetch, or the tab's CellB by a message. */
 type Send = (
   path: string,
-  init: { method: string; body?: string | Uint8Array },
+  init: { method: string; body?: string | Uint8Array; headers?: Record<string, string> },
 ) => Promise<Response>;
 
 function workerTransport() {
@@ -45,19 +47,23 @@ function workerTransport() {
         );
     });
   });
-  const send: Send = async (path, { method, body }) => {
+  const send: Send = async (path, { method, body, headers }) => {
     await ready;
     const id = next++;
     return new Promise((resolve) => {
       pending.set(id, resolve);
-      worker.postMessage({ id, path, method, body });
+      worker.postMessage({ id, path, method, body, headers });
     });
   };
   /** A connection to a runtime's view hub, relayed by the worker. */
-  const connect = async (name: string, kind: ConnectionKind): Promise<MessagePort> => {
+  const connect = async (
+    name: string,
+    kind: ConnectionKind,
+    token: string,
+  ): Promise<MessagePort> => {
     await ready;
     const { port1, port2 } = new MessageChannel();
-    worker.postMessage({ connect: name, kind }, [port2]);
+    worker.postMessage({ connect: name, kind, token }, [port2]);
     return port1;
   };
   return { send, connect };
@@ -65,12 +71,36 @@ function workerTransport() {
 
 const worker = HOST === "browser" ? workerTransport() : undefined;
 const send: Send =
-  worker?.send ?? ((path, { method, body }) => fetch(path, { method, body: body as BodyInit }));
+  worker?.send ??
+  ((path, { method, body, headers }) => fetch(path, { method, body: body as BodyInit, headers }));
+
+const tokens = new Map<string, Promise<string>>();
+
+/** A session token of the user runtime `name` belongs to ("<user>/<name>"), signed in once. */
+function tokenFor(name: string): Promise<string> {
+  const user = name.split("/")[0] ?? "";
+  let token = tokens.get(user);
+  if (!token) {
+    token = send("/auth/dev-login", { method: "POST", body: JSON.stringify({ user }) }).then(
+      async (res) => {
+        const reply = await res.json();
+        if (!reply.token) throw new Error(reply.error ?? "no token");
+        return reply.token as string;
+      },
+    );
+    tokens.set(user, token);
+    token.catch(() => tokens.delete(user));
+  }
+  return token;
+}
+
+const auth = async (name: string) => ({ authorization: `Bearer ${await tokenFor(name)}` });
 
 /** A method of a Durable Object: the runtime's public ones, or, on a debug edge, any listed. */
 export async function call(kind: Kind, name: string, method: string, ...args: unknown[]) {
   const res = await send(apiPath(kind, method), {
     method: "POST",
+    headers: await auth(name),
     body: JSON.stringify({ name, args }),
   });
   const reply = await res.json();
@@ -81,13 +111,20 @@ export async function call(kind: Kind, name: string, method: string, ...args: un
 /** Resources' bytes of this page's runtime, by URI: what client halves read and upload. */
 export const content = {
   async read(uri: string): Promise<Uint8Array | undefined> {
-    const res = await send(contentPath(RUNTIME, uri), { method: "GET" });
+    const res = await send(contentPath(RUNTIME, uri), {
+      method: "GET",
+      headers: await auth(RUNTIME),
+    });
     if (res.status === 404) return undefined;
     if (!res.ok) throw new Error((await res.json()).error);
     return new Uint8Array(await res.arrayBuffer());
   },
   async write(uri: string, bytes: Uint8Array): Promise<void> {
-    const res = await send(contentPath(RUNTIME, uri), { method: "PUT", body: bytes });
+    const res = await send(contentPath(RUNTIME, uri), {
+      method: "PUT",
+      body: bytes,
+      headers: await auth(RUNTIME),
+    });
     if (!res.ok) throw new Error((await res.json()).error);
   },
 };
@@ -109,8 +146,10 @@ export async function connect(
   onClose?: () => void,
   kind: ConnectionKind = "runtime",
 ): Promise<Port> {
-  if (worker) return worker.connect(name, kind);
+  const token = await tokenFor(name);
+  if (worker) return worker.connect(name, kind, token);
   const url = new URL(`/ws/${kind}/${encodeURIComponent(name)}`, location.href);
+  url.searchParams.set("token", token);
   url.protocol = url.protocol.replace("http", "ws");
   const ws = new WebSocket(url);
   await new Promise((resolve, reject) => {

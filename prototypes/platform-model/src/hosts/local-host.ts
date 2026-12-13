@@ -10,6 +10,8 @@
 
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { newFakeDoStorage } from "@statewalker/db-sqlite-do/fake";
+import { generateKeypair } from "@statewalker/webrun-biscuit";
+import { AuthError, hex, verifyToken } from "../auth/auth.ts";
 import type { Env } from "../cells/env.ts";
 import { FragmentCell } from "../cells/fragment-cell.ts";
 import { ProfileCell } from "../cells/profile-cell.ts";
@@ -54,32 +56,71 @@ export function localHost(catalog: Catalog, { debug = false } = {}) {
     fragment: namespace("fragment", (storage) => new FragmentCell(storage, catalog)),
     profile: namespace("profile", (storage) => new ProfileCell(storage)),
   };
+  const keys = generateKeypair();
   const env = {
     RUNTIME: kinds.runtime,
     FRAGMENT: kinds.fragment,
     PROFILE: kinds.profile,
     DEBUG_API: debug ? "1" : undefined,
+    AUTH_PUBLIC_KEY: hex(keys.publicKey),
+    AUTH_SECRET_KEY: hex(keys.secretKey),
+    AUTH_DEV: "1",
   } as unknown as Env;
+  const cellOf = (name: string) => {
+    const key = `runtime:${name}`;
+    const storage = disks.get(key) ?? newFakeDoStorage();
+    disks.set(key, storage);
+    const cell =
+      (live.get(key) as RuntimeCell | undefined) ?? new RuntimeCell(storage, env, catalog);
+    live.set(key, cell);
+    return cell;
+  };
+  const channel = () => {
+    const c = new MessageChannel();
+    channels.add(c);
+    return c;
+  };
   return {
     env,
     api: (kind: Kind, name: string, method: string, ...args: unknown[]) =>
       kinds[kind].getByName(name).call(method, args),
     /** A request to the edge, as the Worker answers it (no WebSocket upgrades: `connect`). */
     fetch: (request: Request) => edge(request, env),
+    /** A session token from the development issuer (POST /auth/dev-login). */
+    async login(user: string): Promise<string> {
+      const res = await edge(
+        new Request("http://local/auth/dev-login", {
+          method: "POST",
+          body: JSON.stringify({ user }),
+        }),
+        env,
+      );
+      return ((await res.json()) as { token: string }).token;
+    },
     /** A subscriber connection to the view hub of runtime `name` (or, `storage`, a page's
-     * storage connection to it): the client's end. */
+     * storage connection to it): the client's end. In process, unchecked (the tests' own). */
     connect(name: string, kind: "runtime" | "storage" = "runtime"): Port {
-      const key = `runtime:${name}`;
-      const storage = disks.get(key) ?? newFakeDoStorage();
-      disks.set(key, storage);
-      const cell =
-        (live.get(key) as RuntimeCell | undefined) ?? new RuntimeCell(storage, env, catalog);
-      live.set(key, cell);
-      const channel = new MessageChannel();
-      channels.add(channel);
-      if (kind === "storage") cell.serveStorage(channel.port1 as never);
-      else cell.serve(channel.port1);
-      return channel.port2;
+      const cell = cellOf(name);
+      const c = channel();
+      if (kind === "storage") cell.serveStorage(c.port1 as never);
+      else cell.serve(c.port1);
+      return c.port2;
+    },
+    /** `connect` as the edge and the Durable Object let it: `token` checked, then admitted (a
+     * read-only user's connection writes nothing). Rejects with the AuthError's status. */
+    async connectWith(
+      token: string,
+      name: string,
+      kind: "runtime" | "storage" = "runtime",
+    ): Promise<Port> {
+      verifyToken(token, env.AUTH_PUBLIC_KEY);
+      const cell = cellOf(name);
+      const admitted = cell.admit(token, name, kind);
+      if ("status" in admitted) throw new AuthError(admitted.status, admitted.error);
+      const c = channel();
+      if (kind === "storage") cell.serveStorage(c.port1 as never);
+      else cell.serve(c.port1, admitted);
+      return c.port2;
     },
     sleep: () => {
       for (const c of channels) {

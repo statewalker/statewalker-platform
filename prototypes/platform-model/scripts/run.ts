@@ -20,13 +20,23 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
 import { createRequire } from "node:module";
+import { generateKeypair } from "@statewalker/webrun-biscuit";
 import { catalog } from "../apps/catalog.ts";
+import { hex } from "../src/auth/auth.ts";
 import { localHost } from "../src/hosts/local-host.ts";
 import { type Port, socketPort } from "../src/views/runtime-views.ts";
 import { Subscriber } from "../src/views/subscriber.ts";
 import { buildWeb, buildWorkerd, root } from "./build.ts";
 import { s3Target } from "./s3-target.ts";
-import { type Api, type Mounted, minimalPdf, scenario, viaFetch } from "./scenario.ts";
+import {
+  type Api,
+  devLogin,
+  type Mounted,
+  minimalPdf,
+  scenario,
+  userOf,
+  viaFetch,
+} from "./scenario.ts";
 import { acceptWebSocket, bridge } from "./ws-server.ts";
 
 const host = process.argv[2] ?? "node";
@@ -35,6 +45,17 @@ const host = process.argv[2] ?? "node";
 type Json = any;
 
 type Fetcher = (request: Request) => Promise<Response>;
+
+/** The gateway's root key pair for one run (Q2: the Worker holds it, as secret bindings), and the
+ * development issuer on (Q1). */
+const authVars = () => {
+  const keys = generateKeypair();
+  return {
+    AUTH_PUBLIC_KEY: hex(keys.publicKey),
+    AUTH_SECRET_KEY: hex(keys.secretKey),
+    AUTH_DEV: "1",
+  };
+};
 
 /** A project in a directory of this machine (the `node` backend), checked with node:fs. */
 const nodeMount = (dir: string): Mounted => {
@@ -50,10 +71,11 @@ const nodeMount = (dir: string): Mounted => {
 async function runNode() {
   await import("../src/hosts/node-backends.ts");
   const h = localHost(catalog, { debug: true });
-  const api = viaFetch(h.fetch);
+  const login = devLogin(h.fetch);
+  const api = viaFetch(h.fetch, login);
   await scenario({
     api,
-    connect: async (name, kind) => h.connect(name, kind),
+    connect: async (name, kind) => h.connectWith(await login(userOf(name)), name, kind),
     restart: async () => h.sleep(),
     mounts: [nodeMount(`${root}data/node-folder`)],
     s3: await s3Target("node"),
@@ -87,7 +109,10 @@ const app :Workerd.Worker = (
                (name = "FRAGMENT", durableObjectNamespace = "FragmentDO"),
                (name = "PROFILE", durableObjectNamespace = "ProfileDO"),
                # the scenario inspects the Durable Objects through the debug routes
-               (name = "DEBUG_API", text = "1") ],
+               (name = "DEBUG_API", text = "1"),
+               ${Object.entries(authVars())
+                 .map(([name, value]) => `(name = "${name}", text = "${value}")`)
+                 .join(",\n               ")} ],
 );
 `,
   );
@@ -114,27 +139,62 @@ const app :Workerd.Worker = (
     });
   await start();
   try {
-    const api = viaFetch((req) =>
-      fetch(req.url.replace("http://local", "http://127.0.0.1:8799"), req),
-    );
+    const fetcher: Fetcher = (req) =>
+      fetch(req.url.replace("http://local", "http://127.0.0.1:8799"), req);
+    const login = devLogin(fetcher);
+    const api = viaFetch(fetcher, login);
     const restart = async () => {
       for (const ws of sockets.splice(0)) ws.close();
       await stop();
       await start();
     };
     const sockets: WebSocket[] = []; // closed before a restart: workerd waits for them to drain
-    const connect = (name: string, kind = "runtime") =>
-      new Promise<Port>((resolve, reject) => {
-        const ws = new WebSocket(`ws://127.0.0.1:8799/ws/${kind}/${encodeURIComponent(name)}`);
+    const connect = async (name: string, kind = "runtime") => {
+      const token = await login(userOf(name));
+      return new Promise<Port>((resolve, reject) => {
+        const ws = new WebSocket(
+          `ws://127.0.0.1:8799/ws/${kind}/${encodeURIComponent(name)}?token=${token}`,
+        );
         sockets.push(ws);
         ws.onopen = () => resolve(socketPort(ws));
         ws.onerror = () => reject(new Error("no WebSocket to workerd"));
       });
+    };
     await scenario({ api, connect, restart, s3: await s3Target("workerd") });
     for (const ws of sockets.splice(0)) ws.close();
   } finally {
     await stop();
   }
+}
+
+/** A CellB project folder for this prototype's Worker: wrangler.jsonc with `vars` added (the
+ * auth key pair always), the Worker one level up (CellB reads the config from the folder). */
+function cellbProject(folder: string, vars: Record<string, string> = {}): string {
+  mkdirSync(folder, { recursive: true });
+  const config = JSON.parse(
+    readFileSync(`${root}wrangler.jsonc`, "utf8").replace(/^\s*\/\/.*$/gm, ""),
+  );
+  writeFileSync(
+    `${folder}/wrangler.json`,
+    JSON.stringify({
+      ...config,
+      main: "../../workerd/worker-node.js",
+      vars: { ...config.vars, ...authVars(), ...vars },
+    }),
+  );
+  return folder;
+}
+
+/** The upgrade as CellB answers it in process: the 101's webSocket is the client end. */
+async function cellbSocket(fetcher: Fetcher, name: string, kind: string, token: string) {
+  const res = (await fetcher(
+    new Request(`http://local/ws/${kind}/${encodeURIComponent(name)}?token=${token}`, {
+      headers: { Upgrade: "websocket" },
+    }),
+  )) as Response & { webSocket?: WebSocket & { accept(): void } };
+  if (!res.webSocket) throw new Error(`no WebSocket: ${res.status}`);
+  res.webSocket.accept();
+  return res.webSocket;
 }
 
 async function runCellb() {
@@ -146,35 +206,18 @@ async function runCellb() {
   const mounts = [nodeMount(`${root}data/cellb-folder`)];
   // wrangler.jsonc with the debug routes on (DEBUG_API, for the scenario's inspection), the same
   // Worker: a project folder of its own, since CellB reads the config from the folder
-  const folder = `${root}data/cellb-project`;
-  mkdirSync(folder, { recursive: true });
-  const config = JSON.parse(
-    readFileSync(`${root}wrangler.jsonc`, "utf8").replace(/^\s*\/\/.*$/gm, ""),
-  );
-  writeFileSync(
-    `${folder}/wrangler.json`,
-    JSON.stringify({
-      ...config,
-      main: "../../workerd/worker-node.js",
-      vars: { ...config.vars, DEBUG_API: "1" },
-    }),
-  );
+  const folder = cellbProject(`${root}data/cellb-project`, { DEBUG_API: "1" });
   let project = await loadProject(folder, { data });
   const sockets: { close(): void }[] = []; // open sockets keep the process alive
   if (project.unsupported.length) console.log("cellb unsupported:", project.unsupported);
   try {
-    const api = viaFetch((req) => project.fetch(req));
-    // The upgrade as CellB answers it in process: the 101's webSocket is the client end.
+    const fetcher: Fetcher = (req) => project.fetch(req);
+    const login = devLogin(fetcher);
+    const api = viaFetch(fetcher, login);
     const connect = async (name: string, kind = "runtime") => {
-      const res = (await project.fetch(
-        new Request(`http://local/ws/${kind}/${encodeURIComponent(name)}`, {
-          headers: { Upgrade: "websocket" },
-        }),
-      )) as Response & { webSocket?: WebSocket & { accept(): void } };
-      if (!res.webSocket) throw new Error(`no WebSocket: ${res.status}`);
-      res.webSocket.accept();
-      sockets.push(res.webSocket);
-      return socketPort(res.webSocket);
+      const ws = await cellbSocket(fetcher, name, kind, await login(userOf(name)));
+      sockets.push(ws);
+      return socketPort(ws);
     };
     await scenario({
       api,
@@ -239,6 +282,7 @@ const TYPES: Record<string, string> = {
 type Connect = (
   name: string,
   kind: "runtime" | "storage",
+  token: string,
 ) => Promise<{ port: Port; close(): void }>;
 
 /** The page's files, /api answered by `handler` (a Request => Response), if any, and the view
@@ -247,12 +291,13 @@ async function servePage(port: number, handler?: Fetcher, connect?: Connect): Pr
   const { createServer } = await import("node:http");
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
-    if (url.pathname.startsWith("/api/") && handler) {
+    if ((url.pathname.startsWith("/api/") || url.pathname.startsWith("/auth/")) && handler) {
       const chunks = [];
       for await (const c of req) chunks.push(c);
       const response = await handler(
         new Request(url, {
           method: req.method,
+          headers: req.headers.authorization ? { authorization: req.headers.authorization } : {},
           body: req.method === "GET" || req.method === "HEAD" ? undefined : Buffer.concat(chunks),
         }),
       );
@@ -276,7 +321,13 @@ async function servePage(port: number, handler?: Fetcher, connect?: Connect): Pr
   server.on("upgrade", async (req, socket) => {
     const [, kind, name] = /^\/ws\/(runtime|storage)\/([^/?]+)/.exec(req.url ?? "") ?? [];
     if (!name || !connect) return void socket.end("HTTP/1.1 404 Not Found\r\n\r\n");
-    const runtime = await connect(decodeURIComponent(name), kind as "runtime" | "storage");
+    const token = new URL(req.url ?? "/", "http://local").searchParams.get("token") ?? "";
+    const runtime = await connect(
+      decodeURIComponent(name),
+      kind as "runtime" | "storage",
+      token,
+    ).catch((e) => void socket.end(`HTTP/1.1 ${e.status ?? 500} Refused\r\n\r\n`));
+    if (!runtime) return;
     let unbridge = () => {};
     const page = acceptWebSocket(req, socket, () => {
       unbridge();
@@ -826,26 +877,21 @@ async function serve() {
     await import("../src/hosts/node-backends.ts");
     const h = localHost(catalog); // no debug routes: a person's page
     handler = h.fetch;
-    connect = async (name, kind) => {
-      const port = h.connect(name, kind) as MessagePort;
+    connect = async (name, kind, token) => {
+      const port = (await h.connectWith(token, name, kind)) as MessagePort;
       return { port, close: () => port.close() };
     };
   } else if (kind === "cellb") {
     const { loadProject } = await import("@statewalker/cellb/node");
     await buildWorkerd();
     mkdirSync(`${root}data/serve-cellb`, { recursive: true });
-    const project = await loadProject(root, { data: `${root}data/serve-cellb` });
-    handler = (req) => project.fetch(req);
-    // The upgrade as CellB answers it in process (as in runCellb): the 101's webSocket.
-    connect = async (name, kind) => {
-      const res = (await project.fetch(
-        new Request(`http://local/ws/${kind}/${encodeURIComponent(name)}`, {
-          headers: { Upgrade: "websocket" },
-        }),
-      )) as Response & { webSocket?: WebSocket & { accept(): void } };
-      if (!res.webSocket) throw new Error(`no WebSocket: ${res.status}`);
-      const ws = res.webSocket;
-      ws.accept();
+    const project = await loadProject(cellbProject(`${root}data/serve-cellb-project`), {
+      data: `${root}data/serve-cellb`,
+    });
+    const fetcher: Fetcher = (req) => project.fetch(req);
+    handler = fetcher;
+    connect = async (name, kind, token) => {
+      const ws = await cellbSocket(fetcher, name, kind, token);
       return { port: socketPort(ws), close: () => ws.close() };
     };
   }

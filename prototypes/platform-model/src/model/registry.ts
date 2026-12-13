@@ -17,6 +17,7 @@
 import type { ViewType } from "../views/runtime-views.ts";
 import type { Adaptable, Level } from "./adaptable.ts";
 import type { MenuItem, SettingSpec, SettingsGroup } from "./fragment.ts";
+import type { CommandAccess } from "./tokens.ts";
 
 /** A message bundle as the registry keeps it: whose keys (namespace), from whom (source), and
  * whether the namespace's owner gave it (the fragment or a sidecar of it) or a pack. */
@@ -54,6 +55,8 @@ export interface Command {
   id: string;
   source: string;
   title?: string;
+  access: CommandAccess;
+  expose: readonly string[];
   run: (args: unknown) => Promise<unknown>;
 }
 

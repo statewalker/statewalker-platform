@@ -69,14 +69,39 @@ import { Subscriber } from "../src/views/subscriber.ts";
 type Json = any;
 export type Api = (kind: Kind, name: string, method: string, ...args: unknown[]) => Promise<Json>;
 
+type Fetcher = (request: Request) => Promise<Response>;
+
+/** The user a runtime belongs to, by the scenario's names: "<user>/<name>". */
+export const userOf = (runtime: string) => runtime.split("/")[0] ?? "";
+
+/** Session tokens from an edge's development issuer (POST /auth/dev-login), one per user. */
+export function devLogin(fetcher: Fetcher): (user: string) => Promise<string> {
+  const tokens = new Map<string, Promise<string>>();
+  return (user) => {
+    let token = tokens.get(user);
+    if (!token) {
+      token = fetcher(
+        new Request("http://local/auth/dev-login", {
+          method: "POST",
+          body: JSON.stringify({ user }),
+        }),
+      ).then(async (res) => ((await res.json()) as { token: string }).token);
+      tokens.set(user, token);
+    }
+    return token;
+  };
+}
+
 /** The scenario's calls as requests to an edge (src/hosts/edge.ts): the runtime's public methods,
- * and everything it inspects by the debug routes (the edge must serve them: DEBUG_API "1"). */
+ * as the runtime's user (the name's first part), and everything it inspects by the debug routes
+ * (the edge must serve them: DEBUG_API "1"). */
 export const viaFetch =
-  (fetcher: (request: Request) => Promise<Response>): Api =>
+  (fetcher: Fetcher, login = devLogin(fetcher)): Api =>
   async (kind, name, method, ...args) => {
     const res = await fetcher(
       new Request(`http://local${apiPath(kind, method)}`, {
         method: "POST",
+        headers: { authorization: `Bearer ${await login(userOf(name))}` },
         body: JSON.stringify({ name, args }),
       }),
     );

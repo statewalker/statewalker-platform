@@ -44,7 +44,7 @@ export const OpenFile = commandToken<{ path?: string }, Shown | { cancelled: tru
 export const EditorsFor = commandToken<
   { uri: string },
   { editors: { id: string; source: string; default: boolean }[] }
->("files/editors-for");
+>("files/editors-for", { access: "read" });
 /** Makes `editor` (asked when absent) the default of the file's extension. */
 export const ConfigureDefaultEditor = commandToken<
   At & { editor?: string },
@@ -60,7 +60,9 @@ export const Upload = commandToken<
   { uris: string[] }
 >("files/upload");
 /** A file's name and bytes (base64), which the page's Download item saves. */
-export const Download = commandToken<At, { name: string; base64: string }>("files/download");
+export const Download = commandToken<At, { name: string; base64: string }>("files/download", {
+  access: "read",
+});
 export const NewFile = commandToken<At & { name?: string }, { uri: string } | { cancelled: true }>(
   "files/new-file",
 );
@@ -78,7 +80,7 @@ export const Move = commandToken<{ from: string; to: string }, { uri: string }>(
 export const Delete = commandToken<
   At & { uris?: string[]; confirm?: boolean },
   { deleted: string[] } | { cancelled: true }
->("files/delete");
+>("files/delete", { expose: ["agent", "mcp"] });
 /** A copy beside it, under a free name ("a copy.md"). */
 export const Duplicate = commandToken<At, { uri: string }>("files/duplicate");
 
