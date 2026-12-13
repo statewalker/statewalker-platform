@@ -753,7 +753,7 @@ keys.
 
 **Screenshots:** `data/files-0…11-*.png` (the settings dialog: `files-6-settings*.png`), `browser*.png`, from `node scripts/run.ts browser`.
 
-## 15. Languages, and the user's preferences as settings (`fragments/l10n/`, `*/messages.ts`)
+## 15. Languages, and the user's preferences as settings (`fragments/l10n/`, `fragments/*.<locale>/`)
 
 **Asked by the human on 2026-12-13:** integrate i18n and l10n, and make sure the user's
 preferences are stored in settings.
@@ -765,11 +765,25 @@ preferences are stored in settings.
   And `l10n/set-language { locale?, scope? }`: View > Display Language… asks in a dialog, and
   the choice is set in the User scope.
 - **Bundles are contributions**, `messages(locale, texts, namespace?)` (`src/model/fragment.ts`),
-  kept by the registry. Each fragment has German, French and Russian in its `messages.ts` (or
-  inline, when short), the English inline at each use, so a missing text falls back to it.
-  - The explorer's menus are translated by English title (`menuTexts`), so a new menu item needs
-    no key.
-  - Wording follows apps/files' bundles where they had one.
+  kept by the registry, the English inline at each use, so a missing text falls back to it.
+  Wording follows apps/files' bundles where they had one.
+- **A fragment's languages are sidecars** (asked on 2026-12-13, after the first cut kept them in
+  each fragment's `messages.ts`): `org.example.explorer.fr` is a fragment of its own, in
+  `fragments/explorer.fr/`, with a `messages.json` and `defineSidecar({ of, locale, messages })`.
+  - `sidecarOf` on a fragment names its main fragment. A runtime loads the catalog's sidecars of
+    its fragments without the application naming them (`sidecarIds`, `describe().sidecars`).
+    `remove` of a sidecar excludes it (that language goes, the others stay), and `install` takes
+    it back.
+  - A sidecar's bundles are its main fragment's namespace and count as the owner's
+    (`Bundle.owner`), so they win over a language pack's. A pack (`messages(locale, texts,
+    namespace)` from any other fragment) only fills gaps.
+  - 21 sidecars: de, fr, ru for explorer, workbench, l10n, s3, markdown, files, image, exported
+    from the first cut's bundles. The explorer keeps one bundle of its own, English plural forms.
+  - A change of a runtime's fragments now reloads every open view (`#commit`): a sidecar removed
+    or installed changes texts, and before this the views kept the old ones until their next
+    reload.
+  - `test/sidecars.test.ts`; scenario step 14 removes the explorer's French sidecar (the
+    workbench stays French, the explorer's items fall back to English) and installs it back.
 - **Resolution** after system.l10n:
   - for each locale of the chain (`fr-CA`, `fr`, then `en`), the namespace's own bundles, then
     language packs';
@@ -814,6 +828,10 @@ preferences are stored in settings.
 sets the language), `files-6-french-dark.png` (after a reload: still French, dark).
 
 ## Open, not answered here
+
+- **Sidecars' assets** (localized icons, images): a sidecar gives texts only, which covers labels
+  and descriptions (settings, groups, dialogs). An icon per language needs assets served from a
+  fragment's folder; today icons are names the page draws (`web/ui/icons.tsx`).
 
 - **Identity and access** (root#704): no principal reaches a handle yet. The obvious place is the
   envelope `serveFragment` already carries, checked by providers' `create` (decline = invisible).

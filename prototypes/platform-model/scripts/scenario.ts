@@ -11,6 +11,7 @@ import {
   Drop,
   Duplicate,
   EditorsFor,
+  EXPLORER,
   Mount,
   Move,
   MoveTo,
@@ -650,6 +651,24 @@ export async function scenario({
   assert.equal(frenchAsk.title, "Supprimer data.json ?");
   await answer(frenchAsk.id, "cancel");
   await frenchDelete;
+  // The translations are sidecars (fragments/<name>.<locale>), loaded with their fragments.
+  // Removing the explorer's French sidecar leaves the workbench French and the explorer English;
+  // installing it back brings the French back.
+  assert.ok(((await rt(A, "describe")) as Json).sidecars.includes(`${EXPLORER}.fr`));
+  await rt(A, "remove", `${EXPLORER}.fr`);
+  await tab.until(
+    () => tab.model(PANEL).status === "2 of 2 selected" && barTitles(tab)[0] === "Fichier",
+  );
+  show("without the explorer's French sidecar", {
+    menus: barTitles(tab),
+    edit: tab
+      .model(WB)
+      .menus.bar[1].items.map((i: Json) => i.title)
+      .slice(0, 3),
+    panel: tab.model(PANEL).status,
+  });
+  await rt(A, "install", `${EXPLORER}.fr`);
+  await tab.until(() => tab.model(PANEL).status === "2 sur 2 sélectionnés");
   // Russian, without a dialog: plural forms (2 элемента) and the explorer's own title
   assert.deepEqual(await run(SetLanguage, { locale: "ru" }), { locale: "ru" });
   await ok(tab.act(PANEL, "select", { uris: [] }));

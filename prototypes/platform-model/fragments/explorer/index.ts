@@ -4,7 +4,13 @@
 // the settings dialog's groups), and a client half for what only a page can do, uploads and
 // downloads (client.ts).
 
-import { defineFragment, provide, setting, settingsGroup } from "../../src/model/fragment.ts";
+import {
+  defineFragment,
+  messages,
+  provide,
+  setting,
+  settingsGroup,
+} from "../../src/model/fragment.ts";
 import { Settings, Views } from "../../src/model/runtime-api.ts";
 import { FileContent, ProjectFiles } from "../files/api.ts";
 import { L10n } from "../l10n/api.ts";
@@ -12,7 +18,6 @@ import { Workbench } from "../workbench/api.ts";
 import { EXPLORER, FILE_TRANSFER } from "./api.ts";
 import { commands } from "./commands.ts";
 import { menus } from "./menus.ts";
-import { bundles } from "./messages.ts";
 import { FilesState, State } from "./state.ts";
 import { views } from "./views.ts";
 
@@ -69,6 +74,8 @@ export default defineFragment({
     ...commands(),
     ...menus(),
     ...settings(),
-    ...bundles(),
+    // its own texts: English plural forms (the inline text is "other"); the other languages are
+    // its sidecars (fragments/explorer.de, .fr, .ru)
+    messages("en", { "items.one": "{count} item" }),
   ],
 });

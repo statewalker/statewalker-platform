@@ -11,7 +11,6 @@ import { SetSetting, Workbench } from "../workbench/api.ts";
 import { DEFAULT_LOCALE, L10N, L10n, LOCALE_SETTING, SetLanguage } from "./api.ts";
 import { canonicalLocale, languageName } from "./format.ts";
 import { WorkspaceL10n } from "./l10n.ts";
-import { bundles } from "./messages.ts";
 
 const defaults = { locale: DEFAULT_LOCALE };
 
@@ -74,6 +73,5 @@ export default defineFragment({
       "Set the display language",
     ),
     menu(SetLanguage, { menu: "view", title: "Display Language…", group: "9" }),
-    ...bundles(),
   ],
 });

@@ -159,7 +159,8 @@ export interface Choice {
 
 /**
  * A message bundle: the texts of one locale for a namespace's keys. The namespace is the
- * contributor's fragment id, unless a language pack names another; the owner's texts always win.
+ * contributor's fragment id (a sidecar's: its main fragment's), unless a language pack names
+ * another; the owner's texts (the fragment's and its sidecars') always win over a pack's.
  */
 export interface MessagesContribution {
   kind: "messages";
@@ -261,6 +262,9 @@ export interface Fragment<
   id: string;
   version: string;
   title?: string;
+  /** A sidecar's main fragment: its texts count as that fragment's own, and a runtime with the
+   * main fragment loads it too (unless excluded). See `defineSidecar`. */
+  sidecarOf?: string;
   settings?: St;
   /** Adapters and commands of other fragments (or the runtime) this one needs, by token. */
   requires?: readonly Token[];
@@ -272,6 +276,23 @@ export interface Fragment<
 
 // biome-ignore lint/suspicious/noExplicitAny: a catalog holds fragments of every server shape
 export type AnyFragment = Fragment<any, any>;
+
+/**
+ * A sidecar: one locale's texts for another fragment, `<of>.<locale>` (`org.example.explorer.fr`),
+ * its messages usually a JSON file in its own folder. It ships apart from the main fragment (a
+ * translator's release, a language added later) and needs no code of it.
+ */
+export const defineSidecar = (o: {
+  of: string;
+  locale: string;
+  version?: string;
+  messages: Readonly<Record<string, string>>;
+}): Fragment => ({
+  id: `${o.of}.${o.locale}`,
+  version: o.version ?? "1.0.0",
+  sidecarOf: o.of,
+  contributes: () => [messages(o.locale, o.messages)],
+});
 
 export const defineFragment = <
   S extends ServerMethods = ServerMethods,
@@ -318,9 +339,13 @@ export function contribute(
     else if (c.kind === "messages")
       registry.addMessages({
         locale: c.locale,
-        namespace: c.namespace ?? fragment.id,
+        namespace: c.namespace ?? fragment.sidecarOf ?? fragment.id,
         messages: c.messages,
         source: fragment.id,
+        // the namespace's own texts: its fragment's, or its sidecars'; others' are packs
+        owner:
+          (c.namespace ?? fragment.sidecarOf ?? fragment.id) ===
+          (fragment.sidecarOf ?? fragment.id),
       });
     else if (c.kind === "setting")
       registry.addSetting({ ...c, key: `${fragment.id}/${c.key}`, source: fragment.id });

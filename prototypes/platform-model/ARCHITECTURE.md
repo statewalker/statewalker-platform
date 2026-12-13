@@ -300,9 +300,15 @@ Every text a person reads is written by the runtime (menus, dialogs, notificatio
 so the runtime translates, in the language the setting `org.example.l10n/locale` gives. That
 setting, like the theme, is set in the User scope (the profile), so it follows the user to each
 of their runtimes. A change reloads every view, and every connection shows the new language.
-- **a fragment contributes bundles**, `messages("fr", { "delete.title": "Supprimer {name} ?" })`;
-  the English stays inline at each use, so a missing text falls back to it. A bundle naming
-  another fragment's namespace is a language pack, and never overrides that fragment's own texts;
+- **a fragment's languages are its sidecars**: the fragment `<id>.<locale>`, a folder of its own
+  with a `messages.json` and three lines of `index.ts`
+  (`defineSidecar({ of: EXPLORER, locale: "fr", messages })`). A runtime that has the main
+  fragment loads its sidecars without naming them; excluding one drops that language. The
+  sidecar's texts count as the main fragment's own. The English stays inline at each use, so a
+  missing text falls back to it;
+- **a fragment may also carry texts itself**, `messages("en", { "items.one": "{count} item" })`,
+  or translate another's: a language pack, `messages(locale, texts, namespace)`, fills only what
+  the owner and its sidecars leave;
 - **a fragment reads its texts** with `await workspace.require(L10n).translator(MY_ID)`:
   `t(key, english, params)`, numbers and dates formatted for the language, and plural forms by
   `Intl.PluralRules` (`items.few`);

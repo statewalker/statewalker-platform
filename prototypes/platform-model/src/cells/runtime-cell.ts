@@ -124,6 +124,15 @@ export class RuntimeCell {
     );
   }
 
+  /** The catalog's sidecars of these fragments (their languages), but those the overlay excludes:
+   * a runtime has a fragment's sidecars without naming them, and drops one by excluding it. */
+  sidecarIds(config: RuntimeConfig = this.config): string[] {
+    const main = new Set(this.fragmentIds(config));
+    return [...this.#catalog.fragments.values()]
+      .filter((f) => f.sidecarOf && main.has(f.sidecarOf) && !config.overlay.exclude.includes(f.id))
+      .map((f) => f.id);
+  }
+
   get #ws(): Workspace {
     this.#active ??= this.#assemble(this.config);
     return this.#active.workspace;
@@ -135,7 +144,7 @@ export class RuntimeCell {
     const workspace = new Workspace({ id: config.id, registry, projects: config.projects });
     this.#runtimeAdapters(registry, config);
     const runtime = this.#runtime;
-    const fragments = this.fragmentIds(config).map((id) => {
+    const fragments = [...this.fragmentIds(config), ...this.sidecarIds(config)].map((id) => {
       const fragment = this.#catalog.fragments.get(id);
       if (!fragment) throw new Error(`No fragment "${id}"`);
       return fragment;
@@ -155,7 +164,12 @@ export class RuntimeCell {
     const active = this.#assemble(config);
     this.kv.put("config", config);
     this.#active = active;
-    void this.#hub?.then((hub) => hub.prune()); // objects of a removed fragment's types go
+    // objects of a removed fragment's types go; the others reload, as the fragments' menus,
+    // settings and texts (a language's sidecar) may have changed
+    void this.#hub?.then(async (hub) => {
+      hub.prune();
+      for (const id of await hub.list()) void hub.reload(id);
+    });
   }
 
   // ---- the view hub -----------------------------------------------------------------------
@@ -237,7 +251,12 @@ export class RuntimeCell {
     if (!this.#catalog.fragments.has(fragmentId)) throw new Error(`No fragment "${fragmentId}"`);
     if (this.fragmentIds(config).includes(fragmentId)) return this.fragmentIds(config);
     config.overlay.exclude = config.overlay.exclude.filter((id) => id !== fragmentId);
-    if (!this.fragmentIds(config).includes(fragmentId)) config.overlay.add.push(fragmentId);
+    // a sidecar comes back with its main fragment; any other is added
+    if (
+      !this.fragmentIds(config).includes(fragmentId) &&
+      !this.sidecarIds(config).includes(fragmentId)
+    )
+      config.overlay.add.push(fragmentId);
     this.#commit(config);
     return this.fragmentIds(config);
   }
@@ -245,7 +264,8 @@ export class RuntimeCell {
   remove(fragmentId: string) {
     const config = structuredClone(this.config);
     config.overlay.add = config.overlay.add.filter((id) => id !== fragmentId);
-    if (this.fragmentIds(config).includes(fragmentId)) config.overlay.exclude.push(fragmentId);
+    if ([...this.fragmentIds(config), ...this.sidecarIds(config)].includes(fragmentId))
+      config.overlay.exclude.push(fragmentId);
     this.#commit(config);
     return this.fragmentIds(config); // the instance's data is kept (ADR fragment-lifecycle)
   }
@@ -332,6 +352,7 @@ export class RuntimeCell {
       ...config,
       projects: config.projects.map(withoutSecrets),
       fragments: this.fragmentIds(config),
+      sidecars: this.sidecarIds(config),
       backends: filesBackends(),
       wakes: this.wakes,
       links: this.links,

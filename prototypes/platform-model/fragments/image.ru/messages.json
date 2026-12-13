@@ -1,0 +1,5 @@
+{
+  "viewer.infoSized": "Изображение {format}, {width} × {height}",
+  "viewer.info": "Изображение {format}",
+  "viewer.thumbnail": "Миниатюра: {thumb}"
+}

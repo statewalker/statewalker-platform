@@ -2,8 +2,12 @@
 // is a setting (`org.example.l10n/locale`, set in the User scope: the profile), so it follows the
 // user across their runtimes; the runtime writes every view object, menu and dialog in it.
 //
-// Fragments contribute bundles with `messages(locale, texts)` (src/model/fragment.ts), English
-// being the inline text at each use. The chrome derives the keys of what fragments contribute, in
+// A fragment's languages are its sidecars: `defineSidecar({ of, locale, messages })`, the fragment
+// `<id>.<locale>` in its own folder with a messages.json (fragments/explorer.fr/), loaded by any
+// runtime that has the main fragment. A fragment may also contribute bundles itself with
+// `messages(locale, texts)`, or translate another's (a language pack: `messages(locale, texts,
+// namespace)`, which only fills what the owner and its sidecars leave). English is the inline
+// text at each use. The chrome derives the keys of what fragments contribute, in
 // the contributor's namespace:
 //   menus.<menu>.<command>                 a menu item's title
 //   menus.<menu>.title                     a menu bar menu's title (the workbench's)
@@ -52,16 +56,3 @@ export const SetLanguage = commandToken<
   { locale?: string; scope?: "user" | "workspace" },
   { locale: string }
 >("l10n/set-language");
-
-/** A bundle's menu keys from a dictionary by English title: each of `items` (a fragment's
- * `menu()` contributions) whose title `byTitle` translates. */
-export const menuTexts = (
-  items: readonly { menu: string; command: string; title: string }[],
-  byTitle: Readonly<Record<string, string>>,
-): Record<string, string> =>
-  Object.fromEntries(
-    items.flatMap((m) => {
-      const text = byTitle[m.title];
-      return text ? [[`menus.${m.menu}.${m.command}`, text]] : [];
-    }),
-  );

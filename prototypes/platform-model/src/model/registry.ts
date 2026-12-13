@@ -18,11 +18,13 @@ import type { ViewType } from "../views/runtime-views.ts";
 import type { Adaptable, Level } from "./adaptable.ts";
 import type { MenuItem, SettingSpec, SettingsGroup } from "./fragment.ts";
 
-/** A message bundle as the registry keeps it: whose keys (namespace), from whom (source). */
+/** A message bundle as the registry keeps it: whose keys (namespace), from whom (source), and
+ * whether the namespace's owner gave it (the fragment or a sidecar of it) or a pack. */
 export interface Bundle {
   locale: string;
   namespace: string;
   source: string;
+  owner: boolean;
   messages: Readonly<Record<string, string>>;
 }
 

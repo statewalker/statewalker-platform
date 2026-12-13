@@ -1,0 +1,12 @@
+{
+  "settingsGroups.editor.title": "Редактор",
+  "settingsGroups.editor.markdown.title": "Markdown",
+  "settings.theme.title": "Тема предпросмотра",
+  "settings.theme.description": "Как HTML-вид рисует заметку",
+  "settings.theme.choices.plain": "Простая",
+  "settings.theme.choices.notes-light": "Заметки (светлая)",
+  "editor.body": "Markdown",
+  "editor.save": "Сохранить",
+  "editor.outline": "Оглавление",
+  "editor.saved": "{uri} сохранён"
+}

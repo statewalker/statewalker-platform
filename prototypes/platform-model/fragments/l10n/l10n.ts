@@ -1,7 +1,8 @@
 // The `L10n` adapter: the interface language from the settings, and a namespace's texts in it
 // from the registry's bundles. Resolution after system.l10n (its README, "Resolution"): for each
 // locale of the language's chain (`fr-CA`, then `fr`, then the default `en`), the namespace's own
-// bundles, then language packs' (another fragment's bundle naming this namespace); then the
+// bundles (its fragment's and its sidecars'), then language packs' (another fragment's bundle
+// naming this namespace); then the
 // inline English; the owner's
 // text always wins over a pack's. Plurals (not in system.l10n): with a numeric `count`, the key's
 // `Intl.PluralRules` form comes first (`items.few`: "{count} элемента").
@@ -30,10 +31,7 @@ export function translator(bundles: readonly Bundle[], namespace: string, locale
   const ours = bundles.filter((b) => b.namespace === namespace);
   const tiers = chain.flatMap((l) => {
     const here = ours.filter((b) => same(b.locale, l));
-    return [
-      ...here.filter((b) => b.source === namespace),
-      ...here.filter((b) => b.source !== namespace),
-    ];
+    return [...here.filter((b) => b.owner), ...here.filter((b) => !b.owner)];
   });
   const find = (key: string) => tiers.find((b) => key in b.messages)?.messages[key];
   const plural = new Intl.PluralRules(locale);

@@ -25,7 +25,6 @@ import {
   WORKBENCH_VIEW,
   Workbench,
 } from "./api.ts";
-import { bundles } from "./messages.ts";
 import { WORKBENCH_TYPE, WorkbenchState } from "./state.ts";
 import { SETTINGS_TYPE, views } from "./views.ts";
 
@@ -105,6 +104,5 @@ export default defineFragment({
     }),
     menu(ToggleTheme, { menu: "view", title: "Toggle Dark Mode", group: "8" }),
     menu(ShowSettings, { menu: "view", title: "Settings", group: "9", key: "Ctrl+," }),
-    ...bundles(),
   ],
 });

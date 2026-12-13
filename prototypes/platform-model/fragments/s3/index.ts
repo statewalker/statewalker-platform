@@ -11,7 +11,6 @@ import { L10n } from "../l10n/api.ts";
 import { Workbench } from "../workbench/api.ts";
 import { AddConnection, S3, ShowStorages } from "./api.ts";
 import { commands } from "./commands.ts";
-import { bundles } from "./messages.ts";
 import { views } from "./views.ts";
 
 export default defineFragment({
@@ -26,6 +25,5 @@ export default defineFragment({
     menu(ShowStorages, { menu: "view", title: "S3 Storages", group: "3" }),
     menu(AddConnection, { menu: "explorer/title", title: "+ S3" }),
     menu(ShowStorages, { menu: "settings", title: "S3 Storages…" }),
-    ...bundles(),
   ],
 });

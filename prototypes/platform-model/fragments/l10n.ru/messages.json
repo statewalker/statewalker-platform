@@ -1,0 +1,8 @@
+{
+  "menus.view.l10n/set-language": "Язык интерфейса…",
+  "settings.locale.title": "Язык интерфейса",
+  "settings.locale.description": "Язык меню, видов и диалогов",
+  "dialog.title": "Язык интерфейса",
+  "dialog.message": "Меню, виды и диалоги переключатся сразу. Сейчас: {current}.",
+  "dialog.cancel": "Отмена"
+}

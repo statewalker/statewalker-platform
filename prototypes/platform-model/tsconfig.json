@@ -13,7 +13,8 @@
     "skipLibCheck": true,
     "noUncheckedIndexedAccess": false,
     "isolatedModules": true,
-    "jsx": "react-jsx"
+    "jsx": "react-jsx",
+    "resolveJsonModule": true
   },
   "include": ["src", "fragments", "apps", "web", "scripts", "test", "*.ts"]
 }
