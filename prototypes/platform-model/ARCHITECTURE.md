@@ -275,9 +275,12 @@ The workbench chrome follows the same rules, so a fragment adds to it without to
   `onClash`), and a caller with no page never has to answer;
 - **a notification** is `workbench.notify(level, message)`. A command run from a menu that fails
   becomes an error notification;
-- **a setting is declared once**, in the fragment's `settingsSchema` beside its default, and the
-  settings page lists it, where it was set (fragment, application, profile, workspace) and a
-  control for it.
+- **a setting is a contribution in a group**, `setting({ key: "showHidden", group:
+  "files.explorer", title, type })`, its default in the fragment's `settings` (a key without one
+  is refused). Groups are dotted ids, "files" the parent of "files.explorer"; any fragment may
+  declare one with `settingsGroup({ id, title, order })` and add settings to another's. The
+  settings dialog shows the tree, a search, and each setting's value in the User scope (the
+  profile) and the Workspace one, where the value came from, and a reset.
 
 ```ts
 command(Delete, async ({ workspace }, { uri, confirm }) => {

@@ -637,8 +637,9 @@ with the system through them (copy, read, delete, move, …).
   - the menus (`menu()` contributions, a new contribution kind of `src/model/fragment.ts`);
   - dialogs and notifications (the `Workbench` adapter), shown by one view object, `workbench`,
     which the page draws as the menu bar, a modal and toasts;
-  - the settings page: `settingsSchema` beside a fragment's `settings`, values through the
-    scope chain of §4, set for the workspace.
+  - the settings dialog: `setting()` and `settingsGroup()` contributions (in place of a
+    fragment's `settingsSchema`, the first cut), values through the scope chain of §4, set in
+    the User scope (the profile) or the Workspace one; see "The settings dialog" below.
 - **S3** (`fragments/s3/`, `src/storage/s3/backend.ts`): a connection is a project
   `s3-<id>` whose storage spec is `{ backend: "s3", s3: { endpoint, region, bucket, prefix,
   pathStyle, accessKeyId, secretAccessKey } }`.
@@ -714,12 +715,42 @@ with the system through them (copy, read, delete, move, …).
 - **HTML5 drag and drop does not answer synthetic mouse drags.** The runs check drops through
   `files/drop`; a test in the page dispatched `DragEvent`s with a `DataTransfer` instead.
 
+**The settings dialog** (asked on 2026-12-13: settings registered in groups, like Theia):
+- **Settings are contributions** (`src/model/fragment.ts`): `setting({ key, group, title,
+  description, type, choices, order })` and `settingsGroup({ id, title, description, order })`.
+  - A setting's `key` is one of the fragment's own `settings` (typed by `setting<typeof
+    defaults>`, refused at contribution without a default); the registry keeps the full key
+    `<fragment-id>/<key>`.
+  - Groups are dotted ids: "files" is the parent of "files.explorer". A group named but not
+    declared takes its last segment as title, and any fragment may add settings to another's
+    group (`registry.settings()` gives the tree, parents first, by order then title).
+  - The explorer's settings sit in Files › Explorer and Files › Editors, the markdown theme in
+    Editor › Markdown.
+- **Scopes as Theia's tabs: User and Workspace.** `SettingsApi` gains `set(key, value, scope)`,
+  where `null` resets, and `inspect(key)`, which gives the value in each scope. User is the
+  profile (every runtime of the user's), and Workspace is this runtime. `SetSetting` takes
+  `scope`. The project scope stays reachable through the API (`setSetting` on a `project://`
+  handle) but has no tab.
+- **The dialog is the `settings` view object, drawn as a modal** (`web/settings-dialog.tsx`), not
+  a panel. Its data is the group tree and every setting with its value, its source, and its
+  value in each scope.
+  - Search, the scope tab and the group on top are the page's own. Only `set` and `close` go
+    back to the object.
+  - Each setting shows a bar when the scope sets it, a reset button, and a note when the other
+    scope sets it too. The "settings" menu's items (S3 Storages…) sit under the tree.
+  - Like every view object, it is shared: the dialog opens and closes for every connection.
+- **What will surprise you:**
+  - A checkbox drawn from the object flips only when the object answers. Playwright's `check()`
+    calls that a failure, so the run clicks it and waits for the change.
+  - Reset removes its own button, and the focus with it, so the dialog's own key handler never
+    saw Escape again. The dialog now listens on the window, unless a dialog above took the key.
+
 **Dropped from apps/files:** languages (l10n), the activity and status bars, the agent exposure
 in `openapi.json`, a streamed `read`, keyboard navigation inside the tree, "apply to all" on
 clashes, the dialog for unavailable mounts (an error row is shown instead), and the vault for S3
 keys.
 
-**Screenshots:** `data/files-0…11-*.png`, `browser*.png`, from `node scripts/run.ts browser`.
+**Screenshots:** `data/files-0…11-*.png` (the settings dialog: `files-6-settings*.png`), `browser*.png`, from `node scripts/run.ts browser`.
 
 ## Open, not answered here
 

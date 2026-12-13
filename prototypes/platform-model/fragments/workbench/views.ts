@@ -8,14 +8,17 @@
 //                     answer {id, choice, values}, dismiss {id}
 //            The page draws it as the menu bar, a modal dialog and toasts (one app component,
 //            `Workbench`, web/components.tsx), not as a panel.
-//   settings  data: categories (each fragment's settings with a schema, their values and where
-//            each value came from), pages (items of the menu "settings": a fragment's own page,
-//            the S3 storages say). actions: set {key, value}, run {command}.
+//   settings (open while the settings dialog shows)  data: groups (the settings groups as a tree,
+//            parents first, each with its parent), settings (every registered setting: its group,
+//            schema, value, where the value came from, and its value in each scope), pages (items
+//            of the menu "settings": a fragment's own page, the S3 storages say).
+//            actions: set {key, value, scope} (null resets), run {command}; close (every view's)
+//            closes the dialog. The page draws it as a modal, not a panel (SettingsDialog).
 //
 // Source: statewalker-platform system.workbench (menus, the menu bar, dialogs, notifications) and
-// system.settings (categories, the settings page), as apps/files uses them.
+// system.settings (categories, the settings page), as apps/files uses them; the settings dialog
+// after Theia's preferences view (groups as a tree, search, User and Workspace scopes, reset).
 
-import { column, text } from "../../src/a2ui/messages.ts";
 import { viewType } from "../../src/model/fragment.ts";
 import { Settings } from "../../src/model/runtime-api.ts";
 import { commandToken } from "../../src/model/tokens.ts";
@@ -82,32 +85,36 @@ export const views = () => [
 
   viewType({
     type: SETTINGS_TYPE,
-    data: ["categories", "pages"],
-    async load(object, { workspace, runtime }) {
+    data: ["groups", "settings", "pages"],
+    async load(object, { workspace }) {
       const settings = workspace.require(Settings);
-      object.data.categories = await Promise.all(
-        runtime.settingsSchema().map(async (c) => ({
-          ...c,
-          settings: await Promise.all(
-            c.settings.map(async (s) => {
-              const key = `${c.fragment}/${s.key}`;
-              const { value, from } = await settings.resolve(key);
-              return { ...s, key, value: value ?? null, from };
-            }),
-          ),
-        })),
+      const { groups, settings: specs } = workspace.registry.settings();
+      object.data.groups = groups;
+      object.data.settings = await Promise.all(
+        specs.map(async (spec) => {
+          const { value, from } = await settings.resolve(spec.key);
+          const scopes = await settings.inspect(spec.key);
+          return {
+            ...spec,
+            value: value ?? null,
+            from,
+            default: scopes.default ?? null,
+            user: scopes.user ?? null,
+            workspace: scopes.workspace ?? null,
+          };
+        }),
       );
       object.data.pages = workspace.registry.menus("settings");
     },
     // A setting set elsewhere (a command, an agent) shows here at the next reload.
-    components: () => [
-      column("root", ["title", "form"]),
-      text("title", "Settings", "h3"),
-      { id: "form", component: "SettingsForm" },
-    ],
+    components: () => [{ id: "root", component: "SettingsDialog" }],
     actions: {
       async set({ input, scope }) {
-        await scope.runtime.run(SetSetting, { key: String(input.key), value: input.value });
+        await scope.runtime.run(SetSetting, {
+          key: String(input.key),
+          value: input.value ?? null,
+          scope: input.scope === "user" ? "user" : "workspace",
+        });
       },
       async run({ input, scope }) {
         const state = stateOf(scope.workspace);

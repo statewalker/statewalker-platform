@@ -8,7 +8,7 @@ export const WORKBENCH = "org.example.workbench";
 
 /** The workbench's view object: menus, the current dialog, notifications. One per workspace. */
 export const WORKBENCH_VIEW = "workbench";
-/** The settings page's view object. */
+/** The settings dialog's view object: open while the dialog shows. */
 export const SETTINGS_VIEW = "settings";
 
 export interface DialogInput {
@@ -56,12 +56,16 @@ type Shown = { surfaceId: string };
 
 /** Publishes the workbench (menus, dialogs, notifications) or finds it open. */
 export const ShowWorkbench = commandToken<Record<string, never>, Shown>("workbench/show");
-/** Publishes the settings page. */
+/** Opens the settings dialog (the settings every fragment registered, by group). */
 export const ShowSettings = commandToken<Record<string, never>, Shown>("workbench/settings");
-/** Sets a setting for this workspace: `key` is "<fragment-id>/<key>". */
-export const SetSetting = commandToken<{ key: string; value: unknown }, { key: string }>(
-  "workbench/set-setting",
-);
+/**
+ * Sets a setting: `key` is "<fragment-id>/<key>"; `scope` "workspace" (this runtime, the default)
+ * or "user" (the profile, every runtime of the user's). A `value` of null resets it there.
+ */
+export const SetSetting = commandToken<
+  { key: string; value: unknown; scope?: "user" | "workspace" },
+  { key: string }
+>("workbench/set-setting");
 /** A notification, from anyone (an agent, say). */
 export const Notify = commandToken<{ level?: Level; message: string }, { ok: true }>(
   "workbench/notify",

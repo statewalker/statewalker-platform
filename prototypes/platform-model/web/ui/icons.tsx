@@ -1,6 +1,7 @@
 // PROTOTYPE: the few icons the page draws, as inline SVG. COPIED paths from Lucide
 // (https://lucide.dev, ISC license, NOTES.md §14): folder, folder-open, file, file-text, image,
-// cloud, database, hard-drive, chevron-right, chevron-down, circle-alert, x, arrow-up, check, info.
+// cloud, database, hard-drive, chevron-right, chevron-down, circle-alert, x, arrow-up, check, info,
+// search, rotate-ccw.
 
 import type { ReactNode } from "react";
 import { cn } from "./utils.ts";
@@ -51,6 +52,11 @@ const PATHS: Record<string, ReactNode> = {
     <line key="c" x1="12" x2="12.01" y1="16" y2="16" />,
   ],
   x: [<path key="a" d="M18 6 6 18" />, <path key="b" d="m6 6 12 12" />],
+  search: [<circle key="a" cx="11" cy="11" r="8" />, <path key="b" d="m21 21-4.3-4.3" />],
+  "rotate-ccw": [
+    <path key="a" d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />,
+    <path key="b" d="M3 3v5h5" />,
+  ],
   "arrow-up": [<path key="a" d="m5 12 7-7 7 7" />, <path key="b" d="M12 19V5" />],
   check: <path d="M20 6 9 17l-5-5" />,
   info: [

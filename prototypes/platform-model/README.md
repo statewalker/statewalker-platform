@@ -17,7 +17,8 @@ does one fragment export its contract to another? The answers are in
 **This round** (NOTES.md §14): statewalker-platform's `apps/files` ported to the model, as the
 **Files** application (`apps/files.ts`):
 - the same files commands, run by menus, keys, buttons, the JSON API and agents alike;
-- menus, context menus, dialogs, notifications and a settings page, from a workbench fragment;
+- menus, context menus, dialogs, notifications and a settings dialog (settings registered in
+  groups, User and Workspace scopes, after Theia), from a workbench fragment;
 - S3 buckets mounted beside the other storages.
 
 The rounds before (NOTES.md §11–§13) built:
@@ -71,8 +72,10 @@ Node, CellB in a browser tab) and checks each step:
       Skip; a drop asks Copy or Move.
     - **Notifications.** The clipboard pastes into a folder; a failing command run from a menu
       becomes an error notification.
-    - **Settings.** The settings page lists each fragment's settings, and one set there applies
-      at once.
+    - **Settings.** The settings dialog lists the settings the fragments registered, by group
+      (Files › Explorer, Editor › Markdown). A value set there applies at once, in the User scope
+      (the profile) or the Workspace one (which wins); a reset goes back to the next scope's.
+      Closing the dialog closes it for every connection.
     - **File panels.** A panel navigates, sorts and selects several, and Copy with no URI takes
       the panel's selection.
 15. **S3** (when an endpoint answers, see "How to run it"), in an `alice/files` runtime of the
@@ -156,7 +159,7 @@ which is why esbuild stays in `devDependencies`.
 | `src/vault/` | the client half of the vault (WebCrypto) |
 | `fragments/<name>/` | one folder per fragment: `api.ts` (its contract), `index.ts`, `server.ts`, `adapters.ts`, `views.ts`, `commands.ts`, `client.ts` |
 | `apps/` | `files.ts` (the Files application: the page's default), `notes.ts`, `catalog.ts` (what the host runs) |
-| `fragments/workbench/`, `explorer/`, `s3/` | the menus, dialogs, notifications and settings page; the files commands, the Explorer, File Properties, file panels; S3 storages |
+| `fragments/workbench/`, `explorer/`, `s3/` | the menus, dialogs, notifications and settings dialog; the files commands, the Explorer, File Properties, file panels; S3 storages |
 | `web/` | the page: `app.tsx` (DockView, the phone stack), `components.tsx` (shadcn components for every A2UI type), `workbench.tsx` (the menu bar, dialogs, toasts, keys), `files-components.tsx` (tree rows, file panels, the settings form), `platform.ts` (the two transports, connections), `shared-views-react/` (copied), `ui/` (shadcn/ui, copied), `styles.css` (Tailwind, the tokens, DockView's theme), `cellb-host.ts` (CellB in a Dedicated Worker, relaying the hub's WebSocket) |
 | `scripts/` | `build.ts` (Rolldown), `scenario.ts`, `run.ts` (the hosts) |
 | `test/` | Vitest suites; `token-types.ts` is checked by `tsc`, not run |

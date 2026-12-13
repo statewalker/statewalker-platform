@@ -124,14 +124,64 @@ export interface MenuContribution extends MenuItem {
   kind: "menu";
 }
 
+/**
+ * A settings group: where settings show in the settings dialog. Ids are dotted paths, "files" the
+ * parent of "files.explorer"; a group no one declares shows with its last segment as title.
+ */
+export interface SettingsGroup {
+  id: string;
+  title: string;
+  description?: string;
+  /** Lower first; then by title. */
+  order?: number;
+}
+
+/** How the settings dialog shows one setting of a fragment's `settings`. */
+export interface SettingSpec {
+  /** The key in the fragment's `settings` (the full key is "<fragment-id>/<key>"). */
+  key: string;
+  /** A settings group's id. */
+  group: string;
+  title: string;
+  description?: string;
+  type: "boolean" | "string" | "choice";
+  choices?: readonly { value: string; label: string }[];
+  /** Lower first within its group; then by contribution order. */
+  order?: number;
+}
+
+export interface SettingsGroupContribution extends SettingsGroup {
+  kind: "settingsGroup";
+}
+
+export interface SettingContribution extends SettingSpec {
+  kind: "setting";
+}
+
 export type Contribution =
-  AdapterContribution | CommandContribution | ViewTypeContribution | MenuContribution;
+  | AdapterContribution
+  | CommandContribution
+  | ViewTypeContribution
+  | MenuContribution
+  | SettingsGroupContribution
+  | SettingContribution;
 
 /** A menu item that runs `token`. */
 export const menu = <A, R>(
   token: CommandToken<A, R>,
   item: Omit<MenuItem, "command" | "args"> & { args?: Partial<A> },
 ): MenuContribution => ({ kind: "menu", command: token.id, ...item });
+
+/** A settings group (several fragments may add settings to one group, any may declare it). */
+export const settingsGroup = (group: SettingsGroup): SettingsGroupContribution => ({
+  kind: "settingsGroup",
+  ...group,
+});
+
+/** A setting the settings dialog shows; `key` is one of the fragment's own `settings`. */
+export const setting = <St extends SettingValues = SettingValues>(
+  spec: SettingSpec & { key: keyof St & string },
+): SettingContribution => ({ kind: "setting", ...spec });
 
 /** A view object type: how its objects load, draw and act. */
 export const viewType = (type: ViewType): ViewTypeContribution => ({ kind: "viewType", ...type });
@@ -178,14 +228,6 @@ export function command<A, R>(
 
 // ---- the fragment ---------------------------------------------------------------------------------
 
-/** How the settings page shows one setting. */
-export interface SettingSpec {
-  title: string;
-  description?: string;
-  type: "boolean" | "string" | "choice";
-  choices?: readonly { value: string; label: string }[];
-}
-
 export interface Fragment<
   S extends ServerMethods = ServerMethods,
   St extends SettingValues = SettingValues,
@@ -194,8 +236,6 @@ export interface Fragment<
   version: string;
   title?: string;
   settings?: St;
-  /** The settings the settings page shows (a key of `settings` each); the others stay hidden. */
-  settingsSchema?: { [K in keyof St]?: SettingSpec };
   /** Adapters and commands of other fragments (or the runtime) this one needs, by token. */
   requires?: readonly Token[];
   server?: S;
@@ -241,11 +281,16 @@ export function contribute(
       throw new Error(`Fragment "${fragment.id}": command "${c.id}" is taken`);
     if (c.kind === "viewType" && registry.viewType(c.type))
       throw new Error(`Fragment "${fragment.id}": view type "${c.type}" is taken`);
+    if (c.kind === "setting" && !(c.key in (fragment.settings ?? {})))
+      throw new Error(`Fragment "${fragment.id}": setting "${c.key}" has no default`);
   }
   for (const c of contributions) {
     if (c.kind === "adapter") registry.add({ ...c, source: fragment.id });
     else if (c.kind === "menu") registry.addMenu({ ...c, source: fragment.id });
     else if (c.kind === "viewType") registry.addViewType({ ...c, source: fragment.id });
+    else if (c.kind === "settingsGroup") registry.addSettingsGroup({ ...c, source: fragment.id });
+    else if (c.kind === "setting")
+      registry.addSetting({ ...c, key: `${fragment.id}/${c.key}`, source: fragment.id });
     else
       registry.addCommand({
         id: c.id,

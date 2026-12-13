@@ -490,9 +490,27 @@ async function runBrowser() {
     await filePanel.getByRole("row", { name: /todo\.txt/ }).click({ modifiers: ["Control"] });
     await filePanel.getByText("2 of 3 selected").waitFor();
     await shot("5-file-panel");
+    // The settings dialog: groups, a search, the User scope; a setting set there and reset.
     await menu("View", "Settings");
-    await panel("settings").getByText("Confirm delete").waitFor();
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    await settings.getByText("Confirm delete").waitFor();
     await shot("6-settings");
+    await settings.getByLabel("Search settings").fill("theme");
+    await settings.getByText("1 found").waitFor();
+    await settings.getByRole("heading", { name: "Editor › Markdown" }).waitFor();
+    if (await settings.getByRole("heading", { name: "Files › Explorer" }).count())
+      throw new Error("the search kept a group without matches");
+    await shot("6-settings-search");
+    await settings.getByLabel("Search settings").fill("");
+    await settings.getByRole("tab", { name: "User" }).click();
+    const hidden = settings.locator('[data-setting="org.example.explorer/showHidden"]');
+    await hidden.getByRole("checkbox").click();
+    await hidden.and(page.locator("[data-modified]")).waitFor();
+    await shot("6-settings-user");
+    await hidden.getByRole("button", { name: "Reset Show hidden files" }).click();
+    await hidden.and(page.locator(":not([data-modified])")).waitFor();
+    await page.keyboard.press("Escape");
+    await settings.waitFor({ state: "detached" });
     const s3 = await s3Target("page");
     if (s3) {
       await menu("File", "Add S3 Storage…");

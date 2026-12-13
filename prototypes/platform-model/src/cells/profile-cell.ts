@@ -24,7 +24,7 @@ export class ProfileCell {
   }
 
   setSetting(key: string, value: unknown) {
-    if (value === undefined) this.kv.delete(`setting/${key}`);
+    if (value == null) this.kv.delete(`setting/${key}`);
     else this.kv.put(`setting/${key}`, value);
   }
 

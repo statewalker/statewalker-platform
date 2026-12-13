@@ -26,7 +26,7 @@
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import type { Adaptable } from "../model/adaptable.ts";
 import type { Catalog } from "../model/catalog.ts";
-import { checkRequires, contribute, type SettingSpec } from "../model/fragment.ts";
+import { checkRequires, contribute } from "../model/fragment.ts";
 import { Registry } from "../model/registry.ts";
 import { type RuntimeApi, Settings, type SettingsApi, Vault, Views } from "../model/runtime-api.ts";
 import { type ProjectDeclaration, ResourceView, Workspace } from "../model/workspace.ts";
@@ -81,20 +81,6 @@ export class RuntimeCell {
   #runtime: RuntimeApi = {
     addProject: (declaration) => this.addProject(declaration),
     removeProject: (name) => this.removeProject(name),
-    settingsSchema: () =>
-      this.fragmentIds().flatMap((id) => {
-        const f = this.#catalog.fragments.get(id);
-        const schema = Object.entries(f?.settingsSchema ?? {});
-        return f && schema.length
-          ? [
-              {
-                fragment: f.id,
-                title: f.title ?? f.id,
-                settings: schema.map(([key, spec]) => ({ key, ...(spec as SettingSpec) })),
-              },
-            ]
-          : [];
-      }),
     run: async (command, args) => (await this.run(command.id, args)) as never,
     backends: filesBackends,
   };
@@ -363,6 +349,14 @@ export class RuntimeCell {
 
     // Settings, by precedence: project > workspace (this runtime) > user profile > application
     // > fragment default. Keys are "<fragment-id>/<key>". `resolve` tells where a value came from.
+    const fragmentDefault = (key: string) => {
+      const slash = key.indexOf("/");
+      return catalog.fragments.get(key.slice(0, slash))?.settings?.[key.slice(slash + 1)];
+    };
+    const setUser = (key: string, value: unknown) =>
+      profile().call("setSetting", [key, value]) as Promise<void>;
+    const put = (kvKey: string, value: unknown) =>
+      value == null ? kv.delete(kvKey) : kv.put(kvKey, value);
     const workspaceSettings: SettingsApi = {
       async resolve(key) {
         const own = kv.get(`settings/workspace/${key}`);
@@ -371,12 +365,22 @@ export class RuntimeCell {
         if (fromProfile !== undefined) return { value: fromProfile, from: "profile" };
         if (app?.settings?.[key] !== undefined)
           return { value: app.settings[key], from: "application" };
-        const slash = key.indexOf("/");
-        const fragment = catalog.fragments.get(key.slice(0, slash));
-        return { value: fragment?.settings?.[key.slice(slash + 1)], from: "fragment" };
+        return { value: fragmentDefault(key), from: "fragment" };
       },
       get: async (key) => (await workspaceSettings.resolve(key)).value,
-      set: (key, value) => kv.put(`settings/workspace/${key}`, value),
+      async set(key, value, scope = "workspace") {
+        if (scope === "user") return setUser(key, value);
+        if (scope !== "workspace") throw new Error(`No ${scope} here: set it on a project`);
+        put(`settings/workspace/${key}`, value);
+      },
+      async inspect(key) {
+        return {
+          default: fragmentDefault(key),
+          application: app?.settings?.[key],
+          user: await profile().call("getSetting", [key]),
+          workspace: kv.get(`settings/workspace/${key}`),
+        };
+      },
     };
     registry.add({
       id: Settings.id,
@@ -398,7 +402,16 @@ export class RuntimeCell {
               : workspaceSettings.resolve(key);
           },
           get: async (key) => (await settings.resolve(key)).value,
-          set: (key, value) => kv.put(`settings/project/${name}/${key}`, value),
+          async set(key, value, scope = "project") {
+            if (scope === "project") put(`settings/project/${name}/${key}`, value);
+            else await workspaceSettings.set(key, value, scope);
+          },
+          async inspect(key) {
+            return {
+              ...(await workspaceSettings.inspect(key)),
+              project: kv.get(`settings/project/${name}/${key}`),
+            };
+          },
         };
         return settings;
       },

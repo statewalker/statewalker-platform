@@ -1,22 +1,19 @@
-// PROTOTYPE: the page's components for the explorer fragment's view objects and the settings page,
-// in shadcn/ui on Tailwind. Each draws its view object's data model and sends back the object's
+// PROTOTYPE: the page's components for the explorer fragment's view objects, in shadcn/ui on
+// Tailwind. Each draws its view object's data model and sends back the object's
 // actions; none runs a command itself:
 //
 //   TreeRow      a row of the explorer: a project's root, a folder (a chevron), a file; click,
 //                right-click (the context menu of the object's `/menu`), drag, drop onto a folder
 //   FilePanel    a file panel: breadcrumb, columns sorted by a click, `..`, Ctrl/Shift-click to
 //                select several, double click or Enter to open, Backspace to go up, drag and drop
-//   SettingsForm the settings page: each fragment's settings, a control per type
 //
-// Source: statewalker-platform packages/files.view.react (FilesTree, FilePanel) and
-// fragments/system.settings' page, as apps/files shows them. Simplified: no keyboard navigation
+// Source: statewalker-platform packages/files.view.react (FilesTree, FilePanel), as apps/files
+// shows them. Simplified: no keyboard navigation
 // in the tree, no column resizing.
 
 import { useEffect, useRef, useState } from "react";
 import type { ComponentProps } from "./shared-views-react/index.ts";
-import { Badge, Card, CardContent } from "./ui/card.tsx";
 import { Icon } from "./ui/icons.tsx";
-import { Input } from "./ui/input.tsx";
 import { cn } from "./ui/utils.ts";
 import { dragProps, runOn, useContextMenu, useDrop, useModel } from "./workbench.tsx";
 
@@ -319,113 +316,6 @@ function PanelRow({
         {row.modified}
       </span>
       <span className="w-32 truncate text-xs text-muted-foreground max-lg:hidden">{row.type}</span>
-    </div>
-  );
-}
-
-function SettingControl({ s, set }: { s: Json; set(value: unknown): void }) {
-  const [draft, setDraft] = useState(str(s.value));
-  useEffect(() => setDraft(str(s.value)), [s.value]);
-  if (s.type === "boolean")
-    return (
-      <button
-        type="button"
-        role="switch"
-        aria-checked={s.value === true}
-        aria-label={s.title}
-        onClick={() => set(s.value !== true)}
-        className={cn(
-          "inline-flex h-5 w-9 shrink-0 items-center rounded-full border-2 border-transparent shadow-xs transition-colors",
-          s.value === true ? "bg-primary" : "bg-input",
-        )}
-      >
-        <span
-          className={cn(
-            "block size-4 rounded-full bg-background shadow-lg transition-transform",
-            s.value === true ? "translate-x-4" : "translate-x-0",
-          )}
-        />
-      </button>
-    );
-  if (s.type === "choice")
-    return (
-      <select
-        aria-label={s.title}
-        value={str(s.value)}
-        onChange={(e) => set(e.target.value)}
-        className="h-9 rounded-md border bg-background px-3 text-sm shadow-xs"
-      >
-        {(s.choices ?? []).map((c: Json) => (
-          <option key={c.value} value={c.value}>
-            {c.label}
-          </option>
-        ))}
-      </select>
-    );
-  return (
-    <Input
-      aria-label={s.title}
-      className="w-80 max-w-full"
-      value={draft}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => draft !== str(s.value) && set(draft)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-      }}
-    />
-  );
-}
-
-export function SettingsForm({ client, surfaceId }: ComponentProps) {
-  const model = useModel(client, surfaceId);
-  return (
-    <div className="flex flex-col gap-4">
-      {(model.categories ?? []).map((c: Json) => (
-        <Card key={c.fragment}>
-          <CardContent>
-            <h4 className="mb-3 font-semibold">{c.title}</h4>
-            <div className="flex flex-col divide-y">
-              {c.settings.map((s: Json) => (
-                <div
-                  key={s.key}
-                  className="flex flex-wrap items-center gap-x-6 gap-y-2 py-3"
-                  data-setting={s.key}
-                >
-                  <div className="min-w-56 flex-1">
-                    <p className="text-sm font-medium">{s.title}</p>
-                    {s.description ? (
-                      <p className="text-xs text-muted-foreground">{s.description}</p>
-                    ) : null}
-                  </div>
-                  <Badge className="max-md:hidden" title="Where the value comes from">
-                    {s.from}
-                  </Badge>
-                  <SettingControl
-                    s={s}
-                    set={(value) => runOn(client, surfaceId, "set", { key: s.key, value })}
-                  />
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      ))}
-      {(model.pages ?? []).length ? (
-        <Card>
-          <CardContent className="flex flex-wrap gap-2">
-            {model.pages.map((page: Json) => (
-              <button
-                key={page.command}
-                type="button"
-                className="inline-flex h-8 items-center rounded-md border bg-background px-3 text-sm font-medium shadow-xs hover:bg-accent"
-                onClick={() => runOn(client, surfaceId, "run", { command: page.command })}
-              >
-                {page.title}
-              </button>
-            ))}
-          </CardContent>
-        </Card>
-      ) : null}
     </div>
   );
 }

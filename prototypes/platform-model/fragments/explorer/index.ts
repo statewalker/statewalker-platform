@@ -1,9 +1,10 @@
 // PROTOTYPE fragment: explorer. apps/files' files fragment on this platform: the files commands
 // (commands.ts, the same set as apps/files'), the Explorer, File Properties and file panels as
-// view objects shared by every connection (views.ts), menus and keys (menus.ts), its settings
-// page, and a client half for what only a page can do, uploads and downloads (client.ts).
+// view objects shared by every connection (views.ts), menus and keys (menus.ts), its settings (in
+// the settings dialog's groups), and a client half for what only a page can do, uploads and
+// downloads (client.ts).
 
-import { defineFragment, provide } from "../../src/model/fragment.ts";
+import { defineFragment, provide, setting, settingsGroup } from "../../src/model/fragment.ts";
 import { Settings, Views } from "../../src/model/runtime-api.ts";
 import { FileContent, ProjectFiles } from "../files/api.ts";
 import { Workbench } from "../workbench/api.ts";
@@ -13,25 +14,51 @@ import { menus } from "./menus.ts";
 import { FilesState, State } from "./state.ts";
 import { views } from "./views.ts";
 
+const defaults = { showHidden: false, foldersFirst: true, confirmDelete: true, associations: "" };
+const own = setting<typeof defaults>;
+
+/** Its settings, in the settings dialog's groups Files › Explorer and Files › Editors. */
+const settings = () => [
+  settingsGroup({ id: "files", title: "Files", order: 10 }),
+  settingsGroup({
+    id: "files.explorer",
+    title: "Explorer",
+    description: "The files tree and panels",
+  }),
+  settingsGroup({
+    id: "files.editors",
+    title: "Editors",
+    description: "Which editor opens a file",
+  }),
+  own({
+    key: "showHidden",
+    group: "files.explorer",
+    title: "Show hidden files",
+    description: "Names that start with a dot",
+    type: "boolean",
+  }),
+  own({ key: "foldersFirst", group: "files.explorer", title: "Folders first", type: "boolean" }),
+  own({
+    key: "confirmDelete",
+    group: "files.explorer",
+    title: "Confirm delete",
+    description: "Ask before deleting",
+    type: "boolean",
+  }),
+  own({
+    key: "associations",
+    group: "files.editors",
+    title: "Editor associations",
+    description: "Default editors: *.md=files/text-editor, image/*=…",
+    type: "string",
+  }),
+];
+
 export default defineFragment({
   id: EXPLORER,
   version: "1.0.0",
   title: "Files",
-  settings: { showHidden: false, foldersFirst: true, confirmDelete: true, associations: "" },
-  settingsSchema: {
-    showHidden: {
-      title: "Show hidden files",
-      description: "Names that start with a dot",
-      type: "boolean",
-    },
-    foldersFirst: { title: "Folders first", type: "boolean" },
-    confirmDelete: { title: "Confirm delete", description: "Ask before deleting", type: "boolean" },
-    associations: {
-      title: "Editor associations",
-      description: "Default editors: *.md=files/text-editor, image/*=…",
-      type: "string",
-    },
-  },
+  settings: defaults,
   requires: [ProjectFiles, FileContent, Views, Settings, Workbench],
   client: { source: "client.ts", components: [FILE_TRANSFER] },
   contributes: () => [
@@ -39,5 +66,6 @@ export default defineFragment({
     ...views(),
     ...commands(),
     ...menus(),
+    ...settings(),
   ],
 });

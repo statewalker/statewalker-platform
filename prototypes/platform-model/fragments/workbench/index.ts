@@ -1,6 +1,6 @@
 // PROTOTYPE fragment: workbench. The chrome apps/files gets from system.workbench and
 // system.settings: menus (the menu bar, context menus, keys), dialogs and notifications for
-// commands (the `Workbench` adapter), and the settings page. Everything is a view object
+// commands (the `Workbench` adapter), and the settings dialog. Everything is a view object
 // (views.ts), so every connection sees the same dialog and may answer it; the page draws them.
 
 import { command, defineFragment, menu, provide } from "../../src/model/fragment.ts";
@@ -44,9 +44,10 @@ export default defineFragment({
     ),
     command(
       SetSetting,
-      async ({ workspace }, { key, value }) => {
+      async ({ workspace }, { key, value, scope = "workspace" }) => {
         if (!/^[^/]+\/[^/]+$/.test(key)) throw new Error(`Not a setting key: ${key}`);
-        workspace.require(Settings).set(key, value);
+        if (scope !== "workspace" && scope !== "user") throw new Error(`No scope ${scope}`);
+        await workspace.require(Settings).set(key, value, scope);
         // Any open view may read it (the explorer's hidden files, the default editor): all reload.
         const views = workspace.require(Views);
         for (const id of await views.list()) void views.reload(id);

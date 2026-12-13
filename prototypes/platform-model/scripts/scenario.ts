@@ -542,21 +542,48 @@ export async function scenario({
     agent.model(WB).notifications.map((n: Json) => `${n.level}: ${n.message}`),
   );
 
-  // Settings: the page lists the fragments' settings; one set there applies at once.
+  // Settings: a dialog of the settings the fragments registered, by group. A value set there
+  // applies at once, in the User scope (the profile) or the Workspace one (this runtime, which
+  // wins); null resets it to the next scope's.
   await rt(A, "run", ShowSettings.id, {});
-  await tab.until(() => tab.model("settings")?.categories);
+  await tab.until(() => tab.model("settings")?.settings);
+  const prefs = () => tab.model("settings");
+  show(
+    "settings groups",
+    prefs().groups.map((g: Json) => `${g.parent ? `${g.parent} > ` : ""}${g.id}: ${g.title}`),
+  );
+  assert.deepEqual(
+    prefs().groups.map((g: Json) => g.id),
+    ["files", "files.editors", "files.explorer", "editor", "editor.markdown"],
+  );
   show(
     "settings",
-    tab
-      .model("settings")
-      .categories.map(
-        (c: Json) =>
-          `${c.title}: ${c.settings.map((x: Json) => `${x.key}=${JSON.stringify(x.value)} (${x.from})`).join(", ")}`,
-      ),
+    prefs().settings.map((x: Json) => `${x.group} ${x.key}=${JSON.stringify(x.value)} (${x.from})`),
   );
-  await ok(tab.act("settings", "set", { key: "org.example.explorer/confirmDelete", value: false }));
+  const CONFIRM = "org.example.explorer/confirmDelete";
+  const confirmSetting = () => prefs().settings.find((x: Json) => x.key === CONFIRM);
+  await ok(tab.act("settings", "set", { key: CONFIRM, value: false, scope: "user" }));
+  await tab.until(() => confirmSetting().user === false && confirmSetting().from === "profile");
   assert.deepEqual(await run(Delete, { uri: `${ROOT}/inbox` }), { deleted: [`${ROOT}/inbox`] });
-  await run(SetSetting, { key: "org.example.explorer/confirmDelete", value: true });
+  await ok(tab.act("settings", "set", { key: CONFIRM, value: true, scope: "workspace" }));
+  await tab.until(
+    () => confirmSetting().workspace === true && confirmSetting().from === "workspace",
+  );
+  await run(SetSetting, { key: CONFIRM, value: null, scope: "user" });
+  await ok(tab.act("settings", "set", { key: CONFIRM, value: null, scope: "workspace" }));
+  await tab.until(
+    () =>
+      confirmSetting().user === null &&
+      confirmSetting().workspace === null &&
+      confirmSetting().from === "fragment",
+  );
+  show("confirm delete after both resets", {
+    value: confirmSetting().value,
+    from: confirmSetting().from,
+  });
+  // Closing the dialog closes its object for every connection.
+  await ok(tab.act("settings", "close"));
+  await tab.until(() => !tab.model("settings"));
 
   // A file panel: its own folder, sort and selection; it opens a file.
   const { surfaceId: PANEL } = await run(NewPanel, { uri: ROOT });

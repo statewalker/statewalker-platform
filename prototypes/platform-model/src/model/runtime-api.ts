@@ -2,15 +2,22 @@
 // registers the providers). Fragments import these, never the runtime itself.
 
 import type { View, ViewRef } from "../views/runtime-views.ts";
-import type { SettingSpec } from "./fragment.ts";
 import { adapterToken, type CommandToken } from "./tokens.ts";
 import type { ProjectDeclaration } from "./workspace.ts";
+
+/** Where a setting may be set: the user's profile (every runtime of theirs), this runtime's
+ * workspace, or one project. */
+export type SettingScope = "user" | "workspace" | "project";
 
 export interface SettingsApi {
   /** The value and the scope it came from: project, workspace, profile, application, fragment. */
   resolve(key: string): Promise<{ value: unknown; from: string }>;
   get(key: string): Promise<unknown>;
-  set(key: string, value: unknown): void;
+  /** Sets the value in `scope` (this adapter's level by default); `undefined` or `null` removes it
+   * there (it goes back to the next scope's). */
+  set(key: string, value: unknown, scope?: SettingScope): Promise<void>;
+  /** The value of every scope that has one (the fragment's default as `default`). */
+  inspect(key: string): Promise<Partial<Record<SettingScope | "application" | "default", unknown>>>;
 }
 
 export interface VaultApi {
@@ -46,12 +53,6 @@ export interface RuntimeApi {
   addProject(declaration: ProjectDeclaration): void;
   /** Takes a project out of the workspace (its files stay where they are). */
   removeProject(name: string): void;
-  /** What the settings page shows: each fragment's settings with a schema, its title first. */
-  settingsSchema(): {
-    fragment: string;
-    title: string;
-    settings: (SettingSpec & { key: string })[];
-  }[];
   run<A, R>(command: CommandToken<A, R>, args: A): Promise<R>;
   /** The names of the files backends this host registered (storage/files-backends.ts). */
   backends(): string[];

@@ -5,7 +5,8 @@
 //     web_core and drawn by shared-views-react, with this page's components (web/components.tsx:
 //     shadcn/ui on Tailwind);
 //   - the chrome: the workbench object's surface, drawn in the header as the menu bar, with its
-//     dialogs and notifications (web/workbench.tsx);
+//     dialogs and notifications (web/workbench.tsx); the settings object, while open, as a modal
+//     (web/settings-dialog.tsx);
 //   - the layout: DockView, themed by the same shadcn tokens (web/styles.css). The explorer is a
 //     panel on the left, File Properties on the right, every other surface a panel in the
 //     editors' group. Closing a panel runs the object's `close` action: it closes for every
@@ -48,15 +49,15 @@ import { PageItems } from "./workbench.tsx";
 const EXPLORER = "explorer";
 const PROPERTIES = "properties";
 const WORKBENCH = "workbench";
-/** Surfaces that are not panels: the workbench is the header's menu bar. */
-const notPanel = (id: string) => id === WORKBENCH;
+const SETTINGS = "settings";
+/** Surfaces that are not panels: the workbench is the header's menu bar, settings a dialog. */
+const notPanel = (id: string) => id === WORKBENCH || id === SETTINGS;
 const MirrorCtx = createContext<SurfaceMirror | undefined>(undefined);
 
 /** "editor:resource://notes/docs/a.md#files/text-editor" -> "docs/a.md · text-editor" */
 const TITLES: Record<string, string> = {
   [EXPLORER]: "Explorer",
   [PROPERTIES]: "Properties",
-  settings: "Settings",
   storages: "S3 Storages",
 };
 const titleOf = (surfaceId: string) => {
@@ -287,6 +288,9 @@ function App({
               <ViewsSurface mirror={mirror} surfaceId={WORKBENCH} />
             ) : null}
           </Header>
+          {mirror && client.surface(SETTINGS) ? (
+            <ViewsSurface mirror={mirror} surfaceId={SETTINGS} />
+          ) : null}
           {mirror ? (
             narrow ? (
               <Stack mirror={mirror} />

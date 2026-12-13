@@ -2,7 +2,7 @@
 // fragment's content, the recently opened notes, and its save command.
 // Source of the pattern: do-active-runtime's markdown fragment.
 
-import { defineFragment } from "../../src/model/fragment.ts";
+import { defineFragment, setting, settingsGroup } from "../../src/model/fragment.ts";
 import { FileContent } from "../files/api.ts";
 import { adapters } from "./adapters.ts";
 import { MARKDOWN } from "./api.ts";
@@ -15,17 +15,24 @@ export default defineFragment({
   version: "1.0.0",
   title: "Markdown",
   settings,
-  settingsSchema: {
-    theme: {
+  requires: [FileContent],
+  server,
+  contributes: (f) => [
+    ...adapters(f),
+    ...views(f),
+    ...commands(),
+    settingsGroup({ id: "editor", title: "Editor", order: 20 }),
+    settingsGroup({ id: "editor.markdown", title: "Markdown" }),
+    setting<typeof settings>({
+      key: "theme",
+      group: "editor.markdown",
       title: "Preview theme",
+      description: "How the HTML view draws a note",
       type: "choice",
       choices: [
         { value: "plain", label: "Plain" },
         { value: "notes-light", label: "Notes (light)" },
       ],
-    },
-  },
-  requires: [FileContent],
-  server,
-  contributes: (f) => [...adapters(f), ...views(f), ...commands()],
+    }),
+  ],
 });

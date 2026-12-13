@@ -2,14 +2,15 @@
 // surfaces send, drawn with shadcn/ui on Tailwind (web/ui/). It replaces the renderer's basic
 // Text, Column, Row, Card, Button and TextField (their schemas stay A2UI 1.0's basic catalog),
 // and adds the app's own types, each with the JSON schema web_core needs to resolve its
-// bindings: Heading, Divider, Image, TreeRow, Workbench, FilePanel, SettingsForm
+// bindings: Heading, Divider, Image, TreeRow, Workbench, FilePanel, SettingsDialog
 // (web/workbench.tsx, web/files-components.tsx), and the components fragments' client halves
 // define (PdfViewer, FileTransfer), whose plain DOM is wrapped in a React component here.
 
 import { useContext, useEffect, useId, useRef } from "react";
 import type { ClientContext, ComponentRender } from "../src/a2ui/client.ts";
 import { type ActionStatus, actionStatusPath } from "../src/views/shared-views/index.ts";
-import { FilePanel, SettingsForm, TreeRow } from "./files-components.tsx";
+import { FilePanel, TreeRow } from "./files-components.tsx";
+import { SettingsDialog } from "./settings-dialog.tsx";
 import {
   A2uiNode,
   bindable,
@@ -289,7 +290,7 @@ export function pageRegistry(context: ClientContext) {
     // Components that draw their view object's whole data model (no bound properties)
     Workbench: { render: Workbench, schema: schema("Workbench", {}) },
     FilePanel: { render: FilePanel, schema: schema("FilePanel", {}) },
-    SettingsForm: { render: SettingsForm, schema: schema("SettingsForm", {}) },
+    SettingsDialog: { render: SettingsDialog, schema: schema("SettingsDialog", {}) },
   });
   return {
     get registry() {

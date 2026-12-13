@@ -344,7 +344,8 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
   const dialog = model.dialog;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (dialog || typing(e.target) || document.querySelector("[role=menu]")) return;
+      if (dialog || typing(e.target) || document.querySelector("[role=menu], [role=dialog]"))
+        return;
       const item = keyed.find((i) => i.key && matches(i.key, e));
       if (!item) return;
       e.preventDefault();

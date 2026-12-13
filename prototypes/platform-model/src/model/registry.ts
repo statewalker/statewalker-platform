@@ -16,7 +16,7 @@
 
 import type { ViewType } from "../views/runtime-views.ts";
 import type { Adaptable, Level } from "./adaptable.ts";
-import type { MenuItem } from "./fragment.ts";
+import type { MenuItem, SettingSpec, SettingsGroup } from "./fragment.ts";
 
 export interface Provider {
   id: string;
@@ -45,6 +45,8 @@ export class Registry {
   /** View object types (src/views), by type name, with who contributed each. */
   #viewTypes = new Map<string, ViewType & { source: string }>();
   #menus: (MenuItem & { source: string })[] = [];
+  #settingsGroups: (SettingsGroup & { source: string })[] = [];
+  #settings: (SettingSpec & { source: string })[] = [];
   revision = 0;
 
   add(provider: Provider): () => void {
@@ -81,6 +83,52 @@ export class Registry {
       );
   }
 
+  addSettingsGroup(group: SettingsGroup & { source: string }): void {
+    this.#settingsGroups.push(group);
+  }
+
+  /** `setting.key` is the full key, "<fragment-id>/<key>". */
+  addSetting(setting: SettingSpec & { source: string }): void {
+    if (this.#settings.some((s) => s.key === setting.key))
+      throw new Error(`Setting "${setting.key}" is taken`);
+    this.#settings.push(setting);
+  }
+
+  /**
+   * The settings and their groups: every group a setting names and that group's parents, the
+   * first declaration of an id winning, else titled after its last segment. Groups by order, then
+   * title (parents before children); settings by order within a group, then contribution order.
+   */
+  settings(): { groups: (SettingsGroup & { parent?: string })[]; settings: SettingSpec[] } {
+    const strip = <T extends { source: string; kind?: string }>({ source: _, kind: __, ...o }: T) =>
+      o;
+    const settings = this.#settings
+      .map((s, i) => ({ s: strip(s), i }))
+      .sort((a, b) => (a.s.order ?? 0) - (b.s.order ?? 0) || a.i - b.i)
+      .map(({ s }) => s);
+    const ids = new Set<string>();
+    for (const s of settings)
+      s.group.split(".").forEach((_, i, parts) => {
+        ids.add(parts.slice(0, i + 1).join("."));
+      });
+    const groups = [...ids].map((id) => {
+      const declared = this.#settingsGroups.find((g) => g.id === id);
+      const last = id.slice(id.lastIndexOf(".") + 1);
+      const dot = id.lastIndexOf(".");
+      return {
+        ...(declared ? strip(declared) : { id, title: last[0]?.toUpperCase() + last.slice(1) }),
+        ...(dot > 0 ? { parent: id.slice(0, dot) } : {}),
+      };
+    });
+    // a parent before its children: sort siblings, then walk the tree
+    const sorted = (parent?: string): typeof groups =>
+      groups
+        .filter((g) => g.parent === parent)
+        .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.title.localeCompare(b.title))
+        .flatMap((g) => [g, ...sorted(g.id)]);
+    return { groups: sorted(), settings };
+  }
+
   viewType(type: string): ViewType | undefined {
     return this.#viewTypes.get(type);
   }
@@ -103,6 +151,8 @@ export class Registry {
     for (const [id, c] of this.#commands) if (c.source === source) this.#commands.delete(id);
     for (const [id, t] of this.#viewTypes) if (t.source === source) this.#viewTypes.delete(id);
     this.#menus = this.#menus.filter((m) => m.source !== source);
+    this.#settingsGroups = this.#settingsGroups.filter((g) => g.source !== source);
+    this.#settings = this.#settings.filter((s) => s.source !== source);
     this.revision++;
   }
 
