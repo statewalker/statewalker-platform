@@ -1,58 +1,635 @@
-// The explorer's commands: what the page and agents run by name. Each one works through
-// adapters and publishes view objects; none returns UI. The explorer's own buttons are actions
-// of its view object (views.ts), which run these commands where one exists.
+// The explorer's commands: apps/files' files commands, run by the menus, the keys, the views'
+// buttons, the JSON API and agents alike. Each works through `ProjectFiles` (ops.ts), asks through
+// the workbench's dialogs only when an answer was not given as an argument, and tells the
+// workspace what changed, which reloads the views showing it.
 
 import { Editor } from "../../src/a2ui/views.ts";
 import { command } from "../../src/model/fragment.ts";
-import { Views } from "../../src/model/runtime-api.ts";
-import { FileContent } from "../files/api.ts";
-import { EXPLORER_VIEW, Mount, NewNote, OpenResource, ShowExplorer } from "./api.ts";
-import { EXPLORER_TYPE } from "./views.ts";
+import { Settings, Views } from "../../src/model/runtime-api.ts";
+import type { View } from "../../src/model/tokens.ts";
+import type { Resource, Workspace } from "../../src/model/workspace.ts";
+import type { ViewRef } from "../../src/views/runtime-views.ts";
+import { Workbench } from "../workbench/api.ts";
+import {
+  CollapseAll,
+  ConfigureDefaultEditor,
+  Copy,
+  CopyPath,
+  CopyTo,
+  Cut,
+  Delete,
+  Drop,
+  Duplicate,
+  EditorsFor,
+  EXPLORER,
+  EXPLORER_VIEW,
+  Mount,
+  Move,
+  MoveTo,
+  NewFile,
+  NewFolder,
+  NewPanel,
+  OpenFile,
+  OpenPanel,
+  OpenResource,
+  OpenWith,
+  Paste,
+  PROPERTIES_VIEW,
+  Properties,
+  Refresh,
+  Rename,
+  Reveal,
+  ShowExplorer,
+  Unmount,
+} from "./api.ts";
+import {
+  childUri,
+  closeEditors,
+  followEditors,
+  isRoot,
+  kindOf,
+  locate,
+  nameOf,
+  parentUri,
+  transfer,
+} from "./ops.ts";
+import { EXPLORER_TYPE, PANEL_TYPE, PROPERTIES_TYPE, State } from "./state.ts";
+
+export const ASSOCIATIONS = `${EXPLORER}/associations`;
+const CONFIRM_DELETE = `${EXPLORER}/confirmDelete`;
+const cancelled = { cancelled: true as const };
+
+/** The editors that take a resource, best first, one per provider id. */
+export const editorsOf = (resource: Resource) => [
+  ...new Map(
+    resource.registry
+      .match(resource)
+      .filter((p) => p.view === Editor.id)
+      .map((p) => [p.id, p]),
+  ).values(),
+];
+
+/** "*.md=files/text-editor, image/*=org.example.image/viewer" -> [[pattern, editor]] */
+const parseAssociations = (value: unknown) =>
+  String(value ?? "")
+    .split(",")
+    .map((s) => s.split("=").map((x) => x.trim()))
+    .filter((p): p is [string, string] => p.length === 2 && !!p[0] && !!p[1]);
+
+/** The default editor of a resource: an association (a name glob, else a MIME type), else the
+ * best editor. An association naming an editor that does not take the file is passed over. */
+export async function defaultEditor(workspace: Workspace, resource: Resource) {
+  const editors = editorsOf(resource);
+  const name = resource.path.split("/").pop() ?? "";
+  const associations = parseAssociations(await workspace.require(Settings).get(ASSOCIATIONS));
+  const matches = (pattern: string) =>
+    pattern.startsWith("*.")
+      ? name.endsWith(pattern.slice(1))
+      : pattern === resource.mime ||
+        (pattern.endsWith("/*") && resource.mime.startsWith(pattern.slice(0, -1)));
+  const byName = associations.filter(([p]) => p.startsWith("*."));
+  const byMime = associations.filter(([p]) => !p.startsWith("*."));
+  for (const [pattern, editor] of [...byName, ...byMime])
+    if (matches(pattern) && editors.some((e) => e.id === editor)) return editor;
+  return editors[0]?.id;
+}
+
+async function openEditor(workspace: Workspace, uri: string, editor?: string) {
+  const resource = workspace.resource(uri);
+  const chosen = editor ?? (await defaultEditor(workspace, resource));
+  const provider = chosen && (resource.getById(chosen) as View<ViewRef> | undefined);
+  if (!chosen || !provider || !editorsOf(resource).some((e) => e.id === chosen))
+    throw new Error(`No editor ${editor ?? ""} for ${uri} (${resource.mime})`.replace("  ", " "));
+  const ref = await provider.open();
+  const isDefault = chosen === (await defaultEditor(workspace, resource));
+  return workspace.require(Views).open(isDefault ? ref : { ...ref, id: `${ref.id}#${chosen}` });
+}
+
+const showExplorer = (workspace: Workspace) =>
+  workspace.require(Views).open({ id: EXPLORER_VIEW, type: EXPLORER_TYPE });
+
+/** Selects `uri` in the explorer, its project and every folder above it open. */
+async function reveal(workspace: Workspace, uri: string) {
+  await showExplorer(workspace);
+  const views = workspace.require(Views);
+  const view = await views.get(EXPLORER_VIEW);
+  const root = `resource://${workspace.resource(uri).project.name}`;
+  const expanded = new Set<string>(view?.fields.expanded ?? []);
+  for (let up = parentUri(uri); up.length > root.length; up = parentUri(up)) expanded.add(up);
+  const closed = (view?.fields.closed ?? []).filter((c: string) => c !== root);
+  await views.update(EXPLORER_VIEW, { selected: uri, expanded: [...expanded], closed });
+  workspace.require(State).lastView = EXPLORER_VIEW;
+}
+
+/** Reloads the explorer, the panels and File Properties. */
+async function refreshAll(workspace: Workspace) {
+  const views = workspace.require(Views);
+  for (const id of await views.list())
+    if (id === EXPLORER_VIEW || id === PROPERTIES_VIEW || id.startsWith("panel-"))
+      void views.reload(id);
+}
+
+/** A name from the arguments, or asked; undefined when the dialog was cancelled. */
+async function nameFor(
+  workspace: Workspace,
+  given: string | undefined,
+  title: string,
+  value: string,
+): Promise<string | undefined> {
+  let name = given;
+  if (name === undefined) {
+    const answer = await workspace.require(Workbench).ask({
+      title,
+      inputs: [{ name: "name", label: "Name", value }],
+      choices: [
+        { id: "ok", label: "OK", variant: "primary" },
+        { id: "cancel", label: "Cancel" },
+      ],
+    });
+    if (answer.choice !== "ok") return undefined;
+    name = String(answer.values.name ?? "");
+  }
+  name = name.trim();
+  if (!name || name.includes("/") || name === "." || name === "..")
+    throw new Error(`Not a name: "${name}"`);
+  return name;
+}
 
 export const commands = () => [
   command(
     ShowExplorer,
-    async ({ workspace }) => ({
-      surfaceId: await workspace
-        .require(Views)
-        .open({ id: EXPLORER_VIEW, type: EXPLORER_TYPE, params: {} }),
-    }),
-    "Show the explorer",
+    async ({ workspace }) => ({ surfaceId: await showExplorer(workspace) }),
+    "Explorer",
   ),
 
   command(
     OpenResource,
-    async ({ workspace }, { uri }) => ({
-      surfaceId: await workspace
-        .require(Views)
-        .open(await workspace.resource(uri).view(Editor).open()),
-    }),
+    async ({ workspace }, { uri, editor, reveal: show = true }) => {
+      const target = await workspace.require(State).target(uri);
+      const at = locate(workspace, target);
+      const kind = await kindOf(at);
+      if (!kind) throw new Error(`No ${at.uri}`);
+      if (kind === "directory") {
+        await reveal(workspace, at.uri);
+        return { surfaceId: EXPLORER_VIEW };
+      }
+      const surfaceId = await openEditor(workspace, at.uri, editor);
+      if (show) await reveal(workspace, at.uri);
+      return { surfaceId };
+    },
     "Open",
   ),
 
   command(
-    NewNote,
-    async ({ workspace, runtime }, { uri }) => {
-      const resource = workspace.resource(uri);
-      const content = resource.require(FileContent);
-      if (!(await content.exists()))
-        await content.write(`# ${resource.path.split("/").pop()?.replace(/\.md$/, "")}\n\n`);
+    OpenWith,
+    async ({ workspace, runtime }, { uri, editor }) => {
+      const target = await workspace.require(State).target(uri);
+      const resource = workspace.resource(target);
+      let chosen = editor;
+      if (!chosen) {
+        const def = await defaultEditor(workspace, resource);
+        const answer = await workspace.require(Workbench).ask({
+          title: `Open ${nameOf(target)} with…`,
+          choices: [
+            ...editorsOf(resource).map((e) => ({
+              id: e.id,
+              label: `${e.id}${e.id === def ? " (default)" : ""}`,
+              variant: e.id === def ? ("primary" as const) : ("default" as const),
+            })),
+            { id: "configure", label: `Configure Default Editor for '*${extOf(target)}'…` },
+            { id: "cancel", label: "Cancel" },
+          ],
+        });
+        if (answer.choice === "cancel") return cancelled;
+        if (answer.choice === "configure") {
+          await runtime.run(ConfigureDefaultEditor, { uri: target });
+          return cancelled;
+        }
+        chosen = answer.choice;
+      }
+      return { surfaceId: await openEditor(workspace, target, chosen) };
+    },
+    "Open With…",
+  ),
+
+  command(
+    OpenFile,
+    async ({ workspace, runtime }, { path }) => {
+      let uri = path;
+      if (uri === undefined) {
+        const answer = await workspace.require(Workbench).ask({
+          title: "Open File",
+          message: "A resource URI: resource://<project>/<path>",
+          inputs: [
+            {
+              name: "uri",
+              label: "URI",
+              value: `resource://${workspace.projects()[0]?.name ?? ""}/`,
+            },
+          ],
+          choices: [
+            { id: "ok", label: "Open", variant: "primary" },
+            { id: "cancel", label: "Cancel" },
+          ],
+        });
+        if (answer.choice !== "ok") return cancelled;
+        uri = String(answer.values.uri ?? "");
+      }
       return runtime.run(OpenResource, { uri });
     },
-    "New note",
+    "Open File…",
+  ),
+
+  command(
+    EditorsFor,
+    async ({ workspace }, { uri }) => {
+      const resource = workspace.resource(uri);
+      const def = await defaultEditor(workspace, resource);
+      return {
+        editors: editorsOf(resource).map((e) => ({
+          id: e.id,
+          source: e.source,
+          default: e.id === def,
+        })),
+      };
+    },
+    "Editors for a file",
+  ),
+
+  command(
+    ConfigureDefaultEditor,
+    async ({ workspace }, { uri, editor }) => {
+      const target = await workspace.require(State).target(uri);
+      const resource = workspace.resource(target);
+      const pattern = extOf(target) ? `*${extOf(target)}` : resource.mime;
+      let chosen = editor;
+      if (!chosen) {
+        const answer = await workspace.require(Workbench).ask({
+          title: `Default editor for '${pattern}'`,
+          choices: [
+            ...editorsOf(resource).map((e) => ({ id: e.id, label: e.id })),
+            { id: "cancel", label: "Cancel" },
+          ],
+        });
+        if (answer.choice === "cancel") return cancelled;
+        chosen = answer.choice;
+      }
+      if (!editorsOf(resource).some((e) => e.id === chosen))
+        throw new Error(`${chosen} does not open ${target}`);
+      const settings = workspace.require(Settings);
+      const rest = parseAssociations(await settings.get(ASSOCIATIONS)).filter(
+        ([p]) => p !== pattern,
+      );
+      settings.set(ASSOCIATIONS, [...rest, [pattern, chosen]].map((a) => a.join("=")).join(", "));
+      return { pattern, editor: chosen };
+    },
+    "Configure Default Editor…",
+  ),
+
+  command(
+    NewFile,
+    async ({ workspace }, { uri, name }) => {
+      const folder = await workspace.require(State).folder(uri);
+      const picked = await nameFor(workspace, name, "New File", "untitled.md");
+      if (!picked) return cancelled;
+      const at = locate(workspace, childUri(folder, picked));
+      if (await at.files.exists(at.path)) throw new Error(`${at.uri} exists`);
+      await at.files.write(at.path, []);
+      at.resource.changed();
+      await reveal(workspace, at.uri);
+      await openEditor(workspace, at.uri);
+      return { uri: at.uri };
+    },
+    "New File…",
+  ),
+
+  command(
+    NewFolder,
+    async ({ workspace }, { uri, name }) => {
+      const folder = await workspace.require(State).folder(uri);
+      const picked = await nameFor(workspace, name, "New Folder", "folder");
+      if (!picked) return cancelled;
+      const at = locate(workspace, childUri(folder, picked));
+      if (await at.files.exists(at.path)) throw new Error(`${at.uri} exists`);
+      await at.files.mkdir(at.path);
+      at.resource.changed();
+      await reveal(workspace, at.uri);
+      return { uri: at.uri };
+    },
+    "New Folder…",
+  ),
+
+  command(
+    Rename,
+    async ({ workspace }, { uri, name }) => {
+      const from = locate(workspace, await workspace.require(State).target(uri));
+      if (isRoot(from)) throw new Error("A project's root is not renamed");
+      const picked = await nameFor(workspace, name, `Rename ${from.name}`, from.name);
+      if (!picked) return cancelled;
+      if (picked === from.name) return { uri: from.uri };
+      const to = locate(workspace, childUri(parentUri(from.uri), picked));
+      if (await to.files.exists(to.path)) throw new Error(`${to.uri} exists`);
+      if (!(await from.files.move(from.path, to.path)))
+        throw new Error(`Cannot rename ${from.uri}`);
+      await followEditors(workspace, from.uri, to.uri);
+      from.resource.changed();
+      to.resource.changed();
+      await reveal(workspace, to.uri);
+      return { uri: to.uri };
+    },
+    "Rename…",
+  ),
+
+  command(
+    Move,
+    async ({ workspace }, { from, to }) => {
+      const target = locate(workspace, to);
+      if ((await kindOf(target)) === "directory") {
+        const [moved] = await transfer(workspace, [from], target.uri, true, "skip");
+        if (!moved) throw new Error(`${from} was not moved`);
+        return { uri: moved };
+      }
+      const source = locate(workspace, from);
+      if (source.resource.project !== target.resource.project) {
+        const [moved] = await transfer(workspace, [from], parentUri(target.uri), true, "skip");
+        if (!moved) throw new Error(`${from} was not moved`);
+        return { uri: moved };
+      }
+      if (await target.files.exists(target.path)) throw new Error(`${target.uri} exists`);
+      if (!(await source.files.move(source.path, target.path)))
+        throw new Error(`Cannot move ${source.uri} to ${target.uri}`);
+      await followEditors(workspace, source.uri, target.uri);
+      source.resource.changed();
+      target.resource.changed();
+      return { uri: target.uri };
+    },
+    "Move",
+  ),
+
+  command(
+    Delete,
+    async ({ workspace }, { uri, uris, confirm }) => {
+      const targets = await workspace.require(State).targets(uri, uris);
+      const ask = confirm ?? (await workspace.require(Settings).get(CONFIRM_DELETE)) !== false;
+      if (ask) {
+        const answer = await workspace.require(Workbench).ask({
+          title:
+            targets.length === 1
+              ? `Delete ${nameOf(targets[0] ?? "")}?`
+              : `Delete ${targets.length} items?`,
+          message: `${targets.join("\n")}\n\nThis cannot be undone.`,
+          choices: [
+            { id: "delete", label: "Delete", variant: "destructive" },
+            { id: "cancel", label: "Cancel" },
+          ],
+        });
+        if (answer.choice !== "delete") return cancelled;
+      }
+      const deleted: string[] = [];
+      for (const t of targets) {
+        const at = locate(workspace, t);
+        if (isRoot(at)) throw new Error(`${at.uri} is a project's root (Unmount it instead)`);
+        if (!(await at.files.remove(at.path))) throw new Error(`Cannot delete ${at.uri}`);
+        await closeEditors(workspace, at.uri);
+        at.resource.changed();
+        deleted.push(at.uri);
+      }
+      const views = workspace.require(Views);
+      const explorer = await views.get(EXPLORER_VIEW);
+      if (explorer && deleted.some((d) => `${explorer.fields.selected}/`.startsWith(`${d}/`)))
+        await views.update(EXPLORER_VIEW, { selected: "" });
+      return { deleted };
+    },
+    "Delete",
+  ),
+
+  command(
+    Duplicate,
+    async ({ workspace }, { uri }) => {
+      const target = await workspace.require(State).target(uri);
+      const [copy] = await transfer(workspace, [target], parentUri(target), false);
+      if (!copy) throw new Error(`${target} was not duplicated`);
+      await reveal(workspace, copy);
+      return { uri: copy };
+    },
+    "Duplicate",
+  ),
+
+  command(
+    Copy,
+    async ({ workspace }, { uri, uris }) => {
+      const state = workspace.require(State);
+      const picked = await state.targets(uri, uris);
+      state.clipboard = { uris: picked, cut: false };
+      workspace.require(Workbench).notify("info", `Copied ${describe(picked)}`);
+      return { clipboard: picked };
+    },
+    "Copy",
+  ),
+
+  command(
+    Cut,
+    async ({ workspace }, { uri, uris }) => {
+      const state = workspace.require(State);
+      const picked = await state.targets(uri, uris);
+      state.clipboard = { uris: picked, cut: true };
+      workspace.require(Workbench).notify("info", `Cut ${describe(picked)}`);
+      return { clipboard: picked };
+    },
+    "Cut",
+  ),
+
+  command(
+    Paste,
+    async ({ workspace }, { uri, onClash }) => {
+      const state = workspace.require(State);
+      if (!state.clipboard) throw new Error("Nothing to paste: copy or cut first");
+      const folder = await state.folder(uri);
+      const { uris, cut } = state.clipboard;
+      const done = await transfer(workspace, uris, folder, cut, onClash);
+      if (cut) state.clipboard = undefined;
+      return { done };
+    },
+    "Paste",
+  ),
+
+  command(
+    CopyTo,
+    async ({ workspace }, { from, to, onClash }) => ({
+      done: await transfer(workspace, from, to, false, onClash),
+    }),
+    "Copy to a folder",
+  ),
+
+  command(
+    MoveTo,
+    async ({ workspace }, { from, to, onClash }) => ({
+      done: await transfer(workspace, from, to, true, onClash),
+    }),
+    "Move to a folder",
+  ),
+
+  command(
+    Drop,
+    async ({ workspace }, { from, to, op, onClash }) => {
+      const folder = locate(workspace, to);
+      const target = (await kindOf(folder)) === "directory" ? folder.uri : parentUri(folder.uri);
+      const sameFolder = from.every((f) => parentUri(f) === target);
+      let picked = op ?? (sameFolder ? "copy" : undefined);
+      if (!picked) {
+        const answer = await workspace.require(Workbench).ask({
+          title: `Copy or move ${describe(from)}?`,
+          message: `Into ${target}`,
+          choices: [
+            { id: "copy", label: "Copy", variant: "primary" },
+            { id: "move", label: "Move" },
+            { id: "cancel", label: "Cancel" },
+          ],
+        });
+        if (answer.choice !== "copy" && answer.choice !== "move") return cancelled;
+        picked = answer.choice;
+      }
+      return { done: await transfer(workspace, from, target, picked === "move", onClash) };
+    },
+    "Drop",
+  ),
+
+  command(
+    Refresh,
+    async ({ workspace }) => {
+      await refreshAll(workspace);
+      return { ok: true as const };
+    },
+    "Refresh",
+  ),
+
+  command(
+    CollapseAll,
+    async ({ workspace }) => {
+      await showExplorer(workspace);
+      await workspace.require(Views).update(EXPLORER_VIEW, {
+        expanded: [],
+        closed: workspace.projects().map((p) => `resource://${p.name}`),
+      });
+      return { ok: true as const };
+    },
+    "Collapse All",
+  ),
+
+  command(
+    Reveal,
+    async ({ workspace }, { uri }) => {
+      await reveal(workspace, locate(workspace, uri).uri);
+      return { ok: true as const };
+    },
+    "Reveal in Explorer",
+  ),
+
+  command(
+    CopyPath,
+    async ({ workspace }, { uri }) => {
+      const target = await workspace.require(State).target(uri);
+      workspace.require(Workbench).notify("info", `Path: ${target}`);
+      return { uri: target };
+    },
+    "Copy Path",
+  ),
+
+  command(
+    Properties,
+    async ({ workspace }, { uri }) => {
+      if (uri) await reveal(workspace, uri);
+      return {
+        surfaceId: await workspace
+          .require(Views)
+          .open({ id: PROPERTIES_VIEW, type: PROPERTIES_TYPE }),
+      };
+    },
+    "Properties",
+  ),
+
+  command(
+    NewPanel,
+    async ({ workspace }, { uri }) => {
+      const folder = uri
+        ? locate(workspace, uri).uri
+        : `resource://${workspace.projects()[0]?.name}`;
+      return { surfaceId: await openPanel(workspace, folder) };
+    },
+    "New File Panel",
+  ),
+
+  command(
+    OpenPanel,
+    async ({ workspace }, { uri }) => ({
+      surfaceId: await openPanel(workspace, await workspace.require(State).folder(uri)),
+    }),
+    "Open in File Panel",
   ),
 
   command(
     Mount,
     async ({ workspace, runtime }, { name, backend, root, handle }) => {
-      if (!name) throw new Error("Mount: a project name, please");
+      if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(name ?? ""))
+        throw new Error(`Mount: a project name of a-z, 0-9 and "-", please (not "${name}")`);
+      if (workspace.projects().some((p) => p.name === name))
+        throw new Error(`"${name}" is mounted`);
       runtime.addProject({
         name,
         files: { backend, ...(root ? { root } : {}), ...(handle ? { handle } : {}) },
       });
-      await workspace.require(Views).reload(EXPLORER_VIEW);
+      await refreshAll(workspace);
       return { projects: workspace.projects().map((p) => p.name) };
     },
     "Mount a project",
   ),
+
+  command(
+    Unmount,
+    async ({ workspace, runtime }, { name: given, uri, confirm = true }) => {
+      const name = given ?? (uri ? workspace.resource(uri).project.name : "");
+      if (!workspace.projects().some((p) => p.name === name))
+        throw new Error(`No project "${name}"`);
+      if (confirm) {
+        const answer = await workspace.require(Workbench).ask({
+          title: `Unmount ${name}?`,
+          message: "Its files stay in their storage; it leaves this workspace.",
+          choices: [
+            { id: "unmount", label: "Unmount", variant: "destructive" },
+            { id: "cancel", label: "Cancel" },
+          ],
+        });
+        if (answer.choice !== "unmount")
+          return { projects: workspace.projects().map((p) => p.name) };
+      }
+      await closeEditors(workspace, `resource://${name}`);
+      runtime.removeProject(name);
+      const views = workspace.require(Views);
+      for (const id of await views.list())
+        if ((await views.get(id))?.fields.folder?.startsWith?.(`resource://${name}`))
+          views.close(id);
+      await refreshAll(workspace);
+      return { projects: workspace.projects().map((p) => p.name) };
+    },
+    "Unmount",
+  ),
 ];
+
+const extOf = (uri: string) => {
+  const name = nameOf(uri);
+  const dot = name.lastIndexOf(".");
+  return dot > 0 ? name.slice(dot) : "";
+};
+
+const describe = (uris: string[]) => (uris.length === 1 ? (uris[0] ?? "") : `${uris.length} items`);
+
+/** A new file panel on `folder`: `panel-<n>`, n one more than the highest open. */
+async function openPanel(workspace: Workspace, folder: string) {
+  const views = workspace.require(Views);
+  const n =
+    Math.max(0, ...(await views.list()).map((id) => Number(id.match(/^panel-(\d+)$/)?.[1] ?? 0))) +
+    1;
+  const id = `panel-${n}`;
+  workspace.require(State).lastView = id;
+  return views.open({ id, type: PANEL_TYPE, params: { folder } });
+}

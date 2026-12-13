@@ -21,11 +21,11 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
 import { createRequire } from "node:module";
 import { catalog } from "../apps/catalog.ts";
-import { FileContent } from "../fragments/files/api.ts";
 import { type Kind, localHost } from "../src/hosts/local-host.ts";
 import { type Port, socketPort } from "../src/views/runtime-views.ts";
 import { Subscriber } from "../src/views/subscriber.ts";
 import { buildWeb, buildWorkerd, root } from "./build.ts";
+import { s3Target } from "./s3-target.ts";
 import { type Api, type Mounted, minimalPdf, scenario } from "./scenario.ts";
 
 const host = process.argv[2] ?? "node";
@@ -71,6 +71,7 @@ async function runNode() {
     connect: async (name) => h.connect(name),
     restart: async () => h.sleep(),
     mounts: [nodeMount(`${root}data/node-folder`)],
+    s3: await s3Target("node"),
   });
   h.sleep(); // closes the connections, which would keep this process alive
 }
@@ -87,7 +88,9 @@ async function runWorkerd() {
     `${root}workerd/config.capnp`,
     `using Workerd = import "/workerd/workerd.capnp";
 const config :Workerd.Config = (
-  services = [ (name = "app", worker = .app), (name = "disk", disk = (path = "${data}", writable = true)) ],
+  services = [ (name = "app", worker = .app), (name = "disk", disk = (path = "${data}", writable = true)),
+               # the S3 endpoint of the tests is on this machine: the default "internet" allows public only
+               (name = "internet", network = (allow = ["public", "private", "local"])) ],
   sockets = [ (name = "http", address = "127.0.0.1:8799", http = (), service = "app") ],
 );
 const app :Workerd.Worker = (
@@ -140,7 +143,7 @@ const app :Workerd.Worker = (
         ws.onopen = () => resolve(socketPort(ws));
         ws.onerror = () => reject(new Error("no WebSocket to workerd"));
       });
-    await scenario({ api, connect, restart });
+    await scenario({ api, connect, restart, s3: await s3Target("workerd") });
     for (const ws of sockets.splice(0)) ws.close();
   } finally {
     await stop();
@@ -149,6 +152,7 @@ const app :Workerd.Worker = (
 
 async function runCellb() {
   const { loadProject } = await import("@statewalker/cellb/node");
+  await buildWorkerd(); // wrangler.jsonc's main: workerd/worker-node.js
   const data = `${root}data/cellb`;
   rmSync(data, { recursive: true, force: true });
   mkdirSync(data, { recursive: true });
@@ -179,6 +183,7 @@ async function runCellb() {
         await project.close();
         project = await loadProject(root, { data });
       },
+      s3: await s3Target("cellb"),
     });
   } finally {
     for (const ws of sockets.splice(0)) ws.close();
@@ -316,67 +321,117 @@ async function runBrowser() {
         addEventListener: (_, l) => listeners.get(id)?.add(l),
       };
     };
-    await scenario({ api, connect, mounts, restart: () => open("boot=none") });
+    await scenario({
+      api,
+      connect,
+      mounts,
+      restart: () => open("boot=none"),
+      s3: await s3Target("browser"),
+    });
 
-    console.log("\n14. The page, driven by clicks, and an agent on the same runtime");
-    await open("runtime=carol/notes");
-    const agent = new Subscriber("agent", await connect("carol/notes"));
+    console.log(
+      "\n16. The files app in the page, driven by clicks, and an agent on the same runtime",
+    );
+    const RT = "carol/files";
+    await open(`runtime=${RT}`);
+    const agent = new Subscriber("agent", await connect(RT));
     const panel = (surfaceId: string) => page.locator(`[data-panel="${surfaceId}"]`);
     const tree = panel("explorer");
     const tab = (title: string) => page.locator(".dv-tab", { hasText: title });
-    await tree.getByRole("button", { name: "readme.md" }).click();
-    const README = "editor:resource://notes/readme.md";
-    await agent.until(() => agent.model(README)?.text);
-    await tab("readme.md").waitFor();
-    console.log("   the page opened readme.md (a DockView tab); the agent sees:", agent.surfaces());
-    const editor = panel(README).locator("textarea");
-    await editor.fill("# Clicked\n\n## Saved from the page\n");
-    await agent.until(() => agent.model(README).text.startsWith("# Clicked"));
-    console.log("   the page typed; the agent sees the draft");
-    await panel(README).getByRole("button", { name: "Save" }).click();
-    await panel(README).getByText("Saved resource://notes/readme.md").waitFor();
-    await agent.until(() => agent.model(README).outline?.length === 2);
-    const outline = agent.model(README).outline.map((h: Json) => h.text);
-    console.log("   outline after Save:", JSON.stringify(outline));
-    if (outline.join("|") !== "Clicked|Saved from the page") throw new Error(`outline: ${outline}`);
-    await agent.write(README, "/text", "# From the agent\n");
+    const row = (name: string) => tree.getByRole("button", { name, exact: false }).first();
+    const menu = async (bar: string, item: string) => {
+      await page
+        .getByRole("navigation", { name: "Menu bar" })
+        .getByRole("button", { name: bar })
+        .click();
+      await page.getByRole("menuitem", { name: item }).click();
+    };
+    const dialog = page.getByRole("dialog");
+    const shot = async (name: string) => {
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: `${root}data/files-${name}.png` });
+      console.log(`   data/files-${name}.png`);
+    };
+    const call = (command: string, args: Json) =>
+      page.evaluate(([c, a, r]) => (window as Json).pm.call("runtime", r, "run", c, a), [
+        command,
+        args,
+        RT,
+      ] as const);
+
+    await row("welcome.md").click();
+    const WELCOME = "editor:resource://notes/welcome.md";
+    await agent.until(() => agent.model(WELCOME)?.text);
+    await tab("welcome.md").waitFor();
+    console.log(
+      "   the page opened welcome.md (a DockView tab); the agent sees:",
+      agent.surfaces(),
+    );
+    await panel(WELCOME).locator("textarea").fill("# Clicked\n\n## Saved from the page\n");
+    await agent.until(() => agent.model(WELCOME).text.startsWith("# Clicked"));
+    await panel(WELCOME).getByRole("button", { name: "Save" }).click();
+    await panel(WELCOME).getByText("Saved resource://notes/welcome.md").waitFor();
+    await agent.until(() => agent.model(WELCOME).outline?.[0]?.text === "Clicked");
+    console.log(
+      "   typed and saved in the page; the agent sees the outline:",
+      JSON.stringify(agent.model(WELCOME).outline.map((h: Json) => h.text)),
+    );
+    await agent.write(WELCOME, "/text", "# From the agent\n");
     await page.waitForFunction(
       (id) =>
         document.querySelector<HTMLTextAreaElement>(`[data-panel="${id}"] textarea`)?.value ===
         "# From the agent\n",
-      README,
+      WELCOME,
     );
     console.log("   the agent typed; the page's editor shows it");
-    await page.getByLabel("Name or target path").fill("ideas.md");
-    await tree.getByRole("button", { name: "New file" }).click();
-    await tree.getByRole("button", { name: "ideas.md" }).waitFor();
+
+    await row("notes ·").click(); // the project's root: new entries go there
+    await menu("File", "New File…");
+    await dialog.getByLabel("Name").fill("ideas.md");
+    await dialog.getByRole("button", { name: "OK" }).click();
+    await row("ideas.md").waitFor();
     await tab("ideas.md").waitFor();
-    console.log("   New file: ideas.md listed and opened in a panel of its own");
+    console.log("   File > New File…, answered in the dialog: ideas.md listed and opened");
+    await row("ideas.md").click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Rename…" }).click();
+    await dialog.getByLabel("Name").fill("plans.md");
+    await page.keyboard.press("Enter");
+    await row("plans.md").waitFor();
+    await tab("plans.md").waitFor();
+    console.log("   context menu > Rename…: plans.md, its tab followed");
+    await row("plans.md").click();
+    await page.locator("body").press("Delete");
+    await dialog.getByText("Delete plans.md?").waitFor();
+    // the agent sees the same dialog, and could answer it
+    await agent.until(() => agent.model("workbench")?.dialog?.title === "Delete plans.md?");
+    await shot("0-delete-dialog");
+    await dialog.getByRole("button", { name: "Delete" }).click();
+    await row("plans.md").waitFor({ state: "detached" });
+    await tab("plans.md").waitFor({ state: "detached" });
+    console.log("   the Delete key asked (the agent saw the dialog too); deleted, its tab closed");
+    await row("welcome.md").click();
+    await page.locator("body").press("Control+c");
+    await page
+      .getByRole("status")
+      .filter({ hasText: "Copied resource://notes/welcome.md" })
+      .waitFor();
+    console.log("   Ctrl+C: a notification");
     await page.screenshot({ path: `${root}data/browser.png` });
     await page.setViewportSize({ width: 390, height: 800 });
     await page.getByRole("button", { name: "Files", exact: true }).click();
-    await tree.getByRole("button", { name: "readme.md" }).waitFor();
+    await row("welcome.md").waitFor();
     await page.screenshot({ path: `${root}data/browser-phone.png` });
     await page.setViewportSize({ width: 1280, height: 800 });
     console.log("   phone width: no docking, one view at a time (data/browser-phone.png)");
 
     console.log(
-      "\n15. A PDF opens in the PDF fragment's viewer (EmbedPDF, loaded by its client half)",
+      "\n17. A PDF opens in the PDF fragment's viewer (EmbedPDF, loaded by its client half)",
     );
-    await page.evaluate(
-      ([pdf, content]) =>
-        (window as Json).pm.call(
-          "runtime",
-          "carol/notes",
-          "call",
-          "resource://notes/paper.pdf",
-          content,
-          "write",
-          [pdf],
-        ),
-      [minimalPdf("Hello from a PDF"), FileContent.id],
-    );
-    await tree.getByRole("button", { name: "paper.pdf" }).click();
+    await call("files/write", {
+      uri: "resource://notes/paper.pdf",
+      text: minimalPdf("Hello from a PDF"),
+    });
+    await row("paper.pdf").click();
     const viewer = panel("editor:resource://notes/paper.pdf").locator(".pdf-viewer");
     await viewer.waitFor();
     // EmbedPDF draws pages as images inside its (open) shadow root; Playwright's locators pierce it
@@ -384,33 +439,26 @@ async function runBrowser() {
     console.log("   pages drawn:", await viewer.locator("img").count());
     await page.waitForTimeout(500);
     await page.screenshot({ path: `${root}data/browser-pdf.png` });
+    await tab("paper.pdf").locator(".dv-default-tab-action").click(); // close it
 
-    console.log("\n16. The explorer in several states (data/explorer-*.png)");
-    const seed = (uri: string, base64: string) =>
-      page.evaluate(
-        ([u, b, c]) =>
-          (window as Json).pm.call("runtime", "carol/notes", "call", u, c, "writeBase64", [b]),
-        [uri, base64, FileContent.id],
-      );
-    const b64 = (text: string) => Buffer.from(text).toString("base64");
-    await seed(
-      "resource://notes/docs/plan.md",
-      b64("# Plan\n\n## Explorer\n\n## Editors\n\n### Markdown\n"),
-    );
-    await seed("resource://notes/docs/specs/api.md", b64("# API\n\n## Views\n\n## Commands\n"));
-    await seed(
-      "resource://notes/docs/todo.txt",
-      b64("tree, selection, rename, move, copy, delete"),
-    );
-    await seed("resource://notes/images/gradient.png", makePng(240, 160).toString("base64"));
-    const shot = async (name: string) => {
-      await page.waitForTimeout(300);
-      await page.screenshot({ path: `${root}data/explorer-${name}.png` });
-      console.log(`   data/explorer-${name}.png`);
-    };
-    const row = (name: string) => tree.getByRole("button", { name, exact: false }).first();
-    // Each expansion inserts rows: wait for them before the next click, or it lands on a row
-    // that moved.
+    console.log("\n18. The files app in several states (data/files-*.png)");
+    await call("files/write", {
+      uri: "resource://notes/docs/plan.md",
+      text: "# Plan\n\n## Explorer\n\n## Editors\n\n### Markdown\n",
+    });
+    await call("files/write", {
+      uri: "resource://notes/docs/specs/api.md",
+      text: "# API\n\n## Views\n\n## Commands\n",
+    });
+    await call("files/write", {
+      uri: "resource://notes/docs/todo.txt",
+      text: "tree, selection, rename, move, copy, delete",
+    });
+    await call("files/write", {
+      uri: "resource://notes/images/gradient.png",
+      base64: makePng(240, 160).toString("base64"),
+    });
+    // Each expansion inserts rows: wait for them before the next click, or it lands on a row that moved.
     await row("docs").click();
     await row("specs").waitFor();
     await row("specs").click();
@@ -418,31 +466,71 @@ async function runBrowser() {
     await row("plan.md").click();
     await panel("editor:resource://notes/docs/plan.md").locator("textarea").waitFor();
     await shot("1-tree-and-markdown");
-    // The notes app has no image fragment (a PNG would open as text): install it, live.
-    await page.evaluate(() =>
-      (window as Json).pm.call("runtime", "carol/notes", "install", "org.example.image"),
-    );
+    await row("docs").click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Open in File Panel" }).waitFor();
+    await shot("2-context-menu");
+    await page.keyboard.press("Escape");
+    await menu("File", "New Folder…");
+    await dialog.getByLabel("Name").fill("drafts");
+    await shot("3-dialog");
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
     await row("images").click();
     await row("gradient.png").waitFor();
     await row("gradient.png").click();
     await panel("editor:resource://notes/images/gradient.png").locator("img").waitFor();
-    await shot("2-image-viewer");
-    await row("todo.txt").click();
-    await page.getByLabel("Name or target path").fill("todo-renamed.txt");
-    await tree.getByRole("button", { name: "Rename" }).click();
-    await row("todo-renamed.txt").waitFor();
-    await shot("3-renamed-properties");
+    await menu("View", "File Properties");
+    await panel("properties").getByText("Type: image/png").waitFor();
+    await shot("4-image-and-properties");
+    await row("docs").click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Open in File Panel" }).click();
+    const filePanel = panel("panel-1");
+    await filePanel.getByRole("row", { name: /plan\.md/ }).waitFor();
+    await filePanel.getByRole("row", { name: /plan\.md/ }).click();
+    await filePanel.getByRole("row", { name: /todo\.txt/ }).click({ modifiers: ["Control"] });
+    await filePanel.getByText("2 of 3 selected").waitFor();
+    await shot("5-file-panel");
+    await menu("View", "Settings");
+    await panel("settings").getByText("Confirm delete").waitFor();
+    await shot("6-settings");
+    const s3 = await s3Target("page");
+    if (s3) {
+      await menu("File", "Add S3 Storage…");
+      await dialog.getByLabel("Name", { exact: true }).fill("Team bucket");
+      await dialog.getByLabel("Endpoint").fill(s3.endpoint);
+      await dialog.getByLabel("Bucket", { exact: true }).fill(s3.bucket);
+      await dialog.getByLabel("Folder in the bucket (optional)").fill(s3.prefix);
+      await dialog.getByLabel("Access key ID").fill(s3.accessKeyId);
+      await dialog.getByLabel("Secret access key").fill(s3.secretAccessKey);
+      await shot("7-add-s3");
+      await dialog.getByRole("button", { name: "Save" }).click();
+      await page
+        .getByRole("status")
+        .filter({ hasText: 'S3 storage "team-bucket" mounted' })
+        .waitFor();
+      await call("files/copy-to", {
+        from: ["resource://notes/docs"],
+        to: "resource://s3-team-bucket",
+      });
+      await tree.locator('[data-uri="resource://s3-team-bucket/docs"]').waitFor();
+      await menu("View", "S3 Storages");
+      await panel("storages").getByText("Mounted").waitFor();
+      await shot("8-s3-mounted");
+      if ((await s3.object(`${s3.prefix}/docs/plan.md`))?.startsWith("# Plan") !== true)
+        throw new Error("the bucket has no docs/plan.md");
+      console.log(
+        "   an S3 bucket added from its dialog, docs/ copied into it (checked in the bucket)",
+      );
+    }
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole("button", { name: "Files", exact: true }).click();
-    await shot("4-phone-tree");
+    await shot("9-phone-tree");
     await row("api.md").click();
     await panel("editor:resource://notes/docs/specs/api.md").locator("textarea").waitFor();
-    await shot("5-phone-editor");
+    await shot("10-phone-editor");
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.getByRole("button", { name: "Dark mode" }).click();
-    await panel("editor:resource://notes/docs/specs/api.md").locator("textarea").waitFor();
-    await shot("6-dark");
-    await page.setViewportSize({ width: 1280, height: 800 });
+    await menu("View", "Dark Mode");
+    await shot("11-dark");
     console.log(
       "   screenshots: data/browser.png, data/browser-phone.png, data/browser-pdf.png\n\nOK: the page works",
     );
@@ -477,6 +565,7 @@ async function serve() {
     };
   } else if (kind === "cellb") {
     const { loadProject } = await import("@statewalker/cellb/node");
+    await buildWorkerd();
     mkdirSync(`${root}data/serve-cellb`, { recursive: true });
     const project = await loadProject(root, { data: `${root}data/serve-cellb` });
     handler = (req) => project.fetch(req);

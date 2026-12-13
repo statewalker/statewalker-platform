@@ -51,7 +51,8 @@ export function parseUri(uri: string): ParsedUri {
   if (scheme === "workspace") return { kind: "workspace", id: `${url.hostname}${url.pathname}` };
   if (scheme === "project") return { kind: "project", project: url.hostname };
   if (scheme === "resource") {
-    const path = url.pathname.slice(1);
+    // A name may hold spaces ("a copy.md"): the URL parser escapes them, the path keeps them.
+    const path = decodeURIComponent(url.pathname.slice(1));
     return view
       ? {
           kind: "view",
@@ -95,6 +96,10 @@ export class Workspace extends Adaptable {
       this.#projects.set(options.name, project);
     }
     return project;
+  }
+
+  removeProject(name: string): void {
+    this.#projects.delete(name);
   }
 
   resolve(uri: string): Adaptable | ResourceView<unknown> {

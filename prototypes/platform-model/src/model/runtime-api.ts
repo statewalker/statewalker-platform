@@ -1,7 +1,8 @@
 // PROTOTYPE: what every app runtime provides to every fragment, as tokens (cells/runtime-cell.ts
 // registers the providers). Fragments import these, never the runtime itself.
 
-import type { ViewRef } from "../views/runtime-views.ts";
+import type { View, ViewRef } from "../views/runtime-views.ts";
+import type { SettingSpec } from "./fragment.ts";
 import { adapterToken, type CommandToken } from "./tokens.ts";
 import type { ProjectDeclaration } from "./workspace.ts";
 
@@ -31,6 +32,11 @@ export interface ViewsApi {
   close(id: string): void;
   /** The ids of the open objects. */
   list(): Promise<string[]>;
+  /** An open object's current values, or undefined. */
+  get(id: string): Promise<View | undefined>;
+  /** Writes fields of an open object (as the app), then reloads it. Does not wait for the
+   * reload: an action of that object may be running (and waiting on this). */
+  update(id: string, fields: Record<string, unknown>): Promise<void>;
 }
 
 export const Views = adapterToken<ViewsApi>("runtime/views");
@@ -38,6 +44,14 @@ export const Views = adapterToken<ViewsApi>("runtime/views");
 /** The runtime's own methods a command may call (its `scope.runtime`). */
 export interface RuntimeApi {
   addProject(declaration: ProjectDeclaration): void;
+  /** Takes a project out of the workspace (its files stay where they are). */
+  removeProject(name: string): void;
+  /** What the settings page shows: each fragment's settings with a schema, its title first. */
+  settingsSchema(): {
+    fragment: string;
+    title: string;
+    settings: (SettingSpec & { key: string })[];
+  }[];
   run<A, R>(command: CommandToken<A, R>, args: A): Promise<R>;
   /** The names of the files backends this host registered (storage/files-backends.ts). */
   backends(): string[];

@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
+import { s3Target } from "../scripts/s3-target.ts";
 import { type Api, scenario } from "../scripts/scenario.ts";
 import "../src/hosts/node-backends.ts";
 import { localHost } from "../src/hosts/local-host.ts";
@@ -21,6 +22,7 @@ test("the scenario, in process", async () => {
     mounts: [
       { backend: "node", root: dir, onDisk: async (p) => readFileSync(`${dir}/${p}`, "utf8") },
     ],
+    s3: await s3Target("vitest"),
     log: () => {},
   });
   h.sleep();

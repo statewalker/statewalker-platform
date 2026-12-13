@@ -2,12 +2,14 @@
 // surfaces send, drawn with shadcn/ui on Tailwind (web/ui/). It replaces the renderer's basic
 // Text, Column, Row, Card, Button and TextField (their schemas stay A2UI 1.0's basic catalog),
 // and adds the app's own types, each with the JSON schema web_core needs to resolve its
-// bindings: Heading, Divider, Image, TreeRow, and the components fragments' client halves define
-// (PdfViewer, FileTransfer), whose plain DOM is wrapped in a React component here.
+// bindings: Heading, Divider, Image, TreeRow, Workbench, FilePanel, SettingsForm
+// (web/workbench.tsx, web/files-components.tsx), and the components fragments' client halves
+// define (PdfViewer, FileTransfer), whose plain DOM is wrapped in a React component here.
 
 import { useContext, useEffect, useId, useRef } from "react";
 import type { ClientContext, ComponentRender } from "../src/a2ui/client.ts";
 import { type ActionStatus, actionStatusPath } from "../src/views/shared-views/index.ts";
+import { FilePanel, SettingsForm, TreeRow } from "./files-components.tsx";
 import {
   A2uiNode,
   bindable,
@@ -23,6 +25,7 @@ import { Button as UiButton } from "./ui/button.tsx";
 import { CardContent, Separator, Card as UiCard } from "./ui/card.tsx";
 import { Input, Label, Textarea } from "./ui/input.tsx";
 import { cn } from "./ui/utils.ts";
+import { Workbench } from "./workbench.tsx";
 
 const str = (v: unknown) => (v === undefined || v === null ? "" : String(v));
 const def = (name: string) => ({
@@ -224,40 +227,6 @@ function Image({ props }: ComponentProps) {
   );
 }
 
-const ICONS: Record<string, string> = {
-  folder: "M9 18l6-6-6-6",
-  "folder-open": "M6 9l6 6 6-6",
-};
-
-function TreeRow(p: ComponentProps) {
-  const { props } = p;
-  const { run } = useRun(p, useEvent(p));
-  const icon = str(props.icon);
-  const selected = props.selected === true;
-  return (
-    <button
-      type="button"
-      onClick={run}
-      aria-current={selected || undefined}
-      className={cn(
-        "flex h-7 w-full items-center gap-1.5 rounded-md pr-2 text-left text-sm outline-none",
-        "hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring/50 max-md:h-10 max-md:text-base",
-        selected && "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
-      )}
-      style={{ paddingLeft: `${0.5 + Number(props.depth ?? 0) * 0.875}rem` }}
-    >
-      <svg viewBox="0 0 24 24" className="size-3.5 shrink-0 text-muted-foreground" aria-hidden>
-        {icon in ICONS ? (
-          <path d={ICONS[icon]} fill="none" stroke="currentColor" strokeWidth="2" />
-        ) : (
-          <circle cx="12" cy="12" r="2.5" fill="currentColor" />
-        )}
-      </svg>
-      <span className="truncate">{str(props.label)}</span>
-    </button>
-  );
-}
-
 /** A client half's DOM component as a React component of the registry: one per type, made once
  * when the client half defines it (never during a render). */
 function domComponent(render: ComponentRender<Record<string, string>>, context: ClientContext) {
@@ -307,13 +276,20 @@ export function pageRegistry(context: ClientContext) {
         {
           label: def("DynamicString"),
           icon: def("DynamicString"),
+          kind: def("DynamicString"),
+          uri: def("DynamicString"),
           depth: def("DynamicNumber"),
           selected: def("DynamicBoolean"),
+          expanded: def("DynamicBoolean"),
           action: def("Action"),
         },
         ["label", "action"],
       ),
     },
+    // Components that draw their view object's whole data model (no bound properties)
+    Workbench: { render: Workbench, schema: schema("Workbench", {}) },
+    FilePanel: { render: FilePanel, schema: schema("FilePanel", {}) },
+    SettingsForm: { render: SettingsForm, schema: schema("SettingsForm", {}) },
   });
   return {
     get registry() {

@@ -38,3 +38,33 @@ export const ProjectFiles = adapterToken<ProjectFiles>("files/project");
 export const FileContent = adapterToken<FileContent>("files/content");
 
 export const SaveFile = commandToken<{ uri: string; text: string }, string>("files/save");
+
+// ---- the files commands (apps/files' `read`, `write`, `stat`, `list`, `mime-type`): a resource
+// by URI, `resource://<project>/<path>`; a project's root is `resource://<project>`.
+
+/** What is at a URI: a file, a folder, or nothing. */
+export interface Entry {
+  uri: string;
+  name: string;
+  kind: "file" | "directory";
+  size?: number;
+  mtime?: number;
+  mimeType?: string;
+}
+
+export const ReadFile = commandToken<
+  { uri: string; encoding?: "text" | "base64" },
+  { text?: string; base64?: string; mimeType: string; size: number; mtime?: number }
+>("files/read");
+/** Writes a file (creating its folders): `text`, or bytes as `base64`. */
+export const WriteFile = commandToken<
+  { uri: string; text?: string; base64?: string },
+  { uri: string; size: number }
+>("files/write");
+export const StatFile = commandToken<
+  { uri: string },
+  (Entry & { exists: true }) | { uri: string; exists: false }
+>("files/stat");
+/** A folder's entries; with no `uri`, the projects (each a root folder). */
+export const ListFiles = commandToken<{ uri?: string }, { entries: Entry[] }>("files/list");
+export const MimeType = commandToken<{ uri: string }, { mimeType: string }>("files/mime-type");

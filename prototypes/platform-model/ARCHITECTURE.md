@@ -262,6 +262,35 @@ The snapshot (kv `views`) holds refs and field values, so the open surfaces and 
 come back after a sleep. The page draws the surfaces with shared-views-react, with shadcn/ui
 components for every type (`web/components.tsx`), in DockView panels (NOTES.md §13).
 
+## Menus, dialogs and settings: contributions and an adapter, not page code
+
+The workbench chrome follows the same rules, so a fragment adds to it without touching the page:
+- **a menu item is a contribution**, `menu(Rename, { menu: "edit", title: "Rename…", key: "F2" })`
+  (a command token, so the item cannot name a command that does not exist). The menu bar, the
+  explorer's toolbar (`explorer/title`) and its context menu (`explorer/context`, filtered by
+  `when`) are the items of those menus;
+- **a dialog is an adapter call**, `await workspace.require(Workbench).ask({ title, inputs,
+  choices })`. It shows on every connection, and any connection answers it. The command waits for
+  the answer, so every value a command would ask for is also an argument (`name`, `confirm`,
+  `onClash`), and a caller with no page never has to answer;
+- **a notification** is `workbench.notify(level, message)`. A command run from a menu that fails
+  becomes an error notification;
+- **a setting is declared once**, in the fragment's `settingsSchema` beside its default, and the
+  settings page lists it, where it was set (fragment, application, profile, workspace) and a
+  control for it.
+
+```ts
+command(Delete, async ({ workspace }, { uri, confirm }) => {
+  const targets = await workspace.require(State).targets(uri);        // or the selection
+  if ((confirm ?? (await settings.get(CONFIRM_DELETE))) !== false) {
+    const { choice } = await workspace.require(Workbench).ask({ title: "Delete?", choices: [...] });
+    if (choice !== "delete") return { cancelled: true };
+  }
+  ...
+}),
+menu(Delete, { menu: "explorer/context", title: "Delete", when: ["file", "directory"], key: "Delete" }),
+```
+
 ## Exports and imports between fragments
 
 - **A fragment exports exactly one module: `api.ts`.** It holds:

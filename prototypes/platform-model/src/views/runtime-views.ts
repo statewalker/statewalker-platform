@@ -239,6 +239,20 @@ export class RuntimeViews {
     this.hub.remove(id);
   }
 
+  /** An open object's current values (a plain copy). */
+  get(id: string): View | undefined {
+    const object = this.hub.get(id);
+    return object && this.#view(object);
+  }
+
+  /** Writes fields as the app; the reload that follows is not awaited (see ViewsApi.update). */
+  update(id: string, fields: Json): void {
+    if (!this.hub.get(id)) return;
+    for (const [field, value] of Object.entries(fields))
+      this.hub.write({ id, field, value: value ?? null, by: APP });
+    void this.reload(id);
+  }
+
   list(): string[] {
     return this.hub.list().map((o) => o.id);
   }
@@ -251,7 +265,13 @@ export class RuntimeViews {
       if (!object || !type) return;
       const view = this.#view(object);
       const before = structuredClone(view);
-      await type.load(view, this.#scope);
+      try {
+        await type.load(view, this.#scope);
+      } catch (e) {
+        // A storage gone (a revoked grant, a refused key): the object keeps what it showed.
+        console.warn(`reload ${id}: ${(e as Error)?.message ?? e}`);
+        return;
+      }
       if (this.hub.get(id) === object) this.#sync(view, before);
     });
   }

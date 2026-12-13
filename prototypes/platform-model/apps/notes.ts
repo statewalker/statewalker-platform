@@ -5,13 +5,14 @@ import { EXPLORER } from "../fragments/explorer/api.ts";
 import { FILES } from "../fragments/files/api.ts";
 import { MARKDOWN } from "../fragments/markdown/api.ts";
 import { PDF } from "../fragments/pdf/api.ts";
+import { WORKBENCH } from "../fragments/workbench/api.ts";
 import type { Application } from "../src/model/catalog.ts";
 
 export const notesApp: Application = {
   id: "org.example.notes-app",
   version: "1.0.0",
   title: "Notes",
-  fragments: [FILES, MARKDOWN, EXPLORER, PDF],
+  fragments: [FILES, WORKBENCH, MARKDOWN, EXPLORER, PDF],
   branding: { title: "Notes", accent: "#2f6fde" },
   settings: { [`${MARKDOWN}/theme`]: "notes-light" },
 };

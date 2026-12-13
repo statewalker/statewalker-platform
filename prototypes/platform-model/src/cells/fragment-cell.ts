@@ -9,6 +9,7 @@ import type { Catalog } from "../model/catalog.ts";
 import type { ServerContext } from "../model/fragment.ts";
 import { type FilesSpec, openFiles } from "../storage/files-backends.ts";
 import { type Kv, sqlKv } from "../storage/kv.ts";
+import "../storage/s3/backend.ts"; // the "s3" backend: every host
 
 export class FragmentCell {
   readonly kv: Kv;

@@ -14,12 +14,19 @@ And, in TypeScript: can adapters and commands be typed end to end (tokens with t
 does one fragment export its contract to another? The answers are in
 [ARCHITECTURE.md](ARCHITECTURE.md).
 
-**This round** (NOTES.md §11–§13): the UI as view objects that the runtime publishes and every
-subscriber connection (a tab, an agent) gets as A2UI surfaces, on statewalker-shared's
-`shared-views` and `shared-views-react` (copied); a files explorer on that model; and a page in
-React, shadcn/ui and Tailwind, with DockView panels themed by the same tokens.
+**This round** (NOTES.md §14): statewalker-platform's `apps/files` ported to the model, as the
+**Files** application (`apps/files.ts`):
+- the same files commands, run by menus, keys, buttons, the JSON API and agents alike;
+- menus, context menus, dialogs, notifications and a settings page, from a workbench fragment;
+- S3 buckets mounted beside the other storages.
 
-## One scenario, thirteen checks, four hosts
+The rounds before (NOTES.md §11–§13) built:
+- the UI as view objects, on statewalker-shared's `shared-views` and `shared-views-react`
+  (copied): the runtime publishes them, and every subscriber connection (a tab, an agent) gets
+  them as A2UI surfaces;
+- a page in React, shadcn/ui and Tailwind, with DockView panels themed by the same tokens.
+
+## One scenario, fifteen checks, four hosts
 
 One scenario ([scripts/scenario.ts](scripts/scenario.ts)) runs on four hosts (in process, workerd, CellB on
 Node, CellB in a browser tab) and checks each step:
@@ -47,23 +54,49 @@ Node, CellB in a browser tab) and checks each step:
       the outline;
     - a write through the JSON API reloads the open editor;
     - `todo.txt` opens in the plain editor, a PNG in the image viewer, a PDF in the PDF viewer.
-11. **The explorer**: new folder, new file in it, rename (its editor closes everywhere), move,
-    copy, delete, properties, Open with, Close.
+11. **The files commands**, by URI:
+    - new folder; new file (opened and revealed);
+    - rename (its editor follows); move;
+    - `copy-to` into the same folder (a free name, `roadmap copy.md`); duplicate;
+    - `move-to` of a folder into itself, refused; delete (its editor closes);
+    - write, read, stat, list; File Properties; editors-for; Open With.
 12. **Projects on the host's storages**: each FilesApi backend the host registered besides
     `sqlite` (`node`, or `opfs` and `local`) gets a project mounted, a note created and saved.
     The file is then read back the way the host sees it (`node:fs`, OPFS).
 13. Sleep again: a reconnecting client gets its surfaces back resumed, an unsaved draft included,
     and the mounted projects and their notes.
+14. **The workbench**: the menu bar the fragments' menu items make (File, Edit, View, with keys).
+    - **Dialogs.** The tab runs New File… from a menu, the dialog shows on every connection, and
+      the agent answers it. Delete asks (Cancel keeps the file); a clash asks Replace / Keep Both /
+      Skip; a drop asks Copy or Move.
+    - **Notifications.** The clipboard pastes into a folder; a failing command run from a menu
+      becomes an error notification.
+    - **Settings.** The settings page lists each fragment's settings, and one set there applies
+      at once.
+    - **File panels.** A panel navigates, sorts and selects several, and Copy with no URI takes
+      the panel's selection.
+15. **S3** (when an endpoint answers, see "How to run it"), in an `alice/files` runtime of the
+    Files application:
+    - an S3 storage added by command and mounted as the project `s3-team-bucket`; no answer
+      carries its secret key;
+    - write, read, new folder, `copy-to` from another project (a file and a folder), `move-to`
+      out, rename, duplicate, delete, each checked in the bucket itself;
+    - a bucket file opens in the Markdown editor;
+    - a wrong key is reported; changing the bucket without the key is refused;
+    - test, then remove (the bucket is kept).
 
-In the browser run, the page is then driven by clicks, with an agent connected to the same
-runtime:
-- open a note (the agent sees its editor), type (the agent sees the draft), save, read the
-  outline; the agent types (the page's editor shows it); create a note;
+In the browser run, the Files application's page is then driven by clicks, with an agent
+connected to the same runtime (steps 16–18):
+- open a note (the agent sees its editor), type, save; the agent types and the page shows it;
+- File > New File… answered in its dialog; the context menu's Rename…;
+- the Delete key's dialog, which the agent sees too; Ctrl+C's notification;
 - open a PDF: the page loads the PDF fragment's client half, and EmbedPDF draws the pages;
-- the explorer in six states: two at phone width, one in dark mode.
+- the app in eleven states: tree and editor, a context menu, a dialog, image and File
+  Properties, a file panel, settings, the Add S3 Storage dialog, a mounted bucket, two at phone
+  width, dark mode.
 
 Screenshots go to `data/browser.png`, `data/browser-phone.png`, `data/browser-pdf.png` and
-`data/explorer-*.png`.
+`data/files-*.png`.
 
 ## How to run it
 
@@ -77,10 +110,19 @@ node scripts/run.ts workerd  # on workerd (src/hosts/worker.ts bundled by Rolldo
 node scripts/run.ts cellb    # on CellB (loadProject over wrangler.jsonc), restart = close and reload
 node scripts/run.ts browser  # CellB in a headless Chromium tab, restart = reload; then the page by clicks
 
-node scripts/run.ts serve node 8080      # the page for a person: http://127.0.0.1:8080/
-node scripts/run.ts serve cellb 8080     #   … with the API on CellB (data in data/serve-cellb)
-node scripts/run.ts serve browser 8080   #   … http://127.0.0.1:8080/?host=browser: all of it in the tab
+node scripts/run.ts serve browser 8080   # the page for a person: http://127.0.0.1:8080/?host=browser
+                                         # (all of it in the tab; ?runtime=… picks another runtime)
+
+docker run -d --name rustfs -p 9000:9000 rustfs/rustfs   # an S3 endpoint for step 15 and the page
 ```
+
+Step 15 and the page's S3 screenshots need an S3 endpoint:
+- `S3_TEST_ENDPOINT`, by default `http://127.0.0.1:9000` (the RustFS above);
+- its keys, `S3_TEST_ACCESS_KEY` and `S3_TEST_SECRET_KEY` (RustFS's `rustfsadmin` by default).
+
+The runs create the bucket `platform-model` and allow any origin to call it (CORS: the tab's
+Worker calls S3 itself). Each run writes under its own prefix. Without an endpoint, step 15 is
+skipped and says so.
 
 TypeScript throughout, run without a compile step: Node and Vitest strip the types, and
 `tsc --noEmit` only checks them. Bundles are built by Rolldown (`scripts/build.ts`, run by the
@@ -88,9 +130,17 @@ scripts before they need them):
 - workerd's Worker, since workerd resolves no npm packages;
 - the page, its CellB worker host and the fragments' client halves, into `web/build`.
 
-Two bundles are someone else's: CellB on Node bundles `wrangler.jsonc`'s `main`
-(`src/hosts/entry-node.ts`) itself, and cellb's `bundleWorkerForBrowser` builds the browser's
-Worker. Both use esbuild, CellB's optional peer, which is why it stays in `devDependencies`.
+Rolldown bundles the Workers too:
+- workerd's Worker, `workerd/worker.js`;
+- CellB on Node's, `workerd/worker-node.js` (`wrangler.jsonc`'s `main`, from
+  `src/hosts/entry-node.ts`).
+
+Both resolve packages as a browser does, so the AWS SDK comes in as its fetch-based build. CellB
+would bundle a TypeScript `main` itself with esbuild, but takes the SDK's Node build, which fails
+at run time (`emitWarningIfUnsupportedVersion2 is not a function`).
+
+cellb's `bundleWorkerForBrowser` builds the browser's Worker, with esbuild, CellB's optional peer,
+which is why esbuild stays in `devDependencies`.
 
 ## Where things live
 
@@ -99,14 +149,15 @@ Worker. Both use esbuild, CellB's optional peer, which is why it stays in `devDe
 | `ARCHITECTURE.md` | typed tokens, how fragments register adapters and commands, and how they import each other |
 | `src/model/` | the model, host-free: `tokens.ts`, `registry.ts`, `adaptable.ts`, `workspace.ts` (handles, URIs, views, memo), `fragment.ts` (the format, `contribute`, `checkRequires`), `runtime-api.ts` (`Settings`, `Vault`), `catalog.ts` |
 | `src/cells/` | the three Durable Object bodies: `runtime-cell.ts` (configuration, settings and vault adapters, the client surface), `fragment-cell.ts` (a fragment's instance), `profile-cell.ts` |
-| `src/storage/` | `kv.ts` (the JSON kv over DO SQLite), `files-backends.ts` (the backend registry and `sqlite`) |
+| `src/storage/` | `kv.ts` (the JSON kv over DO SQLite), `files-backends.ts` (the backend registry and `sqlite`), `s3/` (the `s3` backend on every host, and a DOMParser for the SDK where there is none) |
 | `src/hosts/` | `worker.ts` (DO shells + `POST /api/<kind>/<method>`), `local-host.ts` (the cells in one process), `entry-node.ts` / `entry-browser.ts`, `node-backends.ts`, `browser-backends.ts`, `folder-handles.ts` |
 | `src/a2ui/` | `messages.ts` (A2UI 1.0 builders and types), `views.ts` (the `Editor` view, editor refs and head), `client.ts` (what a client half gets) |
 | `src/views/` | `shared-views/` (copied: the hub, the server and client stubs, the A2UI profile), `runtime-views.ts` (the fragments' view types on that hub), `subscriber.ts` (a client stub for the scenario and tests) |
 | `src/vault/` | the client half of the vault (WebCrypto) |
 | `fragments/<name>/` | one folder per fragment: `api.ts` (its contract), `index.ts`, `server.ts`, `adapters.ts`, `views.ts`, `commands.ts`, `client.ts` |
-| `apps/` | `notes.ts` (the application template), `catalog.ts` (what the host runs) |
-| `web/` | the page: `app.tsx` (DockView, the phone stack), `components.tsx` (shadcn components for every A2UI type), `platform.ts` (the two transports, connections), `shared-views-react/` (copied), `ui/` (shadcn/ui, copied), `styles.css` (Tailwind, the tokens, DockView's theme), `cellb-host.ts` (CellB in a Dedicated Worker, relaying the hub's WebSocket) |
+| `apps/` | `files.ts` (the Files application: the page's default), `notes.ts`, `catalog.ts` (what the host runs) |
+| `fragments/workbench/`, `explorer/`, `s3/` | the menus, dialogs, notifications and settings page; the files commands, the Explorer, File Properties, file panels; S3 storages |
+| `web/` | the page: `app.tsx` (DockView, the phone stack), `components.tsx` (shadcn components for every A2UI type), `workbench.tsx` (the menu bar, dialogs, toasts, keys), `files-components.tsx` (tree rows, file panels, the settings form), `platform.ts` (the two transports, connections), `shared-views-react/` (copied), `ui/` (shadcn/ui, copied), `styles.css` (Tailwind, the tokens, DockView's theme), `cellb-host.ts` (CellB in a Dedicated Worker, relaying the hub's WebSocket) |
 | `scripts/` | `build.ts` (Rolldown), `scenario.ts`, `run.ts` (the hosts) |
 | `test/` | Vitest suites; `token-types.ts` is checked by `tsc`, not run |
 
@@ -127,16 +178,27 @@ Worker. Both use esbuild, CellB's optional peer, which is why it stays in `devDe
 - A run that prints its last step and never exits: a WebSocket or MessagePort is still open.
   workerd waits for sockets to drain before it stops, and Node stays alive for them; the runner
   closes its connections before each restart and at the end.
-- A PNG that opens as text in `carol/notes` or `alice/notes`: the notes app has no image
-  fragment, so the fallback editor wins. The browser run installs it (`install`) before its
-  screenshots.
+- A PNG that opens as text in a `…/notes` runtime: the notes app has no image fragment, so the
+  fallback editor wins. The Files app (`…/files`, the page's default) has it.
+- A blank page and `WebSocket connection to 'ws://…/ws/runtime/…' failed` in the console: the
+  page was served without `?host=browser`. The dev server answers the JSON API but not the view
+  hub's WebSocket; only the tab's own CellB relays it.
+- `S3 platform-model at http://…: SignatureDoesNotMatch (HTTP 403)` as an explorer row under an
+  S3 project: the stored key is wrong. S3 Storages > Edit… takes a new one. `TypeError: Failed
+  to fetch` there instead, in the tab, means the bucket's CORS refuses the page's origin.
+- `(no S3 at http://127.0.0.1:9000: …; step 15 skipped)`: no endpoint answered; start RustFS.
+- A command run from a menu that seems to do nothing: its failure is a notification (bottom
+  right), not an exception. Commands from the JSON API throw as before.
+- A JSON API call that never returns: the command is waiting for a dialog's answer. A page or an
+  agent answers it (`answer` on the `workbench` object); callers without one pass the answer as an
+  argument (`name`, `confirm: false`, `onClash`).
 - Every run starts from empty storage (`data/` is wiped), so the scenario's `create` calls succeed.
 - `browserType.launch: Executable doesn't exist at …/chromium_headless_shell-1243/…`:
   playwright-core wants a browser build that is not installed. The run then falls back to the
   machine's Chrome (`channel: "chrome"`). `CHROME=/path/to/chrome` picks one explicitly.
 - `Permission for folder "…" not granted (prompt): pick it again`, in the explorer after a
-  reload: a picked folder's grant lasts only as long as the page. "Grant folder access again" asks
-  again.
+  reload: a picked folder's grant lasts only as long as the page. File > Grant Folder Access
+  Again asks again.
 - A file changed on a mounted folder by another program shows its old text until the runtime
   sleeps: the runtime memoizes content per resource version and does not watch folders.
 - `PDF viewer failed: …` in place of a PDF: the client half could not import

@@ -2,7 +2,8 @@
 
 2026-12-12, ported to TypeScript on 2026-12-13 (§9, §10); UI as view objects over A2UI
 connections and the files explorer, 2026-12-13 (§11, §12); the same on shared-views and
-shared-views-react themselves, with shadcn/ui, Tailwind and DockView, 2026-12-13 (§13). Every result below was run on four
+shared-views-react themselves, with shadcn/ui, Tailwind and DockView, 2026-12-13 (§13); apps/files
+ported, with menus, dialogs, notifications, settings and S3, 2026-12-13 (§14). Every result below was run on four
 hosts, from the same files: Node in process, workerd 1.20261210.1, CellB 0.26.0 on Node 24.21,
 and CellB in a headless Chromium tab (`node scripts/run.ts …`, all steps pass).
 Sources are cited as `<repository> <path>`; "platform" is statewalker-platform at `af4ca4a`
@@ -605,12 +606,130 @@ and handlers still work on a plain copy, `{ id, type, params, data, fields }`. T
 - **The dev server must send `text/css`.** Without it, the browser refuses the stylesheet and the
   page renders unstyled.
 
+## 14. apps/files ported: the files commands, the workbench chrome, S3 (`fragments/{explorer,workbench,s3}/`, `apps/files.ts`)
+
+**Asked by the human on 2026-12-13:** port platform `apps/files` to this model, with menus,
+settings panels, dialogs and notifications; allow S3 files; implement the same commands, and work
+with the system through them (copy, read, delete, move, …).
+
+**What is ported:**
+- **The files commands, apps/files' set** (`fragments/explorer/api.ts`, `fragments/files/api.ts`):
+  - open, open-with, open-file, editors-for, configure-default-editor;
+  - read, write, stat, list, mime-type;
+  - new-file, new-folder, rename, move, delete, duplicate;
+  - copy, cut, paste, copy-to, move-to, drop;
+  - refresh, collapse-all, reveal, copy-path, properties, new-panel, open-panel;
+  - mount, unmount.
+
+  Ids are `files/<name>`, URIs are `resource://<project>/<path>`, and a project is a mount.
+  - With no `uri`, a command acts on the selection of the view last used: the explorer, or a file
+    panel's several entries.
+  - A move or rename takes the open editors along; a delete closes them.
+  - `copy-to` and `move-to` cross projects by streaming each file (`ops.ts`), so S3 ↔ SQLite ↔
+    a local folder work like within one storage.
+  - A copy into its own folder takes a free name (`a copy.md`), and a folder never goes into
+    itself.
+- **The explorer** keeps one selected entry. File Properties follows the selection. File panels
+  (`panel-<n>`) give a breadcrumb, sortable columns, several selected entries, keys, drag and
+  drop, and a context menu.
+- **The workbench** (`fragments/workbench/`), system.workbench's and system.settings' part that
+  apps/files uses:
+  - the menus (`menu()` contributions, a new contribution kind of `src/model/fragment.ts`);
+  - dialogs and notifications (the `Workbench` adapter), shown by one view object, `workbench`,
+    which the page draws as the menu bar, a modal and toasts;
+  - the settings page: `settingsSchema` beside a fragment's `settings`, values through the
+    scope chain of §4, set for the workspace.
+- **S3** (`fragments/s3/`, `src/storage/s3/backend.ts`): a connection is a project
+  `s3-<id>` whose storage spec is `{ backend: "s3", s3: { endpoint, region, bucket, prefix,
+  pathStyle, accessKeyId, secretAccessKey } }`.
+  - The backend is `@statewalker/webrun-files-s3`'s `S3FilesApi` over `@aws-sdk/client-s3`,
+    registered on every host.
+  - Commands: add, edit, remove, test, list, and the S3 Storages page. Add asks its fields in a
+    dialog, the secret in a password field.
+  - From apps/files: an edit that changes the endpoint, bucket, prefix or key id needs the secret
+    again; an empty secret keeps the stored one; a write of no bytes still creates the object
+    (`S3Files`).
+- **The Files application** (`apps/files.ts`): files, workbench, explorer, markdown, image, pdf,
+  s3. It is the page's default (`?app=`, `?runtime=`), and the page seeds a new runtime with a
+  few files.
+
+**Decisions:**
+- **Menu items run commands; the page never does.** An item is `{ menu, command, title, group,
+  when, key, args }`; the workbench object lists them, and the page's menu bar, context menus and
+  keys send `run { command, args }` back to the object that showed them. Page-only items (mount a
+  local folder, re-grant it, dark mode) are the page's own, appended to File and View.
+- **A dialog is an adapter call that waits; every answer is also an argument.** `ask` queues the
+  dialog on the `workbench` object, every connection shows it, and the first `answer` resolves
+  it. An agent answers the same way the page does, and scenario step 14 does exactly that. So
+  the JSON API and agents never have to answer, each command takes its answer as an argument:
+  - `name` for new-file, new-folder and rename;
+  - `confirm: false` for delete, unmount and remove-connection;
+  - `onClash` for copy-to, move-to and paste;
+  - `op` for drop;
+  - `editor` for open-with;
+  - every field of a connection, for add-connection.
+- **Actions that may ask run their command detached.** An action holds its object's queue (the
+  `#serial` chain) until it returns. A command that waits for a dialog inside the explorer's
+  `run` action would block the explorer, and inside the workbench's own action it could never
+  be answered. The views' `run`, `drop` and button actions start the command and return; its
+  failure becomes an error notification.
+- **`Views.update(id, fields)` writes, then reloads without waiting.** Commands set the explorer's
+  selection and open folders (reveal, collapse-all). A command may run inside one of the
+  explorer's own actions, and awaiting that reload there would deadlock.
+- **The S3 secret lives in the storage spec**, in the runtime's configuration (its Durable
+  Object). It travels only to the files fragment's instance, which opens the bucket.
+  - The runtime's `describe` and every S3 answer leave it out (`withoutSecrets`), and the
+    dialog never shows it back.
+  - It is not apps/files' vault family (`S3_CONNECTION_<ID>`): this prototype's vault seals
+    values for the client only, and the files instance needs the key itself. A runtime that
+    reads secrets from the vault is still open (below).
+- **Project roots open by default; folders are closed by default.** The explorer keeps
+  `expanded` (open folders) and `closed` (closed roots). A newly mounted storage therefore
+  shows its files.
+
+**What will surprise you:**
+- **CellB took the AWS SDK's Node build.** CellB bundles `wrangler.jsonc`'s `main` with esbuild,
+  with workerd's conditions but without the `browser` field. The SDK's Node runtime config then
+  fails at the first request: `emitWarningIfUnsupportedVersion2 is not a function`. Rolldown now
+  bundles both Workers with browser resolution:
+  - `workerd/worker.js`;
+  - `workerd/worker-node.js`, which `wrangler.jsonc`'s `main` names.
+- **workerd refuses local addresses by default.** Its implicit `internet` service allows only
+  public ones, so the generated config declares `internet` with `["public", "private", "local"]`
+  to reach the test RustFS.
+- **There is no DOMParser in a Worker.** The SDK's browser XML parser needs one, in the tab's
+  Dedicated Worker and on workerd, so apps/files' minimal one is copied
+  (`src/storage/s3/dom-parser.ts`).
+- **The tab's Worker calls S3 from the page's origin.** The bucket needs CORS; the runs set it.
+- **A hub that restores waited on itself.** File Properties' `load` reads the selection through
+  `Views`, and on a wake the hub restores that very object. The Views adapter now uses the hub
+  object as soon as it exists (`#hubNow`), not the promise of its restore.
+- **Names with spaces.** `new URL()` escapes them (`roadmap%20copy.md`); `parseUri` now decodes
+  the path.
+- **A view that cannot reload must not crash the runtime.** A refused S3 key used to fail an
+  editor's reload as an unhandled rejection that ended the process. Now it is logged, and the
+  object keeps what it showed.
+- **The dev server serves no WebSocket.** The page works only with `?host=browser` (CellB in the
+  tab relays the hub). `serve node` and `serve cellb` answer the JSON API only.
+- **HTML5 drag and drop does not answer synthetic mouse drags.** The runs check drops through
+  `files/drop`; a test in the page dispatched `DragEvent`s with a `DataTransfer` instead.
+
+**Dropped from apps/files:** languages (l10n), the activity and status bars, the agent exposure
+in `openapi.json`, a streamed `read`, keyboard navigation inside the tree, "apply to all" on
+clashes, the dialog for unavailable mounts (an error row is shown instead), and the vault for S3
+keys.
+
+**Screenshots:** `data/files-0…11-*.png`, `browser*.png`, from `node scripts/run.ts browser`.
+
 ## Open, not answered here
 
 - **Identity and access** (root#704): no principal reaches a handle yet. The obvious place is the
   envelope `serveFragment` already carries, checked by providers' `create` (decline = invisible).
 - **Server halves that need a secret** (S3 keys): with an opaque vault, the client must deliver
-  it (platform#103/#111's encrypted delivery). Not run.
+  it (platform#103/#111's encrypted delivery). §14 keeps the S3 key in the runtime's
+  configuration instead, never answered back; the vault path is not run.
+- **Dialogs across a sleep**: a pending dialog and the clipboard live in the runtime's memory
+  (§14); a runtime put to sleep forgets them, and the waiting command with them.
 - **Changes from outside the runtime** (another runtime, a peer, a sync, an editor on the mounted
   folder): `changed()` is local, so `files/content` serves its memoized text until the resource
   changes through the runtime or the runtime sleeps. Mounted folders make this concrete: a

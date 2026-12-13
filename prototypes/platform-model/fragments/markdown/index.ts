@@ -15,6 +15,16 @@ export default defineFragment({
   version: "1.0.0",
   title: "Markdown",
   settings,
+  settingsSchema: {
+    theme: {
+      title: "Preview theme",
+      type: "choice",
+      choices: [
+        { value: "plain", label: "Plain" },
+        { value: "notes-light", label: "Notes (light)" },
+      ],
+    },
+  },
   requires: [FileContent],
   server,
   contributes: (f) => [...adapters(f), ...views(f), ...commands()],

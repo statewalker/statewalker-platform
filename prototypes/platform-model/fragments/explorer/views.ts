@@ -1,391 +1,473 @@
-// The explorer as ONE view object per workspace (id "explorer"), shared by every connection: two
-// tabs, a phone and an agent see the same tree, selection and form, and any of them may act.
+// The explorer's view objects, each shared by every connection (two tabs, a phone and an agent
+// see the same tree, selection and panels, and any of them may act):
 //
-//   data    the projects, each a tree flattened into rows (folders open per `expanded`), the
-//           selected entry's properties and "Open with" choices, the storages to mount on
-//   fields  selected (a URI), expanded (folder URIs), name (the form's one input),
-//           mountName, mountRoot
-//   actions click {uri, kind}   a folder opens or closes, a file is selected and opened
-//           openWith {provider} the selection in one editor of its MIME type, by provider id
-//           newFile, newFolder  in the selected folder (or the selected file's), named `name`
-//           rename, move, copy  the selection: to `name` (a name), a folder, a path
-//           delete, refresh, mount {backend}
+//   explorer (one per workspace)  fields: selected (a URI), expanded (open folders' URIs),
+//            closed (closed projects' roots: a project, a new one too, shows open). data: rows (each project a root, then its open folders, flattened),
+//            the toolbar and context menu items, the upload target.
+//            actions: click {uri, kind}  a folder or project opens or closes, a file opens
+//                     run {command, uri}  a menu item, on that entry (not waited for)
+//                     drop {from, to}     entries dragged onto a folder: asks Copy or Move
+//   properties (one per workspace)  the selection of the view last used: name, kind, storage,
+//            size, dates, MIME type, the editors that take it. actions: open, openWith {editor},
+//            copyPath, reveal
+//   panel-<n>  a Midnight-Commander-style file panel: fields folder, sort, selection (several).
+//            data: breadcrumb, rows (`..` first). actions: navigate, open, select, sort, run, drop
 //
-// It holds no data and knows no files beyond the contracts: it lists, moves and copies through
-// `ProjectFiles` (a real FilesApi), opens through the resource's "editor" view, and tells the
-// workspace what changed (`resource.changed()`), which reloads the editors showing it.
+// None returns UI: the commands do the work (commands.ts), every action that may ask a dialog
+// runs its command detached, so the dialog's answer (an action of the workbench object) is never
+// queued behind it.
 //
 // Source: statewalker-platform apps/files fragments/files/client/ (explorer.tsx, tree-view.tsx,
-// selection.ts, commands.ts, properties.tsx, transfers.ts) and statewalker-shell-theia
-// protos/p3-explorer, p5-contributions (Open With). Simplified (NOTES.md §12): one selected entry
-// (no multi-selection, no keyboard), no drag and drop, no clipboard (Copy takes a target path),
-// no context menu, no file panels, no transfer progress, no i18n.
+// file-panel.tsx, panel.ts, properties.tsx, selection.ts). Simplified: the explorer selects one
+// entry (a panel several); no keyboard navigation inside the tree.
 
-import {
-  act,
-  bind,
-  column,
-  divider,
-  field,
-  list,
-  row,
-  text,
-  treeRow,
-} from "../../src/a2ui/messages.ts";
-import { Editor } from "../../src/a2ui/views.ts";
+import type { FileInfo } from "@statewalker/webrun-files";
+import { act, bind, column, row, text } from "../../src/a2ui/messages.ts";
+import type { CommandScope } from "../../src/model/fragment.ts";
 import { viewType } from "../../src/model/fragment.ts";
-import { Views } from "../../src/model/runtime-api.ts";
-import type { Project, Resource, Workspace } from "../../src/model/workspace.ts";
-import type { View, ViewRef } from "../../src/views/runtime-views.ts";
+import { Settings } from "../../src/model/runtime-api.ts";
+import { type CommandToken, commandToken } from "../../src/model/tokens.ts";
+import type { Project, Workspace } from "../../src/model/workspace.ts";
+import type { View } from "../../src/views/runtime-views.ts";
 import { type FilesSpec, ProjectFiles } from "../files/api.ts";
-import { FILE_TRANSFER, type FileTransferProps, Mount, OpenResource } from "./api.ts";
+import { Workbench } from "../workbench/api.ts";
+import {
+  CopyPath,
+  Drop,
+  EXPLORER,
+  FILE_TRANSFER,
+  type FileTransferProps,
+  OpenResource,
+  OpenWith,
+  Reveal,
+} from "./api.ts";
+import { defaultEditor, editorsOf } from "./commands.ts";
+import { kindOf, locate, parentUri } from "./ops.ts";
+import { EXPLORER_TYPE, PANEL_TYPE, PROPERTIES_TYPE, State } from "./state.ts";
 
-export const EXPLORER_TYPE = "explorer/explorer";
-
-const MAX_ROWS = 500;
+const MAX_ROWS = 1000;
 
 interface Row {
   uri: string;
-  kind: "file" | "directory";
+  kind: "mount" | "directory" | "file" | "error";
   name: string;
   depth: number;
-  icon: "folder" | "folder-open" | "file";
+  icon: string;
   selected: boolean;
+  expanded: boolean;
 }
 
-const describeStorage = ({ backend, root, handle }: FilesSpec) =>
-  `${backend}${root || handle ? `: ${root ?? handle}` : ""}`;
+export const describeStorage = ({ backend, root, handle, s3 }: FilesSpec) =>
+  s3
+    ? `s3: ${s3.bucket}${s3.prefix ? `/${s3.prefix}` : ""} @ ${s3.endpoint}`
+    : `${backend}${root || handle ? `: ${root ?? handle}` : ""}`;
 
-const uriOf = (project: Project, path: string) =>
-  `resource://${project.name}${path === "/" ? "" : path}`;
+const ICONS: Record<string, string> = { s3: "cloud", sqlite: "database", local: "hard-drive" };
+const projectUri = (p: Project) => `resource://${p.name}`;
 
-const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
-
-const formatSize = (n: number) =>
+export const formatSize = (n: number) =>
   n < 1024
     ? `${n} B`
     : n < 1048576
       ? `${(n / 1024).toFixed(1)} KB`
       : `${(n / 1048576).toFixed(1)} MB`;
 
-/** The project's tree, folders first, open folders expanded, as rows. */
-async function rows(project: Project, object: View): Promise<Row[]> {
-  const { files } = project.require(ProjectFiles);
-  const expanded = new Set<string>(object.fields.expanded ?? []);
-  const out: Row[] = [];
-  const walk = async (path: string, depth: number) => {
-    const entries = [];
-    for await (const e of files.list(path)) if (!e.name.startsWith(".")) entries.push(e);
-    entries.sort((a, b) =>
-      a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === "directory" ? -1 : 1,
-    );
-    for (const e of entries) {
-      if (out.length >= MAX_ROWS) return;
-      const uri = uriOf(project, e.path);
-      const open = expanded.has(uri);
-      out.push({
-        uri,
-        kind: e.kind,
-        name: e.name,
-        depth,
-        icon: e.kind === "directory" ? (open ? "folder-open" : "folder") : "file",
-        selected: object.fields.selected === uri,
-      });
-      if (e.kind === "directory" && open) await walk(e.path, depth + 1);
-    }
+const formatDate = (t?: number) =>
+  t ? new Date(t).toISOString().slice(0, 16).replace("T", " ") : "";
+
+const fileIcon = (name: string) =>
+  /\.(png|jpe?g|gif|webp|svg)$/i.test(name)
+    ? "image"
+    : /\.(md|txt)$/i.test(name)
+      ? "file-text"
+      : "file";
+
+/** Folders first (setting), then by name, numbers in order. */
+const order = (foldersFirst: boolean) => (a: { kind: string; name: string }, b: typeof a) =>
+  foldersFirst && a.kind !== b.kind
+    ? a.kind === "directory"
+      ? -1
+      : 1
+    : a.name.localeCompare(b.name, undefined, { numeric: true });
+
+async function settingsOf(workspace: Workspace) {
+  const settings = workspace.require(Settings);
+  return {
+    showHidden: (await settings.get(`${EXPLORER}/showHidden`)) === true,
+    foldersFirst: (await settings.get(`${EXPLORER}/foldersFirst`)) !== false,
   };
-  await walk("/", 0);
+}
+
+/** Each project a root row, then its open folders' entries. */
+async function treeRows(workspace: Workspace, object: View): Promise<Row[]> {
+  const { showHidden, foldersFirst } = await settingsOf(workspace);
+  const roots = workspace.projects();
+  const expanded = new Set<string>(object.fields.expanded ?? []);
+  const closed = new Set<string>(object.fields.closed ?? []);
+  const selected = object.fields.selected;
+  const out: Row[] = [];
+  for (const project of roots) {
+    const storage = project.require(ProjectFiles);
+    const uri = projectUri(project);
+    const open = !closed.has(uri);
+    out.push({
+      uri,
+      kind: "mount",
+      name: `${project.name} · ${describeStorage(storage.spec)}`,
+      depth: 0,
+      icon: ICONS[storage.spec.backend] ?? "folder",
+      selected: selected === uri,
+      expanded: open,
+    });
+    if (!open) continue;
+    const walk = async (path: string, depth: number) => {
+      const entries = [];
+      for await (const e of storage.files.list(path))
+        if (showHidden || !e.name.startsWith(".")) entries.push(e);
+      entries.sort(order(foldersFirst));
+      for (const e of entries) {
+        if (out.length >= MAX_ROWS) return;
+        const child = `${uri}${e.path}`;
+        const isOpen = e.kind === "directory" && expanded.has(child);
+        out.push({
+          uri: child,
+          kind: e.kind,
+          name: e.name,
+          depth,
+          icon: e.kind === "directory" ? (isOpen ? "folder-open" : "folder") : fileIcon(e.name),
+          selected: selected === child,
+          expanded: isOpen,
+        });
+        if (isOpen) await walk(e.path, depth + 1);
+      }
+    };
+    try {
+      await walk("/", 1);
+    } catch (e) {
+      // a local folder whose grant is gone, an S3 bucket that refuses the key
+      out.push({
+        uri: `${uri}#error`,
+        kind: "error",
+        name: String((e as Error)?.message ?? e),
+        depth: 1,
+        icon: "alert",
+        selected: false,
+        expanded: false,
+      });
+    }
+  }
   return out;
 }
 
-/** What the properties panel shows for the selected entry. */
-async function properties(workspace: Workspace, uri: string) {
-  const resource = workspace.resource(uri);
-  const storage = resource.project.require(ProjectFiles);
-  const stats = await storage.files.stats(`/${resource.path}`);
-  if (!stats) return undefined;
-  const lines = [
-    `Name: ${resource.path.split("/").pop()}`,
-    `Kind: ${stats.kind === "directory" ? "folder" : "file"}`,
-    `Storage: ${describeStorage(storage.spec)}`,
-  ];
-  if (stats.kind === "file") {
-    const editor = resource.registry.view(resource, Editor.id);
-    lines.push(
-      `Size: ${formatSize(stats.size)}`,
-      `Modified: ${stats.lastModified ? new Date(stats.lastModified).toISOString() : "?"}`,
-      `Type: ${resource.mime}`,
-      `Opens in: ${editor?.id ?? "nothing"} (${editor?.source ?? "-"})`,
-      `Offers: ${[...new Set(resource.list().map((a) => a.id))].join(", ")}`,
-    );
-  }
-  const openWith =
-    stats.kind === "file"
-      ? resource.registry
-          .match(resource)
-          .filter((p) => p.view === Editor.id)
-          .map((p) => ({ id: p.id, label: `Open with ${p.id}` }))
-      : [];
-  return { lines: lines.map((label) => ({ label })), openWith };
+/** Runs a command without waiting for it: a failure becomes an error notification. */
+function detach<A>(scope: CommandScope, token: CommandToken<A, unknown>, args: A) {
+  const workbench = scope.workspace.require(Workbench);
+  void scope.runtime
+    .run(token, args)
+    .catch((e) => workbench.notify("error", String((e as Error)?.message ?? e)));
 }
 
-/** The selection and its folder: where new entries go. */
-function where(object: View, workspace: Workspace) {
-  const selected: string = object.fields.selected ?? "";
-  if (!selected) {
-    const project = workspace.projects()[0];
-    return { project, folder: "", resource: undefined as Resource | undefined };
-  }
-  const resource = workspace.resource(selected);
-  const isFolder = kindOf(object, selected) === "directory";
-  return {
-    project: resource.project,
-    folder: isFolder ? resource.path : parentOf(resource.path),
-    resource,
-  };
-}
+/** A menu item's command, on `uri` (a context menu's entry) when given. */
+const runItem = (scope: CommandScope, input: Record<string, unknown>) =>
+  detach(scope, commandToken<object, unknown>(String(input.command)), {
+    ...((input.args as object) ?? {}),
+    ...(input.uri ? { uri: String(input.uri) } : {}),
+  });
 
-const kindOf = (object: View, uri: string) =>
-  (object.data.projects ?? [])
-    .flatMap((p: { rows: Row[] }) => p.rows)
-    .find((r: Row) => r.uri === uri)?.kind;
+const fromList = (v: unknown) =>
+  (Array.isArray(v) ? v.map(String) : String(v ?? "").split("\n")).filter(Boolean);
 
-const join = (folder: string, name: string) => (folder ? `${folder}/${name}` : name);
-
-const needName = (object: View): string => {
-  const name = String(object.fields.name ?? "").trim();
-  if (!name) throw new Error("Type a name first");
-  return name;
-};
-
-const needSelection = (object: View, workspace: Workspace): Resource => {
-  const { resource } = where(object, workspace);
-  if (!resource) throw new Error("Select a file or folder first");
-  return resource;
-};
-
-/** Closes the editors of `uri` and of everything under it. */
-async function closeEditors(workspace: Workspace, uri: string) {
-  const views = workspace.require(Views);
-  // Editor ids carry their URI: `editor:<uri>`, `editor:<uri>#<provider>`, and those of files
-  // under a moved or deleted folder.
-  const own = `editor:${uri}`;
-  for (const id of await views.list())
-    if (id === own || id.startsWith(`${own}#`) || id.startsWith(`${own}/`)) views.close(id);
-}
+/** A row of tool buttons from the data at `path` ({ title, command } each). */
+const toolbar = (id: string, path: string) => [
+  { id, component: "Row", children: { componentId: `${id}.item`, path }, align: "center" },
+  ...act(`${id}.item`, bind("title"), "run", { command: bind("command") }, "borderless"),
+];
 
 export const views = () => [
   viewType({
     type: EXPLORER_TYPE,
-    fields: ["selected", "expanded", "name", "mountName", "mountRoot"],
-    data: ["title", "status", "projects", "props", "upload", "backends"],
-    async load(object, { workspace, runtime }) {
-      object.fields.expanded ??= [];
+    fields: ["selected", "expanded", "closed"],
+    data: ["rows", "toolbar", "menu", "upload"],
+    async load(object, { workspace }) {
       object.fields.selected ??= "";
-      object.fields.name ??= "untitled.md";
-      object.fields.mountName ??= "";
-      object.fields.mountRoot ??= "";
-      object.data.title = `Workspace ${workspace.id}`;
-      object.data.status ??= "";
-      object.data.projects = [];
-      for (const project of workspace.projects()) {
-        const storage = project.require(ProjectFiles);
-        let error = "";
-        let tree: Row[] = [];
-        try {
-          tree = await rows(project, object);
-        } catch (e) {
-          error = String((e as Error)?.message ?? e); // a local folder whose grant is gone, say
-        }
-        object.data.projects.push({
-          name: project.name,
-          label: `${project.name}  (${describeStorage(storage.spec)})`,
-          error,
-          rows: tree,
-        });
-      }
+      object.data.rows = await treeRows(workspace, object);
+      object.data.toolbar = workspace.registry.menus("explorer/title");
+      object.data.menu = workspace.registry.menus("explorer/context");
       const selected: string = object.fields.selected;
-      object.data.props = selected
-        ? ((await properties(workspace, selected).catch(() => undefined)) ?? {
-            lines: [{ label: `${selected} is gone` }],
-            openWith: [],
-          })
-        : { lines: [{ label: "Nothing selected" }], openWith: [] };
-      const { project, folder } = where(object, workspace);
+      const row = (object.data.rows as Row[]).find((r) => r.uri === selected);
+      const first = workspace.projects()[0];
       object.data.upload = {
-        folder: project ? uriOf(project, `/${folder}`.replace(/\/$/, "") || "/") : "",
-        selected: selected && kindOf(object, selected) === "file" ? selected : "",
+        folder: !row
+          ? first
+            ? projectUri(first)
+            : ""
+          : row.kind === "file"
+            ? parentUri(row.uri)
+            : row.uri,
+        selected: row?.kind === "file" ? row.uri : "",
       } satisfies FileTransferProps;
-      // A picked local folder needs the page (a user gesture): the page mounts those itself.
-      object.data.backends = runtime.backends().filter((b) => b !== "local");
     },
-    // Any change of any resource may change the tree or the properties.
+    // Any change of any resource may change the tree.
     watches: () => true,
-    components: (object) => {
-      const backends: string[] = object.data.backends ?? [];
-      return [
-        column("root", [
-          "title",
-          "projects",
-          "divider",
-          "selection",
-          "ops",
-          "transfer",
-          "divider2",
-          "mount",
-        ]),
-        text("title", bind("/title"), "h3"),
-        list("projects", "project", "/projects"),
-        column("project", ["project.head", "project.error", "project.rows"]),
-        text("project.head", bind("label"), "h4"),
-        text("project.error", bind("error"), "caption"),
-        list("project.rows", "entry", "rows"),
-        treeRow("entry", {
-          label: bind("name"),
-          depth: bind("depth"),
-          icon: bind("icon"),
-          selected: bind("selected"),
-          action: "click",
-          context: { uri: bind("uri"), kind: bind("kind") },
-        }),
-        divider("divider"),
-        column("selection", ["props.title", "props", "openWith"]),
-        text("props.title", "Properties", "h4"),
-        list("props", "prop", "/props/lines"),
-        text("prop", bind("label"), "caption"),
-        list("openWith", "openWith.item", "/props/openWith"),
-        act("openWith.item", bind("label"), "openWith", { provider: bind("id") }, "borderless"),
-        column("ops", ["ops.name", "ops.buttons"]),
-        field("ops.name", "Name or target path", bind("/name")),
-        row("ops.buttons", [
-          "op.newFile",
-          "op.newFolder",
-          "op.rename",
-          "op.move",
-          "op.copy",
-          "op.delete",
-          "op.refresh",
-        ]),
-        act("op.newFile", "New file", "newFile"),
-        act("op.newFolder", "New folder", "newFolder"),
-        act("op.rename", "Rename", "rename"),
-        act("op.move", "Move to folder", "move"),
-        act("op.copy", "Copy to", "copy"),
-        act("op.delete", "Delete", "delete"),
-        act("op.refresh", "Refresh", "refresh"),
-        {
-          id: "transfer",
-          component: FILE_TRANSFER,
-          folder: bind("/upload/folder"),
-          selected: bind("/upload/selected"),
-        },
-        divider("divider2"),
-        row("mount", ["mount.name", "mount.root", ...backends.map((b) => `mount.${b}`)]),
-        field("mount.name", "Project", bind("/mountName")),
-        field("mount.root", "Root (folder, OPFS name)", bind("/mountRoot")),
-        ...backends.map((b) => act(`mount.${b}`, `Mount on ${b}`, "mount", { backend: b })),
-      ];
-    },
+    components: () => [
+      column("root", ["head", "tree", "transfer"]),
+      row("head", ["head.title", "tools"], { justify: "spaceBetween" }),
+      text("head.title", "Explorer", "h4"),
+      ...toolbar("tools", "/toolbar"),
+      {
+        id: "tree",
+        component: "Column",
+        children: { componentId: "entry", path: "/rows" },
+      },
+      {
+        id: "entry",
+        component: "TreeRow",
+        label: bind("name"),
+        depth: bind("depth"),
+        icon: bind("icon"),
+        kind: bind("kind"),
+        uri: bind("uri"),
+        selected: bind("selected"),
+        expanded: bind("expanded"),
+        action: { event: { name: "click", context: { uri: bind("uri"), kind: bind("kind") } } },
+      },
+      {
+        id: "transfer",
+        component: FILE_TRANSFER,
+        folder: bind("/upload/folder"),
+        selected: bind("/upload/selected"),
+      },
+    ],
     actions: {
       async click({ object, input, scope }) {
         const uri = String(input.uri);
+        scope.workspace.require(State).lastView = object.id;
         object.fields.selected = uri;
-        if (input.kind === "directory") {
-          const expanded = new Set<string>(object.fields.expanded);
-          if (!expanded.delete(uri)) expanded.add(uri);
-          object.fields.expanded = [...expanded];
-        } else {
-          await scope.runtime.run(OpenResource, { uri });
+        if (input.kind === "file") detach(scope, OpenResource, { uri, reveal: false });
+        else if (input.kind === "directory" || input.kind === "mount") {
+          const key = input.kind === "mount" ? "closed" : "expanded";
+          const set = new Set<string>(object.fields[key] ?? []);
+          if (!set.delete(uri)) set.add(uri);
+          object.fields[key] = [...set];
         }
       },
+      async run({ object, input, scope }) {
+        scope.workspace.require(State).lastView = object.id;
+        if (input.uri) object.fields.selected = String(input.uri);
+        runItem(scope, input);
+      },
+      async drop({ input, scope }) {
+        detach(scope, Drop, { from: fromList(input.from), to: String(input.to) });
+      },
+    },
+  }),
+
+  viewType({
+    type: PROPERTIES_TYPE,
+    data: ["uri", "title", "lines", "editors", "isFile"],
+    async load(object, { workspace }) {
+      const [uri] = await workspace.require(State).selection();
+      object.data.uri = uri ?? "";
+      object.data.editors = [];
+      object.data.isFile = false;
+      if (!uri) {
+        object.data.title = "Nothing selected";
+        object.data.lines = [];
+        return;
+      }
+      const at = locate(workspace, uri);
+      const stats =
+        at.path === "/"
+          ? { kind: "directory" as const }
+          : await at.files.stats(at.path).catch((e: Error) => {
+              object.data.lines = [{ text: `Unavailable: ${e.message}` }];
+              return null;
+            });
+      if (stats === null) return;
+      object.data.title = at.name;
+      if (!stats) {
+        object.data.lines = [{ text: `${uri} is gone` }];
+        return;
+      }
+      const storage = at.resource.project.require(ProjectFiles);
+      const lines = [
+        `URI: ${at.uri}`,
+        `Kind: ${at.path === "/" ? "project" : stats.kind === "directory" ? "folder" : "file"}`,
+        `Storage: ${describeStorage(storage.spec)}`,
+      ];
+      if (stats.kind === "file") {
+        const def = await defaultEditor(workspace, at.resource);
+        lines.push(
+          `Size: ${formatSize(stats.size)}`,
+          `Modified: ${formatDate(stats.lastModified)}`,
+          `Type: ${at.resource.mime}`,
+          `Opens in: ${def ?? "nothing"}`,
+        );
+        object.data.isFile = true;
+        object.data.editors = editorsOf(at.resource).map((e) => ({
+          id: e.id,
+          label: `Open with ${e.id}${e.id === def ? " (default)" : ""}`,
+        }));
+      }
+      object.data.lines = lines.map((t) => ({ text: t }));
+    },
+    watches: () => true,
+    components: () => [
+      column("root", ["title", "lines", "buttons", "editors"]),
+      text("title", bind("/title"), "h4"),
+      { id: "lines", component: "Column", children: { componentId: "line", path: "/lines" } },
+      text("line", bind("text"), "caption"),
+      row("buttons", ["b.open", "b.copy", "b.reveal"]),
+      ...act("b.open", "Open", "open", {}, "primary"),
+      ...act("b.copy", "Copy Path", "copyPath"),
+      ...act("b.reveal", "Reveal", "reveal"),
+      { id: "editors", component: "Column", children: { componentId: "editor", path: "/editors" } },
+      ...act("editor", bind("label"), "openWith", { editor: bind("id") }, "borderless"),
+    ],
+    actions: {
+      async open({ object, scope }) {
+        if (object.data.uri) detach(scope, OpenResource, { uri: object.data.uri });
+      },
       async openWith({ object, input, scope }) {
-        const resource = needSelection(object, scope.workspace);
-        const view = resource.getById(String(input.provider)) as
-          | { open(): Promise<ViewRef> }
-          | undefined;
-        if (!view) throw new Error(`No editor ${input.provider} for ${resource.uri}`);
-        const ref = await view.open();
-        // Another editor of the same resource: its own surface.
-        await scope.workspace.require(Views).open({ ...ref, id: `${ref.id}#${input.provider}` });
+        detach(scope, OpenWith, { uri: object.data.uri, editor: String(input.editor) });
       },
-      async newFile({ object, scope }) {
-        const { project, folder } = where(object, scope.workspace);
-        const resource = project.resource(join(folder, needName(object)));
-        const { files } = project.require(ProjectFiles);
-        if (await files.exists(`/${resource.path}`)) throw new Error(`${resource.uri} exists`);
-        await files.write(`/${resource.path}`, []);
-        resource.changed();
-        object.fields.selected = resource.uri;
-        if (folder)
-          // show it: its folder opens
-          object.fields.expanded = [
-            ...new Set([...object.fields.expanded, uriOf(project, `/${folder}`)]),
-          ];
-        await scope.runtime.run(OpenResource, { uri: resource.uri });
+      async copyPath({ object, scope }) {
+        detach(scope, CopyPath, { uri: object.data.uri });
       },
-      async newFolder({ object, scope }) {
-        const { project, folder } = where(object, scope.workspace);
-        const path = join(folder, needName(object));
-        await project.require(ProjectFiles).files.mkdir(`/${path}`);
-        object.fields.selected = uriOf(project, `/${path}`);
-        project.resource(path).changed();
+      async reveal({ object, scope }) {
+        if (object.data.uri) detach(scope, Reveal, { uri: object.data.uri });
       },
-      async rename({ object, scope }) {
-        const resource = needSelection(object, scope.workspace);
-        await moveTo(
-          object,
-          scope.workspace,
-          resource,
-          join(parentOf(resource.path), needName(object)),
-        );
+    },
+  }),
+
+  viewType({
+    type: PANEL_TYPE,
+    fields: ["folder", "sort", "selection"],
+    data: ["title", "crumbs", "rows", "status", "menu"],
+    async load(object, { workspace }) {
+      object.fields.folder ||= object.params.folder;
+      object.fields.sort ??= { by: "name", desc: false };
+      object.fields.selection ??= [];
+      let folder = locate(workspace, object.fields.folder);
+      if ((await kindOf(folder).catch(() => undefined)) !== "directory") {
+        // gone (deleted, moved): back to its project's root
+        folder = locate(workspace, `resource://${folder.resource.project.name}`);
+        object.fields.folder = folder.uri;
+        object.fields.selection = [];
+      }
+      const { showHidden, foldersFirst } = await settingsOf(workspace);
+      const entries: FileInfo[] = [];
+      for await (const e of folder.files.list(folder.path))
+        if (showHidden || !e.name.startsWith(".")) entries.push(e);
+      const { by, desc } = object.fields.sort as { by: string; desc: boolean };
+      const key = (e: (typeof entries)[number]) =>
+        by === "size"
+          ? e.kind === "file"
+            ? e.size
+            : -1
+          : by === "modified"
+            ? e.kind === "file"
+              ? e.lastModified
+              : 0
+            : by === "type"
+              ? (e.name.split(".").pop() ?? "")
+              : e.name;
+      entries.sort((a, b) => {
+        if (foldersFirst && a.kind !== b.kind) return a.kind === "directory" ? -1 : 1;
+        const [x, y] = [key(a), key(b)];
+        const c =
+          typeof x === "number" && typeof y === "number"
+            ? x - y
+            : String(x).localeCompare(String(y), undefined, { numeric: true });
+        return desc ? -c : c;
+      });
+      const live = new Set(
+        entries.map(
+          (e) => `${folder.uri}${e.path.slice(folder.path.length === 1 ? 0 : folder.path.length)}`,
+        ),
+      );
+      object.fields.selection = (object.fields.selection as string[]).filter((u) => live.has(u));
+      const selection = new Set(object.fields.selection);
+      object.data.rows = [
+        ...(folder.path === "/"
+          ? []
+          : [
+              {
+                uri: parentUri(folder.uri),
+                name: "..",
+                kind: "up",
+                size: "",
+                modified: "",
+                type: "",
+                selected: false,
+              },
+            ]),
+        ...entries.map((e) => {
+          const uri = `${folder.uri}/${e.name}`;
+          return {
+            uri,
+            name: e.name,
+            kind: e.kind,
+            size: e.kind === "file" ? formatSize(e.size) : "",
+            modified: e.kind === "file" ? formatDate(e.lastModified) : "",
+            type: e.kind === "file" ? workspace.resource(uri).mime : "folder",
+            selected: selection.has(uri),
+          };
+        }),
+      ];
+      const segments = folder.resource.path ? folder.resource.path.split("/") : [];
+      const project = folder.resource.project.name;
+      object.data.crumbs = [
+        { uri: `resource://${project}`, label: project },
+        ...segments.map((s, i) => ({
+          uri: `resource://${project}/${segments.slice(0, i + 1).join("/")}`,
+          label: s,
+        })),
+      ];
+      object.data.title = folder.uri;
+      object.data.status = selection.size
+        ? `${selection.size} of ${entries.length} selected`
+        : `${entries.length} items`;
+      object.data.menu = workspace.registry.menus("explorer/context");
+    },
+    watches: () => true,
+    components: () => [{ id: "root", component: "FilePanel" }],
+    actions: {
+      async navigate({ object, input, scope }) {
+        scope.workspace.require(State).lastView = object.id;
+        const target = locate(scope.workspace, String(input.uri));
+        if ((await kindOf(target)) !== "directory")
+          throw new Error(`${target.uri} is not a folder`);
+        object.fields.folder = target.uri;
+        object.fields.selection = [];
       },
-      async move({ object, scope }) {
-        const resource = needSelection(object, scope.workspace);
-        const folder = needName(object).replace(/^\/|\/$/g, "");
-        await moveTo(
-          object,
-          scope.workspace,
-          resource,
-          join(folder, resource.path.split("/").pop() ?? ""),
-        );
+      async open({ object, input, scope }) {
+        scope.workspace.require(State).lastView = object.id;
+        const uri = String(input.uri);
+        if (input.kind === "file") detach(scope, OpenResource, { uri, reveal: false });
+        else {
+          object.fields.folder = uri;
+          object.fields.selection = [];
+        }
       },
-      async copy({ object, scope }) {
-        const resource = needSelection(object, scope.workspace);
-        const target = needName(object).replace(/^\//, "");
-        const { files } = resource.project.require(ProjectFiles);
-        if (!(await files.copy(`/${resource.path}`, `/${target}`)))
-          throw new Error(`Cannot copy ${resource.uri} to ${target}`);
-        resource.project.resource(target).changed();
+      async select({ object, input, scope }) {
+        scope.workspace.require(State).lastView = object.id;
+        object.fields.selection = fromList(input.uris);
       },
-      async delete({ object, scope }) {
-        const resource = needSelection(object, scope.workspace);
-        await resource.project.require(ProjectFiles).files.remove(`/${resource.path}`);
-        await closeEditors(scope.workspace, resource.uri);
-        object.fields.selected = "";
-        resource.changed();
+      async sort({ object, input }) {
+        const by = String(input.by);
+        const { by: was, desc } = object.fields.sort ?? {};
+        object.fields.sort = { by, desc: was === by ? !desc : false };
       },
-      async refresh() {}, // the hub reloads the object after every action
-      async mount({ object, input, scope }) {
-        await scope.runtime.run(Mount, {
-          name: String(object.fields.mountName ?? ""),
-          backend: String(input.backend),
-          ...(object.fields.mountRoot ? { root: String(object.fields.mountRoot) } : {}),
-        });
-        object.fields.mountName = "";
-        object.fields.mountRoot = "";
+      async run({ object, input, scope }) {
+        scope.workspace.require(State).lastView = object.id;
+        if (input.uri && !(object.fields.selection as string[]).includes(String(input.uri)))
+          object.fields.selection = [String(input.uri)];
+        runItem(scope, input);
+      },
+      async drop({ input, scope }) {
+        detach(scope, Drop, { from: fromList(input.from), to: String(input.to) });
       },
     },
   }),
 ];
-
-async function moveTo(object: View, workspace: Workspace, resource: Resource, target: string) {
-  const { files } = resource.project.require(ProjectFiles);
-  if (await files.exists(`/${target}`)) throw new Error(`${target} exists`);
-  if (!(await files.move(`/${resource.path}`, `/${target}`)))
-    throw new Error(`Cannot move ${resource.uri} to ${target}`);
-  await closeEditors(workspace, resource.uri);
-  const moved = resource.project.resource(target);
-  object.fields.selected = moved.uri;
-  resource.changed();
-  moved.changed();
-}

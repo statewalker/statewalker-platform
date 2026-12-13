@@ -104,7 +104,34 @@ export interface ViewTypeContribution extends ViewType {
   kind: "viewType";
 }
 
-export type Contribution = AdapterContribution | CommandContribution | ViewTypeContribution;
+/** A menu item: a command, shown in a menu (`file`, `edit`, `view`, `help`: the menu bar;
+ * `explorer/context`, `explorer/title`, `settings`: the views that name them). */
+export interface MenuItem {
+  menu: string;
+  command: string;
+  title: string;
+  /** Items of one group sit together, groups apart (sorted by name). */
+  group?: string;
+  /** Where a context menu shows it: "file", "folder", "mount" (any of them by default). */
+  when?: readonly string[];
+  /** A key the page binds to it: "F2", "Delete", "Ctrl+N". */
+  key?: string;
+  /** Fixed arguments; a context menu adds `uri`. */
+  args?: Record<string, unknown>;
+}
+
+export interface MenuContribution extends MenuItem {
+  kind: "menu";
+}
+
+export type Contribution =
+  AdapterContribution | CommandContribution | ViewTypeContribution | MenuContribution;
+
+/** A menu item that runs `token`. */
+export const menu = <A, R>(
+  token: CommandToken<A, R>,
+  item: Omit<MenuItem, "command" | "args"> & { args?: Partial<A> },
+): MenuContribution => ({ kind: "menu", command: token.id, ...item });
 
 /** A view object type: how its objects load, draw and act. */
 export const viewType = (type: ViewType): ViewTypeContribution => ({ kind: "viewType", ...type });
@@ -151,6 +178,14 @@ export function command<A, R>(
 
 // ---- the fragment ---------------------------------------------------------------------------------
 
+/** How the settings page shows one setting. */
+export interface SettingSpec {
+  title: string;
+  description?: string;
+  type: "boolean" | "string" | "choice";
+  choices?: readonly { value: string; label: string }[];
+}
+
 export interface Fragment<
   S extends ServerMethods = ServerMethods,
   St extends SettingValues = SettingValues,
@@ -159,6 +194,8 @@ export interface Fragment<
   version: string;
   title?: string;
   settings?: St;
+  /** The settings the settings page shows (a key of `settings` each); the others stay hidden. */
+  settingsSchema?: { [K in keyof St]?: SettingSpec };
   /** Adapters and commands of other fragments (or the runtime) this one needs, by token. */
   requires?: readonly Token[];
   server?: S;
@@ -207,6 +244,7 @@ export function contribute(
   }
   for (const c of contributions) {
     if (c.kind === "adapter") registry.add({ ...c, source: fragment.id });
+    else if (c.kind === "menu") registry.addMenu({ ...c, source: fragment.id });
     else if (c.kind === "viewType") registry.addViewType({ ...c, source: fragment.id });
     else
       registry.addCommand({

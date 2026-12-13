@@ -16,6 +16,7 @@
 
 import type { ViewType } from "../views/runtime-views.ts";
 import type { Adaptable, Level } from "./adaptable.ts";
+import type { MenuItem } from "./fragment.ts";
 
 export interface Provider {
   id: string;
@@ -43,6 +44,7 @@ export class Registry {
   #commands = new Map<string, Command>();
   /** View object types (src/views), by type name, with who contributed each. */
   #viewTypes = new Map<string, ViewType & { source: string }>();
+  #menus: (MenuItem & { source: string })[] = [];
   revision = 0;
 
   add(provider: Provider): () => void {
@@ -66,6 +68,19 @@ export class Registry {
     this.#viewTypes.set(type.type, type);
   }
 
+  addMenu(item: MenuItem & { source: string }): void {
+    this.#menus.push(item);
+  }
+
+  /** The items of `menu` (every menu's when omitted) whose command exists, in contribution order. */
+  menus(menu?: string): MenuItem[] {
+    return this.#menus
+      .filter((m) => (!menu || m.menu === menu) && this.#commands.has(m.command))
+      .map(
+        ({ source: _, kind: __, ...item }: MenuItem & { source: string; kind?: string }) => item,
+      );
+  }
+
   viewType(type: string): ViewType | undefined {
     return this.#viewTypes.get(type);
   }
@@ -87,6 +102,7 @@ export class Registry {
     this.#providers = this.#providers.filter((p) => p.source !== source);
     for (const [id, c] of this.#commands) if (c.source === source) this.#commands.delete(id);
     for (const [id, t] of this.#viewTypes) if (t.source === source) this.#viewTypes.delete(id);
+    this.#menus = this.#menus.filter((m) => m.source !== source);
     this.revision++;
   }
 

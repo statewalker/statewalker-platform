@@ -1,11 +1,14 @@
 // PROTOTYPE: every bundle, with Rolldown (TypeScript in, ES modules out):
 //   buildWorkerd()  src/hosts/worker.ts -> workerd/worker.js (one module: workerd resolves no npm
-//                   packages; `cloudflare:workers` stays an import)
+//                   packages; `cloudflare:workers` stays an import), and src/hosts/entry-node.ts
+//                   -> workerd/worker-node.js, the Worker CellB on Node loads (wrangler.jsonc
+//                   `main`; its `node:` imports stay imports). Both resolve packages as a browser
+//                   does: the AWS SDK's fetch-based build (its package.json "browser" field), which
+//                   CellB's own esbuild bundling would not pick
 //   buildWeb()      web/build: the page (app.js, React; app.css, Tailwind), CellB's worker host (cellb-host.js), the
 //                   fragments' client halves (fragments/<id>.js), the Worker for the browser
 //                   (worker.js, by cellb's bundleWorkerForBrowser), wrangler.json, and the vendored
 //                   files the page loads at run time (EmbedPDF, sqlite3.wasm)
-// CellB on Node bundles wrangler.jsonc's `main` itself (with esbuild, its optional peer).
 //
 // `node scripts/build.ts` builds both.
 
@@ -23,7 +26,7 @@ async function bundle(
   input: string,
   file: string,
   platform: "browser" | "neutral",
-  external: string[] = [],
+  external: (string | RegExp)[] = [],
 ) {
   const build = await rolldown({
     input,
@@ -42,8 +45,12 @@ async function bundle(
 
 export async function buildWorkerd(): Promise<void> {
   mkdirSync(`${root}workerd`, { recursive: true });
-  await bundle(`${root}src/hosts/worker.ts`, `${root}workerd/worker.js`, "neutral", [
+  await bundle(`${root}src/hosts/worker.ts`, `${root}workerd/worker.js`, "browser", [
     "cloudflare:workers",
+  ]);
+  await bundle(`${root}src/hosts/entry-node.ts`, `${root}workerd/worker-node.js`, "browser", [
+    "cloudflare:workers",
+    /^node:/,
   ]);
 }
 

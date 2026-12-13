@@ -4,11 +4,46 @@
 // workerd / CellB). Adapter and command ids come from the fragments' api.ts (their tokens).
 
 import assert from "node:assert/strict";
-import { Mount, NewNote, OpenResource, ShowExplorer } from "../fragments/explorer/api.ts";
-import { FileContent, ProjectFiles } from "../fragments/files/api.ts";
+import {
+  Copy,
+  CopyTo,
+  Delete,
+  Drop,
+  Duplicate,
+  EditorsFor,
+  Mount,
+  Move,
+  MoveTo,
+  NewFile,
+  NewFolder,
+  NewPanel,
+  OpenResource,
+  OpenWith,
+  Paste,
+  Properties,
+  Rename,
+  ShowExplorer,
+} from "../fragments/explorer/api.ts";
+import {
+  FileContent,
+  ListFiles,
+  ProjectFiles,
+  ReadFile,
+  StatFile,
+  WriteFile,
+} from "../fragments/files/api.ts";
 import { IMAGE } from "../fragments/image/api.ts";
 import { MARKDOWN, Outline, RecentNotes } from "../fragments/markdown/api.ts";
+import {
+  AddConnection,
+  EditConnection,
+  ListConnections,
+  RemoveConnection,
+  TestConnection,
+} from "../fragments/s3/api.ts";
+import { SetSetting, ShowSettings, ShowWorkbench } from "../fragments/workbench/api.ts";
 import { Vault } from "../src/model/runtime-api.ts";
+import type { CommandToken } from "../src/model/tokens.ts";
 import {
   createVault,
   seal,
@@ -27,6 +62,17 @@ export type Api = (
   method: string,
   ...args: unknown[]
 ) => Promise<Json>;
+
+export interface S3Target {
+  endpoint: string;
+  bucket: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  /** A folder of the bucket for this run (the hosts share the bucket). */
+  prefix: string;
+  /** Reads an object of the bucket directly (the S3 SDK on the host). */
+  object(key: string): Promise<string | undefined>;
+}
 
 export interface Mounted {
   backend: string;
@@ -72,6 +118,7 @@ export async function scenario({
   connect,
   restart,
   mounts = [],
+  s3,
   log = console.log,
 }: {
   api: Api;
@@ -79,6 +126,8 @@ export async function scenario({
   connect: (runtime: string) => Promise<Port>;
   restart: () => Promise<unknown>;
   mounts?: Mounted[];
+  /** An S3 endpoint and a bucket the scenario may write under its own prefix (step 15). */
+  s3?: S3Target;
   log?: (line: string) => void;
 }) {
   const rt = (name: string, method: string, ...args: unknown[]) =>
@@ -103,6 +152,7 @@ export async function scenario({
     );
   assert.deepEqual((await rt(R, "describe")).fragments, [
     "org.example.files",
+    "org.example.workbench",
     "org.example.markdown",
     "org.example.explorer",
     "org.example.pdf",
@@ -223,13 +273,12 @@ export async function scenario({
   const agent = await client("agent"); // another tab or an agent: another connection
   const ok = async (outcome: Promise<{ ok: boolean; error?: string }>) =>
     assert.deepEqual(await outcome, { ok: true });
-  const rowsOf = (c: Subscriber) =>
-    c.model("explorer").projects.flatMap((p: Json) => p.rows.map((r: Json) => r.uri));
+  const rowsOf = (c: Subscriber) => (c.model("explorer")?.rows ?? []).map((r: Json) => r.uri);
   const EXP = "explorer";
   const ED = `editor:${README}`;
   assert.deepEqual(await rt(A, "run", ShowExplorer.id, {}), { surfaceId: EXP });
-  await tab.until(() => tab.model(EXP)?.projects);
-  await agent.until(() => agent.model(EXP)?.projects);
+  await tab.until(() => tab.model(EXP)?.rows);
+  await agent.until(() => agent.model(EXP)?.rows);
   show("explorer rows (both connections)", rowsOf(agent));
   assert.ok(rowsOf(tab).includes(README));
 
@@ -297,54 +346,83 @@ export async function scenario({
     (await rt(A, "clientModules")).map((m: Json) => m.id),
   );
 
-  step("11. The explorer: folders, new file, rename, move, copy, delete, properties, Open with");
-  const named = async (name: string) => ok(tab.write(EXP, "/name", name));
-  const select = async (uri: string) => ok(tab.write(EXP, "/selected", uri));
-  await select("");
-  await named("docs");
-  await ok(tab.act(EXP, "newFolder"));
-  await named("plan.md");
-  await ok(tab.act(EXP, "newFile")); // in the selected folder, docs
-  const PLAN = "resource://notes/docs/plan.md";
+  step("11. The files commands: create, rename, move, copy-to, duplicate, delete, read, write");
+  const run = <Args>(token: CommandToken<Args, unknown>, args: Args, on = A) =>
+    rt(on, "run", token.id, args);
+  const ROOT = "resource://notes";
+  const DOCS = `${ROOT}/docs`;
+  assert.deepEqual(await run(NewFolder, { uri: ROOT, name: "docs" }), { uri: DOCS });
+  const PLAN = `${DOCS}/plan.md`;
+  assert.deepEqual(await run(NewFile, { uri: DOCS, name: "plan.md" }), { uri: PLAN });
   await agent.until(() => rowsOf(agent).includes(PLAN) && agent.model(`editor:${PLAN}`));
-  show("new folder docs, new file plan.md in it (opened)", rowsOf(agent));
-  await named("roadmap.md");
-  await ok(tab.act(EXP, "rename"));
-  const ROADMAP = "resource://notes/docs/roadmap.md";
-  await agent.until(() => !agent.model(`editor:${PLAN}`) && rowsOf(agent).includes(ROADMAP));
-  show("renamed to roadmap.md; plan.md's editor closed everywhere", agent.model(EXP).selected);
-  await named("archive");
-  await ok(tab.act(EXP, "move"));
-  const MOVED = "resource://notes/archive/roadmap.md";
-  assert.equal(await rt(A, "call", MOVED, CONTENT, "exists"), true);
-  await named("archive/copy.md");
-  await ok(tab.act(EXP, "copy"));
-  assert.equal(await rt(A, "call", "resource://notes/archive/copy.md", CONTENT, "exists"), true);
-  await ok(tab.act(EXP, "click", { uri: "resource://notes/archive", kind: "directory" }));
-  await agent.until(() => rowsOf(agent).includes("resource://notes/archive/copy.md"));
-  show("moved to archive/, copied, archive opened", rowsOf(agent));
-  await ok(tab.act(EXP, "delete"));
-  await agent.until(() => !rowsOf(agent).some((u: string) => u.includes("/archive")));
-  assert.equal(await rt(A, "call", MOVED, CONTENT, "exists"), false);
-  show("archive/ deleted", rowsOf(agent));
-  assert.deepEqual(await tab.act(EXP, "delete"), {
-    ok: false,
-    error: "the handler failed: Select a file or folder first",
+  show("new folder docs, new file plan.md in it (opened, revealed)", {
+    rows: rowsOf(agent),
+    selected: agent.model(EXP).selected,
   });
+  assert.equal(agent.model(EXP).selected, PLAN);
+  const ROADMAP = `${DOCS}/roadmap.md`;
+  await run(Rename, { uri: PLAN, name: "roadmap.md" });
+  await agent.until(() => !agent.model(`editor:${PLAN}`) && agent.model(`editor:${ROADMAP}`));
+  show(
+    "renamed to roadmap.md: its editor followed",
+    agent.surfaces().filter((id) => id.startsWith("editor:")),
+  );
+  await run(NewFolder, { uri: ROOT, name: "archive" });
+  const MOVED = `${ROOT}/archive/roadmap.md`;
+  assert.deepEqual(await run(Move, { from: ROADMAP, to: `${ROOT}/archive` }), { uri: MOVED });
+  await agent.until(() => !rowsOf(agent).includes(ROADMAP));
+  assert.deepEqual(await run(CopyTo, { from: [MOVED], to: `${ROOT}/archive` }), {
+    done: [`${ROOT}/archive/roadmap copy.md`],
+  });
+  assert.deepEqual(await run(Duplicate, { uri: MOVED }), {
+    uri: `${ROOT}/archive/roadmap copy 2.md`,
+  });
+  const archive = await run(ListFiles, { uri: `${ROOT}/archive` });
+  show(
+    "archive/ after move, copy-to (its own folder: a free name), duplicate",
+    archive.entries.map((e: Json) => e.name),
+  );
+  assert.equal(archive.entries.length, 3);
+  await assert.rejects(run(MoveTo, { from: [DOCS], to: DOCS }), /inside itself/);
+  assert.deepEqual(await run(Delete, { uri: `${ROOT}/archive`, confirm: false }), {
+    deleted: [`${ROOT}/archive`],
+  });
+  await agent.until(
+    () => !rowsOf(agent).some((u: string) => u.includes("/archive") || u.endsWith("/plan.md")),
+  );
+  assert.equal(await rt(A, "call", MOVED, CONTENT, "exists"), false);
+  assert.ok(!agent.surfaces().includes(`editor:${MOVED}`), "its editor closed");
+  show("archive/ deleted, its open editor closed", rowsOf(agent));
+  await assert.rejects(run(Rename, { uri: ROOT, name: "x" }), /root is not renamed/);
 
-  await select(README);
-  await ok(tab.act(EXP, "refresh"));
-  const props = tab.model(EXP).props;
-  show(
-    "properties of readme.md",
-    props.lines.map((l: Json) => l.label),
+  await run(WriteFile, { uri: `${DOCS}/data.json`, text: '{"a":1}' });
+  const read = await run(ReadFile, { uri: `${DOCS}/data.json` });
+  show("write then read", read);
+  assert.deepEqual([read.text, read.mimeType, read.size], ['{"a":1}', "application/json", 7]);
+  assert.deepEqual(await run(StatFile, { uri: `${DOCS}/nothing` }), {
+    uri: `${DOCS}/nothing`,
+    exists: false,
+  });
+  assert.deepEqual(
+    (await run(ListFiles, {})).entries.map((e: Json) => e.uri),
+    [ROOT],
   );
-  assert.ok(props.lines.some((l: Json) => l.label === "Type: text/markdown"));
+
+  await run(Properties, { uri: README });
+  await tab.until(() => tab.model("properties")?.uri === README);
   show(
-    "Open with",
-    props.openWith.map((o: Json) => o.id),
+    "File Properties of readme.md",
+    tab.model("properties").lines.map((l: Json) => l.text),
   );
-  await ok(tab.act(EXP, "openWith", { provider: "files/text-editor" }));
+  assert.ok(tab.model("properties").lines.some((l: Json) => l.text === "Type: text/markdown"));
+  const editors = (await run(EditorsFor, { uri: README })).editors;
+  show("editors for readme.md", editors);
+  assert.deepEqual(editors[0], {
+    id: "markdown/editor",
+    source: "org.example.markdown",
+    default: true,
+  });
+  await run(OpenWith, { uri: README, editor: "files/text-editor" });
   const PLAIN = `${ED}#files/text-editor`;
   await agent.until(() => agent.model(PLAIN)?.title);
   show("readme.md also open as plain text", agent.model(PLAIN).title);
@@ -357,15 +435,16 @@ export async function scenario({
   for (const m of mounts) {
     assert.ok(backends.includes(m.backend), `${m.backend} is registered`);
     const name = `on-${m.backend}`;
-    await rt(A, "run", Mount.id, { name, backend: m.backend, root: m.root, handle: m.handle });
+    await run(Mount, { name, backend: m.backend, root: m.root, handle: m.handle });
     const uri = `resource://${name}/journal/today.md`;
-    await rt(A, "run", NewNote.id, { uri });
+    await run(WriteFile, { uri, text: "" });
+    await run(OpenResource, { uri });
     await tab.until(() => tab.model(`editor:${uri}`));
     await ok(tab.write(`editor:${uri}`, "/text", `# Today on ${m.backend}\n`));
     await ok(tab.act(`editor:${uri}`, "save"));
-    const listed = tab.model(EXP).projects.find((p: Json) => p.name === name);
-    show(`${name} (${listed.label})`, {
-      rows: listed.rows.map((r: Json) => r.name),
+    await tab.until(() => rowsOf(tab).includes(uri));
+    show(`${name}`, {
+      rows: rowsOf(tab).filter((u: string) => u.startsWith(`resource://${name}`)),
       onDisk: await m.onDisk("journal/today.md"),
     });
     assert.equal(await m.onDisk("journal/today.md"), `# Today on ${m.backend}\n`);
@@ -376,6 +455,7 @@ export async function scenario({
   const before = tab.surfaces().sort();
   await restart();
   tab.reconnect(await connect(A)); // its hello names the surfaces it keeps
+  agent.reconnect(await connect(A));
   const back = tab;
   await back.until(() => back.surfaces().length === before.length && back.model(ED)?.text);
   show("surfaces after wake", back.surfaces().sort());
@@ -386,14 +466,199 @@ export async function scenario({
     "explorer after wake",
     back
       .model(EXP)
-      .projects.map(
-        (p: Json) => `${p.label}: ${p.rows.length} rows${p.error ? `, ${p.error}` : ""}`,
-      ),
+      .rows.filter((r: Json) => r.kind === "mount" || r.kind === "error")
+      .map((r: Json) => r.name),
   );
   for (const m of mounts)
     assert.equal(
       await rt(A, "call", `resource://on-${m.backend}/journal/today.md`, CONTENT, "text"),
       `# Today on ${m.backend}\n`,
     );
+  step("14. The workbench: menus, dialogs any connection answers, notifications, settings");
+  const WB = "workbench";
+  await rt(A, "run", ShowWorkbench.id, {});
+  await agent.until(() => agent.model(WB)?.menus);
+  const bar = agent.model(WB).menus.bar;
+  show(
+    "the menu bar",
+    bar.map((m: Json) => `${m.title}: ${m.items.map((i: Json) => i.title).join(", ")}`),
+  );
+  assert.deepEqual(
+    bar.map((m: Json) => m.id),
+    ["file", "edit", "view"],
+  );
+  assert.ok(bar[0].items.some((i: Json) => i.command === NewFile.id && i.key === "Alt+N"));
+  const dialog = async (c: Subscriber) => {
+    await c.until(() => c.model(WB)?.dialog);
+    return c.model(WB).dialog;
+  };
+  const answer = (id: string, choice: string, values: Json = {}) =>
+    ok(agent.act(WB, "answer", { id, choice, values }));
+
+  // A menu item the tab runs; its dialog shows on every connection, and the agent answers it.
+  await ok(tab.act(WB, "run", { command: NewFile.id, args: { uri: DOCS } }));
+  const asked = await dialog(agent);
+  show("the tab ran New File…: the agent sees the dialog", asked);
+  assert.equal(asked.inputs[0].name, "name");
+  await answer(asked.id, "ok", { name: "asked.md" });
+  const ASKED = `${DOCS}/asked.md`;
+  await tab.until(() => rowsOf(tab).includes(ASKED) && !tab.model(WB).dialog);
+  show("answered: the file is made and opened", tab.model(EXP).selected);
+
+  // Delete asks (the setting "Confirm delete"): Cancel keeps the file, Delete deletes it.
+  const cancelledDelete = run(Delete, { uri: ASKED });
+  await answer((await dialog(agent)).id, "cancel");
+  assert.deepEqual(await cancelledDelete, { cancelled: true });
+  assert.equal((await run(StatFile, { uri: ASKED })).exists, true);
+  const confirmedDelete = run(Delete, { uri: ASKED });
+  const confirm = await dialog(agent);
+  show("Delete asks", confirm.title);
+  await answer(confirm.id, "delete");
+  assert.deepEqual(await confirmedDelete, { deleted: [ASKED] });
+
+  // A name clash on a copy asks Replace / Keep Both / Skip.
+  await run(CopyTo, { from: [README], to: DOCS });
+  const clashing = run(CopyTo, { from: [README], to: DOCS });
+  const clash = await dialog(agent);
+  show("a clash", { title: clash.title, choices: clash.choices.map((c: Json) => c.label) });
+  await answer(clash.id, "keep");
+  assert.deepEqual(await clashing, { done: [`${DOCS}/readme copy.md`] });
+
+  // A drop asks Copy or Move; the clipboard pastes into a folder.
+  await run(NewFolder, { uri: ROOT, name: "inbox" });
+  const dropping = run(Drop, { from: [`${DOCS}/readme copy.md`], to: `${ROOT}/inbox` });
+  await answer((await dialog(agent)).id, "move");
+  assert.deepEqual(await dropping, { done: [`${ROOT}/inbox/readme copy.md`] });
+  await run(Copy, { uri: `${DOCS}/data.json` });
+  assert.deepEqual(await run(Paste, { uri: `${ROOT}/inbox` }), {
+    done: [`${ROOT}/inbox/data.json`],
+  });
+
+  // A command that fails from a menu: an error notification on every connection.
+  await ok(tab.act(WB, "run", { command: Rename.id, args: { uri: ROOT, name: "x" } }));
+  await agent.until(() => agent.model(WB).notifications.some((n: Json) => n.level === "error"));
+  show(
+    "notifications",
+    agent.model(WB).notifications.map((n: Json) => `${n.level}: ${n.message}`),
+  );
+
+  // Settings: the page lists the fragments' settings; one set there applies at once.
+  await rt(A, "run", ShowSettings.id, {});
+  await tab.until(() => tab.model("settings")?.categories);
+  show(
+    "settings",
+    tab
+      .model("settings")
+      .categories.map(
+        (c: Json) =>
+          `${c.title}: ${c.settings.map((x: Json) => `${x.key}=${JSON.stringify(x.value)} (${x.from})`).join(", ")}`,
+      ),
+  );
+  await ok(tab.act("settings", "set", { key: "org.example.explorer/confirmDelete", value: false }));
+  assert.deepEqual(await run(Delete, { uri: `${ROOT}/inbox` }), { deleted: [`${ROOT}/inbox`] });
+  await run(SetSetting, { key: "org.example.explorer/confirmDelete", value: true });
+
+  // A file panel: its own folder, sort and selection; it opens a file.
+  const { surfaceId: PANEL } = await run(NewPanel, { uri: ROOT });
+  await tab.until(() => tab.model(PANEL)?.rows);
+  await ok(tab.act(PANEL, "open", { uri: DOCS, kind: "directory" }));
+  await tab.until(() => tab.model(PANEL).folder === DOCS);
+  await ok(tab.act(PANEL, "sort", { by: "size" }));
+  await ok(tab.act(PANEL, "select", { uris: [`${DOCS}/data.json`, `${DOCS}/readme.md`] }));
+  await tab.until(() => tab.model(PANEL).status === "2 of 2 selected");
+  show(PANEL, {
+    crumbs: tab.model(PANEL).crumbs.map((c: Json) => c.label),
+    rows: tab.model(PANEL).rows.map((r: Json) => `${r.name} ${r.size}`),
+    status: tab.model(PANEL).status,
+  });
+  // Copy with no uri: the selection of the view last used, the panel's two entries.
+  assert.deepEqual((await run(Copy, {})).clipboard, [`${DOCS}/data.json`, `${DOCS}/readme.md`]);
+
+  if (s3) {
+    step("15. S3: a bucket mounted as a project; every files command works on it");
+    // The files application (apps/files.ts): the notes app's fragments, images, and S3.
+    const F = "alice/files";
+    await rt(F, "create", { id: F, owner: "alice", application: "org.example.files-app" });
+    const ftab = await client("files-tab", F);
+    await run(WriteFile, { uri: README, text: "# Hello\n" }, F);
+    await run(WriteFile, { uri: `${DOCS}/data.json`, text: '{"a":1}' }, F);
+    await run(ShowExplorer, {}, F);
+    const S3_ROOT = "resource://s3-team-bucket";
+    const added = await run(
+      AddConnection,
+      {
+        title: "Team bucket",
+        endpoint: s3.endpoint,
+        bucket: s3.bucket,
+        prefix: s3.prefix,
+        accessKeyId: s3.accessKeyId,
+        secretAccessKey: s3.secretAccessKey,
+      },
+      F,
+    );
+    show("added", added);
+    assert.deepEqual([added.project, added.status], ["s3-team-bucket", { ok: true }]);
+    assert.equal(added.secretAccessKey, undefined);
+    const described = JSON.stringify(await rt(F, "describe"));
+    assert.ok(described.includes("s3-team-bucket") && !described.includes('"secretAccessKey"'));
+    assert.deepEqual(
+      (await run(ListConnections, {}, F)).connections.map((c: Json) => [c.id, c.secretAccessKey]),
+      [["team-bucket", undefined]],
+    );
+    await ftab.until(() => rowsOf(ftab).includes(S3_ROOT));
+
+    await run(WriteFile, { uri: `${S3_ROOT}/hello.md`, text: "# Hello S3\n" }, F);
+    assert.equal(await s3.object(`${s3.prefix}/hello.md`), "# Hello S3\n");
+    assert.equal((await run(ReadFile, { uri: `${S3_ROOT}/hello.md` }, F)).text, "# Hello S3\n");
+    await run(NewFolder, { uri: S3_ROOT, name: "team" }, F);
+    await run(CopyTo, { from: [README, DOCS], to: `${S3_ROOT}/team` }, F);
+    assert.equal(await s3.object(`${s3.prefix}/team/docs/data.json`), '{"a":1}');
+    await run(MoveTo, { from: [`${S3_ROOT}/hello.md`], to: DOCS }, F);
+    assert.equal(await s3.object(`${s3.prefix}/hello.md`), undefined);
+    assert.equal((await run(ReadFile, { uri: `${DOCS}/hello.md` }, F)).text, "# Hello S3\n");
+    await run(Rename, { uri: `${S3_ROOT}/team/readme.md`, name: "welcome.md" }, F);
+    await run(Duplicate, { uri: `${S3_ROOT}/team/welcome.md` }, F);
+    await run(Delete, { uri: `${S3_ROOT}/team/docs`, confirm: false }, F);
+    const listed = await run(ListFiles, { uri: `${S3_ROOT}/team` }, F);
+    show(
+      "the bucket's team/ after copy-to, move-to, rename, duplicate, delete",
+      listed.entries.map((e: Json) => e.name),
+    );
+    assert.deepEqual(listed.entries.map((e: Json) => e.name).sort(), [
+      "welcome copy.md",
+      "welcome.md",
+    ]);
+    await run(OpenResource, { uri: `${S3_ROOT}/team/welcome.md` }, F);
+    await ftab.until(() => ftab.model(`editor:${S3_ROOT}/team/welcome.md`)?.outline);
+    show(
+      "an S3 file in the Markdown editor",
+      ftab.model(`editor:${S3_ROOT}/team/welcome.md`).outline,
+    );
+
+    assert.deepEqual(await run(TestConnection, { id: "team-bucket" }, F), { ok: true });
+    const broken = await run(
+      EditConnection,
+      { id: "team-bucket", ask: false, secretAccessKey: "wrong" },
+      F,
+    );
+    show("a wrong key", broken.status);
+    assert.equal(broken.status.ok, false);
+    await assert.rejects(
+      run(EditConnection, { id: "team-bucket", ask: false, bucket: "other" }, F),
+      /needs the secret key again/,
+    );
+    await run(
+      EditConnection,
+      { id: "team-bucket", ask: false, secretAccessKey: s3.secretAccessKey },
+      F,
+    );
+    assert.deepEqual(await run(TestConnection, { id: "team-bucket" }, F), { ok: true });
+    assert.deepEqual(await run(RemoveConnection, { id: "team-bucket", confirm: false }, F), {
+      removed: true,
+    });
+    await ftab.until(() => !rowsOf(ftab).includes(S3_ROOT));
+    show("removed: unmounted, the bucket kept", await s3.object(`${s3.prefix}/team/welcome.md`));
+  }
+
   log("\nOK: every step passed");
 }

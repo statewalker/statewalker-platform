@@ -26,7 +26,7 @@
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import type { Adaptable } from "../model/adaptable.ts";
 import type { Catalog } from "../model/catalog.ts";
-import { checkRequires, contribute } from "../model/fragment.ts";
+import { checkRequires, contribute, type SettingSpec } from "../model/fragment.ts";
 import { Registry } from "../model/registry.ts";
 import { type RuntimeApi, Settings, type SettingsApi, Vault, Views } from "../model/runtime-api.ts";
 import { type ProjectDeclaration, ResourceView, Workspace } from "../model/workspace.ts";
@@ -58,6 +58,14 @@ interface Active {
   workspace: Workspace;
 }
 
+/** A project declaration as clients see it: an S3 storage's secret key left out. */
+const withoutSecrets = (p: string | ProjectDeclaration) => {
+  const files = typeof p === "string" ? undefined : (p.files as { s3?: object } | undefined);
+  return files?.s3 && typeof p !== "string"
+    ? { ...p, files: { ...files, s3: { ...files.s3, secretAccessKey: undefined } } }
+    : p;
+};
+
 export class RuntimeCell {
   readonly kv: Kv;
   readonly wakes: number;
@@ -67,8 +75,26 @@ export class RuntimeCell {
   #catalog: Catalog;
   #active: Active | undefined;
   #hub: Promise<RuntimeViews> | undefined;
+  /** The hub as soon as it exists, before its snapshot is restored: what fragments reach through
+   * `Views` (a view's load may use it while the hub restores that very view). */
+  #hubObject: RuntimeViews | undefined;
   #runtime: RuntimeApi = {
     addProject: (declaration) => this.addProject(declaration),
+    removeProject: (name) => this.removeProject(name),
+    settingsSchema: () =>
+      this.fragmentIds().flatMap((id) => {
+        const f = this.#catalog.fragments.get(id);
+        const schema = Object.entries(f?.settingsSchema ?? {});
+        return f && schema.length
+          ? [
+              {
+                fragment: f.id,
+                title: f.title ?? f.id,
+                settings: schema.map(([key, spec]) => ({ key, ...(spec as SettingSpec) })),
+              },
+            ]
+          : [];
+      }),
     run: async (command, args) => (await this.run(command.id, args)) as never,
     backends: filesBackends,
   };
@@ -158,6 +184,7 @@ export class RuntimeCell {
         },
         runtime: this.#runtime,
       });
+      this.#hubObject = hub;
       this.#ws; // assemble before the first load
       await hub.restore(this.kv.get<ViewSnapshot>("views") ?? []);
       const save = () => this.kv.put("views", hub.snapshot());
@@ -167,6 +194,11 @@ export class RuntimeCell {
       return hub;
     })();
     return this.#hub;
+  }
+
+  #hubNow(): RuntimeViews {
+    void this.#views();
+    return this.#hubObject as RuntimeViews;
   }
 
   /** Serves the hub to one subscriber connection; returns the function that stops it. Frames
@@ -243,6 +275,14 @@ export class RuntimeCell {
     return config.projects;
   }
 
+  removeProject(name: string) {
+    const config = this.config;
+    config.projects = config.projects.filter((p) => (typeof p === "string" ? p : p.name) !== name);
+    this.kv.put("config", config);
+    this.#ws.removeProject(name);
+    return config.projects;
+  }
+
   // ---- the client surface: every argument and result is cloneable -------------------------
 
   #handle(uri: string): Adaptable {
@@ -304,6 +344,7 @@ export class RuntimeCell {
     const config = this.config;
     return {
       ...config,
+      projects: config.projects.map(withoutSecrets),
       fragments: this.fragmentIds(config),
       backends: filesBackends(),
       wakes: this.wakes,
@@ -369,10 +410,13 @@ export class RuntimeCell {
       level: "workspace",
       source: "runtime",
       create: () => ({
-        open: async (ref: ViewRef) => (await this.#views()).open(ref),
-        reload: async (id: string) => (await this.#views()).reload(id),
-        close: (id: string) => void this.#views().then((hub) => hub.remove(id)),
-        list: async () => (await this.#views()).list(),
+        open: async (ref: ViewRef) => this.#hubNow().open(ref),
+        reload: async (id: string) => this.#hubNow().reload(id),
+        close: (id: string) => this.#hubNow().remove(id),
+        list: async () => this.#hubNow().list(),
+        get: async (id: string) => this.#hubNow().get(id),
+        update: async (id: string, fields: Record<string, unknown>) =>
+          this.#hubNow().update(id, fields),
       }),
     });
 

@@ -7,6 +7,7 @@
 //   node    CellB on Node, the in-process host: a directory   (hosts/node-backends.ts, webrun-files-node)
 //   opfs    CellB in a browser: an OPFS directory             (hosts/browser-backends.ts, webrun-files-browser)
 //   local   CellB in a browser: a folder the user picked       (hosts/browser-backends.ts, webrun-files-browser)
+//   s3      every host: a bucket of S3 or an S3-compatible store (storage/s3/backend.ts, webrun-files-s3)
 //
 // Sources: files.core's mount table and `files/mount-types` extension point (a mount type = a
 // factory of FilesApi from a JSON spec): statewalker-platform packages/files.core/src/{mounts,
@@ -16,6 +17,7 @@
 import { type DoSqlStorage, newDoSqliteDb } from "@statewalker/db-sqlite-do";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { SqliteFilesApi } from "@statewalker/webrun-files-sqlite";
+import type { S3Connection } from "./s3/backend.ts";
 
 /** A project's storage, as its declaration names it. */
 export interface FilesSpec {
@@ -24,6 +26,8 @@ export interface FilesSpec {
   root?: string;
   /** local: the key of a picked folder's handle (hosts/folder-handles.ts). */
   handle?: string;
+  /** s3: the bucket and its keys (the secret never leaves the runtime and the files instance). */
+  s3?: S3Connection;
 }
 
 /** What a backend gets from the fragment instance that opens it. */
