@@ -111,7 +111,10 @@
   "properties.openWithDefault": "Mit {editor} öffnen (Standard)",
   "properties.openWith": "Mit {editor} öffnen",
   "panel.selected": "{selected} von {count} ausgewählt",
-  "transfer.upload": "Hochladen",
-  "transfer.files": "Dateien hochladen",
-  "transfer.download": "Herunterladen"
+  "menus.file.files/upload": "Dateien hochladen…",
+  "menus.file.files/download": "Herunterladen",
+  "menus.explorer/title.files/upload": "Dateien hochladen…",
+  "menus.explorer/title.files/download": "Herunterladen",
+  "menus.explorer/context.files/upload": "Dateien hochladen…",
+  "menus.explorer/context.files/download": "Herunterladen"
 }

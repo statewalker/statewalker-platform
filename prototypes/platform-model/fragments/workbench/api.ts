@@ -50,6 +50,8 @@ export interface WorkbenchApi {
   ask(dialog: DialogSpec): Promise<DialogAnswer>;
   /** A notification every connection shows (the last 20 are kept). */
   notify(level: Level, message: string): void;
+  /** Brings a view to the front on every connection's page (an editor opened again). */
+  focus(surfaceId: string): void;
 }
 
 export const Workbench = adapterToken<WorkbenchApi>("workbench/api");

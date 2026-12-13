@@ -103,7 +103,7 @@ Node, CellB in a browser tab) and checks each step:
     - test, then remove (the bucket is kept).
 
 In the browser run, the Files application's page is then driven by clicks, with an agent
-connected to the same runtime (steps 16–19):
+connected to the same runtime (steps 16–20):
 - open a note (the agent sees its editor), type, save; the agent types and the page shows it;
 - File > New File… answered in its dialog; the context menu's Rename…;
 - the Delete key's dialog, which the agent sees too; Ctrl+C's notification;
@@ -116,6 +116,8 @@ connected to the same runtime (steps 16–19):
 - a folder of 2000 files, scrolled to its end; a second explorer on `docs/`; a note in the
   rich-text editor after the setting picks it; Browser Storage mounted and written to by the
   runtime, then listed in Settings › Mounts.
+- the toolbar's icons load; clicking an open file shows its tab; Open With lists the editors by
+  name; upload from the toolbar and a folder's context menu, and Download.
 
 Screenshots go to `data/browser.png`, `data/browser-phone.png`, `data/browser-pdf.png` and
 `data/files-*.png`.

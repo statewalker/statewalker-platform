@@ -679,6 +679,8 @@ export async function scenario({
     [
       "fragments/org.example.explorer/assets/new-file.svg",
       "fragments/org.example.explorer/assets/new-folder.svg",
+      "upload", // a picker and a save only a page has: icons the page draws by name
+      "download",
       "fragments/org.example.explorer/assets/refresh.svg",
       "fragments/org.example.explorer/assets/collapse.svg",
       undefined, // "+ S3": a title, no icon

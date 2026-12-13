@@ -121,6 +121,10 @@ export interface MenuItem {
   /** An icon: one the page draws by name ("folder"), or an asset of the contributing fragment,
    * "asset:<file>", which the runtime turns into its URL in the interface language. */
   icon?: string;
+  /** What the page does around the command, which only a page can: "upload" picks files and
+   * passes them (`files`), "download" saves the command's `{ name, base64 }`. A caller with no
+   * page runs the command itself. */
+  page?: "upload" | "download";
 }
 
 export interface MenuContribution extends MenuItem {

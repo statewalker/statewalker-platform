@@ -6,7 +6,7 @@
 //            URIs), closed (closed roots: a root, a new project's too, shows open), window
 //            ({start, count}: the rows the page shows). data: total (the rows of the whole tree),
 //            offset and rows (the window's: each root, then its open folders, flattened), the
-//            selected row's index, the toolbar and context menu items, the upload target.
+//            selected row's index, the toolbar and context menu items.
 //            actions: click {uri, kind}  a folder or root opens or closes, a file opens
 //                     scroll {start, count} the page shows another part of the tree
 //                     run {command, uri}  a menu item, on that entry (not waited for)
@@ -44,15 +44,13 @@ import {
   Drop,
   EditMount,
   EXPLORER,
-  FILE_TRANSFER,
-  type FileTransferProps,
   Mount,
   OpenResource,
   OpenWith,
   Reveal,
   Unmount,
 } from "./api.ts";
-import { defaultEditor, editorsOf } from "./commands.ts";
+import { defaultEditor, editorName, editorsOf } from "./commands.ts";
 import { kindOf, locate, nameOf, parentUri } from "./ops.ts";
 import { EXPLORER_TYPE, MOUNTS_TYPE, PANEL_TYPE, PROPERTIES_TYPE, State } from "./state.ts";
 
@@ -249,7 +247,7 @@ export const views = () => [
   viewType({
     type: EXPLORER_TYPE,
     fields: ["selected", "expanded", "closed", "window"],
-    data: ["rows", "total", "offset", "selectedIndex", "toolbar", "menu", "upload", "labels"],
+    data: ["rows", "total", "offset", "selectedIndex", "toolbar", "menu", "labels"],
     async load(object, { workspace }) {
       const l10n = workspace.require(L10n);
       const t = await l10n.translator(EXPLORER);
@@ -274,19 +272,11 @@ export const views = () => [
           : t("explorer.title", "Explorer"),
         empty: t("explorer.empty", "Nothing here"),
       };
-      const first = rootsOf(workspace, object)[0];
-      object.data.upload = {
-        folder: !row ? (first ?? "") : row.kind === "file" ? parentUri(row.uri) : row.uri,
-        selected: row?.kind === "file" ? row.uri : "",
-        uploadLabel: t("transfer.upload", "Upload"),
-        filesLabel: t("transfer.files", "Upload files"),
-        downloadLabel: t("transfer.download", "Download"),
-      } satisfies FileTransferProps;
     },
     // Any change of any resource may change the tree.
     watches: () => true,
     components: () => [
-      column("root", ["head", "tree", "transfer"]),
+      column("root", ["head", "tree"]),
       row("head", ["head.title", "tools"], { justify: "spaceBetween" }),
       text("head.title", bind("/labels/title"), "h4"),
       // the toolbar's items, icons from the explorer's assets (web/workbench.tsx `Toolbar`)
@@ -294,15 +284,6 @@ export const views = () => [
       // the window of rows, drawn by the page as a list as tall as the whole tree
       // (web/files-components.tsx `FilesTree`), which sends `click` and `scroll`
       { id: "tree", component: "FilesTree" },
-      {
-        id: "transfer",
-        component: FILE_TRANSFER,
-        folder: bind("/upload/folder"),
-        selected: bind("/upload/selected"),
-        uploadLabel: bind("/upload/uploadLabel"),
-        filesLabel: bind("/upload/filesLabel"),
-        downloadLabel: bind("/upload/downloadLabel"),
-      },
     ],
     actions: {
       async click({ object, input, scope }) {
@@ -456,7 +437,7 @@ export const views = () => [
           }),
           t("properties.type", "Type: {type}", { type: at.resource.mime }),
           t("properties.opensIn", "Opens in: {editor}", {
-            editor: def ?? t("properties.nothing", "nothing"),
+            editor: def ? editorName(def) : t("properties.nothing", "nothing"),
           }),
         );
         object.data.isFile = true;
@@ -464,8 +445,10 @@ export const views = () => [
           id: e.id,
           label:
             e.id === def
-              ? t("properties.openWithDefault", "Open with {editor} (default)", { editor: e.id })
-              : t("properties.openWith", "Open with {editor}", { editor: e.id }),
+              ? t("properties.openWithDefault", "Open with {editor} (default)", {
+                  editor: editorName(e.id),
+                })
+              : t("properties.openWith", "Open with {editor}", { editor: editorName(e.id) }),
         }));
       }
       object.data.lines = lines.map((line) => ({ text: line }));

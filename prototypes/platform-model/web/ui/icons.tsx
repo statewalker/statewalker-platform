@@ -19,6 +19,7 @@ import {
   Copy,
   CopyPlus,
   Database,
+  Download,
   Eye,
   File,
   FileCode,
@@ -89,6 +90,7 @@ const ICONS: Record<string, LucideIcon> = {
   "clipboard-paste": ClipboardPaste,
   "columns-2": Columns2,
   copy: Copy,
+  download: Download,
   "copy-plus": CopyPlus,
   eye: Eye,
   "file-input": FileInput,
@@ -149,6 +151,14 @@ export function fileIconName(name: string): string {
 
 /** An icon by name (coloured as apps/files colours it, unless `plain`), or a fragment's asset by
  * its URL ("fragments/<id>/assets/x.svg"). */
+/** Where the build's files are: asset icons ("fragments/<id>/assets/x.svg") are relative to it.
+ * The page's entry sets it (it runs as build/app.js); this module sits in a shared chunk
+ * (build/chunks/), so its own URL is not that place. */
+let assetBase: URL | string = typeof document === "undefined" ? "" : document.baseURI;
+export const setAssetBase = (url: URL) => {
+  assetBase = url;
+};
+
 export function Icon({
   name,
   className,
@@ -163,8 +173,7 @@ export function Icon({
       <span
         aria-hidden="true"
         className={cn("inline-block size-4 shrink-0 bg-current", className)}
-        // relative to the page's modules, as a fragment's client half is (this runs as build/app.js)
-        style={{ mask: `url("${new URL(name, import.meta.url)}") center / contain no-repeat` }}
+        style={{ mask: `url("${new URL(name, assetBase)}") center / contain no-repeat` }}
       />
     );
   const Lucide = ICONS[name] ?? File;
