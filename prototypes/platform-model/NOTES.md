@@ -1207,6 +1207,22 @@ Asked by the human; not built yet.
   - The "…" button is always shown on touch screens (phones and tablets with no pointer:
     `(hover: none)` / `(pointer: coarse)`); on screens with a pointer it shows on hover.
   - The mode is per explorer (a field of its view object, like `root`), switched from its toolbar.
+- **Keyboard navigation, in both modes:**
+  - Up and Down move the cursor.
+  - Selecting and deselecting: Space toggles; Shift+arrows extend; Ctrl/Cmd+A selects all; Escape
+    clears.
+  - Enter opens a file or enters a folder.
+  - In the tree, Left and Right close and open folders. In the list, Backspace goes up.
+  - Home, End, Page Up and Page Down work in the windowed rows.
+  - F2 renames in place (an inline input, Enter to apply, Escape to cancel); Delete asks, as now.
+  - The cursor is separate from the selection, and the page keeps it, since it is one
+    connection's. The selection stays on the view object, as now.
+- **A breadcrumb above the rows**, in both modes: one segment per level of the current path.
+  - Each segment's dropdown lists that level's siblings, so a click moves to a sibling folder at
+    any depth, as in Google Drive's file explorer.
+  - Clicking a segment goes to that folder: the list shows it; the tree selects it and scrolls to
+    it.
+  - On a narrow view the middle segments collapse into a "…" dropdown.
 
 ## Open, not answered here
 
