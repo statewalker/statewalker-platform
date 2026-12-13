@@ -75,6 +75,17 @@ export const editorsOf = (resource: Resource) => [
   ).values(),
 ];
 
+/** The editors that take a resource, as a setting's choices: each named as people say it. */
+const EDITOR_NAMES: Record<string, string> = {
+  "markdown/editor": "Markdown Editor (source and preview)",
+  "portable-text/editor": "Rich Text (Portable Text)",
+  "files/text-editor": "Text Editor",
+};
+export const editorChoices = (resource: Resource) =>
+  editorsOf(resource).map((e) => ({ value: e.id, label: EDITOR_NAMES[e.id] ?? e.id }));
+
+const MARKDOWN_EDITOR = `${EXPLORER}/markdownEditor`;
+
 /** "*.md=files/text-editor, image/*=org.example.image/viewer" -> [[pattern, editor]] */
 const parseAssociations = (value: unknown) =>
   String(value ?? "")
@@ -82,8 +93,9 @@ const parseAssociations = (value: unknown) =>
     .map((s) => s.split("=").map((x) => x.trim()))
     .filter((p): p is [string, string] => p.length === 2 && !!p[0] && !!p[1]);
 
-/** The default editor of a resource: an association (a name glob, else a MIME type), else the
- * best editor. An association naming an editor that does not take the file is passed over. */
+/** The default editor of a resource: an association (a name glob, else a MIME type), else for
+ * Markdown the setting "Markdown editor", else the best editor. A choice naming an editor that
+ * does not take the file is passed over. */
 export async function defaultEditor(workspace: Workspace, resource: Resource) {
   const editors = editorsOf(resource);
   const name = resource.path.split("/").pop() ?? "";
@@ -97,6 +109,10 @@ export async function defaultEditor(workspace: Workspace, resource: Resource) {
   const byMime = associations.filter(([p]) => !p.startsWith("*."));
   for (const [pattern, editor] of [...byName, ...byMime])
     if (matches(pattern) && editors.some((e) => e.id === editor)) return editor;
+  if (resource.mime === "text/markdown") {
+    const chosen = await workspace.require(Settings).get(MARKDOWN_EDITOR);
+    if (editors.some((e) => e.id === chosen)) return chosen as string;
+  }
   return editors[0]?.id;
 }
 

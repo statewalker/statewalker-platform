@@ -1,0 +1,376 @@
+// PROTOTYPE: CodeMirror 6 for the fragments' client halves (the files fragment's CodeEditor, the
+// markdown fragment's MarkdownEditor): line numbers, the active line, history, search, bracket
+// matching, folding, a syntax mode per language (each a chunk of its own, loaded on first use),
+// and a theme from the shadcn tokens (light and dark follow `.dark` through the CSS variables
+// web/styles.css defines). Bundled once: the page's build shares it between client halves.
+//
+// COPIED from statewalker-platform packages-react/file-editor.view.react/src/{codemirror,
+// languages}.ts (createEditor, the theme, the highlight style, languageSupport, languageOf).
+// Changed: no phrases (CodeMirror's search panel stays English), a Save key (Mod-s), and
+// `setText`, which applies a text from elsewhere (another connection's typing) as the smallest
+// change, so the cursor stays where it was.
+
+import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import {
+  bracketMatching,
+  foldGutter,
+  foldKeymap,
+  HighlightStyle,
+  indentOnInput,
+  syntaxHighlighting,
+} from "@codemirror/language";
+import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
+import { Annotation, Compartment, EditorState, type Extension } from "@codemirror/state";
+import {
+  crosshairCursor,
+  drawSelection,
+  dropCursor,
+  EditorView,
+  highlightActiveLine,
+  highlightActiveLineGutter,
+  highlightSpecialChars,
+  keymap,
+  lineNumbers,
+  rectangularSelection,
+} from "@codemirror/view";
+import { tags as t } from "@lezer/highlight";
+
+/** A language the editor knows: its id (picks the CodeMirror mode) and the name the status bar shows. */
+export interface EditorLanguage {
+  readonly id:
+    | "plaintext"
+    | "markdown"
+    | "javascript"
+    | "typescript"
+    | "json"
+    | "css"
+    | "html"
+    | "xml";
+  readonly name: string;
+}
+
+const LANGUAGES: Record<EditorLanguage["id"], string> = {
+  plaintext: "Plain Text",
+  markdown: "Markdown",
+  javascript: "JavaScript",
+  typescript: "TypeScript",
+  json: "JSON",
+  css: "CSS",
+  html: "HTML",
+  xml: "XML",
+};
+
+const BY_EXTENSION: Record<string, EditorLanguage["id"]> = {
+  md: "markdown",
+  markdown: "markdown",
+  js: "javascript",
+  mjs: "javascript",
+  cjs: "javascript",
+  jsx: "javascript",
+  ts: "typescript",
+  mts: "typescript",
+  cts: "typescript",
+  tsx: "typescript",
+  json: "json",
+  jsonc: "json",
+  css: "css",
+  html: "html",
+  htm: "html",
+  svg: "xml",
+  xml: "xml",
+};
+
+const BY_MIME: Record<string, EditorLanguage["id"]> = {
+  "text/markdown": "markdown",
+  "text/javascript": "javascript",
+  "application/javascript": "javascript",
+  "text/typescript": "typescript",
+  "application/typescript": "typescript",
+  "application/json": "json",
+  "text/css": "css",
+  "text/html": "html",
+  "image/svg+xml": "xml",
+  "application/xml": "xml",
+  "text/xml": "xml",
+};
+
+/** The last path segment of a `file:///…` URI (or a path), decoded. */
+function basename(uri: string): string {
+  const path = uri.replace(/[?#].*$/, "").replace(/\/+$/, "");
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  try {
+    return decodeURIComponent(name);
+  } catch {
+    return name;
+  }
+}
+
+/** The language of `uri`: its extension wins, then `mimeType`, then plain text. */
+export function languageOf(uri: string, mimeType?: string): EditorLanguage {
+  const name = basename(uri);
+  const dot = name.lastIndexOf(".");
+  const extension = dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
+  const mime = mimeType?.split(";")[0]?.trim().toLowerCase();
+  const id = BY_EXTENSION[extension] ?? (mime ? BY_MIME[mime] : undefined) ?? "plaintext";
+  return { id, name: LANGUAGES[id] };
+}
+
+/**
+ * The syntax mode of a language, loaded on demand (each mode is a chunk of its own, so a fragment
+ * only downloads the modes of the files it opens). Module objects, never destructured imports.
+ */
+export async function languageSupport(id: EditorLanguage["id"]): Promise<Extension> {
+  switch (id) {
+    case "markdown": {
+      const m = await import("@codemirror/lang-markdown");
+      return m.markdown({ base: m.markdownLanguage });
+    }
+    case "javascript": {
+      const m = await import("@codemirror/lang-javascript");
+      return m.javascript({ jsx: true });
+    }
+    case "typescript": {
+      const m = await import("@codemirror/lang-javascript");
+      return m.javascript({ typescript: true, jsx: true });
+    }
+    case "json": {
+      const m = await import("@codemirror/lang-json");
+      return m.json();
+    }
+    case "css": {
+      const m = await import("@codemirror/lang-css");
+      return m.css();
+    }
+    case "html":
+    case "xml": {
+      const m = await import("@codemirror/lang-html");
+      return m.html();
+    }
+    default:
+      return [];
+  }
+}
+
+const v = (name: string) => `var(--sw-code-${name})`;
+
+/** Token colours: CSS variables, so `.dark` switches them without rebuilding the editor. */
+const highlight = HighlightStyle.define([
+  { tag: [t.keyword, t.modifier, t.operatorKeyword, t.controlKeyword], color: v("keyword") },
+  { tag: [t.string, t.special(t.string), t.regexp], color: v("string") },
+  { tag: [t.number, t.bool, t.null, t.atom], color: v("number") },
+  { tag: [t.comment, t.lineComment, t.blockComment], color: v("comment"), fontStyle: "italic" },
+  {
+    tag: [t.function(t.variableName), t.function(t.propertyName)],
+    color: v("function"),
+  },
+  { tag: [t.typeName, t.className, t.namespace], color: v("type") },
+  { tag: [t.propertyName, t.attributeName], color: v("property") },
+  { tag: [t.tagName, t.angleBracket], color: v("tag") },
+  { tag: [t.heading, t.heading1, t.heading2, t.heading3], color: v("heading"), fontWeight: "600" },
+  { tag: t.emphasis, fontStyle: "italic" },
+  { tag: t.strong, fontWeight: "600" },
+  { tag: t.strikethrough, textDecoration: "line-through" },
+  { tag: [t.link, t.url], color: v("link"), textDecoration: "underline" },
+  { tag: [t.monospace], color: v("string") },
+  { tag: [t.quote], color: v("comment") },
+  { tag: [t.processingInstruction, t.meta, t.contentSeparator], color: v("meta") },
+  { tag: t.invalid, color: "var(--destructive)" },
+]);
+
+/** The editor's chrome from the shadcn tokens: no hard-coded colour. */
+const theme = EditorView.theme({
+  "&": {
+    height: "100%",
+    color: "var(--foreground)",
+    backgroundColor: "var(--background)",
+    fontSize: "13px",
+  },
+  "&.cm-focused": { outline: "none" },
+  ".cm-scroller": {
+    fontFamily:
+      'ui-monospace, "SFMono-Regular", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace',
+    lineHeight: "1.6",
+  },
+  ".cm-content": { caretColor: "var(--foreground)", padding: "6px 0" },
+  ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--foreground)", borderLeftWidth: "2px" },
+  ".cm-gutters": {
+    backgroundColor: "var(--background)",
+    color: "var(--muted-foreground)",
+    border: "none",
+  },
+  ".cm-lineNumbers .cm-gutterElement": { padding: "0 12px 0 16px", minWidth: "40px" },
+  ".cm-activeLineGutter": { backgroundColor: "transparent", color: "var(--foreground)" },
+  ".cm-activeLine": {
+    backgroundColor: "color-mix(in oklab, var(--muted) 55%, transparent)",
+    boxShadow:
+      "inset 0 1px 0 color-mix(in oklab, var(--border) 70%, transparent), inset 0 -1px 0 color-mix(in oklab, var(--border) 70%, transparent)",
+  },
+  "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, ::selection":
+    { backgroundColor: "color-mix(in oklab, var(--primary) 22%, transparent) !important" },
+  ".cm-selectionMatch": { backgroundColor: "color-mix(in oklab, var(--primary) 12%, transparent)" },
+  "&.cm-focused .cm-matchingBracket": {
+    backgroundColor: "color-mix(in oklab, var(--primary) 18%, transparent)",
+    outline: "1px solid color-mix(in oklab, var(--primary) 45%, transparent)",
+  },
+  ".cm-searchMatch": {
+    backgroundColor: "color-mix(in oklab, var(--sw-code-number) 25%, transparent)",
+    outline: "1px solid color-mix(in oklab, var(--sw-code-number) 50%, transparent)",
+  },
+  ".cm-searchMatch.cm-searchMatch-selected": {
+    backgroundColor: "color-mix(in oklab, var(--primary) 30%, transparent)",
+  },
+  // Fold markers show while the pointer is over the gutter, as in VS Code.
+  ".cm-foldGutter .cm-gutterElement": {
+    padding: "0 4px",
+    cursor: "pointer",
+    color: "var(--muted-foreground)",
+    opacity: "0",
+    transition: "opacity 120ms",
+  },
+  ".cm-gutters:hover .cm-foldGutter .cm-gutterElement": { opacity: "1" },
+  ".cm-foldPlaceholder": {
+    backgroundColor: "var(--muted)",
+    border: "1px solid var(--border)",
+    color: "var(--muted-foreground)",
+  },
+  ".cm-panels": {
+    backgroundColor: "var(--muted)",
+    color: "var(--foreground)",
+  },
+  ".cm-panels.cm-panels-top": { borderBottom: "1px solid var(--border)" },
+  ".cm-panels.cm-panels-bottom": { borderTop: "1px solid var(--border)" },
+  ".cm-panel.cm-search": { padding: "6px 8px", fontFamily: "inherit", fontSize: "12px" },
+  ".cm-panel.cm-search input, .cm-panel.cm-search button, .cm-panel.cm-search label": {
+    fontSize: "12px",
+  },
+  ".cm-textfield": {
+    backgroundColor: "var(--background)",
+    color: "var(--foreground)",
+    border: "1px solid var(--input)",
+    borderRadius: "4px",
+    padding: "2px 6px",
+  },
+  ".cm-textfield:focus": { outline: "2px solid var(--ring)", outlineOffset: "-1px" },
+  ".cm-button": {
+    backgroundImage: "none",
+    backgroundColor: "var(--background)",
+    color: "var(--foreground)",
+    border: "1px solid var(--border)",
+    borderRadius: "4px",
+    padding: "2px 8px",
+  },
+  ".cm-button:active": { backgroundColor: "var(--accent)" },
+  ".cm-panel button[name=close]": { color: "var(--muted-foreground)", cursor: "pointer" },
+  ".cm-tooltip": {
+    backgroundColor: "var(--popover)",
+    color: "var(--popover-foreground)",
+    border: "1px solid var(--border)",
+    borderRadius: "6px",
+  },
+});
+
+/** A change that came from elsewhere: not reported back as typing. */
+const remote = Annotation.define<boolean>();
+
+export interface CodeEditor {
+  readonly view: EditorView;
+  /** The text from elsewhere: applied as the smallest change, not reported to `onChange`. */
+  setText(text: string): void;
+  dispose(): void;
+}
+
+/** A CodeMirror editor in `parent` holding `text`, in `language`'s mode. */
+export function createCodeEditor(
+  parent: HTMLElement,
+  text: string,
+  language: EditorLanguage,
+  callbacks: { onChange(text: string): void; onSave?(): void; onCursor?(line: number): void },
+): CodeEditor {
+  const listener = EditorView.updateListener.of((update) => {
+    if (update.docChanged && !update.transactions.some((tr) => tr.annotation(remote)))
+      callbacks.onChange(update.state.doc.toString());
+    if (update.selectionSet && callbacks.onCursor)
+      callbacks.onCursor(update.state.doc.lineAt(update.state.selection.main.head).number);
+  });
+  const mode = new Compartment();
+  const view = new EditorView({
+    parent,
+    state: EditorState.create({
+      doc: text,
+      extensions: [
+        lineNumbers(),
+        highlightActiveLineGutter(),
+        foldGutter(),
+        highlightSpecialChars(),
+        history(),
+        drawSelection(),
+        dropCursor(),
+        EditorState.allowMultipleSelections.of(true),
+        indentOnInput(),
+        bracketMatching(),
+        rectangularSelection(),
+        crosshairCursor(),
+        highlightActiveLine(),
+        highlightSelectionMatches(),
+        search({ top: true }),
+        keymap.of([
+          {
+            key: "Mod-s",
+            preventDefault: true,
+            run: () => {
+              callbacks.onSave?.();
+              return true;
+            },
+          },
+          ...defaultKeymap,
+          ...historyKeymap,
+          ...searchKeymap,
+          ...foldKeymap,
+          indentWithTab,
+        ]),
+        syntaxHighlighting(highlight),
+        mode.of([]),
+        language.id === "markdown" ? EditorView.lineWrapping : [],
+        theme,
+        listener,
+      ],
+    }),
+  });
+  void languageSupport(language.id).then(
+    (support) => {
+      // the editor may be gone by now (its tab closed while the mode loaded)
+      if (view.dom.isConnected) view.dispatch({ effects: mode.reconfigure(support) });
+    },
+    () => undefined,
+  );
+  return {
+    view,
+    setText(next) {
+      const now = view.state.doc.toString();
+      if (next === now) return;
+      let from = 0;
+      while (from < now.length && from < next.length && now[from] === next[from]) from++;
+      let a = now.length;
+      let b = next.length;
+      while (a > from && b > from && now[a - 1] === next[b - 1]) {
+        a--;
+        b--;
+      }
+      view.dispatch({
+        changes: { from, to: a, insert: next.slice(from, b) },
+        annotations: [remote.of(true)],
+      });
+    },
+    dispose: () => view.destroy(),
+  };
+}
+
+/** Puts the cursor at the start of 1-based `line`, scrolled to the top, and focuses. */
+export function revealLine(view: EditorView, line: number): void {
+  const target = view.state.doc.line(Math.min(Math.max(line, 1), view.state.doc.lines));
+  view.dispatch({
+    selection: { anchor: target.from },
+    effects: EditorView.scrollIntoView(target.from, { y: "start", yMargin: 16 }),
+  });
+  view.focus();
+}

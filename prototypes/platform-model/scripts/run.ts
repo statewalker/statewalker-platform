@@ -359,7 +359,9 @@ async function runBrowser() {
     const panel = (surfaceId: string) => page.locator(`[data-panel="${surfaceId}"]`);
     const tree = panel("explorer");
     const tab = (title: string) => page.locator(".dv-tab", { hasText: title });
-    const row = (name: string) => tree.getByRole("button", { name, exact: false }).first();
+    const row = (name: string) => tree.getByRole("treeitem", { name, exact: false }).first();
+    // the editors are CodeMirror: its content element takes fill() and shows the text
+    const code = (surfaceId: string) => panel(surfaceId).locator(".cm-content").first();
     const menu = async (bar: string, item: string) => {
       await page
         .getByRole("navigation", { name: "Menu bar" })
@@ -388,7 +390,7 @@ async function runBrowser() {
       "   the page opened welcome.md (a DockView tab); the agent sees:",
       agent.surfaces(),
     );
-    await panel(WELCOME).locator("textarea").fill("# Clicked\n\n## Saved from the page\n");
+    await code(WELCOME).fill("# Clicked\n\n## Saved from the page\n");
     await agent.until(() => agent.model(WELCOME).text.startsWith("# Clicked"));
     await panel(WELCOME).getByRole("button", { name: "Save" }).click();
     await panel(WELCOME).getByText("Saved resource://notes/welcome.md").waitFor();
@@ -400,13 +402,14 @@ async function runBrowser() {
     await agent.write(WELCOME, "/text", "# From the agent\n");
     await page.waitForFunction(
       (id) =>
-        document.querySelector<HTMLTextAreaElement>(`[data-panel="${id}"] textarea`)?.value ===
-        "# From the agent\n",
+        document
+          .querySelector<HTMLElement>(`[data-panel="${id}"] .cm-content`)
+          ?.textContent.trim() === "# From the agent",
       WELCOME,
     );
     console.log("   the agent typed; the page's editor shows it");
 
-    await row("notes ·").click(); // the project's root: new entries go there
+    await tree.locator('[data-uri="resource://notes"]').click(); // the project's root: new entries go there
     await menu("File", "New File…");
     await dialog.getByLabel("Name").fill("ideas.md");
     await dialog.getByRole("button", { name: "OK" }).click();
@@ -485,7 +488,7 @@ async function runBrowser() {
     await row("specs").click();
     await row("api.md").waitFor();
     await row("plan.md").click();
-    await panel("editor:resource://notes/docs/plan.md").locator("textarea").waitFor();
+    await code("editor:resource://notes/docs/plan.md").waitFor();
     await shot("1-tree-and-markdown");
     await row("docs").click({ button: "right" });
     await page.getByRole("menuitem", { name: "Open in File Panel" }).waitFor();
@@ -609,11 +612,86 @@ async function runBrowser() {
     await page.getByRole("button", { name: "Files", exact: true }).click();
     await shot("9-phone-tree");
     await row("api.md").click();
-    await panel("editor:resource://notes/docs/specs/api.md").locator("textarea").waitFor();
+    await code("editor:resource://notes/docs/specs/api.md").waitFor();
     await shot("10-phone-editor");
     await page.setViewportSize({ width: 1280, height: 800 });
     await menu("View", "Toggle Dark Mode");
     await shot("11-dark");
+    await menu("View", "Toggle Dark Mode");
+    await page.locator("html:not(.dark)").waitFor({ state: "attached" });
+
+    console.log("\n19. Icons, a big folder, several explorers, the editors, mount points");
+    // 2000 files: the tree draws the rows on the screen and asks the runtime for a window of them
+    await page.evaluate(async (r) => {
+      const pm = (window as Json).pm;
+      for (let i = 0; i < 2000; i += 100)
+        await Promise.all(
+          Array.from({ length: 100 }, (_, k) =>
+            pm.call("runtime", r, "run", "files/write", {
+              uri: `resource://notes/big/file-${String(i + k).padStart(4, "0")}.txt`,
+              text: `${i + k}`,
+            }),
+          ),
+        );
+    }, RT);
+    await row("big").click();
+    await row("file-0000.txt").waitFor();
+    const drawn = await tree.getByRole("treeitem").count();
+    // the tree scrolls with its view: the nearest scrolling parent
+    const scrollTree = (to: "top" | "end") =>
+      tree.evaluate((el, end) => {
+        let p = el as HTMLElement | null;
+        while (
+          p &&
+          !(p.scrollHeight > p.clientHeight && getComputedStyle(p).overflowY !== "visible")
+        )
+          p = p.parentElement;
+        if (p) p.scrollTop = end ? p.scrollHeight : 0;
+      }, to === "end");
+    await scrollTree("end");
+    await row("file-1999.txt").waitFor();
+    console.log(`   2000 files: ${drawn} rows drawn; scrolled to the end, file-1999.txt shown`);
+    await shot("12-big-folder");
+    await scrollTree("top");
+    await row("big").click();
+    await row("docs").click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Open in New Explorer" }).click();
+    const second = panel("explorer-1");
+    await second.getByRole("treeitem", { name: "plan.md" }).waitFor();
+    await tab("Explorer: docs").waitFor();
+    console.log("   a second explorer, on docs/");
+    await shot("13-two-explorers");
+    // the Markdown editor's choice, a setting: Portable Text for the files opened from now on
+    await call("workbench/set-setting", {
+      key: "org.example.explorer/markdownEditor",
+      value: "portable-text/editor",
+      scope: "workspace",
+    });
+    await call("files/write", {
+      uri: "resource://notes/docs/rich.md",
+      text: "# Rich text\n\nA paragraph with **bold** and a [link](plan.md).\n\n- one\n- two\n",
+    });
+    await second.getByRole("treeitem", { name: "rich.md" }).click();
+    const rich = panel("editor:resource://notes/docs/rich.md");
+    await rich.locator("[contenteditable]").getByText("Rich text").waitFor();
+    console.log("   the rich-text editor (Portable Text) for rich.md, chosen in the settings");
+    await shot("14-rich-text");
+    await call("workbench/set-setting", {
+      key: "org.example.explorer/markdownEditor",
+      value: null,
+      scope: "workspace",
+    });
+    // a storage kept by this page (its OPFS), whatever the host; listed in Settings > Mounts
+    await menu("File", "Mount Browser Storage");
+    await tree.locator('[data-uri="resource://browser"]').waitFor();
+    await call("files/write", { uri: "resource://browser/hello.md", text: "# Hello\n" });
+    await tree.locator('[data-uri="resource://browser/hello.md"]').waitFor();
+    console.log("   Browser Storage mounted at /browser; a file written there through the page");
+    await menu("View", "Settings");
+    await settings.getByRole("button", { name: "Mounts" }).click();
+    await settings.getByLabel("Mount point: browser").waitFor();
+    await shot("15-mounts");
+    await page.keyboard.press("Escape");
     console.log(
       "   screenshots: data/browser.png, data/browser-phone.png, data/browser-pdf.png\n\nOK: the page works",
     );

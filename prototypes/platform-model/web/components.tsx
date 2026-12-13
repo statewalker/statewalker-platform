@@ -6,8 +6,8 @@
 // (web/workbench.tsx, web/files-components.tsx), and the components fragments' client halves
 // define (PdfViewer, FileTransfer), whose plain DOM is wrapped in a React component here.
 
-import { useContext, useEffect, useId, useRef } from "react";
-import type { ClientContext, ComponentRender } from "../src/a2ui/client.ts";
+import { useContext, useEffect, useId, useMemo, useRef } from "react";
+import type { ClientContext, ClientElement, ComponentRender } from "../src/a2ui/client.ts";
 import { type ActionStatus, actionStatusPath } from "../src/views/shared-views/index.ts";
 import { FilePanel, FilesTree, MountsTable } from "./files-components.tsx";
 import { SettingsDialog } from "./settings-dialog.tsx";
@@ -229,22 +229,47 @@ function Image({ props }: ComponentProps) {
 }
 
 /** A client half's DOM component as a React component of the registry: one per type, made once
- * when the client half defines it (never during a render). */
+ * when the client half defines it (never during a render). The element is built once; a change
+ * of a property updates it in place when it can, else builds it again. */
 function domComponent(render: ComponentRender<Record<string, string>>, context: ClientContext) {
   // biome-ignore lint/correctness/noComponentHookFactories: made once per defined type, at load
-  return function Dom({ props }: ComponentProps) {
+  return function Dom(p: ComponentProps) {
+    useClientChanges(p.client, p.surfaceId);
     const host = useRef<HTMLDivElement>(null);
+    const live = useRef<ClientElement | undefined>(undefined);
+    const latest = useRef(p);
+    latest.current = p;
     const values = Object.fromEntries(
-      Object.entries(props).flatMap(([k, v]) =>
+      Object.entries(p.props).flatMap(([k, v]) =>
         typeof v === "string" || typeof v === "number" ? [[k, String(v)]] : [],
       ),
     );
     const key = JSON.stringify(values);
-    // biome-ignore lint/correctness/useExhaustiveDependencies: rebuilt when a property changes (key)
+    const instance = useMemo(
+      () => ({
+        ...context,
+        write: (prop: string, value: unknown) => void latest.current.write(prop, value),
+        action: (name: string, ctx: Record<string, unknown> = {}) =>
+          void latest.current.client.run(latest.current.surfaceId, { name, context: ctx }),
+      }),
+      [],
+    );
+    // biome-ignore lint/correctness/useExhaustiveDependencies: rebuilt or updated when a property changes (key)
     useEffect(() => {
-      host.current?.replaceChildren(render(values, context));
+      if (live.current?.update) return live.current.update(values);
+      live.current?.dispose?.();
+      const made = render(values, instance);
+      live.current = made instanceof HTMLElement ? { element: made } : made;
+      host.current?.replaceChildren(live.current.element);
     }, [key]);
-    return <div ref={host} className="min-w-0" />;
+    useEffect(
+      () => () => {
+        live.current?.dispose?.();
+        live.current = undefined;
+      },
+      [],
+    );
+    return <div ref={host} className="h-full min-w-0" />;
   };
 }
 

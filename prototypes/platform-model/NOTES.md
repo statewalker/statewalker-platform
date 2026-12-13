@@ -846,6 +846,102 @@ preferences are stored in settings.
 badge), `files-6-french-settings.png` (the User scope
 sets the language), `files-6-french-dark.png` (after a reload: still French, dark).
 
+## 16. Files at par with apps/files: icons, a windowed explorer, several explorers, mount points, Markdown editors, browser storages on every host
+
+**Asked by the human on 2026-12-13:** make the prototype match `apps/files` visually and
+functionally: icons, Markdown editors on Portable Text and CodeMirror with a preview (the editor
+selectable), and big folders (the explorer draws only what is on the screen). Asked while it was
+built: mount the browser's own storages (OPFS, the File System Access API) on every host, not
+only CellB in a tab; several explorers at once, each on its own folder; and a name and a mount
+point for every mounted storage, editable in the settings.
+
+**What is built:**
+- **Icons**: `lucide-react` (`web/ui/icons.tsx`), coloured by kind after apps/files (folders
+  amber, Markdown sky, JSON yellow, images fuchsia, code blue, PDF red). The runtime names an
+  icon per row (`fileIcon` by extension, a storage's by backend); the page draws it. Tabs carry
+  their surface's icon (`SurfaceTab`, DockView's own tab classes).
+- **A windowed explorer.** The explorer object keeps the whole flattened tree in memory
+  (`cachedTree`, keyed by the workspace's `generation`, the roots, expanded and closed folders,
+  the settings) but publishes a window of it: `rows` for `offset … offset + count`, and `total`.
+  The window is a field (`window: { start, count }`, default 200, at most 1000). The page's
+  `FilesTree` draws only the rows on the screen (28 px a row, 40 on a phone), with
+  10 rows of overscan, and asks `scroll` for 60 rows around them when they are not in the window.
+  `selectedIndex` tells the page where Reveal put the selection, so it scrolls there.
+  2000 files: 37 rows drawn (`data/files-12-big-folder.png`, `test/explorer.test.ts`).
+- **Several explorers.** `files/new-explorer { at }` opens `explorer-<n>` on a folder
+  (`params.root`); File > New Explorer and a folder's "Open in New Explorer". Each has its own
+  expanded, closed and selected fields. Reveal goes to the last explorer that contains the URI,
+  else the main one. The page docks a new explorer below the last, titled by its view
+  ("Explorer: docs", `data/files-13-two-explorers.png`).
+- **Mount points.** A project has a `name` (its id), a `title` and a `mountPoint`, the first
+  segment of its URIs: `resource://<mountPoint>/<path>` (`Project.root`). `mountPointOf`
+  validates it (`^[a-z0-9][a-z0-9-]*$`). A URI resolves to the project with the longest matching
+  mount point, so mount points may nest. `files/edit-mount { name, title?, mountPoint? }`
+  renames or moves one: the open editors and panels under the old root close, the main explorer
+  follows. A taken mount point is refused. It is persisted in the runtime's configuration and
+  survives a sleep (`test/mounts.test.ts`).
+- **Settings groups with a view.** A `settingsGroup` may name a view object
+  (`view: { id, type }`), which the settings dialog shows in that group's section. Files ›
+  Mounts is one: the `MountsTable` component edits each mount's title and mount point, and adds
+  or unmounts one (`data/files-15-mounts.png`).
+- **Browser storages on every host.** `page-opfs` (a folder of the page's OPFS) and
+  `page-local` (a folder the person picked) are kept by the page, whatever runs the runtime.
+  - The page connects a second WebSocket, `/ws/storage/<runtime>` (`servePageStorages`), and
+    serves a FilesApi on it with `webrun-files-rpc` (`servePageFiles`). Bytes cross as
+    `{ $bytes: base64 }` in JSON.
+  - The runtime keeps the latest page (`PageFilesHub`, the `PageFiles` adapter); the files
+    fragment routes a page backend's calls to it.
+  - File > Mount Browser Storage and Mount a Local Folder… are on every host now; Grant Folder
+    Access Again re-asks after a reload. Checked on CellB in a tab (page step 19) and on the Node
+    host (`serve node`, a throwaway script: a file the runtime wrote landed in the page's OPFS).
+- **Markdown editors, selectable.** Three providers open `text/markdown`:
+  - `markdown/editor` (default): CodeMirror with Edit, Split and Preview, the preview rendered by
+    `marked` (`fragments/markdown/render.ts`, copied). Images load through the runtime
+    (`FileContent`), and file links open the resource. The layout is the page's
+    (`localStorage`).
+  - `portable-text/editor` (new fragment `org.example.portable-text`): a rich-text editor on
+    `@portabletext/editor`, with its toolbar, converting Markdown in and out
+    (`data/files-14-rich-text.png`).
+  - `files/text-editor`: CodeMirror alone, also used for JSON, code and plain text
+    (`CodeEditor`, `src/a2ui/code-editor.ts`, copied from apps/files).
+
+  The setting `org.example.explorer/markdownEditor` (Files › Editors) picks the default. Open
+  With offers the others (`test/editors.test.ts`).
+- **A client component's contract grew** (`src/a2ui/client.ts`): `render` gets an instance
+  context (`write` a field, `action` on the surface) and may return `{ element, update, dispose }`,
+  so an editor keeps its DOM and cursor across model updates. `draftText` batches local edits
+  (120 ms) into field writes and tells its own echoes from other subscribers' writes.
+- **One build for the page and every client half** (`scripts/build.ts`): Rolldown with one
+  entry per half, so React, CodeMirror and the UI kit are shared chunks, not copied into each.
+
+**Decisions:**
+- **The window is the view object's, not the page's.** The rows stay data the runtime computes,
+  so an agent reads the same window and can scroll it. The cost: the window is shared, so two
+  tabs on one explorer scroll together (the per-connection state of "Open" below).
+- **A mount point is not the project's name.** Renaming a storage must not change its URIs, and
+  moving its URIs must not lose its configuration, so they are two fields.
+- **Page storages go through the runtime**, not around it: the runtime is the only one that
+  runs commands, so it calls the page as it calls any backend. A storage kept by a page works
+  only while a page of that browser is open: else its calls fail with "This storage is kept by a
+  browser (…): open the app there" after 30 s at most, shown as the explorer's error row.
+- **The editor choice is a setting** (Workspace or User scope), not a per-file association,
+  which `associations` already is.
+
+**Dropped:** windowing the file panel (it lists one folder; apps/files does not window it either),
+translations of the new texts (they fall back to English), and Portable Text's image upload.
+
+**What will surprise you:**
+- **A row out of the window is not in the DOM**, so a test or an agent clicking it must scroll
+  first (step 19 scrolls back to the top before it collapses `big`).
+- **The Portable Text half is 1.5 MB**: the editor and its toolbar are its own; React comes from
+  the shared chunk.
+- **Chromium's own file input speaks the machine's language** ("Sélect. fichiers" in the
+  screenshots): it is the browser's, not the page's texts.
+
+**Screenshots:** `data/files-12-big-folder.png`, `files-13-two-explorers.png`,
+`files-14-rich-text.png`, `files-15-mounts.png`; `files-1-tree-and-markdown.png` shows the icons
+and the split editor.
+
 ## Open, not answered here
 
 

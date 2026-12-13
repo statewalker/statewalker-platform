@@ -22,6 +22,11 @@ does one fragment export its contract to another? The answers are in
 - S3 buckets mounted beside the other storages;
 - languages (English, German, French, Russian), and the user's preferences (language, theme)
   stored as settings in their profile (NOTES.md §15).
+- at par with apps/files (NOTES.md §16): icons; an explorer that draws only the rows on the
+  screen, and several explorers each on its own folder; a name and a mount point for every
+  storage, edited in Settings › Mounts; Markdown in CodeMirror with a preview or in a rich-text
+  editor (Portable Text), the default picked in the settings; the browser's own storages (OPFS, a
+  picked folder) mountable on every host.
 
 The rounds before (NOTES.md §11–§13) built:
 - the UI as view objects, on statewalker-shared's `shared-views` and `shared-views-react`
@@ -96,7 +101,7 @@ Node, CellB in a browser tab) and checks each step:
     - test, then remove (the bucket is kept).
 
 In the browser run, the Files application's page is then driven by clicks, with an agent
-connected to the same runtime (steps 16–18):
+connected to the same runtime (steps 16–19):
 - open a note (the agent sees its editor), type, save; the agent types and the page shows it;
 - File > New File… answered in its dialog; the context menu's Rename…;
 - the Delete key's dialog, which the agent sees too; Ctrl+C's notification;
@@ -106,6 +111,9 @@ connected to the same runtime (steps 16–18):
 - the app in several states: tree and editor, a context menu, a dialog, image and File
   Properties, a file panel, settings, French, the Add S3 Storage dialog, a mounted bucket, two at
   phone width, dark mode.
+- a folder of 2000 files, scrolled to its end; a second explorer on `docs/`; a note in the
+  rich-text editor after the setting picks it; Browser Storage mounted and written to by the
+  runtime, then listed in Settings › Mounts.
 
 Screenshots go to `data/browser.png`, `data/browser-phone.png`, `data/browser-pdf.png` and
 `data/files-*.png`.
@@ -124,6 +132,7 @@ node scripts/run.ts browser  # CellB in a headless Chromium tab, restart = reloa
 
 node scripts/run.ts serve browser 8080   # the page for a person: http://127.0.0.1:8080/?host=browser
                                          # (all of it in the tab; ?runtime=… picks another runtime)
+node scripts/run.ts serve node 8080      # the same page on the Node host: http://127.0.0.1:8080/
 
 docker run -d --name rustfs -p 9000:9000 rustfs/rustfs   # an S3 endpoint for step 15 and the page
 ```
@@ -163,15 +172,16 @@ which is why esbuild stays in `devDependencies`.
 | `src/cells/` | the three Durable Object bodies: `runtime-cell.ts` (configuration, settings and vault adapters, the client surface), `fragment-cell.ts` (a fragment's instance), `profile-cell.ts` |
 | `src/storage/` | `kv.ts` (the JSON kv over DO SQLite), `files-backends.ts` (the backend registry and `sqlite`), `s3/` (the `s3` backend on every host, and a DOMParser for the SDK where there is none) |
 | `src/hosts/` | `worker.ts` (DO shells + `POST /api/<kind>/<method>`), `local-host.ts` (the cells in one process), `entry-node.ts` / `entry-browser.ts`, `node-backends.ts`, `browser-backends.ts`, `folder-handles.ts` |
-| `src/a2ui/` | `messages.ts` (A2UI 1.0 builders and types), `views.ts` (the `Editor` view, editor refs and head), `client.ts` (what a client half gets) |
+| `src/a2ui/` | `messages.ts` (A2UI 1.0 builders and types), `views.ts` (the `Editor` view, editor refs and head), `client.ts` (what a client half gets: the instance context, `draftText`), `code-editor.ts` (CodeMirror for the client halves) |
 | `src/views/` | `shared-views/` (copied: the hub, the server and client stubs, the A2UI profile), `runtime-views.ts` (the fragments' view types on that hub), `subscriber.ts` (a client stub for the scenario and tests) |
 | `src/vault/` | the client half of the vault (WebCrypto) |
 | `fragments/<name>/` | one folder per fragment: `api.ts` (its contract), `index.ts`, `server.ts`, `adapters.ts`, `views.ts`, `commands.ts`, `client.ts` |
 | `apps/` | `files.ts` (the Files application: the page's default), `notes.ts`, `catalog.ts` (what the host runs) |
+| `fragments/portable-text/` | the rich-text Markdown editor (Portable Text), a client half in React |
 | `fragments/workbench/`, `explorer/`, `s3/`, `l10n/` | the menus, dialogs, notifications and settings dialog; the files commands, the Explorer, File Properties, file panels; S3 storages; the display language and the texts in it |
 | `fragments/<name>.<locale>/` | a fragment's sidecars, one per language (`explorer.fr`): a `messages.json`, an `index.ts` (`defineSidecar`), and `assets/` files replacing the fragment's in that language |
 | `fragments/<name>/assets/` | a fragment's files (icons), declared in its `index.ts` (`assets`), served as `web/build/fragments/<id>/assets/` |
-| `web/` | the page: `app.tsx` (DockView, the phone stack), `components.tsx` (shadcn components for every A2UI type), `workbench.tsx` (the menu bar, dialogs, toasts, keys, the page's texts), `files-components.tsx` (tree rows, file panels), `settings-dialog.tsx`, `platform.ts` (the two transports, connections), `shared-views-react/` (copied), `ui/` (shadcn/ui, copied), `styles.css` (Tailwind, the tokens, DockView's theme), `cellb-host.ts` (CellB in a Dedicated Worker, relaying the hub's WebSocket) |
+| `web/` | the page: `app.tsx` (DockView, the phone stack), `components.tsx` (shadcn components for every A2UI type), `workbench.tsx` (the menu bar, dialogs, toasts, keys, the page's texts), `files-components.tsx` (the windowed tree, file panels, the mounts table), `page-storages.ts` (OPFS and picked folders, served to the runtime over `/ws/storage/`), `settings-dialog.tsx`, `platform.ts` (the two transports, connections), `shared-views-react/` (copied), `ui/` (shadcn/ui, copied), `styles.css` (Tailwind, the tokens, DockView's theme), `cellb-host.ts` (CellB in a Dedicated Worker, relaying the hub's WebSocket) |
 | `scripts/` | `build.ts` (Rolldown), `scenario.ts`, `run.ts` (the hosts) |
 | `test/` | Vitest suites; `token-types.ts` is checked by `tsc`, not run |
 
@@ -192,6 +202,11 @@ which is why esbuild stays in `devDependencies`.
 - A run that prints its last step and never exits: a WebSocket or MessagePort is still open.
   workerd waits for sockets to drain before it stops, and Node stays alive for them; the runner
   closes its connections before each restart and at the end.
+- `This storage is kept by a browser (…): open the app there` as an explorer row: a Browser
+  Storage or a local folder is served by the page that mounted it, and no page of that browser is
+  connected. A local folder after a reload says it needs access: File > Grant Folder Access Again.
+- A file far down a big folder that a test cannot find: the tree draws only the rows on the
+  screen; scroll to it first.
 - A PNG that opens as text in a `…/notes` runtime: the notes app has no image fragment, so the
   fallback editor wins. The Files app (`…/files`, the page's default) has it.
 - A blank page and `WebSocket connection to 'ws://…/ws/runtime/…' failed` in the console: the

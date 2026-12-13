@@ -4,6 +4,19 @@ import { adapterToken, commandToken, type Rendition, viewToken } from "../../src
 
 export const MARKDOWN = "org.example.markdown";
 
+/** The page component of the Markdown editor (client.ts): CodeMirror beside a live preview, in
+ * one of three layouts the person picks (kept by the page). `text` is bound to the view object's
+ * draft field; Mod-S runs `save`; the labels are the interface language's (props are strings). */
+export const MARKDOWN_EDITOR = "MarkdownEditor";
+
+export interface MarkdownEditorProps {
+  text: string;
+  uri: string;
+  editLabel: string;
+  splitLabel: string;
+  previewLabel: string;
+}
+
 export interface Heading {
   level: number;
   text: string;

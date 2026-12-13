@@ -208,6 +208,14 @@ function Dock({ mirror, client }: { mirror: SurfaceMirror; client: ClientStub })
   useEffect(() => {
     for (const panel of api?.panels ?? []) panel.api.setTitle(titleOf(panel.id, t, client));
   }, [api, useContext(PageTexts)]);
+  // An explorer's title is its view's (it names its folder), known once its model arrives.
+  useEffect(
+    () =>
+      client.onChange((id) => {
+        if (isExplorerId(id)) api?.getPanel(id)?.api.setTitle(titleOf(id, t, client));
+      }),
+    [api, client, t],
+  );
 
   // A panel the person closes: the object's `close` (the explorer only hides).
   useEffect(() => {

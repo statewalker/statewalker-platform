@@ -9,6 +9,15 @@ export type { FilesSpec };
 
 export const FILES = "org.example.files";
 
+/** The page component of a text editor (client.ts, on CodeMirror): `text` is bound to the view
+ * object's draft field, `uri` names the file (its language). Mod-S runs the object's `save`. */
+export const CODE_EDITOR = "CodeEditor";
+
+export interface CodeEditorProps {
+  text: string;
+  uri: string;
+}
+
 /** A project's storage, as a real FilesApi (each call travels to the files fragment's instance). */
 export interface ProjectFiles {
   readonly files: FilesApi;

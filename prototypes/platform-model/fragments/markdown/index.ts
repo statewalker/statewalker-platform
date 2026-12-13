@@ -6,7 +6,7 @@ import { defineFragment, setting, settingsGroup } from "../../src/model/fragment
 import { FileContent } from "../files/api.ts";
 import { L10n } from "../l10n/api.ts";
 import { adapters } from "./adapters.ts";
-import { MARKDOWN } from "./api.ts";
+import { MARKDOWN, MARKDOWN_EDITOR } from "./api.ts";
 import { commands } from "./commands.ts";
 import { server, settings } from "./server.ts";
 import { views } from "./views.ts";
@@ -18,6 +18,7 @@ export default defineFragment({
   settings,
   requires: [FileContent, L10n],
   server,
+  client: { source: "client.ts", components: [MARKDOWN_EDITOR] },
   contributes: (f) => [
     ...adapters(f),
     ...views(f),

@@ -21,6 +21,7 @@ import markdownDe from "../fragments/markdown.de/index.ts";
 import markdownFr from "../fragments/markdown.fr/index.ts";
 import markdownRu from "../fragments/markdown.ru/index.ts";
 import pdf from "../fragments/pdf/index.ts";
+import portableText from "../fragments/portable-text/index.ts";
 import s3 from "../fragments/s3/index.ts";
 import s3De from "../fragments/s3.de/index.ts";
 import s3Fr from "../fragments/s3.fr/index.ts";
@@ -60,5 +61,5 @@ const sidecars = [
 
 export const catalog = newCatalog(
   [notesApp, filesApp],
-  [files, l10n, workbench, markdown, image, explorer, pdf, s3, ...sidecars],
+  [files, l10n, workbench, markdown, portableText, image, explorer, pdf, s3, ...sidecars],
 );

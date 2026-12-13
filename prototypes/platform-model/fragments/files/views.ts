@@ -1,14 +1,15 @@
-// The editor of last resort: any resource as plain text, below every other editor. A view object
+// The editor of last resort: any resource as text (CodeMirror, the client half's CodeEditor, in
+// the file's language), below every other editor. A view object
 // per resource (src/views): its text is a field every connection shares (a draft: the last writer
 // wins), Save writes it through `FileContent`, and a write from anywhere reloads it.
 
-import { act, bind, column, field, row, text } from "../../src/a2ui/messages.ts";
+import { act, bind, column, row, text } from "../../src/a2ui/messages.ts";
 import { Editor, editorHead, editorRef, watchesOwn } from "../../src/a2ui/views.ts";
 import { provide, viewType } from "../../src/model/fragment.ts";
 import { adapterToken, type View } from "../../src/model/tokens.ts";
 import type { ViewRef } from "../../src/views/runtime-views.ts";
 import { L10n } from "../l10n/api.ts";
-import { FILES, FileContent } from "./api.ts";
+import { CODE_EDITOR, FILES, FileContent } from "./api.ts";
 
 const TEXT_EDITOR = "files/text-editor";
 const TextEditor = adapterToken<View<ViewRef>>(TEXT_EDITOR);
@@ -34,10 +35,10 @@ export const views = () => [
       object.fields.text = (await resource.require(FileContent).text()) ?? "";
     },
     watches: watchesOwn,
-    components: () => [
+    components: (object) => [
       column("root", ["head", "body", "actions", "status"]),
       ...editorHead(bind("/title")),
-      field("body", bind("/labels/body"), bind("/text"), "longText"),
+      { id: "body", component: CODE_EDITOR, text: bind("/text"), uri: object.params.uri },
       row("actions", ["save"]),
       act("save", bind("/labels/save"), "save", {}, "primary"),
       text("status", bind("/status"), "caption"),

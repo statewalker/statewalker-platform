@@ -1,9 +1,9 @@
 // Two views of a note: "html" (an article, themed by the fragment's setting) and "editor" (an
-// A2UI surface: the text, a Save button, the outline). Source of the editor: statewalker-platform
-// apps/files/fragments/markdown (a CodeMirror editor contributed to the files fragment's
-// `editors` point); here the page draws a plain long text field.
+// A2UI surface: the client half's MarkdownEditor, CodeMirror beside a live preview; Save; the
+// outline). Source of the editor: statewalker-platform apps/files/fragments/markdown (a CodeMirror
+// editor and its preview, contributed to the files fragment's `editors` point).
 
-import { act, bind, column, divider, field, list, row, text } from "../../src/a2ui/messages.ts";
+import { act, bind, column, divider, list, row, text } from "../../src/a2ui/messages.ts";
 import { Editor, editorHead, editorRef, watchesOwn } from "../../src/a2ui/views.ts";
 import { provide, viewType } from "../../src/model/fragment.ts";
 import { adapterToken, type Rendition, type View } from "../../src/model/tokens.ts";
@@ -11,7 +11,7 @@ import type { ViewRef } from "../../src/views/runtime-views.ts";
 import { FileContent } from "../files/api.ts";
 import { L10n } from "../l10n/api.ts";
 import { outline } from "./adapters.ts";
-import { Html, MARKDOWN, RecentNotes } from "./api.ts";
+import { Html, MARKDOWN, MARKDOWN_EDITOR, RecentNotes } from "./api.ts";
 import type { Link } from "./server.ts";
 
 const EDITOR = "markdown/editor";
@@ -57,9 +57,11 @@ export const views = (f: Link) => [
     async load(object, { workspace }) {
       const t = await workspace.require(L10n).translator(MARKDOWN);
       object.data.labels = {
-        body: t("editor.body", "Markdown"),
         save: t("editor.save", "Save"),
         outline: t("editor.outline", "Outline"),
+        edit: t("editor.edit", "Edit"),
+        split: t("editor.split", "Split"),
+        preview: t("editor.preview", "Preview"),
       };
       const resource = workspace.resource(object.params.uri);
       if (!object.data.uri) await workspace.require(RecentNotes).opened(resource.uri);
@@ -70,10 +72,18 @@ export const views = (f: Link) => [
       object.fields.text = (await resource.require(FileContent).text()) ?? "";
     },
     watches: watchesOwn,
-    components: () => [
+    components: (object) => [
       column("root", ["head", "body", "actions", "status", "divider", "outline.title", "outline"]),
       ...editorHead(bind("/title")),
-      field("body", bind("/labels/body"), bind("/text"), "longText"),
+      {
+        id: "body",
+        component: MARKDOWN_EDITOR,
+        text: bind("/text"),
+        uri: object.params.uri,
+        editLabel: bind("/labels/edit"),
+        splitLabel: bind("/labels/split"),
+        previewLabel: bind("/labels/preview"),
+      },
       row("actions", ["save"]),
       act("save", bind("/labels/save"), "save", {}, "primary"),
       text("status", bind("/status"), "caption"),

@@ -16,12 +16,18 @@ import { FileContent, ProjectFiles } from "../files/api.ts";
 import { L10n } from "../l10n/api.ts";
 import { Workbench } from "../workbench/api.ts";
 import { EXPLORER, FILE_TRANSFER, MOUNTS_VIEW } from "./api.ts";
-import { commands } from "./commands.ts";
+import { commands, editorChoices } from "./commands.ts";
 import { menus } from "./menus.ts";
 import { FilesState, MOUNTS_TYPE, State } from "./state.ts";
 import { views } from "./views.ts";
 
-const defaults = { showHidden: false, foldersFirst: true, confirmDelete: true, associations: "" };
+const defaults = {
+  showHidden: false,
+  foldersFirst: true,
+  confirmDelete: true,
+  associations: "",
+  markdownEditor: "markdown/editor",
+};
 const own = setting<typeof defaults>;
 
 /** Its settings, in the settings dialog's groups Files › Explorer and Files › Editors. */
@@ -59,6 +65,18 @@ const settings = () => [
     title: "Confirm delete",
     description: "Ask before deleting",
     type: "boolean",
+  }),
+  own({
+    key: "markdownEditor",
+    group: "files.editors",
+    title: "Markdown editor",
+    description: "What a Markdown file opens in (Open With offers the others)",
+    type: "choice",
+    // the editors that take a Markdown file here, by the fragments the runtime has
+    choices: async (workspace) => {
+      const project = workspace.projects()[0];
+      return project ? editorChoices(project.resource("x.md")) : [];
+    },
   }),
   own({
     key: "associations",
