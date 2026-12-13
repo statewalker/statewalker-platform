@@ -1,6 +1,7 @@
 # Notes: what this prototype consolidates, and what it found
 
-2026-12-12, ported to TypeScript on 2026-12-13 (§9, §10). Every result below was run on four
+2026-12-12, ported to TypeScript on 2026-12-13 (§9, §10); UI as view objects over A2UI
+connections and the files explorer, 2026-12-13 (§11, §12). Every result below was run on four
 hosts, from the same files: Node in process, workerd 1.20261210.1, CellB 0.26.0 on Node 24.21,
 and CellB in a headless Chromium tab (`node scripts/run.ts …`, all steps pass).
 Sources are cited as `<repository> <path>`; "platform" is statewalker-platform at `af4ca4a`
@@ -205,18 +206,17 @@ command resolves a URI and asks the resource. Since §10, what it gets is the re
   - anything else → `files/text-editor` at priority −10.
 
   apps/files' `editors` extension point becomes this view, and needs no point of its own.
-- **The UI is sent, not shipped.** The page holds no application code. It asks for
-  `ShowExplorer`, draws the A2UI messages, and sends each Button press back as an A2UI 1.0
-  `action` message: `runtime.action(message)` runs the command named by `action.name`, with
-  `action.context` as its arguments, and the reply is more messages.
+- **The UI is sent, not shipped.** The page holds no application code. It draws the A2UI
+  surfaces the runtime's view hub sends over its connection, and sends input back as writes and
+  actions (§11). Until §11, a command's reply was A2UI messages for the page that asked; now
+  commands publish view objects and reply with plain JSON (`{ surfaceId }`).
   - Bound values travel in the context: Save's `{ text: { "@path": "/text" } }` carries what the
     user typed.
   - The explorer's list is an A2UI `List` template over the data model, with relative bindings
     per item.
 - **The explorer is a fragment of its own** (`org.example.explorer`), with no data and no files.
   It lists through `ProjectFiles`, opens through views and mounts through `runtime.addProject`.
-  Taken from apps/files `fragments/files/client/{commands,explorer,state}.ts`. Dropped: the tree,
-  selection, clipboard, rename, move, delete, upload and properties.
+  Since §12 it has the tree, selection, rename, move, copy, delete, upload and properties.
 - **The renderer is under 200 lines of plain DOM** (`web/a2ui-renderer.ts`), for the basic components the
   fragments send. The platform's `fragments/system.a2ui` does what it leaves out: strict
   validation on `@a2ui/web_core`, catalog extensions by `defineComponent`, a policy for agents'
@@ -255,9 +255,9 @@ command resolves a URI and asks the resource. Since §10, what it gets is the re
   unknown type. Removing the fragment takes away the view, and the page stops loading the client
   half on its next start.
 - Open: client halves are trusted page code, with no isolation from the page and its other
-  fragments. The renderer redraws a surface on every update, which would remount the viewer. No
-  PDF surface updates today, but system.a2ui's renderer keeps component identity, and this one
-  would need to.
+  fragments. The renderer redraws a surface on every update, which would remount the viewer. The
+  PDF viewer object has no fields and reloads only on a write of its PDF, so it is not redrawn in
+  practice; system.a2ui's renderer keeps component identity, and this one would need to (§11).
 
 ## 9. TypeScript: typed tokens and fragment contracts (`src/model/tokens.ts`, `fragments/*/api.ts`)
 
@@ -353,6 +353,149 @@ its contract to another.
   deployment every call is a DO RPC: fine for streams and large files, chatty for a notes app.
   The four read-ahead calls go out at once, so a first read waits for four round trips in a row, not seven.
 
+## 11. UI as view objects over A2UI connections (`src/views/`, `fragments/*/views.ts`)
+
+**The question:** instead of commands answering A2UI to the page that asked, can the runtime
+publish view objects, serve each one as a surface to every subscriber connection (another tab,
+an agent), and take input back as writes and actions? Designed in root ADRs
+`ui-objects-and-shared-views` and `a2ui-profile-the-one-wire`, applied to the files app in root
+`subjects/platform/research/ui-models-subscribers-a2ui.md` (#611).
+
+**Sources, copied and cut down** (each file names its source): statewalker-shared
+`packages/shared-views/src/` at `9dc9573`:
+- `objects/view-object.ts`, `objects/view-type.ts`, `hub/view-hub.ts` → `src/views/view-hub.ts`;
+- `wire/serve.ts` → `src/views/serve.ts`;
+- `wire/client-stub.ts` → `src/views/client.ts` (the scenario's "tab" and "agent");
+- `a2ui/profile.ts`, `wire/port.ts` → `src/views/wire.ts`.
+
+They are 2796 lines there and 552 here (with comments). **Dropped:** write policies (every field is a draft, the
+last writer wins), versions, `base` and the stale check, the change log and duplicate re-sends,
+schemas and submit checks, the access policy and read-only marks, the client's pending layer,
+`/meta/actions` statuses (the outcome goes to the runner as `agentFunctionResponse` only).
+
+**The model:**
+- **A view object is data**: `{ id, type, params, data, fields, version }`. Its surface's data
+  model is `{ ...data, ...fields }`, so a field `text` is bound at `/text`.
+- **A view type is a contribution**, `viewType({ type, load, components, fields, actions,
+  watches })`, registered in the same `Registry` as adapters and commands, so removing a fragment
+  takes its view types too, and the hub drops their objects (`prune`).
+  - `load(object, scope)` computes `data` (and field defaults) from `params`. It runs on open, on
+    restore, after each action of the object, and when a resource it `watches` changes.
+  - So a type, not the object, holds the logic, and a snapshot needs only `{ id, type, params,
+    fields }`. After a sleep, an editor comes back by reading its resource again, its unsaved draft
+    on top (scenario step 13).
+- **Fragments publish through the runtime's `Views` adapter** (`open(ref)`, `reload`, `close`,
+  `list`). The `editor` view now opens to a **ref**, `{ id: "editor:<uri>", type, params: { uri }
+  }`, and `OpenResource` publishes it: one editor per resource, shared by every connection.
+  "Open with" opens another provider's ref under `editor:<uri>#<provider>`.
+- **Input comes back two ways:**
+  - a **write**, `callAgentFunction setData { path, value }`, sets one field. Every connection,
+    the writer's included, gets `updateDataModel` at that path. A path that is not a declared
+    field is refused (`not writable: title`).
+  - an **action**, a standard A2UI `action` on the surface: the event name is the action's name and
+    the context is its input. Actions run one at a time per object. Then `load` runs again and
+    every connection gets the object's components and data model. `close` is every object's action.
+- **Commands stay the API for agents and the JSON API.** They publish objects and reply with
+  JSON: `ShowExplorer` → `{ surfaceId }`. An object's action may run a command (the explorer's
+  `click` runs `OpenResource`).
+- **A write from anywhere reloads what shows it.** `resource.changed()` reaches the hub
+  (`workspace.onChange`), which reloads every object whose type `watches` the URI. A note written
+  through the JSON API shows up in the open editor (scenario step 10).
+
+**Decided fast, as the handoff allowed:**
+- **The view hub is the app runtime** (`RuntimeCell`). It already holds the workspace, the
+  registry and the fragments' code, so loads and actions are calls in one process. The hub's
+  snapshot is one kv key (`views`), saved on every publish, removal and write.
+- **The connection is a WebSocket to the runtime's Durable Object**, on every Worker host:
+  `GET /ws/runtime/<name>` reaches `AppRuntimeDO.fetch`, which accepts a `WebSocketPair` and
+  serves the hub over it.
+  - It ran unchanged on workerd and on CellB on Node (`project.fetch` with `Upgrade`).
+  - In the browser, the page's CellB worker opens the same socket and relays it to a MessagePort
+    it hands the page (`web/cellb-host.ts`), so the page never sees a socket. A browser drops
+    `Upgrade` from a Request; CellB reads it from an own `headers` property, as cellb's
+    `withUpgrade` sets it.
+  - The in-process host connects with a MessageChannel (`localHost.connect`).
+  - The socket is a standard one (`accept()`), which keeps the object in memory while someone
+    watches. Hibernatable sockets (`ctx.acceptWebSocket`) would let it sleep; CellB lists them as
+    a later prototype, and they are not tried here.
+- **The page keeps the plain-DOM renderer** rather than `@a2ui/web_core` (no new dependency).
+  Two changes make frequent updates bearable:
+  - an update equal to what the model holds is skipped, so the echo of the page's own typing
+    draws nothing;
+  - a redraw puts the focus and the caret back in the field that had them.
+
+  Typing is sent 150 ms after the last key, and an action first flushes pending writes, so Save
+  saves what was typed. Component identity across redraws is still missing (§8).
+
+**What will surprise you:**
+- **A server must close its sockets before it stops.** workerd waits for open WebSockets to
+  drain, so a restart with a scenario client connected hangs. Open sockets (and MessagePorts)
+  also keep a Node process alive. The runner closes its connections first.
+- **Two tabs of one origin cannot both run the platform in the tab.** The in-tab CellB host is
+  one worker per tab, and its OPFS pool is exclusive. So in the browser, the second subscriber is
+  a second connection from the same page (step 14). Two pages work against `serve node|cellb`.
+- **A reconnecting client names its surfaces in `hello`.** It gets those back resumed
+  (`updateComponents` and the whole data model, no `createSurface`), and `deleteSurface` for the
+  ones that are gone. The page reconnects by itself 1 s after its socket closes.
+- **Everything shown is shared**: the explorer's selection, its open folders, its form, and the
+  editor drafts are the same for every connection. A per-connection selection would be a view
+  object per connection, or connection-scoped fields, which the ADRs do not decide yet.
+
+## 12. A files explorer on the model (`fragments/explorer/`)
+
+**One view object per workspace, `explorer`**, from the explorer fragment:
+- **data:** each project's tree, flattened into rows (folders first, open folders expanded,
+  dot files hidden, 500 rows at most); the properties of the selected entry; the storages to mount
+  on.
+- **fields:** `selected`, `expanded`, `name` (the form's one input), `mountName`, `mountRoot`.
+- **actions:**
+  - `click {uri, kind}`: a folder opens or closes, a file is selected and opened;
+  - `openWith {provider}`;
+  - `newFile` and `newFolder`, in the selected folder or the selected file's;
+  - `rename`, `move` (to a folder), `copy` (to a path);
+  - `delete`, `refresh`, `mount {backend}`.
+
+It works through the contracts only:
+- `ProjectFiles.files`, the real FilesApi: `list`, `stats`, `mkdir`, `move`, `copy`, `remove`;
+- the `editor` view and its providers, for "Opens in" and "Open with";
+- `resource.list()`, for what a resource offers;
+- `resource.changed()` after each change, which reloads the explorer (it `watches` every URI) and
+  the open editors. A rename, move or delete closes the editors of what it moved, on every
+  connection.
+
+**The editors are view types of their fragments:**
+- `files/text-editor`, the fallback at priority −10;
+- `markdown/editor`, with the outline;
+- `image/viewer`: real PNG, JPEG, GIF and WebP bytes shown as a data URL through the basic
+  catalog's `Image`, a PNG's size read from its header; the scenario's text stand-in still works;
+- `pdf/viewer`, with the PDF fragment's client half.
+
+Each has a head with the title and Close. The text editors' `text` is a shared draft.
+
+**What only a page can do** is the explorer's client half, `FileTransfer`. Upload writes each
+picked file by URI into the current folder (`FileContent.writeBase64`, new, over the JSON API);
+Download fetches the selected file's base64. The runtime's write marks the resource changed, so
+every connection's tree shows the new file.
+
+**The page:**
+- editors open as tabs, the newest in front;
+- **on phones (#635)**, below 700 px, one column: the tree, or the editor with "← Files", and
+  larger tap targets;
+- screenshots: `data/explorer-1…5-*.png` (tree and markdown, image viewer, renamed with
+  properties, phone tree, phone editor), taken by `node scripts/run.ts browser`.
+
+**Sources:**
+- statewalker-platform `apps/files/fragments/files/client/`: `explorer.tsx`, `tree-view.tsx`,
+  `selection.ts`, `commands.ts`, `properties.tsx`, `transfers.ts`;
+- the fragments `image-viewer` and `markdown`;
+- statewalker-shell-theia `protos/p3-explorer` (tree, open) and `p5-contributions` (Open With).
+
+**Dropped:**
+- multi-selection and the keyboard: A2UI's basic Button carries no modifier keys;
+- drag and drop, the clipboard (Copy takes a target path), the context menu, the file panels;
+- transfer progress, folders and chunking (a file travels whole as base64);
+- i18n, and the `portable-text` and `s3` fragments.
+
 ## Open, not answered here
 
 - **Identity and access** (root#704): no principal reaches a handle yet. The obvious place is the
@@ -363,9 +506,12 @@ its contract to another.
   folder): `changed()` is local, so `files/content` serves its memoized text until the resource
   changes through the runtime or the runtime sleeps. Mounted folders make this concrete: a
   watcher (or a version from `stats().lastModified`) belongs to the files fragment.
-- **Pushing UI**: a reply updates only the surfaces of the page that asked. Another tab, or a
-  change made by an agent, needs a channel from the runtime to the page (SSE or a WebSocket on
-  the Worker).
+- **Hibernatable view connections**: a watched runtime stays in memory (§11). With
+  `ctx.acceptWebSocket`, it could sleep between frames and restore its hub on the next one.
+- **Per-connection UI state** (selection, open folders): everything on a view object is shared
+  (§11). The ADRs name subscribers, not who owns which part of an object.
+- **The view-object profile's checks**: versioned fields, `base` and the stale check, access per
+  subscriber. They were dropped from the copy (§11), and nothing here needed them yet.
 - **Client attach** (root#739): a browser client here is the JSON API; a client-side Workspace
   built from the same provider data is the next prototype.
 - **Natures, builders, history** as project-level providers.

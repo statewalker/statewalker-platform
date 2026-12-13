@@ -26,6 +26,7 @@
 import type { FilesApi } from "@statewalker/webrun-files";
 import type { FilesSpec } from "../storage/files-backends.ts";
 import type { Kv } from "../storage/kv.ts";
+import type { ViewType } from "../views/view-hub.ts";
 import type { Adaptable, Level } from "./adaptable.ts";
 import type { Registry } from "./registry.ts";
 import { type RuntimeApi, Settings } from "./runtime-api.ts";
@@ -98,7 +99,15 @@ export interface CommandContribution {
   run: (scope: CommandScope, args: unknown) => Promise<unknown>;
 }
 
-export type Contribution = AdapterContribution | CommandContribution;
+/** A kind of view object the runtime may publish (src/views/view-hub.ts). */
+export interface ViewTypeContribution extends ViewType {
+  kind: "viewType";
+}
+
+export type Contribution = AdapterContribution | CommandContribution | ViewTypeContribution;
+
+/** A view object type: how its objects load, draw and act. */
+export const viewType = (type: ViewType): ViewTypeContribution => ({ kind: "viewType", ...type });
 
 export interface ProvideOptions<T, L extends Level> {
   level: L;
@@ -190,11 +199,15 @@ export function contribute(
     setting: (handle, key) => handle.require(Settings).get(`${fragment.id}/${key}`),
   };
   const contributions = fragment.contributes?.(f) ?? [];
-  for (const c of contributions)
+  for (const c of contributions) {
     if (c.kind === "command" && registry.command(c.id))
       throw new Error(`Fragment "${fragment.id}": command "${c.id}" is taken`);
+    if (c.kind === "viewType" && registry.viewType(c.type))
+      throw new Error(`Fragment "${fragment.id}": view type "${c.type}" is taken`);
+  }
   for (const c of contributions) {
     if (c.kind === "adapter") registry.add({ ...c, source: fragment.id });
+    else if (c.kind === "viewType") registry.addViewType({ ...c, source: fragment.id });
     else
       registry.addCommand({
         id: c.id,

@@ -1,38 +1,51 @@
-// The editor of last resort: any resource as plain text, below every other editor.
+// The editor of last resort: any resource as plain text, below every other editor. A view object
+// per resource (src/views): its text is a field every connection shares (a draft: the last writer
+// wins), Save writes it through `FileContent`, and a write from anywhere reloads it.
 
-import type { A2uiMessage } from "../../src/a2ui/messages.ts";
-import { bind, button, column, field, row, surface, text } from "../../src/a2ui/messages.ts";
-import { Editor } from "../../src/a2ui/views.ts";
-import { provide } from "../../src/model/fragment.ts";
+import { act, bind, column, field, row, text } from "../../src/a2ui/messages.ts";
+import { Editor, editorHead, editorRef, watchesOwn } from "../../src/a2ui/views.ts";
+import { provide, viewType } from "../../src/model/fragment.ts";
 import { adapterToken, type View } from "../../src/model/tokens.ts";
-import { FileContent, SaveFile } from "./api.ts";
+import type { ViewRef } from "../../src/views/view-hub.ts";
+import { FileContent } from "./api.ts";
 
-const TextEditor = adapterToken<View<A2uiMessage[]>>("files/text-editor");
+const TEXT_EDITOR = "files/text-editor";
+const TextEditor = adapterToken<View<ViewRef>>(TEXT_EDITOR);
 
 export const views = () => [
   provide(TextEditor, {
     level: "resource",
     view: Editor,
     priority: -10,
-    create: (resource) => ({
-      open: async () =>
-        surface(
-          "editor",
-          [
-            column("root", ["title", "body", "actions", "status"]),
-            text("title", bind("/title"), "h3"),
-            field("body", "Text", bind("/text"), "longText"),
-            row("actions", ["save"]),
-            button("save", "Save", SaveFile, { uri: bind("/uri"), text: bind("/text") }, "primary"),
-            text("status", bind("/status"), "caption"),
-          ],
-          {
-            uri: resource.uri,
-            title: `${resource.path} (${resource.mime})`,
-            text: (await resource.require(FileContent).text()) ?? "",
-            status: "",
-          },
-        ),
-    }),
+    create: (resource) => ({ open: async () => editorRef(TEXT_EDITOR, resource.uri) }),
+  }),
+  viewType({
+    type: TEXT_EDITOR,
+    fields: ["text"],
+    async load(object, { workspace }) {
+      const resource = workspace.resource(object.params.uri);
+      object.data.uri = resource.uri;
+      object.data.title = `${resource.path} (${resource.mime})`;
+      object.data.status ??= "";
+      object.fields.text = (await resource.require(FileContent).text()) ?? "";
+    },
+    watches: watchesOwn,
+    components: () => [
+      column("root", ["head", "body", "actions", "status"]),
+      ...editorHead(bind("/title")),
+      field("body", "Text", bind("/text"), "longText"),
+      row("actions", ["save"]),
+      act("save", "Save", "save", {}, "primary"),
+      text("status", bind("/status"), "caption"),
+    ],
+    actions: {
+      async save({ object, scope }) {
+        await scope.workspace
+          .resource(object.params.uri)
+          .require(FileContent)
+          .write(object.fields.text);
+        object.data.status = `Saved ${object.params.uri}`;
+      },
+    },
   }),
 ];

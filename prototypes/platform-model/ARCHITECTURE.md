@@ -211,26 +211,51 @@ A fragment reaches its own server the same way, through an adapter it contribute
 | `image/*` | `image/viewer` | image |
 | anything else | `files/text-editor`, priority -10 | files |
 
-The explorer's `OpenResource` command is just this call. Installing the PDF fragment is enough
-for a click on a PDF to open the PDF viewer.
+The explorer's `OpenResource` command is this call, then `Views.open` on the ref it returns.
+Installing the PDF fragment is enough for a click on a PDF to open the PDF viewer.
 
 ## Commands: the entry point from outside
 
-The outside starts a command with `runtime.run(id, args)` or `runtime.action(msg)`, an A2UI
-action whose name is a command id and whose context is the arguments. Arguments and replies are
-JSON. A command gets URIs, resolves them through the workspace, and works through adapters:
+The outside (the page, an agent) starts a command with `runtime.run(id, args)`. Arguments and
+replies are JSON; a UI command publishes a view object and replies with its surface id. A
+command gets URIs, resolves them through the workspace, and works through adapters:
 
 ```ts
 command(SaveMarkdown, async ({ workspace }, { uri, text }) => {
   const resource = workspace.resource(uri);
   await resource.require(FileContent).write(text);
-  return [data("editor", "/outline", await outline(resource)), data("editor", "/status", `Saved ${uri}`)];
+  return { outline: await outline(resource), status: `Saved ${uri}` };
 });
 ```
 
 A command can run another fragment's command by token: `scope.runtime.run(OtherCommand, args)`,
 typed by that token. The page does the same over the JSON API: `run(ShowExplorer, {})` in
 `web/app.ts` checks the arguments against the token it imports from `fragments/explorer/api.ts`.
+
+## UI: view objects, served to every connection
+
+A fragment's UI is a **view type**, contributed like an adapter: `viewType({ type, load,
+components, fields, actions, watches })`. The runtime is the **view hub** (`src/views/`):
+- `workspace.require(Views).open(ref)` publishes an object, `{ id, type, params }`;
+- every subscriber connection (a WebSocket to the runtime's Durable Object, a MessagePort in
+  process) gets one A2UI surface per object, with the data model `{ ...data, ...fields }`;
+- a connection writes a field (`setData` at `/<field>`) or runs an action (an A2UI `action` on
+  the surface). After an action, `load` runs again and every connection gets the new surface;
+- `resource.changed()` reloads the objects whose type `watches` that URI.
+
+The `editor` view opens to a ref (`editorRef(type, uri)`), and `OpenResource` publishes it:
+
+```ts
+provide(EditorView, { level: "resource", mime: ["text/markdown"], view: Editor,
+  create: (resource) => ({ open: async () => editorRef("markdown/editor", resource.uri) }) }),
+viewType({ type: "markdown/editor", fields: ["text"], watches: watchesOwn,
+  async load(object, { workspace }) { object.fields.text = await …text(); object.data.outline = … },
+  components: () => [...editorHead(bind("/title")), field("body", "Markdown", bind("/text"), "longText"), act("save", "Save", "save")],
+  actions: { async save({ object, scope }) { await …write(object.fields.text) } } }),
+```
+
+The snapshot (kv `views`) holds refs and field values, so the open surfaces and their drafts
+come back after a sleep. NOTES.md §11 has what was copied from shared-views and what was dropped.
 
 ## Exports and imports between fragments
 
@@ -293,6 +318,8 @@ typed by that token. The page does the same over the JSON API: `run(ShowExplorer
 - **Memoized values live in the runtime's memory.** A write that bypasses `FileContent.write`
   (another runtime, a program on a mounted folder) leaves stale views until the runtime sleeps.
 - **A throwing `create` breaks the lookup**; to decline, return `undefined`.
+- **A view object's data is recomputed by its type's `load` after every action**, so an action
+  that wants to leave a message keeps it in a key `load` does not set (`status ??= ""`).
 - **The JSON API cannot carry bytes.** `FileContent.bytes()` returns a `Uint8Array`, which turns
   into an object of numbers over JSON. The page asks for `base64()`.
 
@@ -309,4 +336,6 @@ typed by that token. The page does the same over the JSON API: `run(ShowExplorer
 | `resource.memo(key, compute)` / `changed()` | `src/model/workspace.ts` | derived values, recomputed after a change |
 | `Settings`, `Vault`, `RuntimeApi` | `src/model/runtime-api.ts` | what every runtime provides |
 | `registerFilesBackend(name, open)`, `FilesSpec` | `src/storage/files-backends.ts` | FilesApi backends per host |
-| `runtime.run(id, args)` / `action(msg)` / `commands()` / `call(uri, id, method, args)` | `src/cells/runtime-cell.ts` | the client surface |
+| `runtime.run(id, args)` / `commands()` / `call(uri, id, method, args)` / `serve(port)` | `src/cells/runtime-cell.ts` | the client surface; `serve` serves the view hub to one connection |
+| `viewType({...})`, `Views` (`open`, `reload`, `close`, `list`) | `src/model/fragment.ts`, `src/model/runtime-api.ts` | view types and the hub, for fragments |
+| `ViewHub`, `serve(hub, port)`, `ViewClient` | `src/views/` | the hub, one connection, a subscriber without a screen |

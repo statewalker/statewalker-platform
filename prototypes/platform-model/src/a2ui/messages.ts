@@ -1,10 +1,11 @@
-// PROTOTYPE: A2UI 1.0 messages, built on the server side (commands and "editor" views run in the
-// app runtime) and drawn by the page (web/a2ui-renderer.ts). Only the basic catalog: Text, Row,
-// Column, List, Card, Divider, Button, TextField. Data binding is `{ "@path": "/pointer" }`
-// (relative inside a List template); a Button's `action.event` comes back as an `action` message
-// whose `name` is a command id and whose `context` is that command's arguments (runtime.action).
-// `button()` takes the command's token, so the context it sends is checked against the command's
-// argument type: each argument is a literal of its type or a binding.
+// PROTOTYPE: A2UI 1.0 messages and components, built on the server side (view types run in the
+// app runtime, src/views) and drawn by the page (web/a2ui-renderer.ts). Only the basic catalog:
+// Text, Row, Column, List, Card, Divider, Button, TextField, Image. Data binding is
+// `{ "@path": "/pointer" }` (relative inside a List template). A Button's `action.event` comes
+// back as an `action` frame on its surface: `act()` names an action of the surface's view object,
+// with its context as the action's input. `button()` names a command by token instead, so the
+// context it sends is checked against the command's argument type (each argument a literal of its
+// type or a binding).
 //
 // Sources: the A2UI 1.0 basic catalog and examples (@a2ui/web_core 0.15.0,
 // src/v1_0/schemas/catalogs/basic/); statewalker-platform fragments/system.a2ui (the platform's
@@ -45,23 +46,6 @@ export interface ActionMessage {
     context: Record<string, unknown>;
   };
 }
-
-/** Replace (or create) a surface: its components and its data model. */
-export const surface = (
-  surfaceId: string,
-  components: (Component | Component[])[],
-  value: unknown = {},
-): A2uiMessage[] => [
-  { version: "1.0", deleteSurface: { surfaceId } },
-  { version: "1.0", createSurface: { surfaceId, catalogId: CATALOG } },
-  { version: "1.0", updateComponents: { surfaceId, components: components.flat() } },
-  { version: "1.0", updateDataModel: { surfaceId, value } },
-];
-
-export const data = (surfaceId: string, path: string, value: unknown): A2uiMessage => ({
-  version: "1.0",
-  updateDataModel: { surfaceId, path, value },
-});
 
 export const bind = (path: string): Binding => ({ "@path": path });
 
@@ -122,3 +106,29 @@ export const button = <A extends object>(
   },
   text(`${id}.label`, label),
 ];
+
+/** A button that runs an action of the view object whose surface it is on (src/views): its name
+ * is the action's, its context the action's input. Every object has the action "close". */
+export const act = (
+  id: string,
+  label: Bound<string>,
+  action: string,
+  context: Record<string, unknown> = {},
+  variant: Bound<string> = "default",
+): Component[] => [
+  {
+    id,
+    component: "Button",
+    child: `${id}.label`,
+    variant,
+    action: { event: { name: action, context } },
+  },
+  text(`${id}.label`, label),
+];
+
+/** An image from a URL (a data: URL here): the basic catalog's Image. */
+export const image = (id: string, url: Bound<string>): Component => ({
+  id,
+  component: "Image",
+  url,
+});

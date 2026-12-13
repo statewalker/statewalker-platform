@@ -1,6 +1,5 @@
 // The markdown fragment's public contract: types and tokens only.
 
-import type { A2uiMessage } from "../../src/a2ui/messages.ts";
 import { adapterToken, commandToken, type Rendition, viewToken } from "../../src/model/tokens.ts";
 
 export const MARKDOWN = "org.example.markdown";
@@ -26,6 +25,8 @@ export const RecentNotes = adapterToken<RecentNotes>("markdown/recent");
 /** resource+html://… : the note as an HTML article. */
 export const Html = viewToken<Rendition>("html");
 
-export const SaveMarkdown = commandToken<{ uri: string; text: string }, A2uiMessage[]>(
-  "markdown/save",
-);
+/** For agents and the JSON API; the editor saves through its own view object. */
+export const SaveMarkdown = commandToken<
+  { uri: string; text: string },
+  { outline: { label: string }[]; status: string }
+>("markdown/save");

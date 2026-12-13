@@ -2,7 +2,6 @@
 // Types and tokens only; no implementation (test/architecture.test.ts holds every fragment to it).
 
 import type { FilesApi } from "@statewalker/webrun-files";
-import type { A2uiMessage } from "../../src/a2ui/messages.ts";
 import { adapterToken, commandToken } from "../../src/model/tokens.ts";
 import type { FilesSpec } from "../../src/storage/files-backends.ts";
 
@@ -29,6 +28,8 @@ export interface FileContent {
   base64(): Promise<string | undefined>;
   /** Writes, then marks the resource changed: every view derived from it recomputes. */
   write(content: string | Uint8Array): Promise<void>;
+  /** For JSON transports (the page's uploads): writes bytes given as base64. */
+  writeBase64(content: string): Promise<void>;
   remove(): Promise<boolean>;
   exists(): Promise<boolean>;
 }
@@ -36,4 +37,4 @@ export interface FileContent {
 export const ProjectFiles = adapterToken<ProjectFiles>("files/project");
 export const FileContent = adapterToken<FileContent>("files/content");
 
-export const SaveFile = commandToken<{ uri: string; text: string }, A2uiMessage[]>("files/save");
+export const SaveFile = commandToken<{ uri: string; text: string }, string>("files/save");

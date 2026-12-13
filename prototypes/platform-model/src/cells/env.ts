@@ -4,6 +4,8 @@
 
 export interface CellStub {
   call(method: string, args?: unknown[]): Promise<unknown>;
+  /** The Durable Object's fetch (on the Worker hosts: the runtime's WebSocket upgrades). */
+  fetch(request: Request): Promise<Response>;
 }
 
 export interface CellNamespace {

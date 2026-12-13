@@ -7,7 +7,11 @@
 //            close the project and load it again over the same data directory (data/cellb)
 //   browser  CellB in a Dedicated Worker of a headless Chromium page (web/, built into web/build);
 //            the scenario's calls go through the page; sleep = reload the page; then the page's
-//            UI is driven by clicks (open a note, edit, save, new note)
+//            UI is driven by clicks (open a note, edit, save, new note), in two tabs
+//
+// The scenario's subscriber connections to a runtime's view hub, per host: a MessageChannel in
+// process, a WebSocket to /ws/runtime/<name> on workerd, the same upgrade through CellB's
+// `project.fetch` on Node, and in the browser the page's own connection, bridged to this process.
 //
 // `node scripts/run.ts serve <node|cellb|browser> [port]` serves the page (web/) for a person:
 // node and cellb answer /api on this server; `browser` serves only files, the tab runs CellB.
@@ -19,6 +23,8 @@ import { createRequire } from "node:module";
 import { catalog } from "../apps/catalog.ts";
 import { FileContent } from "../fragments/files/api.ts";
 import { type Kind, localHost } from "../src/hosts/local-host.ts";
+import { ViewClient } from "../src/views/client.ts";
+import { type Port, socketPort } from "../src/views/wire.ts";
 import { buildWeb, buildWorkerd, root } from "./build.ts";
 import { type Api, type Mounted, minimalPdf, scenario } from "./scenario.ts";
 
@@ -62,9 +68,11 @@ async function runNode() {
     JSON.parse(JSON.stringify((await h.api(kind, name, method, ...args)) ?? null)) ?? undefined;
   await scenario({
     api,
+    connect: async (name) => h.connect(name),
     restart: async () => h.sleep(),
     mounts: [nodeMount(`${root}data/node-folder`)],
   });
+  h.sleep(); // closes the connections, which would keep this process alive
 }
 
 async function runWorkerd() {
@@ -120,10 +128,20 @@ const app :Workerd.Worker = (
       fetch(req.url.replace("http://local", "http://127.0.0.1:8799"), req),
     );
     const restart = async () => {
+      for (const ws of sockets.splice(0)) ws.close();
       await stop();
       await start();
     };
-    await scenario({ api, restart });
+    const sockets: WebSocket[] = []; // closed before a restart: workerd waits for them to drain
+    const connect = (name: string) =>
+      new Promise<Port>((resolve, reject) => {
+        const ws = new WebSocket(`ws://127.0.0.1:8799/ws/runtime/${encodeURIComponent(name)}`);
+        sockets.push(ws);
+        ws.onopen = () => resolve(socketPort(ws));
+        ws.onerror = () => reject(new Error("no WebSocket to workerd"));
+      });
+    await scenario({ api, connect, restart });
+    for (const ws of sockets.splice(0)) ws.close();
   } finally {
     await stop();
   }
@@ -136,20 +154,65 @@ async function runCellb() {
   mkdirSync(data, { recursive: true });
   const mounts = [nodeMount(`${root}data/cellb-folder`)];
   let project = await loadProject(root, { data });
+  const sockets: { close(): void }[] = []; // open sockets keep the process alive
   if (project.unsupported.length) console.log("cellb unsupported:", project.unsupported);
   try {
     const api = viaFetch((req) => project.fetch(req));
+    // The upgrade as CellB answers it in process: the 101's webSocket is the client end.
+    const connect = async (name: string) => {
+      const res = (await project.fetch(
+        new Request(`http://local/ws/runtime/${encodeURIComponent(name)}`, {
+          headers: { Upgrade: "websocket" },
+        }),
+      )) as Response & { webSocket?: WebSocket & { accept(): void } };
+      if (!res.webSocket) throw new Error(`no WebSocket: ${res.status}`);
+      res.webSocket.accept();
+      sockets.push(res.webSocket);
+      return socketPort(res.webSocket);
+    };
     await scenario({
       api,
+      connect,
       mounts,
       restart: async () => {
+        for (const ws of sockets.splice(0)) ws.close();
         await project.close();
         project = await loadProject(root, { data });
       },
     });
   } finally {
+    for (const ws of sockets.splice(0)) ws.close();
     await project.close();
   }
+}
+
+/** A real PNG (RGB, a gradient), for the image viewer: no codec, zlib only. */
+function makePng(width: number, height: number): Buffer {
+  const { crc32, deflateSync } = createRequire(import.meta.url)(
+    "node:zlib",
+  ) as typeof import("node:zlib");
+  const chunk = (type: string, data: Buffer) => {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length);
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(body));
+    return Buffer.concat([len, body, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr.set([8, 2, 0, 0, 0], 8);
+  const raw = Buffer.alloc((width * 3 + 1) * height);
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++)
+      raw.set([(x * 255) / width, (y * 255) / height, 200], y * (width * 3 + 1) + 1 + x * 3);
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", deflateSync(raw)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
 }
 
 // ---- the page ---------------------------------------------------------------------------------
@@ -232,30 +295,72 @@ async function runBrowser() {
       { backend: "opfs", root: "scenario", onDisk: (path) => readOpfs("pm-scenario", path) },
       { backend: "local", handle: "picked", onDisk: (path) => readOpfs("picked-folder", path) },
     ];
-    await scenario({ api, mounts, restart: () => open("boot=none") });
+    // The page's connections (pm.connect), bridged: frames out by evaluate, in by pmFrame.
+    const listeners = new Map<number, Set<(e: { data: unknown }) => void>>();
+    await page.exposeFunction("pmFrame", (id: number, data: string) => {
+      for (const l of listeners.get(id) ?? []) l({ data });
+    });
+    let sent = Promise.resolve();
+    const connect = async (name: string): Promise<Port> => {
+      const id = (await page.evaluate((n) => (window as Json).pm.connect(n), name)) as number;
+      listeners.set(id, new Set());
+      return {
+        // one after another, so frames keep their order
+        postMessage: (data) => {
+          sent = sent.then(() =>
+            page.evaluate(([i, d]) => (window as Json).pm.send(i, d), [id, data] as const),
+          );
+        },
+        addEventListener: (_, l) => listeners.get(id)?.add(l),
+      };
+    };
+    await scenario({ api, connect, mounts, restart: () => open("boot=none") });
 
-    console.log("\n13. The page: A2UI drawn from the runtime's messages, driven by clicks");
+    console.log("\n14. The page, driven by clicks, and an agent on the same runtime");
     await open("runtime=carol/notes");
-    await page.getByRole("button", { name: "readme.md" }).click();
-    const editor = page.locator("#editor textarea");
+    const agent = new ViewClient("agent", await connect("carol/notes"));
+    agent.hello();
+    const tree = page.locator("#explorer");
+    await tree.getByRole("button", { name: "readme.md" }).click();
+    const README = "editor:resource://notes/readme.md";
+    await agent.until(() => agent.model(README)?.text);
+    console.log("   the page opened readme.md; the agent sees:", agent.surfaces());
+    const editor = page.locator("#editor section:not([hidden]) textarea");
     await editor.fill("# Clicked\n\n## Saved from the page\n");
-    await page.getByRole("button", { name: "Save" }).click();
+    await agent.until(() => agent.model(README).text.startsWith("# Clicked"));
+    console.log("   the page typed; the agent sees the draft");
+    await page.locator("#editor").getByRole("button", { name: "Save" }).click();
     await page.locator("#editor", { hasText: "Saved resource://notes/readme.md" }).waitFor();
-    const outline = await page.locator('#editor [data-id="heading"]').allTextContents();
+    const outline = await page
+      .locator('#editor section:not([hidden]) [data-id="heading"]')
+      .allTextContents();
     console.log("   outline after Save:", JSON.stringify(outline));
-    if (outline.join("|").trim() !== "Clicked|  Saved from the page".trim())
+    if (outline.join("|") !== "Clicked|  Saved from the page")
       throw new Error(`outline: ${outline}`);
-    await page.locator("#explorer input").first().fill("resource://notes/ideas.md");
-    await page.getByRole("button", { name: "Create" }).click();
-    await page.locator("#explorer button", { hasText: "ideas.md" }).waitFor();
-    console.log(
-      "   new note listed and opened:",
-      await page.locator('#editor [data-id="title"]').textContent(),
+    await agent.write(README, "/text", "# From the agent\n");
+    await page.waitForFunction(
+      () =>
+        document.querySelector<HTMLTextAreaElement>("#editor section:not([hidden]) textarea")
+          ?.value === "# From the agent\n",
     );
+    console.log("   the agent typed; the page's editor shows it");
+    await page.getByLabel("Name or target path").fill("ideas.md");
+    await tree.getByRole("button", { name: "New file" }).click();
+    await tree.getByRole("button", { name: "ideas.md" }).waitFor();
+    await page.locator("#tabs button", { hasText: "ideas.md" }).waitFor();
+    console.log("   New file: ideas.md listed and opened in a tab of its own");
     await page.screenshot({ path: `${root}data/browser.png` });
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.getByRole("button", { name: "← Files" }).click();
+    await tree.getByRole("button", { name: "readme.md" }).waitFor();
+    await page.screenshot({ path: `${root}data/browser-phone.png` });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    console.log(
+      "   phone width: the tree, then the editor, one at a time (data/browser-phone.png)",
+    );
 
     console.log(
-      "\n14. A PDF opens in the PDF fragment's viewer (EmbedPDF, loaded by its client half)",
+      "\n15. A PDF opens in the PDF fragment's viewer (EmbedPDF, loaded by its client half)",
     );
     await page.evaluate(
       ([pdf, content]) =>
@@ -270,15 +375,66 @@ async function runBrowser() {
         ),
       [minimalPdf("Hello from a PDF"), FileContent.id],
     );
-    await open("runtime=carol/notes"); // the explorer lists paper.pdf
-    await page.getByRole("button", { name: "paper.pdf" }).click();
+    await page.locator("#explorer").getByRole("button", { name: "paper.pdf" }).click();
     await page.locator("#editor .pdf-viewer").waitFor();
     // EmbedPDF draws pages as images inside its (open) shadow root; Playwright's locators pierce it
     await page.locator("#editor .pdf-viewer img").first().waitFor({ timeout: 30000 });
     console.log("   pages drawn:", await page.locator("#editor .pdf-viewer img").count());
     await page.waitForTimeout(500);
     await page.screenshot({ path: `${root}data/browser-pdf.png` });
-    console.log("   screenshots: data/browser.png, data/browser-pdf.png\n\nOK: the page works");
+
+    console.log("\n16. The explorer in several states (data/explorer-*.png)");
+    const seed = (uri: string, base64: string) =>
+      page.evaluate(
+        ([u, b, c]) =>
+          (window as Json).pm.call("runtime", "carol/notes", "call", u, c, "writeBase64", [b]),
+        [uri, base64, FileContent.id],
+      );
+    const b64 = (text: string) => Buffer.from(text).toString("base64");
+    await seed(
+      "resource://notes/docs/plan.md",
+      b64("# Plan\n\n## Explorer\n\n## Editors\n\n### Markdown\n"),
+    );
+    await seed("resource://notes/docs/specs/api.md", b64("# API\n\n## Views\n\n## Commands\n"));
+    await seed(
+      "resource://notes/docs/todo.txt",
+      b64("tree, selection, rename, move, copy, delete"),
+    );
+    await seed("resource://notes/images/gradient.png", makePng(240, 160).toString("base64"));
+    const shot = async (name: string) => {
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: `${root}data/explorer-${name}.png` });
+      console.log(`   data/explorer-${name}.png`);
+    };
+    const row = (name: string) => tree.getByRole("button", { name, exact: false }).first();
+    await row("docs").click();
+    await row("specs").click();
+    await row("plan.md").click();
+    await page.locator("#tabs button", { hasText: "plan.md" }).waitFor();
+    await shot("1-tree-and-markdown");
+    // The notes app has no image fragment (a PNG would open as text): install it, live.
+    await page.evaluate(() =>
+      (window as Json).pm.call("runtime", "carol/notes", "install", "org.example.image"),
+    );
+    await row("images").click();
+    await row("gradient.png").click();
+    await page.locator("#editor section:not([hidden]) img.a2ui-image").waitFor();
+    await shot("2-image-viewer");
+    await row("todo.txt").click();
+    await page.getByLabel("Name or target path").fill("todo-renamed.txt");
+    await tree.getByRole("button", { name: "Rename" }).click();
+    await row("todo-renamed.txt").waitFor();
+    await shot("3-renamed-properties");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("button", { name: "← Files" }).click();
+    await shot("4-phone-tree");
+    await row("api.md").click();
+    await page.locator("#tabs button", { hasText: "api.md" }).waitFor();
+    await shot("5-phone-editor");
+    await page.setViewportSize({ width: 1280, height: 800 });
+    console.log(
+      "   screenshots: data/browser.png, data/browser-phone.png, data/browser-pdf.png\n\nOK: the page works",
+    );
   } finally {
     await browser.close();
     server.close();

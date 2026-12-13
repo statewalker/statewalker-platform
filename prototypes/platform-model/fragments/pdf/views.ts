@@ -1,19 +1,15 @@
 // The "editor" view for PDFs: an A2UI surface whose main component is `PdfViewer`, a component
 // the basic catalog lacks; the page gets it from this fragment's client half (client.ts).
 
-import {
-  type A2uiMessage,
-  type Component,
-  column,
-  surface,
-  text,
-} from "../../src/a2ui/messages.ts";
-import { Editor } from "../../src/a2ui/views.ts";
-import { provide } from "../../src/model/fragment.ts";
+import { bind, type Component, column } from "../../src/a2ui/messages.ts";
+import { Editor, editorHead, editorRef } from "../../src/a2ui/views.ts";
+import { provide, viewType } from "../../src/model/fragment.ts";
 import { adapterToken, type View } from "../../src/model/tokens.ts";
+import type { ViewRef } from "../../src/views/view-hub.ts";
 import { PDF_VIEWER, type PdfViewerProps } from "./api.ts";
 
-const Viewer = adapterToken<View<A2uiMessage[]>>("pdf/viewer");
+const VIEWER = "pdf/viewer";
+const Viewer = adapterToken<View<ViewRef>>(VIEWER);
 
 const pdfViewer = (id: string, props: PdfViewerProps): Component => ({
   id,
@@ -26,13 +22,17 @@ export const views = () => [
     level: "resource",
     mime: ["application/pdf"],
     view: Editor,
-    create: (resource) => ({
-      open: async () =>
-        surface("editor", [
-          column("root", ["title", "viewer"]),
-          text("title", resource.path, "h3"),
-          pdfViewer("viewer", { uri: resource.uri, name: resource.path }),
-        ]),
-    }),
+    create: (resource) => ({ open: async () => editorRef(VIEWER, resource.uri) }),
+  }),
+  viewType({
+    type: VIEWER,
+    async load(object, { workspace }) {
+      object.data.title = workspace.resource(object.params.uri).path;
+    },
+    components: (object) => [
+      column("root", ["head", "viewer"]),
+      ...editorHead(bind("/title")),
+      pdfViewer("viewer", { uri: object.params.uri, name: object.data.title }),
+    ],
   }),
 ];

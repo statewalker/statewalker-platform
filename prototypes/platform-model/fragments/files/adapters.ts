@@ -65,6 +65,9 @@ export const adapters = (f: Link) => [
           else await files.write(path, [content]);
           resource.changed();
         },
+        async writeBase64(content) {
+          await this.write(Uint8Array.from(atob(content), (c) => c.charCodeAt(0)));
+        },
         async remove() {
           const removed = await files.remove(path);
           resource.changed();

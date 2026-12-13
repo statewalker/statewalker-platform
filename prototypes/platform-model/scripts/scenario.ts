@@ -7,10 +7,8 @@ import assert from "node:assert/strict";
 import { Mount, NewNote, OpenResource, ShowExplorer } from "../fragments/explorer/api.ts";
 import { FileContent, ProjectFiles } from "../fragments/files/api.ts";
 import { IMAGE } from "../fragments/image/api.ts";
-import { MARKDOWN, Outline, RecentNotes, SaveMarkdown } from "../fragments/markdown/api.ts";
-import type { A2uiMessage, Component } from "../src/a2ui/messages.ts";
+import { MARKDOWN, Outline, RecentNotes } from "../fragments/markdown/api.ts";
 import { Vault } from "../src/model/runtime-api.ts";
-import type { CommandToken } from "../src/model/tokens.ts";
 import {
   createVault,
   seal,
@@ -18,6 +16,8 @@ import {
   unseal,
   type VaultHeader,
 } from "../src/vault/vault-client.ts";
+import { ViewClient } from "../src/views/client.ts";
+import type { Port } from "../src/views/wire.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON, checked by the asserts
 type Json = any;
@@ -66,41 +66,17 @@ export function minimalPdf(line: string): string {
   return `${pdf}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
 }
 
-/** An A2UI 1.0 `action` message, as the page sends when a Button is pressed. */
-const action = <A>(surfaceId: string, command: CommandToken<A, unknown>, context: A) => ({
-  version: "1.0",
-  action: {
-    name: command.id,
-    surfaceId,
-    sourceComponentId: "scenario",
-    timestamp: new Date().toISOString(),
-    context,
-  },
-});
-const updates = (messages: A2uiMessage[], surfaceId: string): Record<string, Json> =>
-  Object.assign(
-    {},
-    ...messages.flatMap((m) =>
-      "updateDataModel" in m && m.updateDataModel.surfaceId === surfaceId
-        ? [{ [m.updateDataModel.path ?? "/"]: m.updateDataModel.value }]
-        : [],
-    ),
-  );
-const componentsOf = (messages: A2uiMessage[], surfaceId: string): Component[] =>
-  messages.flatMap((m) =>
-    "updateComponents" in m && m.updateComponents.surfaceId === surfaceId
-      ? m.updateComponents.components
-      : [],
-  );
-
 /** `mounts`: the host's extra storages to try; their files are checked on the host's own disk. */
 export async function scenario({
   api,
+  connect,
   restart,
   mounts = [],
   log = console.log,
 }: {
   api: Api;
+  /** A subscriber connection to a runtime's view hub (a WebSocket, a MessagePort). */
+  connect: (runtime: string) => Promise<Port>;
   restart: () => Promise<unknown>;
   mounts?: Mounted[];
   log?: (line: string) => void;
@@ -241,115 +217,182 @@ export async function scenario({
     await api("fragment", `${A}/${MARKDOWN}`, "stats"),
   );
 
-  step(
-    "10. The UI comes from the runtime as A2UI: the explorer, then an editor picked by MIME type",
-  );
-  const shown = await rt(A, "run", ShowExplorer.id, {});
-  const explorerData = updates(shown, "explorer")["/"];
+  step("10. UI as view objects: the runtime publishes, every connection gets the surfaces");
+  const client = async (id: string, runtime = A) => {
+    const c = new ViewClient(id, await connect(runtime));
+    c.hello();
+    return c;
+  };
+  const tab = await client("tab");
+  const agent = await client("agent"); // another tab or an agent: another connection
+  const ok = async (outcome: Promise<{ ok: boolean; error?: string }>) =>
+    assert.deepEqual(await outcome, { ok: true });
+  const rowsOf = (c: ViewClient) =>
+    c.model("explorer").projects.flatMap((p: Json) => p.rows.map((r: Json) => r.uri));
+  const EXP = "explorer";
+  const ED = `editor:${README}`;
+  assert.deepEqual(await rt(A, "run", ShowExplorer.id, {}), { surfaceId: EXP });
+  await tab.until(() => tab.model(EXP)?.projects);
+  await agent.until(() => agent.model(EXP)?.projects);
+  show("explorer rows (both connections)", rowsOf(agent));
+  assert.ok(rowsOf(tab).includes(README));
+
+  await ok(tab.act(EXP, "click", { uri: README, kind: "file" }));
+  await agent.until(() => agent.model(ED)?.outline);
   show(
-    "explorer projects",
-    explorerData.projects.map((p: Json) => ({
-      name: p.name,
-      resources: p.resources.map((r: Json) => r.name),
-    })),
-  );
-  assert.ok(explorerData.projects[0].resources.some((r: Json) => r.uri === README));
-  const opened = await rt(A, "action", action("explorer", OpenResource, { uri: README }));
-  show(
-    "explorer/open readme.md -> components",
-    componentsOf(opened, "editor").map((c) => `${c.id}:${c.component}`),
+    "the tab clicked readme.md: the agent sees its editor",
+    agent.components(ED).map((c) => c.id),
   );
   assert.ok(
-    componentsOf(opened, "editor").some((c) => c.id === "outline"),
-    "the markdown editor, not the plain one",
+    agent.components(ED).some((c) => c.id === "outline"),
+    "the markdown editor",
   );
-  const saved = await rt(
-    A,
-    "action",
-    action("editor", SaveMarkdown, { uri: README, text: "# Edited\n\n## In the page\n" }),
+  const typed = "# Edited\n\n## In the page\n";
+  await ok(tab.write(ED, "/text", typed));
+  await agent.until(() => agent.model(ED).text === typed);
+  show("the tab typed: the agent sees the draft", agent.model(ED).text);
+  await ok(agent.act(ED, "save"));
+  await tab.until(() => tab.model(ED).status === `Saved ${README}`);
+  show(
+    "the agent saved: the tab sees the outline",
+    tab.model(ED).outline.map((h: Json) => h.text),
   );
-  show("markdown/save -> data updates", updates(saved, "editor"));
   assert.deepEqual(
-    updates(saved, "editor")["/outline"].map((h: Json) => h.text),
+    tab.model(ED).outline.map((h: Json) => h.text),
     ["Edited", "In the page"],
   );
-  assert.equal(await rt(A, "call", README, CONTENT, "text"), "# Edited\n\n## In the page\n");
+  assert.equal(await rt(A, "call", README, CONTENT, "text"), typed);
+  await rt(A, "call", README, CONTENT, "write", ["# Written by a command\n"]);
+  await tab.until(() => tab.model(ED).text === "# Written by a command\n");
+  show("a write through the JSON API reloads the open editor", tab.model(ED).text);
+  assert.deepEqual(await tab.write(ED, "/title", "x"), { ok: false, error: "not writable: title" });
+
   await rt(A, "call", "resource://notes/todo.txt", CONTENT, "write", ["buy milk"]);
-  const plain = await rt(
-    A,
-    "action",
-    action("explorer", OpenResource, { uri: "resource://notes/todo.txt" }),
+  await ok(tab.act(EXP, "click", { uri: "resource://notes/todo.txt", kind: "file" }));
+  await agent.until(() => agent.model("editor:resource://notes/todo.txt"));
+  show(
+    "todo.txt opens in the fallback editor",
+    agent.model("editor:resource://notes/todo.txt").title,
   );
-  show("todo.txt opens in the fallback editor", updates(plain, "editor")["/"].title);
-  const image = await rt(
-    R,
-    "action",
-    action("explorer", OpenResource, { uri: "resource://notes/photo.png" }),
-  );
+
+  const research = await client("research", R);
+  await rt(R, "run", OpenResource.id, { uri: "resource://notes/photo.png" });
+  await research.until(() => research.model("editor:resource://notes/photo.png")?.meta);
   show(
     `${R} photo.png opens in the image viewer`,
-    componentsOf(image, "editor").map((c) => c.text),
+    research.model("editor:resource://notes/photo.png"),
   );
+
   await rt(A, "call", "resource://notes/paper.pdf", CONTENT, "write", [
     minimalPdf("Hello from a PDF"),
   ]);
-  const pdf = await rt(
-    A,
-    "action",
-    action("explorer", OpenResource, { uri: "resource://notes/paper.pdf" }),
-  );
-  const viewer = componentsOf(pdf, "editor").find((c) => c.component === "PdfViewer");
+  await ok(tab.act(EXP, "click", { uri: "resource://notes/paper.pdf", kind: "file" }));
+  const PDF_ED = "editor:resource://notes/paper.pdf";
+  await agent.until(() => agent.components(PDF_ED).length);
+  const viewer = agent.components(PDF_ED).find((c) => c.component === "PdfViewer");
   show("paper.pdf opens in the PDF fragment's viewer", viewer);
   assert.equal(viewer?.uri, "resource://notes/paper.pdf");
-  const bytes = atob(await rt(A, "call", "resource://notes/paper.pdf", CONTENT, "base64"));
-  assert.match(bytes, /^%PDF-1\.4/);
-  show("client halves the page loads", await rt(A, "clientModules"));
+  assert.match(
+    atob(await rt(A, "call", "resource://notes/paper.pdf", CONTENT, "base64")),
+    /^%PDF-1\.4/,
+  );
   show(
-    "commands",
-    (await rt(A, "commands")).map((c: Json) => c.id),
+    "client halves the page loads",
+    (await rt(A, "clientModules")).map((m: Json) => m.id),
   );
 
-  step("11. Projects on the host's storages (FilesApi backends registered by the host)");
+  step("11. The explorer: folders, new file, rename, move, copy, delete, properties, Open with");
+  const named = async (name: string) => ok(tab.write(EXP, "/name", name));
+  const select = async (uri: string) => ok(tab.write(EXP, "/selected", uri));
+  await select("");
+  await named("docs");
+  await ok(tab.act(EXP, "newFolder"));
+  await named("plan.md");
+  await ok(tab.act(EXP, "newFile")); // in the selected folder, docs
+  const PLAN = "resource://notes/docs/plan.md";
+  await agent.until(() => rowsOf(agent).includes(PLAN) && agent.model(`editor:${PLAN}`));
+  show("new folder docs, new file plan.md in it (opened)", rowsOf(agent));
+  await named("roadmap.md");
+  await ok(tab.act(EXP, "rename"));
+  const ROADMAP = "resource://notes/docs/roadmap.md";
+  await agent.until(() => !agent.model(`editor:${PLAN}`) && rowsOf(agent).includes(ROADMAP));
+  show("renamed to roadmap.md; plan.md's editor closed everywhere", agent.model(EXP).selected);
+  await named("archive");
+  await ok(tab.act(EXP, "move"));
+  const MOVED = "resource://notes/archive/roadmap.md";
+  assert.equal(await rt(A, "call", MOVED, CONTENT, "exists"), true);
+  await named("archive/copy.md");
+  await ok(tab.act(EXP, "copy"));
+  assert.equal(await rt(A, "call", "resource://notes/archive/copy.md", CONTENT, "exists"), true);
+  await ok(tab.act(EXP, "click", { uri: "resource://notes/archive", kind: "directory" }));
+  await agent.until(() => rowsOf(agent).includes("resource://notes/archive/copy.md"));
+  show("moved to archive/, copied, archive opened", rowsOf(agent));
+  await ok(tab.act(EXP, "delete"));
+  await agent.until(() => !rowsOf(agent).some((u: string) => u.includes("/archive")));
+  assert.equal(await rt(A, "call", MOVED, CONTENT, "exists"), false);
+  show("archive/ deleted", rowsOf(agent));
+  assert.deepEqual(await tab.act(EXP, "delete"), {
+    ok: false,
+    error: "Select a file or folder first",
+  });
+
+  await select(README);
+  await ok(tab.act(EXP, "refresh"));
+  const props = tab.model(EXP).props;
+  show(
+    "properties of readme.md",
+    props.lines.map((l: Json) => l.label),
+  );
+  assert.ok(props.lines.some((l: Json) => l.label === "Type: text/markdown"));
+  show(
+    "Open with",
+    props.openWith.map((o: Json) => o.id),
+  );
+  await ok(tab.act(EXP, "openWith", { provider: "files/text-editor" }));
+  const PLAIN = `${ED}#files/text-editor`;
+  await agent.until(() => agent.model(PLAIN)?.title);
+  show("readme.md also open as plain text", agent.model(PLAIN).title);
+  await ok(agent.act(PLAIN, "close"));
+  await tab.until(() => !tab.surfaces().includes(PLAIN));
+
+  step("12. Projects on the host's storages (FilesApi backends registered by the host)");
   const { backends } = await rt(A, "describe");
   show("backends on this host", backends);
   for (const m of mounts) {
     assert.ok(backends.includes(m.backend), `${m.backend} is registered`);
     const name = `on-${m.backend}`;
-    await rt(
-      A,
-      "action",
-      action("explorer", Mount, {
-        name,
-        backend: m.backend,
-        root: m.root,
-        handle: m.handle,
-      }),
-    );
+    await rt(A, "run", Mount.id, { name, backend: m.backend, root: m.root, handle: m.handle });
     const uri = `resource://${name}/journal/today.md`;
-    const created = await rt(A, "action", action("explorer", NewNote, { uri }));
-    await rt(
-      A,
-      "action",
-      action("editor", SaveMarkdown, { uri, text: `# Today on ${m.backend}\n` }),
-    );
-    const listed = updates(created, "explorer")["/"].projects.find((p: Json) =>
-      p.name.startsWith(name),
-    );
-    show(`${name} (${listed.name})`, {
-      resources: listed.resources.map((r: Json) => r.name),
+    await rt(A, "run", NewNote.id, { uri });
+    await tab.until(() => tab.model(`editor:${uri}`));
+    await ok(tab.write(`editor:${uri}`, "/text", `# Today on ${m.backend}\n`));
+    await ok(tab.act(`editor:${uri}`, "save"));
+    const listed = tab.model(EXP).projects.find((p: Json) => p.name === name);
+    show(`${name} (${listed.label})`, {
+      rows: listed.rows.map((r: Json) => r.label.trim()),
       onDisk: await m.onDisk("journal/today.md"),
     });
     assert.equal(await m.onDisk("journal/today.md"), `# Today on ${m.backend}\n`);
   }
 
-  step("12. Sleep again: mounted projects, edits and the explorer come back");
+  step("13. Sleep again: mounted projects, the open surfaces and their drafts come back");
+  await ok(tab.write(ED, "/text", "an unsaved draft"));
+  const before = tab.surfaces().sort();
   await restart();
-  const again = updates(await rt(A, "run", ShowExplorer.id, {}), "explorer")["/"];
+  const back = new ViewClient("tab", await connect(A));
+  back.hello(before); // a reconnect names the surfaces it shows
+  await back.until(() => back.surfaces().length === before.length && back.model(ED)?.text);
+  show("surfaces after wake", back.surfaces().sort());
+  assert.deepEqual(back.surfaces().sort(), before);
+  assert.equal(back.created.length, 0, "resumed, not created again");
+  assert.equal(back.model(ED).text, "an unsaved draft");
   show(
     "explorer after wake",
-    again.projects.map(
-      (p: Json) => `${p.name}: ${p.resources.length} resources${p.error ? `, ${p.error}` : ""}`,
-    ),
+    back
+      .model(EXP)
+      .projects.map(
+        (p: Json) => `${p.label}: ${p.rows.length} rows${p.error ? `, ${p.error}` : ""}`,
+      ),
   );
   for (const m of mounts)
     assert.equal(

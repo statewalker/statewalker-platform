@@ -3,28 +3,19 @@
 // apps/files/fragments/markdown (a CodeMirror editor contributed to the files fragment's
 // `editors` point); here the page draws a plain long text field.
 
-import {
-  type A2uiMessage,
-  bind,
-  button,
-  column,
-  divider,
-  field,
-  list,
-  row,
-  surface,
-  text,
-} from "../../src/a2ui/messages.ts";
-import { Editor } from "../../src/a2ui/views.ts";
-import { provide } from "../../src/model/fragment.ts";
+import { act, bind, column, divider, field, list, row, text } from "../../src/a2ui/messages.ts";
+import { Editor, editorHead, editorRef, watchesOwn } from "../../src/a2ui/views.ts";
+import { provide, viewType } from "../../src/model/fragment.ts";
 import { adapterToken, type Rendition, type View } from "../../src/model/tokens.ts";
+import type { ViewRef } from "../../src/views/view-hub.ts";
 import { FileContent } from "../files/api.ts";
 import { outline } from "./adapters.ts";
-import { Html, RecentNotes, SaveMarkdown } from "./api.ts";
+import { Html, RecentNotes } from "./api.ts";
 import type { Link } from "./server.ts";
 
+const EDITOR = "markdown/editor";
 const HtmlView = adapterToken<View<Rendition>>("markdown/html");
-const EditorView = adapterToken<View<A2uiMessage[]>>("markdown/editor");
+const EditorView = adapterToken<View<ViewRef>>(EDITOR);
 
 const toHtml = (md: string) =>
   md
@@ -54,46 +45,42 @@ export const views = (f: Link) => [
     level: "resource",
     mime: ["text/markdown"],
     view: Editor,
-    create: (resource) => ({
-      open: async () => {
-        await resource.workspace.require(RecentNotes).opened(resource.uri);
-        return surface(
-          "editor",
-          [
-            column("root", [
-              "title",
-              "body",
-              "actions",
-              "status",
-              "divider",
-              "outline.title",
-              "outline",
-            ]),
-            text("title", bind("/title"), "h3"),
-            field("body", "Markdown", bind("/text"), "longText"),
-            row("actions", ["save"]),
-            button(
-              "save",
-              "Save",
-              SaveMarkdown,
-              { uri: bind("/uri"), text: bind("/text") },
-              "primary",
-            ),
-            text("status", bind("/status"), "caption"),
-            divider("divider"),
-            text("outline.title", "Outline", "h4"),
-            list("outline", "heading", "/outline"),
-            text("heading", bind("label")),
-          ],
-          {
-            uri: resource.uri,
-            title: resource.path,
-            text: (await resource.require(FileContent).text()) ?? "",
-            status: "",
-            outline: await outline(resource),
-          },
-        );
+    create: (resource) => ({ open: async () => editorRef(EDITOR, resource.uri) }),
+  }),
+  // The editor, a view object per note: the text is a shared field, Save writes it, and any write
+  // of the note (from this editor, another connection or a command) reloads text and outline.
+  viewType({
+    type: EDITOR,
+    fields: ["text"],
+    async load(object, { workspace }) {
+      const resource = workspace.resource(object.params.uri);
+      if (!object.data.uri) await workspace.require(RecentNotes).opened(resource.uri);
+      object.data.uri = resource.uri;
+      object.data.title = resource.path;
+      object.data.status ??= "";
+      object.data.outline = await outline(resource);
+      object.fields.text = (await resource.require(FileContent).text()) ?? "";
+    },
+    watches: watchesOwn,
+    components: () => [
+      column("root", ["head", "body", "actions", "status", "divider", "outline.title", "outline"]),
+      ...editorHead(bind("/title")),
+      field("body", "Markdown", bind("/text"), "longText"),
+      row("actions", ["save"]),
+      act("save", "Save", "save", {}, "primary"),
+      text("status", bind("/status"), "caption"),
+      divider("divider"),
+      text("outline.title", "Outline", "h4"),
+      list("outline", "heading", "/outline"),
+      text("heading", bind("label")),
+    ],
+    actions: {
+      async save({ object, scope }) {
+        const resource = scope.workspace.resource(object.params.uri);
+        await resource.require(FileContent).write(object.fields.text);
+        object.data.outline = await outline(resource);
+        object.data.status = `Saved ${resource.uri}`;
       },
-    }),
+    },
   }),
 ];

@@ -4,6 +4,10 @@
 // `opfs` and `local`. The page sends `{ id, path, body }`; the reply is `{ id, body }` (the JSON
 // the API answers).
 //
+// A subscriber connection: the page sends `{ connect: <runtime> }` with a MessagePort; this worker
+// opens the runtime's WebSocket (GET /ws/runtime/<name>, the same route as on workerd and CellB
+// on Node) and relays its messages to and from that port. The page never sees the socket.
+//
 // Source: @statewalker/cellb README, "A wrangler project in a browser worker". Simplified: one
 // worker per tab (an origin's tabs would share shards: cellb's joinProjectShards).
 
@@ -11,6 +15,11 @@ import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import { browserProjectRuntime } from "@statewalker/cellb/browser";
 
 type Host = Awaited<ReturnType<typeof browserProjectRuntime>>;
+interface Socket {
+  accept(): void;
+  send(data: string): void;
+  addEventListener(type: string, listener: (e: { data: unknown }) => void): void;
+}
 const scope = self as unknown as {
   onmessage: (e: MessageEvent) => void;
   postMessage(message: unknown): void;
@@ -39,11 +48,27 @@ try {
     }
   }
   const runtime = host.runtime;
-  scope.onmessage = async ({ data: { id, path, body } }) => {
+  scope.onmessage = async ({ data: { id, path, body, connect }, ports }) => {
+    if (connect) return relay(String(connect), ports[0]);
     const res = await runtime.fetch(new Request(`http://browser${path}`, { method: "POST", body }));
     scope.postMessage({ id, body: await res.text() });
   };
   scope.postMessage({ ready: true });
+
+  async function relay(name: string, port: MessagePort) {
+    const request = new Request(`http://browser/ws/runtime/${encodeURIComponent(name)}`);
+    // A browser drops `Upgrade` from every Request; CellB reads it from an own `headers`
+    // (cellb's `withUpgrade`, src/ws/upgrade.ts).
+    const headers = new Headers({ Upgrade: "websocket" });
+    Object.defineProperty(request, "headers", { value: headers, configurable: true });
+    const res = (await runtime.fetch(request)) as Response & { webSocket?: Socket };
+    const ws = res.webSocket;
+    if (!ws) return port.close();
+    ws.accept();
+    ws.addEventListener("message", (e) => port.postMessage(e.data));
+    ws.addEventListener("close", () => port.close());
+    port.onmessage = (e) => ws.send(e.data);
+  }
 } catch (e) {
   scope.postMessage({ failed: String((e as Error)?.stack ?? e) });
 }

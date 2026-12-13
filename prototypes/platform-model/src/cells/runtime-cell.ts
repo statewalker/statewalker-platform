@@ -15,19 +15,29 @@
 // `contribute` (no stored contribution snapshots, no stand-ins); no versions resolution. A change
 // of fragments (create, install, remove) assembles the new registry first and saves the
 // configuration only if it holds together (no taken command id, every `requires` provided).
-// One generic call surface for clients: call(uri, adapter, method, args), open(viewUri),
-// run(command, args) and action(a2uiActionMessage).
+// One generic call surface for clients: call(uri, adapter, method, args), open(viewUri) and
+// run(command, args).
+//
+// The app runtime is also the VIEW HUB (src/views, NOTES.md §11): fragments publish view objects
+// through the `Views` adapter, and `serve(port)` serves them to one subscriber connection (a
+// WebSocket to this Durable Object, a MessagePort in process). The hub's objects are stored as
+// refs and field values (kv "views") and reopened on the first connection or command after a wake.
 
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import type { Adaptable } from "../model/adaptable.ts";
 import type { Catalog } from "../model/catalog.ts";
 import { checkRequires, contribute } from "../model/fragment.ts";
 import { Registry } from "../model/registry.ts";
-import { type RuntimeApi, Settings, type SettingsApi, Vault } from "../model/runtime-api.ts";
+import { type RuntimeApi, Settings, type SettingsApi, Vault, Views } from "../model/runtime-api.ts";
 import { type ProjectDeclaration, ResourceView, Workspace } from "../model/workspace.ts";
 import { filesBackends } from "../storage/files-backends.ts";
 import { type Kv, sqlKv } from "../storage/kv.ts";
+import { serve } from "../views/serve.ts";
+import { type ViewHub as Hub, ViewHub, type ViewRef } from "../views/view-hub.ts";
+import type { Port } from "../views/wire.ts";
 import type { Env } from "./env.ts";
+
+type ViewSnapshot = ReturnType<Hub["snapshot"]>;
 
 export interface RuntimeConfig {
   id: string;
@@ -50,11 +60,6 @@ interface Active {
   workspace: Workspace;
 }
 
-/** An A2UI 1.0 `action` message: the event name is a command id, its context the arguments. */
-interface ActionMessage {
-  action: { name: string; context?: unknown };
-}
-
 export class RuntimeCell {
   readonly kv: Kv;
   readonly wakes: number;
@@ -63,6 +68,12 @@ export class RuntimeCell {
   #env: Env;
   #catalog: Catalog;
   #active: Active | undefined;
+  #hub: Promise<ViewHub> | undefined;
+  #runtime: RuntimeApi = {
+    addProject: (declaration) => this.addProject(declaration),
+    run: async (command, args) => (await this.run(command.id, args)) as never,
+    backends: filesBackends,
+  };
 
   constructor(storage: DoSqlStorage, env: Env, catalog: Catalog) {
     this.kv = sqlKv(storage.sql);
@@ -113,11 +124,7 @@ export class RuntimeCell {
     const registry = new Registry();
     const workspace = new Workspace({ id: config.id, registry, projects: config.projects });
     this.#runtimeAdapters(registry, config);
-    const runtime: RuntimeApi = {
-      addProject: (declaration) => this.addProject(declaration),
-      run: async (command, args) => (await this.run(command.id, args)) as never,
-      backends: filesBackends,
-    };
+    const runtime = this.#runtime;
     const fragments = this.fragmentIds(config).map((id) => {
       const fragment = this.#catalog.fragments.get(id);
       if (!fragment) throw new Error(`No fragment "${id}"`);
@@ -126,6 +133,10 @@ export class RuntimeCell {
     for (const fragment of fragments)
       contribute(registry, fragment, this.#link(config.id, fragment.id), { workspace, runtime });
     checkRequires(registry, fragments);
+    workspace.onChange((uri) => {
+      if (this.#active?.workspace === workspace)
+        void this.#hub?.then((hub) => hub.resourceChanged(uri));
+    });
     return { registry, workspace };
   }
 
@@ -134,6 +145,67 @@ export class RuntimeCell {
     const active = this.#assemble(config);
     this.kv.put("config", config);
     this.#active = active;
+    void this.#hub?.then((hub) => hub.prune()); // objects of a removed fragment's types go
+  }
+
+  // ---- the view hub -----------------------------------------------------------------------
+
+  /** The hub, reopened from the stored snapshot on first use after a wake. */
+  #views(): Promise<ViewHub> {
+    this.#hub ??= (async () => {
+      const self = this;
+      const hub = new ViewHub({
+        type: (type) => this.#active?.registry.viewType(type),
+        scope: {
+          get workspace() {
+            return self.#ws;
+          },
+          runtime: this.#runtime,
+        },
+      });
+      this.#ws; // assemble before the first load
+      await hub.restore(this.kv.get<ViewSnapshot>("views") ?? []);
+      const save = () => this.kv.put("views", hub.snapshot());
+      save();
+      hub.subscribe((e) => {
+        if (e.kind !== "changed") save();
+      });
+      return hub;
+    })();
+    return this.#hub;
+  }
+
+  /** Serves the hub to one subscriber connection; returns the function that stops it. Frames
+   * that arrive while the hub reopens wait. */
+  serve(port: Port): () => void {
+    const queued: { data: unknown }[] = [];
+    let deliver: ((e: { data: unknown }) => void) | undefined;
+    port.addEventListener("message", (e) => (deliver ? deliver(e) : queued.push(e)));
+    port.start?.();
+    let stop: (() => void) | undefined;
+    let stopped = false;
+    void this.#views().then((hub) => {
+      if (stopped) return;
+      stop = serve(hub, {
+        postMessage: (data) => port.postMessage(data),
+        addEventListener: (_, listener) => {
+          deliver = listener;
+          for (const e of queued.splice(0)) listener(e);
+        },
+        removeEventListener: () => {
+          deliver = undefined;
+        },
+      });
+    });
+    return () => {
+      stopped = true;
+      stop?.();
+    };
+  }
+
+  /** The surfaces the hub serves (for logs and checks). */
+  async views() {
+    return (await this.#views()).snapshot();
   }
 
   #link(runtimeId: string, fragmentId: string) {
@@ -204,12 +276,6 @@ export class RuntimeCell {
     const c = this.#ws.registry.command(command);
     if (!c) throw new Error(`No command "${command}"`);
     return await c.run(args);
-  }
-
-  async action(message: ActionMessage) {
-    const { name, context } = message.action;
-    const reply = await this.run(name, context ?? {});
-    return Array.isArray(reply) ? reply : [];
   }
 
   commands() {
@@ -301,6 +367,19 @@ export class RuntimeCell {
         };
         return settings;
       },
+    });
+
+    // The view hub, for fragments: publish, reload, close.
+    registry.add({
+      id: Views.id,
+      level: "workspace",
+      source: "runtime",
+      create: () => ({
+        open: async (ref: ViewRef) => (await (await this.#views()).open(ref)).id,
+        reload: async (id: string) => (await this.#views()).reload(id),
+        close: (id: string) => void this.#views().then((hub) => hub.remove(id)),
+        list: async () => (await this.#views()).list().map((o) => o.id),
+      }),
     });
 
     // The vault: the runtime only ever sees sealed values; unlocking happens in the client.

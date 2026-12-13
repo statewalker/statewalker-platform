@@ -14,7 +14,10 @@ And, in TypeScript: can adapters and commands be typed end to end (tokens with t
 does one fragment export its contract to another? The answers are in
 [ARCHITECTURE.md](ARCHITECTURE.md).
 
-## One scenario, twelve checks, four hosts
+**This round** (NOTES.md §11–§12): the UI as view objects that the runtime publishes and every
+subscriber connection (a tab, an agent) gets as A2UI surfaces, and a files explorer on that model.
+
+## One scenario, thirteen checks, four hosts
 
 One scenario ([scripts/scenario.ts](scripts/scenario.ts)) runs on four hosts (in process, workerd, CellB on
 Node, CellB in a browser tab) and checks each step:
@@ -35,21 +38,30 @@ Node, CellB in a browser tab) and checks each step:
 8. Laziness: which fragment instances were called since the wake.
 9. Sleep (process restart), wake: the configuration, settings and data are back, and an html view
    wakes only the files instance.
-10. The **UI comes from the runtime as A2UI**:
-    - `explorer/show` lists the projects;
-    - opening `resource://notes/readme.md` gives the markdown editor, `todo.txt` the plain one,
-      a PNG the image viewer, and a PDF the PDF fragment's viewer;
-    - Save writes through `FileContent` and sends back the new outline.
-11. **Projects on the host's storages**: each FilesApi backend the host registered besides
+10. **UI as view objects**: two connections to one runtime (a "tab" and an "agent"):
+    - `ShowExplorer` publishes the explorer: both get its surface;
+    - the tab clicks `readme.md`: both get the markdown editor;
+    - the tab types (a `setData` write): the agent sees the draft; the agent saves: the tab sees
+      the outline;
+    - a write through the JSON API reloads the open editor;
+    - `todo.txt` opens in the plain editor, a PNG in the image viewer, a PDF in the PDF viewer.
+11. **The explorer**: new folder, new file in it, rename (its editor closes everywhere), move,
+    copy, delete, properties, Open with, Close.
+12. **Projects on the host's storages**: each FilesApi backend the host registered besides
     `sqlite` (`node`, or `opfs` and `local`) gets a project mounted, a note created and saved.
     The file is then read back the way the host sees it (`node:fs`, OPFS).
-12. Sleep again: the mounted projects and their notes come back.
+13. Sleep again: a reconnecting client gets its surfaces back resumed, an unsaved draft included,
+    and the mounted projects and their notes.
 
-In the browser run, the page is then driven by clicks:
-- open a note, edit it, save, read the outline, create a note;
-- open a PDF: the page loads the PDF fragment's client half, and EmbedPDF draws the pages.
+In the browser run, the page is then driven by clicks, with an agent connected to the same
+runtime:
+- open a note (the agent sees its editor), type (the agent sees the draft), save, read the
+  outline; the agent types (the page's editor shows it); create a note;
+- open a PDF: the page loads the PDF fragment's client half, and EmbedPDF draws the pages;
+- the explorer in five states, two of them at phone width.
 
-Screenshots go to `data/browser.png` and `data/browser-pdf.png`.
+Screenshots go to `data/browser.png`, `data/browser-phone.png`, `data/browser-pdf.png` and
+`data/explorer-*.png`.
 
 ## How to run it
 
@@ -87,11 +99,12 @@ Worker. Both use esbuild, CellB's optional peer, which is why it stays in `devDe
 | `src/cells/` | the three Durable Object bodies: `runtime-cell.ts` (configuration, settings and vault adapters, the client surface), `fragment-cell.ts` (a fragment's instance), `profile-cell.ts` |
 | `src/storage/` | `kv.ts` (the JSON kv over DO SQLite), `files-backends.ts` (the backend registry and `sqlite`) |
 | `src/hosts/` | `worker.ts` (DO shells + `POST /api/<kind>/<method>`), `local-host.ts` (the cells in one process), `entry-node.ts` / `entry-browser.ts`, `node-backends.ts`, `browser-backends.ts`, `folder-handles.ts` |
-| `src/a2ui/` | `messages.ts` (A2UI 1.0 builders and types), `views.ts` (the `Editor` view), `client.ts` (what a client half gets) |
+| `src/a2ui/` | `messages.ts` (A2UI 1.0 builders and types), `views.ts` (the `Editor` view, editor refs and head), `client.ts` (what a client half gets) |
+| `src/views/` | the view hub: `view-hub.ts` (objects, types, writes, actions, snapshot), `serve.ts` (one connection), `client.ts` (a subscriber without a screen), `wire.ts` (frames, `Port`) |
 | `src/vault/` | the client half of the vault (WebCrypto) |
 | `fragments/<name>/` | one folder per fragment: `api.ts` (its contract), `index.ts`, `server.ts`, `adapters.ts`, `views.ts`, `commands.ts`, `client.ts` |
 | `apps/` | `notes.ts` (the application template), `catalog.ts` (what the host runs) |
-| `web/` | the page: `a2ui-renderer.ts`, `app.ts` (two transports), `cellb-host.ts` (CellB in a Dedicated Worker) |
+| `web/` | the page: `a2ui-renderer.ts`, `app.ts` (two transports, the hub connection, editor tabs), `cellb-host.ts` (CellB in a Dedicated Worker, relaying the hub's WebSocket) |
 | `scripts/` | `build.ts` (Rolldown), `scenario.ts`, `run.ts` (the hosts) |
 | `test/` | Vitest suites; `token-types.ts` is checked by `tsc`, not run |
 
@@ -107,6 +120,12 @@ Worker. Both use esbuild, CellB's optional peer, which is why it stays in `devDe
 - npm warns that `capnp-es` wants TypeScript 5 or 6: CellB's dependency, an optional peer; it
   does not run here.
 - `workerd did not start`: something else holds port 8799.
+- A run that prints its last step and never exits: a WebSocket or MessagePort is still open.
+  workerd waits for sockets to drain before it stops, and Node stays alive for them; the runner
+  closes its connections before each restart and at the end.
+- A PNG that opens as text in `carol/notes` or `alice/notes`: the notes app has no image
+  fragment, so the fallback editor wins. The browser run installs it (`install`) before its
+  screenshots.
 - Every run starts from empty storage (`data/` is wiped), so the scenario's `create` calls succeed.
 - `browserType.launch: Executable doesn't exist at …/chromium_headless_shell-1243/…`:
   playwright-core wants a browser build that is not installed. The run then falls back to the

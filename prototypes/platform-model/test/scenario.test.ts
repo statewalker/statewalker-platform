@@ -16,10 +16,12 @@ test("the scenario, in process", async () => {
   const dir = mkdtempSync(`${tmpdir()}/platform-model-`);
   await scenario({
     api,
+    connect: async (name) => h.connect(name),
     restart: async () => h.sleep(),
     mounts: [
       { backend: "node", root: dir, onDisk: async (p) => readFileSync(`${dir}/${p}`, "utf8") },
     ],
     log: () => {},
   });
+  h.sleep();
 });

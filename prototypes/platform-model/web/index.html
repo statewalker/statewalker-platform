@@ -1,8 +1,10 @@
 <!doctype html>
-<!-- PROTOTYPE: the page. Everything inside #explorer and #editor is A2UI sent by the app runtime. -->
+<!-- PROTOTYPE: the page. Everything inside #explorer, #editor and #other is A2UI: the surfaces of
+     the view objects the app runtime publishes. The tabs and the phone layout are the page's own. -->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>platform-model · notes</title>
     <style>
       body { font: 14px/1.4 system-ui, sans-serif; margin: 0; display: grid; grid-template: auto 1fr / 22rem 1fr; height: 100vh; }
@@ -10,7 +12,26 @@
       header button { font: inherit; }
       #status { margin-left: auto; opacity: 0.9; }
       #explorer { border-right: 1px solid #ddd; padding: 0.5rem 1rem; overflow: auto; }
-      #editor, #other { padding: 0.5rem 1rem; overflow: auto; }
+      main { overflow: auto; }
+      #editor, #other { padding: 0.5rem 1rem; }
+      #tabs { display: flex; gap: 2px; padding: 0.3rem 1rem 0; border-bottom: 1px solid #ddd; flex-wrap: wrap; }
+      #tabs button { font: inherit; border: 1px solid #ddd; border-bottom: none; background: #f4f4f4; border-radius: 4px 4px 0 0; padding: 0.2rem 0.6rem; }
+      #tabs button.active { background: white; font-weight: 600; }
+      #back { display: none; }
+      .a2ui-button.tree { border: none; background: none; text-align: left; white-space: pre; cursor: pointer; padding: 0.1rem 0.3rem; color: #222; }
+      .a2ui-button.selected { border: none; text-align: left; white-space: pre; cursor: pointer; padding: 0.1rem 0.3rem; background: #dde8fb; color: #222; border-radius: 3px; }
+      .a2ui-image { max-width: 100%; }
+      .a2ui-text { white-space: pre-wrap; }
+      .file-transfer { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+      /* Phones (#635): one column; the tree, or the editor with a way back. */
+      @media (max-width: 700px) {
+        body { grid-template: auto 1fr / 1fr; }
+        header { grid-column: 1; flex-wrap: wrap; }
+        #explorer { border-right: none; }
+        body.editing #explorer, body:not(.editing) main { display: none; }
+        #back { display: inline-block; }
+        .a2ui-button.tree, .a2ui-button.selected { padding: 0.5rem 0.3rem; font-size: 16px; }
+      }
       .a2ui-column, .a2ui-list { display: flex; flex-direction: column; gap: 0.4rem; }
       .a2ui-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: end; }
       .a2ui-card { border: 1px solid #ddd; border-radius: 6px; padding: 0.5rem; }
@@ -33,7 +54,11 @@
       <span id="status"></span>
     </header>
     <aside id="explorer"></aside>
-    <main><div id="editor"></div><div id="other"></div></main>
+    <main>
+      <nav id="tabs"><button type="button" id="back">← Files</button></nav>
+      <div id="editor"></div>
+      <div id="other"></div>
+    </main>
     <script type="module" src="./build/app.js"></script>
   </body>
 </html>

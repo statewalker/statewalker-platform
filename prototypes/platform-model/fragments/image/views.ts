@@ -1,25 +1,48 @@
 // Three views of one image (statewalker-root#705: "a PNG as a smaller image, or as metadata
-// JSON"), plus its "editor". The "image" here is text "PNG <w>x<h>" so the prototype needs no codec.
+// JSON"), plus its "editor", a view object that shows the image. A real image (PNG, JPEG, GIF,
+// WebP) is shown as a data: URL, its size read from a PNG's header; the scenario's stand-in image
+// is text "PNG <w>x<h>", so the thumbnail needs no codec.
+// Source of the viewer: statewalker-platform apps/files fragments/image-viewer (an <img> over the
+// file's blob URL). Dropped: zoom and pan.
 
-import { type A2uiMessage, column, surface, text } from "../../src/a2ui/messages.ts";
-import { Editor } from "../../src/a2ui/views.ts";
-import { provide } from "../../src/model/fragment.ts";
+import { bind, column, image, text } from "../../src/a2ui/messages.ts";
+import { Editor, editorHead, editorRef, watchesOwn } from "../../src/a2ui/views.ts";
+import { provide, viewType } from "../../src/model/fragment.ts";
 import { adapterToken, type Rendition, type View } from "../../src/model/tokens.ts";
 import type { Resource } from "../../src/model/workspace.ts";
+import type { ViewRef } from "../../src/views/view-hub.ts";
 import { FileContent } from "../files/api.ts";
 import { type ImageMeta, MetaView, ThumbView } from "./api.ts";
 
 const Meta = adapterToken<View<Rendition & { body: ImageMeta }>>("image/meta");
 const Thumbnail = adapterToken<View<Rendition>>("image/thumbnail");
-const Viewer = adapterToken<View<A2uiMessage[]>>("image/viewer");
+const VIEWER = "image/viewer";
+const Viewer = adapterToken<View<ViewRef>>(VIEWER);
 
 const IMAGES = ["image/*"];
 
+const SIGNATURES: [string, number[]][] = [
+  ["PNG", [0x89, 0x50, 0x4e, 0x47]],
+  ["JPEG", [0xff, 0xd8, 0xff]],
+  ["GIF", [0x47, 0x49, 0x46, 0x38]],
+  ["WEBP", [0x52, 0x49, 0x46, 0x46]],
+];
+
+const formatOf = (b: Uint8Array) =>
+  SIGNATURES.find(([, sig]) => sig.every((x, i) => b[i] === x))?.[0];
+
 const meta = (resource: Resource) =>
   resource.memo("image/meta", async (): Promise<ImageMeta> => {
-    const content = (await resource.require(FileContent).text()) ?? "";
-    const [, format = "", w = "0", h = "0"] = content.match(/^(\w+) (\d+)x(\d+)/) ?? [];
-    return { format, width: Number(w), height: Number(h) };
+    const bytes = (await resource.require(FileContent).bytes()) ?? new Uint8Array();
+    const format = formatOf(bytes);
+    if (format === "PNG" && bytes.length >= 24) {
+      const view = new DataView(bytes.buffer, bytes.byteOffset); // IHDR: width, height at 16, 20
+      return { format, width: view.getUint32(16), height: view.getUint32(20) };
+    }
+    if (format) return { format, width: 0, height: 0 };
+    const content = new TextDecoder().decode(bytes);
+    const [, f = "", w = "0", h = "0"] = content.match(/^(\w+) (\d+)x(\d+)/) ?? [];
+    return { format: f, width: Number(w), height: Number(h) };
   });
 
 export const views = () => [
@@ -51,17 +74,30 @@ export const views = () => [
     level: "resource",
     mime: IMAGES,
     view: Editor,
-    create: (resource) => ({
-      open: async () => {
-        const m = await meta(resource);
-        const thumb = await resource.view(ThumbView, { w: "256" }).open();
-        return surface("editor", [
-          column("root", ["title", "meta", "thumb"]),
-          text("title", resource.path, "h3"),
-          text("meta", `${m.format} image, ${m.width} × ${m.height}`),
-          text("thumb", `Thumbnail: ${thumb.body}`, "caption"),
-        ]);
-      },
-    }),
+    create: (resource) => ({ open: async () => editorRef(VIEWER, resource.uri) }),
+  }),
+  viewType({
+    type: VIEWER,
+    async load(object, { workspace }) {
+      const resource = workspace.resource(object.params.uri);
+      const m = await meta(resource);
+      const real = formatOf((await resource.require(FileContent).bytes()) ?? new Uint8Array());
+      object.data.title = resource.path;
+      object.data.meta = `${m.format} image${m.width ? `, ${m.width} × ${m.height}` : ""}`;
+      object.data.src = real
+        ? `data:${resource.mime};base64,${await resource.require(FileContent).base64()}`
+        : "";
+      object.data.thumb = real
+        ? ""
+        : `Thumbnail: ${(await resource.view(ThumbView, { w: "256" }).open()).body}`;
+    },
+    watches: watchesOwn,
+    components: () => [
+      column("root", ["head", "meta", "image", "thumb"]),
+      ...editorHead(bind("/title")),
+      text("meta", bind("/meta")),
+      image("image", bind("/src")),
+      text("thumb", bind("/thumb"), "caption"),
+    ],
   }),
 ];

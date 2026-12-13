@@ -3,7 +3,7 @@
 
 import { FileContent, SaveFile } from "../fragments/files/api.ts";
 import { Html } from "../fragments/markdown/api.ts";
-import { button, data } from "../src/a2ui/messages.ts";
+import { button } from "../src/a2ui/messages.ts";
 import { Editor } from "../src/a2ui/views.ts";
 import { command, defineFragment, defineServer, provide } from "../src/model/fragment.ts";
 import { adapterToken, type View } from "../src/model/tokens.ts";
@@ -23,16 +23,16 @@ provide(FileContent, {
   create: () => "not a FileContent",
 });
 
-// A view provider's result must match its view token: an "editor" opens to A2UI messages.
+// A view provider's result must match its view token: an "editor" opens to a view object's ref.
 const HtmlLike = adapterToken<View<{ mime: string; body: unknown }>>("x/html");
 provide(HtmlLike, { level: "resource", view: Html, create: () => undefined });
 // @ts-expect-error an html rendition is not an editor surface
 provide(HtmlLike, { level: "resource", view: Editor, create: () => undefined });
 
 // A command gets its token's arguments and must reply with its result.
-command(SaveFile, async (_scope, { uri, text }) => [data("editor", "/status", `${uri}: ${text}`)]);
+command(SaveFile, async (_scope, { uri, text }) => `${uri}: ${text}`);
 // @ts-expect-error SaveFile has no `path` argument
-command(SaveFile, async (_scope, { path }) => [path]);
+command(SaveFile, async (_scope, { path }) => path);
 
 // A button's context is checked against the command's arguments (literals or bindings).
 button("b", "Save", SaveFile, { uri: "resource://p/a.md", text: { "@path": "/text" } });

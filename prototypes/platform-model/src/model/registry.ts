@@ -14,6 +14,7 @@
 // declared condition (MIME patterns), as data the registry can list and explain; lookup is
 // synchronous (adaptable.ts). Commands sit in the same table so a fragment's removal takes both.
 
+import type { ViewType } from "../views/view-hub.ts";
 import type { Adaptable, Level } from "./adaptable.ts";
 
 export interface Provider {
@@ -40,6 +41,8 @@ export interface Command {
 export class Registry {
   #providers: Provider[] = [];
   #commands = new Map<string, Command>();
+  /** View object types (src/views), by type name, with who contributed each. */
+  #viewTypes = new Map<string, ViewType & { source: string }>();
   revision = 0;
 
   add(provider: Provider): () => void {
@@ -58,6 +61,15 @@ export class Registry {
     this.#commands.set(command.id, command);
   }
 
+  addViewType(type: ViewType & { source: string }): void {
+    if (this.#viewTypes.has(type.type)) throw new Error(`View type "${type.type}" is taken`);
+    this.#viewTypes.set(type.type, type);
+  }
+
+  viewType(type: string): ViewType | undefined {
+    return this.#viewTypes.get(type);
+  }
+
   command(id: string): Command | undefined {
     return this.#commands.get(id);
   }
@@ -74,6 +86,7 @@ export class Registry {
   removeSource(source: string): void {
     this.#providers = this.#providers.filter((p) => p.source !== source);
     for (const [id, c] of this.#commands) if (c.source === source) this.#commands.delete(id);
+    for (const [id, t] of this.#viewTypes) if (t.source === source) this.#viewTypes.delete(id);
     this.revision++;
   }
 
