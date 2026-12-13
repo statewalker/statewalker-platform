@@ -52,12 +52,14 @@ import {
 } from "../fragments/workbench/api.ts";
 import { Vault } from "../src/model/runtime-api.ts";
 import type { CommandToken } from "../src/model/tokens.ts";
+import { servePageFiles } from "../src/storage/page-files.ts";
 import {
   createVault,
   seal,
   unlockVault,
   unseal,
   type VaultHeader,
+  vaultAgent,
 } from "../src/vault/vault-client.ts";
 import type { Port } from "../src/views/runtime-views.ts";
 import { Subscriber } from "../src/views/subscriber.ts";
@@ -130,8 +132,9 @@ export async function scenario({
   log = console.log,
 }: {
   api: Api;
-  /** A subscriber connection to a runtime's view hub (a WebSocket, a MessagePort). */
-  connect: (runtime: string) => Promise<Port>;
+  /** A subscriber connection to a runtime's view hub (a WebSocket, a MessagePort), or, `storage`,
+   * a page's storage connection to it (what the page serves: its storages, its vault). */
+  connect: (runtime: string, kind?: "runtime" | "storage") => Promise<Port>;
   restart: () => Promise<unknown>;
   mounts?: Mounted[];
   /** An S3 endpoint and a bucket the scenario may write under its own prefix (step 15). */
@@ -727,6 +730,17 @@ export async function scenario({
     await run(WriteFile, { uri: `${DOCS}/data.json`, text: '{"a":1}' }, F);
     await run(ShowExplorer, {}, F);
     const S3_ROOT = "resource://s3-team-bucket";
+    // The key goes to alice's vault, sealed by a page holding it (her password from step 7): here
+    // a client on the page's storage connection, as a page serves it.
+    const vaultPage = async () =>
+      servePageFiles(
+        (await connect(F, "storage")) as never,
+        async () => {
+          throw new Error("no storages here");
+        },
+        vaultAgent(async () => "correct horse"),
+      );
+    await vaultPage();
     const added = await run(
       AddConnection,
       {
@@ -742,13 +756,28 @@ export async function scenario({
     show("added", added);
     assert.deepEqual([added.project, added.status], ["s3-team-bucket", { ok: true }]);
     assert.equal(added.secretAccessKey, undefined);
-    const described = JSON.stringify(await rt(F, "describe"));
-    assert.ok(described.includes("s3-team-bucket") && !described.includes('"secretAccessKey"'));
+    const described = ((await rt(F, "describe")) as Json).projects.find(
+      (p: Json) => p.name === "s3-team-bucket",
+    );
+    // the key's place holds a reference to the vault (RustFS's key ID and key can be equal)
+    assert.match(described.files.s3.secretAccessKey, /^vault:/);
     assert.deepEqual(
       (await run(ListConnections, {}, F)).connections.map((c: Json) => [c.id, c.secretAccessKey]),
       [["team-bucket", undefined]],
     );
     await ftab.until(() => rowsOf(ftab).includes(S3_ROOT));
+    // the mount is alice's (her profile), its key a reference to her vault, and no stored byte
+    // holds the key
+    const stored = ((await api("profile", "alice", "getSetting", "runtime/mounts")) as Json[]).find(
+      (m) => m.name === "s3-team-bucket",
+    );
+    show("the mount in alice's profile", stored.files.s3);
+    assert.equal(stored.files.s3.secretAccessKey, "vault:mounts/s3-team-bucket/secretAccessKey");
+    assert.ok(
+      !JSON.stringify(
+        await api("profile", "alice", "vaultGet", stored.files.s3.secretAccessKey.slice(6)),
+      ).includes(s3.secretAccessKey),
+    );
 
     await run(WriteFile, { uri: `${S3_ROOT}/hello.md`, text: "# Hello S3\n" }, F);
     assert.equal(await s3.object(`${s3.prefix}/hello.md`), "# Hello S3\n");
@@ -778,6 +807,17 @@ export async function scenario({
       ftab.model(`editor:${S3_ROOT}/team/welcome.md`).outline,
     );
 
+    // after a sleep the runtime holds no key: a page holding the vault unseals it again
+    await restart();
+    ftab.reconnect(await connect(F));
+    await vaultPage();
+    // and her other runtime, woken, has the bucket too; bob's has not
+    const names = async (id: string) =>
+      ((await rt(id, "describe")) as Json).projects.map((p: Json) =>
+        typeof p === "string" ? p : p.name,
+      );
+    assert.ok((await names(A)).includes("s3-team-bucket"));
+    assert.ok(!(await names(B)).includes("s3-team-bucket"));
     assert.deepEqual(await run(TestConnection, { id: "team-bucket" }, F), { ok: true });
     const broken = await run(
       EditConnection,

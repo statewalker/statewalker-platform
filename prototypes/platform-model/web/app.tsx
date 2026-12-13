@@ -54,6 +54,7 @@ import { Badge } from "./ui/card.tsx";
 import { fileIconName, Icon } from "./ui/icons.tsx";
 import type { MenuEntry } from "./ui/menu.tsx";
 import { cn } from "./ui/utils.ts";
+import { pageVault, VaultDialog } from "./vault.tsx";
 import { PageItems, PageTexts, useModel, useNarrow, useT } from "./workbench.tsx";
 
 const EXPLORER = "explorer";
@@ -332,6 +333,11 @@ function usePageItems(): Record<string, MenuEntry[]> {
             },
           ]
         : []),
+      {
+        label: t("menu.lockVault", "Lock Vault"),
+        icon: "lock",
+        onSelect: () => pageVault.lock(),
+      },
     ],
   };
 }
@@ -402,6 +408,7 @@ function Shell({ client, registry }: AppProps) {
               <Dock key={dockKey} mirror={mirror} client={client} />
             )
           ) : null}
+          <VaultDialog />
         </div>
       </PageItems.Provider>
     </MirrorCtx.Provider>
@@ -455,8 +462,8 @@ const bridged: Port[] = [];
 Object.assign(window, {
   pm: {
     call,
-    async connect(name: string) {
-      const p = await connect(name);
+    async connect(name: string, kind?: "runtime" | "storage") {
+      const p = await connect(name, undefined, kind);
       const id = bridged.push(p) - 1;
       p.addEventListener("message", (e) =>
         (window as unknown as { pmFrame(i: number, d: unknown): void }).pmFrame(id, e.data),

@@ -1,11 +1,13 @@
 // The files fragment's adapters: every project gets its storage as a FilesApi (a webrun-files-rpc
 // client whose calls go to this fragment's instance, or for a storage a page holds, to that
 // page), every resource its content through it.
+// A storage spec may name secrets as `vault:<key>` (an S3 key): the user's vault fills them in for
+// each call, so the stored spec never holds one.
 
 import { tryReadFile, tryReadText, writeText } from "@statewalker/webrun-files";
 import { type FilesRpc, newFilesRpcClient } from "@statewalker/webrun-files-rpc";
 import { provide } from "../../src/model/fragment.ts";
-import { PageFiles } from "../../src/model/runtime-api.ts";
+import { PageFiles, Vault } from "../../src/model/runtime-api.ts";
 import type { Project } from "../../src/model/workspace.ts";
 import { isPageBackend } from "../../src/storage/page-files.ts";
 import { FileContent, type FilesSpec, ProjectFiles } from "./api.ts";
@@ -28,13 +30,14 @@ export const adapters = (f: Link) => [
       // a storage a page holds is called through the page; any other, through this
       // fragment's instance
       const page = isPageBackend(spec.backend) ? project.workspace.require(PageFiles) : undefined;
+      const vault = project.workspace.require(Vault);
       const rpc = new Proxy({} as FilesRpc, {
         get:
           (_, method) =>
-          (...args: unknown[]) =>
+          async (...args: unknown[]) =>
             page
               ? page.call(spec, method as string, args)
-              : f.server.rpc(spec, method as keyof FilesRpc, args),
+              : f.server.rpc(await vault.fill(spec), method as keyof FilesRpc, args),
       });
       const files = newFilesRpcClient({ rpc });
       return {

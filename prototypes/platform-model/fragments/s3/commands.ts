@@ -1,15 +1,17 @@
 // The S3 fragment's commands. A connection is a project of the workspace (`s3-<id>`) whose
-// storage spec holds the whole connection, its secret key with it; that spec stays in the app
-// runtime's configuration and travels only to the files fragment's instance, which opens the
-// bucket (src/storage/s3/backend.ts). Every answer leaves the secret key out, and the dialogs
-// never show it back: editing leaves it empty ("leave empty to keep").
+// storage spec holds the whole connection. It is the user's mount, stored in their profile (every
+// runtime of theirs mounts it), and its secret key is in their vault: the spec holds a reference,
+// `vault:mounts/s3-<id>/secretAccessKey`, which the files fragment fills in for each call to its
+// instance, the one that opens the bucket (src/storage/s3/backend.ts). Every answer leaves the
+// secret key out, and the dialogs never show it back: editing leaves it empty ("leave empty to
+// keep").
 //
 // Source: statewalker-platform apps/files fragments/s3/client/commands.ts and connections.ts
 // (add, edit, remove, test, list; the id from the name; a changed endpoint, bucket, prefix or key
-// id asks for the secret again). Dropped: the vault (NOTES.md §14).
+// id asks for the secret again).
 
 import { command } from "../../src/model/fragment.ts";
-import { Views } from "../../src/model/runtime-api.ts";
+import { isVaultRef, Vault, Views } from "../../src/model/runtime-api.ts";
 import type { Project, Workspace } from "../../src/model/workspace.ts";
 import type { S3Connection } from "../../src/storage/s3/backend.ts";
 import { ProjectFiles } from "../files/api.ts";
@@ -35,6 +37,9 @@ const PREFIX = "s3-";
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 /** Changing one of these needs the secret key again. */
 const KEY_FIELDS = ["endpoint", "bucket", "prefix", "accessKeyId"] as const;
+
+/** Where a storage's secret key is in the user's vault. */
+const secretKey = (project: string) => `mounts/${project}/secretAccessKey`;
 
 const specOf = (project: Project) =>
   (project.options.files as { backend?: string; s3?: S3Connection } | undefined) ?? {};
@@ -120,10 +125,7 @@ async function ask(workspace: Workspace, title: string, c: S3ConnectionInput, ed
   const t = await textsOf(workspace);
   const answer = await workspace.require(Workbench).ask({
     title,
-    message: t(
-      "form.message",
-      "The secret key is kept by this app runtime and is never shown again.",
-    ),
+    message: t("form.message", "The secret key is kept in your vault and is never shown again."),
     inputs: inputs(t, c, editing),
     choices: [
       { id: "save", label: t("form.save", "Save"), variant: "primary" },
@@ -188,7 +190,10 @@ export const commands = () => [
           id = `${slug(c.title || c.bucket || "")}-${i}`;
       if (taken.has(`${PREFIX}${id}`)) throw new Error(`S3 storage "${id}" exists`);
       const s3 = connectionOf(c);
-      runtime.addProject({
+      s3.secretAccessKey = await workspace
+        .require(Vault)
+        .put(secretKey(`${PREFIX}${id}`), s3.secretAccessKey);
+      await runtime.addProject({
         name: `${PREFIX}${id}`,
         title: c.title || s3.bucket,
         files: { backend: "s3", s3 },
@@ -238,8 +243,12 @@ export const commands = () => [
         c.secretAccessKey = stored.secretAccessKey;
       }
       const s3 = connectionOf(c);
-      runtime.removeProject(project.name);
-      runtime.addProject({
+      if (!isVaultRef(s3.secretAccessKey))
+        s3.secretAccessKey = await workspace
+          .require(Vault)
+          .put(secretKey(project.name), s3.secretAccessKey);
+      await runtime.removeProject(project.name);
+      await runtime.addProject({
         name: project.name,
         title: c.title || s3.bucket,
         files: { backend: "s3", s3 },
@@ -282,7 +291,8 @@ export const commands = () => [
       const views = workspace.require(Views);
       for (const v of await views.list())
         if (v.startsWith(`editor:${project.root}/`)) views.close(v);
-      runtime.removeProject(project.name);
+      await runtime.removeProject(project.name);
+      await workspace.require(Vault).remove(secretKey(project.name));
       await refresh(workspace);
       return { removed: true };
     },

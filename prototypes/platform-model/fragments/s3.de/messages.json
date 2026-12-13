@@ -12,7 +12,7 @@
   "form.accessKeyId": "Zugriffsschlüssel-ID",
   "form.secret": "Geheimer Zugriffsschlüssel",
   "form.keep": "Leer lassen, um ihn zu behalten",
-  "form.message": "Der geheime Schlüssel bleibt bei dieser App-Laufzeit und wird nie wieder angezeigt.",
+  "form.message": "Der geheime Schlüssel wird in Ihrem Tresor aufbewahrt und nie wieder angezeigt.",
   "form.save": "Speichern",
   "form.cancel": "Abbrechen",
   "add.title": "S3-Speicher hinzufügen",

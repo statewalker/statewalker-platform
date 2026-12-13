@@ -10,12 +10,16 @@
 // The protocol is webrun-files-rpc's (one call per method, content in chunks), as JSON frames:
 //   runtime -> page  { id, spec, method, args }
 //   page -> runtime  { id, value } | { id, error }
+// The same connection carries the runtime's vault requests (src/vault/vault-client.ts): the page
+// holds the vault's key, so it seals the secrets the runtime keeps and unseals them for it:
+//   runtime -> page  { id, vault: VaultRequest }
 // Bytes travel as { $bytes: base64 }. A call waits at most 30 s; with no page connected it fails
 // at once, and the explorer shows the error under the storage's root (the files are where the
 // page keeps them, nowhere else).
 
 import type { FilesApi } from "@statewalker/webrun-files";
 import { type FilesRpc, newFilesRpcServer } from "@statewalker/webrun-files-rpc";
+import type { VaultAgent, VaultAnswer, VaultRequest } from "../vault/vault-client.ts";
 import type { FilesSpec } from "./files-backends.ts";
 
 /** The backends a page serves. */
@@ -87,32 +91,47 @@ export class PageFilesHub {
   }
 
   call(spec: FilesSpec, method: keyof FilesRpc, args: unknown[]): Promise<unknown> {
+    const where = `${spec.backend}: ${spec.root ?? spec.handle}`;
+    return this.#send(
+      { spec, method, args },
+      30_000,
+      `This storage is kept by a browser (${where}): open the app there`,
+      `The page holding ${where} did not answer`,
+    );
+  }
+
+  /** Asks the latest page for its vault: it may ask the person for the password first, so it
+   * waits longer. */
+  vault(request: VaultRequest): Promise<VaultAnswer> {
+    return this.#send(
+      { vault: request },
+      300_000,
+      "The vault is locked: open the app in a browser and unlock it",
+      "The vault was not unlocked in time",
+    ) as Promise<VaultAnswer>;
+  }
+
+  #send(message: object, timeout: number, none: string, late: string): Promise<unknown> {
     const page = this.#pages.at(-1);
-    if (!page)
-      return Promise.reject(
-        new Error(
-          `This storage is kept by a browser (${spec.backend}: ${spec.root ?? spec.handle}): open the app there`,
-        ),
-      );
+    if (!page) return Promise.reject(new Error(none));
     const id = this.#next++;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.#pending.delete(id);
-        reject(
-          new Error(`The page holding ${spec.backend}: ${spec.root ?? spec.handle} did not answer`),
-        );
-      }, 30_000);
+        reject(new Error(late));
+      }, timeout);
       this.#pending.set(id, { resolve, reject, timer });
-      page.postMessage(encode({ id, spec, method, args }));
+      page.postMessage(encode({ id, ...message }));
     });
   }
 }
 
 /** The page's end: opens each storage once (`open`) and answers the runtime's calls with a
- * FilesRpc server over it. */
+ * FilesRpc server over it; answers its vault requests with `vault`, if this end holds one. */
 export function servePageFiles(
   port: FramePort,
   open: (spec: FilesSpec) => Promise<FilesApi>,
+  vault?: VaultAgent,
 ): void {
   const servers = new Map<string, Promise<ReturnType<typeof newFilesRpcServer>>>();
   const serverOf = (spec: FilesSpec) => {
@@ -126,13 +145,24 @@ export function servePageFiles(
     return server;
   };
   port.addEventListener("message", async ({ data }) => {
-    const { id, spec, method, args } = decode(String(data)) as {
+    const {
+      id,
+      spec,
+      method,
+      args,
+      vault: request,
+    } = decode(String(data)) as {
       id: number;
       spec: FilesSpec;
       method: keyof FilesRpc;
       args: unknown[];
+      vault?: VaultRequest;
     };
     try {
+      if (request) {
+        if (!vault) throw new Error("This client holds no vault");
+        return port.postMessage(encode({ id, value: await vault.answer(request) }));
+      }
       const rpc = await serverOf(spec);
       const value = await (rpc[method] as (...a: unknown[]) => Promise<unknown>)(...args);
       port.postMessage(encode({ id, value: value ?? null }));

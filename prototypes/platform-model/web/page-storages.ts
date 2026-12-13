@@ -16,6 +16,7 @@ import { folderHandles } from "../src/hosts/folder-handles.ts";
 import type { FilesSpec } from "../src/storage/files-backends.ts";
 import { servePageFiles } from "../src/storage/page-files.ts";
 import { connect, rt, run } from "./platform.ts";
+import { pageVault } from "./vault.tsx";
 
 type Permissioned = FileSystemDirectoryHandle & {
   queryPermission?(o: { mode: string }): Promise<PermissionState>;
@@ -49,11 +50,12 @@ export const pageStorages = {
   local: typeof window !== "undefined" && "showDirectoryPicker" in window,
 };
 
-/** Serves this page's storages to runtime `name`, connecting again when the socket closes. */
+/** Serves this page's storages and its vault to runtime `name`, connecting again when the socket
+ * closes. */
 export async function servePageStorages(name: string): Promise<void> {
   const attach = async () => {
     const port = await connect(name, () => setTimeout(() => void attach(), 1000), "storage");
-    servePageFiles(port as Parameters<typeof servePageFiles>[0], open);
+    servePageFiles(port as Parameters<typeof servePageFiles>[0], open, pageVault);
   };
   await attach();
 }

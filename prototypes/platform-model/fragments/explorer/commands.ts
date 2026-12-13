@@ -658,7 +658,7 @@ export const commands = () => [
       const at = mountPointOf(mountPoint ?? name);
       const taken = workspace.projects().find((p) => p.mountPoint === at);
       if (taken) throw new Error(`"${at}" is the mount point of ${taken.title}`);
-      runtime.addProject({
+      await runtime.addProject({
         name,
         ...(title ? { title } : {}),
         ...(mountPoint ? { mountPoint: at } : {}),
@@ -681,7 +681,7 @@ export const commands = () => [
       const before = workspace.project(name);
       const at = mountPoint === undefined ? before.mountPoint : mountPointOf(mountPoint);
       const from = before.root;
-      runtime.updateProject(name, {
+      await runtime.updateProject(name, {
         ...(title === undefined ? {} : { title: title.trim() || name }),
         ...(mountPoint === undefined ? {} : { mountPoint: at }),
       });
@@ -735,7 +735,7 @@ export const commands = () => [
       }
       const mounted = workspace.project(name).root;
       await closeEditors(workspace, mounted);
-      runtime.removeProject(name);
+      await runtime.removeProject(name);
       const views = workspace.require(Views);
       for (const id of await views.list()) {
         const view = await views.get(id);

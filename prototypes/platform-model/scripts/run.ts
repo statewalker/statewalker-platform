@@ -69,7 +69,7 @@ async function runNode() {
     JSON.parse(JSON.stringify((await h.api(kind, name, method, ...args)) ?? null)) ?? undefined;
   await scenario({
     api,
-    connect: async (name) => h.connect(name),
+    connect: async (name, kind) => h.connect(name, kind),
     restart: async () => h.sleep(),
     mounts: [nodeMount(`${root}data/node-folder`)],
     s3: await s3Target("node"),
@@ -137,9 +137,9 @@ const app :Workerd.Worker = (
       await start();
     };
     const sockets: WebSocket[] = []; // closed before a restart: workerd waits for them to drain
-    const connect = (name: string) =>
+    const connect = (name: string, kind = "runtime") =>
       new Promise<Port>((resolve, reject) => {
-        const ws = new WebSocket(`ws://127.0.0.1:8799/ws/runtime/${encodeURIComponent(name)}`);
+        const ws = new WebSocket(`ws://127.0.0.1:8799/ws/${kind}/${encodeURIComponent(name)}`);
         sockets.push(ws);
         ws.onopen = () => resolve(socketPort(ws));
         ws.onerror = () => reject(new Error("no WebSocket to workerd"));
@@ -164,9 +164,9 @@ async function runCellb() {
   try {
     const api = viaFetch((req) => project.fetch(req));
     // The upgrade as CellB answers it in process: the 101's webSocket is the client end.
-    const connect = async (name: string) => {
+    const connect = async (name: string, kind = "runtime") => {
       const res = (await project.fetch(
-        new Request(`http://local/ws/runtime/${encodeURIComponent(name)}`, {
+        new Request(`http://local/ws/${kind}/${encodeURIComponent(name)}`, {
           headers: { Upgrade: "websocket" },
         }),
       )) as Response & { webSocket?: WebSocket & { accept(): void } };
@@ -286,10 +286,12 @@ async function runBrowser() {
   await buildWeb();
   const server = await servePage(8798);
   const { chromium } = await import("playwright-core");
-  // Playwright's own Chromium if installed, else the machine's Chrome (CHROME=/path overrides)
-  const browser = await chromium
-    .launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {})
-    .catch(() => chromium.launch({ channel: "chrome" }));
+  // The machine's Chrome if there is one, else Playwright's own Chromium (CHROME=/path overrides).
+  // Playwright's headless shell closes the tab when the CellB worker writes to a picked folder
+  // (step 12's "local" storage), so it comes second.
+  const browser = await (process.env.CHROME
+    ? chromium.launch({ executablePath: process.env.CHROME })
+    : chromium.launch({ channel: "chrome" }).catch(() => chromium.launch()));
   const page = await (await browser.newContext()).newPage();
   page.on("pageerror", (e) => console.log("page error:", e.message));
   const open = async (query: string) => {
@@ -329,8 +331,11 @@ async function runBrowser() {
       for (const l of listeners.get(id) ?? []) l({ data });
     });
     let sent = Promise.resolve();
-    const connect = async (name: string): Promise<Port> => {
-      const id = (await page.evaluate((n) => (window as Json).pm.connect(n), name)) as number;
+    const connect = async (name: string, kind = "runtime"): Promise<Port> => {
+      const id = (await page.evaluate(([n, k]) => (window as Json).pm.connect(n, k), [
+        name,
+        kind,
+      ] as const)) as number;
       listeners.set(id, new Set());
       return {
         // one after another, so frames keep their order
@@ -590,6 +595,11 @@ async function runBrowser() {
       await dialog.getByLabel("Secret access key").fill(s3.secretAccessKey);
       await shot("7-add-s3");
       await dialog.getByRole("button", { name: "Save" }).click();
+      // the key goes to carol's vault: she has none yet, so the page asks for its password
+      const vault = page.getByRole("dialog", { name: "Create Your Vault" });
+      await vault.getByLabel("Vault password").fill("carol's password");
+      await shot("7-vault");
+      await vault.getByRole("button", { name: "Create" }).click();
       await page
         .getByRole("status")
         .filter({ hasText: 'S3 storage "team-bucket" mounted' })

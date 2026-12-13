@@ -27,6 +27,8 @@ does one fragment export its contract to another? The answers are in
   storage, edited in Settings › Mounts; Markdown in CodeMirror with a preview or in a rich-text
   editor (Portable Text), the default picked in the settings; the browser's own storages (OPFS, a
   picked folder) mountable on every host.
+- the user's mounts stored in their profile, so every runtime of theirs has them, and storage
+  keys in their vault, sealed and unsealed by a page holding the password (NOTES.md §17).
 
 The rounds before (NOTES.md §11–§13) built:
 - the UI as view objects, on statewalker-shared's `shared-views` and `shared-views-react`
@@ -174,14 +176,14 @@ which is why esbuild stays in `devDependencies`.
 | `src/hosts/` | `worker.ts` (DO shells + `POST /api/<kind>/<method>`), `local-host.ts` (the cells in one process), `entry-node.ts` / `entry-browser.ts`, `node-backends.ts`, `browser-backends.ts`, `folder-handles.ts` |
 | `src/a2ui/` | `messages.ts` (A2UI 1.0 builders and types), `views.ts` (the `Editor` view, editor refs and head), `client.ts` (what a client half gets: the instance context, `draftText`), `code-editor.ts` (CodeMirror for the client halves) |
 | `src/views/` | `shared-views/` (copied: the hub, the server and client stubs, the A2UI profile), `runtime-views.ts` (the fragments' view types on that hub), `subscriber.ts` (a client stub for the scenario and tests) |
-| `src/vault/` | the client half of the vault (WebCrypto) |
+| `src/vault/` | the client half of the vault (WebCrypto), and `vaultAgent`, which answers a runtime's seal and unseal requests |
 | `fragments/<name>/` | one folder per fragment: `api.ts` (its contract), `index.ts`, `server.ts`, `adapters.ts`, `views.ts`, `commands.ts`, `client.ts` |
 | `apps/` | `files.ts` (the Files application: the page's default), `notes.ts`, `catalog.ts` (what the host runs) |
 | `fragments/portable-text/` | the rich-text Markdown editor (Portable Text), a client half in React |
 | `fragments/workbench/`, `explorer/`, `s3/`, `l10n/` | the menus, dialogs, notifications and settings dialog; the files commands, the Explorer, File Properties, file panels; S3 storages; the display language and the texts in it |
 | `fragments/<name>.<locale>/` | a fragment's sidecars, one per language (`explorer.fr`): a `messages.json`, an `index.ts` (`defineSidecar`), and `assets/` files replacing the fragment's in that language |
 | `fragments/<name>/assets/` | a fragment's files (icons), declared in its `index.ts` (`assets`), served as `web/build/fragments/<id>/assets/` |
-| `web/` | the page: `app.tsx` (DockView, the phone stack), `components.tsx` (shadcn components for every A2UI type), `workbench.tsx` (the menu bar, dialogs, toasts, keys, the page's texts), `files-components.tsx` (the windowed tree, file panels, the mounts table), `page-storages.ts` (OPFS and picked folders, served to the runtime over `/ws/storage/`), `settings-dialog.tsx`, `platform.ts` (the two transports, connections), `shared-views-react/` (copied), `ui/` (shadcn/ui, copied), `styles.css` (Tailwind, the tokens, DockView's theme), `cellb-host.ts` (CellB in a Dedicated Worker, relaying the hub's WebSocket) |
+| `web/` | the page: `app.tsx` (DockView, the phone stack), `components.tsx` (shadcn components for every A2UI type), `workbench.tsx` (the menu bar, dialogs, toasts, keys, the page's texts), `files-components.tsx` (the windowed tree, file panels, the mounts table), `page-storages.ts` (OPFS and picked folders, served to the runtime over `/ws/storage/`), `vault.tsx` (the page's vault and its password dialog), `settings-dialog.tsx`, `platform.ts` (the two transports, connections), `shared-views-react/` (copied), `ui/` (shadcn/ui, copied), `styles.css` (Tailwind, the tokens, DockView's theme), `cellb-host.ts` (CellB in a Dedicated Worker, relaying the hub's WebSocket) |
 | `scripts/` | `build.ts` (Rolldown), `scenario.ts`, `run.ts` (the hosts) |
 | `test/` | Vitest suites; `token-types.ts` is checked by `tsc`, not run |
 
@@ -205,6 +207,14 @@ which is why esbuild stays in `devDependencies`.
 - `This storage is kept by a browser (…): open the app there` as an explorer row: a Browser
   Storage or a local folder is served by the page that mounted it, and no page of that browser is
   connected. A local folder after a reload says it needs access: File > Grant Folder Access Again.
+- `The vault is locked: open the app in a browser and unlock it` under an S3 storage: the runtime
+  woke without the storage's key, and no page of the user holds the unlocked vault. Open the app;
+  it asks for the vault password when the key is needed.
+- A mount added in one runtime missing from another runtime of the same user: an awake runtime
+  reads the user's mounts at its next connection or wake. Reload the page.
+- The browser run's tab closes in step 12, with no error: Playwright's headless shell, not
+  Chrome, ran it (it closes the tab when the worker writes to a picked folder). The runner prefers
+  the machine's Chrome; set `CHROME=/path` if it is elsewhere.
 - A file far down a big folder that a test cannot find: the tree draws only the rows on the
   screen; scroll to it first.
 - A PNG that opens as text in a `…/notes` runtime: the notes app has no image fragment, so the

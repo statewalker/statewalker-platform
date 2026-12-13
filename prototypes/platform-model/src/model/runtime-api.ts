@@ -21,11 +21,26 @@ export interface SettingsApi {
   inspect(key: string): Promise<Partial<Record<SettingScope | "application" | "default", unknown>>>;
 }
 
+/** The user's vault. The profile stores it sealed; only a client holding the password (a page)
+ * seals and unseals, on the runtime's request over the page's connection. A secret unsealed for
+ * this runtime stays in its memory until it sleeps. */
 export interface VaultApi {
   keys(): Promise<string[]>;
   /** A sealed value: only the client (the vault's password holder) opens it. */
   sealed(key: string): Promise<unknown>;
+  /** Seals `value` (asking the page, which may ask for the password) and stores it in the
+   * profile; returns its reference, `vault:<key>`, to keep in its place. */
+  put(key: string, value: string): Promise<string>;
+  /** `value` with each `vault:<key>` string in it replaced by the secret. Throws "The vault is
+   * locked: …" when no page can unseal it. */
+  fill<T>(value: T): Promise<T>;
+  remove(key: string): Promise<void>;
 }
+
+/** A reference to a vault entry, kept where the secret would be. */
+export const vaultRef = (key: string) => `vault:${key}`;
+export const isVaultRef = (value: unknown): value is string =>
+  typeof value === "string" && value.startsWith("vault:");
 
 /** Settings by scope, at workspace and project level. Keys are "<fragment-id>/<key>". */
 export const Settings = adapterToken<SettingsApi>("runtime/settings");
@@ -51,11 +66,13 @@ export const Views = adapterToken<ViewsApi>("runtime/views");
 
 /** The runtime's own methods a command may call (its `scope.runtime`). */
 export interface RuntimeApi {
-  addProject(declaration: ProjectDeclaration): void;
+  /** Mounts a project. One on a storage outside this runtime (any backend but `sqlite`) is the
+   * user's: stored in their profile, it appears in every runtime of theirs. */
+  addProject(declaration: ProjectDeclaration): Promise<void>;
   /** Takes a project out of the workspace (its files stay where they are). */
-  removeProject(name: string): void;
+  removeProject(name: string): Promise<void>;
   /** Renames a project for people, or mounts it elsewhere (`resource://<mountPoint>/…`). */
-  updateProject(name: string, patch: { title?: string; mountPoint?: string }): void;
+  updateProject(name: string, patch: { title?: string; mountPoint?: string }): Promise<void>;
   run<A, R>(command: CommandToken<A, R>, args: A): Promise<R>;
   /** The names of the files backends this host registered (storage/files-backends.ts). */
   backends(): string[];

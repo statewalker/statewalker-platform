@@ -12,7 +12,7 @@
   "form.accessKeyId": "ID de clé d'accès",
   "form.secret": "Clé d'accès secrète",
   "form.keep": "Laisser vide pour la conserver",
-  "form.message": "La clé secrète reste dans ce runtime d'application et n'est plus jamais affichée.",
+  "form.message": "La clé secrète est gardée dans votre coffre et n'est plus jamais affichée.",
   "form.save": "Enregistrer",
   "form.cancel": "Annuler",
   "add.title": "Ajouter un stockage S3",

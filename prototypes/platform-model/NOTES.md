@@ -942,14 +942,73 @@ translations of the new texts (they fall back to English), and Portable Text's i
 `files-14-rich-text.png`, `files-15-mounts.png`; `files-1-tree-and-markdown.png` shows the icons
 and the split editor.
 
+## 17. The user's mounts in their profile, storage keys in their vault (`src/cells/runtime-cell.ts`, `src/vault/`, `web/vault.tsx`)
+
+**Asked by the human on 2026-12-13:** make sure every mount (S3 and the others) is stored in the
+user's settings and vault. Decided with the human: a mount follows the user to every runtime of
+theirs, and a runtime's own database storage stays the runtime's.
+
+**What is built:**
+- **The user's mounts are in their profile**, the setting `runtime/mounts`: every project whose
+  storage is outside the runtime (any backend but `sqlite`: S3, a host folder, a browser's
+  storage). A runtime's configuration keeps only its own projects (its database storages, whose
+  files live in that runtime).
+  - `RuntimeApi.addProject`, `updateProject` and `removeProject` are async and write the right
+    place. A runtime reads the user's mounts at the first call after a wake, and again when a
+    connection opens.
+  - A mount whose name or mount point a runtime's own project has is not shown there (its own
+    win).
+  - `test/user-mounts.test.ts`: alice's runtimes share a mount, bob's does not; a move in one
+    and an unmount in another reach the rest at their wake.
+- **A secret in a mount is a reference to the user's vault**, `vault:<key>`: an S3 storage's key
+  is `vault:mounts/s3-<id>/secretAccessKey`. The files fragment fills references in for each call
+  to its instance (`Vault.fill`), so no stored spec holds a key.
+- **The vault stays opaque to the server** (§4): the profile stores its header and sealed values.
+  The runtime asks a page to seal (`Vault.put`) and to unseal (`fill`), over the page's storage
+  connection (`/ws/storage/`, §16), and keeps an unsealed secret in memory until it sleeps.
+  - `vaultAgent(password)` (`src/vault/vault-client.ts`) answers those requests for any client:
+    the page, the tests, the scenario. It creates the vault on the first seal when the profile has
+    none, and keeps the data key in memory once unlocked.
+  - The page asks for the password in its own dialog (`web/vault.tsx`: "Create Your Vault" or
+    "Unlock Your Vault"), so the password never reaches the runtime. File > Lock Vault forgets the
+    key.
+  - With no page holding the vault, a call that needs a key fails with "The vault is locked: open
+    the app in a browser and unlock it", and the explorer shows it under the storage.
+  - Removing an S3 storage deletes its key from the vault (`vaultDelete` on the profile).
+- Scenario step 15 connects a vault agent as a page would (`connect(runtime, "storage")` on every
+  host). It checks that the bucket's mount is in alice's profile with a reference in place of the
+  key, and that the vault entry holds no clear key. After a restart, the key comes back through
+  the page, and alice's other runtime has the bucket while bob's does not. The page step answers
+  "Create Your Vault" when carol saves her bucket (`data/files-7-vault.png`).
+
+**Decisions:**
+- **A mount is the user's, not the runtime's**: storages outside the runtime are the person's
+  (their bucket, their folder), so every runtime of theirs mounts them. A database storage holds
+  one runtime's files, so it stays there.
+- **The page unseals, the runtime keeps the secret in memory.** This answers "server halves that
+  need a secret" (below): a client delivers the secret on request, and only while a page of the
+  user holds the unlocked vault. The cost: a runtime woken with no page connected cannot open the
+  bucket until one connects.
+- **The runtime reads the mounts, nothing pushes them.** A change made in one runtime reaches the
+  user's other awake runtimes at their next connection or wake, not at once. The profile knows no
+  runtimes, and waking every runtime of a user to tell them is worse.
+
+**What will surprise you:**
+- **The browser run prefers the machine's Chrome.** Playwright's headless shell closes the tab
+  when the CellB worker writes to a picked folder (step 12's `local` storage), with no error in
+  the page; Chrome does not. `CHROME=/path` still chooses.
+- **RustFS's key ID and key can be the same string** (`rustfsadmin`), so "the key is not in the
+  answer" is checked on the reference, not by searching for the key's text.
+
 ## Open, not answered here
 
 
 - **Identity and access** (root#704): no principal reaches a handle yet. The obvious place is the
   envelope `serveFragment` already carries, checked by providers' `create` (decline = invisible).
-- **Server halves that need a secret** (S3 keys): with an opaque vault, the client must deliver
-  it (platform#103/#111's encrypted delivery). §14 keeps the S3 key in the runtime's
-  configuration instead, never answered back; the vault path is not run.
+- **Server halves that need a secret** (S3 keys): answered in §17 for a person with a page
+  (the page unseals for the runtime on request). Still open: a runtime working with no page of
+  its user connected (a scheduled job, an agent alone), which needs a delivery that outlives the
+  page (platform#103/#111's encrypted delivery).
 - **Dialogs across a sleep**: a pending dialog and the clipboard live in the runtime's memory
   (§14); a runtime put to sleep forgets them, and the waiting command with them.
 - **Changes from outside the runtime** (another runtime, a peer, a sync, an editor on the mounted

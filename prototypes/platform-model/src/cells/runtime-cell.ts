@@ -4,6 +4,12 @@
 //   config = { id, owner, application: { id, version }, overlay: { add: [], exclude: [] },
 //              projects: [{ name, files?: { backend, root | handle } }] }   ("notes" = { name: "notes" })
 //   settings/workspace/<fragment>/<key>, settings/project/<name>/<fragment>/<key>
+// The projects here are the runtime's own: storages in this runtime (sqlite). Mounts of storages
+// outside it (S3, folders, a browser's) are the user's, in their profile's setting
+// `runtime/mounts`: every runtime of theirs mounts them, read at the first call after a wake and
+// again when a connection opens. A secret in a mount (an S3 key) is a `vault:<key>` reference
+// there; the secret is in the user's vault, sealed by a page and unsealed by one for this runtime,
+// which keeps it in memory only (the `Vault` adapter).
 // Active state (rebuilt on every wake, dropped on sleep): a Registry and a Workspace.
 //
 // Sources: kernel.core AppRuntime + runtime configuration (application ref + overlay, resolved
@@ -29,18 +35,22 @@ import type { Catalog } from "../model/catalog.ts";
 import { checkRequires, contribute } from "../model/fragment.ts";
 import { Registry } from "../model/registry.ts";
 import {
+  isVaultRef,
   PageFiles,
   type RuntimeApi,
   Settings,
   type SettingsApi,
   Vault,
+  type VaultApi,
   Views,
+  vaultRef,
 } from "../model/runtime-api.ts";
 import { type ProjectDeclaration, ResourceView, Workspace } from "../model/workspace.ts";
 import type { FilesSpec } from "../storage/files-backends.ts";
 import { filesBackends } from "../storage/files-backends.ts";
 import { type Kv, sqlKv } from "../storage/kv.ts";
 import { type FramePort, PageFilesHub } from "../storage/page-files.ts";
+import type { Sealed, VaultAnswer, VaultHeader } from "../vault/vault-client.ts";
 import { type Port, RuntimeViews, type ViewRef } from "../views/runtime-views.ts";
 import type { Env } from "./env.ts";
 
@@ -67,13 +77,15 @@ interface Active {
   workspace: Workspace;
 }
 
-/** A project declaration as clients see it: an S3 storage's secret key left out. */
-const withoutSecrets = (p: string | ProjectDeclaration) => {
-  const files = typeof p === "string" ? undefined : (p.files as { s3?: object } | undefined);
-  return files?.s3 && typeof p !== "string"
-    ? { ...p, files: { ...files, s3: { ...files.s3, secretAccessKey: undefined } } }
-    : p;
-};
+/** The profile setting that holds the user's mounts. */
+export const USER_MOUNTS = "runtime/mounts";
+
+const nameOf = (p: string | ProjectDeclaration) => (typeof p === "string" ? p : p.name);
+
+/** A project on a storage outside this runtime: the user's. A runtime's own database storage
+ * (sqlite, the default) holds this runtime's files only, so it stays in its configuration. */
+const isUserMount = (p: string | ProjectDeclaration): p is ProjectDeclaration =>
+  typeof p !== "string" && !!p.files && (p.files as { backend?: string }).backend !== "sqlite";
 
 export class RuntimeCell {
   readonly kv: Kv;
@@ -87,10 +99,14 @@ export class RuntimeCell {
   /** The hub as soon as it exists, before its snapshot is restored: what fragments reach through
    * `Views` (a view's load may use it while the hub restores that very view). */
   #hubObject: RuntimeViews | undefined;
+  /** The user's mounts as last read from their profile; undefined until the first read. */
+  #mounts: ProjectDeclaration[] | undefined;
+  /** Secrets unsealed for this runtime, by vault key: in memory only, gone at sleep. */
+  #secrets = new Map<string, Promise<unknown>>();
   #runtime: RuntimeApi = {
-    addProject: (declaration) => this.addProject(declaration),
-    removeProject: (name) => this.removeProject(name),
-    updateProject: (name, patch) => this.updateProject(name, patch),
+    addProject: async (declaration) => void (await this.addProject(declaration)),
+    removeProject: async (name) => void (await this.removeProject(name)),
+    updateProject: async (name, patch) => void (await this.updateProject(name, patch)),
     run: async (command, args) => (await this.run(command.id, args)) as never,
     backends: filesBackends,
   };
@@ -151,7 +167,11 @@ export class RuntimeCell {
   /** The registry and workspace a configuration gives; throws if its fragments do not fit. */
   #assemble(config: RuntimeConfig): Active {
     const registry = new Registry();
-    const workspace = new Workspace({ id: config.id, registry, projects: config.projects });
+    const workspace = new Workspace({
+      id: config.id,
+      registry,
+      projects: [...config.projects, ...this.#userMounts(config)],
+    });
     this.#runtimeAdapters(registry, config);
     const runtime = this.#runtime;
     const fragments = [...this.fragmentIds(config), ...this.sidecarIds(config)].map((id) => {
@@ -182,6 +202,66 @@ export class RuntimeCell {
     });
   }
 
+  // ---- the user's mounts (their profile) --------------------------------------------------
+
+  #profile() {
+    return this.#env.PROFILE.getByName(this.config.owner);
+  }
+
+  /** The user's mounts this runtime shows: not one whose name or mount point its own projects
+   * have (its own win). */
+  #userMounts(config: RuntimeConfig = this.config): ProjectDeclaration[] {
+    const own = config.projects.map((p) => (typeof p === "string" ? { name: p } : p));
+    const names = new Set(own.map((p) => p.name));
+    const points = new Set(own.map((p) => p.mountPoint ?? p.name));
+    return (this.#mounts ?? []).filter(
+      (m) => !names.has(m.name) && !points.has(m.mountPoint ?? m.name),
+    );
+  }
+
+  /** Every project: its own, then the user's. */
+  #projects(): (string | ProjectDeclaration)[] {
+    return [...this.config.projects, ...this.#userMounts()];
+  }
+
+  async #readMounts(): Promise<ProjectDeclaration[]> {
+    return ((await this.#profile().call("getSetting", [USER_MOUNTS])) ??
+      []) as ProjectDeclaration[];
+  }
+
+  async #writeMounts(mounts: ProjectDeclaration[]): Promise<void> {
+    await this.#profile().call("setSetting", [USER_MOUNTS, mounts.length ? mounts : null]);
+    this.#mounts = mounts;
+  }
+
+  /** Reads the user's mounts once a wake (before anything uses the workspace). */
+  async #ready(): Promise<void> {
+    if (!this.#mounts) await this.#refreshMounts();
+  }
+
+  /** Reads the user's mounts again (another runtime of theirs may have changed them) and mounts
+   * or unmounts what changed; the open views reload. */
+  async #refreshMounts(): Promise<void> {
+    const mounts = await this.#readMounts();
+    const before = JSON.stringify(this.#mounts ?? []);
+    this.#mounts = mounts;
+    if (!this.#active || before === JSON.stringify(mounts)) return; // assembled with them later
+    const ws = this.#active.workspace;
+    const own = new Set(this.config.projects.map(nameOf));
+    const wanted = new Map(this.#userMounts().map((m) => [m.name, m]));
+    for (const p of ws.projects())
+      if (!own.has(p.name) && !wanted.has(p.name)) ws.removeProject(p.name);
+    for (const m of wanted.values()) {
+      const current = ws.projects().find((p) => p.name === m.name);
+      if (current && JSON.stringify(current.options) === JSON.stringify(m)) continue;
+      if (current) ws.removeProject(m.name);
+      ws.addProject(m);
+    }
+    void this.#hub?.then(async (hub) => {
+      for (const id of await hub.list()) void hub.reload(id);
+    });
+  }
+
   // ---- the view hub -----------------------------------------------------------------------
 
   /** The hub, reopened from the stored snapshot on first use after a wake. */
@@ -195,6 +275,7 @@ export class RuntimeCell {
         runtime: this.#runtime,
       });
       this.#hubObject = hub;
+      await this.#ready(); // the user's mounts, before the views reopen on them
       this.#ws; // assemble before the first load
       await hub.restore(this.kv.get<ViewSnapshot>("views") ?? []);
       const save = () => this.kv.put("views", hub.snapshot());
@@ -218,6 +299,7 @@ export class RuntimeCell {
     let deliver: ((e: { data: unknown }) => void) | undefined;
     port.addEventListener("message", (e) => (deliver ? deliver(e) : queued.push(e)));
     port.start?.();
+    if (this.#mounts) void this.#refreshMounts(); // a new connection sees the user's mounts now
     let stop: (() => void) | undefined;
     let stopped = false;
     void this.#views().then((hub) => {
@@ -288,33 +370,49 @@ export class RuntimeCell {
     return this.fragmentIds(config); // the instance's data is kept (ADR fragment-lifecycle)
   }
 
-  addProject(declaration: string | ProjectDeclaration) {
-    const config = this.config;
-    const name = typeof declaration === "string" ? declaration : declaration.name;
-    if (!config.projects.some((p) => (typeof p === "string" ? p : p.name) === name)) {
-      config.projects.push(declaration);
-      this.kv.put("config", config);
+  async addProject(declaration: string | ProjectDeclaration) {
+    await this.#ready();
+    const name = nameOf(declaration);
+    if (isUserMount(declaration)) {
+      const mounts = await this.#readMounts();
+      if (!mounts.some((m) => m.name === name)) await this.#writeMounts([...mounts, declaration]);
+    } else {
+      const config = this.config;
+      if (!config.projects.some((p) => nameOf(p) === name)) {
+        config.projects.push(declaration);
+        this.kv.put("config", config);
+      }
     }
     this.#ws.addProject(declaration);
-    return config.projects;
+    return this.#projects();
   }
 
-  updateProject(name: string, patch: { title?: string; mountPoint?: string }) {
+  async updateProject(name: string, patch: { title?: string; mountPoint?: string }) {
+    await this.#ready();
     const project = this.#ws.updateProject(name, patch);
-    const config = this.config;
-    config.projects = config.projects.map((p) =>
-      (typeof p === "string" ? p : p.name) === name ? project.options : p,
-    );
-    this.kv.put("config", config);
-    return config.projects;
+    if (this.#userMounts().some((m) => m.name === name)) {
+      const mounts = await this.#readMounts();
+      await this.#writeMounts(mounts.map((m) => (m.name === name ? project.options : m)));
+    } else {
+      const config = this.config;
+      config.projects = config.projects.map((p) => (nameOf(p) === name ? project.options : p));
+      this.kv.put("config", config);
+    }
+    return this.#projects();
   }
 
-  removeProject(name: string) {
-    const config = this.config;
-    config.projects = config.projects.filter((p) => (typeof p === "string" ? p : p.name) !== name);
-    this.kv.put("config", config);
+  async removeProject(name: string) {
+    await this.#ready();
+    if (this.#userMounts().some((m) => m.name === name)) {
+      const mounts = await this.#readMounts();
+      await this.#writeMounts(mounts.filter((m) => m.name !== name));
+    } else {
+      const config = this.config;
+      config.projects = config.projects.filter((p) => nameOf(p) !== name);
+      this.kv.put("config", config);
+    }
     this.#ws.removeProject(name);
-    return config.projects;
+    return this.#projects();
   }
 
   // ---- the client surface: every argument and result is cloneable -------------------------
@@ -326,6 +424,7 @@ export class RuntimeCell {
   }
 
   async call(uri: string, adapter: string, method: string, args: unknown[] = []) {
+    await this.#ready();
     const target = this.#handle(uri).getById(adapter) as Record<string, unknown> | undefined;
     if (!target) throw new Error(`No adapter "${adapter}" on ${uri}`);
     const fn = target[method];
@@ -333,7 +432,8 @@ export class RuntimeCell {
     return await fn.apply(target, args);
   }
 
-  open(viewUri: string) {
+  async open(viewUri: string) {
+    await this.#ready();
     const view = this.#ws.resolve(viewUri);
     if (!(view instanceof ResourceView)) throw new Error(`Not a view URI: ${viewUri}`);
     return view.open();
@@ -341,6 +441,7 @@ export class RuntimeCell {
 
   /** Runs a command a fragment contributed; its reply is JSON (A2UI messages for UI commands). */
   async run(command: string, args: unknown = {}) {
+    await this.#ready();
     const c = this.#ws.registry.command(command);
     if (!c) throw new Error(`No command "${command}"`);
     return await c.run(args);
@@ -361,24 +462,28 @@ export class RuntimeCell {
       );
   }
 
-  adapters(uri: string) {
+  async adapters(uri: string) {
+    await this.#ready();
     const handle = this.#ws.resolve(uri);
     return (handle instanceof ResourceView ? handle.resource : handle).list();
   }
 
-  setting(uri: string, key: string) {
+  async setting(uri: string, key: string) {
+    await this.#ready();
     return this.#handle(uri).require(Settings).resolve(key);
   }
 
-  setSetting(uri: string, key: string, value: unknown) {
+  async setSetting(uri: string, key: string, value: unknown) {
+    await this.#ready();
     return this.#handle(uri).require(Settings).set(key, value);
   }
 
-  describe() {
+  async describe() {
+    await this.#ready();
     const config = this.config;
     return {
       ...config,
-      projects: config.projects.map(withoutSecrets),
+      projects: this.#projects(),
       fragments: this.fragmentIds(config),
       sidecars: this.sidecarIds(config),
       backends: filesBackends(),
@@ -493,15 +598,54 @@ export class RuntimeCell {
       }),
     });
 
-    // The vault: the runtime only ever sees sealed values; unlocking happens in the client.
-    registry.add({
-      id: Vault.id,
-      level: "workspace",
-      source: "runtime",
-      create: () => ({
-        keys: async () => (await profile().call("vaultKeys", [])) as string[],
-        sealed: (key: string) => profile().call("vaultGet", [key]),
-      }),
-    });
+    // The vault: the profile keeps it sealed; a page seals and unseals (src/storage/page-files.ts),
+    // and a secret unsealed for this runtime stays in its memory.
+    const secret = (key: string) => {
+      let value = this.#secrets.get(key);
+      if (!value) {
+        value = (async () => {
+          const header = (await profile().call("vaultHeader", [])) as VaultHeader | undefined;
+          const sealed = (await profile().call("vaultGet", [key])) as Sealed | undefined;
+          if (!header || !sealed) throw new Error(`No secret "${key}" in the vault`);
+          const answer = await this.#pageFiles.vault({ op: "unseal", header, sealed });
+          return (answer as { value: unknown }).value;
+        })();
+        this.#secrets.set(key, value);
+        value.catch(() => this.#secrets.delete(key)); // locked now: ask again next time
+      }
+      return value;
+    };
+    const fill = async (value: unknown): Promise<unknown> => {
+      if (isVaultRef(value)) return secret(value.slice("vault:".length));
+      if (Array.isArray(value)) return Promise.all(value.map(fill));
+      if (value && typeof value === "object")
+        return Object.fromEntries(
+          await Promise.all(Object.entries(value).map(async ([k, v]) => [k, await fill(v)])),
+        );
+      return value;
+    };
+    const vault: VaultApi = {
+      keys: async () => (await profile().call("vaultKeys", [])) as string[],
+      sealed: (key) => profile().call("vaultGet", [key]),
+      put: async (key, value) => {
+        const header = ((await profile().call("vaultHeader", [])) ?? undefined) as
+          | VaultHeader
+          | undefined;
+        const answer = (await this.#pageFiles.vault({ op: "seal", header, value })) as Extract<
+          VaultAnswer,
+          { sealed: Sealed }
+        >;
+        if (answer.header) await profile().call("vaultCreate", [answer.header]);
+        await profile().call("vaultPut", [key, answer.sealed]);
+        this.#secrets.set(key, Promise.resolve(value));
+        return vaultRef(key);
+      },
+      fill: (value) => fill(value) as never,
+      remove: async (key) => {
+        this.#secrets.delete(key);
+        await profile().call("vaultDelete", [key]);
+      },
+    };
+    registry.add({ id: Vault.id, level: "workspace", source: "runtime", create: () => vault });
   }
 }

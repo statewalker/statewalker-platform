@@ -85,3 +85,43 @@ export async function unseal(key: CryptoKey, sealed: Sealed): Promise<unknown> {
   );
   return JSON.parse(new TextDecoder().decode(data));
 }
+
+/** What a runtime asks the client holding the vault: seal a value (creating the vault if the
+ * profile has none: the answer then carries its header), or unseal one. */
+export type VaultRequest =
+  | { op: "seal"; header?: VaultHeader; value: unknown }
+  | { op: "unseal"; header: VaultHeader; sealed: Sealed };
+export type VaultAnswer = { header?: VaultHeader; sealed: Sealed } | { value: unknown };
+
+/** A client's answers to its runtimes' vault requests. The data key stays in memory once
+ * unlocked; `password` is asked when there is none (`create`: no vault yet), and a wrong one
+ * throws. `lock` forgets the key. */
+export function vaultAgent(password: (o: { create: boolean }) => Promise<string>) {
+  let key: Promise<CryptoKey> | undefined;
+  const keyOf = (header: VaultHeader) => {
+    key ??= password({ create: false }).then((p) =>
+      unlockVault(header, p).catch(() => {
+        throw new Error("Wrong vault password");
+      }),
+    );
+    key.catch(() => (key = undefined)); // a wrong password or a cancel: ask again next time
+    return key;
+  };
+  return {
+    async answer(request: VaultRequest): Promise<VaultAnswer> {
+      if (request.op === "unseal")
+        return { value: await unseal(await keyOf(request.header), request.sealed) };
+      if (request.header) return { sealed: await seal(await keyOf(request.header), request.value) };
+      const created = await createVault(await password({ create: true }));
+      key = Promise.resolve(created.key);
+      return { header: created.header, sealed: await seal(created.key, request.value) };
+    },
+    lock() {
+      key = undefined;
+    },
+    get unlocked() {
+      return key !== undefined;
+    },
+  };
+}
+export type VaultAgent = ReturnType<typeof vaultAgent>;

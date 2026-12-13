@@ -46,6 +46,10 @@ export class ProfileCell {
     this.kv.put(`vault/entry/${key}`, sealed);
   }
 
+  vaultDelete(key: string) {
+    this.kv.delete(`vault/entry/${key}`);
+  }
+
   vaultGet(key: string) {
     return this.kv.get(`vault/entry/${key}`);
   }
