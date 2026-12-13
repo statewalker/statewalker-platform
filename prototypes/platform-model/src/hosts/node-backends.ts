@@ -1,0 +1,11 @@
+// PROTOTYPE: what a Node host adds: a project stored in a directory of the machine
+// (`{ backend: "node", root: "/abs/dir" }`). Imported by entry-node.ts (CellB on Node) and by the
+// in-process host (scripts/run.ts node, the tests).
+
+import { NodeFilesApi } from "@statewalker/webrun-files-node";
+import { registerFilesBackend } from "../storage/files-backends.ts";
+
+registerFilesBackend("node", ({ root }) => {
+  if (!root) throw new Error('The "node" backend needs a root directory');
+  return new NodeFilesApi({ rootDir: root });
+});

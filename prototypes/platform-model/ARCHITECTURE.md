@@ -1,12 +1,18 @@
-# Architecture: how fragments register adapters and call each other
+# Architecture: typed contracts between fragments
 
-A fragment (a plugin) adds to the workspace in two ways:
+A fragment (a plugin) adds to a workspace in two ways:
 - **Adapters:** capabilities attached to a workspace, a project or a resource.
-- **Commands:** named actions that the outside (the page, an agent) can run.
+- **Commands:** named actions the outside (the page, an agent) can run.
 
-All fragments put both into **one table, the `Registry`**. A fragment never imports another fragment and never calls another fragment's instance. It asks a *handle* (a workspace, project or resource) for an adapter by its string id. The registry decides which fragment answers. The only thing a fragment calls directly is its own server half.
+All fragments put both into **one table, the `Registry`**. A fragment never imports another
+fragment's code and never calls another fragment's instance. Instead it:
+1. imports the other fragment's **contract**, its `api.ts`: tokens and types, no implementation;
+2. asks a *handle* (a workspace, project or resource) for an adapter by token;
+3. lets the registry decide which fragment answers.
 
-This document describes the prototype as it is on branch `prototype/platform-model`. The files are `src/adapters.js`, `src/fragment.js`, `src/runtime.js` and `src/workspace.js`. The fragments in `app/` are the examples.
+The only thing a fragment calls directly is its own server half.
+
+This document describes the prototype on branch `prototype/platform-model`.
 
 ## The shape
 
@@ -20,136 +26,183 @@ This document describes the prototype as it is on branch `prototype/platform-mod
 │    └ project://notes ─── Adaptable, level "project",  options {files: …}     │
 │        └ resource://notes/a.md ─ Adaptable, level "resource", mime by ext    │
 │                                                                              │
-│  contribute(fragment) for each fragment of the application                   │
+│  contribute(fragment) for each fragment, then checkRequires(...)             │
 └──────────────┬───────────────────────────────────┬───────────────────────────┘
-               │ f.call (files fragment only)      │ f.call (markdown only)
+               │ f.server.rpc(…)  (files only)     │ f.server.opened(…)  (markdown only)
                ▼                                   ▼
    files fragment instance               markdown fragment instance
-   (own DO / cell, own kv,               (own DO / cell, own kv)
-    ctx.files(spec) → FilesApi)
+   (own DO, own SQLite: kv + files)      (own DO, own kv)
 ```
 
-- **The app runtime** holds the registry, the workspace tree, and the adapter objects that fragments create. All adapter code runs here, in one process.
-- **A fragment instance** is one Durable Object, or one CellB cell, per pair of app runtime and fragment. It hosts the fragment's `server` methods and its own storage, and it wakes only when its own fragment calls it.
+- **The app runtime** holds the registry, the workspace tree, and the adapter objects that
+  fragments create. All adapter and command code runs here, in one process.
+- **A fragment instance** is one Durable Object per pair of app runtime and fragment, hosting the
+  fragment's `server` methods and its own storage. It wakes only when its own fragment calls it.
 
-## A fragment is one object with four parts
+## Where code lives: by kind, one folder per fragment
 
-```js
+```
+src/model/      the platform model, host-free: tokens, registry, handles, workspace, fragment format
+src/cells/      the bodies of the three Durable Objects: runtime, fragment instance, profile
+src/storage/    persistence ports: the JSON kv, the registry of FilesApi backends
+src/hosts/      what differs per host: the Worker, the in-process host, files backends, entries
+src/a2ui/       A2UI messages, the shared "editor" view, the client-half contract
+src/vault/      the client half of the vault
+fragments/<f>/  one folder per fragment (below)
+apps/           application templates and the host's catalog
+web/            the page: renderer, transports, CellB in a Dedicated Worker
+scripts/        build (Rolldown), the scenario, the host runner
+test/           Vitest suites, plus compile-time type checks (token-types.ts)
+```
+
+A fragment's folder is split by kind of code:
+
+| File | Holds | Who may import it |
+|---|---|---|
+| `api.ts` | the public contract: tokens, the types of the adapters and commands they name, shared props | anyone: other fragments, the page, apps |
+| `index.ts` | `defineFragment({...})`: id, settings, `requires`, server, `contributes` | the catalog only |
+| `server.ts` | the server half (`defineServer({...})`) and the `Link` type its contributions use | its own folder |
+| `adapters.ts`, `views.ts`, `commands.ts` | the contributions, each a function of the fragment's `f` | its own folder |
+| `client.ts` | the page half: catalog components (`activate(renderer)`) | built for the page |
+
+## A token is a string id with a type
+
+```ts
+// fragments/files/api.ts
+export interface FileContent { text(): Promise<string | undefined>; write(c: string | Uint8Array): Promise<void>; … }
+export const FileContent = adapterToken<FileContent>("files/content");
+export const SaveFile = commandToken<{ uri: string; text: string }, A2uiMessage[]>("files/save");
+```
+
+At run time a token is `{ kind, id }`. Its type parameter exists only for the compiler. The id
+is the key everywhere: the registry, RPC, URIs, the JSON API. So a token survives separate
+bundles, isolates and the wire. The type gives these checks:
+
+| Where | Checked |
+|---|---|
+| `resource.require(FileContent)` | returns a `FileContent` |
+| `provide(FileContent, { create })` | `create` must return a `FileContent` (or `undefined` to decline) |
+| `provide(X, { view: Editor })` | the adapter's `open()` result must match the view's (`Editor` opens to A2UI messages) |
+| `command(SaveFile, (scope, args) => …)` | `args` is `{ uri, text }`; the reply must be `A2uiMessage[]` |
+| `button("save", "Save", SaveFile, context)` | the context has `uri` and `text`, each a literal or a binding |
+| `f.server.read(spec, path)` | the server method's parameters and result, made async |
+| `f.setting(handle, "theme")` | only the fragment's own setting keys |
+
+`test/token-types.ts` holds a failing example of each: `tsc` fails if any of them compiles.
+
+The type and the token share a name (`FileContent`), so one import brings both. A view
+token (`viewToken<R>("editor")`) names a view and its result; `resource.view(Editor).open()`
+returns `Promise<A2uiMessage[]>`.
+
+## A fragment is one object
+
+```ts
+// fragments/markdown/index.ts
 export default defineFragment({
-  id: "org.example.markdown",
-  settings: { theme: "plain" },                 // defaults, read as "<fragment-id>/<key>"
-  server:   { opened(ctx, uri) {…} },           // runs in the fragment instance
-  adapters: [{ id, level, mime, view, priority, create(handle, f) }],
-  commands: { "markdown/save": { title, run(scope, args) } },
+  id: MARKDOWN,
+  version: "1.0.0",
+  settings,                         // { theme: "plain" }: defaults, read as "<id>/<key>"
+  requires: [FileContent],          // tokens of other fragments (or the runtime) it uses
+  server,                           // defineServer({ opened, recent }): runs in its instance
+  contributes: (f) => [...adapters(f), ...views(f), ...commands()],
 });
 ```
 
-An adapter is declared as data, plus one factory:
+`contributes(f)` returns a list built with two functions, `provide(token, {...})` for adapters
+and `command(token, run, title)` for commands. A provider is data plus one factory:
 
 | Field | Meaning |
 |---|---|
-| `id` | `"<owner>/<name>"`, such as `files/content` or `markdown/outline`. A plain string, so it survives bundling and RPC. |
-| `level` | `workspace`, `project` or `resource`: the kind of handle it attaches to. |
-| `mime` | A condition on the resource: `["text/markdown"]`, `["image/*"]`. Without it, the adapter matches every handle of its level. |
-| `priority` | Higher wins when several providers match. The default is 0. |
-| `view` | The adapter is reachable as `resource+<view>://…`, and its object has `open(params)`. |
-| `create(handle, f)` | Returns a plain object with methods, or `undefined` to decline for this handle. |
+| `level` | `workspace`, `project` or `resource`; types the handle `create` receives |
+| `mime` | a condition on the resource: `["text/markdown"]`, `["image/*"]`; without it, every handle of the level |
+| `priority` | higher wins when several providers match; default 0 |
+| `view` | a view token: the adapter is reachable as `resource+<view>://…` |
+| `create(handle)` | the adapter object, or `undefined` to decline |
 
-## Registration: the runtime contributes, the fragment does not
+`f` is what the fragment gets from itself:
+- `f.server` is a typed proxy of its own server half;
+- `f.setting(handle, key)` reads its own settings through the scope chain.
 
-A fragment has no `init` and never touches the registry itself. When the app runtime builds (`RuntimeCell.#build`), it creates one `Registry` and one `Workspace`. It adds its own adapters (`runtime/settings`, the vault). Then it calls `contribute(registry, fragment, link, scope)` for each fragment in the application:
+## Registration: the runtime assembles, then commits
 
-```js
-const f = {
-  id: fragment.id,
-  call: (method, ...args) => link(method, args),     // this fragment's own instance
-  setting: (handle, key) => handle.require("runtime/settings").get(`${fragment.id}/${key}`),
-};
-for (const a of fragment.adapters ?? [])
-  registry.add({ ...a, source: fragment.id, create: (h) => a.create(h, f) });
-for (const [id, c] of Object.entries(fragment.commands ?? {}))
-  registry.addCommand({ id, source: fragment.id, title: c.title,
-                        run: (args) => c.run({ ...scope, f }, args ?? {}) });
+A fragment has no `init` and never touches the registry. On every wake, and before every change
+of fragments (`create`, `install`, `remove`), the app runtime assembles a registry in four steps
+(`RuntimeCell.#assemble`):
+
+1. It creates a `Registry` and a `Workspace`, and adds its own adapters (`Settings`, `Vault`).
+2. It calls `contribute(registry, fragment, link, scope)` for each fragment. A fragment's command
+   ids are checked before anything of it is added: a taken id throws
+   `Fragment "<id>": command "<cmd>" is taken`.
+3. It runs `checkRequires(registry, fragments)`: every token a fragment requires must be
+   provided by a fragment or by the runtime. Otherwise it throws
+   `Fragment "<id>" requires adapter "<token>", which nothing in this runtime provides`.
+4. Only then does `#commit` save the configuration and swap in the new registry.
+
+So a set of fragments that does not hold together is refused and never stored. This happens,
+for example, when removing the files fragment while markdown requires `FileContent`.
+
+Every entry carries `source: fragment.id`, so `registry.removeSource(id)` takes a fragment's
+adapters and commands together. The fragment instance's data is kept after removal.
+
+## Lookup: `handle.get(token)` walks up the tree
+
+`Workspace`, `Project` and `Resource` all extend `Adaptable`. `get(token)` works in four steps:
+1. `registry.match(handle, id)` keeps the providers with the handle's level, the id and a
+   matching MIME type, highest priority first.
+2. It calls `create(handle)` on each in turn. The first result that isn't `undefined` wins.
+3. If none answers, it asks the parent: `resource → project → workspace`.
+4. The answer is cached on the handle until `registry.revision` changes.
+
+`require(token)` throws `No adapter "<id>" on <uri>` instead of returning `undefined`. `getById(id)`
+is the untyped form, used for ids that arrive as strings (the JSON API). **Lookup is synchronous**:
+anything slow or remote is an async method of the returned object.
+
+## How one fragment uses another: files on the real FilesApi
+
+The markdown fragment stores no text. It asks the resource for `FileContent`, a token it imports
+from `fragments/files/api.ts`:
+
+```ts
+const md = (await resource.require(FileContent).text()) ?? "";
 ```
 
-- **Each fragment gets its own `f`.** `link` is bound to the instance named `<app-id>/<fragment-id>`, so `f.call` can reach only that fragment's own server. A fragment can't address another fragment's instance.
-- **Every entry carries `source: fragment.id`.**
-  - Removing a fragment calls `registry.removeSource(id)`, which takes away its adapters and its commands together.
-  - Installing a fragment into a running runtime calls `contribute` again on the live registry.
-  - The fragment instance's data is kept after removal.
-- **A command's `scope` is `{ workspace, runtime, f }`.**
-  - `runtime` offers `addProject`, `run` and `backends`.
-  - The command sees the workspace, to resolve URIs, but not the registry.
+The files fragment provides two adapters, both on the webrun-files API:
+- **`ProjectFiles`**, at project level: the project's storage as a real `FilesApi`, a
+  `webrun-files-rpc` client;
+- **`FileContent`**, at resource level: `text()`, `bytes()`, `write()`, … built with webrun-files'
+  `tryReadText`, `writeText` and `tryReadFile` over that FilesApi.
 
-## Lookup: `handle.get(id)` walks up the tree
-
-`Workspace`, `Project` and `Resource` all extend `Adaptable`. Each one has a level, a URI, a parent and the shared registry. `get(id)` works like this:
-
-1. `registry.match(handle, id)` keeps the providers with the handle's level, the requested id and a matching MIME type, highest priority first.
-2. It calls `create(handle)` on each provider in turn. The first result that isn't `undefined` wins.
-3. If no provider answers, it asks the parent: `resource → project → workspace`. A resource can therefore use a workspace-level adapter such as `markdown/recent`.
-4. The result is cached on the handle until `registry.revision` changes, which happens on any add or removal.
-
-Two related calls:
-- `require(id)` works like `get`, but it throws `No adapter "<id>" on <uri>` when nothing answers.
-- `list()` returns what the handle offers right now, as `{id, source, priority, view}`. It is meant for an "Open with…" menu, an agent, or debugging.
-
-**Lookup is synchronous.** A provider whose work is slow or remote returns an object with async methods. So asking which adapter applies never waits on I/O; only using the adapter does.
-
-## How one fragment uses another
-
-Through a handle, inside the runtime's process. The markdown fragment stores no text. It asks the resource for whatever provides `files/content`:
-
-```js
-// app/markdown.js, the outline
-const md = await resource.require("files/content").read();
-```
-
-The files fragment provides `files/content`. Its object reads and writes through the files fragment's own `f.call`:
-
-```js
-// app/files.js
-create: (resource, f) => {
-  const spec = storageOf(resource.project);           // {backend, root} from the project declaration
-  return {
-    read:  () => resource.memo("files/text", () => f.call("read", spec, `/${resource.path}`)),
-    write: async (content) => { await f.call("write", spec, `/${resource.path}`, content);
-                                resource.changed(); },
-    …
-  };
-}
-```
-
-One read crosses three boundaries:
+`write()` also calls `resource.changed()`, so every view derived from the resource recomputes.
 
 ```
-markdown adapter ──resource.require("files/content")──▶ files adapter        (same process)
-                                                          │ f.call("read", spec, path)
-                                                          ▼
-                                            files fragment instance           (its own DO / cell)
-                                                          │ ctx.files(spec)
-                                                          ▼
-                                            FilesApi backend: kv | node | opfs | local
+markdown adapter ──resource.require(FileContent)──▶ files adapter            (same process)
+                                                      │ tryReadText(files, path)
+                                                      ▼
+                                        FilesApi = newFilesRpcClient({ rpc })   (same process)
+                                                      │ exists, openRead, readChunk…, closeRead
+                                                      │ each one f.server.rpc(spec, method, args)
+                                                      ▼
+                                        files fragment instance: newFilesRpcServer({ fs })
+                                                      │ ctx.files(spec)
+                                                      ▼
+                         FilesApi backend: SqliteFilesApi (the instance's DO SQLite) |
+                                           NodeFilesApi | BrowserFilesApi (OPFS, picked folder)
 ```
 
-The markdown fragment depends on the id `files/content` and nothing else. It doesn't know:
-- that the files fragment exists;
-- which storage backend the project uses;
-- where that storage lives.
+The markdown fragment depends on the `FileContent` contract and nothing else. It doesn't know:
+- how the files fragment works;
+- which backend the project uses;
+- that the content crosses an RPC boundary.
 
-Another fragment could provide `files/content` instead, or override it with a higher priority, and markdown would not change.
+Another fragment could provide `FileContent` at a higher priority, and markdown would not change.
 
-A fragment reaches its own server the same way, through an adapter it contributed itself. The markdown editor calls `resource.workspace.require("markdown/recent").opened(uri)`. That reaches the workspace-level adapter, which calls `f.call("opened", uri)` on the markdown instance.
+A fragment reaches its own server the same way, through an adapter it contributes itself:
+`RecentNotes` (workspace level) calls `f.server.opened(uri)` on the markdown instance.
 
 ## Views: the provider is chosen by MIME type
 
-A view is an adapter with a `view` name and an `open(params)` method. A view is addressed by URI (`resource+editor://notes/a.md`) or in code:
-
-```js
-await workspace.resolve("resource://notes/a.md").view("editor").open();
-```
-
-`ResourceView.open` asks `registry.view(resource, "editor")` for the best provider: the highest priority among those whose MIME type matches. It then calls `resource.require(provider.id).open(params)`. In the notes application:
+`resource.view(Editor).open()` asks `registry.view(resource, "editor")` for the best provider
+(highest priority among those whose MIME type matches) and calls its `open(params)`:
 
 | MIME | Winning `editor` provider | Fragment |
 |---|---|---|
@@ -158,64 +211,102 @@ await workspace.resolve("resource://notes/a.md").view("editor").open();
 | `image/*` | `image/viewer` | image |
 | anything else | `files/text-editor`, priority -10 | files |
 
-The explorer's `explorer/open` command is just this call. The explorer knows nothing about the markdown, PDF or image fragments: installing the PDF fragment is enough to make clicking a PDF open the PDF viewer.
+The explorer's `OpenResource` command is just this call. Installing the PDF fragment is enough
+for a click on a PDF to open the PDF viewer.
 
 ## Commands: the entry point from outside
 
-Commands live in the same registry, by id. The outside starts them in two ways:
-- `runtime.run(id, args)`;
-- `runtime.action(msg)`, with an A2UI action whose name is a command id and whose context is the arguments.
+The outside starts a command with `runtime.run(id, args)` or `runtime.action(msg)`, an A2UI
+action whose name is a command id and whose context is the arguments. Arguments and replies are
+JSON. A command gets URIs, resolves them through the workspace, and works through adapters:
 
-Arguments and replies are JSON. A command that draws UI replies with A2UI messages.
-
-A command gets URIs, not file paths. It resolves them through the workspace and then works through adapters:
-
-```js
-// app/markdown.js, "markdown/save"
-run: async ({ workspace }, { uri, text }) => {
-  const resource = workspace.resolve(uri);
-  await resource.require("files/content").write(text);     // the files fragment does the I/O
-  return [data("editor", "/outline", await outline(resource)),
-          data("editor", "/status", `Saved ${uri}`)];
-}
+```ts
+command(SaveMarkdown, async ({ workspace }, { uri, text }) => {
+  const resource = workspace.resource(uri);
+  await resource.require(FileContent).write(text);
+  return [data("editor", "/outline", await outline(resource)), data("editor", "/status", `Saved ${uri}`)];
+});
 ```
 
-A command can run another fragment's command by id, with `runtime.run("other/command", args)`. That is the second way fragments call each other, and the only one besides adapter lookup.
+A command can run another fragment's command by token: `scope.runtime.run(OtherCommand, args)`,
+typed by that token. The page does the same over the JSON API: `run(ShowExplorer, {})` in
+`web/app.ts` checks the arguments against the token it imports from `fragments/explorer/api.ts`.
+
+## Exports and imports between fragments
+
+- **A fragment exports exactly one module: `api.ts`.** It holds:
+  - tokens (adapter, command and view);
+  - the interfaces those tokens name;
+  - the types the fragment's halves share (`PdfViewerProps`).
+
+  It imports only the platform's tokens and A2UI types, other fragments' `api.ts`, and package
+  types. Importing it pulls no implementation: `fragments/pdf/client.ts` imports
+  `FileContent.id` for the page bundle and gets one small object.
+- **A fragment imports another fragment's `api.ts` only.** `test/architecture.test.ts` checks
+  this rule and the previous one on every file under `fragments/`, `web/` and `apps/`. The one
+  exception is `apps/catalog.ts`, which imports every fragment's `index.ts` to bundle it.
+- **A fragment declares what it uses**: `requires: [FileContent, ProjectFiles]`. The imports give
+  the compiler the types. `requires` gives the runtime the dependency, which it checks when it
+  assembles (above). Adapters stay late-bound: requiring `FileContent` names the contract, not the
+  files fragment, and any provider satisfies it.
+- **As packages**, the same split is one `exports` entry: `@statewalker/fragment-files` exports
+  `"./api"` (types and tokens) beside its default entry (the fragment). A consumer depends on the
+  package for its API, while the application template decides which fragments are bundled.
 
 ## Why it is this way
 
-- **One table for adapters and commands.** A fragment's contribution is added and removed as one unit, through `source`. Nothing can stay half-installed.
-- **String ids, not classes or tokens.** Class keys break across bundles and can't cross RPC. A string works in every host, and TypeScript can still give types through one map from id to interface.
-- **Conditions as data (`level`, `mime`, `priority`), not predicates.** The registry can list, explain and choose providers without running fragment code. That is what makes `list()` and view selection possible.
-- **Adapters run in the runtime; only `f.call` crosses into an instance.** Calls between fragments are plain method calls in one process: no RPC chain, no waking other fragments' instances. A fragment instance wakes only for its own data. Laziness needs no stand-ins: an adapter is a cheap object, and the instance is reached on the first `f.call`.
-- **Commands take URIs.** A resource is the unit that adapters attach to, so a command that opened files directly would bypass every adapter. Storage is a detail of `files/content`: the project declares it (`{name, files: {backend, root}}`) and the files fragment reads it.
+- **Typed tokens instead of a declaration-merged map** (`interface Adapters { "files/content": … }`):
+  - a token is imported, so each dependency between fragments shows as an import that a test can
+    check;
+  - a merged map is global, so any file sees every fragment's ids, whether its fragment depends
+    on them or not;
+  - tokens cost one small object per id.
+- **String ids under the tokens.** Class keys break across bundles and can't cross RPC. A string
+  works in every host, and the JSON API keeps using plain ids.
+- **Conditions as data (`level`, `mime`, `priority`), not predicates.** The registry can list,
+  explain and choose providers without running fragment code (`list()`, view selection).
+- **Adapters run in the runtime; only `f.server` crosses into an instance.** Calls between
+  fragments are plain method calls in one process; a fragment instance wakes only for its own
+  data. The files fragment is the one fragment whose adapters reach their instance on every
+  first read.
+- **The real FilesApi across the boundary, not a bespoke one.** With `webrun-files-rpc`:
+  - everything written for `FilesApi` works on a project's storage unchanged (webrun-files'
+    utilities, sync, builders);
+  - files of any size stream in chunks, and chunks that arrive twice or out of order are safe;
+  - the bespoke API it replaces read whole files as base64 strings.
+- **Assemble, then commit.** A configuration is stored only after its registry assembled, so a
+  bad install cannot leave a runtime that fails on every wake.
 
 ## What will surprise you
 
-- **An adapter without `mime` matches every handle of its level.** That includes PDFs and images. Declare `mime` unless the adapter really applies everywhere.
-- **Equal priorities resolve by registration order.** That order is the order of fragments in the application, then of overlay additions. Give a deliberate fallback a negative priority, as `files/text-editor` does, rather than relying on order.
-- **A duplicate command id breaks the runtime, not just the install.**
-  - Adapter ids may repeat (that is how overriding works); command ids may not. `addCommand` throws `Command "<id>" is taken`.
-  - `install` saves the configuration before it contributes. So after the throw, the fragment stays in the configuration, and every later build of that runtime throws the same error.
-  - The prototype doesn't guard against this. Check for clashes in the catalog.
-- **`get` caches misses too.** An `undefined` stays cached until the registry changes. Installing the provider later fixes it, because any add bumps the revision.
-- **`f.call` crosses a Durable Object boundary.** Arguments and results must be structured-cloneable: no functions, no class instances, no handles. Pass URIs and specs, not resources.
-- **Memoized values live in the runtime's memory.** `resource.memo(key, …)` recomputes after `resource.changed()`. The memo and the adapter cache disappear when the runtime is evicted, and both rebuild on the next lookup. Write through an adapter that calls `changed()` (`files/content.write` does). A write that bypasses it leaves stale outlines and HTML until eviction.
-- **A throwing `create` breaks the lookup.** It doesn't decline. To decline, return `undefined`.
+- **A first read costs seven calls to the files instance; a write costs three.** The read is
+  `exists`, `openRead`, four `readChunk` calls and `closeRead`. The four `readChunk` calls are the
+  client's default read-ahead of 4, in flight at once. In a Durable Object deployment each one is
+  a DO RPC. Memoized reads cost nothing; `readAhead: 1` makes a read four calls.
+- **An adapter without `mime` matches every handle of its level**, PDFs and images included.
+- **Equal priorities resolve by registration order**: the order of the application's fragments,
+  then overlay additions. Give a fallback a negative priority, as `files/text-editor` does.
+- **Adapter ids may repeat** (that is how overriding works); command ids may not.
+- **`get` caches misses too.** An `undefined` stays cached until the registry changes.
+- **`f.server` arguments and results must be structured-cloneable.** `Uint8Array` chunks are fine
+  on workerd, CellB and the in-process host. Functions, class instances and handles are not.
+- **Memoized values live in the runtime's memory.** A write that bypasses `FileContent.write`
+  (another runtime, a program on a mounted folder) leaves stale views until the runtime sleeps.
+- **A throwing `create` breaks the lookup**; to decline, return `undefined`.
+- **The JSON API cannot carry bytes.** `FileContent.bytes()` returns a `Uint8Array`, which turns
+  into an object of numbers over JSON. The page asks for `base64()`.
 
 ## Reference
 
 | Call | Where | What it does |
 |---|---|---|
-| `registry.add(provider)` → removal | `src/adapters.js` | adds an adapter provider; bumps `revision` |
-| `registry.addCommand(command)` | `src/adapters.js` | adds a command; throws on a taken id |
-| `registry.removeSource(source)` | `src/adapters.js` | removes a fragment's adapters and commands |
-| `registry.match(handle, id?)` | `src/adapters.js` | providers that serve the handle, best first |
-| `registry.view(resource, name)` | `src/adapters.js` | the best provider of a view |
-| `handle.get(id)` / `require(id)` / `list()` | `src/adapters.js` | look up an adapter, walking up to the parent |
-| `contribute(registry, fragment, link, scope)` | `src/fragment.js` | registers a fragment, binding its `f` |
-| `f.call(method, …args)` / `f.setting(handle, key)` | `src/fragment.js` | the fragment's own instance; its settings |
-| `workspace.resolve(uri)` | `src/workspace.js` | a workspace, project, resource or `ResourceView` |
-| `resource.view(name, params).open()` | `src/workspace.js` | opens the best view for the resource |
-| `resource.memo(key, compute)` / `changed()` | `src/workspace.js` | derived values, recomputed after a change |
-| `runtime.run(id, args)` / `action(msg)` / `commands()` | `src/runtime.js` | runs and lists commands |
+| `adapterToken<T>(id)`, `commandToken<A, R>(id)`, `viewToken<R>(id)` | `src/model/tokens.ts` | typed ids |
+| `defineFragment`, `defineServer`, `provide`, `command` | `src/model/fragment.ts` | the fragment format |
+| `contribute(registry, fragment, link, scope)`, `checkRequires(registry, fragments)` | `src/model/fragment.ts` | registration, then the dependency check |
+| `registry.add` / `addCommand` / `removeSource` / `match` / `view` / `has` | `src/model/registry.ts` | the table |
+| `handle.get(token)` / `require(token)` / `getById(id)` / `list()` | `src/model/adaptable.ts` | lookup, walking up to the parent |
+| `workspace.resolve(uri)` / `resource(uri)`, `resource.view(token, params).open()` | `src/model/workspace.ts` | URIs and views |
+| `resource.memo(key, compute)` / `changed()` | `src/model/workspace.ts` | derived values, recomputed after a change |
+| `Settings`, `Vault`, `RuntimeApi` | `src/model/runtime-api.ts` | what every runtime provides |
+| `registerFilesBackend(name, open)`, `FilesSpec` | `src/storage/files-backends.ts` | FilesApi backends per host |
+| `runtime.run(id, args)` / `action(msg)` / `commands()` / `call(uri, id, method, args)` | `src/cells/runtime-cell.ts` | the client surface |

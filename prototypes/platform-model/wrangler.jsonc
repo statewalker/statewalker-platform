@@ -1,10 +1,10 @@
 // PROTOTYPE: the whole platform model as one Worker, as CellB on Node runs it (the Node host's
-// FilesApi backends included: src/entry-node.js). workerd gets a generated config.capnp from
-// run.mjs with the same three classes and bindings over src/worker.js; a browser bundles
-// src/entry-browser.js (run.mjs build-browser).
+// FilesApi backends included: src/hosts/entry-node.ts). workerd gets a generated config.capnp
+// from scripts/run.ts with the same three classes and bindings over src/hosts/worker.ts; a
+// browser bundles src/hosts/entry-browser.ts (scripts/build.ts).
 {
   "name": "platform-model",
-  "main": "src/entry-node.js",
+  "main": "src/hosts/entry-node.ts",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
   "durable_objects": {

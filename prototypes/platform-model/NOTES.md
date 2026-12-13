@@ -1,24 +1,25 @@
 # Notes: what this prototype consolidates, and what it found
 
-2026-12-12. Every result below was run on three hosts, from the same files: Node in process,
-workerd 1.20261210.1, and CellB 0.26.0 on Node 24.21 (`node run.mjs …`, all steps pass).
+2026-12-12, ported to TypeScript on 2026-12-13 (§9, §10). Every result below was run on four
+hosts, from the same files: Node in process, workerd 1.20261210.1, CellB 0.26.0 on Node 24.21,
+and CellB in a headless Chromium tab (`node scripts/run.ts …`, all steps pass).
 Sources are cited as `<repository> <path>`; "platform" is statewalker-platform at `af4ca4a`
 (main, 2026-12-12), "root" is statewalker-root.
 
 ## Size
 
-| Today (TypeScript, tests excluded) | Lines | Here (JS) | Lines |
+| Today (TypeScript, tests excluded) | Lines | Here (TypeScript, with comments) | Lines |
 |---|---|---|---|
-| platform `packages/workspace.core/src` | 2876 | `src/adapters.js` + `src/workspace.js` | 259 |
-| platform `packages/kernel.core/src` (app runtime, worker, runtime configuration, settings: 1683 of it) | 5208 | `src/runtime.js` + `src/fragment.js` + `src/worker.js` | 321 |
-| platform `fragments/system.profile/src` + `fragments/system.settings/src` | 2882 | `src/profile.js` + `src/vault-client.js` | 112 |
-| platform `packages/files.core/src` | 1329 | `app/files.js` | 44 |
+| platform `packages/workspace.core/src` | 2876 | `src/model/{tokens,registry,adaptable,workspace}.ts` | 430 |
+| platform `packages/kernel.core/src` (app runtime, worker, runtime configuration, settings: 1683 of it) | 5208 | `src/model/{fragment,runtime-api,catalog}.ts`, `src/cells/{runtime-cell,fragment-cell,env}.ts`, `src/hosts/worker.ts` | 714 |
+| platform `fragments/system.profile/src` + `fragments/system.settings/src` | 2882 | `src/cells/profile-cell.ts` + `src/vault/vault-client.ts` | 148 |
+| platform `packages/files.core/src` | 1329 | `fragments/files/*.ts` + `src/storage/files-backends.ts` | 279 |
 
 Not like for like: the real code has versions, validation, migrations, archives, consent,
 passkeys and views that this prototype drops (each listed below). The comparison shows where the
 weight is, not a target.
 
-## 1. One adapter model (`src/adapters.js`)
+## 1. One adapter model (`src/model/{registry,adaptable,tokens}.ts`)
 
 **Replaces five mechanisms:**
 - platform `packages/workspace.core/src/public/types/adaptable.ts`, `adapters-registry.ts`:
@@ -31,10 +32,8 @@ weight is, not a target.
 
 **The model:**
 - **Key = a plain string**, `"<owner>/<name>"` (`files/content`, `runtime/settings`). It survives
-  separately built bundles and RPC, needs no token object to export, and can be stored as data.
-  TypeScript gets types from one declaration-merged map (`interface Adapters { "files/content":
-  FileContent }`, `get<K extends keyof Adapters>(id: K): Adapters[K]`): not written here (JS),
-  but nothing in the model needs more.
+  separately built bundles and RPC, and can be stored as data. TypeScript gets the type from a
+  **token** that carries the string: `adapterToken<FileContent>("files/content")` (§9).
 - **Provider = data + one function:** `{ id, level, source, priority, mime, view, create(handle) }`.
   The condition is declared (`mime: ["image/*"]`), so it can be listed, stored and shown.
   `create` may return `undefined` to decline.
@@ -42,7 +41,7 @@ weight is, not a target.
   workspace). Cached per handle until the registry's revision changes (from workspace.core).
 - **Remote or slow work is the adapter's business**: its methods are async. That is what makes
   sync lookup and lazy fragments compatible: an adapter is a plain object; the fragment instance
-  is reached only when a method calls `f.call(…)`.
+  is reached only when a method calls `f.server.<method>(…)`.
 - `list()` answers "what does this handle offer" (Open with…, agents) from the same data.
 
 **Dropped:** class keys and self-construction (`new Token(handle)`); handle-local `setAdapter`;
@@ -50,20 +49,20 @@ adapter `close()`; `newAdapter`'s mutation of the context object. The settings s
 (workspace.core had none, the consolidation note wanted the parent walk for them) come out of
 the parent walk plus one project-level provider.
 
-## 2. Workspace / Project / Resource and views (`src/workspace.js`)
+## 2. Workspace / Project / Resource and views (`src/model/workspace.ts`)
 
 **Sources:** platform `packages/workspace.core/src/public/types/{workspace,project,resource}.ts`;
 URI forms from root#703 Q8 and Q12; version-keyed caches from root#702; views as "an address
 for one adapter" from `porcelain-runtime-consolidation.md` §1; the views asked for in root#705.
 
 **Changed against workspace.core:**
-- The workspace holds **no `FilesApi`**. Files are adapters (`files/content`, `files/folder`)
+- The workspace holds **no `FilesApi`**. Files are adapters (`FileContent`, `ProjectFiles`)
   contributed by the files fragment, like any other representation. The handles know nothing
   about storage, Durable Objects or Workers.
 - **URIs:** `workspace://alice/notes`, `project://notes`, `resource://notes/readme.md`,
   `resource+thumb://notes/photo.png?w=256`. `resolve(uri)` returns the handle or the view.
-- **A view is not a level**: `ResourceView.open()` finds the best provider declaring `view: "<name>"`
-  for the resource and calls its `open(params)`.
+- **A view is not a level**: `ResourceView.open()` finds the best provider declaring that view
+  (a view token, `viewToken<R>("editor")`) for the resource and calls its `open(params)`.
 - **Invalidation:** `resource.changed()` bumps a version; `resource.memo(key, fn)` recomputes when
   the version moved. The files adapter calls `changed()` after a write, so `markdown/html`,
   `markdown/outline` and `image/meta` recompute without knowing about each other (scenario step 2).
@@ -74,7 +73,7 @@ for one adapter" from `porcelain-runtime-consolidation.md` §1; the views asked 
 (platform `packages/workspace.core/src/public/builders/`, `packages-attic/workspace-vcs.core`).
 They fit as project-level providers with a `nature` condition next to `mime`; not tested here.
 
-## 3. Fragments and the app runtime (`src/fragment.js`, `src/runtime.js`, `src/worker.js`)
+## 3. Fragments and the app runtime (`src/model/fragment.ts`, `src/cells/`, `src/hosts/worker.ts`)
 
 **Sources:** platform `packages/kernel.core/src/app-runtime-object.ts` (`AppRuntime`,
 `FragmentContext`, stand-ins), `worker.ts` (`serveFragment`, envelopes, instance names
@@ -83,24 +82,34 @@ ADRs `2026-11-17-fragments-with-wrangler-server-halves`, `2026-11-18-fragment-ma
 root `research/do-active-runtime-prototypes.md` (lazy proxies, adapters run in the runtime);
 platform.md's `AppFragment` class.
 
-**A fragment is one plain object** (`app/markdown.js`):
-`{ id, version, settings, server: { method(ctx, …) }, adapters: [{ id, level, mime, view, create(handle, f) }] }`.
+**A fragment is one plain object** (`fragments/markdown/index.ts`):
+`{ id, version, settings, requires, server, contributes: (f) => [provide(token, …), command(token, …)] }`,
+its parts in one folder (§9).
 - `server` runs in the fragment instance, one Durable Object per (app runtime, fragment), over its
-  own kv. `adapters` run in the app runtime's process.
-- `f.call(method, …args)` is the only way from an adapter to its instance (cloneable values).
-  `f.setting(handle, key)` reads `<fragment-id>/<key>` through the scope chain.
+  own storage. The contributions run in the app runtime's process.
+- `f.server.<method>(…args)` is the only way from an adapter to its instance (cloneable values),
+  typed by the server's methods. `f.setting(handle, key)` reads `<fragment-id>/<key>` through the
+  scope chain.
 - **Cross-fragment work stays in the runtime process**: `markdown/html` reads `files/content`
   in process; the markdown instance is never involved (scenario step 9: after a wake, an html
   view called only the files instance). This confirms do-active-runtime's finding and makes it
   the rule.
-- A fragment may have no server half (`app/image.js`).
+- A fragment may have no server half (`fragments/image/`).
 - **No `AppFragment` class is needed**: inheritance gave nothing that the plain object lacks.
   `defineFragment` is the identity, kept as a hook for types.
 
-**An application is plain data** (`app/catalog.js`): `{ id, version, fragments: [...], branding,
+**An application is plain data** (`apps/notes.ts`): `{ id, version, fragments: [...], branding,
 settings }`. The app runtime stores `{ id, owner, application: { id, version }, overlay: { add,
 exclude }, projects }`, the same shape as kernel.core's runtime configuration minus `resolved`.
-`install` and `remove` edit the overlay and the live registry; data is kept (ADR fragment-lifecycle).
+`install` and `remove` edit the overlay; data is kept (ADR fragment-lifecycle).
+
+**Assemble, then commit.** `create`, `install` and `remove` build the new registry first:
+- every fragment's contributions are registered, and a taken command id refuses the change;
+- `checkRequires` refuses a set in which a fragment's `requires` has no provider.
+
+Only then is the configuration saved. Before the port, `install` saved first, so a fragment
+with a taken command id stayed configured and every later wake of that runtime failed
+(`test/runtime.test.ts` covers both refusals).
 
 **Simplified, on purpose:**
 - **No contribution snapshots, no stand-ins.** Fragment code is bundled with the Worker, so a wake
@@ -117,7 +126,7 @@ exclude }, projects }`, the same shape as kernel.core's runtime configuration mi
   would be the same surface named; the prototype does not need a second one.
 - No versions resolution, consent, archives, migrations, identity envelope.
 
-## 4. Profile, settings and the vault (`src/profile.js`, `src/vault-client.js`)
+## 4. Profile, settings and the vault (`src/cells/profile-cell.ts`, `src/vault/vault-client.ts`)
 
 **Sources:** platform `fragments/system.profile/src/{index,secrets,key-store}.ts` (device-local
 profile and vault), `fragments/system.settings`, workspace.core `Settings`/`Secrets` (clear-text
@@ -135,31 +144,36 @@ platform#103/#111 (encrypted delivery to server halves).
   no server object holds one. Same crypto as system.profile (AES-GCM data key wrapped by a PBKDF2
   key); passkeys and the remembered device key are other ways to unwrap, not tested.
 
-## 5. Storage (`src/kv.js`)
+## 5. Storage (`src/storage/kv.ts`)
 
 One synchronous JSON key-value port over the Durable Object's SQLite (`ctx.storage.sql`, the API
-workerd and CellB share) or a Map. It replaces kernel.core `RuntimeStorage`, workspace.core's
+workerd and CellB share). It replaces kernel.core `RuntimeStorage`, workspace.core's
 json-per-key store and system.profile's Web Storage wrapper for this model.
 
-## 6. Storages: FilesApi backends registered by the host (`src/files-backends.js`, `src/hosts/`)
+Every cell now gets the Durable Object's storage itself (`DoSqlStorage`: `sql` and
+`transaction`), not a kv. The kv is one table in it; the files fragment's `sqlite` backend puts
+its tables beside it (§10). The in-process host gives each object a stand-in storage
+(`@statewalker/db-sqlite-do/fake`, node:sqlite with DO's limits), so the same SQL runs on all
+four hosts and the Map-based kv is gone.
+
+## 6. Storages: FilesApi backends registered by the host (`src/storage/files-backends.ts`, `src/hosts/`)
 
 A project is a declaration, `{ name, files?: { backend, root | handle } }`. The workspace does not
 read `files`: only the files fragment does. Its instance opens the FilesApi from the host's backend
-registry, and its adapters (`files/content`, `files/folder`) are the only way to reach content. A
-command or another fragment's adapter never sees a FilesApi or a path. It resolves a URI and asks
-the resource.
+registry, and its adapters (`ProjectFiles`, `FileContent`) are the only way to reach content. A
+command resolves a URI and asks the resource. Since §10, what it gets is the real `FilesApi`.
 
 | Backend | Host | FilesApi | Run by |
 |---|---|---|---|
-| `kv` | every host | a small FilesApi over the instance's kv (in `files-backends.js`) | all four runs |
+| `sqlite` | every host | `@statewalker/webrun-files-sqlite` `SqliteFilesApi` over the instance's DO SQLite (`@statewalker/db-sqlite-do`) | all four runs |
 | `node` | CellB on Node, the in-process host | `@statewalker/webrun-files-node` `NodeFilesApi` | `node`, `cellb`, `npm test` |
 | `opfs` | CellB in a browser | `@statewalker/webrun-files-browser` over an OPFS directory | `browser` |
 | `local` | CellB in a browser | the same, over a folder handle the page picked and stored in IndexedDB | `browser` |
 
 - **Registering is host code, not fragment code.** Each host has an entry module:
-  - `src/entry-node.js` (wrangler `main`, CellB on Node, `nodejs_compat`);
-  - `src/entry-browser.js` (bundled by cellb's `bundleWorkerForBrowser`);
-  - `src/worker.js` (workerd, `kv` only).
+  - `src/hosts/entry-node.ts` (wrangler `main`, CellB on Node, `nodejs_compat`);
+  - `src/hosts/entry-browser.ts` (bundled by cellb's `bundleWorkerForBrowser`);
+  - `src/hosts/worker.ts` (workerd, `sqlite` only).
 
   Each one imports the backends it can run before the Worker. A runtime lists what its host offers
   with `describe().backends`, and the explorer offers to mount on those.
@@ -178,13 +192,13 @@ the resource.
 
   Dropped: the mount-table UI, several storages per project, the S3 mount type, and watching.
 
-## 7. Commands and UI as A2UI from the runtime (`src/a2ui.js`, `app/explorer.js`, `web/`)
+## 7. Commands and UI as A2UI from the runtime (`src/a2ui/`, `fragments/explorer/`, `web/`)
 
-- **A command is fragment data**, `commands: { "explorer/open": { title, run } }`, registered in
-  the same `Registry` as adapters, so removing a fragment takes both. It runs in the app runtime
-  with `{ workspace, f, runtime }` and returns JSON: A2UI messages for UI commands.
-- **Commands open resources, not files.** `explorer/open { uri }` is
-  `workspace.resolve(uri).view("editor").open()`. An **editor is a view**, `resource+editor://…`,
+- **A command is a contribution**, `command(OpenResource, run, title)`, registered in the same
+  `Registry` as adapters, so removing a fragment takes both. It runs in the app runtime with
+  `{ workspace, runtime }` and returns JSON: A2UI messages for UI commands.
+- **Commands open resources, not files.** `OpenResource { uri }` is
+  `workspace.resource(uri).view(Editor).open()`. An **editor is a view**, `resource+editor://…`,
   chosen by MIME type and priority like any adapter:
   - markdown → `markdown/editor` (a text field, Save, the outline);
   - `image/*` → `image/viewer`;
@@ -192,7 +206,7 @@ the resource.
 
   apps/files' `editors` extension point becomes this view, and needs no point of its own.
 - **The UI is sent, not shipped.** The page holds no application code. It asks for
-  `explorer/show`, draws the A2UI messages, and sends each Button press back as an A2UI 1.0
+  `ShowExplorer`, draws the A2UI messages, and sends each Button press back as an A2UI 1.0
   `action` message: `runtime.action(message)` runs the command named by `action.name`, with
   `action.context` as its arguments, and the reply is more messages.
   - Bound values travel in the context: Save's `{ text: { "@path": "/text" } }` carries what the
@@ -200,34 +214,38 @@ the resource.
   - The explorer's list is an A2UI `List` template over the data model, with relative bindings
     per item.
 - **The explorer is a fragment of its own** (`org.example.explorer`), with no data and no files.
-  It lists through `files/folder`, opens through views and mounts through `runtime.addProject`.
+  It lists through `ProjectFiles`, opens through views and mounts through `runtime.addProject`.
   Taken from apps/files `fragments/files/client/{commands,explorer,state}.ts`. Dropped: the tree,
   selection, clipboard, rename, move, delete, upload and properties.
-- **The renderer is 150 lines of plain DOM** (`web/a2ui.js`), for the basic components the
+- **The renderer is under 200 lines of plain DOM** (`web/a2ui-renderer.ts`), for the basic components the
   fragments send. The platform's `fragments/system.a2ui` does what it leaves out: strict
   validation on `@a2ui/web_core`, catalog extensions by `defineComponent`, a policy for agents'
   surfaces, and no remount on update. On the wire the messages are the same, so a fragment's
   surfaces do not depend on which renderer draws them.
 - **One page, four hosts.** `?host=server` posts to `/api` on the server that served the page
-  (`run.mjs serve node|cellb`). `?host=browser` starts CellB in a Dedicated Worker
-  (`web/cellb-host.js`) and posts the same requests to it, so the whole platform runs in the tab.
+  (`scripts/run.ts serve node|cellb`). `?host=browser` starts CellB in a Dedicated Worker
+  (`web/cellb-host.ts`) and posts the same requests to it, so the whole platform runs in the tab.
 
-## 8. A fragment with a client half: PDFs (`app/pdf.js`, `app/pdf.client.js`)
+## 8. A fragment with a client half: PDFs (`fragments/pdf/`)
 
 - **The PDF fragment has two halves.**
   - The runtime half contributes the `editor` view for `application/pdf`: a surface whose main
     component, `PdfViewer { uri, name }`, is not in the basic catalog.
   - The client half defines that component for the page.
 
-  The fragment declares `client: { source, components }`. `run.mjs` builds it to
+  The fragment declares `client: { source, components }`. `scripts/build.ts` builds it to
   `build/fragments/<id>.js`, and the page imports every module `runtime.clientModules()` lists,
   before the first surface arrives. Each module's `activate(renderer)` calls
   `renderer.define(name, render)`. This is system.a2ui's `catalog` extension point, without
   `defineComponent`'s declared and validated props.
 - **The client half reaches content as the page does: through the runtime, by URI.**
-  `PdfViewer` asks for `call(uri, "files/content", "base64")` and hands the bytes to EmbedPDF.
-  The surface carries only the URI. `files/content` gained `base64()`: binary content crosses RPC
-  and the JSON API as base64. A real API would stream it, or give the page a URL.
+  `PdfViewer` asks for `call(uri, FileContent.id, "base64")` and hands the bytes to EmbedPDF.
+  The surface carries only the URI. Inside the platform the bytes now travel as `Uint8Array`
+  chunks (§10); only the page's JSON API still needs base64. Giving the page a URL, or
+  `webrun-files-http`, would remove that.
+- **Both halves share their contract**: `PdfViewerProps` and the component's name are in
+  `fragments/pdf/api.ts`, imported by `views.ts` (which sends the component) and `client.ts` (which
+  draws it).
 - **EmbedPDF** (`@embedpdf/snippet` 2.15.1, MIT) is self-contained ES modules plus PDFium's wasm.
   It is served as published from `build/vendor/embedpdf`, with `wasmUrl` pointing there instead of
   the CDN. It is imported on the first PDF, so pages without PDFs never load it. It brings its own
@@ -240,6 +258,100 @@ the resource.
   fragments. The renderer redraws a surface on every update, which would remount the viewer. No
   PDF surface updates today, but system.a2ui's renderer keeps component identity, and this one
   would need to.
+
+## 9. TypeScript: typed tokens and fragment contracts (`src/model/tokens.ts`, `fragments/*/api.ts`)
+
+**The question:** how to type adapters and commands so a provider, a consumer and a command's
+caller agree at compile time, while ids stay strings on the wire. And how one fragment exports
+its contract to another.
+
+- **A token is a string id with a phantom type.** It is created with one of three functions:
+  - `adapterToken<T>(id)`;
+  - `commandToken<A, R>(id)`;
+  - `viewToken<R>(id)`.
+
+  At run time it is `{ kind, id }`. The typed API takes tokens:
+  - `require(token)` returns `T`;
+  - `provide(token, { create })` must create a `T`;
+  - a view provider must open to the view's `R`;
+  - `command(token, run)` gets `A` and returns `R`;
+  - `button(…, token, context)` checks the context against `A`, each value a literal or a binding;
+  - `runtime.run(token, args)` is typed.
+
+  `test/token-types.ts` keeps a failing example of each, and `tsc` fails if any compiles.
+- **Typed server and settings.** `defineServer({...})` types the context of server methods, and
+  `f.server` is a proxy with their parameters and async results. `f.setting(handle, key)` accepts
+  only the fragment's own setting keys.
+- **Why tokens, not a declaration-merged map** (`interface Adapters { "files/content": … }`, the
+  answer §1 proposed):
+  - a token is imported, so every dependency between fragments is an import a test can check;
+  - a merged map is global, so any file sees every fragment's ids;
+  - tokens cost one small object per id;
+  - the string under them keeps everything that worked: RPC, the JSON API, ids as data.
+- **One contract module per fragment, `api.ts`.**
+  - It holds tokens, the interfaces they name, and types its halves share.
+  - It imports nothing but platform tokens and types and other `api.ts` files.
+  - Other fragments, the page (`web/app.ts` runs `ShowExplorer` by token) and the application
+    template import only it.
+  - `test/architecture.test.ts` enforces the rule. As packages it is one `exports` entry
+    (`"./api"`).
+- **`requires: [tokens]`** names what a fragment uses from others. The runtime checks it when it
+  assembles a registry (§3), so removing the files fragment from a notes runtime is refused,
+  naming markdown and `files/content`. It names contracts, not fragments: any provider satisfies
+  it.
+- **Code by kind:**
+  - `src/model`, `src/cells`, `src/storage`, `src/hosts`, `src/a2ui`;
+  - one folder per fragment, split into `api.ts`, `index.ts`, `server.ts`, `adapters.ts`,
+    `views.ts`, `commands.ts` and `client.ts`.
+
+  ARCHITECTURE.md has the map.
+- **Tooling.**
+  - Node 24 and Vitest run the `.ts` files as they are (type stripping; `erasableSyntaxOnly`
+    keeps the code strippable).
+  - `tsc --noEmit` (TypeScript 7) checks the types, and Biome lints.
+  - Rolldown builds the workerd Worker, the page, the CellB worker host and the fragments' client
+    halves.
+  - CellB on Node loads `src/hosts/entry-node.ts` directly: it bundles `main` with esbuild.
+  - The `cloudflare:workers` types are a 7-line declaration (`src/hosts/cloudflare-workers.d.ts`),
+    not `@cloudflare/workers-types`, whose globals clash with the DOM's.
+
+## 10. Files on the real webrun-files API (`fragments/files/`)
+
+**Before:** the files fragment had a bespoke API:
+- server methods `read`, `write`, `readBase64`, `list`, returning whole files as strings;
+- a hand-written FilesApi over the instance's JSON kv, with content as base64.
+
+**Now:**
+- **The default storage is `SqliteFilesApi`** (`@statewalker/webrun-files-sqlite`) on the files
+  instance's own Durable Object SQLite, through `@statewalker/db-sqlite-do`.
+  - Each project gets its own tables (`tablePrefix: fs_<root>_`).
+  - Content is in blocks under DO's 2 MB row limit, deflated where `CompressionStream` exists.
+  - It ran unchanged on workerd, CellB on Node, CellB in a browser (sqlite-wasm in OPFS) and the
+    in-process stand-in. `ctx.storage.transaction()` worked on all of them.
+- **The runtime gets the project's storage as a real `FilesApi`**: `ProjectFiles.files` is a
+  `@statewalker/webrun-files-rpc` client.
+  - Its calls (`exists`, `openRead`, `readChunk`, `openWrite`, `writeChunk`, …) go through one
+    server method of the files fragment, `rpc(spec, method, args)`.
+  - That method answers them with `newFilesRpcServer({ fs })`, one per open FilesApi, in the
+    instance's memory.
+  - `Uint8Array` chunks crossed DO RPC on workerd and on CellB, and the in-process host's
+    `structuredClone`.
+- **`FileContent` is built from webrun-files utilities** (`tryReadText`, `writeText`,
+  `tryReadFile`) over that FilesApi: `text()`, `bytes()`, `write(string | Uint8Array)`,
+  `remove()`, `exists()`, and `base64()` for the page.
+- **Measured cost, per operation:**
+
+  | Operation | Calls to the files instance |
+  |---|---|
+  | first read of a small file | 7: `exists`, `openRead`, four `readChunk` (read-ahead 4), `closeRead`; with `readAhead: 1`, 4 |
+  | write | 3: `openWrite`, `writeChunk`, `closeWrite` |
+  | read of a missing file | 1: `exists` |
+  | listing a project | 1 per page of 256 |
+  | memoized read | 0 |
+
+  The bespoke API needed one call for each of these, by holding whole files. On a Durable Object
+  deployment every call is a DO RPC: fine for streams and large files, chatty for a notes app.
+  The four read-ahead calls go out at once, so a first read waits for four round trips in a row, not seven.
 
 ## Open, not answered here
 
@@ -257,4 +369,8 @@ the resource.
 - **Client attach** (root#739): a browser client here is the JSON API; a client-side Workspace
   built from the same provider data is the next prototype.
 - **Natures, builders, history** as project-level providers.
-- **Typing** the string ids (the declaration-merged map) in the TypeScript port.
+- **The cost of a real FilesApi across a Durable Object boundary** (§10): seven calls for a first
+  read. Either the files fragment keeps a whole-file shortcut for small files beside the RPC
+  protocol, or webrun-files-rpc answers small reads in its open call.
+- **Enforcing the import rule in a monorepo**: here a test reads the imports
+  (`test/architecture.test.ts`). As packages, `exports: { "./api": … }` makes the rule structural.

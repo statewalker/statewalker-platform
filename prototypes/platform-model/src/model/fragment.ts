@@ -1,0 +1,216 @@
+// PROTOTYPE: the fragment format, typed.
+//
+// A fragment is ONE plain object (data + functions), no class to inherit, no manifest files:
+//
+//   export default defineFragment({
+//     id: "org.example.markdown", version: "1.0.0",
+//     settings: { theme: "plain" },             // defaults, read as "<id>/<key>"
+//     requires: [FileContent],                  // tokens it uses from other fragments (their api.ts)
+//     server,                                   // runs in the fragment instance (its own DO)
+//     contributes: (f) => [                     // run in the app runtime
+//       provide(Outline, { level: "resource", mime: ["text/markdown"], create: (r) => … }),
+//       command(SaveMarkdown, async ({ workspace }, { uri, text }) => …),
+//     ],
+//   });
+//
+// Types flow through tokens (tokens.ts): `provide(Outline, …)` must create an `OutlineApi`;
+// `command(SaveMarkdown, …)` gets `{ uri, text }` and must reply with what the token says;
+// `f.server.read(spec, path)` has the parameters and result of the server method `read`;
+// `f.setting(handle, "theme")` accepts only the fragment's own setting keys.
+//
+// Replaces (NOTES.md §2): the `AppFragment` class of platform.md; kernel.core's FragmentModule
+// `init(ctx)` + `ctx.adapters.register` + contribution snapshots + lazy stand-ins
+// (packages/kernel.core/src/app-runtime-object.ts); `serveFragment` + one DO class per fragment;
+// fragment.jsonc + fragment.<aspect>.jsonc manifests (ADR 2026-11-18-fragment-manifest-and-extension-points).
+
+import type { FilesApi } from "@statewalker/webrun-files";
+import type { FilesSpec } from "../storage/files-backends.ts";
+import type { Kv } from "../storage/kv.ts";
+import type { Adaptable, Level } from "./adaptable.ts";
+import type { Registry } from "./registry.ts";
+import { type RuntimeApi, Settings } from "./runtime-api.ts";
+import type { AdapterToken, CommandToken, Token, View, ViewToken } from "./tokens.ts";
+import type { Project, Resource, Workspace } from "./workspace.ts";
+
+// ---- the server half ----------------------------------------------------------------------------
+
+/** What a server method gets first: the instance's own storage and the host's files backends. */
+export interface ServerContext {
+  kv: Kv;
+  /** The app runtime that called. */
+  appRuntime: string;
+  /** A FilesApi from the host's backends, opened once per spec while the instance is awake. */
+  files(spec: FilesSpec): Promise<FilesApi>;
+}
+
+// biome-ignore lint/suspicious/noExplicitAny: a method's own parameters are checked where it is written
+export type ServerMethods = Record<string, (ctx: ServerContext, ...args: any[]) => unknown>;
+
+/** The server methods as the app runtime calls them: no context, always async, through RPC. */
+export type Remote<S> = {
+  [K in keyof S]: S[K] extends (ctx: ServerContext, ...args: infer A) => infer R
+    ? (...args: A) => Promise<Awaited<R>>
+    : never;
+};
+
+/** Types the server methods' context; returns them unchanged. */
+export const defineServer = <S extends ServerMethods>(server: S): S => server;
+
+// ---- the runtime half -----------------------------------------------------------------------------
+
+export type SettingValues = Record<string, unknown>;
+
+/** What a fragment's contributions get from their own fragment. */
+export interface FragmentLink<S = ServerMethods, St extends SettingValues = SettingValues> {
+  id: string;
+  /** The fragment's own instance (its DO): arguments and results must be cloneable. */
+  server: Remote<S>;
+  /** A setting of this fragment, through the scope chain (project > … > fragment default). */
+  setting<K extends keyof St & string>(handle: Adaptable, key: K): Promise<St[K]>;
+}
+
+/** What a command runs against. */
+export interface CommandScope {
+  workspace: Workspace;
+  runtime: RuntimeApi;
+}
+
+export type HandleOf<L extends Level> = L extends "workspace"
+  ? Workspace
+  : L extends "project"
+    ? Project
+    : Resource;
+
+export interface AdapterContribution {
+  kind: "adapter";
+  id: string;
+  level: Level;
+  mime?: readonly string[];
+  priority?: number;
+  view?: string;
+  create: (handle: Adaptable) => unknown;
+}
+
+export interface CommandContribution {
+  kind: "command";
+  id: string;
+  title?: string;
+  run: (scope: CommandScope, args: unknown) => Promise<unknown>;
+}
+
+export type Contribution = AdapterContribution | CommandContribution;
+
+export interface ProvideOptions<T, L extends Level> {
+  level: L;
+  mime?: readonly string[];
+  priority?: number;
+  /** Only for adapters that are views: the view's result type must match the adapter's. */
+  view?: T extends View<infer R> ? ViewToken<R> : never;
+  /** The adapter for this handle, or `undefined` to decline. */
+  create: (handle: HandleOf<L>) => T | undefined;
+}
+
+/** An adapter provider: `create` must return what the token says. */
+export function provide<T, L extends Level>(
+  token: AdapterToken<T>,
+  o: ProvideOptions<T, L>,
+): AdapterContribution {
+  return {
+    kind: "adapter",
+    id: token.id,
+    level: o.level,
+    mime: o.mime,
+    priority: o.priority,
+    view: o.view?.id,
+    create: o.create as (handle: Adaptable) => unknown,
+  };
+}
+
+/** A command: `run` gets the token's arguments and must reply with its result. */
+export function command<A, R>(
+  token: CommandToken<A, R>,
+  run: (scope: CommandScope, args: A) => Promise<R>,
+  title?: string,
+): CommandContribution {
+  return {
+    kind: "command",
+    id: token.id,
+    title,
+    run: run as (scope: CommandScope, args: unknown) => Promise<unknown>,
+  };
+}
+
+// ---- the fragment ---------------------------------------------------------------------------------
+
+export interface Fragment<
+  S extends ServerMethods = ServerMethods,
+  St extends SettingValues = SettingValues,
+> {
+  id: string;
+  version: string;
+  title?: string;
+  settings?: St;
+  /** Adapters and commands of other fragments (or the runtime) this one needs, by token. */
+  requires?: readonly Token[];
+  server?: S;
+  contributes?: (f: FragmentLink<S, St>) => Contribution[];
+  /** The page side: a module (built from the fragment's folder) and the components it defines. */
+  client?: { source: string; components: string[] };
+}
+
+// biome-ignore lint/suspicious/noExplicitAny: a catalog holds fragments of every server shape
+export type AnyFragment = Fragment<any, any>;
+
+export const defineFragment = <
+  S extends ServerMethods = ServerMethods,
+  St extends SettingValues = SettingValues,
+>(
+  fragment: Fragment<S, St>,
+): Fragment<S, St> => fragment;
+
+/**
+ * Registers a fragment's contributions (app-runtime side). Checks first, then adds: a taken
+ * command id leaves the registry as it was.
+ * @param link reaches the fragment's instance: (method, args) => result
+ */
+export function contribute(
+  registry: Registry,
+  fragment: AnyFragment,
+  link: (method: string, args: unknown[]) => Promise<unknown>,
+  scope: CommandScope,
+): void {
+  const f: FragmentLink = {
+    id: fragment.id,
+    server: new Proxy({} as Remote<ServerMethods>, {
+      get:
+        (_, method) =>
+        (...args: unknown[]) =>
+          link(String(method), args),
+    }),
+    setting: (handle, key) => handle.require(Settings).get(`${fragment.id}/${key}`),
+  };
+  const contributions = fragment.contributes?.(f) ?? [];
+  for (const c of contributions)
+    if (c.kind === "command" && registry.command(c.id))
+      throw new Error(`Fragment "${fragment.id}": command "${c.id}" is taken`);
+  for (const c of contributions) {
+    if (c.kind === "adapter") registry.add({ ...c, source: fragment.id });
+    else
+      registry.addCommand({
+        id: c.id,
+        source: fragment.id,
+        title: c.title,
+        run: (args) => c.run(scope, args),
+      });
+  }
+}
+
+/** Every token a fragment requires is provided (by a fragment or the runtime); throws otherwise. */
+export function checkRequires(registry: Registry, fragments: AnyFragment[]): void {
+  for (const fragment of fragments)
+    for (const token of fragment.requires ?? [])
+      if (!registry.has(token.id))
+        throw new Error(
+          `Fragment "${fragment.id}" requires ${token.kind} "${token.id}", which nothing in this runtime provides`,
+        );
+}

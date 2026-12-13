@@ -1,0 +1,317 @@
+// PROTOTYPE: the app runtime: one per <user>/<name>, defines one workspace.
+//
+// Stored state (its "runtime configuration"), plain JSON in its kv:
+//   config = { id, owner, application: { id, version }, overlay: { add: [], exclude: [] },
+//              projects: [{ name, files?: { backend, root | handle } }] }   ("notes" = { name: "notes" })
+//   settings/workspace/<fragment>/<key>, settings/project/<name>/<fragment>/<key>
+// Active state (rebuilt on every wake, dropped on sleep): a Registry and a Workspace.
+//
+// Sources: kernel.core AppRuntime + runtime configuration (application ref + overlay, resolved
+// versions, schema, migrations, stand-ins): packages/kernel.core/src/{app-runtime-object,
+// runtime-configuration,app-runtime}.ts; settings precedence: kernel.core runtime-settings.ts and
+// statewalker-root#703 Q15; do-active-runtime src/host.js.
+//
+// Simplified (NOTES.md §3): fragment code is bundled with the runtime, so wake just re-runs
+// `contribute` (no stored contribution snapshots, no stand-ins); no versions resolution. A change
+// of fragments (create, install, remove) assembles the new registry first and saves the
+// configuration only if it holds together (no taken command id, every `requires` provided).
+// One generic call surface for clients: call(uri, adapter, method, args), open(viewUri),
+// run(command, args) and action(a2uiActionMessage).
+
+import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
+import type { Adaptable } from "../model/adaptable.ts";
+import type { Catalog } from "../model/catalog.ts";
+import { checkRequires, contribute } from "../model/fragment.ts";
+import { Registry } from "../model/registry.ts";
+import { type RuntimeApi, Settings, type SettingsApi, Vault } from "../model/runtime-api.ts";
+import { type ProjectDeclaration, ResourceView, Workspace } from "../model/workspace.ts";
+import { filesBackends } from "../storage/files-backends.ts";
+import { type Kv, sqlKv } from "../storage/kv.ts";
+import type { Env } from "./env.ts";
+
+export interface RuntimeConfig {
+  id: string;
+  owner: string;
+  application: { id: string; version: string };
+  overlay: { add: string[]; exclude: string[] };
+  projects: (string | ProjectDeclaration)[];
+}
+
+export interface CreateOptions {
+  id: string;
+  owner: string;
+  application: string;
+  overlay?: { add?: string[]; exclude?: string[] };
+  projects?: (string | ProjectDeclaration)[];
+}
+
+interface Active {
+  registry: Registry;
+  workspace: Workspace;
+}
+
+/** An A2UI 1.0 `action` message: the event name is a command id, its context the arguments. */
+interface ActionMessage {
+  action: { name: string; context?: unknown };
+}
+
+export class RuntimeCell {
+  readonly kv: Kv;
+  readonly wakes: number;
+  /** fragment id -> calls to its instance since this wake */
+  readonly links: Record<string, number> = {};
+  #env: Env;
+  #catalog: Catalog;
+  #active: Active | undefined;
+
+  constructor(storage: DoSqlStorage, env: Env, catalog: Catalog) {
+    this.kv = sqlKv(storage.sql);
+    this.#env = env;
+    this.#catalog = catalog;
+    this.wakes = (this.kv.get<number>("_wakes") ?? 0) + 1;
+    this.kv.put("_wakes", this.wakes);
+  }
+
+  // ---- lifecycle --------------------------------------------------------------------------
+
+  create({ id, owner, application, overlay = {}, projects = ["notes"] }: CreateOptions) {
+    if (this.kv.get("config")) throw new Error(`App runtime ${id} exists`);
+    const app = this.#catalog.applications.get(application);
+    if (!app) throw new Error(`No application "${application}"`);
+    const config: RuntimeConfig = {
+      id,
+      owner,
+      application: { id: app.id, version: app.version },
+      overlay: { add: overlay.add ?? [], exclude: overlay.exclude ?? [] },
+      projects,
+    };
+    this.#commit(config);
+    return config;
+  }
+
+  get config(): RuntimeConfig {
+    const config = this.kv.get<RuntimeConfig>("config");
+    if (!config) throw new Error("App runtime not created");
+    return config;
+  }
+
+  fragmentIds(config: RuntimeConfig = this.config): string[] {
+    const app = this.#catalog.applications.get(config.application.id);
+    if (!app) throw new Error(`No application "${config.application.id}"`);
+    return [...app.fragments, ...config.overlay.add].filter(
+      (id) => !config.overlay.exclude.includes(id),
+    );
+  }
+
+  get #ws(): Workspace {
+    this.#active ??= this.#assemble(this.config);
+    return this.#active.workspace;
+  }
+
+  /** The registry and workspace a configuration gives; throws if its fragments do not fit. */
+  #assemble(config: RuntimeConfig): Active {
+    const registry = new Registry();
+    const workspace = new Workspace({ id: config.id, registry, projects: config.projects });
+    this.#runtimeAdapters(registry, config);
+    const runtime: RuntimeApi = {
+      addProject: (declaration) => this.addProject(declaration),
+      run: async (command, args) => (await this.run(command.id, args)) as never,
+      backends: filesBackends,
+    };
+    const fragments = this.fragmentIds(config).map((id) => {
+      const fragment = this.#catalog.fragments.get(id);
+      if (!fragment) throw new Error(`No fragment "${id}"`);
+      return fragment;
+    });
+    for (const fragment of fragments)
+      contribute(registry, fragment, this.#link(config.id, fragment.id), { workspace, runtime });
+    checkRequires(registry, fragments);
+    return { registry, workspace };
+  }
+
+  /** Assemble, then save: a configuration that does not fit is never stored. */
+  #commit(config: RuntimeConfig): void {
+    const active = this.#assemble(config);
+    this.kv.put("config", config);
+    this.#active = active;
+  }
+
+  #link(runtimeId: string, fragmentId: string) {
+    return (method: string, args: unknown[]) => {
+      this.links[fragmentId] = (this.links[fragmentId] ?? 0) + 1;
+      return this.#env.FRAGMENT.getByName(`${runtimeId}/${fragmentId}`).call("invoke", [
+        runtimeId,
+        fragmentId,
+        method,
+        args,
+      ]);
+    };
+  }
+
+  install(fragmentId: string) {
+    const config = structuredClone(this.config);
+    if (!this.#catalog.fragments.has(fragmentId)) throw new Error(`No fragment "${fragmentId}"`);
+    if (this.fragmentIds(config).includes(fragmentId)) return this.fragmentIds(config);
+    config.overlay.exclude = config.overlay.exclude.filter((id) => id !== fragmentId);
+    if (!this.fragmentIds(config).includes(fragmentId)) config.overlay.add.push(fragmentId);
+    this.#commit(config);
+    return this.fragmentIds(config);
+  }
+
+  remove(fragmentId: string) {
+    const config = structuredClone(this.config);
+    config.overlay.add = config.overlay.add.filter((id) => id !== fragmentId);
+    if (this.fragmentIds(config).includes(fragmentId)) config.overlay.exclude.push(fragmentId);
+    this.#commit(config);
+    return this.fragmentIds(config); // the instance's data is kept (ADR fragment-lifecycle)
+  }
+
+  addProject(declaration: string | ProjectDeclaration) {
+    const config = this.config;
+    const name = typeof declaration === "string" ? declaration : declaration.name;
+    if (!config.projects.some((p) => (typeof p === "string" ? p : p.name) === name)) {
+      config.projects.push(declaration);
+      this.kv.put("config", config);
+    }
+    this.#ws.addProject(declaration);
+    return config.projects;
+  }
+
+  // ---- the client surface: every argument and result is cloneable -------------------------
+
+  #handle(uri: string): Adaptable {
+    const handle = this.#ws.resolve(uri);
+    if (handle instanceof ResourceView) throw new Error(`A view URI has no adapters: ${uri}`);
+    return handle;
+  }
+
+  async call(uri: string, adapter: string, method: string, args: unknown[] = []) {
+    const target = this.#handle(uri).getById(adapter) as Record<string, unknown> | undefined;
+    if (!target) throw new Error(`No adapter "${adapter}" on ${uri}`);
+    const fn = target[method];
+    if (typeof fn !== "function") throw new Error(`"${adapter}" has no method "${method}"`);
+    return await fn.apply(target, args);
+  }
+
+  open(viewUri: string) {
+    const view = this.#ws.resolve(viewUri);
+    if (!(view instanceof ResourceView)) throw new Error(`Not a view URI: ${viewUri}`);
+    return view.open();
+  }
+
+  /** Runs a command a fragment contributed; its reply is JSON (A2UI messages for UI commands). */
+  async run(command: string, args: unknown = {}) {
+    const c = this.#ws.registry.command(command);
+    if (!c) throw new Error(`No command "${command}"`);
+    return await c.run(args);
+  }
+
+  async action(message: ActionMessage) {
+    const { name, context } = message.action;
+    const reply = await this.run(name, context ?? {});
+    return Array.isArray(reply) ? reply : [];
+  }
+
+  commands() {
+    return this.#ws.registry.commands();
+  }
+
+  /** The client halves of this runtime's fragments: what the page imports (scripts/build.ts). */
+  clientModules() {
+    return this.fragmentIds()
+      .map((id) => this.#catalog.fragments.get(id))
+      .flatMap((f) =>
+        f?.client
+          ? [{ id: f.id, module: `fragments/${f.id}.js`, components: f.client.components }]
+          : [],
+      );
+  }
+
+  adapters(uri: string) {
+    const handle = this.#ws.resolve(uri);
+    return (handle instanceof ResourceView ? handle.resource : handle).list();
+  }
+
+  setting(uri: string, key: string) {
+    return this.#handle(uri).require(Settings).resolve(key);
+  }
+
+  setSetting(uri: string, key: string, value: unknown) {
+    return this.#handle(uri).require(Settings).set(key, value);
+  }
+
+  describe() {
+    const config = this.config;
+    return {
+      ...config,
+      fragments: this.fragmentIds(config),
+      backends: filesBackends(),
+      wakes: this.wakes,
+      links: this.links,
+    };
+  }
+
+  // ---- what every app runtime provides (platform.md: "by default the Application Runtime
+  // registers adapters, allowing to access the user's profile, settings, vault") -------------
+
+  #runtimeAdapters(registry: Registry, config: RuntimeConfig): void {
+    const kv = this.kv;
+    const catalog = this.#catalog;
+    const profile = () => this.#env.PROFILE.getByName(config.owner);
+    const app = catalog.applications.get(config.application.id);
+
+    // Settings, by precedence: project > workspace (this runtime) > user profile > application
+    // > fragment default. Keys are "<fragment-id>/<key>". `resolve` tells where a value came from.
+    const workspaceSettings: SettingsApi = {
+      async resolve(key) {
+        const own = kv.get(`settings/workspace/${key}`);
+        if (own !== undefined) return { value: own, from: "workspace" };
+        const fromProfile = await profile().call("getSetting", [key]);
+        if (fromProfile !== undefined) return { value: fromProfile, from: "profile" };
+        if (app?.settings?.[key] !== undefined)
+          return { value: app.settings[key], from: "application" };
+        const slash = key.indexOf("/");
+        const fragment = catalog.fragments.get(key.slice(0, slash));
+        return { value: fragment?.settings?.[key.slice(slash + 1)], from: "fragment" };
+      },
+      get: async (key) => (await workspaceSettings.resolve(key)).value,
+      set: (key, value) => kv.put(`settings/workspace/${key}`, value),
+    };
+    registry.add({
+      id: Settings.id,
+      level: "workspace",
+      source: "runtime",
+      create: () => workspaceSettings,
+    });
+    registry.add({
+      id: Settings.id,
+      level: "project",
+      source: "runtime",
+      create: (handle) => {
+        const name = (handle as unknown as { name: string }).name;
+        const settings: SettingsApi = {
+          async resolve(key) {
+            const own = kv.get(`settings/project/${name}/${key}`);
+            return own !== undefined
+              ? { value: own, from: "project" }
+              : workspaceSettings.resolve(key);
+          },
+          get: async (key) => (await settings.resolve(key)).value,
+          set: (key, value) => kv.put(`settings/project/${name}/${key}`, value),
+        };
+        return settings;
+      },
+    });
+
+    // The vault: the runtime only ever sees sealed values; unlocking happens in the client.
+    registry.add({
+      id: Vault.id,
+      level: "workspace",
+      source: "runtime",
+      create: () => ({
+        keys: async () => (await profile().call("vaultKeys", [])) as string[],
+        sealed: (key: string) => profile().call("vaultGet", [key]),
+      }),
+    });
+  }
+}

@@ -1,0 +1,57 @@
+// PROTOTYPE: what every handle (workspace, project, resource) is: something adapters attach to.
+// `get(token)` asks the registry for the best provider at this handle's level, else the parent's
+// adapter; the answer is cached until the registry changes. Lookup is synchronous: a provider
+// whose work is slow or remote returns an object with async methods.
+
+import type { Registry } from "./registry.ts";
+import type { AdapterToken } from "./tokens.ts";
+
+export type Level = "workspace" | "project" | "resource";
+
+export class Adaptable {
+  readonly level: Level;
+  readonly uri: string;
+  readonly parent: Adaptable | undefined;
+  readonly registry: Registry;
+  /** Only resources have one; the registry matches providers' `mime` against it. */
+  readonly mime?: string;
+  #cache = new Map<string, { revision: number; value: unknown }>();
+
+  constructor(level: Level, uri: string, parent: Adaptable | undefined, registry: Registry) {
+    this.level = level;
+    this.uri = uri;
+    this.parent = parent;
+    this.registry = registry;
+  }
+
+  get<T>(token: AdapterToken<T>): T | undefined {
+    return this.getById(token.id) as T | undefined;
+  }
+
+  require<T>(token: AdapterToken<T>): T {
+    const value = this.get(token);
+    if (value === undefined) throw new Error(`No adapter "${token.id}" on ${this.uri}`);
+    return value;
+  }
+
+  /** Untyped lookup, for ids that arrive as strings (the JSON API). */
+  getById(id: string): unknown {
+    const hit = this.#cache.get(id);
+    if (hit && hit.revision === this.registry.revision) return hit.value;
+    let value: unknown;
+    for (const p of this.registry.match(this, id)) {
+      value = p.create(this);
+      if (value !== undefined) break;
+    }
+    value ??= this.parent?.getById(id);
+    this.#cache.set(id, { revision: this.registry.revision, value });
+    return value;
+  }
+
+  /** What this handle offers now: "Open with…", agents, debugging. */
+  list(): { id: string; source: string; priority: number; view?: string }[] {
+    return this.registry
+      .match(this)
+      .map(({ id, source, priority = 0, view }) => ({ id, source, priority, view }));
+  }
+}
