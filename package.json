@@ -37,5 +37,10 @@
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
-  "version": ""
+  "version": "",
+  "pnpm": {
+    "overrides": {
+      "@cloudflare/sandbox>zod": "^4.6.6"
+    }
+  }
 }
