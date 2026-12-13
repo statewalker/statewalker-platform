@@ -51,7 +51,7 @@ import { APPLICATION, BOOT, call, connect, HOST, RUNTIME, rt, run } from "./plat
 import { type SurfaceMirror, useSurfaceMirror, ViewsSurface } from "./shared-views-react/index.ts";
 import { Button } from "./ui/button.tsx";
 import { Badge } from "./ui/card.tsx";
-import { fileIconName, Icon } from "./ui/icons.tsx";
+import { fileIconName, Icon, setAssetBase } from "./ui/icons.tsx";
 import type { MenuEntry } from "./ui/menu.tsx";
 import { cn } from "./ui/utils.ts";
 import { pageVault, VaultDialog } from "./vault.tsx";
@@ -155,11 +155,32 @@ function SurfacePanel({ params }: IDockviewPanelProps<{ surfaceId: string }>) {
   );
 }
 
+/** Calls `show` with each view the runtime brings to the front (the workbench's `focus`: an
+ * editor opened again), from now on. */
+function useFocus(client: ClientStub, show: (id: string) => void) {
+  const latest = useRef(show);
+  latest.current = show;
+  useEffect(() => {
+    let seen = Number(
+      (client.model(WORKBENCH) as { focus?: { id: string; n: number } } | undefined)?.focus?.n ?? 0,
+    );
+    return client.onChange((id) => {
+      const focus =
+        id === WORKBENCH &&
+        (client.model(WORKBENCH) as { focus?: { id: string; n: number } } | undefined)?.focus;
+      if (!focus || focus.n <= seen) return;
+      seen = focus.n;
+      latest.current(String(focus.id));
+    });
+  }, [client]);
+}
+
 function Dock({ mirror, client }: { mirror: SurfaceMirror; client: ClientStub }) {
   const t = useT();
   const [api, setApi] = useState<DockviewApi>();
   const ids = useSurfaceIds(mirror);
   const [closing] = useState(() => new Set<string>());
+  useFocus(client, (id) => api?.getPanel(id)?.api.setActive());
 
   // Panels follow the surfaces: one per surface, gone with it.
   useEffect(() => {
@@ -239,10 +260,11 @@ function Dock({ mirror, client }: { mirror: SurfaceMirror; client: ClientStub })
 }
 
 /** Phones: one surface at a time; a new editor comes to the front. */
-function Stack({ mirror }: { mirror: SurfaceMirror }) {
+function Stack({ mirror, client }: { mirror: SurfaceMirror; client: ClientStub }) {
   const t = useT();
   const ids = useSurfaceIds(mirror);
   const [active, setActive] = useState(EXPLORER);
+  useFocus(client, (id) => ids.includes(id) && setActive(id));
   const [seen, setSeen] = useState<string[]>([]);
   useEffect(() => {
     const added = ids.filter((id) => !seen.includes(id) && id !== EXPLORER);
@@ -403,7 +425,7 @@ function Shell({ client, registry }: AppProps) {
           ) : null}
           {mirror ? (
             narrow ? (
-              <Stack mirror={mirror} />
+              <Stack mirror={mirror} client={client} />
             ) : (
               <Dock key={dockKey} mirror={mirror} client={client} />
             )
@@ -459,6 +481,9 @@ const SEED: Record<string, string> = {
 // host, and connections of this page's own kind, bridged: each frame received goes to
 // `window.pmFrame(id, data)`, which the runner exposes; `send` posts one.
 const bridged: Port[] = [];
+// Asset icons are files of the build, beside this module (build/app.js).
+setAssetBase(new URL(".", import.meta.url));
+
 Object.assign(window, {
   pm: {
     call,

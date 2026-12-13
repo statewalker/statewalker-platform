@@ -18,6 +18,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { ClientStub } from "../src/views/shared-views/index.ts";
+import { runPageItem } from "./page-actions.ts";
 import { type ComponentProps, useClientChanges } from "./shared-views-react/index.ts";
 import { Button } from "./ui/button.tsx";
 import { Dialog } from "./ui/dialog.tsx";
@@ -38,6 +39,8 @@ export interface MenuItem {
   args?: Json;
   /** A name the page draws, or an asset's URL (the runtime resolved "asset:<file>"). */
   icon?: string;
+  /** What the page does around the command (web/page-actions.ts). */
+  page?: "upload" | "download";
 }
 
 /** Items only the page can run, by menu id ("file", "view"). */
@@ -95,12 +98,15 @@ export function useContextMenu(p: Pick<ComponentProps, "client" | "surfaceId">) 
     <Menu
       label={t("menu.context", "Context menu")}
       at={open}
-      items={entries(shown, (item) =>
-        runOn(p.client, p.surfaceId, "run", {
-          command: item.command,
-          uri: open.uri,
-          args: item.args ?? {},
-        }),
+      items={entries(
+        shown,
+        (item) =>
+          runPageItem(item, open.uri) ||
+          runOn(p.client, p.surfaceId, "run", {
+            command: item.command,
+            uri: open.uri,
+            args: item.args ?? {},
+          }),
       )}
       onClose={() => setOpen(undefined)}
     />
@@ -178,6 +184,7 @@ export function Toolbar({ client, surfaceId, props }: ComponentProps) {
           title={item.title}
           aria-label={item.title}
           onClick={() =>
+            runPageItem(item) ||
             runOn(client, surfaceId, "run", { command: item.command, args: item.args })
           }
         >
@@ -269,28 +276,35 @@ function DialogView({
     { id: "cancel", label: t("dialog.cancel", "Cancel") },
   ];
   const primary = choices.find((c) => c.variant === "primary") ?? choices[0];
+  // more than three choices do not fit a row of buttons: they are a list, Cancel stays below
+  const listed = choices.length > 3 ? choices.filter((c) => c.id !== "cancel") : [];
+  const button = (c: Json, className?: string) => (
+    <Button
+      key={c.id}
+      data-primary={c === primary || undefined}
+      className={className}
+      variant={
+        c.variant === "primary"
+          ? "default"
+          : c.variant === "destructive"
+            ? "destructive"
+            : "outline"
+      }
+      onClick={() => answer(c.id, values)}
+    >
+      {c.label}
+    </Button>
+  );
   return (
     <Dialog
       title={dialog.title}
       description={dialog.message}
       onEscape={() => answer("cancel", values)}
-      footer={choices.map((c) => (
-        <Button
-          key={c.id}
-          data-primary={c === primary || undefined}
-          variant={
-            c.variant === "primary"
-              ? "default"
-              : c.variant === "destructive"
-                ? "destructive"
-                : "outline"
-          }
-          onClick={() => answer(c.id, values)}
-        >
-          {c.label}
-        </Button>
-      ))}
+      footer={choices.filter((c) => !listed.includes(c)).map((c) => button(c))}
     >
+      {listed.length ? (
+        <div className="grid gap-2">{listed.map((c) => button(c, "w-full justify-start"))}</div>
+      ) : null}
       {dialog.inputs?.length ? (
         <form
           className="grid gap-3"
@@ -397,6 +411,7 @@ function Toasts({ notes, dismiss }: { notes: Json[]; dismiss(id: string): void }
 export function Workbench({ client, surfaceId }: ComponentProps) {
   const model = useModel(client, surfaceId);
   const run = (item: MenuItem) =>
+    runPageItem(item) ||
     runOn(client, surfaceId, "run", { command: item.command, args: item.args ?? {} });
   const keyed = useMemo(() => {
     const all: MenuItem[] = [

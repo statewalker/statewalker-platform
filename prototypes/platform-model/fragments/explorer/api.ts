@@ -19,20 +19,6 @@ export const MOUNTS_VIEW = "mounts";
 /** File Properties (one per workspace): follows the selection. */
 export const PROPERTIES_VIEW = "properties";
 
-/** The page component for uploads and downloads (client.ts). */
-export const FILE_TRANSFER = "FileTransfer";
-
-export interface FileTransferProps {
-  /** Where uploads go: a folder's resource URI ("resource://notes/docs"). */
-  folder: string;
-  /** What Download saves: the selected file's resource URI, or "". */
-  selected: string;
-  /** Its texts in the interface language (English without): props are strings. */
-  uploadLabel?: string;
-  filesLabel?: string;
-  downloadLabel?: string;
-}
-
 type Shown = { surfaceId: string };
 type At = { uri?: string };
 /** What to do when the target has an entry of that name: replace it, keep both (a free name),
@@ -67,6 +53,14 @@ export const ConfigureDefaultEditor = commandToken<
 
 // ---- creating, renaming, deleting -----------------------------------------------------------
 /** In the folder `uri` (or the selection's), named `name` (asked when absent); a file opens. */
+/** Writes files into the folder at `uri` (a file's: its folder; none: the selection's). The page's
+ * Upload item picks them and sends each as base64. */
+export const Upload = commandToken<
+  At & { files: { name: string; base64: string }[] },
+  { uris: string[] }
+>("files/upload");
+/** A file's name and bytes (base64), which the page's Download item saves. */
+export const Download = commandToken<At, { name: string; base64: string }>("files/download");
 export const NewFile = commandToken<At & { name?: string }, { uri: string } | { cancelled: true }>(
   "files/new-file",
 );

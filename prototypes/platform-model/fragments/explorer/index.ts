@@ -1,8 +1,8 @@
 // PROTOTYPE fragment: explorer. apps/files' files fragment on this platform: the files commands
 // (commands.ts, the same set as apps/files'), the Explorer, File Properties and file panels as
 // view objects shared by every connection (views.ts), menus and keys (menus.ts), its settings (in
-// the settings dialog's groups), and a client half for what only a page can do, uploads and
-// downloads (client.ts).
+// the settings dialog's groups). Uploads and downloads are commands; the page picks the files and
+// saves the bytes (the items' `page` actions, web/page-actions.ts).
 
 import {
   defineFragment,
@@ -15,7 +15,7 @@ import { Settings, Views } from "../../src/model/runtime-api.ts";
 import { FileContent, ProjectFiles } from "../files/api.ts";
 import { L10n } from "../l10n/api.ts";
 import { Workbench } from "../workbench/api.ts";
-import { EXPLORER, FILE_TRANSFER, MOUNTS_VIEW } from "./api.ts";
+import { EXPLORER, MOUNTS_VIEW } from "./api.ts";
 import { commands, editorChoices } from "./commands.ts";
 import { menus } from "./menus.ts";
 import { FilesState, MOUNTS_TYPE, State } from "./state.ts";
@@ -95,7 +95,6 @@ export default defineFragment({
   // the toolbar's icons (Lucide's), served beside the page; a sidecar may replace any per language
   assets: ["new-file.svg", "new-folder.svg", "refresh.svg", "collapse.svg"],
   requires: [ProjectFiles, FileContent, Views, Settings, Workbench, L10n],
-  client: { source: "client.ts", components: [FILE_TRANSFER] },
   contributes: () => [
     provide(State, { level: "workspace", create: (ws) => new FilesState(ws) }),
     ...views(),

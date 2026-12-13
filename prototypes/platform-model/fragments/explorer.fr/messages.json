@@ -111,7 +111,10 @@
   "properties.openWithDefault": "Ouvrir avec {editor} (par défaut)",
   "properties.openWith": "Ouvrir avec {editor}",
   "panel.selected": "{selected} sur {count} sélectionnés",
-  "transfer.upload": "Envoyer",
-  "transfer.files": "Envoyer des fichiers",
-  "transfer.download": "Télécharger"
+  "menus.file.files/upload": "Envoyer des fichiers…",
+  "menus.file.files/download": "Télécharger",
+  "menus.explorer/title.files/upload": "Envoyer des fichiers…",
+  "menus.explorer/title.files/download": "Télécharger",
+  "menus.explorer/context.files/upload": "Envoyer des fichiers…",
+  "menus.explorer/context.files/download": "Télécharger"
 }

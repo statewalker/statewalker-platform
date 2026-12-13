@@ -12,6 +12,7 @@ import {
   CopyPath,
   Cut,
   Delete,
+  Download,
   Duplicate,
   NewExplorer,
   NewFile,
@@ -27,6 +28,7 @@ import {
   Rename,
   ShowExplorer,
   Unmount,
+  Upload,
 } from "./api.ts";
 
 const FILE = ["file"];
@@ -55,6 +57,20 @@ export const menus = () => [
     group: "2",
     key: "Alt+O",
     icon: "file-input",
+  }),
+  menu(Upload, {
+    menu: "file",
+    title: "Upload Files…",
+    group: "2",
+    icon: "upload",
+    page: "upload",
+  }),
+  menu(Download, {
+    menu: "file",
+    title: "Download",
+    group: "2",
+    icon: "download",
+    page: "download",
   }),
   menu(NewExplorer, { menu: "file", title: "New Explorer", group: "3", icon: "folder-tree" }),
   menu(NewPanel, { menu: "file", title: "New File Panel", group: "3", icon: "columns-2" }),
@@ -86,6 +102,8 @@ export const menus = () => [
 
   menu(NewFile, { menu: "explorer/title", title: "New File…", icon: "asset:new-file.svg" }),
   menu(NewFolder, { menu: "explorer/title", title: "New Folder…", icon: "asset:new-folder.svg" }),
+  menu(Upload, { menu: "explorer/title", title: "Upload Files…", icon: "upload", page: "upload" }),
+  menu(Download, { menu: "explorer/title", title: "Download", icon: "download", page: "download" }),
   menu(Refresh, { menu: "explorer/title", title: "Refresh", icon: "asset:refresh.svg" }),
   menu(CollapseAll, { menu: "explorer/title", title: "Collapse All", icon: "asset:collapse.svg" }),
 
@@ -119,6 +137,22 @@ export const menus = () => [
   }),
   menu(NewFile, { menu: "explorer/context", title: "New File…", group: "2", when: FOLDERS }),
   menu(NewFolder, { menu: "explorer/context", title: "New Folder…", group: "2", when: FOLDERS }),
+  menu(Upload, {
+    menu: "explorer/context",
+    title: "Upload Files…",
+    group: "2",
+    when: FOLDERS,
+    icon: "upload",
+    page: "upload",
+  }),
+  menu(Download, {
+    menu: "explorer/context",
+    title: "Download",
+    group: "2",
+    when: FILE,
+    icon: "download",
+    page: "download",
+  }),
   menu(Cut, {
     menu: "explorer/context",
     title: "Cut",
