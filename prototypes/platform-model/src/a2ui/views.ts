@@ -3,7 +3,7 @@
 // runtime publishes that object (src/views), and every connection gets its surface.
 
 import { viewToken } from "../model/tokens.ts";
-import type { ViewRef } from "../views/view-hub.ts";
+import type { ViewRef } from "../views/runtime-views.ts";
 import { act, type Bound, type Component, row, text } from "./messages.ts";
 
 export const Editor = viewToken<ViewRef>("editor");

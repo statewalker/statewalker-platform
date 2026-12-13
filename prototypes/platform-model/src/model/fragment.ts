@@ -26,7 +26,7 @@
 import type { FilesApi } from "@statewalker/webrun-files";
 import type { FilesSpec } from "../storage/files-backends.ts";
 import type { Kv } from "../storage/kv.ts";
-import type { ViewType } from "../views/view-hub.ts";
+import type { ViewType } from "../views/runtime-views.ts";
 import type { Adaptable, Level } from "./adaptable.ts";
 import type { Registry } from "./registry.ts";
 import { type RuntimeApi, Settings } from "./runtime-api.ts";

@@ -235,12 +235,16 @@ typed by that token. The page does the same over the JSON API: `run(ShowExplorer
 ## UI: view objects, served to every connection
 
 A fragment's UI is a **view type**, contributed like an adapter: `viewType({ type, load,
-components, fields, actions, watches })`. The runtime is the **view hub** (`src/views/`):
+components, fields, data, actions, watches })`. The runtime is the **view hub**: statewalker-shared's
+`shared-views` (copied into `src/views/shared-views/`), driven by `src/views/runtime-views.ts`:
 - `workspace.require(Views).open(ref)` publishes an object, `{ id, type, params }`;
 - every subscriber connection (a WebSocket to the runtime's Durable Object, a MessagePort in
   process) gets one A2UI surface per object, with the data model `{ ...data, ...fields }`;
-- a connection writes a field (`setData` at `/<field>`) or runs an action (an A2UI `action` on
-  the surface). After an action, `load` runs again and every connection gets the new surface;
+- `fields` are what subscribers write (`setData` at `/<field>`, drafts); `data` names what only
+  the app writes (the hub refuses subscribers). Both are shared-views fields, because an object's
+  values reach open surfaces only as field writes;
+- a connection runs an action (an A2UI `action` on the surface). Then `load` runs again, and what
+  it changed is written by the app, field by field, to every connection;
 - `resource.changed()` reloads the objects whose type `watches` that URI.
 
 The `editor` view opens to a ref (`editorRef(type, uri)`), and `OpenResource` publishes it:
@@ -248,14 +252,15 @@ The `editor` view opens to a ref (`editorRef(type, uri)`), and `OpenResource` pu
 ```ts
 provide(EditorView, { level: "resource", mime: ["text/markdown"], view: Editor,
   create: (resource) => ({ open: async () => editorRef("markdown/editor", resource.uri) }) }),
-viewType({ type: "markdown/editor", fields: ["text"], watches: watchesOwn,
+viewType({ type: "markdown/editor", fields: ["text"], data: ["uri", "title", "status", "outline"], watches: watchesOwn,
   async load(object, { workspace }) { object.fields.text = await …text(); object.data.outline = … },
   components: () => [...editorHead(bind("/title")), field("body", "Markdown", bind("/text"), "longText"), act("save", "Save", "save")],
   actions: { async save({ object, scope }) { await …write(object.fields.text) } } }),
 ```
 
 The snapshot (kv `views`) holds refs and field values, so the open surfaces and their drafts
-come back after a sleep. NOTES.md §11 has what was copied from shared-views and what was dropped.
+come back after a sleep. The page draws the surfaces with shared-views-react, with shadcn/ui
+components for every type (`web/components.tsx`), in DockView panels (NOTES.md §13).
 
 ## Exports and imports between fragments
 

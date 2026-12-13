@@ -14,8 +14,10 @@ And, in TypeScript: can adapters and commands be typed end to end (tokens with t
 does one fragment export its contract to another? The answers are in
 [ARCHITECTURE.md](ARCHITECTURE.md).
 
-**This round** (NOTES.md §11–§12): the UI as view objects that the runtime publishes and every
-subscriber connection (a tab, an agent) gets as A2UI surfaces, and a files explorer on that model.
+**This round** (NOTES.md §11–§13): the UI as view objects that the runtime publishes and every
+subscriber connection (a tab, an agent) gets as A2UI surfaces, on statewalker-shared's
+`shared-views` and `shared-views-react` (copied); a files explorer on that model; and a page in
+React, shadcn/ui and Tailwind, with DockView panels themed by the same tokens.
 
 ## One scenario, thirteen checks, four hosts
 
@@ -58,7 +60,7 @@ runtime:
 - open a note (the agent sees its editor), type (the agent sees the draft), save, read the
   outline; the agent types (the page's editor shows it); create a note;
 - open a PDF: the page loads the PDF fragment's client half, and EmbedPDF draws the pages;
-- the explorer in five states, two of them at phone width.
+- the explorer in six states: two at phone width, one in dark mode.
 
 Screenshots go to `data/browser.png`, `data/browser-phone.png`, `data/browser-pdf.png` and
 `data/explorer-*.png`.
@@ -100,11 +102,11 @@ Worker. Both use esbuild, CellB's optional peer, which is why it stays in `devDe
 | `src/storage/` | `kv.ts` (the JSON kv over DO SQLite), `files-backends.ts` (the backend registry and `sqlite`) |
 | `src/hosts/` | `worker.ts` (DO shells + `POST /api/<kind>/<method>`), `local-host.ts` (the cells in one process), `entry-node.ts` / `entry-browser.ts`, `node-backends.ts`, `browser-backends.ts`, `folder-handles.ts` |
 | `src/a2ui/` | `messages.ts` (A2UI 1.0 builders and types), `views.ts` (the `Editor` view, editor refs and head), `client.ts` (what a client half gets) |
-| `src/views/` | the view hub: `view-hub.ts` (objects, types, writes, actions, snapshot), `serve.ts` (one connection), `client.ts` (a subscriber without a screen), `wire.ts` (frames, `Port`) |
+| `src/views/` | `shared-views/` (copied: the hub, the server and client stubs, the A2UI profile), `runtime-views.ts` (the fragments' view types on that hub), `subscriber.ts` (a client stub for the scenario and tests) |
 | `src/vault/` | the client half of the vault (WebCrypto) |
 | `fragments/<name>/` | one folder per fragment: `api.ts` (its contract), `index.ts`, `server.ts`, `adapters.ts`, `views.ts`, `commands.ts`, `client.ts` |
 | `apps/` | `notes.ts` (the application template), `catalog.ts` (what the host runs) |
-| `web/` | the page: `a2ui-renderer.ts`, `app.ts` (two transports, the hub connection, editor tabs), `cellb-host.ts` (CellB in a Dedicated Worker, relaying the hub's WebSocket) |
+| `web/` | the page: `app.tsx` (DockView, the phone stack), `components.tsx` (shadcn components for every A2UI type), `platform.ts` (the two transports, connections), `shared-views-react/` (copied), `ui/` (shadcn/ui, copied), `styles.css` (Tailwind, the tokens, DockView's theme), `cellb-host.ts` (CellB in a Dedicated Worker, relaying the hub's WebSocket) |
 | `scripts/` | `build.ts` (Rolldown), `scenario.ts`, `run.ts` (the hosts) |
 | `test/` | Vitest suites; `token-types.ts` is checked by `tsc`, not run |
 
@@ -120,6 +122,8 @@ Worker. Both use esbuild, CellB's optional peer, which is why it stays in `devDe
 - npm warns that `capnp-es` wants TypeScript 5 or 6: CellB's dependency, an optional peer; it
   does not run here.
 - `workerd did not start`: something else holds port 8799.
+- A panel that stays empty: web_core refused its surface. `pm.mirror.errors` in the page's console
+  says why, for example `Component id 'x.y' must be a valid UAX #31 identifier` (NOTES.md §13).
 - A run that prints its last step and never exits: a WebSocket or MessagePort is still open.
   workerd waits for sockets to drain before it stops, and Node stays alive for them; the runner
   closes its connections before each restart and at the end.

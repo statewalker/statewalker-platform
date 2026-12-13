@@ -17,7 +17,7 @@ import type { Env } from "../cells/env.ts";
 import { FragmentCell } from "../cells/fragment-cell.ts";
 import { ProfileCell } from "../cells/profile-cell.ts";
 import { RuntimeCell } from "../cells/runtime-cell.ts";
-import { socketPort } from "../views/wire.ts";
+import { socketPort } from "../views/runtime-views.ts";
 
 declare const WebSocketPair: new () => { 0: WebSocket; 1: WebSocket & { accept(): void } };
 

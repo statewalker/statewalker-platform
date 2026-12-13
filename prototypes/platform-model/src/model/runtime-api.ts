@@ -1,7 +1,7 @@
 // PROTOTYPE: what every app runtime provides to every fragment, as tokens (cells/runtime-cell.ts
 // registers the providers). Fragments import these, never the runtime itself.
 
-import type { ViewRef } from "../views/view-hub.ts";
+import type { ViewRef } from "../views/runtime-views.ts";
 import { adapterToken, type CommandToken } from "./tokens.ts";
 import type { ProjectDeclaration } from "./workspace.ts";
 

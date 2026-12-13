@@ -19,29 +19,33 @@ interface EmbedPdf {
 }
 
 export function activate(renderer: ClientRenderer): void {
-  renderer.define(PDF_VIEWER, ({ uri, name }: PdfViewerProps, { runtime }) => {
-    const target = document.createElement("div");
-    target.className = "pdf-viewer";
-    target.style.height = "calc(100vh - 8rem)";
-    (async () => {
-      const [{ default: EmbedPDF }, base64] = (await Promise.all([
-        import(/* @vite-ignore */ new URL("embedpdf.js", vendor).href),
-        runtime("call", uri, FileContent.id, "base64"),
-      ])) as [{ default: EmbedPdf }, string | undefined];
-      if (!base64) {
-        target.textContent = `${uri} is empty`;
-        return;
-      }
-      const buffer = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)).buffer;
-      EmbedPDF.init({
-        type: "container",
-        target,
-        wasmUrl: new URL("pdfium.wasm", vendor).href,
-        documentManager: { initialDocuments: [{ buffer, name }] },
+  renderer.define(
+    PDF_VIEWER,
+    ({ uri, name }: PdfViewerProps, { runtime }) => {
+      const target = document.createElement("div");
+      target.className = "pdf-viewer";
+      target.style.height = "calc(100vh - 8rem)";
+      (async () => {
+        const [{ default: EmbedPDF }, base64] = (await Promise.all([
+          import(/* @vite-ignore */ new URL("embedpdf.js", vendor).href),
+          runtime("call", uri, FileContent.id, "base64"),
+        ])) as [{ default: EmbedPdf }, string | undefined];
+        if (!base64) {
+          target.textContent = `${uri} is empty`;
+          return;
+        }
+        const buffer = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)).buffer;
+        EmbedPDF.init({
+          type: "container",
+          target,
+          wasmUrl: new URL("pdfium.wasm", vendor).href,
+          documentManager: { initialDocuments: [{ buffer, name }] },
+        });
+      })().catch((e) => {
+        target.textContent = `PDF viewer failed: ${e.message ?? e}`;
       });
-    })().catch((e) => {
-      target.textContent = `PDF viewer failed: ${e.message ?? e}`;
-    });
-    return target;
-  });
+      return target;
+    },
+    ["uri", "name"],
+  );
 }

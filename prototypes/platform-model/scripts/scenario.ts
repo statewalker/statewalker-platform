@@ -16,8 +16,8 @@ import {
   unseal,
   type VaultHeader,
 } from "../src/vault/vault-client.ts";
-import { ViewClient } from "../src/views/client.ts";
-import type { Port } from "../src/views/wire.ts";
+import type { Port } from "../src/views/runtime-views.ts";
+import { Subscriber } from "../src/views/subscriber.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON, checked by the asserts
 type Json = any;
@@ -218,16 +218,12 @@ export async function scenario({
   );
 
   step("10. UI as view objects: the runtime publishes, every connection gets the surfaces");
-  const client = async (id: string, runtime = A) => {
-    const c = new ViewClient(id, await connect(runtime));
-    c.hello();
-    return c;
-  };
+  const client = async (id: string, runtime = A) => new Subscriber(id, await connect(runtime));
   const tab = await client("tab");
   const agent = await client("agent"); // another tab or an agent: another connection
   const ok = async (outcome: Promise<{ ok: boolean; error?: string }>) =>
     assert.deepEqual(await outcome, { ok: true });
-  const rowsOf = (c: ViewClient) =>
+  const rowsOf = (c: Subscriber) =>
     c.model("explorer").projects.flatMap((p: Json) => p.rows.map((r: Json) => r.uri));
   const EXP = "explorer";
   const ED = `editor:${README}`;
@@ -265,7 +261,7 @@ export async function scenario({
   await rt(A, "call", README, CONTENT, "write", ["# Written by a command\n"]);
   await tab.until(() => tab.model(ED).text === "# Written by a command\n");
   show("a write through the JSON API reloads the open editor", tab.model(ED).text);
-  assert.deepEqual(await tab.write(ED, "/title", "x"), { ok: false, error: "not writable: title" });
+  assert.deepEqual(await tab.write(ED, "/title", "x"), { ok: false, error: "title" }); // the app's, read-only
 
   await rt(A, "call", "resource://notes/todo.txt", CONTENT, "write", ["buy milk"]);
   await ok(tab.act(EXP, "click", { uri: "resource://notes/todo.txt", kind: "file" }));
@@ -277,7 +273,7 @@ export async function scenario({
 
   const research = await client("research", R);
   await rt(R, "run", OpenResource.id, { uri: "resource://notes/photo.png" });
-  await research.until(() => research.model("editor:resource://notes/photo.png")?.meta);
+  await research.until(() => research.model("editor:resource://notes/photo.png")?.info);
   show(
     `${R} photo.png opens in the image viewer`,
     research.model("editor:resource://notes/photo.png"),
@@ -333,7 +329,7 @@ export async function scenario({
   show("archive/ deleted", rowsOf(agent));
   assert.deepEqual(await tab.act(EXP, "delete"), {
     ok: false,
-    error: "Select a file or folder first",
+    error: "the handler failed: Select a file or folder first",
   });
 
   await select(README);
@@ -369,7 +365,7 @@ export async function scenario({
     await ok(tab.act(`editor:${uri}`, "save"));
     const listed = tab.model(EXP).projects.find((p: Json) => p.name === name);
     show(`${name} (${listed.label})`, {
-      rows: listed.rows.map((r: Json) => r.label.trim()),
+      rows: listed.rows.map((r: Json) => r.name),
       onDisk: await m.onDisk("journal/today.md"),
     });
     assert.equal(await m.onDisk("journal/today.md"), `# Today on ${m.backend}\n`);
@@ -379,8 +375,8 @@ export async function scenario({
   await ok(tab.write(ED, "/text", "an unsaved draft"));
   const before = tab.surfaces().sort();
   await restart();
-  const back = new ViewClient("tab", await connect(A));
-  back.hello(before); // a reconnect names the surfaces it shows
+  tab.reconnect(await connect(A)); // its hello names the surfaces it keeps
+  const back = tab;
   await back.until(() => back.surfaces().length === before.length && back.model(ED)?.text);
   show("surfaces after wake", back.surfaces().sort());
   assert.deepEqual(back.surfaces().sort(), before);

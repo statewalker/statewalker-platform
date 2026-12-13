@@ -22,6 +22,9 @@ export interface Binding {
 
 export type Bound<T> = T | Binding;
 
+/** A2UI 1.0's Button variants. */
+export type ButtonVariant = "default" | "primary" | "borderless";
+
 export interface Component {
   id: string;
   component: string;
@@ -49,12 +52,16 @@ export interface ActionMessage {
 
 export const bind = (path: string): Binding => ({ "@path": path });
 
-export const text = (id: string, value: Bound<string>, variant = "body"): Component => ({
-  id,
-  component: "Text",
-  text: value,
-  variant,
-});
+/** Text. A2UI 1.0's Text is `body` or `caption` only: `h1`…`h5` give a `Heading` (an app
+ * component the page registers, web/components.tsx). */
+export const text = (
+  id: string,
+  value: Bound<string>,
+  variant: "body" | "caption" | "h1" | "h2" | "h3" | "h4" | "h5" = "body",
+): Component =>
+  variant.startsWith("h")
+    ? { id, component: "Heading", text: value, level: Number(variant.slice(1)) }
+    : { id, component: "Text", text: value, variant };
 
 export const column = (id: string, children: string[], extra: object = {}): Component => ({
   id,
@@ -75,10 +82,11 @@ export const card = (id: string, child: string): Component => ({ id, component: 
 
 export const divider = (id: string): Component => ({ id, component: "Divider" });
 
-/** A list drawn from the data model: one `componentId` per item of the array at `path`. */
+/** A list drawn from the data model: one `componentId` per item of the array at `path`, as a
+ * Column with template children (the views catalog has no List). */
 export const list = (id: string, componentId: string, path: string): Component => ({
   id,
-  component: "List",
+  component: "Column",
   children: { componentId, path },
 });
 
@@ -95,7 +103,7 @@ export const button = <A extends object>(
   label: Bound<string>,
   command: CommandToken<A, unknown>,
   context: { [K in keyof A]: Bound<A[K]> },
-  variant = "default",
+  variant: ButtonVariant = "default",
 ): Component[] => [
   {
     id,
@@ -114,7 +122,7 @@ export const act = (
   label: Bound<string>,
   action: string,
   context: Record<string, unknown> = {},
-  variant: Bound<string> = "default",
+  variant: ButtonVariant = "default",
 ): Component[] => [
   {
     id,
@@ -126,7 +134,29 @@ export const act = (
   text(`${id}.label`, label),
 ];
 
-/** An image from a URL (a data: URL here): the basic catalog's Image. */
+/** A row of a tree (an app component, web/components.tsx): an indented label that runs an
+ * action of the surface's view object, highlighted when `selected`. */
+export const treeRow = (
+  id: string,
+  o: {
+    label: Bound<string>;
+    depth: Bound<number>;
+    icon: Bound<string>;
+    selected: Bound<boolean>;
+    action: string;
+    context: Record<string, unknown>;
+  },
+): Component => ({
+  id,
+  component: "TreeRow",
+  label: o.label,
+  depth: o.depth,
+  icon: o.icon,
+  selected: o.selected,
+  action: { event: { name: o.action, context: o.context } },
+});
+
+/** An image from a URL (a data: URL here): an app component (the views catalog has no Image). */
 export const image = (id: string, url: Bound<string>): Component => ({
   id,
   component: "Image",

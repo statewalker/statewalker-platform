@@ -1,7 +1,7 @@
 // PROTOTYPE: every bundle, with Rolldown (TypeScript in, ES modules out):
 //   buildWorkerd()  src/hosts/worker.ts -> workerd/worker.js (one module: workerd resolves no npm
 //                   packages; `cloudflare:workers` stays an import)
-//   buildWeb()      web/build: the page (app.js), CellB's worker host (cellb-host.js), the
+//   buildWeb()      web/build: the page (app.js, React; app.css, Tailwind), CellB's worker host (cellb-host.js), the
 //                   fragments' client halves (fragments/<id>.js), the Worker for the browser
 //                   (worker.js, by cellb's bundleWorkerForBrowser), wrangler.json, and the vendored
 //                   files the page loads at run time (EmbedPDF, sqlite3.wasm)
@@ -9,6 +9,7 @@
 //
 // `node scripts/build.ts` builds both.
 
+import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname } from "node:path";
@@ -24,7 +25,17 @@ async function bundle(
   platform: "browser" | "neutral",
   external: string[] = [],
 ) {
-  const build = await rolldown({ input, platform, external, logLevel: "warn" });
+  const build = await rolldown({
+    input,
+    platform,
+    external,
+    logLevel: "warn",
+    // React's JSX runtime, and its production build
+    transform: {
+      jsx: { runtime: "automatic" },
+      define: { "process.env.NODE_ENV": JSON.stringify("production") },
+    },
+  });
   await build.write({ file, format: "esm", codeSplitting: false });
   await build.close();
 }
@@ -40,7 +51,13 @@ export async function buildWeb(): Promise<void> {
   const out = `${root}web/build`;
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
-  await bundle(`${root}web/app.ts`, `${out}/app.js`, "browser");
+  await bundle(`${root}web/app.tsx`, `${out}/app.js`, "browser");
+  // Tailwind v4 (with shadcn/ui's tokens and DockView's theme): web/styles.css -> app.css
+  execFileSync(
+    `${root}node_modules/.bin/tailwindcss`,
+    ["-i", `${root}web/styles.css`, "-o", `${out}/app.css`, "--minify"],
+    { cwd: root, stdio: ["ignore", "ignore", "inherit"] },
+  );
   await bundle(`${root}web/cellb-host.ts`, `${out}/cellb-host.js`, "browser");
 
   // The fragments' client halves: fragments/<folder>/<client.source> -> build/fragments/<id>.js

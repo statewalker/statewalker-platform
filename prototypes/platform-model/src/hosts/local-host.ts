@@ -13,7 +13,7 @@ import { FragmentCell } from "../cells/fragment-cell.ts";
 import { ProfileCell } from "../cells/profile-cell.ts";
 import { RuntimeCell } from "../cells/runtime-cell.ts";
 import type { Catalog } from "../model/catalog.ts";
-import type { Port } from "../views/wire.ts";
+import type { Port } from "../views/runtime-views.ts";
 
 export type Kind = "runtime" | "fragment" | "profile";
 

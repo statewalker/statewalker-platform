@@ -21,12 +21,22 @@
 // (no multi-selection, no keyboard), no drag and drop, no clipboard (Copy takes a target path),
 // no context menu, no file panels, no transfer progress, no i18n.
 
-import { act, bind, column, divider, field, list, row, text } from "../../src/a2ui/messages.ts";
+import {
+  act,
+  bind,
+  column,
+  divider,
+  field,
+  list,
+  row,
+  text,
+  treeRow,
+} from "../../src/a2ui/messages.ts";
 import { Editor } from "../../src/a2ui/views.ts";
 import { viewType } from "../../src/model/fragment.ts";
 import { Views } from "../../src/model/runtime-api.ts";
 import type { Project, Resource, Workspace } from "../../src/model/workspace.ts";
-import type { ViewObject, ViewRef } from "../../src/views/view-hub.ts";
+import type { View, ViewRef } from "../../src/views/runtime-views.ts";
 import { type FilesSpec, ProjectFiles } from "../files/api.ts";
 import { FILE_TRANSFER, type FileTransferProps, Mount, OpenResource } from "./api.ts";
 
@@ -37,8 +47,10 @@ const MAX_ROWS = 500;
 interface Row {
   uri: string;
   kind: "file" | "directory";
-  label: string;
-  variant: "selected" | "tree";
+  name: string;
+  depth: number;
+  icon: "folder" | "folder-open" | "file";
+  selected: boolean;
 }
 
 const describeStorage = ({ backend, root, handle }: FilesSpec) =>
@@ -57,7 +69,7 @@ const formatSize = (n: number) =>
       : `${(n / 1048576).toFixed(1)} MB`;
 
 /** The project's tree, folders first, open folders expanded, as rows. */
-async function rows(project: Project, object: ViewObject): Promise<Row[]> {
+async function rows(project: Project, object: View): Promise<Row[]> {
   const { files } = project.require(ProjectFiles);
   const expanded = new Set<string>(object.fields.expanded ?? []);
   const out: Row[] = [];
@@ -71,12 +83,13 @@ async function rows(project: Project, object: ViewObject): Promise<Row[]> {
       if (out.length >= MAX_ROWS) return;
       const uri = uriOf(project, e.path);
       const open = expanded.has(uri);
-      const icon = e.kind === "directory" ? (open ? "▾ " : "▸ ") : "· ";
       out.push({
         uri,
         kind: e.kind,
-        label: `${" ".repeat(depth)}${icon}${e.name}`,
-        variant: object.fields.selected === uri ? "selected" : "tree",
+        name: e.name,
+        depth,
+        icon: e.kind === "directory" ? (open ? "folder-open" : "folder") : "file",
+        selected: object.fields.selected === uri,
       });
       if (e.kind === "directory" && open) await walk(e.path, depth + 1);
     }
@@ -117,7 +130,7 @@ async function properties(workspace: Workspace, uri: string) {
 }
 
 /** The selection and its folder: where new entries go. */
-function where(object: ViewObject, workspace: Workspace) {
+function where(object: View, workspace: Workspace) {
   const selected: string = object.fields.selected ?? "";
   if (!selected) {
     const project = workspace.projects()[0];
@@ -132,20 +145,20 @@ function where(object: ViewObject, workspace: Workspace) {
   };
 }
 
-const kindOf = (object: ViewObject, uri: string) =>
+const kindOf = (object: View, uri: string) =>
   (object.data.projects ?? [])
     .flatMap((p: { rows: Row[] }) => p.rows)
     .find((r: Row) => r.uri === uri)?.kind;
 
 const join = (folder: string, name: string) => (folder ? `${folder}/${name}` : name);
 
-const needName = (object: ViewObject): string => {
+const needName = (object: View): string => {
   const name = String(object.fields.name ?? "").trim();
   if (!name) throw new Error("Type a name first");
   return name;
 };
 
-const needSelection = (object: ViewObject, workspace: Workspace): Resource => {
+const needSelection = (object: View, workspace: Workspace): Resource => {
   const { resource } = where(object, workspace);
   if (!resource) throw new Error("Select a file or folder first");
   return resource;
@@ -165,6 +178,7 @@ export const views = () => [
   viewType({
     type: EXPLORER_TYPE,
     fields: ["selected", "expanded", "name", "mountName", "mountRoot"],
+    data: ["title", "status", "projects", "props", "upload", "backends"],
     async load(object, { workspace, runtime }) {
       object.fields.expanded ??= [];
       object.fields.selected ??= "";
@@ -226,13 +240,14 @@ export const views = () => [
         text("project.head", bind("label"), "h4"),
         text("project.error", bind("error"), "caption"),
         list("project.rows", "entry", "rows"),
-        act(
-          "entry",
-          bind("label"),
-          "click",
-          { uri: bind("uri"), kind: bind("kind") },
-          bind("variant"),
-        ),
+        treeRow("entry", {
+          label: bind("name"),
+          depth: bind("depth"),
+          icon: bind("icon"),
+          selected: bind("selected"),
+          action: "click",
+          context: { uri: bind("uri"), kind: bind("kind") },
+        }),
         divider("divider"),
         column("selection", ["props.title", "props", "openWith"]),
         text("props.title", "Properties", "h4"),
@@ -363,12 +378,7 @@ export const views = () => [
   }),
 ];
 
-async function moveTo(
-  object: ViewObject,
-  workspace: Workspace,
-  resource: Resource,
-  target: string,
-) {
+async function moveTo(object: View, workspace: Workspace, resource: Resource, target: string) {
   const { files } = resource.project.require(ProjectFiles);
   if (await files.exists(`/${target}`)) throw new Error(`${target} exists`);
   if (!(await files.move(`/${resource.path}`, `/${target}`)))

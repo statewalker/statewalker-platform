@@ -7,7 +7,7 @@ import { act, bind, column, divider, field, list, row, text } from "../../src/a2
 import { Editor, editorHead, editorRef, watchesOwn } from "../../src/a2ui/views.ts";
 import { provide, viewType } from "../../src/model/fragment.ts";
 import { adapterToken, type Rendition, type View } from "../../src/model/tokens.ts";
-import type { ViewRef } from "../../src/views/view-hub.ts";
+import type { ViewRef } from "../../src/views/runtime-views.ts";
 import { FileContent } from "../files/api.ts";
 import { outline } from "./adapters.ts";
 import { Html, RecentNotes } from "./api.ts";
@@ -52,6 +52,7 @@ export const views = (f: Link) => [
   viewType({
     type: EDITOR,
     fields: ["text"],
+    data: ["uri", "title", "status", "outline"],
     async load(object, { workspace }) {
       const resource = workspace.resource(object.params.uri);
       if (!object.data.uri) await workspace.require(RecentNotes).opened(resource.uri);

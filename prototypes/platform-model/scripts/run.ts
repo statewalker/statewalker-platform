@@ -23,8 +23,8 @@ import { createRequire } from "node:module";
 import { catalog } from "../apps/catalog.ts";
 import { FileContent } from "../fragments/files/api.ts";
 import { type Kind, localHost } from "../src/hosts/local-host.ts";
-import { ViewClient } from "../src/views/client.ts";
-import { type Port, socketPort } from "../src/views/wire.ts";
+import { type Port, socketPort } from "../src/views/runtime-views.ts";
+import { Subscriber } from "../src/views/subscriber.ts";
 import { buildWeb, buildWorkerd, root } from "./build.ts";
 import { type Api, type Mounted, minimalPdf, scenario } from "./scenario.ts";
 
@@ -222,6 +222,8 @@ const TYPES: Record<string, string> = {
   js: "text/javascript",
   wasm: "application/wasm",
   json: "application/json",
+  css: "text/css",
+  png: "image/png",
 };
 
 /** The page's files, and /api answered by `handler` (a Request => Response), if any. */
@@ -318,46 +320,45 @@ async function runBrowser() {
 
     console.log("\n14. The page, driven by clicks, and an agent on the same runtime");
     await open("runtime=carol/notes");
-    const agent = new ViewClient("agent", await connect("carol/notes"));
-    agent.hello();
-    const tree = page.locator("#explorer");
+    const agent = new Subscriber("agent", await connect("carol/notes"));
+    const panel = (surfaceId: string) => page.locator(`[data-panel="${surfaceId}"]`);
+    const tree = panel("explorer");
+    const tab = (title: string) => page.locator(".dv-tab", { hasText: title });
     await tree.getByRole("button", { name: "readme.md" }).click();
     const README = "editor:resource://notes/readme.md";
     await agent.until(() => agent.model(README)?.text);
-    console.log("   the page opened readme.md; the agent sees:", agent.surfaces());
-    const editor = page.locator("#editor section:not([hidden]) textarea");
+    await tab("readme.md").waitFor();
+    console.log("   the page opened readme.md (a DockView tab); the agent sees:", agent.surfaces());
+    const editor = panel(README).locator("textarea");
     await editor.fill("# Clicked\n\n## Saved from the page\n");
     await agent.until(() => agent.model(README).text.startsWith("# Clicked"));
     console.log("   the page typed; the agent sees the draft");
-    await page.locator("#editor").getByRole("button", { name: "Save" }).click();
-    await page.locator("#editor", { hasText: "Saved resource://notes/readme.md" }).waitFor();
-    const outline = await page
-      .locator('#editor section:not([hidden]) [data-id="heading"]')
-      .allTextContents();
+    await panel(README).getByRole("button", { name: "Save" }).click();
+    await panel(README).getByText("Saved resource://notes/readme.md").waitFor();
+    await agent.until(() => agent.model(README).outline?.length === 2);
+    const outline = agent.model(README).outline.map((h: Json) => h.text);
     console.log("   outline after Save:", JSON.stringify(outline));
-    if (outline.join("|") !== "Clicked|  Saved from the page")
-      throw new Error(`outline: ${outline}`);
+    if (outline.join("|") !== "Clicked|Saved from the page") throw new Error(`outline: ${outline}`);
     await agent.write(README, "/text", "# From the agent\n");
     await page.waitForFunction(
-      () =>
-        document.querySelector<HTMLTextAreaElement>("#editor section:not([hidden]) textarea")
-          ?.value === "# From the agent\n",
+      (id) =>
+        document.querySelector<HTMLTextAreaElement>(`[data-panel="${id}"] textarea`)?.value ===
+        "# From the agent\n",
+      README,
     );
     console.log("   the agent typed; the page's editor shows it");
     await page.getByLabel("Name or target path").fill("ideas.md");
     await tree.getByRole("button", { name: "New file" }).click();
     await tree.getByRole("button", { name: "ideas.md" }).waitFor();
-    await page.locator("#tabs button", { hasText: "ideas.md" }).waitFor();
-    console.log("   New file: ideas.md listed and opened in a tab of its own");
+    await tab("ideas.md").waitFor();
+    console.log("   New file: ideas.md listed and opened in a panel of its own");
     await page.screenshot({ path: `${root}data/browser.png` });
     await page.setViewportSize({ width: 390, height: 800 });
-    await page.getByRole("button", { name: "← Files" }).click();
+    await page.getByRole("button", { name: "Files", exact: true }).click();
     await tree.getByRole("button", { name: "readme.md" }).waitFor();
     await page.screenshot({ path: `${root}data/browser-phone.png` });
     await page.setViewportSize({ width: 1280, height: 800 });
-    console.log(
-      "   phone width: the tree, then the editor, one at a time (data/browser-phone.png)",
-    );
+    console.log("   phone width: no docking, one view at a time (data/browser-phone.png)");
 
     console.log(
       "\n15. A PDF opens in the PDF fragment's viewer (EmbedPDF, loaded by its client half)",
@@ -375,11 +376,12 @@ async function runBrowser() {
         ),
       [minimalPdf("Hello from a PDF"), FileContent.id],
     );
-    await page.locator("#explorer").getByRole("button", { name: "paper.pdf" }).click();
-    await page.locator("#editor .pdf-viewer").waitFor();
+    await tree.getByRole("button", { name: "paper.pdf" }).click();
+    const viewer = panel("editor:resource://notes/paper.pdf").locator(".pdf-viewer");
+    await viewer.waitFor();
     // EmbedPDF draws pages as images inside its (open) shadow root; Playwright's locators pierce it
-    await page.locator("#editor .pdf-viewer img").first().waitFor({ timeout: 30000 });
-    console.log("   pages drawn:", await page.locator("#editor .pdf-viewer img").count());
+    await viewer.locator("img").first().waitFor({ timeout: 30000 });
+    console.log("   pages drawn:", await viewer.locator("img").count());
     await page.waitForTimeout(500);
     await page.screenshot({ path: `${root}data/browser-pdf.png` });
 
@@ -407,18 +409,23 @@ async function runBrowser() {
       console.log(`   data/explorer-${name}.png`);
     };
     const row = (name: string) => tree.getByRole("button", { name, exact: false }).first();
+    // Each expansion inserts rows: wait for them before the next click, or it lands on a row
+    // that moved.
     await row("docs").click();
+    await row("specs").waitFor();
     await row("specs").click();
+    await row("api.md").waitFor();
     await row("plan.md").click();
-    await page.locator("#tabs button", { hasText: "plan.md" }).waitFor();
+    await panel("editor:resource://notes/docs/plan.md").locator("textarea").waitFor();
     await shot("1-tree-and-markdown");
     // The notes app has no image fragment (a PNG would open as text): install it, live.
     await page.evaluate(() =>
       (window as Json).pm.call("runtime", "carol/notes", "install", "org.example.image"),
     );
     await row("images").click();
+    await row("gradient.png").waitFor();
     await row("gradient.png").click();
-    await page.locator("#editor section:not([hidden]) img.a2ui-image").waitFor();
+    await panel("editor:resource://notes/images/gradient.png").locator("img").waitFor();
     await shot("2-image-viewer");
     await row("todo.txt").click();
     await page.getByLabel("Name or target path").fill("todo-renamed.txt");
@@ -426,15 +433,23 @@ async function runBrowser() {
     await row("todo-renamed.txt").waitFor();
     await shot("3-renamed-properties");
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole("button", { name: "← Files" }).click();
+    await page.getByRole("button", { name: "Files", exact: true }).click();
     await shot("4-phone-tree");
     await row("api.md").click();
-    await page.locator("#tabs button", { hasText: "api.md" }).waitFor();
+    await panel("editor:resource://notes/docs/specs/api.md").locator("textarea").waitFor();
     await shot("5-phone-editor");
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.getByRole("button", { name: "Dark mode" }).click();
+    await panel("editor:resource://notes/docs/specs/api.md").locator("textarea").waitFor();
+    await shot("6-dark");
     await page.setViewportSize({ width: 1280, height: 800 });
     console.log(
       "   screenshots: data/browser.png, data/browser-phone.png, data/browser-pdf.png\n\nOK: the page works",
     );
+  } catch (e) {
+    await page.screenshot({ path: `${root}data/browser-failure.png` }).catch(() => {});
+    console.log("   the page at the failure: data/browser-failure.png");
+    throw e;
   } finally {
     await browser.close();
     server.close();

@@ -5,7 +5,7 @@ import { bind, type Component, column } from "../../src/a2ui/messages.ts";
 import { Editor, editorHead, editorRef } from "../../src/a2ui/views.ts";
 import { provide, viewType } from "../../src/model/fragment.ts";
 import { adapterToken, type View } from "../../src/model/tokens.ts";
-import type { ViewRef } from "../../src/views/view-hub.ts";
+import type { ViewRef } from "../../src/views/runtime-views.ts";
 import { PDF_VIEWER, type PdfViewerProps } from "./api.ts";
 
 const VIEWER = "pdf/viewer";
@@ -26,6 +26,7 @@ export const views = () => [
   }),
   viewType({
     type: VIEWER,
+    data: ["title"],
     async load(object, { workspace }) {
       object.data.title = workspace.resource(object.params.uri).path;
     },

@@ -12,7 +12,8 @@
     "erasableSyntaxOnly": true,
     "skipLibCheck": true,
     "noUncheckedIndexedAccess": false,
-    "isolatedModules": true
+    "isolatedModules": true,
+    "jsx": "react-jsx"
   },
   "include": ["src", "fragments", "apps", "web", "scripts", "test", "*.ts"]
 }

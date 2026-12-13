@@ -10,7 +10,7 @@ import { Editor, editorHead, editorRef, watchesOwn } from "../../src/a2ui/views.
 import { provide, viewType } from "../../src/model/fragment.ts";
 import { adapterToken, type Rendition, type View } from "../../src/model/tokens.ts";
 import type { Resource } from "../../src/model/workspace.ts";
-import type { ViewRef } from "../../src/views/view-hub.ts";
+import type { ViewRef } from "../../src/views/runtime-views.ts";
 import { FileContent } from "../files/api.ts";
 import { type ImageMeta, MetaView, ThumbView } from "./api.ts";
 
@@ -78,12 +78,13 @@ export const views = () => [
   }),
   viewType({
     type: VIEWER,
+    data: ["title", "info", "src", "thumb"],
     async load(object, { workspace }) {
       const resource = workspace.resource(object.params.uri);
       const m = await meta(resource);
       const real = formatOf((await resource.require(FileContent).bytes()) ?? new Uint8Array());
       object.data.title = resource.path;
-      object.data.meta = `${m.format} image${m.width ? `, ${m.width} × ${m.height}` : ""}`;
+      object.data.info = `${m.format} image${m.width ? `, ${m.width} × ${m.height}` : ""}`;
       object.data.src = real
         ? `data:${resource.mime};base64,${await resource.require(FileContent).base64()}`
         : "";
@@ -93,9 +94,9 @@ export const views = () => [
     },
     watches: watchesOwn,
     components: () => [
-      column("root", ["head", "meta", "image", "thumb"]),
+      column("root", ["head", "info", "image", "thumb"]),
       ...editorHead(bind("/title")),
-      text("meta", bind("/meta")),
+      text("info", bind("/info")),
       image("image", bind("/src")),
       text("thumb", bind("/thumb"), "caption"),
     ],

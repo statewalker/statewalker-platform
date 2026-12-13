@@ -1,21 +1,21 @@
-// The view hub and its wire: objects published once, one surface per object on every connection,
-// writes and actions coming back from any of them.
+// The runtime's view hub on shared-views: objects published once, one surface per object on
+// every connection, writes and actions coming back from any of them, the app's values read-only.
 
 import { expect, test } from "vitest";
 import { bind, button, column, field, text } from "../src/a2ui/messages.ts";
 import { commandToken } from "../src/model/tokens.ts";
-import { ViewClient } from "../src/views/client.ts";
-import { serve } from "../src/views/serve.ts";
-import { ViewHub, type ViewType } from "../src/views/view-hub.ts";
+import { RuntimeViews, type ViewType } from "../src/views/runtime-views.ts";
+import { Subscriber } from "../src/views/subscriber.ts";
 
 const Rename = commandToken<Record<string, never>, void>("rename");
 
 const Note: ViewType = {
   type: "note",
   fields: ["name"],
-  async load(object) {
-    object.data.title = `Note ${object.params.n}`;
-    object.fields.name ??= "untitled";
+  data: ["title", "renamed"],
+  async load(view) {
+    view.data.title = `Note ${view.params.n}`;
+    view.fields.name ??= "untitled";
   },
   components: () => [
     column("root", ["title", "name", "rename"]),
@@ -25,7 +25,7 @@ const Note: ViewType = {
   ],
   actions: {
     rename: async ({ object, by }) => {
-      object.data.renamed = `${object.fields.name} (renamed by ${by})`; // load keeps it
+      object.data.renamed = `${object.fields.name} (renamed by ${by})`;
     },
     fail: async () => {
       throw new Error("nope");
@@ -34,89 +34,89 @@ const Note: ViewType = {
 };
 
 function setup() {
-  const hub = new ViewHub({ type: (t) => (t === "note" ? Note : undefined), scope: {} as never });
-  const connect = (clientId: string, known: string[] = []) => {
+  const views = new RuntimeViews((t) => (t === "note" ? Note : undefined), {} as never);
+  const ports: MessagePort[] = [];
+  const connect = (clientId: string) => {
     const { port1, port2 } = new MessageChannel();
-    const stop = serve(hub, port1);
-    const client = new ViewClient(clientId, port2);
-    client.hello(known);
-    return {
-      client,
-      stop,
-      close: () => {
-        port1.close();
-        port2.close();
-      },
-    };
+    ports.push(port1, port2);
+    const stop = views.serve(port1);
+    return { client: new Subscriber(clientId, port2), stop };
   };
-  return { hub, connect };
+  const close = () => {
+    for (const p of ports) p.close();
+  };
+  return { views, connect, close };
 }
 
-const tick = () => new Promise((r) => setTimeout(r, 20));
-
 test("one object, one surface on every connection, published and removed", async () => {
-  const { hub, connect } = setup();
+  const { views, connect, close } = setup();
   const a = connect("tab-a");
-  await hub.open({ id: "n1", type: "note", params: { n: 1 } });
+  await views.open({ id: "n1", type: "note", params: { n: 1 } });
   const b = connect("tab-b"); // connects later: gets the surface on hello
-  await tick();
   for (const { client } of [a, b]) {
+    await client.until(() => client.model("n1")?.title);
     expect(client.model("n1")).toMatchObject({ title: "Note 1", name: "untitled" });
     expect(client.components("n1").map((c) => c.id)).toContain("rename");
   }
-  hub.remove("n1");
-  await tick();
-  expect(a.client.surfaces()).toEqual([]);
-  expect(b.client.surfaces()).toEqual([]);
+  views.remove("n1");
+  await a.client.until(() => !a.client.surfaces().length);
+  await b.client.until(() => !b.client.surfaces().length);
+  close();
 });
 
-test("a write from one connection reaches the other; an action changes data for all", async () => {
-  const { hub, connect } = setup();
-  await hub.open({ id: "n1", type: "note", params: { n: 1 } });
+test("a write from one connection reaches the other; an action's result reaches all", async () => {
+  const { views, connect, close } = setup();
+  await views.open({ id: "n1", type: "note", params: { n: 1 } });
   const a = connect("tab-a");
   const b = connect("agent");
-  await tick();
+  await a.client.until(() => a.client.model("n1"));
   expect(await a.client.write("n1", "/name", "Zurich")).toEqual({ ok: true });
-  await tick();
-  expect(b.client.model("n1").name).toBe("Zurich");
+  await b.client.until(() => b.client.model("n1")?.name === "Zurich");
   expect(await b.client.act("n1", "rename")).toEqual({ ok: true });
-  await tick();
-  expect(a.client.model("n1").renamed).toBe("Zurich (renamed by agent)");
+  await a.client.until(() => a.client.model("n1").renamed === "Zurich (renamed by agent)");
+  close();
 });
 
-test("refusals go to the one who asked", async () => {
-  const { hub, connect } = setup();
-  await hub.open({ id: "n1", type: "note", params: { n: 1 } });
+test("the app's values are read-only to subscribers; refusals go to the one who asked", async () => {
+  const { views, connect, close } = setup();
+  await views.open({ id: "n1", type: "note", params: { n: 1 } });
   const a = connect("tab-a");
-  await tick();
-  expect(await a.client.write("n1", "/title", "x")).toMatchObject({ ok: false });
-  expect(await a.client.write("nope", "/name", "x")).toMatchObject({ ok: false });
-  expect(await a.client.act("n1", "fail")).toEqual({ ok: false, error: "nope" });
+  await a.client.until(() => a.client.model("n1"));
+  expect(await a.client.write("n1", "/title", "x")).toEqual({ ok: false, error: "title" });
+  expect(await a.client.act("n1", "fail")).toEqual({
+    ok: false,
+    error: "the handler failed: nope",
+  });
+  close();
 });
 
 test("close is every object's action; a reconnect resumes known surfaces and drops gone ones", async () => {
-  const { hub, connect } = setup();
-  await hub.open({ id: "n1", type: "note", params: { n: 1 } });
-  await hub.open({ id: "n2", type: "note", params: { n: 2 } });
+  const { views, connect, close } = setup();
+  await views.open({ id: "n1", type: "note", params: { n: 1 } });
+  await views.open({ id: "n2", type: "note", params: { n: 2 } });
   const a = connect("tab-a");
-  await tick();
-  expect(await a.client.act("n2", "close")).toEqual({ ok: true });
+  await a.client.until(() => a.client.surfaces().length === 2);
   a.stop();
-  a.close();
-  const again = connect("tab-a", ["n1", "n2"]);
-  await tick();
-  expect(again.client.deleted).toEqual(["n2"]);
-  expect(again.client.created).toEqual([]); // n1 resumed: components and data, no createSurface
-  expect(again.client.model("n1").title).toBe("Note 1");
+  views.remove("n2"); // while a is away
+  const { port1, port2 } = new MessageChannel();
+  views.serve(port1);
+  a.client.reconnect(port2);
+  await a.client.until(() => a.client.surfaces().length === 1);
+  expect(a.client.created).toEqual([]); // n1 resumed: no createSurface again
+  expect(await a.client.act("n1", "close")).toEqual({ ok: true });
+  await a.client.until(() => !a.client.surfaces().length);
+  port1.close();
+  port2.close();
+  close();
 });
 
-test("snapshot and restore keep the objects and their field values", async () => {
-  const { hub } = setup();
-  await hub.open({ id: "n1", type: "note", params: { n: 1 } });
-  hub.write({ id: "n1", field: "name", value: "draft", by: "x" });
-  const snapshot = JSON.parse(JSON.stringify(hub.snapshot()));
-  const { hub: woken } = setup();
+test("snapshot and restore keep the objects and their subscriber fields", async () => {
+  const { views } = setup();
+  await views.open({ id: "n1", type: "note", params: { n: 1 } });
+  views.hub.write({ id: "n1", field: "name", value: "draft", by: "x" });
+  const snapshot = JSON.parse(JSON.stringify(views.snapshot()));
+  const { views: woken } = setup();
   await woken.restore(snapshot);
-  expect(woken.get("n1")?.fields.name).toBe("draft");
-  expect(woken.get("n1")?.data.title).toBe("Note 1");
+  expect(woken.hub.get("n1")?.fields.name.value).toBe("draft");
+  expect(woken.hub.get("n1")?.fields.title.value).toBe("Note 1");
 });

@@ -1,7 +1,8 @@
 # Notes: what this prototype consolidates, and what it found
 
 2026-12-12, ported to TypeScript on 2026-12-13 (§9, §10); UI as view objects over A2UI
-connections and the files explorer, 2026-12-13 (§11, §12). Every result below was run on four
+connections and the files explorer, 2026-12-13 (§11, §12); the same on shared-views and
+shared-views-react themselves, with shadcn/ui, Tailwind and DockView, 2026-12-13 (§13). Every result below was run on four
 hosts, from the same files: Node in process, workerd 1.20261210.1, CellB 0.26.0 on Node 24.21,
 and CellB in a headless Chromium tab (`node scripts/run.ts …`, all steps pass).
 Sources are cited as `<repository> <path>`; "platform" is statewalker-platform at `af4ca4a`
@@ -355,6 +356,9 @@ its contract to another.
 
 ## 11. UI as view objects over A2UI connections (`src/views/`, `fragments/*/views.ts`)
 
+> Since §13 the hub, the server stub and the client stub are shared-views' own (copied whole);
+> this section's cut-down copy is gone. The decisions below stand.
+
 **The question:** instead of commands answering A2UI to the page that asked, can the runtime
 publish view objects, serve each one as a surface to every subscriber connection (another tab,
 an agent), and take input back as writes and actions? Designed in root ADRs
@@ -495,6 +499,111 @@ every connection's tree shows the new file.
 - drag and drop, the clipboard (Copy takes a target path), the context menu, the file panels;
 - transfer progress, folders and chunking (a file travels whole as base64);
 - i18n, and the `portable-text` and `s3` fragments.
+
+## 13. shared-views and shared-views-react, shadcn/ui, Tailwind and DockView (`src/views/`, `web/`)
+
+**Asked by the human on 2026-12-13:**
+- integrate the view state with statewalker-shared's `shared-views` and `shared-views-react`,
+  copying code where needed;
+- use Tailwind and shadcn/ui for all the visualization;
+- manage the UI in panels with DockView, styled with the same CSS tokens.
+
+This lifts the round's rule "avoid dependencies" for the page: React 19, `@a2ui/web_core` 0.15.0,
+DockView 8, Tailwind v4, and `class-variance-authority`, `clsx` and `tailwind-merge`. Like the
+rest, they are `devDependencies`.
+
+**Copied whole, not cut down.** Neither package is on npm (both are 0.0.0):
+- statewalker-shared `packages/shared-views/src` → `src/views/shared-views/`, 2819 lines;
+- statewalker-shared `packages/shared-views-react/src` → `web/shared-views-react/`, 1565 lines.
+
+Both copies are taken at `9dc9573`, and each file names its source in its first line. Changes:
+- relative imports `.js` → `.ts` or `.tsx`, so Node and Rolldown resolve them;
+- `@statewalker/shared-views` → its relative path;
+- three parameter properties → plain fields, since Node strips types but not syntax
+  (`erasableSyntaxOnly`).
+
+Their tests are not copied. Their own dependencies come from npm: `@statewalker/shared-baseclass`
+0.1.6, `@a2ui/web_core`, React. The page code (`.tsx`) never runs in Node; the hosts import only
+`src/views/`.
+
+**The hub is shared-views' `ViewHub`**, behind `src/views/runtime-views.ts`. The fragments did not
+change their shape: a view type is still `{ type, fields, load, components, actions, watches }`,
+and handlers still work on a plain copy, `{ id, type, params, data, fields }`. The adapter maps it:
+- **Every value a surface shows after it opens must be a field.** A shared-views object sends its
+  `data` once, when the surface opens; afterwards only field writes travel. So a type now lists
+  its app-owned keys in `data` (the tree, the outline, the status), and each becomes a
+  `continuous` field. Subscribers' writes to those keys are refused by the hub's access policy
+  (`not-writable`: `title`). The keys in `fields` stay `draft` fields, the last writer winning.
+- **What `load` or an action changed is written back with `hub.write` by `app`**, key by key,
+  compared with the copy it started from. A reload therefore never writes back a field it did not
+  change, even when an action ran meanwhile. A write caused by a subscriber's action names that
+  subscriber as its `cause`.
+- **Actions are bound with `hub.handle(type, action)`.** `close` is bound for every type.
+  - A handler that throws is answered as the refusal `unhandled`, with the detail
+    `the handler failed: <message>`.
+  - The run's status goes to its runner at `/meta/actions/<event>`, which the Button component
+    shows.
+- **The hub's `types` is a live Proxy over the registry**, so view types still come and go with
+  the fragments (`prune` drops the objects of a removed type).
+- **The snapshot is still refs plus subscriber fields**, reopened through `load`, and not
+  `hub.serialize()`. A restore must recompute what a resource holds now, and drafts survive
+  either way.
+- **The client is shared-views' `ClientStub`**: the page's, and the scenario's "tab" and "agent"
+  (`src/views/subscriber.ts` flattens its outcomes for the asserts). Reconnecting is `connect`
+  again: its `hello` names the surfaces it keeps, and its pending writes are sent again.
+
+**What the copy brought that §11 dropped**, at no cost to the fragments:
+- object versions at `/meta/version`;
+- refusals per writer, and the client stub's pending layer;
+- run statuses;
+- duplicate write ids after a reconnect.
+
+**The page** (`web/app.tsx`, `web/components.tsx`, `web/platform.ts`, `web/ui/`, `web/styles.css`):
+- **shared-views-react draws the surfaces** on `@a2ui/web_core`, which validates them strictly.
+  `web/components.tsx` registers a shadcn/ui component for every type the fragments send:
+  - A2UI's Text, Column, Row, Card, Button and TextField: the basic catalog's schemas, the page's
+    rendering;
+  - the app's Heading, Divider, Image and TreeRow, with JSON schemas whose `$ref`s point at A2UI's
+    `common_types.json`, so web_core resolves their bindings and actions.
+
+  The fragments' client halves stay plain DOM, one bundle each and no React of their own. `define`
+  now names a component's props, and the page wraps the element in a React component.
+- **shadcn/ui is copied, not installed** (`web/ui/`): Button, Input, Textarea, Label, Card,
+  Separator, Badge, new-york style for Tailwind v4, without Radix (no `asChild`, a plain `<hr>`).
+  The tokens are shadcn's neutral base, light and dark (`web/styles.css`).
+- **Tailwind v4 builds with its CLI** in `scripts/build.ts` (`web/styles.css` → `build/app.css`),
+  scanning `web/` and `fragments/`, so a client half's classes are found too.
+- **DockView 8** (`dockview-react`) lays the surfaces out in panels:
+  - the explorer docks on the left, and every other surface becomes a tab in the editors' group;
+  - closing a tab runs the object's `close` action, which closes it on every connection, as the
+    objects are shared. The explorer's tab only hides, and "Explorer" brings it back;
+  - a surface the hub deletes closes its panel.
+- **DockView's theme is built from the same tokens.** `.dockview-theme-shadcn` sets every `--dv-*`
+  variable from a shadcn token: background, muted, border, ring, accent, popover. So the dark
+  mode (`.dark` on `<html>`, the header's toggle) switches the panels with everything else
+  (`data/explorer-6-dark.png`).
+- **Phones (#635):** below 768 px, the page shows one surface at a time with a tab strip ("Files"
+  and the open editors) instead of docking. A newly opened editor comes to the front.
+- **Screenshots:** `data/explorer-1…6-*.png`, `browser*.png`, from `node scripts/run.ts browser`.
+
+**What will surprise you:**
+- **web_core accepts only UAX #31 identifiers as component ids.** The fragments name theirs with
+  dots (`head.title`), so the adapter rewrites each id and each reference to one (`.` → `_`). A
+  refused surface renders nothing at all; `pm.mirror.errors` in the page says why.
+- **The views catalog has no List, Divider or Image, and Text is only `body` or `caption`.**
+  - `list()` now emits a Column with template children, which the basic catalog allows.
+  - `text(…, "h3")` emits the app's `Heading`.
+  - Button takes `default`, `primary` or `borderless` only, so a selected tree row is the app's
+    `TreeRow` with a bound `selected`.
+- **`/meta` is the profile's** (`/meta/version`, `/meta/actions`). The image viewer's `meta` key
+  rendered as `[object Object]` until it became `info`, and the adapter now refuses a type that
+  declares `meta`.
+- **A tree row moves when a folder above it opens.** A click on a row located before the
+  re-render lands on the row that took its place. The runner waits for the new rows first, and a
+  person could hit the same thing on a slow connection.
+- **DockView moves overflowing tabs into a dropdown.** A tab that is open may not be visible.
+- **The dev server must send `text/css`.** Without it, the browser refuses the stylesheet and the
+  page renders unstyled.
 
 ## Open, not answered here
 

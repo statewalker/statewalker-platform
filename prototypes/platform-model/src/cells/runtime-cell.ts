@@ -32,12 +32,10 @@ import { type RuntimeApi, Settings, type SettingsApi, Vault, Views } from "../mo
 import { type ProjectDeclaration, ResourceView, Workspace } from "../model/workspace.ts";
 import { filesBackends } from "../storage/files-backends.ts";
 import { type Kv, sqlKv } from "../storage/kv.ts";
-import { serve } from "../views/serve.ts";
-import { type ViewHub as Hub, ViewHub, type ViewRef } from "../views/view-hub.ts";
-import type { Port } from "../views/wire.ts";
+import { type Port, RuntimeViews, type ViewRef } from "../views/runtime-views.ts";
 import type { Env } from "./env.ts";
 
-type ViewSnapshot = ReturnType<Hub["snapshot"]>;
+type ViewSnapshot = ReturnType<RuntimeViews["snapshot"]>;
 
 export interface RuntimeConfig {
   id: string;
@@ -68,7 +66,7 @@ export class RuntimeCell {
   #env: Env;
   #catalog: Catalog;
   #active: Active | undefined;
-  #hub: Promise<ViewHub> | undefined;
+  #hub: Promise<RuntimeViews> | undefined;
   #runtime: RuntimeApi = {
     addProject: (declaration) => this.addProject(declaration),
     run: async (command, args) => (await this.run(command.id, args)) as never,
@@ -151,25 +149,21 @@ export class RuntimeCell {
   // ---- the view hub -----------------------------------------------------------------------
 
   /** The hub, reopened from the stored snapshot on first use after a wake. */
-  #views(): Promise<ViewHub> {
+  #views(): Promise<RuntimeViews> {
     this.#hub ??= (async () => {
       const self = this;
-      const hub = new ViewHub({
-        type: (type) => this.#active?.registry.viewType(type),
-        scope: {
-          get workspace() {
-            return self.#ws;
-          },
-          runtime: this.#runtime,
+      const hub = new RuntimeViews((type) => this.#active?.registry.viewType(type), {
+        get workspace() {
+          return self.#ws;
         },
+        runtime: this.#runtime,
       });
       this.#ws; // assemble before the first load
       await hub.restore(this.kv.get<ViewSnapshot>("views") ?? []);
       const save = () => this.kv.put("views", hub.snapshot());
       save();
-      hub.subscribe((e) => {
-        if (e.kind !== "changed") save();
-      });
+      // Refs and subscriber fields: saved when an object comes or goes, or a field changes.
+      hub.hub.subscribe(() => save());
       return hub;
     })();
     return this.#hub;
@@ -186,9 +180,9 @@ export class RuntimeCell {
     let stopped = false;
     void this.#views().then((hub) => {
       if (stopped) return;
-      stop = serve(hub, {
+      stop = hub.serve({
         postMessage: (data) => port.postMessage(data),
-        addEventListener: (_, listener) => {
+        addEventListener: (_: "message", listener: (e: { data: unknown }) => void) => {
           deliver = listener;
           for (const e of queued.splice(0)) listener(e);
         },
@@ -375,10 +369,10 @@ export class RuntimeCell {
       level: "workspace",
       source: "runtime",
       create: () => ({
-        open: async (ref: ViewRef) => (await (await this.#views()).open(ref)).id,
+        open: async (ref: ViewRef) => (await this.#views()).open(ref),
         reload: async (id: string) => (await this.#views()).reload(id),
         close: (id: string) => void this.#views().then((hub) => hub.remove(id)),
-        list: async () => (await this.#views()).list().map((o) => o.id),
+        list: async () => (await this.#views()).list(),
       }),
     });
 

@@ -6,7 +6,7 @@ import { act, bind, column, field, row, text } from "../../src/a2ui/messages.ts"
 import { Editor, editorHead, editorRef, watchesOwn } from "../../src/a2ui/views.ts";
 import { provide, viewType } from "../../src/model/fragment.ts";
 import { adapterToken, type View } from "../../src/model/tokens.ts";
-import type { ViewRef } from "../../src/views/view-hub.ts";
+import type { ViewRef } from "../../src/views/runtime-views.ts";
 import { FileContent } from "./api.ts";
 
 const TEXT_EDITOR = "files/text-editor";
@@ -22,6 +22,7 @@ export const views = () => [
   viewType({
     type: TEXT_EDITOR,
     fields: ["text"],
+    data: ["uri", "title", "status"],
     async load(object, { workspace }) {
       const resource = workspace.resource(object.params.uri);
       object.data.uri = resource.uri;
