@@ -658,7 +658,8 @@ with the system through them (copy, read, delete, move, …).
 - **Menu items run commands; the page never does.** An item is `{ menu, command, title, group,
   when, key, args }`; the workbench object lists them, and the page's menu bar, context menus and
   keys send `run { command, args }` back to the object that showed them. Page-only items (mount a
-  local folder, re-grant it, dark mode) are the page's own, appended to File and View.
+  local folder, re-grant it) are the page's own, appended to File. Dark mode was one until §15
+  made it a setting.
 - **A dialog is an adapter call that waits; every answer is also an argument.** `ask` queues the
   dialog on the `workbench` object, every connection shows it, and the first `answer` resolves
   it. An agent answers the same way the page does, and scenario step 14 does exactly that. So
@@ -745,12 +746,72 @@ with the system through them (copy, read, delete, move, …).
   - Reset removes its own button, and the focus with it, so the dialog's own key handler never
     saw Escape again. The dialog now listens on the window, unless a dialog above took the key.
 
-**Dropped from apps/files:** languages (l10n), the activity and status bars, the agent exposure
+**Dropped from apps/files:** the activity and status bars, the agent exposure
 in `openapi.json`, a streamed `read`, keyboard navigation inside the tree, "apply to all" on
 clashes, the dialog for unavailable mounts (an error row is shown instead), and the vault for S3
 keys.
 
 **Screenshots:** `data/files-0…11-*.png` (the settings dialog: `files-6-settings*.png`), `browser*.png`, from `node scripts/run.ts browser`.
+
+## 15. Languages, and the user's preferences as settings (`fragments/l10n/`, `*/messages.ts`)
+
+**Asked by the human on 2026-12-13:** integrate i18n and l10n, and make sure the user's
+preferences are stored in settings.
+
+**What is built:**
+- **The l10n fragment** (`org.example.l10n`), system.l10n on this model: the `L10n` adapter
+  (`locale()`, `locales()`, `translator(namespace)`, `menus(items)`). Also the setting `locale`
+  in the Appearance group, choices computed from the bundles and each language named in itself.
+  And `l10n/set-language { locale?, scope? }`: View > Display Language… asks in a dialog, and
+  the choice is set in the User scope.
+- **Bundles are contributions**, `messages(locale, texts, namespace?)` (`src/model/fragment.ts`),
+  kept by the registry. Each fragment has German, French and Russian in its `messages.ts` (or
+  inline, when short), the English inline at each use, so a missing text falls back to it.
+  - The explorer's menus are translated by English title (`menuTexts`), so a new menu item needs
+    no key.
+  - Wording follows apps/files' bundles where they had one.
+- **Resolution** after system.l10n:
+  - for each locale of the chain (`fr-CA`, `fr`, then `en`), the namespace's own bundles, then
+    language packs';
+  - then the inline English.
+  - Values are formatted by `Intl` (`formatMessage`, copied).
+  - Added: plural forms by `Intl.PluralRules` (`items.one`, `items.few`, …), needed by Russian
+    and by English's "1 item".
+- **Keys the chrome derives** (`fragments/l10n/api.ts`): `menus.<menu>.<command>`,
+  `menus.<menu>.title`, `settings.<key>.title|description|choices.<value>`,
+  `settingsGroups.<id>.title|description`, and `page.*` for the page's own texts.
+- **The runtime writes every text**: the workbench's menus, the settings dialog's data, the
+  explorer's labels, properties, sizes (`size.KB`: "1,2 Ko") and dates (`Intl.DateTimeFormat`), the
+  panels' status, the S3 page, the editors' buttons, every dialog and notification. A component's
+  fixed label became data (`/labels/…`), because components are the same for every language.
+- **The page holds no language and no preference.** The workbench object carries `locale`,
+  `texts` (its `page.*` keys in that locale), and `theme`. The page's `Preferences` puts them on
+  the document (`lang`, `.dark`), and `useT()` reads the texts with the English inline.
+- **The user's preferences are settings in the profile.** The display language
+  (`org.example.l10n/locale`) and the theme (`org.example.workbench/theme`, View > Toggle Dark
+  Mode, `workbench/toggle-theme`) are set in the User scope, so they follow the user to each of
+  their runtimes and survive a reload. Dark mode used to be the page's `useState`, lost on
+  reload. The explorer's settings were already settings.
+
+**Decisions:**
+- **The runtime translates, not the page.** Its view objects are shared by every connection, so
+  they speak the runtime owner's language: a runtime belongs to one user, and the language is
+  that user's setting. Two people sharing one runtime would see one language.
+- **The default language is English**, not the browser's. The page does not write the setting
+  for the user; a choice is theirs.
+- **Kept in English:** errors deep in the storages (S3's own messages, "Cannot move …"),
+  commands' own titles (API metadata, not shown), and the file-type names (MIME types).
+
+**What will surprise you:**
+- **Intl's byte units disagree with themselves.** English short units give "7 byte", so sizes
+  are bundle texts (`size.B`: "{n} B", "{n} o", "{n} Б") around an Intl-formatted number.
+- **A pixel count must not be formatted.** "1024 × 768" became "1,024 × 768" through
+  `formatMessage`; the image viewer passes the sizes as strings.
+- **A fragment's client component takes string props only** (`web/components.tsx` declares each
+  as a bindable string), so FileTransfer's labels are three props, not one object.
+
+**Screenshots:** `data/files-6-french-menu.png`, `files-6-french-settings.png` (the User scope
+sets the language), `files-6-french-dark.png` (after a reload: still French, dark).
 
 ## Open, not answered here
 

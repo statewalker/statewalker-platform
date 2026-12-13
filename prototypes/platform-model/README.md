@@ -19,7 +19,9 @@ does one fragment export its contract to another? The answers are in
 - the same files commands, run by menus, keys, buttons, the JSON API and agents alike;
 - menus, context menus, dialogs, notifications and a settings dialog (settings registered in
   groups, User and Workspace scopes, after Theia), from a workbench fragment;
-- S3 buckets mounted beside the other storages.
+- S3 buckets mounted beside the other storages;
+- languages (English, German, French, Russian), and the user's preferences (language, theme)
+  stored as settings in their profile (NOTES.md §15).
 
 The rounds before (NOTES.md §11–§13) built:
 - the UI as view objects, on statewalker-shared's `shared-views` and `shared-views-react`
@@ -76,6 +78,11 @@ Node, CellB in a browser tab) and checks each step:
       (Files › Explorer, Editor › Markdown). A value set there applies at once, in the User scope
       (the profile) or the Workspace one (which wins); a reset goes back to the next scope's.
       Closing the dialog closes it for every connection.
+    - **Languages.** Display Language… asks in a dialog and the agent picks French. The choice is
+      alice's setting, stored in her profile, so her other runtime speaks French and bob's does
+      not. The menus, the page's texts, a Delete dialog, sizes and the panel's status follow.
+      Then Russian, by argument, with its plural forms ("2 элемента"). The theme toggles the same
+      way; both reset to English and light.
     - **File panels.** A panel navigates, sorts and selects several, and Copy with no URI takes
       the panel's selection.
 15. **S3** (when an endpoint answers, see "How to run it"), in an `alice/files` runtime of the
@@ -94,9 +101,11 @@ connected to the same runtime (steps 16–18):
 - File > New File… answered in its dialog; the context menu's Rename…;
 - the Delete key's dialog, which the agent sees too; Ctrl+C's notification;
 - open a PDF: the page loads the PDF fragment's client half, and EmbedPDF draws the pages;
-- the app in eleven states: tree and editor, a context menu, a dialog, image and File
-  Properties, a file panel, settings, the Add S3 Storage dialog, a mounted bucket, two at phone
-  width, dark mode.
+- View > Display Language… picks French: menus, dialogs, the settings and the page follow; a
+  reload keeps it, and dark mode the same way (both stored in the user's profile);
+- the app in several states: tree and editor, a context menu, a dialog, image and File
+  Properties, a file panel, settings, French, the Add S3 Storage dialog, a mounted bucket, two at
+  phone width, dark mode.
 
 Screenshots go to `data/browser.png`, `data/browser-phone.png`, `data/browser-pdf.png` and
 `data/files-*.png`.
@@ -159,8 +168,8 @@ which is why esbuild stays in `devDependencies`.
 | `src/vault/` | the client half of the vault (WebCrypto) |
 | `fragments/<name>/` | one folder per fragment: `api.ts` (its contract), `index.ts`, `server.ts`, `adapters.ts`, `views.ts`, `commands.ts`, `client.ts` |
 | `apps/` | `files.ts` (the Files application: the page's default), `notes.ts`, `catalog.ts` (what the host runs) |
-| `fragments/workbench/`, `explorer/`, `s3/` | the menus, dialogs, notifications and settings dialog; the files commands, the Explorer, File Properties, file panels; S3 storages |
-| `web/` | the page: `app.tsx` (DockView, the phone stack), `components.tsx` (shadcn components for every A2UI type), `workbench.tsx` (the menu bar, dialogs, toasts, keys), `files-components.tsx` (tree rows, file panels, the settings form), `platform.ts` (the two transports, connections), `shared-views-react/` (copied), `ui/` (shadcn/ui, copied), `styles.css` (Tailwind, the tokens, DockView's theme), `cellb-host.ts` (CellB in a Dedicated Worker, relaying the hub's WebSocket) |
+| `fragments/workbench/`, `explorer/`, `s3/`, `l10n/` | the menus, dialogs, notifications and settings dialog; the files commands, the Explorer, File Properties, file panels; S3 storages; the display language and the texts in it (each fragment's bundles in its `messages.ts`) |
+| `web/` | the page: `app.tsx` (DockView, the phone stack), `components.tsx` (shadcn components for every A2UI type), `workbench.tsx` (the menu bar, dialogs, toasts, keys, the page's texts), `files-components.tsx` (tree rows, file panels), `settings-dialog.tsx`, `platform.ts` (the two transports, connections), `shared-views-react/` (copied), `ui/` (shadcn/ui, copied), `styles.css` (Tailwind, the tokens, DockView's theme), `cellb-host.ts` (CellB in a Dedicated Worker, relaying the hub's WebSocket) |
 | `scripts/` | `build.ts` (Rolldown), `scenario.ts`, `run.ts` (the hosts) |
 | `test/` | Vitest suites; `token-types.ts` is checked by `tsc`, not run |
 

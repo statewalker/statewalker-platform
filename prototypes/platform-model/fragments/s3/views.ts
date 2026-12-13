@@ -8,7 +8,7 @@ import { type CommandScope, viewType } from "../../src/model/fragment.ts";
 import type { CommandToken } from "../../src/model/tokens.ts";
 import { Workbench } from "../workbench/api.ts";
 import { AddConnection, EditConnection, RemoveConnection, TestConnection } from "./api.ts";
-import { infoOf, STORAGES_TYPE, s3Projects, test } from "./commands.ts";
+import { infoOf, STORAGES_TYPE, s3Projects, test, textsOf } from "./commands.ts";
 
 function detach<A>(scope: CommandScope, token: CommandToken<A, unknown>, args: A) {
   const workbench = scope.workspace.require(Workbench);
@@ -20,8 +20,13 @@ function detach<A>(scope: CommandScope, token: CommandToken<A, unknown>, args: A
 export const views = () => [
   viewType({
     type: STORAGES_TYPE,
-    data: ["connections", "empty"],
+    data: ["connections", "empty", "labels"],
     async load(object, { workspace }) {
+      const t = await textsOf(workspace);
+      object.data.labels = {
+        title: t("storages.title", "S3 Storages"),
+        add: t("storages.add", "Add S3 Storage…"),
+      };
       object.data.connections = await Promise.all(
         s3Projects(workspace).map(async (p) => {
           const info = infoOf(p);
@@ -29,18 +34,32 @@ export const views = () => [
           return {
             id: info.id,
             title: `${info.title}  (${info.project})`,
-            where: `${info.bucket}${info.prefix ? `/${info.prefix}` : ""} @ ${info.endpoint}, key ${info.accessKeyId}`,
-            status: status.ok ? "Mounted" : `Unavailable: ${status.error}`,
+            where: t("storages.where", "{where} @ {endpoint}, key {key}", {
+              where: `${info.bucket}${info.prefix ? `/${info.prefix}` : ""}`,
+              endpoint: info.endpoint,
+              key: info.accessKeyId,
+            }),
+            status: status.ok
+              ? t("storages.mounted", "Mounted")
+              : t("storages.unavailable", "Unavailable: {error}", { error: status.error }),
+            // a list item's buttons: their labels with each item
+            labels: {
+              test: t("storages.test", "Test Connection"),
+              edit: t("storages.edit", "Edit…"),
+              remove: t("storages.remove", "Remove"),
+            },
           };
         }),
       );
-      object.data.empty = object.data.connections.length ? "" : "No S3 storage yet.";
+      object.data.empty = object.data.connections.length
+        ? ""
+        : t("storages.empty", "No S3 storage yet.");
     },
     components: () => [
       column("root", ["head", "empty", "list"]),
       row("head", ["title", "add"], { justify: "spaceBetween" }),
-      text("title", "S3 Storages", "h3"),
-      ...act("add", "Add S3 Storage…", "add", {}, "primary"),
+      text("title", bind("/labels/title"), "h3"),
+      ...act("add", bind("/labels/add"), "add", {}, "primary"),
       text("empty", bind("/empty"), "caption"),
       { id: "list", component: "Column", children: { componentId: "item", path: "/connections" } },
       { id: "item", component: "Card", child: "item.body" },
@@ -49,9 +68,9 @@ export const views = () => [
       text("item.where", bind("where"), "caption"),
       text("item.status", bind("status")),
       row("item.buttons", ["item.test", "item.edit", "item.remove"]),
-      ...act("item.test", "Test Connection", "test", { id: bind("id") }),
-      ...act("item.edit", "Edit…", "edit", { id: bind("id") }),
-      ...act("item.remove", "Remove", "remove", { id: bind("id") }, "borderless"),
+      ...act("item.test", bind("labels/test"), "test", { id: bind("id") }),
+      ...act("item.edit", bind("labels/edit"), "edit", { id: bind("id") }),
+      ...act("item.remove", bind("labels/remove"), "remove", { id: bind("id") }, "borderless"),
     ],
     actions: {
       async add({ scope }) {

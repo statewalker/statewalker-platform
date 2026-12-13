@@ -13,18 +13,22 @@ import { Views } from "../../src/model/runtime-api.ts";
 import type { Project, Workspace } from "../../src/model/workspace.ts";
 import type { S3Connection } from "../../src/storage/s3/backend.ts";
 import { ProjectFiles } from "../files/api.ts";
+import { L10n, type Translate } from "../l10n/api.ts";
 import { type DialogInput, Workbench } from "../workbench/api.ts";
 import {
   AddConnection,
   EditConnection,
   ListConnections,
   RemoveConnection,
+  S3,
   type S3ConnectionInfo,
   type S3ConnectionInput,
   ShowStorages,
   STORAGES_VIEW,
   TestConnection,
 } from "./api.ts";
+
+export const textsOf = (workspace: Workspace) => workspace.require(L10n).translator(S3);
 
 export const STORAGES_TYPE = "s3/storages";
 const PREFIX = "s3-";
@@ -77,41 +81,53 @@ const slug = (title: string) =>
     .slice(0, 40) || "storage";
 
 /** The connection's form: every field, the secret empty (a password field). */
-const inputs = (c: S3ConnectionInput, editing: boolean): DialogInput[] => [
-  { name: "title", label: "Name", value: c.title ?? "" },
+const inputs = (t: Translate, c: S3ConnectionInput, editing: boolean): DialogInput[] => [
+  { name: "title", label: t("form.name", "Name"), value: c.title ?? "" },
   {
     name: "endpoint",
-    label: "Endpoint",
+    label: t("form.endpoint", "Endpoint"),
     value: c.endpoint ?? "",
     placeholder: "https://s3.amazonaws.com",
   },
-  { name: "region", label: "Region", value: c.region ?? "us-east-1" },
-  { name: "bucket", label: "Bucket", value: c.bucket ?? "" },
-  { name: "prefix", label: "Folder in the bucket (optional)", value: c.prefix ?? "" },
+  { name: "region", label: t("form.region", "Region"), value: c.region ?? "us-east-1" },
+  { name: "bucket", label: t("form.bucket", "Bucket"), value: c.bucket ?? "" },
+  {
+    name: "prefix",
+    label: t("form.prefix", "Folder in the bucket (optional)"),
+    value: c.prefix ?? "",
+  },
   {
     name: "pathStyle",
-    label: "Path-style addresses (MinIO, RustFS)",
+    label: t("form.pathStyle", "Path-style addresses (MinIO, RustFS)"),
     type: "checkbox",
     value: c.pathStyle !== false,
   },
-  { name: "accessKeyId", label: "Access key ID", value: c.accessKeyId ?? "" },
+  {
+    name: "accessKeyId",
+    label: t("form.accessKeyId", "Access key ID"),
+    value: c.accessKeyId ?? "",
+  },
   {
     name: "secretAccessKey",
-    label: "Secret access key",
+    label: t("form.secret", "Secret access key"),
     type: "password",
     value: "",
-    ...(editing ? { placeholder: "Leave empty to keep" } : {}),
+    ...(editing ? { placeholder: t("form.keep", "Leave empty to keep") } : {}),
   },
 ];
 
 async function ask(workspace: Workspace, title: string, c: S3ConnectionInput, editing: boolean) {
+  const t = await textsOf(workspace);
   const answer = await workspace.require(Workbench).ask({
     title,
-    message: "The secret key is kept by this app runtime and is never shown again.",
-    inputs: inputs(c, editing),
+    message: t(
+      "form.message",
+      "The secret key is kept by this app runtime and is never shown again.",
+    ),
+    inputs: inputs(t, c, editing),
     choices: [
-      { id: "save", label: "Save", variant: "primary" },
-      { id: "cancel", label: "Cancel" },
+      { id: "save", label: t("form.save", "Save"), variant: "primary" },
+      { id: "cancel", label: t("form.cancel", "Cancel") },
     ],
   });
   if (answer.choice !== "save") return undefined;
@@ -159,7 +175,10 @@ export const commands = () => [
         given.accessKeyId &&
         given.secretAccessKey
       );
-      const c = complete ? given : await ask(workspace, "Add S3 Storage", given, false);
+      const t = await textsOf(workspace);
+      const c = complete
+        ? given
+        : await ask(workspace, t("add.title", "Add S3 Storage"), given, false);
       if (!c) return { cancelled: true as const };
       const taken = new Set(workspace.projects().map((p) => p.name));
       let id = c.id ?? slug(c.title || c.bucket || "");
@@ -176,14 +195,15 @@ export const commands = () => [
       });
       const project = projectOf(workspace, id);
       const status = await test(project);
-      workspace
-        .require(Workbench)
-        .notify(
-          status.ok ? "success" : "warning",
-          status.ok
-            ? `S3 storage "${id}" mounted`
-            : `S3 storage "${id}" is unavailable: ${status.error}`,
-        );
+      workspace.require(Workbench).notify(
+        status.ok ? "success" : "warning",
+        status.ok
+          ? t("note.mounted", 'S3 storage "{id}" mounted', { id })
+          : t("note.unavailable", 'S3 storage "{id}" is unavailable: {error}', {
+              id,
+              error: status.error,
+            }),
+      );
       await refresh(workspace);
       return { ...infoOf(project), status };
     },
@@ -193,17 +213,28 @@ export const commands = () => [
   command(
     EditConnection,
     async ({ workspace, runtime }, { id, ask: show = true, ...changes }) => {
+      const t = await textsOf(workspace);
       const project = projectOf(workspace, id);
       const old = infoOf(project);
       const stored = specOf(project).s3 as S3Connection;
       const c = show
-        ? await ask(workspace, `Edit ${old.title}`, { ...old, ...changes }, true)
+        ? await ask(
+            workspace,
+            t("edit.title", "Edit {title}", { title: old.title }),
+            { ...old, ...changes },
+            true,
+          )
         : { ...old, ...changes };
       if (!c) return { cancelled: true as const };
       const keyChanged = KEY_FIELDS.some((k) => (c[k] ?? "") !== (old[k] ?? ""));
       if (!c.secretAccessKey) {
         if (keyChanged)
-          throw new Error("A new endpoint, bucket, folder or key ID needs the secret key again");
+          throw new Error(
+            t(
+              "error.secretAgain",
+              "A new endpoint, bucket, folder or key ID needs the secret key again",
+            ),
+          );
         c.secretAccessKey = stored.secretAccessKey;
       }
       const s3 = connectionOf(c);
@@ -219,7 +250,9 @@ export const commands = () => [
         .require(Workbench)
         .notify(
           status.ok ? "success" : "warning",
-          status.ok ? `S3 storage "${id}" saved` : `S3 storage "${id}": ${status.error}`,
+          status.ok
+            ? t("note.saved", 'S3 storage "{id}" saved', { id })
+            : t("note.failed", 'S3 storage "{id}": {error}', { id, error: status.error }),
         );
       await refresh(workspace);
       return { ...infoOf(edited), status };
@@ -232,12 +265,16 @@ export const commands = () => [
     async ({ workspace, runtime }, { id, confirm = true }) => {
       const project = projectOf(workspace, id);
       if (confirm) {
+        const t = await textsOf(workspace);
         const answer = await workspace.require(Workbench).ask({
-          title: `Remove ${infoOf(project).title}?`,
-          message: "It is unmounted and its keys are forgotten. The bucket is not touched.",
+          title: t("remove.title", "Remove {title}?", { title: infoOf(project).title }),
+          message: t(
+            "remove.message",
+            "It is unmounted and its keys are forgotten. The bucket is not touched.",
+          ),
           choices: [
-            { id: "remove", label: "Remove", variant: "destructive" },
-            { id: "cancel", label: "Cancel" },
+            { id: "remove", label: t("remove.ok", "Remove"), variant: "destructive" },
+            { id: "cancel", label: t("form.cancel", "Cancel") },
           ],
         });
         if (answer.choice !== "remove") return { removed: false };
@@ -256,11 +293,14 @@ export const commands = () => [
     TestConnection,
     async ({ workspace }, { id }) => {
       const status = await test(projectOf(workspace, id));
+      const t = await textsOf(workspace);
       workspace
         .require(Workbench)
         .notify(
           status.ok ? "success" : "error",
-          status.ok ? `S3 storage "${id}" answers` : `S3 storage "${id}": ${status.error}`,
+          status.ok
+            ? t("note.answers", 'S3 storage "{id}" answers', { id })
+            : t("note.failed", 'S3 storage "{id}": {error}', { id, error: status.error }),
         );
       return status;
     },

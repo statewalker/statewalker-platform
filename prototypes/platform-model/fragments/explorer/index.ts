@@ -7,10 +7,12 @@
 import { defineFragment, provide, setting, settingsGroup } from "../../src/model/fragment.ts";
 import { Settings, Views } from "../../src/model/runtime-api.ts";
 import { FileContent, ProjectFiles } from "../files/api.ts";
+import { L10n } from "../l10n/api.ts";
 import { Workbench } from "../workbench/api.ts";
 import { EXPLORER, FILE_TRANSFER } from "./api.ts";
 import { commands } from "./commands.ts";
 import { menus } from "./menus.ts";
+import { bundles } from "./messages.ts";
 import { FilesState, State } from "./state.ts";
 import { views } from "./views.ts";
 
@@ -59,7 +61,7 @@ export default defineFragment({
   version: "1.0.0",
   title: "Files",
   settings: defaults,
-  requires: [ProjectFiles, FileContent, Views, Settings, Workbench],
+  requires: [ProjectFiles, FileContent, Views, Settings, Workbench, L10n],
   client: { source: "client.ts", components: [FILE_TRANSFER] },
   contributes: () => [
     provide(State, { level: "workspace", create: (ws) => new FilesState(ws) }),
@@ -67,5 +69,6 @@ export default defineFragment({
     ...commands(),
     ...menus(),
     ...settings(),
+    ...bundles(),
   ],
 });

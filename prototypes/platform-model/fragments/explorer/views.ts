@@ -30,6 +30,7 @@ import { type CommandToken, commandToken } from "../../src/model/tokens.ts";
 import type { Project, Workspace } from "../../src/model/workspace.ts";
 import type { View } from "../../src/views/runtime-views.ts";
 import { type FilesSpec, ProjectFiles } from "../files/api.ts";
+import { L10n, type Translate } from "../l10n/api.ts";
 import { Workbench } from "../workbench/api.ts";
 import {
   CopyPath,
@@ -65,15 +66,19 @@ export const describeStorage = ({ backend, root, handle, s3 }: FilesSpec) =>
 const ICONS: Record<string, string> = { s3: "cloud", sqlite: "database", local: "hard-drive" };
 const projectUri = (p: Project) => `resource://${p.name}`;
 
-export const formatSize = (n: number) =>
+/** "7 B", "1.2 KB", "3.4 MB", in the interface language ("1,2 Ko"). */
+export const formatSize = (t: Translate, n: number) =>
   n < 1024
-    ? `${n} B`
+    ? t("size.B", "{n} B", { n })
     : n < 1048576
-      ? `${(n / 1024).toFixed(1)} KB`
-      : `${(n / 1048576).toFixed(1)} MB`;
+      ? t("size.KB", "{n} KB", { n: Math.round(n / 102.4) / 10 })
+      : t("size.MB", "{n} MB", { n: Math.round(n / 104857.6) / 10 });
 
-const formatDate = (t?: number) =>
-  t ? new Date(t).toISOString().slice(0, 16).replace("T", " ") : "";
+/** A date and time in the interface language's short form. */
+const formatDate = (t: Translate, time?: number) =>
+  time
+    ? new Intl.DateTimeFormat(t.locale, { dateStyle: "short", timeStyle: "short" }).format(time)
+    : "";
 
 const fileIcon = (name: string) =>
   /\.(png|jpe?g|gif|webp|svg)$/i.test(name)
@@ -187,12 +192,15 @@ export const views = () => [
   viewType({
     type: EXPLORER_TYPE,
     fields: ["selected", "expanded", "closed"],
-    data: ["rows", "toolbar", "menu", "upload"],
+    data: ["rows", "toolbar", "menu", "upload", "labels"],
     async load(object, { workspace }) {
+      const l10n = workspace.require(L10n);
+      const t = await l10n.translator(EXPLORER);
       object.fields.selected ??= "";
       object.data.rows = await treeRows(workspace, object);
-      object.data.toolbar = workspace.registry.menus("explorer/title");
-      object.data.menu = workspace.registry.menus("explorer/context");
+      object.data.toolbar = await l10n.menus(workspace.registry.menus("explorer/title"));
+      object.data.menu = await l10n.menus(workspace.registry.menus("explorer/context"));
+      object.data.labels = { title: t("explorer.title", "Explorer") };
       const selected: string = object.fields.selected;
       const row = (object.data.rows as Row[]).find((r) => r.uri === selected);
       const first = workspace.projects()[0];
@@ -205,6 +213,9 @@ export const views = () => [
             ? parentUri(row.uri)
             : row.uri,
         selected: row?.kind === "file" ? row.uri : "",
+        uploadLabel: t("transfer.upload", "Upload"),
+        filesLabel: t("transfer.files", "Upload files"),
+        downloadLabel: t("transfer.download", "Download"),
       } satisfies FileTransferProps;
     },
     // Any change of any resource may change the tree.
@@ -212,7 +223,7 @@ export const views = () => [
     components: () => [
       column("root", ["head", "tree", "transfer"]),
       row("head", ["head.title", "tools"], { justify: "spaceBetween" }),
-      text("head.title", "Explorer", "h4"),
+      text("head.title", bind("/labels/title"), "h4"),
       ...toolbar("tools", "/toolbar"),
       {
         id: "tree",
@@ -236,6 +247,9 @@ export const views = () => [
         component: FILE_TRANSFER,
         folder: bind("/upload/folder"),
         selected: bind("/upload/selected"),
+        uploadLabel: bind("/upload/uploadLabel"),
+        filesLabel: bind("/upload/filesLabel"),
+        downloadLabel: bind("/upload/downloadLabel"),
       },
     ],
     actions: {
@@ -264,14 +278,20 @@ export const views = () => [
 
   viewType({
     type: PROPERTIES_TYPE,
-    data: ["uri", "title", "lines", "editors", "isFile"],
+    data: ["uri", "title", "lines", "editors", "isFile", "labels"],
     async load(object, { workspace }) {
+      const t = await workspace.require(L10n).translator(EXPLORER);
       const [uri] = await workspace.require(State).selection();
       object.data.uri = uri ?? "";
       object.data.editors = [];
       object.data.isFile = false;
+      object.data.labels = {
+        open: t("properties.open", "Open"),
+        copyPath: t("properties.copyPath", "Copy Path"),
+        reveal: t("properties.reveal", "Reveal"),
+      };
       if (!uri) {
-        object.data.title = "Nothing selected";
+        object.data.title = t("properties.none", "Nothing selected");
         object.data.lines = [];
         return;
       }
@@ -280,36 +300,51 @@ export const views = () => [
         at.path === "/"
           ? { kind: "directory" as const }
           : await at.files.stats(at.path).catch((e: Error) => {
-              object.data.lines = [{ text: `Unavailable: ${e.message}` }];
+              object.data.lines = [
+                { text: t("properties.unavailable", "Unavailable: {error}", { error: e.message }) },
+              ];
               return null;
             });
       if (stats === null) return;
       object.data.title = at.name;
       if (!stats) {
-        object.data.lines = [{ text: `${uri} is gone` }];
+        object.data.lines = [{ text: t("properties.gone", "{uri} is gone", { uri }) }];
         return;
       }
       const storage = at.resource.project.require(ProjectFiles);
+      const kind =
+        at.path === "/"
+          ? t("kind.project", "project")
+          : stats.kind === "directory"
+            ? t("kind.folder", "folder")
+            : t("kind.file", "file");
       const lines = [
-        `URI: ${at.uri}`,
-        `Kind: ${at.path === "/" ? "project" : stats.kind === "directory" ? "folder" : "file"}`,
-        `Storage: ${describeStorage(storage.spec)}`,
+        t("properties.uri", "URI: {uri}", { uri: at.uri }),
+        t("properties.kind", "Kind: {kind}", { kind }),
+        t("properties.storage", "Storage: {storage}", { storage: describeStorage(storage.spec) }),
       ];
       if (stats.kind === "file") {
         const def = await defaultEditor(workspace, at.resource);
         lines.push(
-          `Size: ${formatSize(stats.size)}`,
-          `Modified: ${formatDate(stats.lastModified)}`,
-          `Type: ${at.resource.mime}`,
-          `Opens in: ${def ?? "nothing"}`,
+          t("properties.size", "Size: {size}", { size: formatSize(t, stats.size) }),
+          t("properties.modified", "Modified: {date}", {
+            date: formatDate(t, stats.lastModified),
+          }),
+          t("properties.type", "Type: {type}", { type: at.resource.mime }),
+          t("properties.opensIn", "Opens in: {editor}", {
+            editor: def ?? t("properties.nothing", "nothing"),
+          }),
         );
         object.data.isFile = true;
         object.data.editors = editorsOf(at.resource).map((e) => ({
           id: e.id,
-          label: `Open with ${e.id}${e.id === def ? " (default)" : ""}`,
+          label:
+            e.id === def
+              ? t("properties.openWithDefault", "Open with {editor} (default)", { editor: e.id })
+              : t("properties.openWith", "Open with {editor}", { editor: e.id }),
         }));
       }
-      object.data.lines = lines.map((t) => ({ text: t }));
+      object.data.lines = lines.map((line) => ({ text: line }));
     },
     watches: () => true,
     components: () => [
@@ -318,9 +353,9 @@ export const views = () => [
       { id: "lines", component: "Column", children: { componentId: "line", path: "/lines" } },
       text("line", bind("text"), "caption"),
       row("buttons", ["b.open", "b.copy", "b.reveal"]),
-      ...act("b.open", "Open", "open", {}, "primary"),
-      ...act("b.copy", "Copy Path", "copyPath"),
-      ...act("b.reveal", "Reveal", "reveal"),
+      ...act("b.open", bind("/labels/open"), "open", {}, "primary"),
+      ...act("b.copy", bind("/labels/copyPath"), "copyPath"),
+      ...act("b.reveal", bind("/labels/reveal"), "reveal"),
       { id: "editors", component: "Column", children: { componentId: "editor", path: "/editors" } },
       ...act("editor", bind("label"), "openWith", { editor: bind("id") }, "borderless"),
     ],
@@ -356,6 +391,8 @@ export const views = () => [
         object.fields.selection = [];
       }
       const { showHidden, foldersFirst } = await settingsOf(workspace);
+      const l10n = workspace.require(L10n);
+      const t = await l10n.translator(EXPLORER);
       const entries: FileInfo[] = [];
       for await (const e of folder.files.list(folder.path))
         if (showHidden || !e.name.startsWith(".")) entries.push(e);
@@ -408,9 +445,9 @@ export const views = () => [
             uri,
             name: e.name,
             kind: e.kind,
-            size: e.kind === "file" ? formatSize(e.size) : "",
-            modified: e.kind === "file" ? formatDate(e.lastModified) : "",
-            type: e.kind === "file" ? workspace.resource(uri).mime : "folder",
+            size: e.kind === "file" ? formatSize(t, e.size) : "",
+            modified: e.kind === "file" ? formatDate(t, e.lastModified) : "",
+            type: e.kind === "file" ? workspace.resource(uri).mime : t("kind.folder", "folder"),
             selected: selection.has(uri),
           };
         }),
@@ -426,9 +463,12 @@ export const views = () => [
       ];
       object.data.title = folder.uri;
       object.data.status = selection.size
-        ? `${selection.size} of ${entries.length} selected`
-        : `${entries.length} items`;
-      object.data.menu = workspace.registry.menus("explorer/context");
+        ? t("panel.selected", "{selected} of {count} selected", {
+            selected: selection.size,
+            count: entries.length,
+          })
+        : t("items", "{count} items", { count: entries.length });
+      object.data.menu = await l10n.menus(workspace.registry.menus("explorer/context"));
     },
     watches: () => true,
     components: () => [{ id: "root", component: "FilePanel" }],
@@ -437,7 +477,13 @@ export const views = () => [
         scope.workspace.require(State).lastView = object.id;
         const target = locate(scope.workspace, String(input.uri));
         if ((await kindOf(target)) !== "directory")
-          throw new Error(`${target.uri} is not a folder`);
+          throw new Error(
+            (await scope.workspace.require(L10n).translator(EXPLORER))(
+              "error.notFolder",
+              "{uri} is not a folder",
+              { uri: target.uri },
+            ),
+          );
         object.fields.folder = target.uri;
         object.fields.selection = [];
       },

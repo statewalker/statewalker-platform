@@ -11,8 +11,9 @@ import { Editor } from "../../src/a2ui/views.ts";
 import { Views } from "../../src/model/runtime-api.ts";
 import type { Resource, Workspace } from "../../src/model/workspace.ts";
 import { ProjectFiles } from "../files/api.ts";
+import { L10n } from "../l10n/api.ts";
 import { Workbench } from "../workbench/api.ts";
-import type { OnClash } from "./api.ts";
+import { EXPLORER, type OnClash } from "./api.ts";
 
 export interface Located {
   uri: string;
@@ -110,12 +111,6 @@ async function copyEntry(from: Located, to: Located, kind: "file" | "directory")
   }
 }
 
-const CLASH_CHOICES = [
-  { id: "replace", label: "Replace", variant: "destructive" as const },
-  { id: "keep", label: "Keep Both", variant: "primary" as const },
-  { id: "skip", label: "Skip" },
-];
-
 /**
  * Copies or moves each entry of `from` into the folder `to`. Returns the URIs written. A name
  * taken in `to` is `onClash`'s, or asked; a copy into its own folder takes a free name; a move
@@ -128,8 +123,10 @@ export async function transfer(
   move: boolean,
   onClash?: OnClash,
 ): Promise<string[]> {
+  const t = await workspace.require(L10n).translator(EXPLORER);
   const folder = locate(workspace, to);
-  if ((await kindOf(folder)) !== "directory") throw new Error(`${to} is not a folder`);
+  if ((await kindOf(folder)) !== "directory")
+    throw new Error(t("error.notFolder", "{uri} is not a folder", { uri: to }));
   const done: string[] = [];
   for (const uri of sources) {
     const from = locate(workspace, uri);
@@ -138,7 +135,9 @@ export async function transfer(
     if (!kind) throw new Error(`No ${from.uri}`);
     const sameProject = from.resource.project === folder.resource.project;
     if (kind === "directory" && sameProject && `${folder.path}/`.startsWith(`${from.path}/`))
-      throw new Error(`Cannot put ${from.name} inside itself`);
+      throw new Error(
+        t("error.intoItself", "Cannot put {name} inside itself", { name: from.name }),
+      );
     let name = from.name;
     if (parentUri(from.uri) === folder.uri) {
       if (move) continue;
@@ -150,9 +149,17 @@ export async function transfer(
         onClash ??
         ((
           await workspace.require(Workbench).ask({
-            title: `"${name}" exists`,
-            message: `${folder.uri} already has "${name}". Replace it, keep both, or skip ${from.uri}?`,
-            choices: CLASH_CHOICES,
+            title: t("clash.title", '"{name}" exists', { name }),
+            message: t(
+              "clash.message",
+              '{folder} already has "{name}". Replace it, keep both, or skip {uri}?',
+              { folder: folder.uri, name, uri: from.uri },
+            ),
+            choices: [
+              { id: "replace", label: t("clash.replace", "Replace"), variant: "destructive" },
+              { id: "keep", label: t("clash.keep", "Keep Both"), variant: "primary" },
+              { id: "skip", label: t("clash.skip", "Skip") },
+            ],
           })
         ).choice as OnClash | "cancel");
       if (choice === "skip" || choice === "cancel") continue;

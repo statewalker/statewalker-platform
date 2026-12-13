@@ -21,6 +21,10 @@ export interface FileTransferProps {
   folder: string;
   /** What Download saves: the selected file's resource URI, or "". */
   selected: string;
+  /** Its texts in the interface language (English without): props are strings. */
+  uploadLabel?: string;
+  filesLabel?: string;
+  downloadLabel?: string;
 }
 
 type Shown = { surfaceId: string };

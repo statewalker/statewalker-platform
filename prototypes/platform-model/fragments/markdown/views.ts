@@ -9,8 +9,9 @@ import { provide, viewType } from "../../src/model/fragment.ts";
 import { adapterToken, type Rendition, type View } from "../../src/model/tokens.ts";
 import type { ViewRef } from "../../src/views/runtime-views.ts";
 import { FileContent } from "../files/api.ts";
+import { L10n } from "../l10n/api.ts";
 import { outline } from "./adapters.ts";
-import { Html, RecentNotes } from "./api.ts";
+import { Html, MARKDOWN, RecentNotes } from "./api.ts";
 import type { Link } from "./server.ts";
 
 const EDITOR = "markdown/editor";
@@ -52,8 +53,14 @@ export const views = (f: Link) => [
   viewType({
     type: EDITOR,
     fields: ["text"],
-    data: ["uri", "title", "status", "outline"],
+    data: ["uri", "title", "status", "outline", "labels"],
     async load(object, { workspace }) {
+      const t = await workspace.require(L10n).translator(MARKDOWN);
+      object.data.labels = {
+        body: t("editor.body", "Markdown"),
+        save: t("editor.save", "Save"),
+        outline: t("editor.outline", "Outline"),
+      };
       const resource = workspace.resource(object.params.uri);
       if (!object.data.uri) await workspace.require(RecentNotes).opened(resource.uri);
       object.data.uri = resource.uri;
@@ -66,12 +73,12 @@ export const views = (f: Link) => [
     components: () => [
       column("root", ["head", "body", "actions", "status", "divider", "outline.title", "outline"]),
       ...editorHead(bind("/title")),
-      field("body", "Markdown", bind("/text"), "longText"),
+      field("body", bind("/labels/body"), bind("/text"), "longText"),
       row("actions", ["save"]),
-      act("save", "Save", "save", {}, "primary"),
+      act("save", bind("/labels/save"), "save", {}, "primary"),
       text("status", bind("/status"), "caption"),
       divider("divider"),
-      text("outline.title", "Outline", "h4"),
+      text("outline.title", bind("/labels/outline"), "h4"),
       list("outline", "heading", "/outline"),
       text("heading", bind("label")),
     ],
@@ -80,7 +87,8 @@ export const views = (f: Link) => [
         const resource = scope.workspace.resource(object.params.uri);
         await resource.require(FileContent).write(object.fields.text);
         object.data.outline = await outline(resource);
-        object.data.status = `Saved ${resource.uri}`;
+        const t = await scope.workspace.require(L10n).translator(MARKDOWN);
+        object.data.status = t("editor.saved", "Saved {uri}", { uri: resource.uri });
       },
     },
   }),

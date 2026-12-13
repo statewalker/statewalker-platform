@@ -145,9 +145,27 @@ export interface SettingSpec {
   title: string;
   description?: string;
   type: "boolean" | "string" | "choice";
-  choices?: readonly { value: string; label: string }[];
+  /** A choice's values, or a function giving them when the settings dialog loads (the locales the
+   * bundles cover, say). Labels are translated as `settings.<key>.choices.<value>`. */
+  choices?: readonly Choice[] | ((workspace: Workspace) => Promise<readonly Choice[]>);
   /** Lower first within its group; then by contribution order. */
   order?: number;
+}
+
+export interface Choice {
+  value: string;
+  label: string;
+}
+
+/**
+ * A message bundle: the texts of one locale for a namespace's keys. The namespace is the
+ * contributor's fragment id, unless a language pack names another; the owner's texts always win.
+ */
+export interface MessagesContribution {
+  kind: "messages";
+  locale: string;
+  namespace?: string;
+  messages: Readonly<Record<string, string>>;
 }
 
 export interface SettingsGroupContribution extends SettingsGroup {
@@ -164,7 +182,8 @@ export type Contribution =
   | ViewTypeContribution
   | MenuContribution
   | SettingsGroupContribution
-  | SettingContribution;
+  | SettingContribution
+  | MessagesContribution;
 
 /** A menu item that runs `token`. */
 export const menu = <A, R>(
@@ -182,6 +201,13 @@ export const settingsGroup = (group: SettingsGroup): SettingsGroupContribution =
 export const setting = <St extends SettingValues = SettingValues>(
   spec: SettingSpec & { key: keyof St & string },
 ): SettingContribution => ({ kind: "setting", ...spec });
+
+/** A message bundle (fragments/l10n/api.ts lists the keys the chrome derives). */
+export const messages = (
+  locale: string,
+  texts: Readonly<Record<string, string>>,
+  namespace?: string,
+): MessagesContribution => ({ kind: "messages", locale, messages: texts, namespace });
 
 /** A view object type: how its objects load, draw and act. */
 export const viewType = (type: ViewType): ViewTypeContribution => ({ kind: "viewType", ...type });
@@ -289,6 +315,13 @@ export function contribute(
     else if (c.kind === "menu") registry.addMenu({ ...c, source: fragment.id });
     else if (c.kind === "viewType") registry.addViewType({ ...c, source: fragment.id });
     else if (c.kind === "settingsGroup") registry.addSettingsGroup({ ...c, source: fragment.id });
+    else if (c.kind === "messages")
+      registry.addMessages({
+        locale: c.locale,
+        namespace: c.namespace ?? fragment.id,
+        messages: c.messages,
+        source: fragment.id,
+      });
     else if (c.kind === "setting")
       registry.addSetting({ ...c, key: `${fragment.id}/${c.key}`, source: fragment.id });
     else

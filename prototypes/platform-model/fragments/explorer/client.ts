@@ -20,7 +20,10 @@ const toBase64 = async (file: Blob) => {
 export function activate(renderer: ClientRenderer): void {
   renderer.define(
     FILE_TRANSFER,
-    ({ folder, selected }: FileTransferProps, { runtime }) => {
+    (
+      { folder, selected, uploadLabel, filesLabel, downloadLabel }: FileTransferProps,
+      { runtime },
+    ) => {
       const box = document.createElement("div");
       // Tailwind classes on the page's tokens: shadcn's outline button and file input.
       box.className = "flex w-full flex-wrap items-center gap-2 text-sm";
@@ -30,7 +33,7 @@ export function activate(renderer: ClientRenderer): void {
         className:
           "min-w-0 max-w-full flex-1 text-xs text-muted-foreground file:mr-2 file:h-8 file:rounded-md file:border file:border-input file:bg-background file:px-3 file:text-sm file:font-medium file:text-foreground hover:file:bg-accent",
       });
-      input.setAttribute("aria-label", "Upload files");
+      input.setAttribute("aria-label", filesLabel || "Upload files");
       input.onchange = async () => {
         for (const file of input.files ?? [])
           await runtime("call", `${folder}/${file.name}`, FileContent.id, "writeBase64", [
@@ -40,7 +43,7 @@ export function activate(renderer: ClientRenderer): void {
       };
       const download = Object.assign(document.createElement("button"), {
         type: "button",
-        textContent: "Download",
+        textContent: downloadLabel || "Download",
         disabled: !selected,
         className:
           "inline-flex h-8 items-center rounded-md border bg-background px-3 text-sm font-medium shadow-xs hover:bg-accent disabled:pointer-events-none disabled:opacity-50",
@@ -57,7 +60,7 @@ export function activate(renderer: ClientRenderer): void {
       };
       box.append(
         Object.assign(document.createElement("span"), {
-          textContent: "Upload",
+          textContent: uploadLabel || "Upload",
           className: "text-xs text-muted-foreground",
         }),
         input,
@@ -65,6 +68,6 @@ export function activate(renderer: ClientRenderer): void {
       );
       return box;
     },
-    ["folder", "selected"],
+    ["folder", "selected", "uploadLabel", "filesLabel", "downloadLabel"],
   );
 }

@@ -7,7 +7,8 @@ import { Editor, editorHead, editorRef, watchesOwn } from "../../src/a2ui/views.
 import { provide, viewType } from "../../src/model/fragment.ts";
 import { adapterToken, type View } from "../../src/model/tokens.ts";
 import type { ViewRef } from "../../src/views/runtime-views.ts";
-import { FileContent } from "./api.ts";
+import { L10n } from "../l10n/api.ts";
+import { FILES, FileContent } from "./api.ts";
 
 const TEXT_EDITOR = "files/text-editor";
 const TextEditor = adapterToken<View<ViewRef>>(TEXT_EDITOR);
@@ -22,8 +23,10 @@ export const views = () => [
   viewType({
     type: TEXT_EDITOR,
     fields: ["text"],
-    data: ["uri", "title", "status"],
+    data: ["uri", "title", "status", "labels"],
     async load(object, { workspace }) {
+      const t = await workspace.require(L10n).translator(FILES);
+      object.data.labels = { body: t("editor.body", "Text"), save: t("editor.save", "Save") };
       const resource = workspace.resource(object.params.uri);
       object.data.uri = resource.uri;
       object.data.title = `${resource.path} (${resource.mime})`;
@@ -34,9 +37,9 @@ export const views = () => [
     components: () => [
       column("root", ["head", "body", "actions", "status"]),
       ...editorHead(bind("/title")),
-      field("body", "Text", bind("/text"), "longText"),
+      field("body", bind("/labels/body"), bind("/text"), "longText"),
       row("actions", ["save"]),
-      act("save", "Save", "save", {}, "primary"),
+      act("save", bind("/labels/save"), "save", {}, "primary"),
       text("status", bind("/status"), "caption"),
     ],
     actions: {
@@ -45,7 +48,8 @@ export const views = () => [
           .resource(object.params.uri)
           .require(FileContent)
           .write(object.fields.text);
-        object.data.status = `Saved ${object.params.uri}`;
+        const t = await scope.workspace.require(L10n).translator(FILES);
+        object.data.status = t("editor.saved", "Saved {uri}", { uri: object.params.uri });
       },
     },
   }),

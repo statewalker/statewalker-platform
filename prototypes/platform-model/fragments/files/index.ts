@@ -7,7 +7,8 @@
 // Replaces (for the prototype): files.core FilesApi + mount table, workspace.core's ContentRead/
 // ContentWrite/Text adapters and files:* commands; apps/files fragments/files' storages (NOTES.md §2).
 
-import { defineFragment } from "../../src/model/fragment.ts";
+import { defineFragment, messages } from "../../src/model/fragment.ts";
+import { L10n } from "../l10n/api.ts";
 import { adapters } from "./adapters.ts";
 import { FILES } from "./api.ts";
 import { commands } from "./commands.ts";
@@ -18,6 +19,26 @@ export default defineFragment({
   id: FILES,
   version: "1.0.0",
   title: "Files",
+  requires: [L10n],
   server,
-  contributes: (f) => [...adapters(f), ...views(), ...commands()],
+  contributes: (f) => [
+    ...adapters(f),
+    ...views(),
+    ...commands(),
+    messages("de", {
+      "editor.body": "Text",
+      "editor.save": "Speichern",
+      "editor.saved": "{uri} gespeichert",
+    }),
+    messages("fr", {
+      "editor.body": "Texte",
+      "editor.save": "Enregistrer",
+      "editor.saved": "{uri} enregistré",
+    }),
+    messages("ru", {
+      "editor.body": "Текст",
+      "editor.save": "Сохранить",
+      "editor.saved": "{uri} сохранён",
+    }),
+  ],
 });

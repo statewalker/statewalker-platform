@@ -33,6 +33,7 @@ import {
   WriteFile,
 } from "../fragments/files/api.ts";
 import { IMAGE } from "../fragments/image/api.ts";
+import { LOCALE_SETTING, SetLanguage } from "../fragments/l10n/api.ts";
 import { MARKDOWN, Outline, RecentNotes } from "../fragments/markdown/api.ts";
 import {
   AddConnection,
@@ -41,7 +42,13 @@ import {
   RemoveConnection,
   TestConnection,
 } from "../fragments/s3/api.ts";
-import { SetSetting, ShowSettings, ShowWorkbench } from "../fragments/workbench/api.ts";
+import {
+  SetSetting,
+  ShowSettings,
+  ShowWorkbench,
+  THEME_SETTING,
+  ToggleTheme,
+} from "../fragments/workbench/api.ts";
 import { Vault } from "../src/model/runtime-api.ts";
 import type { CommandToken } from "../src/model/tokens.ts";
 import {
@@ -152,6 +159,7 @@ export async function scenario({
     );
   assert.deepEqual((await rt(R, "describe")).fragments, [
     "org.example.files",
+    "org.example.l10n",
     "org.example.workbench",
     "org.example.markdown",
     "org.example.explorer",
@@ -474,7 +482,9 @@ export async function scenario({
       await rt(A, "call", `resource://on-${m.backend}/journal/today.md`, CONTENT, "text"),
       `# Today on ${m.backend}\n`,
     );
-  step("14. The workbench: menus, dialogs any connection answers, notifications, settings");
+  step(
+    "14. The workbench: menus, dialogs any connection answers, notifications, settings, languages",
+  );
   const WB = "workbench";
   await rt(A, "run", ShowWorkbench.id, {});
   await agent.until(() => agent.model(WB)?.menus);
@@ -554,7 +564,7 @@ export async function scenario({
   );
   assert.deepEqual(
     prefs().groups.map((g: Json) => g.id),
-    ["files", "files.editors", "files.explorer", "editor", "editor.markdown"],
+    ["appearance", "files", "files.editors", "files.explorer", "editor", "editor.markdown"],
   );
   show(
     "settings",
@@ -600,6 +610,68 @@ export async function scenario({
   });
   // Copy with no uri: the selection of the view last used, the panel's two entries.
   assert.deepEqual((await run(Copy, {})).clipboard, [`${DOCS}/data.json`, `${DOCS}/readme.md`]);
+
+  // The display language: asked in a dialog (the agent picks French), kept as the user's
+  // setting (the profile), so alice's other runtime speaks French too and bob's does not. The
+  // menus, the page's texts, the dialogs and the views' data follow at once.
+  const barTitles = (c: Subscriber) => c.model(WB).menus.bar.map((m: Json) => m.title);
+  const choosing = run(SetLanguage, {});
+  const languages = await dialog(agent);
+  show("Display Language… asks", {
+    title: languages.title,
+    choices: languages.choices.map((c: Json) => `${c.id}: ${c.label}`),
+  });
+  await answer(languages.id, "fr");
+  assert.deepEqual(await choosing, { locale: "fr" });
+  await tab.until(() => barTitles(tab).join() === "Fichier,Édition,Affichage");
+  assert.deepEqual(await rt(A, "setting", `workspace://${A}`, LOCALE_SETTING), {
+    value: "fr",
+    from: "profile",
+  });
+  assert.equal((await rt(R, "setting", `workspace://${R}`, LOCALE_SETTING)).value, "fr");
+  assert.equal((await rt(B, "setting", `workspace://${B}`, LOCALE_SETTING)).value, "en");
+  await tab.until(() => tab.model(PANEL).status === "2 sur 2 sélectionnés");
+  show("in French", {
+    menus: barTitles(tab),
+    edit: tab.model(WB).menus.bar[1].items.map((i: Json) => i.title),
+    page: tab.model(WB).texts["page.settings.title"],
+    panel: tab.model(PANEL).status,
+    sizes: tab
+      .model(PANEL)
+      .rows.map((r: Json) => r.size)
+      .filter(Boolean),
+  });
+  const frenchDelete = run(Delete, { uri: `${DOCS}/data.json` });
+  const frenchAsk = await dialog(agent);
+  show("a dialog in French", {
+    title: frenchAsk.title,
+    choices: frenchAsk.choices.map((c: Json) => c.label),
+  });
+  assert.equal(frenchAsk.title, "Supprimer data.json ?");
+  await answer(frenchAsk.id, "cancel");
+  await frenchDelete;
+  // Russian, without a dialog: plural forms (2 элемента) and the explorer's own title
+  assert.deepEqual(await run(SetLanguage, { locale: "ru" }), { locale: "ru" });
+  await ok(tab.act(PANEL, "select", { uris: [] }));
+  await tab.until(
+    () => tab.model(PANEL).status === "2 элемента" && tab.model(EXP).labels?.title === "Проводник",
+  );
+  show("in Russian", {
+    menus: barTitles(tab),
+    panel: tab.model(PANEL).status,
+    explorer: tab.model(EXP).labels.title,
+  });
+  // The theme is a user setting too; the page applies it from the workbench object.
+  assert.deepEqual(await run(ToggleTheme, {}), { theme: "dark" });
+  await tab.until(() => tab.model(WB).theme === "dark");
+  assert.equal((await rt(R, "setting", `workspace://${R}`, THEME_SETTING)).value, "dark");
+  show("alice's preferences in her profile", await api("profile", "alice", "settings"));
+  // Reset both: back to English and light.
+  await run(SetSetting, { key: LOCALE_SETTING, value: null, scope: "user" });
+  await run(SetSetting, { key: THEME_SETTING, value: null, scope: "user" });
+  await tab.until(
+    () => barTitles(tab).join() === "File,Edit,View" && tab.model(WB).theme === "light",
+  );
 
   if (s3) {
     step("15. S3: a bucket mounted as a project; every files command works on it");

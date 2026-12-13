@@ -92,7 +92,7 @@ export const list = (id: string, componentId: string, path: string): Component =
 
 export const field = (
   id: string,
-  label: string,
+  label: Bound<string>,
   value: Bound<string>,
   variant = "shortText",
 ): Component => ({ id, component: "TextField", label, value, variant });

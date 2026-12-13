@@ -15,7 +15,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ComponentProps } from "./shared-views-react/index.ts";
 import { Icon } from "./ui/icons.tsx";
 import { cn } from "./ui/utils.ts";
-import { dragProps, runOn, useContextMenu, useDrop, useModel } from "./workbench.tsx";
+import { dragProps, runOn, useContextMenu, useDrop, useModel, useT } from "./workbench.tsx";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
 type Json = any;
@@ -26,6 +26,7 @@ export function TreeRow(p: ComponentProps) {
   const kind = str(props.kind);
   const uri = str(props.uri);
   const menu = useContextMenu(p);
+  const _t = useT();
   const drop = useDrop(p, kind === "directory" || kind === "mount" ? uri : undefined);
   if (kind === "error")
     return (
@@ -88,6 +89,7 @@ export function FilePanel(p: ComponentProps) {
   const [anchor, setAnchor] = useState<string>();
   const [cursor, setCursor] = useState<string>();
   const menu = useContextMenu(p);
+  const t = useT();
   const panelDrop = useDrop(p, model.folder);
   const list = useRef<HTMLDivElement>(null);
   const act = (name: string, context: Json = {}) => runOn(client, surfaceId, name, context);
@@ -126,7 +128,10 @@ export function FilePanel(p: ComponentProps) {
 
   return (
     <div className="flex h-full min-h-80 flex-col gap-2" data-folder={model.folder}>
-      <nav className="flex flex-wrap items-center gap-0.5 text-sm" aria-label="Breadcrumb">
+      <nav
+        className="flex flex-wrap items-center gap-0.5 text-sm"
+        aria-label={t("panel.breadcrumb", "Breadcrumb")}
+      >
         {(model.crumbs ?? []).map((c: Json, i: number) => (
           <span key={c.uri} className="flex items-center gap-0.5">
             {i > 0 ? <Icon name="chevron-right" className="size-3 text-muted-foreground" /> : null}
@@ -191,7 +196,7 @@ export function FilePanel(p: ComponentProps) {
               )}
               onClick={() => act("sort", { by: c.by })}
             >
-              {c.label}
+              {t(`panel.column.${c.by}`, c.label)}
               {model.sort?.by === c.by ? (
                 <Icon name={model.sort.desc ? "chevron-down" : "arrow-up"} className="size-3" />
               ) : null}

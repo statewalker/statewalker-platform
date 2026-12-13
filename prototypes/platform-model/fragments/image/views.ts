@@ -12,7 +12,8 @@ import { adapterToken, type Rendition, type View } from "../../src/model/tokens.
 import type { Resource } from "../../src/model/workspace.ts";
 import type { ViewRef } from "../../src/views/runtime-views.ts";
 import { FileContent } from "../files/api.ts";
-import { type ImageMeta, MetaView, ThumbView } from "./api.ts";
+import { L10n } from "../l10n/api.ts";
+import { IMAGE, type ImageMeta, MetaView, ThumbView } from "./api.ts";
 
 const Meta = adapterToken<View<Rendition & { body: ImageMeta }>>("image/meta");
 const Thumbnail = adapterToken<View<Rendition>>("image/thumbnail");
@@ -84,13 +85,23 @@ export const views = () => [
       const m = await meta(resource);
       const real = formatOf((await resource.require(FileContent).bytes()) ?? new Uint8Array());
       object.data.title = resource.path;
-      object.data.info = `${m.format} image${m.width ? `, ${m.width} × ${m.height}` : ""}`;
+      const t = await workspace.require(L10n).translator(IMAGE);
+      // the sizes as strings: a pixel count is not grouped ("1024", never "1,024")
+      object.data.info = m.width
+        ? t("viewer.infoSized", "{format} image, {width} × {height}", {
+            format: m.format,
+            width: String(m.width),
+            height: String(m.height),
+          })
+        : t("viewer.info", "{format} image", { format: m.format });
       object.data.src = real
         ? `data:${resource.mime};base64,${await resource.require(FileContent).base64()}`
         : "";
       object.data.thumb = real
         ? ""
-        : `Thumbnail: ${(await resource.view(ThumbView, { w: "256" }).open()).body}`;
+        : t("viewer.thumbnail", "Thumbnail: {thumb}", {
+            thumb: (await resource.view(ThumbView, { w: "256" }).open()).body,
+          });
     },
     watches: watchesOwn,
     components: () => [

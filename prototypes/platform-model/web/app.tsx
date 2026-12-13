@@ -26,6 +26,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -44,7 +45,7 @@ import { Button } from "./ui/button.tsx";
 import { Badge } from "./ui/card.tsx";
 import type { MenuEntry } from "./ui/menu.tsx";
 import { cn } from "./ui/utils.ts";
-import { PageItems } from "./workbench.tsx";
+import { PageItems, PageTexts, useModel, useT } from "./workbench.tsx";
 
 const EXPLORER = "explorer";
 const PROPERTIES = "properties";
@@ -55,14 +56,16 @@ const notPanel = (id: string) => id === WORKBENCH || id === SETTINGS;
 const MirrorCtx = createContext<SurfaceMirror | undefined>(undefined);
 
 /** "editor:resource://notes/docs/a.md#files/text-editor" -> "docs/a.md · text-editor" */
-const TITLES: Record<string, string> = {
-  [EXPLORER]: "Explorer",
-  [PROPERTIES]: "Properties",
-  storages: "S3 Storages",
+const TITLES: Record<string, [key: string, english: string]> = {
+  [EXPLORER]: ["panel.explorer", "Explorer"],
+  [PROPERTIES]: ["panel.properties", "Properties"],
+  storages: ["panel.storages", "S3 Storages"],
 };
-const titleOf = (surfaceId: string) => {
-  if (TITLES[surfaceId]) return TITLES[surfaceId];
-  if (surfaceId.startsWith("panel-")) return `Panel ${surfaceId.slice(6)}`;
+const titleOf = (surfaceId: string, t: ReturnType<typeof useT>) => {
+  const known = TITLES[surfaceId];
+  if (known) return t(...known);
+  if (surfaceId.startsWith("panel-"))
+    return t("panel.files", "Panel {n}", { n: Number(surfaceId.slice(6)) });
   // a file of another project than the default one ("notes") says which
   const m = surfaceId.match(/^editor:resource:\/\/([^/]+)\/([^#]+)(?:#.*\/(.*))?$/);
   return m
@@ -92,6 +95,7 @@ function SurfacePanel({ params }: IDockviewPanelProps<{ surfaceId: string }>) {
 }
 
 function Dock({ mirror, client }: { mirror: SurfaceMirror; client: ClientStub }) {
+  const t = useT();
   const [api, setApi] = useState<DockviewApi>();
   const ids = useSurfaceIds(mirror);
   const [closing] = useState(() => new Set<string>());
@@ -117,7 +121,7 @@ function Dock({ mirror, client }: { mirror: SurfaceMirror; client: ClientStub })
       api.addPanel({
         id,
         component: "surface",
-        title: titleOf(id),
+        title: titleOf(id, t),
         params: { surfaceId: id },
         ...(position ? { position } : {}),
       });
@@ -130,7 +134,13 @@ function Dock({ mirror, client }: { mirror: SurfaceMirror; client: ClientStub })
         closing.add(panel.id);
         panel.api.close();
       }
-  }, [api, ids, closing]);
+  }, [api, ids, closing, t]);
+
+  // A change of language retitles the panels.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `t` changes with the texts
+  useEffect(() => {
+    for (const panel of api?.panels ?? []) panel.api.setTitle(titleOf(panel.id, t));
+  }, [api, useContext(PageTexts)]);
 
   // A panel the person closes: the object's `close` (the explorer only hides).
   useEffect(() => {
@@ -153,6 +163,7 @@ function Dock({ mirror, client }: { mirror: SurfaceMirror; client: ClientStub })
 
 /** Phones: one surface at a time; a new editor comes to the front. */
 function Stack({ mirror }: { mirror: SurfaceMirror }) {
+  const t = useT();
   const ids = useSurfaceIds(mirror);
   const [active, setActive] = useState(EXPLORER);
   const [seen, setSeen] = useState<string[]>([]);
@@ -164,7 +175,10 @@ function Stack({ mirror }: { mirror: SurfaceMirror }) {
   }, [ids, seen, active]);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <nav className="flex gap-1 overflow-x-auto border-b bg-muted px-2 py-1.5" aria-label="Views">
+      <nav
+        className="flex gap-1 overflow-x-auto border-b bg-muted px-2 py-1.5"
+        aria-label={t("views", "Views")}
+      >
         {ids.map((id) => (
           <Button
             key={id}
@@ -173,7 +187,7 @@ function Stack({ mirror }: { mirror: SurfaceMirror }) {
             className={cn(id === active && "bg-background shadow-xs")}
             onClick={() => setActive(id)}
           >
-            {id === EXPLORER ? "Files" : titleOf(id)}
+            {id === EXPLORER ? t("stack.files", "Files") : titleOf(id, t)}
           </Button>
         ))}
       </nav>
@@ -204,12 +218,15 @@ type Grantable = FileSystemDirectoryHandle & {
 };
 
 function Header({ children }: { children: React.ReactNode }) {
+  const t = useT();
   return (
     <header className="flex flex-wrap items-center gap-2 border-b bg-sidebar px-3 py-1.5">
       <strong className="mr-2 text-sm font-semibold">Files</strong>
       {children}
       <span className="ml-auto flex items-center gap-2 max-md:hidden">
-        <Badge>{HOST === "browser" ? "CellB in this tab" : "server"}</Badge>
+        <Badge>
+          {HOST === "browser" ? t("host.browser", "CellB in this tab") : t("host.server", "server")}
+        </Badge>
         <Badge>{RUNTIME}</Badge>
       </span>
     </header>
@@ -218,14 +235,13 @@ function Header({ children }: { children: React.ReactNode }) {
 
 /** What only a page can do, as menu items: pick a local folder (a user gesture), re-grant it. */
 function usePageItems(backends: string[]): Record<string, MenuEntry[]> {
-  const [dark, setDark] = useState(false);
-  useEffect(() => void document.documentElement.classList.toggle("dark", dark), [dark]);
+  const t = useT();
   const local = backends.includes("local");
   return {
     file: local
       ? [
           {
-            label: "Mount a Local Folder…",
+            label: t("menu.mountLocal", "Mount a Local Folder…"),
             onSelect: async () => {
               const picker = window as PickerWindow;
               const folder = await picker.showDirectoryPicker({ mode: "readwrite" });
@@ -238,7 +254,7 @@ function usePageItems(backends: string[]): Record<string, MenuEntry[]> {
             },
           },
           {
-            label: "Grant Folder Access Again",
+            label: t("menu.grantAgain", "Grant Folder Access Again"),
             onSelect: async () => {
               for (const key of await folderHandles.keys())
                 await ((await folderHandles.get(key)) as Grantable).requestPermission({
@@ -249,19 +265,40 @@ function usePageItems(backends: string[]): Record<string, MenuEntry[]> {
           },
         ]
       : [],
-    view: [{ label: dark ? "Light Mode" : "Dark Mode", onSelect: () => setDark(!dark) }],
   };
 }
 
-function App({
-  client,
-  registry,
-  backends,
-}: {
+/** The user's preferences, from the workbench object (the settings it reads): the texts and the
+ * language for everything under it, the theme and `lang` on the document. */
+function Preferences({ client, children }: { client: ClientStub; children: React.ReactNode }) {
+  const wb = useModel(client, WORKBENCH);
+  const locale = String(wb.locale ?? "en");
+  const texts = wb.texts as Record<string, string> | undefined;
+  const value = useMemo(() => ({ locale, texts: texts ?? {} }), [locale, texts]);
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", wb.theme === "dark");
+  }, [wb.theme]);
+  useEffect(() => {
+    document.documentElement.lang = locale;
+  }, [locale]);
+  return <PageTexts.Provider value={value}>{children}</PageTexts.Provider>;
+}
+
+type AppProps = {
   client: ClientStub;
   registry: ReturnType<typeof pageRegistry>["registry"];
   backends: string[];
-}) {
+};
+
+function App(props: AppProps) {
+  return (
+    <Preferences client={props.client}>
+      <Shell {...props} />
+    </Preferences>
+  );
+}
+
+function Shell({ client, registry, backends }: AppProps) {
   const mirror = useSurfaceMirror(client, { registry });
   const narrow = useNarrow();
   // For checks from outside (scripts/run.ts): what web_core refused is `pm.mirror.errors`.

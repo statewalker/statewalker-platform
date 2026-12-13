@@ -33,6 +33,26 @@ export interface MenuItem {
 /** Items only the page can run, by menu id ("file", "view"). */
 export const PageItems = createContext<Record<string, MenuEntry[]>>({});
 
+/** The page's texts in the interface language and the language: the workbench object's `texts`
+ * (keys `page.*` of the workbench's bundles) and `locale`. The English is inline at each use. */
+export const PageTexts = createContext<{ locale: string; texts: Record<string, string> }>({
+  locale: "en",
+  texts: {},
+});
+
+/** `t(key, english, params)`: the page's text of `page.<key>`, `{name}` filled (numbers by Intl). */
+export function useT() {
+  const { locale, texts } = useContext(PageTexts);
+  return (key: string, english: string, params: Record<string, unknown> = {}) =>
+    (texts[`page.${key}`] ?? english).replace(/\{([\w.-]+)\}/g, (whole, name: string) => {
+      const value = params[name];
+      if (value === undefined) return whole;
+      return typeof value === "number"
+        ? new Intl.NumberFormat(locale).format(value)
+        : String(value);
+    });
+}
+
 /** A view object's data model, re-read on each change of its surface. */
 export function useModel(client: ClientStub, surfaceId: string): Json {
   useClientChanges(client, surfaceId);
@@ -56,12 +76,13 @@ export const entries = (items: MenuItem[], select: (item: MenuItem) => void): Me
 /** A context menu of a view object's `/menu` items that apply to `kind`: each runs the object's
  * `run` action with the item's command and the entry's URI. */
 export function useContextMenu(p: Pick<ComponentProps, "client" | "surfaceId">) {
+  const t = useT();
   const [open, setOpen] = useState<{ x: number; y: number; uri: string; kind: string }>();
   const menu = ((p.client.model(p.surfaceId) as Json)?.menu ?? []) as MenuItem[];
   const shown = open ? menu.filter((m) => !m.when || m.when.includes(open.kind)) : [];
   const element = open ? (
     <Menu
-      label="Context menu"
+      label={t("menu.context", "Context menu")}
       at={open}
       items={entries(shown, (item) =>
         runOn(p.client, p.surfaceId, "run", {
@@ -151,10 +172,11 @@ const typing = (t: EventTarget | null) =>
 
 function MenuBar({ menus, run }: { menus: Json[]; run(item: MenuItem): void }) {
   const page = useContext(PageItems);
+  const t = useT();
   const [open, setOpen] = useState<{ id: string; x: number; y: number }>();
   const shown = menus.find((m) => m.id === open?.id);
   return (
-    <nav className="flex items-center gap-0.5" aria-label="Menu bar">
+    <nav className="flex items-center gap-0.5" aria-label={t("menu.bar", "Menu bar")}>
       {menus.map((m) => (
         <button
           key={m.id}
@@ -201,9 +223,10 @@ function DialogView({
       ]),
     ),
   );
+  const t = useT();
   const choices: Json[] = dialog.choices ?? [
-    { id: "ok", label: "OK", variant: "primary" },
-    { id: "cancel", label: "Cancel" },
+    { id: "ok", label: t("dialog.ok", "OK"), variant: "primary" },
+    { id: "cancel", label: t("dialog.cancel", "Cancel") },
   ];
   const primary = choices.find((c) => c.variant === "primary") ?? choices[0];
   return (
@@ -278,6 +301,7 @@ const TOAST_ICON: Record<string, string> = {
 
 function Toasts({ notes, dismiss }: { notes: Json[]; dismiss(id: string): void }) {
   // Shown for 6 s after they arrive on this page (the runtime keeps the last 20 for everyone).
+  const t = useT();
   const [hidden, setHidden] = useState<Set<string>>(() => new Set(notes.map((n) => n.id)));
   const seen = useRef(new Set<string>(notes.map((n) => n.id)));
   useEffect(() => {
@@ -291,7 +315,7 @@ function Toasts({ notes, dismiss }: { notes: Json[]; dismiss(id: string): void }
   return (
     <ol
       className="pointer-events-none fixed right-4 bottom-4 z-50 flex w-96 max-w-[calc(100vw-2rem)] flex-col gap-2"
-      aria-label="Notifications"
+      aria-label={t("notifications", "Notifications")}
     >
       {shown.map((n) => (
         <li
@@ -314,7 +338,7 @@ function Toasts({ notes, dismiss }: { notes: Json[]; dismiss(id: string): void }
           <span className="min-w-0 flex-1 break-words">{n.message}</span>
           <button
             type="button"
-            aria-label="Dismiss"
+            aria-label={t("notifications.dismiss", "Dismiss")}
             className="text-muted-foreground hover:text-foreground"
             onClick={() => {
               setHidden((h) => new Set(h).add(n.id));

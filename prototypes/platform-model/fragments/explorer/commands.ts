@@ -9,6 +9,7 @@ import { Settings, Views } from "../../src/model/runtime-api.ts";
 import type { View } from "../../src/model/tokens.ts";
 import type { Resource, Workspace } from "../../src/model/workspace.ts";
 import type { ViewRef } from "../../src/views/runtime-views.ts";
+import { L10n, type Translate } from "../l10n/api.ts";
 import { Workbench } from "../workbench/api.ts";
 import {
   CollapseAll,
@@ -58,6 +59,7 @@ import { EXPLORER_TYPE, PANEL_TYPE, PROPERTIES_TYPE, State } from "./state.ts";
 export const ASSOCIATIONS = `${EXPLORER}/associations`;
 const CONFIRM_DELETE = `${EXPLORER}/confirmDelete`;
 const cancelled = { cancelled: true as const };
+const textsOf = (workspace: Workspace) => workspace.require(L10n).translator(EXPLORER);
 
 /** The editors that take a resource, best first, one per provider id. */
 export const editorsOf = (resource: Resource) => [
@@ -136,14 +138,15 @@ async function nameFor(
   title: string,
   value: string,
 ): Promise<string | undefined> {
+  const t = await textsOf(workspace);
   let name = given;
   if (name === undefined) {
     const answer = await workspace.require(Workbench).ask({
       title,
-      inputs: [{ name: "name", label: "Name", value }],
+      inputs: [{ name: "name", label: t("dialog.name", "Name"), value }],
       choices: [
-        { id: "ok", label: "OK", variant: "primary" },
-        { id: "cancel", label: "Cancel" },
+        { id: "ok", label: t("dialog.ok", "OK"), variant: "primary" },
+        { id: "cancel", label: t("dialog.cancel", "Cancel") },
       ],
     });
     if (answer.choice !== "ok") return undefined;
@@ -151,7 +154,7 @@ async function nameFor(
   }
   name = name.trim();
   if (!name || name.includes("/") || name === "." || name === "..")
-    throw new Error(`Not a name: "${name}"`);
+    throw new Error(t("error.notName", 'Not a name: "{name}"', { name }));
   return name;
 }
 
@@ -187,17 +190,24 @@ export const commands = () => [
       const resource = workspace.resource(target);
       let chosen = editor;
       if (!chosen) {
+        const t = await textsOf(workspace);
         const def = await defaultEditor(workspace, resource);
         const answer = await workspace.require(Workbench).ask({
-          title: `Open ${nameOf(target)} with…`,
+          title: t("openWith.title", "Open {name} with…", { name: nameOf(target) }),
           choices: [
             ...editorsOf(resource).map((e) => ({
               id: e.id,
-              label: `${e.id}${e.id === def ? " (default)" : ""}`,
+              label:
+                e.id === def ? t("openWith.default", "{editor} (default)", { editor: e.id }) : e.id,
               variant: e.id === def ? ("primary" as const) : ("default" as const),
             })),
-            { id: "configure", label: `Configure Default Editor for '*${extOf(target)}'…` },
-            { id: "cancel", label: "Cancel" },
+            {
+              id: "configure",
+              label: t("openWith.configure", "Configure Default Editor for '{pattern}'…", {
+                pattern: `*${extOf(target)}`,
+              }),
+            },
+            { id: "cancel", label: t("dialog.cancel", "Cancel") },
           ],
         });
         if (answer.choice === "cancel") return cancelled;
@@ -217,19 +227,20 @@ export const commands = () => [
     async ({ workspace, runtime }, { path }) => {
       let uri = path;
       if (uri === undefined) {
+        const t = await textsOf(workspace);
         const answer = await workspace.require(Workbench).ask({
-          title: "Open File",
-          message: "A resource URI: resource://<project>/<path>",
+          title: t("openFile.title", "Open File"),
+          message: t("openFile.message", "A resource URI: resource://<project>/<path>"),
           inputs: [
             {
               name: "uri",
-              label: "URI",
+              label: t("openFile.uri", "URI"),
               value: `resource://${workspace.projects()[0]?.name ?? ""}/`,
             },
           ],
           choices: [
-            { id: "ok", label: "Open", variant: "primary" },
-            { id: "cancel", label: "Cancel" },
+            { id: "ok", label: t("openFile.open", "Open"), variant: "primary" },
+            { id: "cancel", label: t("dialog.cancel", "Cancel") },
           ],
         });
         if (answer.choice !== "ok") return cancelled;
@@ -264,11 +275,12 @@ export const commands = () => [
       const pattern = extOf(target) ? `*${extOf(target)}` : resource.mime;
       let chosen = editor;
       if (!chosen) {
+        const t = await textsOf(workspace);
         const answer = await workspace.require(Workbench).ask({
-          title: `Default editor for '${pattern}'`,
+          title: t("defaultEditor.title", "Default editor for '{pattern}'", { pattern }),
           choices: [
             ...editorsOf(resource).map((e) => ({ id: e.id, label: e.id })),
-            { id: "cancel", label: "Cancel" },
+            { id: "cancel", label: t("dialog.cancel", "Cancel") },
           ],
         });
         if (answer.choice === "cancel") return cancelled;
@@ -290,10 +302,11 @@ export const commands = () => [
     NewFile,
     async ({ workspace }, { uri, name }) => {
       const folder = await workspace.require(State).folder(uri);
-      const picked = await nameFor(workspace, name, "New File", "untitled.md");
+      const t = await textsOf(workspace);
+      const picked = await nameFor(workspace, name, t("newFile.title", "New File"), "untitled.md");
       if (!picked) return cancelled;
       const at = locate(workspace, childUri(folder, picked));
-      if (await at.files.exists(at.path)) throw new Error(`${at.uri} exists`);
+      if (await at.files.exists(at.path)) throw new Error(exists(t, at.uri));
       await at.files.write(at.path, []);
       at.resource.changed();
       await reveal(workspace, at.uri);
@@ -307,10 +320,11 @@ export const commands = () => [
     NewFolder,
     async ({ workspace }, { uri, name }) => {
       const folder = await workspace.require(State).folder(uri);
-      const picked = await nameFor(workspace, name, "New Folder", "folder");
+      const t = await textsOf(workspace);
+      const picked = await nameFor(workspace, name, t("newFolder.title", "New Folder"), "folder");
       if (!picked) return cancelled;
       const at = locate(workspace, childUri(folder, picked));
-      if (await at.files.exists(at.path)) throw new Error(`${at.uri} exists`);
+      if (await at.files.exists(at.path)) throw new Error(exists(t, at.uri));
       await at.files.mkdir(at.path);
       at.resource.changed();
       await reveal(workspace, at.uri);
@@ -323,12 +337,14 @@ export const commands = () => [
     Rename,
     async ({ workspace }, { uri, name }) => {
       const from = locate(workspace, await workspace.require(State).target(uri));
-      if (isRoot(from)) throw new Error("A project's root is not renamed");
-      const picked = await nameFor(workspace, name, `Rename ${from.name}`, from.name);
+      const t = await textsOf(workspace);
+      if (isRoot(from)) throw new Error(t("error.renameRoot", "A project's root is not renamed"));
+      const title = t("rename.title", "Rename {name}", { name: from.name });
+      const picked = await nameFor(workspace, name, title, from.name);
       if (!picked) return cancelled;
       if (picked === from.name) return { uri: from.uri };
       const to = locate(workspace, childUri(parentUri(from.uri), picked));
-      if (await to.files.exists(to.path)) throw new Error(`${to.uri} exists`);
+      if (await to.files.exists(to.path)) throw new Error(exists(t, to.uri));
       if (!(await from.files.move(from.path, to.path)))
         throw new Error(`Cannot rename ${from.uri}`);
       await followEditors(workspace, from.uri, to.uri);
@@ -371,24 +387,30 @@ export const commands = () => [
     async ({ workspace }, { uri, uris, confirm }) => {
       const targets = await workspace.require(State).targets(uri, uris);
       const ask = confirm ?? (await workspace.require(Settings).get(CONFIRM_DELETE)) !== false;
+      const t = await textsOf(workspace);
       if (ask) {
         const answer = await workspace.require(Workbench).ask({
           title:
             targets.length === 1
-              ? `Delete ${nameOf(targets[0] ?? "")}?`
-              : `Delete ${targets.length} items?`,
-          message: `${targets.join("\n")}\n\nThis cannot be undone.`,
+              ? t("delete.title", "Delete {name}?", { name: nameOf(targets[0] ?? "") })
+              : t("delete.titleMany", "Delete {count} items?", { count: targets.length }),
+          message: `${targets.join("\n")}\n\n${t("delete.message", "This cannot be undone.")}`,
           choices: [
-            { id: "delete", label: "Delete", variant: "destructive" },
-            { id: "cancel", label: "Cancel" },
+            { id: "delete", label: t("delete.ok", "Delete"), variant: "destructive" },
+            { id: "cancel", label: t("dialog.cancel", "Cancel") },
           ],
         });
         if (answer.choice !== "delete") return cancelled;
       }
       const deleted: string[] = [];
-      for (const t of targets) {
-        const at = locate(workspace, t);
-        if (isRoot(at)) throw new Error(`${at.uri} is a project's root (Unmount it instead)`);
+      for (const target of targets) {
+        const at = locate(workspace, target);
+        if (isRoot(at))
+          throw new Error(
+            t("error.deleteRoot", "{uri} is a project's root (Unmount it instead)", {
+              uri: at.uri,
+            }),
+          );
         if (!(await at.files.remove(at.path))) throw new Error(`Cannot delete ${at.uri}`);
         await closeEditors(workspace, at.uri);
         at.resource.changed();
@@ -421,7 +443,10 @@ export const commands = () => [
       const state = workspace.require(State);
       const picked = await state.targets(uri, uris);
       state.clipboard = { uris: picked, cut: false };
-      workspace.require(Workbench).notify("info", `Copied ${describe(picked)}`);
+      const t = await textsOf(workspace);
+      workspace
+        .require(Workbench)
+        .notify("info", t("copied", "Copied {what}", { what: describe(t, picked) }));
       return { clipboard: picked };
     },
     "Copy",
@@ -433,7 +458,10 @@ export const commands = () => [
       const state = workspace.require(State);
       const picked = await state.targets(uri, uris);
       state.clipboard = { uris: picked, cut: true };
-      workspace.require(Workbench).notify("info", `Cut ${describe(picked)}`);
+      const t = await textsOf(workspace);
+      workspace
+        .require(Workbench)
+        .notify("info", t("cut", "Cut {what}", { what: describe(t, picked) }));
       return { clipboard: picked };
     },
     "Cut",
@@ -443,7 +471,10 @@ export const commands = () => [
     Paste,
     async ({ workspace }, { uri, onClash }) => {
       const state = workspace.require(State);
-      if (!state.clipboard) throw new Error("Nothing to paste: copy or cut first");
+      if (!state.clipboard)
+        throw new Error(
+          (await textsOf(workspace))("error.nothingToPaste", "Nothing to paste: copy or cut first"),
+        );
       const folder = await state.folder(uri);
       const { uris, cut } = state.clipboard;
       const done = await transfer(workspace, uris, folder, cut, onClash);
@@ -477,13 +508,14 @@ export const commands = () => [
       const sameFolder = from.every((f) => parentUri(f) === target);
       let picked = op ?? (sameFolder ? "copy" : undefined);
       if (!picked) {
+        const t = await textsOf(workspace);
         const answer = await workspace.require(Workbench).ask({
-          title: `Copy or move ${describe(from)}?`,
-          message: `Into ${target}`,
+          title: t("drop.title", "Copy or move {what}?", { what: describe(t, from) }),
+          message: t("drop.message", "Into {folder}", { folder: target }),
           choices: [
-            { id: "copy", label: "Copy", variant: "primary" },
-            { id: "move", label: "Move" },
-            { id: "cancel", label: "Cancel" },
+            { id: "copy", label: t("drop.copy", "Copy"), variant: "primary" },
+            { id: "move", label: t("drop.move", "Move") },
+            { id: "cancel", label: t("dialog.cancel", "Cancel") },
           ],
         });
         if (answer.choice !== "copy" && answer.choice !== "move") return cancelled;
@@ -529,7 +561,8 @@ export const commands = () => [
     CopyPath,
     async ({ workspace }, { uri }) => {
       const target = await workspace.require(State).target(uri);
-      workspace.require(Workbench).notify("info", `Path: ${target}`);
+      const t = await textsOf(workspace);
+      workspace.require(Workbench).notify("info", t("path", "Path: {uri}", { uri: target }));
       return { uri: target };
     },
     "Copy Path",
@@ -591,12 +624,16 @@ export const commands = () => [
       if (!workspace.projects().some((p) => p.name === name))
         throw new Error(`No project "${name}"`);
       if (confirm) {
+        const t = await textsOf(workspace);
         const answer = await workspace.require(Workbench).ask({
-          title: `Unmount ${name}?`,
-          message: "Its files stay in their storage; it leaves this workspace.",
+          title: t("unmount.title", "Unmount {name}?", { name }),
+          message: t(
+            "unmount.message",
+            "Its files stay in their storage; it leaves this workspace.",
+          ),
           choices: [
-            { id: "unmount", label: "Unmount", variant: "destructive" },
-            { id: "cancel", label: "Cancel" },
+            { id: "unmount", label: t("unmount.ok", "Unmount"), variant: "destructive" },
+            { id: "cancel", label: t("dialog.cancel", "Cancel") },
           ],
         });
         if (answer.choice !== "unmount")
@@ -621,7 +658,10 @@ const extOf = (uri: string) => {
   return dot > 0 ? name.slice(dot) : "";
 };
 
-const describe = (uris: string[]) => (uris.length === 1 ? (uris[0] ?? "") : `${uris.length} items`);
+const describe = (t: Translate, uris: string[]) =>
+  uris.length === 1 ? (uris[0] ?? "") : t("items", "{count} items", { count: uris.length });
+
+const exists = (t: Translate, uri: string) => t("error.exists", "{uri} exists", { uri });
 
 /** A new file panel on `folder`: `panel-<n>`, n one more than the highest open. */
 async function openPanel(workspace: Workspace, folder: string) {

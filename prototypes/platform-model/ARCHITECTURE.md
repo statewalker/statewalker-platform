@@ -294,6 +294,32 @@ command(Delete, async ({ workspace }, { uri, confirm }) => {
 menu(Delete, { menu: "explorer/context", title: "Delete", when: ["file", "directory"], key: "Delete" }),
 ```
 
+## Languages: the runtime writes in the user's language
+
+Every text a person reads is written by the runtime (menus, dialogs, notifications, views' data),
+so the runtime translates, in the language the setting `org.example.l10n/locale` gives. That
+setting, like the theme, is set in the User scope (the profile), so it follows the user to each
+of their runtimes. A change reloads every view, and every connection shows the new language.
+- **a fragment contributes bundles**, `messages("fr", { "delete.title": "Supprimer {name} ?" })`;
+  the English stays inline at each use, so a missing text falls back to it. A bundle naming
+  another fragment's namespace is a language pack, and never overrides that fragment's own texts;
+- **a fragment reads its texts** with `await workspace.require(L10n).translator(MY_ID)`:
+  `t(key, english, params)`, numbers and dates formatted for the language, and plural forms by
+  `Intl.PluralRules` (`items.few`);
+- **the chrome derives keys** from contributions, in the contributor's namespace:
+  `menus.<menu>.<command>`, `settings.<key>.title`, `settingsGroups.<id>.title`. A menu item or a
+  setting keeps its English title and needs no code to be translated;
+- **the page's own texts** are `page.*` keys of the workbench's bundles. The workbench object
+  sends them with the locale and the theme, so the page holds no language of its own.
+
+```ts
+const t = await workspace.require(L10n).translator(EXPLORER);
+await workspace.require(Workbench).ask({
+  title: t("delete.title", "Delete {name}?", { name }),
+  choices: [{ id: "delete", label: t("delete.ok", "Delete"), variant: "destructive" }, ...],
+});
+```
+
 ## Exports and imports between fragments
 
 - **A fragment exports exactly one module: `api.ts`.** It holds:

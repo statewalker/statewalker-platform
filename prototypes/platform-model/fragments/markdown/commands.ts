@@ -1,7 +1,8 @@
 import { command } from "../../src/model/fragment.ts";
 import { FileContent } from "../files/api.ts";
+import { L10n } from "../l10n/api.ts";
 import { outline } from "./adapters.ts";
-import { SaveMarkdown } from "./api.ts";
+import { MARKDOWN, SaveMarkdown } from "./api.ts";
 
 export const commands = () => [
   command(
@@ -9,7 +10,11 @@ export const commands = () => [
     async ({ workspace }, { uri, text }) => {
       const resource = workspace.resource(uri);
       await resource.require(FileContent).write(text);
-      return { outline: await outline(resource), status: `Saved ${uri}` };
+      const t = await workspace.require(L10n).translator(MARKDOWN);
+      return {
+        outline: await outline(resource),
+        status: t("editor.saved", "Saved {uri}", { uri }),
+      };
     },
     "Save",
   ),

@@ -1,7 +1,9 @@
 // The workbench's two view objects:
 //
 //   workbench (one per workspace)  data: menus (the menu bar's menus and every other menu, for
-//            the views whose context menus name them), the dialog on show, notifications.
+//            the views whose context menus name them), the dialog on show, notifications, and
+//            the user's preferences the page applies: locale, texts (the page's own, in it),
+//            theme. Every title is in the interface language (fragments/l10n).
 //            actions: run {command, args}  runs a command WITHOUT waiting for it (a command may
 //                                          ask a dialog, answered by this object's own action);
 //                                          its failure becomes an error notification
@@ -23,13 +25,21 @@ import { viewType } from "../../src/model/fragment.ts";
 import { Settings } from "../../src/model/runtime-api.ts";
 import { commandToken } from "../../src/model/tokens.ts";
 import type { Workspace } from "../../src/model/workspace.ts";
-import { SetSetting, Workbench } from "./api.ts";
+import { L10n, type Translate } from "../l10n/api.ts";
+import { SetSetting, THEME_SETTING, WORKBENCH, Workbench } from "./api.ts";
 import { WORKBENCH_TYPE, type WorkbenchState } from "./state.ts";
 
 export const SETTINGS_TYPE = "workbench/settings";
 
 /** The menu bar's menus, in this order; other menus without a "/" follow. */
 const BAR: Record<string, string> = { file: "File", edit: "Edit", view: "View", help: "Help" };
+
+/** The `page.*` keys of the workbench's bundles: the page's texts. */
+const pageKeys = (workspace: Workspace) =>
+  workspace.registry
+    .bundles()
+    .filter((b) => b.namespace === WORKBENCH)
+    .flatMap((b) => Object.keys(b.messages).filter((k) => k.startsWith("page.")));
 
 const stateOf = (workspace: Workspace) => workspace.require(Workbench) as WorkbenchState;
 
@@ -38,9 +48,11 @@ const message = (e: unknown) => String((e as Error)?.message ?? e);
 export const views = () => [
   viewType({
     type: WORKBENCH_TYPE,
-    data: ["menus", "dialog", "notifications"],
+    data: ["menus", "dialog", "notifications", "locale", "texts", "theme"],
     async load(object, { workspace }) {
-      const items = workspace.registry.menus();
+      const l10n = workspace.require(L10n);
+      const t = await l10n.translator(WORKBENCH);
+      const items = await l10n.menus(workspace.registry.menus());
       const names = [...new Set(items.map((m) => m.menu))];
       const bar = [
         ...Object.keys(BAR),
@@ -50,7 +62,7 @@ export const views = () => [
         bar: bar
           .map((id) => ({
             id,
-            title: BAR[id] ?? id[0]?.toUpperCase() + id.slice(1),
+            title: t(`menus.${id}.title`, BAR[id] ?? id[0]?.toUpperCase() + id.slice(1)),
             items: items
               .filter((m) => m.menu === id)
               .sort((a, b) => (a.group ?? "").localeCompare(b.group ?? "")),
@@ -61,6 +73,16 @@ export const views = () => [
       const state = stateOf(workspace);
       object.data.dialog = state.current();
       object.data.notifications = state.notifications;
+      // the page's own texts in the interface language: every `page.*` key a bundle covers (the
+      // page keeps the English inline), and the user's theme
+      object.data.locale = t.locale;
+      object.data.texts = Object.fromEntries(
+        [...new Set(pageKeys(workspace))].flatMap((key) => {
+          const text = t(key, "");
+          return text ? [[key, text]] : [];
+        }),
+      );
+      object.data.theme = (await workspace.require(Settings).get(THEME_SETTING)) ?? "light";
     },
     components: () => [{ id: "root", component: "Workbench" }],
     actions: {
@@ -88,14 +110,46 @@ export const views = () => [
     data: ["groups", "settings", "pages"],
     async load(object, { workspace }) {
       const settings = workspace.require(Settings);
+      const l10n = workspace.require(L10n);
       const { groups, settings: specs } = workspace.registry.settings();
-      object.data.groups = groups;
+      // each group and setting in its contributor's texts
+      const texts = new Map<string, Translate>();
+      const tOf = async (source = WORKBENCH) => {
+        const t = texts.get(source) ?? (await l10n.translator(source));
+        texts.set(source, t);
+        return t;
+      };
+      object.data.groups = await Promise.all(
+        groups.map(async (g) => {
+          const t = await tOf(g.source);
+          const key = `settingsGroups.${g.id}`;
+          return {
+            ...g,
+            title: t(`${key}.title`, g.title),
+            ...(g.description ? { description: t(`${key}.description`, g.description) } : {}),
+          };
+        }),
+      );
       object.data.settings = await Promise.all(
         specs.map(async (spec) => {
           const { value, from } = await settings.resolve(spec.key);
           const scopes = await settings.inspect(spec.key);
+          const t = await tOf(spec.source);
+          const key = `settings.${spec.key.slice(spec.source.length + 1)}`;
+          const choices =
+            typeof spec.choices === "function" ? await spec.choices(workspace) : spec.choices;
           return {
             ...spec,
+            title: t(`${key}.title`, spec.title),
+            ...(spec.description ? { description: t(`${key}.description`, spec.description) } : {}),
+            ...(choices
+              ? {
+                  choices: choices.map((c) => ({
+                    ...c,
+                    label: t(`${key}.choices.${c.value}`, c.label),
+                  })),
+                }
+              : {}),
             value: value ?? null,
             from,
             default: scopes.default ?? null,
@@ -104,7 +158,7 @@ export const views = () => [
           };
         }),
       );
-      object.data.pages = workspace.registry.menus("settings");
+      object.data.pages = await l10n.menus(workspace.registry.menus("settings"));
     },
     // A setting set elsewhere (a command, an agent) shows here at the next reload.
     components: () => [{ id: "root", component: "SettingsDialog" }],

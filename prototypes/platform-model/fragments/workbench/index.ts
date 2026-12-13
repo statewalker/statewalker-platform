@@ -3,26 +3,40 @@
 // commands (the `Workbench` adapter), and the settings dialog. Everything is a view object
 // (views.ts), so every connection sees the same dialog and may answer it; the page draws them.
 
-import { command, defineFragment, menu, provide } from "../../src/model/fragment.ts";
+import {
+  command,
+  defineFragment,
+  menu,
+  provide,
+  setting,
+  settingsGroup,
+} from "../../src/model/fragment.ts";
 import { Settings, Views } from "../../src/model/runtime-api.ts";
+import { L10n } from "../l10n/api.ts";
 import {
   Notify,
   SETTINGS_VIEW,
   SetSetting,
   ShowSettings,
   ShowWorkbench,
+  THEME_SETTING,
+  ToggleTheme,
   WORKBENCH,
   WORKBENCH_VIEW,
   Workbench,
 } from "./api.ts";
+import { bundles } from "./messages.ts";
 import { WORKBENCH_TYPE, WorkbenchState } from "./state.ts";
 import { SETTINGS_TYPE, views } from "./views.ts";
+
+const defaults = { theme: "light" };
 
 export default defineFragment({
   id: WORKBENCH,
   version: "1.0.0",
   title: "Workbench",
-  requires: [Views, Settings],
+  settings: defaults,
+  requires: [Views, Settings, L10n],
   contributes: () => [
     provide(Workbench, { level: "workspace", create: (ws) => new WorkbenchState(ws) }),
     ...views(),
@@ -63,6 +77,34 @@ export default defineFragment({
       },
       "Notify",
     ),
+    command(
+      ToggleTheme,
+      async ({ workspace, runtime }) => {
+        const theme =
+          (await workspace.require(Settings).get(THEME_SETTING)) === "dark" ? "light" : "dark";
+        await runtime.run(SetSetting, { key: THEME_SETTING, value: theme, scope: "user" });
+        return { theme };
+      },
+      "Toggle dark mode",
+    ),
+    settingsGroup({
+      id: "appearance",
+      title: "Appearance",
+      description: "How the workbench looks and speaks",
+      order: 5,
+    }),
+    setting<typeof defaults>({
+      key: "theme",
+      group: "appearance",
+      title: "Theme",
+      type: "choice",
+      choices: [
+        { value: "light", label: "Light" },
+        { value: "dark", label: "Dark" },
+      ],
+    }),
+    menu(ToggleTheme, { menu: "view", title: "Toggle Dark Mode", group: "8" }),
     menu(ShowSettings, { menu: "view", title: "Settings", group: "9", key: "Ctrl+," }),
+    ...bundles(),
   ],
 });

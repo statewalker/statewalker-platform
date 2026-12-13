@@ -21,7 +21,7 @@ import type { ComponentProps } from "./shared-views-react/index.ts";
 import { Icon } from "./ui/icons.tsx";
 import { Input } from "./ui/input.tsx";
 import { cn } from "./ui/utils.ts";
-import { runOn, useModel } from "./workbench.tsx";
+import { runOn, useModel, useT } from "./workbench.tsx";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
 type Json = any;
@@ -31,6 +31,8 @@ const SCOPES: { id: Scope; label: string }[] = [
   { id: "user", label: "User" },
   { id: "workspace", label: "Workspace" },
 ];
+const scopeLabel = (t: ReturnType<typeof useT>, scope: Scope) =>
+  t(`settings.scope.${scope}`, SCOPES.find((s) => s.id === scope)?.label ?? scope);
 
 /** What a scope's tab shows: its own value, else the one it inherits. */
 const valueIn = (s: Json, scope: Scope) =>
@@ -41,6 +43,7 @@ const matches = (s: Json, q: string) =>
 
 export function SettingsDialog({ client, surfaceId }: ComponentProps) {
   const model = useModel(client, surfaceId);
+  const t = useT();
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<Scope>("workspace");
   const [top, setTop] = useState<string>();
@@ -100,11 +103,11 @@ export function SettingsDialog({ client, surfaceId }: ComponentProps) {
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Settings"
+        aria-label={t("settings.title", "Settings")}
         className="flex h-[min(44rem,90dvh)] w-full max-w-5xl flex-col overflow-hidden rounded-lg border bg-background shadow-lg outline-none animate-in zoom-in-95"
       >
         <div className="flex items-center gap-3 border-b px-4 py-3">
-          <h2 className="text-lg leading-none font-semibold">Settings</h2>
+          <h2 className="text-lg leading-none font-semibold">{t("settings.title", "Settings")}</h2>
           <div className="relative ml-4 flex-1">
             <Icon
               name="search"
@@ -112,26 +115,30 @@ export function SettingsDialog({ client, surfaceId }: ComponentProps) {
             />
             <Input
               autoFocus
-              aria-label="Search settings"
-              placeholder="Search settings"
+              aria-label={t("settings.search", "Search settings")}
+              placeholder={t("settings.search", "Search settings")}
               className="pl-8"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
           </div>
           <span className="text-xs text-muted-foreground max-sm:hidden" aria-live="polite">
-            {q ? `${found.length} found` : null}
+            {q ? t("settings.found", "{count} found", { count: found.length }) : null}
           </span>
           <button
             type="button"
-            aria-label="Close"
+            aria-label={t("settings.close", "Close")}
             className="rounded-sm p-1 text-muted-foreground opacity-70 hover:bg-accent hover:opacity-100"
             onClick={close}
           >
             <Icon name="x" className="size-4" />
           </button>
         </div>
-        <div className="flex border-b px-4" role="tablist" aria-label="Scope">
+        <div
+          className="flex border-b px-4"
+          role="tablist"
+          aria-label={t("settings.scope", "Scope")}
+        >
           {SCOPES.map((s) => (
             <button
               key={s.id}
@@ -146,13 +153,13 @@ export function SettingsDialog({ client, surfaceId }: ComponentProps) {
               )}
               onClick={() => setScope(s.id)}
             >
-              {s.label}
+              {scopeLabel(t, s.id)}
             </button>
           ))}
         </div>
         <div className="flex min-h-0 flex-1">
           <nav
-            aria-label="Settings groups"
+            aria-label={t("settings.groups", "Settings groups")}
             className="flex w-56 shrink-0 flex-col gap-0.5 overflow-auto border-r p-2 max-md:hidden"
           >
             {shown.map((g) => (
@@ -196,7 +203,9 @@ export function SettingsDialog({ client, surfaceId }: ComponentProps) {
             onScroll={onScroll}
           >
             {shown.length ? null : (
-              <p className="py-10 text-center text-sm text-muted-foreground">No settings found</p>
+              <p className="py-10 text-center text-sm text-muted-foreground">
+                {t("settings.none", "No settings found")}
+              </p>
             )}
             {shown.map((g) => {
               const own = found.filter((s) => s.group === g.id);
@@ -244,14 +253,15 @@ function SettingRow({
   group: string;
   set(value: unknown): void;
 }) {
+  const t = useT();
   const modified = s[scope] !== null;
   const other = scope === "user" ? "workspace" : "user";
   const note =
     s[other] === null
       ? null
       : scope === "user"
-        ? "Workspace sets it too: there it wins"
-        : "Also set in User";
+        ? t("settings.overridden", "Workspace sets it too: there it wins")
+        : t("settings.alsoUser", "Also set in User");
   return (
     <div
       data-setting={s.key}
@@ -269,8 +279,8 @@ function SettingRow({
         {modified ? (
           <button
             type="button"
-            aria-label={`Reset ${s.title}`}
-            title={`Reset (${scope === "user" ? "User" : "Workspace"})`}
+            aria-label={t("settings.reset", "Reset {title}", { title: s.title })}
+            title={t("settings.resetIn", "Reset ({scope})", { scope: scopeLabel(t, scope) })}
             className="rounded-sm p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
             onClick={() => set(null)}
           >

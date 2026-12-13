@@ -5,6 +5,8 @@
 import { adapterToken, commandToken } from "../../src/model/tokens.ts";
 
 export const WORKBENCH = "org.example.workbench";
+/** The page's theme, "light" or "dark": a setting, set in the User scope (the profile). */
+export const THEME_SETTING = `${WORKBENCH}/theme`;
 
 /** The workbench's view object: menus, the current dialog, notifications. One per workspace. */
 export const WORKBENCH_VIEW = "workbench";
@@ -66,6 +68,10 @@ export const SetSetting = commandToken<
   { key: string; value: unknown; scope?: "user" | "workspace" },
   { key: string }
 >("workbench/set-setting");
+/** Switches the theme between light and dark, for the user (the User scope). */
+export const ToggleTheme = commandToken<Record<string, never>, { theme: string }>(
+  "workbench/toggle-theme",
+);
 /** A notification, from anyone (an agent, say). */
 export const Notify = commandToken<{ level?: Level; message: string }, { ok: true }>(
   "workbench/notify",

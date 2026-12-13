@@ -4,8 +4,10 @@
 
 import { command } from "../../src/model/fragment.ts";
 import type { Workspace } from "../../src/model/workspace.ts";
+import { L10n } from "../l10n/api.ts";
 import {
   type Entry,
+  FILES,
   FileContent,
   ListFiles,
   MimeType,
@@ -33,7 +35,9 @@ export const commands = () => [
     SaveFile,
     async ({ workspace }, { uri, text }) => {
       await workspace.resource(uri).require(FileContent).write(text);
-      return `Saved ${uri}`;
+      return (await workspace.require(L10n).translator(FILES))("editor.saved", "Saved {uri}", {
+        uri,
+      });
     },
     "Save",
   ),

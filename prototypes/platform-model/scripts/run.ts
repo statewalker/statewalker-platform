@@ -496,8 +496,10 @@ async function runBrowser() {
     await settings.getByText("Confirm delete").waitFor();
     await shot("6-settings");
     await settings.getByLabel("Search settings").fill("theme");
-    await settings.getByText("1 found").waitFor();
+    // the markdown preview's theme and the workbench's
+    await settings.getByText("2 found").waitFor();
     await settings.getByRole("heading", { name: "Editor › Markdown" }).waitFor();
+    await settings.getByRole("heading", { name: "Appearance" }).waitFor();
     if (await settings.getByRole("heading", { name: "Files › Explorer" }).count())
       throw new Error("the search kept a group without matches");
     await shot("6-settings-search");
@@ -511,6 +513,39 @@ async function runBrowser() {
     await hidden.and(page.locator(":not([data-modified])")).waitFor();
     await page.keyboard.press("Escape");
     await settings.waitFor({ state: "detached" });
+    // The display language from View > Display Language…: the menus, the dialogs, the page's own
+    // texts and the settings follow at once. It is the user's setting (the profile), so a reload
+    // keeps it; dark mode the same way. Both reset at the end, for the steps after.
+    await menu("View", "Display Language…");
+    await dialog.getByRole("button", { name: "Français" }).click();
+    const bar = page.getByRole("navigation", { name: "Barre de menus" });
+    await bar.getByRole("button", { name: "Fichier" }).click();
+    await page.getByRole("menuitem", { name: "Nouveau fichier…" }).waitFor();
+    await shot("6-french-menu");
+    await page.keyboard.press("Escape");
+    await bar.getByRole("button", { name: "Affichage" }).click();
+    await page.getByRole("menuitem", { name: "Paramètres" }).click();
+    const parametres = page.getByRole("dialog", { name: "Paramètres" });
+    await parametres.getByText("Confirmer la suppression").waitFor();
+    await parametres.getByRole("tab", { name: "Utilisateur" }).click();
+    await parametres.locator('[data-setting="org.example.l10n/locale"][data-modified]').waitFor();
+    await shot("6-french-settings");
+    await page.keyboard.press("Escape");
+    await parametres.waitFor({ state: "detached" });
+    await page.reload();
+    await bar.getByRole("button", { name: "Affichage" }).click();
+    if ((await page.evaluate(() => document.documentElement.lang)) !== "fr")
+      throw new Error("the reloaded page lost the language");
+    await page.getByRole("menuitem", { name: "Basculer le mode sombre" }).click();
+    await page.locator("html.dark").waitFor({ state: "attached" });
+    await page.reload();
+    await page.locator("html.dark").waitFor({ state: "attached" });
+    await bar.waitFor();
+    await shot("6-french-dark");
+    for (const key of ["org.example.l10n/locale", "org.example.workbench/theme"])
+      await call("workbench/set-setting", { key, value: null, scope: "user" });
+    await page.getByRole("navigation", { name: "Menu bar" }).waitFor();
+    await page.locator("html:not(.dark)").waitFor({ state: "attached" });
     const s3 = await s3Target("page");
     if (s3) {
       await menu("File", "Add S3 Storage…");
@@ -547,7 +582,7 @@ async function runBrowser() {
     await panel("editor:resource://notes/docs/specs/api.md").locator("textarea").waitFor();
     await shot("10-phone-editor");
     await page.setViewportSize({ width: 1280, height: 800 });
-    await menu("View", "Dark Mode");
+    await menu("View", "Toggle Dark Mode");
     await shot("11-dark");
     console.log(
       "   screenshots: data/browser.png, data/browser-phone.png, data/browser-pdf.png\n\nOK: the page works",

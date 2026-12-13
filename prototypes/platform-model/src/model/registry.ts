@@ -18,6 +18,14 @@ import type { ViewType } from "../views/runtime-views.ts";
 import type { Adaptable, Level } from "./adaptable.ts";
 import type { MenuItem, SettingSpec, SettingsGroup } from "./fragment.ts";
 
+/** A message bundle as the registry keeps it: whose keys (namespace), from whom (source). */
+export interface Bundle {
+  locale: string;
+  namespace: string;
+  source: string;
+  messages: Readonly<Record<string, string>>;
+}
+
 export interface Provider {
   id: string;
   level: Level;
@@ -47,6 +55,7 @@ export class Registry {
   #menus: (MenuItem & { source: string })[] = [];
   #settingsGroups: (SettingsGroup & { source: string })[] = [];
   #settings: (SettingSpec & { source: string })[] = [];
+  #bundles: Bundle[] = [];
   revision = 0;
 
   add(provider: Provider): () => void {
@@ -74,13 +83,21 @@ export class Registry {
     this.#menus.push(item);
   }
 
-  /** The items of `menu` (every menu's when omitted) whose command exists, in contribution order. */
-  menus(menu?: string): MenuItem[] {
+  /** The items of `menu` (every menu's when omitted) whose command exists, in contribution order;
+   * `source` (who contributed it) is whose texts translate its title. */
+  menus(menu?: string): (MenuItem & { source: string })[] {
     return this.#menus
       .filter((m) => (!menu || m.menu === menu) && this.#commands.has(m.command))
-      .map(
-        ({ source: _, kind: __, ...item }: MenuItem & { source: string; kind?: string }) => item,
-      );
+      .map(({ kind: _, ...item }: MenuItem & { source: string; kind?: string }) => item);
+  }
+
+  addMessages(bundle: Bundle): void {
+    this.#bundles.push(bundle);
+  }
+
+  /** Every message bundle, in contribution order. */
+  bundles(): readonly Bundle[] {
+    return this.#bundles;
   }
 
   addSettingsGroup(group: SettingsGroup & { source: string }): void {
@@ -99,9 +116,14 @@ export class Registry {
    * first declaration of an id winning, else titled after its last segment. Groups by order, then
    * title (parents before children); settings by order within a group, then contribution order.
    */
-  settings(): { groups: (SettingsGroup & { parent?: string })[]; settings: SettingSpec[] } {
-    const strip = <T extends { source: string; kind?: string }>({ source: _, kind: __, ...o }: T) =>
-      o;
+  settings(): {
+    groups: (SettingsGroup & { parent?: string; source?: string })[];
+    settings: (SettingSpec & { source: string })[];
+  } {
+    const strip = <T extends object>(o: T): T => {
+      const { kind: _, ...rest } = o as T & { kind?: string };
+      return rest as T;
+    };
     const settings = this.#settings
       .map((s, i) => ({ s: strip(s), i }))
       .sort((a, b) => (a.s.order ?? 0) - (b.s.order ?? 0) || a.i - b.i)
@@ -111,7 +133,7 @@ export class Registry {
       s.group.split(".").forEach((_, i, parts) => {
         ids.add(parts.slice(0, i + 1).join("."));
       });
-    const groups = [...ids].map((id) => {
+    const groups = [...ids].map((id): SettingsGroup & { parent?: string; source?: string } => {
       const declared = this.#settingsGroups.find((g) => g.id === id);
       const last = id.slice(id.lastIndexOf(".") + 1);
       const dot = id.lastIndexOf(".");
@@ -153,6 +175,7 @@ export class Registry {
     this.#menus = this.#menus.filter((m) => m.source !== source);
     this.#settingsGroups = this.#settingsGroups.filter((g) => g.source !== source);
     this.#settings = this.#settings.filter((s) => s.source !== source);
+    this.#bundles = this.#bundles.filter((b) => b.source !== source);
     this.revision++;
   }
 
