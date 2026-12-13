@@ -45,8 +45,13 @@ export interface Provider {
   source: string;
   /** Higher wins; default 0. */
   priority?: number;
-  /** The condition, as data: "text/markdown", "image/*". Absent: every handle of the level. */
+  /** The condition, as data: "text/markdown", "image/*". With `extensions` too, either matches;
+   * with neither, every handle of the level. */
   mime?: readonly string[];
+  /** Names it takes by their ending: ".md", ".pdf" (a resource whose type the table does not know). */
+  extensions?: readonly string[];
+  /** What people call it ("Text Editor"): an editor's name in Open With and the settings. */
+  title?: string;
   /** Reachable as resource+<view>://…; its adapter has `open(params)`. */
   view?: string;
   create: (handle: Adaptable) => unknown;
@@ -212,9 +217,7 @@ export class Registry {
   /** Providers serving `handle`, best first; every id when `id` is omitted. */
   match(handle: Adaptable, id?: string): Provider[] {
     return this.#providers
-      .filter(
-        (p) => p.level === handle.level && (!id || p.id === id) && mimeMatches(p.mime, handle.mime),
-      )
+      .filter((p) => p.level === handle.level && (!id || p.id === id) && takes(p, handle))
       .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
   }
 
@@ -222,6 +225,16 @@ export class Registry {
   view(handle: Adaptable, name: string): Provider | undefined {
     return this.match(handle).find((p) => p.view === name);
   }
+}
+
+/** A provider's condition: its MIME types or its extensions (either), none: every handle. */
+function takes(p: Provider, handle: Adaptable): boolean {
+  if (!p.mime && !p.extensions) return true;
+  const name = ((handle as { path?: string }).path ?? "").toLowerCase();
+  return (
+    (!!p.mime && mimeMatches(p.mime, handle.mime)) ||
+    (!!p.extensions && p.extensions.some((e) => name.endsWith(e.toLowerCase())))
+  );
 }
 
 function mimeMatches(patterns: readonly string[] | undefined, mime: string | undefined): boolean {

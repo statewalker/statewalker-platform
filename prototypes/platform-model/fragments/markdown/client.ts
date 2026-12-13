@@ -8,7 +8,7 @@
 
 import { type ClientRenderer, draftText, type InstanceContext } from "../../src/a2ui/client.ts";
 import { createCodeEditor, languageOf } from "../../src/a2ui/code-editor.ts";
-import { OpenResource } from "../explorer/api.ts";
+import { OpenResource } from "../files/api.ts";
 import { MARKDOWN_EDITOR, type MarkdownEditorProps } from "./api.ts";
 import { createRenderer } from "./render.ts";
 

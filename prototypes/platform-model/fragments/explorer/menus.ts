@@ -6,7 +6,6 @@
 
 import { menu } from "../../src/model/fragment.ts";
 import {
-  CollapseAll,
   ConfigureDefaultEditor,
   Copy,
   CopyPath,
@@ -14,21 +13,24 @@ import {
   Delete,
   Download,
   Duplicate,
-  NewExplorer,
   NewFile,
   NewFolder,
-  NewPanel,
   OpenFile,
-  OpenPanel,
   OpenResource,
   OpenWith,
   Paste,
-  Properties,
-  Refresh,
   Rename,
-  ShowExplorer,
   Unmount,
   Upload,
+} from "../files/api.ts";
+import {
+  CollapseAll,
+  NewExplorer,
+  NewPanel,
+  OpenPanel,
+  Properties,
+  Refresh,
+  ShowExplorer,
 } from "./api.ts";
 
 const FILE = ["file"];

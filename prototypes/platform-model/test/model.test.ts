@@ -36,6 +36,23 @@ describe("adapter lookup", () => {
     expect(at(ws, "resource://p/a.txt").get(Render)).toBe("plain");
   });
 
+  test("a provider takes resources by MIME type or by name ending (either)", () => {
+    const ws = workspace();
+    const Viewer = adapterToken<string>("x/viewer");
+    ws.registry.add({
+      id: Viewer.id,
+      level: "resource",
+      source: "a",
+      mime: ["image/*"],
+      extensions: [".DRAWIO", ".excalidraw"],
+      create: () => "viewer",
+    });
+    expect(at(ws, "resource://p/x.png").get(Viewer)).toBe("viewer"); // by type
+    expect(at(ws, "resource://p/y.drawio").get(Viewer)).toBe("viewer"); // by name, any case
+    expect(at(ws, "resource://p/z.excalidraw").get(Viewer)).toBe("viewer");
+    expect(at(ws, "resource://p/note.md").get(Viewer)).toBeUndefined();
+  });
+
   test("walks up resource -> project -> workspace; a closer provider wins", () => {
     const ws = workspace();
     ws.registry.add({ id: Locale.id, level: "workspace", source: "rt", create: () => "en" });

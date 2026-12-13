@@ -27,6 +27,7 @@ import { localHost } from "../src/hosts/local-host.ts";
 import { type Port, socketPort } from "../src/views/runtime-views.ts";
 import { Subscriber } from "../src/views/subscriber.ts";
 import { buildWeb, buildWorkerd, root } from "./build.ts";
+import { fileDoStorages } from "./file-do-storage.ts";
 import { s3Target } from "./s3-target.ts";
 import {
   type Api,
@@ -739,7 +740,7 @@ async function runBrowser() {
     await shot("13-two-explorers");
     // the Markdown editor's choice, a setting: Portable Text for the files opened from now on
     await call("workbench/set-setting", {
-      key: "org.example.explorer/markdownEditor",
+      key: "org.example.files/markdownEditor",
       value: "portable-text/editor",
       scope: "workspace",
     });
@@ -753,7 +754,7 @@ async function runBrowser() {
     console.log("   the rich-text editor (Portable Text) for rich.md, chosen in the settings");
     await shot("14-rich-text");
     await call("workbench/set-setting", {
-      key: "org.example.explorer/markdownEditor",
+      key: "org.example.files/markdownEditor",
       value: null,
       scope: "workspace",
     });
@@ -806,7 +807,8 @@ async function runBrowser() {
     console.log("   Open With… lists the editors by name; welcome.md opened in Rich Text");
     // upload from the toolbar (into the selection's folder) and from a folder's context menu
     const upload = async (click: () => Promise<void>, name: string) => {
-      const chooser = page.waitForEvent("filechooser");
+      const chooser = page.waitForEvent("filechooser", { timeout: 20_000 });
+      chooser.catch(() => {}); // a failed click reports first
       await click();
       await (await chooser).setFiles({
         name,
@@ -814,7 +816,10 @@ async function runBrowser() {
         buffer: Buffer.from(`uploaded ${name}`),
       });
     };
-    await upload(() => tools.getByRole("button", { name: "Upload Files…" }).click(), "up.txt");
+    await upload(
+      () => tools.getByRole("button", { name: "Upload Files…" }).click({ timeout: 10_000 }),
+      "up.txt",
+    );
     await row("up.txt").waitFor();
     await upload(async () => {
       await row("docs").click({ button: "right" });
@@ -862,6 +867,74 @@ async function runBrowser() {
     await shot("18-properties-phone");
     await page.setViewportSize({ width: 1280, height: 800 });
     console.log("   context menu > Properties: the panel shows welcome.md, in front");
+
+    console.log(
+      "\n22. The explorer by keys, F2 in place, the row's … menu, list mode and the breadcrumb",
+    );
+    const cursorRow = () => tree.locator('[role="treeitem"][aria-current="true"]');
+    const pickedRows = () => tree.locator('[role="treeitem"][aria-selected="true"]');
+    await row("welcome.md").click();
+    await tree.getByRole("tree").focus();
+    await page.keyboard.press("ArrowUp");
+    await cursorRow().and(page.locator('[data-uri="resource://notes/up.txt"]')).waitFor();
+    await page.keyboard.press("Shift+ArrowDown");
+    await page.waitForFunction(
+      () =>
+        document.querySelectorAll('[data-panel="explorer"] [role="treeitem"][aria-selected="true"]')
+          .length === 2,
+    );
+    console.log("   Up moves the cursor, Shift+Down selects two:", await pickedRows().count());
+    await page.keyboard.press("ArrowUp"); // up.txt alone
+    await page.waitForFunction(
+      () =>
+        document.querySelectorAll('[data-panel="explorer"] [role="treeitem"][aria-selected="true"]')
+          .length === 1,
+    );
+    await cursorRow().and(page.locator('[data-uri="resource://notes/up.txt"]')).waitFor();
+    await page.keyboard.press("F2");
+    const renaming = tree.getByRole("textbox", { name: "up.txt" });
+    await renaming.fill("renamed.txt");
+    await renaming.press("Enter");
+    await row("renamed.txt").waitFor();
+    if (
+      (await call("files/read", { uri: "resource://notes/renamed.txt" })).text !==
+      "typed, never saved by hand\n"
+    )
+      throw new Error("the renamed file's text");
+    console.log("   F2 renamed up.txt in place: renamed.txt");
+    await row("renamed.txt").hover();
+    await row("renamed.txt").getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Copy Path" }).waitFor();
+    await shot("19-row-menu");
+    await page.keyboard.press("Escape");
+    console.log("   the row's … button opens its context menu");
+    // the list: one folder at a time, `..` first; the breadcrumb's dropdown goes to a sibling
+    await row("docs").click();
+    await tree.getByRole("button", { name: "List" }).click();
+    await tree.locator('[role="tree"][data-mode="list"]').waitFor();
+    await row("..").waitFor();
+    await row("plan.md").waitFor();
+    await tree.getByRole("button", { name: "docs ▾" }).click();
+    await page.getByRole("menuitem", { name: "images" }).click();
+    await row("gradient.png").waitFor();
+    await tree
+      .getByRole("navigation")
+      .getByRole("button", { name: "images", exact: true })
+      .waitFor();
+    await shot("20-list-mode");
+    await page.keyboard.press("Escape");
+    await tree.getByRole("tree").focus();
+    await page.keyboard.press("Backspace"); // up: notes
+    await row("welcome.md").waitFor();
+    console.log("   list mode: docs, then images from the breadcrumb, Backspace back up");
+    await tree.getByRole("button", { name: "Tree" }).click();
+    await tree.locator('[role="tree"][data-mode="tree"]').waitFor();
+    // File Properties follows the tab in front
+    await tab("docs/plan.md").click();
+    await panel("properties").getByText("URI: resource://notes/docs/plan.md").waitFor();
+    await row("images").click(); // a folder: nothing opens, the explorer is in front
+    await panel("properties").getByText("URI: resource://notes/images").waitFor();
+    console.log("   File Properties follows the editor in front, then the explorer's selection");
     console.log(
       "   screenshots: data/browser.png, data/browser-phone.png, data/browser-pdf.png\n\nOK: the page works",
     );
@@ -883,7 +956,9 @@ async function serve() {
   let connect: Connect | undefined;
   if (kind === "node") {
     await import("../src/hosts/node-backends.ts");
-    const h = localHost(catalog); // no debug routes: a person's page
+    // no debug routes: a person's page; every object kept in data/serve-node (a restart keeps
+    // the profiles, so the user's mounts and settings come back)
+    const h = localHost(catalog, { storage: fileDoStorages(`${root}data/serve-node`) });
     handler = h.fetch;
     connect = async (name, kind, token) => {
       const port = (await h.connectWith(token, name, kind)) as MessagePort;

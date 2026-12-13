@@ -52,6 +52,10 @@ export interface WorkbenchApi {
   notify(level: Level, message: string): void;
   /** Brings a view to the front on every connection's page (an editor opened again). */
   focus(surfaceId: string): void;
+  /** The view a page shows in front, as the page last reported it (its `activate` action). */
+  readonly active: string | null;
+  /** Called with each view a page brings to the front; returns what stops it. */
+  onActive(listener: (surfaceId: string) => void): () => void;
 }
 
 export const Workbench = adapterToken<WorkbenchApi>("workbench/api");

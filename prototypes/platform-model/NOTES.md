@@ -905,7 +905,7 @@ point for every mounted storage, editable in the settings.
   - `files/text-editor`: CodeMirror alone, also used for JSON, code and plain text
     (`CodeEditor`, `src/a2ui/code-editor.ts`, copied from apps/files).
 
-  The setting `org.example.explorer/markdownEditor` (Files › Editors) picks the default. Open
+  The setting `org.example.explorer/markdownEditor` (Files › Editors; `org.example.files/…` since §20) picks the default. Open
   With offers the others (`test/editors.test.ts`).
 - **A client component's contract grew** (`src/a2ui/client.ts`): `render` gets an instance
   context (`write` a field, `action` on the surface) and may return `{ element, update, dispose }`,
@@ -1288,39 +1288,69 @@ edge answers 404 to a WebSocket from a peer).
   would need a trusted way to pass the proven peer (a shared secret, a service binding). The
   in-process host (`localHost`) is the peer here.
 
-## Reported, to do (2026-12-13)
+## 20. The explorer by keys, in a tree or a list; the files fragment owns every file operation (branch `feat/explorer-nav`, merged here)
 
-Asked by the human; not built yet.
-- **File Properties follows the active file.** Today it shows the selection of the explorer or
-  panel last used. It should show the file of the view in front (the focused editor), and the
-  selection only when the explorer is in front. Hint: the page knows the active DockView panel
-  (or the phone stack's view); it could report it to the runtime (a workbench field such as
-  `active`) that File Properties reads, the reverse of §18's `focus`.
-- **Two explorer modes: list and tree.**
-  - **List**, as in Midnight Commander: one folder's entries, `..` to go up, a click on a folder
-    enters it.
-  - **Tree**, as now.
-  - Both show, per row, the compact date, the size and a "…" button that opens the context menu.
-  - In a narrow view the size and the date may be hidden.
-  - The "…" button is always shown on touch screens (phones and tablets with no pointer:
-    `(hover: none)` / `(pointer: coarse)`); on screens with a pointer it shows on hover.
-  - The mode is per explorer (a field of its view object, like `root`), switched from its toolbar.
-- **Keyboard navigation, in both modes:**
-  - Up and Down move the cursor.
-  - Selecting and deselecting: Space toggles; Shift+arrows extend; Ctrl/Cmd+A selects all; Escape
-    clears.
-  - Enter opens a file or enters a folder.
-  - In the tree, Left and Right close and open folders. In the list, Backspace goes up.
-  - Home, End, Page Up and Page Down work in the windowed rows.
-  - F2 renames in place (an inline input, Enter to apply, Escape to cancel); Delete asks, as now.
-  - The cursor is separate from the selection, and the page keeps it, since it is one
-    connection's. The selection stays on the view object, as now.
-- **A breadcrumb above the rows**, in both modes: one segment per level of the current path.
-  - Each segment's dropdown lists that level's siblings, so a click moves to a sibling folder at
-    any depth, as in Google Drive's file explorer.
-  - Clicking a segment goes to that folder: the list shows it; the tree selects it and scrolls to
-    it.
-  - On a narrow view the middle segments collapse into a "…" dropdown.
+**Asked by the human on 2026-12-13** (the items noted then, two bugs, and a change of who owns
+what).
+- **The explorer** (`fragments/explorer/views.ts`, `web/files-components.tsx` `FilesTree`):
+  - two modes per explorer (field `mode`): the tree, and a list of one folder (field `folder`,
+    `..` first; the main explorer's list starts at "All projects");
+  - each row shows a compact date (the time today, the day this year, else the short date), the
+    size, and a "…" button opening its context menu: shown on touch screens
+    (`pointer-coarse:`), on hover elsewhere; container queries hide the date, then the size, in a
+    narrow panel;
+  - a breadcrumb over the rows: each crumb goes to its folder, and its chevron lists the folders
+    beside it (the projects beside a project's root); the middle crumbs fold into "…" under
+    360 px;
+  - keys, in both modes. The runtime moves the cursor (it holds the whole tree; the page holds a
+    window of it): `move {by | "first" | "last", extend}`, `left`, `right`, `toggle`, `select`
+    (all, or none with Escape), `go`, `mode`. F2 renames in place on the page, then runs Rename
+    with the name. **Unlike the note:** the cursor (`selected`) is on the view object, so every
+    connection sees the same one, as the selection (`selection`, now several) already was.
+- **File Properties follows the view in front.** The page reports its active DockView panel (or
+  the phone's view) as the workbench's `activate`; the explorer keeps the last view with a file
+  (an editor: `params.uri`) or a selection (an explorer, a panel) and shows that. Properties
+  itself, or the settings, in front change nothing.
+- **A PDF from a picked folder crashed `serve`**: `Unterminated string in JSON at position
+  97950`. Chrome sends a long WebSocket message as a text frame without FIN and continuation
+  frames; `scripts/ws-server.ts` took each frame as a message. It now joins them
+  (`test/ws-server.test.ts`). A frame that is not JSON is now a warning in `PageFilesHub`, not a
+  host gone.
+- **Picked folders were gone after a restart of `serve node`**: the Node host kept every
+  object's storage in memory, so the user's profile (and the mounts in it, §17) went with the
+  process. `localHost` takes a storage per object; `serve node` gives it SQLite files in
+  `data/serve-node` (`scripts/file-do-storage.ts`, `test/serve-restart.test.ts`). A picked
+  folder's handle is now a UUID (the IndexedDB key, in the mount's spec), not the mount's name.
+  After a reload its access is asked again by a **Grant Access** button in its error row (a
+  click is the user gesture the browser asks for: `GrantButton`, `grantFolder`).
+- **The files fragment owns the operations on files; the explorer only lays them out.**
+  - The commands that open (`files/open`, `open-with`, `open-file`, `editors-for`,
+    `configure-default-editor`) and that change files (new file and folder, rename, move,
+    delete, duplicate, copy, cut, paste, copy-to, move-to, upload, download, copy path, mount,
+    edit mount, unmount) moved to `fragments/files/` (`api.ts`, `operations.ts`, `editors.ts`,
+    `ops.ts`), with their texts and the settings "Confirm delete", "Markdown editor" and "Editor
+    associations" (now `org.example.files/…`). The ids did not change.
+  - **No list of editors.** A provider may declare a `title` and `extensions`
+    (`src/model/fragment.ts`, `registry.ts`: it takes a resource by MIME type or by name
+    ending). Each viewer declares itself: the Markdown and rich-text editors (`.md`,
+    `.markdown`), the image viewer, the PDF viewer (`.pdf`), the text editor (anything, last).
+    Open With, File Properties and the setting's choices name them by that title
+    (`files/editors-for` answers `name`; a sidecar may translate `providers.<id>`).
+  - The seam is `FileSelection` (files' `api.ts`), which the explorer provides: the selection a
+    command takes when given no `uri`, where new entries go, `reveal`, and `moved`, `removed`
+    and `refresh` so the explorers and panels follow a rename, a delete or a mount change. The
+    files commands work without it (an agent passes `uri`).
+  - The explorer keeps its layouts and their commands: Show Explorer, New Explorer, panels,
+    Reveal, Properties, Refresh, Collapse All, and Drop (which asks Copy or Move, then runs
+    files' `copy-to` or `move-to`). The URI helpers both use are `src/model/uris.ts`.
+- **Menus over DockView's sashes**: a context menu crossing a split's sash could not be clicked
+  (the sash is z-index 99, the menu was 50).
+
+Tests: `test/explorer-nav.test.ts` (list mode, keys, breadcrumb, Properties following the view in
+front), `test/ws-server.test.ts`, `test/serve-restart.test.ts`, `test/model.test.ts` (a provider
+by extension). Page step 22: keys and Shift, F2 in place, the row's "…", list mode and a
+breadcrumb sibling, Properties following the tab in front (`data/files-19-row-menu.png`,
+`files-20-list-mode.png`).
 
 ## Open, not answered here
 

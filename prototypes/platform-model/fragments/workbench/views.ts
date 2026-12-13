@@ -104,6 +104,10 @@ export const views = () => [
       async dismiss({ input, scope }) {
         stateOf(scope.workspace).dismiss(String(input.id));
       },
+      /** The page shows this view in front (`{ id }`). */
+      async activate({ input, scope }) {
+        if (input.id) stateOf(scope.workspace).activate(String(input.id));
+      },
     },
   }),
 

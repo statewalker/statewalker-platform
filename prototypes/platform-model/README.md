@@ -103,7 +103,7 @@ Node, CellB in a browser tab) and checks each step:
     - test, then remove (the bucket is kept).
 
 In the browser run, the Files application's page is then driven by clicks, with an agent
-connected to the same runtime (steps 16–21):
+connected to the same runtime (steps 16–22):
 - open a note (the agent sees its editor), type, save; the agent types and the page shows it;
 - File > New File… answered in its dialog; the context menu's Rename…;
 - the Delete key's dialog, which the agent sees too; Ctrl+C's notification;
@@ -120,6 +120,8 @@ connected to the same runtime (steps 16–21):
   name; upload from the toolbar and a folder's context menu, and Download.
 - typing in an editor writes the file with no Save; at phone width, the context menu's Properties
   replaces the explorer on screen with welcome.md's properties.
+- the explorer by keys (Up, Shift+Down), F2 renaming in place, a row's "…" menu, the list mode
+  and a sibling folder from the breadcrumb; File Properties following the tab in front.
 
 Screenshots go to `data/browser.png`, `data/browser-phone.png`, `data/browser-pdf.png` and
 `data/files-*.png`.
@@ -139,6 +141,7 @@ node scripts/run.ts browser  # CellB in a headless Chromium tab, restart = reloa
 node scripts/run.ts serve browser 8080   # the page for a person: http://127.0.0.1:8080/?host=browser
                                          # (all of it in the tab; ?runtime=… picks another runtime)
 node scripts/run.ts serve node 8080      # the same page on the Node host: http://127.0.0.1:8080/
+                                         # (kept in data/serve-node: a restart keeps users and mounts)
 
 docker run -d --name rustfs -p 9000:9000 rustfs/rustfs   # an S3 endpoint for step 15 and the page
 ```
@@ -185,7 +188,8 @@ which is why esbuild stays in `devDependencies`.
 | `fragments/<name>/` | one folder per fragment: `api.ts` (its contract), `index.ts`, `server.ts`, `adapters.ts`, `views.ts`, `commands.ts`, `client.ts` |
 | `apps/` | `files.ts` (the Files application: the page's default), `notes.ts`, `catalog.ts` (what the host runs) |
 | `fragments/portable-text/` | the rich-text Markdown editor (Portable Text), a client half in React |
-| `fragments/workbench/`, `explorer/`, `s3/`, `l10n/` | the menus, dialogs, notifications and settings dialog; the files commands, the Explorer, File Properties, file panels; S3 storages; the display language and the texts in it |
+| `fragments/files/` | the storage behind resources, and every operation on files: opening in the editors each fragment declares (`editors.ts`), create, rename, move, copy, delete, upload, download, mounts (`operations.ts`, `ops.ts`); the text editor |
+| `fragments/workbench/`, `explorer/`, `s3/`, `l10n/` | the menus, dialogs, notifications and settings dialog; the Explorer (a tree or a list, by keys), File Properties, file panels, which run the files commands on their selection (`FileSelection`); S3 storages; the display language and the texts in it |
 | `fragments/<name>.<locale>/` | a fragment's sidecars, one per language (`explorer.fr`): a `messages.json`, an `index.ts` (`defineSidecar`), and `assets/` files replacing the fragment's in that language |
 | `fragments/<name>/assets/` | a fragment's files (icons), declared in its `index.ts` (`assets`), served as `web/build/fragments/<id>/assets/` |
 | `web/` | the page: `app.tsx` (DockView, the phone stack), `components.tsx` (shadcn components for every A2UI type), `workbench.tsx` (the menu bar, dialogs, toasts, keys, the page's texts), `files-components.tsx` (the windowed tree, file panels, the mounts table), `page-storages.ts` (OPFS and picked folders, served to the runtime over `/ws/storage/`), `vault.tsx` (the page's vault and its password dialog), `settings-dialog.tsx`, `platform.ts` (the two transports, connections), `shared-views-react/` (copied), `ui/` (shadcn/ui, copied), `styles.css` (Tailwind, the tokens, DockView's theme), `cellb-host.ts` (CellB in a Dedicated Worker, relaying the hub's WebSocket) |
@@ -240,9 +244,10 @@ which is why esbuild stays in `devDependencies`.
 - `browserType.launch: Executable doesn't exist at …/chromium_headless_shell-1243/…`:
   playwright-core wants a browser build that is not installed. The run then falls back to the
   machine's Chrome (`channel: "chrome"`). `CHROME=/path/to/chrome` picks one explicitly.
-- `Permission for folder "…" not granted (prompt): pick it again`, in the explorer after a
-  reload: a picked folder's grant lasts only as long as the page. File > Grant Folder Access
-  Again asks again.
+- `Folder "…" needs your permission again`, in the explorer after a reload: a picked folder's
+  grant lasts only as long as the page. The row's Grant Access button asks again (File > Grant
+  Folder Access Again asks for every folder). "Not in this browser" on the button: the folder was
+  picked in another browser, whose IndexedDB holds its handle; mount it here again.
 - A file changed on a mounted folder by another program shows its old text until the runtime
   sleeps: the runtime memoizes content per resource version and does not watch folders.
 - `PDF viewer failed: …` in place of a PDF: the client half could not import

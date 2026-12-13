@@ -4,8 +4,8 @@
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
-import { Delete, ShowExplorer } from "../fragments/explorer/api.ts";
-import { ListFiles, ReadFile, WriteFile } from "../fragments/files/api.ts";
+import { ShowExplorer } from "../fragments/explorer/api.ts";
+import { Delete, ListFiles, ReadFile, WriteFile } from "../fragments/files/api.ts";
 import { attenuate, hex, issueToken } from "../src/auth/auth.ts";
 import { localHost } from "../src/hosts/local-host.ts";
 import { Subscriber } from "../src/views/subscriber.ts";

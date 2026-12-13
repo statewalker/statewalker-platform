@@ -3,8 +3,7 @@
 
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
-import { EditorsFor, OpenResource, OpenWith } from "../fragments/explorer/api.ts";
-import { WriteFile } from "../fragments/files/api.ts";
+import { EditorsFor, OpenResource, OpenWith, WriteFile } from "../fragments/files/api.ts";
 import { SetSetting } from "../fragments/workbench/api.ts";
 import { localHost } from "../src/hosts/local-host.ts";
 import { Subscriber } from "../src/views/subscriber.ts";
@@ -44,7 +43,7 @@ test("Markdown opens in the editor the setting names; Open With offers the other
   expect(main(surfaceId)).toBe("MarkdownEditor");
 
   await run(SetSetting, {
-    key: "org.example.explorer/markdownEditor",
+    key: "org.example.files/markdownEditor",
     value: "portable-text/editor",
     scope: "workspace",
   });

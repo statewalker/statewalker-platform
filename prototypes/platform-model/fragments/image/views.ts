@@ -75,6 +75,7 @@ export const views = () => [
   provide(Viewer, {
     level: "resource",
     mime: IMAGES,
+    title: "Image Viewer",
     view: Editor,
     create: (resource) => ({ open: async () => editorRef(VIEWER, resource.uri) }),
   }),
