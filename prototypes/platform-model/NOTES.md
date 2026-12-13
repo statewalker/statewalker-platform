@@ -1123,6 +1123,24 @@ bytes travelled as base64 in JSON.
 - **An image in a client half is an object URL now** (`URL.createObjectURL(new Blob([bytes]))`),
   not a data URL; the image viewer's view object still sends a data URL, built by the runtime.
 
+## Reported, to do (2026-12-13)
+
+Asked by the human; not built yet.
+- **File Properties follows the active file.** Today it shows the selection of the explorer or
+  panel last used. It should show the file of the view in front (the focused editor), and the
+  selection only when the explorer is in front. Hint: the page knows the active DockView panel
+  (or the phone stack's view); it could report it to the runtime (a workbench field such as
+  `active`) that File Properties reads, the reverse of §18's `focus`.
+- **Two explorer modes: list and tree.**
+  - **List**, as in Midnight Commander: one folder's entries, `..` to go up, a click on a folder
+    enters it.
+  - **Tree**, as now.
+  - Both show, per row, the compact date, the size and a "…" button that opens the context menu.
+  - In a narrow view the size and the date may be hidden.
+  - The "…" button is always shown on touch screens (phones and tablets with no pointer:
+    `(hover: none)` / `(pointer: coarse)`); on screens with a pointer it shows on hover.
+  - The mode is per explorer (a field of its view object, like `root`), switched from its toolbar.
+
 ## Open, not answered here
 
 
