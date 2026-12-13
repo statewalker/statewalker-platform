@@ -1,12 +1,19 @@
 // The explorer's view objects, each shared by every connection (two tabs, a phone and an agent
 // see the same tree, selection and panels, and any of them may act):
 //
-//   explorer (one per workspace)  fields: selected (a URI), expanded (open folders' URIs),
-//            closed (closed projects' roots: a project, a new one too, shows open). data: rows (each project a root, then its open folders, flattened),
-//            the toolbar and context menu items, the upload target.
-//            actions: click {uri, kind}  a folder or project opens or closes, a file opens
+//   explorer, explorer-<n>  the main explorer (every project a root), and more explorers, each
+//            rooted at a folder (params.root). fields: selected (a URI), expanded (open folders'
+//            URIs), closed (closed roots: a root, a new project's too, shows open), window
+//            ({start, count}: the rows the page shows). data: total (the rows of the whole tree),
+//            offset and rows (the window's: each root, then its open folders, flattened), the
+//            selected row's index, the toolbar and context menu items, the upload target.
+//            actions: click {uri, kind}  a folder or root opens or closes, a file opens
+//                     scroll {start, count} the page shows another part of the tree
 //                     run {command, uri}  a menu item, on that entry (not waited for)
 //                     drop {from, to}     entries dragged onto a folder: asks Copy or Move
+//            The whole tree is listed once and kept (State.trees) until something in the
+//            workspace changes; a scroll only cuts another window out of it, so a folder of
+//            100 000 files sends the page a hundred rows at a time.
 //   properties (one per workspace)  the selection of the view last used: name, kind, storage,
 //            size, dates, MIME type, the editors that take it. actions: open, openWith {editor},
 //            copyPath, reveal
@@ -35,18 +42,24 @@ import { Workbench } from "../workbench/api.ts";
 import {
   CopyPath,
   Drop,
+  EditMount,
   EXPLORER,
   FILE_TRANSFER,
   type FileTransferProps,
+  Mount,
   OpenResource,
   OpenWith,
   Reveal,
+  Unmount,
 } from "./api.ts";
 import { defaultEditor, editorsOf } from "./commands.ts";
-import { kindOf, locate, parentUri } from "./ops.ts";
-import { EXPLORER_TYPE, PANEL_TYPE, PROPERTIES_TYPE, State } from "./state.ts";
+import { kindOf, locate, nameOf, parentUri } from "./ops.ts";
+import { EXPLORER_TYPE, MOUNTS_TYPE, PANEL_TYPE, PROPERTIES_TYPE, State } from "./state.ts";
 
-const MAX_ROWS = 1000;
+/** The window a new explorer sends, before the page says what it shows. */
+const WINDOW = { start: 0, count: 200 };
+/** The most rows one window holds (a page asks for what it shows, and some around it). */
+const MAX_WINDOW = 1000;
 
 interface Row {
   uri: string;
@@ -54,8 +67,14 @@ interface Row {
   name: string;
   depth: number;
   icon: string;
-  selected: boolean;
   expanded: boolean;
+  /** A root of this explorer (a project's, or the folder it is rooted at): open by default. */
+  root: boolean;
+  /** A root's mount point and storage, shown beside its name. */
+  detail?: string;
+  /** Its place in the whole tree (the page positions the row by it). */
+  index: number;
+  selected: boolean;
 }
 
 export const describeStorage = ({ backend, root, handle, s3 }: FilesSpec) =>
@@ -63,8 +82,16 @@ export const describeStorage = ({ backend, root, handle, s3 }: FilesSpec) =>
     ? `s3: ${s3.bucket}${s3.prefix ? `/${s3.prefix}` : ""} @ ${s3.endpoint}`
     : `${backend}${root || handle ? `: ${root ?? handle}` : ""}`;
 
-const ICONS: Record<string, string> = { s3: "cloud", sqlite: "database", local: "hard-drive" };
-const projectUri = (p: Project) => `resource://${p.name}`;
+const ICONS: Record<string, string> = {
+  s3: "cloud",
+  sqlite: "database",
+  node: "server",
+  local: "laptop",
+  opfs: "app-window",
+  "page-local": "laptop",
+  "page-opfs": "app-window",
+};
+const projectUri = (p: Project) => p.root;
 
 /** "7 B", "1.2 KB", "3.4 MB", in the interface language ("1,2 Ko"). */
 export const formatSize = (t: Translate, n: number) =>
@@ -80,12 +107,17 @@ const formatDate = (t: Translate, time?: number) =>
     ? new Intl.DateTimeFormat(t.locale, { dateStyle: "short", timeStyle: "short" }).format(time)
     : "";
 
-const fileIcon = (name: string) =>
-  /\.(png|jpe?g|gif|webp|svg)$/i.test(name)
-    ? "image"
-    : /\.(md|txt)$/i.test(name)
-      ? "file-text"
-      : "file";
+/** apps/files' icons by type (the page draws and colours them: web/ui/icons.tsx). */
+const fileIcon = (name: string) => {
+  const ext = name.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] ?? "";
+  if (ext === "md" || ext === "markdown") return "file-type";
+  if (ext === "json") return "file-json";
+  if (ext === "pdf") return "file-pdf";
+  if (/^(png|jpe?g|gif|webp|svg|avif)$/.test(ext)) return "file-image";
+  if (/^(ts|tsx|js|jsx|mjs|css|html|htm|xml|sh|py)$/.test(ext)) return "file-code";
+  if (/^(txt|csv|log|ya?ml|toml|ini)$/.test(ext)) return "file-text";
+  return "file";
+};
 
 /** Folders first (setting), then by name, numbers in order. */
 const order = (foldersFirst: boolean) => (a: { kind: string; name: string }, b: typeof a) =>
@@ -103,65 +135,96 @@ async function settingsOf(workspace: Workspace) {
   };
 }
 
-/** Each project a root row, then its open folders' entries. */
+/** An explorer's roots: the folder it is rooted at, else every project's root. */
+const rootsOf = (workspace: Workspace, object: View): string[] =>
+  object.params.root ? [object.params.root] : workspace.projects().map(projectUri);
+
+/** The whole tree: each root, then its open folders' entries (not yet marked selected). */
 async function treeRows(workspace: Workspace, object: View): Promise<Row[]> {
   const { showHidden, foldersFirst } = await settingsOf(workspace);
-  const roots = workspace.projects();
   const expanded = new Set<string>(object.fields.expanded ?? []);
   const closed = new Set<string>(object.fields.closed ?? []);
-  const selected = object.fields.selected;
   const out: Row[] = [];
-  for (const project of roots) {
+  const push = (r: Omit<Row, "index" | "selected">) =>
+    out.push({ ...r, index: out.length, selected: false });
+  for (const rootUri of rootsOf(workspace, object)) {
+    const open = !closed.has(rootUri);
+    let at: ReturnType<typeof locate>;
+    try {
+      at = locate(workspace, rootUri);
+    } catch (e) {
+      push({
+        ...{ uri: `${rootUri}#error`, kind: "error", depth: 0, icon: "alert" },
+        ...{ name: String((e as Error)?.message ?? e), expanded: false, root: false },
+      });
+      continue;
+    }
+    const project = at.resource.project;
+    const isProject = at.path === "/";
     const storage = project.require(ProjectFiles);
-    const uri = projectUri(project);
-    const open = !closed.has(uri);
-    out.push({
-      uri,
-      kind: "mount",
-      name: `${project.name} · ${describeStorage(storage.spec)}`,
+    push({
+      uri: rootUri,
+      kind: isProject ? "mount" : "directory",
+      name: isProject ? project.title : `${project.title}: ${at.resource.path}`,
+      detail: `/${isProject ? project.mountPoint : `${project.mountPoint}/${at.resource.path}`} · ${describeStorage(storage.spec)}`,
       depth: 0,
-      icon: ICONS[storage.spec.backend] ?? "folder",
-      selected: selected === uri,
+      icon: isProject ? (ICONS[storage.spec.backend] ?? "folder") : "folder-open",
       expanded: open,
+      root: true,
     });
     if (!open) continue;
+    const base = projectUri(project);
     const walk = async (path: string, depth: number) => {
       const entries = [];
       for await (const e of storage.files.list(path))
         if (showHidden || !e.name.startsWith(".")) entries.push(e);
       entries.sort(order(foldersFirst));
       for (const e of entries) {
-        if (out.length >= MAX_ROWS) return;
-        const child = `${uri}${e.path}`;
+        const child = `${base}${e.path}`;
         const isOpen = e.kind === "directory" && expanded.has(child);
-        out.push({
+        push({
           uri: child,
           kind: e.kind,
           name: e.name,
           depth,
           icon: e.kind === "directory" ? (isOpen ? "folder-open" : "folder") : fileIcon(e.name),
-          selected: selected === child,
           expanded: isOpen,
+          root: false,
         });
         if (isOpen) await walk(e.path, depth + 1);
       }
     };
     try {
-      await walk("/", 1);
+      await walk(at.path, 1);
     } catch (e) {
-      // a local folder whose grant is gone, an S3 bucket that refuses the key
-      out.push({
-        uri: `${uri}#error`,
-        kind: "error",
-        name: String((e as Error)?.message ?? e),
-        depth: 1,
-        icon: "alert",
-        selected: false,
-        expanded: false,
+      // a local folder whose grant is gone, an S3 bucket that refuses the key, a page gone
+      push({
+        ...{ uri: `${rootUri}#error`, kind: "error", depth: 1, icon: "alert" },
+        ...{ name: String((e as Error)?.message ?? e), expanded: false, root: false },
       });
     }
   }
   return out;
+}
+
+/** The whole tree, from the cache while nothing it depends on changed. */
+async function cachedTree(workspace: Workspace, object: View): Promise<Row[]> {
+  const state = workspace.require(State);
+  const { showHidden, foldersFirst } = await settingsOf(workspace);
+  const key = JSON.stringify([
+    state.generation,
+    object.params.root,
+    workspace.projects().map((p) => p.name),
+    object.fields.expanded,
+    object.fields.closed,
+    showHidden,
+    foldersFirst,
+  ]);
+  const cached = state.trees.get(object.id);
+  if (cached?.key === key) return cached.rows as Row[];
+  const rows = await treeRows(workspace, object);
+  state.trees.set(object.id, { key, rows });
+  return rows;
 }
 
 /** Runs a command without waiting for it: a failure becomes an error notification. */
@@ -185,27 +248,35 @@ const fromList = (v: unknown) =>
 export const views = () => [
   viewType({
     type: EXPLORER_TYPE,
-    fields: ["selected", "expanded", "closed"],
-    data: ["rows", "toolbar", "menu", "upload", "labels"],
+    fields: ["selected", "expanded", "closed", "window"],
+    data: ["rows", "total", "offset", "selectedIndex", "toolbar", "menu", "upload", "labels"],
     async load(object, { workspace }) {
       const l10n = workspace.require(L10n);
       const t = await l10n.translator(EXPLORER);
       object.fields.selected ??= "";
-      object.data.rows = await treeRows(workspace, object);
+      object.fields.window ??= WINDOW;
+      const all = await cachedTree(workspace, object);
+      const selected: string = object.fields.selected;
+      const { start, count } = object.fields.window as typeof WINDOW;
+      const from = Math.max(0, Math.min(Number(start) || 0, all.length - 1));
+      object.data.total = all.length;
+      object.data.offset = from;
+      object.data.rows = all
+        .slice(from, from + Math.min(MAX_WINDOW, Number(count) || WINDOW.count))
+        .map((r) => ({ ...r, selected: r.uri === selected }));
+      const row = all.find((r) => r.uri === selected);
+      object.data.selectedIndex = row ? row.index : -1;
       object.data.toolbar = await l10n.menus(workspace.registry.menus("explorer/title"));
       object.data.menu = await l10n.menus(workspace.registry.menus("explorer/context"));
-      object.data.labels = { title: t("explorer.title", "Explorer") };
-      const selected: string = object.fields.selected;
-      const row = (object.data.rows as Row[]).find((r) => r.uri === selected);
-      const first = workspace.projects()[0];
+      object.data.labels = {
+        title: object.params.root
+          ? t("explorer.titleAt", "Explorer: {folder}", { folder: nameOf(object.params.root) })
+          : t("explorer.title", "Explorer"),
+        empty: t("explorer.empty", "Nothing here"),
+      };
+      const first = rootsOf(workspace, object)[0];
       object.data.upload = {
-        folder: !row
-          ? first
-            ? projectUri(first)
-            : ""
-          : row.kind === "file"
-            ? parentUri(row.uri)
-            : row.uri,
+        folder: !row ? (first ?? "") : row.kind === "file" ? parentUri(row.uri) : row.uri,
         selected: row?.kind === "file" ? row.uri : "",
         uploadLabel: t("transfer.upload", "Upload"),
         filesLabel: t("transfer.files", "Upload files"),
@@ -220,23 +291,9 @@ export const views = () => [
       text("head.title", bind("/labels/title"), "h4"),
       // the toolbar's items, icons from the explorer's assets (web/workbench.tsx `Toolbar`)
       { id: "tools", component: "Toolbar", menu: "toolbar" },
-      {
-        id: "tree",
-        component: "Column",
-        children: { componentId: "entry", path: "/rows" },
-      },
-      {
-        id: "entry",
-        component: "TreeRow",
-        label: bind("name"),
-        depth: bind("depth"),
-        icon: bind("icon"),
-        kind: bind("kind"),
-        uri: bind("uri"),
-        selected: bind("selected"),
-        expanded: bind("expanded"),
-        action: { event: { name: "click", context: { uri: bind("uri"), kind: bind("kind") } } },
-      },
+      // the window of rows, drawn by the page as a list as tall as the whole tree
+      // (web/files-components.tsx `FilesTree`), which sends `click` and `scroll`
+      { id: "tree", component: "FilesTree" },
       {
         id: "transfer",
         component: FILE_TRANSFER,
@@ -254,11 +311,18 @@ export const views = () => [
         object.fields.selected = uri;
         if (input.kind === "file") detach(scope, OpenResource, { uri, reveal: false });
         else if (input.kind === "directory" || input.kind === "mount") {
-          const key = input.kind === "mount" ? "closed" : "expanded";
+          const root = rootsOf(scope.workspace, object).includes(uri);
+          const key = root ? "closed" : "expanded";
           const set = new Set<string>(object.fields[key] ?? []);
           if (!set.delete(uri)) set.add(uri);
           object.fields[key] = [...set];
         }
+      },
+      async scroll({ object, input }) {
+        object.fields.window = {
+          start: Math.max(0, Math.floor(Number(input.start) || 0)),
+          count: Math.max(1, Math.min(MAX_WINDOW, Math.floor(Number(input.count) || 0))),
+        };
       },
       async run({ object, input, scope }) {
         scope.workspace.require(State).lastView = object.id;
@@ -267,6 +331,71 @@ export const views = () => [
       },
       async drop({ input, scope }) {
         detach(scope, Drop, { from: fromList(input.from), to: String(input.to) });
+      },
+    },
+  }),
+
+  // Every mount: its name, its mount point, its storage; edited, added and unmounted by the
+  // page's table in the settings dialog (web/files-components.tsx `MountsTable`), each through
+  // its command (EditMount, Mount, Unmount), which agents call the same way.
+  viewType({
+    type: MOUNTS_TYPE,
+    data: ["mounts", "backends", "labels"],
+    async load(object, { workspace, runtime }) {
+      const t = await workspace.require(L10n).translator(EXPLORER);
+      object.data.mounts = workspace.projects().map((p) => {
+        const { spec } = p.require(ProjectFiles);
+        return {
+          name: p.name,
+          title: p.title,
+          mountPoint: p.mountPoint,
+          storage: describeStorage(spec),
+          icon: ICONS[spec.backend] ?? "folder",
+        };
+      });
+      // what a new mount may be kept in, here (a page adds its own browser storages)
+      object.data.backends = runtime
+        .backends()
+        .filter((b) => b === "sqlite" || b === "node" || b === "opfs");
+      object.data.labels = {
+        name: t("mounts.name", "Name"),
+        mountPoint: t("mounts.mountPoint", "Mount point"),
+        storage: t("mounts.storage", "Storage"),
+        save: t("mounts.save", "Save"),
+        unmount: t("mounts.unmount", "Unmount…"),
+        add: t("mounts.add", "Add Mount"),
+        root: t("mounts.root", "Folder or name in the storage"),
+        backend: {
+          sqlite: t("mounts.backend.sqlite", "Database (this runtime)"),
+          node: t("mounts.backend.node", "A folder of the server"),
+          opfs: t("mounts.backend.opfs", "The browser's private storage (in this tab)"),
+          "page-opfs": t("mounts.backend.pageOpfs", "This browser's private storage"),
+          "page-local": t("mounts.backend.pageLocal", "A folder of this computer…"),
+        },
+      };
+    },
+    components: () => [{ id: "root", component: "MountsTable" }],
+    actions: {
+      async save({ input, scope }) {
+        detach(scope, EditMount, {
+          name: String(input.name),
+          title: String(input.title ?? ""),
+          mountPoint: String(input.mountPoint ?? ""),
+        });
+      },
+      async add({ input, scope }) {
+        const str = (k: string) => (input[k] ? String(input[k]) : undefined);
+        detach(scope, Mount, {
+          name: String(input.name),
+          backend: String(input.backend),
+          ...(str("title") ? { title: str("title") } : {}),
+          ...(str("mountPoint") ? { mountPoint: str("mountPoint") } : {}),
+          ...(str("root") ? { root: str("root") } : {}),
+          ...(str("handle") ? { handle: str("handle") } : {}),
+        });
+      },
+      async unmount({ input, scope }) {
+        detach(scope, Unmount, { name: String(input.name) });
       },
     },
   }),
@@ -381,7 +510,7 @@ export const views = () => [
       let folder = locate(workspace, object.fields.folder);
       if ((await kindOf(folder).catch(() => undefined)) !== "directory") {
         // gone (deleted, moved): back to its project's root
-        folder = locate(workspace, `resource://${folder.resource.project.name}`);
+        folder = locate(workspace, folder.resource.project.root);
         object.fields.folder = folder.uri;
         object.fields.selection = [];
       }
@@ -448,11 +577,11 @@ export const views = () => [
         }),
       ];
       const segments = folder.resource.path ? folder.resource.path.split("/") : [];
-      const project = folder.resource.project.name;
+      const project = folder.resource.project;
       object.data.crumbs = [
-        { uri: `resource://${project}`, label: project },
+        { uri: project.root, label: project.title },
         ...segments.map((s, i) => ({
-          uri: `resource://${project}/${segments.slice(0, i + 1).join("/")}`,
+          uri: `${project.root}/${segments.slice(0, i + 1).join("/")}`,
           label: s,
         })),
       ];

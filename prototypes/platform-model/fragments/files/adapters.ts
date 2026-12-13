@@ -1,10 +1,13 @@
 // The files fragment's adapters: every project gets its storage as a FilesApi (a webrun-files-rpc
-// client whose calls go to this fragment's instance), every resource its content through it.
+// client whose calls go to this fragment's instance, or for a storage a page holds, to that
+// page), every resource its content through it.
 
 import { tryReadFile, tryReadText, writeText } from "@statewalker/webrun-files";
 import { type FilesRpc, newFilesRpcClient } from "@statewalker/webrun-files-rpc";
 import { provide } from "../../src/model/fragment.ts";
+import { PageFiles } from "../../src/model/runtime-api.ts";
 import type { Project } from "../../src/model/workspace.ts";
+import { isPageBackend } from "../../src/storage/page-files.ts";
 import { FileContent, type FilesSpec, ProjectFiles } from "./api.ts";
 import type { Link } from "./server.ts";
 
@@ -22,11 +25,16 @@ export const adapters = (f: Link) => [
     level: "project",
     create: (project) => {
       const spec = storageOf(project);
+      // a storage a page holds is called through the page; any other, through this
+      // fragment's instance
+      const page = isPageBackend(spec.backend) ? project.workspace.require(PageFiles) : undefined;
       const rpc = new Proxy({} as FilesRpc, {
         get:
           (_, method) =>
           (...args: unknown[]) =>
-            f.server.rpc(spec, method as keyof FilesRpc, args),
+            page
+              ? page.call(spec, method as string, args)
+              : f.server.rpc(spec, method as keyof FilesRpc, args),
       });
       const files = newFilesRpcClient({ rpc });
       return {
@@ -36,7 +44,7 @@ export const adapters = (f: Link) => [
           const uris: string[] = [];
           for await (const e of files.list("/", { recursive: true })) {
             if (e.kind === "file" && !e.path.split("/").some((s) => s.startsWith(".")))
-              uris.push(`resource://${project.name}${e.path}`);
+              uris.push(`${project.root}${e.path}`);
             if (uris.length >= LIST_LIMIT) break;
           }
           return uris;

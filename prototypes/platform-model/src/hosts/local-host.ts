@@ -56,8 +56,9 @@ export function localHost(catalog: Catalog) {
     env,
     api: (kind: Kind, name: string, method: string, ...args: unknown[]) =>
       kinds[kind].getByName(name).call(method, args),
-    /** A subscriber connection to the view hub of runtime `name`: the client's end. */
-    connect(name: string): Port {
+    /** A subscriber connection to the view hub of runtime `name` (or, `storage`, a page's
+     * storage connection to it): the client's end. */
+    connect(name: string, kind: "runtime" | "storage" = "runtime"): Port {
       const key = `runtime:${name}`;
       const storage = disks.get(key) ?? newFakeDoStorage();
       disks.set(key, storage);
@@ -66,7 +67,8 @@ export function localHost(catalog: Catalog) {
       live.set(key, cell);
       const channel = new MessageChannel();
       channels.add(channel);
-      cell.serve(channel.port1);
+      if (kind === "storage") cell.serveStorage(channel.port1 as never);
+      else cell.serve(channel.port1);
       return channel.port2;
     },
     sleep: () => {

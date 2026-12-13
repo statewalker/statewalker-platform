@@ -98,7 +98,7 @@ export const commands = () => [
         return {
           entries: workspace
             .projects()
-            .map((p): Entry => ({ uri: `resource://${p.name}`, name: p.name, kind: "directory" })),
+            .map((p): Entry => ({ uri: p.root, name: p.title, kind: "directory" })),
         };
       const { resource, files, path } = locate(workspace, uri);
       const base = uri.replace(/\/$/, "");

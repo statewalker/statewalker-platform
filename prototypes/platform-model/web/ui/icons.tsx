@@ -1,74 +1,161 @@
-// PROTOTYPE: the few icons the page draws, as inline SVG. COPIED paths from Lucide
-// (https://lucide.dev, ISC license, NOTES.md §14): folder, folder-open, file, file-text, image,
-// cloud, database, hard-drive, chevron-right, chevron-down, circle-alert, x, arrow-up, check, info,
-// search, rotate-ccw.
+// PROTOTYPE: the icons the page draws, by name: Lucide's (lucide-react, ISC), as apps/files draws
+// them (statewalker-platform packages-react/files.view.react/src/icons.tsx), with its colours per
+// file type. The runtime sends names ("file-code", "cloud"), never markup: an unknown name draws
+// a plain file. A name with a "/" is a fragment's asset (an SVG drawn as a mask in the text's
+// colour, so it follows the theme like the named ones).
 
-import type { ReactNode } from "react";
+import {
+  AlertCircle,
+  AppWindow,
+  ArrowUp,
+  BookOpen,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  ChevronsDownUp,
+  ClipboardPaste,
+  Cloud,
+  Columns2,
+  Copy,
+  CopyPlus,
+  Database,
+  Eye,
+  File,
+  FileCode,
+  FileImage,
+  FileInput,
+  FileJson,
+  FilePen,
+  FilePlus,
+  Files,
+  FileText,
+  FileType,
+  Folder,
+  FolderOpen,
+  FolderPlus,
+  FolderTree,
+  Globe,
+  HardDrive,
+  Info,
+  Laptop,
+  Link,
+  type LucideIcon,
+  Moon,
+  NotebookPen,
+  Pencil,
+  RefreshCw,
+  RotateCcw,
+  Save,
+  Scissors,
+  Search,
+  Server,
+  Settings,
+  SquareSplitHorizontal,
+  Trash2,
+  Unplug,
+  Upload,
+  X,
+} from "lucide-react";
 import { cn } from "./utils.ts";
 
-const FILE = [
-  <path key="a" d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />,
-  <path key="b" d="M14 2v4a2 2 0 0 0 2 2h4" />,
-];
-
-const PATHS: Record<string, ReactNode> = {
-  folder: (
-    <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
-  ),
-  "folder-open": (
-    <path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" />
-  ),
-  file: FILE,
-  "file-text": [
-    ...FILE,
-    <path key="c" d="M10 9H8" />,
-    <path key="d" d="M16 13H8" />,
-    <path key="e" d="M16 17H8" />,
-  ],
-  image: [
-    <rect key="a" width="18" height="18" x="3" y="3" rx="2" ry="2" />,
-    <circle key="b" cx="9" cy="9" r="2" />,
-    <path key="c" d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />,
-  ],
-  cloud: <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" />,
-  database: [
-    <ellipse key="a" cx="12" cy="5" rx="9" ry="3" />,
-    <path key="b" d="M3 5V19A9 3 0 0 0 21 19V5" />,
-    <path key="c" d="M3 12A9 3 0 0 0 21 12" />,
-  ],
-  "hard-drive": [
-    <line key="a" x1="22" x2="2" y1="12" y2="12" />,
-    <path
-      key="b"
-      d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"
-    />,
-    <line key="c" x1="6" x2="6.01" y1="16" y2="16" />,
-  ],
-  "chevron-right": <path d="m9 18 6-6-6-6" />,
-  "chevron-down": <path d="m6 9 6 6 6-6" />,
-  alert: [
-    <circle key="a" cx="12" cy="12" r="10" />,
-    <line key="b" x1="12" x2="12" y1="8" y2="12" />,
-    <line key="c" x1="12" x2="12.01" y1="16" y2="16" />,
-  ],
-  x: [<path key="a" d="M18 6 6 18" />, <path key="b" d="m6 6 12 12" />],
-  search: [<circle key="a" cx="11" cy="11" r="8" />, <path key="b" d="m21 21-4.3-4.3" />],
-  "rotate-ccw": [
-    <path key="a" d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />,
-    <path key="b" d="M3 3v5h5" />,
-  ],
-  "arrow-up": [<path key="a" d="m5 12 7-7 7 7" />, <path key="b" d="M12 19V5" />],
-  check: <path d="M20 6 9 17l-5-5" />,
-  info: [
-    <circle key="a" cx="12" cy="12" r="10" />,
-    <path key="b" d="M12 16v-4" />,
-    <path key="c" d="M12 8h.01" />,
-  ],
+const ICONS: Record<string, LucideIcon> = {
+  // entries
+  folder: Folder,
+  "folder-open": FolderOpen,
+  file: File,
+  "file-text": FileText,
+  "file-type": FileType,
+  "file-code": FileCode,
+  "file-json": FileJson,
+  "file-image": FileImage,
+  image: FileImage,
+  "file-pdf": FileText,
+  // storages
+  cloud: Cloud,
+  database: Database,
+  "hard-drive": HardDrive,
+  server: Server,
+  laptop: Laptop,
+  "app-window": AppWindow,
+  // chrome
+  alert: AlertCircle,
+  "arrow-up": ArrowUp,
+  "book-open": BookOpen,
+  check: Check,
+  "chevron-down": ChevronDown,
+  "chevron-right": ChevronRight,
+  "chevrons-down-up": ChevronsDownUp,
+  "clipboard-paste": ClipboardPaste,
+  "columns-2": Columns2,
+  copy: Copy,
+  "copy-plus": CopyPlus,
+  eye: Eye,
+  "file-input": FileInput,
+  "file-pen": FilePen,
+  "file-plus": FilePlus,
+  files: Files,
+  "folder-plus": FolderPlus,
+  "folder-tree": FolderTree,
+  globe: Globe,
+  info: Info,
+  link: Link,
+  moon: Moon,
+  "notebook-pen": NotebookPen,
+  pencil: Pencil,
+  "refresh-cw": RefreshCw,
+  "rotate-ccw": RotateCcw,
+  save: Save,
+  scissors: Scissors,
+  search: Search,
+  settings: Settings,
+  split: SquareSplitHorizontal,
+  "trash-2": Trash2,
+  unplug: Unplug,
+  upload: Upload,
+  x: X,
 };
 
-/** An icon by name, or a fragment's asset by its URL ("fragments/<id>/assets/x.svg"): drawn as a
- * mask in the text's colour, as the named ones are. */
-export function Icon({ name, className }: { name: string; className?: string }) {
+/** apps/files' colours: folders amber, Markdown sky, JSON yellow, images fuchsia, code blue. */
+const COLORS: Record<string, string> = {
+  folder: "text-amber-600 dark:text-amber-500",
+  "folder-open": "text-amber-600 dark:text-amber-500",
+  "file-type": "text-sky-600 dark:text-sky-400",
+  "file-json": "text-yellow-600 dark:text-yellow-500",
+  "file-image": "text-fuchsia-600 dark:text-fuchsia-400",
+  image: "text-fuchsia-600 dark:text-fuchsia-400",
+  "file-code": "text-blue-600 dark:text-blue-400",
+  "file-pdf": "text-red-600 dark:text-red-400",
+  cloud: "text-primary",
+  database: "text-primary",
+  "hard-drive": "text-primary",
+  server: "text-primary",
+  laptop: "text-primary",
+  "app-window": "text-primary",
+};
+
+/** The icon of a file, by its name (the explorer sends the same names from the runtime). */
+export function fileIconName(name: string): string {
+  const ext = name.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] ?? "";
+  if (ext === "md" || ext === "markdown") return "file-type";
+  if (ext === "json") return "file-json";
+  if (ext === "pdf") return "file-pdf";
+  if (/^(png|jpe?g|gif|webp|svg|avif)$/.test(ext)) return "file-image";
+  if (/^(ts|tsx|js|jsx|mjs|css|html|htm|xml|sh|py)$/.test(ext)) return "file-code";
+  if (/^(txt|csv|log|ya?ml|toml|ini)$/.test(ext)) return "file-text";
+  return "file";
+}
+
+/** An icon by name (coloured as apps/files colours it, unless `plain`), or a fragment's asset by
+ * its URL ("fragments/<id>/assets/x.svg"). */
+export function Icon({
+  name,
+  className,
+  plain,
+}: {
+  name: string;
+  className?: string;
+  plain?: boolean;
+}) {
   if (name.includes("/"))
     return (
       <span
@@ -78,18 +165,12 @@ export function Icon({ name, className }: { name: string; className?: string }) 
         style={{ mask: `url("${new URL(name, import.meta.url)}") center / contain no-repeat` }}
       />
     );
+  const Lucide = ICONS[name] ?? File;
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={cn("size-4 shrink-0", className)}
+    <Lucide
+      data-icon={name}
       aria-hidden
-    >
-      {PATHS[name] ?? PATHS.file}
-    </svg>
+      className={cn("size-4 shrink-0", !plain && COLORS[name], className)}
+    />
   );
 }

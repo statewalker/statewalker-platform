@@ -149,8 +149,12 @@ export class Registry {
       .sort((a, b) => (a.s.order ?? 0) - (b.s.order ?? 0) || a.i - b.i)
       .map(({ s }) => s);
     const ids = new Set<string>();
-    for (const s of settings)
-      s.group.split(".").forEach((_, i, parts) => {
+    // the groups with settings, and those that show a view; each with its parents
+    for (const group of [
+      ...settings.map((s) => s.group),
+      ...this.#settingsGroups.filter((g) => g.view).map((g) => g.id),
+    ])
+      group.split(".").forEach((_, i, parts) => {
         ids.add(parts.slice(0, i + 1).join("."));
       });
     const groups = [...ids].map((id): SettingsGroup & { parent?: string; source?: string } => {

@@ -28,10 +28,19 @@ import type { Adaptable } from "../model/adaptable.ts";
 import type { Catalog } from "../model/catalog.ts";
 import { checkRequires, contribute } from "../model/fragment.ts";
 import { Registry } from "../model/registry.ts";
-import { type RuntimeApi, Settings, type SettingsApi, Vault, Views } from "../model/runtime-api.ts";
+import {
+  PageFiles,
+  type RuntimeApi,
+  Settings,
+  type SettingsApi,
+  Vault,
+  Views,
+} from "../model/runtime-api.ts";
 import { type ProjectDeclaration, ResourceView, Workspace } from "../model/workspace.ts";
+import type { FilesSpec } from "../storage/files-backends.ts";
 import { filesBackends } from "../storage/files-backends.ts";
 import { type Kv, sqlKv } from "../storage/kv.ts";
+import { type FramePort, PageFilesHub } from "../storage/page-files.ts";
 import { type Port, RuntimeViews, type ViewRef } from "../views/runtime-views.ts";
 import type { Env } from "./env.ts";
 
@@ -81,6 +90,7 @@ export class RuntimeCell {
   #runtime: RuntimeApi = {
     addProject: (declaration) => this.addProject(declaration),
     removeProject: (name) => this.removeProject(name),
+    updateProject: (name, patch) => this.updateProject(name, patch),
     run: async (command, args) => (await this.run(command.id, args)) as never,
     backends: filesBackends,
   };
@@ -229,6 +239,14 @@ export class RuntimeCell {
     };
   }
 
+  /** The storages pages hold, served over their storage connections. */
+  #pageFiles = new PageFilesHub();
+
+  /** Serves one page's storage connection (src/storage/page-files.ts); returns what stops it. */
+  serveStorage(port: FramePort): () => void {
+    return this.#pageFiles.serve(port);
+  }
+
   /** The surfaces the hub serves (for logs and checks). */
   async views() {
     return (await this.#views()).snapshot();
@@ -278,6 +296,16 @@ export class RuntimeCell {
       this.kv.put("config", config);
     }
     this.#ws.addProject(declaration);
+    return config.projects;
+  }
+
+  updateProject(name: string, patch: { title?: string; mountPoint?: string }) {
+    const project = this.#ws.updateProject(name, patch);
+    const config = this.config;
+    config.projects = config.projects.map((p) =>
+      (typeof p === "string" ? p : p.name) === name ? project.options : p,
+    );
+    this.kv.put("config", config);
     return config.projects;
   }
 
@@ -451,6 +479,17 @@ export class RuntimeCell {
         get: async (id: string) => this.#hubNow().get(id),
         update: async (id: string, fields: Record<string, unknown>) =>
           this.#hubNow().update(id, fields),
+      }),
+    });
+
+    // Storages pages hold (page-opfs, page-local), reached over the page's connection.
+    registry.add({
+      id: PageFiles.id,
+      level: "workspace",
+      source: "runtime",
+      create: () => ({
+        call: (spec: FilesSpec, method: string, args: unknown[]) =>
+          this.#pageFiles.call(spec, method as never, args),
       }),
     });
 

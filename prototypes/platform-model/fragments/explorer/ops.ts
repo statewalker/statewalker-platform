@@ -29,7 +29,7 @@ export interface Located {
 export function locate(workspace: Workspace, uri: string): Located {
   const resource = workspace.resource(uri.replace(/\/+$/, ""));
   return {
-    uri: resource.path ? resource.uri : `resource://${resource.project.name}`,
+    uri: resource.path ? resource.uri : resource.project.root,
     resource,
     files: resource.project.require(ProjectFiles).files,
     path: `/${resource.path}`,

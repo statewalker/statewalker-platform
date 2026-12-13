@@ -8,7 +8,8 @@
 //
 // Subscribers of the runtime's view hub connect with a WebSocket: GET /ws/runtime/<name> is
 // forwarded to that runtime's Durable Object, which accepts the socket and serves its hub over it
-// (src/cells/runtime-cell.ts `serve`). The socket is a standard one (`accept()`), so the object
+// (src/cells/runtime-cell.ts `serve`). A page serves the storages it holds to the runtime the same
+// way, GET /ws/storage/<name> (`serveStorage`). The socket is a standard one (`accept()`), so the object
 // stays in memory while someone watches; hibernatable sockets are not tried here (NOTES.md §11).
 
 import { DurableObject } from "cloudflare:workers";
@@ -35,14 +36,18 @@ abstract class Cell extends DurableObject<Env> {
 export class AppRuntimeDO extends Cell {
   cell = new RuntimeCell(this.ctx.storage, this.env, catalog);
 
-  /** A subscriber connection to the view hub. */
+  /** A subscriber connection to the view hub (/ws/runtime/…), or a page's storage connection
+   * (/ws/storage/…: the storages it holds, src/storage/page-files.ts). */
   fetch(request: Request): Response {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket")
       return new Response("expected a WebSocket upgrade", { status: 426 });
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
     server.accept();
-    const stop = this.cell.serve(socketPort(server));
+    const port = socketPort(server);
+    const stop = new URL(request.url).pathname.startsWith("/ws/storage/")
+      ? this.cell.serveStorage(port)
+      : this.cell.serve(port);
     server.addEventListener("close", () => stop());
     server.addEventListener("error", () => stop());
     return new Response(null, { status: 101, webSocket: client } as ResponseInit);
@@ -63,7 +68,7 @@ const BINDINGS = { runtime: "RUNTIME", fragment: "FRAGMENT", profile: "PROFILE" 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const [, api, kind, method] = new URL(request.url).pathname.split("/");
-    if (api === "ws" && kind === "runtime" && method)
+    if (api === "ws" && (kind === "runtime" || kind === "storage") && method)
       return env.RUNTIME.getByName(decodeURIComponent(method)).fetch(request);
     const binding = BINDINGS[kind as keyof typeof BINDINGS];
     if (api !== "api" || !binding || request.method !== "POST")

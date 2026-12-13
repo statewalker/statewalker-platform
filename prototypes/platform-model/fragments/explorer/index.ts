@@ -15,10 +15,10 @@ import { Settings, Views } from "../../src/model/runtime-api.ts";
 import { FileContent, ProjectFiles } from "../files/api.ts";
 import { L10n } from "../l10n/api.ts";
 import { Workbench } from "../workbench/api.ts";
-import { EXPLORER, FILE_TRANSFER } from "./api.ts";
+import { EXPLORER, FILE_TRANSFER, MOUNTS_VIEW } from "./api.ts";
 import { commands } from "./commands.ts";
 import { menus } from "./menus.ts";
-import { FilesState, State } from "./state.ts";
+import { FilesState, MOUNTS_TYPE, State } from "./state.ts";
 import { views } from "./views.ts";
 
 const defaults = { showHidden: false, foldersFirst: true, confirmDelete: true, associations: "" };
@@ -36,6 +36,14 @@ const settings = () => [
     id: "files.editors",
     title: "Editors",
     description: "Which editor opens a file",
+  }),
+  settingsGroup({
+    id: "files.mounts",
+    title: "Mounts",
+    description:
+      "Each storage's name, and its mount point: the path its files are at (resource://<mount point>/…)",
+    order: -1,
+    view: { id: MOUNTS_VIEW, type: MOUNTS_TYPE },
   }),
   own({
     key: "showHidden",

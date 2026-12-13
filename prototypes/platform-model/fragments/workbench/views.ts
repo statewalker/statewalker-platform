@@ -22,7 +22,7 @@
 // after Theia's preferences view (groups as a tree, search, User and Workspace scopes, reset).
 
 import { viewType } from "../../src/model/fragment.ts";
-import { Settings } from "../../src/model/runtime-api.ts";
+import { Settings, Views } from "../../src/model/runtime-api.ts";
 import { commandToken } from "../../src/model/tokens.ts";
 import type { Workspace } from "../../src/model/workspace.ts";
 import { L10n, type Translate } from "../l10n/api.ts";
@@ -159,6 +159,10 @@ export const views = () => [
         }),
       );
       object.data.pages = await l10n.menus(workspace.registry.menus("settings"));
+      // the views groups show, open while the dialog is (not waited for: a view's load may read
+      // the settings, and this load holds them)
+      const views = workspace.require(Views);
+      for (const g of groups) if (g.view) void views.open(g.view);
     },
     // A setting set elsewhere (a command, an agent) shows here at the next reload.
     components: () => [{ id: "root", component: "SettingsDialog" }],

@@ -281,7 +281,7 @@ export const commands = () => [
       }
       const views = workspace.require(Views);
       for (const v of await views.list())
-        if (v.startsWith(`editor:resource://${project.name}/`)) views.close(v);
+        if (v.startsWith(`editor:${project.root}/`)) views.close(v);
       runtime.removeProject(project.name);
       await refresh(workspace);
       return { removed: true };

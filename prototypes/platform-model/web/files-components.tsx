@@ -2,8 +2,12 @@
 // Tailwind. Each draws its view object's data model and sends back the object's
 // actions; none runs a command itself:
 //
-//   TreeRow      a row of the explorer: a project's root, a folder (a chevron), a file; click,
-//                right-click (the context menu of the object's `/menu`), drag, drop onto a folder
+//   FilesTree    an explorer's tree, windowed: only the rows on screen are drawn, and only a
+//                window of the whole tree is sent; a row is a root, a folder (a chevron) or a
+//                file: click, right-click (the context menu of the object's `/menu`), drag, drop
+//                onto a folder
+//   MountsTable  the mounts, in the settings dialog: name and mount point of each, edited in
+//                place; add one (a storage of the host, or one this browser holds), unmount
 //   FilePanel    a file panel: breadcrumb, columns sorted by a click, `..`, Ctrl/Shift-click to
 //                select several, double click or Enter to open, Backspace to go up, drag and drop
 //
@@ -12,65 +16,201 @@
 // in the tree, no column resizing.
 
 import { useEffect, useRef, useState } from "react";
+import { mountBrowserStorage, mountLocalFolder, pageStorages } from "./page-storages.ts";
 import type { ComponentProps } from "./shared-views-react/index.ts";
-import { Icon } from "./ui/icons.tsx";
+import { Button } from "./ui/button.tsx";
+import { fileIconName, Icon } from "./ui/icons.tsx";
+import { Input } from "./ui/input.tsx";
 import { cn } from "./ui/utils.ts";
-import { dragProps, runOn, useContextMenu, useDrop, useModel, useT } from "./workbench.tsx";
+import {
+  dragProps,
+  runOn,
+  useContextMenu,
+  useDrop,
+  useModel,
+  useNarrow,
+  useT,
+} from "./workbench.tsx";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
 type Json = any;
 const str = (v: unknown) => (v === undefined || v === null ? "" : String(v));
 
-export function TreeRow(p: ComponentProps) {
-  const { props } = p;
-  const kind = str(props.kind);
-  const uri = str(props.uri);
+/** A row's height: a phone's tap target is taller (the list is positioned by it). */
+const ROW = { desktop: 28, phone: 40 };
+/** Rows drawn beyond the visible ones, and asked for beyond them. */
+const OVERSCAN = { draw: 10, ask: 60 };
+
+/** The nearest ancestor that scrolls: the panel, or on phones the page's stack. */
+function scrollParent(el: HTMLElement): HTMLElement {
+  for (let p = el.parentElement; p; p = p.parentElement)
+    if (/(auto|scroll)/.test(getComputedStyle(p).overflowY)) return p;
+  return document.scrollingElement as HTMLElement;
+}
+
+/** The explorer's tree: a list as tall as the whole tree, in its panel's scroll, drawing only the
+ * rows the panel shows. The runtime sends a window of rows (`/rows` from `/offset`, of
+ * `/total`); when the visible part leaves it, the tree asks for another (`scroll`). A row
+ * selected from elsewhere (reveal) is scrolled into view. */
+export function FilesTree(p: ComponentProps) {
+  const { client, surfaceId } = p;
+  const model = useModel(client, surfaceId);
+  const rows: Json[] = model.rows ?? [];
+  const total = Number(model.total ?? rows.length);
+  const offset = Number(model.offset ?? 0);
+  const selectedIndex = Number(model.selectedIndex ?? -1);
+  const phone = useNarrow();
+  const height = phone ? ROW.phone : ROW.desktop;
+  const list = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState({ first: 0, last: 40 });
+  const asked = useRef("");
   const menu = useContextMenu(p);
-  const _t = useT();
-  const drop = useDrop(p, kind === "directory" || kind === "mount" ? uri : undefined);
+  const t = useT();
+
+  // What the scroll container shows of the list, on scroll and resize.
+  useEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    const parent = scrollParent(el);
+    const update = () => {
+      const top = el.getBoundingClientRect().top - parent.getBoundingClientRect().top;
+      const first = Math.max(0, Math.floor(-top / height));
+      const last = first + Math.ceil(parent.clientHeight / height) + 1;
+      setShown((s) => (s.first === first && s.last === last ? s : { first, last }));
+    };
+    update();
+    parent.addEventListener("scroll", update, { passive: true });
+    const resize = new ResizeObserver(update);
+    resize.observe(parent);
+    return () => {
+      parent.removeEventListener("scroll", update);
+      resize.disconnect();
+    };
+  }, [height]);
+
+  // Another window when the visible rows (and a margin) are not all in the one held.
+  useEffect(() => {
+    const need = {
+      from: Math.max(0, shown.first - OVERSCAN.draw),
+      to: Math.min(total, shown.last + OVERSCAN.draw),
+    };
+    if (need.from >= offset && need.to <= offset + rows.length) return;
+    const start = Math.max(0, shown.first - OVERSCAN.ask);
+    const count = shown.last - shown.first + 2 * OVERSCAN.ask;
+    const key = `${start}:${count}`;
+    if (asked.current === key) return;
+    asked.current = key;
+    runOn(client, surfaceId, "scroll", { start, count });
+  }, [shown, offset, rows.length, total, client, surfaceId]);
+
+  // A selection made elsewhere (Reveal, a new file) scrolls into view.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the selection moves
+  useEffect(() => {
+    const el = list.current;
+    if (!el || selectedIndex < 0) return;
+    if (selectedIndex >= shown.first && selectedIndex < shown.last - 1) return;
+    const parent = scrollParent(el);
+    const top = el.getBoundingClientRect().top - parent.getBoundingClientRect().top;
+    parent.scrollTop += top + selectedIndex * height - parent.clientHeight / 3;
+  }, [selectedIndex]);
+
+  const drawn = rows.filter(
+    (r) => r.index >= shown.first - OVERSCAN.draw && r.index < shown.last + OVERSCAN.draw,
+  );
+  return (
+    <div
+      ref={list}
+      role="tree"
+      aria-label={t("explorer.tree", "Files")}
+      data-total={total}
+      className="relative w-full"
+      style={{ height: Math.max(1, total) * height }}
+    >
+      {drawn.map((row) => (
+        <div
+          key={row.uri}
+          className="absolute inset-x-0"
+          style={{ top: row.index * height, height }}
+        >
+          <TreeItem p={p} row={row} onMenu={menu.show} />
+        </div>
+      ))}
+      {total === 0 ? (
+        <p className="py-1 text-xs text-muted-foreground">{str(model.labels?.empty)}</p>
+      ) : null}
+      {menu.element}
+    </div>
+  );
+}
+
+function TreeItem({
+  p,
+  row,
+  onMenu,
+}: {
+  p: ComponentProps;
+  row: Json;
+  onMenu: ReturnType<typeof useContextMenu>["show"];
+}) {
+  const kind = str(row.kind);
+  const uri = str(row.uri);
+  const depth = Number(row.depth ?? 0);
+  const folder = kind === "directory" || kind === "mount";
+  const drop = useDrop(p, folder ? uri : undefined);
   if (kind === "error")
     return (
       <p
-        className="flex items-start gap-1.5 py-1 pr-2 text-xs text-destructive"
-        style={{ paddingLeft: `${0.5 + Number(props.depth ?? 0) * 0.875}rem` }}
+        className="flex h-full items-center gap-1.5 pr-2 text-xs text-destructive"
+        style={{ paddingLeft: `${0.5 + depth * 0.875}rem` }}
         role="alert"
+        title={str(row.name)}
       >
-        <Icon name="alert" className="mt-0.5 size-3.5" />
-        <span className="break-words">{str(props.label)}</span>
+        <Icon name="alert" className="size-3.5" />
+        <span className="truncate">{str(row.name)}</span>
       </p>
     );
-  const folder = kind === "directory" || kind === "mount";
-  const selected = props.selected === true;
+  const selected = row.selected === true;
   return (
-    <>
-      <button
-        type="button"
-        data-uri={uri}
-        data-kind={kind}
-        onClick={() => typeof props.action === "function" && props.action()}
-        onContextMenu={(e) => menu.show(e, uri, kind)}
-        {...(kind === "mount" ? {} : dragProps(() => [uri]))}
-        {...drop.props}
-        aria-current={selected || undefined}
-        aria-expanded={folder ? props.expanded === true : undefined}
+    <button
+      type="button"
+      role="treeitem"
+      data-uri={uri}
+      data-kind={kind}
+      onClick={() => runOn(p.client, p.surfaceId, "click", { uri, kind })}
+      onContextMenu={(e) => onMenu(e, uri, kind)}
+      {...(row.root ? {} : dragProps(() => [uri]))}
+      {...drop.props}
+      aria-current={selected || undefined}
+      aria-selected={selected}
+      aria-expanded={folder ? row.expanded === true : undefined}
+      aria-level={depth + 1}
+      title={row.detail ? `${str(row.name)} ${str(row.detail)}` : str(row.name)}
+      className={cn(
+        "flex h-full w-full items-center gap-1 rounded-md pr-2 text-left text-sm outline-none",
+        "hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring/50 max-md:text-base",
+        selected && "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
+        row.root && "font-semibold",
+        drop.over && "bg-primary/10 ring-1 ring-primary",
+      )}
+      style={{ paddingLeft: `${0.25 + depth * 0.875}rem` }}
+    >
+      <Icon
+        name="chevron-right"
+        plain
         className={cn(
-          "flex h-7 w-full items-center gap-1 rounded-md pr-2 text-left text-sm outline-none",
-          "hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring/50 max-md:h-10 max-md:text-base",
-          selected && "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
-          kind === "mount" && "mt-1 font-semibold",
-          drop.over && "bg-primary/10 ring-1 ring-primary",
+          "size-3.5 text-muted-foreground transition-transform",
+          row.expanded && "rotate-90",
+          !folder && "invisible",
         )}
-        style={{ paddingLeft: `${0.25 + Number(props.depth ?? 0) * 0.875}rem` }}
-      >
-        <Icon
-          name={folder ? (props.expanded ? "chevron-down" : "chevron-right") : "file"}
-          className={cn("size-3.5 text-muted-foreground", !folder && "invisible")}
-        />
-        <Icon name={str(props.icon)} className="size-4 text-muted-foreground" />
-        <span className="truncate">{str(props.label)}</span>
-      </button>
-      {menu.element}
-    </>
+      />
+      <Icon name={str(row.icon)} />
+      <span className="truncate">{str(row.name)}</span>
+      {row.detail ? (
+        <span className="truncate text-xs font-normal text-muted-foreground">
+          {str(row.detail)}
+        </span>
+      ) : null}
+    </button>
   );
 }
 
@@ -302,18 +442,7 @@ function PanelRow({
       )}
     >
       <span className="flex min-w-0 flex-1 items-center gap-2">
-        <Icon
-          name={
-            row.kind === "up"
-              ? "arrow-up"
-              : folder
-                ? "folder"
-                : /\.(png|jpe?g|gif|webp|svg)$/i.test(row.name)
-                  ? "image"
-                  : "file-text"
-          }
-          className="text-muted-foreground"
-        />
+        <Icon name={row.kind === "up" ? "arrow-up" : folder ? "folder" : fileIconName(row.name)} />
         <span className="truncate">{row.name}</span>
       </span>
       <span className="w-20 text-right text-xs text-muted-foreground tabular-nums">{row.size}</span>
@@ -321,6 +450,164 @@ function PanelRow({
         {row.modified}
       </span>
       <span className="w-32 truncate text-xs text-muted-foreground max-lg:hidden">{row.type}</span>
+    </div>
+  );
+}
+
+/** An id for a new mount, from its mount point or name: lower case, digits and "-". */
+const idOf = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40);
+
+/** The mounts, in the settings dialog (Files › Mounts): each storage's name and mount point,
+ * edited in place (Save when changed), Unmount, and a row to add one. What is typed stays in the
+ * page until saved; `save`, `add` and `unmount` run the object's actions (the commands
+ * EditMount, Mount, Unmount). A storage this browser holds is added by the page itself (it picks
+ * the folder), and the page serves it (web/page-storages.ts). */
+export function MountsTable(p: ComponentProps) {
+  const { client, surfaceId } = p;
+  const model = useModel(client, surfaceId);
+  const labels: Json = model.labels ?? {};
+  const mounts: Json[] = model.mounts ?? [];
+  const backends: string[] = [
+    ...(model.backends ?? []),
+    ...(pageStorages.opfs ? ["page-opfs"] : []),
+    ...(pageStorages.local ? ["page-local"] : []),
+  ];
+  const [edits, setEdits] = useState<Record<string, { title: string; mountPoint: string }>>({});
+  const [draft, setDraft] = useState({ title: "", mountPoint: "", backend: "", root: "" });
+  const [problem, setProblem] = useState("");
+  const backend = draft.backend || backends[0] || "";
+  const act = (name: string, context: Json) => runOn(client, surfaceId, name, context);
+
+  const add = async () => {
+    setProblem("");
+    const mountPoint = draft.mountPoint.trim().replace(/^\/+|\/+$/g, "");
+    const title = draft.title.trim();
+    const o = { ...(title ? { title } : {}), ...(mountPoint ? { mountPoint } : {}) };
+    try {
+      if (backend === "page-local") await mountLocalFolder(o);
+      else if (backend === "page-opfs")
+        await mountBrowserStorage({ ...o, ...(draft.root ? { root: idOf(draft.root) } : {}) });
+      else {
+        const name = idOf(mountPoint || title || backend);
+        act("add", { name, backend, ...o, ...(draft.root ? { root: draft.root } : {}) });
+      }
+      setDraft({ title: "", mountPoint: "", backend, root: "" });
+    } catch (e) {
+      setProblem(String((e as Error)?.message ?? e));
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-2" data-mounts>
+      <div className="grid grid-cols-[1.25rem_minmax(8rem,1fr)_minmax(8rem,1fr)_minmax(8rem,1.4fr)_auto] items-center gap-x-2 gap-y-1.5 text-sm max-md:grid-cols-[1.25rem_1fr_auto]">
+        <span />
+        <span className="text-xs text-muted-foreground">{str(labels.name)}</span>
+        <span className="text-xs text-muted-foreground max-md:hidden">
+          {str(labels.mountPoint)}
+        </span>
+        <span className="text-xs text-muted-foreground max-md:hidden">{str(labels.storage)}</span>
+        <span className="max-md:hidden" />
+        {mounts.map((m) => {
+          const edit = edits[m.name] ?? { title: m.title, mountPoint: m.mountPoint };
+          const dirty = edit.title !== m.title || edit.mountPoint !== m.mountPoint;
+          const change = (k: "title" | "mountPoint", v: string) =>
+            setEdits((e) => ({ ...e, [m.name]: { ...edit, [k]: v } }));
+          return (
+            <div key={m.name} className="contents" data-mount={m.name}>
+              <Icon name={str(m.icon)} />
+              <Input
+                aria-label={`${str(labels.name)}: ${m.name}`}
+                value={edit.title}
+                onChange={(e) => change("title", e.target.value)}
+              />
+              <div className="flex items-center gap-1 max-md:col-start-2">
+                <span className="text-muted-foreground">/</span>
+                <Input
+                  aria-label={`${str(labels.mountPoint)}: ${m.name}`}
+                  className="font-mono text-[13px]"
+                  value={edit.mountPoint}
+                  onChange={(e) => change("mountPoint", e.target.value)}
+                />
+              </div>
+              <span
+                className="truncate text-xs text-muted-foreground max-md:col-start-2"
+                title={str(m.storage)}
+              >
+                {str(m.storage)}
+              </span>
+              <span className="flex gap-1 max-md:col-start-3 max-md:row-span-1">
+                <Button
+                  size="sm"
+                  disabled={!dirty}
+                  onClick={() => {
+                    act("save", { name: m.name, ...edit });
+                    setEdits(({ [m.name]: _, ...rest }) => rest);
+                  }}
+                >
+                  {str(labels.save)}
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => act("unmount", { name: m.name })}>
+                  {str(labels.unmount)}
+                </Button>
+              </span>
+            </div>
+          );
+        })}
+      </div>
+      <div className="mt-2 flex flex-wrap items-end gap-2 border-t pt-3" data-mount-add>
+        <Input
+          aria-label={str(labels.name)}
+          placeholder={str(labels.name)}
+          className="w-40"
+          value={draft.title}
+          onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+        />
+        <div className="flex items-center gap-1">
+          <span className="text-muted-foreground">/</span>
+          <Input
+            aria-label={str(labels.mountPoint)}
+            placeholder={str(labels.mountPoint)}
+            className="w-40 font-mono text-[13px]"
+            value={draft.mountPoint}
+            onChange={(e) => setDraft({ ...draft, mountPoint: e.target.value })}
+          />
+        </div>
+        <select
+          aria-label={str(labels.storage)}
+          className="h-9 rounded-md border bg-background px-2 text-sm"
+          value={backend}
+          onChange={(e) => setDraft({ ...draft, backend: e.target.value })}
+        >
+          {backends.map((b) => (
+            <option key={b} value={b}>
+              {str(labels.backend?.[b]) || b}
+            </option>
+          ))}
+        </select>
+        {backend === "page-local" ? null : (
+          <Input
+            aria-label={str(labels.root)}
+            placeholder={str(labels.root)}
+            className="w-48"
+            value={draft.root}
+            onChange={(e) => setDraft({ ...draft, root: e.target.value })}
+          />
+        )}
+        <Button size="sm" onClick={() => void add()}>
+          <Icon name="folder-plus" plain />
+          {str(labels.add)}
+        </Button>
+      </div>
+      {problem ? (
+        <p role="alert" className="text-xs text-destructive">
+          {problem}
+        </p>
+      ) : null}
     </div>
   );
 }

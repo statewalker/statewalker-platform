@@ -1,6 +1,7 @@
 // PROTOTYPE: what every app runtime provides to every fragment, as tokens (cells/runtime-cell.ts
 // registers the providers). Fragments import these, never the runtime itself.
 
+import type { FilesSpec } from "../storage/files-backends.ts";
 import type { View, ViewRef } from "../views/runtime-views.ts";
 import { adapterToken, type CommandToken } from "./tokens.ts";
 import type { ProjectDeclaration } from "./workspace.ts";
@@ -53,7 +54,18 @@ export interface RuntimeApi {
   addProject(declaration: ProjectDeclaration): void;
   /** Takes a project out of the workspace (its files stay where they are). */
   removeProject(name: string): void;
+  /** Renames a project for people, or mounts it elsewhere (`resource://<mountPoint>/…`). */
+  updateProject(name: string, patch: { title?: string; mountPoint?: string }): void;
   run<A, R>(command: CommandToken<A, R>, args: A): Promise<R>;
   /** The names of the files backends this host registered (storage/files-backends.ts). */
   backends(): string[];
 }
+
+/** Storages a page holds (its browser's OPFS, folders picked there), served to this runtime over
+ * the page's storage connection (src/storage/page-files.ts): a project with the backend
+ * "page-opfs" or "page-local" calls its FilesApi through it. */
+export interface PageFilesApi {
+  call(spec: FilesSpec, method: string, args: unknown[]): Promise<unknown>;
+}
+
+export const PageFiles = adapterToken<PageFilesApi>("runtime/page-files");

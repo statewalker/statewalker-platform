@@ -6,6 +6,7 @@
 //     the scope: User (the profile, every runtime of the user's) or Workspace (this runtime);
 //   - each setting: "Group: Title", its description, a control per type; a bar at the left when
 //     the scope sets it, with a reset button; a note when another scope sets it too;
+//   - a group that names a view object (Files › Mounts) shows that object's surface;
 //   - the "settings" menu's items (a fragment's own page: the S3 storages) under the tree.
 //
 // Search, scope and the group on top are this page's own: only what is set goes to the object.
@@ -15,9 +16,10 @@
 // tabs, the modified bar and its reset), in shadcn/ui on Tailwind. Simplified: no folder scope,
 // no "Commonly Used" group, no JSON editing.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { ComponentProps } from "./shared-views-react/index.ts";
+import { type ComponentProps, ViewsSurface } from "./shared-views-react/index.ts";
+import { SurfaceCtx } from "./shared-views-react/node.tsx";
 import { Icon } from "./ui/icons.tsx";
 import { Input } from "./ui/input.tsx";
 import { cn } from "./ui/utils.ts";
@@ -43,6 +45,7 @@ const matches = (s: Json, q: string) =>
 
 export function SettingsDialog({ client, surfaceId }: ComponentProps) {
   const model = useModel(client, surfaceId);
+  const mirror = useContext(SurfaceCtx)?.mirror;
   const t = useT();
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<Scope>("workspace");
@@ -56,11 +59,15 @@ export function SettingsDialog({ client, surfaceId }: ComponentProps) {
   // a group shows when it or a group under it has a setting found
   const count = useMemo(() => {
     const n: Record<string, number> = {};
-    for (const s of found)
-      for (let g = s.group; g; g = g.includes(".") ? g.slice(0, g.lastIndexOf(".")) : "")
+    const up = (group: string) => {
+      for (let g = group; g; g = g.includes(".") ? g.slice(0, g.lastIndexOf(".")) : "")
         n[g] = (n[g] ?? 0) + 1;
+    };
+    for (const s of found) up(s.group);
+    // a group showing a view (the mounts) counts as one, found by its title
+    for (const g of groups) if (g.view && matches(g, q)) up(g.id);
     return n;
-  }, [found]);
+  }, [found, groups, q]);
   const shown = groups.filter((g) => count[g.id]);
   const titleOf = (id: string) => groups.find((g) => g.id === id)?.title ?? id;
   const path = (g: Json): string[] => [...(g.parent ? path(groupOf(g.parent)) : []), g.title];
@@ -231,6 +238,11 @@ export function SettingsDialog({ client, surfaceId }: ComponentProps) {
                       set={(value) => set(s.key, value)}
                     />
                   ))}
+                  {g.view && mirror && client.surface(g.view.id) ? (
+                    <div className="mt-3" data-settings-view={g.view.id}>
+                      <ViewsSurface mirror={mirror} surfaceId={g.view.id} />
+                    </div>
+                  ) : null}
                 </section>
               );
             })}

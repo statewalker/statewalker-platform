@@ -7,7 +7,7 @@ import { Editor } from "../../src/a2ui/views.ts";
 import { command } from "../../src/model/fragment.ts";
 import { Settings, Views } from "../../src/model/runtime-api.ts";
 import type { View } from "../../src/model/tokens.ts";
-import type { Resource, Workspace } from "../../src/model/workspace.ts";
+import { mountPointOf, type Resource, type Workspace } from "../../src/model/workspace.ts";
 import type { ViewRef } from "../../src/views/runtime-views.ts";
 import { L10n, type Translate } from "../l10n/api.ts";
 import { Workbench } from "../workbench/api.ts";
@@ -21,12 +21,16 @@ import {
   Delete,
   Drop,
   Duplicate,
+  EditMount,
   EditorsFor,
   EXPLORER,
   EXPLORER_VIEW,
+  isExplorerId,
+  MOUNTS_VIEW,
   Mount,
   Move,
   MoveTo,
+  NewExplorer,
   NewFile,
   NewFolder,
   NewPanel,
@@ -110,24 +114,42 @@ async function openEditor(workspace: Workspace, uri: string, editor?: string) {
 const showExplorer = (workspace: Workspace) =>
   workspace.require(Views).open({ id: EXPLORER_VIEW, type: EXPLORER_TYPE });
 
-/** Selects `uri` in the explorer, its project and every folder above it open. */
+const within = (uri: string, folder: string) => uri === folder || uri.startsWith(`${folder}/`);
+
+/** Selects `uri` in the explorer last used, if it holds it (an explorer on a folder holds only
+ * what is under it), else in the main one; its root and every folder above it open. */
 async function reveal(workspace: Workspace, uri: string) {
-  await showExplorer(workspace);
   const views = workspace.require(Views);
-  const view = await views.get(EXPLORER_VIEW);
-  const root = `resource://${workspace.resource(uri).project.name}`;
+  const last = await views.get(workspace.require(State).lastExplorer);
+  const id = last && (!last.params.root || within(uri, last.params.root)) ? last.id : EXPLORER_VIEW;
+  if (id === EXPLORER_VIEW) await showExplorer(workspace);
+  const view = await views.get(id);
+  const root = view?.params.root ?? workspace.resource(uri).project.root;
   const expanded = new Set<string>(view?.fields.expanded ?? []);
   for (let up = parentUri(uri); up.length > root.length; up = parentUri(up)) expanded.add(up);
   const closed = (view?.fields.closed ?? []).filter((c: string) => c !== root);
-  await views.update(EXPLORER_VIEW, { selected: uri, expanded: [...expanded], closed });
-  workspace.require(State).lastView = EXPLORER_VIEW;
+  await views.update(id, { selected: uri, expanded: [...expanded], closed });
+  workspace.require(State).lastView = id;
+}
+
+/** One more explorer on `folder`: `explorer-<n>`, n one more than the highest open. */
+async function openExplorer(workspace: Workspace, folder: string) {
+  const views = workspace.require(Views);
+  const n =
+    Math.max(
+      0,
+      ...(await views.list()).map((id) => Number(id.match(/^explorer-(\d+)$/)?.[1] ?? 0)),
+    ) + 1;
+  const id = `explorer-${n}`;
+  workspace.require(State).lastView = id;
+  return views.open({ id, type: EXPLORER_TYPE, params: { root: folder } });
 }
 
 /** Reloads the explorer, the panels and File Properties. */
 async function refreshAll(workspace: Workspace) {
   const views = workspace.require(Views);
   for (const id of await views.list())
-    if (id === EXPLORER_VIEW || id === PROPERTIES_VIEW || id.startsWith("panel-"))
+    if (isExplorerId(id) || id === PROPERTIES_VIEW || id === MOUNTS_VIEW || id.startsWith("panel-"))
       void views.reload(id);
 }
 
@@ -235,7 +257,7 @@ export const commands = () => [
             {
               name: "uri",
               label: t("openFile.uri", "URI"),
-              value: `resource://${workspace.projects()[0]?.name ?? ""}/`,
+              value: `${workspace.projects()[0]?.root ?? "resource://"}/`,
             },
           ],
           choices: [
@@ -417,9 +439,11 @@ export const commands = () => [
         deleted.push(at.uri);
       }
       const views = workspace.require(Views);
-      const explorer = await views.get(EXPLORER_VIEW);
-      if (explorer && deleted.some((d) => `${explorer.fields.selected}/`.startsWith(`${d}/`)))
-        await views.update(EXPLORER_VIEW, { selected: "" });
+      for (const id of (await views.list()).filter(isExplorerId)) {
+        const explorer = await views.get(id);
+        if (explorer && deleted.some((d) => within(String(explorer.fields.selected), d)))
+          await views.update(id, { selected: "" });
+      }
       return { deleted };
     },
     "Delete",
@@ -538,10 +562,12 @@ export const commands = () => [
   command(
     CollapseAll,
     async ({ workspace }) => {
-      await showExplorer(workspace);
-      await workspace.require(Views).update(EXPLORER_VIEW, {
+      const views = workspace.require(Views);
+      const view = await views.get(workspace.require(State).lastExplorer);
+      if (!view) await showExplorer(workspace);
+      await views.update(view?.id ?? EXPLORER_VIEW, {
         expanded: [],
-        closed: workspace.projects().map((p) => `resource://${p.name}`),
+        closed: view?.params.root ? [view.params.root] : workspace.projects().map((p) => p.root),
       });
       return { ok: true as const };
     },
@@ -582,11 +608,17 @@ export const commands = () => [
   ),
 
   command(
+    NewExplorer,
+    async ({ workspace }, { uri }) => ({
+      surfaceId: await openExplorer(workspace, await workspace.require(State).folder(uri)),
+    }),
+    "New Explorer",
+  ),
+
+  command(
     NewPanel,
     async ({ workspace }, { uri }) => {
-      const folder = uri
-        ? locate(workspace, uri).uri
-        : `resource://${workspace.projects()[0]?.name}`;
+      const folder = uri ? locate(workspace, uri).uri : (workspace.projects()[0]?.root ?? "");
       return { surfaceId: await openPanel(workspace, folder) };
     },
     "New File Panel",
@@ -602,19 +634,65 @@ export const commands = () => [
 
   command(
     Mount,
-    async ({ workspace, runtime }, { name, backend, root, handle }) => {
+    async ({ workspace, runtime }, { name, backend, root, handle, title, mountPoint }) => {
       if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(name ?? ""))
         throw new Error(`Mount: a project name of a-z, 0-9 and "-", please (not "${name}")`);
       if (workspace.projects().some((p) => p.name === name))
         throw new Error(`"${name}" is mounted`);
+      const at = mountPointOf(mountPoint ?? name);
+      const taken = workspace.projects().find((p) => p.mountPoint === at);
+      if (taken) throw new Error(`"${at}" is the mount point of ${taken.title}`);
       runtime.addProject({
         name,
-        files: { backend, ...(root ? { root } : {}), ...(handle ? { handle } : {}) },
+        ...(title ? { title } : {}),
+        ...(mountPoint ? { mountPoint: at } : {}),
+        // a database's tables are the mount's own, as a declared project's are (its id)
+        files: {
+          backend,
+          ...(root || backend === "sqlite" ? { root: root || name } : {}),
+          ...(handle ? { handle } : {}),
+        },
       });
       await refreshAll(workspace);
       return { projects: workspace.projects().map((p) => p.name) };
     },
     "Mount a project",
+  ),
+
+  command(
+    EditMount,
+    async ({ workspace, runtime }, { name, title, mountPoint }) => {
+      const before = workspace.project(name);
+      const at = mountPoint === undefined ? before.mountPoint : mountPointOf(mountPoint);
+      const from = before.root;
+      runtime.updateProject(name, {
+        ...(title === undefined ? {} : { title: title.trim() || name }),
+        ...(mountPoint === undefined ? {} : { mountPoint: at }),
+      });
+      const after = workspace.project(name);
+      if (after.root !== from) {
+        // what showed the old URIs: explorers keep their state under the new root, editors
+        // follow, panels and explorers on a folder inside it close
+        const views = workspace.require(Views);
+        const moved = (u: unknown) =>
+          typeof u === "string" && within(u, from) ? after.root + u.slice(from.length) : u;
+        for (const id of await views.list()) {
+          const view = await views.get(id);
+          if (!view) continue;
+          if (id === EXPLORER_VIEW)
+            await views.update(id, {
+              selected: moved(view.fields.selected),
+              expanded: (view.fields.expanded ?? []).map(moved),
+              closed: (view.fields.closed ?? []).map(moved),
+            });
+          else if (within(String(view.fields.folder ?? view.params.root), from)) views.close(id);
+        }
+        await followEditors(workspace, from, after.root);
+      }
+      await refreshAll(workspace);
+      return { name, title: after.title, mountPoint: after.mountPoint };
+    },
+    "Edit Mount",
   ),
 
   command(
@@ -639,12 +717,14 @@ export const commands = () => [
         if (answer.choice !== "unmount")
           return { projects: workspace.projects().map((p) => p.name) };
       }
-      await closeEditors(workspace, `resource://${name}`);
+      const mounted = workspace.project(name).root;
+      await closeEditors(workspace, mounted);
       runtime.removeProject(name);
       const views = workspace.require(Views);
-      for (const id of await views.list())
-        if ((await views.get(id))?.fields.folder?.startsWith?.(`resource://${name}`))
-          views.close(id);
+      for (const id of await views.list()) {
+        const view = await views.get(id);
+        if (within(String(view?.fields.folder ?? view?.params.root), mounted)) views.close(id);
+      }
       await refreshAll(workspace);
       return { projects: workspace.projects().map((p) => p.name) };
     },

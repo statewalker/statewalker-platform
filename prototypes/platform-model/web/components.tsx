@@ -2,14 +2,14 @@
 // surfaces send, drawn with shadcn/ui on Tailwind (web/ui/). It replaces the renderer's basic
 // Text, Column, Row, Card, Button and TextField (their schemas stay A2UI 1.0's basic catalog),
 // and adds the app's own types, each with the JSON schema web_core needs to resolve its
-// bindings: Heading, Divider, Image, TreeRow, Workbench, FilePanel, SettingsDialog
+// bindings: Heading, Divider, Image, Workbench, FilePanel, FilesTree, SettingsDialog
 // (web/workbench.tsx, web/files-components.tsx), and the components fragments' client halves
 // define (PdfViewer, FileTransfer), whose plain DOM is wrapped in a React component here.
 
 import { useContext, useEffect, useId, useRef } from "react";
 import type { ClientContext, ComponentRender } from "../src/a2ui/client.ts";
 import { type ActionStatus, actionStatusPath } from "../src/views/shared-views/index.ts";
-import { FilePanel, TreeRow } from "./files-components.tsx";
+import { FilePanel, FilesTree, MountsTable } from "./files-components.tsx";
 import { SettingsDialog } from "./settings-dialog.tsx";
 import {
   A2uiNode,
@@ -270,27 +270,12 @@ export function pageRegistry(context: ClientContext) {
         "url",
       ]),
     },
-    TreeRow: {
-      render: TreeRow,
-      schema: schema(
-        "TreeRow",
-        {
-          label: def("DynamicString"),
-          icon: def("DynamicString"),
-          kind: def("DynamicString"),
-          uri: def("DynamicString"),
-          depth: def("DynamicNumber"),
-          selected: def("DynamicBoolean"),
-          expanded: def("DynamicBoolean"),
-          action: def("Action"),
-        },
-        ["label", "action"],
-      ),
-    },
     // Components that draw their view object's whole data model (no bound properties)
     Workbench: { render: Workbench, schema: schema("Workbench", {}) },
     Toolbar: { render: Toolbar, schema: schema("Toolbar", { menu: { type: "string" } }) },
     FilePanel: { render: FilePanel, schema: schema("FilePanel", {}) },
+    FilesTree: { render: FilesTree, schema: schema("FilesTree", {}) },
+    MountsTable: { render: MountsTable, schema: schema("MountsTable", {}) },
     SettingsDialog: { render: SettingsDialog, schema: schema("SettingsDialog", {}) },
   });
   return {

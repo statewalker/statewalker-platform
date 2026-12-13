@@ -137,6 +137,9 @@ export interface SettingsGroup {
   description?: string;
   /** Lower first; then by title. */
   order?: number;
+  /** A view object the settings dialog shows in this group, below its settings (a table of
+   * mounts, say): opened when the dialog loads, drawn as its surface. */
+  view?: { id: string; type: string };
 }
 
 /** How the settings dialog shows one setting of a fragment's `settings`. */

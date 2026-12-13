@@ -1,0 +1,69 @@
+// The explorer with a big folder, and several explorers at once: the runtime sends a window of
+// the tree's rows (never the whole tree), a scroll sends another, and each explorer keeps its own
+// root, open folders and selection.
+
+import { expect, test } from "vitest";
+import { catalog } from "../apps/catalog.ts";
+import { NewExplorer, ShowExplorer } from "../fragments/explorer/api.ts";
+import { WriteFile } from "../fragments/files/api.ts";
+import { localHost } from "../src/hosts/local-host.ts";
+import { Subscriber } from "../src/views/subscriber.ts";
+
+// biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
+type Json = any;
+const RT = "test/big";
+const N = 2000;
+
+test("a folder of 2000 files: windows of rows; a second explorer on that folder", async () => {
+  const h = localHost(catalog);
+  const run = (command: { id: string }, args: object) =>
+    h.api("runtime", RT, "run", command.id, args) as Promise<Json>;
+  await h.api("runtime", RT, "create", {
+    id: RT,
+    owner: "test",
+    application: "org.example.files-app",
+  });
+  for (let i = 0; i < N; i++)
+    await run(WriteFile, { uri: `resource://notes/big/f${i}.txt`, text: `${i}` });
+  await run(WriteFile, { uri: "resource://notes/small/a.md", text: "# A" });
+
+  const tab = new Subscriber("tab", h.connect(RT));
+  expect(await run(ShowExplorer, {})).toEqual({ surfaceId: "explorer" });
+  await tab.until(() => tab.model("explorer")?.rows);
+  // the project's root, then big and small (closed)
+  expect(tab.model("explorer").total).toBe(3);
+
+  await tab.act("explorer", "click", { uri: "resource://notes/big", kind: "directory" });
+  await tab.until(() => tab.model("explorer").total === N + 3);
+  const first = tab.model("explorer");
+  expect(first.offset).toBe(0);
+  expect(first.rows.length).toBe(200); // the default window, not the whole tree
+  expect(first.rows[2]).toMatchObject({ uri: "resource://notes/big/f0.txt", index: 2 });
+  expect(first.rows[2].icon).toBe("file-text");
+
+  // numbers in order: f1500 is the 1502nd row (after the root and big)
+  await tab.act("explorer", "scroll", { start: 1500, count: 50 });
+  await tab.until(() => tab.model("explorer").offset === 1500);
+  const scrolled = tab.model("explorer");
+  expect(scrolled.rows.length).toBe(50);
+  expect(scrolled.rows[2]).toMatchObject({ uri: "resource://notes/big/f1500.txt", index: 1502 });
+
+  // a selection far below the window still says where it is
+  await tab.act("explorer", "click", { uri: "resource://notes/small", kind: "directory" });
+  await tab.until(() => tab.model("explorer").selectedIndex === N + 2);
+
+  // a second explorer, on the big folder: its own root, its own open folders
+  const { surfaceId } = await run(NewExplorer, { uri: "resource://notes/big" });
+  expect(surfaceId).toBe("explorer-1");
+  await tab.until(() => tab.model(surfaceId)?.rows);
+  const second = tab.model(surfaceId);
+  expect(second.total).toBe(N + 1);
+  expect(second.rows[0]).toMatchObject({ uri: "resource://notes/big", root: true, depth: 0 });
+  expect(second.labels.title).toBe("Explorer: big");
+
+  // closing its root leaves the main explorer as it is
+  await tab.act(surfaceId, "click", { uri: "resource://notes/big", kind: "directory" });
+  await tab.until(() => tab.model(surfaceId).total === 1);
+  expect(tab.model("explorer").total).toBe(N + 4); // small/a.md shows: small is open there
+  h.sleep();
+}, 120_000);

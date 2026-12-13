@@ -48,15 +48,15 @@ try {
     }
   }
   const runtime = host.runtime;
-  scope.onmessage = async ({ data: { id, path, body, connect }, ports }) => {
-    if (connect) return relay(String(connect), ports[0]);
+  scope.onmessage = async ({ data: { id, path, body, connect, kind }, ports }) => {
+    if (connect) return relay(String(connect), ports[0], kind === "storage" ? kind : "runtime");
     const res = await runtime.fetch(new Request(`http://browser${path}`, { method: "POST", body }));
     scope.postMessage({ id, body: await res.text() });
   };
   scope.postMessage({ ready: true });
 
-  async function relay(name: string, port: MessagePort) {
-    const request = new Request(`http://browser/ws/runtime/${encodeURIComponent(name)}`);
+  async function relay(name: string, port: MessagePort, kind: "runtime" | "storage") {
+    const request = new Request(`http://browser/ws/${kind}/${encodeURIComponent(name)}`);
     // A browser drops `Upgrade` from every Request; CellB reads it from an own `headers`
     // (cellb's `withUpgrade`, src/ws/upgrade.ts).
     const headers = new Headers({ Upgrade: "websocket" });

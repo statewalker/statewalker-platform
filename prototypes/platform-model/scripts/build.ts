@@ -5,8 +5,9 @@
 //                   `main`; its `node:` imports stay imports). Both resolve packages as a browser
 //                   does: the AWS SDK's fetch-based build (its package.json "browser" field), which
 //                   CellB's own esbuild bundling would not pick
-//   buildWeb()      web/build: the page (app.js, React; app.css, Tailwind), CellB's worker host (cellb-host.js), the
-//                   fragments' client halves (fragments/<id>.js) and assets (fragments/<id>/assets/,
+//   buildWeb()      web/build: the page (app.js, React; app.css, Tailwind) and the fragments'
+//                   client halves (fragments/<id>.js) in one build, sharing chunks/; CellB's
+//                   worker host (cellb-host.js), the fragments' assets (fragments/<id>/assets/,
 //                   from each fragment folder's assets/: icons, a sidecar's per language), the
 //                   Worker for the browser
 //                   (worker.js, by cellb's bundleWorkerForBrowser), wrangler.json, and the vendored
@@ -84,7 +85,33 @@ export async function buildWeb(): Promise<void> {
   const out = `${root}web/build`;
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
-  await bundle(`${root}web/app.tsx`, `${out}/app.js`, "browser");
+  // The page and the fragments' client halves, in one build: what they share (React, CodeMirror,
+  // PortableText) is one chunk (chunks/), loaded once, so a client half may render with the page's
+  // React. Each client half is fragments/<folder>/<client.source> -> build/fragments/<id>.js.
+  const input: Record<string, string> = { app: `${root}web/app.tsx` };
+  const fragments: { folder: string; fragment: AnyFragment }[] = [];
+  for (const folder of readdirSync(`${root}fragments`)) {
+    const fragment = (await import(`${root}fragments/${folder}/index.ts`)).default as AnyFragment;
+    fragments.push({ folder, fragment });
+    if (fragment.client)
+      input[`fragments/${fragment.id}`] = `${root}fragments/${folder}/${fragment.client.source}`;
+  }
+  const page = await rolldown({
+    input,
+    platform: "browser",
+    logLevel: "warn",
+    transform: {
+      jsx: { runtime: "automatic" },
+      define: { "process.env.NODE_ENV": JSON.stringify("production") },
+    },
+  });
+  await page.write({
+    dir: out,
+    format: "esm",
+    entryFileNames: "[name].js",
+    chunkFileNames: "chunks/[name]-[hash].js",
+  });
+  await page.close();
   // Tailwind v4 (with shadcn/ui's tokens and DockView's theme): web/styles.css -> app.css
   execFileSync(
     `${root}node_modules/.bin/tailwindcss`,
@@ -93,22 +120,13 @@ export async function buildWeb(): Promise<void> {
   );
   await bundle(`${root}web/cellb-host.ts`, `${out}/cellb-host.js`, "browser");
 
-  // The fragments' client halves: fragments/<folder>/<client.source> -> build/fragments/<id>.js;
-  // their assets: fragments/<folder>/assets/<file> -> build/fragments/<id>/assets/<file>
-  for (const folder of readdirSync(`${root}fragments`)) {
-    const fragment = (await import(`${root}fragments/${folder}/index.ts`)).default as AnyFragment;
-    if (fragment.client)
-      await bundle(
-        `${root}fragments/${folder}/${fragment.client.source}`,
-        `${out}/fragments/${fragment.id}.js`,
-        "browser",
-      );
+  // The fragments' assets: fragments/<folder>/assets/<file> -> build/fragments/<id>/assets/<file>
+  for (const { folder, fragment } of fragments)
     copyAssets(
       `${root}fragments/${folder}/assets`,
       fragment,
       `${out}/fragments/${fragment.id}/assets`,
     );
-  }
 
   // EmbedPDF as published (self-contained ES modules + PDFium wasm), for the PDF fragment
   const embedpdf = dirname(require.resolve("@embedpdf/snippet"));

@@ -565,7 +565,15 @@ export async function scenario({
   );
   assert.deepEqual(
     prefs().groups.map((g: Json) => g.id),
-    ["appearance", "files", "files.editors", "files.explorer", "editor", "editor.markdown"],
+    [
+      "appearance",
+      "files",
+      "files.mounts",
+      "files.editors",
+      "files.explorer",
+      "editor",
+      "editor.markdown",
+    ],
   );
   show(
     "settings",

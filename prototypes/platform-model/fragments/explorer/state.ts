@@ -1,6 +1,7 @@
-// The explorer's state in the app runtime, one per workspace: which view was used last (the
-// explorer, or a file panel: a command with no `uri` acts on that view's selection), and the
-// clipboard of Copy and Cut. The selections themselves are the views' fields (shared by every
+// The explorer's state in the app runtime, one per workspace: which view was used last (an
+// explorer, or a file panel: a command with no `uri` acts on that view's selection), the
+// clipboard of Copy and Cut, and each explorer's flattened tree (its whole list of rows, of which
+// the explorer sends only the window shown), kept until anything in the workspace changes. The selections themselves are the views' fields (shared by every
 // connection), read through `Views.get`.
 //
 // Source: statewalker-platform apps/files fragments/files/client/selection.ts. Simplified: the
@@ -9,20 +10,34 @@
 import { Views } from "../../src/model/runtime-api.ts";
 import { adapterToken } from "../../src/model/tokens.ts";
 import type { Workspace } from "../../src/model/workspace.ts";
-import { EXPLORER_VIEW } from "./api.ts";
+import { EXPLORER_VIEW, isExplorerId } from "./api.ts";
 import { kindOf, locate, parentUri } from "./ops.ts";
 
 export const EXPLORER_TYPE = "explorer/explorer";
 export const PROPERTIES_TYPE = "explorer/properties";
 export const PANEL_TYPE = "explorer/panel";
+export const MOUNTS_TYPE = "explorer/mounts";
 
 export class FilesState {
   #workspace: Workspace;
   lastView = EXPLORER_VIEW;
   clipboard: { uris: string[]; cut: boolean } | undefined;
 
+  /** Each explorer's rows, by the inputs they were computed from (`key`). */
+  readonly trees = new Map<string, { key: string; rows: unknown[] }>();
+  /** Bumped by every change of a resource: a cached tree with an older one is stale. */
+  generation = 0;
+
   constructor(workspace: Workspace) {
     this.#workspace = workspace;
+    workspace.onChange(() => {
+      this.generation++;
+    });
+  }
+
+  /** The explorer last used, else the main one. */
+  get lastExplorer(): string {
+    return isExplorerId(this.lastView) ? this.lastView : EXPLORER_VIEW;
   }
 
   /** The selection of the view last used (a panel's whole selection), or []. */
@@ -57,7 +72,7 @@ export class FilesState {
       if (view?.type === PANEL_TYPE && view.fields.folder) return view.fields.folder;
       const first = this.#workspace.projects()[0];
       if (!first) throw new Error("No project to create in");
-      return `resource://${first.name}`;
+      return first.root;
     }
     const at = locate(this.#workspace, picked);
     return (await kindOf(at)) === "directory" ? at.uri : parentUri(at.uri);

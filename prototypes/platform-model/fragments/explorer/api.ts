@@ -8,8 +8,14 @@ import { commandToken } from "../../src/model/tokens.ts";
 
 export const EXPLORER = "org.example.explorer";
 
-/** The explorer's view object (one per workspace): its id is its surface id. */
+/** The main explorer's view object (every project a root): its id is its surface id. More
+ * explorers, each on its own folder, are `explorer-<n>` (`NewExplorer`). */
 export const EXPLORER_VIEW = "explorer";
+/** An explorer's id: the main one or `explorer-<n>`. */
+export const isExplorerId = (id: string) => id === EXPLORER_VIEW || /^explorer-\d+$/.test(id);
+/** The mounts (one per workspace): each storage's name and mount point, shown by the settings
+ * dialog in its group Files › Mounts. */
+export const MOUNTS_VIEW = "mounts";
 /** File Properties (one per workspace): follows the selection. */
 export const PROPERTIES_VIEW = "properties";
 
@@ -100,7 +106,11 @@ export const Drop = commandToken<
 // ---- the explorer and the panels ------------------------------------------------------------
 export const Refresh = commandToken<Record<string, never>, { ok: true }>("files/refresh");
 export const CollapseAll = commandToken<Record<string, never>, { ok: true }>("files/collapse-all");
-/** Selects `uri` in the explorer, its folders expanded. */
+/** One more explorer, rooted at the folder `uri` (or the selection's folder): `explorer-<n>`,
+ * with its own open folders, selection and scroll window. */
+export const NewExplorer = commandToken<At, Shown>("files/new-explorer");
+/** Selects `uri` in the explorer last used that holds it (else the main one), its folders
+ * expanded. */
 export const Reveal = commandToken<{ uri: string }, { ok: true }>("files/reveal");
 /** The URI, as a notification (the page copies it). */
 export const CopyPath = commandToken<At, { uri: string }>("files/copy-path");
@@ -111,10 +121,25 @@ export const NewPanel = commandToken<At, Shown>("files/new-panel");
 export const OpenPanel = commandToken<At, Shown>("files/open-panel");
 
 // ---- storages -------------------------------------------------------------------------------
+/** Mounts a storage as the project `name` (its id), shown as `title`, its files at
+ * `resource://<mountPoint>/…` (both `name` when absent). */
 export const Mount = commandToken<
-  { name: string; backend: string; root?: string; handle?: string },
+  {
+    name: string;
+    backend: string;
+    root?: string;
+    handle?: string;
+    title?: string;
+    mountPoint?: string;
+  },
   { projects: string[] }
 >("files/mount");
+/** Renames a mount for people (`title`), or moves it to another mount point: its open editors
+ * close, as for a move. */
+export const EditMount = commandToken<
+  { name: string; title?: string; mountPoint?: string },
+  { name: string; title: string; mountPoint: string }
+>("files/edit-mount");
 /** Takes a project out of the workspace (its files stay in their storage). */
 export const Unmount = commandToken<
   { name?: string; uri?: string; confirm?: boolean },

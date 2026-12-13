@@ -19,8 +19,29 @@ import type { View, ViewToken } from "./tokens.ts";
 
 /** A project as the runtime configuration stores it. Fragments read their own options. */
 export interface ProjectDeclaration {
+  /** Its identity: storage tables, settings and fragment data are kept by it; never changes. */
   name: string;
+  /** The name a person sees (the mount's); the `name` when absent. */
+  title?: string;
+  /** Where its files are: `resource://<mountPoint>/<path>`, a path prefix of one or more
+   * segments ("notes", "cloud/team"); the `name` when absent. */
+  mountPoint?: string;
   [option: string]: unknown;
+}
+
+/** A mount point as stored ("cloud/team"): no slashes around; the first segment is a URI host
+ * (lower case, digits, "-"), the others any names. Throws on anything else. */
+export function mountPointOf(value: string): string {
+  const segments = value
+    .trim()
+    .replace(/^\/+|\/+$/g, "")
+    .split("/");
+  const [host, ...rest] = segments;
+  if (!host || !/^[a-z0-9][a-z0-9-]*$/.test(host) || rest.some((s) => !/^[^/\\]+$/.test(s.trim())))
+    throw new Error(
+      `Not a mount point: "${value}" (segments like "notes" or "cloud/team"; the first in lower case, digits and "-")`,
+    );
+  return segments.map((s) => s.trim()).join("/");
 }
 
 const MIME: Record<string, string> = {
@@ -98,15 +119,43 @@ export class Workspace extends Adaptable {
     return project;
   }
 
+  /** A project's title or mount point changed: a new Project object for it (its resources,
+   * their URIs and adapters, are made again). Refuses a mount point another project has. */
+  updateProject(name: string, patch: { title?: string; mountPoint?: string }): Project {
+    const old = this.project(name);
+    const options = { ...old.options, ...patch };
+    const next = new Project(this, options);
+    for (const p of this.#projects.values())
+      if (p.name !== name && p.mountPoint === next.mountPoint)
+        throw new Error(`"${next.mountPoint}" is the mount point of ${p.title}`);
+    this.#projects.set(name, next);
+    return next;
+  }
+
   removeProject(name: string): void {
     this.#projects.delete(name);
+  }
+
+  /** The project mounted at the longest mount point that `host/path` starts with, as a Unix
+   * mount table does ("cloud/team/a.md" is in "cloud/team" before "cloud"), and the path in it. */
+  mounted(host: string, path: string): { project: Project; path: string } {
+    const full = path ? `${host}/${path}` : host;
+    let best: Project | undefined;
+    for (const p of this.#projects.values()) {
+      const at = p.mountPoint;
+      if ((full === at || full.startsWith(`${at}/`)) && at.length > (best?.mountPoint.length ?? -1))
+        best = p;
+    }
+    if (!best) throw new Error(`Nothing is mounted at "${full}" in ${this.uri}`);
+    return { project: best, path: full.slice(best.mountPoint.length + 1) };
   }
 
   resolve(uri: string): Adaptable | ResourceView<unknown> {
     const u = parseUri(uri);
     if (u.kind === "workspace") return this;
     if (u.kind === "project") return this.project(u.project);
-    const resource = this.project(u.project).resource(u.path);
+    const { project, path } = this.mounted(u.project, u.path);
+    const resource = project.resource(path);
     return u.kind === "view" ? resource.view(u.view, u.params) : resource;
   }
 
@@ -139,11 +188,23 @@ export class Project extends Adaptable {
   readonly options: ProjectDeclaration;
   #resources = new Map<string, Resource>();
 
+  /** Where its files are (`resource://<mountPoint>/…`). */
+  readonly mountPoint: string;
+  /** Its name for a person. */
+  readonly title: string;
+
   constructor(workspace: Workspace, options: ProjectDeclaration) {
     super("project", `project://${options.name}`, workspace, workspace.registry);
     this.workspace = workspace;
     this.name = options.name;
     this.options = options;
+    this.mountPoint = mountPointOf(options.mountPoint ?? options.name);
+    this.title = options.title || options.name;
+  }
+
+  /** Its root's URI: `resource://<mountPoint>`. */
+  get root(): string {
+    return `resource://${this.mountPoint}`;
   }
 
   resource(path: string): Resource {
@@ -164,7 +225,7 @@ export class Resource extends Adaptable {
   #memo = new Map<string, { version: number; value: unknown }>();
 
   constructor(project: Project, path: string) {
-    super("resource", `resource://${project.name}/${path}`, project, project.registry);
+    super("resource", `${project.root}/${path}`, project, project.registry);
     this.project = project;
     this.workspace = project.workspace;
     this.path = path;

@@ -8,7 +8,15 @@
 // of rows, menus, settings), as the data model is the object's and the components only draw it:
 // `useModel`, `useMenu` (a context menu of a view object's `/menu` items) and `runOn`.
 
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { ClientStub } from "../src/views/shared-views/index.ts";
 import { type ComponentProps, useClientChanges } from "./shared-views-react/index.ts";
 import { Button } from "./ui/button.tsx";
@@ -427,5 +435,18 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
         dismiss={(id) => runOn(client, surfaceId, "dismiss", { id })}
       />
     </>
+  );
+}
+
+/** Below 768 px: a phone (one surface at a time, taller rows). */
+export function useNarrow() {
+  const query = "(max-width: 767px)";
+  return useSyncExternalStore(
+    (cb) => {
+      const m = matchMedia(query);
+      m.addEventListener("change", cb);
+      return () => m.removeEventListener("change", cb);
+    },
+    () => matchMedia(query).matches,
   );
 }

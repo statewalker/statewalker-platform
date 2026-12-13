@@ -27,6 +27,7 @@ import { Subscriber } from "../src/views/subscriber.ts";
 import { buildWeb, buildWorkerd, root } from "./build.ts";
 import { s3Target } from "./s3-target.ts";
 import { type Api, type Mounted, minimalPdf, scenario } from "./scenario.ts";
+import { acceptWebSocket, bridge } from "./ws-server.ts";
 
 const host = process.argv[2] ?? "node";
 
@@ -232,8 +233,16 @@ const TYPES: Record<string, string> = {
   svg: "image/svg+xml",
 };
 
-/** The page's files, and /api answered by `handler` (a Request => Response), if any. */
-async function servePage(port: number, handler?: Fetcher): Promise<Server> {
+/** A runtime's end of a subscriber connection (or of a page's storage connection), and how to
+ * close it. */
+type Connect = (
+  name: string,
+  kind: "runtime" | "storage",
+) => Promise<{ port: Port; close(): void }>;
+
+/** The page's files, /api answered by `handler` (a Request => Response), if any, and the view
+ * hub's WebSocket at /ws/runtime/<name> relayed to `connect`'s end, if any. */
+async function servePage(port: number, handler?: Fetcher, connect?: Connect): Promise<Server> {
   const { createServer } = await import("node:http");
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
@@ -257,6 +266,17 @@ async function servePage(port: number, handler?: Fetcher): Promise<Server> {
     } catch {
       res.writeHead(404).end();
     }
+  });
+  server.on("upgrade", async (req, socket) => {
+    const [, kind, name] = /^\/ws\/(runtime|storage)\/([^/?]+)/.exec(req.url ?? "") ?? [];
+    if (!name || !connect) return void socket.end("HTTP/1.1 404 Not Found\r\n\r\n");
+    const runtime = await connect(decodeURIComponent(name), kind as "runtime" | "storage");
+    let unbridge = () => {};
+    const page = acceptWebSocket(req, socket, () => {
+      unbridge();
+      runtime.close();
+    });
+    unbridge = bridge(page, runtime.port);
   });
   await new Promise<void>((r) => server.listen(port, "127.0.0.1", r));
   return server;
@@ -612,6 +632,7 @@ async function serve() {
   const port = Number(process.argv[4] ?? 8080);
   await buildWeb();
   let handler: Fetcher | undefined;
+  let connect: Connect | undefined;
   if (kind === "node") {
     await import("../src/hosts/node-backends.ts");
     const h = localHost(catalog);
@@ -626,14 +647,30 @@ async function serve() {
         return Response.json({ error: String((e as Error)?.message ?? e) }, { status: 500 });
       }
     };
+    connect = async (name, kind) => {
+      const port = h.connect(name, kind) as MessagePort;
+      return { port, close: () => port.close() };
+    };
   } else if (kind === "cellb") {
     const { loadProject } = await import("@statewalker/cellb/node");
     await buildWorkerd();
     mkdirSync(`${root}data/serve-cellb`, { recursive: true });
     const project = await loadProject(root, { data: `${root}data/serve-cellb` });
     handler = (req) => project.fetch(req);
+    // The upgrade as CellB answers it in process (as in runCellb): the 101's webSocket.
+    connect = async (name, kind) => {
+      const res = (await project.fetch(
+        new Request(`http://local/ws/${kind}/${encodeURIComponent(name)}`, {
+          headers: { Upgrade: "websocket" },
+        }),
+      )) as Response & { webSocket?: WebSocket & { accept(): void } };
+      if (!res.webSocket) throw new Error(`no WebSocket: ${res.status}`);
+      const ws = res.webSocket;
+      ws.accept();
+      return { port: socketPort(ws), close: () => ws.close() };
+    };
   }
-  await servePage(port, handler);
+  await servePage(port, handler, connect);
   console.log(`http://127.0.0.1:${port}/${kind === "browser" ? "?host=browser" : ""}`);
 }
 
