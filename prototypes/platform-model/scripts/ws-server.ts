@@ -1,6 +1,8 @@
 // PROTOTYPE: the server end of a WebSocket for `node scripts/run.ts serve`, without a dependency.
-// Node has a WebSocket client but no server. RFC 6455, only what the page sends: unfragmented
-// text frames, ping and close. Each frame becomes a "message" on the returned Port.
+// Node has a WebSocket client but no server. RFC 6455, only what the page sends: text messages,
+// ping and close. A browser splits a long message (a file's chunk of ~100 KB) into a text frame
+// without FIN and continuation frames; they are joined, and the whole message becomes one
+// "message" on the returned Port.
 
 import { createHash } from "node:crypto";
 import type { IncomingMessage } from "node:http";
@@ -41,6 +43,7 @@ export function acceptWebSocket(
   );
   const target = new EventTarget();
   let buf = Buffer.alloc(0);
+  let parts: Buffer[] = []; // a fragmented message's frames so far
   let closed = false;
   const close = () => {
     if (closed) return;
@@ -52,6 +55,7 @@ export function acceptWebSocket(
     buf = Buffer.concat([buf, chunk]);
     for (;;) {
       if (buf.length < 2) return;
+      const fin = (buf[0] & 128) !== 0;
       const opcode = buf[0] & 15;
       let len = buf[1] & 127;
       let at = 2;
@@ -70,9 +74,13 @@ export function acceptWebSocket(
       const payload = Buffer.from(buf.subarray(end - len, end));
       if (masked) for (let i = 0; i < len; i++) payload[i] ^= buf[at + (i & 3)];
       buf = buf.subarray(end);
-      if (opcode === 1)
-        target.dispatchEvent(new MessageEvent("message", { data: String(payload) }));
-      else if (opcode === 9) socket.write(frame(10, payload));
+      if (opcode === 1 || opcode === 0) {
+        parts.push(payload);
+        if (!fin) continue;
+        const data = String(Buffer.concat(parts));
+        parts = [];
+        target.dispatchEvent(new MessageEvent("message", { data }));
+      } else if (opcode === 9) socket.write(frame(10, payload));
       else if (opcode === 8) close();
     }
   });

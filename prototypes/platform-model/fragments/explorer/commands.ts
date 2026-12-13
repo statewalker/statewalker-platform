@@ -61,6 +61,7 @@ import {
   nameOf,
   parentUri,
   transfer,
+  within,
 } from "./ops.ts";
 import { EXPLORER_TYPE, PANEL_TYPE, PROPERTIES_TYPE, State } from "./state.ts";
 
@@ -142,8 +143,6 @@ async function openEditor(workspace: Workspace, uri: string, editor?: string) {
 const showExplorer = (workspace: Workspace) =>
   workspace.require(Views).open({ id: EXPLORER_VIEW, type: EXPLORER_TYPE });
 
-const within = (uri: string, folder: string) => uri === folder || uri.startsWith(`${folder}/`);
-
 /** Selects `uri` in the explorer last used, if it holds it (an explorer on a folder holds only
  * what is under it), else in the main one; its root and every folder above it open. */
 async function reveal(workspace: Workspace, uri: string) {
@@ -156,7 +155,15 @@ async function reveal(workspace: Workspace, uri: string) {
   const expanded = new Set<string>(view?.fields.expanded ?? []);
   for (let up = parentUri(uri); up.length > root.length; up = parentUri(up)) expanded.add(up);
   const closed = (view?.fields.closed ?? []).filter((c: string) => c !== root);
-  await views.update(id, { selected: uri, expanded: [...expanded], closed });
+  // the list mode shows the folder it is in
+  await views.update(id, {
+    selected: uri,
+    selection: [uri],
+    anchor: uri,
+    expanded: [...expanded],
+    closed,
+    ...(view?.fields.mode === "list" ? { folder: parentUri(uri) } : {}),
+  });
   workspace.require(State).lastView = id;
 }
 
@@ -471,8 +478,15 @@ export const commands = () => [
       const views = workspace.require(Views);
       for (const id of (await views.list()).filter(isExplorerId)) {
         const explorer = await views.get(id);
-        if (explorer && deleted.some((d) => within(String(explorer.fields.selected), d)))
-          await views.update(id, { selected: "" });
+        const gone = (u: unknown) => deleted.some((d) => within(String(u), d));
+        if (
+          explorer &&
+          (gone(explorer.fields.selected) || (explorer.fields.selection ?? []).some(gone))
+        )
+          await views.update(id, {
+            selected: gone(explorer.fields.selected) ? "" : explorer.fields.selected,
+            selection: (explorer.fields.selection ?? []).filter((u: string) => !gone(u)),
+          });
       }
       return { deleted };
     },
@@ -655,7 +669,11 @@ export const commands = () => [
   command(
     Properties,
     async ({ workspace }, { uri }) => {
-      if (uri) await reveal(workspace, uri);
+      const state = workspace.require(State);
+      if (uri) {
+        await reveal(workspace, uri);
+        state.active = state.lastView; // the file named, not the editor in front
+      }
       const views = workspace.require(Views);
       // An open panel is not loaded again by open: it shows the selection reveal just made.
       if (await views.get(PROPERTIES_VIEW)) await views.reload(PROPERTIES_VIEW);
@@ -741,6 +759,8 @@ export const commands = () => [
           if (id === EXPLORER_VIEW)
             await views.update(id, {
               selected: moved(view.fields.selected),
+              selection: (view.fields.selection ?? []).map(moved),
+              folder: moved(view.fields.folder),
               expanded: (view.fields.expanded ?? []).map(moved),
               closed: (view.fields.closed ?? []).map(moved),
             });

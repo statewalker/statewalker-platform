@@ -36,6 +36,8 @@ export class WorkbenchState implements WorkbenchApi {
   notifications: Notification[] = [];
   /** The view last brought to the front, and a count the page tells one request from the next by. */
   focused: { id: string; n: number } | null = null;
+  active: string | null = null;
+  #onActive = new Set<(surfaceId: string) => void>();
 
   constructor(workspace: Workspace) {
     this.#workspace = workspace;
@@ -71,6 +73,18 @@ export class WorkbenchState implements WorkbenchApi {
   focus(surfaceId: string): void {
     this.focused = { id: surfaceId, n: ++this.#next };
     this.#show();
+  }
+
+  onActive(listener: (surfaceId: string) => void): () => void {
+    this.#onActive.add(listener);
+    return () => this.#onActive.delete(listener);
+  }
+
+  /** A page shows `surfaceId` in front (a tab clicked, a view focused). */
+  activate(surfaceId: string): void {
+    if (surfaceId === this.active) return;
+    this.active = surfaceId;
+    for (const listener of this.#onActive) listener(surfaceId);
   }
 
   /** The dialog on show: the oldest waiting. */

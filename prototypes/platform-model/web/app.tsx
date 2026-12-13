@@ -55,7 +55,7 @@ import { fileIconName, Icon, setAssetBase } from "./ui/icons.tsx";
 import type { MenuEntry } from "./ui/menu.tsx";
 import { cn } from "./ui/utils.ts";
 import { pageVault, VaultDialog } from "./vault.tsx";
-import { PageItems, PageTexts, useModel, useNarrow, useT } from "./workbench.tsx";
+import { PageItems, PageTexts, runOn, useModel, useNarrow, useT } from "./workbench.tsx";
 
 const EXPLORER = "explorer";
 const PROPERTIES = "properties";
@@ -239,6 +239,15 @@ function Dock({ mirror, client }: { mirror: SurfaceMirror; client: ClientStub })
     [api, client, t],
   );
 
+  // The panel in front, told to the runtime (File Properties shows its file).
+  useEffect(() => {
+    const off = api?.onDidActivePanelChange(({ panel }) => {
+      if (panel && client.surface(WORKBENCH))
+        runOn(client, WORKBENCH, "activate", { id: panel.id });
+    });
+    return () => off?.dispose();
+  }, [api, client]);
+
   // A panel the person closes: the object's `close` (the explorer only hides).
   useEffect(() => {
     const off = api?.onDidRemovePanel((panel) => {
@@ -266,6 +275,10 @@ function Stack({ mirror, client }: { mirror: SurfaceMirror; client: ClientStub }
   const [active, setActive] = useState(EXPLORER);
   useFocus(client, (id) => ids.includes(id) && setActive(id));
   const [seen, setSeen] = useState<string[]>([]);
+  // the view on screen, told to the runtime (File Properties shows its file)
+  useEffect(() => {
+    if (client.surface(WORKBENCH)) runOn(client, WORKBENCH, "activate", { id: active });
+  }, [active, client]);
   useEffect(() => {
     const added = ids.filter((id) => !seen.includes(id) && id !== EXPLORER);
     if (added.length) setActive(added[added.length - 1]);

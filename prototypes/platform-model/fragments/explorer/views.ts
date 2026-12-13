@@ -32,7 +32,7 @@ import type { FileInfo } from "@statewalker/webrun-files";
 import { act, bind, column, row, text } from "../../src/a2ui/messages.ts";
 import type { CommandScope } from "../../src/model/fragment.ts";
 import { viewType } from "../../src/model/fragment.ts";
-import { Settings } from "../../src/model/runtime-api.ts";
+import { Settings, Views } from "../../src/model/runtime-api.ts";
 import { type CommandToken, commandToken } from "../../src/model/tokens.ts";
 import type { Project, Workspace } from "../../src/model/workspace.ts";
 import type { View } from "../../src/views/runtime-views.ts";
@@ -47,11 +47,12 @@ import {
   Mount,
   OpenResource,
   OpenWith,
+  PROPERTIES_VIEW,
   Reveal,
   Unmount,
 } from "./api.ts";
 import { defaultEditor, editorName, editorsOf } from "./commands.ts";
-import { kindOf, locate, nameOf, parentUri } from "./ops.ts";
+import { childUri, kindOf, locate, nameOf, parentUri, within } from "./ops.ts";
 import { EXPLORER_TYPE, MOUNTS_TYPE, PANEL_TYPE, PROPERTIES_TYPE, State } from "./state.ts";
 
 /** The window a new explorer sends, before the page says what it shows. */
@@ -61,7 +62,8 @@ const MAX_WINDOW = 1000;
 
 interface Row {
   uri: string;
-  kind: "mount" | "directory" | "file" | "error";
+  /** "up": the list mode's `..` (its uri is the folder above). */
+  kind: "mount" | "directory" | "file" | "error" | "up";
   name: string;
   depth: number;
   icon: string;
@@ -70,10 +72,23 @@ interface Row {
   root: boolean;
   /** A root's mount point and storage, shown beside its name. */
   detail?: string;
+  /** An error row of a folder this browser's page keeps (`page-local`): the folder's handle,
+   * for the page's Grant Access button (access is asked again after a reload). */
+  grant?: string;
   /** Its place in the whole tree (the page positions the row by it). */
   index: number;
   selected: boolean;
+  /** A file's bytes and last change (ms); formatted for the window sent. */
+  size?: number;
+  lastModified?: number;
 }
+
+/** A row as the page gets it: size and date as short texts, and whether the cursor is on it. */
+type ShownRow = Omit<Row, "size" | "lastModified"> & {
+  size: string;
+  modified: string;
+  cursor: boolean;
+};
 
 export const describeStorage = ({ backend, root, handle, s3 }: FilesSpec) =>
   s3
@@ -104,6 +119,19 @@ const formatDate = (t: Translate, time?: number) =>
   time
     ? new Intl.DateTimeFormat(t.locale, { dateStyle: "short", timeStyle: "short" }).format(time)
     : "";
+
+/** A date as short as it can be: the time today, the day this year, else the short date. */
+export const compactDate = (t: Translate, time?: number, now = Date.now()) => {
+  if (!time) return "";
+  const [d, n] = [new Date(time), new Date(now)];
+  const options: Intl.DateTimeFormatOptions =
+    d.toDateString() === n.toDateString()
+      ? { timeStyle: "short" }
+      : d.getFullYear() === n.getFullYear()
+        ? { day: "numeric", month: "short" }
+        : { dateStyle: "short" };
+  return new Intl.DateTimeFormat(t.locale, options).format(d);
+};
 
 /** apps/files' icons by type (the page draws and colours them: web/ui/icons.tsx). */
 const fileIcon = (name: string) => {
@@ -188,6 +216,7 @@ async function treeRows(workspace: Workspace, object: View): Promise<Row[]> {
           icon: e.kind === "directory" ? (isOpen ? "folder-open" : "folder") : fileIcon(e.name),
           expanded: isOpen,
           root: false,
+          ...(e.kind === "file" ? { size: e.size, lastModified: e.lastModified } : {}),
         });
         if (isOpen) await walk(e.path, depth + 1);
       }
@@ -199,10 +228,120 @@ async function treeRows(workspace: Workspace, object: View): Promise<Row[]> {
       push({
         ...{ uri: `${rootUri}#error`, kind: "error", depth: 1, icon: "alert" },
         ...{ name: String((e as Error)?.message ?? e), expanded: false, root: false },
+        ...grantOf(storage.spec),
       });
     }
   }
   return out;
+}
+
+const grantOf = (spec: FilesSpec) =>
+  spec.backend === "page-local" && spec.handle ? { grant: spec.handle } : {};
+
+/** The list mode's folder: `fields.folder` while it is a folder this explorer holds, else its
+ * top ("": the main explorer's projects, else the folder it is rooted at). */
+async function listFolder(workspace: Workspace, object: View): Promise<string> {
+  const folder: string = object.fields.folder || "";
+  const top = object.params.root ?? "";
+  if (!folder || folder === top) return top;
+  if (top && !within(folder, top)) return top;
+  const at = (() => {
+    try {
+      return locate(workspace, folder);
+    } catch {
+      return undefined;
+    }
+  })();
+  return at && (await kindOf(at).catch(() => undefined)) === "directory" ? at.uri : top;
+}
+
+/** The list mode's rows: `..` (but at the top), then the folder's entries; at the main
+ * explorer's top, every project's root. */
+async function listRows(workspace: Workspace, object: View): Promise<Row[]> {
+  const folder = await listFolder(workspace, object);
+  if (!folder) {
+    const roots = await treeRows(workspace, {
+      ...object,
+      fields: { ...object.fields, closed: rootsOf(workspace, object) },
+    });
+    return roots.map((r) => ({ ...r, expanded: false }));
+  }
+  const { showHidden, foldersFirst } = await settingsOf(workspace);
+  const out: Row[] = [];
+  const push = (r: Omit<Row, "index" | "selected" | "depth" | "root" | "expanded">) =>
+    out.push({ ...r, depth: 0, root: false, expanded: false, index: out.length, selected: false });
+  const at = locate(workspace, folder);
+  if (folder !== (object.params.root ?? ""))
+    push({ uri: at.path === "/" ? "" : parentUri(folder), kind: "up", name: "..", icon: "folder" });
+  try {
+    const entries = [];
+    for await (const e of at.files.list(at.path))
+      if (showHidden || !e.name.startsWith(".")) entries.push(e);
+    entries.sort(order(foldersFirst));
+    for (const e of entries)
+      push({
+        uri: childUri(folder, e.name),
+        kind: e.kind,
+        name: e.name,
+        icon: e.kind === "directory" ? "folder" : fileIcon(e.name),
+        ...(e.kind === "file" ? { size: e.size, lastModified: e.lastModified } : {}),
+      });
+  } catch (e) {
+    push({
+      ...{ uri: `${folder}#error`, kind: "error", icon: "alert" },
+      ...{ name: String((e as Error)?.message ?? e) },
+      ...grantOf(at.resource.project.require(ProjectFiles).spec),
+    });
+  }
+  return out;
+}
+
+/** Where the breadcrumb points: the list's folder, else the folder of the tree's cursor. */
+async function crumbBase(workspace: Workspace, object: View, rows: Row[]): Promise<string> {
+  if (object.fields.mode === "list") return listFolder(workspace, object);
+  const cursor = rows.find((r) => r.uri === object.fields.selected);
+  if (!cursor) return object.params.root ?? "";
+  return cursor.kind === "file" ? parentUri(cursor.uri) : cursor.uri;
+}
+
+interface Crumb {
+  uri: string;
+  label: string;
+  /** The folders beside it (its own included), for the crumb's dropdown. */
+  siblings: { uri: string; label: string }[];
+}
+
+/** The breadcrumb from the explorer's top to `base`: a crumb per folder, each with the folders
+ * beside it (the projects beside a project's root, in the main explorer). */
+async function crumbsOf(workspace: Workspace, object: View, base: string): Promise<Crumb[]> {
+  const top = object.params.root ?? "";
+  if (!base) return [];
+  const { showHidden } = await settingsOf(workspace);
+  const at = locate(workspace, base);
+  const project = at.resource.project;
+  const projects = workspace.projects().map((p) => ({ uri: p.root, label: p.title }));
+  // the chain of folders, from the top down
+  const chain: string[] = [];
+  for (let uri = base; ; uri = parentUri(uri)) {
+    chain.unshift(uri);
+    if (uri === top || uri === project.root) break;
+  }
+  const folders = async (uri: string) => {
+    const f = locate(workspace, uri);
+    const out: { uri: string; label: string }[] = [];
+    for await (const e of f.files.list(f.path))
+      if (e.kind === "directory" && (showHidden || !e.name.startsWith(".")))
+        out.push({ uri: childUri(uri, e.name), label: e.name });
+    return out.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+  };
+  return Promise.all(
+    chain.map(async (uri, i) => ({
+      uri,
+      label: uri === project.root ? project.title : nameOf(uri),
+      siblings:
+        i === 0 ? (top ? [] : projects) : await folders(chain[i - 1] as string).catch(() => []),
+    })),
+  );
 }
 
 /** The whole tree, from the cache while nothing it depends on changed. */
@@ -215,12 +354,17 @@ async function cachedTree(workspace: Workspace, object: View): Promise<Row[]> {
     workspace.projects().map((p) => p.name),
     object.fields.expanded,
     object.fields.closed,
+    object.fields.mode,
+    object.fields.mode === "list" ? object.fields.folder : "",
     showHidden,
     foldersFirst,
   ]);
   const cached = state.trees.get(object.id);
   if (cached?.key === key) return cached.rows as Row[];
-  const rows = await treeRows(workspace, object);
+  const rows =
+    object.fields.mode === "list"
+      ? await listRows(workspace, object)
+      : await treeRows(workspace, object);
   state.trees.set(object.id, { key, rows });
   return rows;
 }
@@ -240,30 +384,85 @@ const runItem = (scope: CommandScope, input: Record<string, unknown>) =>
     ...(input.uri ? { uri: String(input.uri) } : {}),
   });
 
+/** The cursor and the selection on `uri` alone. */
+function select(object: View, uri: string) {
+  object.fields.selected = uri;
+  object.fields.selection = [uri];
+  object.fields.anchor = uri;
+}
+
+/** The list enters `uri` ("" is the main explorer's top): the cursor on its first row. */
+function enter(object: View, uri: string) {
+  object.fields.folder = uri;
+  object.fields.selected = "";
+  object.fields.selection = [];
+  object.fields.window = WINDOW;
+}
+
+/** A tree's folder opens or closes (a root's state is kept in `closed`). */
+function toggle(scope: CommandScope, object: View, uri: string) {
+  const root = rootsOf(scope.workspace, object).includes(uri);
+  const key = root ? "closed" : "expanded";
+  const set = new Set<string>(object.fields[key] ?? []);
+  if (!set.delete(uri)) set.add(uri);
+  object.fields[key] = [...set];
+}
+
+/** This explorer is the view last used: commands take its selection, and File Properties shows
+ * it once the action is done (the reload waits behind it). */
+async function activate(scope: CommandScope, object: View) {
+  const state = scope.workspace.require(State);
+  state.lastView = object.id;
+  state.active = object.id;
+  const views = scope.workspace.require(Views);
+  void views.reload(object.id).then(() => views.reload(PROPERTIES_VIEW));
+}
+
 const fromList = (v: unknown) =>
   (Array.isArray(v) ? v.map(String) : String(v ?? "").split("\n")).filter(Boolean);
 
 export const views = () => [
   viewType({
     type: EXPLORER_TYPE,
-    fields: ["selected", "expanded", "closed", "window"],
-    data: ["rows", "total", "offset", "selectedIndex", "toolbar", "menu", "labels"],
+    fields: ["selected", "selection", "anchor", "expanded", "closed", "window", "mode", "folder"],
+    data: ["rows", "total", "offset", "selectedIndex", "crumbs", "toolbar", "menu", "labels"],
     async load(object, { workspace }) {
       const l10n = workspace.require(L10n);
       const t = await l10n.translator(EXPLORER);
       object.fields.selected ??= "";
+      object.fields.selection ??= [];
       object.fields.window ??= WINDOW;
+      object.fields.mode ??= "tree";
       const all = await cachedTree(workspace, object);
       const selected: string = object.fields.selected;
+      const selection = new Set<string>(object.fields.selection);
       const { start, count } = object.fields.window as typeof WINDOW;
       const from = Math.max(0, Math.min(Number(start) || 0, all.length - 1));
       object.data.total = all.length;
       object.data.offset = from;
       object.data.rows = all
         .slice(from, from + Math.min(MAX_WINDOW, Number(count) || WINDOW.count))
-        .map((r) => ({ ...r, selected: r.uri === selected }));
+        .map(
+          ({ size, lastModified, ...r }): ShownRow => ({
+            ...r,
+            selected: selection.has(r.uri),
+            cursor: r.uri === selected,
+            size: size === undefined ? "" : formatSize(t, size),
+            modified: compactDate(t, lastModified),
+          }),
+        );
       const row = all.find((r) => r.uri === selected);
       object.data.selectedIndex = row ? row.index : -1;
+      if (object.fields.mode === "list") object.fields.folder = await listFolder(workspace, object);
+      const crumbs: Crumb[] = await crumbsOf(
+        workspace,
+        object,
+        await crumbBase(workspace, object, all),
+      ).catch(() => []);
+      // the list of the main explorer starts above the projects
+      if (object.fields.mode === "list" && !object.params.root)
+        crumbs.unshift({ uri: "", label: t("explorer.allProjects", "All projects"), siblings: [] });
+      object.data.crumbs = crumbs;
       object.data.toolbar = await l10n.menus(workspace.registry.menus("explorer/title"));
       object.data.menu = await l10n.menus(workspace.registry.menus("explorer/context"));
       object.data.labels = {
@@ -271,6 +470,12 @@ export const views = () => [
           ? t("explorer.titleAt", "Explorer: {folder}", { folder: nameOf(object.params.root) })
           : t("explorer.title", "Explorer"),
         empty: t("explorer.empty", "Nothing here"),
+        tree: t("explorer.treeMode", "Tree"),
+        list: t("explorer.listMode", "List"),
+        more: t("explorer.more", "More actions"),
+        breadcrumb: t("panel.breadcrumb", "Breadcrumb"),
+        all: t("explorer.allProjects", "All projects"),
+        grant: t("explorer.grant", "Grant Access"),
       };
     },
     // Any change of any resource may change the tree.
@@ -281,23 +486,130 @@ export const views = () => [
       text("head.title", bind("/labels/title"), "h4"),
       // the toolbar's items, icons from the explorer's assets (web/workbench.tsx `Toolbar`)
       { id: "tools", component: "Toolbar", menu: "toolbar" },
-      // the window of rows, drawn by the page as a list as tall as the whole tree
-      // (web/files-components.tsx `FilesTree`), which sends `click` and `scroll`
+      // the breadcrumb, the mode switch and the window of rows, drawn by the page as a list as
+      // tall as the whole tree (web/files-components.tsx `FilesTree`), which sends the actions
       { id: "tree", component: "FilesTree" },
     ],
     actions: {
+      /** A row clicked (or Enter on the cursor): a file opens; in the tree a folder opens or
+       * closes, in the list it is entered (`..` goes up). */
       async click({ object, input, scope }) {
         const uri = String(input.uri);
-        scope.workspace.require(State).lastView = object.id;
+        await activate(scope, object);
+        if (input.kind === "up") return enter(object, uri);
         object.fields.selected = uri;
+        object.fields.selection = [uri];
+        object.fields.anchor = uri;
         if (input.kind === "file") detach(scope, OpenResource, { uri, reveal: false });
-        else if (input.kind === "directory" || input.kind === "mount") {
-          const root = rootsOf(scope.workspace, object).includes(uri);
-          const key = root ? "closed" : "expanded";
-          const set = new Set<string>(object.fields[key] ?? []);
-          if (!set.delete(uri)) set.add(uri);
-          object.fields[key] = [...set];
+        else if (object.fields.mode === "list") enter(object, uri);
+        else if (input.kind === "directory" || input.kind === "mount") toggle(scope, object, uri);
+      },
+      /** The cursor moves `by` rows (or to "first", "last"); `extend` (Shift) selects from the
+       * anchor to it, else it selects only the row it lands on. */
+      async move({ object, input, scope }) {
+        await activate(scope, object);
+        const all = (await cachedTree(scope.workspace, object)).filter((r) => r.kind !== "error");
+        if (!all.length) return;
+        const at = all.findIndex((r) => r.uri === object.fields.selected);
+        const by = input.by;
+        const to =
+          by === "first"
+            ? 0
+            : by === "last"
+              ? all.length - 1
+              : Math.max(0, Math.min(all.length - 1, (at < 0 ? -1 : at) + (Number(by) || 0)));
+        const uri = (all[to] as Row).uri;
+        object.fields.selected = uri;
+        if (input.extend) {
+          const a = all.findIndex((r) => r.uri === object.fields.anchor);
+          const [lo, hi] = [Math.min(a < 0 ? to : a, to), Math.max(a < 0 ? to : a, to)];
+          object.fields.selection = all
+            .slice(lo, hi + 1)
+            .filter((r) => r.kind !== "up")
+            .map((r) => r.uri);
+        } else {
+          object.fields.selection = all[to]?.kind === "up" ? [] : [uri];
+          object.fields.anchor = uri;
         }
+      },
+      /** Right: in the tree a closed folder opens, an open one steps into its first entry; in
+       * the list a folder is entered. */
+      async right({ object, scope }) {
+        await activate(scope, object);
+        const all = await cachedTree(scope.workspace, object);
+        const i = all.findIndex((r) => r.uri === object.fields.selected);
+        const row = all[i];
+        if (!row || !(row.kind === "directory" || row.kind === "mount" || row.kind === "up"))
+          return;
+        if (object.fields.mode === "list") return enter(object, row.uri);
+        if (!row.expanded) return toggle(scope, object, row.uri);
+        const child = all[i + 1];
+        if (child && child.depth > row.depth && child.kind !== "error") select(object, child.uri);
+      },
+      /** Left: in the tree an open folder closes, else the cursor goes to the folder above; in
+       * the list, the folder above is entered. */
+      async left({ object, scope }) {
+        await activate(scope, object);
+        const all = await cachedTree(scope.workspace, object);
+        if (object.fields.mode === "list") {
+          const up = all.find((r) => r.kind === "up");
+          if (up) enter(object, up.uri);
+          return;
+        }
+        const row = all.find((r) => r.uri === object.fields.selected);
+        if (!row) return;
+        if ((row.kind === "directory" || row.kind === "mount") && row.expanded)
+          return toggle(scope, object, row.uri);
+        const parent = all.find((r) => r.uri === parentUri(row.uri));
+        if (parent && !row.root) select(object, parent.uri);
+      },
+      /** Space (the cursor's row) or Ctrl+click (`uri`): in or out of the selection; the
+       * cursor goes there. */
+      async toggle({ object, input, scope }) {
+        await activate(scope, object);
+        const uri: string = input.uri ? String(input.uri) : object.fields.selected;
+        object.fields.selected = uri;
+        if (!uri) return;
+        const set = new Set<string>(object.fields.selection);
+        if (!set.delete(uri)) set.add(uri);
+        object.fields.selection = [...set];
+        object.fields.anchor = uri;
+      },
+      /** Selects `uris` (every row, without `..` and errors, when absent; none with []). */
+      async select({ object, input, scope }) {
+        await activate(scope, object);
+        object.fields.selection = Array.isArray(input.uris)
+          ? input.uris.map(String)
+          : (await cachedTree(scope.workspace, object))
+              .filter((r) => r.kind !== "up" && r.kind !== "error")
+              .map((r) => r.uri);
+      },
+      /** A breadcrumb's folder: the list enters it; the tree opens down to it and selects it. */
+      async go({ object, input, scope }) {
+        await activate(scope, object);
+        const uri = String(input.uri);
+        if (object.fields.mode === "list") return enter(object, uri);
+        const roots = rootsOf(scope.workspace, object);
+        const root = roots.find((r) => within(uri, r));
+        if (!root) return;
+        const expanded = new Set<string>(object.fields.expanded ?? []);
+        for (let up = uri; up.length > root.length; up = parentUri(up)) expanded.add(up);
+        object.fields.expanded = [...expanded];
+        object.fields.closed = (object.fields.closed ?? []).filter((c: string) => c !== root);
+        select(object, uri);
+      },
+      /** "tree" or "list"; the list starts at the folder the breadcrumb shows. */
+      async mode({ object, input, scope }) {
+        const mode = input.mode === "list" ? "list" : "tree";
+        if (mode === object.fields.mode) return;
+        if (mode === "list")
+          object.fields.folder = await crumbBase(
+            scope.workspace,
+            object,
+            await cachedTree(scope.workspace, object),
+          );
+        object.fields.mode = mode;
+        object.fields.window = WINDOW;
       },
       async scroll({ object, input }) {
         object.fields.window = {
@@ -306,8 +618,9 @@ export const views = () => [
         };
       },
       async run({ object, input, scope }) {
-        scope.workspace.require(State).lastView = object.id;
-        if (input.uri) object.fields.selected = String(input.uri);
+        await activate(scope, object);
+        if (input.uri && !(object.fields.selection ?? []).includes(String(input.uri)))
+          select(object, String(input.uri));
         runItem(scope, input);
       },
       async drop({ input, scope }) {
@@ -386,7 +699,7 @@ export const views = () => [
     data: ["uri", "title", "lines", "editors", "isFile", "labels"],
     async load(object, { workspace }) {
       const t = await workspace.require(L10n).translator(EXPLORER);
-      const [uri] = await workspace.require(State).selection();
+      const [uri] = await workspace.require(State).shown();
       object.data.uri = uri ?? "";
       object.data.editors = [];
       object.data.isFile = false;

@@ -16,11 +16,19 @@
 // in the tree, no column resizing.
 
 import { useEffect, useRef, useState } from "react";
-import { mountBrowserStorage, mountLocalFolder, pageStorages } from "./page-storages.ts";
+import { Refresh } from "../fragments/explorer/api.ts";
+import {
+  grantFolder,
+  mountBrowserStorage,
+  mountLocalFolder,
+  pageStorages,
+} from "./page-storages.ts";
+import { run } from "./platform.ts";
 import type { ComponentProps } from "./shared-views-react/index.ts";
 import { Button } from "./ui/button.tsx";
 import { fileIconName, Icon } from "./ui/icons.tsx";
 import { Input } from "./ui/input.tsx";
+import { Menu, type MenuEntry } from "./ui/menu.tsx";
 import { cn } from "./ui/utils.ts";
 import {
   dragProps,
@@ -48,10 +56,13 @@ function scrollParent(el: HTMLElement): HTMLElement {
   return document.scrollingElement as HTMLElement;
 }
 
-/** The explorer's tree: a list as tall as the whole tree, in its panel's scroll, drawing only the
- * rows the panel shows. The runtime sends a window of rows (`/rows` from `/offset`, of
- * `/total`); when the visible part leaves it, the tree asks for another (`scroll`). A row
- * selected from elsewhere (reveal) is scrolled into view. */
+/** The explorer: a breadcrumb (each folder's dropdown lists the folders beside it), the switch
+ * between tree and list, and the rows: a list as tall as the whole tree, in its panel's scroll,
+ * drawing only the rows the panel shows. The runtime sends a window of rows (`/rows` from
+ * `/offset`, of `/total`); when the visible part leaves it, the tree asks for another (`scroll`).
+ * The cursor (the runtime's `/selected`) is scrolled into view when it moves. Keys go to the
+ * runtime as actions (it holds the whole tree): arrows move, Shift extends, Space toggles, Enter
+ * opens, Left and Right close and open (in the list: up and in), F2 renames in place. */
 export function FilesTree(p: ComponentProps) {
   const { client, surfaceId } = p;
   const model = useModel(client, surfaceId);
@@ -59,17 +70,21 @@ export function FilesTree(p: ComponentProps) {
   const total = Number(model.total ?? rows.length);
   const offset = Number(model.offset ?? 0);
   const selectedIndex = Number(model.selectedIndex ?? -1);
+  const list = model.mode === "list";
+  const labels = model.labels ?? {};
   const phone = useNarrow();
   const height = phone ? ROW.phone : ROW.desktop;
-  const list = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState({ first: 0, last: 40 });
+  const [editing, setEditing] = useState<string>();
   const asked = useRef("");
   const menu = useContextMenu(p);
   const t = useT();
+  const act = (name: string, context: Json = {}) => runOn(client, surfaceId, name, context);
 
   // What the scroll container shows of the list, on scroll and resize.
   useEffect(() => {
-    const el = list.current;
+    const el = box.current;
     if (!el) return;
     const parent = scrollParent(el);
     const update = () => {
@@ -103,60 +118,236 @@ export function FilesTree(p: ComponentProps) {
     runOn(client, surfaceId, "scroll", { start, count });
   }, [shown, offset, rows.length, total, client, surfaceId]);
 
-  // A selection made elsewhere (Reveal, a new file) scrolls into view.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the selection moves
+  // The cursor, moved by a key or from elsewhere (Reveal, a new file), scrolls into view.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the cursor moves
   useEffect(() => {
-    const el = list.current;
+    const el = box.current;
     if (!el || selectedIndex < 0) return;
-    if (selectedIndex >= shown.first && selectedIndex < shown.last - 1) return;
+    if (selectedIndex > shown.first && selectedIndex < shown.last - 2) return;
     const parent = scrollParent(el);
     const top = el.getBoundingClientRect().top - parent.getBoundingClientRect().top;
     parent.scrollTop += top + selectedIndex * height - parent.clientHeight / 3;
   }, [selectedIndex]);
 
+  const cursor = rows.find((r) => r.cursor === true);
+  const page = Math.max(1, shown.last - shown.first - 2);
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (editing || e.altKey) return;
+    const mod = e.ctrlKey || e.metaKey;
+    const k = e.key;
+    if (k === "ArrowDown" || k === "ArrowUp")
+      act("move", { by: k === "ArrowDown" ? 1 : -1, extend: e.shiftKey });
+    else if (k === "PageDown" || k === "PageUp")
+      act("move", { by: k === "PageDown" ? page : -page, extend: e.shiftKey });
+    else if (k === "Home" || k === "End")
+      act("move", { by: k === "Home" ? "first" : "last", extend: e.shiftKey });
+    else if (k === "ArrowRight") act("right");
+    else if (k === "ArrowLeft" || (k === "Backspace" && list)) act("left");
+    else if (k === " ") act("toggle");
+    else if (k === "Enter" && cursor) act("click", { uri: cursor.uri, kind: cursor.kind });
+    else if (k.toLowerCase() === "a" && mod) act("select");
+    else if (k === "Escape") act("select", { uris: [] });
+    else if (k === "F2" && cursor && !cursor.root && cursor.kind !== "up") setEditing(cursor.uri);
+    else return;
+    e.preventDefault();
+    e.stopPropagation(); // the workbench's keys (F2: the Rename dialog) do not run too
+  };
+
   const drawn = rows.filter(
     (r) => r.index >= shown.first - OVERSCAN.draw && r.index < shown.last + OVERSCAN.draw,
   );
   return (
-    <div
-      ref={list}
-      role="tree"
-      aria-label={t("explorer.tree", "Files")}
-      data-total={total}
-      className="relative w-full"
-      style={{ height: Math.max(1, total) * height }}
-    >
-      {drawn.map((row) => (
-        <div
-          key={row.uri}
-          className="absolute inset-x-0"
-          style={{ top: row.index * height, height }}
-        >
-          <TreeItem p={p} row={row} onMenu={menu.show} />
+    <div className="@container flex w-full flex-col gap-1">
+      <div className="flex items-center gap-1">
+        <Breadcrumb
+          crumbs={(model.crumbs ?? []) as Json[]}
+          label={str(labels.breadcrumb)}
+          go={(uri) => act("go", { uri })}
+        />
+        <div className="ml-auto flex shrink-0 rounded-md border p-0.5">
+          {(["tree", "list"] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              aria-label={str(labels[m]) || m}
+              aria-pressed={(m === "list") === list}
+              title={str(labels[m])}
+              onClick={() => act("mode", { mode: m })}
+              className={cn(
+                "rounded-sm p-1 text-muted-foreground hover:text-foreground",
+                (m === "list") === list && "bg-muted text-foreground",
+              )}
+            >
+              <Icon name={m === "tree" ? "list-tree" : "list"} plain className="size-3.5" />
+            </button>
+          ))}
         </div>
-      ))}
-      {total === 0 ? (
-        <p className="py-1 text-xs text-muted-foreground">{str(model.labels?.empty)}</p>
-      ) : null}
-      {menu.element}
+      </div>
+      <div
+        ref={box}
+        role="tree"
+        tabIndex={0}
+        aria-label={t("explorer.tree", "Files")}
+        aria-multiselectable
+        data-total={total}
+        data-mode={list ? "list" : "tree"}
+        onKeyDown={onKeyDown}
+        className="relative w-full rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        style={{ height: Math.max(1, total) * height }}
+      >
+        {drawn.map((row) => (
+          <div
+            key={row.uri}
+            className="absolute inset-x-0"
+            style={{ top: (row.index - 0) * height, height }}
+          >
+            <TreeItem
+              p={p}
+              row={row}
+              list={list}
+              more={str(labels.more)}
+              grant={str(labels.grant)}
+              onMenu={menu.show}
+              editing={editing === row.uri}
+              onEdited={(name) => {
+                setEditing(undefined);
+                box.current?.focus();
+                if (name !== undefined && name !== row.name)
+                  act("run", { command: "files/rename", uri: row.uri, args: { name } });
+              }}
+            />
+          </div>
+        ))}
+        {total === 0 ? (
+          <p className="py-1 text-xs text-muted-foreground">{str(model.labels?.empty)}</p>
+        ) : null}
+        {menu.element}
+      </div>
     </div>
+  );
+}
+
+/** The folders from the explorer's top to where it is: a click goes there, a crumb's chevron
+ * lists the folders beside it. When it does not fit, the middle crumbs fold into "…". */
+function Breadcrumb({
+  crumbs,
+  label,
+  go,
+}: {
+  crumbs: Json[];
+  label: string;
+  go(uri: string): void;
+}) {
+  const nav = useRef<HTMLElement>(null);
+  const [open, setOpen] = useState<{ x: number; y: number; items: MenuEntry[] }>();
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const el = nav.current?.parentElement;
+    if (!el) return;
+    const resize = new ResizeObserver(() => setNarrow(el.clientWidth < 360));
+    resize.observe(el);
+    return () => resize.disconnect();
+  }, []);
+  const fold = narrow && crumbs.length > 3;
+  const shown = fold ? [crumbs[0], null, ...crumbs.slice(-2)] : crumbs;
+  const hidden = fold ? crumbs.slice(1, -2) : [];
+  const popup = (e: React.MouseEvent, items: MenuEntry[]) => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    setOpen({ x: r.left, y: r.bottom + 4, items });
+  };
+  const folder = (c: Json): MenuEntry => ({
+    label: str(c.label),
+    icon: c.uri ? "folder" : "folder-tree",
+    onSelect: () => go(str(c.uri)),
+  });
+  return (
+    <nav
+      ref={nav}
+      aria-label={label}
+      className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden text-xs"
+    >
+      {shown.map((c, i) =>
+        c === null ? (
+          <span key="fold" className="flex items-center gap-0.5">
+            <button
+              type="button"
+              aria-label="…"
+              className="rounded-sm px-1 py-0.5 hover:bg-accent"
+              onClick={(e) => popup(e, hidden.map(folder))}
+            >
+              …
+            </button>
+            <Icon name="chevron-right" plain className="size-3 text-muted-foreground" />
+          </span>
+        ) : (
+          <span key={str(c.uri) || "top"} className="flex min-w-0 items-center">
+            <button
+              type="button"
+              data-crumb={str(c.uri)}
+              aria-current={i === shown.length - 1 ? "location" : undefined}
+              onClick={() => go(str(c.uri))}
+              className={cn(
+                "truncate rounded-sm px-1 py-0.5 hover:bg-accent",
+                i === shown.length - 1 && "font-medium",
+              )}
+            >
+              {str(c.label)}
+            </button>
+            {(c.siblings ?? []).length > 1 ? (
+              <button
+                type="button"
+                aria-label={`${str(c.label)} ▾`}
+                aria-haspopup="menu"
+                className="rounded-sm p-0.5 text-muted-foreground hover:bg-accent"
+                onClick={(e) =>
+                  popup(
+                    e,
+                    c.siblings.map((s: Json) => ({
+                      ...folder(s),
+                      ...(s.uri === c.uri ? { hint: "✓" } : {}),
+                    })),
+                  )
+                }
+              >
+                <Icon name="chevron-down" plain className="size-3" />
+              </button>
+            ) : i < shown.length - 1 ? (
+              <Icon name="chevron-right" plain className="size-3 text-muted-foreground" />
+            ) : null}
+          </span>
+        ),
+      )}
+      {open ? (
+        <Menu label={label} at={open} items={open.items} onClose={() => setOpen(undefined)} />
+      ) : null}
+    </nav>
   );
 }
 
 function TreeItem({
   p,
   row,
+  list,
+  more,
+  grant,
   onMenu,
+  editing,
+  onEdited,
 }: {
   p: ComponentProps;
   row: Json;
+  list: boolean;
+  more: string;
+  grant: string;
   onMenu: ReturnType<typeof useContextMenu>["show"];
+  editing: boolean;
+  onEdited(name?: string): void;
 }) {
   const kind = str(row.kind);
   const uri = str(row.uri);
-  const depth = Number(row.depth ?? 0);
+  const depth = list ? 0 : Number(row.depth ?? 0);
   const folder = kind === "directory" || kind === "mount";
-  const drop = useDrop(p, folder ? uri : undefined);
+  const drop = useDrop(p, folder ? uri : kind === "up" ? uri || undefined : undefined);
   if (kind === "error")
     return (
       <p
@@ -167,50 +358,141 @@ function TreeItem({
       >
         <Icon name="alert" className="size-3.5" />
         <span className="truncate">{str(row.name)}</span>
+        {row.grant ? <GrantButton handle={str(row.grant)} label={grant} /> : null}
       </p>
     );
   const selected = row.selected === true;
+  const cursor = row.cursor === true;
+  const menuAt = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    onMenu({ clientX: r.right - 8, clientY: r.bottom, preventDefault: () => {} }, uri, kind);
+  };
   return (
-    <button
-      type="button"
+    // biome-ignore lint/a11y/useFocusableInteractive: the tree takes the focus and the keys
+    // biome-ignore lint/a11y/useKeyWithClickEvents: the tree's keys act on the cursor's row
+    <div
       role="treeitem"
       data-uri={uri}
       data-kind={kind}
-      onClick={() => runOn(p.client, p.surfaceId, "click", { uri, kind })}
-      onContextMenu={(e) => onMenu(e, uri, kind)}
-      {...(row.root ? {} : dragProps(() => [uri]))}
+      onClick={(e) => {
+        if (kind !== "up" && (e.ctrlKey || e.metaKey))
+          runOn(p.client, p.surfaceId, "toggle", { uri });
+        else runOn(p.client, p.surfaceId, "click", { uri, kind });
+      }}
+      onContextMenu={(e) => kind !== "up" && onMenu(e, uri, kind)}
+      {...(row.root || kind === "up" ? {} : dragProps(() => [uri]))}
       {...drop.props}
-      aria-current={selected || undefined}
+      aria-current={cursor || undefined}
       aria-selected={selected}
-      aria-expanded={folder ? row.expanded === true : undefined}
+      aria-expanded={folder && !list ? row.expanded === true : undefined}
       aria-level={depth + 1}
       title={row.detail ? `${str(row.name)} ${str(row.detail)}` : str(row.name)}
       className={cn(
-        "flex h-full w-full items-center gap-1 rounded-md pr-2 text-left text-sm outline-none",
-        "hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring/50 max-md:text-base",
+        "group flex h-full w-full cursor-default select-none items-center gap-1 rounded-md pr-1 text-left text-sm",
+        "hover:bg-sidebar-accent max-md:text-base",
         selected && "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
+        cursor && "ring-1 ring-inset ring-ring/60",
         row.root && "font-semibold",
         drop.over && "bg-primary/10 ring-1 ring-primary",
       )}
       style={{ paddingLeft: `${0.25 + depth * 0.875}rem` }}
     >
-      <Icon
-        name="chevron-right"
-        plain
-        className={cn(
-          "size-3.5 text-muted-foreground transition-transform",
-          row.expanded && "rotate-90",
-          !folder && "invisible",
-        )}
-      />
-      <Icon name={str(row.icon)} />
-      <span className="truncate">{str(row.name)}</span>
+      {list ? null : (
+        <Icon
+          name="chevron-right"
+          plain
+          className={cn(
+            "size-3.5 shrink-0 text-muted-foreground transition-transform",
+            row.expanded && "rotate-90",
+            !folder && "invisible",
+          )}
+        />
+      )}
+      <Icon name={kind === "up" ? "arrow-up" : str(row.icon)} />
+      {editing ? (
+        <RenameInput name={str(row.name)} done={onEdited} />
+      ) : (
+        <span className="min-w-0 truncate">{str(row.name)}</span>
+      )}
       {row.detail ? (
-        <span className="truncate text-xs font-normal text-muted-foreground">
+        <span className="min-w-0 truncate text-xs font-normal text-muted-foreground @max-[28rem]:hidden">
           {str(row.detail)}
         </span>
       ) : null}
-    </button>
+      <span className="ml-auto flex shrink-0 items-center gap-2 pl-2 text-xs font-normal tabular-nums text-muted-foreground">
+        <span className="w-14 text-right @max-[18rem]:hidden">{str(row.size)}</span>
+        <span className="w-16 text-right @max-[24rem]:hidden">{str(row.modified)}</span>
+        {kind === "up" ? (
+          <span className="size-6" />
+        ) : (
+          <button
+            type="button"
+            aria-label={more || "More actions"}
+            title={more}
+            onClick={menuAt}
+            className={cn(
+              "grid size-6 place-items-center rounded-sm hover:bg-accent focus-visible:opacity-100",
+              "opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100",
+              cursor && "opacity-100",
+            )}
+          >
+            <Icon name="ellipsis" plain className="size-4" />
+          </button>
+        )}
+      </span>
+    </div>
+  );
+}
+
+/** A picked folder's access, asked again in this click (the browser asks for a user gesture);
+ * then the explorer lists it again. */
+function GrantButton({ handle, label }: { handle: string; label: string }) {
+  const [missing, setMissing] = useState(false);
+  const t = useT();
+  return (
+    <Button
+      size="sm"
+      variant="outline"
+      className="ml-1 h-6 shrink-0 px-2 text-xs"
+      disabled={missing}
+      onClick={async (e) => {
+        e.stopPropagation();
+        const answer = await grantFolder(handle);
+        if (answer === "missing") setMissing(true);
+        if (answer === "granted") await run(Refresh, {});
+      }}
+    >
+      {missing ? t("grant.missing", "Not in this browser") : label || "Grant Access"}
+    </Button>
+  );
+}
+
+/** F2's in-place name: the name without its extension selected; Enter applies, Escape (or
+ * leaving it) cancels. */
+function RenameInput({ name, done }: { name: string; done(name?: string): void }) {
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const el = input.current;
+    if (!el) return;
+    el.focus();
+    const dot = name.lastIndexOf(".");
+    el.setSelectionRange(0, dot > 0 ? dot : name.length);
+  }, [name]);
+  return (
+    <input
+      ref={input}
+      aria-label={name}
+      defaultValue={name}
+      className="h-6 min-w-0 flex-1 rounded-sm border bg-background px-1 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Enter") done(e.currentTarget.value.trim() || undefined);
+        else if (e.key === "Escape") done();
+      }}
+      onBlur={() => done()}
+    />
   );
 }
 

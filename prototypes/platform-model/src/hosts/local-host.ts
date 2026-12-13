@@ -28,8 +28,20 @@ interface Stub {
   fetch(request: Request): Promise<Response>;
 }
 
-export function localHost(catalog: Catalog, { debug = false } = {}) {
+export function localHost(
+  catalog: Catalog,
+  {
+    debug = false,
+    storage = () => newFakeDoStorage(),
+  }: {
+    debug?: boolean;
+    /** Each object's storage, by "<kind>:<name>": in memory by default; `serve node` keeps them
+     * in files (scripts/file-do-storage.ts), so a restart keeps profiles, mounts and runtimes. */
+    storage?: (key: string) => DoSqlStorage;
+  } = {},
+) {
   const disks = new Map<string, DoSqlStorage>();
+  const storageOf = storage;
   const live = new Map<string, object>();
   const channels = new Set<MessageChannel>();
   const namespace = (kind: Kind, make: (storage: DoSqlStorage) => object) => ({
@@ -38,7 +50,7 @@ export function localHost(catalog: Catalog, { debug = false } = {}) {
         const key = `${kind}:${name}`;
         let storage = disks.get(key);
         if (!storage) {
-          storage = newFakeDoStorage();
+          storage = storageOf(key);
           disks.set(key, storage);
         }
         let cell = live.get(key);
@@ -68,7 +80,7 @@ export function localHost(catalog: Catalog, { debug = false } = {}) {
   } as unknown as Env;
   const cellOf = (name: string) => {
     const key = `runtime:${name}`;
-    const storage = disks.get(key) ?? newFakeDoStorage();
+    const storage = disks.get(key) ?? storageOf(key);
     disks.set(key, storage);
     const cell =
       (live.get(key) as RuntimeCell | undefined) ?? new RuntimeCell(storage, env, catalog);

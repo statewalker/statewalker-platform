@@ -1,5 +1,6 @@
 // The explorer's state in the app runtime, one per workspace: which view was used last (an
-// explorer, or a file panel: a command with no `uri` acts on that view's selection), the
+// explorer, or a file panel: a command with no `uri` acts on that view's selection), which view
+// with a file is in front (File Properties shows that file: an editor's, else that selection), the
 // clipboard of Copy and Cut, and each explorer's flattened tree (its whole list of rows, of which
 // the explorer sends only the window shown), kept until anything in the workspace changes. The selections themselves are the views' fields (shared by every
 // connection), read through `Views.get`.
@@ -10,7 +11,8 @@
 import { Views } from "../../src/model/runtime-api.ts";
 import { adapterToken } from "../../src/model/tokens.ts";
 import type { Workspace } from "../../src/model/workspace.ts";
-import { EXPLORER_VIEW, isExplorerId } from "./api.ts";
+import { Workbench } from "../workbench/api.ts";
+import { EXPLORER_VIEW, isExplorerId, PROPERTIES_VIEW } from "./api.ts";
 import { kindOf, locate, parentUri } from "./ops.ts";
 
 export const EXPLORER_TYPE = "explorer/explorer";
@@ -21,6 +23,9 @@ export const MOUNTS_TYPE = "explorer/mounts";
 export class FilesState {
   #workspace: Workspace;
   lastView = EXPLORER_VIEW;
+  /** The view in front whose file File Properties shows: an explorer, a panel or an editor (a
+   * view with `params.uri`), as the page reports it (the workbench's `active`). */
+  active = EXPLORER_VIEW;
   clipboard: { uris: string[]; cut: boolean } | undefined;
 
   /** Each explorer's rows, by the inputs they were computed from (`key`). */
@@ -32,6 +37,16 @@ export class FilesState {
     this.#workspace = workspace;
     workspace.onChange(() => {
       this.generation++;
+    });
+    // the page reports the view it shows in front; File Properties follows one with a file
+    workspace.require(Workbench).onActive(async (id) => {
+      const views = workspace.require(Views);
+      const view = await views.get(id);
+      const file = typeof view?.params.uri === "string" && !!view.params.uri;
+      if (!view || !(file || isExplorerId(id) || view.type === PANEL_TYPE)) return;
+      this.active = id;
+      if (!file) this.lastView = id;
+      void views.reload(PROPERTIES_VIEW);
     });
   }
 
@@ -45,8 +60,14 @@ export class FilesState {
     const views = this.#workspace.require(Views);
     const view = (await views.get(this.lastView)) ?? (await views.get(EXPLORER_VIEW));
     if (!view) return [];
-    if (view.type === PANEL_TYPE) return [...(view.fields.selection ?? [])];
-    return view.fields.selected ? [view.fields.selected] : [];
+    return [...(view.fields.selection ?? [])];
+  }
+
+  /** What File Properties shows: the file of the editor in front, else the selection. */
+  async shown(): Promise<string[]> {
+    const view = await this.#workspace.require(Views).get(this.active);
+    const uri = view?.params.uri;
+    return typeof uri === "string" && uri ? [uri] : this.selection();
   }
 
   /** `uri`, else the selection's first entry; throws when there is none. */

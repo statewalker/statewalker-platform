@@ -40,6 +40,8 @@ export function locate(workspace: Workspace, uri: string): Located {
 export const isRoot = (l: Located) => l.path === "/";
 export const parentUri = (uri: string) => uri.replace(/\/+$/, "").replace(/\/[^/]*$/, "");
 export const childUri = (folder: string, name: string) => `${folder.replace(/\/+$/, "")}/${name}`;
+export const within = (uri: string, folder: string) =>
+  uri === folder || uri.startsWith(`${folder}/`);
 export const nameOf = (uri: string) => uri.replace(/\/+$/, "").split("/").pop() ?? "";
 
 export async function kindOf(l: Located): Promise<"file" | "directory" | undefined> {

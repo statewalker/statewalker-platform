@@ -65,7 +65,7 @@ export function Menu({
       role="menu"
       aria-label={label}
       tabIndex={-1}
-      className="fixed z-50 min-w-48 rounded-md border bg-popover p-1 text-popover-foreground shadow-md outline-none animate-in fade-in-0 zoom-in-95"
+      className="fixed z-[1000] min-w-48 rounded-md border bg-popover p-1 text-popover-foreground shadow-md outline-none animate-in fade-in-0 zoom-in-95"
       style={{ left: pos.x, top: pos.y }}
       onKeyDown={(e) => {
         if (e.key === "Escape") onClose();

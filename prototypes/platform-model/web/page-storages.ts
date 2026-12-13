@@ -4,10 +4,13 @@
 //   { backend: "page-opfs",  root }    a directory of this browser's private storage (OPFS),
 //                                      pm-page-<root>
 //   { backend: "page-local", handle }  a folder the person picked; its FileSystemDirectoryHandle
-//                                      is kept in IndexedDB under `handle` (folder-handles.ts)
+//                                      is kept in this browser's IndexedDB under `handle`, a
+//                                      UUID (folder-handles.ts); the mount, with that UUID, is
+//                                      in the user's profile (every runtime of theirs)
 //
-// A picked folder needs the person's permission again after a reload: File > Grant Folder
-// Access Again asks (a user gesture); until then its calls fail and the explorer says why.
+// A picked folder needs the person's permission again after a reload: the explorer shows the
+// folder's error with a Grant Access button (`GrantButton`, a click is the user gesture the
+// browser asks for), and File > Grant Folder Access Again asks for every folder at once.
 
 import type { FilesApi } from "@statewalker/webrun-files";
 import { BrowserFilesApi } from "@statewalker/webrun-files-browser";
@@ -90,14 +93,27 @@ export async function mountLocalFolder(o: { title?: string; mountPoint?: string 
     mode: "readwrite",
   });
   const name = await freeMountName(folder.name);
-  await folderHandles.put(name, folder);
+  const handle = crypto.randomUUID();
+  await folderHandles.put(handle, folder);
   await run(Mount, {
     name,
     backend: "page-local",
-    handle: name,
+    handle,
     title: o.title || folder.name,
     ...(o.mountPoint ? { mountPoint: o.mountPoint } : {}),
   });
+}
+
+/** Asks for access to the picked folder `handle` again (in a click: a user gesture). "missing":
+ * this browser does not hold it (it was picked in another one). */
+export async function grantFolder(handle: string): Promise<"granted" | "denied" | "missing"> {
+  const folder = (await folderHandles.get(handle)) as
+    | (FileSystemDirectoryHandle & { requestPermission(o: { mode: string }): Promise<string> })
+    | undefined;
+  if (!folder) return "missing";
+  return (await folder.requestPermission({ mode: "readwrite" })) === "granted"
+    ? "granted"
+    : "denied";
 }
 
 /** Mounts a directory of this browser's private storage (OPFS), kept by this page: any host. */

@@ -72,7 +72,14 @@ export class PageFilesHub {
   serve(port: FramePort): () => void {
     this.#pages.push(port);
     port.addEventListener("message", ({ data }) => {
-      const reply = decode(String(data)) as { id: number; value?: unknown; error?: string };
+      let reply: { id: number; value?: unknown; error?: string };
+      try {
+        reply = decode(String(data));
+      } catch (e) {
+        // a broken frame fails its call by timeout; it must not take the host down
+        console.warn(`page storage: a frame that is not JSON: ${(e as Error).message}`);
+        return;
+      }
       const p = this.#pending.get(reply.id);
       if (!p) return;
       this.#pending.delete(reply.id);
