@@ -4,32 +4,26 @@
 // workerd / CellB). Adapter and command ids come from the fragments' api.ts (their tokens).
 
 import assert from "node:assert/strict";
+import { Drop, EXPLORER, NewPanel, Properties, ShowExplorer } from "../fragments/explorer/api.ts";
 import {
   Copy,
   CopyTo,
   Delete,
-  Drop,
   Duplicate,
   EditorsFor,
-  EXPLORER,
+  FileContent,
+  ListFiles,
   Mount,
   Move,
   MoveTo,
   NewFile,
   NewFolder,
-  NewPanel,
   OpenResource,
   OpenWith,
   Paste,
-  Properties,
-  Rename,
-  ShowExplorer,
-} from "../fragments/explorer/api.ts";
-import {
-  FileContent,
-  ListFiles,
   ProjectFiles,
   ReadFile,
+  Rename,
   StatFile,
   WriteFile,
 } from "../fragments/files/api.ts";
@@ -473,8 +467,10 @@ export async function scenario({
   assert.ok(tab.model("properties").lines.some((l: Json) => l.text === "Type: text/markdown"));
   const editors = (await run(EditorsFor, { uri: README })).editors;
   show("editors for readme.md", editors);
+  // each editor is declared by its own fragment, with the name people know it by
   assert.deepEqual(editors[0], {
     id: "markdown/editor",
+    name: "Markdown Editor (source and preview)",
     source: "org.example.markdown",
     default: true,
   });
@@ -626,7 +622,7 @@ export async function scenario({
     "settings",
     prefs().settings.map((x: Json) => `${x.group} ${x.key}=${JSON.stringify(x.value)} (${x.from})`),
   );
-  const CONFIRM = "org.example.explorer/confirmDelete";
+  const CONFIRM = "org.example.files/confirmDelete";
   const confirmSetting = () => prefs().settings.find((x: Json) => x.key === CONFIRM);
   await ok(tab.act("settings", "set", { key: CONFIRM, value: false, scope: "user" }));
   await tab.until(() => confirmSetting().user === false && confirmSetting().from === "profile");

@@ -45,6 +45,8 @@ export const views = (f: Link) => [
   provide(EditorView, {
     level: "resource",
     mime: ["text/markdown"],
+    extensions: [".md", ".markdown"],
+    title: "Markdown Editor (source and preview)",
     view: Editor,
     create: (resource) => ({ open: async () => editorRef(EDITOR, resource.uri) }),
   }),

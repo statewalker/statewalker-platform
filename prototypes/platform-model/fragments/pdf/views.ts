@@ -21,6 +21,8 @@ export const views = () => [
   provide(Viewer, {
     level: "resource",
     mime: ["application/pdf"],
+    extensions: [".pdf"],
+    title: "PDF Viewer",
     view: Editor,
     create: (resource) => ({ open: async () => editorRef(VIEWER, resource.uri) }),
   }),

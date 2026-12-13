@@ -1,8 +1,9 @@
-// PROTOTYPE fragment: explorer. apps/files' files fragment on this platform: the files commands
-// (commands.ts, the same set as apps/files'), the Explorer, File Properties and file panels as
-// view objects shared by every connection (views.ts), menus and keys (menus.ts), its settings (in
-// the settings dialog's groups). Uploads and downloads are commands; the page picks the files and
-// saves the bytes (the items' `page` actions, web/page-actions.ts).
+// PROTOTYPE fragment: explorer. The layouts of files: the Explorer (a tree or a list), File
+// Properties and file panels as view objects shared by every connection (views.ts), the menus and
+// keys that run the files fragment's commands on what is picked there (menus.ts), and its settings
+// (in the settings dialog's groups). It provides the files fragment's `FileSelection` (state.ts).
+// Uploads and downloads are the files fragment's commands; the page picks the files and saves the
+// bytes (the items' `page` actions, web/page-actions.ts).
 
 import {
   defineFragment,
@@ -12,11 +13,11 @@ import {
   settingsGroup,
 } from "../../src/model/fragment.ts";
 import { Settings, Views } from "../../src/model/runtime-api.ts";
-import { FileContent, ProjectFiles } from "../files/api.ts";
+import { FileContent, FileSelection, ProjectFiles } from "../files/api.ts";
 import { L10n } from "../l10n/api.ts";
 import { Workbench } from "../workbench/api.ts";
 import { EXPLORER, MOUNTS_VIEW } from "./api.ts";
-import { commands, editorChoices } from "./commands.ts";
+import { commands } from "./commands.ts";
 import { menus } from "./menus.ts";
 import { FilesState, MOUNTS_TYPE, State } from "./state.ts";
 import { views } from "./views.ts";
@@ -24,24 +25,16 @@ import { views } from "./views.ts";
 const defaults = {
   showHidden: false,
   foldersFirst: true,
-  confirmDelete: true,
-  associations: "",
-  markdownEditor: "markdown/editor",
 };
 const own = setting<typeof defaults>;
 
-/** Its settings, in the settings dialog's groups Files › Explorer and Files › Editors. */
+/** Its settings, in the settings dialog's groups Files › Explorer and Files › Mounts (the group
+ * Files is the files fragment's). */
 const settings = () => [
-  settingsGroup({ id: "files", title: "Files", order: 10 }),
   settingsGroup({
     id: "files.explorer",
     title: "Explorer",
     description: "The files tree and panels",
-  }),
-  settingsGroup({
-    id: "files.editors",
-    title: "Editors",
-    description: "Which editor opens a file",
   }),
   settingsGroup({
     id: "files.mounts",
@@ -59,32 +52,6 @@ const settings = () => [
     type: "boolean",
   }),
   own({ key: "foldersFirst", group: "files.explorer", title: "Folders first", type: "boolean" }),
-  own({
-    key: "confirmDelete",
-    group: "files.explorer",
-    title: "Confirm delete",
-    description: "Ask before deleting",
-    type: "boolean",
-  }),
-  own({
-    key: "markdownEditor",
-    group: "files.editors",
-    title: "Markdown editor",
-    description: "What a Markdown file opens in (Open With offers the others)",
-    type: "choice",
-    // the editors that take a Markdown file here, by the fragments the runtime has
-    choices: async (workspace) => {
-      const project = workspace.projects()[0];
-      return project ? editorChoices(project.resource("x.md")) : [];
-    },
-  }),
-  own({
-    key: "associations",
-    group: "files.editors",
-    title: "Editor associations",
-    description: "Default editors: *.md=files/text-editor, image/*=…",
-    type: "string",
-  }),
 ];
 
 export default defineFragment({
@@ -97,6 +64,8 @@ export default defineFragment({
   requires: [ProjectFiles, FileContent, Views, Settings, Workbench, L10n],
   contributes: () => [
     provide(State, { level: "workspace", create: (ws) => new FilesState(ws) }),
+    // what the files commands act on when they get no `uri`
+    provide(FileSelection, { level: "workspace", create: (ws) => ws.require(State) }),
     ...views(),
     ...commands(),
     ...menus(),

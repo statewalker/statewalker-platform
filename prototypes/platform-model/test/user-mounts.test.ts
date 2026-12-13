@@ -6,7 +6,7 @@
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
-import { EditMount, Mount, Unmount } from "../fragments/explorer/api.ts";
+import { EditMount, Mount, Unmount } from "../fragments/files/api.ts";
 import { AddConnection, RemoveConnection } from "../fragments/s3/api.ts";
 import { USER_MOUNTS } from "../src/cells/runtime-cell.ts";
 import { localHost } from "../src/hosts/local-host.ts";

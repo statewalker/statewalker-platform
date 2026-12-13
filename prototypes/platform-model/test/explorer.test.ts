@@ -4,14 +4,8 @@
 
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
-import {
-  Download,
-  NewExplorer,
-  Properties,
-  ShowExplorer,
-  Upload,
-} from "../fragments/explorer/api.ts";
-import { WriteFile } from "../fragments/files/api.ts";
+import { NewExplorer, Properties, ShowExplorer } from "../fragments/explorer/api.ts";
+import { Download, Upload, WriteFile } from "../fragments/files/api.ts";
 import { localHost } from "../src/hosts/local-host.ts";
 import { Subscriber } from "../src/views/subscriber.ts";
 

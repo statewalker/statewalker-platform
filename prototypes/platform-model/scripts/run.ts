@@ -740,7 +740,7 @@ async function runBrowser() {
     await shot("13-two-explorers");
     // the Markdown editor's choice, a setting: Portable Text for the files opened from now on
     await call("workbench/set-setting", {
-      key: "org.example.explorer/markdownEditor",
+      key: "org.example.files/markdownEditor",
       value: "portable-text/editor",
       scope: "workspace",
     });
@@ -754,7 +754,7 @@ async function runBrowser() {
     console.log("   the rich-text editor (Portable Text) for rich.md, chosen in the settings");
     await shot("14-rich-text");
     await call("workbench/set-setting", {
-      key: "org.example.explorer/markdownEditor",
+      key: "org.example.files/markdownEditor",
       value: null,
       scope: "workspace",
     });

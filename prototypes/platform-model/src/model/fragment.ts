@@ -95,6 +95,8 @@ export interface AdapterContribution {
   id: string;
   level: Level;
   mime?: readonly string[];
+  extensions?: readonly string[];
+  title?: string;
   priority?: number;
   view?: string;
   create: (handle: Adaptable) => unknown;
@@ -236,7 +238,12 @@ export const viewType = (type: ViewType): ViewTypeContribution => ({ kind: "view
 
 export interface ProvideOptions<T, L extends Level> {
   level: L;
+  /** The resources it takes: by MIME type ("image/*"), or by name (".md"); either matches. */
   mime?: readonly string[];
+  extensions?: readonly string[];
+  /** What people call it: an editor's name ("PDF Viewer"), translated by its fragment's
+   * messages under `providers.<id>`. */
+  title?: string;
   priority?: number;
   /** Only for adapters that are views: the view's result type must match the adapter's. */
   view?: T extends View<infer R> ? ViewToken<R> : never;
@@ -254,6 +261,8 @@ export function provide<T, L extends Level>(
     id: token.id,
     level: o.level,
     mime: o.mime,
+    ...(o.extensions ? { extensions: o.extensions } : {}),
+    ...(o.title ? { title: o.title } : {}),
     priority: o.priority,
     view: o.view?.id,
     create: o.create as (handle: Adaptable) => unknown,

@@ -36,23 +36,21 @@ import { Settings, Views } from "../../src/model/runtime-api.ts";
 import { type CommandToken, commandToken } from "../../src/model/tokens.ts";
 import type { Project, Workspace } from "../../src/model/workspace.ts";
 import type { View } from "../../src/views/runtime-views.ts";
-import { type FilesSpec, ProjectFiles } from "../files/api.ts";
-import { L10n, type Translate } from "../l10n/api.ts";
-import { Workbench } from "../workbench/api.ts";
 import {
   CopyPath,
-  Drop,
   EditMount,
-  EXPLORER,
+  EditorsFor,
+  type FilesSpec,
   Mount,
   OpenResource,
   OpenWith,
-  PROPERTIES_VIEW,
-  Reveal,
+  ProjectFiles,
   Unmount,
-} from "./api.ts";
-import { defaultEditor, editorName, editorsOf } from "./commands.ts";
-import { childUri, kindOf, locate, nameOf, parentUri, within } from "./ops.ts";
+} from "../files/api.ts";
+import { L10n, type Translate } from "../l10n/api.ts";
+import { Workbench } from "../workbench/api.ts";
+import { Drop, EXPLORER, PROPERTIES_VIEW, Reveal } from "./api.ts";
+import { childUri, kindOf, locate, nameOf, parentUri, within } from "./paths.ts";
 import { EXPLORER_TYPE, MOUNTS_TYPE, PANEL_TYPE, PROPERTIES_TYPE, State } from "./state.ts";
 
 /** The window a new explorer sends, before the page says what it shows. */
@@ -697,7 +695,7 @@ export const views = () => [
   viewType({
     type: PROPERTIES_TYPE,
     data: ["uri", "title", "lines", "editors", "isFile", "labels"],
-    async load(object, { workspace }) {
+    async load(object, { workspace, runtime }) {
       const t = await workspace.require(L10n).translator(EXPLORER);
       const [uri] = await workspace.require(State).shown();
       object.data.uri = uri ?? "";
@@ -742,7 +740,9 @@ export const views = () => [
         t("properties.storage", "Storage: {storage}", { storage: describeStorage(storage.spec) }),
       ];
       if (stats.kind === "file") {
-        const def = await defaultEditor(workspace, at.resource);
+        // the files fragment knows the editors (each fragment declares its own)
+        const { editors } = await runtime.run(EditorsFor, { uri: at.uri });
+        const def = editors.find((e) => e.default);
         lines.push(
           t("properties.size", "Size: {size}", { size: formatSize(t, stats.size) }),
           t("properties.modified", "Modified: {date}", {
@@ -750,18 +750,15 @@ export const views = () => [
           }),
           t("properties.type", "Type: {type}", { type: at.resource.mime }),
           t("properties.opensIn", "Opens in: {editor}", {
-            editor: def ? editorName(def) : t("properties.nothing", "nothing"),
+            editor: def ? def.name : t("properties.nothing", "nothing"),
           }),
         );
         object.data.isFile = true;
-        object.data.editors = editorsOf(at.resource).map((e) => ({
+        object.data.editors = editors.map((e) => ({
           id: e.id,
-          label:
-            e.id === def
-              ? t("properties.openWithDefault", "Open with {editor} (default)", {
-                  editor: editorName(e.id),
-                })
-              : t("properties.openWith", "Open with {editor}", { editor: editorName(e.id) }),
+          label: e.default
+            ? t("properties.openWithDefault", "Open with {editor} (default)", { editor: e.name })
+            : t("properties.openWith", "Open with {editor}", { editor: e.name }),
         }));
       }
       object.data.lines = lines.map((line) => ({ text: line }));

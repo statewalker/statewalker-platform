@@ -4,8 +4,8 @@
 
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
-import { OpenResource, ShowExplorer } from "../fragments/explorer/api.ts";
-import { WriteFile } from "../fragments/files/api.ts";
+import { ShowExplorer } from "../fragments/explorer/api.ts";
+import { OpenResource, WriteFile } from "../fragments/files/api.ts";
 import { localHost } from "../src/hosts/local-host.ts";
 import { Subscriber } from "../src/views/subscriber.ts";
 
@@ -17,7 +17,11 @@ async function setup(R: string) {
   const h = localHost(catalog);
   const run = (command: { id: string }, args: object) =>
     h.api("runtime", R, "run", command.id, args) as Promise<Json>;
-  await h.api("runtime", R, "create", { id: R, owner: "test", application: "org.example.files-app" });
+  await h.api("runtime", R, "create", {
+    id: R,
+    owner: "test",
+    application: "org.example.files-app",
+  });
   for (const f of ["a/one.md", "a/two.md", "a/deep/x.txt", "b/three.md", "c/four.md", "top.md"])
     await run(WriteFile, { uri: `${N}/${f}`, text: f });
   const tab = new Subscriber("tab", h.connect(R));
@@ -75,7 +79,10 @@ test("tree mode: arrows move the cursor, Shift extends, Space toggles, Left and 
   expect(sel()).toEqual([`${N}/a/one.md`, `${N}/a/two.md`]);
   await tab.act("explorer", "toggle"); // two.md out
   await tab.until(() => sel().length === 1);
-  expect(ex().rows.find((r: Json) => r.name === "two.md")).toMatchObject({ cursor: true, selected: false });
+  expect(ex().rows.find((r: Json) => r.name === "two.md")).toMatchObject({
+    cursor: true,
+    selected: false,
+  });
   await tab.act("explorer", "left"); // a file: to its folder
   await tab.until(() => ex().selected === `${N}/a`);
   await tab.act("explorer", "left"); // an open folder: closes

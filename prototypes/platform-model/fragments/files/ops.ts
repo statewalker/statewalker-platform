@@ -1,4 +1,4 @@
-// What the explorer's commands do to files, over `ProjectFiles` (a real FilesApi per project):
+// What the files commands do to files, over `ProjectFiles` (a real FilesApi per project):
 // locating a URI, free names, copying and moving entries within a project or across projects
 // (streamed), and keeping the open editors in step with a move or a delete.
 //
@@ -9,11 +9,13 @@
 import type { FilesApi } from "@statewalker/webrun-files";
 import { Editor } from "../../src/a2ui/views.ts";
 import { Views } from "../../src/model/runtime-api.ts";
+import { childUri, nameOf, parentUri, within } from "../../src/model/uris.ts";
 import type { Resource, Workspace } from "../../src/model/workspace.ts";
-import { ProjectFiles } from "../files/api.ts";
 import { L10n } from "../l10n/api.ts";
 import { Workbench } from "../workbench/api.ts";
-import { EXPLORER, type OnClash } from "./api.ts";
+import { FILES, type OnClash, ProjectFiles } from "./api.ts";
+
+export { childUri, nameOf, parentUri, within };
 
 export interface Located {
   uri: string;
@@ -38,11 +40,6 @@ export function locate(workspace: Workspace, uri: string): Located {
 }
 
 export const isRoot = (l: Located) => l.path === "/";
-export const parentUri = (uri: string) => uri.replace(/\/+$/, "").replace(/\/[^/]*$/, "");
-export const childUri = (folder: string, name: string) => `${folder.replace(/\/+$/, "")}/${name}`;
-export const within = (uri: string, folder: string) =>
-  uri === folder || uri.startsWith(`${folder}/`);
-export const nameOf = (uri: string) => uri.replace(/\/+$/, "").split("/").pop() ?? "";
 
 export async function kindOf(l: Located): Promise<"file" | "directory" | undefined> {
   if (isRoot(l)) return "directory";
@@ -125,7 +122,7 @@ export async function transfer(
   move: boolean,
   onClash?: OnClash,
 ): Promise<string[]> {
-  const t = await workspace.require(L10n).translator(EXPLORER);
+  const t = await workspace.require(L10n).translator(FILES);
   const folder = locate(workspace, to);
   if ((await kindOf(folder)) !== "directory")
     throw new Error(t("error.notFolder", "{uri} is not a folder", { uri: to }));

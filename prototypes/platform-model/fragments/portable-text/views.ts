@@ -19,6 +19,8 @@ export const views = () => [
   provide(RichText, {
     level: "resource",
     mime: ["text/markdown"],
+    extensions: [".md", ".markdown"],
+    title: "Rich Text (Portable Text)",
     view: Editor,
     priority: -5,
     create: (resource) => ({ open: async () => editorRef(EDITOR, resource.uri) }),

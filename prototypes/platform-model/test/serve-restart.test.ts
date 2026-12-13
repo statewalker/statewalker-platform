@@ -6,8 +6,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
-import { Mount } from "../fragments/explorer/api.ts";
-import { WriteFile } from "../fragments/files/api.ts";
+import { Mount, WriteFile } from "../fragments/files/api.ts";
 import { fileDoStorages } from "../scripts/file-do-storage.ts";
 import { localHost } from "../src/hosts/local-host.ts";
 

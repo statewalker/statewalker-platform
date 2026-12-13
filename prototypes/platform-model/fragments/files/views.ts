@@ -17,6 +17,7 @@ const TextEditor = adapterToken<View<ViewRef>>(TEXT_EDITOR);
 export const views = () => [
   provide(TextEditor, {
     level: "resource",
+    title: "Text Editor",
     view: Editor,
     priority: -10,
     create: (resource) => ({ open: async () => editorRef(TEXT_EDITOR, resource.uri) }),
