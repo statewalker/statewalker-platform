@@ -50,9 +50,18 @@ export function issueToken(
   return Biscuit.build(unhex(secretKey), code.source, { params: code.params }).toBase64();
 }
 
-/** The holder's narrowing: `code` is checks they write themselves (no values spliced in). */
-export const attenuate = (token: string, code: string): string =>
-  Biscuit.fromBase64(token).attenuate(code).toBase64();
+/** The holder's narrowing: `code` is checks they write themselves, any value in `params`
+ * (`datalog`'s `source` and `params`), never spliced in. */
+export const attenuate = (token: string, code: string, params?: Datalog["params"]): string =>
+  Biscuit.fromBase64(token)
+    .attenuate(code, params ? { params } : undefined)
+    .toBase64();
+
+/** The id that revokes this token and every token narrowed from it: its last block's. */
+export function revocationId(token: string, publicKey: string): string {
+  const ids = verifyToken(token, publicKey).verified.revocationIds;
+  return ids[ids.length - 1] as string;
+}
 
 const read = (verified: VerifiedBiscuit, rule: string): unknown => {
   const term = verified.evaluate("allow if true;").query(rule)[0]?.terms[0];
@@ -98,6 +107,10 @@ export interface Facts {
   resource?: string;
   /** The runtime's access list: user -> level. */
   rights: Record<string, Level>;
+  /** The peer the request came from, as HTTPeers proved it (src/hosts/peers.ts). */
+  peer?: string;
+  /** Revoked tokens' ids (`revocationId`): such a token, or one narrowed from it, is a 401. */
+  revoked?: readonly string[];
 }
 
 const POLICY = `
@@ -116,6 +129,8 @@ export function authorize(
   now = Date.now(),
 ): string {
   const { user, verified } = verifyToken(token, publicKey, now);
+  if (facts.revoked?.length && verified.isRevoked(new Set(facts.revoked)))
+    throw new AuthError(401, "The token was revoked");
   const code = new Datalog().add`runtime(${facts.runtime}); owner(${facts.owner});`
     .add`operation(${facts.operation}); needs(${facts.needs}); time(${new Date(now)});`;
   const c = facts.command;
@@ -124,6 +139,7 @@ export function authorize(
     for (const e of c.expose) code.add`exposed(${c.id}, ${e});`;
   }
   if (facts.resource) code.add`resource(${facts.resource});`;
+  if (facts.peer) code.add`peer(${facts.peer});`;
   for (const [u, l] of Object.entries(facts.rights)) code.add`right(${u}, ${facts.runtime}, ${l});`;
   code.raw(POLICY);
   const result = verified.authorize(code.source, { params: code.params });

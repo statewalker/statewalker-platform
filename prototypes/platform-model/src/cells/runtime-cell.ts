@@ -30,7 +30,7 @@
 // refs and field values (kv "views") and reopened on the first connection or command after a wake.
 
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
-import { AuthError, authorize, type Facts, type Level } from "../auth/auth.ts";
+import { AuthError, authorize, type Facts, type Level, revocationId } from "../auth/auth.ts";
 import type { Adaptable } from "../model/adaptable.ts";
 import type { Catalog } from "../model/catalog.ts";
 import { checkRequires, contribute } from "../model/fragment.ts";
@@ -67,6 +67,8 @@ export interface RuntimeConfig {
   projects: (string | ProjectDeclaration)[];
   /** Who else may use it, and how (the owner holds "admin"): the authorizer's `right` facts. */
   access?: Record<string, Level>;
+  /** Revoked tokens' ids (a grant to a peer, an agent's token): `revoke`. */
+  revoked?: string[];
 }
 
 /** What a public method needs (src/auth/auth.ts): its operation's name and level. */
@@ -81,6 +83,7 @@ const NEEDS: Record<string, Level> = {
   install: "admin",
   remove: "admin",
   share: "admin",
+  revoke: "admin",
 };
 const OPERATION: Record<string, string> = {
   readContent: "read-content",
@@ -471,7 +474,7 @@ export class RuntimeCell {
     name: string,
     operation: string,
     needs: Level,
-    extra: { owner?: string; command?: Facts["command"]; resource?: string } = {},
+    extra: { owner?: string; command?: Facts["command"]; resource?: string; peer?: string } = {},
   ): string {
     const config = this.kv.get<RuntimeConfig>("config");
     const line = {
@@ -481,6 +484,7 @@ export class RuntimeCell {
       operation,
       ...(extra.command ? { command: extra.command.id } : {}),
       ...(extra.resource ? { resource: extra.resource } : {}),
+      ...(extra.peer ? { peer: extra.peer } : {}),
     };
     try {
       const user = authorize(token, this.#env.AUTH_PUBLIC_KEY, {
@@ -491,6 +495,8 @@ export class RuntimeCell {
         command: extra.command,
         resource: extra.resource,
         rights: config?.access ?? {},
+        peer: extra.peer,
+        revoked: config?.revoked,
       });
       this.#log({ ...line, user, decision: "allow" });
       return user;
@@ -513,12 +519,18 @@ export class RuntimeCell {
 
   /** The public API's one entry (src/hosts/edge.ts): authorizes `method` for the token's user,
    * then runs it. A refusal is a reply, not an error: it keeps its status over RPC. */
-  async entry(token: string, name: string, method: string, args: unknown[]): Promise<EntryReply> {
+  async entry(
+    token: string,
+    name: string,
+    method: string,
+    args: unknown[],
+    peer?: string,
+  ): Promise<EntryReply> {
     try {
       if (method === "create") {
         const options = args[0] as CreateOptions;
         if (options?.id !== name) throw new Error(`create: the id is "${name}"`);
-        this.#authorize(token, name, "create", "admin", { owner: options.owner });
+        this.#authorize(token, name, "create", "admin", { owner: options.owner, peer });
       } else if (method === "run" || method === "tool") {
         const command =
           method === "tool"
@@ -531,12 +543,13 @@ export class RuntimeCell {
         const id = command?.id ?? String(args[0]);
         this.#authorize(token, name, "run", command?.access ?? "write", {
           command: { id, access: command?.access ?? "write", expose: command?.expose ?? [] },
+          peer,
         });
       } else {
         const needs = NEEDS[method];
         if (!needs) throw new Error(`No method "${method}" on a runtime's API`);
         const resource = method.endsWith("Content") ? String(args[0]) : undefined;
-        this.#authorize(token, name, OPERATION[method] ?? method, needs, { resource });
+        this.#authorize(token, name, OPERATION[method] ?? method, needs, { resource, peer });
       }
     } catch (e) {
       if (e instanceof AuthError) return { status: e.status, error: e.message };
@@ -578,6 +591,14 @@ export class RuntimeCell {
     config.access = access;
     this.kv.put("config", config);
     return access;
+  }
+
+  /** Revokes `token` (a grant, an agent's token) and every token narrowed from it. */
+  revoke(token: string) {
+    const config = this.config;
+    config.revoked = [...(config.revoked ?? []), revocationId(token, this.#env.AUTH_PUBLIC_KEY)];
+    this.kv.put("config", config);
+    return config.revoked.length;
   }
 
   /** The last entry-point decisions (debug). */

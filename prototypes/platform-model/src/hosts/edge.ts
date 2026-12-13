@@ -36,20 +36,27 @@ const failed = (e: unknown, status = 500) =>
 const stub = (env: Env, kind: Kind, name: string) =>
   env[BINDINGS[kind]].getByName(name) as unknown as AnyStub;
 
+/** Who calls: their token, and the peer HTTPeers proved, when the call came over it. */
+interface Caller {
+  token: string;
+  peer?: string;
+}
+
 /** Runs a public method through the runtime's `entry`: its value, or the refusal's status. */
-async function enter(env: Env, token: string, name: string, method: string, args: unknown[]) {
+async function enter(env: Env, caller: Caller, name: string, method: string, args: unknown[]) {
   return (await stub(env, "runtime", name).call("entry", [
-    token,
+    caller.token,
     name,
     method,
     args,
+    caller.peer,
   ])) as EntryReply;
 }
 
-async function api(request: Request, env: Env, token: string, method: string) {
+async function api(request: Request, env: Env, caller: Caller, method: string) {
   const { name, args = [] } = (await request.json()) as { name: string; args?: unknown[] };
   try {
-    const reply = await enter(env, token, name, method, args);
+    const reply = await enter(env, caller, name, method, args);
     if ("status" in reply) return failed(reply.error, reply.status);
     return Response.json({ value: reply.value ?? null });
   } catch (e) {
@@ -66,13 +73,13 @@ async function debug(request: Request, env: Env, kind: Kind, method: string) {
   }
 }
 
-async function content(request: Request, url: URL, env: Env, token: string) {
+async function content(request: Request, url: URL, env: Env, caller: Caller) {
   const name = url.searchParams.get("name");
   const uri = url.searchParams.get("uri");
   if (!name || !uri) return failed("content: name and uri", 400);
   try {
     if (request.method === "GET") {
-      const reply = await enter(env, token, name, "readContent", [uri]);
+      const reply = await enter(env, caller, name, "readContent", [uri]);
       if ("status" in reply) return failed(reply.error, reply.status);
       const found = reply.value as { bytes: Uint8Array; mime: string } | undefined;
       if (!found) return failed(`No content at ${uri}`, 404);
@@ -82,7 +89,7 @@ async function content(request: Request, url: URL, env: Env, token: string) {
     }
     if (request.method === "PUT") {
       const bytes = new Uint8Array(await request.arrayBuffer());
-      const reply = await enter(env, token, name, "writeContent", [uri, bytes]);
+      const reply = await enter(env, caller, name, "writeContent", [uri, bytes]);
       if ("status" in reply) return failed(reply.error, reply.status);
       return new Response(null, { status: 204 });
     }
@@ -99,7 +106,9 @@ async function devLogin(request: Request, env: Env) {
   return Response.json({ token: issueToken(env.AUTH_SECRET_KEY, user) });
 }
 
-export async function edge(request: Request, env: Env): Promise<Response> {
+/** Answers one request. `peer`: the peer HTTPeers proved (src/hosts/peers.ts), never read from
+ * the request itself; a request over plain HTTP has none. */
+export async function edge(request: Request, env: Env, peer?: string): Promise<Response> {
   const url = new URL(request.url);
   const [, root, kind = "", method = ""] = url.pathname.split("/");
   if (request.method === "POST" && url.pathname === "/auth/dev-login" && env.AUTH_DEV === "1")
@@ -119,13 +128,15 @@ export async function edge(request: Request, env: Env): Promise<Response> {
     if (e instanceof AuthError) return failed(e, e.status);
     throw e;
   }
+  const caller: Caller = { token: token as string, peer };
+  // only HTTP data crosses peers (Q5): no view connection over HTTPeers
+  if (ws && peer) return failed("No WebSocket across peers", 404);
   if (ws) return stub(env, "runtime", decodeURIComponent(method)).fetch(request);
   if (tools) {
     const name = url.pathname.split("/").slice(2).map(decodeURIComponent).join("/");
-    return mcp(request, (m, args) => enter(env, token as string, name, m, args));
+    return mcp(request, (m, args) => enter(env, caller, name, m, args));
   }
-  if (method === "content") return content(request, url, env, token as string);
-  if (request.method === "POST" && isPublic(method))
-    return api(request, env, token as string, method);
+  if (method === "content") return content(request, url, env, caller);
+  if (request.method === "POST" && isPublic(method)) return api(request, env, caller, method);
   return failed(`No route ${request.method} ${url.pathname}`, 404);
 }

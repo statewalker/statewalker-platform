@@ -1238,6 +1238,56 @@ agents over commands, MCP), test-first.
 `claude mcp add --transport http alice-files http://127.0.0.1:8080/mcp/alice/files --header "Authorization: Bearer <token>"`.
 Not run in this session: the tests use the SDK client instead.
 
+## 23. The platform across HTTPeers (`src/hosts/peers.ts`, N3)
+
+**Asked by the human on 2026-12-13:** implement N3 of the consolidated specification (§14 there:
+HTTPeers as the communication layer), test-first. Q5 was taken with the spec's default: only
+HTTP data crosses (the public API, the content route, MCP); the view connection does not (the
+edge answers 404 to a WebSocket from a peer).
+
+**What is built:**
+- **`servePlatform({ link, issuer, edge })`**: the platform's host serves its edge to the peers
+  on an HTTPeers link (`serveFetchOverLink`, @statewalker/httpeers-bridge). HTTPeers checks first
+  (`withAccess`, @statewalker/httpeers-access): a mesh membership token (`x-httpeers-token`,
+  minted by the hub for that peer, bound to the peer the transport proved) whose role the rules
+  let call the platform (`capability("platform:call") <- role("member")`). Without one: 401
+  before the platform sees the request.
+- **The proven peer becomes a fact:** `edge(request, env, peer)` passes it, as a separate
+  argument and never read from a header, to `entry`, and the authorizer adds `peer(<id>)`. A
+  request over plain HTTP has no peer fact.
+- **A grant is the owner's token narrowed to a peer:**
+  `attenuate(alice, datalog\`check if peer(${machine});\`.raw('check if operation("run"), command($c), class($c, "read");'))`.
+  It works only from that machine and only for read commands. Used over plain HTTP it is refused
+  (403). Without it, the edge refuses (401).
+- **Revocation:** `revoke(token)` (owner only) stores the token's last block's revocation id in
+  the runtime's configuration (`config.revoked`). The authorizer refuses that token, and any
+  token narrowed from it, with a 401. The owner's own session is untouched.
+- **`peersFetch({ link, membership })`**: the calling side. `/peers/<peerId>/<path>` goes to that
+  peer as `/<path>`, with this peer's membership token (`createRemoteOverLink`).
+- `attenuate(token, code, params)` takes the `datalog` template's parameters, so a peer id is
+  never spliced into a check.
+- Tests: `test/peers.test.ts`, two peers in one process over `pairedLinks` (MessageChannel, the
+  identities asserted at construction). Covered: a granted `files/list`; no grant; a write with a
+  read grant; the grant over plain HTTP; a peer without membership; revoking by the owner only;
+  the next call refused.
+
+**Decisions:**
+- **Two checks, two owners:** the mesh decides who may reach the platform at all (membership,
+  roles); the runtime decides what a caller may do (owner, access list, the grant's checks). The
+  runtime never reads the mesh token, and HTTPeers never reads the platform token.
+- **The peer id is an argument of `edge`, not a header:** a Worker reached over plain HTTP could
+  be sent any header; only the code that serves the HTTPeers link can say which peer it is.
+- **Revocation lives in the runtime's configuration**, not in the profile as the spec sketched:
+  a grant is per runtime, and the authorizer already reads that configuration.
+
+**What will surprise you:**
+- **No second machine:** the test runs both peers in one process over MessageChannel, not over
+  libp2p. `httpeers-libp2p` (`servePeer`) is the transport for that; the handler contract is the
+  same `FetchHandler`.
+- **A Worker host (workerd, CellB) is not a peer yet:** a peer-serving process in front of it
+  would need a trusted way to pass the proven peer (a shared secret, a service binding). The
+  in-process host (`localHost`) is the peer here.
+
 ## Reported, to do (2026-12-13)
 
 Asked by the human; not built yet.

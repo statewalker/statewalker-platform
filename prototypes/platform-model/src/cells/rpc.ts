@@ -28,6 +28,7 @@ export const METHODS = {
       "install",
       "remove",
       "share",
+      "revoke",
       "readContent",
       "writeContent",
     ],

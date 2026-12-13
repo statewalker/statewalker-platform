@@ -85,7 +85,7 @@ export function localHost(catalog: Catalog, { debug = false } = {}) {
     api: (kind: Kind, name: string, method: string, ...args: unknown[]) =>
       kinds[kind].getByName(name).call(method, args),
     /** A request to the edge, as the Worker answers it (no WebSocket upgrades: `connect`). */
-    fetch: (request: Request) => edge(request, env),
+    fetch: (request: Request, peer?: string) => edge(request, env, peer),
     /** A session token from the development issuer (POST /auth/dev-login). */
     async login(user: string): Promise<string> {
       const res = await edge(
