@@ -65,6 +65,17 @@ export const Download = commandToken<At, { name: string; base64: string }>("file
 });
 export const NewFile = commandToken<At & { name?: string }, { uri: string } | { cancelled: true }>(
   "files/new-file",
+  {
+    expose: ["agent", "mcp"],
+    input: {
+      type: "object",
+      properties: {
+        uri: { type: "string", description: "The folder (resource://<project>/<path>)" },
+        name: { type: "string", description: "The file's name; asked in a dialog when absent" },
+      },
+      additionalProperties: false,
+    },
+  },
 );
 export const NewFolder = commandToken<
   At & { name?: string },
@@ -80,7 +91,18 @@ export const Move = commandToken<{ from: string; to: string }, { uri: string }>(
 export const Delete = commandToken<
   At & { uris?: string[]; confirm?: boolean },
   { deleted: string[] } | { cancelled: true }
->("files/delete", { expose: ["agent", "mcp"] });
+>("files/delete", {
+  expose: ["agent", "mcp"],
+  input: {
+    type: "object",
+    properties: {
+      uri: { type: "string" },
+      uris: { type: "array", items: { type: "string" } },
+      confirm: { type: "boolean", description: "false: no dialog (an agent with no page)" },
+    },
+    additionalProperties: false,
+  },
+});
 /** A copy beside it, under a free name ("a copy.md"). */
 export const Duplicate = commandToken<At, { uri: string }>("files/duplicate");
 

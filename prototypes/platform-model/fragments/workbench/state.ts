@@ -49,7 +49,11 @@ export class WorkbenchState implements WorkbenchApi {
     });
   }
 
+  /** Shows the dialog on every connection; the first answer wins. With no connection, nobody
+   * can answer: it fails "unavailable" at once (an agent passes the answer as an argument). */
   ask(spec: DialogSpec): Promise<DialogAnswer> {
+    if (!this.#workspace.require(Views).connections())
+      return Promise.reject(new Error(`unavailable: no page to ask "${spec.title}"`));
     return new Promise((resolve) => {
       this.#dialogs.push({ id: `dialog-${++this.#next}`, spec, resolve });
       this.#show();

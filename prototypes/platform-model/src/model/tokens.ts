@@ -9,6 +9,8 @@
 // (statewalker-root subjects/platform/research/porcelain-walkthrough.md). Kept: the string id of
 // shared-adapters; the phantom type of the walkthrough.
 
+import type { JsonSchema } from "./json-schema.ts";
+
 /** Phantom fields: never set, only read by the compiler. */
 declare const ADAPTER: unique symbol;
 declare const COMMAND_ARGS: unique symbol;
@@ -31,6 +33,8 @@ export interface CommandToken<A, R> {
   /** Who may run it besides a person's page (ADR commands-exposures-and-agents): "agent",
    * "mcp", "http". */
   readonly expose?: readonly string[];
+  /** Its arguments' JSON Schema: an MCP tool's `inputSchema`, checked before `run`. */
+  readonly input?: JsonSchema;
   readonly [COMMAND_ARGS]?: A;
   readonly [COMMAND_RESULT]?: R;
 }
@@ -50,7 +54,7 @@ export type CommandAccess = "read" | "write" | "admin";
 
 export const commandToken = <A, R>(
   id: string,
-  meta: { access?: CommandAccess; expose?: readonly string[] } = {},
+  meta: { access?: CommandAccess; expose?: readonly string[]; input?: JsonSchema } = {},
 ): CommandToken<A, R> => ({ kind: "command", id, ...meta });
 
 export const viewToken = <R>(id: string): ViewToken<R> => ({ kind: "view", id });

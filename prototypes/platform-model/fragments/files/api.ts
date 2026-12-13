@@ -2,6 +2,7 @@
 // Types and tokens only; no implementation (test/architecture.test.ts holds every fragment to it).
 
 import type { FilesApi } from "@statewalker/webrun-files";
+import type { JsonSchema } from "../../src/model/json-schema.ts";
 import { adapterToken, commandToken } from "../../src/model/tokens.ts";
 import type { FilesSpec } from "../../src/storage/files-backends.ts";
 
@@ -57,25 +58,43 @@ export interface Entry {
   mimeType?: string;
 }
 
+/** A resource's URI, as a tool's argument. */
+const uri = { type: "string", description: "A resource URI: resource://<project>/<path>" } as const;
+const object = (properties: Record<string, JsonSchema>, required: string[] = []): JsonSchema => ({
+  type: "object",
+  properties,
+  required,
+  additionalProperties: false,
+});
+
 export const ReadFile = commandToken<
   { uri: string; encoding?: "text" | "base64" },
   { text?: string; base64?: string; mimeType: string; size: number; mtime?: number }
->("files/read", { access: "read", expose: ["agent", "mcp"] });
+>("files/read", {
+  access: "read",
+  expose: ["agent", "mcp"],
+  input: object({ uri, encoding: { type: "string", enum: ["text", "base64"] } }, ["uri"]),
+});
 /** Writes a file (creating its folders): `text`, or bytes as `base64`. */
 export const WriteFile = commandToken<
   { uri: string; text?: string; base64?: string },
   { uri: string; size: number }
->("files/write", { expose: ["agent", "mcp"] });
+>("files/write", {
+  expose: ["agent", "mcp"],
+  input: object({ uri, text: { type: "string" }, base64: { type: "string" } }, ["uri"]),
+});
 export const StatFile = commandToken<
   { uri: string },
   (Entry & { exists: true }) | { uri: string; exists: false }
->("files/stat", { access: "read", expose: ["agent", "mcp"] });
+>("files/stat", { access: "read", expose: ["agent", "mcp"], input: object({ uri }, ["uri"]) });
 /** A folder's entries; with no `uri`, the projects (each a root folder). */
 export const ListFiles = commandToken<{ uri?: string }, { entries: Entry[] }>("files/list", {
   access: "read",
   expose: ["agent", "mcp"],
+  input: object({ uri }),
 });
 export const MimeType = commandToken<{ uri: string }, { mimeType: string }>("files/mime-type", {
   access: "read",
   expose: ["agent", "mcp"],
+  input: object({ uri }, ["uri"]),
 });

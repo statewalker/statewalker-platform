@@ -21,6 +21,8 @@ export const METHODS = {
       "run",
       "describe",
       "commands",
+      "tools",
+      "tool",
       "clientModules",
       "create",
       "install",

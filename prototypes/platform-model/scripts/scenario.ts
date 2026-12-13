@@ -50,6 +50,7 @@ import {
   THEME_SETTING,
   ToggleTheme,
 } from "../fragments/workbench/api.ts";
+import { attenuate } from "../src/auth/auth.ts";
 import { apiPath, type Kind } from "../src/cells/rpc.ts";
 import { Vault } from "../src/model/runtime-api.ts";
 import type { CommandToken } from "../src/model/tokens.ts";
@@ -166,6 +167,7 @@ export async function scenario({
   restart,
   mounts = [],
   s3,
+  edge,
   log = console.log,
 }: {
   api: Api;
@@ -176,6 +178,8 @@ export async function scenario({
   mounts?: Mounted[];
   /** An S3 endpoint and a bucket the scenario may write under its own prefix (step 15). */
   s3?: S3Target;
+  /** The edge itself, for the MCP step (16): its requests, and a session token per user. */
+  edge?: { fetch: Fetcher; login: (user: string) => Promise<string> };
   log?: (line: string) => void;
 }) {
   const rt = (name: string, method: string, ...args: unknown[]) =>
@@ -883,6 +887,46 @@ export async function scenario({
     });
     await ftab.until(() => !rowsOf(ftab).includes(S3_ROOT));
     show("removed: unmounted, the bucket kept", await s3.object(`${s3.prefix}/team/welcome.md`));
+  }
+
+  if (edge) {
+    step("16. MCP: an agent's token, narrowed to read tools, lists and calls them");
+    const agent = attenuate(
+      await edge.login("alice"),
+      'check if operation("tools") or operation("run"), command($c), class($c, "read"), exposed($c, "mcp");',
+    );
+    let id = 0;
+    const rpc = async (method: string, params: Json = {}) => {
+      const res = await edge.fetch(
+        new Request(`http://local/mcp/${A}`, {
+          method: "POST",
+          headers: { authorization: `Bearer ${agent}`, "content-type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params }),
+        }),
+      );
+      return ((await res.json()) as Json).result;
+    };
+    assert.equal(
+      (await rpc("initialize", { protocolVersion: "2025-06-18" })).capabilities.tools !== undefined,
+      true,
+    );
+    const tools = (await rpc("tools/list")).tools.map((t: Json) => t.name);
+    show("tools", tools);
+    assert.ok(tools.includes("files_read") && !tools.includes("files_show-explorer"));
+    const listed = await rpc("tools/call", {
+      name: "files_list",
+      arguments: { uri: "resource://notes" },
+    });
+    show(
+      "files_list",
+      listed.structuredContent.entries.map((e: Json) => e.name),
+    );
+    const write = await rpc("tools/call", {
+      name: "files_write",
+      arguments: { uri: "resource://notes/agent.md", text: "no" },
+    });
+    assert.equal(write.isError, true);
+    show("files_write with a read token", write.content[0].text);
   }
 
   log("\nOK: every step passed");

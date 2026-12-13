@@ -69,6 +69,9 @@ export interface ViewsApi {
   /** Writes fields of an open object (as the app), then reloads it. Does not wait for the
    * reload: an action of that object may be running (and waiting on this). */
   update(id: string, fields: Record<string, unknown>): Promise<void>;
+  /** How many subscriber connections the hub serves now (pages, agents): none, and nobody can
+   * answer a dialog. */
+  connections(): number;
 }
 
 export const Views = adapterToken<ViewsApi>("runtime/views");

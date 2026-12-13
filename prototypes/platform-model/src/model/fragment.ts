@@ -28,6 +28,7 @@ import type { FilesSpec } from "../storage/files-backends.ts";
 import type { Kv } from "../storage/kv.ts";
 import type { ViewType } from "../views/runtime-views.ts";
 import type { Adaptable, Level } from "./adaptable.ts";
+import type { JsonSchema } from "./json-schema.ts";
 import type { Registry } from "./registry.ts";
 import { type RuntimeApi, Settings } from "./runtime-api.ts";
 import type {
@@ -105,6 +106,7 @@ export interface CommandContribution {
   title?: string;
   access?: CommandAccess;
   expose?: readonly string[];
+  input?: JsonSchema;
   run: (scope: CommandScope, args: unknown) => Promise<unknown>;
 }
 
@@ -270,6 +272,7 @@ export function command<A, R>(
     title,
     access: token.access,
     expose: token.expose,
+    input: token.input,
     run: run as (scope: CommandScope, args: unknown) => Promise<unknown>,
   };
 }
@@ -396,6 +399,7 @@ export function contribute(
         title: c.title,
         access: c.access ?? "write",
         expose: c.expose ?? [],
+        input: c.input,
         run: (args) => c.run(scope, args),
       });
   }

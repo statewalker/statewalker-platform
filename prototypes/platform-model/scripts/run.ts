@@ -79,6 +79,7 @@ async function runNode() {
     restart: async () => h.sleep(),
     mounts: [nodeMount(`${root}data/node-folder`)],
     s3: await s3Target("node"),
+    edge: { fetch: h.fetch, login },
   });
   h.sleep(); // closes the connections, which would keep this process alive
 }
@@ -160,7 +161,13 @@ const app :Workerd.Worker = (
         ws.onerror = () => reject(new Error("no WebSocket to workerd"));
       });
     };
-    await scenario({ api, connect, restart, s3: await s3Target("workerd") });
+    await scenario({
+      api,
+      connect,
+      restart,
+      s3: await s3Target("workerd"),
+      edge: { fetch: fetcher, login },
+    });
     for (const ws of sockets.splice(0)) ws.close();
   } finally {
     await stop();
@@ -229,6 +236,7 @@ async function runCellb() {
         project = await loadProject(folder, { data });
       },
       s3: await s3Target("cellb"),
+      edge: { fetch: fetcher, login },
     });
   } finally {
     for (const ws of sockets.splice(0)) ws.close();

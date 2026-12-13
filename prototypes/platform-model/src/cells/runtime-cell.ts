@@ -34,6 +34,7 @@ import { AuthError, authorize, type Facts, type Level } from "../auth/auth.ts";
 import type { Adaptable } from "../model/adaptable.ts";
 import type { Catalog } from "../model/catalog.ts";
 import { checkRequires, contribute } from "../model/fragment.ts";
+import { validate } from "../model/json-schema.ts";
 import { Registry } from "../model/registry.ts";
 import {
   Content,
@@ -72,6 +73,7 @@ export interface RuntimeConfig {
 const NEEDS: Record<string, Level> = {
   describe: "read",
   commands: "read",
+  tools: "read",
   clientModules: "read",
   readContent: "read",
   writeContent: "write",
@@ -98,8 +100,11 @@ export interface AuditLine {
   reason?: string;
 }
 
-/** What `entry` answers: the method's value, or why it was refused. */
-export type EntryReply = { value: unknown } | { status: 401 | 403; error: string };
+/** What `entry` answers: the method's value, or why it was refused (404: no such tool). */
+export type EntryReply = { value: unknown } | { status: 401 | 403 | 404; error: string };
+
+/** A command's name as an MCP tool: provider-safe ("files/new-file" -> "files_new-file"). */
+export const toolName = (command: string) => command.replaceAll("/", "_");
 
 export interface CreateOptions {
   id: string;
@@ -514,9 +519,16 @@ export class RuntimeCell {
         const options = args[0] as CreateOptions;
         if (options?.id !== name) throw new Error(`create: the id is "${name}"`);
         this.#authorize(token, name, "create", "admin", { owner: options.owner });
-      } else if (method === "run") {
-        const id = String(args[0]);
-        const command = this.kv.get("config") ? this.#ws.registry.command(id) : undefined;
+      } else if (method === "run" || method === "tool") {
+        const command =
+          method === "tool"
+            ? this.#tool(String(args[0]))
+            : this.kv.get("config")
+              ? this.#ws.registry.command(String(args[0]))
+              : undefined;
+        if (method === "tool" && !command)
+          return { status: 404, error: `Unknown tool "${String(args[0])}"` };
+        const id = command?.id ?? String(args[0]);
         this.#authorize(token, name, "run", command?.access ?? "write", {
           command: { id, access: command?.access ?? "write", expose: command?.expose ?? [] },
         });
@@ -622,6 +634,41 @@ export class RuntimeCell {
 
   commands() {
     return this.#ws.registry.commands();
+  }
+
+  /** The commands exposed to "mcp". */
+  #mcpCommands() {
+    const registry = this.#ws.registry;
+    return registry.commands().flatMap(({ id }) => {
+      const c = registry.command(id);
+      return c?.expose.includes("mcp") ? [c] : [];
+    });
+  }
+
+  /** The `mcp`-exposed command a tool name stands for, if any. */
+  #tool(name: string) {
+    if (!this.kv.get("config")) return undefined;
+    return this.#mcpCommands().find((c) => toolName(c.id) === name);
+  }
+
+  /** The MCP tools, each with its arguments' schema. */
+  tools() {
+    return this.#mcpCommands().map((c) => ({
+      name: toolName(c.id),
+      title: c.title,
+      description: c.title ?? c.id,
+      inputSchema: c.input ?? { type: "object" },
+    }));
+  }
+
+  /** Runs a tool: the arguments are checked against its schema before `run`. */
+  async tool(name: string, args: unknown = {}) {
+    await this.#ready();
+    const command = this.#tool(name);
+    if (!command) throw new Error(`Unknown tool "${name}"`);
+    const errors = command.input ? validate(command.input, args) : [];
+    if (errors.length) throw new Error(`Invalid arguments: ${errors.join("; ")}`);
+    return await command.run(args);
   }
 
   /** The client halves of this runtime's fragments: what the page imports (scripts/build.ts). */
@@ -762,6 +809,7 @@ export class RuntimeCell {
         get: async (id: string) => this.#hubNow().get(id),
         update: async (id: string, fields: Record<string, unknown>) =>
           this.#hubNow().update(id, fields),
+        connections: () => this.#hubObject?.connections ?? 0,
       }),
     });
 

@@ -17,6 +17,7 @@
 import type { ViewType } from "../views/runtime-views.ts";
 import type { Adaptable, Level } from "./adaptable.ts";
 import type { MenuItem, SettingSpec, SettingsGroup } from "./fragment.ts";
+import type { JsonSchema } from "./json-schema.ts";
 import type { CommandAccess } from "./tokens.ts";
 
 /** A message bundle as the registry keeps it: whose keys (namespace), from whom (source), and
@@ -57,6 +58,7 @@ export interface Command {
   title?: string;
   access: CommandAccess;
   expose: readonly string[];
+  input?: JsonSchema;
   run: (args: unknown) => Promise<unknown>;
 }
 

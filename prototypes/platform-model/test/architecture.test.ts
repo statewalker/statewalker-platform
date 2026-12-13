@@ -39,7 +39,7 @@ test("fragments, apps and the page import other fragments through their api.ts o
 
 test("an api.ts imports only the platform's types and tokens and other api.ts files", () => {
   const allowed =
-    /^(src\/model\/tokens\.ts|src\/a2ui\/|src\/storage\/files-backends\.ts|fragments\/[^/]+\/api\.ts)/;
+    /^(src\/model\/tokens\.ts|src\/model\/json-schema\.ts|src\/a2ui\/|src\/storage\/files-backends\.ts|fragments\/[^/]+\/api\.ts)/;
   const offences: string[] = [];
   for (const file of files("fragments").filter((f) => f.endsWith("/api.ts")))
     for (const { path, typeOnly } of importsOf(file))

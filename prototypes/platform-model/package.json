@@ -34,6 +34,7 @@
     "@codemirror/view": "^6.44.3",
     "@embedpdf/snippet": "^2.15.1",
     "@lezer/highlight": "^1.2.5",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@portabletext/editor": "^8.3.0",
     "@portabletext/markdown": "^2.9.7",
     "@portabletext/toolbar": "^9.0.32",

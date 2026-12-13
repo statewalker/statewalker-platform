@@ -127,6 +127,9 @@ export function authorize(
   for (const [u, l] of Object.entries(facts.rights)) code.add`right(${u}, ${facts.runtime}, ${l});`;
   code.raw(POLICY);
   const result = verified.authorize(code.source, { params: code.params });
-  if (result.kind !== "ok") throw new AuthError(403, `${user} may not ${facts.operation}`, user);
+  if (result.kind !== "ok") {
+    const what = c ? `${facts.operation} ${c.id}` : facts.operation;
+    throw new AuthError(403, `${user} may not ${what} on ${facts.runtime}`, user);
+  }
   return user;
 }

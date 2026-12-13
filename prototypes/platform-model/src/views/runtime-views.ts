@@ -122,6 +122,8 @@ export class RuntimeViews {
   #handled = new Set<string>();
   #chains = new Map<string, Promise<unknown>>();
   #edits = new Map<string, Edits>();
+  /** The subscriber connections served now. */
+  connections = 0;
   /** The connections that only read (a user given "read" on the runtime), by client id. */
   #readOnly = new Set<string>();
 
@@ -361,15 +363,25 @@ export class RuntimeViews {
   /** Serves the hub to one subscriber connection (shared-views' server stub). `as`: the
    * authenticated user, whose client ids are "<user>/<claimed id>"; `readOnly`: they only read. */
   serve(port: Parameters<typeof serve>[1], as?: { user: string; readOnly: boolean }): () => void {
-    if (!as) return serve(this.hub, port);
-    return serve(this.hub, port, {
-      clientId: (claimed) => {
-        const id = `${as.user}/${claimed}`;
-        if (as.readOnly) this.#readOnly.add(id);
-        else this.#readOnly.delete(id);
-        return id;
+    this.connections++;
+    const stop = serve(
+      this.hub,
+      port,
+      as && {
+        clientId: (claimed) => {
+          const id = `${as.user}/${claimed}`;
+          if (as.readOnly) this.#readOnly.add(id);
+          else this.#readOnly.delete(id);
+          return id;
+        },
       },
-    });
+    );
+    let stopped = false;
+    return () => {
+      if (!stopped) this.connections--;
+      stopped = true;
+      stop();
+    };
   }
 }
 

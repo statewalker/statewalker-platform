@@ -1190,6 +1190,54 @@ said who it was in its own `hello`.
 - Revocation (session ids listed in the profile) is not built; tokens last an hour.
 - A Biscuit date term is seconds since the epoch as a `bigint` (`expires` read at the edge).
 
+## 22. MCP over a runtime's commands (`src/hosts/mcp.ts`, N2)
+
+**Asked by the human on 2026-12-13:** implement N2 of the consolidated specification (§13 there:
+agents over commands, MCP), test-first.
+
+**What is built:**
+- **`POST /mcp/<user>/<name>`** (`src/hosts/mcp.ts`, routed by the edge under the token of N1):
+  MCP's Streamable HTTP transport, stateless: one JSON-RPC message per POST, a JSON reply, no
+  session id, no event stream (GET and DELETE are 405). `initialize`, `ping`, `tools/list`,
+  `tools/call`; notifications get 202.
+- **Tools are the `mcp`-exposed commands** (`commandToken(id, { expose: ["mcp"], input })`),
+  named provider-safe (`files/new-file` → `files_new-file`), listed by the runtime's `tools()`,
+  run by its `tool(name, args)`. A command without `mcp` is not listed, and calling it by name is
+  a JSON-RPC error (`Unknown tool`, -32602).
+- **Each tool's input schema is on its token** (`input`, a JSON Schema: `src/model/json-schema.ts`
+  holds the type and the small check). The arguments are checked before `run`: a wrong one is a
+  tool result with `isError` that names the field.
+- **N1's checks apply:** a tool call goes through `entry(token, name, "tool", …)`, authorized as
+  `operation("run")` with the command's `class` and `exposed` facts; listing is
+  `operation("tools")` (read). A read-only agent token:
+  `check if operation("tools") or operation("run"), command($c), class($c, "read"), exposed($c, "mcp");`.
+  A refusal is a tool result with `isError` ("alice may not run files/write on alice/notes").
+- **A dialog with nobody to answer fails at once:** `Workbench.ask` throws
+  `unavailable: no page to ask "…"` when the view hub has no connection (`Views.connections()`,
+  counted by `RuntimeViews.serve`). It used to wait forever. The agent passes the answer as an
+  argument (`files/delete` with `confirm: false`, `files/new-file` with `name`).
+- Exposed now: `files/read`, `stat`, `list`, `mime-type` (read), `files/write`, `files/delete`,
+  `files/new-file` (write).
+- Tests: `test/mcp.test.ts`, with the official MCP SDK client (`@modelcontextprotocol/sdk`, a
+  devDependency: the client only, the server is ours) over the in-process edge. It covers listing
+  with schemas, calls, a page that sees the new file, an unknown tool, wrong arguments,
+  "unavailable", a read-only agent and Bob refused. Scenario step 16 runs the same JSON-RPC on
+  node, workerd and CellB (the browser run has no raw edge to post to).
+
+**Decisions:**
+- **Exposures as a list, access as a level, both on the token**, not the ADR's
+  `exposures: { agent: level, mcp?: true }` object: the authorizer needs the level for every
+  caller (a page too), and the exposures only say who else may run the command.
+- **Hand-written JSON-RPC, not the SDK's server:** four methods, no session, and it runs
+  unchanged in the Worker, CellB and the tab.
+- **JSON Schema by hand, no Zod:** the tokens are plain data the authorizer and MCP both read; a
+  validator library can replace `validate` when the schemas grow.
+
+**Connecting Claude Code** (on `serve node`): get a token with
+`curl -s -XPOST localhost:8080/auth/dev-login -d '{"user":"alice"}'`, then
+`claude mcp add --transport http alice-files http://127.0.0.1:8080/mcp/alice/files --header "Authorization: Bearer <token>"`.
+Not run in this session: the tests use the SDK client instead.
+
 ## Reported, to do (2026-12-13)
 
 Asked by the human; not built yet.

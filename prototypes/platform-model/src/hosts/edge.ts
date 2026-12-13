@@ -9,10 +9,11 @@
 //   PUT  /api/runtime/content?name=…&uri=…                       body: its new bytes
 //   GET  /ws/runtime/<name>, /ws/storage/<name>   the WebSocket upgrades (the view hub, and the
 //        page's own connection: its storages and its vault), to the runtime's Durable Object
+//   POST /mcp/<user>/<name>   the runtime's `mcp`-exposed commands as an MCP server (mcp.ts)
 //   POST /debug/<runtime|fragment|profile>/<method>  { name, args }   only when DEBUG_API is "1":
 //        what the scenario and the tests inspect, without a token
 //
-// Every /api and /ws route needs a token (`Authorization: Bearer`, or `?token=` on a WebSocket's
+// Every /api, /ws and /mcp route needs a token (`Authorization: Bearer`, or `?token=` on a WebSocket's
 // URL): none, a forged or an expired one is a 401 here. The app runtime then authorizes the
 // request (`entry`, `admit`): a 403 when the token's user may not. Nothing else answers: the
 // profile and the fragment instances have no route of their own, only their app runtime calls them.
@@ -21,6 +22,7 @@ import { AuthError, bearer, issueToken, verifyToken } from "../auth/auth.ts";
 import type { AnyStub, Env } from "../cells/env.ts";
 import { isKind, isPublic, type Kind } from "../cells/rpc.ts";
 import type { EntryReply } from "../cells/runtime-cell.ts";
+import { mcp } from "./mcp.ts";
 
 const BINDINGS: Record<Kind, "RUNTIME" | "FRAGMENT" | "PROFILE"> = {
   runtime: "RUNTIME",
@@ -106,7 +108,8 @@ export async function edge(request: Request, env: Env): Promise<Response> {
     return debug(request, env, kind, method);
   const api_ = root === "api" && kind === "runtime";
   const ws = root === "ws" && (kind === "runtime" || kind === "storage") && !!method;
-  if (!api_ && !ws) return failed(`No route ${request.method} ${url.pathname}`, 404);
+  const tools = root === "mcp" && !!kind && !!method;
+  if (!api_ && !ws && !tools) return failed(`No route ${request.method} ${url.pathname}`, 404);
 
   // the gateway's check: a token of this platform, not expired
   const token = bearer(request);
@@ -117,6 +120,10 @@ export async function edge(request: Request, env: Env): Promise<Response> {
     throw e;
   }
   if (ws) return stub(env, "runtime", decodeURIComponent(method)).fetch(request);
+  if (tools) {
+    const name = url.pathname.split("/").slice(2).map(decodeURIComponent).join("/");
+    return mcp(request, (m, args) => enter(env, token as string, name, m, args));
+  }
   if (method === "content") return content(request, url, env, token as string);
   if (request.method === "POST" && isPublic(method))
     return api(request, env, token as string, method);
