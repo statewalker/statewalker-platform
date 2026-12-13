@@ -74,6 +74,7 @@ Plain ES modules. Three things are bundled:
 
 | File | What it is |
 |---|---|
+| `ARCHITECTURE.md` | how fragments register adapters and commands, and call each other |
 | `src/adapters.js` | `Registry`, `Adaptable`: the one adapter model |
 | `src/workspace.js` | `Workspace` / `Project` / `Resource` / `ResourceView`, URIs, memo by version |
 | `src/fragment.js` | the fragment format, `contribute()`, `FragmentCell` (the instance) |
