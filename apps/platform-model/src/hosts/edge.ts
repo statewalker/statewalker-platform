@@ -2,7 +2,7 @@
 // the Worker's fetch, the in-process host and the dev server all answer through it.
 //
 //   POST /auth/dev-login  { user } -> { token }   only when AUTH_DEV is "1": the development
-//        issuer (Q1), a session token signed with the gateway's key (src/auth/auth.ts)
+//        issuer (Q1), a session token signed with the gateway's key (@statewalker/access.core)
 //   POST /api/runtime/<method>  { name, args } -> { value } | { error }
 //        the app runtime's public methods only (rpc.ts METHODS.runtime.public)
 //   GET  /api/runtime/content?name=<runtime>&uri=<resource uri>   a resource's bytes, typed
@@ -18,7 +18,7 @@
 // request (`entry`, `admit`): a 403 when the token's user may not. Nothing else answers: the
 // profile and the fragment instances have no route of their own, only their app runtime calls them.
 
-import { AuthError, bearer, issueToken, verifyToken } from "../auth/auth.ts";
+import { AuthError, bearer, issueToken, verifyToken } from "@statewalker/access.core";
 import type { AnyStub, Env } from "../cells/env.ts";
 import { isKind, isPublic, type Kind } from "../cells/rpc.ts";
 import type { EntryReply } from "../cells/runtime-cell.ts";

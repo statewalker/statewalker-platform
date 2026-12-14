@@ -1,12 +1,12 @@
 // N1 (the consolidated spec's §12): a Biscuit token at the edge, the authorizer in the app
 // runtime, read-only connections, agent tokens attenuated by their holder, an audit log.
 
+import { attenuate, hex, issueToken } from "@statewalker/access.core";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
 import { ShowExplorer } from "../fragments/system.explorer/api.ts";
 import { Delete, ListFiles, ReadFile, WriteFile } from "../fragments/system.files/api.ts";
-import { attenuate, hex, issueToken } from "../src/auth/auth.ts";
 import { localHost } from "../src/hosts/local-host.ts";
 import { Subscriber } from "../src/views/subscriber.ts";
 

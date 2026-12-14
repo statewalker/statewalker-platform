@@ -3,13 +3,13 @@
 // HTTPeers) and a grant from the runtime's owner (checked by the runtime's authorizer, bound to the
 // calling peer). Two peers in one process over MessageChannel links (httpeers-bridge/ports).
 
+import { attenuate } from "@statewalker/access.core";
 import { generateSigner, mintToken } from "@statewalker/httpeers-access/issuer";
 import { pairedLinks } from "@statewalker/httpeers-bridge/ports";
 import { datalog } from "@statewalker/webrun-biscuit";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
 import { ListFiles, WriteFile } from "../fragments/system.files/api.ts";
-import { attenuate } from "../src/auth/auth.ts";
 import { localHost } from "../src/hosts/local-host.ts";
 import { peersFetch, servePlatform } from "../src/hosts/peers.ts";
 

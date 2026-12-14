@@ -8,10 +8,10 @@
 // debug routes. `api` calls a Durable Object directly (the tests' inspection), and like every
 // host answers only the methods its kind lists (src/cells/rpc.ts).
 
+import { AuthError, hex, verifyToken } from "@statewalker/access.core";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { newFakeDoStorage } from "@statewalker/db-sqlite-do/fake";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
-import { AuthError, hex, verifyToken } from "../auth/auth.ts";
 import type { Env } from "../cells/env.ts";
 import { FragmentCell } from "../cells/fragment-cell.ts";
 import { ProfileCell } from "../cells/profile-cell.ts";

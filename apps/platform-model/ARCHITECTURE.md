@@ -430,6 +430,6 @@ await workspace.require(Workbench).ask({
 | `resource.memo(key, compute)` / `changed()` | `src/model/workspace.ts` | derived values, recomputed after a change |
 | `Settings`, `Vault`, `RuntimeApi` | `src/model/runtime-api.ts` | what every runtime provides |
 | `registerFilesBackend(name, open)`, `FilesSpec` | `src/storage/files-backends.ts` | FilesApi backends per host |
-| `runtime.run(id, args)` / `commands()` / `readContent(uri)` / `serve(port)` | `src/cells/runtime-cell.ts` | the client surface (the edge: `src/hosts/edge.ts`, the methods by caller: `src/cells/rpc.ts`), reached from outside through `entry(token, …)` and `admit(token, …)`, which run the authorizer (`src/auth/auth.ts`); `serve` serves the view hub to one connection. `call(uri, id, method, args)` and `open` are debug only |
+| `runtime.run(id, args)` / `commands()` / `readContent(uri)` / `serve(port)` | `src/cells/runtime-cell.ts` | the client surface (the edge: `src/hosts/edge.ts`, the methods by caller: `src/cells/rpc.ts`), reached from outside through `entry(token, …)` and `admit(token, …)`, which run the authorizer (`@statewalker/access.core`); `serve` serves the view hub to one connection. `call(uri, id, method, args)` and `open` are debug only |
 | `viewType({...})`, `Views` (`open`, `reload`, `close`, `list`) | `src/model/fragment.ts`, `src/model/runtime-api.ts` | view types and the hub, for fragments |
 | `ViewHub`, `serve(hub, port)`, `ViewClient` | `src/views/` | the hub, one connection, a subscriber without a screen |
