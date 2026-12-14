@@ -14,8 +14,8 @@
 //   - the snapshot (refs and subscriber fields) reopens the objects after a sleep: a type reloads
 //     its data from its params, so an editor reads its resource again, its draft on top.
 
+import type { Component } from "@statewalker/core.a2ui";
 import { type CommandScope, withCaller } from "@statewalker/core.kernel";
-import type { Component } from "../a2ui/messages.ts";
 import {
   type A2uiForm,
   type defineViewType,

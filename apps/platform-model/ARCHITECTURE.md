@@ -46,7 +46,8 @@ This document describes the prototype, now `apps/platform-model` on statewalker-
 src/cells/      the bodies of the three Durable Objects: runtime, fragment instance, profile
 src/storage/    persistence ports: the JSON kv, the registry of FilesApi backends
 src/hosts/      what differs per host: the Worker, the in-process host, files backends, entries
-src/a2ui/       A2UI messages, the shared "editor" view, the client-half contract
+../../packages/core.a2ui/     A2UI messages, the shared "editor" view, the client-half contract
+src/a2ui/       CodeMirror for the editing fragments' client halves (code-editor.ts)
 src/vault/      the client half of the vault
 fragments/<f>/  one folder per fragment (below)
 apps/           application templates and the host's catalog

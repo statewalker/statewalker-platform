@@ -1,9 +1,15 @@
 // The "editor" view for PDFs: an A2UI surface whose main component is `PdfViewer`, a component
 // the basic catalog lacks; the page gets it from this fragment's client half (client.ts).
 
+import {
+  bind,
+  type Component,
+  column,
+  Editor,
+  editorHead,
+  editorRef,
+} from "@statewalker/core.a2ui";
 import { adapterToken, provide, type View, viewType } from "@statewalker/core.kernel";
-import { bind, type Component, column } from "../../src/a2ui/messages.ts";
-import { Editor, editorHead, editorRef } from "../../src/a2ui/views.ts";
 import type { ViewRef } from "../../src/views/runtime-views.ts";
 import { ID, PDF_VIEWER, type PdfViewerProps } from "./api.ts";
 

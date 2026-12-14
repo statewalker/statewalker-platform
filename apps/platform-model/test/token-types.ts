@@ -1,6 +1,7 @@
 // Compile-time checks of the typed tokens, run by `tsc --noEmit` (not by Vitest): every line
 // under `@ts-expect-error` must fail to compile, or tsc reports the directive as unused.
 
+import { button, Editor } from "@statewalker/core.a2ui";
 import type { Resource } from "@statewalker/core.kernel";
 import {
   adapterToken,
@@ -12,8 +13,6 @@ import {
 } from "@statewalker/core.kernel";
 import { Html } from "../fragments/org.statewalker.markdown/api.ts";
 import { FileContent, SaveFile } from "../fragments/system.files/api.ts";
-import { button } from "../src/a2ui/messages.ts";
-import { Editor } from "../src/a2ui/views.ts";
 
 declare const resource: Resource;
 

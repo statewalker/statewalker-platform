@@ -1512,6 +1512,17 @@ copied, not installed" no longer holds); the package keeps its name for this rel
 - `web/styles.css` imports `@statewalker/ui.view.shadcn/styles`, so Tailwind finds the
   package's classes.
 
+## 32. A2UI as a package: `@statewalker/core.a2ui` (statewalker-root#759, S4)
+
+- `src/a2ui/{messages,views,client}.ts` are now `packages/core.a2ui` (one entry, private at
+  0.0.0, depending on `@statewalker/core.kernel` only; `views.ts` takes `ViewRef` from
+  `@statewalker/core.kernel/views` instead of `src/views/runtime-views.ts`). Its
+  `tests/boundaries.test.ts` holds it to its own modules and declared packages.
+- `src/a2ui/code-editor.ts` stays: it is CodeMirror for the files and markdown fragments' client
+  halves (browser, DOM), copied from `file-editor.view.react`, not A2UI. It moves with those
+  fragments (S10) or into an editor package.
+- An `api.ts` may import any of `@statewalker/core.a2ui`, as it could import any of `src/a2ui/`.
+
 ## Open, not answered here
 
 

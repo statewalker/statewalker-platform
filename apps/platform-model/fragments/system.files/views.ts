@@ -3,9 +3,18 @@
 // per resource (src/views): its text is a field every connection shares (a draft: the last writer
 // wins), Save (or a pause in typing) writes it through `FileContent`, and a write from anywhere reloads it.
 
+import {
+  act,
+  bind,
+  column,
+  Editor,
+  editorHead,
+  editorRef,
+  row,
+  text,
+  watchesOwn,
+} from "@statewalker/core.a2ui";
 import { adapterToken, provide, type View, viewType } from "@statewalker/core.kernel";
-import { act, bind, column, row, text } from "../../src/a2ui/messages.ts";
-import { Editor, editorHead, editorRef, watchesOwn } from "../../src/a2ui/views.ts";
 import type { ViewRef } from "../../src/views/runtime-views.ts";
 import { L10n } from "../system.l10n/api.ts";
 import { CODE_EDITOR, ID as FILES, FileContent } from "./api.ts";

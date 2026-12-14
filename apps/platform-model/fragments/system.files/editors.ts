@@ -4,9 +4,9 @@
 // and this fragment's text editor takes any file, last. Which one opens a file: an association
 // (a setting), else for Markdown the setting "Markdown editor", else the best.
 
+import { Editor } from "@statewalker/core.a2ui";
 import type { Provider, Resource, View, Workspace } from "@statewalker/core.kernel";
 import { Settings, Views } from "@statewalker/core.kernel";
-import { Editor } from "../../src/a2ui/views.ts";
 import type { ViewRef } from "../../src/views/runtime-views.ts";
 import { L10n } from "../system.l10n/api.ts";
 import { Workbench } from "../system.workbench/api.ts";

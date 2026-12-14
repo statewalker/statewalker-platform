@@ -13,8 +13,8 @@ import {
   type PortableTextTextBlock,
   useEditor,
 } from "@portabletext/editor";
+import type { ResourceContent } from "@statewalker/core.a2ui";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
-import type { ResourceContent } from "../../src/a2ui/client.ts";
 import { t } from "./i18n.ts";
 
 /** This fragment's texts in the interface language (its bundles in fragment.client.jsonc). */
