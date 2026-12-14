@@ -1,6 +1,10 @@
-# Prototype: one platform model (throwaway)
+# platform-model: the platform's code base
 
-Branch `prototype/platform-model`, never merged. The findings and what they consolidate are in
+This app began as the prototype on branch `prototype/platform-model`. It is now the platform's
+code base: it grows into the product here, and is split into `packages/` and `fragments/` one
+module at a time (statewalker-root ADR `subjects/platform/adr/2026-12-14-prototype-is-the-platform.md`
+and its amendment). Until a module is split out, it keeps its own npm install, lockfile and
+Biome configuration, outside the pnpm workspace. The findings and what they consolidate are in
 [NOTES.md](NOTES.md), the verdicts on the spike ticket statewalker/statewalker-root#747. The model
 it tests is statewalker-root's `subjects/platform/research/platform-model-spike.md`: profiles, applications, fragments, app runtimes as Durable Objects, and
 Workspace / Project / Resource extended by the adapters fragments contribute.

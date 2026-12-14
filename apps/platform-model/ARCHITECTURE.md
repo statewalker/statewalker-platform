@@ -12,7 +12,7 @@ fragment's code and never calls another fragment's instance. Instead it:
 
 The only thing a fragment calls directly is its own server half.
 
-This document describes the prototype on branch `prototype/platform-model`.
+This document describes the prototype, now `apps/platform-model` on statewalker-platform's `main` (it began on branch `prototype/platform-model`).
 
 ## The shape
 

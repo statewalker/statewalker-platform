@@ -2,7 +2,7 @@
   "name": "platform-model-prototypes",
   "private": true,
   "type": "module",
-  "description": "PROTOTYPE (throwaway, never merged): one consolidated platform model, its UI on shared-views, shadcn/ui and DockView, and apps/files ported to it (menus, dialogs, settings, S3). See README.md.",
+  "description": "The platform's code base, begun as a prototype: one consolidated platform model, its UI on shared-views, shadcn/ui and DockView, and apps/files ported to it (menus, dialogs, settings, S3). See README.md.",
   "engines": {
     "node": ">=24"
   },
@@ -10,6 +10,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "lint": "biome check --write --unsafe .",
+    "lint:check": "biome check .",
     "build": "node scripts/build.ts",
     "node": "node scripts/run.ts node",
     "workerd": "node scripts/run.ts workerd",

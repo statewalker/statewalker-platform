@@ -4,6 +4,9 @@ packages:
   - "packages-attic/*"
   - "fragments/*"
   - "apps/*"
+  # The platform's code base, begun as a prototype: its own npm install and lockfile until its
+  # modules move to packages/ and fragments/ (statewalker-root ADR 2026-12-14-prototype-is-the-platform).
+  - "!apps/platform-model"
 
 catalog:
   "@changesets/cli": "^3.2.0"
