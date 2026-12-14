@@ -214,6 +214,39 @@ describe("user mounts and the vault: the owner's profile", () => {
     expect(await mounts(s)).toEqual([]);
   });
 
+  test("an editor's view actions (the mounts table) cannot change the owner's mounts", async () => {
+    const s = await setup();
+    const { alice, bob, connect } = s;
+    expect((await s.call(alice, "run", ShowSettings.id, {})).status).toBe(200);
+    const b = await connect(bob);
+    const a = await connect(alice);
+    await b.tab.until(() => b.tab.model("mounts"));
+    await a.tab.until(() => a.tab.model("mounts"));
+    const until = async (check: () => Promise<boolean>) => {
+      for (let i = 0; i < 100 && !(await check()); i++) await new Promise((r) => setTimeout(r, 20));
+    };
+
+    // Bob's Add Mount: the action is accepted, its command refused (an error notification)
+    const add = { name: "bobs", backend: USER, root: "x" };
+    expect(await b.tab.act("mounts", "add", add)).toEqual({ ok: true });
+    await new Promise((r) => setTimeout(r, 200)); // the command runs detached
+    expect(await mounts(s)).toEqual([]);
+
+    // Alice's: mounted in her profile
+    expect(await a.tab.act("mounts", "add", { name: "shared", backend: USER, root: "s" })).toEqual({
+      ok: true,
+    });
+    await until(async () => (await mounts(s)).length === 1);
+    expect((await mounts(s)).map((m) => m.name)).toEqual(["shared"]);
+
+    // Bob's Save (move it): refused, the mount unchanged
+    const save = { name: "shared", title: "Moved by Bob", mountPoint: "elsewhere" };
+    expect(await b.tab.act("mounts", "save", save)).toEqual({ ok: true });
+    await new Promise((r) => setTimeout(r, 200));
+    expect((await mounts(s))[0]).not.toMatchObject({ title: "Moved by Bob" });
+    expect((await mounts(s))[0].mountPoint).toBeUndefined();
+  });
+
   test("an editor cannot remove the owner's S3 storage or its vault key", async () => {
     const s = await setup();
     const { h, alice, bob } = s;
