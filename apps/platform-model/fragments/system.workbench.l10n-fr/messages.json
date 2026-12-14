@@ -43,5 +43,9 @@
   "page.settings.overridden": "L'espace de travail le définit aussi : c'est lui qui l'emporte",
   "page.settings.alsoUser": "Défini aussi pour l'utilisateur",
   "page.settings.reset": "Réinitialiser {title}",
-  "page.settings.resetIn": "Réinitialiser ({scope})"
+  "page.settings.resetIn": "Réinitialiser ({scope})",
+  "menus.view.system.workbench/set-language": "Langue d'affichage…",
+  "language.title": "Langue d'affichage",
+  "language.message": "Menus, vues et dialogues suivent aussitôt. Actuellement : {current}.",
+  "language.cancel": "Annuler"
 }

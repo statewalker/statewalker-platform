@@ -1415,6 +1415,22 @@ tokens `editor`, `html`, `thumb`, `meta`), the menu bars (`file`, `edit`, `view`
 `toolbar`), settings group ids (a dot hierarchy: prefixing needs a parent field), and client
 component names (`CodeEditor`).
 
+## 26. The split's first step: no import cycles (statewalker-root#759, S0a)
+
+**Asked by the human on 2026-12-14:** start the module split. Packages cannot import each other in
+a cycle, so before any module leaves this folder:
+- **The model imports only itself.** The types it named from elsewhere moved into it, and their
+  old modules re-export them, so no other import changed: `src/model/a2ui.ts` (A2UI message and
+  component types; builders stay in `src/a2ui/messages.ts`), `src/model/views.ts` (`View`,
+  `ViewRef`, `ViewType`, `ActionContext`; the hub stays in `src/views/runtime-views.ts`),
+  `src/model/storage.ts` (`Kv`, `FilesSpec`, `S3Connection`).
+- **l10n is the lower layer.** The language picker (View > Display Language…, its dialog and
+  badge icons) moved from `system.l10n` to `system.workbench`, as
+  `system.workbench/set-language`; the `L10n` adapter gained `canonical(tag)` and
+  `languageName(tag)` for it. `system.l10n` now imports no other fragment.
+- **Tests:** `test/architecture.test.ts` checks both (`src/model` imports only itself; fragments'
+  imports form no cycle).
+
 ## Open, not answered here
 
 

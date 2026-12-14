@@ -16,39 +16,16 @@ import type { CommandToken } from "../model/tokens.ts";
 
 export const CATALOG = "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json";
 
-export interface Binding {
-  "@path": string;
-}
+export type {
+  A2uiMessage,
+  ActionMessage,
+  Binding,
+  Bound,
+  ButtonVariant,
+  Component,
+} from "../model/a2ui.ts";
 
-export type Bound<T> = T | Binding;
-
-/** A2UI 1.0's Button variants. */
-export type ButtonVariant = "default" | "primary" | "borderless";
-
-export interface Component {
-  id: string;
-  component: string;
-  [prop: string]: unknown;
-}
-
-export type A2uiMessage = { version: "1.0" } & (
-  | { deleteSurface: { surfaceId: string } }
-  | { createSurface: { surfaceId: string; catalogId: string } }
-  | { updateComponents: { surfaceId: string; components: Component[] } }
-  | { updateDataModel: { surfaceId: string; path?: string; value: unknown } }
-);
-
-/** What the page sends when a Button is pressed. */
-export interface ActionMessage {
-  version: "1.0";
-  action: {
-    name: string;
-    surfaceId: string;
-    sourceComponentId: string;
-    timestamp: string;
-    context: Record<string, unknown>;
-  };
-}
+import type { Binding, Bound, ButtonVariant, Component } from "../model/a2ui.ts";
 
 export const bind = (path: string): Binding => ({ "@path": path });
 

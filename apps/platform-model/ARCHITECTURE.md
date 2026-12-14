@@ -329,7 +329,7 @@ of their runtimes. A change reloads every view, and every connection shows the n
   sidecar declaring a file of the same name replaces it in its language:
   `L10n.asset(namespace, file)` gives the URL for the interface language, and a menu item's
   `icon: "asset:language.svg"` is resolved the same way (the View menu's language badge is "EN",
-  then "FR" from `system.l10n.l10n-fr`'s file);
+  then "FR" from `system.workbench.l10n-fr`'s file);
 - **a fragment may also carry texts itself**, `messages("en", { "items.one": "{count} item" })`,
   or translate another's: a language pack, `messages(locale, texts, namespace)`, fills only what
   the owner and its sidecars leave;

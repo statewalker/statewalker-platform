@@ -17,7 +17,7 @@
 //   page.<…>                               the page's own texts (the workbench's)
 // Any other key is the fragment's own, read with `translator(namespace)`.
 
-import { adapterToken, commandToken } from "../../src/model/tokens.ts";
+import { adapterToken } from "../../src/model/tokens.ts";
 
 export const ID = "system.l10n";
 /** The interface language's setting: a BCP 47 tag ("fr", "pt-BR"). */
@@ -52,12 +52,10 @@ export interface L10nApi {
    * modules (as a client half's `module` is: web/build/): a
    * sidecar's file for the language's chain, else the fragment's own; undefined when none has it. */
   asset(namespace: string, file: string): Promise<string | undefined>;
+  /** `tag` as a canonical BCP 47 tag ("fr-ca" -> "fr-CA"), or undefined if it is none. */
+  canonical(tag: string): string | undefined;
+  /** A language's name in itself ("français"), the way a person who reads only it finds it. */
+  languageName(tag: string): string;
 }
 
 export const L10n = adapterToken<L10nApi>(`${ID}/api`);
-
-/** Sets the interface language (the User scope unless told), or asks it in a dialog. */
-export const SetLanguage = commandToken<
-  { locale?: string; scope?: "user" | "workspace" },
-  { locale: string }
->(`${ID}/set-language`);

@@ -47,3 +47,40 @@ test("an api.ts imports only the platform's types and tokens and other api.ts fi
         offences.push(`${file} -> ${path}`);
   expect(offences).toEqual([]);
 });
+
+// The module split (statewalker-root#759, step S0): packages cannot import each other in a cycle,
+// so the model names only its own types, and fragments' contracts form no cycle.
+
+test("src/model imports only itself (and packages)", () => {
+  const offences = files("src/model").flatMap((file) =>
+    importsOf(file)
+      .filter(({ path }) => !path.startsWith("src/model/"))
+      .map(({ path }) => `${file} -> ${path}`),
+  );
+  expect(offences).toEqual([]);
+});
+
+test("fragments' imports of each other form no cycle", () => {
+  const edges = new Map<string, Set<string>>();
+  for (const file of files("fragments")) {
+    const own = fragmentOf(file);
+    if (!own) continue;
+    for (const { path } of importsOf(file)) {
+      const other = fragmentOf(path);
+      if (other && other !== own) edges.set(own, (edges.get(own) ?? new Set()).add(other));
+    }
+  }
+  const cycles: string[] = [];
+  const reach = (from: string, to: string, seen = new Set<string>()): boolean => {
+    for (const n of edges.get(from) ?? []) {
+      if (n === to) return true;
+      if (seen.has(n)) continue;
+      seen.add(n);
+      if (reach(n, to, seen)) return true;
+    }
+    return false;
+  };
+  for (const [a, outs] of edges)
+    for (const b of outs) if (reach(b, a)) cycles.push(`${a} <-> ${b}`);
+  expect(cycles).toEqual([]);
+});

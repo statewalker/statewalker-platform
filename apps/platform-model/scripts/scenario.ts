@@ -35,7 +35,7 @@ import {
   StatFile,
   WriteFile,
 } from "../fragments/system.files/api.ts";
-import { LOCALE_SETTING, SetLanguage } from "../fragments/system.l10n/api.ts";
+import { LOCALE_SETTING } from "../fragments/system.l10n/api.ts";
 import {
   AddConnection,
   EditConnection,
@@ -44,6 +44,7 @@ import {
   TestConnection,
 } from "../fragments/system.s3/api.ts";
 import {
+  SetLanguage,
   SetSetting,
   ShowSettings,
   ShowWorkbench,
@@ -708,7 +709,7 @@ export async function scenario({
   const languageItem = tab
     .model(WB)
     .menus.bar[2].items.find((i: Json) => i.command === SetLanguage.id);
-  assert.equal(languageItem.icon, "fragments/system.l10n.l10n-fr/assets/language.svg");
+  assert.equal(languageItem.icon, "fragments/system.workbench.l10n-fr/assets/language.svg");
   assert.deepEqual(
     tab.model(EXP).toolbar.map((i: Json) => i.icon),
     [

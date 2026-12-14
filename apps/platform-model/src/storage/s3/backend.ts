@@ -14,17 +14,7 @@ import { S3FilesApi } from "@statewalker/webrun-files-s3";
 import { registerFilesBackend } from "../files-backends.ts";
 import { installDomParser } from "./dom-parser.ts";
 
-export interface S3Connection {
-  endpoint: string;
-  region: string;
-  bucket: string;
-  /** A folder in the bucket ("team/docs"), or "". */
-  prefix?: string;
-  /** Path-style addresses (MinIO, RustFS need them); default true. */
-  pathStyle?: boolean;
-  accessKeyId: string;
-  secretAccessKey: string;
-}
+export type { S3Connection } from "../../model/storage.ts";
 
 /** S3FilesApi, except that a write of no chunks creates an empty file, as every other FilesApi
  * does (S3FilesApi sends no request then): New File writes no bytes. */

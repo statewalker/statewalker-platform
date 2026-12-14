@@ -43,5 +43,9 @@
   "page.settings.overridden": "Задано и в рабочем пространстве: там оно важнее",
   "page.settings.alsoUser": "Задано и для пользователя",
   "page.settings.reset": "Сбросить: {title}",
-  "page.settings.resetIn": "Сбросить ({scope})"
+  "page.settings.resetIn": "Сбросить ({scope})",
+  "menus.view.system.workbench/set-language": "Язык интерфейса…",
+  "language.title": "Язык интерфейса",
+  "language.message": "Меню, виды и диалоги переключатся сразу. Сейчас: {current}.",
+  "language.cancel": "Отмена"
 }

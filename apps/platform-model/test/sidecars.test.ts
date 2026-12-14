@@ -66,7 +66,7 @@ test("every fragment's declared assets are in its folder, and nothing else is", 
       copyAssets(`${root}fragments/${folder}/assets`, f, `${out}/${f.id}`),
     ).not.toThrow();
   }
-  expect(readdirSync(`${out}/system.l10n.l10n-fr`)).toEqual(["language.svg"]);
+  expect(readdirSync(`${out}/system.workbench.l10n-fr`)).toEqual(["language.svg"]);
 });
 
 let rt: (method: string, ...args: unknown[]) => Promise<unknown>;

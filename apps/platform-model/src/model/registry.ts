@@ -14,11 +14,11 @@
 // declared condition (MIME patterns), as data the registry can list and explain; lookup is
 // synchronous (adaptable.ts). Commands sit in the same table so a fragment's removal takes both.
 
-import type { ViewType } from "../views/runtime-views.ts";
 import type { Adaptable, Level } from "./adaptable.ts";
 import type { MenuItem, SettingSpec, SettingsGroup } from "./fragment.ts";
 import type { JsonSchema } from "./json-schema.ts";
 import type { CommandAccess } from "./tokens.ts";
+import type { ViewType } from "./views.ts";
 
 /** A message bundle as the registry keeps it: whose keys (namespace), from whom (source), and
  * whether the namespace's owner gave it (the fragment or a sidecar of it) or a pack. */

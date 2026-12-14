@@ -6,12 +6,9 @@
 
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 
-export interface Kv {
-  get<T = unknown>(key: string): T | undefined;
-  put(key: string, value: unknown): void;
-  delete(key: string): void;
-  list(prefix?: string): [string, unknown][];
-}
+export type { Kv } from "../model/storage.ts";
+
+import type { Kv } from "../model/storage.ts";
 
 export function sqlKv(sql: DoSqlStorage["sql"]): Kv {
   sql.exec("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)");
