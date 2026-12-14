@@ -148,7 +148,7 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
-      # the workspace packages it imports (`@statewalker/access.core`, ...) run from their dist/
+      # the workspace packages it imports (`@statewalker/core.access`, ...) run from their dist/
       - name: Build its packages
         run: pnpm --filter "@statewalker/platform-model.app^..." run build
 

@@ -3,7 +3,7 @@
 // tool) and from a view connection's actions (the token kept at admission) down to the profile
 // write, which authorizes it. No client ever receives a token.
 
-import { attenuate } from "@statewalker/access.core";
+import { attenuate } from "@statewalker/core.access";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { describe, expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";

@@ -75,6 +75,6 @@
     "workerd": "catalog:"
   },
   "dependencies": {
-    "@statewalker/access.core": "workspace:^"
+    "@statewalker/core.access": "workspace:^"
   }
 }

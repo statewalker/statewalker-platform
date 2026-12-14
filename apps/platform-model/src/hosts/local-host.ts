@@ -8,7 +8,7 @@
 // debug routes. `api` calls a Durable Object directly (the tests' inspection), and like every
 // host answers only the methods its kind lists (src/cells/rpc.ts).
 
-import { AuthError, hex, verifyToken } from "@statewalker/access.core";
+import { AuthError, hex, verifyToken } from "@statewalker/core.access";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { newFakeDoStorage } from "@statewalker/db-sqlite-do/fake";
 import { generateKeypair } from "@statewalker/webrun-biscuit";

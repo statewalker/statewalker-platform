@@ -4,7 +4,7 @@
 // workerd / CellB). Adapter and command ids come from the fragments' api.ts (their tokens).
 
 import assert from "node:assert/strict";
-import { attenuate } from "@statewalker/access.core";
+import { attenuate } from "@statewalker/core.access";
 import { ID as IMAGE } from "../fragments/org.statewalker.image/api.ts";
 import { ID as MARKDOWN, Outline, RecentNotes } from "../fragments/org.statewalker.markdown/api.ts";
 import {

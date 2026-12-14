@@ -1473,6 +1473,16 @@ each module can move to a package in a pull request of its own.
   app's packages first (`pnpm --filter "@statewalker/platform-model.app^..." run build`); the
   `platform-model` CI job does, the shared `ci` job builds every package before its tests.
 
+## 29. Library names family first: `core.access` (statewalker-root#712)
+
+**Decided by the human on 2026-12-14**, recorded in the root ADR `library-package-families`: the
+platform's libraries are `@statewalker/core.{domain}[.{aspect}]`, aspects none, `view`,
+`view-react`, `view-shadcn`, `browser`, `node`, `workerd`. §28's `access.core` is now
+`packages/core.access` (`@statewalker/core.access`); the split's names become `core.kernel`,
+`core.ui.view-shadcn`, `core.a2ui`, `core.runtime-storage`, `core.vault`, `core.app-runtime`.
+The old kernel stays `kernel-legacy.core` until it is retired (#760): published and retired names
+are not renamed.
+
 ## Open, not answered here
 
 

@@ -1,10 +1,10 @@
-# @statewalker/access.core
+# @statewalker/core.access
 
 Tokens and the authorizer of the platform, on [Biscuit](https://www.biscuitsec.org/) through
 `@statewalker/webrun-biscuit`.
 
 ```ts
-import { attenuate, authorize, bearer, issueToken } from "@statewalker/access.core";
+import { attenuate, authorize, bearer, issueToken } from "@statewalker/core.access";
 
 const token = issueToken(secretKeyHex, "alice"); // at the edge, signed with the root key
 const agent = attenuate(token, 'check if operation("run"), command($c), class($c, "read");');
