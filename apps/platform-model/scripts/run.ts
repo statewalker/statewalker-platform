@@ -20,7 +20,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
 import { createRequire } from "node:module";
-import { hex } from "@statewalker/access.core";
+import { hex } from "@statewalker/core.access";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import { catalog } from "../apps/catalog.ts";
 import { localHost } from "../src/hosts/local-host.ts";

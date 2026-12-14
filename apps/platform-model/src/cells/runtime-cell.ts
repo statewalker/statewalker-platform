@@ -36,7 +36,7 @@ import {
   type Facts,
   type Level,
   revocationId,
-} from "@statewalker/access.core";
+} from "@statewalker/core.access";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import type { Adaptable } from "../model/adaptable.ts";
 import type { Catalog } from "../model/catalog.ts";
@@ -79,7 +79,7 @@ export interface RuntimeConfig {
   revoked?: string[];
 }
 
-/** What a public method needs (@statewalker/access.core): its operation's name and level. */
+/** What a public method needs (@statewalker/core.access): its operation's name and level. */
 const NEEDS: Record<string, Level> = {
   describe: "read",
   commands: "read",

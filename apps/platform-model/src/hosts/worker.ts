@@ -15,7 +15,7 @@
 // stays in memory while someone watches; hibernatable sockets are not tried here (NOTES.md §11).
 
 import { DurableObject } from "cloudflare:workers";
-import { bearer } from "@statewalker/access.core";
+import { bearer } from "@statewalker/core.access";
 import { catalog } from "../../apps/catalog.ts";
 import type { Env } from "../cells/env.ts";
 import { FragmentCell } from "../cells/fragment-cell.ts";
