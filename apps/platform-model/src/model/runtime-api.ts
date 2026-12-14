@@ -10,6 +10,12 @@ import type { ProjectDeclaration } from "./workspace.ts";
  * workspace, or one project. */
 export type SettingScope = "user" | "workspace" | "project";
 
+/** Who a write of the owner's profile is for: the caller's token (`CommandScope.caller`),
+ * server-side only. Without it, such a write is refused. */
+export interface CallerOptions {
+  caller?: string;
+}
+
 export interface SettingsApi {
   /** The value and the scope it came from: project, workspace, profile, application, fragment. */
   resolve(key: string): Promise<{ value: unknown; from: string }>;
@@ -17,12 +23,7 @@ export interface SettingsApi {
   /** Sets the value in `scope` (this adapter's level by default); `undefined` or `null` removes it
    * there (it goes back to the next scope's). The `user` scope writes the runtime owner's profile:
    * only under that owner's token, `caller` (the command's `scope.caller`); refused otherwise. */
-  set(
-    key: string,
-    value: unknown,
-    scope?: SettingScope,
-    options?: { caller?: string },
-  ): Promise<void>;
+  set(key: string, value: unknown, scope?: SettingScope, options?: CallerOptions): Promise<void>;
   /** The value of every scope that has one (the fragment's default as `default`). */
   inspect(key: string): Promise<Partial<Record<SettingScope | "application" | "default", unknown>>>;
 }
@@ -35,12 +36,14 @@ export interface VaultApi {
   /** A sealed value: only the client (the vault's password holder) opens it. */
   sealed(key: string): Promise<unknown>;
   /** Seals `value` (asking the page, which may ask for the password) and stores it in the
-   * profile; returns its reference, `vault:<key>`, to keep in its place. */
-  put(key: string, value: string): Promise<string>;
+   * profile; returns its reference, `vault:<key>`, to keep in its place. The vault is the
+   * owner's profile: only under the owner's token, `caller`. */
+  put(key: string, value: string, options?: CallerOptions): Promise<string>;
   /** `value` with each `vault:<key>` string in it replaced by the secret. Throws "The vault is
    * locked: …" when no page can unseal it. */
   fill<T>(value: T): Promise<T>;
-  remove(key: string): Promise<void>;
+  /** Only under the owner's token, `caller`, as `put`. */
+  remove(key: string, options?: CallerOptions): Promise<void>;
 }
 
 /** A reference to a vault entry, kept where the secret would be. */
@@ -85,12 +88,18 @@ export const Views = adapterToken<ViewsApi>("runtime/views");
 /** The runtime's own methods a command may call (its `scope.runtime`). */
 export interface RuntimeApi {
   /** Mounts a project. One on a storage outside this runtime (any backend but `sqlite`) is the
-   * user's: stored in their profile, it appears in every runtime of theirs. */
-  addProject(declaration: ProjectDeclaration): Promise<void>;
+   * user's: stored in their profile, it appears in every runtime of theirs, so adding, changing
+   * or removing it needs the owner's token, `caller` (a command's `scope.runtime` passes its own
+   * caller: `withCaller`). */
+  addProject(declaration: ProjectDeclaration, options?: CallerOptions): Promise<void>;
   /** Takes a project out of the workspace (its files stay where they are). */
-  removeProject(name: string): Promise<void>;
+  removeProject(name: string, options?: CallerOptions): Promise<void>;
   /** Renames a project for people, or mounts it elsewhere (`resource://<mountPoint>/…`). */
-  updateProject(name: string, patch: { title?: string; mountPoint?: string }): Promise<void>;
+  updateProject(
+    name: string,
+    patch: { title?: string; mountPoint?: string },
+    options?: CallerOptions,
+  ): Promise<void>;
   run<A, R>(command: CommandToken<A, R>, args: A): Promise<R>;
   /** The names of the files backends this host registered (storage/files-backends.ts). */
   backends(): string[];

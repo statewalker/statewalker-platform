@@ -8,6 +8,7 @@ import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
 import { ShowExplorer } from "../fragments/system.explorer/api.ts";
 import { EditMount, Mount, ReadFile, WriteFile } from "../fragments/system.files/api.ts";
+import { viaFetch } from "../scripts/scenario.ts";
 import { localHost } from "../src/hosts/local-host.ts";
 import { servePageFiles } from "../src/storage/page-files.ts";
 import { Subscriber } from "../src/views/subscriber.ts";
@@ -17,8 +18,11 @@ type Json = any;
 
 function runtime(id: string) {
   const h = localHost(catalog);
+  // through the edge, signed in as the runtime's owner: a mount outside the runtime is a write of
+  // their profile, made only under their token
+  const api = viaFetch(h.fetch);
   const run = (command: { id: string }, args: object) =>
-    h.api("runtime", id, "run", command.id, args) as Promise<Json>;
+    api("runtime", id, "run", command.id, args) as Promise<Json>;
   const create = () =>
     h.api("runtime", id, "create", { id, owner: "test", application: "org.statewalker.app.files" });
   return { h, run, create };

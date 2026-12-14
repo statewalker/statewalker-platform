@@ -8,6 +8,7 @@ import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
 import { EditMount, Mount, Unmount } from "../fragments/system.files/api.ts";
 import { AddConnection, RemoveConnection } from "../fragments/system.s3/api.ts";
+import { viaFetch } from "../scripts/scenario.ts";
 import { USER_MOUNTS } from "../src/cells/runtime-cell.ts";
 import { localHost } from "../src/hosts/local-host.ts";
 import { Vault } from "../src/model/runtime-api.ts";
@@ -21,8 +22,11 @@ const APP = "org.statewalker.app.files";
 
 function host() {
   const h = localHost(catalog);
+  // through the edge, signed in as the runtime's owner: user mounts and the vault are their
+  // profile, written only under their token
+  const api = viaFetch(h.fetch);
   const run = (rt: string, command: { id: string }, args: object) =>
-    h.api("runtime", rt, "run", command.id, args) as Promise<Json>;
+    api("runtime", rt, "run", command.id, args) as Promise<Json>;
   const create = (id: string, owner: string) =>
     h.api("runtime", id, "create", { id, owner, application: APP });
   const projects = async (rt: string) =>

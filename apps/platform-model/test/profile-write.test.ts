@@ -3,11 +3,18 @@
 // tool) and from a view connection's actions (the token kept at admission) down to the profile
 // write, which authorizes it. No client ever receives a token.
 
+import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { describe, expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
+import { EditMount, Mount, Unmount } from "../fragments/system.files/api.ts";
+import { AddConnection, RemoveConnection } from "../fragments/system.s3/api.ts";
 import { SetSetting, ShowSettings, ToggleTheme } from "../fragments/system.workbench/api.ts";
 import { attenuate } from "../src/auth/auth.ts";
+import { USER_MOUNTS } from "../src/cells/runtime-cell.ts";
 import { localHost } from "../src/hosts/local-host.ts";
+import { Vault } from "../src/model/runtime-api.ts";
+import { servePageFiles } from "../src/storage/page-files.ts";
+import { vaultAgent } from "../src/vault/vault-client.ts";
 import { type Port, RuntimeViews } from "../src/views/runtime-views.ts";
 import { Subscriber } from "../src/views/subscriber.ts";
 
@@ -166,4 +173,113 @@ describe("the hub's tokens, per connection", () => {
     await full.go();
     expect(seen).toEqual([undefined, "FULL"]);
   });
+});
+
+// #187: user mounts and the vault are the owner's profile too. Mounting, moving or unmounting a
+// storage outside the runtime, and putting or removing a vault entry, need the owner's token; a
+// mount on the runtime's own database (sqlite) stays an editor's.
+describe("user mounts and the vault: the owner's profile", () => {
+  const USER = "page-opfs"; // a storage outside the runtime: a user mount
+  const run = async (
+    s: Awaited<ReturnType<typeof setup>>,
+    token: string,
+    id: string,
+    args: object,
+  ) => s.call(token, "run", id, args);
+  const mounts = async (s: Awaited<ReturnType<typeof setup>>) =>
+    ((await s.h.api("profile", "alice", "getSetting", USER_MOUNTS)) ?? []) as Json[];
+
+  test("an editor cannot mount, move or unmount the owner's storages; the owner can", async () => {
+    const s = await setup();
+    const { alice, bob } = s;
+    const refused = await run(s, bob, Mount.id, { name: "bobs", backend: USER, root: "x" });
+    expect(refused.status).toBe(403);
+    expect(await mounts(s)).toEqual([]);
+
+    expect(
+      (await run(s, alice, Mount.id, { name: "shared", backend: USER, root: "s" })).status,
+    ).toBe(200);
+    expect((await mounts(s)).map((m) => m.name)).toEqual(["shared"]);
+    const moved = await run(s, bob, EditMount.id, { name: "shared", mountPoint: "elsewhere" });
+    expect(moved.status).toBe(403);
+    expect((await mounts(s))[0].mountPoint).toBeUndefined();
+    const gone = await run(s, bob, Unmount.id, { name: "shared", confirm: false });
+    expect(gone.status).toBe(403);
+    expect((await mounts(s)).map((m) => m.name)).toEqual(["shared"]);
+
+    // the runtime's own database storage is not the profile: an editor mounts it
+    expect((await run(s, bob, Mount.id, { name: "scratch", backend: "sqlite" })).status).toBe(200);
+
+    expect((await run(s, alice, Unmount.id, { name: "shared", confirm: false })).status).toBe(200);
+    expect(await mounts(s)).toEqual([]);
+  });
+
+  test("an editor's view actions (the mounts table) cannot change the owner's mounts", async () => {
+    const s = await setup();
+    const { alice, bob, connect } = s;
+    expect((await s.call(alice, "run", ShowSettings.id, {})).status).toBe(200);
+    const b = await connect(bob);
+    const a = await connect(alice);
+    await b.tab.until(() => b.tab.model("mounts"));
+    await a.tab.until(() => a.tab.model("mounts"));
+    const until = async (check: () => Promise<boolean>) => {
+      for (let i = 0; i < 100 && !(await check()); i++) await new Promise((r) => setTimeout(r, 20));
+    };
+
+    // Bob's Add Mount: the action is accepted, its command refused (an error notification)
+    const add = { name: "bobs", backend: USER, root: "x" };
+    expect(await b.tab.act("mounts", "add", add)).toEqual({ ok: true });
+    await new Promise((r) => setTimeout(r, 200)); // the command runs detached
+    expect(await mounts(s)).toEqual([]);
+
+    // Alice's: mounted in her profile
+    expect(await a.tab.act("mounts", "add", { name: "shared", backend: USER, root: "s" })).toEqual({
+      ok: true,
+    });
+    await until(async () => (await mounts(s)).length === 1);
+    expect((await mounts(s)).map((m) => m.name)).toEqual(["shared"]);
+
+    // Bob's Save (move it): refused, the mount unchanged
+    const save = { name: "shared", title: "Moved by Bob", mountPoint: "elsewhere" };
+    expect(await b.tab.act("mounts", "save", save)).toEqual({ ok: true });
+    await new Promise((r) => setTimeout(r, 200));
+    expect((await mounts(s))[0]).not.toMatchObject({ title: "Moved by Bob" });
+    expect((await mounts(s))[0].mountPoint).toBeUndefined();
+  });
+
+  test("an editor cannot remove the owner's S3 storage or its vault key", async () => {
+    const s = await setup();
+    const { h, alice, bob } = s;
+    const page = h.connect(RT, "storage");
+    servePageFiles(
+      page as never,
+      async () => new MemFilesApi(),
+      vaultAgent(async () => "pw"),
+    );
+    const added = await run(s, alice, AddConnection.id, {
+      title: "Team",
+      endpoint: "http://127.0.0.1:1",
+      bucket: "team",
+      accessKeyId: "AK",
+      secretAccessKey: "s3cr3t",
+    });
+    expect(added.status).toBe(200);
+    const KEY = "system.s3/s3-team.secret-access-key";
+    expect(await h.api("profile", "alice", "vaultKeys")).toEqual([KEY]);
+
+    const removed = await run(s, bob, RemoveConnection.id, { id: "team", confirm: false });
+    expect(removed.status).toBe(403);
+    expect(await h.api("profile", "alice", "vaultKeys")).toEqual([KEY]);
+    // a vault write with no caller (the runtime's own code) is refused too
+    await expect(
+      h.api("runtime", RT, "call", `workspace://${RT}`, Vault.id, "remove", [KEY]),
+    ).rejects.toThrow(/profile/);
+    expect(await h.api("profile", "alice", "vaultKeys")).toEqual([KEY]);
+
+    expect(
+      (await run(s, alice, RemoveConnection.id, { id: "team", confirm: false })).value,
+    ).toEqual({ removed: true });
+    expect(await h.api("profile", "alice", "vaultKeys")).toEqual([]);
+    (page as MessagePort).close();
+  }, 30_000);
 });

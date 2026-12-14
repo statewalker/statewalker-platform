@@ -170,7 +170,7 @@ async function refresh(workspace: Workspace) {
 export const commands = () => [
   command(
     AddConnection,
-    async ({ workspace, runtime }, given) => {
+    async ({ workspace, runtime, caller }, given) => {
       const complete = !!(
         given.endpoint &&
         given.bucket &&
@@ -192,7 +192,7 @@ export const commands = () => [
       const s3 = connectionOf(c);
       s3.secretAccessKey = await workspace
         .require(Vault)
-        .put(secretKey(`${PREFIX}${id}`), s3.secretAccessKey);
+        .put(secretKey(`${PREFIX}${id}`), s3.secretAccessKey, { caller });
       await runtime.addProject({
         name: `${PREFIX}${id}`,
         title: c.title || s3.bucket,
@@ -217,7 +217,7 @@ export const commands = () => [
 
   command(
     EditConnection,
-    async ({ workspace, runtime }, { id, ask: show = true, ...changes }) => {
+    async ({ workspace, runtime, caller }, { id, ask: show = true, ...changes }) => {
       const t = await textsOf(workspace);
       const project = projectOf(workspace, id);
       const old = infoOf(project);
@@ -246,7 +246,7 @@ export const commands = () => [
       if (!isVaultRef(s3.secretAccessKey))
         s3.secretAccessKey = await workspace
           .require(Vault)
-          .put(secretKey(project.name), s3.secretAccessKey);
+          .put(secretKey(project.name), s3.secretAccessKey, { caller });
       await runtime.removeProject(project.name);
       await runtime.addProject({
         name: project.name,
@@ -271,7 +271,7 @@ export const commands = () => [
 
   command(
     RemoveConnection,
-    async ({ workspace, runtime }, { id, confirm = true }) => {
+    async ({ workspace, runtime, caller }, { id, confirm = true }) => {
       const project = projectOf(workspace, id);
       if (confirm) {
         const t = await textsOf(workspace);
@@ -292,7 +292,7 @@ export const commands = () => [
       for (const v of await views.list())
         if (v.startsWith(`editor:${project.root}/`)) views.close(v);
       await runtime.removeProject(project.name);
-      await workspace.require(Vault).remove(secretKey(project.name));
+      await workspace.require(Vault).remove(secretKey(project.name), { caller });
       await refresh(workspace);
       return { removed: true };
     },
