@@ -264,7 +264,7 @@ describe("user mounts and the vault: the owner's profile", () => {
       secretAccessKey: "s3cr3t",
     });
     expect(added.status).toBe(200);
-    const KEY = "mounts/s3-team/secretAccessKey";
+    const KEY = "system.s3/s3-team.secret-access-key";
     expect(await h.api("profile", "alice", "vaultKeys")).toEqual([KEY]);
 
     const removed = await run(s, bob, RemoveConnection.id, { id: "team", confirm: false });
