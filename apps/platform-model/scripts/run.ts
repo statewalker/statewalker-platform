@@ -121,8 +121,11 @@ const app :Workerd.Worker = (
   const bin = createRequire(import.meta.url).resolve("workerd/bin/workerd");
   let proc: ChildProcess | undefined;
   const start = async () => {
+    // its own process group: `workerd/bin/workerd` may be the package's Node wrapper (pnpm runs no
+    // postinstall to replace it), which spawns the real server; stopping the group stops both
     proc = spawn(bin, ["serve", `${root}workerd/config.capnp`], {
       stdio: ["ignore", "inherit", "inherit"],
+      detached: true,
     });
     for (let i = 0; i < 100; i++) {
       try {
@@ -136,8 +139,9 @@ const app :Workerd.Worker = (
   };
   const stop = () =>
     new Promise((r) => {
-      proc?.once("exit", r);
-      proc?.kill("SIGTERM");
+      if (!proc?.pid || proc.exitCode !== null || proc.signalCode !== null) return r(undefined);
+      proc.once("exit", r);
+      process.kill(-proc.pid, "SIGTERM");
     });
   await start();
   try {

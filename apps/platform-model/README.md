@@ -3,8 +3,9 @@
 This app began as the prototype on branch `prototype/platform-model`. It is now the platform's
 code base: it grows into the product here, and is split into `packages/` and `fragments/` one
 module at a time (statewalker-root ADR `subjects/platform/adr/2026-12-14-prototype-is-the-platform.md`
-and its amendment). Until a module is split out, it keeps its own npm install, lockfile and
-Biome configuration, outside the pnpm workspace. The findings and what they consolidate are in
+and its amendment). It is a package of the pnpm workspace (`@statewalker/platform-model.app`): its
+dependencies come from the root catalog (`catalog:`, or the named catalog `platform` where it runs
+other versions than the rest of the repository), and it keeps its own Biome configuration. The findings and what they consolidate are in
 [NOTES.md](NOTES.md), the verdicts on the spike ticket statewalker/statewalker-root#747. The model
 it tests is statewalker-root's `subjects/platform/research/platform-model-spike.md`: profiles, applications, fragments, app runtimes as Durable Objects, and
 Workspace / Project / Resource extended by the adapters fragments contribute.
@@ -133,10 +134,10 @@ Screenshots go to `data/browser.png`, `data/browser-phone.png`, `data/browser-pd
 ## How to run it
 
 ```sh
-npm install                  # Node 24 or later: it runs the .ts scripts as they are
-npm test                     # Vitest: adapter rules, runtime checks, import rule, the scenario in process
-npm run typecheck            # tsc (TypeScript 7), including test/token-types.ts, which must fail where marked
-npm run lint                 # Biome
+pnpm install                 # at the repository's root; Node 24 or later: it runs the .ts scripts as they are
+pnpm test                    # Vitest: adapter rules, runtime checks, import rule, the scenario in process
+pnpm run typecheck           # tsc (TypeScript 7), including test/token-types.ts, which must fail where marked
+pnpm run lint:check          # Biome (`pnpm run lint` rewrites)
 node scripts/run.ts node     # the scenario, in process (src/hosts/local-host.ts), a project in data/node-folder
 node scripts/run.ts workerd  # on workerd (src/hosts/worker.ts bundled by Rolldown), restart = process restart
 node scripts/run.ts cellb    # on CellB (loadProject over wrangler.jsonc), restart = close and reload
@@ -207,9 +208,11 @@ which is why esbuild stays in `devDependencies`.
   (`enum`, parameter properties); `erasableSyntaxOnly` in `tsconfig.json` flags it at typecheck.
 - `Cannot find package 'esbuild' imported from …/cellb/dist/project/node-project.js`: CellB
   bundles a project's `main` with esbuild but does not depend on it; it is in `devDependencies` here.
-- npm prints `install-scripts … workerd (postinstall)` as skipped: the binary comes from the
-  optional `@cloudflare/workerd-linux-64` package anyway; `npx workerd --version` checks it.
-- npm warns that `capnp-es` wants TypeScript 5 or 6: CellB's dependency, an optional peer; it
+- pnpm reports `Ignored build scripts: workerd`: the binary comes from the optional
+  `@cloudflare/workerd-linux-64` package anyway, behind the package's Node wrapper, which
+  `scripts/run.ts` starts in a process group of its own so a restart stops the real server too;
+  `pnpm exec workerd --version` checks it.
+- pnpm warns that `capnp-es` wants TypeScript 5 or 6: CellB's dependency, an optional peer; it
   does not run here.
 - `workerd did not start`: something else holds port 8799.
 - A panel that stays empty: web_core refused its surface. `pm.mirror.errors` in the page's console

@@ -4,9 +4,6 @@ packages:
   - "packages-attic/*"
   - "fragments/*"
   - "apps/*"
-  # The platform's code base, begun as a prototype: its own npm install and lockfile until its
-  # modules move to packages/ and fragments/ (statewalker-root ADR 2026-12-14-prototype-is-the-platform).
-  - "!apps/platform-model"
 
 catalog:
   "@changesets/cli": "^3.2.0"
@@ -129,6 +126,19 @@ catalog:
   "@lunora/react": 1.0.0-alpha.308
   ws: ^8.23.0
   "@types/ws": ^8.18.1
+  # apps/platform-model, the platform's code base (statewalker-root#759): what it needs beyond the
+  # entries above. playwright-core and workerd are pinned exactly: each fixes the binary it drives.
+  "@embedpdf/snippet": ^2.15.1
+  "@statewalker/db-sqlite-do": ^0.1.4
+  "@statewalker/httpeers-access": ^0.2.0
+  "@statewalker/httpeers-bridge": ^0.5.0
+  "@statewalker/httpeers-core": ^0.1.4
+  "@statewalker/webrun-files-rpc": ^0.3.0
+  "@statewalker/webrun-files-sqlite": ^0.13.1
+  "esbuild": ^0.28.2
+  "playwright-core": 1.63.0
+  "rolldown": ^1.5.0
+  "workerd": 1.20261210.1
 # Peer ranges of the React packages in packages-react/.
 catalogs:
   peers:
@@ -136,3 +146,12 @@ catalogs:
     "react-dom": ">=18"
     # Peer range of fragment-build.* (their configs import zod themselves).
     zod: "^4.0.0"
+  # apps/platform-model's versions where they differ from the default catalog (statewalker-root#759):
+  # CellB 0.26, webrun-biscuit 0.3 and Biome 2.6 (its suppressions name 2.6 rules) are what it runs
+  # on; the default entries serve the rest of the repository.
+  # Each moves to the default catalog once nothing needs the older line.
+  platform:
+    "@biomejs/biome": 2.6.11
+    "@statewalker/cellb": 0.26.0
+    "@statewalker/webrun-biscuit": ^0.3.1
+    "@types/node": ^24.19.5
