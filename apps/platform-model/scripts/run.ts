@@ -121,8 +121,11 @@ const app :Workerd.Worker = (
   const bin = createRequire(import.meta.url).resolve("workerd/bin/workerd");
   let proc: ChildProcess | undefined;
   const start = async () => {
+    // its own process group: `workerd/bin/workerd` may be the package's Node wrapper (pnpm runs no
+    // postinstall to replace it), which spawns the real server; stopping the group stops both
     proc = spawn(bin, ["serve", `${root}workerd/config.capnp`], {
       stdio: ["ignore", "inherit", "inherit"],
+      detached: true,
     });
     for (let i = 0; i < 100; i++) {
       try {
@@ -132,13 +135,28 @@ const app :Workerd.Worker = (
         await new Promise((r) => setTimeout(r, 100));
       }
     }
+    await stop();
     throw new Error("workerd did not start");
   };
-  const stop = () =>
-    new Promise((r) => {
-      proc?.once("exit", r);
-      proc?.kill("SIGTERM");
-    });
+  // Stops the whole group (the wrapper may have exited while the server lives on), then waits
+  // until the port answers no more: the next start must meet the new server, not the old one.
+  const stop = async () => {
+    if (!proc?.pid) return;
+    try {
+      process.kill(-proc.pid, "SIGTERM");
+    } catch {
+      // the group is gone already
+    }
+    for (let i = 0; i < 100; i++) {
+      try {
+        await fetch("http://127.0.0.1:8799/", { signal: AbortSignal.timeout(500) });
+      } catch {
+        return;
+      }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    throw new Error("workerd did not stop");
+  };
   await start();
   try {
     const fetcher: Fetcher = (req) =>

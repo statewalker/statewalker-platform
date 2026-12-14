@@ -1435,6 +1435,30 @@ a cycle, so before any module leaves this folder:
 - **Tests:** `test/architecture.test.ts` checks both (`src/model` imports only itself; fragments'
   imports form no cycle).
 
+## 27. In the pnpm workspace (statewalker-root#759, S0b)
+
+**Decided by the human on 2026-12-14:** the app joins the pnpm workspace (#712, question 2), so
+each module can move to a package in a pull request of its own.
+- `@statewalker/platform-model.app`; `package-lock.json` gone, the root `pnpm-lock.yaml` holds it.
+- Every dependency through the root catalog. The ones it runs at other versions than the rest of
+  the repository sit in the named catalog `platform`: `@statewalker/cellb` 0.26 (apps/notes is on
+  0.21), `@statewalker/webrun-biscuit` 0.3, `@types/node` 24, and Biome 2.6.11 (its suppressions
+  name 2.6 rules; the root is on 2.5). Its other new dependencies joined the default catalog.
+- Nine dependencies now resolve the versions the rest of the repository already locks, a patch or
+  minor below what npm had installed here: `@aws-sdk/client-s3` 3.1186.0, `@codemirror/commands`
+  6.11.1, `@codemirror/lang-markdown` 6.5.2, `@codemirror/view` 6.43.15, `@types/react` 19.3.0,
+  `dockview-react` 8.9.1, `lucide-react` 1.78.0, `tailwind-merge` 3.7.1, `vitest` 5.0.3. Every
+  test and the four hosts pass on them; the repository's lockfile updates move them all together.
+- Biome detected React from `package.json`'s version, which `catalog:` hides: the React domain is
+  now on in `biome.json` explicitly, or its hook suppressions read as unused.
+- pnpm runs no postinstall for `workerd`, so `workerd/bin/workerd` stays the package's Node
+  wrapper, which spawns the real server. `scripts/run.ts` stopped only the wrapper, so a "restart"
+  left the old server answering (step 9's wake count stayed 1) and a failed run left it behind. It
+  now starts workerd in a process group of its own, stops the group (also when start-up gives up)
+  and waits until the port no longer answers.
+- CI: the shared `ci` job builds, typechecks and tests it with every package; the `platform-model`
+  job keeps its Biome check and the four hosts, on pnpm.
+
 ## Open, not answered here
 
 
