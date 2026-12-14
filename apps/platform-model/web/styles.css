@@ -5,6 +5,7 @@
 
 @import "tailwindcss";
 @import "dockview-react/dist/styles/dockview.css";
+@import "@statewalker/ui.view.shadcn/styles";
 
 @source "../fragments";
 @source "../web";

@@ -101,7 +101,7 @@ drops conflicting utilities so the last one wins.
 `AlertDialogContent`, `AlertDialogDescription`, `AlertDialogFooter`,
 `AlertDialogHeader`, `AlertDialogOverlay`, `AlertDialogPortal`,
 `AlertDialogTitle`, `AlertDialogTrigger`; `Avatar`, `AvatarFallback`,
-`AvatarImage`; `Button`, `buttonVariants`; `Card`, `CardContent`,
+`AvatarImage`; `Badge`, `badgeVariants`; `Button`, `buttonVariants`; `Card`, `CardContent`,
 `CardDescription`, `CardFooter`, `CardHeader`, `CardTitle`; `Collapsible`,
 `CollapsibleContent`, `CollapsibleTrigger`; `Dialog`, `DialogClose`,
 `DialogContent`, `DialogDescription`, `DialogFooter`, `DialogHeader`,
@@ -117,7 +117,8 @@ drops conflicting utilities so the last one wins.
 `SelectItem`, `SelectLabel`, `SelectScrollDownButton`, `SelectScrollUpButton`,
 `SelectSeparator`, `SelectTrigger`, `SelectValue`; `Separator`; `Tabs`,
 `TabsContent`, `TabsList`, `TabsTrigger`; `Textarea`; `Tooltip`,
-`TooltipContent`, `TooltipProvider`, `TooltipTrigger`.
+`TooltipContent`, `TooltipProvider`, `TooltipTrigger`; `Icon`, `fileIconName`, `setAssetBase`
+(icons by name, or a fragment's SVG asset drawn as a mask in the text's colour).
 
 ## Internals
 

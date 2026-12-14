@@ -1,8 +1,8 @@
-// PROTOTYPE: the icons the page draws, by name: Lucide's (lucide-react, ISC), as apps/files draws
-// them (statewalker-platform packages-react/files.view.react/src/icons.tsx), with its colours per
-// file type. The runtime sends names ("file-code", "cloud"), never markup: an unknown name draws
-// a plain file. A name with a "/" is a fragment's asset (an SVG drawn as a mask in the text's
-// colour, so it follows the theme like the named ones).
+// Icons by name: Lucide's (lucide-react, ISC), coloured per file type as apps/files draws them
+// (files.view.react's icons). A runtime sends names ("file-code", "cloud"), never markup: an
+// unknown name draws a plain file. A name with a "/" is a fragment's asset (an SVG drawn as a mask
+// in the text's colour, so it follows the theme like the named ones), relative to `setAssetBase`.
+// From the platform prototype (statewalker/statewalker-root#759, S3).
 
 import {
   AlertCircle,
@@ -61,7 +61,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { cn } from "./utils.ts";
+import { cn } from "../cn.js";
 
 const ICONS: Record<string, LucideIcon> = {
   // entries

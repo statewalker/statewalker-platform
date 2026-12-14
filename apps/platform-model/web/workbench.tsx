@@ -8,6 +8,7 @@
 // of rows, menus, settings), as the data model is the object's and the components only draw it:
 // `useModel`, `useMenu` (a context menu of a view object's `/menu` items) and `runOn`.
 
+import { Button, cn, Icon, Input, Label } from "@statewalker/ui.view.shadcn";
 import {
   createContext,
   useContext,
@@ -18,14 +19,10 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { ClientStub } from "../src/views/shared-views/index.ts";
+import { Dialog } from "./dialog.tsx";
+import { Menu, type MenuEntry } from "./menu.tsx";
 import { runPageItem } from "./page-actions.ts";
 import { type ComponentProps, useClientChanges } from "./shared-views-react/index.ts";
-import { Button } from "./ui/button.tsx";
-import { Dialog } from "./ui/dialog.tsx";
-import { Icon } from "./ui/icons.tsx";
-import { Input, Label } from "./ui/input.tsx";
-import { Menu, type MenuEntry } from "./ui/menu.tsx";
-import { cn } from "./ui/utils.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
 type Json = any;

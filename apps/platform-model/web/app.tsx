@@ -17,6 +17,7 @@
 // or a directory of this browser's private storage, re-grant access. Those storages the page
 // serves to the runtime, on every host (web/page-storages.ts).
 
+import { Badge, Button, cn, fileIconName, Icon, setAssetBase } from "@statewalker/ui.view.shadcn";
 import {
   type DockviewApi,
   DockviewReact,
@@ -46,6 +47,7 @@ import type { ClientModule } from "../src/a2ui/client.ts";
 import { folderHandles } from "../src/hosts/folder-handles.ts";
 import { ClientStub, type Port } from "../src/views/shared-views/index.ts";
 import { pageRegistry } from "./components.tsx";
+import type { MenuEntry } from "./menu.tsx";
 import {
   mountBrowserStorage,
   mountLocalFolder,
@@ -54,11 +56,6 @@ import {
 } from "./page-storages.ts";
 import { APPLICATION, BOOT, call, connect, content, HOST, RUNTIME, rt, run } from "./platform.ts";
 import { type SurfaceMirror, useSurfaceMirror, ViewsSurface } from "./shared-views-react/index.ts";
-import { Button } from "./ui/button.tsx";
-import { Badge } from "./ui/card.tsx";
-import { fileIconName, Icon, setAssetBase } from "./ui/icons.tsx";
-import type { MenuEntry } from "./ui/menu.tsx";
-import { cn } from "./ui/utils.ts";
 import { pageVault, VaultDialog } from "./vault.tsx";
 import { PageItems, PageTexts, runOn, useModel, useNarrow, useT } from "./workbench.tsx";
 
@@ -326,10 +323,10 @@ function Header({ children }: { children: React.ReactNode }) {
       <strong className="mr-2 text-sm font-semibold">Files</strong>
       {children}
       <span className="ml-auto flex items-center gap-2 max-md:hidden">
-        <Badge>
+        <Badge variant="secondary">
           {HOST === "browser" ? t("host.browser", "CellB in this tab") : t("host.server", "server")}
         </Badge>
-        <Badge>{RUNTIME}</Badge>
+        <Badge variant="secondary">{RUNTIME}</Badge>
       </span>
     </header>
   );
