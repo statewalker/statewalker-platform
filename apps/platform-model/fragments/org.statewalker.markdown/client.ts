@@ -6,7 +6,7 @@
 // document is read through the runtime, and a link to a heading scrolls to it.
 // Source: statewalker-platform apps/files fragments/org.statewalker.markdown/client (the editor, the preview).
 
-import { type ClientRenderer, draftText, type InstanceContext } from "../../src/a2ui/client.ts";
+import { type ClientRenderer, draftText, type InstanceContext } from "@statewalker/core.a2ui";
 import { createCodeEditor, languageOf } from "../../src/a2ui/code-editor.ts";
 import { OpenResource } from "../system.files/api.ts";
 import { MARKDOWN_EDITOR, type MarkdownEditorProps } from "./api.ts";

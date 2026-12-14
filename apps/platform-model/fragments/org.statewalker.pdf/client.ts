@@ -8,7 +8,7 @@
 // nothing comes from a CDN. It is imported on the first PDF opened, so other pages never load
 // its ~7 MB.
 
-import type { ClientRenderer } from "../../src/a2ui/client.ts";
+import type { ClientRenderer } from "@statewalker/core.a2ui";
 import { PDF_VIEWER, type PdfViewerProps } from "./api.ts";
 
 const vendor = new URL("./vendor/embedpdf/", new URL("..", import.meta.url)); // build/vendor/…

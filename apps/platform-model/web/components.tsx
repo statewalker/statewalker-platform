@@ -6,6 +6,7 @@
 // (web/workbench.tsx, web/files-components.tsx), and the components fragments' client halves
 // define (PdfViewer, FileTransfer), whose plain DOM is wrapped in a React component here.
 
+import type { ClientContext, ClientElement, ComponentRender } from "@statewalker/core.a2ui";
 import {
   CardContent,
   cn,
@@ -17,7 +18,6 @@ import {
   Card as UiCard,
 } from "@statewalker/ui.view.shadcn";
 import { useContext, useEffect, useId, useMemo, useRef } from "react";
-import type { ClientContext, ClientElement, ComponentRender } from "../src/a2ui/client.ts";
 import { type ActionStatus, actionStatusPath } from "../src/views/shared-views/index.ts";
 import { FilePanel, FilesTree, MountsTable } from "./files-components.tsx";
 import { SettingsDialog } from "./settings-dialog.tsx";
@@ -279,7 +279,7 @@ function domComponent(render: ComponentRender<Record<string, string>>, context: 
   };
 }
 
-/** The page's registry, and `define` for the fragments' client halves (src/a2ui/client.ts). */
+/** The page's registry, and `define` for the fragments' client halves (`@statewalker/core.a2ui`'s client contract). */
 export function pageRegistry(context: ClientContext) {
   let registry = createRegistry({
     Text,

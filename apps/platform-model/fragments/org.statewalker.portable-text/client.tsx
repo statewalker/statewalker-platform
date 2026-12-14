@@ -18,9 +18,9 @@ import {
   PortableTextEditable,
 } from "@portabletext/editor";
 import { EditorRefPlugin, EventListenerPlugin, NodePlugin } from "@portabletext/editor/plugins";
+import { type ClientRenderer, draftText, type InstanceContext } from "@statewalker/core.a2ui";
 import { useRef } from "react";
 import { createRoot } from "react-dom/client";
-import { type ClientRenderer, draftText, type InstanceContext } from "../../src/a2ui/client.ts";
 import { RICH_TEXT_EDITOR, type RichTextEditorProps } from "./api.ts";
 import { blocksToMarkdown, markdownToBlocks, normalizeMarkdown } from "./markdown.ts";
 import { Content, DocumentUri, nodes } from "./nodes.tsx";

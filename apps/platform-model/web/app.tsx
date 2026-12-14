@@ -17,6 +17,7 @@
 // or a directory of this browser's private storage, re-grant access. Those storages the page
 // serves to the runtime, on every host (web/page-storages.ts).
 
+import type { ClientModule } from "@statewalker/core.a2ui";
 import { Badge, Button, cn, fileIconName, Icon, setAssetBase } from "@statewalker/ui.view.shadcn";
 import {
   type DockviewApi,
@@ -43,7 +44,6 @@ import {
 } from "../fragments/system.explorer/api.ts";
 import { WriteFile } from "../fragments/system.files/api.ts";
 import { ShowWorkbench } from "../fragments/system.workbench/api.ts";
-import type { ClientModule } from "../src/a2ui/client.ts";
 import { folderHandles } from "../src/hosts/folder-handles.ts";
 import { ClientStub, type Port } from "../src/views/shared-views/index.ts";
 import { pageRegistry } from "./components.tsx";

@@ -4,7 +4,7 @@
 // applied as the smallest change, Mod-S runs `save`.
 // Source: statewalker-platform apps/files fragments/text-editor (CodeMirror, one tab per file).
 
-import { type ClientRenderer, draftText } from "../../src/a2ui/client.ts";
+import { type ClientRenderer, draftText } from "@statewalker/core.a2ui";
 import { createCodeEditor, languageOf } from "../../src/a2ui/code-editor.ts";
 import { CODE_EDITOR, type CodeEditorProps } from "./api.ts";
 
