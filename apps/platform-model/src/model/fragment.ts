@@ -89,7 +89,8 @@ export interface CommandScope {
   caller?: string;
 }
 
-/** `scope` acting for `caller`: commands it runs through `runtime.run` act for the same caller. */
+/** `scope` acting for `caller`: commands it runs through `runtime.run` act for the same caller,
+ * and its project changes (`runtime.addProject`, …) carry it to the owner's profile. */
 export function withCaller(scope: CommandScope, caller: string | undefined): CommandScope {
   if (!caller) return scope;
   const run: RuntimeApi["run"] = async (command, args) => {
@@ -97,7 +98,18 @@ export function withCaller(scope: CommandScope, caller: string | undefined): Com
     if (!c) throw new Error(`No command "${command.id}"`);
     return (await c.run(args, caller)) as never;
   };
-  return { ...scope, caller, runtime: { ...scope.runtime, run } };
+  const { runtime } = scope;
+  return {
+    ...scope,
+    caller,
+    runtime: {
+      ...runtime,
+      run,
+      addProject: (declaration) => runtime.addProject(declaration, { caller }),
+      updateProject: (name, patch) => runtime.updateProject(name, patch, { caller }),
+      removeProject: (name) => runtime.removeProject(name, { caller }),
+    },
+  };
 }
 
 export type HandleOf<L extends Level> = L extends "workspace"

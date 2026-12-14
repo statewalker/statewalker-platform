@@ -1375,8 +1375,12 @@ runtime's authority.
   `entry`). A narrowed token passes only if its own checks allow `profile-write`.
 - The in-process scenario test now connects signed in (`connectWith`), as the other hosts do.
 
-**Not changed:** user mounts (`addProject` of a storage outside the runtime) are also written to
-the owner's profile, without this check (follow-up issue).
+**User mounts and the vault (#187)** are the owner's profile too, so they take the same check
+(`RuntimeCell.#profileWrite`): adding, moving or removing a mount of a storage outside the runtime
+(`addProject`, `updateProject`, `removeProject`), and `Vault.put` / `remove`. `withCaller` binds a
+command's `scope.runtime` project methods to its caller (`CallerOptions`), and the S3 commands pass
+`{ caller }` to the vault. A mount on the runtime's own database (`sqlite`) stays an editor's. The
+tests that mount user storages now run their commands through the edge, signed in as the owner.
 
 ## 25. Names: reverse-domain ids, every key under its fragment's id (statewalker-root#757)
 

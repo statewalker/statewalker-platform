@@ -158,9 +158,10 @@ export class RuntimeCell {
   /** The last entry-point decisions (in memory; a real host ships them to its logs). */
   #audit: AuditLine[] = [];
   #runtime: RuntimeApi = {
-    addProject: async (declaration) => void (await this.addProject(declaration)),
-    removeProject: async (name) => void (await this.removeProject(name)),
-    updateProject: async (name, patch) => void (await this.updateProject(name, patch)),
+    addProject: async (declaration, o) => void (await this.addProject(declaration, o?.caller)),
+    removeProject: async (name, o) => void (await this.removeProject(name, o?.caller)),
+    updateProject: async (name, patch, o) =>
+      void (await this.updateProject(name, patch, o?.caller)),
     run: async (command, args) => (await this.run(command.id, args)) as never,
     backends: filesBackends,
   };
@@ -427,10 +428,19 @@ export class RuntimeCell {
     return this.fragmentIds(config); // the instance's data is kept (ADR fragment-lifecycle)
   }
 
-  async addProject(declaration: string | ProjectDeclaration) {
+  /** A write of the owner's profile (a user mount, a setting, the vault): only under the
+   * owner's own token, `caller` (#185, #187). Throws a 401 or 403. */
+  #profileWrite(caller: string | undefined) {
+    authorizeProfileWrite(caller, this.#env.AUTH_PUBLIC_KEY, this.config.owner, {
+      revoked: this.config.revoked,
+    });
+  }
+
+  async addProject(declaration: string | ProjectDeclaration, caller?: string) {
     await this.#ready();
     const name = nameOf(declaration);
     if (isUserMount(declaration)) {
+      this.#profileWrite(caller);
       const mounts = await this.#readMounts();
       if (!mounts.some((m) => m.name === name)) await this.#writeMounts([...mounts, declaration]);
     } else {
@@ -444,8 +454,13 @@ export class RuntimeCell {
     return this.#projects();
   }
 
-  async updateProject(name: string, patch: { title?: string; mountPoint?: string }) {
+  async updateProject(
+    name: string,
+    patch: { title?: string; mountPoint?: string },
+    caller?: string,
+  ) {
     await this.#ready();
+    if (this.#userMounts().some((m) => m.name === name)) this.#profileWrite(caller);
     const project = this.#ws.updateProject(name, patch);
     if (this.#userMounts().some((m) => m.name === name)) {
       const mounts = await this.#readMounts();
@@ -458,9 +473,10 @@ export class RuntimeCell {
     return this.#projects();
   }
 
-  async removeProject(name: string) {
+  async removeProject(name: string, caller?: string) {
     await this.#ready();
     if (this.#userMounts().some((m) => m.name === name)) {
+      this.#profileWrite(caller);
       const mounts = await this.#readMounts();
       await this.#writeMounts(mounts.filter((m) => m.name !== name));
     } else {
@@ -758,7 +774,7 @@ export class RuntimeCell {
     const kv = this.kv;
     const catalog = this.#catalog;
     const profile = () => this.#env.PROFILE.getByName(config.owner);
-    const publicKey = this.#env.AUTH_PUBLIC_KEY;
+    const profileWrite = (caller: string | undefined) => this.#profileWrite(caller);
     const app = catalog.applications.get(config.application.id);
 
     // Settings, by precedence: project > workspace (this runtime) > user profile > application
@@ -785,9 +801,7 @@ export class RuntimeCell {
       async set(key, value, scope = "workspace", options) {
         if (scope === "user") {
           // the owner's profile: only under the owner's own token (#185)
-          authorizeProfileWrite(options?.caller, publicKey, config.owner, {
-            revoked: kv.get<RuntimeConfig>("config")?.revoked,
-          });
+          profileWrite(options?.caller);
           return setUser(key, value);
         }
         if (scope !== "workspace") throw new Error(`No ${scope} here: set it on a project`);
@@ -894,7 +908,8 @@ export class RuntimeCell {
     const vault: VaultApi = {
       keys: async () => (await profile().call("vaultKeys", [])) as string[],
       sealed: (key) => profile().call("vaultGet", [key]),
-      put: async (key, value) => {
+      put: async (key, value, options) => {
+        profileWrite(options?.caller);
         const header = ((await profile().call("vaultHeader", [])) ?? undefined) as
           | VaultHeader
           | undefined;
@@ -908,7 +923,8 @@ export class RuntimeCell {
         return vaultRef(key);
       },
       fill: (value) => fill(value) as never,
-      remove: async (key) => {
+      remove: async (key, options) => {
+        profileWrite(options?.caller);
         this.#secrets.delete(key);
         await profile().call("vaultDelete", [key]);
       },

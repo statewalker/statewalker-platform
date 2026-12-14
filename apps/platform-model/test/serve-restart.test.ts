@@ -8,6 +8,7 @@ import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
 import { Mount, WriteFile } from "../fragments/system.files/api.ts";
 import { fileDoStorages } from "../scripts/file-do-storage.ts";
+import { viaFetch } from "../scripts/scenario.ts";
 import { localHost } from "../src/hosts/local-host.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
@@ -18,8 +19,9 @@ test("a server started again on its folder has the user's mounts and the runtime
   const dir = mkdtempSync(`${tmpdir()}/serve-node-`);
   const handle = "0b5c3f2e-5a51-4c55-9d8e-0d1c2b3a4f5e";
   const first = localHost(catalog, { storage: fileDoStorages(dir) });
+  // through the edge, signed in as the owner: a user mount is a write of their profile
   const run = (h: typeof first, command: { id: string }, args: object) =>
-    h.api("runtime", RT, "run", command.id, args) as Promise<Json>;
+    viaFetch(h.fetch)("runtime", RT, "run", command.id, args) as Promise<Json>;
   await first.api("runtime", RT, "create", {
     id: RT,
     owner: "alice",
