@@ -16,7 +16,10 @@ const files = (dir: string): string[] =>
 /** Every relative import of a file, as a path from the root, with whether it is type-only. */
 const importsOf = (file: string) =>
   [
-    ...readFileSync(join(root, file), "utf8").matchAll(/^import (type )?[^"]*?from "(\.[^"]+)"/gms),
+    // `import … from`, `export … from` and side-effect `import "…"`, over several lines too
+    ...readFileSync(join(root, file), "utf8").matchAll(
+      /^(?:import|export) (type )?(?:[^"]*?from )?"(\.[^"]+)"/gms,
+    ),
   ].map((m) => ({
     typeOnly: !!m[1],
     path: relative(root, resolve(root, dirname(file), m[2])),
