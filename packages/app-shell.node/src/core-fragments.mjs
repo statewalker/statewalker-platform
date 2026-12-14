@@ -4,7 +4,7 @@
 // They are not in the app's catalog: the shell installs them as core fragments.
 import { readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
-import { parseJsonc } from "@statewalker/kernel.core";
+import { parseJsonc } from "@statewalker/kernel-legacy.core";
 import { APP_ROOT } from "./app-root.mjs";
 
 const ROOT = APP_ROOT;

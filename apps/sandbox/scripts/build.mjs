@@ -11,7 +11,7 @@
 //   dist/sandbox-data.txt               a file the sandbox fetches through the broker, when granted
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { parseJsonc } from "@statewalker/kernel.core";
+import { parseJsonc } from "@statewalker/kernel-legacy.core";
 import { build } from "vite";
 
 const ROOT = resolve(import.meta.dirname, "..");

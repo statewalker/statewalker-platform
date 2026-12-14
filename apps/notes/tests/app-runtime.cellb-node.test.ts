@@ -6,7 +6,7 @@
 // reachable only through the app runtime.
 //
 // `pnpm test:seam2` runs it (CI's job `seam 2 (cellb-node)`); `pnpm test` leaves it out: it needs
-// kernel.core built (the Workers import its dist).
+// kernel-legacy.core built (the Workers import its dist).
 
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

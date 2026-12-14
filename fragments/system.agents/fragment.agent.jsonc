@@ -1,7 +1,7 @@
 // The agent aspect of system.agents: the agent-plugins and tools points fragments' agent aspects
 // (fragment.agent.jsonc) extend. Kept equal to src/archive.ts by tests/fragment.test.ts.
 {
-  "$schema": "./node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
+  "$schema": "./node_modules/@statewalker/kernel-legacy.core/schemas/fragment-aspect.v1.schema.json",
   "extensionPoints": {
     "agent-plugins": {
       "description": "Agent plugins carried by fragments (skills, tools, agents).",

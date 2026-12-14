@@ -1,4 +1,4 @@
-import type { Extension } from "@statewalker/kernel.core";
+import type { Extension } from "@statewalker/kernel-legacy.core";
 import type { TextOf } from "./l10n.js";
 import { fillText } from "./requests.js";
 import { evaluateWhen, type WhenContext } from "./when.js";

@@ -1,4 +1,4 @@
-import { createKernel, type FragmentFiles } from "@statewalker/kernel.core";
+import { createKernel, type FragmentFiles } from "@statewalker/kernel-legacy.core";
 import {
   createSystemCommands,
   SYSTEM_COMMANDS_ID,

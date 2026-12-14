@@ -51,7 +51,7 @@
   },
   "dependencies": {
     "@a2ui/web_core": "catalog:",
-    "@statewalker/kernel.core": "workspace:^",
+    "@statewalker/kernel-legacy.core": "workspace:^",
     "zod": "catalog:"
   },
   "peerDependencies": {

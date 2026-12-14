@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { readdir, readFile, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { readArchive } from "@statewalker/fragment-build.core";
-import { createKernel } from "@statewalker/kernel.core";
+import { createKernel } from "@statewalker/kernel-legacy.core";
 import {
   createSystemCommands,
   SYSTEM_COMMANDS_ID,

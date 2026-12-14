@@ -52,7 +52,7 @@
     "format": "biome format --write ."
   },
   "dependencies": {
-    "@statewalker/kernel.core": "workspace:^",
+    "@statewalker/kernel-legacy.core": "workspace:^",
     "@statewalker/system.commands": "workspace:^",
     "@statewalker/ui.view.shadcn": "workspace:^",
     "dockview-react": "catalog:",

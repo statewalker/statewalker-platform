@@ -2,7 +2,7 @@
 // nothing else. Not in the baseline: the catalog offers it, the user installs it from the Fragments
 // view (or an agent proposes it), and its plugin joins every agent session until it is removed.
 {
-  "$schema": "../../node_modules/@statewalker/kernel.core/schemas/fragment.v1.schema.json",
+  "$schema": "../../node_modules/@statewalker/kernel-legacy.core/schemas/fragment.v1.schema.json",
   "id": "org.statewalker.planner",
   "version": "0.1.0",
   "name": "Planner",

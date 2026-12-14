@@ -1,7 +1,7 @@
 // The fragment's own files. `fragment.jsonc` and `fragment.client.jsonc` at the package root are
 // the same documents as written on disk (a test keeps them equal), so the folder is the fragment
 // and the host gets its archive without reading files.
-import type { FragmentFiles } from "@statewalker/kernel.core";
+import type { FragmentFiles } from "@statewalker/kernel-legacy.core";
 import { ASK_USER_COMMAND, askUserInputSchema, askUserOutputSchema } from "./ask-user.js";
 
 /** The fragment's id (a core fragment: the reserved `system.` prefix; the one that can be disabled). */
@@ -16,7 +16,7 @@ export const AGENT_CONTEXT_POINT = "agent-context";
 export const APPROVAL_DIALOG = "approval";
 export const APPROVAL_NOTIFICATION = "approval-requested";
 
-const KERNEL_SCHEMAS = "./node_modules/@statewalker/kernel.core/schemas";
+const KERNEL_SCHEMAS = "./node_modules/@statewalker/kernel-legacy.core/schemas";
 
 const NAME = { type: "string", pattern: "^[a-z][a-z0-9]*(-[a-z0-9]+)*$" } as const;
 

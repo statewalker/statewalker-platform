@@ -45,7 +45,7 @@ catalog:
 `fragments` and `upgrades` are the ids served and the later versions offered as upgrades, as before;
 `archives` lists every archive with its id, version, hash and path, `root` the folder its files
 are served from unpacked, and `upgrade: true` for a version only offered as an upgrade. The browser
-boot picks the archive of each baseline entry from it (`pickArchive`, kernel.core).
+boot picks the archive of each baseline entry from it (`pickArchive`, kernel-legacy.core).
 
 ## Modules
 

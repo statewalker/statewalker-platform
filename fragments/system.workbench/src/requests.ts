@@ -1,4 +1,4 @@
-import type { Extension } from "@statewalker/kernel.core";
+import type { Extension } from "@statewalker/kernel-legacy.core";
 import { SYSTEM_WORKBENCH_ID } from "./archive.js";
 import { WorkbenchError, type WorkbenchErrorKind } from "./errors.js";
 import type { TextOf } from "./l10n.js";

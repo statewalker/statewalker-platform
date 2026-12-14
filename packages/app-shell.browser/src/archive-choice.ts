@@ -6,7 +6,7 @@ import {
   type CatalogArchive,
   type FragmentRecord,
   pickArchive,
-} from "@statewalker/kernel.core";
+} from "@statewalker/kernel-legacy.core";
 
 /** One archive of the catalog, as the app's build lists it. */
 export interface CatalogEntry extends CatalogArchive {

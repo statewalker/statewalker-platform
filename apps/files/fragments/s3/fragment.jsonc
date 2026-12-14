@@ -6,7 +6,7 @@
 // as an env binding, and it serves each connection as a FilesApi over HTTP, which the client half
 // mounts. No secret ever reaches the client half.
 {
-  "$schema": "../../node_modules/@statewalker/kernel.core/schemas/fragment.v1.schema.json",
+  "$schema": "../../node_modules/@statewalker/kernel-legacy.core/schemas/fragment.v1.schema.json",
   "id": "org.statewalker.fragment-s3",
   "version": "0.1.0",
   "name": "S3 Storage",

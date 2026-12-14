@@ -3,7 +3,7 @@
 // `editors` point for text/markdown below the Markdown source editor (an alternative the user
 // picks with Open With, or makes the default).
 {
-  "$schema": "../../node_modules/@statewalker/kernel.core/schemas/fragment.v1.schema.json",
+  "$schema": "../../node_modules/@statewalker/kernel-legacy.core/schemas/fragment.v1.schema.json",
   "id": "org.statewalker.fragment-portable-text",
   "version": "0.1.0",
   "name": "Rich Text (PortableText)",

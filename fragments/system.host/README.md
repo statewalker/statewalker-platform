@@ -96,7 +96,7 @@ The clipboard and the file picker are user-gesture-sensitive: browsers grant the
 
 ### Dependencies
 
-- `@statewalker/kernel.core`: the activation context, the archive type.
+- `@statewalker/kernel-legacy.core`: the activation context, the archive type.
 - `@statewalker/client.core`: the services' interfaces (types only).
 
 ## License

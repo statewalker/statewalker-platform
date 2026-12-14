@@ -4,7 +4,7 @@
 
 The Cloudflare host of the fragment platform (statewalker-root#266). On Cloudflare there is no fragment host process: each fragment's server half is one deployed Worker, and the fragment's lifecycle is a deploy through the Cloudflare API. The package is private and runs anywhere `fetch`, `FormData` and `Blob` exist.
 
-- **Worker name:** the fragment id with dots turned into hyphens (`workerNameOf` from kernel.core): `org.statewalker.notes-export` deploys as `org-statewalker-notes-export`. A `wrangler.jsonc` naming another Worker is refused.
+- **Worker name:** the fragment id with dots turned into hyphens (`workerNameOf` from kernel-legacy.core): `org.statewalker.notes-export` deploys as `org-statewalker-notes-export`. A `wrangler.jsonc` naming another Worker is refused.
 - **Account token:** read from the vault on every call (a `SecretScope`, under `CLOUDFLARE_API_TOKEN` by default), sent only in the `Authorization` header. It is never logged, kept, or put in an error. A locked vault's error is passed on and nothing is deployed.
 - **Secrets:** the fragment's declared secrets that have a value (`profile.secrets.bindings(id)`, statewalker-root#265) are uploaded with each deploy as `secret_text` bindings, that is, as the Worker's Cloudflare secrets. A secret cleared in the vault is gone from Cloudflare after the next deploy. A secret named like another binding of the Worker is refused.
 

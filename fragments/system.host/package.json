@@ -44,7 +44,7 @@
   },
   "dependencies": {
     "@statewalker/client.core": "workspace:^",
-    "@statewalker/kernel.core": "workspace:^"
+    "@statewalker/kernel-legacy.core": "workspace:^"
   },
   "devDependencies": {
     "@statewalker/shared-slots": "catalog:",

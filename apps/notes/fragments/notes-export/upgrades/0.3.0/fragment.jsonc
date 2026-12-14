@@ -3,7 +3,7 @@
 // no rollback once it has run.
 // Only the root files that differ live here; the code is the fragment's folder's (../../).
 {
-  "$schema": "../../../../node_modules/@statewalker/kernel.core/schemas/fragment.v1.schema.json",
+  "$schema": "../../../../node_modules/@statewalker/kernel-legacy.core/schemas/fragment.v1.schema.json",
   "id": "org.statewalker.notes-export",
   "version": "0.3.0",
   "name": "Notes export",

@@ -1,7 +1,7 @@
 // The real kernel with system.commands and system.security (the bus gated by it), a notebook
 // fragment with two commands, a workspace in memory and a broker serving one end of a
 // MessageChannel; the test holds the other end, as the sandbox's runtime does.
-import { createKernel } from "@statewalker/kernel.core";
+import { createKernel } from "@statewalker/kernel-legacy.core";
 import { Slots } from "@statewalker/shared-slots";
 import {
   createSystemCommands,

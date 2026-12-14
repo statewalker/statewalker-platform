@@ -209,7 +209,7 @@ The core categories: Appearance (`system.appearance/appearance`, order 800: the 
 
 ### Dependencies
 
-- `@statewalker/kernel.core`: the activation context, the archive type.
+- `@statewalker/kernel-legacy.core`: the activation context, the archive type.
 - `@cfworker/json-schema`: validating values against the settings' schemas.
 - system.l10n, through the structural `SettingsL10n` (no package dependency).
 - `@statewalker/ui.view.shadcn` (client half): the view's and the dialog's controls; React and react-dom are peers (the dialog mounts its own root).

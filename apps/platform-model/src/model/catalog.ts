@@ -1,6 +1,6 @@
 // PROTOTYPE: what a host can run. Applications are plain data (templates); fragments are modules
 // bundled with the Worker, one version each. In the real platform the catalog is versioned
-// archives (kernel.core archives.ts, resolver.ts).
+// archives (kernel-legacy.core archives.ts, resolver.ts).
 
 import type { AnyFragment } from "./fragment.ts";
 

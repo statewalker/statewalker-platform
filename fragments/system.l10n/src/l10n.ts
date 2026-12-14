@@ -1,4 +1,4 @@
-import type { ActivationContext, Extension } from "@statewalker/kernel.core";
+import type { ActivationContext, Extension } from "@statewalker/kernel-legacy.core";
 import { DEFAULT_LOCALE, L10N_POINT } from "./archive.js";
 import { L10nError } from "./errors.js";
 import { formatMessage, type MessageParams } from "./format.js";

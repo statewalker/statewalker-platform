@@ -1,4 +1,4 @@
-import type { Extension } from "@statewalker/kernel.core";
+import type { Extension } from "@statewalker/kernel-legacy.core";
 
 export type JsonSchema = Readonly<Record<string, unknown>> | boolean;
 

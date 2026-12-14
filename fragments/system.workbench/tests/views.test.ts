@@ -8,7 +8,7 @@ import {
   type ExtensionRefusal,
   extensionRefusalsSlot,
   parseJsonc,
-} from "@statewalker/kernel.core";
+} from "@statewalker/kernel-legacy.core";
 import { describe, expect, it } from "vitest";
 import {
   createSystemWorkbench,

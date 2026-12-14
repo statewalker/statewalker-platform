@@ -3,7 +3,7 @@
 // assistant shows that an agent's tools are only the agent-exposed commands
 // (statewalker/statewalker-root#269). Client only: the list lives in the page.
 {
-  "$schema": "../../node_modules/@statewalker/kernel.core/schemas/fragment.v1.schema.json",
+  "$schema": "../../node_modules/@statewalker/kernel-legacy.core/schemas/fragment.v1.schema.json",
   "id": "org.statewalker.todos",
   "version": "0.1.0",
   "name": "Todos",

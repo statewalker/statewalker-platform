@@ -37,7 +37,7 @@
     "@statewalker/file-editor.view.react": "workspace:^",
     "@statewalker/files.core": "workspace:^",
     "@statewalker/files.view.react": "workspace:^",
-    "@statewalker/kernel.core": "workspace:^",
+    "@statewalker/kernel-legacy.core": "workspace:^",
     "@statewalker/platform.browser": "workspace:^",
     "@statewalker/shared-slots": "catalog:",
     "@statewalker/system.a2ui": "workspace:^",

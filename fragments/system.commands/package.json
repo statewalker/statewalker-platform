@@ -44,7 +44,7 @@
   },
   "dependencies": {
     "@cfworker/json-schema": "catalog:",
-    "@statewalker/kernel.core": "workspace:^",
+    "@statewalker/kernel-legacy.core": "workspace:^",
     "@statewalker/shared-commands": "catalog:"
   },
   "devDependencies": {

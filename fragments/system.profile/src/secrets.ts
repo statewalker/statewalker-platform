@@ -3,7 +3,7 @@
 // server half its own as env bindings. The values live in the vault, under the fragment's id as
 // the namespace; a fragment's scope sets and clears only the names it declares, and gives no way
 // to read a value back: only the host (system code) reads them, through `bindings`.
-import type { ActivationContext, Extension } from "@statewalker/kernel.core";
+import type { ActivationContext, Extension } from "@statewalker/kernel-legacy.core";
 import type { Vault, VaultStatus } from "./vault.js";
 
 /** The point's short id, in system.profile's client aspect (`system.profile/secrets`). */

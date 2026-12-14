@@ -14,7 +14,7 @@ import {
   installedFragmentsSlot,
   parseJsonc,
   pickArchive,
-} from "@statewalker/kernel.core";
+} from "@statewalker/kernel-legacy.core";
 import { beforeAll, describe, expect, it } from "vitest";
 
 const ROOT = resolve(import.meta.dirname, "..");

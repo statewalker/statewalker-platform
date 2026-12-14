@@ -2,7 +2,7 @@
 // activity bar entry on system.workbench's points, and its French texts on system.l10n's. Kept
 // equal to src/archive.ts by tests/settings.test.ts.
 {
-  "$schema": "./node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
+  "$schema": "./node_modules/@statewalker/kernel-legacy.core/schemas/fragment-aspect.v1.schema.json",
   "extensionPoints": {
     "settings": {
       "description": "A fragment's settings page: its settings as a JSON Schema, values per device.",

@@ -28,7 +28,7 @@
     "@statewalker/cellb": "catalog:",
     "@statewalker/client.core": "workspace:^",
     "@statewalker/host-jobs.node": "workspace:^",
-    "@statewalker/kernel.core": "workspace:^",
+    "@statewalker/kernel-legacy.core": "workspace:^",
     "@statewalker/webrun-files-mem": "catalog:",
     "@statewalker/platform.browser": "workspace:^",
     "@statewalker/shared-slots": "catalog:",

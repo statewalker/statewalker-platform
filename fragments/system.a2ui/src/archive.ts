@@ -1,7 +1,7 @@
 // The fragment's own files. `fragment.jsonc` and `fragment.client.jsonc` at the package root are
 // the same documents as written on disk (a test keeps them equal), so the folder is the fragment
 // and the host gets its archive without reading files.
-import type { FragmentFiles } from "@statewalker/kernel.core";
+import type { FragmentFiles } from "@statewalker/kernel-legacy.core";
 import { COMPONENT_NAME_PATTERN } from "./define-component.js";
 
 /** The fragment's id (a core fragment: the reserved `system.` prefix). */
@@ -10,7 +10,7 @@ export const SYSTEM_A2UI_ID = "system.a2ui";
 /** The short id of the point catalog components are contributed on. */
 export const CATALOG_POINT = "catalog";
 
-const KERNEL_SCHEMAS = "./node_modules/@statewalker/kernel.core/schemas";
+const KERNEL_SCHEMAS = "./node_modules/@statewalker/kernel-legacy.core/schemas";
 
 /**
  * The data of an extension to `catalog`: the component's name. Its definition (a

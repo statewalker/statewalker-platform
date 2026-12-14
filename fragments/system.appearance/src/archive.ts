@@ -1,7 +1,7 @@
 // The fragment's own files. `fragment.jsonc` and `fragment.client.jsonc` at the package root are
 // the same documents as written on disk (a test keeps them equal), so the folder is the fragment
 // and the host gets its archive without reading files.
-import type { FragmentFiles } from "@statewalker/kernel.core";
+import type { FragmentFiles } from "@statewalker/kernel-legacy.core";
 
 /** The fragment's id (a core fragment: the reserved `system.` prefix). */
 export const SYSTEM_APPEARANCE_ID = "system.appearance";
@@ -26,7 +26,7 @@ export const TOKEN_VALUE_PATTERN = "^(?:[^;{}<>\\\\\"'\\n\\r\\u2028\\u2029/*]|/(
 /** Where a logo may come from: an image data URL, an https URL, or a path on the page's site. */
 export const LOGO_PATTERN = "^(data:image/(svg\\+xml|png|jpeg|gif|webp)[;,]|https://|\\./|/)";
 
-const KERNEL_SCHEMAS = "./node_modules/@statewalker/kernel.core/schemas";
+const KERNEL_SCHEMAS = "./node_modules/@statewalker/kernel-legacy.core/schemas";
 
 /** One mode's shadcn tokens, by name without `--` (`primary`, `card-foreground`, `radius`). */
 const tokenSetSchema = {

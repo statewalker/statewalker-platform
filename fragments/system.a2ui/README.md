@@ -130,7 +130,7 @@ Not covered: patching large documents, and conflicts between an agent's update a
 
 - `@a2ui/web_core` (0.15.0, pinned): the protocol, validation, data model and tree resolution. Its basic catalog pulls in Lit web components (about 840 kB in the prototype) until upstream exports Lit-free definitions.
 - `zod` (4): the definitions. web_core uses zod 3; the two meet only through JSON Schema.
-- `@statewalker/kernel.core`: the activation context, the archive type.
+- `@statewalker/kernel-legacy.core`: the activation context, the archive type.
 - `react`/`react-dom` as peers: the client half, shared by the shell's import map in a browser.
 
 ## License

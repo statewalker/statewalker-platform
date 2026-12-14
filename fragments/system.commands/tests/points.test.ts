@@ -5,7 +5,7 @@ import {
   type ExtensionRefusal,
   extensionRefusalsSlot,
   parseJsonc,
-} from "@statewalker/kernel.core";
+} from "@statewalker/kernel-legacy.core";
 import type { Slots } from "@statewalker/shared-slots";
 import { describe, expect, it } from "vitest";
 import { SYSTEM_COMMANDS_ID, systemCommandsArchive } from "../src/index.js";

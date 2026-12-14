@@ -1,6 +1,6 @@
 import { defineConfig } from "vitest/config";
 
-// `source` first: workspace packages (kernel.core) are tested from their sources, unbuilt.
+// `source` first: workspace packages (kernel-legacy.core) are tested from their sources, unbuilt.
 const conditions = ["source", "import", "module", "default"];
 
 export default defineConfig({

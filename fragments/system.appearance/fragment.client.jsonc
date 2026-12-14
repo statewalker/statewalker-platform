@@ -1,7 +1,7 @@
 // The client aspect of system.appearance: the `branding` and `themes` extension points, and its
 // Appearance category in the settings window. Kept equal to src/archive.ts by tests/appearance.test.ts.
 {
-  "$schema": "./node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
+  "$schema": "./node_modules/@statewalker/kernel-legacy.core/schemas/fragment-aspect.v1.schema.json",
   "extensionPoints": {
     "branding": {
       "description": "Brands: a name, a logo and the shadcn tokens in light and dark. One is active.",

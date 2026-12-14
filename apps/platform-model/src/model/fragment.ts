@@ -18,9 +18,9 @@
 // `f.server.read(spec, path)` has the parameters and result of the server method `read`;
 // `f.setting(handle, "theme")` accepts only the fragment's own setting keys.
 //
-// Replaces (NOTES.md §2): the `AppFragment` class of platform.md; kernel.core's FragmentModule
+// Replaces (NOTES.md §2): the `AppFragment` class of platform.md; kernel-legacy.core's FragmentModule
 // `init(ctx)` + `ctx.adapters.register` + contribution snapshots + lazy stand-ins
-// (packages/kernel.core/src/app-runtime-object.ts); `serveFragment` + one DO class per fragment;
+// (packages/kernel-legacy.core/src/app-runtime-object.ts); `serveFragment` + one DO class per fragment;
 // fragment.jsonc + fragment.<aspect>.jsonc manifests (ADR 2026-11-18-fragment-manifest-and-extension-points).
 
 import type { FilesApi } from "@statewalker/webrun-files";

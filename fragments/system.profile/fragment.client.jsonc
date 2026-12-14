@@ -3,7 +3,7 @@
 // activity bar entry on system.workbench's points. Kept equal to src/archive.ts by
 // tests/profile.test.ts.
 {
-  "$schema": "./node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
+  "$schema": "./node_modules/@statewalker/kernel-legacy.core/schemas/fragment-aspect.v1.schema.json",
   "extensionPoints": {
     "secrets": {
       "description": "A secret the fragment uses: entered by the user, kept in the vault, given to its server half as an env binding.",

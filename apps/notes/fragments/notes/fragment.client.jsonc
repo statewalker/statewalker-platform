@@ -8,7 +8,7 @@
 // modules (react, @statewalker/ui.view.shadcn, @statewalker/client.core) left to the shell's
 // import map; its CSS is client/index.css.
 {
-  "$schema": "../../node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
+  "$schema": "../../node_modules/@statewalker/kernel-legacy.core/schemas/fragment-aspect.v1.schema.json",
   "extensionPoints": {
     "actions": {
       "description": "Actions on the notes: a button in the notes view each, calling the extension's reference with { notes: [{ text }] } and showing the { message } it answers.",

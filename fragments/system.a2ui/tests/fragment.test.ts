@@ -3,7 +3,7 @@
 // surfaces it holds, and the commands its events call.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createKernel, extensionRefusalsSlot, parseJsonc } from "@statewalker/kernel.core";
+import { createKernel, extensionRefusalsSlot, parseJsonc } from "@statewalker/kernel-legacy.core";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import {

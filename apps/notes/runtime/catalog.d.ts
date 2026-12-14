@@ -1,4 +1,4 @@
-import type { RuntimeCatalog } from "@statewalker/kernel.core";
+import type { RuntimeCatalog } from "@statewalker/kernel-legacy.core";
 
 export declare const APPLICATION: string;
 export declare const NOTES: string;

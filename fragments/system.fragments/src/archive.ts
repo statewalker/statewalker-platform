@@ -1,7 +1,7 @@
 // The fragment's own files. `fragment.jsonc` and `fragment.client.jsonc` at the package root are
 // the same documents as written on disk (a test keeps them equal), so the folder is the fragment
 // and the host gets its archive without reading files.
-import type { FragmentFiles } from "@statewalker/kernel.core";
+import type { FragmentFiles } from "@statewalker/kernel-legacy.core";
 
 /** The fragment's id (a core fragment: the reserved `system.` prefix). */
 export const SYSTEM_FRAGMENTS_ID = "system.fragments";
@@ -12,7 +12,7 @@ export const FRAGMENTS_VIEW = `${SYSTEM_FRAGMENTS_ID}/fragments`;
 /** The command an agent proposes an install with: it always asks the user, then the consent screen. */
 export const PROPOSE_INSTALL_COMMAND = `${SYSTEM_FRAGMENTS_ID}/propose-install`;
 
-const KERNEL_SCHEMAS = "./node_modules/@statewalker/kernel.core/schemas";
+const KERNEL_SCHEMAS = "./node_modules/@statewalker/kernel-legacy.core/schemas";
 
 /** The archive the kernel installs as a core fragment. */
 export const systemFragmentsArchive: FragmentFiles = {

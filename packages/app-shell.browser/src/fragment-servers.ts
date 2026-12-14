@@ -28,7 +28,7 @@ import {
   type Kernel,
   parseJsonc,
   resolvedFragmentsSlot,
-} from "@statewalker/kernel.core";
+} from "@statewalker/kernel-legacy.core";
 
 declare global {
   interface Window {

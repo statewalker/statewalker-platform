@@ -17,7 +17,7 @@ import {
   isFragmentId,
   MANIFEST_FILE,
   parseJsonc,
-} from "@statewalker/kernel.core";
+} from "@statewalker/kernel-legacy.core";
 import semver from "semver";
 import { tsImport } from "tsx/esm/api";
 

@@ -1,7 +1,7 @@
 // The fragment's own files. `fragment.jsonc` and `fragment.client.jsonc` at the package root are
 // the same documents as written on disk (a test keeps them equal), so the folder is the fragment
 // and the host gets its archive without reading files.
-import type { FragmentFiles } from "@statewalker/kernel.core";
+import type { FragmentFiles } from "@statewalker/kernel-legacy.core";
 
 /** The fragment's id (a core fragment: the reserved `system.` prefix). */
 export const SYSTEM_HOST_ID = "system.host";
@@ -15,7 +15,7 @@ export const HOST_SERVICE_KINDS = ["clipboard", "files", "url-state"] as const;
 /** A kind of host service: `clipboard`, `files` (the file picker) or `url-state`. */
 export type HostServiceKind = (typeof HOST_SERVICE_KINDS)[number];
 
-const KERNEL_SCHEMAS = "./node_modules/@statewalker/kernel.core/schemas";
+const KERNEL_SCHEMAS = "./node_modules/@statewalker/kernel-legacy.core/schemas";
 
 /**
  * The data of an extension to `host-services`: the kind of service it provides. The service

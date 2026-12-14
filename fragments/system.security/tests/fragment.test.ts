@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { activeFragmentsSlot, parseJsonc } from "@statewalker/kernel.core";
+import { activeFragmentsSlot, parseJsonc } from "@statewalker/kernel-legacy.core";
 import { describe, expect, it } from "vitest";
 import { SYSTEM_SECURITY_ID, systemSecurityArchive } from "../src/index.js";
 import { command, fragment, platform } from "./helpers.js";

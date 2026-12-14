@@ -9,7 +9,7 @@
 // explorer's tree is a catalog component on system.a2ui's `catalog` point.
 // All static: the workbench shows it before client/index.js loads.
 {
-  "$schema": "../../node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
+  "$schema": "../../node_modules/@statewalker/kernel-legacy.core/schemas/fragment-aspect.v1.schema.json",
   "extensionPoints": {
     "editors": {
       "description": "Editors, each a `multiple` view opening one file, picked by MIME type and priority.",

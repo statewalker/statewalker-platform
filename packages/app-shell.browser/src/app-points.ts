@@ -2,7 +2,7 @@
 // `points` (statewalker/statewalker-root#261): the kernel hands a fragment's owned points to its
 // activator; while the fragment's client aspect is active, its client code follows them here.
 import type { ClientExtension, ClientPoints } from "@statewalker/client.core";
-import type { Extension, OwnedExtensionPoints } from "@statewalker/kernel.core";
+import type { Extension, OwnedExtensionPoints } from "@statewalker/kernel-legacy.core";
 
 interface Watcher {
   readonly owner: string;

@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "@statewalker/cellb": "catalog:",
-    "@statewalker/kernel.core": "workspace:^",
+    "@statewalker/kernel-legacy.core": "workspace:^",
     "@statewalker/shared-slots": "catalog:",
     "@statewalker/system.commands": "workspace:^",
     "@statewalker/system.profile": "workspace:^",

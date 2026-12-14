@@ -1,7 +1,7 @@
 // Agent sessions: the tools are the bus's `agent`-exposed commands (as harness tools), each turn
 // runs on the session's model, and every tool call goes through system.security's gate with a
 // capability issued to the session for that turn, under the user's Allow/Ask/Block policy.
-import type { ActivationContext, Extension } from "@statewalker/kernel.core";
+import type { ActivationContext, Extension } from "@statewalker/kernel-legacy.core";
 import type { Slots } from "@statewalker/shared-slots";
 import {
   type CommandBus,

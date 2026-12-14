@@ -1,6 +1,6 @@
 // Seam 1: the `task` exposure served headless (statewalker/statewalker-root#408): commands run from
 // system.tasks' queue, published through `system.tasks/publish` on system.commands' bus.
-import { activeFragmentsSlot, FragmentLifecycleError } from "@statewalker/kernel.core";
+import { activeFragmentsSlot, FragmentLifecycleError } from "@statewalker/kernel-legacy.core";
 import { type CommandContext, harnessTools } from "@statewalker/system.commands";
 import { describe, expect, it } from "vitest";
 import type { QueueStore } from "../src/index.js";

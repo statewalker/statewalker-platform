@@ -1,8 +1,8 @@
-import { archiveHash, type FragmentFiles } from "@statewalker/kernel.core";
+import { archiveHash, type FragmentFiles } from "@statewalker/kernel-legacy.core";
 
 /**
  * A packed fragment: its built folder's files by relative path, as text, and their content
- * hash (kernel.core's `archiveHash`, the key of the host's archive store). `files` is the kernel's install input as it is (`kernel.install([archive.files])`):
+ * hash (kernel-legacy.core's `archiveHash`, the key of the host's archive store). `files` is the kernel's install input as it is (`kernel.install([archive.files])`):
  * the kernel reads the root files and keeps the rest for the host.
  */
 export interface FragmentArchive {

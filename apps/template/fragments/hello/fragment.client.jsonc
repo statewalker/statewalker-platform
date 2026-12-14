@@ -5,7 +5,7 @@
 // @statewalker/ui.view.shadcn, @statewalker/client.core) left to the shell's import map; its CSS
 // is client/index.css.
 {
-  "$schema": "../../node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
+  "$schema": "../../node_modules/@statewalker/kernel-legacy.core/schemas/fragment-aspect.v1.schema.json",
   "extensions": [
     {
       "point": "views",

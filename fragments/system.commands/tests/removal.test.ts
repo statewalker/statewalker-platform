@@ -1,4 +1,4 @@
-import { extensionContributionsSlot } from "@statewalker/kernel.core";
+import { extensionContributionsSlot } from "@statewalker/kernel-legacy.core";
 import { describe, expect, it } from "vitest";
 import { CommandCallError, harnessTools } from "../src/index.js";
 import { command, fragment, operation, platform } from "./helpers.js";

@@ -2,7 +2,11 @@
 // names each fragment by the manifest its fragment.jsonc holds, and its application resolves.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createAppRuntime, createMemoryRuntimeStorage, parseJsonc } from "@statewalker/kernel.core";
+import {
+  createAppRuntime,
+  createMemoryRuntimeStorage,
+  parseJsonc,
+} from "@statewalker/kernel-legacy.core";
 import { describe, expect, it } from "vitest";
 import { APPLICATION, catalog, NOTES } from "../runtime/catalog.js";
 

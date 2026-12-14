@@ -1,7 +1,7 @@
 // Seam 1: dialogs and notifications. A fragment declares them on the `dialogs` and
 // `notifications` points and raises them by identity; the workbench queues them for its client
 // to show the same way for every fragment, and the user's answer resolves the raiser's promise.
-import { extensionRefusalsSlot } from "@statewalker/kernel.core";
+import { extensionRefusalsSlot } from "@statewalker/kernel-legacy.core";
 import { describe, expect, it } from "vitest";
 import { WorkbenchError } from "../src/index.js";
 import { command, ext, fragment, platform } from "./helpers.js";

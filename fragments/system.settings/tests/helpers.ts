@@ -1,6 +1,6 @@
 // Seam 1 helpers: the real kernel with system.profile and system.settings as core fragments, and
 // test fragments contributing settings pages.
-import { createKernel, extensionRefusalsSlot, type Kernel } from "@statewalker/kernel.core";
+import { createKernel, extensionRefusalsSlot, type Kernel } from "@statewalker/kernel-legacy.core";
 import { createSystemL10n, SYSTEM_L10N_ID, systemL10nArchive } from "@statewalker/system.l10n";
 import {
   createMemoryStorage,

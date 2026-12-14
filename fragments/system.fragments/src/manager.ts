@@ -28,7 +28,7 @@ import {
   readManifest,
   readMigrations,
   resolvedFragmentsSlot,
-} from "@statewalker/kernel.core";
+} from "@statewalker/kernel-legacy.core";
 import semver from "semver";
 
 /** Where the app's installable archives come from (in apps/notes, its built `archives/`). */

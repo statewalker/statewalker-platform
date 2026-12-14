@@ -1,4 +1,4 @@
-import { createKernel, type ExtensionReference } from "@statewalker/kernel.core";
+import { createKernel, type ExtensionReference } from "@statewalker/kernel-legacy.core";
 import { Slots } from "@statewalker/shared-slots";
 import { createSystemA2ui } from "@statewalker/system.a2ui";
 import {

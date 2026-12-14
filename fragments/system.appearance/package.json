@@ -51,7 +51,7 @@
   },
   "dependencies": {
     "@cfworker/json-schema": "catalog:",
-    "@statewalker/kernel.core": "workspace:^"
+    "@statewalker/kernel-legacy.core": "workspace:^"
   },
   "peerDependencies": {
     "react": "catalog:peers"

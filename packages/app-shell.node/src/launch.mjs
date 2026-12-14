@@ -101,8 +101,10 @@ const BUILD = `pnpm --filter ${APP_PACKAGE}... run build`;
 const notBuilt = (what) =>
   new Error(`${what} is not built: run \`${BUILD}\` from the repository root first`);
 if (!existsSync(join(DIST, "index.html"))) fail(notBuilt(APP_NAME));
-const { parseJsonc } = await import("@statewalker/kernel.core").catch((error) =>
-  fail(error?.code === "ERR_MODULE_NOT_FOUND" ? notBuilt("@statewalker/kernel.core") : error),
+const { parseJsonc } = await import("@statewalker/kernel-legacy.core").catch((error) =>
+  fail(
+    error?.code === "ERR_MODULE_NOT_FOUND" ? notBuilt("@statewalker/kernel-legacy.core") : error,
+  ),
 );
 const { coreServerFragments } = await import("./core-fragments.mjs");
 const { catalogueHttpPaths, endpointRoute, ownPath } = await import("@statewalker/system.commands");

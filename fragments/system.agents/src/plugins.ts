@@ -3,7 +3,7 @@
 // system.agents' `agent-plugins` point: it is in every session while its fragment is resolved, and
 // leaves with it. A view's `agent-context` contribution is read only when an agent asks
 // (`system.workbench/get-context`), never pushed.
-import type { Extension } from "@statewalker/kernel.core";
+import type { Extension } from "@statewalker/kernel-legacy.core";
 import type { AgentMode } from "./agents.js";
 
 /** A skill a plugin teaches: instructions the model follows when the task fits its description. */

@@ -1,5 +1,5 @@
 import { Validator } from "@cfworker/json-schema";
-import type { ActivationContext, Extension } from "@statewalker/kernel.core";
+import type { ActivationContext, Extension } from "@statewalker/kernel-legacy.core";
 import {
   SETTINGS_CATEGORIES_POINT,
   SETTINGS_POINT,

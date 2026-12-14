@@ -11,7 +11,7 @@
 //   disable   turn the route off: the Worker and its Durable Objects stay.
 //   remove    disable (data kept), or with `withData` DELETE the script with `force`, which
 //             deletes the Durable Object namespaces it implements.
-import { isFragmentId, workerNameOf } from "@statewalker/kernel.core";
+import { isFragmentId, workerNameOf } from "@statewalker/kernel-legacy.core";
 
 /** Where the account token is read from: a vault scope (`vault.secrets(namespace)`). */
 export interface TokenSource {

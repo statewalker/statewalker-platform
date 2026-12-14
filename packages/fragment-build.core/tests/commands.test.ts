@@ -1,4 +1,4 @@
-import { extensionRefusalsSlot } from "@statewalker/kernel.core";
+import { extensionRefusalsSlot } from "@statewalker/kernel-legacy.core";
 import {
   CommandCallError,
   CommandFailure,

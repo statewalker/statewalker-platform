@@ -1,7 +1,7 @@
 // Seam 1: system.a2ui beside system.commands and system.workbench, wired as the shell wires them
 // (the workbench's surface source is `createSurfaceDock`); surfaces move between their place and
 // the dock through the model, the commands and the workbench.
-import { createKernel } from "@statewalker/kernel.core";
+import { createKernel } from "@statewalker/kernel-legacy.core";
 import {
   createSystemCommands,
   SYSTEM_COMMANDS_ID,

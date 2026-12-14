@@ -2,7 +2,11 @@
 // a command that always asks the user (whatever the policy allows), and the install still goes
 // through the consent screen: the proposal is the consent summary the user accepts or declines.
 // And the platform's optional fragment (system.agents) is enabled and disabled here.
-import { createKernel, enabledFragmentsSlot, type FragmentFiles } from "@statewalker/kernel.core";
+import {
+  createKernel,
+  enabledFragmentsSlot,
+  type FragmentFiles,
+} from "@statewalker/kernel-legacy.core";
 import { Slots } from "@statewalker/shared-slots";
 import {
   createSystemCommands,

@@ -12,9 +12,9 @@
 // which keeps it in memory only (the `Vault` adapter).
 // Active state (rebuilt on every wake, dropped on sleep): a Registry and a Workspace.
 //
-// Sources: kernel.core AppRuntime + runtime configuration (application ref + overlay, resolved
-// versions, schema, migrations, stand-ins): packages/kernel.core/src/{app-runtime-object,
-// runtime-configuration,app-runtime}.ts; settings precedence: kernel.core runtime-settings.ts and
+// Sources: kernel-legacy.core AppRuntime + runtime configuration (application ref + overlay, resolved
+// versions, schema, migrations, stand-ins): packages/kernel-legacy.core/src/{app-runtime-object,
+// runtime-configuration,app-runtime}.ts; settings precedence: kernel-legacy.core runtime-settings.ts and
 // statewalker-root#703 Q15; do-active-runtime src/host.js.
 //
 // Simplified (NOTES.md §3): fragment code is bundled with the runtime, so wake just re-runs

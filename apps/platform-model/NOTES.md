@@ -14,7 +14,7 @@ Sources are cited as `<repository> <path>`; "platform" is statewalker-platform a
 | Today (TypeScript, tests excluded) | Lines | Here (TypeScript, with comments) | Lines |
 |---|---|---|---|
 | platform `packages/workspace.core/src` | 2876 | `src/model/{tokens,registry,adaptable,workspace}.ts` | 430 |
-| platform `packages/kernel.core/src` (app runtime, worker, runtime configuration, settings: 1683 of it) | 5208 | `src/model/{fragment,runtime-api,catalog}.ts`, `src/cells/{runtime-cell,fragment-cell,env}.ts`, `src/hosts/worker.ts` | 714 |
+| platform `packages/kernel-legacy.core/src` (app runtime, worker, runtime configuration, settings: 1683 of it) | 5208 | `src/model/{fragment,runtime-api,catalog}.ts`, `src/cells/{runtime-cell,fragment-cell,env}.ts`, `src/hosts/worker.ts` | 714 |
 | platform `fragments/system.profile/src` + `fragments/system.settings/src` | 2882 | `src/cells/profile-cell.ts` + `src/vault/vault-client.ts` | 148 |
 | platform `packages/files.core/src` | 1329 | `fragments/system.files/*.ts` + `src/storage/files-backends.ts` | 279 |
 
@@ -78,7 +78,7 @@ They fit as project-level providers with a `nature` condition next to `mime`; no
 
 ## 3. Fragments and the app runtime (`src/model/fragment.ts`, `src/cells/`, `src/hosts/worker.ts`)
 
-**Sources:** platform `packages/kernel.core/src/app-runtime-object.ts` (`AppRuntime`,
+**Sources:** platform `packages/kernel-legacy.core/src/app-runtime-object.ts` (`AppRuntime`,
 `FragmentContext`, stand-ins), `worker.ts` (`serveFragment`, envelopes, instance names
 `<runtime>/<fragment>`), `runtime-configuration.ts` (application ref + overlay + resolved);
 ADRs `2026-11-17-fragments-with-wrangler-server-halves`, `2026-11-18-fragment-manifest-and-extension-points`;
@@ -103,7 +103,7 @@ its parts in one folder (§9).
 
 **An application is plain data** (`apps/notes.ts`): `{ id, version, fragments: [...], branding,
 settings }`. The app runtime stores `{ id, owner, application: { id, version }, overlay: { add,
-exclude }, projects }`, the same shape as kernel.core's runtime configuration minus `resolved`.
+exclude }, projects }`, the same shape as kernel-legacy.core's runtime configuration minus `resolved`.
 `install` and `remove` edit the overlay; data is kept (ADR fragment-lifecycle).
 
 **Assemble, then commit.** `create`, `install` and `remove` build the new registry first:
@@ -117,7 +117,7 @@ with a taken command id stayed configured and every later wake of that runtime f
 **Simplified, on purpose:**
 - **No contribution snapshots, no stand-ins.** Fragment code is bundled with the Worker, so a wake
   re-runs `contribute()` (microseconds) and only touches instances on use. Snapshots
-  (kernel.core) matter only when fragment code is loaded from elsewhere (separate Workers, Worker
+  (kernel-legacy.core) matter only when fragment code is loaded from elsewhere (separate Workers, Worker
   Loader); then the same provider data (`id, level, mime, view`) is the snapshot: it is already
   data here.
 - **One Worker, one generic `FragmentDO`** for every fragment. do-active-runtime already ran the
@@ -133,7 +133,7 @@ with a taken command id stayed configured and every later wake of that runtime f
 
 **Sources:** platform `fragments/system.profile/src/{index,secrets,key-store}.ts` (device-local
 profile and vault), `fragments/system.settings`, workspace.core `Settings`/`Secrets` (clear-text
-JSON), kernel.core `AppRuntimeHost.profile.getSetting`, `runtime-settings.ts`; root#703 Q15;
+JSON), kernel-legacy.core `AppRuntimeHost.profile.getSetting`, `runtime-settings.ts`; root#703 Q15;
 platform#103/#111 (encrypted delivery to server halves).
 
 - **The profile is one Durable Object per user**, shared by all of that user's app runtimes
@@ -150,7 +150,7 @@ platform#103/#111 (encrypted delivery to server halves).
 ## 5. Storage (`src/storage/kv.ts`)
 
 One synchronous JSON key-value port over the Durable Object's SQLite (`ctx.storage.sql`, the API
-workerd and CellB share). It replaces kernel.core `RuntimeStorage`, workspace.core's
+workerd and CellB share). It replaces kernel-legacy.core `RuntimeStorage`, workspace.core's
 json-per-key store and system.profile's Web Storage wrapper for this model.
 
 Every cell now gets the Durable Object's storage itself (`DoSqlStorage`: `sql` and

@@ -35,7 +35,7 @@ import {
   type Kernel,
   parseJsonc,
   resolvedFragmentsSlot,
-} from "@statewalker/kernel.core";
+} from "@statewalker/kernel-legacy.core";
 import { createBrowserHostServices } from "@statewalker/platform.browser";
 import { Slots } from "@statewalker/shared-slots";
 import {

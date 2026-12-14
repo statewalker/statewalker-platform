@@ -1,6 +1,6 @@
 // Seam 1 helpers: the real kernel with system.commands and system.workbench as core fragments,
 // and test fragments contributing to their points.
-import { createKernel, type ExtensionReference } from "@statewalker/kernel.core";
+import { createKernel, type ExtensionReference } from "@statewalker/kernel-legacy.core";
 import {
   createSystemCommands,
   SYSTEM_COMMANDS_ID,

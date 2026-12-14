@@ -1,7 +1,7 @@
 // The fragment's own files. `fragment.jsonc` and `fragment.client.jsonc` at the package root are
 // the same documents as written on disk (a test keeps them equal), so the folder is the fragment
 // and the host gets its archive without reading files.
-import type { FragmentFiles } from "@statewalker/kernel.core";
+import type { FragmentFiles } from "@statewalker/kernel-legacy.core";
 
 /** The fragment's id (a core fragment: the reserved `system.` prefix). */
 export const SYSTEM_WORKBENCH_ID = "system.workbench";
@@ -42,7 +42,7 @@ export const ACTIVITYBAR_POINT = "activitybar";
 /** The notification system.workbench raises when a command run from its chrome fails. */
 export const COMMAND_FAILED_NOTIFICATION = "system.workbench/command-failed";
 
-const KERNEL_SCHEMAS = "./node_modules/@statewalker/kernel.core/schemas";
+const KERNEL_SCHEMAS = "./node_modules/@statewalker/kernel-legacy.core/schemas";
 
 /** An icon: a lucide icon's name in kebab case (`files`, `list-tree`), as the chrome draws it. */
 const iconSchema = {

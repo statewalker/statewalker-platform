@@ -9,7 +9,7 @@ import {
   installedFragmentsSlot,
   isSystemId,
   parseJsonc,
-} from "@statewalker/kernel.core";
+} from "@statewalker/kernel-legacy.core";
 import { Slots } from "@statewalker/shared-slots";
 import {
   type CommandBus,

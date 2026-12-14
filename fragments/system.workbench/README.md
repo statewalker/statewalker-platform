@@ -52,7 +52,7 @@ A fragment contributes a view in its `fragment.client.jsonc`, with no `requires`
 
 ```jsonc
 {
-  "$schema": "./node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
+  "$schema": "./node_modules/@statewalker/kernel-legacy.core/schemas/fragment-aspect.v1.schema.json",
   "extensions": [
     {
       "point": "views",
@@ -282,7 +282,7 @@ dockview's light theme takes its colours from the shadcn tokens (`.dockview-them
 
 ### Dependencies
 
-- `@statewalker/kernel.core`: the activation context, the archive type.
+- `@statewalker/kernel-legacy.core`: the activation context, the archive type.
 - `@statewalker/system.commands`: the bus type and `labelsOf` (the chrome titles commands in the locale). Both are core fragments, shipped together.
 - system.l10n is not a dependency: the host passes its model, which fits `WorkbenchL10n` (its package is a dev dependency, for the seam-1 tests).
 - `@statewalker/ui.view.shadcn`, `dockview-react`, `lucide-react`, and `react`/`react-dom` as peers: the client half, shared by the shell's import map in a browser.

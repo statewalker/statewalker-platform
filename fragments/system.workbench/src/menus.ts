@@ -1,4 +1,4 @@
-import type { Extension } from "@statewalker/kernel.core";
+import type { Extension } from "@statewalker/kernel-legacy.core";
 import { evaluateWhen, type WhenContext } from "./when.js";
 
 /** One entry of a menu, as the workbench renders it. */

@@ -1,4 +1,4 @@
-import type { ExtensionReference } from "@statewalker/kernel.core";
+import type { ExtensionReference } from "@statewalker/kernel-legacy.core";
 import type { z } from "zod";
 
 /** A JSON Schema (2020-12) written by hand. */
@@ -105,7 +105,7 @@ export interface CommandConfig {
 
 /** Where the `$schema` of each generated file points. */
 export interface SchemaLocations {
-  /** The folder holding kernel.core's schemas. Default `./node_modules/@statewalker/kernel.core/schemas`. */
+  /** The folder holding kernel-legacy.core's schemas. Default `./node_modules/@statewalker/kernel-legacy.core/schemas`. */
   readonly kernel?: string;
   /** The `$schema` of `wrangler.jsonc`. Default `./node_modules/wrangler/config-schema.json`. */
   readonly wrangler?: string;

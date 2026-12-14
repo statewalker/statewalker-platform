@@ -2,7 +2,7 @@
 // /fragments/org.statewalker.lunora-todos), its activity bar entry, and one command per Lunora
 // procedure of lunora/_generated/openapi.json.
 {
-  "$schema": "../../node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
+  "$schema": "../../node_modules/@statewalker/kernel-legacy.core/schemas/fragment-aspect.v1.schema.json",
   "extensions": [
     {
       "point": "views",

@@ -4,7 +4,7 @@
 // its `en` bundle (the texts its client code reads through `translator`). Every other bundle of
 // the fragment must hold exactly these keys (tests/l10n-bundles.test.ts).
 import { readFileSync } from "node:fs";
-import { parseJsonc } from "@statewalker/kernel.core";
+import { parseJsonc } from "@statewalker/kernel-legacy.core";
 
 export const APP_FRAGMENTS = [
   "files",

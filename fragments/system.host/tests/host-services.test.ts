@@ -10,7 +10,7 @@ import {
   extensionRefusalsSlot,
   type Kernel,
   parseJsonc,
-} from "@statewalker/kernel.core";
+} from "@statewalker/kernel-legacy.core";
 import { describe, expect, it, vi } from "vitest";
 import {
   createSystemHost,

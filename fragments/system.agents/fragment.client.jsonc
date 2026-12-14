@@ -2,7 +2,7 @@
 // ask-user command, and the dialog and notification approvals are raised with.
 // Kept equal to src/archive.ts by tests/fragment.test.ts.
 {
-  "$schema": "./node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
+  "$schema": "./node_modules/@statewalker/kernel-legacy.core/schemas/fragment-aspect.v1.schema.json",
   "extensionPoints": {
     "agent-context": {
       "description": "What views tell an agent about themselves, when it asks.",

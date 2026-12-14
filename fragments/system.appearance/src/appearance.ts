@@ -1,5 +1,5 @@
 import { Validator } from "@cfworker/json-schema";
-import type { ActivationContext, Extension } from "@statewalker/kernel.core";
+import type { ActivationContext, Extension } from "@statewalker/kernel-legacy.core";
 import { BRANDING_POINT, brandSchema, THEMES_POINT } from "./archive.js";
 import type { Palette, TokenSet } from "./css.js";
 import { AppearanceError } from "./errors.js";

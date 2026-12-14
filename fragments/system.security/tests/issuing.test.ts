@@ -1,4 +1,4 @@
-import { extensionContributionsSlot } from "@statewalker/kernel.core";
+import { extensionContributionsSlot } from "@statewalker/kernel-legacy.core";
 import { Biscuit, generateKeypair } from "@statewalker/webrun-biscuit";
 import { describe, expect, it } from "vitest";
 import { capabilityRefusalsSlot } from "../src/index.js";
