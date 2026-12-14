@@ -3,8 +3,8 @@
 
 import type { JsonSchema } from "@statewalker/core.kernel";
 import { adapterToken, commandToken } from "@statewalker/core.kernel";
+import type { FilesSpec } from "@statewalker/core.runtime-storage";
 import type { FilesApi } from "@statewalker/webrun-files";
-import type { FilesSpec } from "../../src/storage/files-backends.ts";
 
 export type { FilesSpec };
 

@@ -5,6 +5,8 @@
 
 import { attenuate } from "@statewalker/core.access";
 import { Vault } from "@statewalker/core.kernel";
+import { servePageFiles } from "@statewalker/core.runtime-storage";
+import { vaultAgent } from "@statewalker/core.vault";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { describe, expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
@@ -13,8 +15,6 @@ import { AddConnection, RemoveConnection } from "../fragments/system.s3/api.ts";
 import { SetSetting, ShowSettings, ToggleTheme } from "../fragments/system.workbench/api.ts";
 import { USER_MOUNTS } from "../src/cells/runtime-cell.ts";
 import { localHost } from "../src/hosts/local-host.ts";
-import { servePageFiles } from "../src/storage/page-files.ts";
-import { vaultAgent } from "../src/vault/vault-client.ts";
 import { type Port, RuntimeViews } from "../src/views/runtime-views.ts";
 import { Subscriber } from "../src/views/subscriber.ts";
 

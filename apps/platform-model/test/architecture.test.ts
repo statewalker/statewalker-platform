@@ -41,12 +41,11 @@ test("fragments, apps and the page import other fragments through their api.ts o
 });
 
 test("an api.ts imports only the platform's types and tokens and other api.ts files", () => {
-  const allowed = /^(src\/a2ui\/|src\/storage\/files-backends\.ts|fragments\/[^/]+\/api\.ts)/;
+  const allowed = /^(src\/a2ui\/|fragments\/[^/]+\/api\.ts)/;
   const offences: string[] = [];
   for (const file of files("fragments").filter((f) => f.endsWith("/api.ts")))
-    for (const { path, typeOnly } of importsOf(file))
-      if (!allowed.test(path) || (path.startsWith("src/storage/") && !typeOnly))
-        offences.push(`${file} -> ${path}`);
+    for (const { path } of importsOf(file))
+      if (!allowed.test(path)) offences.push(`${file} -> ${path}`);
   expect(offences).toEqual([]);
 });
 
@@ -90,6 +89,23 @@ test("an api.ts takes only tokens and schema types from @statewalker/core.kernel
       kernelImportsOf(file)
         .filter((name) => !allowed.has(name))
         .map((name) => `${file} -> ${name}`),
+    );
+  expect(offences).toEqual([]);
+});
+
+test("an api.ts takes only types from @statewalker/core.runtime-storage", () => {
+  // as when it was src/storage/files-backends.ts: a contract names a project's storage spec, it
+  // never opens one (statewalker-root#759, S5)
+  const offences = files("fragments")
+    .filter((f) => f.endsWith("/api.ts"))
+    .flatMap((file) =>
+      [
+        ...readFileSync(join(root, file), "utf8").matchAll(
+          /^(?:import|export) (type )?[^"]*?from "@statewalker\/core\.runtime-storage"/gms,
+        ),
+      ]
+        .filter((m) => !m[1])
+        .map((m) => `${file}: ${m[0]}`),
     );
   expect(offences).toEqual([]);
 });

@@ -7,6 +7,15 @@ import assert from "node:assert/strict";
 import { attenuate } from "@statewalker/core.access";
 import type { CommandToken } from "@statewalker/core.kernel";
 import { Vault } from "@statewalker/core.kernel";
+import { servePageFiles } from "@statewalker/core.runtime-storage";
+import {
+  createVault,
+  seal,
+  unlockVault,
+  unseal,
+  type VaultHeader,
+  vaultAgent,
+} from "@statewalker/core.vault";
 import { ID as IMAGE } from "../fragments/org.statewalker.image/api.ts";
 import { ID as MARKDOWN, Outline, RecentNotes } from "../fragments/org.statewalker.markdown/api.ts";
 import {
@@ -55,15 +64,6 @@ import {
   ToggleTheme,
 } from "../fragments/system.workbench/api.ts";
 import { apiPath, type Kind } from "../src/cells/rpc.ts";
-import { servePageFiles } from "../src/storage/page-files.ts";
-import {
-  createVault,
-  seal,
-  unlockVault,
-  unseal,
-  type VaultHeader,
-  vaultAgent,
-} from "../src/vault/vault-client.ts";
 import type { Port } from "../src/views/runtime-views.ts";
 import { Subscriber } from "../src/views/subscriber.ts";
 
