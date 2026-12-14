@@ -135,14 +135,28 @@ const app :Workerd.Worker = (
         await new Promise((r) => setTimeout(r, 100));
       }
     }
+    await stop();
     throw new Error("workerd did not start");
   };
-  const stop = () =>
-    new Promise((r) => {
-      if (!proc?.pid || proc.exitCode !== null || proc.signalCode !== null) return r(undefined);
-      proc.once("exit", r);
+  // Stops the whole group (the wrapper may have exited while the server lives on), then waits
+  // until the port answers no more: the next start must meet the new server, not the old one.
+  const stop = async () => {
+    if (!proc?.pid) return;
+    try {
       process.kill(-proc.pid, "SIGTERM");
-    });
+    } catch {
+      // the group is gone already
+    }
+    for (let i = 0; i < 100; i++) {
+      try {
+        await fetch("http://127.0.0.1:8799/", { signal: AbortSignal.timeout(500) });
+      } catch {
+        return;
+      }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    throw new Error("workerd did not stop");
+  };
   await start();
   try {
     const fetcher: Fetcher = (req) =>
