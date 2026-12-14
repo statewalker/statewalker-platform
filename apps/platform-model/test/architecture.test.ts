@@ -50,6 +50,50 @@ test("an api.ts imports only the platform's types and tokens and other api.ts fi
   expect(offences).toEqual([]);
 });
 
+// What an api.ts may take from the model (`@statewalker/core.kernel`): only what its `tokens.ts`
+// and `json-schema.ts` export, as when they were `src/model/` files (statewalker-root#759, S2).
+const kernelSrc = resolve(root, "../../packages/core.kernel/src");
+const exportedNames = (file: string) =>
+  new Set(
+    [
+      ...readFileSync(join(kernelSrc, file), "utf8").matchAll(
+        /^export (?:declare )?(?:const|function|interface|type|class|enum) ([A-Za-z0-9_]+)/gm,
+      ),
+    ].map((m) => m[1]),
+  );
+const kernelImportsOf = (file: string) =>
+  [
+    ...readFileSync(join(root, file), "utf8").matchAll(
+      /^(?:import|export) (?:type )?\{([^}]*)\} from "@statewalker\/core\.kernel(\/[^"]*)?"/gms,
+    ),
+  ].flatMap((m) =>
+    m[2]
+      ? [`@statewalker/core.kernel${m[2]}`]
+      : (m[1] ?? "")
+          .split(",")
+          .map(
+            (n) =>
+              n
+                .trim()
+                .replace(/^type /, "")
+                .split(/\s+as\s+/)[0] ?? "",
+          )
+          .filter(Boolean),
+  );
+
+test("an api.ts takes only tokens and schema types from @statewalker/core.kernel", () => {
+  const allowed = new Set([...exportedNames("tokens.ts"), ...exportedNames("json-schema.ts")]);
+  expect(allowed.has("commandToken")).toBe(true);
+  const offences = files("fragments")
+    .filter((f) => f.endsWith("/api.ts"))
+    .flatMap((file) =>
+      kernelImportsOf(file)
+        .filter((name) => !allowed.has(name))
+        .map((name) => `${file} -> ${name}`),
+    );
+  expect(offences).toEqual([]);
+});
+
 // The module split (statewalker-root#759, step S0): packages cannot import each other in a cycle,
 // so fragments' contracts form no cycle. The model is now the package `@statewalker/core.kernel`
 // (S2), whose own dependencies keep it from importing the runtime.
