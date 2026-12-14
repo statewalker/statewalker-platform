@@ -57,10 +57,11 @@ export default defineFragment({
     ),
     command(
       SetSetting,
-      async ({ workspace }, { key, value, scope = "workspace" }) => {
+      async ({ workspace, caller }, { key, value, scope = "workspace" }) => {
         if (!/^[^/]+\/[^/]+$/.test(key)) throw new Error(`Not a setting key: ${key}`);
         if (scope !== "workspace" && scope !== "user") throw new Error(`No scope ${scope}`);
-        await workspace.require(Settings).set(key, value, scope);
+        // the user scope writes the owner's profile: authorized against the caller's token
+        await workspace.require(Settings).set(key, value, scope, { caller });
         // Any open view may read it (the explorer's hidden files, the default editor): all reload.
         const views = workspace.require(Views);
         for (const id of await views.list()) void views.reload(id);

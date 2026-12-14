@@ -1352,7 +1352,33 @@ by extension). Page step 22: keys and Shift, F2 in place, the row's "…", list 
 breadcrumb sibling, Properties following the tab in front (`data/files-19-row-menu.png`,
 `files-20-list-mode.png`).
 
-## 24. Names: reverse-domain ids, every key under its fragment's id (statewalker-root#757)
+## 24. The caller's token travels with the call; the profile is written only under its owner's (#185)
+
+**Found** while researching statewalker/statewalker-root#766: Bob, given `write` on `alice/files`,
+ran `workbench/set-setting` with `scope: "user"` (or Toggle Theme, or the Settings view's action)
+and wrote **Alice's profile**, which every runtime of hers reads. The authorizer at `entry` saw a
+`write` command and allowed it; the token was dropped there, and the profile write ran with the
+runtime's authority.
+
+**What is built:**
+- **The caller's Biscuit token goes with the call, on the server only.** `entry` passes it to
+  `run` / `tool`; `CommandScope.caller` holds it; `withCaller` (`src/model/fragment.ts`) makes a
+  command's `runtime.run` act for the same caller.
+- **A view connection's token stays on the server.** `admit` hands it back to `serve`; the view
+  hub keeps it per client id (`#tokens` in `src/views/runtime-views.ts`) and an action runs under
+  the token of **the connection that ran it** (`by`), not the object's creator: view objects are
+  shared, so a token stored on the object would let Bob act as Alice. No frame, view object,
+  reply or audit line carries a token (`test/profile-write.test.ts` checks the frames).
+- **The protected operation authorizes itself.** `Settings.set(key, value, "user", { caller })`
+  runs `authorizeProfileWrite` (`src/auth/auth.ts`): `operation("profile-write"); profile(owner);
+  allow if user($u), profile($u);`. No caller is a 401, another user a 403 (kept as a reply by
+  `entry`). A narrowed token passes only if its own checks allow `profile-write`.
+- The in-process scenario test now connects signed in (`connectWith`), as the other hosts do.
+
+**Not changed:** user mounts (`addProject` of a storage outside the runtime) are also written to
+the owner's profile, without this check (follow-up issue).
+
+## 25. Names: reverse-domain ids, every key under its fragment's id (statewalker-root#757)
 
 **Asked by the human on 2026-12-14:** rename the fragments' keys with a prefix ("system." for
 core), after the grilling of statewalker-root#756, recorded as the root ADR

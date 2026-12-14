@@ -15,8 +15,14 @@ export interface SettingsApi {
   resolve(key: string): Promise<{ value: unknown; from: string }>;
   get(key: string): Promise<unknown>;
   /** Sets the value in `scope` (this adapter's level by default); `undefined` or `null` removes it
-   * there (it goes back to the next scope's). */
-  set(key: string, value: unknown, scope?: SettingScope): Promise<void>;
+   * there (it goes back to the next scope's). The `user` scope writes the runtime owner's profile:
+   * only under that owner's token, `caller` (the command's `scope.caller`); refused otherwise. */
+  set(
+    key: string,
+    value: unknown,
+    scope?: SettingScope,
+    options?: { caller?: string },
+  ): Promise<void>;
   /** The value of every scope that has one (the fragment's default as `default`). */
   inspect(key: string): Promise<Partial<Record<SettingScope | "application" | "default", unknown>>>;
 }

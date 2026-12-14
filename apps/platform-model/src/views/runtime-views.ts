@@ -15,7 +15,7 @@
 //     its data from its params, so an editor reads its resource again, its draft on top.
 
 import type { Component } from "../a2ui/messages.ts";
-import type { CommandScope } from "../model/fragment.ts";
+import { type CommandScope, withCaller } from "../model/fragment.ts";
 import {
   type A2uiForm,
   type defineViewType,
@@ -126,6 +126,19 @@ export class RuntimeViews {
   connections = 0;
   /** The connections that only read (a user given "read" on the runtime), by client id. */
   #readOnly = new Set<string>();
+  /** The live connections' tokens by client id (connection -> its token), kept here for their
+   * actions and never sent to any client: view objects are shared, so an action acts for the
+   * connection that ran it. Several connections may hold one id (a page reconnecting before its
+   * old socket is seen closed); each is removed by itself when it stops. */
+  #tokens = new Map<string, Map<object, string | undefined>>();
+
+  /** The caller of an action by `client`: the token its live connections hold, if they all hold
+   * the same one. Different tokens under one id give no caller (refused where one is needed)
+   * rather than one connection's token lent to another. */
+  #callerOf(client: string): string | undefined {
+    const tokens = new Set(this.#tokens.get(client)?.values());
+    return tokens.size === 1 ? [...tokens][0] : undefined;
+  }
 
   constructor(types: (type: string) => ViewType | undefined, scope: CommandScope) {
     this.#types = types;
@@ -236,7 +249,7 @@ export class RuntimeViews {
     const covered = edits?.n ?? 0;
     const view = this.#view(object);
     const before = structuredClone(view);
-    await run({ object: view, input, by, scope: this.#scope });
+    await run({ object: view, input, by, scope: withCaller(this.#scope, this.#callerOf(by)) });
     if (edits && action === current.autosave) edits.saved = Math.max(edits.saved, covered);
     await current.load(view, this.#scope); // its data follows what the action changed
     if (this.hub.get(object.id) === object) this.#sync(view, before, by);
@@ -360,10 +373,22 @@ export class RuntimeViews {
     for (const { fields, ...ref } of snapshot) await this.open(ref, fields).catch(() => {});
   }
 
+  #forget(client: string, connection: object) {
+    const held = this.#tokens.get(client);
+    held?.delete(connection);
+    if (held && !held.size) this.#tokens.delete(client);
+  }
+
   /** Serves the hub to one subscriber connection (shared-views' server stub). `as`: the
-   * authenticated user, whose client ids are "<user>/<claimed id>"; `readOnly`: they only read. */
-  serve(port: Parameters<typeof serve>[1], as?: { user: string; readOnly: boolean }): () => void {
+   * authenticated user, whose client ids are "<user>/<claimed id>"; `readOnly`: they only read;
+   * `token`: theirs, kept on the server for their actions (`CommandScope.caller`). */
+  serve(
+    port: Parameters<typeof serve>[1],
+    as?: { user: string; readOnly: boolean; token?: string },
+  ): () => void {
     this.connections++;
+    const connection = {}; // this connection, as the key of its token under each id it claims
+    const ids = new Set<string>(); // the client ids it claimed
     const stop = serve(
       this.hub,
       port,
@@ -372,6 +397,12 @@ export class RuntimeViews {
           const id = `${as.user}/${claimed}`;
           if (as.readOnly) this.#readOnly.add(id);
           else this.#readOnly.delete(id);
+          for (const other of ids) this.#forget(other, connection); // a new hello moves it
+          ids.clear();
+          ids.add(id);
+          const held = this.#tokens.get(id) ?? new Map<object, string | undefined>();
+          held.set(connection, as.token);
+          this.#tokens.set(id, held);
           return id;
         },
       },
@@ -379,6 +410,7 @@ export class RuntimeViews {
     let stopped = false;
     return () => {
       if (!stopped) this.connections--;
+      if (!stopped) for (const id of ids) this.#forget(id, connection);
       stopped = true;
       stop();
     };

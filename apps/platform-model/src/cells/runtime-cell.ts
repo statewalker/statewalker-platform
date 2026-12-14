@@ -30,7 +30,14 @@
 // refs and field values (kv "views") and reopened on the first connection or command after a wake.
 
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
-import { AuthError, authorize, type Facts, type Level, revocationId } from "../auth/auth.ts";
+import {
+  AuthError,
+  authorize,
+  authorizeProfileWrite,
+  type Facts,
+  type Level,
+  revocationId,
+} from "../auth/auth.ts";
 import type { Adaptable } from "../model/adaptable.ts";
 import type { Catalog } from "../model/catalog.ts";
 import { checkRequires, contribute } from "../model/fragment.ts";
@@ -341,7 +348,7 @@ export class RuntimeCell {
 
   /** Serves the hub to one subscriber connection; returns the function that stops it. Frames
    * that arrive while the hub reopens wait. */
-  serve(port: Port, as?: { user: string; readOnly: boolean }): () => void {
+  serve(port: Port, as?: { user: string; readOnly: boolean; token?: string }): () => void {
     const queued: { data: unknown }[] = [];
     let deliver: ((e: { data: unknown }) => void) | undefined;
     port.addEventListener("message", (e) => (deliver ? deliver(e) : queued.push(e)));
@@ -551,21 +558,26 @@ export class RuntimeCell {
         const resource = method.endsWith("Content") ? String(args[0]) : undefined;
         this.#authorize(token, name, OPERATION[method] ?? method, needs, { resource, peer });
       }
+      const fn = (this as unknown as Record<string, (...a: unknown[]) => unknown>)[method];
+      // a command acts for its caller: the token goes with the call, on the server only, to the
+      // operations that authorize it themselves (a profile write)
+      const callArgs = method === "run" || method === "tool" ? [args[0], args[1], token] : args;
+      return { value: await fn.apply(this, callArgs) };
     } catch (e) {
+      // a refusal from inside the call (a protected operation) keeps its status too
       if (e instanceof AuthError) return { status: e.status, error: e.message };
       throw e;
     }
-    const fn = (this as unknown as Record<string, (...a: unknown[]) => unknown>)[method];
-    return { value: await fn.apply(this, args) };
   }
 
   /** A connection's admission: "runtime" (the view hub) needs read, and only reads without
-   * write; "storage" (the page's storages and vault) is the owner's. */
+   * write; "storage" (the page's storages and vault) is the owner's. `token` comes back for
+   * `serve`, which keeps it on the server for the connection's actions; never send it on. */
   admit(
     token: string,
     name: string,
     kind: "runtime" | "storage",
-  ): { user: string; readOnly: boolean } | { status: 401 | 403; error: string } {
+  ): { user: string; readOnly: boolean; token: string } | { status: 401 | 403; error: string } {
     try {
       const user = this.#authorize(
         token,
@@ -575,7 +587,7 @@ export class RuntimeCell {
       );
       const config = this.kv.get<RuntimeConfig>("config");
       const level = user === config?.owner ? "admin" : config?.access?.[user];
-      return { user, readOnly: level === "read" };
+      return { user, readOnly: level === "read", token };
     } catch (e) {
       if (e instanceof AuthError) return { status: e.status, error: e.message };
       throw e;
@@ -646,11 +658,11 @@ export class RuntimeCell {
   }
 
   /** Runs a command a fragment contributed; its reply is JSON (A2UI messages for UI commands). */
-  async run(command: string, args: unknown = {}) {
+  async run(command: string, args: unknown = {}, caller?: string) {
     await this.#ready();
     const c = this.#ws.registry.command(command);
     if (!c) throw new Error(`No command "${command}"`);
-    return await c.run(args);
+    return await c.run(args, caller);
   }
 
   commands() {
@@ -684,13 +696,13 @@ export class RuntimeCell {
   }
 
   /** Runs a tool: the arguments are checked against its schema before `run`. */
-  async tool(name: string, args: unknown = {}) {
+  async tool(name: string, args: unknown = {}, caller?: string) {
     await this.#ready();
     const command = this.#tool(name);
     if (!command) throw new Error(`Unknown tool "${name}"`);
     const errors = command.input ? validate(command.input, args) : [];
     if (errors.length) throw new Error(`Invalid arguments: ${errors.join("; ")}`);
-    return await command.run(args);
+    return await command.run(args, caller);
   }
 
   /** The client halves of this runtime's fragments: what the page imports (scripts/build.ts). */
@@ -746,6 +758,7 @@ export class RuntimeCell {
     const kv = this.kv;
     const catalog = this.#catalog;
     const profile = () => this.#env.PROFILE.getByName(config.owner);
+    const publicKey = this.#env.AUTH_PUBLIC_KEY;
     const app = catalog.applications.get(config.application.id);
 
     // Settings, by precedence: project > workspace (this runtime) > user profile > application
@@ -769,8 +782,14 @@ export class RuntimeCell {
         return { value: fragmentDefault(key), from: "fragment" };
       },
       get: async (key) => (await workspaceSettings.resolve(key)).value,
-      async set(key, value, scope = "workspace") {
-        if (scope === "user") return setUser(key, value);
+      async set(key, value, scope = "workspace", options) {
+        if (scope === "user") {
+          // the owner's profile: only under the owner's own token (#185)
+          authorizeProfileWrite(options?.caller, publicKey, config.owner, {
+            revoked: kv.get<RuntimeConfig>("config")?.revoked,
+          });
+          return setUser(key, value);
+        }
         if (scope !== "workspace") throw new Error(`No ${scope} here: set it on a project`);
         put(`settings/workspace/${key}`, value);
       },
@@ -803,9 +822,9 @@ export class RuntimeCell {
               : workspaceSettings.resolve(key);
           },
           get: async (key) => (await settings.resolve(key)).value,
-          async set(key, value, scope = "project") {
+          async set(key, value, scope = "project", options) {
             if (scope === "project") put(`settings/project/${name}/${key}`, value);
-            else await workspaceSettings.set(key, value, scope);
+            else await workspaceSettings.set(key, value, scope, options);
           },
           async inspect(key) {
             return {
