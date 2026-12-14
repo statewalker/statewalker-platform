@@ -13,9 +13,9 @@
 // worker per tab (an origin's tabs would share shards: cellb's joinProjectShards).
 
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
+import { hex } from "@statewalker/access.core";
 import { browserProjectRuntime } from "@statewalker/cellb/browser";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
-import { hex } from "../src/auth/auth.ts";
 
 type Host = Awaited<ReturnType<typeof browserProjectRuntime>>;
 interface Socket {

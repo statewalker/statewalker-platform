@@ -1459,6 +1459,20 @@ each module can move to a package in a pull request of its own.
 - CI: the shared `ci` job builds, typechecks and tests it with every package; the `platform-model`
   job keeps its Biome check and the four hosts, on pnpm.
 
+## 28. The first package: `@statewalker/access.core` (statewalker-root#759, S1)
+
+**Names decided by the human on 2026-12-14** (#712, questions 1 and 6): the inventory's proposals
+(`access.core`, `kernel.core`, `ui.view.shadcn` adopted, `a2ui.core`, `runtime-storage.core`,
+`vault.core`, `app-runtime.core`).
+- `src/auth/auth.ts` is now `packages/access.core` (`src/index.ts`, unchanged but its header),
+  private at 0.0.0 until its first release is decided. Its own tests (`tests/access.test.ts`):
+  tokens and expiry, bearer, the owner's and the access list's levels, attenuation, a later block
+  that cannot grant, revocation of a token and of those narrowed from it, profile writes.
+  `test/auth.test.ts` stays here: it drives the edge end to end.
+- The app imports it as `@statewalker/access.core` (`workspace:^`) and runs its `dist/`: build the
+  app's packages first (`pnpm --filter "@statewalker/platform-model.app^..." run build`); the
+  `platform-model` CI job does, the shared `ci` job builds every package before its tests.
+
 ## Open, not answered here
 
 

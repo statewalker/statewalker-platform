@@ -3,13 +3,13 @@
 // tool) and from a view connection's actions (the token kept at admission) down to the profile
 // write, which authorizes it. No client ever receives a token.
 
+import { attenuate } from "@statewalker/access.core";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { describe, expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
 import { EditMount, Mount, Unmount } from "../fragments/system.files/api.ts";
 import { AddConnection, RemoveConnection } from "../fragments/system.s3/api.ts";
 import { SetSetting, ShowSettings, ToggleTheme } from "../fragments/system.workbench/api.ts";
-import { attenuate } from "../src/auth/auth.ts";
 import { USER_MOUNTS } from "../src/cells/runtime-cell.ts";
 import { localHost } from "../src/hosts/local-host.ts";
 import { Vault } from "../src/model/runtime-api.ts";

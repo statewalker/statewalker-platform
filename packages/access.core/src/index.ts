@@ -1,5 +1,6 @@
-// PROTOTYPE: tokens and the authorizer (the consolidated spec's §12, N1), on
+// Tokens and the authorizer of the platform (the consolidated spec's §12, N1), on
 // @statewalker/webrun-biscuit (pure TypeScript: the Worker, a Durable Object and a tab run it).
+// Split out of apps/platform-model's src/auth/auth.ts (statewalker-root#759, step S1).
 //
 // A session token, minted by the gateway with its root key (the Worker's secret bindings
 // AUTH_SECRET_KEY / AUTH_PUBLIC_KEY, hex; Q2: the gateway holds the key):

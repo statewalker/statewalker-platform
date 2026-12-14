@@ -29,7 +29,6 @@
 // WebSocket to this Durable Object, a MessagePort in process). The hub's objects are stored as
 // refs and field values (kv "views") and reopened on the first connection or command after a wake.
 
-import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import {
   AuthError,
   authorize,
@@ -37,7 +36,8 @@ import {
   type Facts,
   type Level,
   revocationId,
-} from "../auth/auth.ts";
+} from "@statewalker/access.core";
+import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import type { Adaptable } from "../model/adaptable.ts";
 import type { Catalog } from "../model/catalog.ts";
 import { checkRequires, contribute } from "../model/fragment.ts";
@@ -79,7 +79,7 @@ export interface RuntimeConfig {
   revoked?: string[];
 }
 
-/** What a public method needs (src/auth/auth.ts): its operation's name and level. */
+/** What a public method needs (@statewalker/access.core): its operation's name and level. */
 const NEEDS: Record<string, Level> = {
   describe: "read",
   commands: "read",
