@@ -400,9 +400,9 @@ export class RuntimeViews {
           for (const other of ids) this.#forget(other, connection); // a new hello moves it
           ids.clear();
           ids.add(id);
-          let held = this.#tokens.get(id);
-          if (!held) this.#tokens.set(id, (held = new Map()));
+          const held = this.#tokens.get(id) ?? new Map<object, string | undefined>();
           held.set(connection, as.token);
+          this.#tokens.set(id, held);
           return id;
         },
       },
