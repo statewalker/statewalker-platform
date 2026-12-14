@@ -3,12 +3,12 @@
 // tool) and from a view connection's actions (the token kept at admission) down to the profile
 // write, which authorizes it. No client ever receives a token.
 
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
 import { SetSetting, ShowSettings, ToggleTheme } from "../fragments/workbench/api.ts";
 import { attenuate } from "../src/auth/auth.ts";
 import { localHost } from "../src/hosts/local-host.ts";
-import type { Port } from "../src/views/runtime-views.ts";
+import { type Port, RuntimeViews } from "../src/views/runtime-views.ts";
 import { Subscriber } from "../src/views/subscriber.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
@@ -112,4 +112,58 @@ test("a user-scope write with no caller (the runtime's own code) is refused", as
     h.api("runtime", RT, "run", SetSetting.id, { key: KEY, value: 3, scope: "user" }),
   ).rejects.toThrow(/profile/);
   expect((await profile())[KEY]).toBeUndefined();
+});
+
+// The hub keeps each connection's token by its client id, on the server. A reconnect (same id,
+// same token) whose old connection closes late keeps the token; two live connections of one id
+// with different tokens leave the id with no caller rather than lend one's token to the other.
+describe("the hub's tokens, per connection", () => {
+  const actionType = (seen: (string | undefined)[]) =>
+    ({
+      type: "t",
+      data: [],
+      fields: [],
+      load: async () => {},
+      components: () => [{ id: "root", component: "Text" }],
+      actions: {
+        go: async ({ scope }: { scope: { caller?: string } }) => void seen.push(scope.caller),
+      },
+    }) as never;
+  const hub = async () => {
+    const seen: (string | undefined)[] = [];
+    const type = actionType(seen);
+    const views = new RuntimeViews((n) => (n === "t" ? type : undefined), {
+      workspace: {} as never,
+      runtime: {} as never,
+    });
+    await views.open({ type: "t", params: {} } as never);
+    const connect = async (claimed: string, token: string) => {
+      const c = new MessageChannel();
+      const stop = views.serve(c.port1 as never, { user: "alice", readOnly: false, token });
+      const tab = new Subscriber(claimed, c.port2 as never);
+      await tab.until(() => tab.surfaces().length);
+      return { tab, stop, go: () => tab.act(tab.surfaces()[0] as string, "go", {}) };
+    };
+    return { seen, connect };
+  };
+
+  test("a reconnect whose old connection closes late keeps its token", async () => {
+    const { seen, connect } = await hub();
+    const old = await connect("page-x", "TOK");
+    const now = await connect("page-x", "TOK");
+    old.stop();
+    await now.go();
+    expect(seen).toEqual(["TOK"]);
+  });
+
+  test("two live connections of one id with different tokens act with no caller", async () => {
+    const { seen, connect } = await hub();
+    const full = await connect("page-x", "FULL");
+    const narrow = await connect("page-x", "NARROW");
+    await narrow.go();
+    expect(seen).toEqual([undefined]);
+    narrow.stop(); // back to one connection: its own token again
+    await full.go();
+    expect(seen).toEqual([undefined, "FULL"]);
+  });
 });
