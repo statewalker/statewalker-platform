@@ -858,6 +858,9 @@ importers:
       '@statewalker/core.kernel':
         specifier: workspace:^
         version: link:../../packages/core.kernel
+      '@statewalker/ui.view.shadcn':
+        specifier: workspace:^
+        version: link:../../packages-react/ui.view.shadcn
     devDependencies:
       '@a2ui/web_core':
         specifier: 'catalog:'

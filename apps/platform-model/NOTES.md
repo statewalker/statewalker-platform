@@ -1496,6 +1496,22 @@ are not renamed.
   now reads `@statewalker/core.kernel` imports by name: an `api.ts` takes only what `tokens.ts`
   and `json-schema.ts` export, as when they were `src/model/` files.
 
+## 31. The page on `@statewalker/ui.view.shadcn` (statewalker-root#759, S3)
+
+**Decided by the human on 2026-12-14** (#759): the page adopts the published package's
+components (Radix, shadcn's compound API) and drops its own `web/ui/` copies (§ "shadcn/ui is
+copied, not installed" no longer holds); the package keeps its name for this release.
+- The package gains `Badge` and `Icon`/`fileIconName`/`setAssetBase` (from `web/ui/`), a minor
+  release through changesets. Button, Card, Input, Textarea, Label, Separator and `cn` are the
+  package's own.
+- `web/menu.tsx` and `web/dialog.tsx` keep the page's two small call shapes
+  (`Menu({ at, items, onClose })`, `Dialog({ title, description, footer, onEscape })`) over the
+  package's DropdownMenu and Dialog: a menu opens at a point through a zero-size anchor, not
+  modal; a dialog ignores clicks outside (it waits for an answer) and focuses its first input or
+  `data-primary` button, as before. The Dialog now also shows Radix's close button (= Escape).
+- `web/styles.css` imports `@statewalker/ui.view.shadcn/styles`, so Tailwind finds the
+  package's classes.
+
 ## Open, not answered here
 
 

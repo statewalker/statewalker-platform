@@ -1,0 +1,45 @@
+import { render } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { Badge } from "./badge.js";
+import { fileIconName, Icon, setAssetBase } from "./icon.js";
+
+describe("Icon", () => {
+  it("draws a Lucide icon by name, coloured unless plain", () => {
+    const { container } = render(<Icon name="folder" />);
+    const svg = container.querySelector("svg");
+    expect(svg?.getAttribute("data-icon")).toBe("folder");
+    expect(svg?.getAttribute("class")).toContain("text-");
+    const plain = render(<Icon name="folder" plain />).container.querySelector("svg");
+    expect(plain?.getAttribute("class")).not.toContain("text-amber");
+  });
+
+  it("draws an unknown name as a plain file", () => {
+    const { container } = render(<Icon name="no-such-icon" />);
+    expect(container.querySelector("svg")?.getAttribute("data-icon")).toBe("no-such-icon");
+    expect(container.querySelector("svg")?.getAttribute("class")).toContain("lucide-file");
+  });
+
+  it("draws a name with a slash as an asset mask, relative to the asset base", () => {
+    setAssetBase(new URL("https://example.test/build/"));
+    const { container } = render(<Icon name="fragments/x/assets/a.svg" />);
+    const span = container.querySelector("span");
+    expect(span?.style.mask).toContain("https://example.test/build/fragments/x/assets/a.svg");
+  });
+
+  it("names a file's icon by its extension", () => {
+    expect(fileIconName("a.md")).toBe("file-type");
+    expect(fileIconName("a.JSON")).toBe("file-json");
+    expect(fileIconName("a.png")).toBe("file-image");
+    expect(fileIconName("a.ts")).toBe("file-code");
+    expect(fileIconName("a.csv")).toBe("file-text");
+    expect(fileIconName("a.bin")).toBe("file");
+  });
+});
+
+describe("Badge", () => {
+  it("renders its text with a variant", () => {
+    const el = render(<Badge variant="secondary">v1</Badge>).getByText("v1");
+    expect(el.getAttribute("data-slot")).toBe("badge");
+    expect(el.className).toContain("bg-secondary");
+  });
+});

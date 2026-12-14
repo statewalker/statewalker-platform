@@ -16,13 +16,11 @@
 // tabs, the modified bar and its reset), in shadcn/ui on Tailwind. Simplified: no folder scope,
 // no "Commonly Used" group, no JSON editing.
 
+import { cn, Icon, Input } from "@statewalker/ui.view.shadcn";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { type ComponentProps, ViewsSurface } from "./shared-views-react/index.ts";
 import { SurfaceCtx } from "./shared-views-react/node.tsx";
-import { Icon } from "./ui/icons.tsx";
-import { Input } from "./ui/input.tsx";
-import { cn } from "./ui/utils.ts";
 import { runOn, useModel, useT } from "./workbench.tsx";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON

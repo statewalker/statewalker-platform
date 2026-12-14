@@ -134,7 +134,7 @@ export const compactDate = (t: Translate, time?: number, now = Date.now()) => {
   return new Intl.DateTimeFormat(t.locale, options).format(d);
 };
 
-/** apps/files' icons by type (the page draws and colours them: web/ui/icons.tsx). */
+/** apps/files' icons by type (the page draws and colours them: `Icon` of @statewalker/ui.view.shadcn). */
 const fileIcon = (name: string) => {
   const ext = name.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] ?? "";
   if (ext === "md" || ext === "markdown") return "file-type";

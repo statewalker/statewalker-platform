@@ -17,6 +17,7 @@ export {
   AvatarFallback,
   AvatarImage,
 } from "../internal/components/avatar.js";
+export { Badge, badgeVariants } from "../internal/components/badge.js";
 export { Button, buttonVariants } from "../internal/components/button.js";
 export {
   Card,
@@ -82,6 +83,7 @@ export {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "../internal/components/dropdown-menu.js";
+export { fileIconName, Icon, setAssetBase } from "../internal/components/icon.js";
 export { Input } from "../internal/components/input.js";
 export { Label } from "../internal/components/label.js";
 export {

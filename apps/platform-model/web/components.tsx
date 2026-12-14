@@ -1,11 +1,21 @@
 // PROTOTYPE: the page's component registry for shared-views-react: every A2UI type the runtime's
-// surfaces send, drawn with shadcn/ui on Tailwind (web/ui/). It replaces the renderer's basic
+// surfaces send, drawn with shadcn/ui on Tailwind (@statewalker/ui.view.shadcn). It replaces the renderer's basic
 // Text, Column, Row, Card, Button and TextField (their schemas stay A2UI 1.0's basic catalog),
 // and adds the app's own types, each with the JSON schema web_core needs to resolve its
 // bindings: Heading, Divider, Image, Workbench, FilePanel, FilesTree, SettingsDialog
 // (web/workbench.tsx, web/files-components.tsx), and the components fragments' client halves
 // define (PdfViewer, FileTransfer), whose plain DOM is wrapped in a React component here.
 
+import {
+  CardContent,
+  cn,
+  Input,
+  Label,
+  Separator,
+  Textarea,
+  Button as UiButton,
+  Card as UiCard,
+} from "@statewalker/ui.view.shadcn";
 import { useContext, useEffect, useId, useMemo, useRef } from "react";
 import type { ClientContext, ClientElement, ComponentRender } from "../src/a2ui/client.ts";
 import { type ActionStatus, actionStatusPath } from "../src/views/shared-views/index.ts";
@@ -22,10 +32,6 @@ import {
   useOutcomes,
 } from "./shared-views-react/index.ts";
 import { SurfaceCtx } from "./shared-views-react/node.tsx";
-import { Button as UiButton } from "./ui/button.tsx";
-import { CardContent, Separator, Card as UiCard } from "./ui/card.tsx";
-import { Input, Label, Textarea } from "./ui/input.tsx";
-import { cn } from "./ui/utils.ts";
 import { Toolbar, Workbench } from "./workbench.tsx";
 
 const str = (v: unknown) => (v === undefined || v === null ? "" : String(v));

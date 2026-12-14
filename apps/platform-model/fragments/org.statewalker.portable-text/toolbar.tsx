@@ -1,4 +1,4 @@
-// COPIED from statewalker-platform apps/files fragments/org.statewalker.portable-text/client/toolbar.tsx, on the page's shadcn copies (web/ui/) and a prompt for links.
+// COPIED from statewalker-platform apps/files fragments/org.statewalker.portable-text/client/toolbar.tsx, on the page's shadcn components (@statewalker/ui.view.shadcn) and a prompt for links.
 // The editor's toolbar, on @portabletext/toolbar's hooks (state, keyboard shortcuts) and the
 // shadcn buttons: undo and redo, the block style (paragraph, headings 1-4, more in its menu),
 // bold, italic, strikethrough, inline code, link (the workbench's link dialog), bulleted,
@@ -26,6 +26,7 @@ import {
   useStyleSelector,
   useToolbarSchema,
 } from "@portabletext/toolbar";
+import { Button } from "@statewalker/ui.view.shadcn";
 import {
   Bold,
   ChevronDown,
@@ -45,8 +46,7 @@ import {
   Undo2,
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { Button } from "../../web/ui/button.tsx";
-import { Menu } from "../../web/ui/menu.tsx";
+import { Menu } from "../../web/menu.tsx";
 
 import { t } from "./i18n.ts";
 

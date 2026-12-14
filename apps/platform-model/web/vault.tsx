@@ -4,11 +4,10 @@
 // here, in the page: it never reaches the runtime. The key stays in memory until a reload or
 // File > Lock Vault.
 
+import { Button, Input, Label } from "@statewalker/ui.view.shadcn";
 import { useState, useSyncExternalStore } from "react";
 import { vaultAgent } from "../src/vault/vault-client.ts";
-import { Button } from "./ui/button.tsx";
-import { Dialog } from "./ui/dialog.tsx";
-import { Input, Label } from "./ui/input.tsx";
+import { Dialog } from "./dialog.tsx";
 import { useT } from "./workbench.tsx";
 
 interface Prompt {

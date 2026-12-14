@@ -15,8 +15,10 @@
 // shows them. Simplified: no keyboard navigation
 // in the tree, no column resizing.
 
+import { Button, cn, fileIconName, Icon, Input } from "@statewalker/ui.view.shadcn";
 import { useEffect, useRef, useState } from "react";
 import { Refresh } from "../fragments/system.explorer/api.ts";
+import { Menu, type MenuEntry } from "./menu.tsx";
 import {
   grantFolder,
   mountBrowserStorage,
@@ -25,11 +27,6 @@ import {
 } from "./page-storages.ts";
 import { run } from "./platform.ts";
 import type { ComponentProps } from "./shared-views-react/index.ts";
-import { Button } from "./ui/button.tsx";
-import { fileIconName, Icon } from "./ui/icons.tsx";
-import { Input } from "./ui/input.tsx";
-import { Menu, type MenuEntry } from "./ui/menu.tsx";
-import { cn } from "./ui/utils.ts";
 import {
   dragProps,
   runOn,
