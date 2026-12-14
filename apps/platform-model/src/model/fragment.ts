@@ -82,6 +82,22 @@ export interface FragmentLink<S = ServerMethods, St extends SettingValues = Sett
 export interface CommandScope {
   workspace: Workspace;
   runtime: RuntimeApi;
+  /** The caller's Biscuit token, when a caller started this call (the runtime's entry, a view
+   * connection's action): what a protected operation authorizes (a user-scope setting writes
+   * the profile only under its owner's token). Server-side only: never put it in a view object,
+   * a reply, an event or a log. A command it runs gets the same caller. */
+  caller?: string;
+}
+
+/** `scope` acting for `caller`: commands it runs through `runtime.run` act for the same caller. */
+export function withCaller(scope: CommandScope, caller: string | undefined): CommandScope {
+  if (!caller) return scope;
+  const run: RuntimeApi["run"] = async (command, args) => {
+    const c = scope.workspace.registry.command(command.id);
+    if (!c) throw new Error(`No command "${command.id}"`);
+    return (await c.run(args, caller)) as never;
+  };
+  return { ...scope, caller, runtime: { ...scope.runtime, run } };
 }
 
 export type HandleOf<L extends Level> = L extends "workspace"
@@ -409,7 +425,7 @@ export function contribute(
         access: c.access ?? "write",
         expose: c.expose ?? [],
         input: c.input,
-        run: (args) => c.run(scope, args),
+        run: (args, caller) => c.run(withCaller(scope, caller), args),
       });
   }
 }
