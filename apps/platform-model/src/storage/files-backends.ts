@@ -17,18 +17,10 @@
 import { type DoSqlStorage, newDoSqliteDb } from "@statewalker/db-sqlite-do";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { SqliteFilesApi } from "@statewalker/webrun-files-sqlite";
-import type { S3Connection } from "./s3/backend.ts";
 
-/** A project's storage, as its declaration names it. */
-export interface FilesSpec {
-  backend: string;
-  /** sqlite: a name inside the instance; node: a directory; opfs: a directory name. */
-  root?: string;
-  /** local: the key of a picked folder's handle (hosts/folder-handles.ts). */
-  handle?: string;
-  /** s3: the bucket and its keys (the secret never leaves the runtime and the files instance). */
-  s3?: S3Connection;
-}
+export type { FilesSpec } from "../model/storage.ts";
+
+import type { FilesSpec } from "../model/storage.ts";
 
 /** What a backend gets from the fragment instance that opens it. */
 export interface BackendContext {

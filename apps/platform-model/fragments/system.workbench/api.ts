@@ -74,6 +74,11 @@ export const SetSetting = commandToken<
   { key: string; value: unknown; scope?: "user" | "workspace" },
   { key: string }
 >(`${ID}/set-setting`);
+/** Sets the interface language (the User scope unless told), or asks it in a dialog. */
+export const SetLanguage = commandToken<
+  { locale?: string; scope?: "user" | "workspace" },
+  { locale: string }
+>(`${ID}/set-language`);
 /** Switches the theme between light and dark, for the user (the User scope). */
 export const ToggleTheme = commandToken<Record<string, never>, { theme: string }>(
   `${ID}/toggle-theme`,

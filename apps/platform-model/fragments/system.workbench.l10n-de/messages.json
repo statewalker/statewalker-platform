@@ -43,5 +43,9 @@
   "page.settings.overridden": "Auch im Arbeitsbereich gesetzt: dort gilt es",
   "page.settings.alsoUser": "Auch beim Benutzer gesetzt",
   "page.settings.reset": "{title} zurücksetzen",
-  "page.settings.resetIn": "Zurücksetzen ({scope})"
+  "page.settings.resetIn": "Zurücksetzen ({scope})",
+  "menus.view.system.workbench/set-language": "Anzeigesprache…",
+  "language.title": "Anzeigesprache",
+  "language.message": "Menüs, Ansichten und Dialoge folgen sofort. Jetzt: {current}.",
+  "language.cancel": "Abbrechen"
 }

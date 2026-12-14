@@ -12,10 +12,11 @@ import {
   settingsGroup,
 } from "../../src/model/fragment.ts";
 import { Settings, Views } from "../../src/model/runtime-api.ts";
-import { L10n } from "../system.l10n/api.ts";
+import { L10n, LOCALE_SETTING } from "../system.l10n/api.ts";
 import {
   Notify,
   SETTINGS_VIEW,
+  SetLanguage,
   SetSetting,
   ShowSettings,
   ShowWorkbench,
@@ -35,6 +36,8 @@ export default defineFragment({
   version: "1.0.0",
   title: "Workbench",
   settings: defaults,
+  // the badge on View > Display Language… ("EN"); each sidecar gives its own ("FR", "DE", "RU")
+  assets: ["language.svg"],
   requires: [Views, Settings, L10n],
   contributes: () => [
     provide(Workbench, { level: "workspace", create: (ws) => new WorkbenchState(ws) }),
@@ -102,6 +105,46 @@ export default defineFragment({
         { value: "light", label: "Light" },
         { value: "dark", label: "Dark" },
       ],
+    }),
+    command(
+      SetLanguage,
+      async ({ workspace, runtime }, { locale, scope = "user" }) => {
+        const l10n = workspace.require(L10n);
+        let chosen = locale;
+        if (chosen === undefined) {
+          const current = await l10n.locale();
+          const t = await l10n.translator(WORKBENCH);
+          const { choice } = await workspace.require(Workbench).ask({
+            title: t("language.title", "Display Language"),
+            message: t(
+              "language.message",
+              "Menus, views and dialogs follow at once. Now: {current}.",
+              { current: l10n.languageName(current) },
+            ),
+            choices: [
+              ...l10n.locales().map((tag) => ({
+                id: tag,
+                label: l10n.languageName(tag),
+                variant: tag === current ? ("primary" as const) : undefined,
+              })),
+              { id: "cancel", label: t("language.cancel", "Cancel") },
+            ],
+          });
+          if (choice === "cancel") return { locale: current };
+          chosen = choice;
+        }
+        const tag = l10n.canonical(chosen);
+        if (!tag) throw new Error(`Not a language tag: ${chosen}`);
+        await runtime.run(SetSetting, { key: LOCALE_SETTING, value: tag, scope });
+        return { locale: tag };
+      },
+      "Set the display language",
+    ),
+    menu(SetLanguage, {
+      menu: "view",
+      title: "Display Language…",
+      group: "9",
+      icon: "asset:language.svg",
     }),
     menu(ToggleTheme, { menu: "view", title: "Toggle Dark Mode", group: "8" }),
     menu(ShowSettings, { menu: "view", title: "Settings", group: "9", key: "Ctrl+," }),

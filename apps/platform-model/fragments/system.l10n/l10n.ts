@@ -17,7 +17,7 @@ import {
   type MessageParams,
   type Translate,
 } from "./api.ts";
-import { canonicalLocale, formatMessage, localeChain } from "./format.ts";
+import { canonicalLocale, formatMessage, languageName, localeChain } from "./format.ts";
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
@@ -93,6 +93,14 @@ export class WorkspaceL10n implements L10nApi {
 
   async asset(namespace: string, file: string) {
     return assetUrl(this.#workspace.registry.assets(), namespace, file, await this.locale());
+  }
+
+  canonical(tag: string) {
+    return canonicalLocale(tag);
+  }
+
+  languageName(tag: string) {
+    return languageName(tag);
   }
 
   async menus<

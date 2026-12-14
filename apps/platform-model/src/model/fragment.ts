@@ -24,14 +24,12 @@
 // fragment.jsonc + fragment.<aspect>.jsonc manifests (ADR 2026-11-18-fragment-manifest-and-extension-points).
 
 import type { FilesApi } from "@statewalker/webrun-files";
-import type { FilesSpec } from "../storage/files-backends.ts";
-import type { Kv } from "../storage/kv.ts";
-import type { ViewType } from "../views/runtime-views.ts";
 import type { Adaptable, Level } from "./adaptable.ts";
 import type { JsonSchema } from "./json-schema.ts";
 import { isId, MAX_TOOL_NAME, ownsKey, TOOL_EXPOSURES, toolName } from "./keys.ts";
 import type { Registry } from "./registry.ts";
 import { type RuntimeApi, Settings } from "./runtime-api.ts";
+import type { FilesSpec, Kv } from "./storage.ts";
 import type {
   AdapterToken,
   CommandAccess,
@@ -40,6 +38,7 @@ import type {
   View,
   ViewToken,
 } from "./tokens.ts";
+import type { ViewType } from "./views.ts";
 import type { Project, Resource, Workspace } from "./workspace.ts";
 
 // ---- the server half ----------------------------------------------------------------------------
