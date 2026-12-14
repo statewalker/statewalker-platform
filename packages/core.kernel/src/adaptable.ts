@@ -3,8 +3,8 @@
 // adapter; the answer is cached until the registry changes. Lookup is synchronous: a provider
 // whose work is slow or remote returns an object with async methods.
 
-import type { Registry } from "./registry.ts";
-import type { AdapterToken } from "./tokens.ts";
+import type { Registry } from "./registry.js";
+import type { AdapterToken } from "./tokens.js";
 
 export type Level = "workspace" | "project" | "resource";
 

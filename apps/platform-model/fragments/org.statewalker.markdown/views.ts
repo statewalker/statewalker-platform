@@ -3,10 +3,15 @@
 // outline). Source of the editor: statewalker-platform apps/files/fragments/markdown (a CodeMirror
 // editor and its preview, contributed to the files fragment's `editors` point).
 
+import {
+  adapterToken,
+  provide,
+  type Rendition,
+  type View,
+  viewType,
+} from "@statewalker/core.kernel";
 import { act, bind, column, divider, list, row, text } from "../../src/a2ui/messages.ts";
 import { Editor, editorHead, editorRef, watchesOwn } from "../../src/a2ui/views.ts";
-import { provide, viewType } from "../../src/model/fragment.ts";
-import { adapterToken, type Rendition, type View } from "../../src/model/tokens.ts";
 import type { ViewRef } from "../../src/views/runtime-views.ts";
 import { FileContent } from "../system.files/api.ts";
 import { L10n } from "../system.l10n/api.ts";

@@ -2,7 +2,7 @@
 // MIME type (markdown, image, pdf; files as the fallback). It opens to a view object's ref: the
 // runtime publishes that object (src/views), and every connection gets its surface.
 
-import { viewToken } from "../model/tokens.ts";
+import { viewToken } from "@statewalker/core.kernel";
 import type { ViewRef } from "../views/runtime-views.ts";
 import { act, type Bound, type Component, row, text } from "./messages.ts";
 

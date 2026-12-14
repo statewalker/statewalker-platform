@@ -9,7 +9,7 @@
 // (statewalker-root subjects/platform/research/porcelain-walkthrough.md). Kept: the string id of
 // shared-adapters; the phantom type of the walkthrough.
 
-import type { JsonSchema } from "./json-schema.ts";
+import type { JsonSchema } from "./json-schema.js";
 
 /** Phantom fields: never set, only read by the compiler. */
 declare const ADAPTER: unique symbol;

@@ -2,9 +2,8 @@
 // a folder. The commands on files are the files fragment's (its operations); the explorer gives
 // them the selection (state.ts, `FileSelection`) and puts them in its menus (menus.ts).
 
-import { command } from "../../src/model/fragment.ts";
-import { Views } from "../../src/model/runtime-api.ts";
-import type { Workspace } from "../../src/model/workspace.ts";
+import type { Workspace } from "@statewalker/core.kernel";
+import { command, Views } from "@statewalker/core.kernel";
 import { CopyTo, MoveTo } from "../system.files/api.ts";
 import { L10n, type Translate } from "../system.l10n/api.ts";
 import { Workbench } from "../system.workbench/api.ts";

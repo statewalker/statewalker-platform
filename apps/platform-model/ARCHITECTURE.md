@@ -42,7 +42,7 @@ This document describes the prototype, now `apps/platform-model` on statewalker-
 ## Where code lives: by kind, one folder per fragment
 
 ```
-src/model/      the platform model, host-free: tokens, registry, handles, workspace, fragment format
+../../packages/core.kernel/   the platform model, host-free: tokens, registry, handles, workspace, fragment format
 src/cells/      the bodies of the three Durable Objects: runtime, fragment instance, profile
 src/storage/    persistence ports: the JSON kv, the registry of FilesApi backends
 src/hosts/      what differs per host: the Worker, the in-process host, files backends, entries
@@ -421,15 +421,15 @@ await workspace.require(Workbench).ask({
 
 | Call | Where | What it does |
 |---|---|---|
-| `adapterToken<T>(id)`, `commandToken<A, R>(id)`, `viewToken<R>(id)` | `src/model/tokens.ts` | typed ids |
-| `defineFragment`, `defineServer`, `provide`, `command` | `src/model/fragment.ts` | the fragment format |
-| `contribute(registry, fragment, link, scope)`, `checkRequires(registry, fragments)` | `src/model/fragment.ts` | registration, then the dependency check |
-| `registry.add` / `addCommand` / `removeSource` / `match` / `view` / `has` | `src/model/registry.ts` | the table |
-| `handle.get(token)` / `require(token)` / `getById(id)` / `list()` | `src/model/adaptable.ts` | lookup, walking up to the parent |
-| `workspace.resolve(uri)` / `resource(uri)`, `resource.view(token, params).open()` | `src/model/workspace.ts` | URIs and views |
-| `resource.memo(key, compute)` / `changed()` | `src/model/workspace.ts` | derived values, recomputed after a change |
-| `Settings`, `Vault`, `RuntimeApi` | `src/model/runtime-api.ts` | what every runtime provides |
+| `adapterToken<T>(id)`, `commandToken<A, R>(id)`, `viewToken<R>(id)` | `packages/core.kernel/src/tokens.ts` | typed ids |
+| `defineFragment`, `defineServer`, `provide`, `command` | `packages/core.kernel/src/fragment.ts` | the fragment format |
+| `contribute(registry, fragment, link, scope)`, `checkRequires(registry, fragments)` | `packages/core.kernel/src/fragment.ts` | registration, then the dependency check |
+| `registry.add` / `addCommand` / `removeSource` / `match` / `view` / `has` | `packages/core.kernel/src/registry.ts` | the table |
+| `handle.get(token)` / `require(token)` / `getById(id)` / `list()` | `packages/core.kernel/src/adaptable.ts` | lookup, walking up to the parent |
+| `workspace.resolve(uri)` / `resource(uri)`, `resource.view(token, params).open()` | `packages/core.kernel/src/workspace.ts` | URIs and views |
+| `resource.memo(key, compute)` / `changed()` | `packages/core.kernel/src/workspace.ts` | derived values, recomputed after a change |
+| `Settings`, `Vault`, `RuntimeApi` | `packages/core.kernel/src/runtime-api.ts` | what every runtime provides |
 | `registerFilesBackend(name, open)`, `FilesSpec` | `src/storage/files-backends.ts` | FilesApi backends per host |
 | `runtime.run(id, args)` / `commands()` / `readContent(uri)` / `serve(port)` | `src/cells/runtime-cell.ts` | the client surface (the edge: `src/hosts/edge.ts`, the methods by caller: `src/cells/rpc.ts`), reached from outside through `entry(token, …)` and `admit(token, …)`, which run the authorizer (`@statewalker/core.access`); `serve` serves the view hub to one connection. `call(uri, id, method, args)` and `open` are debug only |
-| `viewType({...})`, `Views` (`open`, `reload`, `close`, `list`) | `src/model/fragment.ts`, `src/model/runtime-api.ts` | view types and the hub, for fragments |
+| `viewType({...})`, `Views` (`open`, `reload`, `close`, `list`) | `packages/core.kernel/src/fragment.ts`, `packages/core.kernel/src/runtime-api.ts` | view types and the hub, for fragments |
 | `ViewHub`, `serve(hub, port)`, `ViewClient` | `src/views/` | the hub, one connection, a subscriber without a screen |

@@ -1483,6 +1483,21 @@ platform's libraries are `@statewalker/core.{domain}[.{aspect}]`, aspects none, 
 The old kernel stays `kernel-legacy.core` until it is retired (#760): published and retired names
 are not renamed.
 
+## 30. The model as a package: `@statewalker/core.kernel` (statewalker-root#759, S2)
+
+- `src/model/` is now `packages/core.kernel` (`src/*.ts` unchanged but their relative imports,
+  `.ts` → `.js`), private at 0.0.0. Its main entry re-exports every module but `views.ts`, which is
+  the entry `@statewalker/core.kernel/views`: its `View` (a view object) and the tokens' `View` (an
+  adapter that opens) share a name. `test/model.test.ts` moved with it (`tests/model.test.ts`).
+- Every import of `src/model/*.ts` here is now `@statewalker/core.kernel` (or `/views` from
+  `src/views/runtime-views.ts`), run from its `dist/` like `core.access`.
+- `test/architecture.test.ts` loses "src/model imports only itself": the package's own
+  dependencies (`@statewalker/webrun-files` only) now keep it from importing the runtime. The
+  api.ts rule's allowance for `src/model/tokens.ts` and `json-schema.ts` goes with the folder: an
+  `api.ts` may import anything of `@statewalker/core.kernel` now, since the test checks only
+  relative imports. Narrowing that again (tokens and types only) is a question for the package's
+  `exports` once the API review settles what the model exposes.
+
 ## Open, not answered here
 
 

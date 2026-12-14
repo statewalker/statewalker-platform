@@ -3,7 +3,7 @@
 // them and re-exports these: the model imports nothing outside itself (statewalker-root#759, S0).
 
 import type { Component } from "./a2ui.ts";
-import type { CommandScope } from "./fragment.ts";
+import type { CommandScope } from "./fragment.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view's values are whatever JSON its type keeps
 type Json = Record<string, any>;

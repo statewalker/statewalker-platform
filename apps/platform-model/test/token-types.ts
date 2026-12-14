@@ -1,13 +1,19 @@
 // Compile-time checks of the typed tokens, run by `tsc --noEmit` (not by Vitest): every line
 // under `@ts-expect-error` must fail to compile, or tsc reports the directive as unused.
 
+import type { Resource } from "@statewalker/core.kernel";
+import {
+  adapterToken,
+  command,
+  defineFragment,
+  defineServer,
+  provide,
+  type View,
+} from "@statewalker/core.kernel";
 import { Html } from "../fragments/org.statewalker.markdown/api.ts";
 import { FileContent, SaveFile } from "../fragments/system.files/api.ts";
 import { button } from "../src/a2ui/messages.ts";
 import { Editor } from "../src/a2ui/views.ts";
-import { command, defineFragment, defineServer, provide } from "../src/model/fragment.ts";
-import { adapterToken, type View } from "../src/model/tokens.ts";
-import type { Resource } from "../src/model/workspace.ts";
 
 declare const resource: Resource;
 

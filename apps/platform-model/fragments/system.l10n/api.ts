@@ -17,7 +17,7 @@
 //   page.<…>                               the page's own texts (the workbench's)
 // Any other key is the fragment's own, read with `translator(namespace)`.
 
-import { adapterToken } from "../../src/model/tokens.ts";
+import { adapterToken } from "@statewalker/core.kernel";
 
 export const ID = "system.l10n";
 /** The interface language's setting: a BCP 47 tag ("fr", "pt-BR"). */

@@ -2,7 +2,7 @@
 // and its page's view object id. A connection is a project of the workspace, `s3-<id>`, whose
 // storage is `{ backend: "s3", s3: { … } }`; its secret key is never answered back.
 
-import { commandToken } from "../../src/model/tokens.ts";
+import { commandToken } from "@statewalker/core.kernel";
 
 export const ID = "system.s3";
 

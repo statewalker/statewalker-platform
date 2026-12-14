@@ -22,10 +22,8 @@
 // system.settings (categories, the settings page), as apps/files uses them; the settings dialog
 // after Theia's preferences view (groups as a tree, search, User and Workspace scopes, reset).
 
-import { viewType } from "../../src/model/fragment.ts";
-import { Settings, Views } from "../../src/model/runtime-api.ts";
-import { commandToken } from "../../src/model/tokens.ts";
-import type { Workspace } from "../../src/model/workspace.ts";
+import type { Workspace } from "@statewalker/core.kernel";
+import { commandToken, Settings, Views, viewType } from "@statewalker/core.kernel";
 import { L10n, type Translate } from "../system.l10n/api.ts";
 import { SetSetting, THEME_SETTING, ID as WORKBENCH, Workbench } from "./api.ts";
 import { WORKBENCH_TYPE, type WorkbenchState } from "./state.ts";

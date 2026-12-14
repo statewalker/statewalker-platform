@@ -9,8 +9,8 @@
 // `notify`, used by apps/files' commands). Simplified: no dialog types by id, no progress, no
 // timeouts; pending dialogs live in memory (a runtime put to sleep forgets them).
 
-import { Views } from "../../src/model/runtime-api.ts";
-import type { Workspace } from "../../src/model/workspace.ts";
+import type { Workspace } from "@statewalker/core.kernel";
+import { Views } from "@statewalker/core.kernel";
 import {
   type DialogAnswer,
   type DialogSpec,

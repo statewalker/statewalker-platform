@@ -4,8 +4,7 @@
 // them as on any other storage; a page to add, test, edit and remove them (views.ts), and menu
 // items in File, the explorer's toolbar and Settings.
 
-import { defineFragment, menu } from "../../src/model/fragment.ts";
-import { Views } from "../../src/model/runtime-api.ts";
+import { defineFragment, menu, Views } from "@statewalker/core.kernel";
 import { TITLE_MENU } from "../system.explorer/api.ts";
 import { ProjectFiles } from "../system.files/api.ts";
 import { L10n } from "../system.l10n/api.ts";

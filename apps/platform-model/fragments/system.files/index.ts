@@ -11,8 +11,14 @@
 // Replaces (for the prototype): files.core FilesApi + mount table, workspace.core's ContentRead/
 // ContentWrite/Text adapters and files:* commands; apps/files fragments/files' storages (NOTES.md §2).
 
-import { defineFragment, messages, setting, settingsGroup } from "../../src/model/fragment.ts";
-import { Settings, Views } from "../../src/model/runtime-api.ts";
+import {
+  defineFragment,
+  messages,
+  Settings,
+  setting,
+  settingsGroup,
+  Views,
+} from "@statewalker/core.kernel";
 import { L10n } from "../system.l10n/api.ts";
 import { Workbench } from "../system.workbench/api.ts";
 import { adapters } from "./adapters.ts";

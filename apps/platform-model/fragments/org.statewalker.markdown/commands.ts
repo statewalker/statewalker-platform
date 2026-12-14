@@ -1,4 +1,4 @@
-import { command } from "../../src/model/fragment.ts";
+import { command } from "@statewalker/core.kernel";
 import { FileContent } from "../system.files/api.ts";
 import { L10n } from "../system.l10n/api.ts";
 import { outline } from "./adapters.ts";

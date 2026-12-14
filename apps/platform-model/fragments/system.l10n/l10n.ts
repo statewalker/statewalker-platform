@@ -7,9 +7,8 @@
 // text always wins over a pack's. Plurals (not in system.l10n): with a numeric `count`, the key's
 // `Intl.PluralRules` form comes first (`items.few`: "{count} элемента").
 
-import type { Assets, Bundle } from "../../src/model/registry.ts";
-import { Settings } from "../../src/model/runtime-api.ts";
-import type { Workspace } from "../../src/model/workspace.ts";
+import type { Assets, Bundle, Workspace } from "@statewalker/core.kernel";
+import { Settings } from "@statewalker/core.kernel";
 import {
   DEFAULT_LOCALE,
   type L10nApi,

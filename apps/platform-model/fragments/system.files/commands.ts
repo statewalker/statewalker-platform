@@ -2,9 +2,8 @@
 // URI. Each goes through `FileContent` / `ProjectFiles` (so writes mark the resource changed and
 // open views follow); none knows a backend.
 
-import { fromBase64, toBase64 } from "../../src/model/base64.ts";
-import { command } from "../../src/model/fragment.ts";
-import type { Workspace } from "../../src/model/workspace.ts";
+import type { Workspace } from "@statewalker/core.kernel";
+import { command, fromBase64, toBase64 } from "@statewalker/core.kernel";
 import { L10n } from "../system.l10n/api.ts";
 import {
   type Entry,

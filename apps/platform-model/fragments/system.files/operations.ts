@@ -4,10 +4,14 @@
 // workspace what changed, which reloads the views showing it. A command with no `uri` takes the
 // `FileSelection` (the explorer provides it); a new or renamed entry is revealed there.
 
-import { fromBase64, toBase64 } from "../../src/model/base64.ts";
-import { command } from "../../src/model/fragment.ts";
-import { Settings } from "../../src/model/runtime-api.ts";
-import { mountPointOf, type Workspace } from "../../src/model/workspace.ts";
+import {
+  command,
+  fromBase64,
+  mountPointOf,
+  Settings,
+  toBase64,
+  type Workspace,
+} from "@statewalker/core.kernel";
 import { L10n, type Translate } from "../system.l10n/api.ts";
 import { Workbench } from "../system.workbench/api.ts";
 import {

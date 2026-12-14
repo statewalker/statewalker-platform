@@ -3,6 +3,7 @@
 // by a page holding the password (the vault agent on the page's storage connection), and only a
 // reference is stored with the mount.
 
+import { Vault } from "@statewalker/core.kernel";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
@@ -11,7 +12,6 @@ import { AddConnection, RemoveConnection } from "../fragments/system.s3/api.ts";
 import { viaFetch } from "../scripts/scenario.ts";
 import { USER_MOUNTS } from "../src/cells/runtime-cell.ts";
 import { localHost } from "../src/hosts/local-host.ts";
-import { Vault } from "../src/model/runtime-api.ts";
 import { servePageFiles } from "../src/storage/page-files.ts";
 import { vaultAgent } from "../src/vault/vault-client.ts";
 

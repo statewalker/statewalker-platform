@@ -3,10 +3,9 @@
 // (a FilesApi from the host's backends, storage/files-backends.ts; opened once per spec while the
 // instance is awake; a failed open is retried on the next call, a refused grant may come later).
 
+import type { Catalog, ServerContext } from "@statewalker/core.kernel";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import type { FilesApi } from "@statewalker/webrun-files";
-import type { Catalog } from "../model/catalog.ts";
-import type { ServerContext } from "../model/fragment.ts";
 import { type FilesSpec, openFiles } from "../storage/files-backends.ts";
 import { type Kv, sqlKv } from "../storage/kv.ts";
 import "../storage/s3/backend.ts"; // the "s3" backend: every host

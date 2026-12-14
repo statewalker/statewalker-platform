@@ -1,6 +1,6 @@
 // The markdown fragment's server half: the recently opened notes, in its instance's kv.
 
-import { defineServer, type FragmentLink } from "../../src/model/fragment.ts";
+import { defineServer, type FragmentLink } from "@statewalker/core.kernel";
 
 export const settings = { theme: "plain" };
 

@@ -8,10 +8,11 @@ import {
   defineFragment,
   menu,
   provide,
+  Settings,
   setting,
   settingsGroup,
-} from "../../src/model/fragment.ts";
-import { Settings, Views } from "../../src/model/runtime-api.ts";
+  Views,
+} from "@statewalker/core.kernel";
 import { L10n, LOCALE_SETTING } from "../system.l10n/api.ts";
 import {
   Notify,

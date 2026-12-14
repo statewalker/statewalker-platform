@@ -4,7 +4,7 @@
 // the selection of the view last used. Source: statewalker-platform apps/files
 // fragments/system.files/fragment.client.jsonc (menus, keybindings).
 
-import { menu } from "../../src/model/fragment.ts";
+import { menu } from "@statewalker/core.kernel";
 import {
   ConfigureDefaultEditor,
   Copy,

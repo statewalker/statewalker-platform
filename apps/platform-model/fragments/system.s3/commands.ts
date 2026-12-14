@@ -10,9 +10,8 @@
 // (add, edit, remove, test, list; the id from the name; a changed endpoint, bucket, prefix or key
 // id asks for the secret again).
 
-import { command } from "../../src/model/fragment.ts";
-import { isVaultRef, Vault, Views } from "../../src/model/runtime-api.ts";
-import type { Project, Workspace } from "../../src/model/workspace.ts";
+import type { Project, Workspace } from "@statewalker/core.kernel";
+import { command, isVaultRef, Vault, Views } from "@statewalker/core.kernel";
 import type { S3Connection } from "../../src/storage/s3/backend.ts";
 import { ProjectFiles } from "../system.files/api.ts";
 import { L10n, type Translate } from "../system.l10n/api.ts";

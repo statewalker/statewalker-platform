@@ -2,7 +2,7 @@
 // fragment's content, the recently opened notes, and its save command.
 // Source of the pattern: do-active-runtime's markdown fragment.
 
-import { defineFragment, setting, settingsGroup } from "../../src/model/fragment.ts";
+import { defineFragment, setting, settingsGroup } from "@statewalker/core.kernel";
 import { FileContent } from "../system.files/api.ts";
 import { L10n } from "../system.l10n/api.ts";
 import { adapters } from "./adapters.ts";

@@ -2,8 +2,8 @@
 // fragment, through its api.ts) in the runtime's process, so the markdown instance wakes only for
 // its own data (the recent list).
 
-import { provide } from "../../src/model/fragment.ts";
-import type { Resource } from "../../src/model/workspace.ts";
+import type { Resource } from "@statewalker/core.kernel";
+import { provide } from "@statewalker/core.kernel";
 import { FileContent } from "../system.files/api.ts";
 import { type Heading, ID, Outline, RecentNotes } from "./api.ts";
 import type { Link } from "./server.ts";

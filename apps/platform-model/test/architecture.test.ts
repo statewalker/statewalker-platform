@@ -41,8 +41,7 @@ test("fragments, apps and the page import other fragments through their api.ts o
 });
 
 test("an api.ts imports only the platform's types and tokens and other api.ts files", () => {
-  const allowed =
-    /^(src\/model\/tokens\.ts|src\/model\/json-schema\.ts|src\/a2ui\/|src\/storage\/files-backends\.ts|fragments\/[^/]+\/api\.ts)/;
+  const allowed = /^(src\/a2ui\/|src\/storage\/files-backends\.ts|fragments\/[^/]+\/api\.ts)/;
   const offences: string[] = [];
   for (const file of files("fragments").filter((f) => f.endsWith("/api.ts")))
     for (const { path, typeOnly } of importsOf(file))
@@ -52,16 +51,8 @@ test("an api.ts imports only the platform's types and tokens and other api.ts fi
 });
 
 // The module split (statewalker-root#759, step S0): packages cannot import each other in a cycle,
-// so the model names only its own types, and fragments' contracts form no cycle.
-
-test("src/model imports only itself (and packages)", () => {
-  const offences = files("src/model").flatMap((file) =>
-    importsOf(file)
-      .filter(({ path }) => !path.startsWith("src/model/"))
-      .map(({ path }) => `${file} -> ${path}`),
-  );
-  expect(offences).toEqual([]);
-});
+// so fragments' contracts form no cycle. The model is now the package `@statewalker/core.kernel`
+// (S2), whose own dependencies keep it from importing the runtime.
 
 test("fragments' imports of each other form no cycle", () => {
   const edges = new Map<string, Set<string>>();

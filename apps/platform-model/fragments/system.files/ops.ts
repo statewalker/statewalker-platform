@@ -6,11 +6,10 @@
 // clashes, free names, a folder never into itself, open tabs following) and packages/files.core
 // (the composite's cross-mount copy). Simplified: one dialog per clash (no "apply to all").
 
+import type { Resource, Workspace } from "@statewalker/core.kernel";
+import { childUri, nameOf, parentUri, Views, within } from "@statewalker/core.kernel";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { Editor } from "../../src/a2ui/views.ts";
-import { Views } from "../../src/model/runtime-api.ts";
-import { childUri, nameOf, parentUri, within } from "../../src/model/uris.ts";
-import type { Resource, Workspace } from "../../src/model/workspace.ts";
 import { L10n } from "../system.l10n/api.ts";
 import { Workbench } from "../system.workbench/api.ts";
 import { ID as FILES, type OnClash, ProjectFiles } from "./api.ts";

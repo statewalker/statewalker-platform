@@ -14,8 +14,8 @@
 //   - the snapshot (refs and subscriber fields) reopens the objects after a sleep: a type reloads
 //     its data from its params, so an editor reads its resource again, its draft on top.
 
+import { type CommandScope, withCaller } from "@statewalker/core.kernel";
 import type { Component } from "../a2ui/messages.ts";
-import { type CommandScope, withCaller } from "../model/fragment.ts";
 import {
   type A2uiForm,
   type defineViewType,
@@ -27,9 +27,9 @@ import {
 // biome-ignore lint/suspicious/noExplicitAny: a view's values are whatever JSON its type keeps
 type Json = Record<string, any>;
 
-export type { ActionContext, View, ViewRef, ViewType } from "../model/views.ts";
+export type { ActionContext, View, ViewRef, ViewType } from "@statewalker/core.kernel/views";
 
-import type { View, ViewRef, ViewType } from "../model/views.ts";
+import type { View, ViewRef, ViewType } from "@statewalker/core.kernel/views";
 
 /** How long typing pauses before an `autosave` action runs. */
 export const AUTOSAVE_MS = 500;

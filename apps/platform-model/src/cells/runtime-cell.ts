@@ -37,26 +37,30 @@ import {
   type Level,
   revocationId,
 } from "@statewalker/core.access";
-import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
-import type { Adaptable } from "../model/adaptable.ts";
-import type { Catalog } from "../model/catalog.ts";
-import { checkRequires, contribute } from "../model/fragment.ts";
-import { validate } from "../model/json-schema.ts";
-import { commandOfTool, MAX_TOOL_NAME, toolName } from "../model/keys.ts";
-import { Registry } from "../model/registry.ts";
+import type { Adaptable, Catalog } from "@statewalker/core.kernel";
 import {
   Content,
+  checkRequires,
+  commandOfTool,
+  contribute,
   isVaultRef,
+  MAX_TOOL_NAME,
   PageFiles,
+  type ProjectDeclaration,
+  Registry,
+  ResourceView,
   type RuntimeApi,
   Settings,
   type SettingsApi,
+  toolName,
   Vault,
   type VaultApi,
   Views,
+  validate,
   vaultRef,
-} from "../model/runtime-api.ts";
-import { type ProjectDeclaration, ResourceView, Workspace } from "../model/workspace.ts";
+  Workspace,
+} from "@statewalker/core.kernel";
+import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import type { FilesSpec } from "../storage/files-backends.ts";
 import { filesBackends } from "../storage/files-backends.ts";
 import { type Kv, sqlKv } from "../storage/kv.ts";
