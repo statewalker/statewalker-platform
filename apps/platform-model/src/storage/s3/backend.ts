@@ -14,7 +14,7 @@ import { S3FilesApi } from "@statewalker/webrun-files-s3";
 import { registerFilesBackend } from "../files-backends.ts";
 import { installDomParser } from "./dom-parser.ts";
 
-export type { S3Connection } from "../../model/storage.ts";
+export type { S3Connection } from "@statewalker/core.kernel";
 
 /** S3FilesApi, except that a write of no chunks creates an empty file, as every other FilesApi
  * does (S3FilesApi sends no request then): New File writes no bytes. */

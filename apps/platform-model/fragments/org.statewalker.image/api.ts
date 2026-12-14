@@ -1,6 +1,6 @@
 // The image fragment's public contract: types and tokens only.
 
-import { type Rendition, viewToken } from "../../src/model/tokens.ts";
+import { type Rendition, viewToken } from "@statewalker/core.kernel";
 
 export const ID = "org.statewalker.image";
 

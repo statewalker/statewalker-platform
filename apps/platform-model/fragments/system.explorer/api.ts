@@ -3,7 +3,7 @@
 // move, delete, the clipboard, mounts) are the files fragment's (fragments/system.files/api.ts); the
 // explorer provides their selection (`FileSelection`) and puts them in its menus.
 
-import { commandToken } from "../../src/model/tokens.ts";
+import { commandToken } from "@statewalker/core.kernel";
 import type { OnClash } from "../system.files/api.ts";
 
 export const ID = "system.explorer";

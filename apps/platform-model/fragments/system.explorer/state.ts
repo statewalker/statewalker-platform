@@ -10,9 +10,8 @@
 //
 // Source: statewalker-platform apps/files fragments/system.files/client/selection.ts.
 
-import { Views } from "../../src/model/runtime-api.ts";
-import { adapterToken } from "../../src/model/tokens.ts";
-import type { Workspace } from "../../src/model/workspace.ts";
+import type { Workspace } from "@statewalker/core.kernel";
+import { adapterToken, Views } from "@statewalker/core.kernel";
 import type { FileSelectionApi } from "../system.files/api.ts";
 import { Workbench } from "../system.workbench/api.ts";
 import { EXPLORER_VIEW, ID, isExplorerId, MOUNTS_VIEW, PROPERTIES_VIEW } from "./api.ts";

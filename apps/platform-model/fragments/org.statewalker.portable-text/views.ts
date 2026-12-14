@@ -3,10 +3,9 @@
 // picks it), and its view object, the same shape as the Markdown editor's: the Markdown is a
 // draft field every connection shares, Save (or a pause in typing) writes it, a write from anywhere reloads it.
 
+import { adapterToken, provide, type View, viewType } from "@statewalker/core.kernel";
 import { act, bind, column, row, text } from "../../src/a2ui/messages.ts";
 import { Editor, editorHead, editorRef, watchesOwn } from "../../src/a2ui/views.ts";
-import { provide, viewType } from "../../src/model/fragment.ts";
-import { adapterToken, type View } from "../../src/model/tokens.ts";
 import type { ViewRef } from "../../src/views/runtime-views.ts";
 import { FileContent } from "../system.files/api.ts";
 import { L10n } from "../system.l10n/api.ts";

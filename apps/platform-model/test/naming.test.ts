@@ -2,18 +2,20 @@
 // fragment's id, tool names, and the folder <-> id <-> `api.ts` mapping of every fragment here.
 
 import { existsSync, readdirSync } from "node:fs";
-import { expect, test } from "vitest";
-import { catalog } from "../apps/catalog.ts";
-import { checkKeys, command, defineFragment } from "../src/model/fragment.ts";
 import {
+  checkKeys,
+  command,
   commandOfTool,
+  commandToken,
+  defineFragment,
   isId,
   MAX_TOOL_NAME,
   ownsKey,
   splitKey,
   toolName,
-} from "../src/model/keys.ts";
-import { commandToken } from "../src/model/tokens.ts";
+} from "@statewalker/core.kernel";
+import { expect, test } from "vitest";
+import { catalog } from "../apps/catalog.ts";
 
 const run = async () => undefined;
 

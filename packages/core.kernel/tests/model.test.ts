@@ -1,10 +1,10 @@
 // The adapter rules the scenario does not show.
 
 import { describe, expect, test } from "vitest";
-import type { Adaptable } from "../src/model/adaptable.ts";
-import { Registry } from "../src/model/registry.ts";
-import { adapterToken } from "../src/model/tokens.ts";
-import { type Project, parseUri, Workspace } from "../src/model/workspace.ts";
+import type { Adaptable } from "../src/adaptable.js";
+import { Registry } from "../src/registry.js";
+import { adapterToken } from "../src/tokens.js";
+import { type Project, parseUri, Workspace } from "../src/workspace.js";
 
 const workspace = () => new Workspace({ id: "t/w", registry: new Registry(), projects: ["p"] });
 const at = (ws: Workspace, uri: string) => ws.resolve(uri) as Adaptable;

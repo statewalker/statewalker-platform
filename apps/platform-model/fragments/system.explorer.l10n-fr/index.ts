@@ -1,6 +1,6 @@
 // Sidecar of the explorer fragment: its French texts (messages.json), shipped apart from it.
 
-import { defineSidecar } from "../../src/model/fragment.ts";
+import { defineSidecar } from "@statewalker/core.kernel";
 import { ID as EXPLORER } from "../system.explorer/api.ts";
 import messages from "./messages.json" with { type: "json" };
 

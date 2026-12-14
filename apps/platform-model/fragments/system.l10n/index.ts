@@ -6,8 +6,7 @@
 // them to each of their runtimes; the runtime writes menus, views and dialogs in it, and every
 // view reloads when it changes (`system.workbench/set-setting`).
 
-import { defineFragment, provide, setting } from "../../src/model/fragment.ts";
-import { Settings } from "../../src/model/runtime-api.ts";
+import { defineFragment, provide, Settings, setting } from "@statewalker/core.kernel";
 import { DEFAULT_LOCALE, ID as L10N, L10n } from "./api.ts";
 import { languageName } from "./format.ts";
 import { WorkspaceL10n } from "./l10n.ts";

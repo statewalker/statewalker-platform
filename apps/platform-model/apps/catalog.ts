@@ -1,5 +1,6 @@
 // PROTOTYPE: what this host can run: the applications and every fragment, bundled with the Worker.
 
+import { newCatalog } from "@statewalker/core.kernel";
 import image from "../fragments/org.statewalker.image/index.ts";
 import imageDe from "../fragments/org.statewalker.image.l10n-de/index.ts";
 import imageFr from "../fragments/org.statewalker.image.l10n-fr/index.ts";
@@ -30,7 +31,6 @@ import workbench from "../fragments/system.workbench/index.ts";
 import workbenchDe from "../fragments/system.workbench.l10n-de/index.ts";
 import workbenchFr from "../fragments/system.workbench.l10n-fr/index.ts";
 import workbenchRu from "../fragments/system.workbench.l10n-ru/index.ts";
-import { newCatalog } from "../src/model/catalog.ts";
 import { filesApp } from "./files.ts";
 import { notesApp } from "./notes.ts";
 

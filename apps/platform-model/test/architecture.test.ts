@@ -41,8 +41,7 @@ test("fragments, apps and the page import other fragments through their api.ts o
 });
 
 test("an api.ts imports only the platform's types and tokens and other api.ts files", () => {
-  const allowed =
-    /^(src\/model\/tokens\.ts|src\/model\/json-schema\.ts|src\/a2ui\/|src\/storage\/files-backends\.ts|fragments\/[^/]+\/api\.ts)/;
+  const allowed = /^(src\/a2ui\/|src\/storage\/files-backends\.ts|fragments\/[^/]+\/api\.ts)/;
   const offences: string[] = [];
   for (const file of files("fragments").filter((f) => f.endsWith("/api.ts")))
     for (const { path, typeOnly } of importsOf(file))
@@ -51,17 +50,53 @@ test("an api.ts imports only the platform's types and tokens and other api.ts fi
   expect(offences).toEqual([]);
 });
 
-// The module split (statewalker-root#759, step S0): packages cannot import each other in a cycle,
-// so the model names only its own types, and fragments' contracts form no cycle.
-
-test("src/model imports only itself (and packages)", () => {
-  const offences = files("src/model").flatMap((file) =>
-    importsOf(file)
-      .filter(({ path }) => !path.startsWith("src/model/"))
-      .map(({ path }) => `${file} -> ${path}`),
+// What an api.ts may take from the model (`@statewalker/core.kernel`): only what its `tokens.ts`
+// and `json-schema.ts` export, as when they were `src/model/` files (statewalker-root#759, S2).
+const kernelSrc = resolve(root, "../../packages/core.kernel/src");
+const exportedNames = (file: string) =>
+  new Set(
+    [
+      ...readFileSync(join(kernelSrc, file), "utf8").matchAll(
+        /^export (?:declare )?(?:const|function|interface|type|class|enum) ([A-Za-z0-9_]+)/gm,
+      ),
+    ].map((m) => m[1]),
   );
+const kernelImportsOf = (file: string) =>
+  [
+    ...readFileSync(join(root, file), "utf8").matchAll(
+      /^(?:import|export) (?:type )?\{([^}]*)\} from "@statewalker\/core\.kernel(\/[^"]*)?"/gms,
+    ),
+  ].flatMap((m) =>
+    m[2]
+      ? [`@statewalker/core.kernel${m[2]}`]
+      : (m[1] ?? "")
+          .split(",")
+          .map(
+            (n) =>
+              n
+                .trim()
+                .replace(/^type /, "")
+                .split(/\s+as\s+/)[0] ?? "",
+          )
+          .filter(Boolean),
+  );
+
+test("an api.ts takes only tokens and schema types from @statewalker/core.kernel", () => {
+  const allowed = new Set([...exportedNames("tokens.ts"), ...exportedNames("json-schema.ts")]);
+  expect(allowed.has("commandToken")).toBe(true);
+  const offences = files("fragments")
+    .filter((f) => f.endsWith("/api.ts"))
+    .flatMap((file) =>
+      kernelImportsOf(file)
+        .filter((name) => !allowed.has(name))
+        .map((name) => `${file} -> ${name}`),
+    );
   expect(offences).toEqual([]);
 });
+
+// The module split (statewalker-root#759, step S0): packages cannot import each other in a cycle,
+// so fragments' contracts form no cycle. The model is now the package `@statewalker/core.kernel`
+// (S2), whose own dependencies keep it from importing the runtime.
 
 test("fragments' imports of each other form no cycle", () => {
   const edges = new Map<string, Set<string>>();

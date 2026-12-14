@@ -5,7 +5,7 @@
 //     React (one chunk of the page's build), Markdown in and out through @portabletext/markdown.
 // Source: statewalker-platform apps/files fragments/portable-text.
 
-import { defineFragment } from "../../src/model/fragment.ts";
+import { defineFragment } from "@statewalker/core.kernel";
 import { FileContent } from "../system.files/api.ts";
 import { L10n } from "../system.l10n/api.ts";
 import { ID as PORTABLE_TEXT, RICH_TEXT_EDITOR } from "./api.ts";

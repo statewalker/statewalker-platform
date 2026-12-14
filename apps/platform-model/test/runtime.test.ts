@@ -1,5 +1,6 @@
 // Changing a runtime's fragments: a set that does not hold together is refused and not stored.
 
+import { command, commandToken, defineFragment, newCatalog } from "@statewalker/core.kernel";
 import { beforeEach, expect, test } from "vitest";
 import { catalog as notesCatalog } from "../apps/catalog.ts";
 import { notesApp } from "../apps/notes.ts";
@@ -7,9 +8,6 @@ import { ID as IMAGE } from "../fragments/org.statewalker.image/api.ts";
 import { ID as MARKDOWN } from "../fragments/org.statewalker.markdown/api.ts";
 import { ID as FILES } from "../fragments/system.files/api.ts";
 import { localHost } from "../src/hosts/local-host.ts";
-import { newCatalog } from "../src/model/catalog.ts";
-import { command, defineFragment } from "../src/model/fragment.ts";
-import { commandToken } from "../src/model/tokens.ts";
 
 // A fragment declaring a command under the markdown fragment's id.
 const clash = defineFragment({

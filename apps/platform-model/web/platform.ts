@@ -11,8 +11,8 @@
 // runtime's user ("<user>/<name>"), from the development issuer (POST /auth/dev-login, Q1): a
 // header on requests, `?token=` on the WebSocket's URL.
 
+import type { CommandToken } from "@statewalker/core.kernel";
 import { apiPath, contentPath, type Kind } from "../src/cells/rpc.ts";
-import type { CommandToken } from "../src/model/tokens.ts";
 import { type Port, socketPort } from "../src/views/runtime-views.ts";
 
 const params = new URLSearchParams(location.search);

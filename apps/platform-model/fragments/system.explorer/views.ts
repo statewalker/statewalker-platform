@@ -28,13 +28,16 @@
 // file-panel.tsx, panel.ts, properties.tsx, selection.ts). Simplified: the explorer selects one
 // entry (a panel several); no keyboard navigation inside the tree.
 
+import type { CommandScope, Project, Workspace } from "@statewalker/core.kernel";
+import {
+  type CommandToken,
+  commandToken,
+  Settings,
+  Views,
+  viewType,
+} from "@statewalker/core.kernel";
 import type { FileInfo } from "@statewalker/webrun-files";
 import { act, bind, column, row, text } from "../../src/a2ui/messages.ts";
-import type { CommandScope } from "../../src/model/fragment.ts";
-import { viewType } from "../../src/model/fragment.ts";
-import { Settings, Views } from "../../src/model/runtime-api.ts";
-import { type CommandToken, commandToken } from "../../src/model/tokens.ts";
-import type { Project, Workspace } from "../../src/model/workspace.ts";
 import type { View } from "../../src/views/runtime-views.ts";
 import {
   CopyPath,

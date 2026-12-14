@@ -1,6 +1,6 @@
 // The markdown fragment's public contract: types and tokens only.
 
-import { adapterToken, commandToken, type Rendition, viewToken } from "../../src/model/tokens.ts";
+import { adapterToken, commandToken, type Rendition, viewToken } from "@statewalker/core.kernel";
 
 export const ID = "org.statewalker.markdown";
 

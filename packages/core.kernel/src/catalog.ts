@@ -2,7 +2,7 @@
 // bundled with the Worker, one version each. In the real platform the catalog is versioned
 // archives (kernel-legacy.core archives.ts, resolver.ts).
 
-import type { AnyFragment } from "./fragment.ts";
+import type { AnyFragment } from "./fragment.js";
 
 export interface Application {
   id: string;

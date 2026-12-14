@@ -9,10 +9,11 @@ import {
   defineFragment,
   messages,
   provide,
+  Settings,
   setting,
   settingsGroup,
-} from "../../src/model/fragment.ts";
-import { Settings, Views } from "../../src/model/runtime-api.ts";
+  Views,
+} from "@statewalker/core.kernel";
 import { FileContent, FileSelection, ProjectFiles } from "../system.files/api.ts";
 import { L10n } from "../system.l10n/api.ts";
 import { Workbench } from "../system.workbench/api.ts";

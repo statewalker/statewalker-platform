@@ -9,6 +9,7 @@
 // host answers only the methods its kind lists (src/cells/rpc.ts).
 
 import { AuthError, hex, verifyToken } from "@statewalker/core.access";
+import type { Catalog } from "@statewalker/core.kernel";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { newFakeDoStorage } from "@statewalker/db-sqlite-do/fake";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
@@ -17,7 +18,6 @@ import { FragmentCell } from "../cells/fragment-cell.ts";
 import { ProfileCell } from "../cells/profile-cell.ts";
 import { dispatch, type Kind } from "../cells/rpc.ts";
 import { RuntimeCell } from "../cells/runtime-cell.ts";
-import type { Catalog } from "../model/catalog.ts";
 import type { Port } from "../views/runtime-views.ts";
 import { edge } from "./edge.ts";
 

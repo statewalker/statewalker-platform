@@ -1,8 +1,8 @@
 // The workbench fragment's public contract: dialogs and notifications for other fragments'
 // commands (the `Workbench` adapter), and its commands. Menus are not here: a fragment adds its
-// items with `menu()` (src/model/fragment.ts), the workbench shows them.
+// items with `menu()` (`@statewalker/core.kernel`), the workbench shows them.
 
-import { adapterToken, commandToken } from "../../src/model/tokens.ts";
+import { adapterToken, commandToken } from "@statewalker/core.kernel";
 
 export const ID = "system.workbench";
 /** The page's theme, "light" or "dark": a setting, set in the User scope (the profile). */

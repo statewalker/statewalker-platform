@@ -183,7 +183,7 @@ which is why esbuild stays in `devDependencies`.
 | Path | What it is |
 |---|---|
 | `ARCHITECTURE.md` | typed tokens, how fragments register adapters and commands, and how they import each other |
-| `src/model/` | the model, host-free: `tokens.ts`, `registry.ts`, `adaptable.ts`, `workspace.ts` (handles, URIs, views, memo), `fragment.ts` (the format, `contribute`, `checkRequires`), `runtime-api.ts` (`Settings`, `Vault`), `catalog.ts` |
+| `../../packages/core.kernel/src/` (`@statewalker/core.kernel`) | the model, host-free: `tokens.ts`, `registry.ts`, `adaptable.ts`, `workspace.ts` (handles, URIs, views, memo), `fragment.ts` (the format, `contribute`, `checkRequires`), `runtime-api.ts` (`Settings`, `Vault`), `catalog.ts` |
 | `src/cells/` | the three Durable Object bodies: `runtime-cell.ts` (configuration, settings and vault adapters, the client surface), `fragment-cell.ts` (a fragment's instance), `profile-cell.ts` |
 | `src/storage/` | `kv.ts` (the JSON kv over DO SQLite), `files-backends.ts` (the backend registry and `sqlite`), `s3/` (the `s3` backend on every host, and a DOMParser for the SDK where there is none) |
 | (package) | `@statewalker/core.access` (`packages/core.access`): session tokens (Biscuit), attenuation, the authorizer the app runtime runs (NOTES §21, §28) |

@@ -27,8 +27,8 @@ import {
 } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname } from "node:path";
+import type { AnyFragment } from "@statewalker/core.kernel";
 import { rolldown } from "rolldown";
-import type { AnyFragment } from "../src/model/fragment.ts";
 
 export const root = new URL("..", import.meta.url).pathname;
 const require = createRequire(import.meta.url);

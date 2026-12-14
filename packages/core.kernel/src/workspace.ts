@@ -13,9 +13,9 @@
 // not read (the files fragment reads `files`, its storage); one memo per (resource, key) keyed by
 // version.
 
-import { Adaptable } from "./adaptable.ts";
-import type { Registry } from "./registry.ts";
-import type { View, ViewToken } from "./tokens.ts";
+import { Adaptable } from "./adaptable.js";
+import type { Registry } from "./registry.js";
+import type { View, ViewToken } from "./tokens.js";
 
 /** A project as the runtime configuration stores it. Fragments read their own options. */
 export interface ProjectDeclaration {

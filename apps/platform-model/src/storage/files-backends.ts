@@ -18,9 +18,9 @@ import { type DoSqlStorage, newDoSqliteDb } from "@statewalker/db-sqlite-do";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { SqliteFilesApi } from "@statewalker/webrun-files-sqlite";
 
-export type { FilesSpec } from "../model/storage.ts";
+export type { FilesSpec } from "@statewalker/core.kernel";
 
-import type { FilesSpec } from "../model/storage.ts";
+import type { FilesSpec } from "@statewalker/core.kernel";
 
 /** What a backend gets from the fragment instance that opens it. */
 export interface BackendContext {

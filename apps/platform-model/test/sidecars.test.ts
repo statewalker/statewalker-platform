@@ -4,6 +4,14 @@
 
 import { mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
+import {
+  type AnyFragment,
+  contribute,
+  defineFragment,
+  defineSidecar,
+  messages,
+  Registry,
+} from "@statewalker/core.kernel";
 import { beforeEach, expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
 import { notesApp } from "../apps/notes.ts";
@@ -11,14 +19,6 @@ import { ID as IMAGE } from "../fragments/org.statewalker.image/api.ts";
 import { ID as EXPLORER } from "../fragments/system.explorer/api.ts";
 import { assetUrl, translator } from "../fragments/system.l10n/l10n.ts";
 import { localHost } from "../src/hosts/local-host.ts";
-import {
-  type AnyFragment,
-  contribute,
-  defineFragment,
-  defineSidecar,
-  messages,
-} from "../src/model/fragment.ts";
-import { Registry } from "../src/model/registry.ts";
 
 const CHAT = "com.example.chat";
 

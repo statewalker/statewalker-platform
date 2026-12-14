@@ -4,11 +4,10 @@
 // A storage spec may name secrets as `vault:<key>` (an S3 key): the user's vault fills them in for
 // each call, so the stored spec never holds one.
 
+import type { Project } from "@statewalker/core.kernel";
+import { Content, PageFiles, provide, Vault } from "@statewalker/core.kernel";
 import { tryReadFile, tryReadText, writeText } from "@statewalker/webrun-files";
 import { type FilesRpc, newFilesRpcClient } from "@statewalker/webrun-files-rpc";
-import { provide } from "../../src/model/fragment.ts";
-import { Content, PageFiles, Vault } from "../../src/model/runtime-api.ts";
-import type { Project } from "../../src/model/workspace.ts";
 import { isPageBackend } from "../../src/storage/page-files.ts";
 import { FileContent, type FilesSpec, ID, ProjectFiles } from "./api.ts";
 import type { Link } from "./server.ts";

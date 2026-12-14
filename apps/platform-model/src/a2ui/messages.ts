@@ -12,7 +12,7 @@
 // renderer on web_core, with defineComponent and command routing). Simplified: no validation
 // against the catalog, no catalog extensions, no policy for agents' surfaces.
 
-import type { CommandToken } from "../model/tokens.ts";
+import type { CommandToken } from "@statewalker/core.kernel";
 
 export const CATALOG = "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json";
 
@@ -23,9 +23,9 @@ export type {
   Bound,
   ButtonVariant,
   Component,
-} from "../model/a2ui.ts";
+} from "@statewalker/core.kernel";
 
-import type { Binding, Bound, ButtonVariant, Component } from "../model/a2ui.ts";
+import type { Binding, Bound, ButtonVariant, Component } from "@statewalker/core.kernel";
 
 export const bind = (path: string): Binding => ({ "@path": path });
 

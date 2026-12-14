@@ -5,12 +5,17 @@
 // Source of the viewer: statewalker-platform apps/files fragments/image-viewer (an <img> over the
 // file's blob URL). Dropped: zoom and pan.
 
+import type { Resource } from "@statewalker/core.kernel";
+import {
+  adapterToken,
+  provide,
+  type Rendition,
+  toBase64,
+  type View,
+  viewType,
+} from "@statewalker/core.kernel";
 import { bind, column, image, text } from "../../src/a2ui/messages.ts";
 import { Editor, editorHead, editorRef, watchesOwn } from "../../src/a2ui/views.ts";
-import { toBase64 } from "../../src/model/base64.ts";
-import { provide, viewType } from "../../src/model/fragment.ts";
-import { adapterToken, type Rendition, type View } from "../../src/model/tokens.ts";
-import type { Resource } from "../../src/model/workspace.ts";
 import type { ViewRef } from "../../src/views/runtime-views.ts";
 import { FileContent } from "../system.files/api.ts";
 import { L10n } from "../system.l10n/api.ts";
