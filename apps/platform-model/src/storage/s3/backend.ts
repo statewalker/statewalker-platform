@@ -10,8 +10,8 @@
 // storage spec, inside the app runtime and the files fragment's instance only.
 
 import { S3Client } from "@aws-sdk/client-s3";
+import { registerFilesBackend } from "@statewalker/core.runtime-storage";
 import { S3FilesApi } from "@statewalker/webrun-files-s3";
-import { registerFilesBackend } from "../files-backends.ts";
 import { installDomParser } from "./dom-parser.ts";
 
 export type { S3Connection } from "@statewalker/core.kernel";

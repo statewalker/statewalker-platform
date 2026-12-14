@@ -6,9 +6,9 @@
 
 import type { Project } from "@statewalker/core.kernel";
 import { Content, PageFiles, provide, Vault } from "@statewalker/core.kernel";
+import { isPageBackend } from "@statewalker/core.runtime-storage";
 import { tryReadFile, tryReadText, writeText } from "@statewalker/webrun-files";
 import { type FilesRpc, newFilesRpcClient } from "@statewalker/webrun-files-rpc";
-import { isPageBackend } from "../../src/storage/page-files.ts";
 import { FileContent, type FilesSpec, ID, ProjectFiles } from "./api.ts";
 import type { Link } from "./server.ts";
 

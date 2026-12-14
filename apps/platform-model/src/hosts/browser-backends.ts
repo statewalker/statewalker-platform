@@ -7,8 +7,8 @@
 // folder, and the grant holds for the origin until the page closes. After a reload the backend
 // fails with "Permission ... not granted" until the user re-picks or re-grants (web/app.ts).
 
+import { registerFilesBackend } from "@statewalker/core.runtime-storage";
 import { BrowserFilesApi } from "@statewalker/webrun-files-browser";
-import { registerFilesBackend } from "../storage/files-backends.ts";
 import { folderHandles } from "./folder-handles.ts";
 
 registerFilesBackend("opfs", async ({ root }) => {

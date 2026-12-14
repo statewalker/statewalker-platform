@@ -1523,6 +1523,17 @@ copied, not installed" no longer holds); the package keeps its name for this rel
   fragments (S10) or into an editor package.
 - An `api.ts` may import any of `@statewalker/core.a2ui`, as it could import any of `src/a2ui/`.
 
+## 33. Storage and vault as packages (statewalker-root#759, S5)
+
+- `src/vault/vault-client.ts` is `packages/core.vault` (`@statewalker/core.vault`, no
+  dependencies); `src/storage/{files-backends,kv,page-files}.ts` are `packages/core.runtime-storage`
+  (`@statewalker/core.runtime-storage`: core.kernel, core.vault, db-sqlite-do and the webrun-files
+  family). Both private at 0.0.0, each with a `tests/boundaries.test.ts`.
+- `src/storage/s3/` (the s3 backend and the DOMParser the AWS SDK needs in a Worker) stays: it
+  moves with the `system.s3` fragment (S10).
+- The api.ts rule's type-only allowance for `src/storage/files-backends.ts` is now a test of its
+  own: an `api.ts` imports `@statewalker/core.runtime-storage` with `import type` only.
+
 ## Open, not answered here
 
 

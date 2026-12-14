@@ -185,13 +185,14 @@ which is why esbuild stays in `devDependencies`.
 | `ARCHITECTURE.md` | typed tokens, how fragments register adapters and commands, and how they import each other |
 | `../../packages/core.kernel/src/` (`@statewalker/core.kernel`) | the model, host-free: `tokens.ts`, `registry.ts`, `adaptable.ts`, `workspace.ts` (handles, URIs, views, memo), `fragment.ts` (the format, `contribute`, `checkRequires`), `runtime-api.ts` (`Settings`, `Vault`), `catalog.ts` |
 | `src/cells/` | the three Durable Object bodies: `runtime-cell.ts` (configuration, settings and vault adapters, the client surface), `fragment-cell.ts` (a fragment's instance), `profile-cell.ts` |
-| `src/storage/` | `kv.ts` (the JSON kv over DO SQLite), `files-backends.ts` (the backend registry and `sqlite`), `s3/` (the `s3` backend on every host, and a DOMParser for the SDK where there is none) |
+| `../../packages/core.runtime-storage/src/` (`@statewalker/core.runtime-storage`) | `kv.ts` (the JSON kv over DO SQLite), `files-backends.ts` (the backend registry and `sqlite`), `page-files.ts` (the page's storages served to the runtime) |
+| `src/storage/` | `s3/` (the `s3` backend on every host, and a DOMParser for the SDK where there is none) |
 | (package) | `@statewalker/core.access` (`packages/core.access`): session tokens (Biscuit), attenuation, the authorizer the app runtime runs (NOTES §21, §28) |
 | `src/hosts/` | `edge.ts` (the one edge every host answers through: sign-in, the token check, the runtime's public methods, the content route, the WebSocket upgrades, the debug routes with `DEBUG_API`), `mcp.ts` (the runtime's `mcp`-exposed commands as an MCP server at `/mcp/<user>/<name>`, NOTES §22), `peers.ts` (the edge served to HTTPeers peers, `/peers/<peerId>/…` on the calling side, NOTES §23), `worker.ts` (DO shells over the edge), `local-host.ts` (the cells in one process), `entry-node.ts` / `entry-browser.ts`, `node-backends.ts`, `browser-backends.ts`, `folder-handles.ts` |
 | `../../packages/core.a2ui/src/` (`@statewalker/core.a2ui`) | `messages.ts` (A2UI 1.0 builders and types), `views.ts` (the `Editor` view, editor refs and head), `client.ts` (what a client half gets: the instance context, `draftText`) |
 | `src/a2ui/` | `code-editor.ts` (CodeMirror for the client halves) |
 | `src/views/` | `shared-views/` (copied: the hub, the server and client stubs, the A2UI profile), `runtime-views.ts` (the fragments' view types on that hub), `subscriber.ts` (a client stub for the scenario and tests) |
-| `src/vault/` | the client half of the vault (WebCrypto), and `vaultAgent`, which answers a runtime's seal and unseal requests |
+| `../../packages/core.vault/src/` (`@statewalker/core.vault`) | the client half of the vault (WebCrypto), and `vaultAgent`, which answers a runtime's seal and unseal requests |
 | `fragments/<id>/` | one folder per fragment, named by its id (`system.files`, `org.statewalker.markdown`): `api.ts` (its contract: `ID` and every key built from it), `index.ts`, `server.ts`, `adapters.ts`, `views.ts`, `commands.ts`, `client.ts` |
 | `apps/` | `files.ts` (the Files application: the page's default), `notes.ts`, `catalog.ts` (what the host runs) |
 | `fragments/org.statewalker.portable-text/` | the rich-text Markdown editor (Portable Text), a client half in React |

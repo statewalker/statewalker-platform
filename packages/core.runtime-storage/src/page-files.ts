@@ -17,10 +17,10 @@
 // at once, and the explorer shows the error under the storage's root (the files are where the
 // page keeps them, nowhere else).
 
+import type { VaultAgent, VaultAnswer, VaultRequest } from "@statewalker/core.vault";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { type FilesRpc, newFilesRpcServer } from "@statewalker/webrun-files-rpc";
-import type { VaultAgent, VaultAnswer, VaultRequest } from "../vault/vault-client.ts";
-import type { FilesSpec } from "./files-backends.ts";
+import type { FilesSpec } from "./files-backends.js";
 
 /** The backends a page serves. */
 export const PAGE_BACKENDS = ["page-opfs", "page-local"] as const;
