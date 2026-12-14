@@ -141,3 +141,11 @@ test("a sidecar declares no keys of its own, only its host's texts", () => {
     'Fragment "com.example.chat.l10n-fr": a sidecar gives only the texts of "com.example.chat", not of "com.example.other"',
   );
 });
+
+test("a regional sidecar's id is lowercase; its texts still resolve for the region", () => {
+  const chat = defineFragment({ id: CHAT, version: "1.0.0" });
+  const br = defineSidecar({ of: CHAT, locale: "pt-BR", messages: { send: "Enviar" } });
+  expect(br.id).toBe("com.example.chat.l10n-pt-br");
+  expect(br.locale).toBe("pt-BR");
+  expect(translator(bundlesOf(chat, br), CHAT, "pt-BR")("send", "Send")).toBe("Enviar");
+});

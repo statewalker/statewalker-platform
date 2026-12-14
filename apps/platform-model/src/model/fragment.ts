@@ -352,7 +352,7 @@ export function defineSidecar(o: {
   if (o.locale)
     return {
       ...base,
-      id: `${o.of}.l10n-${o.locale}`,
+      id: `${o.of}.l10n-${o.locale.toLowerCase()}`,
       locale: o.locale,
       assets: o.assets,
       contributes: () => [messages(o.locale as string, o.messages ?? {})],
