@@ -108,7 +108,7 @@ catalog:
   "@portabletext/editor": ^8.3.0
   "@portabletext/markdown": ^2.9.7
   "@portabletext/toolbar": ^9.0.32
-  "marked": ^16.0.0
+  "marked": ^18.4.1
   leaflet: ^1.9.4
   "@types/leaflet": ^1.9.22
   wrangler: ^4.150.0
