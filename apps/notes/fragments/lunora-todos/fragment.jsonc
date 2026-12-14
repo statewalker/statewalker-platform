@@ -2,7 +2,7 @@
 // Lunora's todo-app as a fragment (statewalker/statewalker-root#532): not in the app's baseline,
 // installed from the catalog. Its server half is the Lunora Worker behind a fragment DO.
 {
-  "$schema": "../../node_modules/@statewalker/kernel.core/schemas/fragment.v1.schema.json",
+  "$schema": "../../node_modules/@statewalker/kernel-legacy.core/schemas/fragment.v1.schema.json",
   "id": "org.statewalker.lunora-todos",
   "version": "0.1.0",
   "name": "Lunora todos",

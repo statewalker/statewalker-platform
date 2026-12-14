@@ -1,4 +1,4 @@
-import { createKernel, type ExtensionReference } from "@statewalker/kernel.core";
+import { createKernel, type ExtensionReference } from "@statewalker/kernel-legacy.core";
 import {
   type CallGate,
   createSystemCommands,

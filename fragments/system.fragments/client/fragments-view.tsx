@@ -1,4 +1,4 @@
-import type { FragmentFiles } from "@statewalker/kernel.core";
+import type { FragmentFiles } from "@statewalker/kernel-legacy.core";
 import {
   AlertDialog,
   AlertDialogAction,

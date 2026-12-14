@@ -166,7 +166,7 @@ An extension's data is `{ principals, permissions, description? }`: a standing g
 
 ### Dependencies
 
-- `@statewalker/kernel.core`: the activation context, `isSystemId`, the archive type.
+- `@statewalker/kernel-legacy.core`: the activation context, `isSystemId`, the archive type.
 - `@statewalker/system.commands`: the gate's contract (`CallGate`, `CallRequest`) and `toolPermission`.
 - `@statewalker/webrun-biscuit`: capability tokens (pure TypeScript, no Node built-ins).
 - `@statewalker/shared-slots`: the published approvals and refusals.

@@ -1,5 +1,5 @@
 {
-  "name": "@statewalker/kernel.core",
+  "name": "@statewalker/kernel-legacy.core",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -7,7 +7,7 @@
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },
-  "homepage": "https://github.com/statewalker/statewalker-platform/tree/main/packages/kernel.core#readme",
+  "homepage": "https://github.com/statewalker/statewalker-platform/tree/main/packages/kernel-legacy.core#readme",
   "author": {
     "name": "Mikhail Kotelnikov",
     "email": "mikhail.kotelnikov@gmail.com"
@@ -16,7 +16,7 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/statewalker/statewalker-platform.git",
-    "directory": "packages/kernel.core"
+    "directory": "packages/kernel-legacy.core"
   },
   "exports": {
     ".": {

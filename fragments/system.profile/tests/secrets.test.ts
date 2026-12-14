@@ -2,7 +2,7 @@
 // point, through the real kernel. Each fragment's secrets live in its own namespace in the vault;
 // a fragment's scope sets and clears only the names it declares, and the host reads a fragment's
 // values, as env bindings, only for that fragment.
-import { createKernel, extensionRefusalsSlot, type Kernel } from "@statewalker/kernel.core";
+import { createKernel, extensionRefusalsSlot, type Kernel } from "@statewalker/kernel-legacy.core";
 import { describe, expect, it } from "vitest";
 import {
   createMemoryStorage,

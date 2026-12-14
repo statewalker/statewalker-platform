@@ -1,7 +1,7 @@
 // The client aspect of the notebook: `list-notes` (a read) and `add-note` (a write) on
 // system.commands' `commands` point, their handlers exports of client/index.js.
 {
-  "$schema": "../../node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
+  "$schema": "../../node_modules/@statewalker/kernel-legacy.core/schemas/fragment-aspect.v1.schema.json",
   "extensions": [
     {
       "point": "commands",

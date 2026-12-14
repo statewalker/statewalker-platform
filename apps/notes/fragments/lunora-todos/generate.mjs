@@ -86,7 +86,7 @@ write(
     "installed from the catalog. Its server half is the Lunora Worker behind a fragment DO.",
   ]) +
     JSON.stringify({
-      $schema: "../../node_modules/@statewalker/kernel.core/schemas/fragment.v1.schema.json",
+      $schema: "../../node_modules/@statewalker/kernel-legacy.core/schemas/fragment.v1.schema.json",
       id: ID,
       version: VERSION,
       name: "Lunora todos",
@@ -104,7 +104,8 @@ write(
     "procedure of lunora/_generated/openapi.json.",
   ]) +
     JSON.stringify({
-      $schema: "../../node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
+      $schema:
+        "../../node_modules/@statewalker/kernel-legacy.core/schemas/fragment-aspect.v1.schema.json",
       extensions: [
         {
           point: "views",

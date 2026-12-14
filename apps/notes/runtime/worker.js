@@ -3,7 +3,7 @@
 // `/runtimes/<user>/<name>/…` to the app runtime object `getByName("<user>/<name>")`. Nothing else
 // is routed: a fragment's instances are reached only by the app runtime, through the fragment's
 // entrypoint (`serveFragment`) behind a service binding.
-import { appRuntimeObject, serveIngress } from "@statewalker/kernel.core/worker";
+import { appRuntimeObject, serveIngress } from "@statewalker/kernel-legacy.core/worker";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import * as notes from "../fragments/notes/module/index.js";
 import { catalog, NOTES } from "./catalog.js";

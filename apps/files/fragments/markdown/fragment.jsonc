@@ -2,7 +2,7 @@
 // a live preview (marked) and an outline, registered on org.statewalker.fragment-files' `editors` point for
 // text/markdown.
 {
-  "$schema": "../../node_modules/@statewalker/kernel.core/schemas/fragment.v1.schema.json",
+  "$schema": "../../node_modules/@statewalker/kernel-legacy.core/schemas/fragment.v1.schema.json",
   "id": "org.statewalker.fragment-markdown",
   "version": "0.1.0",
   "name": "Markdown",

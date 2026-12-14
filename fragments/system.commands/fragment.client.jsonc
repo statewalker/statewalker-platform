@@ -1,7 +1,7 @@
 // The client aspect of system.commands: the `commands` and `keybindings` extension points.
 // Kept equal to src/archive.ts by tests/points.test.ts.
 {
-  "$schema": "./node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
+  "$schema": "./node_modules/@statewalker/kernel-legacy.core/schemas/fragment-aspect.v1.schema.json",
   "extensionPoints": {
     "commands": {
       "description": "Commands, each one OpenAPI operation, its handler the lazy reference.",

@@ -2,7 +2,7 @@
 // point (entered in the vault, given to the server half as the env bindings MODEL_API_KEY and
 // MODEL_ENDPOINT, statewalker/statewalker-root#265). No code: the server half does the work.
 {
-  "$schema": "../../node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
+  "$schema": "../../node_modules/@statewalker/kernel-legacy.core/schemas/fragment-aspect.v1.schema.json",
   "extensions": [
     {
       "point": "secrets",

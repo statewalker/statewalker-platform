@@ -19,7 +19,7 @@ differs between apps is an option, not a copy of the boot:
 
 - `application`, `platform`: the app's definitions; a baseline entry is a fragment id (the
   catalog's own archive of it) or `{ "id", "range" }` (the highest version of the catalog,
-  `archives/index.json`, inside the semver range: kernel.core's `pickArchive`), whose root files
+  `archives/index.json`, inside the semver range: kernel-legacy.core's `pickArchive`), whose root files
   the boot fetches from the archive's folder and installs, and whose code loads from there
   (statewalker/statewalker-root#628);
 - `locale`, `defaultLocale`, `rememberLocale`: the interface language;

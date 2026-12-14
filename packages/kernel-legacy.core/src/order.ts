@@ -1,4 +1,4 @@
-// Carried over from kernel.core on sandclaw's consolidation branch (`internal/order.ts`).
+// Carried over from kernel-legacy.core on sandclaw's consolidation branch (`internal/order.ts`).
 
 export interface OrderNode {
   readonly id: string;

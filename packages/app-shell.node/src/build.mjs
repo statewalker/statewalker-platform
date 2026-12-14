@@ -48,7 +48,7 @@ import { createRequire } from "node:module";
 import { dirname, join, relative, sep } from "node:path";
 import { bundleWorkerForBrowser } from "@statewalker/cellb/node";
 import { buildFragment, generateFragment } from "@statewalker/fragment-build.node";
-import { parseJsonc } from "@statewalker/kernel.core";
+import { parseJsonc } from "@statewalker/kernel-legacy.core";
 import { commandCatalogue } from "@statewalker/system.commands";
 import semver from "semver";
 import { build } from "vite";

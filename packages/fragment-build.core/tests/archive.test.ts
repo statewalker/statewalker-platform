@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { archiveHash } from "@statewalker/kernel.core";
+import { archiveHash } from "@statewalker/kernel-legacy.core";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
@@ -31,7 +31,7 @@ const sources = {
   "client/commands.js": "export const greet = ({ name }) => ({ text: 'hi ' + name });\n",
 };
 
-describe("archiveHash (kernel.core) over packed files", () => {
+describe("archiveHash (kernel-legacy.core) over packed files", () => {
   it("is SHA-256 over the files sorted by path, as JSON [[path, text], ...]", async () => {
     const files = { "b.txt": "B", "a/x.js": "x", "fragment.jsonc": "{}" };
     const expected = createHash("sha256")

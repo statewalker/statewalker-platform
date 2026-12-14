@@ -1,10 +1,10 @@
-import { extensionRefusalsSlot, parseJsonc } from "@statewalker/kernel.core";
+import { extensionRefusalsSlot, parseJsonc } from "@statewalker/kernel-legacy.core";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { defineFragment, generateFragmentFiles } from "../src/index.js";
 import { platform } from "./helpers.js";
 
-const KERNEL_SCHEMAS = "./node_modules/@statewalker/kernel.core/schemas";
+const KERNEL_SCHEMAS = "./node_modules/@statewalker/kernel-legacy.core/schemas";
 
 function json(files: Record<string, string>, name: string): Record<string, unknown> {
   const text = files[name];

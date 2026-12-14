@@ -6,7 +6,7 @@ import {
   type RendererErrorMessage,
   type SurfaceModel,
 } from "@a2ui/web_core";
-import type { ActivationContext, Extension } from "@statewalker/kernel.core";
+import type { ActivationContext, Extension } from "@statewalker/kernel-legacy.core";
 import {
   type ActionRequest,
   type CallerCapability,

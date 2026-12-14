@@ -1,4 +1,4 @@
-import type { ActivationContext } from "@statewalker/kernel.core";
+import type { ActivationContext } from "@statewalker/kernel-legacy.core";
 import { createMemoryKeyStore, type VaultKeyStore } from "./key-store.js";
 import type { PasskeyAuthenticator } from "./passkeys.js";
 import { createFragmentSecrets, type FragmentSecrets } from "./secrets.js";

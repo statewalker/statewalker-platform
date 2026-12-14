@@ -165,7 +165,7 @@ async function open(): Promise<{ page: Page; errors: string[]; warnings: string[
 async function installTestMounts(page: Page): Promise<void> {
   await page.evaluate(async (id) => {
     const manifest = JSON.stringify({
-      $schema: "../../node_modules/@statewalker/kernel.core/schemas/fragment.v1.schema.json",
+      $schema: "../../node_modules/@statewalker/kernel-legacy.core/schemas/fragment.v1.schema.json",
       id,
       version: "0.1.0",
       name: "Test mounts",
@@ -173,7 +173,8 @@ async function installTestMounts(page: Page): Promise<void> {
       aspects: { client: {} },
     });
     const client = JSON.stringify({
-      $schema: "../../node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
+      $schema:
+        "../../node_modules/@statewalker/kernel-legacy.core/schemas/fragment-aspect.v1.schema.json",
       extensions: [
         {
           point: "org.statewalker.fragment-files/mount-types",

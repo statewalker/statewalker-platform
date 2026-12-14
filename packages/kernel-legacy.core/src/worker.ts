@@ -1,4 +1,4 @@
-// The kernel's Worker part (`@statewalker/kernel.core/worker`, statewalker-root#735): what runs
+// The kernel's Worker part (`@statewalker/kernel-legacy.core/worker`, statewalker-root#735): what runs
 // inside a Workers runtime (workerd, CellB, Cloudflare). It imports `cloudflare:workers`, so only
 // a Worker loads it.
 //

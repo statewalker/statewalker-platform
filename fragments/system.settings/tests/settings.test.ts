@@ -4,7 +4,7 @@
 // removed with data.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { activeFragmentsSlot, parseJsonc } from "@statewalker/kernel.core";
+import { activeFragmentsSlot, parseJsonc } from "@statewalker/kernel-legacy.core";
 import { describe, expect, it } from "vitest";
 import { SettingsError, SYSTEM_SETTINGS_ID, systemSettingsArchive } from "../src/index.js";
 import { fragment, fragmentWith, notesPage, platform } from "./helpers.js";

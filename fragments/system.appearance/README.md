@@ -39,7 +39,7 @@ A fragment contributes a brand and a theme in its `fragment.client.jsonc`, with 
 
 ```jsonc
 {
-  "$schema": "./node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
+  "$schema": "./node_modules/@statewalker/kernel-legacy.core/schemas/fragment-aspect.v1.schema.json",
   "extensions": [
     {
       "point": "branding",

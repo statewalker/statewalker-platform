@@ -44,7 +44,7 @@
     "format": "biome format --write ."
   },
   "dependencies": {
-    "@statewalker/kernel.core": "workspace:^",
+    "@statewalker/kernel-legacy.core": "workspace:^",
     "@statewalker/shared-slots": "catalog:",
     "@statewalker/system.commands": "workspace:^",
     "@statewalker/system.security": "workspace:^"

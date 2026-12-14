@@ -109,9 +109,9 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
-      # The Workers import kernel.core's dist.
-      - name: Build kernel.core and the packages it uses
-        run: pnpm --filter "@statewalker/kernel.core..." run build
+      # The Workers import kernel-legacy.core's dist.
+      - name: Build kernel-legacy.core and the packages it uses
+        run: pnpm --filter "@statewalker/kernel-legacy.core..." run build
 
       - name: Seam 2 on ${{ matrix.runtime }}
         run: pnpm --filter @statewalker/notes.app run test:seam2

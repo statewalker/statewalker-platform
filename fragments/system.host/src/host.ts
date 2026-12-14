@@ -1,5 +1,5 @@
 import type { HostServices, UrlState, UrlStateService } from "@statewalker/client.core";
-import type { ActivationContext, Extension } from "@statewalker/kernel.core";
+import type { ActivationContext, Extension } from "@statewalker/kernel-legacy.core";
 import { HOST_SERVICES_POINT, type HostServiceKind } from "./archive.js";
 import { HostServiceError } from "./errors.js";
 

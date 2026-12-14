@@ -1,7 +1,7 @@
 // The fragment's own files. `fragment.jsonc` and `fragment.client.jsonc` at the package root are
 // the same documents as written on disk (a test keeps them equal), so the folder is the fragment
 // and the host gets its archive without reading files.
-import type { FragmentFiles } from "@statewalker/kernel.core";
+import type { FragmentFiles } from "@statewalker/kernel-legacy.core";
 
 /** The fragment's id (a core fragment: the reserved `system.` prefix). */
 export const SYSTEM_SETTINGS_ID = "system.settings";
@@ -26,7 +26,7 @@ export const SETTINGS_VIEW = `${SYSTEM_SETTINGS_ID}/settings`;
 /** A setting's key: a letter, then letters, digits, `_`, `-` or `.`; at most 64 characters. */
 export const SETTING_KEY_PATTERN = "^[A-Za-z][A-Za-z0-9_.-]*$";
 
-const KERNEL_SCHEMAS = "./node_modules/@statewalker/kernel.core/schemas";
+const KERNEL_SCHEMAS = "./node_modules/@statewalker/kernel-legacy.core/schemas";
 
 /** A category's id in its fragment: lowercase letters and digits, inner hyphens. */
 export const CATEGORY_ID_PATTERN = "^[a-z][a-z0-9]*(-[a-z0-9]+)*$";

@@ -11,7 +11,7 @@ const ID = "org.statewalker.notes";
 /** The commands, as the fragment's contribution snapshot names them. */
 export const COMMANDS = [`${ID}/list`, `${ID}/add`, `${ID}/remove`];
 
-/** @param {import("@statewalker/kernel.core/runtime").FragmentContext} ctx */
+/** @param {import("@statewalker/kernel-legacy.core/runtime").FragmentContext} ctx */
 export function init(ctx) {
   ctx.commands.register(`${ID}/list`, () => ctx.call("list"));
   ctx.commands.register(`${ID}/add`, async (input) => {

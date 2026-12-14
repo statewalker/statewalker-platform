@@ -46,7 +46,7 @@ A fragment declares a command in its `fragment.client.jsonc`, with no `requires`
 
 ```jsonc
 {
-  "$schema": "./node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
+  "$schema": "./node_modules/@statewalker/kernel-legacy.core/schemas/fragment-aspect.v1.schema.json",
   "extensions": [
     {
       "point": "commands",
@@ -201,7 +201,7 @@ An extension's data is `{ key, command, when? }`, `command` naming a command's i
 
 ### Dependencies
 
-- `@statewalker/kernel.core`: the activation context, `ExtensionUnavailable`, the archive type.
+- `@statewalker/kernel-legacy.core`: the activation context, `ExtensionUnavailable`, the archive type.
 - `@statewalker/shared-commands`: the bus substrate.
 - `@cfworker/json-schema`: JSON Schema 2020-12 validation without code generation.
 

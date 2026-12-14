@@ -1,6 +1,6 @@
 // Seam 1: the `menus` point, read by system.workbench from the registry (static contributions,
 // shown before the contributor's code loads) and run through system.commands' bus.
-import { extensionRefusalsSlot } from "@statewalker/kernel.core";
+import { extensionRefusalsSlot } from "@statewalker/kernel-legacy.core";
 import { describe, expect, it } from "vitest";
 import type { MenuNode } from "../src/index.js";
 import { command, ext, fragment, platform } from "./helpers.js";

@@ -2,7 +2,7 @@
 // system.workbench and system.l10n as core fragments): menus, views, the palette, the bars,
 // dialogs and notifications follow the interface language, live, and fall back to the default
 // language, then to the contribution's inline text.
-import { createKernel } from "@statewalker/kernel.core";
+import { createKernel } from "@statewalker/kernel-legacy.core";
 import {
   createSystemCommands,
   SYSTEM_COMMANDS_ID,

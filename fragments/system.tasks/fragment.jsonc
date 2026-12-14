@@ -1,7 +1,7 @@
 // The system.tasks core fragment (statewalker-root ADR 2026-11-23-commands-tasks-and-jobs).
 // Kept equal to src/archive.ts by tests/archive.test.ts.
 {
-  "$schema": "./node_modules/@statewalker/kernel.core/schemas/fragment.v1.schema.json",
+  "$schema": "./node_modules/@statewalker/kernel-legacy.core/schemas/fragment.v1.schema.json",
   "id": "system.tasks",
   "version": "0.1.0",
   "name": "Tasks",

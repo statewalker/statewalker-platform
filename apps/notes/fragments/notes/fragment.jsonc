@@ -4,7 +4,7 @@
 // `idFromName("org.statewalker.notes")`, reached at `/fragments/org.statewalker.notes/…`
 // (statewalker/statewalker-root#259).
 {
-  "$schema": "../../node_modules/@statewalker/kernel.core/schemas/fragment.v1.schema.json",
+  "$schema": "../../node_modules/@statewalker/kernel-legacy.core/schemas/fragment.v1.schema.json",
   "id": "org.statewalker.notes",
   "version": "0.1.0",
   "name": "Notes",

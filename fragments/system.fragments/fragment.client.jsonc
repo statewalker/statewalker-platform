@@ -2,7 +2,7 @@
 // on system.workbench's points, and propose-install, the command agents propose an install with
 // (always Ask, then the consent screen). Kept equal to src/archive.ts by tests/manager.test.ts.
 {
-  "$schema": "./node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
+  "$schema": "./node_modules/@statewalker/kernel-legacy.core/schemas/fragment-aspect.v1.schema.json",
   "extensions": [
     {
       "point": "views",

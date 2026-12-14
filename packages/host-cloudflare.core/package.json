@@ -31,7 +31,7 @@
     "format": "biome format --write ."
   },
   "dependencies": {
-    "@statewalker/kernel.core": "workspace:^"
+    "@statewalker/kernel-legacy.core": "workspace:^"
   },
   "devDependencies": {
     "@types/node": "catalog:",

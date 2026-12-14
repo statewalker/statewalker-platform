@@ -4,7 +4,7 @@
 // unwrapped data key itself, non-extractable, in a key store (IndexedDB), for a silent unlock.
 // Every change re-reads the record under one lock (Web Locks across tabs), and a record that does
 // not parse, or of another version, leaves the vault unavailable and is never written over.
-import { isFragmentId } from "@statewalker/kernel.core";
+import { isFragmentId } from "@statewalker/kernel-legacy.core";
 import type { VaultKeyStore } from "./key-store.js";
 import { PASSKEY_MESSAGES, type PasskeyAuthenticator, PasskeyProblem } from "./passkeys.js";
 import {

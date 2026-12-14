@@ -14,7 +14,7 @@ import {
   type ActivationContext,
   type AspectCleanup,
   installedFragmentsSlot,
-} from "@statewalker/kernel.core";
+} from "@statewalker/kernel-legacy.core";
 import type { Slots } from "@statewalker/shared-slots";
 import {
   type Processor,

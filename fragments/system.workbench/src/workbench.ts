@@ -1,4 +1,4 @@
-import type { ActivationContext, Extension } from "@statewalker/kernel.core";
+import type { ActivationContext, Extension } from "@statewalker/kernel-legacy.core";
 import type { CommandBus, CommandEntry } from "@statewalker/system.commands";
 import {
   ACTIVITYBAR_POINT,

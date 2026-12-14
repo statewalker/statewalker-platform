@@ -22,13 +22,13 @@ const config = defineFragment({
 const handWritten = {
   "fragment.jsonc": `{
     // written by hand
-    "$schema": "./node_modules/@statewalker/kernel.core/schemas/fragment.v1.schema.json",
+    "$schema": "./node_modules/@statewalker/kernel-legacy.core/schemas/fragment.v1.schema.json",
     "id": "${ID}", "version": "1.0.0",
     "engines": { "platform": "^1.0.0" },
     "aspects": { "client": {} },
   }`,
   "fragment.client.jsonc": `{
-    "$schema": "./node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
+    "$schema": "./node_modules/@statewalker/kernel-legacy.core/schemas/fragment-aspect.v1.schema.json",
     "extensions": [{
       "point": "commands",
       "reference": { "module": "./commands.js", "export": "greet" },

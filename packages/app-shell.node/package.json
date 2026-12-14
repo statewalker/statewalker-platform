@@ -51,7 +51,7 @@
     "@statewalker/cellb": "catalog:",
     "@statewalker/fragment-build.node": "workspace:^",
     "@statewalker/host-jobs.node": "workspace:^",
-    "@statewalker/kernel.core": "workspace:^",
+    "@statewalker/kernel-legacy.core": "workspace:^",
     "@statewalker/system.commands": "workspace:^",
     "@statewalker/system.tasks": "workspace:^",
     "semver": "catalog:",

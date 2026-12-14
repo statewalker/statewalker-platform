@@ -2,7 +2,7 @@
 
 ## What it is
 
-Fragment authoring, the part that runs anywhere. A fragment author writes one `fragment.config.ts`; `generateFragmentFiles` turns it into every file the kernel reads: `fragment.jsonc`, `fragment.client.jsonc`, `fragment.agent.jsonc`, `fragment.server.jsonc` when the server aspect opens points or contributes extensions, `wrangler.jsonc`, and the OpenAPI command catalogue `openapi.json`. Commands' schemas are written in Zod and come out as OpenAPI 3.1 operations, the ones `system.commands` calls. `packArchive` packs a built folder into one archive identified by its content hash, and `readArchive` gives back the kernel's install input, with no build step. No React, no DOM, no Node built-ins. The Node side (loading the config, reading and writing folders, the `fragment-build` command) is [fragment-build.node](../fragment-build.node). Private for now, like kernel.core.
+Fragment authoring, the part that runs anywhere. A fragment author writes one `fragment.config.ts`; `generateFragmentFiles` turns it into every file the kernel reads: `fragment.jsonc`, `fragment.client.jsonc`, `fragment.agent.jsonc`, `fragment.server.jsonc` when the server aspect opens points or contributes extensions, `wrangler.jsonc`, and the OpenAPI command catalogue `openapi.json`. Commands' schemas are written in Zod and come out as OpenAPI 3.1 operations, the ones `system.commands` calls. `packArchive` packs a built folder into one archive identified by its content hash, and `readArchive` gives back the kernel's install input, with no build step. No React, no DOM, no Node built-ins. The Node side (loading the config, reading and writing folders, the `fragment-build` command) is [fragment-build.node](../fragment-build.node). Private for now, like kernel-legacy.core.
 
 ## Why it exists
 
@@ -28,7 +28,7 @@ import {
 | `commandOperation(id, command)`, `commandData`, `commandExtensions(config)`, `COMMANDS_POINT` | A command's OpenAPI operation, its `commands` extension data, all of a config's. |
 | `openApiCatalogue(config)`, `CATALOGUE_FILE` | The `openapi.json` catalogue (`undefined` without commands). |
 | `toJsonSchema(schema, io)` | A Zod schema (or JSON Schema, as it is) as JSON Schema 2020-12. |
-| `packArchive(files)`, `serializeArchive(archive)`, `readArchive(text)`, `isArchivePath(path)`, `FragmentArchive` | The content-hashed archive (hashed with kernel.core's `archiveHash`). |
+| `packArchive(files)`, `serializeArchive(archive)`, `readArchive(text)`, `isArchivePath(path)`, `FragmentArchive` | The content-hashed archive (hashed with kernel-legacy.core's `archiveHash`). |
 | `aspectDir(config, aspect)`, `DEFAULT_DIRS`, `DEFAULT_KERNEL_SCHEMAS`, `DEFAULT_WRANGLER_SCHEMA`, `DEFAULT_ARCHIVE_SCHEMA`, `WRANGLER_FILE` | Folders and `$schema` defaults. |
 | `@statewalker/fragment-build.core/schemas/fragment-archive.v1.schema.json` | The archive document's schema. |
 
@@ -123,10 +123,10 @@ await kernel.install([await readArchive(text)]); // hash checked; no build
 
 - **`fragment.jsonc`**: id, version, name, description, `requires`, `engines`, `bindings`, and the aspects present, each with `dir` only when it overrides the default (`server/`, `client/`, `agent/`; agent plugins sit in `agent/<plugin>/`). A fragment with commands has a client aspect even when the config declares none.
 - **`fragment.<aspect>.jsonc`**: the aspect's `extensionPoints` (schemas converted from Zod) and `extensions`; commands are appended to the client aspect's extensions. `fragment.client.jsonc` and `fragment.agent.jsonc` are written for each aspect present, `fragment.server.jsonc` only when the server aspect has points or extensions.
-- **`wrangler.jsonc`**: unchanged standard wrangler. `name` is kernel.core's `workerNameOf(id)` (dots to hyphens), so the installer's check holds; `main` is the server folder plus `server.main` (default `index.ts`); `compatibility_date` is required in the config, so a build never depends on the day it runs; `compatibility_flags`, `durable_objects` and `migrations` come from the config, and `server.wrangler` carries any other standard key (the generated ones cannot be overridden there).
+- **`wrangler.jsonc`**: unchanged standard wrangler. `name` is kernel-legacy.core's `workerNameOf(id)` (dots to hyphens), so the installer's check holds; `main` is the server folder plus `server.main` (default `index.ts`); `compatibility_date` is required in the config, so a build never depends on the day it runs; `compatibility_flags`, `durable_objects` and `migrations` come from the config, and `server.wrangler` carries any other standard key (the generated ones cannot be overridden there).
 - **`openapi.json`**: see below.
 
-Each JSONC file starts with a comment saying it is generated. `$schema` defaults to kernel.core's schemas under `./node_modules/@statewalker/kernel.core/schemas/` (`fragment.v1`, `fragment-aspect.v1`) and wrangler's `./node_modules/wrangler/config-schema.json`; `schemas: { kernel, wrangler }` in the config moves them, since the kernel reads the version from the file name alone. Output is deterministic: keys in a fixed order, records in declaration order.
+Each JSONC file starts with a comment saying it is generated. `$schema` defaults to kernel-legacy.core's schemas under `./node_modules/@statewalker/kernel-legacy.core/schemas/` (`fragment.v1`, `fragment-aspect.v1`) and wrangler's `./node_modules/wrangler/config-schema.json`; `schemas: { kernel, wrangler }` in the config moves them, since the kernel reads the version from the file name alone. Output is deterministic: keys in a fixed order, records in declaration order.
 
 ### Commands
 
@@ -138,13 +138,13 @@ A command's operation has `operationId` the command id, a required JSON request 
 
 ### The archive
 
-An archive is the built folder's files by relative POSIX path, as UTF-8 text: the same map the kernel installs (`FragmentFiles`). The kernel reads the root files and keeps the rest for the host. Its hash is `sha256:` and the lowercase hex SHA-256 (Web Crypto) of the UTF-8 JSON text of `[[path, text], ...]` sorted by path in JavaScript string order: kernel.core's `archiveHash` (statewalker-root#249), imported from kernel.core, so an archive's hash is its key in the host's archive store (`ArchiveStore`). The same files always hash the same, whatever order or file times they were read with.
+An archive is the built folder's files by relative POSIX path, as UTF-8 text: the same map the kernel installs (`FragmentFiles`). The kernel reads the root files and keeps the rest for the host. Its hash is `sha256:` and the lowercase hex SHA-256 (Web Crypto) of the UTF-8 JSON text of `[[path, text], ...]` sorted by path in JavaScript string order: kernel-legacy.core's `archiveHash` (statewalker-root#249), imported from kernel-legacy.core, so an archive's hash is its key in the host's archive store (`ArchiveStore`). The same files always hash the same, whatever order or file times they were read with.
 
 The serialized form is one JSON document (`fragment-archive.v1.schema.json`): `$schema`, `hash` and `files` sorted by path. `readArchive` refuses an unknown `$schema` version, a path that is absolute, has a backslash, an empty, `.` or `..` segment, and files whose hash differs from the document's. Version 1 carries text files only; binary assets (images, wasm) would need an encoding (base64 entries, or a zip) and a hash definition over bytes, which is left for confirmation.
 
 ### Dependencies
 
-- `@statewalker/kernel.core`: aspect names, file names, `workerNameOf`, `archiveHash`, the install input type.
+- `@statewalker/kernel-legacy.core`: aspect names, file names, `workerNameOf`, `archiveHash`, the install input type.
 - `zod` (peer, 4): `z.toJSONSchema`, JSON Schema 2020-12.
 
 ## License

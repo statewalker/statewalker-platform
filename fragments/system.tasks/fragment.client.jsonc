@@ -1,7 +1,7 @@
 // The client aspect of system.tasks: its publish, cancel, job and jobs commands.
 // Kept equal to src/archive.ts by tests/archive.test.ts.
 {
-  "$schema": "./node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
+  "$schema": "./node_modules/@statewalker/kernel-legacy.core/schemas/fragment-aspect.v1.schema.json",
   "extensions": [
     {
       "point": "commands",

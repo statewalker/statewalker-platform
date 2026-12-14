@@ -10,7 +10,7 @@
 // fragments, the vault, security itself), an operation the protocol does not list, a path outside
 // its folder, an origin not granted, the shell's credentials (requests go without cookies and
 // refuse redirects), a secret value.
-import { isFragmentId, isSystemId } from "@statewalker/kernel.core";
+import { isFragmentId, isSystemId } from "@statewalker/kernel-legacy.core";
 import type { CommandBus } from "@statewalker/system.commands";
 import type { SystemSecurity } from "@statewalker/system.security";
 import { type FilesApi, readText, writeText } from "@statewalker/webrun-files";

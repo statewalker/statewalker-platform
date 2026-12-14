@@ -1,6 +1,6 @@
 // Seam 1: surfaces popped out into the workbench's dock, by the model and through the
 // `system.workbench/open-surface` and `close-surface` commands on system.commands' bus.
-import { createKernel } from "@statewalker/kernel.core";
+import { createKernel } from "@statewalker/kernel-legacy.core";
 import {
   type CommandCallError,
   createSystemCommands,

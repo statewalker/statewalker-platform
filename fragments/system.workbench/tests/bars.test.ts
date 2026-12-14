@@ -1,6 +1,6 @@
 // Seam 1: the `statusbar` and `activitybar` points, static contributions the workbench shows
 // before the contributor's code loads.
-import { extensionRefusalsSlot } from "@statewalker/kernel.core";
+import { extensionRefusalsSlot } from "@statewalker/kernel-legacy.core";
 import { describe, expect, it } from "vitest";
 import { command, ext, fragment, platform } from "./helpers.js";
 

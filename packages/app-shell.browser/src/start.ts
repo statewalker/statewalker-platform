@@ -10,7 +10,7 @@
 //   server    the server the page came from (CellB on Node, `wrangler dev`, `celld dev`); each
 //             fragment's secrets are sent to it from this tab's vault when it takes them;
 //   none      no server halves: the client halves keep their own state.
-import { installedFragmentsSlot, type Kernel } from "@statewalker/kernel.core";
+import { installedFragmentsSlot, type Kernel } from "@statewalker/kernel-legacy.core";
 import type { FragmentSecrets, ProfileStore } from "@statewalker/system.profile";
 import { archiveRoots, type BootOptions, boot, type Platform } from "./boot.js";
 import { answerRelayed, serveOverLaunchServer, serveOverServiceWorker } from "./endpoints.js";

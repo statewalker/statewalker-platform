@@ -1,13 +1,13 @@
 // The fragment's own files. `fragment.jsonc` and `fragment.client.jsonc` at the package root are
 // the same documents as written on disk (a test keeps them equal), so the folder is the fragment
 // and the host gets its archive without reading files.
-import type { FragmentFiles } from "@statewalker/kernel.core";
+import type { FragmentFiles } from "@statewalker/kernel-legacy.core";
 import { secretSchema } from "./secrets.js";
 
 /** The fragment's id (a core fragment: the reserved `system.` prefix). */
 export const SYSTEM_PROFILE_ID = "system.profile";
 
-const KERNEL_SCHEMAS = "./node_modules/@statewalker/kernel.core/schemas";
+const KERNEL_SCHEMAS = "./node_modules/@statewalker/kernel-legacy.core/schemas";
 
 export const fragmentManifest = {
   $schema: `${KERNEL_SCHEMAS}/fragment.v1.schema.json`,

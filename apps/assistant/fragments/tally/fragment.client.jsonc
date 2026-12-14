@@ -2,7 +2,7 @@
 // server half's surface. Its code is client/index.js, built from client/index.tsx with React and
 // system.a2ui left to the shell's import map; its CSS is client/index.css.
 {
-  "$schema": "../../node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
+  "$schema": "../../node_modules/@statewalker/kernel-legacy.core/schemas/fragment-aspect.v1.schema.json",
   "extensions": [
     {
       "point": "views",

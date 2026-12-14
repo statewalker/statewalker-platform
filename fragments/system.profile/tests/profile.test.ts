@@ -2,7 +2,7 @@
 // public interface (get, set, delete, keys) over Web Storage or memory.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { activeFragmentsSlot, createKernel, parseJsonc } from "@statewalker/kernel.core";
+import { activeFragmentsSlot, createKernel, parseJsonc } from "@statewalker/kernel-legacy.core";
 import { describe, expect, it } from "vitest";
 import {
   createMemoryStorage,

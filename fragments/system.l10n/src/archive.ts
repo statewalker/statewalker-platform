@@ -1,7 +1,7 @@
 // The fragment's own files. `fragment.jsonc` and `fragment.client.jsonc` at the package root are
 // the same documents as written on disk (a test keeps them equal), so the folder is the fragment
 // and the host gets its archive without reading files.
-import type { FragmentFiles } from "@statewalker/kernel.core";
+import type { FragmentFiles } from "@statewalker/kernel-legacy.core";
 
 /** The fragment's id (a core fragment: the reserved `system.` prefix). */
 export const SYSTEM_L10N_ID = "system.l10n";
@@ -18,7 +18,7 @@ export const LOCALE_PATTERN = "^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$";
 /** A message key: letters, digits, `_`, `.`, `-` and `/` (`views.notes.title`). */
 export const KEY_PATTERN = "^[A-Za-z0-9_][A-Za-z0-9_./-]*$";
 
-const KERNEL_SCHEMAS = "./node_modules/@statewalker/kernel.core/schemas";
+const KERNEL_SCHEMAS = "./node_modules/@statewalker/kernel-legacy.core/schemas";
 
 /**
  * The data of an extension to `l10n`: one message bundle, the texts of one locale in one

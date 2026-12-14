@@ -1,7 +1,7 @@
 // The client aspect of system.security: the `capabilities` extension point.
 // Kept equal to src/archive.ts by tests/fragment.test.ts.
 {
-  "$schema": "./node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
+  "$schema": "./node_modules/@statewalker/kernel-legacy.core/schemas/fragment-aspect.v1.schema.json",
   "extensionPoints": {
     "capabilities": {
       "description": "Standing grants to kinds of principal; system code only.",

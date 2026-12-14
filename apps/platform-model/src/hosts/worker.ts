@@ -1,7 +1,7 @@
 // PROTOTYPE: the Worker. Three Durable Object classes, each a thin shell over a host-free cell,
 // and a JSON API. Runs unchanged on workerd and CellB (wrangler.jsonc).
 //
-// Simplified against kernel.core (NOTES.md §3): one Worker holds every class ("stub" placement of
+// Simplified against kernel-legacy.core (NOTES.md §3): one Worker holds every class ("stub" placement of
 // do-active-runtime); one generic FragmentDO hosts every fragment's server half, named
 // "<app runtime>/<fragment id>"; one RPC method per class, `call(method, args)`, answering only the
 // methods its kind lists (src/cells/rpc.ts). Requests go through the edge (src/hosts/edge.ts):

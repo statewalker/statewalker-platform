@@ -5,7 +5,7 @@
 // queue: the `task` exposure), its entry in the notes menu, and the Exports view with its activity
 // bar entry.
 {
-  "$schema": "../../node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
+  "$schema": "../../node_modules/@statewalker/kernel-legacy.core/schemas/fragment-aspect.v1.schema.json",
   "extensions": [
     {
       "point": "secrets",

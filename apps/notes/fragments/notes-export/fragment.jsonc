@@ -3,7 +3,7 @@
 // action to the notes fragment's `actions` point, an `export-notes` command (offered to agents), a
 // menu entry and an Exports view; its server half keeps the exports in its fragment DO.
 {
-  "$schema": "../../node_modules/@statewalker/kernel.core/schemas/fragment.v1.schema.json",
+  "$schema": "../../node_modules/@statewalker/kernel-legacy.core/schemas/fragment.v1.schema.json",
   "id": "org.statewalker.notes-export",
   "version": "0.1.0",
   "name": "Notes export",

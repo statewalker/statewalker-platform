@@ -4,7 +4,7 @@
 // `idFromName("org.statewalker.hello")`, reached at `/fragments/org.statewalker.hello/…` in every
 // launch configuration (browser, node, wrangler, celld).
 {
-  "$schema": "../../node_modules/@statewalker/kernel.core/schemas/fragment.v1.schema.json",
+  "$schema": "../../node_modules/@statewalker/kernel-legacy.core/schemas/fragment.v1.schema.json",
   "id": "org.statewalker.hello",
   "version": "0.1.0",
   "name": "Hello",

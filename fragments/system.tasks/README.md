@@ -126,4 +126,4 @@ A fragment exposes a command to the queue in its `fragment.client.jsonc`. The op
 
 - `@statewalker/shared-tasks`: the queue, its contract and the runner.
 - `@statewalker/system.commands`: the bus, the `task` exposure in `commandSchema`, and the call context (`caller`, `callId`, `signal`, `progress`).
-- `@statewalker/kernel.core`: activation, the installed-fragments slot, `DISABLEABLE_CORE`.
+- `@statewalker/kernel-legacy.core`: activation, the installed-fragments slot, `DISABLEABLE_CORE`.

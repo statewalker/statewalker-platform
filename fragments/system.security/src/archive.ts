@@ -1,7 +1,7 @@
 // The fragment's own files. `fragment.jsonc` and `fragment.client.jsonc` at the package root are
 // the same documents as written on disk (a test keeps them equal), so the folder is the fragment
 // and the host gets its archive without reading files.
-import type { FragmentFiles } from "@statewalker/kernel.core";
+import type { FragmentFiles } from "@statewalker/kernel-legacy.core";
 
 /** The fragment's id (a core fragment: the reserved `system.` prefix). */
 export const SYSTEM_SECURITY_ID = "system.security";
@@ -12,7 +12,7 @@ export const CAPABILITIES_POINT = "capabilities";
 /** A permission to call one command: `tools.use:<fragment-id>/<command-id>`. */
 export const PERMISSION_PATTERN = "^tools\\.use:[a-z][a-z0-9.-]*/[a-z][a-z0-9]*(-[a-z0-9]+)*$";
 
-const KERNEL_SCHEMAS = "./node_modules/@statewalker/kernel.core/schemas";
+const KERNEL_SCHEMAS = "./node_modules/@statewalker/kernel-legacy.core/schemas";
 
 /**
  * The data of an extension to `capabilities`: a standing grant of these permissions to every

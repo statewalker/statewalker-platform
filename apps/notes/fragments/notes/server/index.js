@@ -19,7 +19,7 @@
 // `idFromName("org.statewalker.notes")` themselves; the Worker's own fetch does the same, so that
 // `wrangler dev` serves the same paths.
 import { DurableObject } from "cloudflare:workers";
-import { serveFragment } from "@statewalker/kernel.core/worker";
+import { serveFragment } from "@statewalker/kernel-legacy.core/worker";
 
 const ID = "org.statewalker.notes";
 const PREFIX = `/fragments/${ID}`;

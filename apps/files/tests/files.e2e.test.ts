@@ -347,7 +347,8 @@ describe("the files demo", () => {
     // A fragment with no code: a file type and an editor entry pointing at the text editor's view.
     await page.evaluate(async () => {
       const manifest = JSON.stringify({
-        $schema: "../../node_modules/@statewalker/kernel.core/schemas/fragment.v1.schema.json",
+        $schema:
+          "../../node_modules/@statewalker/kernel-legacy.core/schemas/fragment.v1.schema.json",
         id: "org.example.demo-files",
         version: "0.1.0",
         name: "Demo files",
@@ -356,7 +357,7 @@ describe("the files demo", () => {
       });
       const client = JSON.stringify({
         $schema:
-          "../../node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
+          "../../node_modules/@statewalker/kernel-legacy.core/schemas/fragment-aspect.v1.schema.json",
         extensions: [
           {
             point: "org.statewalker.fragment-files/file-types",

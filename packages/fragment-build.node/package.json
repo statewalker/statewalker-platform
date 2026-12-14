@@ -46,7 +46,7 @@
   },
   "dependencies": {
     "@statewalker/fragment-build.core": "workspace:^",
-    "@statewalker/kernel.core": "workspace:^",
+    "@statewalker/kernel-legacy.core": "workspace:^",
     "semver": "catalog:",
     "tsx": "catalog:"
   },

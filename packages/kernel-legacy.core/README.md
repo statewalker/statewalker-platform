@@ -1,4 +1,4 @@
-# @statewalker/kernel.core
+# @statewalker/kernel-legacy.core
 
 ## What it is
 
@@ -6,12 +6,12 @@ The platform's kernel: it reads a fragment's `fragment.jsonc`, refuses what cann
 
 ## Why it exists
 
-The platform (statewalker/statewalker-root#215) loads fragments while it runs, on every host. Before this package, fragments were code registered at activation (`backbone.core`, sandclaw's `kernel.core`): nothing could be checked before the code ran, and the state of a fragment was a private record. Here a fragment is first data, a manifest validated against a versioned JSON Schema, and its state is public: anyone holding the slot bus sees which fragments are installed, enabled, resolved and active.
+The platform (statewalker/statewalker-root#215) loads fragments while it runs, on every host. Before this package, fragments were code registered at activation (`backbone.core`, sandclaw's `kernel-legacy.core`): nothing could be checked before the code ran, and the state of a fragment was a private record. Here a fragment is first data, a manifest validated against a versioned JSON Schema, and its state is public: anyone holding the slot bus sees which fragments are installed, enabled, resolved and active.
 
 ## How to use
 
 ```sh
-pnpm add @statewalker/kernel.core
+pnpm add @statewalker/kernel-legacy.core
 ```
 
 | Import | Provides |
@@ -21,9 +21,9 @@ pnpm add @statewalker/kernel.core
 | `ArchiveStore`, `createMemoryArchiveStore`, `createProfileArchiveStore`, `profileArchiveKey`, `archiveHash` | The host's content-addressed store of installed archives (in memory, or in the user's profile under `archives/<hash>`, read back on the host's next start), and the hash naming each archive. |
 | `KernelRecords`, `createMemoryRecords`, `FragmentRecord`, `ArchiveRef`, `fragmentRecordKey`, `MigrationState`, `appliedMigrationsKey` | What the kernel records of the installed set: each fragment's version, archive, enabled state and last upgrade, and the migrations of its data (applied, started, failed). |
 | `createAppRuntime`, `CreateAppRuntimeOptions` | Create an app runtime's runtime configuration in its storage, from an application or blank. |
-| `@statewalker/kernel.core/runtime`: `AppRuntime`, `AppRuntimeOptions`, `AppRuntimeHost`, `FragmentModule`, `FragmentContext`, `InstanceLink`, `RuntimeSession`, `AttachedFragment`, `RuntimeExtension`, `CommandHandler`, `Cleanup`, `SettingOptions`, `ContributionRemoved` | Run an app runtime: wake (the authoritative Workspace, lazy stand-ins, eager fragments), attach, commands, per-fragment contexts, deactivation, sleep. |
-| `@statewalker/kernel.core/worker`: `serveFragment`, `appRuntimeObject`, `serveIngress`, `Envelope`, `Role`, `runtimePathOf`, `parseInstanceName`, `instanceNameOf`, `isAppRuntimeId` | Inside a Workers runtime (it imports `cloudflare:workers`): a fragment's entrypoint, the app runtime's Durable Object class, and the ingress Worker routing `/runtimes/<user>/<name>/…`. |
-| `@statewalker/kernel.core/runtime`: `readSetting`, `settingDeclarationOf`, `SettingDeclaration`, `SettingScope`, `ReadSettingInput`, `PROJECT_SETTINGS_FILE` | A fragment's setting by precedence and scope. |
+| `@statewalker/kernel-legacy.core/runtime`: `AppRuntime`, `AppRuntimeOptions`, `AppRuntimeHost`, `FragmentModule`, `FragmentContext`, `InstanceLink`, `RuntimeSession`, `AttachedFragment`, `RuntimeExtension`, `CommandHandler`, `Cleanup`, `SettingOptions`, `ContributionRemoved` | Run an app runtime: wake (the authoritative Workspace, lazy stand-ins, eager fragments), attach, commands, per-fragment contexts, deactivation, sleep. |
+| `@statewalker/kernel-legacy.core/worker`: `serveFragment`, `appRuntimeObject`, `serveIngress`, `Envelope`, `Role`, `runtimePathOf`, `parseInstanceName`, `instanceNameOf`, `isAppRuntimeId` | Inside a Workers runtime (it imports `cloudflare:workers`): a fragment's entrypoint, the app runtime's Durable Object class, and the ingress Worker routing `/runtimes/<user>/<name>/…`. |
+| `@statewalker/kernel-legacy.core/runtime`: `readSetting`, `settingDeclarationOf`, `SettingDeclaration`, `SettingScope`, `ReadSettingInput`, `PROJECT_SETTINGS_FILE` | A fragment's setting by precedence and scope. |
 | `RuntimeConfiguration`, `RuntimeOverlay`, `ResolvedSection`, `ResolvedFragment`, `ResolvedFeature`, `ContributionSnapshot`, `RuntimeStorage`, `createMemoryRuntimeStorage`, `loadRuntimeConfiguration`, `saveRuntimeConfiguration`, `validateRuntimeConfiguration`, `checkOverlaySecrets`, `runtimeConfigurationSchemaV1`, `RUNTIME_CONFIGURATION_FORMAT_VERSION`, `RuntimeConfigurationError` | The runtime configuration: the stored form of an app runtime, its schema and `formatVersion`, loaded (migrated forward, unknown fields kept) and saved (validated, secrets only as `vault:` references). |
 | `createRuntimeRecords` | The kernel's records kept in an app runtime's runtime configuration (`resolved.installed`, `resolved.migrations`). |
 | `FeatureManifest`, `readFeatureManifest`, `featureManifestSchemaV1`, `FeatureManifestError`, `isApplication`, `FEATURE_FILE` | `feature.jsonc`: includes, requires and setting defaults; an application is a feature with a brand and a layout. |
@@ -37,7 +37,7 @@ pnpm add @statewalker/kernel.core
 | `fragmentManifestSchemaV1`, `FragmentManifest`, `ASPECTS`, `MANIFEST_FILE`, `parseJsonc` | The manifest, its schema and its parser. |
 | `fragmentAspectSchemaV1`, `AspectManifest`, `aspectFileOf` | The aspect files (`fragment.<aspect>.jsonc`) and their schema. A module reference, like an aspect's `dir`, must be a path inside the fragment (`RELATIVE_PATH`: no URL, no absolute path, no `..`), so a host never loads an archive's code from elsewhere. |
 | `isFragmentId`, `isSystemId`, `workerNameOf`, `SYSTEM_PREFIX` | Fragment ids and the server half's Worker name. |
-| `@statewalker/kernel.core/schemas/fragment.v1.schema.json`, `.../fragment-aspect.v1.schema.json`, `.../feature.v1.schema.json`, `.../runtime-configuration.v1.schema.json` | The schema files, for `$schema`. |
+| `@statewalker/kernel-legacy.core/schemas/fragment.v1.schema.json`, `.../fragment-aspect.v1.schema.json`, `.../feature.v1.schema.json`, `.../runtime-configuration.v1.schema.json` | The schema files, for `$schema`. |
 
 ## Examples
 
@@ -45,7 +45,7 @@ A `fragment.jsonc`:
 
 ```jsonc
 {
-  "$schema": "./node_modules/@statewalker/kernel.core/schemas/fragment.v1.schema.json",
+  "$schema": "./node_modules/@statewalker/kernel-legacy.core/schemas/fragment.v1.schema.json",
   "id": "org.statewalker.fragment-notes",
   "version": "1.0.0",
   "engines": { "platform": "^1.0.0" },
@@ -58,7 +58,7 @@ A `fragment.jsonc`:
 Install it, enable it, activate its client half:
 
 ```ts
-import { activeFragmentsSlot, createKernel, FragmentInstallError } from "@statewalker/kernel.core";
+import { activeFragmentsSlot, createKernel, FragmentInstallError } from "@statewalker/kernel-legacy.core";
 
 const kernel = createKernel({
   platform: { version: "1.0.0", bindings: ["durable-objects"] },
@@ -140,7 +140,7 @@ An owner opens an extension point in one aspect file, another fragment extends i
 
 ```jsonc
 {
-  "$schema": "./node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
+  "$schema": "./node_modules/@statewalker/kernel-legacy.core/schemas/fragment-aspect.v1.schema.json",
   "extensionPoints": {
     "exporters": {
       "description": "Ways to export a note",
@@ -154,7 +154,7 @@ The contributor's `fragment.client.jsonc`, with no `requires` on the owner:
 
 ```jsonc
 {
-  "$schema": "./node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
+  "$schema": "./node_modules/@statewalker/kernel-legacy.core/schemas/fragment-aspect.v1.schema.json",
   "extensions": [
     {
       "point": "org.statewalker.fragment-notes/exporters",
@@ -225,7 +225,7 @@ An install is a list of archives, accepted or refused as a whole. A `FragmentIns
 Each state is a keyed slot, and a fragment is in every slot whose state it has reached: an active fragment is also installed, enabled and resolved. Every slot holds the same frozen `InstalledFragment`, so a state change is one register or dispose and nothing briefly disappears.
 
 - **Resolved**: enabled, and every required fragment resolved in a version inside its range. A cycle never resolves.
-- **Active**: per aspect. `activate(aspect, id?)` runs the host's activator for the aspect, requirements first (a stable topological sort carried over from sandclaw's `kernel.core`); the fragment joins the slot once the activator has finished.
+- **Active**: per aspect. `activate(aspect, id?)` runs the host's activator for the aspect, requirements first (a stable topological sort carried over from sandclaw's `kernel-legacy.core`); the fragment joins the slot once the activator has finished.
 - **Failed**: per aspect. A fragment whose activator throws stays inactive, joins `failedFragmentsSlot(aspect)` with the error (a `FragmentFailure`) and is reported to `onError`. The fragments requiring it, directly or through fragments that lack the aspect, are not activated in that aspect: those an activation was asked for join `waitingFragmentsSlot(aspect)` (a `FragmentWaiting`, whose `blockers` are the requirements with the aspect that are not active), so a fragment waiting for a failed one is told apart from one nobody asked to activate. Every other fragment is activated (carried over from `backbone.core`). Other aspects and the resolved state do not change. `retry(aspect, id?)` activates the failed fragment again (or every failed one of the aspect), then the fragments waiting for it, which leave the waiting slot as they activate; one still failing stays failed with the new error. Deactivating, disabling, removing and `stop` return a failed or waiting aspect to inactive.
 - **Deactivation** runs in reverse activation order: `deactivate(aspect, id)` first deactivates the fragments requiring `id` (again also through fragments that lack the aspect), `stop()` deactivates everything. Cleanups that throw are reported and the rest goes on.
 - **Disable** cascades only once confirmed. `dependentsOf(id)` lists the resolved fragments requiring it, directly or not, in dependency order; without `{ cascade: true }` a disable with dependents changes nothing and rejects with a `FragmentCascadeError` carrying them. Confirmed, they are deactivated first and become unresolved, staying enabled.
@@ -319,7 +319,7 @@ const kernel = createKernel({ platform, records: createRuntimeRecords(storage) }
 
 ### Running an app runtime
 
-`AppRuntime` (imported from `@statewalker/kernel.core/runtime`, so that the root entry does not load the Workspace) is the object a host instantiates for each app runtime (in its Durable Object; in process for tests). It takes the app runtime's id, its storage (holding the runtime configuration that `createAppRuntime` wrote), its files, and the host: `loadModule(id, version)` gives a fragment's in-process module, `connect(name)` a link to the fragment instance `<app runtime>/<fragment id>`, and `profile.getSetting(key)` the user's profile settings.
+`AppRuntime` (imported from `@statewalker/kernel-legacy.core/runtime`, so that the root entry does not load the Workspace) is the object a host instantiates for each app runtime (in its Durable Object; in process for tests). It takes the app runtime's id, its storage (holding the runtime configuration that `createAppRuntime` wrote), its files, and the host: `loadModule(id, version)` gives a fragment's in-process module, `connect(name)` a link to the fragment instance `<app runtime>/<fragment id>`, and `profile.getSetting(key)` the user's profile settings.
 
 ```ts
 const runtime = new AppRuntime({ id: "john-smith/notes", storage, files, host });
@@ -354,7 +354,7 @@ export const markdown: FragmentModule = {
 
 ### On a Workers runtime
 
-`@statewalker/kernel.core/worker` runs an app runtime and its fragment instances on workerd, CellB or Cloudflare (statewalker-root#735). Only a Worker imports it: it imports `cloudflare:workers`.
+`@statewalker/kernel-legacy.core/worker` runs an app runtime and its fragment instances on workerd, CellB or Cloudflare (statewalker-root#735). Only a Worker imports it: it imports `cloudflare:workers`.
 
 - **`serveFragment(FragmentClass, { id, binding? })`** is a fragment's entrypoint: export it from the server half's Worker. The host calls `invoke(name, envelope, method, args)` through a service binding; it checks that `name` is `<envelope.appRuntime>/<id>` and that `method` is a public method of the class (not `fetch`, `alarm`, the `webSocket*` handlers or a `_`-prefixed name), then calls `getByName(name)[method](envelope, ...args)` on the `binding` namespace (`FRAGMENT` by default). The envelope is `{ appRuntime, principal, role }` (`principal` and `role` are `null` until statewalker-root#740). Its `fetch` answers 404: no URL reaches an instance.
 - **`appRuntimeObject({ catalog, modules, services, files, globals? })`** is the app runtime's Durable Object class, one object per `getByName("<user>/<name>")`, running `AppRuntime` over the object's storage. Its `connect(name)` calls the fragment's entrypoint through the service binding `services[<fragment id>]`. Under `/runtimes/<user>/<name>`: `PUT /` creates it from `{ application?, overlay? }` (201, 409 if it exists); `GET /attach` gives `{ id, fragments }`; `POST /commands/<id>` with `{ input }` gives `{ result }`; `GET /events` (a WebSocket upgrade) is a hibernatable WebSocket receiving every event as `{ type, payload }`. CellB gives the Workers globals only to the Worker's own files, so the Worker passes `globals: { WebSocketPair, Response }`.
@@ -362,7 +362,7 @@ export const markdown: FragmentModule = {
 
 ```js
 // The app's ingress Worker (apps/notes/runtime/worker.js)
-import { appRuntimeObject, serveIngress } from "@statewalker/kernel.core/worker";
+import { appRuntimeObject, serveIngress } from "@statewalker/kernel-legacy.core/worker";
 export const AppRuntime = appRuntimeObject({
   catalog, modules: { "org.statewalker.notes": notes }, services: { "org.statewalker.notes": "NOTES" },
   files: () => new MemFilesApi(), globals: { WebSocketPair, Response },

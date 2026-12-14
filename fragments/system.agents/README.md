@@ -190,7 +190,7 @@ The harness packages (`ai-sessions`, `ai-definitions`, `ai-access`) are not on n
 
 ### Dependencies
 
-- `@statewalker/kernel.core`: the activation context, the archive type.
+- `@statewalker/kernel-legacy.core`: the activation context, the archive type.
 - `@statewalker/system.commands`: the bus, the harness tool projection and provider-safe names, `toolPermission`.
 - `@statewalker/system.security`: capabilities, the approvals slot and their answers.
 - `@statewalker/shared-slots`: following the approvals.

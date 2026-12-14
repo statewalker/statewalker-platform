@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseJsonc } from "@statewalker/kernel.core";
+import { parseJsonc } from "@statewalker/kernel-legacy.core";
 import { describe, expect, it } from "vitest";
 import { agentAspect, clientAspect, fragmentManifest, systemAgentsArchive } from "../src/index.js";
 

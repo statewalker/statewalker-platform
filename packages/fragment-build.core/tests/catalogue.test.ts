@@ -1,4 +1,4 @@
-import { parseJsonc } from "@statewalker/kernel.core";
+import { parseJsonc } from "@statewalker/kernel-legacy.core";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { defineFragment, generateFragmentFiles } from "../src/index.js";

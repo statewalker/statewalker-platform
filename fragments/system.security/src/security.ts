@@ -1,4 +1,8 @@
-import { type ActivationContext, type Extension, isSystemId } from "@statewalker/kernel.core";
+import {
+  type ActivationContext,
+  type Extension,
+  isSystemId,
+} from "@statewalker/kernel-legacy.core";
 import type { Slots } from "@statewalker/shared-slots";
 import type { CallGate, CallRequest } from "@statewalker/system.commands";
 import { toolPermission } from "@statewalker/system.commands";

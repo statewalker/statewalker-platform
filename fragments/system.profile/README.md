@@ -172,7 +172,7 @@ The record is versioned (`version: 1`). This code reads and writes only version 
 
 ### Dependencies
 
-- `@statewalker/kernel.core`: the activation context type, the archive type, `isFragmentId` (namespaces).
+- `@statewalker/kernel-legacy.core`: the activation context type, the archive type, `isFragmentId` (namespaces).
 - `@statewalker/ui.view.shadcn` (client): the vault view's cards, fields and buttons; React as a peer.
 
 ## License

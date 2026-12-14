@@ -98,7 +98,7 @@ const t = translator("org.statewalker.notes");
 
 ### Dependencies
 
-- `@statewalker/kernel.core`: the activation context and the archive type.
+- `@statewalker/kernel-legacy.core`: the activation context and the archive type.
 
 ## License
 

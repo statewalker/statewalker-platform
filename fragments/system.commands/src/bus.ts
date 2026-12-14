@@ -2,7 +2,7 @@ import {
   type ActivationContext,
   type Extension,
   ExtensionUnavailable,
-} from "@statewalker/kernel.core";
+} from "@statewalker/kernel-legacy.core";
 import {
   Command,
   type CommandDeclaration,

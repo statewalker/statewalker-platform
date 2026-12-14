@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import { createKernel, type ExtensionReference } from "@statewalker/kernel.core";
+import { createKernel, type ExtensionReference } from "@statewalker/kernel-legacy.core";
 import type { SqlLike } from "@statewalker/shared-tasks";
 import { TaskQueue } from "@statewalker/shared-tasks";
 import {

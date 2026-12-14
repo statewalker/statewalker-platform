@@ -4,12 +4,12 @@ import {
   aspectFileOf,
   MANIFEST_FILE,
   workerNameOf,
-} from "@statewalker/kernel.core";
+} from "@statewalker/kernel-legacy.core";
 import { CATALOGUE_FILE, commandExtensions, openApiCatalogue } from "./commands.js";
 import type { AspectConfig, FragmentConfig, ServerConfig } from "./config.js";
 import { toJsonSchema } from "./schema.js";
 
-export const DEFAULT_KERNEL_SCHEMAS = "./node_modules/@statewalker/kernel.core/schemas";
+export const DEFAULT_KERNEL_SCHEMAS = "./node_modules/@statewalker/kernel-legacy.core/schemas";
 
 export const DEFAULT_WRANGLER_SCHEMA = "./node_modules/wrangler/config-schema.json";
 

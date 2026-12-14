@@ -7,7 +7,7 @@ import { COMMANDS as NOTES_COMMANDS } from "../fragments/notes/module/index.js";
 export const APPLICATION = "org.statewalker.app-notes";
 export const NOTES = "org.statewalker.notes";
 
-/** @type {import("@statewalker/kernel.core").RuntimeCatalog} */
+/** @type {import("@statewalker/kernel-legacy.core").RuntimeCatalog} */
 export const catalog = {
   features: [
     {
@@ -21,7 +21,8 @@ export const catalog = {
   fragments: [
     {
       manifest: {
-        $schema: "../../node_modules/@statewalker/kernel.core/schemas/fragment.v1.schema.json",
+        $schema:
+          "../../node_modules/@statewalker/kernel-legacy.core/schemas/fragment.v1.schema.json",
         id: NOTES,
         version: "0.1.0",
         name: "Notes",

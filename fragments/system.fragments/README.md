@@ -59,5 +59,5 @@ summary.refusals; // [{ code: "missing-binding", ... }]
 
 ## Related
 
-- `@statewalker/kernel.core`: `install`, `enable`, `disable`, `retry`, `remove`, `dependentsOf` and the refusal codes.
+- `@statewalker/kernel-legacy.core`: `install`, `enable`, `disable`, `retry`, `remove`, `dependentsOf` and the refusal codes.
 - `@statewalker/cellb`: from 0.15.0, the fragment hosts' `remove(id, { withData: true })` deletes a server half's data.

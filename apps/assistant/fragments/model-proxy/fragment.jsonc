@@ -4,7 +4,7 @@
 // model proxy: agent sessions post each model step to `/fragments/org.statewalker.model-proxy/next`,
 // with no credential, and the proxy calls the provider with the key. Agents never see the key.
 {
-  "$schema": "../../node_modules/@statewalker/kernel.core/schemas/fragment.v1.schema.json",
+  "$schema": "../../node_modules/@statewalker/kernel-legacy.core/schemas/fragment.v1.schema.json",
   "id": "org.statewalker.model-proxy",
   "version": "0.1.0",
   "name": "Model proxy",

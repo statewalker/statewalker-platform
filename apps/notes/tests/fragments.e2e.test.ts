@@ -366,7 +366,7 @@ for (const mode of runtimes(["browser", "node", "wrangler", "celld"])) {
             {
               "fragment.jsonc": JSON.stringify({
                 $schema:
-                  "../../node_modules/@statewalker/kernel.core/schemas/fragment.v1.schema.json",
+                  "../../node_modules/@statewalker/kernel-legacy.core/schemas/fragment.v1.schema.json",
                 id: "org.example.broken",
                 version: "0.1.0",
                 engines: { platform: "^0.1.0" },

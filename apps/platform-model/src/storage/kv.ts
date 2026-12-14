@@ -1,7 +1,7 @@
 // PROTOTYPE: the one storage port every cell uses: a synchronous JSON key-value store, in a table of
 // the Durable Object's SQLite (`ctx.storage.sql`, the API workerd and CellB share). In the
 // in-process host the same SQL runs on a stand-in storage (@statewalker/db-sqlite-do/fake).
-// Replaces: kernel.core RuntimeStorage, workspace.core json-per-key-store, system.profile's
+// Replaces: kernel-legacy.core RuntimeStorage, workspace.core json-per-key-store, system.profile's
 // Web Storage wrapper — three storage shapes for the same need.
 
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";

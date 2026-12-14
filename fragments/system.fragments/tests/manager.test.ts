@@ -13,7 +13,7 @@ import {
   type Kernel,
   parseJsonc,
   resolvedFragmentsSlot,
-} from "@statewalker/kernel.core";
+} from "@statewalker/kernel-legacy.core";
 import { describe, expect, it } from "vitest";
 import {
   ConsentMismatchError,

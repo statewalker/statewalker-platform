@@ -2,7 +2,7 @@
 // the Node host (`x-host-job`), served from the host's task queue. No client code: the host's
 // processor (packages/host-jobs.node) serves them, not this page.
 {
-  "$schema": "../../node_modules/@statewalker/kernel.core/schemas/fragment-aspect.v1.schema.json",
+  "$schema": "../../node_modules/@statewalker/kernel-legacy.core/schemas/fragment-aspect.v1.schema.json",
   "extensions": [
     {
       "point": "commands",
