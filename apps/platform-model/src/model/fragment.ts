@@ -3,7 +3,7 @@
 // A fragment is ONE plain object (data + functions), no class to inherit, no manifest files:
 //
 //   export default defineFragment({
-//     id: "org.example.markdown", version: "1.0.0",
+//     id: "org.statewalker.markdown", version: "1.0.0",
 //     settings: { theme: "plain" },             // defaults, read as "<id>/<key>"
 //     requires: [FileContent],                  // tokens it uses from other fragments (their api.ts)
 //     server,                                   // runs in the fragment instance (its own DO)
@@ -29,6 +29,7 @@ import type { Kv } from "../storage/kv.ts";
 import type { ViewType } from "../views/runtime-views.ts";
 import type { Adaptable, Level } from "./adaptable.ts";
 import type { JsonSchema } from "./json-schema.ts";
+import { isId, MAX_TOOL_NAME, ownsKey, TOOL_EXPOSURES, toolName } from "./keys.ts";
 import type { Registry } from "./registry.ts";
 import { type RuntimeApi, Settings } from "./runtime-api.ts";
 import type {
@@ -134,7 +135,7 @@ export interface ViewTypeContribution extends ViewType {
 }
 
 /** A menu item: a command, shown in a menu (`file`, `edit`, `view`, `help`: the menu bar;
- * `explorer/context`, `explorer/title`, `settings`: the views that name them). */
+ * `system.explorer/context`, `system.explorer/title`, `settings`: the views that name them). */
 export interface MenuItem {
   menu: string;
   command: string;
@@ -242,7 +243,7 @@ export const setting = <St extends SettingValues = SettingValues>(
   spec: SettingSpec & { key: keyof St & string },
 ): SettingContribution => ({ kind: "setting", ...spec });
 
-/** A message bundle (fragments/l10n/api.ts lists the keys the chrome derives). */
+/** A message bundle (fragments/system.l10n/api.ts lists the keys the chrome derives). */
 export const messages = (
   locale: string,
   texts: Readonly<Record<string, string>>,
@@ -335,25 +336,50 @@ export interface Fragment<
 export type AnyFragment = Fragment<any, any>;
 
 /**
- * A sidecar: one locale's texts for another fragment, `<of>.<locale>` (`org.example.explorer.fr`),
- * its messages usually a JSON file in its own folder. It ships apart from the main fragment (a
- * translator's release, a language added later) and needs no code of it.
+ * A sidecar: translations of another fragment (its host), shipped apart from it (a translator's
+ * release, a language added later), with no code of its own. Two kinds (ADR
+ * fragment-and-key-naming): one locale, `<host>.l10n-<locale>` (`system.explorer.l10n-fr`), or
+ * several in one package, `<host>.l10n` (`locales: { fr: {...}, de: {...} }`). It declares no
+ * keys: its texts are its host's, a single-locale sidecar's winning over a multi-locale one's,
+ * and both over the host's own.
  */
-export const defineSidecar = (o: {
+export function defineSidecar(o: {
   of: string;
   locale: string;
   version?: string;
   messages: Readonly<Record<string, string>>;
-  /** Files of its `assets/` folder: the main fragment's of the same name, for this locale. */
+  /** Files of its `assets/` folder: the host's of the same name, for this locale. */
   assets?: readonly string[];
-}): Fragment => ({
-  id: `${o.of}.${o.locale}`,
-  version: o.version ?? "1.0.0",
-  sidecarOf: o.of,
-  locale: o.locale,
-  assets: o.assets,
-  contributes: () => [messages(o.locale, o.messages)],
-});
+}): Fragment;
+export function defineSidecar(o: {
+  of: string;
+  version?: string;
+  locales: Readonly<Record<string, Readonly<Record<string, string>>>>;
+}): Fragment;
+export function defineSidecar(o: {
+  of: string;
+  version?: string;
+  locale?: string;
+  messages?: Readonly<Record<string, string>>;
+  locales?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  assets?: readonly string[];
+}): Fragment {
+  const base = { version: o.version ?? "1.0.0", sidecarOf: o.of };
+  if (o.locale)
+    return {
+      ...base,
+      id: `${o.of}.l10n-${o.locale.toLowerCase()}`,
+      locale: o.locale,
+      assets: o.assets,
+      contributes: () => [messages(o.locale as string, o.messages ?? {})],
+    };
+  const locales = o.locales ?? {};
+  return {
+    ...base,
+    id: `${o.of}.l10n`,
+    contributes: () => Object.entries(locales).map(([locale, m]) => messages(locale, m)),
+  };
+}
 
 export const defineFragment = <
   S extends ServerMethods = ServerMethods,
@@ -391,6 +417,7 @@ export function contribute(
       locale: fragment.locale,
       files: fragment.assets,
     });
+  checkKeys(fragment, contributions);
   for (const c of contributions) {
     if (c.kind === "command" && registry.command(c.id))
       throw new Error(`Fragment "${fragment.id}": command "${c.id}" is taken`);
@@ -414,6 +441,7 @@ export function contribute(
         owner:
           (c.namespace ?? fragment.sidecarOf ?? fragment.id) ===
           (fragment.sidecarOf ?? fragment.id),
+        rank: fragment.sidecarOf ? (fragment.locale ? 2 : 1) : 0,
       });
     else if (c.kind === "setting")
       registry.addSetting({ ...c, key: `${fragment.id}/${c.key}`, source: fragment.id });
@@ -427,6 +455,42 @@ export function contribute(
         input: c.input,
         run: (args, caller) => c.run(withCaller(scope, caller), args),
       });
+  }
+}
+
+/**
+ * The naming rules (ADR fragment-and-key-naming): a well-formed id; a sidecar contributes only
+ * texts; every command and view type a fragment declares is under its own id; a command exposed as
+ * a tool has a tool name every provider takes. Throws on the first broken rule.
+ */
+export function checkKeys(fragment: AnyFragment, contributions: Contribution[]): void {
+  const where = `Fragment "${fragment.id}"`;
+  if (!isId(fragment.id)) throw new Error(`${where}: not a well-formed id`);
+  if (fragment.sidecarOf) {
+    const own = contributions.find((c) => c.kind !== "messages");
+    if (own) throw new Error(`${where}: a sidecar declares no ${own.kind}, only texts`);
+    const other = contributions.find(
+      (c) => c.kind === "messages" && c.namespace && c.namespace !== fragment.sidecarOf,
+    );
+    if (other?.kind === "messages")
+      throw new Error(
+        `${where}: a sidecar gives only the texts of "${fragment.sidecarOf}", not of "${other.namespace}"`,
+      );
+    return;
+  }
+  for (const c of contributions) {
+    const key = c.kind === "command" ? c.id : c.kind === "viewType" ? c.type : undefined;
+    if (key === undefined) continue;
+    if (!ownsKey(fragment.id, key))
+      throw new Error(`${where}: ${c.kind} "${key}" is not under "${fragment.id}/"`);
+    if (
+      c.kind === "command" &&
+      (c.expose ?? []).some((e) => TOOL_EXPOSURES.includes(e)) &&
+      toolName(key).length > MAX_TOOL_NAME
+    )
+      throw new Error(
+        `${where}: command "${key}" is too long as a tool name (more than ${MAX_TOOL_NAME})`,
+      );
   }
 }
 

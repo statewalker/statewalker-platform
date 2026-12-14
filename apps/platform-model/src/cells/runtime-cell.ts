@@ -42,6 +42,7 @@ import type { Adaptable } from "../model/adaptable.ts";
 import type { Catalog } from "../model/catalog.ts";
 import { checkRequires, contribute } from "../model/fragment.ts";
 import { validate } from "../model/json-schema.ts";
+import { commandOfTool, MAX_TOOL_NAME, toolName } from "../model/keys.ts";
 import { Registry } from "../model/registry.ts";
 import {
   Content,
@@ -113,8 +114,7 @@ export interface AuditLine {
 /** What `entry` answers: the method's value, or why it was refused (404: no such tool). */
 export type EntryReply = { value: unknown } | { status: 401 | 403 | 404; error: string };
 
-/** A command's name as an MCP tool: provider-safe ("files/new-file" -> "files_new-file"). */
-export const toolName = (command: string) => command.replaceAll("/", "_");
+export { commandOfTool, MAX_TOOL_NAME, toolName };
 
 export interface CreateOptions {
   id: string;
@@ -681,7 +681,8 @@ export class RuntimeCell {
   /** The `mcp`-exposed command a tool name stands for, if any. */
   #tool(name: string) {
     if (!this.kv.get("config")) return undefined;
-    return this.#mcpCommands().find((c) => toolName(c.id) === name);
+    const id = commandOfTool(name);
+    return this.#mcpCommands().find((c) => c.id === id);
   }
 
   /** The MCP tools, each with its arguments' schema. */

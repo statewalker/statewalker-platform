@@ -14,7 +14,7 @@
 
 import type { FilesApi } from "@statewalker/webrun-files";
 import { BrowserFilesApi } from "@statewalker/webrun-files-browser";
-import { Mount } from "../fragments/files/api.ts";
+import { Mount } from "../fragments/system.files/api.ts";
 import { folderHandles } from "../src/hosts/folder-handles.ts";
 import type { FilesSpec } from "../src/storage/files-backends.ts";
 import { servePageFiles } from "../src/storage/page-files.ts";

@@ -523,7 +523,7 @@ async function runBrowser() {
     console.log(
       "\n17. A PDF opens in the PDF fragment's viewer (EmbedPDF, loaded by its client half)",
     );
-    await call("files/write", {
+    await call("system.files/write", {
       uri: "resource://notes/paper.pdf",
       text: minimalPdf("Hello from a PDF"),
     });
@@ -538,19 +538,19 @@ async function runBrowser() {
     await tab("paper.pdf").locator(".dv-default-tab-action").click(); // close it
 
     console.log("\n18. The files app in several states (data/files-*.png)");
-    await call("files/write", {
+    await call("system.files/write", {
       uri: "resource://notes/docs/plan.md",
       text: "# Plan\n\n## Explorer\n\n## Editors\n\n### Markdown\n",
     });
-    await call("files/write", {
+    await call("system.files/write", {
       uri: "resource://notes/docs/specs/api.md",
       text: "# API\n\n## Views\n\n## Commands\n",
     });
-    await call("files/write", {
+    await call("system.files/write", {
       uri: "resource://notes/docs/todo.txt",
       text: "tree, selection, rename, move, copy, delete",
     });
-    await call("files/write", {
+    await call("system.files/write", {
       uri: "resource://notes/images/gradient.png",
       base64: makePng(240, 160).toString("base64"),
     });
@@ -601,7 +601,7 @@ async function runBrowser() {
     await shot("6-settings-search");
     await settings.getByLabel("Search settings").fill("");
     await settings.getByRole("tab", { name: "User" }).click();
-    const hidden = settings.locator('[data-setting="org.example.explorer/showHidden"]');
+    const hidden = settings.locator('[data-setting="system.explorer/showHidden"]');
     await hidden.getByRole("checkbox").click();
     await hidden.and(page.locator("[data-modified]")).waitFor();
     await shot("6-settings-user");
@@ -620,7 +620,7 @@ async function runBrowser() {
     await shot("6-french-menu");
     // the French sidecar's asset, served beside the page as an SVG
     const badge = await page.evaluate(() =>
-      fetch("build/fragments/org.example.l10n.fr/assets/language.svg").then(
+      fetch("build/fragments/system.l10n.l10n-fr/assets/language.svg").then(
         async (r) => `${r.headers.get("content-type")} ${(await r.text()).includes(">FR<")}`,
       ),
     );
@@ -633,7 +633,7 @@ async function runBrowser() {
     const parametres = page.getByRole("dialog", { name: "Paramètres" });
     await parametres.getByText("Confirmer la suppression").waitFor();
     await parametres.getByRole("tab", { name: "Utilisateur" }).click();
-    await parametres.locator('[data-setting="org.example.l10n/locale"][data-modified]').waitFor();
+    await parametres.locator('[data-setting="system.l10n/locale"][data-modified]').waitFor();
     await shot("6-french-settings");
     await page.keyboard.press("Escape");
     await parametres.waitFor({ state: "detached" });
@@ -647,8 +647,8 @@ async function runBrowser() {
     await page.locator("html.dark").waitFor({ state: "attached" });
     await bar.waitFor();
     await shot("6-french-dark");
-    for (const key of ["org.example.l10n/locale", "org.example.workbench/theme"])
-      await call("workbench/set-setting", { key, value: null, scope: "user" });
+    for (const key of ["system.l10n/locale", "system.workbench/theme"])
+      await call("system.workbench/set-setting", { key, value: null, scope: "user" });
     await page.getByRole("navigation", { name: "Menu bar" }).waitFor();
     await page.locator("html:not(.dark)").waitFor({ state: "attached" });
     const s3 = await s3Target("page");
@@ -671,7 +671,7 @@ async function runBrowser() {
         .getByRole("status")
         .filter({ hasText: 'S3 storage "team-bucket" mounted' })
         .waitFor();
-      await call("files/copy-to", {
+      await call("system.files/copy-to", {
         from: ["resource://notes/docs"],
         to: "resource://s3-team-bucket",
       });
@@ -704,7 +704,7 @@ async function runBrowser() {
       for (let i = 0; i < 2000; i += 100)
         await Promise.all(
           Array.from({ length: 100 }, (_, k) =>
-            pm.call("runtime", r, "run", "files/write", {
+            pm.call("runtime", r, "run", "system.files/write", {
               uri: `resource://notes/big/file-${String(i + k).padStart(4, "0")}.txt`,
               text: `${i + k}`,
             }),
@@ -739,12 +739,12 @@ async function runBrowser() {
     console.log("   a second explorer, on docs/");
     await shot("13-two-explorers");
     // the Markdown editor's choice, a setting: Portable Text for the files opened from now on
-    await call("workbench/set-setting", {
-      key: "org.example.files/markdownEditor",
-      value: "portable-text/editor",
+    await call("system.workbench/set-setting", {
+      key: "system.files/markdownEditor",
+      value: "org.statewalker.portable-text/editor",
       scope: "workspace",
     });
-    await call("files/write", {
+    await call("system.files/write", {
       uri: "resource://notes/docs/rich.md",
       text: "# Rich text\n\nA paragraph with **bold** and a [link](plan.md).\n\n- one\n- two\n",
     });
@@ -753,15 +753,15 @@ async function runBrowser() {
     await rich.locator("[contenteditable]").getByText("Rich text").waitFor();
     console.log("   the rich-text editor (Portable Text) for rich.md, chosen in the settings");
     await shot("14-rich-text");
-    await call("workbench/set-setting", {
-      key: "org.example.files/markdownEditor",
+    await call("system.workbench/set-setting", {
+      key: "system.files/markdownEditor",
       value: null,
       scope: "workspace",
     });
     // a storage kept by this page (its OPFS), whatever the host; listed in Settings > Mounts
     await menu("File", "Mount Browser Storage");
     await tree.locator('[data-uri="resource://browser"]').waitFor();
-    await call("files/write", { uri: "resource://browser/hello.md", text: "# Hello\n" });
+    await call("system.files/write", { uri: "resource://browser/hello.md", text: "# Hello\n" });
     await tree.locator('[data-uri="resource://browser/hello.md"]').waitFor();
     console.log("   Browser Storage mounted at /browser; a file written there through the page");
     await menu("View", "Settings");
@@ -800,7 +800,7 @@ async function runBrowser() {
     await openWith.getByRole("button", { name: "Rich Text (Portable Text)" }).waitFor();
     await shot("16-open-with");
     await openWith.getByRole("button", { name: "Rich Text (Portable Text)" }).click();
-    await panel("editor:resource://notes/welcome.md#portable-text/editor")
+    await panel("editor:resource://notes/welcome.md#org.statewalker.portable-text/editor")
       .locator("[contenteditable]")
       .first()
       .waitFor();
@@ -827,7 +827,7 @@ async function runBrowser() {
     }, "into-docs.txt");
     await tree.locator('[data-uri="resource://notes/docs/into-docs.txt"]').waitFor();
     if (
-      (await call("files/read", { uri: "resource://notes/docs/into-docs.txt" })).text !==
+      (await call("system.files/read", { uri: "resource://notes/docs/into-docs.txt" })).text !==
       "uploaded into-docs.txt"
     )
       throw new Error("the uploaded file's text");
@@ -850,7 +850,7 @@ async function runBrowser() {
     await page.waitForFunction(
       async ([r]) =>
         (
-          await (window as Json).pm.call("runtime", r, "run", "files/read", {
+          await (window as Json).pm.call("runtime", r, "run", "system.files/read", {
             uri: "resource://notes/up.txt",
           })
         ).text === "typed, never saved by hand\n",
@@ -897,7 +897,7 @@ async function runBrowser() {
     await renaming.press("Enter");
     await row("renamed.txt").waitFor();
     if (
-      (await call("files/read", { uri: "resource://notes/renamed.txt" })).text !==
+      (await call("system.files/read", { uri: "resource://notes/renamed.txt" })).text !==
       "typed, never saved by hand\n"
     )
       throw new Error("the renamed file's text");

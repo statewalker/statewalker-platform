@@ -1,5 +1,5 @@
 // PROTOTYPE: typed tokens. A token is a string id with a type attached for the compiler only:
-// `{ id: "files/content" }` at run time, `AdapterToken<FileContent>` for TypeScript. The id is the
+// `{ id: "system.files/content" }` at run time, `AdapterToken<FileContent>` for TypeScript. The id is the
 // key everywhere (registry, RPC, URIs, the JSON API), so tokens survive bundles, isolates and the
 // wire; the type parameter makes `handle.require(FileContent)` return a `FileContent` and makes a
 // provider that returns something else a compile error.

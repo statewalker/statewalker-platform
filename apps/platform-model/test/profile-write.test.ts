@@ -5,7 +5,7 @@
 
 import { describe, expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
-import { SetSetting, ShowSettings, ToggleTheme } from "../fragments/workbench/api.ts";
+import { SetSetting, ShowSettings, ToggleTheme } from "../fragments/system.workbench/api.ts";
 import { attenuate } from "../src/auth/auth.ts";
 import { localHost } from "../src/hosts/local-host.ts";
 import { type Port, RuntimeViews } from "../src/views/runtime-views.ts";
@@ -13,9 +13,9 @@ import { Subscriber } from "../src/views/subscriber.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;
-const APP = "org.example.files-app";
+const APP = "org.statewalker.app.files";
 const RT = "alice/files";
-const KEY = "org.example.files/confirmDelete";
+const KEY = "system.files/confirmDelete";
 
 const setup = async () => {
   const h = localHost(catalog, { debug: true });
@@ -54,7 +54,7 @@ test("an editor cannot write the owner's profile through the API; the owner can"
   expect(bobs.status).toBe(403);
   expect((await profile())[KEY]).toBeUndefined();
   expect((await call(bob, "run", ToggleTheme.id, {})).status).toBe(403); // nested run, same caller
-  expect((await profile())["org.example.workbench/theme"]).toBeUndefined();
+  expect((await profile())["system.workbench/theme"]).toBeUndefined();
 
   // the editor still writes the runtime's own (workspace) settings
   const ws = await call(bob, "run", SetSetting.id, { key: KEY, value: false });
@@ -64,7 +64,7 @@ test("an editor cannot write the owner's profile through the API; the owner can"
   expect(own.status).toBe(200);
   expect((await profile())[KEY]).toBe(false);
   expect((await call(alice, "run", ToggleTheme.id, {})).status).toBe(200);
-  expect((await profile())["org.example.workbench/theme"]).toBe("dark");
+  expect((await profile())["system.workbench/theme"]).toBe("dark");
 });
 
 test("an editor's view action cannot write the owner's profile; no token reaches a client", async () => {

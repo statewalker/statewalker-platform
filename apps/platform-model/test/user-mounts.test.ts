@@ -6,8 +6,8 @@
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
-import { EditMount, Mount, Unmount } from "../fragments/files/api.ts";
-import { AddConnection, RemoveConnection } from "../fragments/s3/api.ts";
+import { EditMount, Mount, Unmount } from "../fragments/system.files/api.ts";
+import { AddConnection, RemoveConnection } from "../fragments/system.s3/api.ts";
 import { USER_MOUNTS } from "../src/cells/runtime-cell.ts";
 import { localHost } from "../src/hosts/local-host.ts";
 import { Vault } from "../src/model/runtime-api.ts";
@@ -17,7 +17,7 @@ import { vaultAgent } from "../src/vault/vault-client.ts";
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;
 
-const APP = "org.example.files-app";
+const APP = "org.statewalker.app.files";
 
 function host() {
   const h = localHost(catalog);
@@ -89,7 +89,7 @@ test("an S3 key is in the user's vault: sealed by a page, never stored in clear"
   const first = page(F);
   const added = await run(F, AddConnection, connection);
   expect(added).toMatchObject({ project: "s3-team", status: { ok: false } });
-  const KEY = "mounts/s3-team/secretAccessKey";
+  const KEY = "system.s3/s3-team.secret-access-key";
   const [mount] = (await h.api("profile", "alice", "getSetting", USER_MOUNTS)) as Json[];
   expect(mount.files.s3.secretAccessKey).toBe(`vault:${KEY}`);
   expect(await h.api("profile", "alice", "vaultKeys")).toEqual([KEY]);
@@ -98,7 +98,7 @@ test("an S3 key is in the user's vault: sealed by a page, never stored in clear"
   for (const [kind, name] of [
     ["profile", "alice"],
     ["runtime", F],
-    ["fragment", `${F}/org.example.files`],
+    ["fragment", `${F}/system.files`],
   ] as const)
     expect(JSON.stringify(await h.api(kind, name, "dump")), kind).not.toContain("s3cr3t-value");
 

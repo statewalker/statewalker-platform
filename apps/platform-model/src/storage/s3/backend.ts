@@ -4,7 +4,7 @@
 //
 //   { backend: "s3", s3: { endpoint, region, bucket, prefix, pathStyle, accessKeyId, secretAccessKey } }
 //
-// Source: statewalker-platform apps/files fragments/s3/server/handler.ts (`s3ClientOf`, the
+// Source: statewalker-platform apps/files fragments/system.s3/server/handler.ts (`s3ClientOf`, the
 // `S3Files` subclass, `describe`). Dropped: the server half as an HTTP service and the vault's
 // `S3_CONNECTION_<ID>` secrets (NOTES.md §14): here the connection travels in the project's
 // storage spec, inside the app runtime and the files fragment's instance only.

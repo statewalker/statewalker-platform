@@ -1,0 +1,250 @@
+// The files fragment's public contract: what other fragments (and the page) may import from it.
+// Types and tokens only; no implementation (test/architecture.test.ts holds every fragment to it).
+
+import type { FilesApi } from "@statewalker/webrun-files";
+import type { JsonSchema } from "../../src/model/json-schema.ts";
+import { adapterToken, commandToken } from "../../src/model/tokens.ts";
+import type { FilesSpec } from "../../src/storage/files-backends.ts";
+
+export type { FilesSpec };
+
+export const ID = "system.files";
+
+/** The page component of a text editor (client.ts, on CodeMirror): `text` is bound to the view
+ * object's draft field, `uri` names the file (its language). Mod-S runs the object's `save`. */
+export const CODE_EDITOR = "CodeEditor";
+
+export interface CodeEditorProps {
+  text: string;
+  uri: string;
+}
+
+/** A project's storage, as a real FilesApi (each call travels to the files fragment's instance). */
+export interface ProjectFiles {
+  readonly files: FilesApi;
+  readonly spec: FilesSpec;
+  /** The project's files as resource URIs (the first 500; dot paths skipped). */
+  list(): Promise<string[]>;
+}
+
+/** One resource's content, read and written through its project's FilesApi. */
+export interface FileContent {
+  readonly files: FilesApi;
+  /** The resource's path in `files` ("/docs/a.md"). */
+  readonly path: string;
+  text(): Promise<string | undefined>;
+  bytes(): Promise<Uint8Array | undefined>;
+  /** Writes, then marks the resource changed: every view derived from it recomputes. */
+  write(content: string | Uint8Array): Promise<void>;
+  remove(): Promise<boolean>;
+  exists(): Promise<boolean>;
+}
+
+export const ProjectFiles = adapterToken<ProjectFiles>(`${ID}/project`);
+export const FileContent = adapterToken<FileContent>(`${ID}/content`);
+
+export const SaveFile = commandToken<{ uri: string; text: string }, string>(`${ID}/save`);
+
+// ---- the files commands (apps/files' `read`, `write`, `stat`, `list`, `mime-type`): a resource
+// by URI, `resource://<project>/<path>`; a project's root is `resource://<project>`.
+
+/** What is at a URI: a file, a folder, or nothing. */
+export interface Entry {
+  uri: string;
+  name: string;
+  kind: "file" | "directory";
+  size?: number;
+  mtime?: number;
+  mimeType?: string;
+}
+
+/** A resource's URI, as a tool's argument. */
+const uri = { type: "string", description: "A resource URI: resource://<project>/<path>" } as const;
+const object = (properties: Record<string, JsonSchema>, required: string[] = []): JsonSchema => ({
+  type: "object",
+  properties,
+  required,
+  additionalProperties: false,
+});
+
+export const ReadFile = commandToken<
+  { uri: string; encoding?: "text" | "base64" },
+  { text?: string; base64?: string; mimeType: string; size: number; mtime?: number }
+>(`${ID}/read`, {
+  access: "read",
+  expose: ["agent", "mcp"],
+  input: object({ uri, encoding: { type: "string", enum: ["text", "base64"] } }, ["uri"]),
+});
+/** Writes a file (creating its folders): `text`, or bytes as `base64`. */
+export const WriteFile = commandToken<
+  { uri: string; text?: string; base64?: string },
+  { uri: string; size: number }
+>(`${ID}/write`, {
+  expose: ["agent", "mcp"],
+  input: object({ uri, text: { type: "string" }, base64: { type: "string" } }, ["uri"]),
+});
+export const StatFile = commandToken<
+  { uri: string },
+  (Entry & { exists: true }) | { uri: string; exists: false }
+>(`${ID}/stat`, { access: "read", expose: ["agent", "mcp"], input: object({ uri }, ["uri"]) });
+/** A folder's entries; with no `uri`, the projects (each a root folder). */
+export const ListFiles = commandToken<{ uri?: string }, { entries: Entry[] }>(`${ID}/list`, {
+  access: "read",
+  expose: ["agent", "mcp"],
+  input: object({ uri }),
+});
+export const MimeType = commandToken<{ uri: string }, { mimeType: string }>(`${ID}/mime-type`, {
+  access: "read",
+  expose: ["agent", "mcp"],
+  input: object({ uri }, ["uri"]),
+});
+
+// ---- the operations on files (apps/files' files commands): run by the explorer's menus and keys,
+// the views' buttons, the JSON API and agents alike. A command with no `uri` acts on the
+// `FileSelection` (the explorer's, when it is there). One that would ask (a name, a confirmation,
+// a clash) takes the answer as an argument too, so a caller with no page never answers a dialog.
+
+type Shown = { surfaceId: string };
+type At = { uri?: string };
+/** What to do when the target has an entry of that name: replace it, keep both (a free name),
+ * skip it. Asked in a dialog when absent. */
+export type OnClash = "replace" | "keep" | "skip";
+type Transfer = { from: string[]; to: string; onClash?: OnClash };
+
+/** What the person picked, from whoever shows files (the explorer provides it, per workspace).
+ * The files commands work without one: they then need their `uri`. */
+export interface FileSelectionApi {
+  /** The entries picked last (an explorer's or a panel's selection). */
+  selection(): Promise<string[]>;
+  /** Where new entries go when nothing is picked (a panel's folder), if anywhere. */
+  folder(): Promise<string | undefined>;
+  /** Shows `uri` to the person (selects it, its folders open); the view's surface id. */
+  reveal(uri: string): Promise<string>;
+  /** Entries moved (a rename, a mount point changed): what showed `from` follows to `to`. */
+  moved(from: string, to: string): Promise<void>;
+  /** Entries gone (deleted, unmounted): what showed them forgets them or closes. */
+  removed(uris: string[]): Promise<void>;
+  /** The mounts changed: list them again. */
+  refresh(): Promise<void>;
+}
+export const FileSelection = adapterToken<FileSelectionApi>(`${ID}/selection`);
+
+// ---- opening --------------------------------------------------------------------------------
+/** A file in its default editor (or `editor`, a provider id), revealed in the explorer; a folder
+ * is revealed and expanded. */
+export const OpenResource = commandToken<At & { editor?: string; reveal?: boolean }, Shown>(
+  `${ID}/open`,
+);
+/** Picks one of the file's editors in a dialog (or `editor`). */
+export const OpenWith = commandToken<At & { editor?: string }, Shown | { cancelled: true }>(
+  `${ID}/open-with`,
+);
+/** Asks for a URI (or takes `path`) and opens it. */
+export const OpenFile = commandToken<{ path?: string }, Shown | { cancelled: true }>(
+  `${ID}/open-file`,
+);
+/** The editors that take a file, best first: each fragment declares its own (`provide(…, {
+ * view: Editor, mime, extensions, title })`); `name` is its title in the interface language. */
+export const EditorsFor = commandToken<
+  { uri: string },
+  { editors: { id: string; name: string; source: string; default: boolean }[] }
+>(`${ID}/editors-for`, { access: "read" });
+/** Makes `editor` (asked when absent) the default of the file's extension. */
+export const ConfigureDefaultEditor = commandToken<
+  At & { editor?: string },
+  { pattern: string; editor: string } | { cancelled: true }
+>(`${ID}/configure-default-editor`);
+
+// ---- creating, renaming, deleting -----------------------------------------------------------
+/** Writes files into the folder at `uri` (a file's: its folder; none: the selection's). The page's
+ * Upload item picks them and sends each as base64. */
+export const Upload = commandToken<
+  At & { files: { name: string; base64: string }[] },
+  { uris: string[] }
+>(`${ID}/upload`);
+/** A file's name and bytes (base64), which the page's Download item saves. */
+export const Download = commandToken<At, { name: string; base64: string }>(`${ID}/download`, {
+  access: "read",
+});
+/** In the folder `uri` (or the selection's), named `name` (asked when absent); a file opens. */
+export const NewFile = commandToken<At & { name?: string }, { uri: string } | { cancelled: true }>(
+  `${ID}/new-file`,
+  {
+    expose: ["agent", "mcp"],
+    input: {
+      type: "object",
+      properties: {
+        uri: { type: "string", description: "The folder (resource://<project>/<path>)" },
+        name: { type: "string", description: "The file's name; asked in a dialog when absent" },
+      },
+      additionalProperties: false,
+    },
+  },
+);
+export const NewFolder = commandToken<
+  At & { name?: string },
+  { uri: string } | { cancelled: true }
+>(`${ID}/new-folder`);
+export const Rename = commandToken<At & { name?: string }, { uri: string } | { cancelled: true }>(
+  `${ID}/rename`,
+);
+/** Moves `from` to `to` (into it when `to` is a folder); open editors follow. */
+export const Move = commandToken<{ from: string; to: string }, { uri: string }>(`${ID}/move`);
+/** Deletes `uri` (or `uris`, or the selection) after a dialog, unless `confirm` is false or the
+ * setting "Confirm delete" is off; its open editors close. */
+export const Delete = commandToken<
+  At & { uris?: string[]; confirm?: boolean },
+  { deleted: string[] } | { cancelled: true }
+>(`${ID}/delete`, {
+  expose: ["agent", "mcp"],
+  input: {
+    type: "object",
+    properties: {
+      uri: { type: "string" },
+      uris: { type: "array", items: { type: "string" } },
+      confirm: { type: "boolean", description: "false: no dialog (an agent with no page)" },
+    },
+    additionalProperties: false,
+  },
+});
+/** A copy beside it, under a free name ("a copy.md"). */
+export const Duplicate = commandToken<At, { uri: string }>(`${ID}/duplicate`);
+
+// ---- the clipboard, copy-to and move-to ---------------------------------------------------
+export const Copy = commandToken<At & { uris?: string[] }, { clipboard: string[] }>(`${ID}/copy`);
+export const Cut = commandToken<At & { uris?: string[] }, { clipboard: string[] }>(`${ID}/cut`);
+/** The clipboard into the folder `uri` (or the selection's); a copy into its own folder takes a
+ * free name. */
+export const Paste = commandToken<At & { onClash?: OnClash }, { done: string[] }>(`${ID}/paste`);
+/** Entries into the folder `to`, across projects too; a folder never goes inside itself. */
+export const CopyTo = commandToken<Transfer, { done: string[] }>(`${ID}/copy-to`);
+export const MoveTo = commandToken<Transfer, { done: string[] }>(`${ID}/move-to`);
+
+/** The URI, as a notification (the page copies it). */
+export const CopyPath = commandToken<At, { uri: string }>(`${ID}/copy-path`);
+
+// ---- storages -------------------------------------------------------------------------------
+/** Mounts a storage as the project `name` (its id), shown as `title`, its files at
+ * `resource://<mountPoint>/…` (both `name` when absent). */
+export const Mount = commandToken<
+  {
+    name: string;
+    backend: string;
+    root?: string;
+    handle?: string;
+    title?: string;
+    mountPoint?: string;
+  },
+  { projects: string[] }
+>(`${ID}/mount`);
+/** Renames a mount for people (`title`), or moves it to another mount point: its open editors
+ * close, as for a move. */
+export const EditMount = commandToken<
+  { name: string; title?: string; mountPoint?: string },
+  { name: string; title: string; mountPoint: string }
+>(`${ID}/edit-mount`);
+/** Takes a project out of the workspace (its files stay in their storage). */
+export const Unmount = commandToken<
+  { name?: string; uri?: string; confirm?: boolean },
+  { projects: string[] }
+>(`${ID}/unmount`);

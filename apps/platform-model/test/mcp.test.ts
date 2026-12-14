@@ -5,8 +5,8 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
-import { ShowExplorer } from "../fragments/explorer/api.ts";
-import { WriteFile } from "../fragments/files/api.ts";
+import { ShowExplorer } from "../fragments/system.explorer/api.ts";
+import { WriteFile } from "../fragments/system.files/api.ts";
 import { attenuate } from "../src/auth/auth.ts";
 import { localHost } from "../src/hosts/local-host.ts";
 import { Subscriber } from "../src/views/subscriber.ts";
@@ -23,7 +23,7 @@ async function setup() {
   await h.api("runtime", RT, "create", {
     id: RT,
     owner: "alice",
-    application: "org.example.files-app",
+    application: "org.statewalker.app.files",
   });
   await run(WriteFile, { uri: "resource://notes/a.md", text: "# A" });
   const client = async (token: string) => {
@@ -46,18 +46,23 @@ test("an MCP client lists the mcp tools, with schemas, and runs them; a page see
   const mcp = await client(alice);
   const { tools } = await mcp.listTools();
   const names = tools.map((t) => t.name);
-  for (const name of ["files_list", "files_read", "files_write", "files_new-file"])
+  for (const name of [
+    "system_files__list",
+    "system_files__read",
+    "system_files__write",
+    "system_files__new-file",
+  ])
     expect(names).toContain(name);
-  expect(names).not.toContain("files_show-explorer"); // no mcp exposure
+  expect(names).not.toContain("system_explorer__show-explorer"); // no mcp exposure
   for (const tool of tools) expect(tool.inputSchema.type).toBe("object");
-  expect(tools.find((t) => t.name === "files_read")?.inputSchema.required).toEqual(["uri"]);
+  expect(tools.find((t) => t.name === "system_files__read")?.inputSchema.required).toEqual(["uri"]);
 
   const listed = json(
-    await mcp.callTool({ name: "files_list", arguments: { uri: "resource://notes" } }),
+    await mcp.callTool({ name: "system_files__list", arguments: { uri: "resource://notes" } }),
   );
   expect(listed.entries.map((e: Json) => e.name)).toEqual(["a.md"]);
   const read = json(
-    await mcp.callTool({ name: "files_read", arguments: { uri: "resource://notes/a.md" } }),
+    await mcp.callTool({ name: "system_files__read", arguments: { uri: "resource://notes/a.md" } }),
   );
   expect(read.text).toBe("# A");
 
@@ -66,7 +71,7 @@ test("an MCP client lists the mcp tools, with schemas, and runs them; a page see
   await run(ShowExplorer, {});
   await tab.until(() => tab.model("explorer")?.rows);
   const made = await mcp.callTool({
-    name: "files_new-file",
+    name: "system_files__new-file",
     arguments: { uri: "resource://notes", name: "b.md" },
   });
   expect(made.isError).toBeFalsy();
@@ -74,12 +79,16 @@ test("an MCP client lists the mcp tools, with schemas, and runs them; a page see
     tab.model("explorer").rows.some((r: Json) => r.uri === "resource://notes/b.md"),
   );
   await mcp.callTool({
-    name: "files_write",
+    name: "system_files__write",
     arguments: { uri: "resource://notes/b.md", text: "# B" },
   });
   expect(
-    json(await mcp.callTool({ name: "files_read", arguments: { uri: "resource://notes/b.md" } }))
-      .text,
+    json(
+      await mcp.callTool({
+        name: "system_files__read",
+        arguments: { uri: "resource://notes/b.md" },
+      }),
+    ).text,
   ).toBe("# B");
   await mcp.close();
   h.sleep();
@@ -88,13 +97,13 @@ test("an MCP client lists the mcp tools, with schemas, and runs them; a page see
 test("a command without mcp exposure is refused by name; wrong arguments before run", async () => {
   const { alice, client } = await setup();
   const mcp = await client(alice);
-  await expect(mcp.callTool({ name: "files_show-explorer", arguments: {} })).rejects.toThrow(
-    /Unknown tool/,
-  );
-  const wrong = await mcp.callTool({ name: "files_read", arguments: { path: "a.md" } });
+  await expect(
+    mcp.callTool({ name: "system_explorer__show-explorer", arguments: {} }),
+  ).rejects.toThrow(/Unknown tool/);
+  const wrong = await mcp.callTool({ name: "system_files__read", arguments: { path: "a.md" } });
   expect(wrong.isError).toBe(true);
   expect((wrong.content as Json)[0].text).toMatch(/uri/);
-  const typed = await mcp.callTool({ name: "files_read", arguments: { uri: 42 } });
+  const typed = await mcp.callTool({ name: "system_files__read", arguments: { uri: 42 } });
   expect(typed.isError).toBe(true);
 });
 
@@ -102,13 +111,13 @@ test("asking with no page connected fails unavailable; confirm: false runs", asy
   const { alice, client } = await setup();
   const mcp = await client(alice);
   const asked = await mcp.callTool({
-    name: "files_delete",
+    name: "system_files__delete",
     arguments: { uri: "resource://notes/a.md" },
   });
   expect(asked.isError).toBe(true);
   expect((asked.content as Json)[0].text).toMatch(/unavailable/);
   const deleted = await mcp.callTool({
-    name: "files_delete",
+    name: "system_files__delete",
     arguments: { uri: "resource://notes/a.md", confirm: false },
   });
   expect(json(deleted).deleted).toEqual(["resource://notes/a.md"]);
@@ -126,18 +135,18 @@ test("tool calls carry the agent's token: N1's checks apply", async () => {
   const mcp = await client(agent);
   expect((await mcp.listTools()).tools.length).toBeGreaterThan(0);
   const read = await mcp.callTool({
-    name: "files_read",
+    name: "system_files__read",
     arguments: { uri: "resource://notes/a.md" },
   });
   expect(read.isError).toBeFalsy();
   const write = await mcp.callTool({
-    name: "files_write",
+    name: "system_files__write",
     arguments: { uri: "resource://notes/a.md", text: "x" },
   });
   expect(write.isError).toBe(true);
   expect((write.content as Json)[0].text).toMatch(/may not/);
   // Bob, not shared: refused
   const bob = await client(await h.login("bob"));
-  const refused = await bob.callTool({ name: "files_list", arguments: {} });
+  const refused = await bob.callTool({ name: "system_files__list", arguments: {} });
   expect(refused.isError).toBe(true);
 });

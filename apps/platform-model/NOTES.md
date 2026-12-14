@@ -16,7 +16,7 @@ Sources are cited as `<repository> <path>`; "platform" is statewalker-platform a
 | platform `packages/workspace.core/src` | 2876 | `src/model/{tokens,registry,adaptable,workspace}.ts` | 430 |
 | platform `packages/kernel.core/src` (app runtime, worker, runtime configuration, settings: 1683 of it) | 5208 | `src/model/{fragment,runtime-api,catalog}.ts`, `src/cells/{runtime-cell,fragment-cell,env}.ts`, `src/hosts/worker.ts` | 714 |
 | platform `fragments/system.profile/src` + `fragments/system.settings/src` | 2882 | `src/cells/profile-cell.ts` + `src/vault/vault-client.ts` | 148 |
-| platform `packages/files.core/src` | 1329 | `fragments/files/*.ts` + `src/storage/files-backends.ts` | 279 |
+| platform `packages/files.core/src` | 1329 | `fragments/system.files/*.ts` + `src/storage/files-backends.ts` | 279 |
 
 Not like for like: the real code has versions, validation, migrations, archives, consent,
 passkeys and views that this prototype drops (each listed below). The comparison shows where the
@@ -85,7 +85,7 @@ ADRs `2026-11-17-fragments-with-wrangler-server-halves`, `2026-11-18-fragment-ma
 root `research/do-active-runtime-prototypes.md` (lazy proxies, adapters run in the runtime);
 platform.md's `AppFragment` class.
 
-**A fragment is one plain object** (`fragments/markdown/index.ts`):
+**A fragment is one plain object** (`fragments/org.statewalker.markdown/index.ts`):
 `{ id, version, settings, requires, server, contributes: (f) => [provide(token, …), command(token, …)] }`,
 its parts in one folder (§9).
 - `server` runs in the fragment instance, one Durable Object per (app runtime, fragment), over its
@@ -97,7 +97,7 @@ its parts in one folder (§9).
   in process; the markdown instance is never involved (scenario step 9: after a wake, an html
   view called only the files instance). This confirms do-active-runtime's finding and makes it
   the rule.
-- A fragment may have no server half (`fragments/image/`).
+- A fragment may have no server half (`fragments/org.statewalker.image/`).
 - **No `AppFragment` class is needed**: inheritance gave nothing that the plain object lacks.
   `defineFragment` is the identity, kept as a hook for types.
 
@@ -191,11 +191,11 @@ command resolves a URI and asks the resource. Since §10, what it gets is the re
   picker is skipped.
 - Sources:
   - files.core's mount table and `files/mount-types` point (`packages/files.core/src/`);
-  - apps/files `fragments/files/client/files.ts` (a storage per mount) and `fragments/s3`.
+  - apps/files `fragments/system.files/client/files.ts` (a storage per mount) and `fragments/s3`.
 
   Dropped: the mount-table UI, several storages per project, the S3 mount type, and watching.
 
-## 7. Commands and UI as A2UI from the runtime (`src/a2ui/`, `fragments/explorer/`, `web/`)
+## 7. Commands and UI as A2UI from the runtime (`src/a2ui/`, `fragments/system.explorer/`, `web/`)
 
 - **A command is a contribution**, `command(OpenResource, run, title)`, registered in the same
   `Registry` as adapters, so removing a fragment takes both. It runs in the app runtime with
@@ -216,7 +216,7 @@ command resolves a URI and asks the resource. Since §10, what it gets is the re
     user typed.
   - The explorer's list is an A2UI `List` template over the data model, with relative bindings
     per item.
-- **The explorer is a fragment of its own** (`org.example.explorer`), with no data and no files.
+- **The explorer is a fragment of its own** (`system.explorer`), with no data and no files.
   It lists through `ProjectFiles`, opens through views and mounts through `runtime.addProject`.
   Since §12 it has the tree, selection, rename, move, copy, delete, upload and properties.
 - **The renderer is under 200 lines of plain DOM** (`web/a2ui-renderer.ts`), for the basic components the
@@ -228,7 +228,7 @@ command resolves a URI and asks the resource. Since §10, what it gets is the re
   (`scripts/run.ts serve node|cellb`). `?host=browser` starts CellB in a Dedicated Worker
   (`web/cellb-host.ts`) and posts the same requests to it, so the whole platform runs in the tab.
 
-## 8. A fragment with a client half: PDFs (`fragments/pdf/`)
+## 8. A fragment with a client half: PDFs (`fragments/org.statewalker.pdf/`)
 
 - **The PDF fragment has two halves.**
   - The runtime half contributes the `editor` view for `application/pdf`: a surface whose main
@@ -246,7 +246,7 @@ command resolves a URI and asks the resource. Since §10, what it gets is the re
   chunks (§10); only the page's JSON API still needs base64. Giving the page a URL, or
   `webrun-files-http`, would remove that.
 - **Both halves share their contract**: `PdfViewerProps` and the component's name are in
-  `fragments/pdf/api.ts`, imported by `views.ts` (which sends the component) and `client.ts` (which
+  `fragments/org.statewalker.pdf/api.ts`, imported by `views.ts` (which sends the component) and `client.ts` (which
   draws it).
 - **EmbedPDF** (`@embedpdf/snippet` 2.15.1, MIT) is self-contained ES modules plus PDFium's wasm.
   It is served as published from `build/vendor/embedpdf`, with `wasmUrl` pointing there instead of
@@ -317,7 +317,7 @@ its contract to another.
   - The `cloudflare:workers` types are a 7-line declaration (`src/hosts/cloudflare-workers.d.ts`),
     not `@cloudflare/workers-types`, whose globals clash with the DOM's.
 
-## 10. Files on the real webrun-files API (`fragments/files/`)
+## 10. Files on the real webrun-files API (`fragments/system.files/`)
 
 **Before:** the files fragment had a bespoke API:
 - server methods `read`, `write`, `readBase64`, `list`, returning whole files as strings;
@@ -446,7 +446,7 @@ schemas and submit checks, the access policy and read-only marks, the client's p
   editor drafts are the same for every connection. A per-connection selection would be a view
   object per connection, or connection-scoped fields, which the ADRs do not decide yet.
 
-## 12. A files explorer on the model (`fragments/explorer/`)
+## 12. A files explorer on the model (`fragments/system.explorer/`)
 
 **One view object per workspace, `explorer`**, from the explorer fragment:
 - **data:** each project's tree, flattened into rows (folders first, open folders expanded,
@@ -490,7 +490,7 @@ every connection's tree shows the new file.
   properties, phone tree, phone editor), taken by `node scripts/run.ts browser`.
 
 **Sources:**
-- statewalker-platform `apps/files/fragments/files/client/`: `explorer.tsx`, `tree-view.tsx`,
+- statewalker-platform `apps/files/fragments/system.files/client/`: `explorer.tsx`, `tree-view.tsx`,
   `selection.ts`, `commands.ts`, `properties.tsx`, `transfers.ts`;
 - the fragments `image-viewer` and `markdown`;
 - statewalker-shell-theia `protos/p3-explorer` (tree, open) and `p5-contributions` (Open With).
@@ -613,7 +613,7 @@ settings panels, dialogs and notifications; allow S3 files; implement the same c
 with the system through them (copy, read, delete, move, …).
 
 **What is ported:**
-- **The files commands, apps/files' set** (`fragments/explorer/api.ts`, `fragments/files/api.ts`):
+- **The files commands, apps/files' set** (`fragments/system.explorer/api.ts`, `fragments/system.files/api.ts`):
   - open, open-with, open-file, editors-for, configure-default-editor;
   - read, write, stat, list, mime-type;
   - new-file, new-folder, rename, move, delete, duplicate;
@@ -632,7 +632,7 @@ with the system through them (copy, read, delete, move, …).
 - **The explorer** keeps one selected entry. File Properties follows the selection. File panels
   (`panel-<n>`) give a breadcrumb, sortable columns, several selected entries, keys, drag and
   drop, and a context menu.
-- **The workbench** (`fragments/workbench/`), system.workbench's and system.settings' part that
+- **The workbench** (`fragments/system.workbench/`), system.workbench's and system.settings' part that
   apps/files uses:
   - the menus (`menu()` contributions, a new contribution kind of `src/model/fragment.ts`);
   - dialogs and notifications (the `Workbench` adapter), shown by one view object, `workbench`,
@@ -640,7 +640,7 @@ with the system through them (copy, read, delete, move, …).
   - the settings dialog: `setting()` and `settingsGroup()` contributions (in place of a
     fragment's `settingsSchema`, the first cut), values through the scope chain of §4, set in
     the User scope (the profile) or the Workspace one; see "The settings dialog" below.
-- **S3** (`fragments/s3/`, `src/storage/s3/backend.ts`): a connection is a project
+- **S3** (`fragments/system.s3/`, `src/storage/s3/backend.ts`): a connection is a project
   `s3-<id>` whose storage spec is `{ backend: "s3", s3: { endpoint, region, bucket, prefix,
   pathStyle, accessKeyId, secretAccessKey } }`.
   - The backend is `@statewalker/webrun-files-s3`'s `S3FilesApi` over `@aws-sdk/client-s3`,
@@ -753,13 +753,13 @@ keys.
 
 **Screenshots:** `data/files-0…11-*.png` (the settings dialog: `files-6-settings*.png`), `browser*.png`, from `node scripts/run.ts browser`.
 
-## 15. Languages, and the user's preferences as settings (`fragments/l10n/`, `fragments/*.<locale>/`)
+## 15. Languages, and the user's preferences as settings (`fragments/system.l10n/`, `fragments/*.<locale>/`)
 
 **Asked by the human on 2026-12-13:** integrate i18n and l10n, and make sure the user's
 preferences are stored in settings.
 
 **What is built:**
-- **The l10n fragment** (`org.example.l10n`), system.l10n on this model: the `L10n` adapter
+- **The l10n fragment** (`system.l10n`), system.l10n on this model: the `L10n` adapter
   (`locale()`, `locales()`, `translator(namespace)`, `menus(items)`). Also the setting `locale`
   in the Appearance group, choices computed from the bundles and each language named in itself.
   And `l10n/set-language { locale?, scope? }`: View > Display Language… asks in a dialog, and
@@ -768,8 +768,8 @@ preferences are stored in settings.
   kept by the registry, the English inline at each use, so a missing text falls back to it.
   Wording follows apps/files' bundles where they had one.
 - **A fragment's languages are sidecars** (asked on 2026-12-13, after the first cut kept them in
-  each fragment's `messages.ts`): `org.example.explorer.fr` is a fragment of its own, in
-  `fragments/explorer.fr/`, with a `messages.json` and `defineSidecar({ of, locale, messages })`.
+  each fragment's `messages.ts`): `system.explorer.fr` is a fragment of its own, in
+  `fragments/system.explorer.l10n-fr/`, with a `messages.json` and `defineSidecar({ of, locale, messages })`.
   - `sidecarOf` on a fragment names its main fragment. A runtime loads the catalog's sidecars of
     its fragments without the application naming them (`sidecarIds`, `describe().sidecars`).
     `remove` of a sidecar excludes it (that language goes, the others stay), and `install` takes
@@ -797,7 +797,7 @@ preferences are stored in settings.
     resolved by `L10n.menus`. The page draws an asset icon as a CSS mask in the text's colour, so
     it follows the theme like the named ones.
   - Used: the explorer's toolbar is icon buttons (`Toolbar`, its four icons copied from Lucide,
-    ISC, in `fragments/explorer/assets/`), and New File / New Folder carry them in the File menu.
+    ISC, in `fragments/system.explorer/assets/`), and New File / New Folder carry them in the File menu.
     The localized one: View > Display Language… shows a badge, "EN" from the l10n fragment,
     "DE", "FR", "RU" from its sidecars.
   - Biome skips `*.svg` (it lints them as HTML and asks for a title; these are masks, labelled
@@ -809,7 +809,7 @@ preferences are stored in settings.
   - Values are formatted by `Intl` (`formatMessage`, copied).
   - Added: plural forms by `Intl.PluralRules` (`items.one`, `items.few`, …), needed by Russian
     and by English's "1 item".
-- **Keys the chrome derives** (`fragments/l10n/api.ts`): `menus.<menu>.<command>`,
+- **Keys the chrome derives** (`fragments/system.l10n/api.ts`): `menus.<menu>.<command>`,
   `menus.<menu>.title`, `settings.<key>.title|description|choices.<value>`,
   `settingsGroups.<id>.title|description`, and `page.*` for the page's own texts.
 - **The runtime writes every text**: the workbench's menus, the settings dialog's data, the
@@ -820,7 +820,7 @@ preferences are stored in settings.
   `texts` (its `page.*` keys in that locale), and `theme`. The page's `Preferences` puts them on
   the document (`lang`, `.dark`), and `useT()` reads the texts with the English inline.
 - **The user's preferences are settings in the profile.** The display language
-  (`org.example.l10n/locale`) and the theme (`org.example.workbench/theme`, View > Toggle Dark
+  (`system.l10n/locale`) and the theme (`system.workbench/theme`, View > Toggle Dark
   Mode, `workbench/toggle-theme`) are set in the User scope, so they follow the user to each of
   their runtimes and survive a reload. Dark mode used to be the page's `useState`, lost on
   reload. The explorer's settings were already settings.
@@ -896,16 +896,16 @@ point for every mounted storage, editable in the settings.
     host (`serve node`, a throwaway script: a file the runtime wrote landed in the page's OPFS).
 - **Markdown editors, selectable.** Three providers open `text/markdown`:
   - `markdown/editor` (default): CodeMirror with Edit, Split and Preview, the preview rendered by
-    `marked` (`fragments/markdown/render.ts`, copied). Images load through the runtime
+    `marked` (`fragments/org.statewalker.markdown/render.ts`, copied). Images load through the runtime
     (`FileContent`), and file links open the resource. The layout is the page's
     (`localStorage`).
-  - `portable-text/editor` (new fragment `org.example.portable-text`): a rich-text editor on
+  - `portable-text/editor` (new fragment `org.statewalker.portable-text`): a rich-text editor on
     `@portabletext/editor`, with its toolbar, converting Markdown in and out
     (`data/files-14-rich-text.png`).
   - `files/text-editor`: CodeMirror alone, also used for JSON, code and plain text
     (`CodeEditor`, `src/a2ui/code-editor.ts`, copied from apps/files).
 
-  The setting `org.example.explorer/markdownEditor` (Files › Editors; `org.example.files/…` since §20) picks the default. Open
+  The setting `system.explorer/markdownEditor` (Files › Editors; `system.files/…` since §20) picks the default. Open
   With offers the others (`test/editors.test.ts`).
 - **A client component's contract grew** (`src/a2ui/client.ts`): `render` gets an instance
   context (`write` a field, `action` on the surface) and may return `{ element, update, dispose }`,
@@ -1292,7 +1292,7 @@ edge answers 404 to a WebSocket from a peer).
 
 **Asked by the human on 2026-12-13** (the items noted then, two bugs, and a change of who owns
 what).
-- **The explorer** (`fragments/explorer/views.ts`, `web/files-components.tsx` `FilesTree`):
+- **The explorer** (`fragments/system.explorer/views.ts`, `web/files-components.tsx` `FilesTree`):
   - two modes per explorer (field `mode`): the tree, and a list of one folder (field `folder`,
     `..` first; the main explorer's list starts at "All projects");
   - each row shows a compact date (the time today, the day this year, else the short date), the
@@ -1327,9 +1327,9 @@ what).
   - The commands that open (`files/open`, `open-with`, `open-file`, `editors-for`,
     `configure-default-editor`) and that change files (new file and folder, rename, move,
     delete, duplicate, copy, cut, paste, copy-to, move-to, upload, download, copy path, mount,
-    edit mount, unmount) moved to `fragments/files/` (`api.ts`, `operations.ts`, `editors.ts`,
+    edit mount, unmount) moved to `fragments/system.files/` (`api.ts`, `operations.ts`, `editors.ts`,
     `ops.ts`), with their texts and the settings "Confirm delete", "Markdown editor" and "Editor
-    associations" (now `org.example.files/…`). The ids did not change.
+    associations" (now `system.files/…`). The ids did not change.
   - **No list of editors.** A provider may declare a `title` and `extensions`
     (`src/model/fragment.ts`, `registry.ts`: it takes a resource by MIME type or by name
     ending). Each viewer declares itself: the Markdown and rich-text editors (`.md`,
@@ -1377,6 +1377,43 @@ runtime's authority.
 
 **Not changed:** user mounts (`addProject` of a storage outside the runtime) are also written to
 the owner's profile, without this check (follow-up issue).
+
+## 25. Names: reverse-domain ids, every key under its fragment's id (statewalker-root#757)
+
+**Asked by the human on 2026-12-14:** rename the fragments' keys with a prefix ("system." for
+core), after the grilling of statewalker-root#756, recorded as the root ADR
+`subjects/platform/adr/2026-12-14-fragment-and-key-naming.md`.
+
+**What changed:**
+- **Ids:** `system.files`, `system.explorer`, `system.workbench`, `system.l10n`, `system.s3`;
+  `org.statewalker.markdown`, `.image`, `.pdf`, `.portable-text`; the apps
+  `org.statewalker.app.files` and `org.statewalker.app.notes`. `org.example.*` is left to tests.
+  Folders follow (`fragments/<id>`).
+- **Keys:** every command, adapter, view type, setting and text key is `<id>/<local key>`
+  (`system.files/save`). The explorer's nine commands that were under `files/` (show-explorer,
+  refresh, reveal, properties, …) are now `system.explorer/…`, the fragment declaring them.
+  The S3 secret's vault key is `system.s3/<project>.secret-access-key`.
+- **`api.ts`** exports `ID` and builds its keys from it; other fragments import `ID as FILES`.
+  The explorer exports `TITLE_MENU` and `CONTEXT_MENU` for others' menu items (s3's "+ S3").
+- **`src/model/keys.ts`:** `isId`, `splitKey`, `ownsKey`, `toolName` / `commandOfTool`,
+  `MAX_TOOL_NAME` (64). `contribute` (`checkKeys`) refuses an ill-formed id, a command or view
+  type under another id, an exposed command too long as a tool, and a sidecar declaring
+  anything but its host's texts.
+- **Tool names** (amends §22): `.` → `_`, `/` → `__` (`system_files__new-file`), accepted by
+  MCP, the Anthropic and the OpenAI APIs; the old `files_new-file` let a `.` through.
+- **Sidecars:** `<host>.l10n-<locale>`, and a multi-locale `<host>.l10n`
+  (`defineSidecar({ of, locales })`). Bundles carry a `rank`: single-locale sidecar, then
+  multi-locale, then the host's own, then packs; the registry refuses a second sidecar of one
+  kind for a host's locale.
+- **#184:** `@statewalker/webrun-files-mem` is a declared devDependency.
+
+**Tests:** `test/naming.test.ts` (ids, keys, tool names, refusals, folder = id = `api.ts`'s `ID`),
+`test/sidecars.test.ts` (multi-locale, precedence, refusals); every host passes.
+
+**Not renamed, left for follow-ups:** the kernel's own vocabulary (`runtime/*` tokens, the view
+tokens `editor`, `html`, `thumb`, `meta`), the menu bars (`file`, `edit`, `view`, `settings`,
+`toolbar`), settings group ids (a dot hierarchy: prefixing needs a parent field), and client
+component names (`CodeEditor`).
 
 ## Open, not answered here
 

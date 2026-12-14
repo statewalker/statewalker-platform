@@ -68,11 +68,23 @@ A fragment's folder is split by kind of code:
 ## A token is a string id with a type
 
 ```ts
-// fragments/files/api.ts
+// fragments/system.files/api.ts
+export const ID = "system.files";
 export interface FileContent { text(): Promise<string | undefined>; write(c: string | Uint8Array): Promise<void>; … }
-export const FileContent = adapterToken<FileContent>("files/content");
-export const SaveFile = commandToken<{ uri: string; text: string }, A2uiMessage[]>("files/save");
+export const FileContent = adapterToken<FileContent>(`${ID}/content`);
+export const SaveFile = commandToken<{ uri: string; text: string }, A2uiMessage[]>(`${ID}/save`);
 ```
+
+**Names** (statewalker-root ADR `fragment-and-key-naming`). A fragment's id is reverse-domain,
+lowercase `[a-z0-9-]` parts each starting with a letter: `system.<name>` for core fragments
+(files, explorer, workbench, l10n, s3), `org.statewalker.<name>` for ours (markdown, image, pdf,
+portable-text), the publisher's own domain for anyone else's; `org.example.*` only in tests.
+Applications are `org.statewalker.app.<name>`. Every key a fragment declares (commands,
+adapters, views, menus, settings, vault keys, texts) is `<fragment id>/<local key>`, and
+`contribute` refuses a command or view type under another fragment's id. Each `api.ts` exports
+the id as `ID` and builds its keys from it, so no id is written by hand elsewhere; other
+fragments import `ID as FILES`. The folder is `fragments/<id>`; `test/naming.test.ts` checks all
+of this.
 
 At run time a token is `{ kind, id }`. Its type parameter exists only for the compiler. The id
 is the key everywhere: the registry, RPC, URIs, the JSON API. So a token survives separate
@@ -97,7 +109,7 @@ returns `Promise<A2uiMessage[]>`.
 ## A fragment is one object
 
 ```ts
-// fragments/markdown/index.ts
+// fragments/org.statewalker.markdown/index.ts
 export default defineFragment({
   id: MARKDOWN,
   version: "1.0.0",
@@ -160,7 +172,7 @@ anything slow or remote is an async method of the returned object.
 ## How one fragment uses another: files on the real FilesApi
 
 The markdown fragment stores no text. It asks the resource for `FileContent`, a token it imports
-from `fragments/files/api.ts`:
+from `fragments/system.files/api.ts`:
 
 ```ts
 const md = (await resource.require(FileContent).text()) ?? "";
@@ -206,17 +218,20 @@ A fragment reaches its own server the same way, through an adapter it contribute
 
 | MIME | Winning `editor` provider | Fragment |
 |---|---|---|
-| `text/markdown` | `markdown/editor` | markdown |
-| `application/pdf` | `pdf/viewer` | pdf |
-| `image/*` | `image/viewer` | image |
-| anything else | `files/text-editor`, priority -10 | files |
+| `text/markdown` | `org.statewalker.markdown/editor` | markdown |
+| `application/pdf` | `org.statewalker.pdf/viewer` | pdf |
+| `image/*` | `org.statewalker.image/viewer` | image |
+| anything else | `system.files/text-editor`, priority -10 | files |
 
 The explorer's `OpenResource` command is this call, then `Views.open` on the ref it returns.
 Installing the PDF fragment is enough for a click on a PDF to open the PDF viewer.
 
 ## Commands: the entry point from outside
 
-The outside (the page, an agent) starts a command with `runtime.run(id, args)`. Arguments and
+The outside (the page, an agent) starts a command with `runtime.run(id, args)`. Over MCP a
+command exposed to agents is a tool named from its key, `.` as `_` and `/` as `__`
+(`system.files/new-file` is `system_files__new-file`), which every model API accepts;
+`contribute` refuses an exposed command whose tool name would pass 64 characters. Arguments and
 replies are JSON; a UI command publishes a view object and replies with its surface id. A
 command gets URIs, resolves them through the workspace, and works through adapters:
 
@@ -230,7 +245,7 @@ command(SaveMarkdown, async ({ workspace }, { uri, text }) => {
 
 A command can run another fragment's command by token: `scope.runtime.run(OtherCommand, args)`,
 typed by that token. The page does the same over the JSON API: `run(ShowExplorer, {})` in
-`web/app.ts` checks the arguments against the token it imports from `fragments/explorer/api.ts`.
+`web/app.ts` checks the arguments against the token it imports from `fragments/system.explorer/api.ts`.
 
 ## UI: view objects, served to every connection
 
@@ -251,8 +266,8 @@ The `editor` view opens to a ref (`editorRef(type, uri)`), and `OpenResource` pu
 
 ```ts
 provide(EditorView, { level: "resource", mime: ["text/markdown"], view: Editor,
-  create: (resource) => ({ open: async () => editorRef("markdown/editor", resource.uri) }) }),
-viewType({ type: "markdown/editor", fields: ["text"], data: ["uri", "title", "status", "outline"], watches: watchesOwn,
+  create: (resource) => ({ open: async () => editorRef("org.statewalker.markdown/editor", resource.uri) }) }),
+viewType({ type: "org.statewalker.markdown/editor", fields: ["text"], data: ["uri", "title", "status", "outline"], watches: watchesOwn,
   async load(object, { workspace }) { object.fields.text = await …text(); object.data.outline = … },
   components: () => [...editorHead(bind("/title")), field("body", "Markdown", bind("/text"), "longText"), act("save", "Save", "save")],
   actions: { async save({ object, scope }) { await …write(object.fields.text) } } }),
@@ -267,7 +282,7 @@ components for every type (`web/components.tsx`), in DockView panels (NOTES.md �
 The workbench chrome follows the same rules, so a fragment adds to it without touching the page:
 - **a menu item is a contribution**, `menu(Rename, { menu: "edit", title: "Rename…", key: "F2" })`
   (a command token, so the item cannot name a command that does not exist). The menu bar, the
-  explorer's toolbar (`explorer/title`) and its context menu (`explorer/context`, filtered by
+  explorer's toolbar (`system.explorer/title`) and its context menu (`system.explorer/context`, filtered by
   `when`) are the items of those menus;
 - **a dialog is an adapter call**, `await workspace.require(Workbench).ask({ title, inputs,
   choices })`. It shows on every connection, and any connection answers it. The command waits for
@@ -291,27 +306,30 @@ command(Delete, async ({ workspace }, { uri, confirm }) => {
   }
   ...
 }),
-menu(Delete, { menu: "explorer/context", title: "Delete", when: ["file", "directory"], key: "Delete" }),
+menu(Delete, { menu: "system.explorer/context", title: "Delete", when: ["file", "directory"], key: "Delete" }),
 ```
 
 ## Languages: the runtime writes in the user's language
 
 Every text a person reads is written by the runtime (menus, dialogs, notifications, views' data),
-so the runtime translates, in the language the setting `org.example.l10n/locale` gives. That
+so the runtime translates, in the language the setting `system.l10n/locale` gives. That
 setting, like the theme, is set in the User scope (the profile), so it follows the user to each
 of their runtimes. A change reloads every view, and every connection shows the new language.
-- **a fragment's languages are its sidecars**: the fragment `<id>.<locale>`, a folder of its own
-  with a `messages.json` and three lines of `index.ts`
-  (`defineSidecar({ of: EXPLORER, locale: "fr", messages })`). A runtime that has the main
-  fragment loads its sidecars without naming them; excluding one drops that language. The
-  sidecar's texts count as the main fragment's own. The English stays inline at each use, so a
+- **a fragment's languages are its sidecars**: the fragment `<id>.l10n-<locale>`, a folder of
+  its own with a `messages.json` and three lines of `index.ts`
+  (`defineSidecar({ of: EXPLORER, locale: "fr", messages })`), or several locales in one
+  `<id>.l10n` (`defineSidecar({ of: EXPLORER, locales: { fr, de } })`). A runtime that has the
+  main fragment loads its sidecars without naming them; excluding one drops that language. A
+  sidecar declares no keys: its texts count as the main fragment's own, a single-locale
+  sidecar's winning over a multi-locale one's, both over the fragment's own texts; two sidecars
+  of one kind for one locale are refused. The English stays inline at each use, so a
   missing text falls back to it;
 - **a fragment's assets are files** in its `assets/` folder (icons, images), declared by name
   (`assets: ["new-file.svg"]`) and served beside the page as `fragments/<id>/assets/<file>`. A
   sidecar declaring a file of the same name replaces it in its language:
   `L10n.asset(namespace, file)` gives the URL for the interface language, and a menu item's
   `icon: "asset:language.svg"` is resolved the same way (the View menu's language badge is "EN",
-  then "FR" from `l10n.fr`'s file);
+  then "FR" from `system.l10n.l10n-fr`'s file);
 - **a fragment may also carry texts itself**, `messages("en", { "items.one": "{count} item" })`,
   or translate another's: a language pack, `messages(locale, texts, namespace)`, fills only what
   the owner and its sidecars leave;
@@ -340,7 +358,7 @@ await workspace.require(Workbench).ask({
   - the types the fragment's halves share (`PdfViewerProps`).
 
   It imports only the platform's tokens and A2UI types, other fragments' `api.ts`, and package
-  types. Importing it pulls no implementation: `fragments/pdf/client.ts` imports
+  types. Importing it pulls no implementation: `fragments/org.statewalker.pdf/client.ts` imports
   `FileContent.id` for the page bundle and gets one small object.
 - **A fragment imports another fragment's `api.ts` only.** `test/architecture.test.ts` checks
   this rule and the previous one on every file under `fragments/`, `web/` and `apps/`. The one
@@ -355,7 +373,7 @@ await workspace.require(Workbench).ask({
 
 ## Why it is this way
 
-- **Typed tokens instead of a declaration-merged map** (`interface Adapters { "files/content": … }`):
+- **Typed tokens instead of a declaration-merged map** (`interface Adapters { "system.files/content": … }`):
   - a token is imported, so each dependency between fragments shows as an import that a test can
     check;
   - a merged map is global, so any file sees every fragment's ids, whether its fragment depends
@@ -385,7 +403,7 @@ await workspace.require(Workbench).ask({
   a DO RPC. Memoized reads cost nothing; `readAhead: 1` makes a read four calls.
 - **An adapter without `mime` matches every handle of its level**, PDFs and images included.
 - **Equal priorities resolve by registration order**: the order of the application's fragments,
-  then overlay additions. Give a fallback a negative priority, as `files/text-editor` does.
+  then overlay additions. Give a fallback a negative priority, as `system.files/text-editor` does.
 - **Adapter ids may repeat** (that is how overriding works); command ids may not.
 - **`get` caches misses too.** An `undefined` stays cached until the registry changes.
 - **`f.server` arguments and results must be structured-cloneable.** `Uint8Array` chunks are fine
@@ -397,7 +415,7 @@ await workspace.require(Workbench).ask({
   that wants to leave a message keeps it in a key `load` does not set (`status ??= ""`).
 - **The JSON API carries no bytes.** A client half reads and uploads a resource's bytes through
   the runtime's content route (`GET`/`PUT /api/runtime/content`, the `runtime/content` adapter),
-  and JSON callers pass base64 to `files/read` and `files/write`.
+  and JSON callers pass base64 to `system.files/read` and `system.files/write`.
 
 ## Reference
 

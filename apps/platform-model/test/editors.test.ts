@@ -3,8 +3,8 @@
 
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
-import { EditorsFor, OpenResource, OpenWith, WriteFile } from "../fragments/files/api.ts";
-import { SetSetting } from "../fragments/workbench/api.ts";
+import { EditorsFor, OpenResource, OpenWith, WriteFile } from "../fragments/system.files/api.ts";
+import { SetSetting } from "../fragments/system.workbench/api.ts";
 import { localHost } from "../src/hosts/local-host.ts";
 import { Subscriber } from "../src/views/subscriber.ts";
 
@@ -26,7 +26,7 @@ test("Markdown opens in the editor the setting names; Open With offers the other
   await h.api("runtime", RT, "create", {
     id: RT,
     owner: "test",
-    application: "org.example.files-app",
+    application: "org.statewalker.app.files",
   });
   await run(WriteFile, { uri: NOTE, text: "# A\n" });
   await run(WriteFile, { uri: "resource://notes/b.json", text: "{}" });
@@ -34,17 +34,17 @@ test("Markdown opens in the editor the setting names; Open With offers the other
   const main = (id: string) => tab.components(id).find((c) => c.id === "body")?.component;
 
   expect((await run(EditorsFor, { uri: NOTE })).editors.map((e: Json) => e.id)).toEqual([
-    "markdown/editor",
-    "portable-text/editor",
-    "files/text-editor",
+    "org.statewalker.markdown/editor",
+    "org.statewalker.portable-text/editor",
+    "system.files/text-editor",
   ]);
   const { surfaceId } = await run(OpenResource, { uri: NOTE });
   await tab.until(() => tab.components(surfaceId).length);
   expect(main(surfaceId)).toBe("MarkdownEditor");
 
   await run(SetSetting, {
-    key: "org.example.files/markdownEditor",
-    value: "portable-text/editor",
+    key: "system.files/markdownEditor",
+    value: "org.statewalker.portable-text/editor",
     scope: "workspace",
   });
   expect(await tab.act(surfaceId, "close")).toEqual({ ok: true });
@@ -55,7 +55,9 @@ test("Markdown opens in the editor the setting names; Open With offers the other
   // typed in the rich-text editor (a write of its draft), saved as Markdown
   expect(await tab.write(rich.surfaceId, "/text", "# A\n\nmore\n")).toEqual({ ok: true });
   expect(await tab.act(rich.surfaceId, "save")).toEqual({ ok: true });
-  expect(await h.api("runtime", RT, "call", NOTE, "files/content", "text")).toBe("# A\n\nmore\n");
+  expect(await h.api("runtime", RT, "call", NOTE, "system.files/content", "text")).toBe(
+    "# A\n\nmore\n",
+  );
 
   const json = await run(OpenResource, { uri: "resource://notes/b.json" });
   await tab.until(() => tab.components(json.surfaceId).length);
@@ -71,7 +73,7 @@ test("Open With names the editors; opening an open file again brings it to the f
   await h.api("runtime", R, "create", {
     id: R,
     owner: "test",
-    application: "org.example.files-app",
+    application: "org.statewalker.app.files",
   });
   await run(WriteFile, { uri: NOTE, text: "# A\n" });
   await run(WriteFile, { uri: "resource://notes/b.md", text: "# B\n" });
@@ -88,8 +90,13 @@ test("Open With names the editors; opening an open file again brings it to the f
     "Configure Default Editor for '*.md'…",
     "Cancel",
   ]);
-  await tab.act("workbench", "answer", { id: dialog.id, choice: "portable-text/editor" });
-  expect(await chosen).toEqual({ surfaceId: `editor:${NOTE}#portable-text/editor` });
+  await tab.act("workbench", "answer", {
+    id: dialog.id,
+    choice: "org.statewalker.portable-text/editor",
+  });
+  expect(await chosen).toEqual({
+    surfaceId: `editor:${NOTE}#org.statewalker.portable-text/editor`,
+  });
 
   // a.md, then b.md, then a.md again: the workbench asks the pages to show a.md's editor
   const a = (await run(OpenResource, { uri: NOTE })).surfaceId;
@@ -107,11 +114,11 @@ test("an editor saves what is typed by itself; typing during a save is kept", as
   const R = "test/autosave";
   const run = (command: { id: string }, args: object) =>
     h.api("runtime", R, "run", command.id, args) as Promise<Json>;
-  const content = () => h.api("runtime", R, "call", NOTE, "files/content", "text");
+  const content = () => h.api("runtime", R, "call", NOTE, "system.files/content", "text");
   await h.api("runtime", R, "create", {
     id: R,
     owner: "test",
-    application: "org.example.files-app",
+    application: "org.statewalker.app.files",
   });
   await run(WriteFile, { uri: NOTE, text: "# A\n" });
   const tab = new Subscriber("tab", h.connect(R));

@@ -1,4 +1,4 @@
-// COPIED from statewalker-platform apps/files/fragments/s3/server/dom-parser.ts (NOTES.md §14).
+// COPIED from statewalker-platform apps/files/fragments/system.s3/server/dom-parser.ts (NOTES.md §14).
 // A minimal `DOMParser` for the server half when it runs where there is none: a browser's Worker
 // (the `browser` launch's fragment shards). The server half is bundled for a browser realm, so the
 // AWS SDK takes its browser XML parser (@aws-sdk/xml-builder's `xml-parser.browser.js`), which

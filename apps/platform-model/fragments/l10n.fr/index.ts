@@ -1,8 +1,0 @@
-// Sidecar of the l10n fragment: its French texts (messages.json), shipped apart from it.
-
-import { defineSidecar } from "../../src/model/fragment.ts";
-import { L10N } from "../l10n/api.ts";
-import messages from "./messages.json" with { type: "json" };
-
-// language.svg: this language's badge, in place of the English one on View > Display Language…
-export default defineSidecar({ of: L10N, locale: "fr", messages, assets: ["language.svg"] });

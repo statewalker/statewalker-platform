@@ -1,8 +1,0 @@
-{
-  "menus.view.l10n/set-language": "Anzeigesprache…",
-  "settings.locale.title": "Anzeigesprache",
-  "settings.locale.description": "Die Sprache von Menüs, Ansichten und Dialogen",
-  "dialog.title": "Anzeigesprache",
-  "dialog.message": "Menüs, Ansichten und Dialoge folgen sofort. Jetzt: {current}.",
-  "dialog.cancel": "Abbrechen"
-}

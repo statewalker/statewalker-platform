@@ -4,7 +4,15 @@
 // workerd / CellB). Adapter and command ids come from the fragments' api.ts (their tokens).
 
 import assert from "node:assert/strict";
-import { Drop, EXPLORER, NewPanel, Properties, ShowExplorer } from "../fragments/explorer/api.ts";
+import { ID as IMAGE } from "../fragments/org.statewalker.image/api.ts";
+import { ID as MARKDOWN, Outline, RecentNotes } from "../fragments/org.statewalker.markdown/api.ts";
+import {
+  Drop,
+  ID as EXPLORER,
+  NewPanel,
+  Properties,
+  ShowExplorer,
+} from "../fragments/system.explorer/api.ts";
 import {
   Copy,
   CopyTo,
@@ -26,24 +34,22 @@ import {
   Rename,
   StatFile,
   WriteFile,
-} from "../fragments/files/api.ts";
-import { IMAGE } from "../fragments/image/api.ts";
-import { LOCALE_SETTING, SetLanguage } from "../fragments/l10n/api.ts";
-import { MARKDOWN, Outline, RecentNotes } from "../fragments/markdown/api.ts";
+} from "../fragments/system.files/api.ts";
+import { LOCALE_SETTING, SetLanguage } from "../fragments/system.l10n/api.ts";
 import {
   AddConnection,
   EditConnection,
   ListConnections,
   RemoveConnection,
   TestConnection,
-} from "../fragments/s3/api.ts";
+} from "../fragments/system.s3/api.ts";
 import {
   SetSetting,
   ShowSettings,
   ShowWorkbench,
   THEME_SETTING,
   ToggleTheme,
-} from "../fragments/workbench/api.ts";
+} from "../fragments/system.workbench/api.ts";
 import { attenuate } from "../src/auth/auth.ts";
 import { apiPath, type Kind } from "../src/cells/rpc.ts";
 import { Vault } from "../src/model/runtime-api.ts";
@@ -124,7 +130,7 @@ export interface Mounted {
   onDisk(path: string): Promise<string>;
 }
 
-const APP = "org.example.notes-app";
+const APP = "org.statewalker.app.notes";
 const A = "alice/notes";
 const B = "bob/notes";
 const R = "alice/research";
@@ -188,7 +194,7 @@ export async function scenario({
     id: R,
     owner: "alice",
     application: APP,
-    overlay: { add: ["org.example.image"] },
+    overlay: { add: ["org.statewalker.image"] },
     projects: ["notes", "photos"],
   });
   for (const id of [A, B, R])
@@ -197,12 +203,12 @@ export async function scenario({
       (({ fragments, projects }: Json) => ({ fragments, projects }))(await rt(id, "describe")),
     );
   assert.deepEqual((await rt(R, "describe")).fragments, [
-    "org.example.files",
-    "org.example.l10n",
-    "org.example.workbench",
-    "org.example.markdown",
-    "org.example.explorer",
-    "org.example.pdf",
+    "system.files",
+    "system.l10n",
+    "system.workbench",
+    "org.statewalker.markdown",
+    "system.explorer",
+    "org.statewalker.pdf",
     IMAGE,
   ]);
 
@@ -211,13 +217,13 @@ export async function scenario({
   const html = await rt(A, "open", `resource+html://notes/readme.md`);
   show("resource+html", html);
   assert.match(html.body, /<h1>Hello<\/h1>/);
-  show("markdown/outline", await rt(A, "call", README, Outline.id, "headings"));
+  show("org.statewalker.markdown/outline", await rt(A, "call", README, Outline.id, "headings"));
   show(
-    "files/project of project://notes (a FilesApi over webrun-files-rpc)",
+    "system.files/project of project://notes (a FilesApi over webrun-files-rpc)",
     await rt(A, "call", "project://notes", ProjectFiles.id, "list"),
   );
   show(
-    "markdown/recent (workspace level, kept by the markdown instance)",
+    "org.statewalker.markdown/recent (workspace level, kept by the markdown instance)",
     await rt(A, "call", `workspace://${A}`, RecentNotes.id, "opened", [README]),
   );
   await rt(A, "call", README, CONTENT, "write", ["# Hello again"]);
@@ -272,14 +278,14 @@ export async function scenario({
     "profile",
     "alice",
     "vaultPut",
-    "org.example.s3/secret-key",
+    "system.s3/secret-key",
     await seal(key, "s3cr3t-value"),
   );
   const disk = await api("profile", "alice", "dump");
   show("profile storage", disk);
   assert.ok(!JSON.stringify(disk).includes("s3cr3t-value"));
   const sealed = await rt(A, "call", `workspace://${A}`, Vault.id, "sealed", [
-    "org.example.s3/secret-key",
+    "system.s3/secret-key",
   ]);
   const unlocked = await unlockVault(
     (await api("profile", "alice", "vaultHeader")) as VaultHeader,
@@ -304,7 +310,7 @@ export async function scenario({
   assert.ok(after.wakes >= 2);
   assert.deepEqual(
     Object.keys(after.links),
-    ["org.example.files"],
+    ["system.files"],
     "only the files instance woke for an html view",
   );
   assert.ok(!after.fragments.includes(IMAGE), "the removal survived");
@@ -386,8 +392,12 @@ export async function scenario({
   assert.equal(viewer?.uri, "resource://notes/paper.pdf");
   assert.match(
     atob(
-      (await rt(A, "run", "files/read", { uri: "resource://notes/paper.pdf", encoding: "base64" }))
-        .base64,
+      (
+        await rt(A, "run", "system.files/read", {
+          uri: "resource://notes/paper.pdf",
+          encoding: "base64",
+        })
+      ).base64,
     ),
     /^%PDF-1\.4/,
   );
@@ -469,13 +479,13 @@ export async function scenario({
   show("editors for readme.md", editors);
   // each editor is declared by its own fragment, with the name people know it by
   assert.deepEqual(editors[0], {
-    id: "markdown/editor",
+    id: "org.statewalker.markdown/editor",
     name: "Markdown Editor (source and preview)",
-    source: "org.example.markdown",
+    source: "org.statewalker.markdown",
     default: true,
   });
-  await run(OpenWith, { uri: README, editor: "files/text-editor" });
-  const PLAIN = `${ED}#files/text-editor`;
+  await run(OpenWith, { uri: README, editor: "system.files/text-editor" });
+  const PLAIN = `${ED}#system.files/text-editor`;
   await agent.until(() => agent.model(PLAIN)?.title);
   show("readme.md also open as plain text", agent.model(PLAIN).title);
   await ok(agent.act(PLAIN, "close"));
@@ -622,7 +632,7 @@ export async function scenario({
     "settings",
     prefs().settings.map((x: Json) => `${x.group} ${x.key}=${JSON.stringify(x.value)} (${x.from})`),
   );
-  const CONFIRM = "org.example.files/confirmDelete";
+  const CONFIRM = "system.files/confirmDelete";
   const confirmSetting = () => prefs().settings.find((x: Json) => x.key === CONFIRM);
   await ok(tab.act("settings", "set", { key: CONFIRM, value: false, scope: "user" }));
   await tab.until(() => confirmSetting().user === false && confirmSetting().from === "profile");
@@ -698,16 +708,16 @@ export async function scenario({
   const languageItem = tab
     .model(WB)
     .menus.bar[2].items.find((i: Json) => i.command === SetLanguage.id);
-  assert.equal(languageItem.icon, "fragments/org.example.l10n.fr/assets/language.svg");
+  assert.equal(languageItem.icon, "fragments/system.l10n.l10n-fr/assets/language.svg");
   assert.deepEqual(
     tab.model(EXP).toolbar.map((i: Json) => i.icon),
     [
-      "fragments/org.example.explorer/assets/new-file.svg",
-      "fragments/org.example.explorer/assets/new-folder.svg",
+      "fragments/system.explorer/assets/new-file.svg",
+      "fragments/system.explorer/assets/new-folder.svg",
       "upload", // a picker and a save only a page has: icons the page draws by name
       "download",
-      "fragments/org.example.explorer/assets/refresh.svg",
-      "fragments/org.example.explorer/assets/collapse.svg",
+      "fragments/system.explorer/assets/refresh.svg",
+      "fragments/system.explorer/assets/collapse.svg",
       undefined, // "+ S3": a title, no icon
     ].slice(0, tab.model(EXP).toolbar.length),
   );
@@ -724,8 +734,8 @@ export async function scenario({
   // The translations are sidecars (fragments/<name>.<locale>), loaded with their fragments.
   // Removing the explorer's French sidecar leaves the workbench French and the explorer English;
   // installing it back brings the French back.
-  assert.ok(((await rt(A, "describe")) as Json).sidecars.includes(`${EXPLORER}.fr`));
-  await rt(A, "remove", `${EXPLORER}.fr`);
+  assert.ok(((await rt(A, "describe")) as Json).sidecars.includes(`${EXPLORER}.l10n-fr`));
+  await rt(A, "remove", `${EXPLORER}.l10n-fr`);
   await tab.until(
     () => tab.model(PANEL).status === "2 of 2 selected" && barTitles(tab)[0] === "Fichier",
   );
@@ -737,7 +747,7 @@ export async function scenario({
       .slice(0, 3),
     panel: tab.model(PANEL).status,
   });
-  await rt(A, "install", `${EXPLORER}.fr`);
+  await rt(A, "install", `${EXPLORER}.l10n-fr`);
   await tab.until(() => tab.model(PANEL).status === "2 sur 2 sélectionnés");
   // Russian, without a dialog: plural forms (2 элемента) and the explorer's own title
   assert.deepEqual(await run(SetLanguage, { locale: "ru" }), { locale: "ru" });
@@ -766,7 +776,7 @@ export async function scenario({
     step("15. S3: a bucket mounted as a project; every files command works on it");
     // The files application (apps/files.ts): the notes app's fragments, images, and S3.
     const F = "alice/files";
-    await rt(F, "create", { id: F, owner: "alice", application: "org.example.files-app" });
+    await rt(F, "create", { id: F, owner: "alice", application: "org.statewalker.app.files" });
     const ftab = await client("files-tab", F);
     await run(WriteFile, { uri: README, text: "# Hello\n" }, F);
     await run(WriteFile, { uri: `${DOCS}/data.json`, text: '{"a":1}' }, F);
@@ -814,7 +824,10 @@ export async function scenario({
       (m) => m.name === "s3-team-bucket",
     );
     show("the mount in alice's profile", stored.files.s3);
-    assert.equal(stored.files.s3.secretAccessKey, "vault:mounts/s3-team-bucket/secretAccessKey");
+    assert.equal(
+      stored.files.s3.secretAccessKey,
+      "vault:system.s3/s3-team-bucket.secret-access-key",
+    );
     assert.ok(
       !JSON.stringify(
         await api("profile", "alice", "vaultGet", stored.files.s3.secretAccessKey.slice(6)),
@@ -908,21 +921,23 @@ export async function scenario({
     );
     const tools = (await rpc("tools/list")).tools.map((t: Json) => t.name);
     show("tools", tools);
-    assert.ok(tools.includes("files_read") && !tools.includes("files_show-explorer"));
+    assert.ok(
+      tools.includes("system_files__read") && !tools.includes("system_explorer__show-explorer"),
+    );
     const listed = await rpc("tools/call", {
-      name: "files_list",
+      name: "system_files__list",
       arguments: { uri: "resource://notes" },
     });
     show(
-      "files_list",
+      "system_files__list",
       listed.structuredContent.entries.map((e: Json) => e.name),
     );
     const write = await rpc("tools/call", {
-      name: "files_write",
+      name: "system_files__write",
       arguments: { uri: "resource://notes/agent.md", text: "no" },
     });
     assert.equal(write.isError, true);
-    show("files_write with a read token", write.content[0].text);
+    show("system_files__write with a read token", write.content[0].text);
   }
 
   log("\nOK: every step passed");

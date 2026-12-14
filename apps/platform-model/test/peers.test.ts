@@ -8,7 +8,7 @@ import { pairedLinks } from "@statewalker/httpeers-bridge/ports";
 import { datalog } from "@statewalker/webrun-biscuit";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
-import { ListFiles, WriteFile } from "../fragments/files/api.ts";
+import { ListFiles, WriteFile } from "../fragments/system.files/api.ts";
 import { attenuate } from "../src/auth/auth.ts";
 import { localHost } from "../src/hosts/local-host.ts";
 import { peersFetch, servePlatform } from "../src/hosts/peers.ts";
@@ -25,7 +25,7 @@ async function setup() {
   await h.api("runtime", RT, "create", {
     id: RT,
     owner: "alice",
-    application: "org.example.files-app",
+    application: "org.statewalker.app.files",
   });
   await h.api("runtime", RT, "run", WriteFile.id, { uri: "resource://notes/a.md", text: "# A" });
 
@@ -62,7 +62,7 @@ async function setup() {
   return { h, alice, hub, peer, call, grant, stop };
 }
 
-test("a peer runs files/list with a granted token; refused without it, or off its machine", async () => {
+test("a peer runs system.files/list with a granted token; refused without it, or off its machine", async () => {
   const { h, peer, call, grant, hub, stop } = await setup();
   const listed = await call(peer, grant, "run", ListFiles.id, { uri: "resource://notes" });
   expect(listed.status).toBe(200);

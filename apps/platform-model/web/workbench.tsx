@@ -83,7 +83,7 @@ export const entries = (items: MenuItem[], select: (item: MenuItem) => void): Me
     icon: item.icon,
     hint: item.key,
     separator: i > 0 && items[i - 1]?.group !== item.group,
-    destructive: item.command === "files/delete",
+    destructive: item.command === "system.files/delete",
     onSelect: () => select(item),
   }));
 
