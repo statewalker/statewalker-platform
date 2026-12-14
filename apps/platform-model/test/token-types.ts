@@ -1,8 +1,8 @@
 // Compile-time checks of the typed tokens, run by `tsc --noEmit` (not by Vitest): every line
 // under `@ts-expect-error` must fail to compile, or tsc reports the directive as unused.
 
-import { FileContent, SaveFile } from "../fragments/files/api.ts";
-import { Html } from "../fragments/markdown/api.ts";
+import { Html } from "../fragments/org.statewalker.markdown/api.ts";
+import { FileContent, SaveFile } from "../fragments/system.files/api.ts";
 import { button } from "../src/a2ui/messages.ts";
 import { Editor } from "../src/a2ui/views.ts";
 import { command, defineFragment, defineServer, provide } from "../src/model/fragment.ts";

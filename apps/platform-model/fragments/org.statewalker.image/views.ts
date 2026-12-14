@@ -1,0 +1,117 @@
+// Three views of one image (statewalker-root#705: "a PNG as a smaller image, or as metadata
+// JSON"), plus its "editor", a view object that shows the image. A real image (PNG, JPEG, GIF,
+// WebP) is shown as a data: URL, its size read from a PNG's header; the scenario's stand-in image
+// is text "PNG <w>x<h>", so the thumbnail needs no codec.
+// Source of the viewer: statewalker-platform apps/files fragments/image-viewer (an <img> over the
+// file's blob URL). Dropped: zoom and pan.
+
+import { bind, column, image, text } from "../../src/a2ui/messages.ts";
+import { Editor, editorHead, editorRef, watchesOwn } from "../../src/a2ui/views.ts";
+import { toBase64 } from "../../src/model/base64.ts";
+import { provide, viewType } from "../../src/model/fragment.ts";
+import { adapterToken, type Rendition, type View } from "../../src/model/tokens.ts";
+import type { Resource } from "../../src/model/workspace.ts";
+import type { ViewRef } from "../../src/views/runtime-views.ts";
+import { FileContent } from "../system.files/api.ts";
+import { L10n } from "../system.l10n/api.ts";
+import { ID as IMAGE, type ImageMeta, MetaView, ThumbView } from "./api.ts";
+
+const Meta = adapterToken<View<Rendition & { body: ImageMeta }>>(`${IMAGE}/meta`);
+const Thumbnail = adapterToken<View<Rendition>>(`${IMAGE}/thumbnail`);
+const VIEWER = `${IMAGE}/viewer`;
+const Viewer = adapterToken<View<ViewRef>>(VIEWER);
+
+const IMAGES = ["image/*"];
+
+const SIGNATURES: [string, number[]][] = [
+  ["PNG", [0x89, 0x50, 0x4e, 0x47]],
+  ["JPEG", [0xff, 0xd8, 0xff]],
+  ["GIF", [0x47, 0x49, 0x46, 0x38]],
+  ["WEBP", [0x52, 0x49, 0x46, 0x46]],
+];
+
+const formatOf = (b: Uint8Array) =>
+  SIGNATURES.find(([, sig]) => sig.every((x, i) => b[i] === x))?.[0];
+
+const meta = (resource: Resource) =>
+  resource.memo(`${IMAGE}/meta`, async (): Promise<ImageMeta> => {
+    const bytes = (await resource.require(FileContent).bytes()) ?? new Uint8Array();
+    const format = formatOf(bytes);
+    if (format === "PNG" && bytes.length >= 24) {
+      const view = new DataView(bytes.buffer, bytes.byteOffset); // IHDR: width, height at 16, 20
+      return { format, width: view.getUint32(16), height: view.getUint32(20) };
+    }
+    if (format) return { format, width: 0, height: 0 };
+    const content = new TextDecoder().decode(bytes);
+    const [, f = "", w = "0", h = "0"] = content.match(/^(\w+) (\d+)x(\d+)/) ?? [];
+    return { format: f, width: Number(w), height: Number(h) };
+  });
+
+export const views = () => [
+  provide(Meta, {
+    level: "resource",
+    mime: IMAGES,
+    view: MetaView,
+    create: (resource) => ({
+      open: async () => ({ mime: "application/json", body: await meta(resource) }),
+    }),
+  }),
+  provide(Thumbnail, {
+    level: "resource",
+    mime: IMAGES,
+    view: ThumbView,
+    create: (resource) => ({
+      open: async ({ w = "128" } = {}) => {
+        const m = await meta(resource);
+        const width = Math.min(Number(w), m.width);
+        const height = Math.round((m.height * width) / m.width);
+        return {
+          mime: "image/png",
+          body: `PNG ${width}x${height} (from ${m.width}x${m.height})`,
+        };
+      },
+    }),
+  }),
+  provide(Viewer, {
+    level: "resource",
+    mime: IMAGES,
+    title: "Image Viewer",
+    view: Editor,
+    create: (resource) => ({ open: async () => editorRef(VIEWER, resource.uri) }),
+  }),
+  viewType({
+    type: VIEWER,
+    data: ["title", "info", "src", "thumb"],
+    async load(object, { workspace }) {
+      const resource = workspace.resource(object.params.uri);
+      const m = await meta(resource);
+      const real = formatOf((await resource.require(FileContent).bytes()) ?? new Uint8Array());
+      object.data.title = resource.path;
+      const t = await workspace.require(L10n).translator(IMAGE);
+      // the sizes as strings: a pixel count is not grouped ("1024", never "1,024")
+      object.data.info = m.width
+        ? t("viewer.infoSized", "{format} image, {width} × {height}", {
+            format: m.format,
+            width: String(m.width),
+            height: String(m.height),
+          })
+        : t("viewer.info", "{format} image", { format: m.format });
+      object.data.src = real
+        ? `data:${resource.mime};base64,${toBase64((await resource.require(FileContent).bytes()) ?? new Uint8Array())}`
+        : "";
+      object.data.thumb = real
+        ? ""
+        : t("viewer.thumbnail", "Thumbnail: {thumb}", {
+            thumb: (await resource.view(ThumbView, { w: "256" }).open()).body,
+          });
+    },
+    watches: watchesOwn,
+    components: () => [
+      column("root", ["head", "info", "image", "thumb"]),
+      ...editorHead(bind("/title")),
+      text("info", bind("/info")),
+      image("image", bind("/src")),
+      text("thumb", bind("/thumb"), "caption"),
+    ],
+  }),
+];

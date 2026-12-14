@@ -6,7 +6,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
-import { Mount, WriteFile } from "../fragments/files/api.ts";
+import { Mount, WriteFile } from "../fragments/system.files/api.ts";
 import { fileDoStorages } from "../scripts/file-do-storage.ts";
 import { localHost } from "../src/hosts/local-host.ts";
 
@@ -23,7 +23,7 @@ test("a server started again on its folder has the user's mounts and the runtime
   await first.api("runtime", RT, "create", {
     id: RT,
     owner: "alice",
-    application: "org.example.files-app",
+    application: "org.statewalker.app.files",
   });
   await run(first, Mount, { name: "photos", backend: "page-local", handle, title: "Photos" });
   await run(first, WriteFile, { uri: "resource://notes/kept.md", text: "# Kept\n" });
@@ -35,7 +35,14 @@ test("a server started again on its folder has the user's mounts and the runtime
   expect(photos).toMatchObject({ title: "Photos" });
   expect(JSON.stringify(photos)).toContain(handle);
   expect(
-    await again.api("runtime", RT, "call", "resource://notes/kept.md", "files/content", "text"),
+    await again.api(
+      "runtime",
+      RT,
+      "call",
+      "resource://notes/kept.md",
+      "system.files/content",
+      "text",
+    ),
   ).toBe("# Kept\n");
   again.sleep();
 });

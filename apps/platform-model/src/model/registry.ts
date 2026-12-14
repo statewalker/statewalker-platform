@@ -35,6 +35,9 @@ export interface Bundle {
   namespace: string;
   source: string;
   owner: boolean;
+  /** Among the owner's texts, which win (ADR fragment-and-key-naming): a single-locale sidecar's
+   * (2) over a multi-locale sidecar's (1) over the fragment's own (0). Packs are not ranked. */
+  rank?: number;
   messages: Readonly<Record<string, string>>;
 }
 
@@ -113,6 +116,21 @@ export class Registry {
   }
 
   addMessages(bundle: Bundle): void {
+    // two sidecars of one kind giving one namespace's texts in one locale: which wins is undecided
+    const taken =
+      bundle.owner &&
+      bundle.rank &&
+      this.#bundles.find(
+        (b) =>
+          b.owner &&
+          b.rank === bundle.rank &&
+          b.namespace === bundle.namespace &&
+          b.locale.toLowerCase() === bundle.locale.toLowerCase(),
+      );
+    if (taken)
+      throw new Error(
+        `Fragment "${bundle.source}": the texts of "${bundle.namespace}" in "${bundle.locale}" are already given by "${taken.source}"`,
+      );
     this.#bundles.push(bundle);
   }
 

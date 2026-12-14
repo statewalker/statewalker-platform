@@ -19,7 +19,7 @@ const params = new URLSearchParams(location.search);
 export const HOST = params.get("host") ?? "server";
 export const RUNTIME = params.get("runtime") ?? "alice/files";
 /** The application a new runtime is created from (apps/files.ts, apps/notes.ts). */
-export const APPLICATION = params.get("app") ?? "org.example.files-app";
+export const APPLICATION = params.get("app") ?? "org.statewalker.app.files";
 export const BOOT = params.get("boot") !== "none";
 
 /** A request to the edge: the server's by fetch, or the tab's CellB by a message. */

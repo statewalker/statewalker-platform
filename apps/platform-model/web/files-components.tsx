@@ -16,7 +16,7 @@
 // in the tree, no column resizing.
 
 import { useEffect, useRef, useState } from "react";
-import { Refresh } from "../fragments/explorer/api.ts";
+import { Refresh } from "../fragments/system.explorer/api.ts";
 import {
   grantFolder,
   mountBrowserStorage,
@@ -213,7 +213,7 @@ export function FilesTree(p: ComponentProps) {
                 setEditing(undefined);
                 box.current?.focus();
                 if (name !== undefined && name !== row.name)
-                  act("run", { command: "files/rename", uri: row.uri, args: { name } });
+                  act("run", { command: "system.files/rename", uri: row.uri, args: { name } });
               }}
             />
           </div>

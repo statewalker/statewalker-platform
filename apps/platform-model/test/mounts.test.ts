@@ -6,8 +6,8 @@ import { readText } from "@statewalker/webrun-files";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
-import { ShowExplorer } from "../fragments/explorer/api.ts";
-import { EditMount, Mount, ReadFile, WriteFile } from "../fragments/files/api.ts";
+import { ShowExplorer } from "../fragments/system.explorer/api.ts";
+import { EditMount, Mount, ReadFile, WriteFile } from "../fragments/system.files/api.ts";
 import { localHost } from "../src/hosts/local-host.ts";
 import { servePageFiles } from "../src/storage/page-files.ts";
 import { Subscriber } from "../src/views/subscriber.ts";
@@ -20,7 +20,7 @@ function runtime(id: string) {
   const run = (command: { id: string }, args: object) =>
     h.api("runtime", id, "run", command.id, args) as Promise<Json>;
   const create = () =>
-    h.api("runtime", id, "create", { id, owner: "test", application: "org.example.files-app" });
+    h.api("runtime", id, "create", { id, owner: "test", application: "org.statewalker.app.files" });
   return { h, run, create };
 }
 
@@ -33,7 +33,7 @@ test("mount points: nested ones resolve by the longest; a mount moved keeps its 
   await run(WriteFile, { uri: "resource://cloud/team/b.md", text: "in team" });
   // b.md is team's (cloud/team is longer than cloud), not a folder "team" of cloud
   expect(
-    await h.api("runtime", "test/mounts", "run", "files/list", { uri: "resource://cloud" }),
+    await h.api("runtime", "test/mounts", "run", "system.files/list", { uri: "resource://cloud" }),
   ).toMatchObject({ entries: [{ name: "a.md" }] });
 
   const tab = new Subscriber("tab", h.connect("test/mounts"));

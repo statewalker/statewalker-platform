@@ -1,0 +1,8 @@
+{
+  "menus.view.system.l10n/set-language": "Langue d'affichage…",
+  "settings.locale.title": "Langue d'affichage",
+  "settings.locale.description": "La langue des menus, des vues et des dialogues",
+  "dialog.title": "Langue d'affichage",
+  "dialog.message": "Menus, vues et dialogues suivent aussitôt. Actuellement : {current}.",
+  "dialog.cancel": "Annuler"
+}

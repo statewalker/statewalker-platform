@@ -4,15 +4,15 @@
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
-import { ShowExplorer } from "../fragments/explorer/api.ts";
-import { Delete, ListFiles, ReadFile, WriteFile } from "../fragments/files/api.ts";
+import { ShowExplorer } from "../fragments/system.explorer/api.ts";
+import { Delete, ListFiles, ReadFile, WriteFile } from "../fragments/system.files/api.ts";
 import { attenuate, hex, issueToken } from "../src/auth/auth.ts";
 import { localHost } from "../src/hosts/local-host.ts";
 import { Subscriber } from "../src/views/subscriber.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;
-const APP = "org.example.files-app";
+const APP = "org.statewalker.app.files";
 
 const setup = async () => {
   const h = localHost(catalog, { debug: true });
@@ -88,7 +88,7 @@ test("Alice cannot reach Bob's runtime; Bob, given read on Alice's, sees but can
   const list = await call(bob, "run", "alice/files", ListFiles.id, { uri: "resource://notes" });
   expect(list.value.entries.map((e: Json) => e.name)).toContain("a.md");
   expect((await call(bob, "run", "alice/files", WriteFile.id, write)).status).toBe(403);
-  expect((await call(bob, "install", "alice/files", "org.example.image")).status).toBe(403);
+  expect((await call(bob, "install", "alice/files", "org.statewalker.image")).status).toBe(403);
   expect((await call(alice, "run", "alice/files", ShowExplorer.id, {})).status).toBe(200);
 
   // Bob's connection: he sees the explorer, cannot write a field or run an action
@@ -162,13 +162,13 @@ test("every allowed and denied call leaves an audit line, without the token", as
       expect.objectContaining({
         user: "alice",
         operation: "run",
-        command: "files/list",
+        command: "system.files/list",
         decision: "allow",
       }),
       expect.objectContaining({
         user: "bob",
         operation: "run",
-        command: "files/list",
+        command: "system.files/list",
         decision: "deny",
       }),
     ]),

@@ -39,7 +39,10 @@ const save = (name: string, base64: string) => {
 };
 
 const notifyError = (e: unknown) =>
-  rt("run", "workbench/notify", { level: "error", message: String((e as Error)?.message ?? e) });
+  rt("run", "system.workbench/notify", {
+    level: "error",
+    message: String((e as Error)?.message ?? e),
+  });
 
 /** Runs `item` if it is a page item (`uri`: a context menu's entry); false if it is not, for the
  * caller to run it as usual. */

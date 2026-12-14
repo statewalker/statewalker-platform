@@ -9,7 +9,7 @@
 //   local   CellB in a browser: a folder the user picked       (hosts/browser-backends.ts, webrun-files-browser)
 //   s3      every host: a bucket of S3 or an S3-compatible store (storage/s3/backend.ts, webrun-files-s3)
 //
-// Sources: files.core's mount table and `files/mount-types` extension point (a mount type = a
+// Sources: files.core's mount table and `system.files/mount-types` extension point (a mount type = a
 // factory of FilesApi from a JSON spec): statewalker-platform packages/files.core/src/{mounts,
 // mount-types}.ts. Simplified: one module-level map, filled by the host's entry module before the
 // Worker runs (backends are host code, not fragment code); a project has exactly one storage.

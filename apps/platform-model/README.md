@@ -189,12 +189,12 @@ which is why esbuild stays in `devDependencies`.
 | `src/a2ui/` | `messages.ts` (A2UI 1.0 builders and types), `views.ts` (the `Editor` view, editor refs and head), `client.ts` (what a client half gets: the instance context, `draftText`), `code-editor.ts` (CodeMirror for the client halves) |
 | `src/views/` | `shared-views/` (copied: the hub, the server and client stubs, the A2UI profile), `runtime-views.ts` (the fragments' view types on that hub), `subscriber.ts` (a client stub for the scenario and tests) |
 | `src/vault/` | the client half of the vault (WebCrypto), and `vaultAgent`, which answers a runtime's seal and unseal requests |
-| `fragments/<name>/` | one folder per fragment: `api.ts` (its contract), `index.ts`, `server.ts`, `adapters.ts`, `views.ts`, `commands.ts`, `client.ts` |
+| `fragments/<id>/` | one folder per fragment, named by its id (`system.files`, `org.statewalker.markdown`): `api.ts` (its contract: `ID` and every key built from it), `index.ts`, `server.ts`, `adapters.ts`, `views.ts`, `commands.ts`, `client.ts` |
 | `apps/` | `files.ts` (the Files application: the page's default), `notes.ts`, `catalog.ts` (what the host runs) |
-| `fragments/portable-text/` | the rich-text Markdown editor (Portable Text), a client half in React |
-| `fragments/files/` | the storage behind resources, and every operation on files: opening in the editors each fragment declares (`editors.ts`), create, rename, move, copy, delete, upload, download, mounts (`operations.ts`, `ops.ts`); the text editor |
-| `fragments/workbench/`, `explorer/`, `s3/`, `l10n/` | the menus, dialogs, notifications and settings dialog; the Explorer (a tree or a list, by keys), File Properties, file panels, which run the files commands on their selection (`FileSelection`); S3 storages; the display language and the texts in it |
-| `fragments/<name>.<locale>/` | a fragment's sidecars, one per language (`explorer.fr`): a `messages.json`, an `index.ts` (`defineSidecar`), and `assets/` files replacing the fragment's in that language |
+| `fragments/org.statewalker.portable-text/` | the rich-text Markdown editor (Portable Text), a client half in React |
+| `fragments/system.files/` | the storage behind resources, and every operation on files: opening in the editors each fragment declares (`editors.ts`), create, rename, move, copy, delete, upload, download, mounts (`operations.ts`, `ops.ts`); the text editor |
+| `fragments/system.workbench/`, `explorer/`, `s3/`, `l10n/` | the menus, dialogs, notifications and settings dialog; the Explorer (a tree or a list, by keys), File Properties, file panels, which run the files commands on their selection (`FileSelection`); S3 storages; the display language and the texts in it |
+| `fragments/<id>.l10n-<locale>/` | a fragment's sidecars, one per language (`system.explorer.l10n-fr`; a multi-locale one is `<id>.l10n`): a `messages.json`, an `index.ts` (`defineSidecar`), and `assets/` files replacing the fragment's in that language |
 | `fragments/<name>/assets/` | a fragment's files (icons), declared in its `index.ts` (`assets`), served as `web/build/fragments/<id>/assets/` |
 | `web/` | the page: `app.tsx` (DockView, the phone stack), `components.tsx` (shadcn components for every A2UI type), `workbench.tsx` (the menu bar, dialogs, toasts, keys, the page's texts), `files-components.tsx` (the windowed tree, file panels, the mounts table), `page-storages.ts` (OPFS and picked folders, served to the runtime over `/ws/storage/`), `vault.tsx` (the page's vault and its password dialog), `settings-dialog.tsx`, `platform.ts` (the two transports, connections), `shared-views-react/` (copied), `ui/` (shadcn/ui, copied), `styles.css` (Tailwind, the tokens, DockView's theme), `cellb-host.ts` (CellB in a Dedicated Worker, relaying the hub's WebSocket) |
 | `scripts/` | `build.ts` (Rolldown), `scenario.ts`, `run.ts` (the hosts) |
@@ -258,6 +258,6 @@ which is why esbuild stays in `devDependencies`.
   `build/vendor/embedpdf/embedpdf.js`, or the bytes did not arrive. `scripts/build.ts` copies
   EmbedPDF at every build, and a page served from an old `web/build` lacks it. The first PDF
   opened loads about 7 MB (the viewer and PDFium's wasm); later ones reuse it.
-- `Fragment "…" requires adapter "files/content", which nothing in this runtime provides` on
+- `Fragment "…" requires adapter "system.files/content", which nothing in this runtime provides` on
   `remove`: another fragment of the runtime declares it in `requires`. The runtime refuses the
   change and keeps its configuration.

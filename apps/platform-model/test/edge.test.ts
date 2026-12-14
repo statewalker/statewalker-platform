@@ -5,11 +5,11 @@
 
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
-import { ReadFile } from "../fragments/files/api.ts";
+import { ReadFile } from "../fragments/system.files/api.ts";
 import { localHost } from "../src/hosts/local-host.ts";
 
 const RT = "alice/files";
-const APP = "org.example.files-app";
+const APP = "org.statewalker.app.files";
 
 async function edgeOf(debug: boolean) {
   const h = localHost(catalog, { debug });
@@ -38,7 +38,9 @@ test("only the runtime's public methods answer; the profile and fragments have n
     (await post("/api/runtime/create", RT, [{ id: RT, owner: "alice", application: APP }])).status,
   ).toBe(200);
   expect(
-    await (await post("/api/runtime/run", RT, ["files/list", { uri: "resource://notes" }])).json(),
+    await (
+      await post("/api/runtime/run", RT, ["system.files/list", { uri: "resource://notes" }])
+    ).json(),
   ).toMatchObject({
     value: { entries: [] },
   });
@@ -53,7 +55,7 @@ test("only the runtime's public methods answer; the profile and fragments have n
     "/debug/runtime/call",
   ])
     expect(
-      (await post(path, path.includes("fragment") ? `${RT}/org.example.files` : "alice")).status,
+      (await post(path, path.includes("fragment") ? `${RT}/system.files` : "alice")).status,
       path,
     ).toBe(404);
 });

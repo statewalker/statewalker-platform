@@ -4,8 +4,8 @@
 
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
-import { NewExplorer, Properties, ShowExplorer } from "../fragments/explorer/api.ts";
-import { Download, Upload, WriteFile } from "../fragments/files/api.ts";
+import { NewExplorer, Properties, ShowExplorer } from "../fragments/system.explorer/api.ts";
+import { Download, Upload, WriteFile } from "../fragments/system.files/api.ts";
 import { localHost } from "../src/hosts/local-host.ts";
 import { Subscriber } from "../src/views/subscriber.ts";
 
@@ -21,7 +21,7 @@ test("a folder of 2000 files: windows of rows; a second explorer on that folder"
   await h.api("runtime", RT, "create", {
     id: RT,
     owner: "test",
-    application: "org.example.files-app",
+    application: "org.statewalker.app.files",
   });
   for (let i = 0; i < N; i++)
     await run(WriteFile, { uri: `resource://notes/big/f${i}.txt`, text: `${i}` });
@@ -76,7 +76,7 @@ test("Upload writes the files into a folder; Download answers a file's bytes", a
   await h.api("runtime", R, "create", {
     id: R,
     owner: "test",
-    application: "org.example.files-app",
+    application: "org.statewalker.app.files",
   });
   await run(WriteFile, { uri: "resource://notes/docs/a.md", text: "# A" });
   const bytes = btoa("\u0000ÿ\u0010");
@@ -106,7 +106,7 @@ test("Properties shows the file it is given, its panel open or not, and brings i
   await h.api("runtime", R, "create", {
     id: R,
     owner: "test",
-    application: "org.example.files-app",
+    application: "org.statewalker.app.files",
   });
   await run(WriteFile, { uri: "resource://notes/a.md", text: "# A" });
   await run(WriteFile, { uri: "resource://notes/b.txt", text: "b" });

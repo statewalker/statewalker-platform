@@ -4,8 +4,8 @@
 
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
-import { ShowExplorer } from "../fragments/explorer/api.ts";
-import { OpenResource, WriteFile } from "../fragments/files/api.ts";
+import { ShowExplorer } from "../fragments/system.explorer/api.ts";
+import { OpenResource, WriteFile } from "../fragments/system.files/api.ts";
 import { localHost } from "../src/hosts/local-host.ts";
 import { Subscriber } from "../src/views/subscriber.ts";
 
@@ -20,7 +20,7 @@ async function setup(R: string) {
   await h.api("runtime", R, "create", {
     id: R,
     owner: "test",
-    application: "org.example.files-app",
+    application: "org.statewalker.app.files",
   });
   for (const f of ["a/one.md", "a/two.md", "a/deep/x.txt", "b/three.md", "c/four.md", "top.md"])
     await run(WriteFile, { uri: `${N}/${f}`, text: f });
@@ -99,7 +99,7 @@ test("File Properties shows the file of the view in front, the selection when th
   const { h, run, tab } = await setup("test/active");
   const { surfaceId } = await run(OpenResource, { uri: `${N}/top.md` });
   await tab.act("explorer", "click", { uri: `${N}/b`, kind: "directory" });
-  await run({ id: "files/properties" }, {});
+  await run({ id: "system.explorer/properties" }, {});
   const props = () => tab.model("properties");
   await tab.until(() => props()?.uri === `${N}/b`);
   await tab.act("workbench", "activate", { id: surfaceId }); // the editor's tab in front

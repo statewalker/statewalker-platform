@@ -34,9 +34,14 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createRoot } from "react-dom/client";
-import { isExplorerId, MOUNTS_VIEW, Refresh, ShowExplorer } from "../fragments/explorer/api.ts";
-import { WriteFile } from "../fragments/files/api.ts";
-import { ShowWorkbench } from "../fragments/workbench/api.ts";
+import {
+  isExplorerId,
+  MOUNTS_VIEW,
+  Refresh,
+  ShowExplorer,
+} from "../fragments/system.explorer/api.ts";
+import { WriteFile } from "../fragments/system.files/api.ts";
+import { ShowWorkbench } from "../fragments/system.workbench/api.ts";
 import type { ClientModule } from "../src/a2ui/client.ts";
 import { folderHandles } from "../src/hosts/folder-handles.ts";
 import { ClientStub, type Port } from "../src/views/shared-views/index.ts";
@@ -67,7 +72,7 @@ const IN_SETTINGS = new Set([MOUNTS_VIEW]);
 const notPanel = (id: string) => id === WORKBENCH || id === SETTINGS || IN_SETTINGS.has(id);
 const MirrorCtx = createContext<SurfaceMirror | undefined>(undefined);
 
-/** "editor:resource://notes/docs/a.md#files/text-editor" -> "docs/a.md · text-editor" */
+/** "editor:resource://notes/docs/a.md#system.files/text-editor" -> "docs/a.md · text-editor" */
 const TITLES: Record<string, [key: string, english: string]> = {
   [EXPLORER]: ["panel.explorer", "Explorer"],
   [PROPERTIES]: ["panel.properties", "Properties"],
