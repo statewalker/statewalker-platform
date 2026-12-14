@@ -121,6 +121,28 @@ covers("write", "write"); covers("write", "read"); covers("read", "read");
 allow if holds($u, $l), needs($n), covers($l, $n);
 `;
 
+/** May `token` write `owner`'s profile (a user-scope setting)? Only a token of that owner: the
+ * caller's own token, carried with the call on the server (`CommandScope.caller`), never the
+ * runtime's authority. The fact is `operation("profile-write")`, so a token narrowed to other
+ * operations (an agent's, a peer's grant) fails its own checks here. Returns the user, or throws
+ * a 401 (no token, forged, expired, revoked) or a 403. */
+export function authorizeProfileWrite(
+  token: string | undefined,
+  publicKey: string,
+  owner: string,
+  { revoked, now = Date.now() }: { revoked?: readonly string[]; now?: number } = {},
+): string {
+  if (!token) throw new AuthError(401, `No caller to write ${owner}'s profile`);
+  const { user, verified } = verifyToken(token, publicKey, now);
+  if (revoked?.length && verified.isRevoked(new Set(revoked)))
+    throw new AuthError(401, "The token was revoked");
+  const code = new Datalog().add`operation(${"profile-write"}); profile(${owner});`
+    .add`time(${new Date(now)});`.raw("allow if user($u), profile($u);");
+  if (verified.authorize(code.source, { params: code.params }).kind !== "ok")
+    throw new AuthError(403, `${user} may not write ${owner}'s profile`, user);
+  return user;
+}
+
 /** Verifies the token, then decides the request; returns the user, or throws a 401 or 403. */
 export function authorize(
   token: string | undefined,

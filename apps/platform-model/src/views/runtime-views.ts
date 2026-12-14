@@ -15,7 +15,7 @@
 //     its data from its params, so an editor reads its resource again, its draft on top.
 
 import type { Component } from "../a2ui/messages.ts";
-import type { CommandScope } from "../model/fragment.ts";
+import { type CommandScope, withCaller } from "../model/fragment.ts";
 import {
   type A2uiForm,
   type defineViewType,
@@ -126,6 +126,9 @@ export class RuntimeViews {
   connections = 0;
   /** The connections that only read (a user given "read" on the runtime), by client id. */
   #readOnly = new Set<string>();
+  /** Each connection's token (client id -> token), kept here for its actions and never sent to
+   * any client: view objects are shared, so an action acts for the connection that ran it. */
+  #tokens = new Map<string, string>();
 
   constructor(types: (type: string) => ViewType | undefined, scope: CommandScope) {
     this.#types = types;
@@ -236,7 +239,7 @@ export class RuntimeViews {
     const covered = edits?.n ?? 0;
     const view = this.#view(object);
     const before = structuredClone(view);
-    await run({ object: view, input, by, scope: this.#scope });
+    await run({ object: view, input, by, scope: withCaller(this.#scope, this.#tokens.get(by)) });
     if (edits && action === current.autosave) edits.saved = Math.max(edits.saved, covered);
     await current.load(view, this.#scope); // its data follows what the action changed
     if (this.hub.get(object.id) === object) this.#sync(view, before, by);
@@ -361,9 +364,14 @@ export class RuntimeViews {
   }
 
   /** Serves the hub to one subscriber connection (shared-views' server stub). `as`: the
-   * authenticated user, whose client ids are "<user>/<claimed id>"; `readOnly`: they only read. */
-  serve(port: Parameters<typeof serve>[1], as?: { user: string; readOnly: boolean }): () => void {
+   * authenticated user, whose client ids are "<user>/<claimed id>"; `readOnly`: they only read;
+   * `token`: theirs, kept on the server for their actions (`CommandScope.caller`). */
+  serve(
+    port: Parameters<typeof serve>[1],
+    as?: { user: string; readOnly: boolean; token?: string },
+  ): () => void {
     this.connections++;
+    let client: string | undefined;
     const stop = serve(
       this.hub,
       port,
@@ -372,6 +380,9 @@ export class RuntimeViews {
           const id = `${as.user}/${claimed}`;
           if (as.readOnly) this.#readOnly.add(id);
           else this.#readOnly.delete(id);
+          if (as.token) this.#tokens.set(id, as.token);
+          else this.#tokens.delete(id);
+          client = id;
           return id;
         },
       },
@@ -379,6 +390,7 @@ export class RuntimeViews {
     let stopped = false;
     return () => {
       if (!stopped) this.connections--;
+      if (!stopped && client && this.#tokens.get(client) === as?.token) this.#tokens.delete(client);
       stopped = true;
       stop();
     };

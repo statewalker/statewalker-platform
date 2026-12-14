@@ -64,7 +64,8 @@ export interface Command {
   access: CommandAccess;
   expose: readonly string[];
   input?: JsonSchema;
-  run: (args: unknown) => Promise<unknown>;
+  /** `caller`: the caller's token (`CommandScope.caller`), server-side only. */
+  run: (args: unknown, caller?: string) => Promise<unknown>;
 }
 
 export class Registry {

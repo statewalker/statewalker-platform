@@ -6,17 +6,19 @@ import { tmpdir } from "node:os";
 import { test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
 import { s3Target } from "../scripts/s3-target.ts";
-import { scenario, viaFetch } from "../scripts/scenario.ts";
+import { devLogin, scenario, userOf, viaFetch } from "../scripts/scenario.ts";
 import "../src/hosts/node-backends.ts";
 import { localHost } from "../src/hosts/local-host.ts";
 
 test("the scenario, in process", async () => {
   const h = localHost(catalog, { debug: true });
-  const api = viaFetch(h.fetch); // through the edge, as on the Worker hosts
+  const login = devLogin(h.fetch);
+  const api = viaFetch(h.fetch, login); // through the edge, as on the Worker hosts
   const dir = mkdtempSync(`${tmpdir()}/platform-model-`);
   await scenario({
     api,
-    connect: async (name, kind) => h.connect(name, kind),
+    // signed in as the runtime's user, as on the other hosts: a connection's actions act for it
+    connect: async (name, kind) => h.connectWith(await login(userOf(name)), name, kind),
     restart: async () => h.sleep(),
     mounts: [
       { backend: "node", root: dir, onDisk: async (p) => readFileSync(`${dir}/${p}`, "utf8") },
