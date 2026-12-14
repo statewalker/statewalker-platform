@@ -116,6 +116,47 @@ jobs:
       - name: Seam 2 on ${{ matrix.runtime }}
         run: pnpm --filter @statewalker/notes.app run test:seam2
 
+  # apps/platform-model, the platform's code base begun as a prototype (statewalker-root ADR
+  # 2026-12-14-prototype-is-the-platform, statewalker/statewalker-root#747): outside the pnpm
+  # workspace, with its own npm lockfile, until its modules move to packages/ and fragments/. Its
+  # checks (`biome check .`, never its `lint` script, which rewrites), its tests, then each host
+  # running the same steps: Node, workerd, CellB on Node, and CellB in a headless Chromium.
+  platform-model:
+    name: platform-model (${{ matrix.host }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [node, workerd, cellb, browser]
+    defaults:
+      run:
+        working-directory: apps/platform-model
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: apps/platform-model/package-lock.json
+
+      - name: Install
+        run: npm ci --no-audit --no-fund
+
+      - name: Lint, types and tests
+        if: matrix.host == 'node'
+        run: npm run lint:check && npm run typecheck && npm test
+
+      - name: Chromium
+        if: matrix.host == 'browser'
+        run: npx playwright-core install --with-deps chromium
+
+      - name: Host ${{ matrix.host }}
+        run: node scripts/run.ts ${{ matrix.host }}
+
   # The lockfile-only pull request that .github/workflows/statewalker-update.yml opens: merged
   # once every other check on it passes, after checking it changes pnpm-lock.yaml alone
   # (statewalker/statewalker-ci's merge-lockfile.yml; statewalker-root docs/process/merging.md).
@@ -153,7 +194,7 @@ jobs:
   # breaking line), then opens or updates the "chore: version packages" pull request. Never
   # publishes.
   version:
-    needs: [ci, runtimes, seam2]
+    needs: [ci, runtimes, seam2, platform-model]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     concurrency:

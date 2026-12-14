@@ -21,6 +21,7 @@
     "build": "pnpm -r run build",
     "test": "pnpm -r run test && pnpm run test:repo",
     "typecheck": "pnpm -r run typecheck && tsc -p tests",
+    "typecheck:tests": "npm ci --prefix apps/platform-model --no-audit --no-fund && tsc -p apps/platform-model",
     "lint": "biome check --write .",
     "lint:check": "biome check . && node scripts/check-no-react.mjs",
     "format": "biome format --write .",

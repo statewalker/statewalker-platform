@@ -1,0 +1,5 @@
+{
+  "viewer.infoSized": "Image {format}, {width} × {height}",
+  "viewer.info": "Image {format}",
+  "viewer.thumbnail": "Miniature : {thumb}"
+}

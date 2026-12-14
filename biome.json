@@ -45,7 +45,7 @@
     }
   },
   "files": {
-    "includes": ["**", "!**/*.css"]
+    "includes": ["**", "!**/*.css", "!apps/platform-model"]
   },
   "overrides": [
     {

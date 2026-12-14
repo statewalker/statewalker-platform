@@ -1,0 +1,425 @@
+// PROTOTYPE: the fragment format, typed.
+//
+// A fragment is ONE plain object (data + functions), no class to inherit, no manifest files:
+//
+//   export default defineFragment({
+//     id: "org.example.markdown", version: "1.0.0",
+//     settings: { theme: "plain" },             // defaults, read as "<id>/<key>"
+//     requires: [FileContent],                  // tokens it uses from other fragments (their api.ts)
+//     server,                                   // runs in the fragment instance (its own DO)
+//     contributes: (f) => [                     // run in the app runtime
+//       provide(Outline, { level: "resource", mime: ["text/markdown"], create: (r) => … }),
+//       command(SaveMarkdown, async ({ workspace }, { uri, text }) => …),
+//     ],
+//   });
+//
+// Types flow through tokens (tokens.ts): `provide(Outline, …)` must create an `OutlineApi`;
+// `command(SaveMarkdown, …)` gets `{ uri, text }` and must reply with what the token says;
+// `f.server.read(spec, path)` has the parameters and result of the server method `read`;
+// `f.setting(handle, "theme")` accepts only the fragment's own setting keys.
+//
+// Replaces (NOTES.md §2): the `AppFragment` class of platform.md; kernel.core's FragmentModule
+// `init(ctx)` + `ctx.adapters.register` + contribution snapshots + lazy stand-ins
+// (packages/kernel.core/src/app-runtime-object.ts); `serveFragment` + one DO class per fragment;
+// fragment.jsonc + fragment.<aspect>.jsonc manifests (ADR 2026-11-18-fragment-manifest-and-extension-points).
+
+import type { FilesApi } from "@statewalker/webrun-files";
+import type { FilesSpec } from "../storage/files-backends.ts";
+import type { Kv } from "../storage/kv.ts";
+import type { ViewType } from "../views/runtime-views.ts";
+import type { Adaptable, Level } from "./adaptable.ts";
+import type { JsonSchema } from "./json-schema.ts";
+import type { Registry } from "./registry.ts";
+import { type RuntimeApi, Settings } from "./runtime-api.ts";
+import type {
+  AdapterToken,
+  CommandAccess,
+  CommandToken,
+  Token,
+  View,
+  ViewToken,
+} from "./tokens.ts";
+import type { Project, Resource, Workspace } from "./workspace.ts";
+
+// ---- the server half ----------------------------------------------------------------------------
+
+/** What a server method gets first: the instance's own storage and the host's files backends. */
+export interface ServerContext {
+  kv: Kv;
+  /** The app runtime that called. */
+  appRuntime: string;
+  /** A FilesApi from the host's backends, opened once per spec while the instance is awake. */
+  files(spec: FilesSpec): Promise<FilesApi>;
+}
+
+// biome-ignore lint/suspicious/noExplicitAny: a method's own parameters are checked where it is written
+export type ServerMethods = Record<string, (ctx: ServerContext, ...args: any[]) => unknown>;
+
+/** The server methods as the app runtime calls them: no context, always async, through RPC. */
+export type Remote<S> = {
+  [K in keyof S]: S[K] extends (ctx: ServerContext, ...args: infer A) => infer R
+    ? (...args: A) => Promise<Awaited<R>>
+    : never;
+};
+
+/** Types the server methods' context; returns them unchanged. */
+export const defineServer = <S extends ServerMethods>(server: S): S => server;
+
+// ---- the runtime half -----------------------------------------------------------------------------
+
+export type SettingValues = Record<string, unknown>;
+
+/** What a fragment's contributions get from their own fragment. */
+export interface FragmentLink<S = ServerMethods, St extends SettingValues = SettingValues> {
+  id: string;
+  /** The fragment's own instance (its DO): arguments and results must be cloneable. */
+  server: Remote<S>;
+  /** A setting of this fragment, through the scope chain (project > … > fragment default). */
+  setting<K extends keyof St & string>(handle: Adaptable, key: K): Promise<St[K]>;
+}
+
+/** What a command runs against. */
+export interface CommandScope {
+  workspace: Workspace;
+  runtime: RuntimeApi;
+}
+
+export type HandleOf<L extends Level> = L extends "workspace"
+  ? Workspace
+  : L extends "project"
+    ? Project
+    : Resource;
+
+export interface AdapterContribution {
+  kind: "adapter";
+  id: string;
+  level: Level;
+  mime?: readonly string[];
+  extensions?: readonly string[];
+  title?: string;
+  priority?: number;
+  view?: string;
+  create: (handle: Adaptable) => unknown;
+}
+
+export interface CommandContribution {
+  kind: "command";
+  id: string;
+  title?: string;
+  access?: CommandAccess;
+  expose?: readonly string[];
+  input?: JsonSchema;
+  run: (scope: CommandScope, args: unknown) => Promise<unknown>;
+}
+
+/** A kind of view object the runtime may publish (src/views/view-hub.ts). */
+export interface ViewTypeContribution extends ViewType {
+  kind: "viewType";
+}
+
+/** A menu item: a command, shown in a menu (`file`, `edit`, `view`, `help`: the menu bar;
+ * `explorer/context`, `explorer/title`, `settings`: the views that name them). */
+export interface MenuItem {
+  menu: string;
+  command: string;
+  title: string;
+  /** Items of one group sit together, groups apart (sorted by name). */
+  group?: string;
+  /** Where a context menu shows it: "file", "folder", "mount" (any of them by default). */
+  when?: readonly string[];
+  /** A key the page binds to it: "F2", "Delete", "Ctrl+N". */
+  key?: string;
+  /** Fixed arguments; a context menu adds `uri`. */
+  args?: Record<string, unknown>;
+  /** An icon: one the page draws by name ("folder"), or an asset of the contributing fragment,
+   * "asset:<file>", which the runtime turns into its URL in the interface language. */
+  icon?: string;
+  /** What the page does around the command, which only a page can: "upload" picks files and
+   * passes them (`files`), "download" saves the command's `{ name, base64 }`. A caller with no
+   * page runs the command itself. */
+  page?: "upload" | "download";
+}
+
+export interface MenuContribution extends MenuItem {
+  kind: "menu";
+}
+
+/**
+ * A settings group: where settings show in the settings dialog. Ids are dotted paths, "files" the
+ * parent of "files.explorer"; a group no one declares shows with its last segment as title.
+ */
+export interface SettingsGroup {
+  id: string;
+  title: string;
+  description?: string;
+  /** Lower first; then by title. */
+  order?: number;
+  /** A view object the settings dialog shows in this group, below its settings (a table of
+   * mounts, say): opened when the dialog loads, drawn as its surface. */
+  view?: { id: string; type: string };
+}
+
+/** How the settings dialog shows one setting of a fragment's `settings`. */
+export interface SettingSpec {
+  /** The key in the fragment's `settings` (the full key is "<fragment-id>/<key>"). */
+  key: string;
+  /** A settings group's id. */
+  group: string;
+  title: string;
+  description?: string;
+  type: "boolean" | "string" | "choice";
+  /** A choice's values, or a function giving them when the settings dialog loads (the locales the
+   * bundles cover, say). Labels are translated as `settings.<key>.choices.<value>`. */
+  choices?: readonly Choice[] | ((workspace: Workspace) => Promise<readonly Choice[]>);
+  /** Lower first within its group; then by contribution order. */
+  order?: number;
+}
+
+export interface Choice {
+  value: string;
+  label: string;
+}
+
+/**
+ * A message bundle: the texts of one locale for a namespace's keys. The namespace is the
+ * contributor's fragment id (a sidecar's: its main fragment's), unless a language pack names
+ * another; the owner's texts (the fragment's and its sidecars') always win over a pack's.
+ */
+export interface MessagesContribution {
+  kind: "messages";
+  locale: string;
+  namespace?: string;
+  messages: Readonly<Record<string, string>>;
+}
+
+export interface SettingsGroupContribution extends SettingsGroup {
+  kind: "settingsGroup";
+}
+
+export interface SettingContribution extends SettingSpec {
+  kind: "setting";
+}
+
+export type Contribution =
+  | AdapterContribution
+  | CommandContribution
+  | ViewTypeContribution
+  | MenuContribution
+  | SettingsGroupContribution
+  | SettingContribution
+  | MessagesContribution;
+
+/** A menu item that runs `token`. */
+export const menu = <A, R>(
+  token: CommandToken<A, R>,
+  item: Omit<MenuItem, "command" | "args"> & { args?: Partial<A> },
+): MenuContribution => ({ kind: "menu", command: token.id, ...item });
+
+/** A settings group (several fragments may add settings to one group, any may declare it). */
+export const settingsGroup = (group: SettingsGroup): SettingsGroupContribution => ({
+  kind: "settingsGroup",
+  ...group,
+});
+
+/** A setting the settings dialog shows; `key` is one of the fragment's own `settings`. */
+export const setting = <St extends SettingValues = SettingValues>(
+  spec: SettingSpec & { key: keyof St & string },
+): SettingContribution => ({ kind: "setting", ...spec });
+
+/** A message bundle (fragments/l10n/api.ts lists the keys the chrome derives). */
+export const messages = (
+  locale: string,
+  texts: Readonly<Record<string, string>>,
+  namespace?: string,
+): MessagesContribution => ({ kind: "messages", locale, messages: texts, namespace });
+
+/** A view object type: how its objects load, draw and act. */
+export const viewType = (type: ViewType): ViewTypeContribution => ({ kind: "viewType", ...type });
+
+export interface ProvideOptions<T, L extends Level> {
+  level: L;
+  /** The resources it takes: by MIME type ("image/*"), or by name (".md"); either matches. */
+  mime?: readonly string[];
+  extensions?: readonly string[];
+  /** What people call it: an editor's name ("PDF Viewer"), translated by its fragment's
+   * messages under `providers.<id>`. */
+  title?: string;
+  priority?: number;
+  /** Only for adapters that are views: the view's result type must match the adapter's. */
+  view?: T extends View<infer R> ? ViewToken<R> : never;
+  /** The adapter for this handle, or `undefined` to decline. */
+  create: (handle: HandleOf<L>) => T | undefined;
+}
+
+/** An adapter provider: `create` must return what the token says. */
+export function provide<T, L extends Level>(
+  token: AdapterToken<T>,
+  o: ProvideOptions<T, L>,
+): AdapterContribution {
+  return {
+    kind: "adapter",
+    id: token.id,
+    level: o.level,
+    mime: o.mime,
+    ...(o.extensions ? { extensions: o.extensions } : {}),
+    ...(o.title ? { title: o.title } : {}),
+    priority: o.priority,
+    view: o.view?.id,
+    create: o.create as (handle: Adaptable) => unknown,
+  };
+}
+
+/** A command: `run` gets the token's arguments and must reply with its result. */
+export function command<A, R>(
+  token: CommandToken<A, R>,
+  run: (scope: CommandScope, args: A) => Promise<R>,
+  title?: string,
+): CommandContribution {
+  return {
+    kind: "command",
+    id: token.id,
+    title,
+    access: token.access,
+    expose: token.expose,
+    input: token.input,
+    run: run as (scope: CommandScope, args: unknown) => Promise<unknown>,
+  };
+}
+
+// ---- the fragment ---------------------------------------------------------------------------------
+
+export interface Fragment<
+  S extends ServerMethods = ServerMethods,
+  St extends SettingValues = SettingValues,
+> {
+  id: string;
+  version: string;
+  title?: string;
+  /** A sidecar's main fragment: its texts count as that fragment's own, and a runtime with the
+   * main fragment loads it too (unless excluded). See `defineSidecar`. */
+  sidecarOf?: string;
+  /** A sidecar's locale. */
+  locale?: string;
+  /**
+   * Files of its `assets/` folder (icons, images), by name: the build serves them beside the page
+   * (`fragments/<id>/assets/<file>`). A sidecar's file of the same name replaces the main
+   * fragment's in its locale (`L10n.asset`).
+   */
+  assets?: readonly string[];
+  settings?: St;
+  /** Adapters and commands of other fragments (or the runtime) this one needs, by token. */
+  requires?: readonly Token[];
+  server?: S;
+  contributes?: (f: FragmentLink<S, St>) => Contribution[];
+  /** The page side: a module (built from the fragment's folder) and the components it defines. */
+  client?: { source: string; components: string[] };
+}
+
+// biome-ignore lint/suspicious/noExplicitAny: a catalog holds fragments of every server shape
+export type AnyFragment = Fragment<any, any>;
+
+/**
+ * A sidecar: one locale's texts for another fragment, `<of>.<locale>` (`org.example.explorer.fr`),
+ * its messages usually a JSON file in its own folder. It ships apart from the main fragment (a
+ * translator's release, a language added later) and needs no code of it.
+ */
+export const defineSidecar = (o: {
+  of: string;
+  locale: string;
+  version?: string;
+  messages: Readonly<Record<string, string>>;
+  /** Files of its `assets/` folder: the main fragment's of the same name, for this locale. */
+  assets?: readonly string[];
+}): Fragment => ({
+  id: `${o.of}.${o.locale}`,
+  version: o.version ?? "1.0.0",
+  sidecarOf: o.of,
+  locale: o.locale,
+  assets: o.assets,
+  contributes: () => [messages(o.locale, o.messages)],
+});
+
+export const defineFragment = <
+  S extends ServerMethods = ServerMethods,
+  St extends SettingValues = SettingValues,
+>(
+  fragment: Fragment<S, St>,
+): Fragment<S, St> => fragment;
+
+/**
+ * Registers a fragment's contributions (app-runtime side). Checks first, then adds: a taken
+ * command id leaves the registry as it was.
+ * @param link reaches the fragment's instance: (method, args) => result
+ */
+export function contribute(
+  registry: Registry,
+  fragment: AnyFragment,
+  link: (method: string, args: unknown[]) => Promise<unknown>,
+  scope: CommandScope,
+): void {
+  const f: FragmentLink = {
+    id: fragment.id,
+    server: new Proxy({} as Remote<ServerMethods>, {
+      get:
+        (_, method) =>
+        (...args: unknown[]) =>
+          link(String(method), args),
+    }),
+    setting: (handle, key) => handle.require(Settings).get(`${fragment.id}/${key}`),
+  };
+  const contributions = fragment.contributes?.(f) ?? [];
+  if (fragment.assets?.length)
+    registry.addAssets({
+      namespace: fragment.sidecarOf ?? fragment.id,
+      source: fragment.id,
+      locale: fragment.locale,
+      files: fragment.assets,
+    });
+  for (const c of contributions) {
+    if (c.kind === "command" && registry.command(c.id))
+      throw new Error(`Fragment "${fragment.id}": command "${c.id}" is taken`);
+    if (c.kind === "viewType" && registry.viewType(c.type))
+      throw new Error(`Fragment "${fragment.id}": view type "${c.type}" is taken`);
+    if (c.kind === "setting" && !(c.key in (fragment.settings ?? {})))
+      throw new Error(`Fragment "${fragment.id}": setting "${c.key}" has no default`);
+  }
+  for (const c of contributions) {
+    if (c.kind === "adapter") registry.add({ ...c, source: fragment.id });
+    else if (c.kind === "menu") registry.addMenu({ ...c, source: fragment.id });
+    else if (c.kind === "viewType") registry.addViewType({ ...c, source: fragment.id });
+    else if (c.kind === "settingsGroup") registry.addSettingsGroup({ ...c, source: fragment.id });
+    else if (c.kind === "messages")
+      registry.addMessages({
+        locale: c.locale,
+        namespace: c.namespace ?? fragment.sidecarOf ?? fragment.id,
+        messages: c.messages,
+        source: fragment.id,
+        // the namespace's own texts: its fragment's, or its sidecars'; others' are packs
+        owner:
+          (c.namespace ?? fragment.sidecarOf ?? fragment.id) ===
+          (fragment.sidecarOf ?? fragment.id),
+      });
+    else if (c.kind === "setting")
+      registry.addSetting({ ...c, key: `${fragment.id}/${c.key}`, source: fragment.id });
+    else
+      registry.addCommand({
+        id: c.id,
+        source: fragment.id,
+        title: c.title,
+        access: c.access ?? "write",
+        expose: c.expose ?? [],
+        input: c.input,
+        run: (args) => c.run(scope, args),
+      });
+  }
+}
+
+/** Every token a fragment requires is provided (by a fragment or the runtime); throws otherwise. */
+export function checkRequires(registry: Registry, fragments: AnyFragment[]): void {
+  for (const fragment of fragments)
+    for (const token of fragment.requires ?? [])
+      if (!registry.has(token.id))
+        throw new Error(
+          `Fragment "${fragment.id}" requires ${token.kind} "${token.id}", which nothing in this runtime provides`,
+        );
+}

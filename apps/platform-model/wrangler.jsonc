@@ -1,0 +1,22 @@
+// PROTOTYPE: the whole platform model as one Worker, as CellB on Node runs it (the Node host's
+// FilesApi backends included: src/hosts/entry-node.ts, bundled into workerd/worker-node.js by
+// scripts/build.ts). workerd gets a generated config.capnp
+// from scripts/run.ts with the same three classes and bindings over src/hosts/worker.ts; a
+// browser bundles src/hosts/entry-browser.ts (scripts/build.ts).
+// The auth bindings (AUTH_PUBLIC_KEY, AUTH_SECRET_KEY: the gateway's key pair; AUTH_DEV) are not
+// here: the runner adds them to a project folder per run (scripts/run.ts `cellbProject`); a
+// deployment sets the keys as secrets.
+{
+  "name": "platform-model",
+  "main": "workerd/worker-node.js",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": {
+    "bindings": [
+      { "name": "RUNTIME", "class_name": "AppRuntimeDO" },
+      { "name": "FRAGMENT", "class_name": "FragmentDO" },
+      { "name": "PROFILE", "class_name": "ProfileDO" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AppRuntimeDO", "FragmentDO", "ProfileDO"] }]
+}

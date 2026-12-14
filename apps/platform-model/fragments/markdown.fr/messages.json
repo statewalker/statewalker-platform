@@ -1,0 +1,12 @@
+{
+  "settingsGroups.editor.title": "Éditeur",
+  "settingsGroups.editor.markdown.title": "Markdown",
+  "settings.theme.title": "Thème de l'aperçu",
+  "settings.theme.description": "Comment la vue HTML dessine une note",
+  "settings.theme.choices.plain": "Sobre",
+  "settings.theme.choices.notes-light": "Notes (clair)",
+  "editor.body": "Markdown",
+  "editor.save": "Enregistrer",
+  "editor.outline": "Plan",
+  "editor.saved": "{uri} enregistré"
+}

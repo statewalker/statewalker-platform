@@ -1,0 +1,467 @@
+// PROTOTYPE: the page's drawing of the workbench view object (fragments/workbench): its menus as
+// the menu bar (and the keys their items name), the dialog it shows as a modal, its notifications
+// as toasts. Everything it does goes back as actions of that object: `run` (a menu item, a key),
+// `answer` (the dialog), `dismiss` (a toast). The page adds its own items (what only a page can
+// do: pick a local folder, switch to dark) through `PageItems`.
+//
+// The other app components of the page that read their view object's data model directly (lists
+// of rows, menus, settings), as the data model is the object's and the components only draw it:
+// `useModel`, `useMenu` (a context menu of a view object's `/menu` items) and `runOn`.
+
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import type { ClientStub } from "../src/views/shared-views/index.ts";
+import { runPageItem } from "./page-actions.ts";
+import { type ComponentProps, useClientChanges } from "./shared-views-react/index.ts";
+import { Button } from "./ui/button.tsx";
+import { Dialog } from "./ui/dialog.tsx";
+import { Icon } from "./ui/icons.tsx";
+import { Input, Label } from "./ui/input.tsx";
+import { Menu, type MenuEntry } from "./ui/menu.tsx";
+import { cn } from "./ui/utils.ts";
+
+// biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
+type Json = any;
+
+export interface MenuItem {
+  command: string;
+  title: string;
+  group?: string;
+  when?: string[];
+  key?: string;
+  args?: Json;
+  /** A name the page draws, or an asset's URL (the runtime resolved "asset:<file>"). */
+  icon?: string;
+  /** What the page does around the command (web/page-actions.ts). */
+  page?: "upload" | "download";
+}
+
+/** Items only the page can run, by menu id ("file", "view"). */
+export const PageItems = createContext<Record<string, MenuEntry[]>>({});
+
+/** The page's texts in the interface language and the language: the workbench object's `texts`
+ * (keys `page.*` of the workbench's bundles) and `locale`. The English is inline at each use. */
+export const PageTexts = createContext<{ locale: string; texts: Record<string, string> }>({
+  locale: "en",
+  texts: {},
+});
+
+/** `t(key, english, params)`: the page's text of `page.<key>`, `{name}` filled (numbers by Intl). */
+export function useT() {
+  const { locale, texts } = useContext(PageTexts);
+  return (key: string, english: string, params: Record<string, unknown> = {}) =>
+    (texts[`page.${key}`] ?? english).replace(/\{([\w.-]+)\}/g, (whole, name: string) => {
+      const value = params[name];
+      if (value === undefined) return whole;
+      return typeof value === "number"
+        ? new Intl.NumberFormat(locale).format(value)
+        : String(value);
+    });
+}
+
+/** A view object's data model, re-read on each change of its surface. */
+export function useModel(client: ClientStub, surfaceId: string): Json {
+  useClientChanges(client, surfaceId);
+  return client.model(surfaceId) ?? {};
+}
+
+/** Runs an action of a view object. */
+export const runOn = (client: ClientStub, surfaceId: string, name: string, context: Json = {}) =>
+  void client.run(surfaceId, { name, context });
+
+/** Menu entries from items, groups apart. */
+export const entries = (items: MenuItem[], select: (item: MenuItem) => void): MenuEntry[] =>
+  items.map((item, i) => ({
+    label: item.title,
+    icon: item.icon,
+    hint: item.key,
+    separator: i > 0 && items[i - 1]?.group !== item.group,
+    destructive: item.command === "files/delete",
+    onSelect: () => select(item),
+  }));
+
+/** A context menu of a view object's `/menu` items that apply to `kind`: each runs the object's
+ * `run` action with the item's command and the entry's URI. */
+export function useContextMenu(p: Pick<ComponentProps, "client" | "surfaceId">) {
+  const t = useT();
+  const [open, setOpen] = useState<{ x: number; y: number; uri: string; kind: string }>();
+  const menu = ((p.client.model(p.surfaceId) as Json)?.menu ?? []) as MenuItem[];
+  const shown = open ? menu.filter((m) => !m.when || m.when.includes(open.kind)) : [];
+  const element = open ? (
+    <Menu
+      label={t("menu.context", "Context menu")}
+      at={open}
+      items={entries(
+        shown,
+        (item) =>
+          runPageItem(item, open.uri) ||
+          runOn(p.client, p.surfaceId, "run", {
+            command: item.command,
+            uri: open.uri,
+            args: item.args ?? {},
+          }),
+      )}
+      onClose={() => setOpen(undefined)}
+    />
+  ) : null;
+  return {
+    element,
+    show: (
+      e: { clientX: number; clientY: number; preventDefault(): void },
+      uri: string,
+      kind: string,
+    ) => {
+      e.preventDefault();
+      setOpen({ x: e.clientX, y: e.clientY, uri, kind });
+    },
+  };
+}
+
+/** Dragged entries travel as URIs, one per line. */
+export const DRAG_TYPE = "application/x-statewalker-files";
+
+export const dragProps = (uris: () => string[]) => ({
+  draggable: true,
+  onDragStart: (e: React.DragEvent) => {
+    const list = uris().join("\n");
+    e.dataTransfer.setData(DRAG_TYPE, list);
+    e.dataTransfer.setData("text/uri-list", list);
+    e.dataTransfer.effectAllowed = "copyMove";
+  },
+});
+
+/** A drop target that runs the object's `drop` action with `to`. */
+export function useDrop(p: Pick<ComponentProps, "client" | "surfaceId">, to: string | undefined) {
+  const [over, setOver] = useState(false);
+  if (!to) return { over: false, props: {} };
+  return {
+    over,
+    props: {
+      onDragOver: (e: React.DragEvent) => {
+        if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setOver(true);
+      },
+      onDragLeave: () => setOver(false),
+      onDrop: (e: React.DragEvent) => {
+        setOver(false);
+        const from = e.dataTransfer.getData(DRAG_TYPE);
+        if (!from) return;
+        e.preventDefault();
+        e.stopPropagation();
+        runOn(p.client, p.surfaceId, "drop", { from: from.split("\n"), to });
+      },
+    },
+  };
+}
+
+// ---- keys -------------------------------------------------------------------------------------
+
+/**
+ * A view object's menu items (its data at `menu`, "toolbar" by default) as a row of buttons: an
+ * item with an icon shows the icon (its title the tooltip and the accessible name), any other its
+ * title. A click runs the object's `run` action with the item's command.
+ */
+export function Toolbar({ client, surfaceId, props }: ComponentProps) {
+  const model = useModel(client, surfaceId);
+  const items: MenuItem[] = model[String(props.menu ?? "toolbar")] ?? [];
+  return (
+    <div className="flex items-center gap-0.5" role="toolbar">
+      {items.map((item) => (
+        <Button
+          key={`${item.command}-${item.title}`}
+          size={item.icon ? "icon" : "sm"}
+          variant="ghost"
+          className={item.icon ? "size-8" : undefined}
+          title={item.title}
+          aria-label={item.title}
+          onClick={() =>
+            runPageItem(item) ||
+            runOn(client, surfaceId, "run", { command: item.command, args: item.args })
+          }
+        >
+          {item.icon ? <Icon name={item.icon} /> : item.title}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+/** Does a keydown match "Ctrl+Shift+N", "F2", "Delete", "Ctrl+,"? (Ctrl is Cmd on a Mac.) */
+function matches(spec: string, e: KeyboardEvent): boolean {
+  const parts = spec.split("+");
+  const key = parts.pop() ?? "";
+  const mods = new Set(parts.map((m) => m.toLowerCase()));
+  if (mods.has("ctrl") !== (e.ctrlKey || e.metaKey)) return false;
+  if (mods.has("alt") !== e.altKey) return false;
+  if (mods.has("shift") !== e.shiftKey) return false;
+  if (key.length === 1)
+    return (
+      e.key.toLowerCase() === key.toLowerCase() ||
+      e.code === `Key${key.toUpperCase()}` ||
+      (key === "," && e.code === "Comma")
+    );
+  return e.key === key;
+}
+
+const typing = (t: EventTarget | null) =>
+  t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+
+// ---- the workbench ---------------------------------------------------------------------------
+
+function MenuBar({ menus, run }: { menus: Json[]; run(item: MenuItem): void }) {
+  const page = useContext(PageItems);
+  const t = useT();
+  const [open, setOpen] = useState<{ id: string; x: number; y: number }>();
+  const shown = menus.find((m) => m.id === open?.id);
+  return (
+    <nav className="flex items-center gap-0.5" aria-label={t("menu.bar", "Menu bar")}>
+      {menus.map((m) => (
+        <button
+          key={m.id}
+          type="button"
+          className={cn(
+            "rounded-sm px-2.5 py-1 text-sm font-medium outline-none hover:bg-accent focus-visible:bg-accent",
+            open?.id === m.id && "bg-accent",
+          )}
+          onClick={(e) => {
+            const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+            setOpen(open?.id === m.id ? undefined : { id: m.id, x: r.left, y: r.bottom + 4 });
+          }}
+        >
+          {m.title}
+        </button>
+      ))}
+      {open && shown ? (
+        <Menu
+          label={shown.title}
+          at={open}
+          items={[
+            ...entries(shown.items, run),
+            ...(page[shown.id] ?? []).map((e, i) => ({ ...e, separator: i === 0 })),
+          ]}
+          onClose={() => setOpen(undefined)}
+        />
+      ) : null}
+    </nav>
+  );
+}
+
+function DialogView({
+  dialog,
+  answer,
+}: {
+  dialog: Json;
+  answer(choice: string, values: Json): void;
+}) {
+  const [values, setValues] = useState<Json>(() =>
+    Object.fromEntries(
+      (dialog.inputs ?? []).map((i: Json) => [
+        i.name,
+        i.value ?? (i.type === "checkbox" ? false : ""),
+      ]),
+    ),
+  );
+  const t = useT();
+  const choices: Json[] = dialog.choices ?? [
+    { id: "ok", label: t("dialog.ok", "OK"), variant: "primary" },
+    { id: "cancel", label: t("dialog.cancel", "Cancel") },
+  ];
+  const primary = choices.find((c) => c.variant === "primary") ?? choices[0];
+  // more than three choices do not fit a row of buttons: they are a list, Cancel stays below
+  const listed = choices.length > 3 ? choices.filter((c) => c.id !== "cancel") : [];
+  const button = (c: Json, className?: string) => (
+    <Button
+      key={c.id}
+      data-primary={c === primary || undefined}
+      className={className}
+      variant={
+        c.variant === "primary"
+          ? "default"
+          : c.variant === "destructive"
+            ? "destructive"
+            : "outline"
+      }
+      onClick={() => answer(c.id, values)}
+    >
+      {c.label}
+    </Button>
+  );
+  return (
+    <Dialog
+      title={dialog.title}
+      description={dialog.message}
+      onEscape={() => answer("cancel", values)}
+      footer={choices.filter((c) => !listed.includes(c)).map((c) => button(c))}
+    >
+      {listed.length ? (
+        <div className="grid gap-2">{listed.map((c) => button(c, "w-full justify-start"))}</div>
+      ) : null}
+      {dialog.inputs?.length ? (
+        <form
+          className="grid gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (primary) answer(primary.id, values);
+          }}
+        >
+          {dialog.inputs.map((input: Json) =>
+            input.type === "checkbox" ? (
+              <label key={input.name} className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="size-4 accent-primary"
+                  checked={!!values[input.name]}
+                  onChange={(e) => setValues({ ...values, [input.name]: e.target.checked })}
+                />
+                {input.label}
+              </label>
+            ) : (
+              <div key={input.name} className="grid gap-1.5">
+                <Label htmlFor={`dlg-${input.name}`}>{input.label}</Label>
+                <Input
+                  id={`dlg-${input.name}`}
+                  name={input.name}
+                  type={input.type === "password" ? "password" : "text"}
+                  autoComplete={input.type === "password" ? "new-password" : "off"}
+                  placeholder={input.placeholder}
+                  value={values[input.name] ?? ""}
+                  onChange={(e) => setValues({ ...values, [input.name]: e.target.value })}
+                />
+              </div>
+            ),
+          )}
+          <button type="submit" hidden />
+        </form>
+      ) : null}
+    </Dialog>
+  );
+}
+
+const TOAST_ICON: Record<string, string> = {
+  error: "alert",
+  warning: "alert",
+  success: "check",
+  info: "info",
+};
+
+function Toasts({ notes, dismiss }: { notes: Json[]; dismiss(id: string): void }) {
+  // Shown for 6 s after they arrive on this page (the runtime keeps the last 20 for everyone).
+  const t = useT();
+  const [hidden, setHidden] = useState<Set<string>>(() => new Set(notes.map((n) => n.id)));
+  const seen = useRef(new Set<string>(notes.map((n) => n.id)));
+  useEffect(() => {
+    for (const n of notes)
+      if (!seen.current.has(n.id)) {
+        seen.current.add(n.id);
+        setTimeout(() => setHidden((h) => new Set(h).add(n.id)), 6000);
+      }
+  }, [notes]);
+  const shown = notes.filter((n) => !hidden.has(n.id)).slice(-4);
+  return (
+    <ol
+      className="pointer-events-none fixed right-4 bottom-4 z-50 flex w-96 max-w-[calc(100vw-2rem)] flex-col gap-2"
+      aria-label={t("notifications", "Notifications")}
+    >
+      {shown.map((n) => (
+        <li
+          key={n.id}
+          role={n.level === "error" ? "alert" : "status"}
+          className={cn(
+            "pointer-events-auto flex items-start gap-3 rounded-lg border bg-popover p-4 text-sm text-popover-foreground shadow-lg animate-in slide-in-from-bottom-2",
+            n.level === "error" && "border-destructive/40",
+          )}
+        >
+          <Icon
+            name={TOAST_ICON[n.level] ?? "info"}
+            className={cn(
+              "mt-0.5",
+              n.level === "error" && "text-destructive",
+              n.level === "success" && "text-emerald-600",
+              n.level === "warning" && "text-amber-600",
+            )}
+          />
+          <span className="min-w-0 flex-1 break-words">{n.message}</span>
+          <button
+            type="button"
+            aria-label={t("notifications.dismiss", "Dismiss")}
+            className="text-muted-foreground hover:text-foreground"
+            onClick={() => {
+              setHidden((h) => new Set(h).add(n.id));
+              dismiss(n.id);
+            }}
+          >
+            <Icon name="x" className="size-3.5" />
+          </button>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** The workbench object as the page shows it: the menu bar, the dialog, the toasts; and its keys. */
+export function Workbench({ client, surfaceId }: ComponentProps) {
+  const model = useModel(client, surfaceId);
+  const run = (item: MenuItem) =>
+    runPageItem(item) ||
+    runOn(client, surfaceId, "run", { command: item.command, args: item.args ?? {} });
+  const keyed = useMemo(() => {
+    const all: MenuItem[] = [
+      ...(model.menus?.bar ?? []).flatMap((m: Json) => m.items),
+      ...(model.menus?.context ?? []),
+    ];
+    return [...new Map(all.filter((i) => i.key).map((i) => [i.key, i])).values()];
+  }, [model.menus]);
+  const dialog = model.dialog;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (dialog || typing(e.target) || document.querySelector("[role=menu], [role=dialog]"))
+        return;
+      const item = keyed.find((i) => i.key && matches(i.key, e));
+      if (!item) return;
+      e.preventDefault();
+      run(item);
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  });
+  return (
+    <>
+      <MenuBar menus={model.menus?.bar ?? []} run={run} />
+      {dialog ? (
+        <DialogView
+          key={dialog.id}
+          dialog={dialog}
+          answer={(choice, values) =>
+            runOn(client, surfaceId, "answer", { id: dialog.id, choice, values })
+          }
+        />
+      ) : null}
+      <Toasts
+        notes={model.notifications ?? []}
+        dismiss={(id) => runOn(client, surfaceId, "dismiss", { id })}
+      />
+    </>
+  );
+}
+
+/** Below 768 px: a phone (one surface at a time, taller rows). */
+export function useNarrow() {
+  const query = "(max-width: 767px)";
+  return useSyncExternalStore(
+    (cb) => {
+      const m = matchMedia(query);
+      m.addEventListener("change", cb);
+      return () => m.removeEventListener("change", cb);
+    },
+    () => matchMedia(query).matches,
+  );
+}

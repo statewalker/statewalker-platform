@@ -1,0 +1,193 @@
+// PROTOTYPE: the icons the page draws, by name: Lucide's (lucide-react, ISC), as apps/files draws
+// them (statewalker-platform packages-react/files.view.react/src/icons.tsx), with its colours per
+// file type. The runtime sends names ("file-code", "cloud"), never markup: an unknown name draws
+// a plain file. A name with a "/" is a fragment's asset (an SVG drawn as a mask in the text's
+// colour, so it follows the theme like the named ones).
+
+import {
+  AlertCircle,
+  AppWindow,
+  ArrowUp,
+  BookOpen,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  ChevronsDownUp,
+  ClipboardPaste,
+  Cloud,
+  Columns2,
+  Copy,
+  CopyPlus,
+  Database,
+  Download,
+  Ellipsis,
+  Eye,
+  File,
+  FileCode,
+  FileImage,
+  FileInput,
+  FileJson,
+  FilePen,
+  FilePlus,
+  Files,
+  FileText,
+  FileType,
+  Folder,
+  FolderOpen,
+  FolderPlus,
+  FolderTree,
+  Globe,
+  HardDrive,
+  Info,
+  Laptop,
+  Link,
+  List,
+  ListTree,
+  Lock,
+  type LucideIcon,
+  Moon,
+  NotebookPen,
+  Pencil,
+  RefreshCw,
+  RotateCcw,
+  Save,
+  Scissors,
+  Search,
+  Server,
+  Settings,
+  SquareSplitHorizontal,
+  Trash2,
+  Unplug,
+  Upload,
+  X,
+} from "lucide-react";
+import { cn } from "./utils.ts";
+
+const ICONS: Record<string, LucideIcon> = {
+  // entries
+  folder: Folder,
+  "folder-open": FolderOpen,
+  file: File,
+  "file-text": FileText,
+  "file-type": FileType,
+  "file-code": FileCode,
+  "file-json": FileJson,
+  "file-image": FileImage,
+  image: FileImage,
+  "file-pdf": FileText,
+  // storages
+  cloud: Cloud,
+  database: Database,
+  "hard-drive": HardDrive,
+  server: Server,
+  laptop: Laptop,
+  "app-window": AppWindow,
+  // chrome
+  alert: AlertCircle,
+  "arrow-up": ArrowUp,
+  "book-open": BookOpen,
+  check: Check,
+  "chevron-down": ChevronDown,
+  "chevron-right": ChevronRight,
+  "chevrons-down-up": ChevronsDownUp,
+  "clipboard-paste": ClipboardPaste,
+  "columns-2": Columns2,
+  copy: Copy,
+  download: Download,
+  ellipsis: Ellipsis,
+  list: List,
+  "list-tree": ListTree,
+  "copy-plus": CopyPlus,
+  eye: Eye,
+  "file-input": FileInput,
+  "file-pen": FilePen,
+  "file-plus": FilePlus,
+  files: Files,
+  "folder-plus": FolderPlus,
+  "folder-tree": FolderTree,
+  globe: Globe,
+  info: Info,
+  link: Link,
+  lock: Lock,
+  moon: Moon,
+  "notebook-pen": NotebookPen,
+  pencil: Pencil,
+  "refresh-cw": RefreshCw,
+  "rotate-ccw": RotateCcw,
+  save: Save,
+  scissors: Scissors,
+  search: Search,
+  settings: Settings,
+  split: SquareSplitHorizontal,
+  "trash-2": Trash2,
+  unplug: Unplug,
+  upload: Upload,
+  x: X,
+};
+
+/** apps/files' colours: folders amber, Markdown sky, JSON yellow, images fuchsia, code blue. */
+const COLORS: Record<string, string> = {
+  folder: "text-amber-600 dark:text-amber-500",
+  "folder-open": "text-amber-600 dark:text-amber-500",
+  "file-type": "text-sky-600 dark:text-sky-400",
+  "file-json": "text-yellow-600 dark:text-yellow-500",
+  "file-image": "text-fuchsia-600 dark:text-fuchsia-400",
+  image: "text-fuchsia-600 dark:text-fuchsia-400",
+  "file-code": "text-blue-600 dark:text-blue-400",
+  "file-pdf": "text-red-600 dark:text-red-400",
+  cloud: "text-primary",
+  database: "text-primary",
+  "hard-drive": "text-primary",
+  server: "text-primary",
+  laptop: "text-primary",
+  "app-window": "text-primary",
+};
+
+/** The icon of a file, by its name (the explorer sends the same names from the runtime). */
+export function fileIconName(name: string): string {
+  const ext = name.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] ?? "";
+  if (ext === "md" || ext === "markdown") return "file-type";
+  if (ext === "json") return "file-json";
+  if (ext === "pdf") return "file-pdf";
+  if (/^(png|jpe?g|gif|webp|svg|avif)$/.test(ext)) return "file-image";
+  if (/^(ts|tsx|js|jsx|mjs|css|html|htm|xml|sh|py)$/.test(ext)) return "file-code";
+  if (/^(txt|csv|log|ya?ml|toml|ini)$/.test(ext)) return "file-text";
+  return "file";
+}
+
+/** An icon by name (coloured as apps/files colours it, unless `plain`), or a fragment's asset by
+ * its URL ("fragments/<id>/assets/x.svg"). */
+/** Where the build's files are: asset icons ("fragments/<id>/assets/x.svg") are relative to it.
+ * The page's entry sets it (it runs as build/app.js); this module sits in a shared chunk
+ * (build/chunks/), so its own URL is not that place. */
+let assetBase: URL | string = typeof document === "undefined" ? "" : document.baseURI;
+export const setAssetBase = (url: URL) => {
+  assetBase = url;
+};
+
+export function Icon({
+  name,
+  className,
+  plain,
+}: {
+  name: string;
+  className?: string;
+  plain?: boolean;
+}) {
+  if (name.includes("/"))
+    return (
+      <span
+        aria-hidden="true"
+        className={cn("inline-block size-4 shrink-0 bg-current", className)}
+        style={{ mask: `url("${new URL(name, assetBase)}") center / contain no-repeat` }}
+      />
+    );
+  const Lucide = ICONS[name] ?? File;
+  return (
+    <Lucide
+      data-icon={name}
+      aria-hidden
+      className={cn("size-4 shrink-0", !plain && COLORS[name], className)}
+    />
+  );
+}

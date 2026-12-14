@@ -1,0 +1,245 @@
+// PROTOTYPE: one table for every adapter provider and every command of an app runtime.
+//
+// Consolidates five mechanisms (NOTES.md §1):
+//   - workspace.core `Adaptable` / `AdaptersRegistry` (class keys, 3 levels, `adapterId`):
+//     statewalker-platform packages/workspace.core/src/public/types/{adaptable,adapters-registry}.ts
+//   - shared-adapters `newAdapter` (string key, parent walk over a plain ctx):
+//     statewalker-shared packages/shared-adapters/src/new-adapter.ts
+//   - do-active-runtime `porcelain.js` (string tokens, `when`, async lookup):
+//     statewalker-platform branch prototype/do-active-runtime, prototypes/do-active-runtime/src/porcelain.js
+//   - the walkthrough's typed tokens and the consolidation note's "shared-adapters 2"
+//     (statewalker-root subjects/platform/research/porcelain-{walkthrough,runtime-consolidation}.md)
+//
+// Kept: a string id is the key (tokens.ts adds the type); providers carry level, priority and a
+// declared condition (MIME patterns), as data the registry can list and explain; lookup is
+// synchronous (adaptable.ts). Commands sit in the same table so a fragment's removal takes both.
+
+import type { ViewType } from "../views/runtime-views.ts";
+import type { Adaptable, Level } from "./adaptable.ts";
+import type { MenuItem, SettingSpec, SettingsGroup } from "./fragment.ts";
+import type { JsonSchema } from "./json-schema.ts";
+import type { CommandAccess } from "./tokens.ts";
+
+/** A message bundle as the registry keeps it: whose keys (namespace), from whom (source), and
+ * whether the namespace's owner gave it (the fragment or a sidecar of it) or a pack. */
+/** A fragment's asset files: its own (no locale), or a sidecar's for its main fragment. */
+export interface Assets {
+  namespace: string;
+  source: string;
+  locale?: string;
+  files: readonly string[];
+}
+
+export interface Bundle {
+  locale: string;
+  namespace: string;
+  source: string;
+  owner: boolean;
+  messages: Readonly<Record<string, string>>;
+}
+
+export interface Provider {
+  id: string;
+  level: Level;
+  /** Who contributed it: "runtime" or a fragment id. */
+  source: string;
+  /** Higher wins; default 0. */
+  priority?: number;
+  /** The condition, as data: "text/markdown", "image/*". With `extensions` too, either matches;
+   * with neither, every handle of the level. */
+  mime?: readonly string[];
+  /** Names it takes by their ending: ".md", ".pdf" (a resource whose type the table does not know). */
+  extensions?: readonly string[];
+  /** What people call it ("Text Editor"): an editor's name in Open With and the settings. */
+  title?: string;
+  /** Reachable as resource+<view>://…; its adapter has `open(params)`. */
+  view?: string;
+  create: (handle: Adaptable) => unknown;
+}
+
+export interface Command {
+  id: string;
+  source: string;
+  title?: string;
+  access: CommandAccess;
+  expose: readonly string[];
+  input?: JsonSchema;
+  run: (args: unknown) => Promise<unknown>;
+}
+
+export class Registry {
+  #providers: Provider[] = [];
+  #commands = new Map<string, Command>();
+  /** View object types (src/views), by type name, with who contributed each. */
+  #viewTypes = new Map<string, ViewType & { source: string }>();
+  #menus: (MenuItem & { source: string })[] = [];
+  #settingsGroups: (SettingsGroup & { source: string })[] = [];
+  #settings: (SettingSpec & { source: string })[] = [];
+  #bundles: Bundle[] = [];
+  #assets: Assets[] = [];
+  revision = 0;
+
+  add(provider: Provider): () => void {
+    this.#providers.push(provider);
+    this.revision++;
+    return () => {
+      const i = this.#providers.indexOf(provider);
+      if (i < 0) return;
+      this.#providers.splice(i, 1);
+      this.revision++;
+    };
+  }
+
+  addCommand(command: Command): void {
+    if (this.#commands.has(command.id)) throw new Error(`Command "${command.id}" is taken`);
+    this.#commands.set(command.id, command);
+  }
+
+  addViewType(type: ViewType & { source: string }): void {
+    if (this.#viewTypes.has(type.type)) throw new Error(`View type "${type.type}" is taken`);
+    this.#viewTypes.set(type.type, type);
+  }
+
+  addMenu(item: MenuItem & { source: string }): void {
+    this.#menus.push(item);
+  }
+
+  /** The items of `menu` (every menu's when omitted) whose command exists, in contribution order;
+   * `source` (who contributed it) is whose texts translate its title. */
+  menus(menu?: string): (MenuItem & { source: string })[] {
+    return this.#menus
+      .filter((m) => (!menu || m.menu === menu) && this.#commands.has(m.command))
+      .map(({ kind: _, ...item }: MenuItem & { source: string; kind?: string }) => item);
+  }
+
+  addMessages(bundle: Bundle): void {
+    this.#bundles.push(bundle);
+  }
+
+  addAssets(assets: Assets): void {
+    this.#assets.push(assets);
+  }
+
+  /** Every fragment's asset files, in contribution order. */
+  assets(): readonly Assets[] {
+    return this.#assets;
+  }
+
+  /** Every message bundle, in contribution order. */
+  bundles(): readonly Bundle[] {
+    return this.#bundles;
+  }
+
+  addSettingsGroup(group: SettingsGroup & { source: string }): void {
+    this.#settingsGroups.push(group);
+  }
+
+  /** `setting.key` is the full key, "<fragment-id>/<key>". */
+  addSetting(setting: SettingSpec & { source: string }): void {
+    if (this.#settings.some((s) => s.key === setting.key))
+      throw new Error(`Setting "${setting.key}" is taken`);
+    this.#settings.push(setting);
+  }
+
+  /**
+   * The settings and their groups: every group a setting names and that group's parents, the
+   * first declaration of an id winning, else titled after its last segment. Groups by order, then
+   * title (parents before children); settings by order within a group, then contribution order.
+   */
+  settings(): {
+    groups: (SettingsGroup & { parent?: string; source?: string })[];
+    settings: (SettingSpec & { source: string })[];
+  } {
+    const strip = <T extends object>(o: T): T => {
+      const { kind: _, ...rest } = o as T & { kind?: string };
+      return rest as T;
+    };
+    const settings = this.#settings
+      .map((s, i) => ({ s: strip(s), i }))
+      .sort((a, b) => (a.s.order ?? 0) - (b.s.order ?? 0) || a.i - b.i)
+      .map(({ s }) => s);
+    const ids = new Set<string>();
+    // the groups with settings, and those that show a view; each with its parents
+    for (const group of [
+      ...settings.map((s) => s.group),
+      ...this.#settingsGroups.filter((g) => g.view).map((g) => g.id),
+    ])
+      group.split(".").forEach((_, i, parts) => {
+        ids.add(parts.slice(0, i + 1).join("."));
+      });
+    const groups = [...ids].map((id): SettingsGroup & { parent?: string; source?: string } => {
+      const declared = this.#settingsGroups.find((g) => g.id === id);
+      const last = id.slice(id.lastIndexOf(".") + 1);
+      const dot = id.lastIndexOf(".");
+      return {
+        ...(declared ? strip(declared) : { id, title: last[0]?.toUpperCase() + last.slice(1) }),
+        ...(dot > 0 ? { parent: id.slice(0, dot) } : {}),
+      };
+    });
+    // a parent before its children: sort siblings, then walk the tree
+    const sorted = (parent?: string): typeof groups =>
+      groups
+        .filter((g) => g.parent === parent)
+        .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.title.localeCompare(b.title))
+        .flatMap((g) => [g, ...sorted(g.id)]);
+    return { groups: sorted(), settings };
+  }
+
+  viewType(type: string): ViewType | undefined {
+    return this.#viewTypes.get(type);
+  }
+
+  command(id: string): Command | undefined {
+    return this.#commands.get(id);
+  }
+
+  commands(): { id: string; source: string; title?: string }[] {
+    return [...this.#commands.values()].map(({ id, source, title }) => ({ id, source, title }));
+  }
+
+  /** Is anything registered under this adapter or command id (at any level, any MIME)? */
+  has(id: string): boolean {
+    return this.#commands.has(id) || this.#providers.some((p) => p.id === id);
+  }
+
+  removeSource(source: string): void {
+    this.#providers = this.#providers.filter((p) => p.source !== source);
+    for (const [id, c] of this.#commands) if (c.source === source) this.#commands.delete(id);
+    for (const [id, t] of this.#viewTypes) if (t.source === source) this.#viewTypes.delete(id);
+    this.#menus = this.#menus.filter((m) => m.source !== source);
+    this.#settingsGroups = this.#settingsGroups.filter((g) => g.source !== source);
+    this.#settings = this.#settings.filter((s) => s.source !== source);
+    this.#bundles = this.#bundles.filter((b) => b.source !== source);
+    this.#assets = this.#assets.filter((a) => a.source !== source);
+    this.revision++;
+  }
+
+  /** Providers serving `handle`, best first; every id when `id` is omitted. */
+  match(handle: Adaptable, id?: string): Provider[] {
+    return this.#providers
+      .filter((p) => p.level === handle.level && (!id || p.id === id) && takes(p, handle))
+      .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
+  }
+
+  /** The best provider of view `name` for this handle. */
+  view(handle: Adaptable, name: string): Provider | undefined {
+    return this.match(handle).find((p) => p.view === name);
+  }
+}
+
+/** A provider's condition: its MIME types or its extensions (either), none: every handle. */
+function takes(p: Provider, handle: Adaptable): boolean {
+  if (!p.mime && !p.extensions) return true;
+  const name = ((handle as { path?: string }).path ?? "").toLowerCase();
+  return (
+    (!!p.mime && mimeMatches(p.mime, handle.mime)) ||
+    (!!p.extensions && p.extensions.some((e) => name.endsWith(e.toLowerCase())))
+  );
+}
+
+function mimeMatches(patterns: readonly string[] | undefined, mime: string | undefined): boolean {
+  if (!patterns) return true;
+  return patterns.some(
+    (p) => p === mime || (p.endsWith("/*") && !!mime?.startsWith(p.slice(0, -1))),
+  );
+}
