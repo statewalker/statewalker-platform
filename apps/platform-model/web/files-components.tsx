@@ -31,6 +31,7 @@ import { type LongPress, longPress } from "./touch.ts";
 import {
   dragProps,
   runOn,
+  useCoarse,
   useContextMenu,
   useDrop,
   useModel,
@@ -42,7 +43,7 @@ import {
 type Json = any;
 const str = (v: unknown) => (v === undefined || v === null ? "" : String(v));
 
-/** A row's height: a phone's is a 44 px tap target (the list is positioned by it). */
+/** A row's height: on a phone or a touch screen a 44 px tap target (the list is positioned by it). */
 const ROW = { desktop: 28, phone: 44 };
 /** Rows drawn beyond the visible ones, and asked for beyond them. */
 const OVERSCAN = { draw: 10, ask: 60 };
@@ -70,8 +71,10 @@ export function FilesTree(p: ComponentProps) {
   const selectedIndex = Number(model.selectedIndex ?? -1);
   const list = model.mode === "list";
   const labels = model.labels ?? {};
+  // a phone's rows, or any touch screen's (a tablet too): the CSS makes rows 44 px there
   const phone = useNarrow();
-  const height = phone ? ROW.phone : ROW.desktop;
+  const coarse = useCoarse();
+  const height = phone || coarse ? ROW.phone : ROW.desktop;
   const box = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState({ first: 0, last: 40 });
   const [editing, setEditing] = useState<string>();

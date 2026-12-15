@@ -457,7 +457,16 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
 export const NARROW_QUERY = "(max-width: 767px), (max-width: 1023px) and (max-height: 479px)";
 
 export function useNarrow() {
-  const query = NARROW_QUERY;
+  return useMedia(NARROW_QUERY);
+}
+
+/** A touch screen (phone or tablet): 44 px tap targets, rows included (#635). */
+export function useCoarse() {
+  return useMedia("(pointer: coarse)");
+}
+
+/** Whether the media `query` matches, followed as it changes. */
+function useMedia(query: string) {
   return useSyncExternalStore(
     (cb) => {
       const m = matchMedia(query);

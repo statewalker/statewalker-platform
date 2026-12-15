@@ -4,7 +4,7 @@
 // tap opens a file and what is typed is saved; with six views open the explorer is still the
 // first tab; buttons, menu entries and rows are at least 44 px tall; a long press selects its row
 // and opens its menu, without opening the file; touch menus show no shortcuts. Screenshots go to
-// data/phone-<device>-*.png.
+// data/phone-<device>-*.png. A touch tablet (iPad Pro 11) is checked for its rows only.
 import type { Browser, Locator, Page } from "playwright-core";
 import { devices } from "playwright-core";
 
@@ -48,7 +48,32 @@ async function longPress(page: Page, locator: Locator) {
   await cdp.detach();
 }
 
+/** A touch tablet (not the phone page): 44 px tree rows that don't overlap (#212's review). */
+async function tabletRows(browser: Browser, base: string, data: string) {
+  const context = await browser.newContext({ ...devices["iPad Pro 11"], deviceScaleFactor: 1 });
+  const page = await context.newPage();
+  try {
+    await page.goto(`${base}/?host=browser&runtime=alice/tablet-${Date.now().toString(36)}`);
+    await page.evaluate(() => (window as Json).pm.booted);
+    const rows = page.getByRole("treeitem");
+    await rows.filter({ hasText: "welcome.md" }).first().waitFor();
+    let bottom = Number.NEGATIVE_INFINITY;
+    for (const row of await rows.all()) {
+      const box = await row.boundingBox();
+      if (!box) continue;
+      check(box.height >= TOUCH - 0.5, `tablet row ${Math.round(box.height)} px tall`);
+      check(box.y >= bottom - 0.5, "tablet rows overlap");
+      bottom = box.y + box.height;
+    }
+    await page.screenshot({ path: `${data}phone-ipad-pro-11-rows.png` });
+    console.log("   ipad-pro-11: 44 px tree rows, none overlapping");
+  } finally {
+    await context.close();
+  }
+}
+
 export async function phoneChecks(browser: Browser, base: string, data: string) {
+  await tabletRows(browser, base, data);
   for (const [name, device] of DEVICES) {
     const context = await browser.newContext({ ...device, deviceScaleFactor: 1 });
     const page = await context.newPage();
