@@ -34,6 +34,11 @@ const model = new ExplorerModel({
   the buttons Open, Copy Path and Reveal in Explorer.
 - **Drag payload and icons:** `setDragData`, `dragUris`, `isFilesDrag`, `modifierOp`;
   `EntryIcon`, `iconName`, `MountIcon`.
+- **Touch:** on a touch screen a tap on a file opens it (on the panel, a tap on a folder enters
+  it), and a long press (`LONG_PRESS_MS`) selects its row and calls `onContextMenu` before a
+  host's menu opens on the press (`rowTouch` tracks it). Rows, headers and the breadcrumb are
+  44 px tall on a coarse pointer, and a `FilePanel` narrower than 28rem shows the name and size
+  columns only.
 
 Each component takes `label(key, params, english)`, the texts in the interface language; without
 it they are English. Peer dependencies: `react` and `react-dom` (`>=18`). The utility classes are

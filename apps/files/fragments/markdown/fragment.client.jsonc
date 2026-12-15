@@ -277,6 +277,17 @@
       "point": "menus",
       "data": {
         "menu": "view/title",
+        "command": "org.statewalker.fragment-markdown/save",
+        "icon": "save",
+        "group": "navigation",
+        "order": -1,
+        "when": "view == org.statewalker.fragment-markdown/editor"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/title",
         "command": "org.statewalker.fragment-markdown/open-preview-to-side",
         "title": "Open Preview to the Side",
         "icon": "columns-2",

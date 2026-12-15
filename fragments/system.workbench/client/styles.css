@@ -122,3 +122,28 @@
 .dockview-theme-workbench [data-zone="right"] .dv-tab-icon {
   display: none;
 }
+
+/*
+ * Menus on a touch screen (statewalker/statewalker-root#635): every entry 44 px tall, and no
+ * keyboard shortcuts (a phone has no keyboard to press them on). The menus are the shared shadcn
+ * ones, whatever fragment opens them, so the rule goes by their `data-slot`.
+ */
+@media (pointer: coarse) {
+  :is(
+      [data-slot="dropdown-menu-item"],
+      [data-slot="dropdown-menu-sub-trigger"],
+      [data-slot="context-menu-item"],
+      [data-slot="context-menu-sub-trigger"],
+      [data-slot="menubar-item"],
+      [data-slot="menubar-sub-trigger"]
+    ) {
+    min-height: 44px;
+  }
+  :is(
+      [data-slot="dropdown-menu-shortcut"],
+      [data-slot="context-menu-shortcut"],
+      [data-slot="menubar-shortcut"]
+    ) {
+    display: none;
+  }
+}

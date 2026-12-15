@@ -16,3 +16,41 @@
  */
 @source "../../system.appearance/client";
 @source "../../system.l10n/client";
+
+/*
+ * The window's body: the categories beside the form, or above it in a window narrower than 42rem
+ * (a phone in portrait, statewalker/statewalker-root#635), where side by side neither fits.
+ * Unlayered, so the shared utilities' order can't undo it.
+ */
+.settings-window {
+  container-type: inline-size;
+}
+.settings-body {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+}
+.settings-categories {
+  flex: 0 0 14rem;
+  border-right: 1px solid var(--border);
+}
+.settings-form {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  padding-inline: 1.5rem;
+}
+@container (max-width: 42rem) {
+  .settings-body {
+    flex-direction: column;
+  }
+  .settings-categories {
+    flex: 0 0 auto;
+    max-height: 12rem;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .settings-form {
+    padding-inline: 1rem;
+  }
+}

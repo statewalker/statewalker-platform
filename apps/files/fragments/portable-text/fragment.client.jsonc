@@ -144,6 +144,17 @@
       "point": "menus",
       "data": {
         "menu": "view/title",
+        "command": "org.statewalker.fragment-portable-text/save",
+        "icon": "save",
+        "group": "navigation",
+        "order": -1,
+        "when": "view == org.statewalker.fragment-portable-text/editor"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
+        "menu": "view/title",
         "command": "org.statewalker.fragment-portable-text/open-source",
         "title": "Open Markdown Source",
         "icon": "file-code",

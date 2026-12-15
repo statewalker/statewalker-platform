@@ -165,7 +165,7 @@ function ToolButton({
       // Keep the editor's selection: a toolbar button never takes the focus on press.
       onMouseDown={(event) => event.preventDefault()}
       onClick={onClick}
-      className={active ? "bg-accent text-accent-foreground" : "text-muted-foreground"}
+      className={`pointer-coarse:size-11! ${active ? "bg-accent text-accent-foreground" : "text-muted-foreground"}`}
     >
       {Icon ? <Icon className="size-4" /> : label}
     </Button>
@@ -217,7 +217,7 @@ function StyleMenu({ styles }: { styles: readonly ToolbarStyleSchemaType[] }) {
           type="button"
           variant="ghost"
           size="sm"
-          className="h-8 w-32 justify-between px-2 font-normal"
+          className="h-8 w-32 justify-between px-2 font-normal pointer-coarse:h-11!"
           aria-label={t("toolbar.block-style", {}, "Block style")}
           data-testid="pt-style"
           onMouseDown={(event) => event.preventDefault()}

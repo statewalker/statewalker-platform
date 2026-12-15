@@ -40,6 +40,7 @@ import { dragUris, isFilesDrag, modifierOp, setDragData } from "./dnd.js";
 import { EntryIcon, iconName } from "./icons.js";
 import { englishLabel, type Label } from "./labels.js";
 import { querySelectorOfUri } from "./query.js";
+import { rowTouch } from "./touch.js";
 
 /** A panel's selection: the selected entries, the row the keys move from, Shift's anchor. */
 export interface PanelSelection {
@@ -97,7 +98,15 @@ const COLUMNS: readonly { id: SortColumn; key: string; english: string }[] = [
   { id: "type", key: "panel.column.type", english: "Type" },
 ];
 
-const GRID = "grid grid-cols-[minmax(0,1fr)_4.5rem_7.5rem_3.5rem] items-center gap-x-2";
+/**
+ * The rows' columns; in a narrow panel (under 28rem, a phone) the name and the size only, the
+ * modified date and the type hidden (`NARROW_HIDDEN`).
+ */
+const GRID =
+  "grid grid-cols-[minmax(0,1fr)_4.5rem_7.5rem_3.5rem] @max-md:grid-cols-[minmax(0,1fr)_4.5rem] items-center gap-x-2";
+const NARROW_HIDDEN = "@max-md:hidden";
+const narrowHidden = (column: SortColumn) =>
+  column === "modified" || column === "type" ? NARROW_HIDDEN : "";
 
 /** A row's type column: the extension, "Folder" for a folder. */
 const typeOf = (entry: EntryInfo, label: Label) =>
@@ -113,6 +122,7 @@ export function FilePanel(props: FilePanelProps) {
   const { cursor, anchor } = selection;
   const [dropTarget, setDropTarget] = useState<string>();
   const body = useRef<HTMLDivElement>(null);
+  const [touch] = useState(rowTouch);
 
   const sorted = useMemo(
     () => (entries ? [...entries].sort(compareEntries(sort)) : []),
@@ -230,7 +240,8 @@ export function FilePanel(props: FilePanelProps) {
     props.onDrop?.(target, from, modifierOp(event));
   };
 
-  const onRowContextMenu = (uri: string) => (event: MouseEvent) => {
+  /** The row a right click or a long press is on: selected (unless it already is) and told. */
+  const pressRow = (uri: string) => {
     props.onActivate?.();
     if (uri === up) {
       change({ uris: [], ...(anchor ? { anchor } : {}) });
@@ -240,8 +251,9 @@ export function FilePanel(props: FilePanelProps) {
     const uris = selected.includes(uri) ? selected : [uri];
     change({ uris, cursor: uri, anchor: selected.includes(uri) ? anchor : uri });
     props.onContextMenu?.(uri, uris);
-    event.currentTarget.closest<HTMLElement>("[data-panel-body]")?.focus();
+    body.current?.focus();
   };
+  const onRowContextMenu = (uri: string) => () => pressRow(uri);
 
   const onBackgroundContextMenu = (event: MouseEvent) => {
     props.onActivate?.();
@@ -252,7 +264,7 @@ export function FilePanel(props: FilePanelProps) {
 
   const rowClass = (uri: string, isSelected: boolean) =>
     [
-      `${GRID} files-panel-row h-[22px] cursor-pointer px-2 whitespace-nowrap`,
+      `${GRID} files-panel-row h-[22px] pointer-coarse:h-11 cursor-pointer px-2 whitespace-nowrap`,
       isSelected ? "bg-primary/15" : "hover:bg-primary/5",
       dropTarget === uri ? "bg-primary/20 outline outline-1 -outline-offset-1 outline-primary" : "",
       cursor === uri ? "files-panel-cursor" : "",
@@ -263,7 +275,7 @@ export function FilePanel(props: FilePanelProps) {
       data-testid="files-panel"
       data-files-drop=""
       data-folder={folder}
-      className="files-panel flex h-full min-h-0 flex-col bg-background text-[13px] text-foreground"
+      className="files-panel @container flex h-full min-h-0 flex-col bg-background text-[13px] pointer-coarse:text-sm text-foreground"
       onPointerDownCapture={() => props.onActivate?.()}
       onFocusCapture={() => props.onActivate?.()}
     >
@@ -290,7 +302,10 @@ export function FilePanel(props: FilePanelProps) {
         className="flex min-h-0 flex-1 flex-col"
       >
         {/* biome-ignore lint/a11y/useFocusableInteractive: the headers' buttons take the focus */}
-        <div role="row" className={`${GRID} h-6 border-b px-2 text-xs text-muted-foreground`}>
+        <div
+          role="row"
+          className={`${GRID} h-6 pointer-coarse:h-11 border-b px-2 text-xs text-muted-foreground`}
+        >
           {COLUMNS.map((column) => (
             <div
               key={column.id}
@@ -302,7 +317,7 @@ export function FilePanel(props: FilePanelProps) {
                     : "descending"
                   : "none"
               }
-              className={column.id === "name" ? "" : "text-right"}
+              className={`${column.id === "name" ? "" : "text-right"} ${narrowHidden(column.id)}`}
             >
               <button
                 type="button"
@@ -353,9 +368,13 @@ export function FilePanel(props: FilePanelProps) {
               data-kind="up"
               aria-selected={false}
               className={rowClass(up, false)}
-              onClick={(event) => pick(up, event)}
+              onClick={(event) => {
+                pick(up, event);
+                if (touch.tapped()) open(up);
+              }}
               onDoubleClick={() => open(up)}
               onContextMenu={onRowContextMenu(up)}
+              {...touch.row(() => pressRow(up))}
               onDragOver={over(up)}
               onDrop={drop(up)}
             >
@@ -364,8 +383,8 @@ export function FilePanel(props: FilePanelProps) {
                 ..
               </span>
               <span role="cell" />
-              <span role="cell" />
-              <span role="cell" />
+              <span role="cell" className={NARROW_HIDDEN} />
+              <span role="cell" className={NARROW_HIDDEN} />
             </div>
           )}
           {sorted.map((entry) => {
@@ -383,9 +402,13 @@ export function FilePanel(props: FilePanelProps) {
                 draggable
                 title={entry.uri}
                 className={rowClass(entry.uri, isSelected)}
-                onClick={(event) => pick(entry.uri, event)}
+                onClick={(event) => {
+                  pick(entry.uri, event);
+                  if (touch.tapped()) open(entry.uri);
+                }}
                 onDoubleClick={() => open(entry.uri)}
                 onContextMenu={onRowContextMenu(entry.uri)}
+                {...touch.row(() => pressRow(entry.uri))}
                 onDragStart={onDragStart(entry.uri)}
                 onDragEnd={() => setDropTarget(undefined)}
                 {...(folderRow ? { onDragOver: over(entry.uri), onDrop: drop(entry.uri) } : {})}
@@ -397,10 +420,16 @@ export function FilePanel(props: FilePanelProps) {
                 <span role="cell" className="text-right text-muted-foreground tabular-nums">
                   {folderRow ? "" : formatSize(entry.size, locale, props.sizeUnits ?? SIZE_UNITS)}
                 </span>
-                <span role="cell" className="text-right text-muted-foreground tabular-nums">
+                <span
+                  role="cell"
+                  className={`text-right text-muted-foreground tabular-nums ${NARROW_HIDDEN}`}
+                >
                   {formatDate(entry.mtime, locale)}
                 </span>
-                <span role="cell" className="truncate text-right text-muted-foreground">
+                <span
+                  role="cell"
+                  className={`truncate text-right text-muted-foreground ${NARROW_HIDDEN}`}
+                >
                   {typeOf(entry, label)}
                 </span>
               </div>
@@ -448,13 +477,13 @@ interface BreadcrumbProps {
 /** The breadcrumb: each segment navigates, its ▾ lists its sibling folders, each takes drops. */
 function Breadcrumb(props: BreadcrumbProps) {
   const { folder, mounts, label } = props;
-  if (!folder) return <div className="h-7 border-b" />;
+  if (!folder) return <div className="h-7 pointer-coarse:h-11 border-b" />;
   const crumbs = crumbsOf(folder);
   return (
     <nav
       aria-label={label("panel.breadcrumb", {}, "Folder")}
       data-files-drop=""
-      className="flex h-7 shrink-0 items-center gap-0.5 overflow-hidden border-b px-1 text-xs"
+      className="flex h-7 pointer-coarse:h-11 shrink-0 items-center gap-0.5 overflow-x-auto border-b px-1 text-xs pointer-coarse:text-sm"
     >
       {crumbs.map((uri, i) => {
         const name =
@@ -475,7 +504,7 @@ function Breadcrumb(props: BreadcrumbProps) {
             {i > 0 && <span className="px-0.5 text-muted-foreground">/</span>}
             <button
               type="button"
-              className={`rounded px-1 py-0.5 hover:bg-accent ${last ? "font-semibold" : ""}`}
+              className={`rounded px-1 py-0.5 pointer-coarse:h-11 pointer-coarse:px-2 hover:bg-accent ${last ? "font-semibold" : ""}`}
               onClick={() => props.onNavigate(uri)}
             >
               {name}
@@ -523,7 +552,7 @@ function Siblings(props: {
           { name: basenameOf(props.uri) || props.uri },
           "Folders beside {name}",
         )}
-        className="rounded px-0.5 py-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+        className="rounded px-0.5 py-0.5 pointer-coarse:h-11 pointer-coarse:px-2 text-muted-foreground hover:bg-accent hover:text-foreground"
       >
         <ChevronDown aria-hidden className="size-3" />
       </DropdownMenuTrigger>

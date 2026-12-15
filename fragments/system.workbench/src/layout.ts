@@ -6,16 +6,21 @@ import type { InstanceState } from "./instances.js";
 export const ZONES = ["center", "left", "right", "bottom"] as const;
 export type Zone = (typeof ZONES)[number];
 
-/** The device modes, chosen by the window's width (`deviceModeOf`). */
+/** The device modes, chosen by the window's size (`deviceModeOf`). */
 export const DEVICE_MODES = ["phone", "tablet", "desktop"] as const;
 export type DeviceMode = (typeof DEVICE_MODES)[number];
 
-/** The smallest widths (CSS pixels) of the tablet and desktop modes; narrower is a phone. */
-export const DEVICE_BREAKPOINTS = Object.freeze({ tablet: 640, desktop: 1024 });
+/**
+ * The smallest widths (CSS pixels) of the tablet and desktop modes, narrower is a phone; and the
+ * smallest height of a tablet: a window narrower than a desktop and shorter than this is a phone
+ * held in landscape (iPhone 14: 750 × 340).
+ */
+export const DEVICE_BREAKPOINTS = Object.freeze({ tablet: 640, desktop: 1024, shortSide: 480 });
 
-/** The device mode of a window `width` CSS pixels wide. */
-export function deviceModeOf(width: number): DeviceMode {
+/** The device mode of a window `width` CSS pixels wide (and `height` high, when known). */
+export function deviceModeOf(width: number, height?: number): DeviceMode {
   if (width >= DEVICE_BREAKPOINTS.desktop) return "desktop";
+  if (height !== undefined && height < DEVICE_BREAKPOINTS.shortSide) return "phone";
   if (width >= DEVICE_BREAKPOINTS.tablet) return "tablet";
   return "phone";
 }

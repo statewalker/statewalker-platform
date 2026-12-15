@@ -2,7 +2,9 @@
 // folders expanded on click, file icons by type, a selection moved with the arrow keys, Enter or a
 // double click opening a file (`onOpen`), entries dragged onto a folder (from the tree or a file
 // panel) handed to `onDrop` with the operation the keys held preselect, and a right click telling
-// `onContextMenu` which item is under the pointer (before the host shows its menu).
+// `onContextMenu` which item is under the pointer (before the host shows its menu). On a touch
+// screen a tap on a file opens it, a long press selects its row and tells `onContextMenu` before
+// the host's menu opens, and rows are 44 px tall (`pointer-coarse`).
 import {
   type EntryInfo,
   type ExplorerModel,
@@ -17,12 +19,14 @@ import {
   type MouseEvent,
   useEffect,
   useRef,
+  useState,
   useSyncExternalStore,
 } from "react";
 import { dragUris, isFilesDrag, modifierOp, setDragData } from "./dnd.js";
 import { Chevron, EntryIcon, iconName, MountIcon } from "./icons.js";
 import { englishLabel, type Label } from "./labels.js";
 import { querySelectorOfUri } from "./query.js";
+import { rowTouch } from "./touch.js";
 
 /** What a tree row is: a mount's root, a folder or a file. */
 export type FilesTreeItemKind = "root" | "folder" | "file";
@@ -122,6 +126,7 @@ export function FilesTree(props: FilesTreeProps) {
   const label = props.label ?? englishLabel;
   const state = useSyncExternalStore(model.observe, model.getState, model.getState);
   const list = useRef<HTMLDivElement>(null);
+  const [touch] = useState(rowTouch);
   // The latest callbacks, so effects do not run again when a parent passes new closures.
   const callbacks = useRef(props);
   callbacks.current = props;
@@ -265,7 +270,7 @@ export function FilesTree(props: FilesTreeProps) {
               data-testid="files-mount-reason"
               data-mount={row.mount?.id}
               title={row.reason}
-              className="files-row flex h-[22px] items-center gap-1 pr-2 whitespace-nowrap text-muted-foreground italic text-xs"
+              className="files-row flex h-[22px] pointer-coarse:h-11 items-center gap-1 pr-2 whitespace-nowrap text-muted-foreground italic text-xs"
               style={{ paddingLeft: `${4 + row.depth * 12 + 16}px` }}
             >
               <span className="truncate">{row.reason}</span>
@@ -305,7 +310,7 @@ export function FilesTree(props: FilesTreeProps) {
                 : (error ?? entry.uri)
             }
             className={[
-              "files-row flex h-[22px] cursor-pointer items-center gap-1 pr-2 whitespace-nowrap",
+              "files-row flex h-[22px] pointer-coarse:h-11 cursor-pointer items-center gap-1 pr-2 whitespace-nowrap",
               row.root ? "font-semibold uppercase text-[11px] tracking-wide" : "",
               selected ? "bg-primary/15" : "hover:bg-primary/5",
               dropping ? "bg-primary/10" : "",
@@ -315,8 +320,10 @@ export function FilesTree(props: FilesTreeProps) {
             onClick={() => {
               model.select(entry.uri);
               if (entry.kind === "directory" && !off) void model.toggle(entry.uri);
+              else if (entry.kind === "file" && touch.tapped()) props.onOpen?.(entry.uri);
               list.current?.focus();
             }}
+            {...touch.row(onRowContextMenu(row))}
             onDoubleClick={() => {
               if (entry.kind === "file") props.onOpen?.(entry.uri);
             }}

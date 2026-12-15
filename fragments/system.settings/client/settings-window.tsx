@@ -165,7 +165,7 @@ export function SettingsWindow({
       <div
         data-testid="settings-view"
         data-surface={surface}
-        className="flex h-full min-h-0 flex-col bg-background text-foreground"
+        className="settings-window flex h-full min-h-0 flex-col bg-background text-foreground"
       >
         <div className="flex items-center gap-3 border-b px-4 py-2">
           <Input
@@ -184,7 +184,7 @@ export function SettingsWindow({
                 setQuery("");
               }
             }}
-            className="h-8 max-w-xl"
+            className="h-8 max-w-xl pointer-coarse:h-11"
           />
           {searching && (
             <span
@@ -195,11 +195,12 @@ export function SettingsWindow({
             </span>
           )}
         </div>
-        <div className="flex min-h-0 flex-1">
+        {/* Side by side; in a narrow window (a phone in portrait) the list above the form. */}
+        <div className="settings-body">
           <nav
             data-testid="settings-tree"
             aria-label={settings.text("view.categories", "Categories")}
-            className="w-56 shrink-0 overflow-auto border-r py-2 text-sm"
+            className="settings-categories overflow-auto py-2 text-sm"
           >
             <ul className="m-0 list-none p-0">
               {tree.map((category) => (
@@ -237,7 +238,7 @@ export function SettingsWindow({
             ref={pane}
             data-testid="settings-pane"
             onScroll={onScroll}
-            className="relative min-w-0 flex-1 overflow-auto px-6 py-4"
+            className="settings-form relative overflow-auto py-4"
           >
             <div className="flex max-w-3xl flex-col gap-6 pb-[40vh]">
               {empty && (
@@ -311,7 +312,7 @@ function TreeButton({
       data-selected={selected || undefined}
       aria-current={selected || undefined}
       style={{ paddingLeft: `${0.75 + depth * 0.875}rem` }}
-      className={`flex w-full items-center gap-2 border-l-2 border-transparent py-1 pr-2 text-left hover:bg-accent data-[selected]:border-primary data-[selected]:bg-accent data-[selected]:font-medium ${
+      className={`flex w-full items-center gap-2 border-l-2 border-transparent py-1 pr-2 pointer-coarse:min-h-11 text-left hover:bg-accent data-[selected]:border-primary data-[selected]:bg-accent data-[selected]:font-medium ${
         section ? "text-muted-foreground" : ""
       }`}
     >

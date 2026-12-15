@@ -7,7 +7,7 @@ import { composeFiles, ExplorerModel, type MountInfo } from "@statewalker/files.
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FilesTree } from "../src/index.js";
+import { FilesTree, LONG_PRESS_MS } from "../src/index.js";
 
 afterEach(cleanup);
 
@@ -109,6 +109,59 @@ describe("FilesTree", () => {
       kind: "folder",
       name: "notes",
     });
+  });
+
+  it("selects and describes the row a finger rests on, before the host's menu opens", async () => {
+    const onContextMenu = vi.fn();
+    const explorer = await model();
+    render(<FilesTree model={explorer} onContextMenu={onContextMenu} />);
+    await screen.findByText("readme.md");
+    vi.useFakeTimers();
+    try {
+      fireEvent.pointerDown(row("file:///a/readme.md"), { pointerType: "touch" });
+      act(() => vi.advanceTimersByTime(LONG_PRESS_MS - 1));
+      expect(onContextMenu).not.toHaveBeenCalled();
+      act(() => vi.advanceTimersByTime(1));
+      expect(onContextMenu).toHaveBeenLastCalledWith({
+        uri: "file:///a/readme.md",
+        kind: "file",
+        name: "readme.md",
+      });
+      expect(explorer.getState().selected).toBe("file:///a/readme.md");
+      // A finger that moves scrolls: no press.
+      onContextMenu.mockClear();
+      fireEvent.pointerDown(row("file:///a/notes"), { pointerType: "touch", clientY: 0 });
+      fireEvent.pointerMove(row("file:///a/notes"), { pointerType: "touch", clientY: 30 });
+      act(() => vi.advanceTimersByTime(LONG_PRESS_MS));
+      expect(onContextMenu).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("opens a file on a tap, not on a mouse click or the release of a long press", async () => {
+    const onOpen = vi.fn();
+    render(<FilesTree model={await model()} onOpen={onOpen} />);
+    await screen.findByText("readme.md");
+    const file = row("file:///a/readme.md");
+    fireEvent.pointerDown(file, { pointerType: "mouse" });
+    fireEvent.click(file);
+    expect(onOpen).not.toHaveBeenCalled();
+    fireEvent.pointerDown(file, { pointerType: "touch" });
+    fireEvent.pointerUp(file, { pointerType: "touch" });
+    fireEvent.click(file);
+    expect(onOpen).toHaveBeenCalledWith("file:///a/readme.md");
+    onOpen.mockClear();
+    vi.useFakeTimers();
+    try {
+      fireEvent.pointerDown(file, { pointerType: "touch" });
+      act(() => vi.advanceTimersByTime(LONG_PRESS_MS));
+      fireEvent.pointerUp(file, { pointerType: "touch" });
+      fireEvent.click(file);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(onOpen).not.toHaveBeenCalled();
   });
 
   it("shows an unavailable mount greyed with its reason, in the given language", async () => {

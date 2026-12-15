@@ -52,7 +52,7 @@ function isTextInput(target: EventTarget | null): boolean {
 }
 
 /**
- * The workbench in the device mode its window's width gives (`deviceModeOf`; `followWidth`
+ * The workbench in the device mode its window's size gives (`deviceModeOf`; `followWidth`
  * false leaves the mode to the host):
  *
  * - desktop: the menu bar, the activity bar, one dockview whose groups are the left, right,
@@ -98,7 +98,7 @@ export function WorkbenchView({
   // The device mode follows the window's width, set before the first paint.
   useLayoutEffect(() => {
     if (!followWidth) return;
-    const apply = () => workbench.setMode(deviceModeOf(window.innerWidth));
+    const apply = () => workbench.setMode(deviceModeOf(window.innerWidth, window.innerHeight));
     apply();
     window.addEventListener("resize", apply);
     return () => window.removeEventListener("resize", apply);

@@ -6,3 +6,6 @@ dist-browser/
 .DS_Store
 .wrangler/
 apps/notes/tour/
+
+# Screenshots the e2e suites write (apps/files phone suite)
+test-results/

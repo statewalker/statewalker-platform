@@ -757,7 +757,7 @@ export async function boot({
     l10n: l10n.l10n,
     // The device mode of the window's width from the start: before React renders, the URL state
     // (bindLayoutToUrl) already edits, and so saves, the current mode's layout.
-    mode: deviceModeOf(window.innerWidth),
+    mode: deviceModeOf(window.innerWidth, window.innerHeight),
     profile: userProfile,
     layouts: applicationLayouts(definition),
     // What views tell agents about themselves (system.agents' agent-context), read only when an

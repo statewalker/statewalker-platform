@@ -11,7 +11,7 @@ import {
 } from "@statewalker/ui.view.shadcn";
 import { useEffect, useState } from "react";
 import type { WhenContext, Workbench, WorkbenchState, Zone } from "../src/index.js";
-import { SurfaceContent, ViewContent } from "./dock.js";
+import { SurfaceContent, ViewContent, ViewTitleActions } from "./dock.js";
 import { dropdownMenuFamily, MenuEntries } from "./menus.js";
 
 const SIDE_ZONES = ["left", "right", "bottom"] as const;
@@ -176,6 +176,12 @@ function Drawer({
 /** How many entries the phone's tab bar shows before the rest go to "More". */
 export const PHONE_TABS = 4;
 
+/**
+ * How far (CSS pixels) the More menu and its submenus keep from the window's bottom: the tab
+ * bar's height (`h-14`) and a gap, so no menu covers the bar.
+ */
+const ABOVE_TAB_BAR = { bottom: 56 + 4 };
+
 interface PhoneEntry {
   readonly id: string;
   readonly title: string;
@@ -183,9 +189,34 @@ interface PhoneEntry {
 }
 
 /**
- * A phone: one panel (the active view, or a docked surface), a bottom tab bar of the open views
- * and docked surfaces, and a "More" menu with the rest, the views not open and the menu bar's
- * menus.
+ * The phone's entries in tab order: the open views of the left zone first (the Explorer: how the
+ * user gets to everything else, so it never drops off the bar), then the others in the order
+ * they opened, then the docked surfaces.
+ */
+function phoneEntries(workbench: Workbench, state: WorkbenchState): PhoneEntry[] {
+  const left = (id: string) => workbench.zoneOf(id) === "left";
+  const views = [...state.opened.filter(left), ...state.opened.filter((id) => !left(id))];
+  return [
+    ...views.map((id) => ({ id, title: titleOf(workbench, id) })),
+    ...state.docked.map((d) => ({ id: d.id, title: d.title, surface: d.surfaceId })),
+  ];
+}
+
+/**
+ * The tab bar's entries: the first `PHONE_TABS`, the shown one replacing the last when it is not
+ * among them; the left zone's views lead, so they stay on the bar however many editors are open.
+ */
+function phoneTabs(entries: readonly PhoneEntry[], shown: PhoneEntry | undefined): PhoneEntry[] {
+  const tabs = entries.slice(0, PHONE_TABS);
+  if (!shown || tabs.includes(shown)) return tabs;
+  return [...tabs.slice(0, PHONE_TABS - 1), shown];
+}
+
+/**
+ * A phone: one panel (the active view, or a docked surface) under a header with its title, its
+ * title actions (Save, say) and a close button; a bottom tab bar of the open views and docked
+ * surfaces, the left zone's first; and a "More" menu with the rest, the views not open and the
+ * menu bar's menus, none of them over the tab bar. Every control is at least 44 px tall.
  */
 export function PhoneShell({
   workbench,
@@ -197,15 +228,11 @@ export function PhoneShell({
   context: WhenContext;
 }) {
   const [surfaceShown, setSurfaceShown] = useState<string>();
-  const entries: PhoneEntry[] = [
-    ...state.opened.map((id) => ({ id, title: titleOf(workbench, id) })),
-    ...state.docked.map((d) => ({ id: d.id, title: d.title, surface: d.surfaceId })),
-  ];
+  const entries = phoneEntries(workbench, state);
   const surface = state.docked.find((d) => d.surfaceId === surfaceShown);
   const shownId = surface?.id ?? state.layout.active ?? state.opened[0];
   const shown = entries.find((e) => e.id === shownId);
-  let tabs = entries.slice(0, PHONE_TABS);
-  if (shown && !tabs.includes(shown)) tabs = [...tabs.slice(0, PHONE_TABS - 1), shown];
+  const tabs = phoneTabs(entries, shown);
   const overflow = entries.filter((e) => !tabs.includes(e));
   const closed = state.views.filter((v) => !v.multiple && !state.opened.includes(v.id));
   const menus = workbench.menu("menubar", context);
@@ -220,12 +247,17 @@ export function PhoneShell({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className="flex h-10 shrink-0 items-center gap-2 border-b bg-muted px-3">
+      <header
+        data-testid="phone-header"
+        className="flex h-11 shrink-0 items-center gap-1 border-b bg-muted pl-3"
+      >
         <h1 className="min-w-0 flex-1 truncate text-sm font-medium">{shown?.title ?? ""}</h1>
+        {shown && !shown.surface && <ViewTitleActions workbench={workbench} view={shown.id} />}
         {shown && (
           <Button
             variant="ghost"
-            size="icon-xs"
+            size="icon"
+            className="size-11 rounded-none"
             aria-label={closeLabel(workbench, shown.title)}
             onClick={() =>
               shown.surface
@@ -249,7 +281,7 @@ export function PhoneShell({
         )}
       </main>
       <nav
-        className="flex h-12 shrink-0 items-stretch border-t bg-muted"
+        className="flex h-14 shrink-0 items-stretch border-t bg-muted"
         aria-label={workbench.text("phone.tabbar", "Tab bar")}
       >
         <div
@@ -262,11 +294,15 @@ export function PhoneShell({
               key={entry.id}
               type="button"
               role="tab"
+              title={entry.title}
               aria-selected={entry === shown}
-              className={`min-w-0 flex-1 truncate px-2 text-sm ${entry === shown ? "font-semibold text-foreground" : "text-muted-foreground"}`}
+              className={`flex min-w-0 flex-1 items-center justify-center px-1 text-xs leading-tight ${entry === shown ? "font-semibold text-foreground" : "text-muted-foreground"}`}
               onClick={() => show(entry)}
             >
-              {entry.title}
+              {/* Two lines, broken anywhere (`cheatsheet.md`): a label is read whole, not cut. */}
+              <span className="line-clamp-2 text-center [overflow-wrap:anywhere]">
+                {entry.title}
+              </span>
             </button>
           ))}
         </div>
@@ -280,7 +316,13 @@ export function PhoneShell({
               {workbench.text("phone.more", "More")}
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" side="top">
+          <DropdownMenuContent
+            data-testid="phone-more"
+            align="end"
+            side="top"
+            collisionPadding={ABOVE_TAB_BAR}
+            className="max-h-(--radix-dropdown-menu-content-available-height) overflow-y-auto"
+          >
             {overflow.map((entry) => (
               <DropdownMenuItem key={entry.id} onSelect={() => show(entry)}>
                 {entry.title}
@@ -306,6 +348,7 @@ export function PhoneShell({
               nodes={menus}
               family={dropdownMenuFamily}
               run={(command) => void workbench.execute(command)}
+              collisionPadding={ABOVE_TAB_BAR}
             />
           </DropdownMenuContent>
         </DropdownMenu>

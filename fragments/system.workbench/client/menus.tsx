@@ -67,15 +67,25 @@ export const dropdownMenuFamily: MenuFamily = {
   SubContent: DropdownMenuSubContent,
 };
 
-/** Menu entries as items of `family`: commands run through `run`, submenus nest. */
+/** Where a submenu's content may go: kept `collisionPadding` pixels off the window's edges. */
+export type CollisionPadding =
+  | number
+  | Partial<Record<"top" | "right" | "bottom" | "left", number>>;
+
+/**
+ * Menu entries as items of `family`: commands run through `run`, submenus nest.
+ * `collisionPadding` keeps the submenus off the window's edges (a phone's tab bar, say).
+ */
 export function MenuEntries({
   nodes,
   family,
   run,
+  collisionPadding,
 }: {
   nodes: readonly MenuNode[];
   family: MenuFamily;
   run: (command: string) => void;
+  collisionPadding?: CollisionPadding;
 }): ReactNode {
   const { Item, Separator, Shortcut, Sub, SubTrigger, SubContent } = family;
   return nodes.map((node) => {
@@ -87,8 +97,21 @@ export function MenuEntries({
             {node.icon !== undefined && <Icon name={node.icon} className="size-4" />}
             {node.title}
           </SubTrigger>
-          <SubContent>
-            <MenuEntries nodes={node.children} family={family} run={run} />
+          <SubContent
+            {...(collisionPadding !== undefined
+              ? // Kept off the edges, it scrolls when taller than the room left (a landscape phone).
+                {
+                  collisionPadding,
+                  className: "max-h-(--radix-popper-available-height)! overflow-y-auto!",
+                }
+              : {})}
+          >
+            <MenuEntries
+              nodes={node.children}
+              family={family}
+              run={run}
+              {...(collisionPadding !== undefined ? { collisionPadding } : {})}
+            />
           </SubContent>
         </Sub>
       );

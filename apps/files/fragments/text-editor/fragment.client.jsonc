@@ -88,6 +88,17 @@
     {
       "point": "menus",
       "data": {
+        "menu": "view/title",
+        "command": "org.statewalker.fragment-text-editor/save",
+        "icon": "save",
+        "group": "navigation",
+        "order": -1,
+        "when": "view == org.statewalker.fragment-text-editor/editor"
+      }
+    },
+    {
+      "point": "menus",
+      "data": {
         "menu": "view/context",
         "command": "org.statewalker.fragment-text-editor/save",
         "group": "1_save",

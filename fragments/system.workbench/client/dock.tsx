@@ -348,15 +348,22 @@ const theme: DockviewTheme = {
   className: `${themeLight.className} dockview-theme-workbench`,
 };
 
-/**
- * The group's header actions for its active view: the `view/title` entries of the `navigation`
- * group that have an icon as buttons, and every entry in the "View actions" menu.
- */
+/** The group's header actions for its active view (`ViewTitleActions`). */
 function ViewActions({ activePanel }: IDockviewHeaderActionsProps) {
   const workbench = useContext(WorkbenchContext);
   useRevision(workbench);
   const view = activePanel?.id;
   if (!workbench || !view || isSurface(view)) return null;
+  return <ViewTitleActions workbench={workbench} view={view} />;
+}
+
+/**
+ * A view's title actions, in its dock group's header or a phone's header: the `view/title`
+ * entries of the `navigation` group that have an icon as buttons (Save, say), and every entry in
+ * the "View actions" menu. 44 px tall on a touch screen.
+ */
+export function ViewTitleActions({ workbench, view }: { workbench: Workbench; view: string }) {
+  useRevision(workbench);
   const nodes = workbench.menu("view/title", workbench.whenContext({ target: view, active: view }));
   if (nodes.length === 0) return null;
   const run = (command: string) => void workbench.execute(command);
@@ -365,17 +372,18 @@ function ViewActions({ activePanel }: IDockviewHeaderActionsProps) {
       n.kind === "command" && n.group === "navigation" && n.icon !== undefined,
   );
   return (
-    <div className="flex h-full items-center gap-0.5 px-1">
+    <div data-testid="view-actions" className="flex h-full items-center gap-0.5 px-1">
       {buttons.map((node) => (
         <Button
           key={node.key}
           variant="ghost"
           size="icon-xs"
+          className="pointer-coarse:size-11!"
           aria-label={node.title}
           title={node.title}
           onClick={() => run(node.command)}
         >
-          <Icon name={node.icon} className="size-3.5" />
+          <Icon name={node.icon} className="size-3.5 pointer-coarse:size-5!" />
         </Button>
       ))}
       <DropdownMenu>
@@ -383,10 +391,11 @@ function ViewActions({ activePanel }: IDockviewHeaderActionsProps) {
           <Button
             variant="ghost"
             size="icon-xs"
+            className="pointer-coarse:size-11!"
             aria-label={workbench.text("view.actions", "View actions")}
             title={workbench.text("view.actions", "View actions")}
           >
-            <Icon name="ellipsis" className="size-3.5" />
+            <Icon name="ellipsis" className="size-3.5 pointer-coarse:size-5!" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">

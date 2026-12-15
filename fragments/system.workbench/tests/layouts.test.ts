@@ -23,8 +23,8 @@ const empty = { center: [], left: [], right: [], bottom: [] };
 
 describe("device modes", () => {
   it("are chosen by width: phone below 640px, tablet below 1024px, desktop from there", () => {
-    expect(DEVICE_BREAKPOINTS).toEqual({ tablet: 640, desktop: 1024 });
-    expect([320, 639, 640, 800, 1023, 1024, 1920].map(deviceModeOf)).toEqual([
+    expect(DEVICE_BREAKPOINTS).toEqual({ tablet: 640, desktop: 1024, shortSide: 480 });
+    expect([320, 639, 640, 800, 1023, 1024, 1920].map((width) => deviceModeOf(width))).toEqual([
       "phone",
       "phone",
       "tablet",
@@ -33,6 +33,15 @@ describe("device modes", () => {
       "desktop",
       "desktop",
     ]);
+  });
+
+  it("a phone held in landscape stays a phone: a short window narrower than a desktop", () => {
+    // iPhone 14 and Pixel 7 in landscape, an iPad in landscape, a short desktop window.
+    expect(deviceModeOf(750, 340)).toBe("phone");
+    expect(deviceModeOf(863, 360)).toBe("phone");
+    expect(deviceModeOf(800, DEVICE_BREAKPOINTS.shortSide)).toBe("tablet");
+    expect(deviceModeOf(1180, 820)).toBe("desktop");
+    expect(deviceModeOf(1280, 400)).toBe("desktop");
   });
 
   it("start as desktop, or as the host says, and switch", async () => {

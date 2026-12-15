@@ -12,10 +12,10 @@ import {
 } from "@statewalker/files.core";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useEffect, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FilePanel, FileProperties, type PanelSelection } from "../src/index.js";
+import { FilePanel, FileProperties, LONG_PRESS_MS, type PanelSelection } from "../src/index.js";
 
 afterEach(cleanup);
 
@@ -122,6 +122,31 @@ describe("FilePanel", () => {
       "file:///a/notes",
       "file:///a/readme.md",
     ]);
+  });
+
+  it("on touch: a tap opens a file or enters a folder, a long press selects and tells its row", async () => {
+    const onOpen = vi.fn();
+    const onContextMenu = vi.fn();
+    render(<Host files={await storage()} onOpen={onOpen} onContextMenu={onContextMenu} />);
+    await screen.findByText("readme.md");
+    const tap = (uri: string) => {
+      fireEvent.pointerDown(row(uri), { pointerType: "touch" });
+      fireEvent.pointerUp(row(uri), { pointerType: "touch" });
+      fireEvent.click(row(uri));
+    };
+    tap("file:///a/readme.md");
+    expect(onOpen).toHaveBeenCalledWith("file:///a/readme.md");
+    vi.useFakeTimers();
+    try {
+      fireEvent.pointerDown(row("file:///a/big.bin"), { pointerType: "touch" });
+      act(() => vi.advanceTimersByTime(LONG_PRESS_MS));
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(onContextMenu).toHaveBeenLastCalledWith("file:///a/big.bin", ["file:///a/big.bin"]);
+    await waitFor(() => expect(row("file:///a/big.bin")).toHaveAttribute("aria-selected", "true"));
+    tap("file:///a/notes");
+    await screen.findByText("todo.md");
   });
 
   it("sorts by a column header's click, reversing on a second one", async () => {

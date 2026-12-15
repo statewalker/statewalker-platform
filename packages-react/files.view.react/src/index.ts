@@ -8,3 +8,4 @@ export * from "./file-properties.js";
 export * from "./files-tree.js";
 export * from "./icons.js";
 export * from "./labels.js";
+export * from "./touch.js";
