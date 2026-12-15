@@ -1,0 +1,1 @@
+Screenshots for statewalker/statewalker-platform pull request of statewalker/statewalker-root#635, written by apps/files/tests/files-phone.e2e.test.ts. Not code; this branch is never merged and can be deleted once the pull request is merged.
