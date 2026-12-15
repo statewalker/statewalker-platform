@@ -27,6 +27,7 @@ import {
 } from "./page-storages.ts";
 import { run } from "./platform.ts";
 import type { ComponentProps } from "./shared-views-react/index.ts";
+import { type LongPress, longPress } from "./touch.ts";
 import {
   dragProps,
   runOn,
@@ -41,8 +42,8 @@ import {
 type Json = any;
 const str = (v: unknown) => (v === undefined || v === null ? "" : String(v));
 
-/** A row's height: a phone's tap target is taller (the list is positioned by it). */
-const ROW = { desktop: 28, phone: 40 };
+/** A row's height: a phone's is a 44 px tap target (the list is positioned by it). */
+const ROW = { desktop: 28, phone: 44 };
 /** Rows drawn beyond the visible ones, and asked for beyond them. */
 const OVERSCAN = { draw: 10, ask: 60 };
 
@@ -76,6 +77,7 @@ export function FilesTree(p: ComponentProps) {
   const [editing, setEditing] = useState<string>();
   const asked = useRef("");
   const menu = useContextMenu(p);
+  const [touch] = useState(longPress);
   const t = useT();
   const act = (name: string, context: Json = {}) => runOn(client, surfaceId, name, context);
 
@@ -205,6 +207,7 @@ export function FilesTree(p: ComponentProps) {
               more={str(labels.more)}
               grant={str(labels.grant)}
               onMenu={menu.show}
+              touch={touch}
               editing={editing === row.uri}
               onEdited={(name) => {
                 setEditing(undefined);
@@ -328,6 +331,7 @@ function TreeItem({
   more,
   grant,
   onMenu,
+  touch,
   editing,
   onEdited,
 }: {
@@ -337,6 +341,7 @@ function TreeItem({
   more: string;
   grant: string;
   onMenu: ReturnType<typeof useContextMenu>["show"];
+  touch: LongPress;
   editing: boolean;
   onEdited(name?: string): void;
 }) {
@@ -373,11 +378,19 @@ function TreeItem({
       data-uri={uri}
       data-kind={kind}
       onClick={(e) => {
+        if (touch.consumeClick()) return; // the release of a long press: its menu is open
         if (kind !== "up" && (e.ctrlKey || e.metaKey))
           runOn(p.client, p.surfaceId, "toggle", { uri });
         else runOn(p.client, p.surfaceId, "click", { uri, kind });
       }}
       onContextMenu={(e) => kind !== "up" && onMenu(e, uri, kind)}
+      // A finger held on the row: it is selected, then its menu opens there (#635).
+      {...(kind === "up"
+        ? {}
+        : touch.row((at) => {
+            runOn(p.client, p.surfaceId, "select", { uris: [uri] });
+            onMenu({ ...at, preventDefault: () => {} }, uri, kind);
+          }))}
       {...(row.root || kind === "up" ? {} : dragProps(() => [uri]))}
       {...drop.props}
       aria-current={cursor || undefined}
@@ -508,6 +521,7 @@ export function FilePanel(p: ComponentProps) {
   const [anchor, setAnchor] = useState<string>();
   const [cursor, setCursor] = useState<string>();
   const menu = useContextMenu(p);
+  const [touch] = useState(longPress);
   const t = useT();
   const panelDrop = useDrop(p, model.folder);
   const list = useRef<HTMLDivElement>(null);
@@ -630,6 +644,7 @@ export function FilePanel(p: ComponentProps) {
             cursor={cursor === row.uri}
             selected={selection.includes(row.uri)}
             onClick={(e) => {
+              if (touch.consumeClick()) return; // the release of a long press
               list.current?.focus();
               click(e, row);
             }}
@@ -640,6 +655,14 @@ export function FilePanel(p: ComponentProps) {
               menu.show(e, row.uri, row.kind);
             }}
             drag={() => (selection.includes(row.uri) ? selection : [row.uri])}
+            press={
+              row.kind === "up"
+                ? undefined
+                : touch.row((at) => {
+                    if (!selection.includes(row.uri)) select([row.uri]);
+                    menu.show({ ...at, preventDefault: () => {} }, row.uri, row.kind);
+                  })
+            }
           />
         ))}
       </div>
@@ -688,6 +711,7 @@ function PanelRow({
   onOpen,
   onMenu,
   drag,
+  press,
 }: {
   p: ComponentProps;
   row: Json;
@@ -697,6 +721,8 @@ function PanelRow({
   onOpen(): void;
   onMenu(e: React.MouseEvent): void;
   drag(): string[];
+  /** A long press's handlers (#635): the row selected, then its menu. */
+  press?: ReturnType<LongPress["row"]>;
 }) {
   const folder = row.kind === "directory" || row.kind === "up";
   const drop = useDrop(p, folder ? row.uri : undefined);
@@ -711,6 +737,7 @@ function PanelRow({
       onDoubleClick={onOpen}
       onKeyDown={() => {}}
       onContextMenu={onMenu}
+      {...press}
       {...(row.kind === "up" ? {} : dragProps(drag))}
       {...drop.props}
       className={cn(

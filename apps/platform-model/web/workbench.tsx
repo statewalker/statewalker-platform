@@ -450,9 +450,14 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
   );
 }
 
-/** Below 768 px: a phone (one surface at a time, taller rows). */
+/**
+ * A phone (one surface at a time, taller rows): below 768 px wide, or narrower than a desktop
+ * and below 480 px high, a phone held in landscape (Pixel 7: 863 × 360; #635).
+ */
+export const NARROW_QUERY = "(max-width: 767px), (max-width: 1023px) and (max-height: 479px)";
+
 export function useNarrow() {
-  const query = "(max-width: 767px)";
+  const query = NARROW_QUERY;
   return useSyncExternalStore(
     (cb) => {
       const m = matchMedia(query);

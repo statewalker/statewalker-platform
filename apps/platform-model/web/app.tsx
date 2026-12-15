@@ -11,7 +11,8 @@
 //     panel on the left, File Properties on the right, every other surface a panel in the
 //     editors' group. Closing a panel runs the object's `close` action: it closes for every
 //     connection, as the objects are shared. A surface the hub deletes closes its panel;
-//   - phones (#635): below 768 px, no docking: one surface at a time, chosen in a tab strip.
+//   - phones (#635): below 768 px wide, or below 1024 and 480 high (landscape), no docking: one
+//     surface at a time, chosen in a tab strip; on a touch screen 44 px targets and long presses.
 //
 // What only a page can do it does itself, as items of the menus: mount a folder the person picks
 // or a directory of this browser's private storage, re-grant access. Those storages the page

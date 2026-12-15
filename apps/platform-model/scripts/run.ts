@@ -367,6 +367,7 @@ async function servePage(port: number, handler?: Fetcher, connect?: Connect): Pr
 }
 
 async function runBrowser() {
+  const { phoneChecks } = await import("./phone.ts");
   await buildWeb();
   const server = await servePage(8798);
   const { chromium } = await import("playwright-core");
@@ -953,6 +954,8 @@ async function runBrowser() {
     await row("images").click(); // a folder: nothing opens, the explorer is in front
     await panel("properties").getByText("URI: resource://notes/images").waitFor();
     console.log("   File Properties follows the editor in front, then the explorer's selection");
+    console.log("\n23. On phones: iPhone 14 portrait and landscape, Pixel 7, with touch (#635)");
+    await phoneChecks(browser, "http://127.0.0.1:8798", `${root}data/`);
     console.log(
       "   screenshots: data/browser.png, data/browser-phone.png, data/browser-pdf.png\n\nOK: the page works",
     );
