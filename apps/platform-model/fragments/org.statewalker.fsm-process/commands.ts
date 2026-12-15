@@ -1,0 +1,78 @@
+// The fragment's commands: its views (opened for the caller) and, for agents and the JSON API,
+// the engine's acts. Each acts as its caller (`scope.runtime.principal()`); the engine's policy
+// decides by the caller's level.
+
+import { command, menu } from "@statewalker/core.kernel";
+import {
+  AnswerRequest,
+  CancelRun,
+  LIBRARY_TYPE,
+  ListProcesses,
+  ListRuns,
+  OpenRun,
+  RUN_TYPE,
+  RUNS_TYPE,
+  ShowProcesses,
+  ShowRuns,
+  StartRun,
+} from "./api.ts";
+import type { Link } from "./server.ts";
+import { openFor, refresh, viewIds } from "./views.ts";
+
+export const commands = (f: Link) => [
+  command(
+    ShowProcesses,
+    async (scope) => ({ surfaceId: await openFor(scope, LIBRARY_TYPE, viewIds.library) }),
+    "Processes",
+  ),
+  command(
+    ShowRuns,
+    async (scope) => ({ surfaceId: await openFor(scope, RUNS_TYPE, viewIds.runs) }),
+    "Runs",
+  ),
+  command(
+    OpenRun,
+    async (scope, { run }) => ({
+      surfaceId: await openFor(scope, RUN_TYPE, (u) => viewIds.run(u, run), { run }),
+    }),
+    "Open Run",
+  ),
+  command(
+    ListProcesses,
+    async (scope) => f.server.processes(scope.runtime.principal()),
+    "List Processes",
+  ),
+  command(ListRuns, async (scope) => f.server.runs(scope.runtime.principal()), "List Runs"),
+  command(
+    StartRun,
+    async (scope, { process, params }) => {
+      const run = await f.server.start(scope.runtime.principal(), process, params);
+      await refresh(scope.workspace);
+      return run;
+    },
+    "Start Run",
+  ),
+  command(
+    AnswerRequest,
+    async (scope, { run, key, value }) => {
+      const answered = await f.server.answer(scope.runtime.principal(), run, key, value);
+      await refresh(scope.workspace);
+      return answered;
+    },
+    "Answer Request",
+  ),
+  command(
+    CancelRun,
+    async (scope, { run }) => {
+      const cancelled = await f.server.cancel(scope.runtime.principal(), run);
+      await refresh(scope.workspace);
+      return cancelled;
+    },
+    "Cancel Run",
+  ),
+];
+
+export const menus = () => [
+  menu(ShowProcesses, { menu: "view", title: "Processes", group: "5", icon: "workflow" }),
+  menu(ShowRuns, { menu: "view", title: "Runs", group: "5", icon: "list" }),
+];

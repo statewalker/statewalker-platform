@@ -36,6 +36,7 @@ import {
   type Facts,
   type Level,
   revocationId,
+  verifyToken,
 } from "@statewalker/core.access";
 import type { Adaptable, Catalog } from "@statewalker/core.kernel";
 import {
@@ -46,6 +47,7 @@ import {
   isVaultRef,
   MAX_TOOL_NAME,
   PageFiles,
+  type Principal,
   type ProjectDeclaration,
   Registry,
   ResourceView,
@@ -172,6 +174,7 @@ export class RuntimeCell {
       void (await this.updateProject(name, patch, o?.caller)),
     run: async (command, args) => (await this.run(command.id, args)) as never,
     backends: filesBackends,
+    principal: (o) => this.principal(o?.caller),
   };
 
   constructor(storage: DoSqlStorage, env: Env, catalog: Catalog) {
@@ -616,6 +619,16 @@ export class RuntimeCell {
       if (e instanceof AuthError) return { status: e.status, error: e.message };
       throw e;
     }
+  }
+
+  /** The caller's user and level here (`RuntimeApi.principal`): the owner without a token. */
+  principal(caller?: string): Principal {
+    const config = this.config;
+    if (!caller) return { user: config.owner, level: "admin" };
+    const { user } = verifyToken(caller, this.#env.AUTH_PUBLIC_KEY);
+    const level = user === config.owner ? "admin" : config.access?.[user];
+    if (!level) throw new AuthError(403, `${user} is not a member of ${config.id}`, user);
+    return { user, level };
   }
 
   /** Gives `user` a level on this runtime, or (null) takes it back. */

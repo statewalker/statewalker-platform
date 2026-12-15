@@ -108,6 +108,7 @@ export function withCaller(scope: CommandScope, caller: string | undefined): Com
       addProject: (declaration) => runtime.addProject(declaration, { caller }),
       updateProject: (name, patch) => runtime.updateProject(name, patch, { caller }),
       removeProject: (name) => runtime.removeProject(name, { caller }),
+      principal: () => runtime.principal({ caller }),
     },
   };
 }
