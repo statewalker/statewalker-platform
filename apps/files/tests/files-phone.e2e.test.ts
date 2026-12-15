@@ -38,6 +38,12 @@ afterAll(async () => {
   await app?.close();
 });
 
+/**
+ * `expect.poll` with the page's own budget (20 s): its default 1 s is too short on a slow CI
+ * runner, where the welcome file opens after the Explorer starts.
+ */
+const poll = <T>(read: () => T | Promise<T>) => expect.poll(read, { timeout: 20_000 });
+
 const row = (page: Page, uri: string) => page.locator(`[role="treeitem"][data-uri="${uri}"]`);
 const header = (page: Page) => page.getByTestId("phone-header");
 const tab = (page: Page, title: string) => page.getByRole("tab", { name: title, exact: true });
@@ -51,7 +57,7 @@ async function open(device: (typeof DEVICES)[number]["device"]) {
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(`${app.url}?storage=memory`);
   await page.waitForFunction(() => window.platform !== undefined);
-  await expect.poll(() => header(page).textContent()).toContain("welcome.md");
+  await poll(() => header(page).textContent()).toContain("welcome.md");
   return { context, page, errors };
 }
 
@@ -114,20 +120,20 @@ describe.each(DEVICES)("the files explorer on $name", ({ name, device, portrait 
       await tab(page, "Explorer").tap();
       await row(page, "file:///browser/notes").tap();
       await row(page, "file:///browser/notes/ideas.md").tap();
-      await expect.poll(() => header(page).textContent()).toContain("ideas.md");
+      await poll(() => header(page).textContent()).toContain("ideas.md");
 
       // Edited, then saved from the header's Save button: no keyboard shortcut needed.
       const uri = "file:///browser/notes/ideas.md";
       await page.locator(".cm-content:visible").first().tap();
       await page.keyboard.press("Control+End");
       await page.keyboard.type(" Saved by a tap.");
-      await expect
-        .poll(async () => (await views(page)).some((v) => v.instance === uri && v.dirty))
-        .toBe(true);
+      await poll(async () => (await views(page)).some((v) => v.instance === uri && v.dirty)).toBe(
+        true,
+      );
       const save = header(page).getByRole("button", { name: "Save", exact: true });
       await expectTouchSized(save, "the Save button");
       await save.tap();
-      await expect.poll(() => read(page, uri)).toContain("Saved by a tap.");
+      await poll(() => read(page, uri)).toContain("Saved by a tap.");
       await page.screenshot({ path: join(SHOTS, `${name}-2-saved.png`) });
 
       // Six views open: the Explorer, two Markdown files and three more.
@@ -137,8 +143,8 @@ describe.each(DEVICES)("the files explorer on $name", ({ name, device, portrait 
           id: FILES,
         });
       }
-      await expect.poll(async () => (await views(page)).length).toBe(6);
-      await expect.poll(() => header(page).textContent()).toContain("sample.json");
+      await poll(async () => (await views(page)).length).toBe(6);
+      await poll(() => header(page).textContent()).toContain("sample.json");
       // Every tab's label is whole (two lines at most, not cut with an ellipsis).
       for (const label of await page.getByRole("tab").all()) {
         const clipped = await label.evaluate((el) => {
@@ -150,7 +156,7 @@ describe.each(DEVICES)("the files explorer on $name", ({ name, device, portrait 
       await expectTouchSized(page.getByRole("tab"), "the tab bar's tabs");
       await page.screenshot({ path: join(SHOTS, `${name}-3-six-views.png`) });
       await tab(page, "Explorer").tap();
-      await expect.poll(() => header(page).textContent()).toContain("Explorer");
+      await poll(() => header(page).textContent()).toContain("Explorer");
       expect(await row(page, "file:///browser/welcome.md").isVisible()).toBe(true);
       expect(errors).toEqual([]);
     } finally {
@@ -170,7 +176,7 @@ describe.each(DEVICES)("the files explorer on $name", ({ name, device, portrait 
       const target = row(page, "file:///browser/docs");
       expect(await target.getAttribute("aria-selected")).toBe("false");
       await longPress(page, target);
-      await expect.poll(() => target.getAttribute("aria-selected")).toBe("true");
+      await poll(() => target.getAttribute("aria-selected")).toBe("true");
       const menu = page.getByRole("menu");
       await menu.waitFor();
       await expectTouchSized(menu.getByRole("menuitem"), "the context menu's entries");
@@ -249,12 +255,10 @@ describe.each(DEVICES)("the files explorer on $name", ({ name, device, portrait 
       // A tap enters a folder, a tap on a file opens it.
       await panel.locator('[data-uri="file:///browser/data"]').tap();
       await panel.locator('[data-uri="file:///browser/data/sample.json"]').tap();
-      await expect
-        .poll(async () =>
-          (await views(page)).some((v) => v.instance === "file:///browser/data/sample.json"),
-        )
-        .toBe(true);
-      await expect.poll(() => header(page).textContent()).toContain("sample.json");
+      await poll(async () =>
+        (await views(page)).some((v) => v.instance === "file:///browser/data/sample.json"),
+      ).toBe(true);
+      await poll(() => header(page).textContent()).toContain("sample.json");
       expect(errors).toEqual([]);
     } finally {
       await context.close();
