@@ -1,18 +1,18 @@
 {
-  "name": "@statewalker/inline.core",
-  "version": "0.4.3",
+  "name": "@statewalker/mime.core",
+  "version": "0.9.0",
   "private": false,
   "type": "module",
-  "description": "Inline-content logic fragment: InlineContentSpec / InlineComponentDescriptor types and the inline-content:components slot.",
+  "description": "Mime-viewer dispatch: files:visualize + files:open commands, files:mime-renderers/mime-icons/editor-factories/indexers slots, MimeRenderer + pickMimeRenderer.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/statewalker/statewalker-platform.git",
-    "directory": "packages/inline.core"
+    "directory": "packages-attic/mime.core"
   },
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },
-  "homepage": "https://github.com/statewalker/statewalker-platform/tree/main/packages/inline.core#readme",
+  "homepage": "https://github.com/statewalker/statewalker-platform/tree/main/packages-attic/mime.core#readme",
   "license": "MIT",
   "exports": {
     ".": {
@@ -40,8 +40,14 @@
     "build": "tsdown"
   },
   "dependencies": {
+    "@statewalker/shell.core": "workspace:^",
+    "@statewalker/shared-commands": "catalog:",
+    "@statewalker/render.core": "workspace:^",
     "@statewalker/shared-registry": "catalog:",
-    "@statewalker/shared-slots": "catalog:"
+    "@statewalker/shared-slots": "catalog:",
+    "@statewalker/webrun-files": "catalog:",
+    "@statewalker/webrun-files-mem": "catalog:",
+    "@statewalker/workspace.core": "workspace:^"
   },
   "devDependencies": {
     "tsdown": "catalog:",

@@ -9,6 +9,23 @@ import { describe, expect, it } from "vitest";
 const ROOT = resolve(import.meta.dirname, "..");
 const CORE = ["packages", "packages-react", "fragments", "apps"];
 
+// The 0.9 shell line that apps/platform-model replaces and nothing in the core folders uses
+// (statewalker-root#760, R2 of subjects/platform/research/platform-package-inventory.md): moved as
+// one cluster, since its packages depend on each other.
+const RETIRED_SHELL_LINE = [
+  "render.core",
+  "shell.core",
+  "settings.core",
+  "mime.core",
+  "inline.core",
+  "workspace.browser",
+  "render.view.react",
+  "shell.view.react",
+  "settings.view.react",
+  "ui.view.react",
+  "inline.view.react",
+];
+
 function manifests(
   parent: string,
 ): { dir: string; json: Record<string, Record<string, string>> }[] {
@@ -37,5 +54,29 @@ describe("packages-attic", () => {
       ),
     );
     expect(offenders).toEqual([]);
+  });
+
+  it("holds the retired 0.9 shell line", () => {
+    const here = new Set(manifests("packages-attic").map((m) => m.dir));
+    const missing = RETIRED_SHELL_LINE.filter((name) => !here.has(`packages-attic/${name}`));
+    expect(missing).toEqual([]);
+  });
+
+  it("each attic package's npm metadata points at its folder", () => {
+    const wrong = manifests("packages-attic").flatMap(({ dir, json }) => {
+      const meta = json as unknown as {
+        homepage?: string;
+        repository?: { directory?: string };
+      };
+      const problems: string[] = [];
+      if (meta.repository?.directory !== undefined && meta.repository.directory !== dir) {
+        problems.push(`${dir}: repository.directory is ${meta.repository.directory}`);
+      }
+      if (meta.homepage?.includes("/tree/main/") && !meta.homepage.includes(`/tree/main/${dir}`)) {
+        problems.push(`${dir}: homepage is ${meta.homepage}`);
+      }
+      return problems;
+    });
+    expect(wrong).toEqual([]);
   });
 });

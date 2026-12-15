@@ -1,18 +1,18 @@
 {
-  "name": "@statewalker/shell.view.react",
-  "version": "0.5.0",
+  "name": "@statewalker/workspace.browser",
+  "version": "0.9.0",
   "private": false,
   "type": "module",
-  "description": "Dock renderer fragment: dockview-react host, MainShell, ShellHeader, JsonPanel.",
+  "description": "Workspace-bridge logic fragment: WorkspaceShellAdapter + workspace:* intents.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/statewalker/statewalker-platform.git",
-    "directory": "packages-react/shell.view.react"
+    "directory": "packages-attic/workspace.browser"
   },
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },
-  "homepage": "https://github.com/statewalker/statewalker-platform/tree/main/packages-react/shell.view.react#readme",
+  "homepage": "https://github.com/statewalker/statewalker-platform/tree/main/packages-attic/workspace.browser#readme",
   "license": "MIT",
   "exports": {
     ".": {
@@ -26,8 +26,7 @@
       "types": "./dist/fragment.d.ts",
       "import": "./dist/fragment.js",
       "default": "./dist/fragment.js"
-    },
-    "./styles": "./src/styles.css"
+    }
   },
   "files": [
     "dist",
@@ -41,36 +40,21 @@
     "build": "tsdown"
   },
   "dependencies": {
-    "@statewalker/render.view.react": "workspace:^",
-    "@statewalker/ui.view.react": "workspace:^",
-    "@statewalker/render.core": "workspace:^",
-    "@statewalker/shell.core": "workspace:^",
-    "@statewalker/ui.view.shadcn": "workspace:^",
+    "@statewalker/shared-baseclass": "catalog:",
     "@statewalker/shared-commands": "catalog:",
     "@statewalker/shared-registry": "catalog:",
-    "@statewalker/shared-slots": "catalog:",
+    "@statewalker/webrun-files": "catalog:",
+    "@statewalker/webrun-files-browser": "catalog:",
     "@statewalker/workspace.core": "workspace:^",
-    "dockview-react": "catalog:",
-    "lucide-react": "catalog:"
-  },
-  "peerDependencies": {
-    "react": "catalog:peers",
-    "react-dom": "catalog:peers"
+    "idb-keyval": "catalog:"
   },
   "devDependencies": {
-    "@json-render/core": "catalog:",
-    "@testing-library/react": "catalog:",
-    "@types/react": "catalog:",
-    "@types/react-dom": "catalog:",
-    "react": "catalog:",
-    "react-dom": "catalog:",
+    "jsdom": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
-  "sideEffects": [
-    "**/*.css"
-  ],
+  "sideEffects": false,
   "publishConfig": {
     "access": "public"
   }

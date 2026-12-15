@@ -1,18 +1,18 @@
 {
-  "name": "@statewalker/render.core",
-  "version": "0.9.0",
+  "name": "@statewalker/shell.view.react",
+  "version": "0.5.0",
   "private": false,
   "type": "module",
-  "description": "json-render engine state (opaque, no @json-render dep): SpecStore adapter + spec:create/spec:patch, LayoutStore (dock-layout.json), restorePanelSpecsFromLayout, and the json:catalogs keyed slot.",
+  "description": "Dock renderer fragment: dockview-react host, MainShell, ShellHeader, JsonPanel.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/statewalker/statewalker-platform.git",
-    "directory": "packages/render.core"
+    "directory": "packages-attic/shell.view.react"
   },
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },
-  "homepage": "https://github.com/statewalker/statewalker-platform/tree/main/packages/render.core#readme",
+  "homepage": "https://github.com/statewalker/statewalker-platform/tree/main/packages-attic/shell.view.react#readme",
   "license": "MIT",
   "exports": {
     ".": {
@@ -26,7 +26,8 @@
       "types": "./dist/fragment.d.ts",
       "import": "./dist/fragment.js",
       "default": "./dist/fragment.js"
-    }
+    },
+    "./styles": "./src/styles.css"
   },
   "files": [
     "dist",
@@ -40,19 +41,36 @@
     "build": "tsdown"
   },
   "dependencies": {
+    "@statewalker/render.view.react": "workspace:^",
+    "@statewalker/ui.view.react": "workspace:^",
+    "@statewalker/render.core": "workspace:^",
+    "@statewalker/shell.core": "workspace:^",
+    "@statewalker/ui.view.shadcn": "workspace:^",
     "@statewalker/shared-commands": "catalog:",
     "@statewalker/shared-registry": "catalog:",
     "@statewalker/shared-slots": "catalog:",
-    "@statewalker/webrun-files": "catalog:",
-    "@statewalker/workspace.core": "workspace:^"
+    "@statewalker/workspace.core": "workspace:^",
+    "dockview-react": "catalog:",
+    "lucide-react": "catalog:"
+  },
+  "peerDependencies": {
+    "react": "catalog:peers",
+    "react-dom": "catalog:peers"
   },
   "devDependencies": {
-    "@statewalker/webrun-files-mem": "catalog:",
+    "@json-render/core": "catalog:",
+    "@testing-library/react": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
-  "sideEffects": false,
+  "sideEffects": [
+    "**/*.css"
+  ],
   "publishConfig": {
     "access": "public"
   }

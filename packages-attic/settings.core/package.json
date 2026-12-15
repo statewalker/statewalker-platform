@@ -1,18 +1,18 @@
 {
-  "name": "@statewalker/ui.view.react",
-  "version": "0.5.0",
+  "name": "@statewalker/settings.core",
+  "version": "0.9.0",
   "private": false,
   "type": "module",
-  "description": "Substrate React fragment: mount, AppRoot, core:views slot, useSlot/useKeyedSlot/useAdapterValue/useAdapter hooks, theme binding.",
+  "description": "Settings logic fragment.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/statewalker/statewalker-platform.git",
-    "directory": "packages-react/ui.view.react"
+    "directory": "packages-attic/settings.core"
   },
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },
-  "homepage": "https://github.com/statewalker/statewalker-platform/tree/main/packages-react/ui.view.react#readme",
+  "homepage": "https://github.com/statewalker/statewalker-platform/tree/main/packages-attic/settings.core#readme",
   "license": "MIT",
   "exports": {
     ".": {
@@ -26,8 +26,7 @@
       "types": "./dist/fragment.d.ts",
       "import": "./dist/fragment.js",
       "default": "./dist/fragment.js"
-    },
-    "./styles": "./src/styles.css"
+    }
   },
   "files": [
     "dist",
@@ -45,29 +44,14 @@
     "@statewalker/shared-commands": "catalog:",
     "@statewalker/shared-registry": "catalog:",
     "@statewalker/shared-slots": "catalog:",
-    "@statewalker/ui.view.shadcn": "workspace:^",
-    "@statewalker/workspace.core": "workspace:^",
-    "@statewalker/workspace.browser": "workspace:^",
-    "@tanstack/react-query": "catalog:",
-    "lucide-react": "catalog:"
-  },
-  "peerDependencies": {
-    "react": "catalog:peers",
-    "react-dom": "catalog:peers"
+    "@statewalker/workspace.core": "workspace:^"
   },
   "devDependencies": {
-    "@testing-library/react": "catalog:",
-    "@types/react": "catalog:",
-    "@types/react-dom": "catalog:",
-    "react": "catalog:",
-    "react-dom": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
-  "sideEffects": [
-    "**/*.css"
-  ],
+  "sideEffects": false,
   "publishConfig": {
     "access": "public"
   }
