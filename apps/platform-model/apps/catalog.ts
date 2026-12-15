@@ -1,6 +1,7 @@
 // PROTOTYPE: what this host can run: the applications and every fragment, bundled with the Worker.
 
 import { newCatalog } from "@statewalker/core.kernel";
+import fsmProcess from "../fragments/org.statewalker.fsm-process/index.ts";
 import image from "../fragments/org.statewalker.image/index.ts";
 import imageDe from "../fragments/org.statewalker.image.l10n-de/index.ts";
 import imageFr from "../fragments/org.statewalker.image.l10n-fr/index.ts";
@@ -61,5 +62,17 @@ const sidecars = [
 
 export const catalog = newCatalog(
   [notesApp, filesApp],
-  [files, l10n, workbench, markdown, portableText, image, explorer, pdf, s3, ...sidecars],
+  [
+    files,
+    l10n,
+    workbench,
+    markdown,
+    portableText,
+    image,
+    explorer,
+    pdf,
+    s3,
+    fsmProcess,
+    ...sidecars,
+  ],
 );

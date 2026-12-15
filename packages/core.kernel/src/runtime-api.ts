@@ -2,7 +2,7 @@
 // registers the providers). Fragments import these, never the runtime itself.
 
 import type { FilesSpec } from "./storage.js";
-import { adapterToken, type CommandToken } from "./tokens.js";
+import { adapterToken, type CommandAccess, type CommandToken } from "./tokens.js";
 import type { View, ViewRef } from "./views.js";
 import type { ProjectDeclaration } from "./workspace.js";
 
@@ -103,6 +103,17 @@ export interface RuntimeApi {
   run<A, R>(command: CommandToken<A, R>, args: A): Promise<R>;
   /** The names of the files backends this host registered (storage/files-backends.ts). */
   backends(): string[];
+  /** Who the caller is on this runtime: its user and level (the owner "admin", a member the
+   * level the access list gives). Throws a 401 without a caller (none, or an ambiguous one: a
+   * view connection id holding different tokens) or for a token that does not hold, and a 403
+   * for a user who is not a member. Never falls back to the owner. */
+  principal(options?: CallerOptions): Principal;
+}
+
+/** A caller as a runtime knows it: the token's user and its level on the runtime. */
+export interface Principal {
+  user: string;
+  level: CommandAccess;
 }
 
 /** Storages a page holds (its browser's OPFS, folders picked there), served to this runtime over
