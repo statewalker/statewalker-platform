@@ -621,10 +621,12 @@ export class RuntimeCell {
     }
   }
 
-  /** The caller's user and level here (`RuntimeApi.principal`): the owner without a token. */
+  /** The caller's user and level here (`RuntimeApi.principal`). No caller is refused, never
+   * taken for the owner: a view action whose connection id holds different tokens has none
+   * (runtime-views.ts, `#callerOf`). */
   principal(caller?: string): Principal {
     const config = this.config;
-    if (!caller) return { user: config.owner, level: "admin" };
+    if (!caller) throw new AuthError(401, "No caller");
     const { user } = verifyToken(caller, this.#env.AUTH_PUBLIC_KEY);
     const level = user === config.owner ? "admin" : config.access?.[user];
     if (!level) throw new AuthError(403, `${user} is not a member of ${config.id}`, user);

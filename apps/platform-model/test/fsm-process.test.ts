@@ -8,6 +8,7 @@ import {
   CancelRun,
   ListProcesses,
   ListRuns,
+  OpenRun,
   ShowProcesses,
   ShowRuns,
   StartRun,
@@ -40,18 +41,40 @@ test("levels map onto the engine's acts: read reads, write starts and cancels it
   expect(can("dave", "run.read", owned)).toBe(false);
 });
 
-test("the explorer as workbench views: library, start form, run, runs; cancel from the run view", async () => {
-  const h = localHost(catalog);
-  const RT = "test/processes";
-  const run = (command: { id: string }, args: object = {}) =>
-    h.api("runtime", RT, "run", command.id, args) as Promise<Json>;
-  await h.api("runtime", RT, "create", {
+/** A host with `owner`'s runtime `RT` of the notes application plus the fragment, and calls of
+ * the edge's API under a token. */
+async function setup(RT: string, owner: string) {
+  const h = localHost(catalog, { debug: true });
+  const call = async (token: string, method: string, ...args: unknown[]) => {
+    const res = await h.fetch(
+      new Request(`http://local/api/runtime/${method}`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}` },
+        body: JSON.stringify({ name: RT, args }),
+      }),
+    );
+    return { status: res.status, ...((await res.json()) as Json) };
+  };
+  const token = await h.login(owner);
+  const created = await call(token, "create", {
     id: RT,
-    owner: "test",
+    owner,
     application: "org.statewalker.app.notes",
     overlay: { add: [FSM] },
   });
-  const tab = new Subscriber("tab", h.connect(RT));
+  expect(created.status).toBe(200);
+  return { h, call, token };
+}
+
+test("the explorer as workbench views: library, start form, run, runs; cancel from the run view", async () => {
+  const RT = "test/processes";
+  const { h, call, token } = await setup(RT, "test");
+  const run = async (command: { id: string }, args: object = {}) => {
+    const answer = await call(token, "run", command.id, args);
+    expect(answer.status, JSON.stringify(answer)).toBe(200);
+    return answer.value as Json;
+  };
+  const tab = new Subscriber("tab", await h.connectWith(token, RT));
 
   // the library, a view of the owner's (one per principal)
   const { surfaceId: library } = await run(ShowProcesses);
@@ -105,6 +128,39 @@ test("the explorer as workbench views: library, start form, run, runs; cancel fr
     "completed",
   ]);
   h.sleep();
+}, 60_000);
+
+test("no caller is never the owner: a command without a token, an action under two tokens", async () => {
+  const RT = "alice/processes";
+  const { h, call, token: alice } = await setup(RT, "alice");
+  expect((await call(alice, "share", "bob", "write")).status).toBe(200);
+  const mine = (await call(alice, "run", StartRun.id, { process: "review" })).value;
+
+  // a host-internal call with no caller is refused, not run as alice
+  await expect(h.api("runtime", RT, "run", StartRun.id, { process: "review" })).rejects.toThrow(
+    "No caller",
+  );
+
+  // bob holds two tokens under one connection id: his action has no caller and is refused
+  const bob1 = await h.login("bob");
+  await new Promise((r) => setTimeout(r, 1100)); // a later token differs
+  const bob2 = await h.login("bob");
+  expect(bob2).not.toBe(bob1);
+  const view = (await call(bob1, "run", OpenRun.id, { run: mine.run })).value.surfaceId;
+  const first = new Subscriber("x", await h.connectWith(bob1, RT));
+  const second = new Subscriber("x", await h.connectWith(bob2, RT));
+  await second.until(() => second.model(view)?.run);
+  await second.act(view, "cancel", { run: mine.run });
+  await second.until(() => second.model(view).status);
+  expect(second.model(view).status).toContain("No caller");
+  expect(second.model(view).run.status).toBe("running");
+  // with one token again, the policy answers for bob: not his run
+  first.stub.close();
+  const alone = new Subscriber("y", await h.connectWith(bob1, RT));
+  await alone.until(() => alone.model(view)?.run);
+  await alone.act(view, "cancel", { run: mine.run });
+  await alone.until(() => alone.model(view).status?.includes("run.cancel"));
+  expect(alone.model(view).run.status).toBe("running");
 }, 60_000);
 
 const runSurface = (tab: Subscriber) =>

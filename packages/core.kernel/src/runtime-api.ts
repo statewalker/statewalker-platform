@@ -104,8 +104,9 @@ export interface RuntimeApi {
   /** The names of the files backends this host registered (storage/files-backends.ts). */
   backends(): string[];
   /** Who the caller is on this runtime: its user and level (the owner "admin", a member the
-   * level the access list gives). Without a caller (a call from inside the host), the owner.
-   * Throws a 401 or 403 for a token that does not hold or a user who is not a member. */
+   * level the access list gives). Throws a 401 without a caller (none, or an ambiguous one: a
+   * view connection id holding different tokens) or for a token that does not hold, and a 403
+   * for a user who is not a member. Never falls back to the owner. */
   principal(options?: CallerOptions): Principal;
 }
 
