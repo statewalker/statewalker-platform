@@ -603,3 +603,27 @@
 .sw-pt-li + :not(.sw-pt-li) {
   margin-top: 0.85em;
 }
+
+/* Touch screens (statewalker/statewalker-root#635): every button and menu entry at least 44 px
+   on each side, the menus without keyboard shortcuts (no keyboard to press them on), and no
+   callout on a long press (the page's own context menu opens instead). Tree rows are positioned
+   by their height (ROW.phone in files-components.tsx); a file list's rows are set here. */
+@media (pointer: coarse) {
+  button,
+  [data-slot="dropdown-menu-item"],
+  [data-slot="dropdown-menu-sub-trigger"],
+  [data-slot="select-trigger"] {
+    min-height: 44px;
+  }
+  button {
+    min-width: 44px;
+  }
+  [data-slot="dropdown-menu-shortcut"] {
+    display: none;
+  }
+  [role="treeitem"],
+  [role="row"][data-uri] {
+    min-height: 44px;
+    -webkit-touch-callout: none;
+  }
+}

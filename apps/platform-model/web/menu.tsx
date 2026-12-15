@@ -52,6 +52,9 @@ export function Menu({
         sideOffset={0}
         collisionPadding={4}
         className="z-[1000] min-w-48"
+        // The release of a long press focuses the row under the finger (#635): that is not a
+        // move away from the menu, which a click outside or Escape still closes.
+        onFocusOutside={(e) => e.preventDefault()}
       >
         {items.map((item, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: a menu's items are fixed while it is open
