@@ -46,7 +46,7 @@ export interface ViewToken<R> {
   readonly [VIEW_RESULT]?: R;
 }
 
-export type Token = AdapterToken<unknown> | CommandToken<unknown, unknown>;
+export type Token = AdapterToken<unknown> | CommandToken<unknown, unknown> | ViewToken<unknown>;
 
 export const adapterToken = <T>(id: string): AdapterToken<T> => ({ kind: "adapter", id });
 
@@ -59,9 +59,16 @@ export const commandToken = <A, R>(
 
 export const viewToken = <R>(id: string): ViewToken<R> => ({ kind: "view", id });
 
-/** What a view adapter is: something that opens, with string parameters from its URI. */
+/** What a view adapter is: something that opens, with string parameters from its URI. `context`
+ * opens other views of the same resource (a chain: ast -> minified), cached and cycle-checked.
+ * Only the kernel calls it: everyone else opens `resource.view(name, params)`. */
 export interface View<R> {
-  open(params?: Record<string, string>): Promise<R>;
+  open(params: Record<string, string>, context: ViewContext): Promise<R>;
+}
+
+/** What a view gets to open the views it is made from. */
+export interface ViewContext {
+  open<R>(view: ViewToken<R> | string, params?: Record<string, string>): Promise<R>;
 }
 
 export type AdapterOf<K> = K extends AdapterToken<infer T> ? T : never;

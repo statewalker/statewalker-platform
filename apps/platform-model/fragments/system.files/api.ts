@@ -2,7 +2,7 @@
 // Types and tokens only; no implementation (test/architecture.test.ts holds every fragment to it).
 
 import type { JsonSchema } from "@statewalker/core.kernel";
-import { adapterToken, commandToken } from "@statewalker/core.kernel";
+import { adapterToken, commandToken, type Rendition, viewToken } from "@statewalker/core.kernel";
 import type { FilesSpec } from "@statewalker/core.runtime-storage";
 import type { FilesApi } from "@statewalker/webrun-files";
 
@@ -41,6 +41,11 @@ export interface FileContent {
 }
 
 export const ProjectFiles = adapterToken<ProjectFiles>(`${ID}/project`);
+
+/** resource+text://… : a text file's content as a string, typed by the file's MIME type. Views
+ * and editors that work on text read it, not the bytes: a fragment that gives another kind of
+ * file a text view makes it readable by all of them (statewalker-root#705). */
+export const Text = viewToken<Rendition & { body: string }>("text");
 export const FileContent = adapterToken<FileContent>(`${ID}/content`);
 
 export const SaveFile = commandToken<{ uri: string; text: string }, string>(`${ID}/save`);
@@ -131,7 +136,8 @@ export const FileSelection = adapterToken<FileSelectionApi>(`${ID}/selection`);
 
 // ---- opening --------------------------------------------------------------------------------
 /** A file in its default editor (or `editor`, a provider id), revealed in the explorer; a folder
- * is revealed and expanded. */
+ * is revealed and expanded; a view URI (`resource+<view>://…`) in a read-only viewer of what
+ * the view gives, reloaded when its file changes. */
 export const OpenResource = commandToken<At & { editor?: string; reveal?: boolean }, Shown>(
   `${ID}/open`,
 );
@@ -149,6 +155,12 @@ export const EditorsFor = commandToken<
   { uri: string },
   { editors: { id: string; name: string; source: string; default: boolean }[] }
 >(`${ID}/editors-for`, { access: "read" });
+/** The views a file offers (`resource+<view>://…`), for "Open as…": each opens by its URI. */
+export const ViewsOf = commandToken<{ uri: string }, { views: string[] }>(`${ID}/views-of`, {
+  access: "read",
+  expose: ["agent", "mcp"],
+  input: object({ uri }, ["uri"]),
+});
 /** Makes `editor` (asked when absent) the default of the file's extension. */
 export const ConfigureDefaultEditor = commandToken<
   At & { editor?: string },
