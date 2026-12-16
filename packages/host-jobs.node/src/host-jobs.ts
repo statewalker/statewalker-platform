@@ -27,7 +27,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { extname, join, sep } from "node:path";
-import { createInterface } from "node:readline";
+import { StringDecoder } from "node:string_decoder";
 import type { Lease, Processor, ProcessorContext } from "@statewalker/shared-tasks";
 import { serveSubscription } from "@statewalker/shared-tasks";
 import {
@@ -63,6 +63,61 @@ export class ScriptRefusedError extends Error {
     super(message);
     this.name = "ScriptRefusedError";
   }
+}
+
+/** The host's variables a script sees; anything else it needs, the host passes in `env`. */
+export const ALLOWED_ENV = ["PATH", "HOME", "LANG", "LC_ALL", "TZ", "TMPDIR"] as const;
+
+/** The environment a script starts from: the allow-listed host variables, then `extra`. */
+function scriptEnv(extra: NodeJS.ProcessEnv | undefined): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const name of ALLOWED_ENV)
+    if (process.env[name] !== undefined) env[name] = process.env[name];
+  return { ...env, ...extra };
+}
+
+/**
+ * Reads `stream` line by line, each line at most `max` characters: a longer one is given cut,
+ * with a marker saying how much went, and the rest of it is never buffered.
+ */
+async function readLines(
+  stream: NodeJS.ReadableStream,
+  max: number,
+  onLine: (line: string) => Promise<void>,
+): Promise<void> {
+  const decoder = new StringDecoder("utf8");
+  let line = "";
+  // Characters of the current line beyond `max`, dropped: undefined while it fits.
+  let cut: number | undefined;
+  const end = async () => {
+    const text = cut === undefined ? line : `${line}… [${cut} more characters cut]`;
+    line = "";
+    cut = undefined;
+    await onLine(text);
+  };
+  const add = (text: string) => {
+    if (cut !== undefined) cut += text.length;
+    else if (line.length + text.length <= max) line += text;
+    else {
+      const room = max - line.length;
+      line += text.slice(0, room);
+      cut = text.length - room;
+    }
+  };
+  const take = async (text: string) => {
+    let start = 0;
+    for (;;) {
+      const nl = text.indexOf("\n", start);
+      if (nl < 0) break;
+      add(text.slice(start, nl > start && text[nl - 1] === "\r" ? nl - 1 : nl));
+      await end();
+      start = nl + 1;
+    }
+    add(text.slice(start));
+  };
+  for await (const chunk of stream) await take(decoder.write(chunk as Buffer));
+  await take(decoder.end());
+  if (line || cut !== undefined) await end();
 }
 
 /** The interpreter of a script by its extension; a script with none is executed itself. */
@@ -122,8 +177,19 @@ export interface HostJobsOptions {
   readonly syncMs?: number;
   /** How long one wait for a change lasts in a runner (30 s). */
   readonly waitMs?: number;
-  /** The environment the scripts start from (the host's own by default; `JOB_*` added). */
+  /**
+   * Variables the host adds to a script's environment. A script starts from an allow-list of the
+   * host's own (`ALLOWED_ENV`: `PATH`, `HOME`, `LANG`, ...), never the whole of it, so the host's
+   * secrets stay out; then these; then `JOB_*`.
+   */
   readonly env?: NodeJS.ProcessEnv;
+  /** The longest line logged, in characters (4096): a longer one is cut, with a marker. */
+  readonly maxLineLength?: number;
+  /**
+   * The most lines one job logs (1000): past it, output is no longer logged, and one entry at
+   * the job's end says how many lines were not.
+   */
+  readonly maxLogLines?: number;
   readonly onError?: (error: unknown) => void;
 }
 
@@ -192,8 +258,17 @@ export function createHostJobs(options: HostJobsOptions): HostJobs {
       async run(lease, context) {
         // The task's job index (system.tasks' `jobs`): a viewer finds this attempt's log by it.
         await options.store.recordJob(P, lease.task.id, lease.id).catch(onError);
+        let script: string;
         try {
-          const result = await runScript(job, lease, context);
+          script = resolveScript(job.root, job.script);
+        } catch (error) {
+          // A refusal is final: the same script is refused at every attempt. Its publisher gets
+          // the error now, and the task is cancelled, so the queue does not try it again.
+          await refuse(lease, error);
+          throw error;
+        }
+        try {
+          const result = await runScript(job, script, lease, context);
           await options.store.recordReply(P, lease.id, { job: lease.id, result }).catch(onError);
           return result;
         } catch (error) {
@@ -210,11 +285,7 @@ export function createHostJobs(options: HostJobsOptions): HostJobs {
                   : {
                       job: lease.id,
                       error: String((error as Error)?.message ?? error),
-                      // A refused script is refused at every attempt: no retry is announced.
-                      ...(lease.attempt < lease.max_attempts &&
-                      !(error instanceof ScriptRefusedError)
-                        ? { retry: true }
-                        : {}),
+                      ...(lease.attempt < lease.max_attempts ? { retry: true } : {}),
                     },
             )
             .catch(onError);
@@ -224,18 +295,35 @@ export function createHostJobs(options: HostJobsOptions): HostJobs {
     };
   }
 
+  /**
+   * Ends a refused task for good: its job's error in the job index, its reply (when it asks for
+   * one) to the publisher, then a cancel, so no other attempt runs.
+   */
+  async function refuse(lease: Lease, error: unknown): Promise<void> {
+    const message = String((error as Error)?.message ?? error);
+    const answer = { job: lease.id, error: message };
+    try {
+      await options.store.recordReply(P, lease.id, answer);
+      if (lease.task.reply_to)
+        await options.store.reply(P, lease.task.id, HOST_JOBS_PRINCIPAL, { payload: answer });
+      await options.store.cancel(P, lease.task.id, HOST_JOBS_PRINCIPAL, { admin: true });
+    } catch (e) {
+      onError(e);
+    }
+  }
+
   async function runScript(
     job: HostJobCommand,
+    script: string,
     lease: Lease,
     context: ProcessorContext,
   ): Promise<{ exitCode: 0 }> {
-    const script = resolveScript(job.root, job.script);
     const prefix = LAUNCHERS[extname(script).slice(1)] ?? [];
     const [command, ...args] = [...prefix, script];
     const child = spawn(command as string, args, {
       cwd: realpathSync(job.root),
       env: {
-        ...(options.env ?? process.env),
+        ...scriptEnv(options.env),
         JOB_ID: lease.id,
         JOB_TASK: lease.task.id,
         JOB_PARAMS: JSON.stringify(lease.task.payload ?? {}),
@@ -244,10 +332,12 @@ export function createHostJobs(options: HostJobsOptions): HostJobs {
       // Its own process group: a cancel reaches the script's children too.
       detached: true,
     });
+    // The script's own exit: a child it left behind may hold its output open, and is ended
+    // with its group right after.
     const exited = new Promise<{ code: number | null; signal: string | null; error?: Error }>(
       (resolve) => {
         child.once("error", (error) => resolve({ code: null, signal: null, error }));
-        child.once("close", (code, signal) => resolve({ code, signal }));
+        child.once("exit", (code, signal) => resolve({ code, signal }));
       },
     );
     if (child.pid)
@@ -260,34 +350,59 @@ export function createHostJobs(options: HostJobsOptions): HostJobs {
           ...(processIdentity(child.pid) ? { identity: processIdentity(child.pid) } : {}),
         } satisfies Running),
       );
-    // A renew without an entry: the queue's cancel reaches a quiet script too.
-    const heartbeat = setInterval(
-      () => void context.progress(undefined).catch(() => {}),
-      options.heartbeatMs ?? 1_000,
-    );
+    // A renew without an entry: the queue's cancel reaches a quiet script too. One at a time: a
+    // beat is skipped while the last one waits for its answer, so a stalled queue gets no pile.
+    let beating = false;
+    const heartbeat = setInterval(() => {
+      if (beating) return;
+      beating = true;
+      context
+        .progress(undefined)
+        .catch(() => {})
+        .finally(() => {
+          beating = false;
+        });
+    }, options.heartbeatMs ?? 1_000);
     const onAbort = () => terminate(child);
     if (context.signal.aborted) onAbort();
     else context.signal.addEventListener("abort", onAbort, { once: true });
     // The readers attach at once: a fast script's output is never lost.
     const tail: string[] = [];
+    const maxLines = options.maxLogLines ?? 1_000;
+    let logged = 0;
+    let unlogged = 0;
     const read = (stream: NodeJS.ReadableStream | null, name: "stdout" | "stderr") =>
-      (async () => {
-        if (!stream) return;
-        for await (const line of createInterface({ input: stream, crlfDelay: Infinity })) {
-          if (name === "stderr") {
-            tail.push(line);
-            if (tail.length > 20) tail.shift();
-          }
-          await context.progress({ stream: name, line }).catch(onError);
-        }
-      })();
+      stream
+        ? readLines(stream, options.maxLineLength ?? 4_096, async (line) => {
+            if (name === "stderr") {
+              tail.push(line);
+              if (tail.length > 20) tail.shift();
+            }
+            // Past the job's budget, lines are counted, not logged (the stream is still drained).
+            if (logged >= maxLines) {
+              unlogged++;
+              return;
+            }
+            logged++;
+            await context.progress({ stream: name, line }).catch(onError);
+          })
+        : Promise.resolve();
     try {
       const outputs = Promise.allSettled([
         read(child.stdout, "stdout"),
         read(child.stderr, "stderr"),
       ]);
       const exit = await exited;
+      // Whatever the script left in its group ends with it.
+      if (!context.signal.aborted) terminate(child);
       await outputs;
+      if (unlogged > 0 && !context.signal.aborted)
+        await context
+          .progress({
+            stream: "host-jobs",
+            line: `${unlogged} more lines not logged (a job logs at most ${maxLines})`,
+          })
+          .catch(onError);
       if (context.signal.aborted) throw context.signal.reason;
       if (exit.error) throw new Error(`${job.command}: ${exit.error.message}`);
       if (exit.code === 0) return { exitCode: 0 };
