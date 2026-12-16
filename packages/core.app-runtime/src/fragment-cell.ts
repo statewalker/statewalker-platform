@@ -8,9 +8,8 @@ import type { Catalog, Envelope, ResourceAccess, ServerContext } from "@statewal
 import { type FilesSpec, type Kv, openFiles, sqlKv } from "@statewalker/core.runtime-storage";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import type { FilesApi } from "@statewalker/webrun-files";
-import { dropTables } from "./purge.ts";
-import "../storage/s3/backend.ts"; // the "s3" backend: every host
-import type { Env } from "./env.ts";
+import type { Env } from "./env.js";
+import { dropTables } from "./purge.js";
 
 export class FragmentCell {
   kv: Kv;

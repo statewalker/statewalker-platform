@@ -55,4 +55,4 @@ redact({ uris: ["resource://notes/a.md", "resource://notes/private/b.md"] }, (u)
 ```
 
 The app runtime that uses it is `apps/platform-model` (`src/hosts/edge.ts`,
-`src/cells/runtime-cell.ts`). The package is private until its first release is decided.
+`core.app-runtime runtime-cell.ts`). The package is private until its first release is decided.

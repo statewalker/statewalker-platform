@@ -40,7 +40,7 @@
 //   `importRuntime` creates a runtime from it under a new id;
 // - the document carries `formatVersion`, and an older one migrates forward on wake.
 //
-// The app runtime is also the VIEW HUB (src/views, NOTES.md §11): fragments publish view objects
+// The app runtime is also the VIEW HUB (runtime-views.ts, NOTES.md §11): fragments publish view objects
 // through the `Views` adapter, and `serve(port)` serves them to one subscriber connection (a
 // WebSocket to this Durable Object, a MessagePort in process). The hub's objects are stored as
 // refs and field values (kv "views") and reopened on the first connection or command after a wake.
@@ -134,9 +134,9 @@ import {
 } from "@statewalker/core.runtime-storage";
 import type { Sealed, VaultAnswer, VaultHeader } from "@statewalker/core.vault";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
-import { type Port, RuntimeViews, type ViewRef } from "../views/runtime-views.ts";
-import type { Env } from "./env.ts";
-import { dropTables } from "./purge.ts";
+import type { Env } from "./env.js";
+import { dropTables } from "./purge.js";
+import { type Port, RuntimeViews, type ViewRef } from "./runtime-views.js";
 
 type ViewSnapshot = ReturnType<RuntimeViews["snapshot"]>;
 
@@ -1201,7 +1201,10 @@ export class RuntimeCell {
         const need = method === "writeContent" ? "write" : "read";
         for (const uri of urisIn(named)) this.#check(access, uri, need, who.user);
       }
-      const fn = (this as unknown as Record<string, (...a: unknown[]) => unknown>)[method];
+      // the method is one its kind lists (rpc.ts), so it exists
+      const fn = (this as unknown as Record<string, (...a: unknown[]) => unknown>)[method] as (
+        ...a: unknown[]
+      ) => unknown;
       // a command acts for its caller: the token goes with the call, on the server only, to the
       // operations that authorize it themselves (a profile write)
       const callArgs = method === "run" || method === "tool" ? [args[0], args[1], token] : args;

@@ -2,6 +2,7 @@
 // the explorer's surfaces as workbench views opened per principal, the engine's acts granted by
 // the caller's level on the app runtime, over the fragment's stand-in engine.
 
+import { Subscriber } from "@statewalker/core.app-runtime";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
 import {
@@ -15,7 +16,6 @@ import {
 } from "../fragments/org.statewalker.fsm-process/api.ts";
 import { type Act, levelPolicy } from "../fragments/org.statewalker.fsm-process/engine.ts";
 import { localHost } from "../src/hosts/local-host.ts";
-import { Subscriber } from "../src/views/subscriber.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;

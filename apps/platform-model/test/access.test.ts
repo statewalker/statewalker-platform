@@ -5,6 +5,7 @@
 // holding derived data checks its URIs with `access/check`; consent is per app runtime.
 
 import { issueToken } from "@statewalker/core.access";
+import { Subscriber } from "@statewalker/core.app-runtime";
 import {
   command,
   commandToken,
@@ -30,7 +31,6 @@ import {
   WriteFile,
 } from "../fragments/system.files/api.ts";
 import { localHost } from "../src/hosts/local-host.ts";
-import { Subscriber } from "../src/views/subscriber.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;

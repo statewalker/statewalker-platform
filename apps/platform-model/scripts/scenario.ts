@@ -5,6 +5,8 @@
 
 import assert from "node:assert/strict";
 import { attenuate } from "@statewalker/core.access";
+import type { Port } from "@statewalker/core.app-runtime";
+import { apiPath, type Kind, Subscriber } from "@statewalker/core.app-runtime";
 import type { CommandToken } from "@statewalker/core.kernel";
 import { isRuntimeEvent, Vault } from "@statewalker/core.kernel";
 import { servePageFiles } from "@statewalker/core.runtime-storage";
@@ -68,9 +70,6 @@ import {
   THEME_SETTING,
   ToggleTheme,
 } from "../fragments/system.workbench/api.ts";
-import { apiPath, type Kind } from "../src/cells/rpc.ts";
-import type { Port } from "../src/views/runtime-views.ts";
-import { Subscriber } from "../src/views/subscriber.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON, checked by the asserts
 type Json = any;

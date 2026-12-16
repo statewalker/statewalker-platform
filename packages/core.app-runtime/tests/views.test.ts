@@ -4,8 +4,7 @@
 import { bind, button, column, field, text } from "@statewalker/core.a2ui";
 import { commandToken } from "@statewalker/core.kernel";
 import { expect, test } from "vitest";
-import { RuntimeViews, type ViewType } from "../src/views/runtime-views.ts";
-import { Subscriber } from "../src/views/subscriber.ts";
+import { RuntimeViews, Subscriber, type ViewType } from "../src/index.js";
 
 const Rename = commandToken<Record<string, never>, void>("rename");
 
@@ -117,8 +116,8 @@ test("snapshot and restore keep the objects and their subscriber fields", async 
   const snapshot = JSON.parse(JSON.stringify(views.snapshot()));
   const { views: woken } = setup();
   await woken.restore(snapshot);
-  expect(woken.hub.get("n1")?.fields.name.value).toBe("draft");
-  expect(woken.hub.get("n1")?.fields.title.value).toBe("Note 1");
+  expect(woken.hub.get("n1")?.fields.name?.value).toBe("draft");
+  expect(woken.hub.get("n1")?.fields.title?.value).toBe("Note 1");
 });
 
 test("waking does not write a saved editor's old text over a write made while asleep", async () => {

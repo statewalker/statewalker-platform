@@ -2,10 +2,10 @@
 // RPC method each (`call(method, args)`), typed by the methods the kind answers (rpc.ts). The
 // Worker (hosts/worker.ts) and the in-process host (hosts/local-host.ts) give the same shape.
 
-import type { FragmentCell } from "./fragment-cell.ts";
-import type { ProfileCell } from "./profile-cell.ts";
-import type { MethodOf } from "./rpc.ts";
-import type { RuntimeCell } from "./runtime-cell.ts";
+import type { FragmentCell } from "./fragment-cell.js";
+import type { ProfileCell } from "./profile-cell.js";
+import type { MethodOf } from "./rpc.js";
+import type { RuntimeCell } from "./runtime-cell.js";
 
 type Args<F> = F extends (...args: infer A) => unknown ? A : never;
 type Result<F> = F extends (...args: never[]) => infer R ? Awaited<R> : never;

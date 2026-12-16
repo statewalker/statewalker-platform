@@ -7,12 +7,12 @@
 //     reloaded when the file changes; a resource lists the views it offers ("Open as…").
 
 import { deflateSync } from "node:zlib";
+import { Subscriber } from "@statewalker/core.app-runtime";
 import jpeg from "jpeg-js";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
 import { OpenResource, ViewsOf, WriteFile } from "../fragments/system.files/api.ts";
 import { localHost } from "../src/hosts/local-host.ts";
-import { Subscriber } from "../src/views/subscriber.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;

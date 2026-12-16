@@ -21,9 +21,8 @@
 // profile and the fragment instances have no route of their own, only their app runtime calls them.
 
 import { AuthError, bearer, issueToken, verifyToken } from "@statewalker/core.access";
-import type { AnyStub, Env } from "../cells/env.ts";
-import { isKind, isPublic, type Kind } from "../cells/rpc.ts";
-import type { EntryReply } from "../cells/runtime-cell.ts";
+import type { AnyStub, EntryReply, Env } from "@statewalker/core.app-runtime";
+import { isKind, isPublic, type Kind } from "@statewalker/core.app-runtime";
 import { mcp } from "./mcp.ts";
 
 const BINDINGS: Record<Kind, "RUNTIME" | "FRAGMENT" | "PROFILE"> = {

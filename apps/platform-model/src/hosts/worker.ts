@@ -7,25 +7,30 @@
 // Simplified against kernel-legacy.core (NOTES.md §3): one Worker holds every class ("stub" placement of
 // do-active-runtime); one generic FragmentDO hosts every fragment's server half, named
 // "<app runtime>/<fragment id>"; one RPC method per class, `call(method, args)`, answering only the
-// methods its kind lists (src/cells/rpc.ts). Requests go through the edge (src/hosts/edge.ts):
+// methods its kind lists (core.app-runtime rpc.ts). Requests go through the edge (src/hosts/edge.ts):
 // the runtime's public methods, the content route and the WebSocket upgrades; the debug routes
 // only with DEBUG_API = "1".
 //
 // Subscribers of the runtime's view hub connect with a WebSocket: GET /ws/runtime/<name> is
 // forwarded to that runtime's Durable Object, which accepts the socket and serves its hub over it
-// (src/cells/runtime-cell.ts `serve`). A page serves the storages it holds to the runtime the same
+// (core.app-runtime runtime-cell.ts `serve`). A page serves the storages it holds to the runtime the same
 // way, GET /ws/storage/<name> (`serveStorage`). The socket is a standard one (`accept()`), so the object
 // stays in memory while someone watches; hibernatable sockets are not tried here (NOTES.md §11).
 
+import "../storage/s3/backend.ts"; // the "s3" files backend, registered on every host
 import { DurableObject } from "cloudflare:workers";
 import { bearer } from "@statewalker/core.access";
+import type { Env } from "@statewalker/core.app-runtime";
+import {
+  type ConnectionKind,
+  dispatch,
+  FragmentCell,
+  type Kind,
+  ProfileCell,
+  RuntimeCell,
+  socketPort,
+} from "@statewalker/core.app-runtime";
 import { catalog } from "../../apps/catalog.ts";
-import type { Env } from "../cells/env.ts";
-import { FragmentCell } from "../cells/fragment-cell.ts";
-import { ProfileCell } from "../cells/profile-cell.ts";
-import { dispatch, type Kind } from "../cells/rpc.ts";
-import { type ConnectionKind, RuntimeCell } from "../cells/runtime-cell.ts";
-import { socketPort } from "../views/runtime-views.ts";
 import { cellEnv } from "./cloudflare.ts";
 import { edge } from "./edge.ts";
 

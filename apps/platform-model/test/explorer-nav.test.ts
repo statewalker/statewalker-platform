@@ -2,12 +2,12 @@
 // (the runtime holds the whole tree), Space and Shift to select, the breadcrumb with each level's
 // folders beside it; File Properties shows the file of the view in front.
 
+import { Subscriber } from "@statewalker/core.app-runtime";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
 import { ShowExplorer } from "../fragments/system.explorer/api.ts";
 import { OpenResource, WriteFile } from "../fragments/system.files/api.ts";
 import { localHost } from "../src/hosts/local-host.ts";
-import { Subscriber } from "../src/views/subscriber.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
 type Json = any;
