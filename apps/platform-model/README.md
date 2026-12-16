@@ -42,7 +42,7 @@ The rounds before (NOTES.md §11–§13) built:
   subscriber connection (a tab, an agent) gets them as A2UI surfaces;
 - a page in React, shadcn/ui and Tailwind, with DockView panels themed by the same tokens.
 
-## One scenario, fifteen checks, four hosts
+## One scenario, seventeen checks, four hosts
 
 One scenario ([scripts/scenario.ts](scripts/scenario.ts)) runs on four hosts (in process, workerd, CellB on
 Node, CellB in a browser tab) and checks each step:
@@ -107,6 +107,13 @@ Node, CellB in a browser tab) and checks each step:
     - a bucket file opens in the Markdown editor;
     - a wrong key is reported; changing the bucket without the key is refused;
     - test, then remove (the bucket is kept).
+16. **MCP** (hosts with an edge): an agent's token, narrowed to read tools, lists and calls them.
+17. **Identity and access** (hosts with an edge; statewalker/statewalker-root#740): attaching
+    without a valid token is refused; a token narrowed to agent reads cannot write, attach or
+    share; a viewer does not see a path the owner's rules hide from viewers, and reading it
+    answers 404. The rest is tested in process (`test/access.test.ts`): roles and teams, path rules
+    for the runtime and per project, the files commands walking a caller's guarded storage, an
+    instance's `access/check`, the safety net over replies and view frames, consent per runtime.
 
 In the browser run, the Files application's page is then driven by clicks, with an agent
 connected to the same runtime (steps 16–22):

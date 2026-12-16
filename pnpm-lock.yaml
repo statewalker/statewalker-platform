@@ -988,6 +988,9 @@ importers:
       '@statewalker/webrun-files-browser':
         specifier: 'catalog:'
         version: 0.12.1
+      '@statewalker/webrun-files-composite':
+        specifier: 'catalog:'
+        version: 0.12.1
       '@statewalker/webrun-files-mem':
         specifier: 'catalog:'
         version: 0.12.1
