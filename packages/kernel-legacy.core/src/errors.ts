@@ -34,7 +34,13 @@ export type RefusalCode =
    * An install or an upgrade whose archive lacks migration tags the fragment's data has
    * had (kept from an earlier install, or applied by an upgrade): old code on newer data.
    */
-  | "data-too-new";
+  | "data-too-new"
+  /**
+   * An install of another archive than the one the fragment's record names after an upgrade
+   * (another kernel sharing the records upgraded it), whose archive is not in the store: it
+   * would roll the record back.
+   */
+  | "recorded-archive-missing";
 
 export interface Refusal {
   /** The fragment refused (as far as it could be read). */

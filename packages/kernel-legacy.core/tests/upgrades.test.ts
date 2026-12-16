@@ -205,11 +205,23 @@ describe("an upgrade over a restart", () => {
     expect(await records.get(fragmentRecordKey(A))).toMatchObject({ version: "1.0.0" });
   });
 
-  it("is dropped when the host installs another archive than the one recorded", async () => {
+  // statewalker/statewalker-platform#138: a host's next start that read the record before the
+  // upgrade installs the upgraded archive, not the version it read (follow.test.ts).
+  it("is kept when the host installs another version: the recorded archive is installed", async () => {
     const { kernel, archives, records, v1 } = await setup();
     await kernel.upgrade(A, archive(fragment(A, { version: "1.1.0" })));
     const next = newKernel({ archives, records }).kernel;
-    await next.install([v1]);
+    const [installed] = await next.install([v1]);
+    expect(installed?.manifest.version).toBe("1.1.0");
+    expect((await next.upgradeOf(A))?.from.version).toBe("1.0.0");
+  });
+
+  it("is dropped when the host installs another build of the recorded version", async () => {
+    const { kernel, archives, records } = await setup();
+    await kernel.upgrade(A, archive(fragment(A, { version: "1.1.0" })));
+    const next = newKernel({ archives, records }).kernel;
+    const rebuilt = archive(fragment(A, { version: "1.1.0" }), { "rebuilt.txt": "again" });
+    await next.install([rebuilt]);
     expect(await next.upgradeOf(A)).toBeUndefined();
     await expect(next.rollback(A)).rejects.toBeInstanceOf(FragmentRollbackError);
   });
