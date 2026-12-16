@@ -150,3 +150,41 @@ test("tool calls carry the agent's token: N1's checks apply", async () => {
   const refused = await bob.callTool({ name: "system_files__list", arguments: {} });
   expect(refused.isError).toBe(true);
 });
+
+test("an agent with no page creates, renames, duplicates, moves and copies (apps/files' agent tools)", async () => {
+  const { alice, client } = await setup();
+  const mcp = await client(alice);
+  const names = (await mcp.listTools()).tools.map((t) => t.name);
+  for (const op of ["new-folder", "rename", "duplicate", "move", "copy-to", "move-to"])
+    expect(names).toContain(`system_files__${op}`);
+  const call = async (op: string, args: object) => {
+    const result = await mcp.callTool({ name: `system_files__${op}`, arguments: args });
+    expect(result.isError, JSON.stringify(result.content)).toBeFalsy();
+    return json(result);
+  };
+  const list = async (uri: string) =>
+    (await call("list", { uri })).entries.map((e: Json) => e.name).sort();
+
+  expect((await call("new-folder", { uri: "resource://notes", name: "docs" })).uri).toBe(
+    "resource://notes/docs",
+  );
+  expect((await call("rename", { uri: "resource://notes/a.md", name: "b.md" })).uri).toBe(
+    "resource://notes/b.md",
+  );
+  const copy = (await call("duplicate", { uri: "resource://notes/b.md" })).uri;
+  expect(await list("resource://notes")).toEqual(["b.md", "docs", copy.split("/").pop()].sort());
+  await call("move", { from: copy, to: "resource://notes/docs" });
+  await call("copy-to", { from: ["resource://notes/b.md"], to: "resource://notes/docs" });
+  await call("new-folder", { uri: "resource://notes", name: "archive" });
+  await call("move-to", { from: ["resource://notes/b.md"], to: "resource://notes/archive" });
+  expect(await list("resource://notes")).toEqual(["archive", "docs"]);
+  expect(await list("resource://notes/archive")).toEqual(["b.md"]);
+  expect((await list("resource://notes/docs")).length).toBe(2);
+  // without a name, rename and new-folder would ask: refused with no page, as delete is
+  const asked = await mcp.callTool({
+    name: "system_files__rename",
+    arguments: { uri: "resource://notes/archive/b.md" },
+  });
+  expect(asked.isError).toBe(true);
+  await mcp.close();
+});
