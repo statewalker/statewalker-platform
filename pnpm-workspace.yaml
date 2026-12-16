@@ -80,6 +80,11 @@ catalog:
   "@types/node": ^26.6.4
   import-meta-resolve: ^4.2.0
   jsdom: ^31.0.0
+  # apps/platform-model: the JavaScript fragment's parser, the image fragment's JPEG encoder
+  # (statewalker-root#705).
+  "@lezer/common": ^1.5.6
+  "@lezer/javascript": ^1.5.6
+  jpeg-js: ^0.4.4
   rimraf: ^6.1.5
   sucrase: ^3.35.1
   tsdown: ^0.23.0
