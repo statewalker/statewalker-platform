@@ -74,24 +74,36 @@ function guard(
         },
       ],
     );
-    out = folderSafe(guarded, files, (path) => access(uriOf(path)) === "hidden");
+    out = folderSafe(guarded, files, (path) => {
+      const a = access(uriOf(path));
+      return { hidden: a === "hidden", writable: a === "write" || a === "admin" };
+    });
     byFiles.set(files, out);
   }
   return out;
 }
 
-/** A folder's own copy, move and remove act on everything under it, hidden entries too; for a
- * caller who has hidden entries there: a copy takes only what they see (entry by entry), and a
- * move or a remove is refused (it would move hidden files to paths the rules no longer hide, or
- * delete what they cannot see). */
-function folderSafe(guarded: FilesApi, raw: FilesApi, hidden: (path: string) => boolean): FilesApi {
+/** A folder's own copy, move and remove act on everything under it, hidden and read-only
+ * entries too. For a caller with hidden entries there, a copy takes only what they see (entry by
+ * entry); with any entry they may not write (hidden or read-only), a move or a remove is refused:
+ * it would delete what they may not change, or move it to paths the rules no longer name. */
+function folderSafe(
+  guarded: FilesApi,
+  raw: FilesApi,
+  at: (path: string) => { hidden: boolean; writable: boolean },
+): FilesApi {
   const isFolder = async (path: string) => (await raw.stats(path))?.kind === "directory";
-  const holdsHidden = async (path: string) => {
-    for await (const e of raw.list(path, { recursive: true })) if (hidden(e.path)) return true;
+  const holds = async (
+    path: string,
+    test: (entry: { hidden: boolean; writable: boolean }) => boolean,
+  ) => {
+    for await (const e of raw.list(path, { recursive: true })) if (test(at(e.path))) return true;
     return false;
   };
+  const holdsHidden = (path: string) => holds(path, (e) => e.hidden);
+  const holdsLocked = (path: string) => holds(path, (e) => !e.writable);
   const refuse = (path: string) => {
-    throw new AuthError(403, `${path} holds entries you cannot see`);
+    throw new AuthError(403, `${path} holds entries you may not change`);
   };
   return new Proxy(guarded, {
     get(target, key, receiver) {
@@ -108,7 +120,7 @@ function folderSafe(guarded: FilesApi, raw: FilesApi, hidden: (path: string) => 
         };
       if (key === "move" || key === "remove")
         return async (path: string, ...rest: string[]) => {
-          if ((await isFolder(path)) && (await holdsHidden(path))) refuse(path);
+          if ((await isFolder(path)) && (await holdsLocked(path))) refuse(path);
           return (target[key] as (...a: string[]) => Promise<boolean>)(path, ...rest);
         };
       return Reflect.get(target, key, receiver);

@@ -79,6 +79,7 @@ import {
   pathAccess,
   type Role,
   redact,
+  resourceOf,
   revocationId,
   roleOf,
   type Subject,
@@ -1016,8 +1017,19 @@ export class RuntimeCell {
     });
   }
 
+  /** While path rules exist, only an owner changes the mounts: another mount of the same storage,
+   * or a project moved to another mount point, would show protected data at URIs no rule names.
+   * Without a caller (the runtime's own work), allowed. */
+  #mountChange(caller: string | undefined) {
+    if (!caller || !this.#rules().length) return;
+    const { user, level } = this.#callerSubject(caller);
+    if (level !== "admin")
+      throw new AuthError(403, `Only an owner changes the mounts of ${this.config.id}`, user);
+  }
+
   async addProject(declaration: string | ProjectDeclaration, caller?: string) {
     await this.#ready();
+    this.#mountChange(caller);
     const name = nameOf(declaration);
     if (isUserMount(declaration)) {
       this.#profileWrite(caller);
@@ -1040,8 +1052,24 @@ export class RuntimeCell {
     caller?: string,
   ) {
     await this.#ready();
+    this.#mountChange(caller);
     if (this.#userMounts().some((m) => m.name === name)) this.#profileWrite(caller);
+    const before = this.#ws.projects().find((p) => p.name === name)?.root;
     const project = this.#ws.updateProject(name, patch);
+    // the runtime's rules name URIs: they follow the project to its new mount point
+    const after = project.root;
+    if (before && before !== after) {
+      const config = this.config;
+      if (config.rules?.length) {
+        config.rules = config.rules.map((r) => {
+          const path = resourceOf(r.path);
+          return path === before || path.startsWith(`${before}/`)
+            ? { ...r, path: `${after}${path.slice(before.length)}` }
+            : r;
+        });
+        this.kv.put("config", config);
+      }
+    }
     if (this.#userMounts().some((m) => m.name === name)) {
       const mounts = await this.#readMounts();
       await this.#writeMounts(mounts.map((m) => (m.name === name ? project.options : m)));
@@ -1055,6 +1083,7 @@ export class RuntimeCell {
 
   async removeProject(name: string, caller?: string) {
     await this.#ready();
+    this.#mountChange(caller);
     if (this.#userMounts().some((m) => m.name === name)) {
       this.#profileWrite(caller);
       const mounts = await this.#readMounts();

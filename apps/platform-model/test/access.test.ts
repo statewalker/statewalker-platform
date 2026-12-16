@@ -20,7 +20,9 @@ import { ShowExplorer } from "../fragments/system.explorer/api.ts";
 import {
   CopyTo,
   Delete,
+  EditMount,
   ListFiles,
+  Mount,
   MoveTo,
   OpenResource,
   ReadFile,
@@ -330,4 +332,82 @@ test("consent is per app runtime: allowed in one, blocked in another", async () 
   // blocking an installed fragment removes it; its data stays (fragment-lifecycle)
   expect((await call(alice, "consent", notes, IMAGE, "block")).status).toBe(200);
   expect((await call(alice, "describe", notes)).value.fragments).not.toContain(IMAGE);
+});
+
+test("review #237: another spelling of a URI is the same resource to the rules", async () => {
+  const { h, run, content, carol, bob } = await shared();
+  for (const uri of [
+    "resource://notes/docs/x/../private/plan.md",
+    "resource://notes/docs/./private/plan.md",
+    "resource://notes/docs/%70rivate/plan.md",
+    "resource+html://notes/docs/%70rivate/plan.md",
+  ]) {
+    expect((await run(carol, ReadFile.id, { uri })).status).toBe(404);
+    expect((await run(bob, OutlineOf.id, { uri })).status).toBe(404);
+    expect((await content(carol, uri)).status).toBe(404);
+  }
+  for (const uri of [
+    "resource://notes/docs/%66ixed/terms.md",
+    "resource://notes/docs/a/../fixed/terms.md",
+  ])
+    expect((await run(carol, WriteFile.id, { uri, text: "PWNED" })).status).toBe(403);
+  h.sleep();
+});
+
+test("review #237: while rules exist, only an owner changes the mounts; the owner's move keeps them", async () => {
+  const { run, alice, carol, bob } = await shared();
+  expect((await run(carol, EditMount.id, { name: "notes", mountPoint: "elsewhere" })).status).toBe(
+    403,
+  );
+  expect(
+    (await run(carol, Mount.id, { name: "alias", backend: "sqlite", root: "notes" })).status,
+  ).toBe(403);
+  expect(
+    (await run(bob, ReadFile.id, { uri: "resource://alias/docs/private/plan.md" })).status,
+  ).not.toBe(200);
+  // the owner moves the project: the rules follow it
+  expect((await run(alice, EditMount.id, { name: "notes", mountPoint: "elsewhere" })).status).toBe(
+    200,
+  );
+  expect(
+    (await run(carol, ReadFile.id, { uri: "resource://elsewhere/docs/private/plan.md" })).status,
+  ).toBe(404);
+  expect(
+    (await run(carol, WriteFile.id, { uri: "resource://elsewhere/docs/fixed/terms.md", text: "x" }))
+      .status,
+  ).toBe(403);
+  expect(
+    (await run(alice, ReadFile.id, { uri: "resource://elsewhere/docs/private/plan.md" })).value
+      .text,
+  ).toContain("Secret");
+});
+
+test("review #237: a folder holding read-only entries is neither deleted, moved nor replaced by an editor", async () => {
+  const { call, run, alice, carol } = await shared();
+  const LOCKED = "resource://notes/a/locked/terms.md";
+  expect((await run(alice, WriteFile.id, { uri: LOCKED, text: "# Locked" })).status).toBe(200);
+  const rules = (await call(alice, "describe", RT)).value.rules;
+  await call(alice, "setRules", RT, [
+    ...rules,
+    { path: "resource://notes/a/locked", mode: "read" },
+  ]);
+  expect((await run(carol, Delete.id, { uri: "resource://notes/a", confirm: false })).status).toBe(
+    403,
+  );
+  expect(
+    (await run(carol, MoveTo.id, { from: ["resource://notes/a"], to: "resource://notes/docs" }))
+      .status,
+  ).toBe(403);
+  // replacing a clashing folder removes it first
+  await run(carol, WriteFile.id, { uri: "resource://notes/b/a/x.md", text: "x" });
+  expect(
+    (
+      await run(carol, CopyTo.id, {
+        from: ["resource://notes/b/a"],
+        to: "resource://notes",
+        onClash: "replace",
+      })
+    ).status,
+  ).toBe(403);
+  expect((await run(alice, ReadFile.id, { uri: LOCKED })).value.text).toBe("# Locked");
 });

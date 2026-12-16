@@ -66,11 +66,19 @@ export type Access = "hidden" | Level;
 const RANK: Readonly<Record<Access, number>> = { hidden: 0, read: 1, write: 2, admin: 3 };
 const lower = (a: Access, b: Access): Access => (RANK[a] <= RANK[b] ? a : b);
 
-/** A view URI's resource (`resource+html://notes/a.md?x` → `resource://notes/a.md`), without a
- * trailing slash. Any other string is returned as it is. */
+/** A URI's resource, in the one spelling the rules compare: a view URI's resource
+ * (`resource+html://notes/a.md?x` → `resource://notes/a.md`), its path read as the workspace
+ * reads it (core.kernel's `parseUri`: `.` and `..` resolved, `%xx` decoded), without a trailing
+ * slash. Any other string is returned as it is. */
 export function resourceOf(uri: string): string {
-  const m = /^resource(?:\+[\w.-]+)?:\/\/([^?#]*)/.exec(uri);
-  return m ? `resource://${(m[1] ?? "").replace(/\/+$/, "")}` : uri;
+  if (!/^resource(?:\+[\w.-]+)?:\/\//.test(uri)) return uri;
+  try {
+    const url = new URL(uri);
+    const path = decodeURIComponent(url.pathname).replace(/^\/+|\/+$/g, "");
+    return `resource://${url.hostname}${path ? `/${path}` : ""}`;
+  } catch {
+    return uri; // not a URI the workspace opens either
+  }
 }
 
 const escapeRegExp = (s: string) => s.replace(/[.+^${}()|[\]\\]/g, "\\$&");
