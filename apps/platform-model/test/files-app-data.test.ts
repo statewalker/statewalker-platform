@@ -51,13 +51,19 @@ class Dir implements DirectoryLike {
   }
   async getDirectoryHandle(name: string, o?: { create?: boolean }) {
     let d = this.children.get(name);
-    if (!d && o?.create) this.children.set(name, (d = new Dir(name)));
+    if (!d && o?.create) {
+      d = new Dir(name);
+      this.children.set(name, d);
+    }
     if (!(d instanceof Dir)) throw new DOMException(`no ${name}`, "NotFoundError");
     return d;
   }
   async getFileHandle(name: string, o?: { create?: boolean }) {
     let f = this.children.get(name);
-    if (!f && o?.create) this.children.set(name, (f = new File(name)));
+    if (!f && o?.create) {
+      f = new File(name);
+      this.children.set(name, f);
+    }
     if (!(f instanceof File)) throw new DOMException(`no ${name}`, "NotFoundError");
     return f;
   }
