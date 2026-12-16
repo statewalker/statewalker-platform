@@ -10,6 +10,7 @@ import {
   createKernel,
   createMemoryRecords,
   createProfileArchiveStore,
+  FragmentInstallError,
   FragmentLifecycleError,
   failedFragmentsSlot,
   fragmentRecordKey,
@@ -230,5 +231,67 @@ describe("onArchiveChange", () => {
     const { a } = await twoTabs();
     await expect(a.kernel.upgrade(A, serverArchive("0.9.0"))).rejects.toThrow();
     expect(a.changed).toEqual([]);
+  });
+});
+
+// statewalker/statewalker-platform#138: a kernel's install never rolls back a record another
+// kernel sharing it upgraded (a host's next start that read the record before the upgrade).
+describe("install over a record another kernel upgraded", () => {
+  /** A fresh kernel on the same records and store: a host's next start. */
+  const nextStart = (records: ReturnType<typeof createMemoryRecords>) =>
+    createKernel({
+      platform: { version: "1.0.0", bindings: [] },
+      records,
+      archives: createProfileArchiveStore(records),
+    });
+
+  it("installs the recorded archive, keeping the record and its upgrade", async () => {
+    const { records, a, v1 } = await twoTabs();
+    const v2 = serverArchive("1.1.0");
+    await a.kernel.upgrade(A, v2);
+    const record = await records.get(fragmentRecordKey(A));
+
+    const kernel = nextStart(records);
+    const [installed] = await kernel.install([v1]);
+    expect(installed?.manifest.version).toBe("1.1.0");
+    expect(installed?.archive).toBe(await archiveHash(v2));
+    // As written by any install: installed, not enabled yet (the host enables it next).
+    expect(await records.get(fragmentRecordKey(A))).toEqual({
+      ...(record as object),
+      enabled: false,
+    });
+    expect((await kernel.upgradeOf(A))?.from.version).toBe("1.0.0");
+  });
+
+  it("refuses, changing nothing, when the recorded archive is not in the store", async () => {
+    const { records, a, v1 } = await twoTabs();
+    const v2 = serverArchive("1.1.0");
+    await a.kernel.upgrade(A, v2);
+    await records.delete(profileArchiveKey(await archiveHash(v2)));
+    const record = await records.get(fragmentRecordKey(A));
+
+    const kernel = nextStart(records);
+    await expect(kernel.install([v1])).rejects.toThrow(FragmentInstallError);
+    await expect(kernel.install([v1])).rejects.toThrow(/not in the store/);
+    expect(await records.get(fragmentRecordKey(A))).toEqual(record);
+    expect(kernel.slots.get(installedFragmentsSlot, A)).toBeFalsy();
+  });
+
+  it("records a first install, and an app update over a record with no upgrade, as before", async () => {
+    const records = createMemoryRecords();
+    const v1 = serverArchive("1.0.0");
+    await nextStart(records).install([v1]);
+    expect(await records.get(fragmentRecordKey(A))).toMatchObject({
+      version: "1.0.0",
+      archive: await archiveHash(v1),
+    });
+    // The app serves 1.1.0 and the record holds no upgrade: the served archive is installed.
+    const v11 = serverArchive("1.1.0");
+    const [updated] = await nextStart(records).install([v11]);
+    expect(updated?.manifest.version).toBe("1.1.0");
+    expect(await records.get(fragmentRecordKey(A))).toMatchObject({
+      version: "1.1.0",
+      archive: await archiveHash(v11),
+    });
   });
 });

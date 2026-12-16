@@ -699,7 +699,51 @@ export function createKernel(options: KernelOptions): Kernel {
     return { read, refusals };
   }
 
-  async function install(archives: readonly FragmentFiles[], core: boolean) {
+  /**
+   * The archives to install, each one of another version than its fragment's record names when
+   * that record holds an upgrade (another kernel sharing the records upgraded it, or rolled it
+   * forward, statewalker/statewalker-platform#138) replaced by the archive the record names, from
+   * the store: an install never rolls such a record back to another version. Installed as given:
+   * a fragment with no record, or whose record holds no upgrade (the app's update replaces its
+   * archive: the boot installs the served one); another build of the recorded version; and core
+   * fragments, which are never upgraded.
+   */
+  async function recordedArchives(
+    archives: readonly FragmentFiles[],
+    core: boolean,
+  ): Promise<FragmentFiles[]> {
+    if (core) return [...archives];
+    const refusals: Refusal[] = [];
+    const chosen: FragmentFiles[] = [];
+    for (const files of archives) {
+      const manifest = parseJsonc(files["fragment.jsonc"] ?? "").value as
+        | { id?: unknown; version?: unknown }
+        | undefined;
+      const id = manifest?.id;
+      const record = typeof id === "string" ? await readRecord(id) : undefined;
+      if (
+        !record?.upgrade ||
+        record.version === manifest?.version ||
+        record.archive === (await archiveHash(files))
+      ) {
+        chosen.push(files);
+        continue;
+      }
+      const recorded = await archiveStore.get(record.archive);
+      if (recorded) chosen.push(recorded);
+      else
+        refusals.push({
+          id: id as string,
+          code: "recorded-archive-missing",
+          message: `"${id}" was upgraded to the archive ${record.archive}, which is not in the store: installing another one would roll its record back`,
+        });
+    }
+    if (refusals.length > 0) throw new FragmentInstallError(refusals);
+    return chosen;
+  }
+
+  async function install(given: readonly FragmentFiles[], core: boolean) {
+    const archives = await recordedArchives(given, core);
     const { read, refusals } = await prepareInstall(archives, core);
     if (refusals.length > 0) throw new FragmentInstallError(refusals);
     const result: InstalledFragment[] = [];
