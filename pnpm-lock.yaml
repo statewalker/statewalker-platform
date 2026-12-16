@@ -462,6 +462,9 @@ importers:
       '@statewalker/ui.view.shadcn':
         specifier: workspace:^
         version: link:../../packages-react/ui.view.shadcn
+      '@statewalker/webrun-files-mem':
+        specifier: 'catalog:'
+        version: 0.12.0
       dockview-react:
         specifier: 'catalog:'
         version: 8.9.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -478,6 +481,9 @@ importers:
       '@statewalker/app-shell.node':
         specifier: workspace:^
         version: link:../../packages/app-shell.node
+      '@statewalker/cellb-ingress':
+        specifier: 'catalog:'
+        version: '@statewalker/cellb@0.26.0(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.0))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)'
       '@tailwindcss/cli':
         specifier: 'catalog:'
         version: 4.3.5
@@ -1121,6 +1127,9 @@ importers:
       '@statewalker/ui.view.shadcn':
         specifier: workspace:^
         version: link:../../packages-react/ui.view.shadcn
+      '@statewalker/webrun-files-mem':
+        specifier: 'catalog:'
+        version: 0.12.0
       dockview-react:
         specifier: 'catalog:'
         version: 8.9.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -1134,6 +1143,9 @@ importers:
       '@statewalker/app-shell.node':
         specifier: workspace:^
         version: link:../../packages/app-shell.node
+      '@statewalker/cellb-ingress':
+        specifier: 'catalog:'
+        version: '@statewalker/cellb@0.26.0(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.0))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)'
       '@tailwindcss/cli':
         specifier: 'catalog:'
         version: 4.3.5
@@ -15045,7 +15057,7 @@ snapshots:
       '@statewalker/webrun-rpc': 0.17.0
       '@statewalker/webrun-streams': 0.6.2
       '@statewalker/webrun-streams-ws': 0.5.3
-      acorn: 8.19.0
+      acorn: 8.19.2
       assert: 2.1.0
       buffer: 6.0.3
       capnp-es: 0.0.17(typescript@7.0.2)
@@ -15055,7 +15067,7 @@ snapshots:
       sqlite-vec: 0.1.9
       util: 0.12.5
       worker-timers: 8.0.34
-      ws: 8.23.0
+      ws: 8.23.1
     optionalDependencies:
       '@statewalker/webrun-modules': 0.4.0
       '@statewalker/webrun-site-builder': 0.3.1(@statewalker/webrun-files@0.12.0)
@@ -15084,7 +15096,7 @@ snapshots:
       '@statewalker/webrun-rpc': 0.17.0
       '@statewalker/webrun-streams': 0.6.2
       '@statewalker/webrun-streams-ws': 0.5.3
-      acorn: 8.19.0
+      acorn: 8.19.2
       assert: 2.1.0
       buffer: 6.0.3
       capnp-es: 0.0.17(typescript@7.0.2)
@@ -15094,7 +15106,7 @@ snapshots:
       sqlite-vec: 0.1.9
       util: 0.12.5
       worker-timers: 8.0.34
-      ws: 8.23.0
+      ws: 8.23.1
     optionalDependencies:
       '@statewalker/webrun-modules': 0.4.0
       '@statewalker/webrun-site-builder': 0.3.1(@statewalker/webrun-files@0.12.0)
@@ -16057,12 +16069,12 @@ snapshots:
 
   acorn-globals@7.0.1:
     dependencies:
-      acorn: 8.19.0
+      acorn: 8.19.2
       acorn-walk: 8.3.5
 
   acorn-walk@8.3.5:
     dependencies:
-      acorn: 8.19.0
+      acorn: 8.19.2
 
   acorn@8.19.0: {}
 
