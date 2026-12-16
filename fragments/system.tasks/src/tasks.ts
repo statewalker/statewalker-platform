@@ -160,9 +160,15 @@ export function createSystemTasks(options: SystemTasksOptions): SystemTasks {
   const store: QueueStore = chosen;
   const P = TASKS_PROJECT;
   const own: QueueReaderData = { id: TASKS_PRINCIPAL, destinations: [], admin: true };
+  // Every home this page has used, kept after a Move or a removal: tasks left in an old home's
+  // queue are still cancelled and read there. One entry per home, not per task: bounded.
+  const knownHomes = new Set<QueueStore>();
   /** The queue on `fragment`'s home: another host's, or this one's. */
-  const homeOf = (fragment: string | undefined): QueueStore =>
-    (fragment !== undefined ? options.storeOf?.(fragment) : undefined) ?? store;
+  const homeOf = (fragment: string | undefined): QueueStore => {
+    const home = (fragment !== undefined ? options.storeOf?.(fragment) : undefined) ?? store;
+    if (home !== store) knownHomes.add(home);
+    return home;
+  };
   /**
    * The queues a task of this host may live in: this host's, then the homes of the installed
    * fragments placed elsewhere. Asked afresh at each read, never remembered in page memory, so a
@@ -170,12 +176,11 @@ export function createSystemTasks(options: SystemTasksOptions): SystemTasks {
    * (statewalker-platform#82).
    */
   const queues = (): QueueStore[] => {
-    const all = new Set<QueueStore>([store]);
     for (const id of slots.getSnapshot(installedFragmentsSlot).keys()) {
       const home = options.storeOf?.(id);
-      if (home) all.add(home);
+      if (home && home !== store) knownHomes.add(home);
     }
-    return [...all];
+    return [store, ...knownHomes];
   };
   const unknown = (error: unknown) => (error as { code?: unknown })?.code === "ENOENT";
   /**
@@ -185,21 +190,22 @@ export function createSystemTasks(options: SystemTasksOptions): SystemTasks {
    */
   async function onItsQueue<T>(run: (queue: QueueStore) => Promise<T>): Promise<T> {
     const [here, ...homes] = queues();
-    let refusal: unknown;
     try {
       return await run(here as QueueStore);
     } catch (error) {
+      // This host's queue refuses for another reason than not knowing it: that is the answer.
       if (!unknown(error)) throw error;
-      refusal = error;
-    }
-    for (const home of homes) {
-      try {
-        return await run(home);
-      } catch (error) {
-        if (!unknown(error)) throw error;
+      // A home that cannot be reached, or does not know it, never hides the others; when none
+      // holds it, this host's refusal is the answer.
+      for (const home of homes) {
+        try {
+          return await run(home);
+        } catch (e) {
+          if (!unknown(e)) onError(e);
+        }
       }
+      throw error;
     }
-    throw refusal;
   }
   const runners = new Map<string, { stop: AbortController; home: QueueStore }>();
   let lastEntries: readonly CommandEntry[] = [];
@@ -515,9 +521,20 @@ export function createSystemTasks(options: SystemTasksOptions): SystemTasks {
       let home = store;
       let jobs: TaskJob[] = [];
       for (const queue of queues()) {
-        jobs = await queue.jobsOf(P, task);
-        home = queue;
-        if (jobs.length > 0) break;
+        let found: TaskJob[];
+        try {
+          found = await queue.jobsOf(P, task);
+        } catch (error) {
+          // This host's own index answers; a home that cannot be reached is skipped.
+          if (queue === store) throw error;
+          onError(error);
+          continue;
+        }
+        if (found.length > 0) {
+          jobs = found;
+          home = queue;
+          break;
+        }
       }
       if (isUser(context.caller)) return { jobs };
       // A gated caller reads only the jobs of its own tasks: those its job reads would allow.
