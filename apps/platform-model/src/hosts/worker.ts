@@ -80,7 +80,7 @@ export class AppRuntimeDO extends Cell {
 
 export class FragmentDO extends Cell {
   kind = "fragment" as const;
-  cell = new FragmentCell(this.ctx.storage, catalog);
+  cell = new FragmentCell(this.ctx.storage, catalog, this.env.RUNTIME);
 }
 
 export class ProfileDO extends Cell {

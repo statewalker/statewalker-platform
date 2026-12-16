@@ -19,15 +19,19 @@
 // Every value goes in as a parameter (the `datalog` template), never into the Datalog text.
 
 import { Biscuit, Datalog, datalog, type VerifiedBiscuit } from "@statewalker/webrun-biscuit";
+import { levelOf, type Role } from "./paths.js";
+
+export * from "./paths.js";
 
 export type Level = "read" | "write" | "admin";
 
-/** A token that is missing, forged or expired (401), or a request the authorizer refuses (403). */
+/** A token that is missing, forged or expired (401), a request the authorizer refuses (403), or a
+ * resource the caller may not see (404: a hidden path answers as a missing one). */
 export class AuthError extends Error {
-  readonly status: 401 | 403;
+  readonly status: 401 | 403 | 404;
   /** The token's user, when the token held but the request was refused. */
   readonly user?: string;
-  constructor(status: 401 | 403, message: string, user?: string) {
+  constructor(status: 401 | 403 | 404, message: string, user?: string) {
     super(message);
     this.status = status;
     this.user = user;
@@ -40,14 +44,22 @@ export const hex = (bytes: Uint8Array) =>
 const unhex = (text: string) =>
   Uint8Array.from(text.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16));
 
-/** A session token for `user`, signed with the root key; `ttl` in milliseconds. */
+/** A session token for `user`, signed with the root key; `ttl` in milliseconds. `teams`: the
+ * teams the issuer knows the user is a member of (the identity layer's, HTTPeers teams): a team
+ * holds a place in an access list like a user, and its membership is never copied into a runtime. */
 export function issueToken(
   secretKey: string,
   user: string,
-  { ttl = 3_600_000, now = Date.now() }: { ttl?: number; now?: number } = {},
+  {
+    ttl = 3_600_000,
+    now = Date.now(),
+    teams = [],
+  }: { ttl?: number; now?: number; teams?: readonly string[] } = {},
 ): string {
   const code = datalog`user(${user});`.add`session(${crypto.randomUUID()});`
-    .add`expires(${new Date(now + ttl)});`.raw("check if time($t), expires($e), $t < $e;");
+    .add`expires(${new Date(now + ttl)});`;
+  for (const team of teams) code.add`team(${team});`;
+  code.raw("check if time($t), expires($e), $t < $e;");
   return Biscuit.build(unhex(secretKey), code.source, { params: code.params }).toBase64();
 }
 
@@ -69,12 +81,21 @@ const read = (verified: VerifiedBiscuit, rule: string): unknown => {
   return term && "v" in term ? term.v : undefined;
 };
 
-/** The token's user, once its signature holds and it has not expired; throws a 401 otherwise. */
+/** Every value of a one-term rule, from the token's first block and the authorizer only. */
+const readAll = (verified: VerifiedBiscuit, rule: string): unknown[] =>
+  verified
+    .evaluate("allow if true;")
+    .query(rule)
+    .map((f) => f.terms[0])
+    .flatMap((t) => (t && "v" in t ? [t.v] : []));
+
+/** The token's user and teams, once its signature holds and it has not expired; throws a 401
+ * otherwise. A team named in a narrowing block counts for nothing. */
 export function verifyToken(
   token: string | undefined,
   publicKey: string,
   now = Date.now(),
-): { user: string; verified: VerifiedBiscuit } {
+): { user: string; teams: string[]; verified: VerifiedBiscuit } {
   if (!token) throw new AuthError(401, "No token");
   let verified: VerifiedBiscuit;
   try {
@@ -88,7 +109,10 @@ export function verifyToken(
   // a date term: seconds since the epoch
   if (typeof expires !== "bigint") throw new AuthError(401, "A token without an expiry");
   if (Number(expires) * 1000 <= now) throw new AuthError(401, "The token expired");
-  return { user, verified };
+  const teams = readAll(verified, "t($t) <- team($t)").filter(
+    (t): t is string => typeof t === "string",
+  );
+  return { user, teams, verified };
 }
 
 /** The token of a request: `Authorization: Bearer …`, or `?token=` (a WebSocket's URL). */
@@ -106,8 +130,8 @@ export interface Facts {
   needs: Level;
   command?: { id: string; access: Level; expose: readonly string[] };
   resource?: string;
-  /** The runtime's access list: user -> level. */
-  rights: Record<string, Level>;
+  /** The runtime's access list: user or team -> level (or role). */
+  rights: Record<string, Level | Role>;
   /** The peer the request came from, as HTTPeers proved it (src/hosts/peers.ts). */
   peer?: string;
   /** Revoked tokens' ids (`revocationId`): such a token, or one narrowed from it, is a 401. */
@@ -116,11 +140,34 @@ export interface Facts {
 
 const POLICY = `
 holds($u, "admin") <- user($u), owner($u);
+holds($u, "admin") <- user($u), team($t), owner($t);
 holds($u, $l) <- user($u), runtime($r), right($u, $r, $l);
+holds($u, $l) <- user($u), team($t), runtime($r), right($t, $r, $l);
 covers("admin", "admin"); covers("admin", "write"); covers("admin", "read");
 covers("write", "write"); covers("write", "read"); covers("read", "read");
 allow if holds($u, $l), needs($n), covers($l, $n);
 `;
+
+const RANK: Record<Level, number> = { read: 1, write: 2, admin: 3 };
+
+/** A principal's level on a runtime, from its owner (a user or a team) and its access list (users
+ * and teams, by level or role): the highest that names the user or one of their teams. */
+export function memberLevel(
+  who: { user: string; teams?: readonly string[] },
+  owner: string,
+  rights: Readonly<Record<string, Level | Role>>,
+): Level | undefined {
+  const names = [who.user, ...(who.teams ?? [])];
+  if (names.includes(owner)) return "admin";
+  let best: Level | undefined;
+  for (const name of names) {
+    const given = rights[name];
+    if (!given) continue;
+    const level = levelOf(given);
+    if (!best || RANK[level] > RANK[best]) best = level;
+  }
+  return best;
+}
 
 /** May `token` write `owner`'s profile (a user-scope setting)? Only a token of that owner: the
  * caller's own token, carried with the call on the server (`CommandScope.caller`), never the
@@ -145,13 +192,21 @@ export function authorizeProfileWrite(
 }
 
 /** Verifies the token, then decides the request; returns the user, or throws a 401 or 403. */
-export function authorize(
+export const authorize = (
   token: string | undefined,
   publicKey: string,
   facts: Facts,
   now = Date.now(),
-): string {
-  const { user, verified } = verifyToken(token, publicKey, now);
+): string => authorized(token, publicKey, facts, now).user;
+
+/** `authorize`, returning the teams the token names as well (one verification for both). */
+export function authorized(
+  token: string | undefined,
+  publicKey: string,
+  facts: Facts,
+  now = Date.now(),
+): { user: string; teams: string[] } {
+  const { user, teams, verified } = verifyToken(token, publicKey, now);
   if (facts.revoked?.length && verified.isRevoked(new Set(facts.revoked)))
     throw new AuthError(401, "The token was revoked");
   const code = new Datalog().add`runtime(${facts.runtime}); owner(${facts.owner});`
@@ -163,12 +218,13 @@ export function authorize(
   }
   if (facts.resource) code.add`resource(${facts.resource});`;
   if (facts.peer) code.add`peer(${facts.peer});`;
-  for (const [u, l] of Object.entries(facts.rights)) code.add`right(${u}, ${facts.runtime}, ${l});`;
+  for (const [u, l] of Object.entries(facts.rights))
+    code.add`right(${u}, ${facts.runtime}, ${levelOf(l)});`;
   code.raw(POLICY);
   const result = verified.authorize(code.source, { params: code.params });
   if (result.kind !== "ok") {
     const what = c ? `${facts.operation} ${c.id}` : facts.operation;
     throw new AuthError(403, `${user} may not ${what} on ${facts.runtime}`, user);
   }
-  return user;
+  return { user, teams };
 }

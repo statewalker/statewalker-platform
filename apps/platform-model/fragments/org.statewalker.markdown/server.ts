@@ -13,7 +13,13 @@ export const server = defineServer({
     kv.put("recent", recent);
     return recent;
   },
-  recent: ({ kv }) => kv.get<string[]>("recent") ?? [],
+  /** The list, as far as the call's principal may read it (all of it for the runtime's own
+   * work): derived data is checked where it is kept (statewalker-root#740). */
+  recent: async ({ kv, access }) => {
+    const recent = kv.get<string[]>("recent") ?? [];
+    const seen = await access.check(recent);
+    return recent.filter((uri) => seen[uri] !== "hidden");
+  },
 });
 
 export type Link = FragmentLink<typeof server, typeof settings>;

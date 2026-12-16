@@ -966,6 +966,58 @@ export async function scenario({
     });
     assert.equal(write.isError, true);
     show("system_files__write with a read token", write.content[0].text);
+
+    step(
+      "17. Identity and access: no token, no attach; a narrowed token stays narrow; hidden paths",
+    );
+    const post = async (token: string | undefined, method: string, ...args: unknown[]) => {
+      const res = await edge.fetch(
+        new Request(`http://local/api/runtime/${method}`, {
+          method: "POST",
+          headers: token ? { authorization: `Bearer ${token}` } : {},
+          body: JSON.stringify({ name: A, args }),
+        }),
+      );
+      return { status: res.status, ...((await res.json()) as Json) };
+    };
+    const refused = {
+      none: (await post(undefined, "attach")).status,
+      forged: (await post("not-a-token", "attach")).status,
+    };
+    show("attach without a valid token", refused);
+    assert.deepEqual(refused, { none: 401, forged: 401 });
+    const owner = await edge.login("alice");
+    const reader = attenuate(
+      owner,
+      'check if operation("run"), command($c), class($c, "read"), exposed($c, "agent");',
+    );
+    const narrowed = {
+      read: (await post(reader, "run", ReadFile.id, { uri: README })).status,
+      write: (await post(reader, "run", WriteFile.id, { uri: README, text: "no" })).status,
+      attach: (await post(reader, "attach")).status,
+      share: (await post(reader, "share", "eve", "owner")).status,
+    };
+    show("a token narrowed to agent reads", narrowed);
+    assert.deepEqual(narrowed, { read: 200, write: 403, attach: 403, share: 403 });
+    const SECRET = "resource://notes/private/salaries.md";
+    assert.equal((await post(owner, "run", WriteFile.id, { uri: SECRET, text: "x" })).status, 200);
+    await post(owner, "share", "carol", "viewer");
+    await post(owner, "setRules", [
+      { path: "resource://notes/private", mode: "hidden", role: "viewer" },
+    ]);
+    const carol = await edge.login("carol");
+    const seen = (
+      await post(carol, "run", ListFiles.id, { uri: "resource://notes" })
+    ).value.entries.map((e: Json) => e.name);
+    const hidden = {
+      listed: seen.includes("private"),
+      read: (await post(carol, "run", ReadFile.id, { uri: SECRET })).status,
+      write: (await post(carol, "run", WriteFile.id, { uri: README, text: "no" })).status,
+    };
+    show("a viewer, with notes/private hidden from viewers", hidden);
+    assert.deepEqual(hidden, { listed: false, read: 404, write: 403 });
+    await post(owner, "setRules", []);
+    await post(owner, "share", "carol", null);
   }
 
   step("17. Export with data, import under a new id; remove (the host's alarm set), restore");
