@@ -207,6 +207,11 @@ export class Project extends Adaptable {
     return `resource://${this.mountPoint}`;
   }
 
+  /** The resources made so far (each `resource(path)` call keeps its handle). */
+  resources(): Resource[] {
+    return [...this.#resources.values()];
+  }
+
   resource(path: string): Resource {
     let resource = this.#resources.get(path);
     if (!resource) {
