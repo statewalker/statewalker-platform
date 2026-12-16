@@ -44,7 +44,7 @@ export default defineConfig({
       ...(runtimeSuite ? [] : RUNTIME_SUITE),
       ...(seam2Suite ? [] : SEAM2_ALL),
     ],
-    // One file at a time there: each starts its runtime's processes (workerd, celld), and the
+    // One file at a time there: each starts its runtime's processes (workerd), and the
     // test of a failed wrangler launch counts them.
     fileParallelism: !runtimeSuite,
     // The browser tests start a server and Chromium once per file.

@@ -11,7 +11,6 @@
     "start:browser": "app-shell launch browser",
     "start:node": "app-shell launch node",
     "start:wrangler": "app-shell launch wrangler",
-    "start:celld": "app-shell launch celld",
     "tour": "node scripts/tour.mjs",
     "test": "vitest run",
     "test:runtimes": "node scripts/test-runtimes.mjs",

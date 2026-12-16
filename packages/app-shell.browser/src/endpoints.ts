@@ -110,8 +110,8 @@ export function serveOverServiceWorker(
 }
 
 /**
- * Serve the requests the page's server relays (launch configurations `node`, `wrangler` and
- * `celld`): an event stream of `{ id, request }` and of pings `{ id, ping }`, each event
+ * Serve the requests the page's server relays (launch configurations `node` and
+ * `wrangler`): an event stream of `{ id, request }` and of pings `{ id, ping }`, each event
  * acknowledged on receipt and each answer posted back (app-shell.node's relay.mjs). Returns the
  * disposer.
  */

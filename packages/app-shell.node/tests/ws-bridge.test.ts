@@ -4,7 +4,7 @@
 // a malformed upgrade must not take the server down, and a handshake `ws` refuses must not leave
 // the fragment DO's socket accepted with no peer.
 //
-// wrangler and celld (statewalker/statewalker-platform#121): the page's socket bridged to a socket
+// wrangler (statewalker/statewalker-platform#121): the page's socket bridged to a socket
 // to the server half's dev server, here a stub `ws` server: it carries the launch's secret and the
 // page's subprotocols, not this connection's headers; messages and closes go both ways; a refusal
 // reaches the page as its status; a failing upstream closes only that socket.
@@ -139,7 +139,7 @@ const next = <T>(emitter: WebSocket, event: string) =>
 /** A valid handshake key (16 bytes, base64), made here rather than written out. */
 const KEY = Buffer.from("a sample nonce!!").toString("base64");
 
-describe("the wrangler and celld launches' upgrade path", () => {
+describe("the wrangler launch's upgrade path", () => {
   const SECRET = "the-launch-secret";
   const cleanup: (() => Promise<void>)[] = [];
   afterEach(async () => {

@@ -8,16 +8,17 @@
 //   node      CellB on Node: one fragment host holding every server half (`createFragmentHost`),
 //             its data under `--data` (memory by default); `/peers/<peer-id>/fragments/…` too;
 //   wrangler  `wrangler dev` (workerd), one per server half, each fragment's Worker routing
-//             `/fragments/<id>/…` to its fragment DO; this server forwards to it;
-//   celld     `celld dev`, the same way: one per server half, bundled by wrangler (`deploy
-//             --dry-run`), the binary at CELLD_BIN, else ~/.cache/celld/celld
+//             `/fragments/<id>/…` to its fragment DO; this server forwards to it
 //             (statewalker/statewalker-root#279).
+//
+// celld left the target runtimes (statewalker-root ADR 2026-12-11-app-runtimes-and-fragment-instances,
+// point 8; statewalker/statewalker-root#737): it has no launch configuration.
 //
 // Each server configuration runs the version of a server half an upgrade or a rollback swapped in
 // (`POST /_launch/fragments/<id>/version`, statewalker/statewalker-root#262 and #543), its data
-// kept; wrangler and celld apply its class migrations as dev-migrations.mjs says.
+// kept; wrangler applies its class migrations as dev-migrations.mjs says.
 //
-//   app-shell launch <browser|node|wrangler|celld> [--port 4173] [--data <dir>] [--peer-id <id>]
+//   app-shell launch <browser|node|wrangler> [--port 4173] [--data <dir>] [--peer-id <id>]
 //
 // Discovery and the endpoints (statewalker/statewalker-root#260), on `node` and `wrangler` here (on
 // `browser`, the ServiceWorker: app-shell.browser\'s fragments-sw.ts), each also under `/peers/<peer-id>/`:
@@ -43,18 +44,13 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
-  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { APP_NAME, APP_PACKAGE, APP_ROOT } from "./app-root.mjs";
-import { celldBin } from "./runtimes.mjs";
-
-export { celldBin };
 
 import {
   planWranglerMigrations,
@@ -737,124 +733,12 @@ async function wranglerDevOnce({ id, dir }, { persistTo, secret }) {
   };
 }
 
-/** The esbuild binary wrangler depends on. */
-function esbuildBin() {
-  const wrangler = realpathSync(join(ROOT, "node_modules", "wrangler", "package.json"));
-  const pkg = createRequire(wrangler).resolve("esbuild/package.json");
-  return join(dirname(pkg), "bin", "esbuild");
-}
-
-/** A child process in its own group, stopped as a whole, and whenever this process exits. */
-function spawnGroup(bin, args, options) {
-  const child = spawn(bin, args, { ...options, stdio: ["ignore", "pipe", "pipe"], detached: true });
-  const killGroup = (signal) => {
-    try {
-      process.kill(-(/** @type {number} */ (child.pid)), signal);
-    } catch {
-      // gone already
-    }
-  };
-  const onExit = () => killGroup("SIGKILL");
-  process.once("exit", onExit);
-  child.once("exit", () => process.off("exit", onExit));
-  let log = "";
-  child.stdout?.on("data", (d) => (log += d));
-  child.stderr?.on("data", (d) => (log += d));
-  return { child, killGroup, log: () => log };
-}
-
-/**
- * `celld dev` for one server half; resolves once it answers. celld bundles nothing the way
- * wrangler does, and writes its state (`.celld/`) beside the project, so the project it runs is
- * a folder of this launch's state: the Worker as wrangler bundles it for Cloudflare (`deploy
- * --dry-run`), and a `wrangler.json` naming it, with the source's bindings and migrations and the
- * launch's secret as a var. Removing that folder removes the server half's data.
- */
-async function celldDev({ id, dir }, { persistTo, secret }) {
-  const bin = celldBin();
-  if (!existsSync(bin))
-    throw new Error(`celld not found at ${bin}: set CELLD_BIN, or download celld there`);
-  const project = join(persistTo, id);
-  mkdirSync(project, { recursive: true });
-  const wranglerBin = join(ROOT, "node_modules", ".bin", "wrangler");
-  const bundled = join(project, "bundle");
-  // Bundled afresh each start: the file is named after the entry, which differs for a server half
-  // with secrets (sealed-vars.mjs), so an earlier bundle must not be the one celld runs.
-  rmSync(bundled, { recursive: true, force: true });
-  await new Promise((done, failed) => {
-    const run = spawnGroup(wranglerBin, ["deploy", "--dry-run", "--outdir", bundled], {
-      cwd: dir,
-      env: { ...process.env, WRANGLER_SEND_METRICS: "false", CI: "1" },
-    });
-    run.child.once("exit", (code) =>
-      code === 0
-        ? done(undefined)
-        : failed(
-            new Error(`wrangler could not bundle ${id} for celld:\n${run.log().slice(-2000)}`),
-          ),
-    );
-  });
-  const source = wranglerConfig(dir);
-  const bundle = readdirSync(bundled).find((f) => /\.m?js$/.test(f));
-  if (!bundle) throw new Error(`wrangler wrote no bundle of ${id} for celld`);
-  const { main: _main, $schema: _schema, ...config } = source;
-  writeFileSync(
-    join(project, "wrangler.json"),
-    JSON.stringify(
-      {
-        ...config,
-        main: `bundle/${bundle}`,
-        vars: { ...(config.vars ?? {}), ...(secret ? { LAUNCH_SECRET: secret } : {}) },
-      },
-      null,
-      2,
-    ),
-  );
-  const port = await freePort();
-  const { child, killGroup, log } = spawnGroup(bin, ["dev", ".", "--port", String(port)], {
-    cwd: project,
-    // celld bundles the project with esbuild, which it does not ship: the one wrangler uses.
-    env: { ...process.env, CELLD_ESBUILD: process.env.CELLD_ESBUILD ?? esbuildBin() },
-  });
-  const base = `http://127.0.0.1:${port}`;
-  for (let i = 0; ; i++) {
-    if (child.exitCode !== null)
-      throw new Error(`celld dev for ${id} exited:\n${log().slice(-2000)}`);
-    try {
-      await fetch(`${base}/`);
-      break;
-    } catch {
-      if (i > 600) {
-        killGroup("SIGKILL");
-        throw new Error(`celld dev for ${id} did not start:\n${log().slice(-2000)}`);
-      }
-      await new Promise((done) => setTimeout(done, 100));
-    }
-  }
-  return {
-    base,
-    close: () =>
-      new Promise((done) => {
-        if (child.exitCode !== null || child.signalCode !== null) {
-          killGroup("SIGKILL");
-          return done(undefined);
-        }
-        child.once("exit", () => {
-          killGroup("SIGKILL");
-          done(undefined);
-        });
-        killGroup("SIGTERM");
-        setTimeout(() => killGroup("SIGKILL"), 5_000).unref();
-      }),
-  };
-}
-
 /** The dev server that runs one server half, per launch configuration. */
-const DEV_SERVERS = { wrangler: wranglerDev, celld: celldDev };
+const DEV_SERVERS = { wrangler: wranglerDev };
 
 /**
  * Serve the built app in a launch configuration.
- * @param {"browser" | "node" | "wrangler" | "celld"} mode
+ * @param {"browser" | "node" | "wrangler"} mode
  * @param {{
  *   port?: number;
  *   data?: string;
@@ -1090,14 +974,13 @@ export async function launch(mode, options = {}) {
       },
     };
   }
-  if (mode === "wrangler" || mode === "celld") {
+  if (mode === "wrangler") {
     const devServer = DEV_SERVERS[mode];
     const workers = new Map();
     // Each server half's state where this launch can delete it ("remove with data"): under
     // `data`, else a folder of the app's own kept across runs (gitignored, as wrangler's default
     // in each fragment's source folder was; that one is no longer read).
-    const state =
-      data ?? join(ROOT, ".wrangler", mode === "wrangler" ? "launch-state" : "celld-state");
+    const state = data ?? join(ROOT, ".wrangler", "launch-state");
     // Server halves this launch has disabled: answered 503 here, their Worker never reached.
     const disabled = new Set();
     // Server halves whose dev server is starting again (their secrets changed): 503 meanwhile.
@@ -1242,7 +1125,7 @@ export async function launch(mode, options = {}) {
         launch: {
           fragments: "server",
           // It runs the version of a server half an upgrade or a rollback swaps in (#543), with
-          // the class migrations its runtime applies (celld: new SQLite classes only).
+          // the class migrations its runtime applies (all of them under wrangler).
           versions: true,
           ...(RUNTIME_MIGRATIONS[mode] ? { classMigrations: RUNTIME_MIGRATIONS[mode] } : {}),
           // It takes each fragment's secrets from the page (#111).
@@ -1343,5 +1226,5 @@ export async function launch(mode, options = {}) {
       },
     };
   }
-  throw new Error(`unknown launch configuration "${mode}": browser, node, wrangler or celld`);
+  throw new Error(`unknown launch configuration "${mode}": browser, node or wrangler`);
 }
