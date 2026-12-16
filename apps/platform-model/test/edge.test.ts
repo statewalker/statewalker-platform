@@ -1,4 +1,4 @@
-// The edge (src/hosts/edge.ts) and the methods each Durable Object answers (core.app-runtime rpc.ts):
+// The edge (@statewalker/core.edge) and the methods each Durable Object answers (core.app-runtime rpc.ts):
 // only the app runtime's public methods and its content route are reachable from outside; the
 // profile and the fragment instances only through their runtime; the debug routes only when the
 // edge serves them. The in-process host answers through the same edge as the Worker.

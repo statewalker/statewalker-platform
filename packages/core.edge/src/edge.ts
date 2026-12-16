@@ -23,7 +23,7 @@
 import { AuthError, bearer, issueToken, verifyToken } from "@statewalker/core.access";
 import type { AnyStub, EntryReply, Env } from "@statewalker/core.app-runtime";
 import { isKind, isPublic, type Kind } from "@statewalker/core.app-runtime";
-import { mcp } from "./mcp.ts";
+import { mcp } from "./mcp.js";
 
 const BINDINGS: Record<Kind, "RUNTIME" | "FRAGMENT" | "PROFILE"> = {
   runtime: "RUNTIME",
@@ -107,7 +107,7 @@ async function devLogin(request: Request, env: Env) {
   return Response.json({ token: issueToken(env.AUTH_SECRET_KEY, user) });
 }
 
-/** Answers one request. `peer`: the peer HTTPeers proved (src/hosts/peers.ts), never read from
+/** Answers one request. `peer`: the peer HTTPeers proved (@statewalker/core.edge-peers), never read from
  * the request itself; a request over plain HTTP has none. */
 export async function edge(request: Request, env: Env, peer?: string): Promise<Response> {
   const url = new URL(request.url);

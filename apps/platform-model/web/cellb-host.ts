@@ -2,7 +2,7 @@
 // workerd and Node (src/hosts/entry-browser.ts, bundled by scripts/build.ts with cellb's
 // bundleWorkerForBrowser), cells in SQLite on OPFS (opfs-sahpool), files backends `sqlite`,
 // `opfs` and `local`. The page sends `{ id, path, method, body }`, a request to the edge
-// (src/hosts/edge.ts); the reply is `{ id, status, type, body }` (the response's bytes). Loaded
+// (@statewalker/core.edge); the reply is `{ id, status, type, body }` (the response's bytes). Loaded
 // with `?debug=1` (the scenario's run), the Worker's DEBUG_API is "1": the debug routes answer.
 //
 // A connection: the page sends `{ connect: <runtime>, kind }` with a MessagePort; this worker

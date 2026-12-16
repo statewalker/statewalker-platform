@@ -4,6 +4,7 @@
 // calling peer). Two peers in one process over MessageChannel links (httpeers-bridge/ports).
 
 import { attenuate } from "@statewalker/core.access";
+import { peersFetch, servePlatform } from "@statewalker/core.edge-peers";
 import { generateSigner, mintToken } from "@statewalker/httpeers-access/issuer";
 import { pairedLinks } from "@statewalker/httpeers-bridge/ports";
 import { datalog } from "@statewalker/webrun-biscuit";
@@ -11,7 +12,6 @@ import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
 import { ListFiles, WriteFile } from "../fragments/system.files/api.ts";
 import { localHost } from "../src/hosts/local-host.ts";
-import { peersFetch, servePlatform } from "../src/hosts/peers.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;
