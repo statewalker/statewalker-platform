@@ -14,3 +14,9 @@ import type { View, ViewType } from "@statewalker/core.kernel/views";
 
 `views` is its own entry: its `View` is a view object, the main entry's `View` an adapter that
 opens.
+
+A client attaches to an app runtime with `attachWorkspace(snapshot, link, halves)`
+([statewalker-root#739](https://github.com/statewalker/statewalker-root/issues/739)): its own
+`Workspace` from the runtime's `AttachSnapshot` (`snapshotOf` on the runtime's side), the same
+tokens, adapters from the fragments' client halves (local, or over the runtime's commands with
+`proxyCommand`), and `apply(event)` for each `RuntimeEvent` the runtime pushes.

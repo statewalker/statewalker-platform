@@ -1550,6 +1550,47 @@ copied, not installed" no longer holds); the package keeps its name for this rel
   `web/components.tsx` keeps its Button and TextField and the app's types. `web/styles.css`
   scans the package's sources and drops the copy's `sw-*` rules.
 
+## 35. Client attach: the page's own Workspace, events over a WebSocket (statewalker-root#739)
+
+**Asked by statewalker-root#739** (spec #732, read against ADR prototype-is-the-platform): a client
+attaches to an app runtime, receives a snapshot, builds its own Workspace with the same tokens,
+adapters local or proxied over the runtime's commands, and hears events over a WebSocket.
+
+**What is built:**
+- **`attach`** (a public runtime method, read access): the `AttachSnapshot`, JSON all through:
+  the runtime's id, its projects (its own and the user's mounts), the registry's providers and
+  commands as data (`snapshotOf`, `Registry.providers()`), and the client halves (what
+  `clientModules` gave). The page boots with it instead of `clientModules`.
+- **`attachWorkspace(snapshot, link, halves)`** (`@statewalker/core.kernel`, `client.ts`): a
+  `Workspace` over a registry of its own, with the runtime's `Content` over the content route and
+  each client half's adapters. A client module may now export `contributes(link)` beside
+  `activate` (`@statewalker/core.a2ui`'s `ClientModule`); it gives adapters only (commands, views
+  and menus live in the runtime), and `proxyCommand(link, token)` makes a command a typed
+  function. Markdown's client half provides `Outline` over the new read command `OutlineOf`,
+  memoized per resource.
+- **Events:** `/ws/events/<name>` (read access, on every host: the edge, the Worker's Durable
+  Object, the in-process host, the dev server, the tab's CellB relay). The runtime sends each
+  `resource-changed` of its workspace as a JSON frame (`RuntimeEvent`); `attached.apply(event)`
+  calls the client workspace's `changed(uri)`, so its memos recompute and its listeners hear.
+- Tests: `packages/core.kernel/tests/client.test.ts`; `test/attach.test.ts` (a live runtime
+  through the edge: the snapshot, the proxied `Outline`, another client's write as an event, read
+  access, a sleep); scenario step 10b on the four hosts; the browser run's step 24 (the notes app
+  in two tabs of one server runtime: tab one writes, tab two's outline follows).
+
+**Decisions:**
+- **A separate events connection, not frames on the view hub's.** The hub's socket speaks
+  webrun-views' protocol; an attached client that draws no surfaces (a tool, a test) needs only
+  events. One more socket per page.
+- **No adapter is called over the edge.** A proxied adapter runs a command (a declared, authorized
+  entry), never an adapter method by name: §20's closed edge holds.
+- **The snapshot is data for now.** The client uses its projects and client halves; the providers
+  and commands it lists are for what the client may show or check (Open With, a missing command),
+  not used yet.
+
+**Not here:** `app-shell.*` and `installClient` (the old line's boot) are not touched; their
+deletion is #760's (the package inventory's R6, R8). Hibernatable event sockets, and events other
+than `resource-changed` (a fragment installed, a project mounted), come when a client needs them.
+
 ## Open, not answered here
 
 
@@ -1571,8 +1612,6 @@ copied, not installed" no longer holds); the package keeps its name for this rel
   (§11). The ADRs name subscribers, not who owns which part of an object.
 - **The view-object profile's checks**: versioned fields, `base` and the stale check, access per
   subscriber. They were dropped from the copy (§11), and nothing here needed them yet.
-- **Client attach** (root#739): a browser client here is the JSON API; a client-side Workspace
-  built from the same provider data is the next prototype.
 - **Natures, builders, history** as project-level providers.
 - **The cost of a real FilesApi across a Durable Object boundary** (§10): seven calls for a first
   read. Either the files fragment keeps a whole-file shortcut for small files beside the RPC

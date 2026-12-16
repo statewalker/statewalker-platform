@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { attenuate } from "@statewalker/core.access";
 import type { CommandToken } from "@statewalker/core.kernel";
-import { Vault } from "@statewalker/core.kernel";
+import { isRuntimeEvent, Vault } from "@statewalker/core.kernel";
 import { servePageFiles } from "@statewalker/core.runtime-storage";
 import {
   createVault,
@@ -17,7 +17,12 @@ import {
   vaultAgent,
 } from "@statewalker/core.vault";
 import { ID as IMAGE } from "../fragments/org.statewalker.image/api.ts";
-import { ID as MARKDOWN, Outline, RecentNotes } from "../fragments/org.statewalker.markdown/api.ts";
+import {
+  ID as MARKDOWN,
+  Outline,
+  OutlineOf,
+  RecentNotes,
+} from "../fragments/org.statewalker.markdown/api.ts";
 import {
   Drop,
   ID as EXPLORER,
@@ -174,7 +179,7 @@ export async function scenario({
   api: Api;
   /** A subscriber connection to a runtime's view hub (a WebSocket, a MessagePort), or, `storage`,
    * a page's storage connection to it (what the page serves: its storages, its vault). */
-  connect: (runtime: string, kind?: "runtime" | "storage") => Promise<Port>;
+  connect: (runtime: string, kind?: "runtime" | "events" | "storage") => Promise<Port>;
   restart: () => Promise<unknown>;
   mounts?: Mounted[];
   /** An S3 endpoint and a bucket the scenario may write under its own prefix (step 15). */
@@ -405,6 +410,28 @@ export async function scenario({
   show(
     "client halves the page loads",
     (await rt(A, "clientModules")).map((m: Json) => m.id),
+  );
+
+  step("10b. Attach: a client's snapshot, and the runtime's events on its own connection (#739)");
+  const snapshot = await rt(A, "attach");
+  assert.ok(snapshot.clients.some((c: Json) => c.id === MARKDOWN));
+  assert.ok(snapshot.commands.some((c: Json) => c.id === OutlineOf.id && c.access === "read"));
+  const heard: string[] = [];
+  const events = await connect(A, "events");
+  events.addEventListener("message", (e: { data: unknown }) => {
+    const event = JSON.parse(String(e.data));
+    if (isRuntimeEvent(event)) heard.push(event.uri);
+  });
+  (events as { start?(): void }).start?.();
+  const same = (await rt(A, "run", ReadFile.id, { uri: README })).text;
+  await rt(A, "run", WriteFile.id, { uri: README, text: same }); // the same text: no state changes
+  for (let i = 0; i < 100 && !heard.includes(README); i++)
+    await new Promise((r) => setTimeout(r, 50));
+  assert.ok(heard.includes(README), `no resource-changed for ${README}: ${heard}`);
+  show("an attached client's events after a write", heard);
+  show(
+    "its outline, by the command its client half proxies",
+    await rt(A, "run", OutlineOf.id, { uri: README }),
   );
 
   step("11. The files commands: create, rename, move, copy-to, duplicate, delete, read, write");

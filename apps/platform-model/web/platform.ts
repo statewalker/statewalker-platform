@@ -136,8 +136,9 @@ export const rt = (method: string, ...args: unknown[]) => call("runtime", RUNTIM
 export const run = <A, R>(command: CommandToken<A, R>, args: A) =>
   rt("run", command.id, args) as Promise<R>;
 
-/** "runtime": the view hub; "storage": this page serves the storages it holds to the runtime. */
-type ConnectionKind = "runtime" | "storage";
+/** "runtime": the view hub; "events": what the runtime reports to an attached client (#739);
+ * "storage": this page serves the storages it holds to the runtime. */
+type ConnectionKind = "runtime" | "events" | "storage";
 
 /** A connection to runtime `name`'s view hub (or its storage connection). `onClose` hears a
  * WebSocket close (the runtime slept, the server restarted): the caller connects again. */
