@@ -1,5 +1,5 @@
 // Seam 2 (statewalker/statewalker-kernel#73): "remove with data" of a server half where a server
-// host runs it (the launch configurations node, wrangler and celld; which run: @statewalker/app-shell.node/runtimes).
+// host runs it (the launch configurations node and wrangler; which run: @statewalker/app-shell.node/runtimes).
 // A plain removal keeps the fragment's DO data, so a reinstall finds it; "remove with data"
 // deletes it, so a reinstall starts empty.
 // The browser launch configuration's twin is tests/notes-export.e2e.test.ts.
@@ -70,7 +70,7 @@ const exportOne = (page: Page) =>
     if (!res.ok) throw new Error(`export: ${res.status}`);
   }, EXPORT);
 
-const SERVER_RUNTIMES = runtimes(["node", "wrangler", "celld"]);
+const SERVER_RUNTIMES = runtimes(["node", "wrangler"]);
 // The browser alone (CI's browser job): its twin is tests/notes-export.e2e.test.ts.
 if (SERVER_RUNTIMES.length === 0) it.skip("remove with data on a server host: none in this run");
 for (const mode of SERVER_RUNTIMES) {

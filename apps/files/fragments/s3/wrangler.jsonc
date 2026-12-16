@@ -7,6 +7,7 @@
   "name": "org-statewalker-fragment-s3",
   "main": "server/index.js",
   "compatibility_date": "2025-06-01",
+  "compatibility_flags": ["nodejs_compat"],
   "durable_objects": { "bindings": [{ "name": "FRAGMENT", "class_name": "S3Fragment" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["S3Fragment"] }]
 }

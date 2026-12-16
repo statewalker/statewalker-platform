@@ -7,7 +7,7 @@
 //
 //   browser   CellB in this origin: a ServiceWorker and a pool of shard workers the tabs share
 //             (fragment-servers.ts), started once the kernel has installed the app's fragments;
-//   server    the server the page came from (CellB on Node, `wrangler dev`, `celld dev`); each
+//   server    the server the page came from (CellB on Node, `wrangler dev`); each
 //             fragment's secrets are sent to it from this tab's vault when it takes them;
 //   none      no server halves: the client halves keep their own state.
 import { installedFragmentsSlot, type Kernel } from "@statewalker/kernel-legacy.core";

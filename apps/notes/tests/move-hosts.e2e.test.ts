@@ -1,8 +1,8 @@
 // Which hosts a Move supports (statewalker/statewalker-platform#112): `node` ↔ `node` only
-// (tests/move.e2e.test.ts). A Move to or from a `browser`, `wrangler` or `celld` host is refused
+// (tests/move.e2e.test.ts). A Move to or from a `browser` or `wrangler` host is refused
 // before its first step, the reason naming that host and its launch configuration: nothing is
 // installed, disabled or exported anywhere, and the source keeps serving the fragment with its data.
-// The `wrangler` and `celld` launches also answer their placement paths with a refusal, for a page
+// The `wrangler` launch also answers its placement paths with a refusal, for a page
 // that skips the check. Which runtimes run: @statewalker/app-shell.node/runtimes (each paired with a `node` host).
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -80,7 +80,7 @@ function watchSteps(page: Page): string[] {
 const origin = (url: string) => new URL(url).origin;
 const literal = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-for (const mode of runtimes(["wrangler", "celld"] as const)) {
+for (const mode of runtimes(["wrangler"] as const)) {
   describe(`a Move to or from ${mode} is refused before any step`, () => {
     let server: Launched;
     let node: Launched;
@@ -196,5 +196,5 @@ if (runtimes(["browser"]).length > 0) {
   });
 }
 
-if (runtimes(["browser", "wrangler", "celld"]).length === 0)
+if (runtimes(["browser", "wrangler"]).length === 0)
   it.skip("a Move to or from a host other than node: no runtime in this run");

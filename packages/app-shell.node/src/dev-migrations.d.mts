@@ -1,5 +1,5 @@
 /** The migration keys each launch's runtime applies; undefined: all of them. */
-export const RUNTIME_MIGRATIONS: { wrangler: undefined; celld: string[] };
+export const RUNTIME_MIGRATIONS: { wrangler: undefined };
 
 /** Each migration using a key `allowed` lacks, as `<tag> (<key>, …)`. */
 export function unsupportedMigrations(

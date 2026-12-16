@@ -3,7 +3,7 @@
 //   bridgeUpgrade      node (statewalker-root#532): the fragment host's response; a 101 carrying
 //                      CellB's server end (`response.webSocket`, workerd's shape) is bridged, any
 //                      other response is written as the HTTP answer and the socket closed;
-//   bridgeToUpstream   wrangler and celld (statewalker-platform#121): a socket opened to the server
+//   bridgeToUpstream   wrangler (statewalker-platform#121): a socket opened to the server
 //                      half's dev server (`ws://…`) is bridged; its refusal is written as the HTTP
 //                      answer.
 import { STATUS_CODES } from "node:http";

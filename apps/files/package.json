@@ -11,9 +11,9 @@
     "start:browser": "app-shell launch browser",
     "start:node": "app-shell launch node",
     "start:wrangler": "app-shell launch wrangler",
-    "start:celld": "app-shell launch celld",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:seam2": "FILES_SUITE=seam2 vitest run"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "catalog:",
@@ -68,6 +68,7 @@
   },
   "devDependencies": {
     "@statewalker/app-shell.node": "workspace:^",
+    "@statewalker/cellb-ingress": "catalog:",
     "@tailwindcss/cli": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
