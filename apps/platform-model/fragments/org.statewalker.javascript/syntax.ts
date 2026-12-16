@@ -53,6 +53,10 @@ const text = (source: string, n: SyntaxNode) => source.slice(n.from, n.to);
 export function typeRanges(source: string, root: SyntaxNode): [number, number][] {
   const ranges: [number, number][] = [];
   const visit = (n: SyntaxNode, parent?: SyntaxNode) => {
+    if (n.type === "⚠")
+      throw new Error(
+        `Not supported by the prototype's type stripper: a syntax error at ${n.from}`,
+      );
     if (REFUSED.has(n.type))
       throw new Error(`Not supported by the prototype's type stripper: ${n.type} at ${n.from}`);
     if (
@@ -68,7 +72,10 @@ export function typeRanges(source: string, root: SyntaxNode): [number, number][]
       ranges.push([n.from, n.to]);
       return;
     }
-    if (n.type === "ExportDeclaration" && n.children?.some((c) => DECLARATIONS.has(c.type))) {
+    if (
+      n.type === "ExportDeclaration" &&
+      n.children?.some((c, i) => DECLARATIONS.has(c.type) || (i === 1 && c.type === "type"))
+    ) {
       ranges.push([n.from, n.to]);
       return;
     }
@@ -96,6 +103,22 @@ export function typeRanges(source: string, root: SyntaxNode): [number, number][]
           j++;
         ranges.push([k.from, (kids[j - 1] as SyntaxNode).to]);
         i = j - 1;
+        continue;
+      }
+      // `{ type X, Y }`: the type-only specifier and its comma
+      if (n.type === "ImportGroup" && k.type === "type" && next) {
+        const comma = kids[i + 2];
+        const end = comma && text(source, comma) === "," ? comma.to : next.to;
+        ranges.push([k.from, end]); // the space before it goes too (stripTypes)
+        i += comma && text(source, comma) === "," ? 2 : 1;
+        continue;
+      }
+      // `a?: T`, `x?: T`, `y!: T`: the marker before a type annotation
+      if (
+        (k.type === "Optional" || (k.type === "LogicOp" && text(source, k) === "!")) &&
+        next?.type === "TypeAnnotation"
+      ) {
+        ranges.push([k.from, k.to]);
         continue;
       }
       // `x!`
@@ -151,7 +174,14 @@ export function minify(source: string, root: SyntaxNode): string {
   const tokens: SyntaxNode[] = [];
   const collect = (n: SyntaxNode) => {
     if (COMMENTS.has(n.type) || inRemoved(n)) return;
-    if (!n.children) tokens.push(n);
+    // a template literal is one token: its text and its interpolations, as written
+    if (n.type === "TemplateString") {
+      if (removed.some(([f, t]) => f >= n.from && t <= n.to))
+        throw new Error(
+          `Not supported by the prototype's minifier: types inside a template literal at ${n.from}`,
+        );
+      tokens.push(n);
+    } else if (!n.children) tokens.push(n);
     else for (const c of n.children) collect(c);
   };
   collect(root);
@@ -163,9 +193,10 @@ export function minify(source: string, root: SyntaxNode): string {
     if (prev) {
       const gap = source.slice(prev.to, t.from);
       const last = out[out.length - 1] ?? "";
-      if (WORD.test(last) && WORD.test(s[0] ?? "")) out += " ";
+      // a line break that may end a statement first: it also keeps two words apart
+      if (gap.includes("\n") && !/[;{},([]$/.test(out) && !/^[)\]},.;]/.test(s)) out += "\n";
+      else if (WORD.test(last) && WORD.test(s[0] ?? "")) out += " ";
       else if ((last === "+" && s[0] === "+") || (last === "-" && s[0] === "-")) out += " ";
-      else if (gap.includes("\n") && !/[;{},([]$/.test(out) && !/^[)\]},.;]/.test(s)) out += "\n";
     }
     out += s;
     prev = t;

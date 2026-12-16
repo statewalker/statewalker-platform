@@ -414,3 +414,40 @@ test("a fragment may require a view: some provider of that view name must be the
   });
   expect(() => checkRequires(registry, [needsText])).not.toThrow();
 });
+
+test("cached views that form a cycle fail when opened at once from both ends, never hang", async () => {
+  const ws = workspace();
+  const A = viewToken<string>("a");
+  const B = viewToken<string>("b");
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  ws.registry.add({
+    ...provide(adapterToken<View<string>>("t/a"), {
+      level: "resource",
+      view: A,
+      cache: true,
+      create: () => ({ open: async (_p, ctx) => (await tick(), ctx.open(B)) }),
+    }),
+    source: "x",
+  });
+  ws.registry.add({
+    ...provide(adapterToken<View<string>>("t/b"), {
+      level: "resource",
+      view: B,
+      cache: true,
+      create: () => ({ open: async (_p, ctx) => (await tick(), ctx.open(A)) }),
+    }),
+    source: "x",
+  });
+  const r = ws.project("p").resource("a.txt");
+  const settled = await Promise.race([
+    Promise.allSettled([r.view(A).open(), r.view(B).open()]),
+    new Promise((resolve) => setTimeout(() => resolve("hung"), 500)),
+  ]);
+  expect(settled).not.toBe("hung");
+  for (const s of settled as PromiseSettledResult<string>[]) {
+    expect(s.status).toBe("rejected");
+    expect(String((s as PromiseRejectedResult).reason)).toMatch(
+      /View cycle on resource:\/\/p\/a.txt/,
+    );
+  }
+});

@@ -229,6 +229,7 @@ export class Resource extends Adaptable {
   override readonly mime: string;
   #memo = new Map<string, { version: number; value: unknown }>();
   #views = new Map<string, { version: number; revision: number; value: Promise<unknown> }>();
+  #waits = new Map<string, Map<string, number>>();
 
   constructor(project: Project, path: string) {
     super("resource", `${project.root}/${path}`, project, project.registry);
@@ -262,6 +263,30 @@ export class Resource extends Adaptable {
   /** The views it offers now (names, once each, best provider's order): "Open as…", the edge. */
   views(): string[] {
     return [...new Set(this.list().flatMap((p) => (p.view ? [p.view] : [])))];
+  }
+
+  /** Which views (keys) wait on which, while they are in flight: `waitFor` adds one wait and
+   * returns its removal; `waitPath` is a path of waits from `from` to `to`, if there is one. */
+  waitFor(from: string, to: string): () => void {
+    const waits = this.#waits.get(from) ?? new Map<string, number>();
+    this.#waits.set(from, waits);
+    waits.set(to, (waits.get(to) ?? 0) + 1);
+    return () => {
+      const n = (waits.get(to) ?? 1) - 1;
+      if (n > 0) waits.set(to, n);
+      else waits.delete(to);
+    };
+  }
+
+  waitPath(from: string, to: string, seen = new Set<string>()): string[] | undefined {
+    if (from === to) return [to];
+    if (seen.has(from)) return undefined;
+    seen.add(from);
+    for (const next of this.#waits.get(from)?.keys() ?? []) {
+      const rest = this.waitPath(next, to, seen);
+      if (rest) return [from, ...rest];
+    }
+    return undefined;
   }
 
   /** A view's result kept for this resource's version and the registry's revision; the promise
@@ -312,9 +337,14 @@ export class ResourceView<R> {
   }
 
   /** `chain`: the views (with their params) being opened above this one. */
+  /** Its name and sorted params: what the cache and the cycle checks know it by. */
+  get key(): string {
+    return `${this.name}?${new URLSearchParams(Object.entries(this.params).sort()).toString()}`;
+  }
+
   #open(chain: readonly string[], only: string | undefined): Promise<R> {
     const { resource } = this;
-    const key = `${this.name}?${new URLSearchParams(Object.entries(this.params).sort()).toString()}`;
+    const key = this.key;
     if (chain.includes(key)) {
       const names = [...chain.slice(chain.indexOf(key)), key].map((k) => k.replace(/\?$/, ""));
       return Promise.reject(new Error(`View cycle on ${resource.uri}: ${names.join(" -> ")}`));
@@ -324,8 +354,22 @@ export class ResourceView<R> {
       const adapter = provider.create(resource) as View<R> | undefined;
       if (adapter === undefined) continue;
       const context: ViewContext = {
-        open: <T>(view: ViewToken<T> | string, params: Record<string, string> = {}) =>
-          resource.view<T>(view, params).#open([...chain, key], undefined),
+        open: <T>(view: ViewToken<T> | string, params: Record<string, string> = {}) => {
+          const child = resource.view<T>(view, params);
+          // two opens entering a cycle from both ends meet through the cache's shared promises,
+          // where neither chain sees the other: the waits in flight do
+          // (a cycle within this chain is named by the chain, below)
+          const own = child.key === key || chain.includes(child.key);
+          const loop = own ? undefined : resource.waitPath(child.key, key);
+          if (loop)
+            return Promise.reject(
+              new Error(
+                `View cycle on ${resource.uri}: ${[key, ...loop].map((k) => k.replace(/\?$/, "")).join(" -> ")}`,
+              ),
+            );
+          const done = resource.waitFor(key, child.key);
+          return child.#open([...chain, key], undefined).finally(done);
+        },
       };
       const run = () => adapter.open(this.params, context);
       return provider.cache ? resource.cached(`${provider.id}|${key}`, run) : run();
