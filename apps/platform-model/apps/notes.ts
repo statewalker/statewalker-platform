@@ -3,11 +3,11 @@
 
 import type { Application } from "@statewalker/core.kernel";
 import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
+import { ID as PDF } from "@statewalker/fragment.pdf/api";
 import { ID as EXPLORER } from "@statewalker/system.explorer/api";
 import { ID as FILES } from "@statewalker/system.files/api";
 import { ID as L10N } from "@statewalker/system.l10n/api";
 import { ID as WORKBENCH } from "@statewalker/system.workbench/api";
-import { ID as PDF } from "../fragments/org.statewalker.pdf/api.ts";
 
 export const notesApp: Application = {
   id: "org.statewalker.app.notes",

@@ -103,6 +103,7 @@
     "@statewalker/fragment.markdown.l10n-de": "workspace:^",
     "@statewalker/fragment.markdown.l10n-fr": "workspace:^",
     "@statewalker/fragment.markdown.l10n-ru": "workspace:^",
+    "@statewalker/fragment.pdf": "workspace:^",
     "@statewalker/system.explorer": "workspace:^",
     "@statewalker/system.explorer.l10n-de": "workspace:^",
     "@statewalker/system.explorer.l10n-fr": "workspace:^",

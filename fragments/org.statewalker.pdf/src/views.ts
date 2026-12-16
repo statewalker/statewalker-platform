@@ -11,7 +11,7 @@ import {
 } from "@statewalker/core.a2ui";
 import type { ViewRef } from "@statewalker/core.app-runtime";
 import { adapterToken, provide, type View, viewType } from "@statewalker/core.kernel";
-import { ID, PDF_VIEWER, type PdfViewerProps } from "./api.ts";
+import { ID, PDF_VIEWER, type PdfViewerProps } from "./api.js";
 
 const VIEWER = `${ID}/viewer`;
 const Viewer = adapterToken<View<ViewRef>>(VIEWER);
