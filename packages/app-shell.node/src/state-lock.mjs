@@ -4,7 +4,7 @@
 // SQLITE_BUSY (statewalker/statewalker-platform#214). So a launch claims the shared folder with a
 // lock file naming its process; a launch that finds it held by a live one runs on a temporary
 // folder of its own, removed when it closes.
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -25,7 +25,13 @@ function alive(pid) {
   }
 }
 
-/** Takes the lock in `dir` for this process; false when a live launch holds it. */
+/**
+ * Takes the lock in `dir` for this process; false when another launch holds it. Only the atomic
+ * create (`wx`) ever grants the lock, so two launches never both hold it. A lock left by a launch
+ * that died is cleared for the next one, and this launch runs on a folder of its own: clearing it
+ * moves it aside atomically first, so of two launches racing on one stale lock only one clears it,
+ * and a live lock moved by mistake is put back.
+ */
 function lock(dir) {
   if (held.has(dir)) return false;
   mkdirSync(dir, { recursive: true });
@@ -34,21 +40,26 @@ function lock(dir) {
     writeFileSync(path, String(process.pid), { flag: "wx" });
     return true;
   } catch {
-    // Held, or left by a launch that died: taken over only then.
     let pid;
     try {
       pid = Number(readFileSync(path, "utf8").trim());
     } catch {
-      return false;
+      return false; // gone meanwhile: another launch is clearing or taking it
     }
-    if (pid !== process.pid && alive(pid)) return false;
-    rmSync(path, { force: true });
+    if (pid === process.pid || alive(pid)) return false;
+    const aside = `${path}.${process.pid}.${Math.random().toString(36).slice(2)}`;
     try {
-      writeFileSync(path, String(process.pid), { flag: "wx" });
-      return true;
+      renameSync(path, aside);
     } catch {
-      return false; // another launch took it meanwhile
+      return false; // another launch moved it first
     }
+    let moved;
+    try {
+      moved = Number(readFileSync(aside, "utf8").trim());
+    } catch {}
+    if (moved === pid) rmSync(aside, { force: true });
+    else renameSync(aside, path); // a live launch's lock, written meanwhile: back in place
+    return false;
   }
 }
 

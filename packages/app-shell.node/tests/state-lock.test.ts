@@ -28,14 +28,23 @@ describe("claimState", () => {
     expect(existsSync(dir)).toBe(true);
   });
 
-  it("takes over a claim whose process is gone", async () => {
+  it("clears a claim whose process is gone for the next launch, one at a time", async () => {
     const dir = shared();
     const gone = spawn(process.execPath, ["-e", ""]);
     await new Promise((done) => gone.once("exit", done));
     claimState(dir).release(); // the folder made
     writeFileSync(join(dir, "launch.lock"), String(gone.pid));
-    const claim = claimState(dir);
-    expect(claim.dir).toBe(dir);
-    claim.release();
+    // The launch that meets the stale lock clears it and runs on a folder of its own; the next
+    // takes the shared folder through the atomic create, and no other holds it meanwhile.
+    const a = claimState(dir);
+    expect(a.dir).not.toBe(dir);
+    const b = claimState(dir);
+    expect(b.dir).toBe(dir);
+    const c = claimState(dir);
+    expect(c.dir).not.toBe(dir);
+    b.release();
+    const d = claimState(dir);
+    expect(d.dir).toBe(dir);
+    for (const claim of [a, b, c, d]) claim.release();
   });
 });
