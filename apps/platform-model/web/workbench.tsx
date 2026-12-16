@@ -9,6 +9,8 @@
 // `useModel`, `useMenu` (a context menu of a view object's `/menu` items) and `runOn`.
 
 import { Button, cn, Icon, Input, Label } from "@statewalker/ui.view.shadcn";
+import type { ClientStub } from "@statewalker/webrun-views";
+import { type ComponentProps, useClientChanges } from "@statewalker/webrun-views-react";
 import {
   createContext,
   useContext,
@@ -18,11 +20,9 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { ClientStub } from "../src/views/shared-views/index.ts";
 import { Dialog } from "./dialog.tsx";
 import { Menu, type MenuEntry } from "./menu.tsx";
 import { runPageItem } from "./page-actions.ts";
-import { type ComponentProps, useClientChanges } from "./shared-views-react/index.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
 type Json = any;

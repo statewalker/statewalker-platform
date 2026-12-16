@@ -16,6 +16,7 @@
 // in the tree, no column resizing.
 
 import { Button, cn, fileIconName, Icon, Input } from "@statewalker/ui.view.shadcn";
+import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useRef, useState } from "react";
 import { Refresh } from "../fragments/system.explorer/api.ts";
 import { Menu, type MenuEntry } from "./menu.tsx";
@@ -26,7 +27,6 @@ import {
   pageStorages,
 } from "./page-storages.ts";
 import { run } from "./platform.ts";
-import type { ComponentProps } from "./shared-views-react/index.ts";
 import { type LongPress, longPress } from "./touch.ts";
 import {
   dragProps,

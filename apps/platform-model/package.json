@@ -2,7 +2,7 @@
   "name": "@statewalker/platform-model.app",
   "private": true,
   "type": "module",
-  "description": "The platform's code base, begun as a prototype: one consolidated platform model, its UI on shared-views, shadcn/ui and DockView, and apps/files ported to it (menus, dialogs, settings, S3). See README.md.",
+  "description": "The platform's code base, begun as a prototype: one consolidated platform model, its UI on @statewalker/webrun-views (view objects as A2UI surfaces) drawn by @statewalker/webrun-views-react, shadcn/ui and DockView, and apps/files ported to it (menus, dialogs, settings, S3). See README.md.",
   "engines": {
     "node": ">=24"
   },
@@ -45,7 +45,6 @@
     "@statewalker/httpeers-access": "catalog:",
     "@statewalker/httpeers-bridge": "catalog:",
     "@statewalker/httpeers-core": "catalog:",
-    "@statewalker/shared-baseclass": "catalog:",
     "@statewalker/webrun-biscuit": "catalog:platform",
     "@statewalker/webrun-files": "catalog:",
     "@statewalker/webrun-files-browser": "catalog:",
@@ -54,6 +53,8 @@
     "@statewalker/webrun-files-rpc": "catalog:",
     "@statewalker/webrun-files-s3": "catalog:",
     "@statewalker/webrun-files-sqlite": "catalog:",
+    "@statewalker/webrun-views": "catalog:",
+    "@statewalker/webrun-views-react": "catalog:",
     "@tailwindcss/cli": "catalog:",
     "@types/node": "catalog:platform",
     "@types/react": "catalog:",

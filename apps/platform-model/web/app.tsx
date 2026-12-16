@@ -1,9 +1,9 @@
 // PROTOTYPE: the page. It holds no application logic: it connects to its app runtime's view hub
 // as one subscriber (another tab or an agent is another), and shows every surface the hub sends.
 //
-//   - the state: shared-views' ClientStub (writes and runs, pending, refusals), mirrored into
-//     web_core and drawn by shared-views-react, with this page's components (web/components.tsx:
-//     shadcn/ui on Tailwind);
+//   - the state: webrun-views' ClientStub (writes and runs, pending, refusals), mirrored into
+//     web_core and drawn by webrun-views-react (shadcn/ui on Tailwind), with this page's
+//     components (web/components.tsx);
 //   - the chrome: the workbench object's surface, drawn in the header as the menu bar, with its
 //     dialogs and notifications (web/workbench.tsx); the settings object, while open, as a modal
 //     (web/settings-dialog.tsx);
@@ -20,6 +20,12 @@
 
 import type { ClientModule } from "@statewalker/core.a2ui";
 import { Badge, Button, cn, fileIconName, Icon, setAssetBase } from "@statewalker/ui.view.shadcn";
+import { ClientStub, type Port } from "@statewalker/webrun-views";
+import {
+  type SurfaceMirror,
+  useSurfaceMirror,
+  ViewsSurface,
+} from "@statewalker/webrun-views-react";
 import {
   type DockviewApi,
   DockviewReact,
@@ -46,7 +52,6 @@ import {
 import { WriteFile } from "../fragments/system.files/api.ts";
 import { ShowWorkbench } from "../fragments/system.workbench/api.ts";
 import { folderHandles } from "../src/hosts/folder-handles.ts";
-import { ClientStub, type Port } from "../src/views/shared-views/index.ts";
 import { pageRegistry } from "./components.tsx";
 import type { MenuEntry } from "./menu.tsx";
 import {
@@ -56,7 +61,6 @@ import {
   servePageStorages,
 } from "./page-storages.ts";
 import { APPLICATION, BOOT, call, connect, content, HOST, RUNTIME, rt, run } from "./platform.ts";
-import { type SurfaceMirror, useSurfaceMirror, ViewsSurface } from "./shared-views-react/index.ts";
 import { pageVault, VaultDialog } from "./vault.tsx";
 import { PageItems, PageTexts, runOn, useModel, useNarrow, useT } from "./workbench.tsx";
 

@@ -252,13 +252,13 @@ typed by that token. The page does the same over the JSON API: `run(ShowExplorer
 ## UI: view objects, served to every connection
 
 A fragment's UI is a **view type**, contributed like an adapter: `viewType({ type, load,
-components, fields, data, actions, watches })`. The runtime is the **view hub**: statewalker-shared's
-`shared-views` (copied into `src/views/shared-views/`), driven by `src/views/runtime-views.ts`:
+components, fields, data, actions, watches })`. The runtime is the **view hub**:
+`@statewalker/webrun-views`' declarative view types, driven by `src/views/runtime-views.ts`:
 - `workspace.require(Views).open(ref)` publishes an object, `{ id, type, params }`;
 - every subscriber connection (a WebSocket to the runtime's Durable Object, a MessagePort in
   process) gets one A2UI surface per object, with the data model `{ ...data, ...fields }`;
 - `fields` are what subscribers write (`setData` at `/<field>`, drafts); `data` names what only
-  the app writes (the hub refuses subscribers). Both are shared-views fields, because an object's
+  the app writes (the hub refuses subscribers). Both are webrun-views fields, because an object's
   values reach open surfaces only as field writes;
 - a connection runs an action (an A2UI `action` on the surface). Then `load` runs again, and what
   it changed is written by the app, field by field, to every connection;
@@ -276,8 +276,8 @@ viewType({ type: "org.statewalker.markdown/editor", fields: ["text"], data: ["ur
 ```
 
 The snapshot (kv `views`) holds refs and field values, so the open surfaces and their drafts
-come back after a sleep. The page draws the surfaces with shared-views-react, with shadcn/ui
-components for every type (`web/components.tsx`), in DockView panels (NOTES.md §13).
+come back after a sleep. The page draws the surfaces with `@statewalker/webrun-views-react` (shadcn/ui), with the
+page's own components registered over it (`web/components.tsx`), in DockView panels (NOTES.md §13, §34).
 
 ## Menus, dialogs and settings: contributions and an adapter, not page code
 

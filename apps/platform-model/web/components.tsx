@@ -1,37 +1,28 @@
-// PROTOTYPE: the page's component registry for shared-views-react: every A2UI type the runtime's
-// surfaces send, drawn with shadcn/ui on Tailwind (@statewalker/ui.view.shadcn). It replaces the renderer's basic
-// Text, Column, Row, Card, Button and TextField (their schemas stay A2UI 1.0's basic catalog),
-// and adds the app's own types, each with the JSON schema web_core needs to resolve its
-// bindings: Heading, Divider, Image, Workbench, FilePanel, FilesTree, SettingsDialog
-// (web/workbench.tsx, web/files-components.tsx), and the components fragments' client halves
-// define (PdfViewer, FileTransfer), whose plain DOM is wrapped in a React component here.
+// PROTOTYPE: the page's component registry for @statewalker/webrun-views-react, which draws A2UI's
+// basic types with shadcn/ui on Tailwind (Text, Column, Row, Card, Divider, Image, ChoicePicker,
+// CheckBox). Here: the page's Button (a compact borderless variant, a failed handler's message
+// without its prefix) and TextField (an editor's long text in a monospace font), and the app's
+// own types, each with the JSON schema web_core needs to resolve its bindings: Heading,
+// Workbench, Toolbar, FilePanel, FilesTree, MountsTable, SettingsDialog (web/workbench.tsx,
+// web/files-components.tsx), and the components fragments' client halves define (PdfViewer,
+// FileTransfer), whose plain DOM is wrapped in a React component here.
 
 import type { ClientContext, ClientElement, ComponentRender } from "@statewalker/core.a2ui";
-import {
-  CardContent,
-  cn,
-  Input,
-  Label,
-  Separator,
-  Textarea,
-  Button as UiButton,
-  Card as UiCard,
-} from "@statewalker/ui.view.shadcn";
-import { useContext, useEffect, useId, useMemo, useRef } from "react";
-import { type ActionStatus, actionStatusPath } from "../src/views/shared-views/index.ts";
-import { FilePanel, FilesTree, MountsTable } from "./files-components.tsx";
-import { SettingsDialog } from "./settings-dialog.tsx";
+import { cn, Input, Label, Textarea, Button as UiButton } from "@statewalker/ui.view.shadcn";
+import { type ActionStatus, actionStatusPath } from "@statewalker/webrun-views";
 import {
   A2uiNode,
   bindable,
   type ComponentProps,
   type ComponentSchema,
-  childNodes,
   createRegistry,
+  SurfaceCtx,
   useClientChanges,
   useOutcomes,
-} from "./shared-views-react/index.ts";
-import { SurfaceCtx } from "./shared-views-react/node.tsx";
+} from "@statewalker/webrun-views-react";
+import { useContext, useEffect, useId, useMemo, useRef } from "react";
+import { FilePanel, FilesTree, MountsTable } from "./files-components.tsx";
+import { SettingsDialog } from "./settings-dialog.tsx";
 import { Toolbar, Workbench } from "./workbench.tsx";
 
 const str = (v: unknown) => (v === undefined || v === null ? "" : String(v));
@@ -55,72 +46,7 @@ const getAt = (model: any, path: string): unknown =>
     .filter(Boolean)
     .reduce((o, k) => o?.[k.replace(/~1/g, "/").replace(/~0/g, "~")], model);
 
-// ---- A2UI 1.0's basic types, in shadcn ------------------------------------------------------
-
-function Text({ props, hints }: ComponentProps) {
-  const t = str(props.text);
-  if (!t) return null;
-  const caption = props.variant === "caption";
-  return (
-    <p
-      className={cn(
-        "whitespace-pre-wrap",
-        caption ? "text-xs text-muted-foreground" : "text-sm",
-        hints.tone === "error" && "text-destructive",
-      )}
-      role={hints.tone === "error" ? "alert" : undefined}
-    >
-      {t}
-    </p>
-  );
-}
-
-const JUSTIFY: Record<string, string> = {
-  start: "justify-start",
-  center: "justify-center",
-  end: "justify-end",
-  spaceBetween: "justify-between",
-  spaceAround: "justify-around",
-  spaceEvenly: "justify-evenly",
-};
-const ALIGN: Record<string, string> = {
-  start: "items-start",
-  center: "items-center",
-  end: "items-end",
-  stretch: "items-stretch",
-};
-
-function Column({ props }: ComponentProps) {
-  return (
-    <div className={cn("flex min-w-0 flex-col gap-2", ALIGN[str(props.align)])}>
-      {childNodes(props.children)}
-    </div>
-  );
-}
-
-function Row({ props }: ComponentProps) {
-  return (
-    <div
-      className={cn(
-        "flex flex-wrap gap-2",
-        ALIGN[str(props.align)] ?? "items-center",
-        JUSTIFY[str(props.justify)],
-      )}
-    >
-      {childNodes(props.children)}
-    </div>
-  );
-}
-
-function Card({ props }: ComponentProps) {
-  return (
-    <UiCard>
-      <CardContent>
-        <A2uiNode node={props.child} />
-      </CardContent>
-    </UiCard>
-  );
-}
+// ---- A2UI 1.0's Button and TextField, the page's way -----------------------------------------
 
 /** The A2UI event name of a component, from the surface's raw components. */
 function useEvent({ node, client, surfaceId }: ComponentProps) {
@@ -131,7 +57,7 @@ function useEvent({ node, client, surfaceId }: ComponentProps) {
 }
 
 /** A run of `event` on this surface: running, or failed (shown to its runner only). The logic of
- * shared-views-react's basic Button. */
+ * webrun-views-react's basic Button. */
 function useRun(p: ComponentProps, event: string | undefined) {
   useClientChanges(p.client, p.surfaceId);
   const mirror = useContext(SurfaceCtx)?.mirror;
@@ -218,22 +144,6 @@ function Heading({ props }: ComponentProps) {
   return <Tag className={cn("font-semibold tracking-tight", size)}>{str(props.text)}</Tag>;
 }
 
-function Divider() {
-  return <Separator className="my-1" />;
-}
-
-function Image({ props }: ComponentProps) {
-  const url = str(props.url);
-  if (!url) return null;
-  return (
-    <img
-      src={url}
-      alt={str(props.description)}
-      className="max-h-[60vh] max-w-full rounded-lg border object-contain"
-    />
-  );
-}
-
 /** A client half's DOM component as a React component of the registry: one per type, made once
  * when the client half defines it (never during a render). The element is built once; a change
  * of a property updates it in place when it can, else builds it again. */
@@ -282,23 +192,12 @@ function domComponent(render: ComponentRender<Record<string, string>>, context: 
 /** The page's registry, and `define` for the fragments' client halves (`@statewalker/core.a2ui`'s client contract). */
 export function pageRegistry(context: ClientContext) {
   let registry = createRegistry({
-    Text,
-    Column,
-    Row,
-    Card,
     Button,
     TextField,
     Heading: {
       render: Heading,
       schema: schema("Heading", { text: def("DynamicString"), level: { type: "number" } }, [
         "text",
-      ]),
-    },
-    Divider: { render: Divider, schema: schema("Divider", { axis: { type: "string" } }) },
-    Image: {
-      render: Image,
-      schema: schema("Image", { url: def("DynamicString"), description: def("DynamicString") }, [
-        "url",
       ]),
     },
     // Components that draw their view object's whole data model (no bound properties)

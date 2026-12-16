@@ -1534,6 +1534,22 @@ copied, not installed" no longer holds); the package keeps its name for this rel
 - The api.ts rule's type-only allowance for `src/storage/files-backends.ts` is now a test of its
   own: an `api.ts` imports `@statewalker/core.runtime-storage` with `import type` only.
 
+## 34. The views layer as packages: `@statewalker/webrun-views` (statewalker-root#806, S6)
+
+- `src/views/shared-views/` and `web/shared-views-react/` (the copies of §13) are gone: the app
+  imports `@statewalker/webrun-views` and `@statewalker/webrun-views-react` from npm.
+- `src/views/runtime-views.ts` is webrun-views' declarative module (`DeclarativeViews`) with the
+  runtime's `CommandScope` as its context. What stays here: actions get it as `scope`, their
+  caller the connection's token; read-only users; `connections`, `update`, `list`; dotted
+  component ids rewritten; `socketPort`. Two fixes come with the module: typing not yet saved
+  survives any action's reload, and a draft restored after a sleep is autosaved.
+- `@statewalker/core.kernel`'s A2UI and view types are webrun-views' (`ViewType` is
+  `DeclarativeType<CommandScope>` with `scope` for `context`); `@statewalker/core.a2ui`'s
+  builders are webrun-views' `ui` (button labels are now `<id>Label`).
+- The page: webrun-views-react draws Text, Column, Row, Card, Divider and Image with shadcn/ui;
+  `web/components.tsx` keeps its Button and TextField and the app's types. `web/styles.css`
+  scans the package's sources and drops the copy's `sw-*` rules.
+
 ## Open, not answered here
 
 
