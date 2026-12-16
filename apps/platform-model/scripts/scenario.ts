@@ -18,6 +18,7 @@ import {
   type VaultHeader,
   vaultAgent,
 } from "@statewalker/core.vault";
+import { ID as IMAGE } from "@statewalker/fragment.image/api";
 import {
   ID as MARKDOWN,
   Outline,
@@ -62,7 +63,6 @@ import {
   THEME_SETTING,
   ToggleTheme,
 } from "@statewalker/system.workbench/api";
-import { ID as IMAGE } from "../fragments/org.statewalker.image/api.ts";
 import {
   AddConnection,
   EditConnection,

@@ -14,6 +14,7 @@ import {
   defineServer,
   newCatalog,
 } from "@statewalker/core.kernel";
+import { ID as IMAGE } from "@statewalker/fragment.image/api";
 import { OutlineOf, RecentOf } from "@statewalker/fragment.markdown/api";
 import { ShowExplorer } from "@statewalker/system.explorer/api";
 import {
@@ -30,7 +31,6 @@ import {
 } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
 import { catalog as base } from "../apps/catalog.ts";
-import { ID as IMAGE } from "../fragments/org.statewalker.image/api.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;
