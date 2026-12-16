@@ -127,7 +127,8 @@ with a taken command id stayed configured and every later wake of that runtime f
   `call(uri, adapterId, method, args)`, `open(viewUri)`, `adapters(uri)`, `setting`,
   `setSetting`, `install`, `remove`, `describe`. Commands (root ADR commands-exposures-and-agents)
   would be the same surface named; the prototype does not need a second one.
-- No versions resolution, consent, archives, migrations, identity envelope.
+- No versions resolution, consent, archives, identity envelope. (Features, "required by",
+  application upgrades, removal and export / import came later: §36.)
 
 ## 4. Profile, settings and the vault (`src/cells/profile-cell.ts`, `src/vault/vault-client.ts`)
 
@@ -1590,6 +1591,53 @@ adapters local or proxied over the runtime's commands, and hears events over a W
 **Not here:** `app-shell.*` and `installClient` (the old line's boot) are not touched; their
 deletion is #760's (the package inventory's R6, R8). Hibernatable event sockets, and events other
 than `resource-changed` (a fragment installed, a project mounted), come when a client needs them.
+
+## 36. Lifecycle operations (statewalker-root#741)
+
+**Asked by the ticket** (spec root#732): install and remove features and fragments, accept an
+application upgrade, remove an app runtime with a window to restore it, export and import. Built
+here, not in kernel-legacy.core, by ADR prototype-is-the-platform; tests in
+`test/lifecycle.test.ts`, and scenario step 17 on every host.
+
+- **Features** (`@statewalker/core.kernel` catalog): `{ id, version, includes, settings }`, plain
+  data like applications; an application lists `features` beside `fragments`. The overlay keeps
+  its flat shape, `{ add, exclude }`, now of fragment *or* feature ids. Resolving flattens the
+  application, its features and the overlay, skipping what is excluded, so excluding a feature
+  drops only what nothing else includes. A feature's setting defaults rank below the
+  application's (`from: "feature"`).
+- **Required by.** A fragment whose `requires` names a token nothing included provides brings in
+  the catalog fragment that contributes it (read with `providedIds`, without running it). These
+  are derived, never stored: `describe().required` lists them with who requires them, they go
+  when nothing does, and removing one still required is refused (`Fragment "x" is required by
+  "y"`). Installing a required fragment makes it the user's own. Excluding a fragment's only
+  provider gives the same refusal, so the earlier "nothing in this runtime provides" message now
+  comes only when no catalog fragment provides the token.
+- **Upgrades.** A catalog may hold several versions of an application (`releases`); the
+  configuration keeps its version, `describe().upgrade` offers the newest, and `upgrade` moves to
+  it over the same overlay: a new baseline feature comes in unless excluded (removing one ahead
+  of the upgrade excludes it). The refresh is the same as any change of fragments (`#commit`:
+  assemble, save, reload the open views); there are no snapshots here to refresh (§3).
+- **Removal.** `removeRuntime` and `restoreRuntime` are the owner's only (an admin by `share` gets
+  403). A removed runtime answers 404 to every call and connection but the owner's restore. The
+  window is 30 days, or less by the host's `RUNTIME_REMOVAL_DAYS`. The runtime sets its Durable
+  Object's alarm (`ctx.storage.setAlarm`; the in-process host keeps it, `alarms()` and
+  `runAlarms()`); the alarm purges every fragment instance the runtime ever called (recorded in
+  its kv, `instances`) and then its own storage, dropping their tables, so the id is free again.
+- **Export and import.** `exportRuntime` gives `{ formatVersion, application, overlay, projects,
+  settings: { workspace, project } }`: no owner, members, revocations or removal. With `{ data:
+  true }` it adds what each fragment instance's server `export({ projects })` gives; the files
+  fragment exports the files of the projects it stores (the `sqlite` ones) as base64 by path.
+  `importRuntime({ id, owner, bundle })` creates the runtime from it, then calls each instance's
+  `import(data, { projects })`. Both refuse, in the settings and the project declarations, a
+  field or setting named like a secret (`secret`, `password`, `token`, `<fragment>/apiKey`, …)
+  that holds anything but `vault:` references; the instances' data is theirs and not checked
+  (a project named `secrets` is only a name). The bundle is JSON.
+- **Stored format.** The configuration carries `formatVersion: 1`; a document without one (this
+  prototype's earlier ones) migrates on its first read after a wake, unknown fields kept, and one
+  newer than the platform's is refused. The export bundle uses the same rule.
+
+Not done: the open view connections of a removed runtime stay until they close (new ones are
+refused).
 
 ## Open, not answered here
 

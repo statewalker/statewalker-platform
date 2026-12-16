@@ -506,6 +506,20 @@ export function checkKeys(fragment: AnyFragment, contributions: Contribution[]):
   }
 }
 
+/** The ids of the adapters and commands a fragment contributes, read without running it: its
+ * contributions are descriptions, and its instance is never called. */
+export function providedIds(fragment: AnyFragment): string[] {
+  const unused = () => Promise.reject(new Error("providedIds: no instance"));
+  const f: FragmentLink = {
+    id: fragment.id,
+    server: new Proxy({} as Remote<ServerMethods>, { get: () => unused }),
+    setting: unused,
+  };
+  return (fragment.contributes?.(f) ?? []).flatMap((c) =>
+    c.kind === "adapter" || c.kind === "command" ? [c.id] : [],
+  );
+}
+
 /** Every token a fragment requires is provided (by a fragment or the runtime); throws otherwise. */
 export function checkRequires(registry: Registry, fragments: AnyFragment[]): void {
   for (const fragment of fragments)
