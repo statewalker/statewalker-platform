@@ -1587,8 +1587,10 @@ here, not in kernel-legacy.core, by ADR prototype-is-the-platform; tests in
   true }` it adds what each fragment instance's server `export({ projects })` gives; the files
   fragment exports the files of the projects it stores (the `sqlite` ones) as base64 by path.
   `importRuntime({ id, owner, bundle })` creates the runtime from it, then calls each instance's
-  `import(data, { projects })`. Both refuse a field named like a secret (`secret`, `password`,
-  `token`, …) that holds anything but `vault:` references. The bundle is JSON.
+  `import(data, { projects })`. Both refuse, in the settings and the project declarations, a
+  field or setting named like a secret (`secret`, `password`, `token`, `<fragment>/apiKey`, …)
+  that holds anything but `vault:` references; the instances' data is theirs and not checked
+  (a project named `secrets` is only a name). The bundle is JSON.
 - **Stored format.** The configuration carries `formatVersion: 1`; a document without one (this
   prototype's earlier ones) migrates on its first read after a wake, unknown fields kept, and one
   newer than the platform's is refused. The export bundle uses the same rule.

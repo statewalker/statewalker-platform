@@ -169,12 +169,27 @@ const onlyRefs = (value: unknown): boolean =>
 /** Throws when a secret field holds a value instead of a `vault:` reference. */
 function assertNoSecrets(value: unknown, path: string[] = []): void {
   if (!value || typeof value !== "object") return;
-  for (const [key, v] of Object.entries(value)) {
-    const at = [...path, key];
-    if (SECRET_FIELD.test(key) && !onlyRefs(v))
-      throw new Error(`A secret in clear at "${at.join(".")}"`);
-    assertNoSecrets(v, at);
-  }
+  for (const [key, v] of Object.entries(value)) assertField(key, v, [...path, key]);
+}
+
+/** One field: a secret's name (a setting's by its last segment, "<fragment>/apiKey") holds only
+ * references; its value is checked inside. */
+function assertField(name: string, value: unknown, at: string[]): void {
+  if (SECRET_FIELD.test(name.slice(name.lastIndexOf("/") + 1)) && !onlyRefs(value))
+    throw new Error(`A secret in clear at "${at.join(".")}"`);
+  assertNoSecrets(value, at);
+}
+
+/** An export's document holds no secret value: its settings (by key, under project names that
+ * are only names) and its projects' declarations. The instances' `data` is theirs: file bytes and
+ * what fragments keep, where a project named "secrets" is a name, not a secret. */
+function assertDocumentHasNoSecrets(doc: RuntimeExport): void {
+  for (const [key, value] of Object.entries(doc.settings?.workspace ?? {}))
+    assertField(key, value, ["settings", "workspace", key]);
+  for (const [project, values] of Object.entries(doc.settings?.project ?? {}))
+    for (const [key, value] of Object.entries(values ?? {}))
+      assertField(key, value, ["settings", "project", project, key]);
+  assertNoSecrets(doc.projects, ["projects"]);
 }
 
 /** A refusal that answers as if the app runtime did not exist (a removed one). */
@@ -755,7 +770,7 @@ export class RuntimeCell {
       for (const id of this.#withServer(config, "export"))
         doc.data[id] = await this.#link(config.id, id)("export", [{ projects: config.projects }]);
     }
-    assertNoSecrets(doc);
+    assertDocumentHasNoSecrets(doc);
     return doc;
   }
 
@@ -763,7 +778,7 @@ export class RuntimeCell {
   async importRuntime({ id, owner, bundle }: { id: string; owner: string; bundle: RuntimeExport }) {
     if (this.kv.get("config")) throw new Error(`App runtime ${id} exists`);
     const doc = migrate(bundle, "Import");
-    assertNoSecrets(doc);
+    assertDocumentHasNoSecrets(doc);
     const config: RuntimeConfig = {
       formatVersion: FORMAT_VERSION,
       id,

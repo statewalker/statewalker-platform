@@ -463,6 +463,69 @@ test("an export or import carrying a secret value is refused", async () => {
   await expect(rt.api("exportRuntime")).rejects.toThrow("A secret in clear");
 });
 
+test("a flat setting named like a secret is refused; a project named like one is not", async () => {
+  const h = machine().host();
+  const rt = on(h, "alice/notes");
+  await rt.api("create", {
+    id: "alice/notes",
+    owner: "alice",
+    application: notesApp.id,
+    projects: ["notes", "secrets"],
+  });
+  await h.api(
+    "runtime",
+    "alice/notes",
+    "call",
+    "resource://secrets/a.md",
+    "system.files/content",
+    "write",
+    ["# S"],
+  );
+  await h.api(
+    "runtime",
+    "alice/notes",
+    "setSetting",
+    "project://secrets",
+    `${MARKDOWN}/theme`,
+    "dark",
+  );
+  const bundle = (await rt.api("exportRuntime", { data: true })) as Record<string, unknown>;
+  await on(h, "bob/copy").api("importRuntime", { id: "bob/copy", owner: "bob", bundle });
+  expect(
+    await h.api(
+      "runtime",
+      "bob/copy",
+      "call",
+      "resource://secrets/a.md",
+      "system.files/content",
+      "text",
+    ),
+  ).toBe("# S");
+
+  await h.api(
+    "runtime",
+    "alice/notes",
+    "setSetting",
+    "workspace://alice/notes",
+    "org.example.llm/apiKey",
+    "sk-plain",
+  );
+  await expect(rt.api("exportRuntime")).rejects.toThrow(
+    'A secret in clear at "settings.workspace.org.example.llm/apiKey"',
+  );
+  await h.api(
+    "runtime",
+    "alice/notes",
+    "setSetting",
+    "workspace://alice/notes",
+    "org.example.llm/apiKey",
+    "vault:llm/key",
+  );
+  expect(await rt.api("exportRuntime")).toMatchObject({
+    settings: { workspace: { "org.example.llm/apiKey": "vault:llm/key" } },
+  });
+});
+
 test("an import refuses a newer format and an id that exists", async () => {
   const h = machine().host();
   const rt = on(h, "alice/notes");
