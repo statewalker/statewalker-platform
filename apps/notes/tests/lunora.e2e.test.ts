@@ -179,23 +179,22 @@ for (const mode of LUNORA_RUNTIMES) {
         await waitActive(second);
         await openTodos(first);
         await openTodos(second);
-        const rpcCalls = () =>
-          second.evaluate(
-            (id) =>
-              performance
-                .getEntriesByType("resource")
-                .filter((e) => e.name.includes(`fragments/${id}/_lunora/rpc`)).length,
-            TODOS,
-          );
-        const calls = await rpcCalls();
+        // The second tab's calls, counted as they are sent: resource-timing entries are written
+        // only once a response ends, and none once the page's buffer is full
+        // (statewalker/statewalker-platform#214).
+        let rpcCalls = 0;
+        second.on("request", (request) => {
+          if (request.url().includes(`fragments/${TODOS}/_lunora/rpc`)) rpcCalls++;
+        });
         await addTodo(first, "from the first tab");
         await expect.poll(() => shown(second), { timeout: 15_000 }).toEqual(["from the first tab"]);
+        // The first tab's todo reached the second over its socket: no read, no polling fallback.
+        expect(rpcCalls).toBe(0);
         await addTodo(second, "from the second tab");
         await expect
           .poll(() => shown(first), { timeout: 15_000 })
           .toEqual(["from the second tab", "from the first tab"]);
-        // The first tab's todo reached the second over its socket: no read, no polling fallback.
-        expect(await rpcCalls()).toBe(calls + 1);
+        await expect.poll(() => rpcCalls, { timeout: 5_000 }).toBe(1);
       } finally {
         await second.close();
       }

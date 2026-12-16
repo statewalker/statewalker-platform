@@ -75,6 +75,7 @@ import {
   sealedVars,
   writeSealedProject,
 } from "./sealed-vars.mjs";
+import { claimState } from "./state-lock.mjs";
 import { serveStatic } from "./static-server.mjs";
 import { bridgeToUpstream, bridgeUpgrade } from "./ws-bridge.mjs";
 
@@ -1096,8 +1097,13 @@ export async function launch(mode, options = {}) {
     // Each server half's state where this launch can delete it ("remove with data"): under
     // `data`, else a folder of the app's own kept across runs (gitignored, as wrangler's default
     // in each fragment's source folder was; that one is no longer read).
-    const state =
-      data ?? join(ROOT, ".wrangler", mode === "wrangler" ? "launch-state" : "celld-state");
+    // Another launch running on that folder now (parallel e2e files) leaves this one a temporary
+    // folder of its own (state-lock.mjs, statewalker/statewalker-platform#214).
+    const claimed =
+      data === undefined
+        ? claimState(join(ROOT, ".wrangler", mode === "wrangler" ? "launch-state" : "celld-state"))
+        : undefined;
+    const state = data ?? /** @type {{ dir: string }} */ (claimed).dir;
     // Server halves this launch has disabled: answered 503 here, their Worker never reached.
     const disabled = new Set();
     // Server halves whose dev server is starting again (their secrets changed): 503 meanwhile.
@@ -1319,6 +1325,7 @@ export async function launch(mode, options = {}) {
       });
     } catch (error) {
       await stopWorkers();
+      claimed?.release();
       throw error;
     }
     return {
@@ -1340,6 +1347,7 @@ export async function launch(mode, options = {}) {
         await server.close();
         await stopWorkers();
         secrets.close();
+        claimed?.release();
       },
     };
   }
