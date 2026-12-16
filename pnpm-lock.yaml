@@ -4495,8 +4495,8 @@ packages:
       agents:
         optional: true
 
-  '@lunora/agent@1.0.0-alpha.292':
-    resolution: {integrity: sha512-asJKQUe1ihyYDnITgJrIYcHe+xsFjKDoqVVpqrO/Lx4gWV2+oBOd9hssEL5eN86z3V62Y+BZQUDzKNEveceCSw==}
+  '@lunora/agent@1.0.0-alpha.293':
+    resolution: {integrity: sha512-2jhDNoLd3gnPigyM0PTIbA8RhNcKAKmvtwiWVVBIzjByo6sZSbfHSXNENlPo23ezdprbDxrsw8cfv3y47OZGSQ==}
     engines: {node: ^22.15.0 || >=24.11.0}
     peerDependencies:
       agents: '>=0.34.1 <0.35.0'
@@ -4595,8 +4595,8 @@ packages:
     resolution: {integrity: sha512-mlkK0TmVklTbAXKEtuLF0tncejkiOSTR4wP77O6qbgCfkfLaGKPhvAzIijnRSN+PTg21rP4vsIbzIJ00uuyCfg==}
     engines: {node: ^22.15.0 || >=24.11.0}
 
-  '@lunora/errors@1.0.0-alpha.100':
-    resolution: {integrity: sha512-dm7CYS3BHbqRQpuu7A70xlF4sz4Fiunzoc40ik7VQUjRCNgnrzH0jYjL9Okr0/sZxoBcvECDNEL2fiMgpYHRiQ==}
+  '@lunora/errors@1.0.0-alpha.101':
+    resolution: {integrity: sha512-KDZw6o98xBYa8+YJXpX7fof1Z0d/BNGs52AkvPNGZ+iGcc4ly/ylVH4zPs8oGzNLFwAOI+Sb5DiMyiSFTC9giQ==}
     engines: {node: ^22.15.0 || >=24.11.0}
 
   '@lunora/errors@1.0.0-alpha.96':
@@ -4628,8 +4628,8 @@ packages:
       react:
         optional: true
 
-  '@lunora/mail@1.0.0-alpha.144':
-    resolution: {integrity: sha512-3Mv0/LM1IivOdohoAFGjZM4H3ZlktXjinY9CZu5g4yjzVneBcPIkJ171bTkjCfMDCH3lZVz6v0qF6YwP7rmjFA==}
+  '@lunora/mail@1.0.0-alpha.145':
+    resolution: {integrity: sha512-y6oJeBRDdGfEBwhWIWgZGcYLDFbqbjl/S46k2TFkSNqE6KXh3huI794NvmgR5MnYntOXcaA13g4hU+wRMnT0nQ==}
     engines: {node: ^22.15.0 || >=24.11.0}
     peerDependencies:
       react: ^19.2.7
@@ -4665,16 +4665,16 @@ packages:
     resolution: {integrity: sha512-yrJDAeEzSWzdRrPTNkiFK20zPSfC/1t808pk9hdhH92SkYE9RIUl08UZXP3V8MnhCeTX/Audkxp+V2E1uh44rg==}
     engines: {node: ^22.15.0 || >=24.11.0}
 
-  '@lunora/platform@1.0.0-alpha.87':
-    resolution: {integrity: sha512-FC9OergF8I2KCTcsgcKlaqghMUjZrI07IF1VX5f97td8foEvyj93WmJEMEDS+E1X9ly2PAugE7u/YGD5npFVcw==}
+  '@lunora/platform@1.0.0-alpha.88':
+    resolution: {integrity: sha512-xYGmTfJUq7Ytj8erhSgpJZC3nuJx35gZbehQ4x67Kya/1ScpMIHQ8tQnIL1cvVwBPrJ2pFhK9ftFbB5r6v1FnQ==}
     engines: {node: ^22.15.0 || >=24.11.0}
 
   '@lunora/queue@1.0.0-alpha.147':
     resolution: {integrity: sha512-SHmGNk5mcIhGs5VA0WHJdwZtQkH1hzs06CgLZ48vOaPfFM0pVI+TexlQ430983xAb31A86NQhHyBAX/myQbNtg==}
     engines: {node: ^22.15.0 || >=24.11.0}
 
-  '@lunora/queue@1.0.0-alpha.151':
-    resolution: {integrity: sha512-W6jdrnphR6Yhj6sGhkDsKIVZvT/7+q+QZrcTr/6JPaFxUJRG14c2ZTGdjA2y630P0SW5N9rAxQPjt0K2bGX3NQ==}
+  '@lunora/queue@1.0.0-alpha.152':
+    resolution: {integrity: sha512-gLMe8V5wzktw7Siut11/IJqgrkGed1SOvnyXOg7p9UvyGtgS/mv9xoE98+l/w0CceMwyCz4Y+f+IwV88YJwDrg==}
     engines: {node: ^22.15.0 || >=24.11.0}
 
   '@lunora/ratelimit@1.0.0-alpha.199':
@@ -4711,8 +4711,8 @@ packages:
       '@lunora/runtime':
         optional: true
 
-  '@lunora/scheduler@1.0.0-alpha.179':
-    resolution: {integrity: sha512-uBr/Z2Lh9isxh1/aNR+ONbqmOXzbUO9GgOCym1GaBXaYOkcT0yP/seGq6Ya9PQ9hywjXOjagfAf5pDwC2jq4fA==}
+  '@lunora/scheduler@1.0.0-alpha.181':
+    resolution: {integrity: sha512-/jcev26EFK02IrA26WYQZcdj75UI5PSVpoOlxVkna6/Y5m4kZtku/a+RYK+j7b/59TQnVtBjkm2W1gHskhDmgQ==}
     engines: {node: ^22.15.0 || >=24.11.0}
     peerDependencies:
       '@lunora/runtime': '>=1.0.0-alpha.302 <2.0.0-0'
@@ -4737,8 +4737,21 @@ packages:
       '@opentelemetry/api':
         optional: true
 
+  '@lunora/server@1.0.0-alpha.301':
+    resolution: {integrity: sha512-3zU8ISFwoXuUb2wcbPQxfvyeEhAAWfhyuF4eRofmfdAr9anUJdagnsVup955twDeiYrkTMO2a3efWdPc2DnYXg==}
+    engines: {node: ^22.15.0 || >=24.11.0}
+    peerDependencies:
+      '@opentelemetry/api': ^1.9.0
+    peerDependenciesMeta:
+      '@opentelemetry/api':
+        optional: true
+
   '@lunora/shard-engine@1.0.0-alpha.219':
     resolution: {integrity: sha512-IQ6n/b0Bj+m7gwaabUQuAkjL+WTcAsGZx/YmYShU/HVhw+UaXbjO41yiw5f7tojbyeHksOSk8myf/0Vogwb5AA==}
+    engines: {node: ^22.15.0 || >=24.11.0}
+
+  '@lunora/shard-engine@1.0.0-alpha.226':
+    resolution: {integrity: sha512-75PSHYh3hCsa2iFdjhWPxraR/eHh75PoY/ot2s4qaCOIKS0dVcyWrAzAWazRpHubBS6FffaXCuf9vg3LtDcu4A==}
     engines: {node: ^22.15.0 || >=24.11.0}
 
   '@lunora/sql-store@1.0.0-alpha.252':
@@ -4754,6 +4767,10 @@ packages:
       '@playwright/test':
         optional: true
 
+  '@lunora/values@1.0.0-alpha.100':
+    resolution: {integrity: sha512-YGQFAHjGx3Nnn0AP4sz/nD6QXTO2eiR7Ho67q3+u/njvRSpiA7fF2Y/prDWKHHNZlF4/uARD6HCtbnIaGLKzTw==}
+    engines: {node: ^22.15.0 || >=24.11.0}
+
   '@lunora/values@1.0.0-alpha.96':
     resolution: {integrity: sha512-xPmdkndXfmqjg1QhwExGMHpaqIyGmkCU+w8PyysMRCQHyMytnp7l7Imk62xkPPlUW06ZI58Dyrq81L3cJQ17cg==}
     engines: {node: ^22.15.0 || >=24.11.0}
@@ -4766,8 +4783,8 @@ packages:
     resolution: {integrity: sha512-cGBwchrssIIU1GvH98J8ozYfCC2YiJMPN1WGGhXrQXtxwVQ2l4goAtPuexW66Fk2ZMJMtTJL1/Izki9JrVHV6A==}
     engines: {node: ^22.15.0 || >=24.11.0}
 
-  '@lunora/wire@1.0.0-alpha.8':
-    resolution: {integrity: sha512-CG3oSOQLO07dq1olgoC0xrjPOEr+zWPx1wH2kClEX6MT4DEQyScsX35jgMO+p/IyyCzqEptK6H2A7sYaGMmSqg==}
+  '@lunora/wire@1.0.0-alpha.9':
+    resolution: {integrity: sha512-nkmn5PIK986RcVHRtW0JtENn01wxyjrM+xZnobLIHzl8ooufvYMrkBIYjBRZ2qVZsRsDX8c5URTHU+WF3DEoEg==}
     engines: {node: ^22.15.0 || >=24.11.0}
 
   '@lunora/workflow@1.0.0-alpha.112':
@@ -8740,6 +8757,10 @@ packages:
     resolution: {integrity: sha512-OS90dj7dcsftEEWCOef8jRbnHE5lbrOq0hNRqjSyPsOnaGZvvfof1KS05hQNb4kUOCfDq1mG3PmHoX37DMnHQg==}
     engines: {node: '>=16.9.0'}
 
+  hono@4.13.27:
+    resolution: {integrity: sha512-5C6wX4P3eIpQpE7bLNu5ED904q9OrKPP4DkXBlu/PAW20332ttTi/bbZF9j5PC60g7jkSxe6BOzkB6XLciq2mQ==}
+    engines: {node: '>=16.9.0'}
+
   hookable@6.1.2:
     resolution: {integrity: sha512-+abwxtiEA52GCVIsQqut3S/uKTbUwYIp4Pe/vv+6py5XiXBCqMZHg6pA6Y5qhgLSEys0/cYuPbO0z1QFj5ZCmg==}
 
@@ -11848,15 +11869,15 @@ snapshots:
       - valibot
       - zod
 
-  '@lunora/agent@1.0.0-alpha.292(@cloudflare/workers-types@5.20261208.1)(@lunora/runtime@1.0.0-alpha.308(@cloudflare/workers-types@5.20261208.1)(@lunora/shard-engine@1.0.0-alpha.219(@cloudflare/workers-types@5.20261208.1)(zod@4.6.6))(@lunora/workflow@1.0.0-alpha.115)(zod@4.6.6))(@types/node@26.6.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(zod@4.6.6)':
+  '@lunora/agent@1.0.0-alpha.293(@cloudflare/workers-types@5.20261208.1)(@lunora/runtime@1.0.0-alpha.308(@cloudflare/workers-types@5.20261208.1)(@lunora/shard-engine@1.0.0-alpha.219(@cloudflare/workers-types@5.20261208.1)(zod@4.6.6))(@lunora/workflow@1.0.0-alpha.115)(zod@4.6.6))(@types/node@26.6.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(zod@4.6.6)':
     dependencies:
       '@ai-sdk/provider-utils': 5.0.85(zod@4.6.6)
       '@cfworker/json-schema': 4.1.8
       '@lunora/ai': 1.0.0-alpha.167(zod@4.6.6)
-      '@lunora/errors': 1.0.0-alpha.100
-      '@lunora/mail': 1.0.0-alpha.144(@types/node@26.6.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@lunora/platform': 1.0.0-alpha.87
-      '@lunora/server': 1.0.0-alpha.292(@cloudflare/workers-types@5.20261208.1)(@lunora/runtime@1.0.0-alpha.308(@cloudflare/workers-types@5.20261208.1)(@lunora/shard-engine@1.0.0-alpha.219(@cloudflare/workers-types@5.20261208.1)(zod@4.6.6))(@lunora/workflow@1.0.0-alpha.115)(zod@4.6.6))(zod@4.6.6)
+      '@lunora/errors': 1.0.0-alpha.101
+      '@lunora/mail': 1.0.0-alpha.145(@types/node@26.6.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@lunora/platform': 1.0.0-alpha.88
+      '@lunora/server': 1.0.0-alpha.301(@cloudflare/workers-types@5.20261208.1)(@lunora/runtime@1.0.0-alpha.308(@cloudflare/workers-types@5.20261208.1)(@lunora/shard-engine@1.0.0-alpha.219(@cloudflare/workers-types@5.20261208.1)(zod@4.6.6))(@lunora/workflow@1.0.0-alpha.115)(zod@4.6.6))(zod@4.6.6)
       '@lunora/values': 1.0.0-alpha.97
       '@lunora/workflow': 1.0.0-alpha.115
       '@modelcontextprotocol/sdk': 1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.6)
@@ -11954,8 +11975,8 @@ snapshots:
       '@ai-sdk/google': 4.0.128(zod@4.6.6)
       '@ai-sdk/openai': 4.0.125(zod@4.6.6)
       '@ai-sdk/provider-utils': 5.0.85(zod@4.6.6)
-      '@lunora/errors': 1.0.0-alpha.100
-      '@lunora/wire': 1.0.0-alpha.8
+      '@lunora/errors': 1.0.0-alpha.101
+      '@lunora/wire': 1.0.0-alpha.9
       ai: 7.0.184(zod@4.6.6)
     transitivePeerDependencies:
       - zod
@@ -12470,7 +12491,7 @@ snapshots:
       - valibot
       - zod
 
-  '@lunora/errors@1.0.0-alpha.100': {}
+  '@lunora/errors@1.0.0-alpha.101': {}
 
   '@lunora/errors@1.0.0-alpha.96': {}
 
@@ -12517,10 +12538,10 @@ snapshots:
       - rrule
       - unstorage
 
-  '@lunora/mail@1.0.0-alpha.144(@types/node@26.6.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@lunora/mail@1.0.0-alpha.145(@types/node@26.6.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@lunora/errors': 1.0.0-alpha.100
-      '@lunora/wire': 1.0.0-alpha.8
+      '@lunora/errors': 1.0.0-alpha.101
+      '@lunora/wire': 1.0.0-alpha.9
       '@react-email/render': 2.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@visulima/email': 4.2.1(@react-email/render@2.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/node@26.6.4)
       postal-mime: 4.2.1
@@ -12622,7 +12643,7 @@ snapshots:
 
   '@lunora/notify@1.0.0-alpha.118(@visulima/email@4.2.1(@react-email/render@2.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/node@26.6.4))':
     dependencies:
-      '@lunora/errors': 1.0.0-alpha.100
+      '@lunora/errors': 1.0.0-alpha.101
       '@visulima/notification': 2.0.3(@visulima/email@4.2.1(@react-email/render@2.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/node@26.6.4))
     transitivePeerDependencies:
       - '@aws-sdk/client-sqs'
@@ -12705,7 +12726,7 @@ snapshots:
 
   '@lunora/platform@1.0.0-alpha.85': {}
 
-  '@lunora/platform@1.0.0-alpha.87': {}
+  '@lunora/platform@1.0.0-alpha.88': {}
 
   '@lunora/queue@1.0.0-alpha.147':
     dependencies:
@@ -12713,11 +12734,11 @@ snapshots:
       '@lunora/platform': 1.0.0-alpha.85
       '@lunora/wire': 1.0.0-alpha.7
 
-  '@lunora/queue@1.0.0-alpha.151':
+  '@lunora/queue@1.0.0-alpha.152':
     dependencies:
-      '@lunora/errors': 1.0.0-alpha.100
-      '@lunora/platform': 1.0.0-alpha.87
-      '@lunora/wire': 1.0.0-alpha.8
+      '@lunora/errors': 1.0.0-alpha.101
+      '@lunora/platform': 1.0.0-alpha.88
+      '@lunora/wire': 1.0.0-alpha.9
       '@standard-schema/spec': 1.1.0
 
   '@lunora/ratelimit@1.0.0-alpha.199(@lunora/server@1.0.0-alpha.292(@cloudflare/workers-types@5.20261208.1)(@lunora/runtime@1.0.0-alpha.308(@cloudflare/workers-types@5.20261208.1)(@lunora/shard-engine@1.0.0-alpha.219(@cloudflare/workers-types@5.20261208.1)(zod@4.6.6))(@lunora/workflow@1.0.0-alpha.115)(zod@4.6.6))(zod@4.6.6))(@lunora/values@1.0.0-alpha.96)':
@@ -12826,11 +12847,11 @@ snapshots:
     optionalDependencies:
       '@lunora/runtime': 1.0.0-alpha.308(@cloudflare/workers-types@5.20261208.1)(@lunora/shard-engine@1.0.0-alpha.219(@cloudflare/workers-types@5.20261208.1)(zod@4.6.6))(@lunora/workflow@1.0.0-alpha.115)(zod@4.6.6)
 
-  '@lunora/scheduler@1.0.0-alpha.179(@lunora/runtime@1.0.0-alpha.308(@cloudflare/workers-types@5.20261208.1)(@lunora/shard-engine@1.0.0-alpha.219(@cloudflare/workers-types@5.20261208.1)(zod@4.6.6))(@lunora/workflow@1.0.0-alpha.115)(zod@4.6.6))':
+  '@lunora/scheduler@1.0.0-alpha.181(@lunora/runtime@1.0.0-alpha.308(@cloudflare/workers-types@5.20261208.1)(@lunora/shard-engine@1.0.0-alpha.219(@cloudflare/workers-types@5.20261208.1)(zod@4.6.6))(@lunora/workflow@1.0.0-alpha.115)(zod@4.6.6))':
     dependencies:
-      '@lunora/errors': 1.0.0-alpha.100
-      '@lunora/platform': 1.0.0-alpha.87
-      '@lunora/wire': 1.0.0-alpha.8
+      '@lunora/errors': 1.0.0-alpha.101
+      '@lunora/platform': 1.0.0-alpha.88
+      '@lunora/wire': 1.0.0-alpha.9
       '@visulima/cron-parser': 2.0.1
     optionalDependencies:
       '@lunora/runtime': 1.0.0-alpha.308(@cloudflare/workers-types@5.20261208.1)(@lunora/shard-engine@1.0.0-alpha.219(@cloudflare/workers-types@5.20261208.1)(zod@4.6.6))(@lunora/workflow@1.0.0-alpha.115)(zod@4.6.6)
@@ -12904,11 +12925,130 @@ snapshots:
       - valibot
       - zod
 
+  '@lunora/server@1.0.0-alpha.301(@cloudflare/workers-types@5.20261208.1)(@lunora/runtime@1.0.0-alpha.308(@cloudflare/workers-types@5.20261208.1)(@lunora/shard-engine@1.0.0-alpha.219(@cloudflare/workers-types@5.20261208.1)(zod@4.6.6))(@lunora/workflow@1.0.0-alpha.115)(zod@4.6.6))(zod@4.6.6)':
+    dependencies:
+      '@lunora/errors': 1.0.0-alpha.101
+      '@lunora/scheduler': 1.0.0-alpha.181(@lunora/runtime@1.0.0-alpha.308(@cloudflare/workers-types@5.20261208.1)(@lunora/shard-engine@1.0.0-alpha.219(@cloudflare/workers-types@5.20261208.1)(zod@4.6.6))(@lunora/workflow@1.0.0-alpha.115)(zod@4.6.6))
+      '@lunora/shard-engine': 1.0.0-alpha.226(@cloudflare/workers-types@5.20261208.1)(zod@4.6.6)
+      '@lunora/values': 1.0.0-alpha.100
+      '@lunora/wire': 1.0.0-alpha.9
+      drizzle-orm: 1.0.0-rc.5(@cloudflare/workers-types@5.20261208.1)(zod@4.6.6)
+      hono: 4.13.27
+    transitivePeerDependencies:
+      - '@aws-sdk/client-rds-data'
+      - '@aws/aurora-dsql-node-postgres-connector'
+      - '@aws/aurora-dsql-postgresjs-connector'
+      - '@cloudflare/workers-types'
+      - '@drizzle-team/minipg'
+      - '@effect/sql-d1'
+      - '@effect/sql-libsql'
+      - '@effect/sql-mysql2'
+      - '@effect/sql-pg'
+      - '@effect/sql-pglite'
+      - '@effect/sql-sqlite-bun'
+      - '@effect/sql-sqlite-do'
+      - '@effect/sql-sqlite-node'
+      - '@effect/sql-sqlite-wasm'
+      - '@electric-sql/pglite'
+      - '@libsql/client'
+      - '@libsql/client-wasm'
+      - '@lunora/runtime'
+      - '@neondatabase/serverless'
+      - '@op-engineering/op-sqlite'
+      - '@planetscale/database'
+      - '@sinclair/typebox'
+      - '@sqlitecloud/drivers'
+      - '@tidbcloud/serverless'
+      - '@tursodatabase/database'
+      - '@tursodatabase/database-common'
+      - '@tursodatabase/database-wasm'
+      - '@tursodatabase/serverless'
+      - '@tursodatabase/sync'
+      - '@types/better-sqlite3'
+      - '@types/mssql'
+      - '@types/pg'
+      - '@types/sql.js'
+      - '@upstash/redis'
+      - '@vercel/postgres'
+      - '@xata.io/client'
+      - arktype
+      - better-sqlite3
+      - bun-types
+      - effect
+      - expo-sqlite
+      - mssql
+      - mysql2
+      - pg
+      - postgres
+      - sql.js
+      - sqlite3
+      - typebox
+      - valibot
+      - zod
+
   '@lunora/shard-engine@1.0.0-alpha.219(@cloudflare/workers-types@5.20261208.1)(zod@4.6.6)':
     dependencies:
       '@lunora/errors': 1.0.0-alpha.96
       '@lunora/platform': 1.0.0-alpha.85
       '@lunora/wire': 1.0.0-alpha.7
+      drizzle-orm: 1.0.0-rc.5(@cloudflare/workers-types@5.20261208.1)(zod@4.6.6)
+    transitivePeerDependencies:
+      - '@aws-sdk/client-rds-data'
+      - '@aws/aurora-dsql-node-postgres-connector'
+      - '@aws/aurora-dsql-postgresjs-connector'
+      - '@cloudflare/workers-types'
+      - '@drizzle-team/minipg'
+      - '@effect/sql-d1'
+      - '@effect/sql-libsql'
+      - '@effect/sql-mysql2'
+      - '@effect/sql-pg'
+      - '@effect/sql-pglite'
+      - '@effect/sql-sqlite-bun'
+      - '@effect/sql-sqlite-do'
+      - '@effect/sql-sqlite-node'
+      - '@effect/sql-sqlite-wasm'
+      - '@electric-sql/pglite'
+      - '@libsql/client'
+      - '@libsql/client-wasm'
+      - '@neondatabase/serverless'
+      - '@op-engineering/op-sqlite'
+      - '@opentelemetry/api'
+      - '@planetscale/database'
+      - '@sinclair/typebox'
+      - '@sqlitecloud/drivers'
+      - '@tidbcloud/serverless'
+      - '@tursodatabase/database'
+      - '@tursodatabase/database-common'
+      - '@tursodatabase/database-wasm'
+      - '@tursodatabase/serverless'
+      - '@tursodatabase/sync'
+      - '@types/better-sqlite3'
+      - '@types/mssql'
+      - '@types/pg'
+      - '@types/sql.js'
+      - '@upstash/redis'
+      - '@vercel/postgres'
+      - '@xata.io/client'
+      - arktype
+      - better-sqlite3
+      - bun-types
+      - effect
+      - expo-sqlite
+      - mssql
+      - mysql2
+      - pg
+      - postgres
+      - sql.js
+      - sqlite3
+      - typebox
+      - valibot
+      - zod
+
+  '@lunora/shard-engine@1.0.0-alpha.226(@cloudflare/workers-types@5.20261208.1)(zod@4.6.6)':
+    dependencies:
+      '@lunora/errors': 1.0.0-alpha.101
+      '@lunora/platform': 1.0.0-alpha.88
+      '@lunora/wire': 1.0.0-alpha.9
       drizzle-orm: 1.0.0-rc.5(@cloudflare/workers-types@5.20261208.1)(zod@4.6.6)
     transitivePeerDependencies:
       - '@aws-sdk/client-rds-data'
@@ -13022,16 +13162,16 @@ snapshots:
 
   '@lunora/testing@1.0.0-alpha.344(@cloudflare/workers-types@5.20261208.1)(@lunora/runtime@1.0.0-alpha.308(@cloudflare/workers-types@5.20261208.1)(@lunora/shard-engine@1.0.0-alpha.219(@cloudflare/workers-types@5.20261208.1)(zod@4.6.6))(@lunora/workflow@1.0.0-alpha.115)(zod@4.6.6))(@types/node@26.6.4)(@visulima/email@4.2.1(@react-email/render@2.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/node@26.6.4))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(zod@4.6.6)':
     dependencies:
-      '@lunora/agent': 1.0.0-alpha.292(@cloudflare/workers-types@5.20261208.1)(@lunora/runtime@1.0.0-alpha.308(@cloudflare/workers-types@5.20261208.1)(@lunora/shard-engine@1.0.0-alpha.219(@cloudflare/workers-types@5.20261208.1)(zod@4.6.6))(@lunora/workflow@1.0.0-alpha.115)(zod@4.6.6))(@types/node@26.6.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(zod@4.6.6)
+      '@lunora/agent': 1.0.0-alpha.293(@cloudflare/workers-types@5.20261208.1)(@lunora/runtime@1.0.0-alpha.308(@cloudflare/workers-types@5.20261208.1)(@lunora/shard-engine@1.0.0-alpha.219(@cloudflare/workers-types@5.20261208.1)(zod@4.6.6))(@lunora/workflow@1.0.0-alpha.115)(zod@4.6.6))(@types/node@26.6.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(zod@4.6.6)
       '@lunora/bindings': 1.0.0-alpha.154
-      '@lunora/errors': 1.0.0-alpha.100
-      '@lunora/mail': 1.0.0-alpha.144(@types/node@26.6.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@lunora/errors': 1.0.0-alpha.101
+      '@lunora/mail': 1.0.0-alpha.145(@types/node@26.6.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@lunora/notify': 1.0.0-alpha.118(@visulima/email@4.2.1(@react-email/render@2.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/node@26.6.4))
-      '@lunora/platform': 1.0.0-alpha.87
-      '@lunora/queue': 1.0.0-alpha.151
-      '@lunora/scheduler': 1.0.0-alpha.179(@lunora/runtime@1.0.0-alpha.308(@cloudflare/workers-types@5.20261208.1)(@lunora/shard-engine@1.0.0-alpha.219(@cloudflare/workers-types@5.20261208.1)(zod@4.6.6))(@lunora/workflow@1.0.0-alpha.115)(zod@4.6.6))
+      '@lunora/platform': 1.0.0-alpha.88
+      '@lunora/queue': 1.0.0-alpha.152
+      '@lunora/scheduler': 1.0.0-alpha.181(@lunora/runtime@1.0.0-alpha.308(@cloudflare/workers-types@5.20261208.1)(@lunora/shard-engine@1.0.0-alpha.219(@cloudflare/workers-types@5.20261208.1)(zod@4.6.6))(@lunora/workflow@1.0.0-alpha.115)(zod@4.6.6))
       '@lunora/server': 1.0.0-alpha.292(@cloudflare/workers-types@5.20261208.1)(@lunora/runtime@1.0.0-alpha.308(@cloudflare/workers-types@5.20261208.1)(@lunora/shard-engine@1.0.0-alpha.219(@cloudflare/workers-types@5.20261208.1)(zod@4.6.6))(@lunora/workflow@1.0.0-alpha.115)(zod@4.6.6))(zod@4.6.6)
-      '@lunora/wire': 1.0.0-alpha.8
+      '@lunora/wire': 1.0.0-alpha.9
       '@visulima/notification': 2.0.3(@visulima/email@4.2.1(@react-email/render@2.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/node@26.6.4))
       ai: 7.0.184(zod@4.6.6)
     transitivePeerDependencies:
@@ -13118,6 +13258,11 @@ snapshots:
       - valibot
       - zod
 
+  '@lunora/values@1.0.0-alpha.100':
+    dependencies:
+      '@lunora/errors': 1.0.0-alpha.101
+      '@standard-schema/spec': 1.1.0
+
   '@lunora/values@1.0.0-alpha.96':
     dependencies:
       '@lunora/errors': 1.0.0-alpha.96
@@ -13125,12 +13270,12 @@ snapshots:
 
   '@lunora/values@1.0.0-alpha.97':
     dependencies:
-      '@lunora/errors': 1.0.0-alpha.100
+      '@lunora/errors': 1.0.0-alpha.101
       '@standard-schema/spec': 1.1.0
 
   '@lunora/wire@1.0.0-alpha.7': {}
 
-  '@lunora/wire@1.0.0-alpha.8': {}
+  '@lunora/wire@1.0.0-alpha.9': {}
 
   '@lunora/workflow@1.0.0-alpha.112':
     dependencies:
@@ -13140,9 +13285,9 @@ snapshots:
 
   '@lunora/workflow@1.0.0-alpha.115':
     dependencies:
-      '@lunora/errors': 1.0.0-alpha.100
+      '@lunora/errors': 1.0.0-alpha.101
       '@lunora/values': 1.0.0-alpha.97
-      '@lunora/wire': 1.0.0-alpha.8
+      '@lunora/wire': 1.0.0-alpha.9
       '@standard-schema/spec': 1.1.0
 
   '@manypkg/find-root@3.1.0':
@@ -16790,6 +16935,8 @@ snapshots:
   help-me@5.0.0: {}
 
   hono@4.13.23: {}
+
+  hono@4.13.27: {}
 
   hookable@6.1.2: {}
 
