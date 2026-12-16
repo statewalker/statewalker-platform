@@ -43,6 +43,13 @@ export const OutlineOf = commandToken<{ uri: string }, Heading[]>(`${ID}/outline
   access: "read",
 });
 
+/** The notes opened last that the caller may read: the markdown instance keeps the list for the
+ * workspace and checks it for the caller (`access/check`) before answering. */
+export const RecentOf = commandToken<Record<string, never>, string[]>(`${ID}/recent`, {
+  access: "read",
+  expose: ["agent"],
+});
+
 /** For agents and the JSON API; the editor saves through its own view object. */
 export const SaveMarkdown = commandToken<
   { uri: string; text: string },

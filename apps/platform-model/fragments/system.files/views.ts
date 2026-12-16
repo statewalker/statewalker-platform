@@ -15,6 +15,7 @@ import {
   watchesOwn,
 } from "@statewalker/core.a2ui";
 import {
+  Access,
   adapterToken,
   provide,
   type Rendition,
@@ -113,6 +114,7 @@ export const views = () => [
     ],
     actions: {
       async save({ object, scope }) {
+        scope.workspace.require(Access).assert(object.params.uri, "write", scope);
         await scope.workspace
           .resource(object.params.uri)
           .require(FileContent)

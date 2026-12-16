@@ -1,10 +1,12 @@
-import { command } from "@statewalker/core.kernel";
+import { Access, command } from "@statewalker/core.kernel";
 import { FileContent } from "../system.files/api.ts";
 import { L10n } from "../system.l10n/api.ts";
 import { outline } from "./adapters.ts";
-import { ID as MARKDOWN, Outline, OutlineOf, SaveMarkdown } from "./api.ts";
+import { ID as MARKDOWN, Outline, OutlineOf, RecentOf, SaveMarkdown } from "./api.ts";
+import type { Link } from "./server.ts";
 
-export const commands = () => [
+export const commands = (f: Link) => [
+  command(RecentOf, async (scope) => f.for(scope.caller).server.recent(), "Recent notes"),
   command(
     OutlineOf,
     async ({ workspace }, { uri }) => workspace.resource(uri).require(Outline).headings(),
@@ -12,7 +14,8 @@ export const commands = () => [
   ),
   command(
     SaveMarkdown,
-    async ({ workspace }, { uri, text }) => {
+    async ({ workspace, caller }, { uri, text }) => {
+      workspace.require(Access).assert(uri, "write", { caller });
       const resource = workspace.resource(uri);
       await resource.require(FileContent).write(text);
       const t = await workspace.require(L10n).translator(MARKDOWN);
