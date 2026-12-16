@@ -38,6 +38,11 @@ export const RecentNotes = adapterToken<RecentNotes>(`${ID}/recent`);
 /** resource+html://… : the note as an HTML article. */
 export const Html = viewToken<Rendition>("html");
 
+/** A note's headings, for clients: what the client half's `Outline` runs (client.ts). */
+export const OutlineOf = commandToken<{ uri: string }, Heading[]>(`${ID}/outline`, {
+  access: "read",
+});
+
 /** For agents and the JSON API; the editor saves through its own view object. */
 export const SaveMarkdown = commandToken<
   { uri: string; text: string },

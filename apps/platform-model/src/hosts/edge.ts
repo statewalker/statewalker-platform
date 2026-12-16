@@ -7,8 +7,10 @@
 //        the app runtime's public methods only (rpc.ts METHODS.runtime.public)
 //   GET  /api/runtime/content?name=<runtime>&uri=<resource uri>   a resource's bytes, typed
 //   PUT  /api/runtime/content?name=…&uri=…                       body: its new bytes
-//   GET  /ws/runtime/<name>, /ws/storage/<name>   the WebSocket upgrades (the view hub, and the
-//        page's own connection: its storages and its vault), to the runtime's Durable Object
+//   POST /api/runtime/attach  { name } -> { value: AttachSnapshot }   a client's attach (#739)
+//   GET  /ws/runtime/<name>, /ws/events/<name>, /ws/storage/<name>   the WebSocket upgrades (the
+//        view hub, an attached client's events, and the page's own connection: its storages and
+//        its vault), to the runtime's Durable Object
 //   POST /mcp/<user>/<name>   the runtime's `mcp`-exposed commands as an MCP server (mcp.ts)
 //   POST /debug/<runtime|fragment|profile>/<method>  { name, args }   only when DEBUG_API is "1":
 //        what the scenario and the tests inspect, without a token
@@ -116,7 +118,8 @@ export async function edge(request: Request, env: Env, peer?: string): Promise<R
   if (request.method === "POST" && root === "debug" && env.DEBUG_API === "1" && isKind(kind))
     return debug(request, env, kind, method);
   const api_ = root === "api" && kind === "runtime";
-  const ws = root === "ws" && (kind === "runtime" || kind === "storage") && !!method;
+  const ws =
+    root === "ws" && (kind === "runtime" || kind === "events" || kind === "storage") && !!method;
   const tools = root === "mcp" && !!kind && !!method;
   if (!api_ && !ws && !tools) return failed(`No route ${request.method} ${url.pathname}`, 404);
 

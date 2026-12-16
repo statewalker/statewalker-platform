@@ -5,11 +5,16 @@
 // runs `save`. In the preview, a link to another file opens it (system.files/open), an image next to the
 // document is read through the runtime, and a link to a heading scrolls to it.
 // Source: statewalker-platform apps/files fragments/org.statewalker.markdown/client (the editor, the preview).
+//
+// On the client's Workspace (statewalker/statewalker-root#739) it provides `Outline`, the same
+// token as the runtime's, over the runtime's read command `OutlineOf`; memoized per resource, so
+// it recomputes when the runtime reports the note changed.
 
 import { type ClientRenderer, draftText, type InstanceContext } from "@statewalker/core.a2ui";
+import { provide, proxyCommand, type RuntimeLink } from "@statewalker/core.kernel";
 import { createCodeEditor, languageOf } from "../../src/a2ui/code-editor.ts";
 import { OpenResource } from "../system.files/api.ts";
-import { MARKDOWN_EDITOR, type MarkdownEditorProps } from "./api.ts";
+import { ID, MARKDOWN_EDITOR, type MarkdownEditorProps, Outline, OutlineOf } from "./api.ts";
 import { createRenderer } from "./render.ts";
 
 type Layout = "edit" | "split" | "preview";
@@ -78,6 +83,20 @@ function preview(uri: string, context: InstanceContext) {
     },
     dispose: () => clearTimeout(timer),
   };
+}
+
+/** The adapters this half provides on the client's Workspace. */
+export function contributes(link: RuntimeLink) {
+  const headings = proxyCommand(link, OutlineOf);
+  return [
+    provide(Outline, {
+      level: "resource",
+      mime: ["text/markdown"],
+      create: (resource) => ({
+        headings: () => resource.memo(`${ID}/outline`, () => headings({ uri: resource.uri })),
+      }),
+    }),
+  ];
 }
 
 export function activate(renderer: ClientRenderer): void {
