@@ -21,7 +21,7 @@ import type { Env } from "../cells/env.ts";
 import { FragmentCell } from "../cells/fragment-cell.ts";
 import { ProfileCell } from "../cells/profile-cell.ts";
 import { dispatch, type Kind } from "../cells/rpc.ts";
-import { RuntimeCell } from "../cells/runtime-cell.ts";
+import { type ConnectionKind, RuntimeCell } from "../cells/runtime-cell.ts";
 import { socketPort } from "../views/runtime-views.ts";
 import { edge } from "./edge.ts";
 
@@ -45,20 +45,21 @@ export class AppRuntimeDO extends Cell {
   fetch(request: Request): Response {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket")
       return new Response("expected a WebSocket upgrade", { status: 426 });
-    const [, , kind, name] = new URL(request.url).pathname.split("/");
-    const storage = kind === "storage";
+    const [, , path, name] = new URL(request.url).pathname.split("/");
+    const kind: ConnectionKind = path === "storage" || path === "events" ? path : "runtime";
     // the edge checked the token; the runtime decides whether its user may connect
-    const admitted = this.cell.admit(
-      bearer(request) ?? "",
-      decodeURIComponent(name ?? ""),
-      storage ? "storage" : "runtime",
-    );
+    const admitted = this.cell.admit(bearer(request) ?? "", decodeURIComponent(name ?? ""), kind);
     if ("status" in admitted) return Response.json({ error: admitted.error }, admitted);
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
     server.accept();
     const port = socketPort(server);
-    const stop = storage ? this.cell.serveStorage(port) : this.cell.serve(port, admitted);
+    const stop =
+      kind === "storage"
+        ? this.cell.serveStorage(port)
+        : kind === "events"
+          ? this.cell.serveEvents(port)
+          : this.cell.serve(port, admitted);
     server.addEventListener("close", () => stop());
     server.addEventListener("error", () => stop());
     return new Response(null, { status: 101, webSocket: client } as ResponseInit);

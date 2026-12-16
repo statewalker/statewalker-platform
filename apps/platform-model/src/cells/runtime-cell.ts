@@ -28,6 +28,10 @@
 // through the `Views` adapter, and `serve(port)` serves them to one subscriber connection (a
 // WebSocket to this Durable Object, a MessagePort in process). The hub's objects are stored as
 // refs and field values (kv "views") and reopened on the first connection or command after a wake.
+//
+// Clients attach (statewalker/statewalker-root#739): `attach` gives them the snapshot they build
+// their own Workspace from (@statewalker/core.kernel's client.ts), and `serveEvents` pushes each
+// `resource-changed` of this runtime's workspace to their events connections.
 
 import {
   AuthError,
@@ -52,8 +56,10 @@ import {
   Registry,
   ResourceView,
   type RuntimeApi,
+  type RuntimeEvent,
   Settings,
   type SettingsApi,
+  snapshotOf,
   toolName,
   Vault,
   type VaultApi,
@@ -91,6 +97,7 @@ export interface RuntimeConfig {
 
 /** What a public method needs (@statewalker/core.access): its operation's name and level. */
 const NEEDS: Record<string, Level> = {
+  attach: "read",
   describe: "read",
   commands: "read",
   tools: "read",
@@ -107,6 +114,10 @@ const OPERATION: Record<string, string> = {
   readContent: "read-content",
   writeContent: "write-content",
 };
+
+/** The connections a runtime serves: its view hub, an attached client's events, a page's
+ * storages. */
+export type ConnectionKind = "runtime" | "events" | "storage";
 
 /** One authorized or refused call at the runtime's entry points; never a token. */
 export interface AuditLine {
@@ -165,6 +176,8 @@ export class RuntimeCell {
   #mounts: ProjectDeclaration[] | undefined;
   /** Secrets unsealed for this runtime, by vault key: in memory only, gone at sleep. */
   #secrets = new Map<string, Promise<unknown>>();
+  /** The attached clients' events connections (`serveEvents`). */
+  #events = new Set<(event: RuntimeEvent) => void>();
   /** The last entry-point decisions (in memory; a real host ships them to its logs). */
   #audit: AuditLine[] = [];
   #runtime: RuntimeApi = {
@@ -249,8 +262,9 @@ export class RuntimeCell {
       contribute(registry, fragment, this.#link(config.id, fragment.id), { workspace, runtime });
     checkRequires(registry, fragments);
     workspace.onChange((uri) => {
-      if (this.#active?.workspace === workspace)
-        void this.#hub?.then((hub) => hub.resourceChanged(uri));
+      if (this.#active?.workspace !== workspace) return;
+      void this.#hub?.then((hub) => hub.resourceChanged(uri));
+      for (const send of this.#events) send({ type: "resource-changed", uri });
     });
     return { registry, workspace };
   }
@@ -397,6 +411,31 @@ export class RuntimeCell {
   /** Serves one page's storage connection (@statewalker/core.runtime-storage's page-files.ts); returns what stops it. */
   serveStorage(port: FramePort): () => void {
     return this.#pageFiles.serve(port);
+  }
+
+  /** Serves one attached client's events connection: each `RuntimeEvent`, a JSON frame. Returns
+   * what stops it. Frames from the client are ignored. */
+  serveEvents(port: { postMessage(data: string): void }): () => void {
+    const send = (event: RuntimeEvent) => {
+      try {
+        port.postMessage(JSON.stringify(event));
+      } catch {
+        this.#events.delete(send); // a closed connection
+      }
+    };
+    this.#events.add(send);
+    return () => void this.#events.delete(send);
+  }
+
+  /** What a client builds its Workspace from (@statewalker/core.kernel's `attachWorkspace`): the
+   * projects, the registry's providers and commands as data, the client halves. */
+  async attach() {
+    await this.#ready();
+    return snapshotOf(this.#ws.registry, {
+      id: this.config.id,
+      projects: this.#projects(),
+      clients: this.clientModules(),
+    });
   }
 
   /** The surfaces the hub serves (for logs and checks). */
@@ -599,18 +638,19 @@ export class RuntimeCell {
   }
 
   /** A connection's admission: "runtime" (the view hub) needs read, and only reads without
-   * write; "storage" (the page's storages and vault) is the owner's. `token` comes back for
-   * `serve`, which keeps it on the server for the connection's actions; never send it on. */
+   * write; "events" (an attached client's events) needs read; "storage" (the page's storages and
+   * vault) is the owner's. `token` comes back for `serve`, which keeps it on the server for the
+   * connection's actions; never send it on. */
   admit(
     token: string,
     name: string,
-    kind: "runtime" | "storage",
+    kind: ConnectionKind,
   ): { user: string; readOnly: boolean; token: string } | { status: 401 | 403; error: string } {
     try {
       const user = this.#authorize(
         token,
         name,
-        kind === "storage" ? "storage" : "view",
+        kind === "runtime" ? "view" : kind,
         kind === "storage" ? "admin" : "read",
       );
       const config = this.kv.get<RuntimeConfig>("config");

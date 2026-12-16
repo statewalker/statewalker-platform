@@ -2,9 +2,14 @@ import { command } from "@statewalker/core.kernel";
 import { FileContent } from "../system.files/api.ts";
 import { L10n } from "../system.l10n/api.ts";
 import { outline } from "./adapters.ts";
-import { ID as MARKDOWN, SaveMarkdown } from "./api.ts";
+import { ID as MARKDOWN, Outline, OutlineOf, SaveMarkdown } from "./api.ts";
 
 export const commands = () => [
+  command(
+    OutlineOf,
+    async ({ workspace }, { uri }) => workspace.resource(uri).require(Outline).headings(),
+    "Outline",
+  ),
   command(
     SaveMarkdown,
     async ({ workspace }, { uri, text }) => {
