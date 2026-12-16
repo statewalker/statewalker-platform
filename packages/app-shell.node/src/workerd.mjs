@@ -244,6 +244,17 @@ export async function workerdHost(options) {
       detached: true,
     });
     proc = child;
+    // The group goes when this process exits, however it ends (a crash, an interrupted run):
+    // workerd would otherwise keep its port and its data.
+    const onExit = () => {
+      try {
+        process.kill(-(/** @type {number} */ (child.pid)), "SIGKILL");
+      } catch {
+        // the group is gone already
+      }
+    };
+    process.once("exit", onExit);
+    child.once("exit", () => process.off("exit", onExit));
     child.stdout?.on("data", (d) => output.push(String(d)));
     child.stderr?.on("data", (d) => output.push(String(d)));
     let exited = false;
