@@ -28,7 +28,7 @@ import type { Adaptable, Level } from "./adaptable.js";
 import type { JsonSchema } from "./json-schema.js";
 import { isId, MAX_TOOL_NAME, ownsKey, TOOL_EXPOSURES, toolName } from "./keys.js";
 import type { Registry } from "./registry.js";
-import { type RuntimeApi, Settings } from "./runtime-api.js";
+import { type ResourceAccess, type RuntimeApi, Settings } from "./runtime-api.js";
 import type { FilesSpec, Kv } from "./storage.js";
 import type {
   AdapterToken,
@@ -43,11 +43,30 @@ import type { Project, Resource, Workspace } from "./workspace.js";
 
 // ---- the server half ----------------------------------------------------------------------------
 
+/** Who an instance call is for, set by the host on a link only it can route (statewalker-root#722):
+ * the app runtime, and, when the call acts for a caller (`f.for(scope.caller)`), the principal
+ * the runtime verified and their role there. Cloneable; never a token. */
+export interface Envelope {
+  appRuntime: string;
+  /** The caller's user; absent for the runtime's own work. */
+  principal?: string;
+  /** The caller's teams, as their token names them. */
+  teams?: string[];
+  role?: "owner" | "editor" | "viewer";
+}
+
 /** What a server method gets first: the instance's own storage and the host's files backends. */
 export interface ServerContext {
   kv: Kv;
   /** The app runtime that called. */
   appRuntime: string;
+  /** Who the call is for. */
+  envelope: Envelope;
+  /** The runtime's batched `access/check`: what the envelope's principal may do at each URI
+   * (`hidden` for one they may not read). An instance holding data derived from resources (an
+   * index, a task list) drops what is `hidden` before answering; the runtime drops it again from
+   * what reaches the caller. Without a principal everything is the runtime's, so allowed. */
+  access: { check(uris: readonly string[]): Promise<Record<string, ResourceAccess>> };
   /** A FilesApi from the host's backends, opened once per spec while the instance is awake. */
   files(spec: FilesSpec): Promise<FilesApi>;
 }
@@ -72,8 +91,13 @@ export type SettingValues = Record<string, unknown>;
 /** What a fragment's contributions get from their own fragment. */
 export interface FragmentLink<S = ServerMethods, St extends SettingValues = SettingValues> {
   id: string;
-  /** The fragment's own instance (its DO): arguments and results must be cloneable. */
+  /** The fragment's own instance (its DO): arguments and results must be cloneable. Calls through
+   * it are the runtime's own work: their envelope names no principal. */
   server: Remote<S>;
+  /** The instance as reached for `caller` (a command's `scope.caller`): the envelope names the
+   * principal the runtime verified, so the instance can check what it answers
+   * (`ServerContext.access`). Without a caller, `server`. */
+  for(caller: string | undefined): { server: Remote<S> };
   /** A setting of this fragment, through the scope chain (project > … > fragment default). */
   setting<K extends keyof St & string>(handle: Adaptable, key: K): Promise<St[K]>;
 }
@@ -415,22 +439,27 @@ export const defineFragment = <
 /**
  * Registers a fragment's contributions (app-runtime side). Checks first, then adds: a taken
  * command id leaves the registry as it was.
- * @param link reaches the fragment's instance: (method, args) => result
+ * @param link reaches the fragment's instance: (method, args, caller?) => result; with a caller,
+ * the host sets the envelope for the principal it verifies
  */
 export function contribute(
   registry: Registry,
   fragment: AnyFragment,
-  link: (method: string, args: unknown[]) => Promise<unknown>,
+  link: (method: string, args: unknown[], caller?: string) => Promise<unknown>,
   scope: CommandScope,
 ): void {
-  const f: FragmentLink = {
-    id: fragment.id,
-    server: new Proxy({} as Remote<ServerMethods>, {
+  const remote = (caller?: string) =>
+    new Proxy({} as Remote<ServerMethods>, {
       get:
         (_, method) =>
         (...args: unknown[]) =>
-          link(String(method), args),
-    }),
+          link(String(method), args, caller),
+    });
+  const server = remote();
+  const f: FragmentLink = {
+    id: fragment.id,
+    server,
+    for: (caller) => ({ server: caller ? remote(caller) : server }),
     setting: (handle, key) => handle.require(Settings).get(`${fragment.id}/${key}`),
   };
   const contributions = fragment.contributes?.(f) ?? [];
@@ -522,11 +551,8 @@ export function checkKeys(fragment: AnyFragment, contributions: Contribution[]):
  * contributions are descriptions, and its instance is never called. */
 export function providedIds(fragment: AnyFragment): string[] {
   const unused = () => Promise.reject(new Error("providedIds: no instance"));
-  const f: FragmentLink = {
-    id: fragment.id,
-    server: new Proxy({} as Remote<ServerMethods>, { get: () => unused }),
-    setting: unused,
-  };
+  const server = new Proxy({} as Remote<ServerMethods>, { get: () => unused });
+  const f: FragmentLink = { id: fragment.id, server, for: () => ({ server }), setting: unused };
   return (fragment.contributes?.(f) ?? []).flatMap((c) =>
     c.kind === "adapter" || c.kind === "command" ? [c.id] : [],
   );

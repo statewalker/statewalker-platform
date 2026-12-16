@@ -113,11 +113,33 @@ export interface RuntimeApi {
   principal(options?: CallerOptions): Principal;
 }
 
-/** A caller as a runtime knows it: the token's user and its level on the runtime. */
+/** A caller as a runtime knows it: the token's user, the teams it names, and its level on the
+ * runtime (owner "admin", editor "write", viewer "read"). */
 export interface Principal {
   user: string;
+  teams?: string[];
   level: CommandAccess;
 }
+
+/** What a principal may do at a URI: `hidden`, or a level (path rules narrow the level). */
+export type ResourceAccess = "hidden" | CommandAccess;
+
+/** The runtime's access list and path rules, for fragments acting for a caller. Enforcement is
+ * the runtime's (at its entry, over every reply and view frame); this is for code that walks
+ * storages for a caller (a recursive copy, a search), so that hidden paths are never read and
+ * read-only ones never written. */
+export interface AccessApi {
+  /** The caller's rules compiled once: what they may do at a URI (a view URI is its resource's).
+   * Throws a 401 without a caller, a 403 for one who is not a member. */
+  of(options: CallerOptions): (uri: string) => ResourceAccess;
+  /** Throws unless the caller may `need` at `uri`: a 404 where it is hidden (as if missing), a 403
+   * where it is read-only and `need` is "write". Without a caller (the runtime's own work), passes.
+   * For code that writes a resource's content itself (a save) rather than through a storage the
+   * runtime guards. */
+  assert(uri: string, need: "read" | "write", options: CallerOptions): void;
+}
+
+export const Access = adapterToken<AccessApi>("runtime/access");
 
 /** Storages a page holds (its browser's OPFS, folders picked there), served to this runtime over
  * the page's storage connection (src/storage/page-files.ts): a project with the backend

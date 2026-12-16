@@ -7,9 +7,19 @@
 // (the composite's cross-mount copy). Simplified: one dialog per clash (no "apply to all").
 
 import { Editor } from "@statewalker/core.a2ui";
-import type { Resource, Workspace } from "@statewalker/core.kernel";
-import { childUri, nameOf, parentUri, Views, within } from "@statewalker/core.kernel";
+import { AuthError } from "@statewalker/core.access";
+import type { CommandScope, Resource, ResourceAccess } from "@statewalker/core.kernel";
+import {
+  Access,
+  childUri,
+  nameOf,
+  parentUri,
+  Views,
+  Workspace,
+  within,
+} from "@statewalker/core.kernel";
 import type { FilesApi } from "@statewalker/webrun-files";
+import { FilteredFilesApi, GuardedFilesApi } from "@statewalker/webrun-files-composite";
 import { L10n } from "../system.l10n/api.ts";
 import { Workbench } from "../system.workbench/api.ts";
 import { ID as FILES, type OnClash, ProjectFiles } from "./api.ts";
@@ -26,13 +36,113 @@ export interface Located {
   name: string;
 }
 
-/** A resource URI's project, FilesApi and path. A trailing slash is dropped. */
-export function locate(workspace: Workspace, uri: string): Located {
+/** Where a files operation acts: the workspace (the runtime's own work), or a command's scope,
+ * whose caller's path rules then hold in the storage itself (statewalker-root#740). */
+export type Acting = Workspace | CommandScope;
+
+export const workspaceOf = (at: Acting): Workspace => (at instanceof Workspace ? at : at.workspace);
+
+/** Per compiled rules (one per caller, cached by the runtime), per FilesApi: the guarded one. */
+const guardedFiles = new WeakMap<(uri: string) => ResourceAccess, WeakMap<FilesApi, FilesApi>>();
+
+/** A project's FilesApi as its caller may reach it: a hidden path is missing (listings skip it,
+ * reads find nothing); writing, removing or moving under a read-only one is refused by `assert`
+ * (the runtime's 403). */
+function guard(
+  files: FilesApi,
+  root: string,
+  access: (uri: string) => ResourceAccess,
+  assertWrite: (uri: string) => void,
+): FilesApi {
+  let byFiles = guardedFiles.get(access);
+  if (!byFiles) {
+    byFiles = new WeakMap();
+    guardedFiles.set(access, byFiles);
+  }
+  let out = byFiles.get(files);
+  if (!out) {
+    const uriOf = (path: string) => (path === "/" ? root : `${root}${path}`);
+    const guarded = new GuardedFilesApi(
+      new FilteredFilesApi(files, (path) => access(uriOf(path)) !== "hidden"),
+      [
+        {
+          operations: ["write", "mkdir", "remove", "move"],
+          check: (path) => {
+            assertWrite(uriOf(path));
+            return true;
+          },
+        },
+      ],
+    );
+    out = folderSafe(guarded, files, (path) => {
+      const a = access(uriOf(path));
+      return { hidden: a === "hidden", writable: a === "write" || a === "admin" };
+    });
+    byFiles.set(files, out);
+  }
+  return out;
+}
+
+/** A folder's own copy, move and remove act on everything under it, hidden and read-only
+ * entries too. For a caller with hidden entries there, a copy takes only what they see (entry by
+ * entry); with any entry they may not write (hidden or read-only), a move or a remove is refused:
+ * it would delete what they may not change, or move it to paths the rules no longer name. */
+function folderSafe(
+  guarded: FilesApi,
+  raw: FilesApi,
+  at: (path: string) => { hidden: boolean; writable: boolean },
+): FilesApi {
+  const isFolder = async (path: string) => (await raw.stats(path))?.kind === "directory";
+  const holds = async (
+    path: string,
+    test: (entry: { hidden: boolean; writable: boolean }) => boolean,
+  ) => {
+    for await (const e of raw.list(path, { recursive: true })) if (test(at(e.path))) return true;
+    return false;
+  };
+  const holdsHidden = (path: string) => holds(path, (e) => e.hidden);
+  const holdsLocked = (path: string) => holds(path, (e) => !e.writable);
+  const refuse = (path: string) => {
+    throw new AuthError(403, `${path} holds entries you may not change`);
+  };
+  return new Proxy(guarded, {
+    get(target, key, receiver) {
+      if (key === "copy")
+        return async (from: string, to: string) => {
+          if (!(await isFolder(from)) || !(await holdsHidden(from))) return target.copy(from, to);
+          await target.mkdir(to);
+          for await (const e of target.list(from, { recursive: true })) {
+            const at = `${to}${e.path.slice(from === "/" ? 0 : from.length)}`;
+            if (e.kind === "directory") await target.mkdir(at);
+            else await target.write(at, target.read(e.path));
+          }
+          return true;
+        };
+      if (key === "move" || key === "remove")
+        return async (path: string, ...rest: string[]) => {
+          if ((await isFolder(path)) && (await holdsLocked(path))) refuse(path);
+          return (target[key] as (...a: string[]) => Promise<boolean>)(path, ...rest);
+        };
+      return Reflect.get(target, key, receiver);
+    },
+  });
+}
+
+/** A resource URI's project, FilesApi and path. A trailing slash is dropped. Given a command's
+ * scope with a caller, the FilesApi is the caller's (`guard`). */
+export function locate(at: Acting, uri: string): Located {
+  const workspace = workspaceOf(at);
   const resource = workspace.resource(uri.replace(/\/+$/, ""));
+  const files = resource.project.require(ProjectFiles).files;
+  const caller = at instanceof Workspace ? undefined : at.caller;
   return {
     uri: resource.path ? resource.uri : resource.project.root,
     resource,
-    files: resource.project.require(ProjectFiles).files,
+    files: caller
+      ? guard(files, resource.project.root, workspace.require(Access).of({ caller }), (uri) =>
+          workspace.require(Access).assert(uri, "write", { caller }),
+        )
+      : files,
     path: `/${resource.path}`,
     name: resource.path.split("/").pop() || resource.project.name,
   };
@@ -46,12 +156,12 @@ export async function kindOf(l: Located): Promise<"file" | "directory" | undefin
 }
 
 /** `name`, else "name copy", "name copy 2", … : the first not taken in `folder`. */
-export async function freeName(workspace: Workspace, folder: string, name: string) {
+export async function freeName(at: Acting, folder: string, name: string) {
   const dot = name.lastIndexOf(".");
   const [base, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
   for (let i = 0; ; i++) {
     const candidate = i === 0 ? name : `${base} copy${i > 1 ? ` ${i}` : ""}${ext}`;
-    const { files, path } = locate(workspace, childUri(folder, candidate));
+    const { files, path } = locate(at, childUri(folder, candidate));
     if (!(await files.exists(path))) return candidate;
   }
 }
@@ -115,19 +225,20 @@ async function copyEntry(from: Located, to: Located, kind: "file" | "directory")
  * into its own folder does nothing; a folder never goes into itself.
  */
 export async function transfer(
-  workspace: Workspace,
+  at: Acting,
   sources: string[],
   to: string,
   move: boolean,
   onClash?: OnClash,
 ): Promise<string[]> {
+  const workspace = workspaceOf(at);
   const t = await workspace.require(L10n).translator(FILES);
-  const folder = locate(workspace, to);
+  const folder = locate(at, to);
   if ((await kindOf(folder)) !== "directory")
     throw new Error(t("error.notFolder", "{uri} is not a folder", { uri: to }));
   const done: string[] = [];
   for (const uri of sources) {
-    const from = locate(workspace, uri);
+    const from = locate(at, uri);
     if (isRoot(from)) throw new Error(`${from.uri} is a project's root`);
     const kind = await kindOf(from);
     if (!kind) throw new Error(`No ${from.uri}`);
@@ -139,9 +250,9 @@ export async function transfer(
     let name = from.name;
     if (parentUri(from.uri) === folder.uri) {
       if (move) continue;
-      name = await freeName(workspace, folder.uri, name);
+      name = await freeName(at, folder.uri, name);
     }
-    let target = locate(workspace, childUri(folder.uri, name));
+    let target = locate(at, childUri(folder.uri, name));
     if (await target.files.exists(target.path)) {
       const choice =
         onClash ??
@@ -162,10 +273,7 @@ export async function transfer(
         ).choice as OnClash | "cancel");
       if (choice === "skip" || choice === "cancel") continue;
       if (choice === "keep")
-        target = locate(
-          workspace,
-          childUri(folder.uri, await freeName(workspace, folder.uri, name)),
-        );
+        target = locate(at, childUri(folder.uri, await freeName(at, folder.uri, name)));
       else {
         await target.files.remove(target.path);
         await closeEditors(workspace, target.uri);

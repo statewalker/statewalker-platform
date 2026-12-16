@@ -36,10 +36,12 @@ export const METHODS = {
       "importRuntime",
       "share",
       "revoke",
+      "setRules",
+      "consent",
       "readContent",
       "writeContent",
     ],
-    internal: ["alarm"],
+    internal: ["alarm", "accessCheck"],
     debug: ["call", "open", "adapters", "setting", "setSetting", "views", "dump", "audit"],
   },
   fragment: {

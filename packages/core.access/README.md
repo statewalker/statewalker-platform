@@ -31,5 +31,28 @@ profile. `revocationId` gives the id that revokes a token and every token narrow
 
 Every value goes into the Datalog as a parameter, never into its text.
 
+**Roles and teams.** The access list names users and teams by role: owner (`admin`), editor
+(`write`), viewer (`read`); `levelOf` and `roleOf` convert. A token's first block may name its
+user's teams (`issueToken(key, "carol", { teams: ["staff"] })`, from the identity layer); a team
+owns a runtime or holds a role in one like a user, and a team claimed in a later block counts for
+nothing. `memberLevel` gives a user's level from the owner and the access list.
+
+**Path rules** (`PathRule`: a URI or a glob, `hidden` / `read` / `write`, for a user or team, a
+role, or everyone) narrow a level under a path, never widen it; the most specific rule naming the
+principal wins. `pathAccess(rules, subject)` compiles them once into a predicate, so a listing
+costs a JavaScript test per entry. `redact(value, visible)` is the safety net the app runtime runs
+over what leaves it: a URI the principal may not read is dropped from lists and keys, nulled in
+fields, and a value that is one is gone.
+
+```ts
+const access = pathAccess([{ path: "resource://notes/private", mode: "hidden", role: "viewer" }], {
+  user: "bob",
+  level: "read",
+});
+access("resource+html://notes/private/plan.md"); // "hidden"
+redact({ uris: ["resource://notes/a.md", "resource://notes/private/b.md"] }, (u) => access(u) !== "hidden");
+// { uris: ["resource://notes/a.md"] }
+```
+
 The app runtime that uses it is `apps/platform-model` (`src/hosts/edge.ts`,
 `src/cells/runtime-cell.ts`). The package is private until its first release is decided.

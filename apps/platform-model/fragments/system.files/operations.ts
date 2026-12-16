@@ -5,6 +5,7 @@
 // `FileSelection` (the explorer provides it); a new or renamed entry is revealed there.
 
 import {
+  Access,
   command,
   fromBase64,
   mountPointOf,
@@ -152,11 +153,12 @@ const exists = (t: Translate, uri: string) => t("error.exists", "{uri} exists", 
 export const operations = () => [
   command(
     OpenResource,
-    async ({ workspace }, { uri, editor, reveal: show = true }) => {
+    async (scope, { uri, editor, reveal: show = true }) => {
+      const { workspace } = scope;
       if (uri && parseUri(uri).kind === "view")
         return { surfaceId: await openRendition(workspace, uri) };
       const target = await targetOf(workspace, uri);
-      const at = locate(workspace, target);
+      const at = locate(scope, target);
       const kind = await kindOf(at);
       if (!kind) throw new Error(`No ${at.uri}`);
       if (kind === "directory") return { surfaceId: (await reveal(workspace, at.uri)) ?? "" };
@@ -169,7 +171,8 @@ export const operations = () => [
 
   command(
     OpenWith,
-    async ({ workspace, runtime }, { uri, editor }) => {
+    async (scope, { uri, editor }) => {
+      const { workspace, runtime } = scope;
       const target = await targetOf(workspace, uri);
       const resource = workspace.resource(target);
       let chosen = editor;
@@ -215,7 +218,8 @@ export const operations = () => [
 
   command(
     OpenFile,
-    async ({ workspace, runtime }, { path }) => {
+    async (scope, { path }) => {
+      const { workspace, runtime } = scope;
       let uri = path;
       if (uri === undefined) {
         const t = await textsOf(workspace);
@@ -250,7 +254,8 @@ export const operations = () => [
 
   command(
     EditorsFor,
-    async ({ workspace }, { uri }) => {
+    async (scope, { uri }) => {
+      const { workspace } = scope;
       const resource = workspace.resource(uri);
       const def = await defaultEditor(workspace, resource);
       return {
@@ -269,7 +274,8 @@ export const operations = () => [
 
   command(
     ConfigureDefaultEditor,
-    async ({ workspace }, { uri, editor }) => {
+    async (scope, { uri, editor }) => {
+      const { workspace } = scope;
       const target = await targetOf(workspace, uri);
       const resource = workspace.resource(target);
       const pattern = extOf(target) ? `*${extOf(target)}` : resource.mime;
@@ -303,12 +309,13 @@ export const operations = () => [
 
   command(
     NewFile,
-    async ({ workspace }, { uri, name }) => {
+    async (scope, { uri, name }) => {
+      const { workspace } = scope;
       const folder = await folderOf(workspace, uri);
       const t = await textsOf(workspace);
       const picked = await nameFor(workspace, name, t("newFile.title", "New File"), "untitled.md");
       if (!picked) return cancelled;
-      const at = locate(workspace, childUri(folder, picked));
+      const at = locate(scope, childUri(folder, picked));
       if (await at.files.exists(at.path)) throw new Error(exists(t, at.uri));
       await at.files.write(at.path, []);
       at.resource.changed();
@@ -321,12 +328,13 @@ export const operations = () => [
 
   command(
     NewFolder,
-    async ({ workspace }, { uri, name }) => {
+    async (scope, { uri, name }) => {
+      const { workspace } = scope;
       const folder = await folderOf(workspace, uri);
       const t = await textsOf(workspace);
       const picked = await nameFor(workspace, name, t("newFolder.title", "New Folder"), "folder");
       if (!picked) return cancelled;
-      const at = locate(workspace, childUri(folder, picked));
+      const at = locate(scope, childUri(folder, picked));
       if (await at.files.exists(at.path)) throw new Error(exists(t, at.uri));
       await at.files.mkdir(at.path);
       at.resource.changed();
@@ -338,15 +346,16 @@ export const operations = () => [
 
   command(
     Rename,
-    async ({ workspace }, { uri, name }) => {
-      const from = locate(workspace, await targetOf(workspace, uri));
+    async (scope, { uri, name }) => {
+      const { workspace } = scope;
+      const from = locate(scope, await targetOf(workspace, uri));
       const t = await textsOf(workspace);
       if (isRoot(from)) throw new Error(t("error.renameRoot", "A project's root is not renamed"));
       const title = t("rename.title", "Rename {name}", { name: from.name });
       const picked = await nameFor(workspace, name, title, from.name);
       if (!picked) return cancelled;
       if (picked === from.name) return { uri: from.uri };
-      const to = locate(workspace, childUri(parentUri(from.uri), picked));
+      const to = locate(scope, childUri(parentUri(from.uri), picked));
       if (await to.files.exists(to.path)) throw new Error(exists(t, to.uri));
       if (!(await from.files.move(from.path, to.path)))
         throw new Error(`Cannot rename ${from.uri}`);
@@ -362,16 +371,17 @@ export const operations = () => [
 
   command(
     Move,
-    async ({ workspace }, { from, to }) => {
-      const target = locate(workspace, to);
+    async (scope, { from, to }) => {
+      const { workspace } = scope;
+      const target = locate(scope, to);
       if ((await kindOf(target)) === "directory") {
-        const [moved] = await transfer(workspace, [from], target.uri, true, "skip");
+        const [moved] = await transfer(scope, [from], target.uri, true, "skip");
         if (!moved) throw new Error(`${from} was not moved`);
         return { uri: moved };
       }
-      const source = locate(workspace, from);
+      const source = locate(scope, from);
       if (source.resource.project !== target.resource.project) {
-        const [moved] = await transfer(workspace, [from], parentUri(target.uri), true, "skip");
+        const [moved] = await transfer(scope, [from], parentUri(target.uri), true, "skip");
         if (!moved) throw new Error(`${from} was not moved`);
         return { uri: moved };
       }
@@ -388,7 +398,8 @@ export const operations = () => [
 
   command(
     Delete,
-    async ({ workspace }, { uri, uris, confirm }) => {
+    async (scope, { uri, uris, confirm }) => {
+      const { workspace } = scope;
       const targets = await targetsOf(workspace, uri, uris);
       const ask = confirm ?? (await workspace.require(Settings).get(CONFIRM_DELETE)) !== false;
       const t = await textsOf(workspace);
@@ -408,7 +419,7 @@ export const operations = () => [
       }
       const deleted: string[] = [];
       for (const target of targets) {
-        const at = locate(workspace, target);
+        const at = locate(scope, target);
         if (isRoot(at))
           throw new Error(
             t("error.deleteRoot", "{uri} is a project's root (Unmount it instead)", {
@@ -428,9 +439,10 @@ export const operations = () => [
 
   command(
     Duplicate,
-    async ({ workspace }, { uri }) => {
+    async (scope, { uri }) => {
+      const { workspace } = scope;
       const target = await targetOf(workspace, uri);
-      const [copy] = await transfer(workspace, [target], parentUri(target), false);
+      const [copy] = await transfer(scope, [target], parentUri(target), false);
       if (!copy) throw new Error(`${target} was not duplicated`);
       await reveal(workspace, copy);
       return { uri: copy };
@@ -440,7 +452,8 @@ export const operations = () => [
 
   command(
     Copy,
-    async ({ workspace }, { uri, uris }) => {
+    async (scope, { uri, uris }) => {
+      const { workspace } = scope;
       const picked = await targetsOf(workspace, uri, uris);
       clipboards.set(workspace, { uris: picked, cut: false });
       const t = await textsOf(workspace);
@@ -454,7 +467,8 @@ export const operations = () => [
 
   command(
     Cut,
-    async ({ workspace }, { uri, uris }) => {
+    async (scope, { uri, uris }) => {
+      const { workspace } = scope;
       const picked = await targetsOf(workspace, uri, uris);
       clipboards.set(workspace, { uris: picked, cut: true });
       const t = await textsOf(workspace);
@@ -468,14 +482,15 @@ export const operations = () => [
 
   command(
     Paste,
-    async ({ workspace }, { uri, onClash }) => {
+    async (scope, { uri, onClash }) => {
+      const { workspace } = scope;
       const clipboard = clipboards.get(workspace);
       if (!clipboard)
         throw new Error(
           (await textsOf(workspace))("error.nothingToPaste", "Nothing to paste: copy or cut first"),
         );
       const folder = await folderOf(workspace, uri);
-      const done = await transfer(workspace, clipboard.uris, folder, clipboard.cut, onClash);
+      const done = await transfer(scope, clipboard.uris, folder, clipboard.cut, onClash);
       if (clipboard.cut) clipboards.delete(workspace);
       return { done };
     },
@@ -484,27 +499,29 @@ export const operations = () => [
 
   command(
     CopyTo,
-    async ({ workspace }, { from, to, onClash }) => ({
-      done: await transfer(workspace, from, to, false, onClash),
+    async (scope, { from, to, onClash }) => ({
+      done: await transfer(scope, from, to, false, onClash),
     }),
     "Copy to a folder",
   ),
 
   command(
     MoveTo,
-    async ({ workspace }, { from, to, onClash }) => ({
-      done: await transfer(workspace, from, to, true, onClash),
+    async (scope, { from, to, onClash }) => ({
+      done: await transfer(scope, from, to, true, onClash),
     }),
     "Move to a folder",
   ),
 
   command(
     Upload,
-    async ({ workspace }, { uri, files }) => {
+    async (scope, { uri, files }) => {
+      const { workspace } = scope;
       const folder = await folderOf(workspace, uri);
       const uris: string[] = [];
       for (const file of files) {
         const target = childUri(folder, file.name);
+        workspace.require(Access).assert(target, "write", scope);
         await workspace.resource(target).require(FileContent).write(fromBase64(file.base64));
         uris.push(target);
       }
@@ -516,9 +533,10 @@ export const operations = () => [
 
   command(
     Download,
-    async ({ workspace }, { uri }) => {
+    async (scope, { uri }) => {
+      const { workspace } = scope;
       const target = await targetOf(workspace, uri);
-      const at = locate(workspace, target);
+      const at = locate(scope, target);
       if ((await kindOf(at)) !== "file") throw new Error(`Not a file: ${target}`);
       const bytes = await workspace.resource(target).require(FileContent).bytes();
       return { name: nameOf(target), base64: toBase64(bytes ?? new Uint8Array()) };
@@ -528,7 +546,8 @@ export const operations = () => [
 
   command(
     CopyPath,
-    async ({ workspace }, { uri }) => {
+    async (scope, { uri }) => {
+      const { workspace } = scope;
       const target = await targetOf(workspace, uri);
       const t = await textsOf(workspace);
       workspace.require(Workbench).notify("info", t("path", "Path: {uri}", { uri: target }));
@@ -539,7 +558,8 @@ export const operations = () => [
 
   command(
     Mount,
-    async ({ workspace, runtime }, { name, backend, root, handle, title, mountPoint }) => {
+    async (scope, { name, backend, root, handle, title, mountPoint }) => {
+      const { workspace, runtime } = scope;
       if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(name ?? ""))
         throw new Error(`Mount: a project name of a-z, 0-9 and "-", please (not "${name}")`);
       if (workspace.projects().some((p) => p.name === name))
@@ -566,7 +586,8 @@ export const operations = () => [
 
   command(
     EditMount,
-    async ({ workspace, runtime }, { name, title, mountPoint }) => {
+    async (scope, { name, title, mountPoint }) => {
+      const { workspace, runtime } = scope;
       const before = workspace.project(name);
       const at = mountPoint === undefined ? before.mountPoint : mountPointOf(mountPoint);
       const from = before.root;
@@ -587,7 +608,8 @@ export const operations = () => [
 
   command(
     Unmount,
-    async ({ workspace, runtime }, { name: given, uri, confirm = true }) => {
+    async (scope, { name: given, uri, confirm = true }) => {
+      const { workspace, runtime } = scope;
       const name = given ?? (uri ? workspace.resource(uri).project.name : "");
       if (!workspace.projects().some((p) => p.name === name))
         throw new Error(`No project "${name}"`);
