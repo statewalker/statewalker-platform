@@ -19,6 +19,13 @@
 // serves to the runtime, on every host (web/page-storages.ts).
 
 import type { ClientModule } from "@statewalker/core.a2ui";
+import {
+  type AttachSnapshot,
+  attachWorkspace,
+  type ClientHalf,
+  isRuntimeEvent,
+  type RuntimeLink,
+} from "@statewalker/core.kernel";
 import { Badge, Button, cn, fileIconName, Icon, setAssetBase } from "@statewalker/ui.view.shadcn";
 import { ClientStub, type Port } from "@statewalker/webrun-views";
 import {
@@ -465,12 +472,40 @@ async function boot() {
     await rt("create", { id: RUNTIME, owner, application: APPLICATION });
     for (const [uri, text] of Object.entries(SEED)) await run(WriteFile, { uri, text });
   }
-  // The fragments' client halves define their components before the first surface arrives.
-  const page = pageRegistry({ run: (command, args) => rt("run", command, args), content });
-  for (const { module } of (await rt("clientModules")) as { module: string }[]) {
+  // Attach (statewalker/statewalker-root#739): the snapshot names the fragments' client halves.
+  // Each defines its components before the first surface arrives, and gives the adapters it
+  // provides on this page's own Workspace, built with the same tokens as the runtime's.
+  const link: RuntimeLink = { run: (command, args) => rt("run", command, args), content };
+  const page = pageRegistry(link);
+  const snapshot = (await rt("attach")) as AttachSnapshot;
+  const halves: ClientHalf[] = [];
+  for (const { id, module } of snapshot.clients) {
     const url = new URL(module, import.meta.url).href; // this module runs as build/app.js
-    ((await import(/* @vite-ignore */ url)) as ClientModule).activate(page);
+    const half = (await import(/* @vite-ignore */ url)) as ClientModule;
+    half.activate?.(page);
+    halves.push({ id, contributes: half.contributes });
   }
+  const attached = attachWorkspace(snapshot, link, halves);
+  // what the runtime reports (another tab's write, an agent's): this page's memos recompute
+  const changes: string[] = [];
+  attached.workspace.onChange((uri) => changes.push(uri));
+  // A closed socket (the runtime slept, the server restarted): connect again until it answers,
+  // then recompute everything, since events of the gap are lost.
+  const again = () => setTimeout(() => void events(true).catch(again), 1000);
+  const events = async (reconnect = false) => {
+    const port = await connect(RUNTIME, again, "events");
+    port.addEventListener("message", (e) => {
+      const event = JSON.parse(String(e.data));
+      if (isRuntimeEvent(event)) attached.apply(event);
+    });
+    port.start?.();
+    if (reconnect) attached.reset();
+  };
+  await events();
+  Object.assign((window as unknown as { pm: object }).pm, {
+    workspace: attached.workspace,
+    changes,
+  });
   const client = new ClientStub(`page-${Math.random().toString(36).slice(2, 8)}`);
   const attach = async () => {
     // A closed socket (the runtime slept, the server restarted): connect again, keeping the
@@ -507,7 +542,7 @@ setAssetBase(new URL(".", import.meta.url));
 Object.assign(window, {
   pm: {
     call,
-    async connect(name: string, kind?: "runtime" | "storage") {
+    async connect(name: string, kind?: "runtime" | "events" | "storage") {
       const p = await connect(name, undefined, kind);
       const id = bridged.push(p) - 1;
       p.addEventListener("message", (e) =>

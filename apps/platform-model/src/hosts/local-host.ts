@@ -18,7 +18,7 @@ import type { Env } from "../cells/env.ts";
 import { FragmentCell } from "../cells/fragment-cell.ts";
 import { ProfileCell } from "../cells/profile-cell.ts";
 import { dispatch, type Kind } from "../cells/rpc.ts";
-import { type AlarmPort, RuntimeCell } from "../cells/runtime-cell.ts";
+import { type AlarmPort, type ConnectionKind, RuntimeCell } from "../cells/runtime-cell.ts";
 import type { Port } from "../views/runtime-views.ts";
 import { edge } from "./edge.ts";
 
@@ -27,6 +27,20 @@ export type { Kind };
 interface Stub {
   call(method: string, args?: unknown[]): Promise<unknown>;
   fetch(request: Request): Promise<Response>;
+}
+
+/** Serves a connection of `kind` on `port` (the runtime's end of a MessageChannel). */
+function serveOn(
+  cell: RuntimeCell,
+  kind: ConnectionKind,
+  port: MessagePort,
+  as?: { user: string; readOnly: boolean; token: string },
+): void {
+  if (kind === "storage") cell.serveStorage(port as never);
+  else if (kind === "events") {
+    const stop = cell.serveEvents(port, as, () => port.close());
+    port.addEventListener("close", stop);
+  } else cell.serve(port, as);
 }
 
 export function localHost(
@@ -122,12 +136,11 @@ export function localHost(
       return ((await res.json()) as { token: string }).token;
     },
     /** A subscriber connection to the view hub of runtime `name` (or, `storage`, a page's
-     * storage connection to it): the client's end. In process, unchecked (the tests' own). */
-    connect(name: string, kind: "runtime" | "storage" = "runtime"): Port {
-      const cell = cellOf(name);
+     * storage connection to it; `events`, an attached client's events): the client's end. In
+     * process, unchecked (the tests' own). */
+    connect(name: string, kind: ConnectionKind = "runtime"): Port {
       const c = channel();
-      if (kind === "storage") cell.serveStorage(c.port1 as never);
-      else cell.serve(c.port1);
+      serveOn(cellOf(name), kind, c.port1);
       return c.port2;
     },
     /** `connect` as the edge and the Durable Object let it: `token` checked, then admitted (a
@@ -135,7 +148,7 @@ export function localHost(
     async connectWith(
       token: string,
       name: string,
-      kind: "runtime" | "storage" = "runtime",
+      kind: ConnectionKind = "runtime",
     ): Promise<Port> {
       verifyToken(token, env.AUTH_PUBLIC_KEY);
       const cell = cellOf(name);
@@ -143,8 +156,7 @@ export function localHost(
       if ("status" in admitted)
         throw Object.assign(new Error(admitted.error), { status: admitted.status });
       const c = channel();
-      if (kind === "storage") cell.serveStorage(c.port1 as never);
-      else cell.serve(c.port1, admitted);
+      serveOn(cell, kind, c.port1, admitted);
       return c.port2;
     },
     /** The runtimes' alarms: "runtime:<name>" -> when (ms). */

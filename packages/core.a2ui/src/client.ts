@@ -5,7 +5,9 @@
 // so it needs no framework of the page's: the page wraps each element in a React component of
 // its registry (web/components.tsx).
 
-export interface ClientContext {
+import type { Contribution, RuntimeLink } from "@statewalker/core.kernel";
+
+export interface ClientContext extends RuntimeLink {
   /** Runs a command of the app runtime the page is attached to; its reply is JSON. */
   run(command: string, args?: unknown): Promise<unknown>;
   /** Resources' bytes, by URI, through the runtime's content route. */
@@ -49,9 +51,13 @@ export interface ClientRenderer {
   define(name: string, render: ComponentRender<any>, props: readonly string[]): void;
 }
 
-/** A fragment's client module: `activate` defines its components. */
+/** A fragment's client module: `activate` defines its components; `contributes` gives the
+ * adapters it provides on the client's Workspace (statewalker/statewalker-root#739), with the
+ * same tokens as the runtime's, each working locally or over the runtime's commands
+ * (`proxyCommand`). Only adapters: commands, views and menus live in the runtime. */
 export interface ClientModule {
-  activate(renderer: ClientRenderer): void;
+  activate?(renderer: ClientRenderer): void;
+  contributes?(link: RuntimeLink): Contribution[];
 }
 
 /** A text property bound to a draft field, edited in place (an editor's document): `local` sends

@@ -5,9 +5,10 @@
 // (src/hosts/edge.ts); the reply is `{ id, status, type, body }` (the response's bytes). Loaded
 // with `?debug=1` (the scenario's run), the Worker's DEBUG_API is "1": the debug routes answer.
 //
-// A subscriber connection: the page sends `{ connect: <runtime> }` with a MessagePort; this worker
-// opens the runtime's WebSocket (GET /ws/runtime/<name>, the same route as on workerd and CellB
-// on Node) and relays its messages to and from that port. The page never sees the socket.
+// A connection: the page sends `{ connect: <runtime>, kind }` with a MessagePort; this worker
+// opens the runtime's WebSocket (GET /ws/<runtime|events|storage>/<name>, the same routes as on
+// workerd and CellB on Node) and relays its messages to and from that port. The page never sees
+// the socket.
 //
 // Source: @statewalker/cellb README, "A wrangler project in a browser worker". Simplified: one
 // worker per tab (an origin's tabs would share shards: cellb's joinProjectShards).
@@ -67,7 +68,12 @@ try {
     ports,
   }) => {
     if (connect)
-      return relay(String(connect), ports[0], kind === "storage" ? kind : "runtime", token);
+      return relay(
+        String(connect),
+        ports[0],
+        kind === "storage" || kind === "events" ? kind : "runtime",
+        token,
+      );
     const res = await runtime.fetch(
       new Request(`http://browser${path}`, { method, body, headers }),
     );
@@ -82,7 +88,7 @@ try {
   async function relay(
     name: string,
     port: MessagePort,
-    kind: "runtime" | "storage",
+    kind: "runtime" | "events" | "storage",
     token: string,
   ) {
     const request = new Request(

@@ -249,6 +249,27 @@ A command can run another fragment's command by token: `scope.runtime.run(OtherC
 typed by that token. The page does the same over the JSON API: `run(ShowExplorer, {})` in
 `web/app.ts` checks the arguments against the token it imports from `fragments/system.explorer/api.ts`.
 
+## Clients attach: their own Workspace, the same tokens
+
+A page (or any client) attaches to its runtime: `attach` gives a snapshot (projects, the
+registry's providers and commands as data, the client halves), and `attachWorkspace` in
+`@statewalker/core.kernel` builds a `Workspace` from it. Its adapters come from the fragments'
+client halves, `contributes(link)` beside `activate`, under the same tokens as the runtime's:
+local, or over a runtime command (`proxyCommand`), and a resource's bytes over the content route.
+The runtime pushes `resource-changed` over the client's events connection (`/ws/events/<name>`),
+and the client's memos recompute:
+
+```ts
+// fragments/org.statewalker.markdown/client.ts
+export const contributes = (link: RuntimeLink) => [
+  provide(Outline, { level: "resource", mime: ["text/markdown"],
+    create: (r) => ({ headings: () => r.memo(`${ID}/outline`, () => proxyCommand(link, OutlineOf)({ uri: r.uri })) }) }),
+];
+```
+
+The runtime stays the authority: a client half contributes adapters only, and reaches the
+runtime only through its edge (NOTES.md §35).
+
 ## UI: view objects, served to every connection
 
 A fragment's UI is a **view type**, contributed like an adapter: `viewType({ type, load,
