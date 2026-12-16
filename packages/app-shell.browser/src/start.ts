@@ -13,7 +13,12 @@
 import { installedFragmentsSlot, type Kernel } from "@statewalker/kernel-legacy.core";
 import type { FragmentSecrets, ProfileStore } from "@statewalker/system.profile";
 import { archiveRoots, type BootOptions, boot, type Platform } from "./boot.js";
-import { answerRelayed, serveOverLaunchServer, serveOverServiceWorker } from "./endpoints.js";
+import {
+  answerRelayed,
+  serveOverLaunchServer,
+  serveOverServiceWorker,
+  takeRelaySecret,
+} from "./endpoints.js";
 import {
   dropFragmentsServiceWorker,
   type LaunchConfig,
@@ -204,6 +209,9 @@ export async function startApp(options: StartOptions): Promise<Started> {
   const { base = new URL(".", document.baseURI), withServers, endpoints = true } = options;
   const launch = await readLaunchConfig(base);
   window.launch = launch;
+  // A server launch's relay secret, out of the URL before the app reads its own state there
+  // (statewalker/statewalker-platform#114). A tab without it answers no relayed request.
+  const relaySecret = launch.fragments === "server" ? takeRelaySecret() : undefined;
   // A `browser` launch's ServiceWorker left in this origin would answer `/fragments/…` in its place.
   if (launch.fragments !== "browser" && (await dropFragmentsServiceWorker(base))) {
     location.reload();
@@ -227,8 +235,8 @@ export async function startApp(options: StartOptions): Promise<Started> {
   if (endpoints) {
     const answer = answerRelayed(platform.endpoints, base, launch.peerId);
     if (launch.fragments === "browser") window.endpointsServed = serveOverServiceWorker(answer);
-    else if (launch.fragments === "server")
-      window.endpointsServed = serveOverLaunchServer(base, answer);
+    else if (launch.fragments === "server" && relaySecret)
+      window.endpointsServed = serveOverLaunchServer(base, answer, relaySecret);
   }
   return { base, platform, servers };
 }

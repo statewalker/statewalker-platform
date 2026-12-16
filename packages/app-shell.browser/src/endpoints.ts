@@ -109,17 +109,60 @@ export function serveOverServiceWorker(
   };
 }
 
+/** Where a tab keeps its launch's relay secret, over its reloads. */
+const RELAY_SECRET_KEY = "statewalker.launch-relay";
+/** The URL hash a server launch opens its pages with: `#relay=<secret>`, then the app's own. */
+const RELAY_HASH = /^#relay=([A-Za-z0-9_-]+)(?:&(.*))?$/;
+
+/**
+ * The relay secret of the server launch this page came from (statewalker/statewalker-platform#114),
+ * or undefined. The launch gives it only in the URL it prints and opens, in the hash, which a
+ * browser never sends to a server: a plain loopback client cannot read it from anything the
+ * launch serves. Taken out of the hash at once (before the app reads its own URL state there) and
+ * kept for this tab, so a reload still joins the relay.
+ */
+export function takeRelaySecret(
+  where: Pick<Location, "hash" | "pathname" | "search"> = location,
+  storage: Pick<Storage, "getItem" | "setItem"> | undefined = globalThis.sessionStorage,
+  replace: (url: string) => void = (url) => history.replaceState(history.state, "", url),
+): string | undefined {
+  const match = RELAY_HASH.exec(where.hash);
+  if (match) {
+    const secret = match[1] as string;
+    try {
+      storage?.setItem(RELAY_SECRET_KEY, secret);
+    } catch {
+      // no storage: this page joins, a reload does not
+    }
+    replace(`${where.pathname}${where.search}${match[2] ? `#${match[2]}` : ""}`);
+    return secret;
+  }
+  try {
+    return storage?.getItem(RELAY_SECRET_KEY) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The header a page's answers to the relay carry its launch's secret in. */
+export const RELAY_SECRET_HEADER = "x-launch-relay";
+
 /**
  * Serve the requests the page's server relays (launch configurations `node`, `wrangler` and
  * `celld`): an event stream of `{ id, request }` and of pings `{ id, ping }`, each event
- * acknowledged on receipt and each answer posted back (app-shell.node's relay.mjs). Returns the
- * disposer.
+ * acknowledged on receipt and each answer posted back (app-shell.node's relay.mjs). The stream
+ * and every answer present the launch's relay secret (`takeRelaySecret`): the launch refuses
+ * them without it. Returns the disposer.
  */
 export function serveOverLaunchServer(
   base: URL,
   answer: (relayed: RelayedRequest) => Promise<RelayedResponse>,
+  secret: string,
 ): { readonly connected: () => Promise<void>; readonly close: () => void } {
-  const source = new EventSource(new URL("_launch/endpoints", base));
+  const stream = new URL("_launch/endpoints", base);
+  // EventSource sends no headers of its own: the secret goes in the stream's query.
+  stream.searchParams.set("relay", secret);
+  const source = new EventSource(stream);
   let opened: () => void = () => {};
   const open = new Promise<void>((resolve) => {
     opened = resolve;
@@ -128,7 +171,7 @@ export function serveOverLaunchServer(
   const post = (path: string, body: unknown) =>
     fetch(new URL(`_launch/endpoints/${path}`, base), {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", [RELAY_SECRET_HEADER]: secret },
       body: JSON.stringify(body),
     });
   source.addEventListener("message", (event) => {

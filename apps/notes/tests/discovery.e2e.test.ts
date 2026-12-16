@@ -47,7 +47,8 @@ async function open(app: Launched): Promise<Page> {
   const context = await browser.newContext({ locale: "en-US" });
   const page = await context.newPage();
   page.setDefaultTimeout(20_000);
-  await page.goto(app.url);
+  // The URL the launch opens its pages at: on a server launch, its relay secret in the hash.
+  await page.goto(app.pageUrl);
   await page.waitForFunction(() => window.platform !== undefined && window.launch !== undefined);
   if (app.mode === "browser") {
     await page.waitForFunction(() => window.fragmentServers !== undefined);
@@ -216,6 +217,50 @@ for (const mode of ["browser", "node", "wrangler"] as const) {
       }
       await page.context().close();
     }, 120_000);
+
+    // statewalker/statewalker-platform#114: a loopback client that is not a page the launch
+    // opened cannot join the relay, so it never receives a relayed request (nor its bearer).
+    it.skipIf(mode === "browser")(
+      "lets only a page the launch opened join the endpoints relay",
+      async () => {
+        const page = await open(app);
+        try {
+          const secret = new URL(app.pageUrl).hash.replace(/^#relay=/, "");
+          expect(secret.length).toBeGreaterThan(20);
+          // A plain loopback client: no event stream, and no answer or acknowledgement taken.
+          const stream = await fetch(new URL("_launch/endpoints", app.url));
+          expect(stream.status).toBe(403);
+          expect(stream.headers.get("content-type")).not.toContain("text/event-stream");
+          await stream.body?.cancel();
+          const wrong = await fetch(new URL("_launch/endpoints?relay=guess", app.url));
+          expect(wrong.status).toBe(403);
+          for (const path of ["_launch/endpoints/some-id", "_launch/endpoints/some-id/received"]) {
+            const posted = await fetch(new URL(path, app.url), {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ status: 200, headers: [], body: "forged" }),
+            });
+            expect(posted.status, path).toBe(403);
+          }
+          // The page that holds the secret still answers what the host relays.
+          const { all } = await capabilities(page);
+          const index = await requester(app, page)("fragments/.well-known/index.json", {
+            capability: all,
+          });
+          expect(index.status, index.text).toBe(200);
+          // No document the launch serves holds the secret.
+          for (const path of ["", "index.html", "launch.json", ".well-known/host.json"]) {
+            const text = await (await fetch(new URL(path, app.url))).text();
+            expect(text.includes(secret), path).toBe(false);
+          }
+          // Nor does the page's URL any more: taken out before the app writes its own state there.
+          expect(page.url()).not.toContain(secret);
+        } finally {
+          await page.context().close();
+        }
+      },
+      120_000,
+    );
 
     it("publishes host.json: runtime, version, bindings, limits", async () => {
       const page = await open(app);

@@ -7,6 +7,12 @@ export interface Launched {
   readonly mode: Runtime;
   /** The app's base URL, ending with `/`. */
   readonly url: string;
+  /**
+   * The URL to open the app at: `url`, with the launch's relay secret in its hash on a server
+   * launch (`#relay=<secret>`), so the page can answer the endpoints the launch relays to it
+   * (statewalker/statewalker-platform#114). A page opened at `url` alone answers none of them.
+   */
+  readonly pageUrl: string;
   /** The fragment host (node only). */
   readonly host?: FragmentHost;
   /** Each server half's own dev server address, by fragment id (wrangler and celld only). */

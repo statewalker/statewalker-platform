@@ -36,7 +36,7 @@
 //
 // `launch(mode, options)` is the same for the tests.
 import { spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -619,6 +619,31 @@ async function ownDocument(route, mode, bindings) {
 }
 
 const ENDPOINTS_STREAM = "/_launch/endpoints";
+
+/**
+ * A launch's relay secret (statewalker/statewalker-platform#114): only a page holding it joins the
+ * relay (its stream, its acknowledgements, its answers). The launch gives it only in the URL it
+ * prints and returns (`pageUrl`, in the hash: a browser never sends it to a server), so no document
+ * it serves holds it, and a plain loopback client cannot read it.
+ */
+const relaySecret = () => randomBytes(24).toString("base64url");
+const RELAY_SECRET_HEADER = "x-launch-relay";
+
+/** Whether `request` presents `secret`: in the stream's query, or an answer's header. */
+function presentsRelaySecret(request, secret) {
+  const given =
+    new URL(request.url).searchParams.get("relay") ?? request.headers.get(RELAY_SECRET_HEADER);
+  if (!given || !secret) return false;
+  const a = Buffer.from(given);
+  const b = Buffer.from(secret);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+const refusedRelay = () =>
+  new Response("only a page this launch opened joins the endpoints relay", {
+    status: 403,
+    headers: { "content-type": "text/plain" },
+  });
 // A page's answer to a relayed request, or (`/received`) its acknowledgement of a ping or a
 // request (relay.mjs).
 const ENDPOINT_ANSWER = /^\/_launch\/endpoints\/([^/]+)(\/received)?$/;
@@ -627,7 +652,7 @@ const ENDPOINT_ANSWER = /^\/_launch\/endpoints\/([^/]+)(\/received)?$/;
  * endpoints and the relay's own paths. Undefined for any other request. Same guards as the
  * server halves: this app's pages, or a caller that is no browser page of another site.
  */
-async function answerEndpoints(request, { mode, peerId, relay, bindings }) {
+async function answerEndpoints(request, { mode, peerId, relay, bindings, secret }) {
   const { pathname } = new URL(request.url);
   const answering = ENDPOINT_ANSWER.exec(pathname);
   const route =
@@ -635,6 +660,8 @@ async function answerEndpoints(request, { mode, peerId, relay, bindings }) {
   if (!route && pathname !== ENDPOINTS_STREAM && !answering) return undefined;
   if (fromElsewhere(request)) return refusedElsewhere();
   if (simplePost(request)) return refusedSimple();
+  if ((pathname === ENDPOINTS_STREAM || answering) && !presentsRelaySecret(request, secret))
+    return refusedRelay();
   if (pathname === ENDPOINTS_STREAM) return relay.stream();
   if (answering) {
     const id = decodeURIComponent(answering[1]);
@@ -870,7 +897,7 @@ export async function launch(mode, options = {}) {
     const server = await serveStatic(DIST, port, {
       launch: { fragments: "browser", ...(peerId ? { peerId } : {}) },
     });
-    return { mode, url: server.url, close: () => server.close() };
+    return { mode, url: server.url, pageUrl: server.url, close: () => server.close() };
   }
   if (mode === "node") {
     const { createFragmentHost } = await import("@statewalker/cellb/node");
@@ -996,6 +1023,7 @@ export async function launch(mode, options = {}) {
       await jobs.start();
     }
     const relay = createRelay();
+    const relayKey = relaySecret();
     const bindings = jobs ? ["host-jobs"] : [];
     const server = await serveStatic(DIST, port, {
       launch: {
@@ -1024,7 +1052,13 @@ export async function launch(mode, options = {}) {
         return bridgeUpgrade(raw, await host.fetch(new Request(request, { headers })));
       },
       handle: async (request) => {
-        const endpoint = await answerEndpoints(request, { mode, peerId, relay, bindings });
+        const endpoint = await answerEndpoints(request, {
+          mode,
+          peerId,
+          relay,
+          bindings,
+          secret: relayKey,
+        });
         if (endpoint) return endpoint;
         const { pathname } = new URL(request.url);
         const ours = fragmentOf(pathname, peerId) !== undefined || pathname.startsWith("/_launch/");
@@ -1076,6 +1110,7 @@ export async function launch(mode, options = {}) {
     return {
       mode,
       url: server.url,
+      pageUrl: `${server.url}#relay=${relayKey}`,
       host,
       setEnabled: (id, on) => (on ? host.enable(id) : host.disable(id)),
       removeData,
@@ -1236,6 +1271,7 @@ export async function launch(mode, options = {}) {
     };
     let server;
     const relay = createRelay();
+    const relayKey = relaySecret();
     try {
       for (const id of fragments.keys()) await start(id);
       server = await serveStatic(DIST, port, {
@@ -1274,7 +1310,13 @@ export async function launch(mode, options = {}) {
           );
         },
         handle: async (request) => {
-          const endpoint = await answerEndpoints(request, { mode, peerId, relay, bindings: [] });
+          const endpoint = await answerEndpoints(request, {
+            mode,
+            peerId,
+            relay,
+            bindings: [],
+            secret: relayKey,
+          });
           if (endpoint) return endpoint;
           const removing = removeDataOf(request);
           if (removing !== undefined)
@@ -1324,6 +1366,7 @@ export async function launch(mode, options = {}) {
     return {
       mode,
       url: server.url,
+      pageUrl: `${server.url}#relay=${relayKey}`,
       /** Each server half's own dev server address (for tests: it answers this server only). */
       workerBases: () => new Map([...workers].map(([id, w]) => [id, w.base])),
       removeData,
