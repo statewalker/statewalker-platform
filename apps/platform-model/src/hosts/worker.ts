@@ -7,7 +7,7 @@
 // Simplified against kernel-legacy.core (NOTES.md §3): one Worker holds every class ("stub" placement of
 // do-active-runtime); one generic FragmentDO hosts every fragment's server half, named
 // "<app runtime>/<fragment id>"; one RPC method per class, `call(method, args)`, answering only the
-// methods its kind lists (core.app-runtime rpc.ts). Requests go through the edge (src/hosts/edge.ts):
+// methods its kind lists (core.app-runtime rpc.ts). Requests go through the edge (@statewalker/core.edge):
 // the runtime's public methods, the content route and the WebSocket upgrades; the debug routes
 // only with DEBUG_API = "1".
 //
@@ -30,9 +30,9 @@ import {
   RuntimeCell,
   socketPort,
 } from "@statewalker/core.app-runtime";
+import { edge } from "@statewalker/core.edge";
 import { catalog } from "../../apps/catalog.ts";
 import { cellEnv } from "./cloudflare.ts";
-import { edge } from "./edge.ts";
 
 declare const WebSocketPair: new () => { 0: WebSocket; 1: WebSocket & { accept(): void } };
 

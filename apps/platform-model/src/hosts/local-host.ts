@@ -4,7 +4,7 @@
 // Object's (@statewalker/db-sqlite-do/fake: node:sqlite with DO's limits); `sleep()` drops every
 // live cell and keeps the storages. `connect(runtime)` is a subscriber connection to a runtime's
 // view hub over a MessageChannel; `sleep()` closes them, as eviction closes a Durable Object's
-// sockets. `fetch(request)` is the edge (edge.ts), as the Worker answers it; `debug` serves its
+// sockets. `fetch(request)` is the edge (@statewalker/core.edge), as the Worker answers it; `debug` serves its
 // debug routes. `api` calls a Durable Object directly (the tests' inspection), and like every
 // host answers only the methods its kind lists (core.app-runtime rpc.ts). A runtime's alarm (its removal
 // window, runtime-cell.ts) is kept here: `alarms()` lists them, `runAlarms()` fires those due.
@@ -21,11 +21,11 @@ import {
   ProfileCell,
   RuntimeCell,
 } from "@statewalker/core.app-runtime";
+import { edge } from "@statewalker/core.edge";
 import type { Catalog } from "@statewalker/core.kernel";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { newFakeDoStorage } from "@statewalker/db-sqlite-do/fake";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
-import { edge } from "./edge.ts";
 
 export type { Kind };
 

@@ -5,7 +5,7 @@
 //   ?host=browser  the platform runs in this tab: CellB in a Dedicated Worker (cellb-host.ts)
 //                  answers the API and relays the runtime's WebSocket to a MessagePort
 //
-// The runtime's edge (src/hosts/edge.ts): POST /api/runtime/<method> { name, args } -> { value } |
+// The runtime's edge (@statewalker/core.edge): POST /api/runtime/<method> { name, args } -> { value } |
 // { error }; a resource's bytes by GET and PUT /api/runtime/content; with `?debug=1` (the
 // scenario's run in a tab), the debug routes too. Every call carries a session token of the
 // runtime's user ("<user>/<name>"), from the development issuer (POST /auth/dev-login, Q1): a
