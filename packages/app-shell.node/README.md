@@ -7,7 +7,7 @@ use it from the workspace.
 ```sh
 app-shell build                 # dist/: the shell, the shared modules, the fragments' archives,
                                 # CellB's ServiceWorker and shard worker
-app-shell launch node           # browser | node | wrangler | celld [--port] [--data] [--peer-id]
+app-shell launch node           # browser | node | wrangler [--port] [--data] [--peer-id]
 app-shell serve                 # dist/ as static files, without server halves
 ```
 
@@ -53,10 +53,16 @@ boot picks the archive of each baseline entry from it (`pickArchive`, kernel-leg
   configuration and gives `Launched` (`url`, `mode`, `close()`, and the host operations the tests
   drive); `serverFragments()` lists the server halves a server host runs.
 - `@statewalker/app-shell.node/runtimes`: the runtimes a test file covers that this run tests
-  (`runtimes(covered)`, `NOTES_RUNTIMES`), `missing(runtime)`, `celldBin()`.
+  (`runtimes(covered)`, `NOTES_RUNTIMES`), `missing(runtime)`.
+- `@statewalker/app-shell.node/workerd`: an app on workerd (statewalker/statewalker-root#737):
+  `workerdHost({ catalog, ingress, fragments, data, out })` bundles the ingress Worker and each
+  catalog fragment's server half, generates workerd's `.capnp` (`workersOf`, `workerdConfig`: one
+  service per fragment named by its id, the service bindings of the ingress's wrangler.jsonc,
+  Durable Objects under `<service>-<class>` on one disk) and runs the npm `workerd` the pnpm
+  catalog pins; `stop()` then `start()` is a process restart. apps/notes' seam 2 runs on it.
 - `@statewalker/app-shell.node/static-server`: `serveStatic(dir, port, options)`.
 - `@statewalker/app-shell.node/relay`, `/ws-bridge`, `/dev-migrations`: the launch's relay of the
   HTTP and MCP endpoints to a page, its WebSocket bridge to a server half, and the class migrations
-  it applies under `wrangler dev` and `celld dev`.
+  it applies under `wrangler dev`.
 
 The scripts were apps/notes' `scripts/`; `tests/` holds their unit tests.

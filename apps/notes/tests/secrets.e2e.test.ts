@@ -6,7 +6,7 @@
 // half. Another fragment cannot reach it.
 //
 // On `browser` the shard pool loads the server half again with its secrets (app-shell.browser's fragment-servers.ts).
-// On `node`, `wrangler` and `celld` the page sends them to the launch (`POST
+// On `node` and `wrangler` the page sends them to the launch (`POST
 // /_launch/fragments/<id>/secrets`, app-shell.browser's server-secrets.ts), which keeps them in memory and gives
 // them to the server half sealed (app-shell.node's sealed-vars.mjs): no file the launch or its runtime
 // writes, and nothing it logs, holds the value. Each test opens a new browser context.
@@ -228,7 +228,7 @@ async function exportUntil(app: Launched, done: (made: Made) => boolean): Promis
   }
 }
 
-const RUNTIMES = runtimes(["browser", "node", "wrangler", "celld"] as Runtime[]);
+const RUNTIMES = runtimes(["browser", "node", "wrangler"] as Runtime[]);
 if (RUNTIMES.length === 0) it.skip("fragment secrets: no runtime in this run");
 
 for (const mode of RUNTIMES) {
