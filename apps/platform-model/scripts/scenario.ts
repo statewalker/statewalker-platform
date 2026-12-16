@@ -941,5 +941,21 @@ export async function scenario({
     show("system_files__write with a read token", write.content[0].text);
   }
 
+  step("17. Export with data, import under a new id; remove (the host's alarm set), restore");
+  const S = "alice/scratch";
+  const C = "alice/scratch-copy";
+  await rt(S, "create", { id: S, owner: "alice", application: APP });
+  await rt(S, "call", "resource://notes/kept.md", CONTENT, "write", ["# Kept"]);
+  const bundle = await rt(S, "exportRuntime", { data: true });
+  await rt(C, "importRuntime", { id: C, owner: "alice", bundle });
+  const copied = await rt(C, "call", "resource://notes/kept.md", CONTENT, "text");
+  show(`${C} kept.md`, copied);
+  assert.equal(copied, "# Kept");
+  show("removed", await rt(S, "removeRuntime"));
+  await assert.rejects(rt(S, "describe"), /No app runtime alice\/scratch/);
+  await rt(S, "restoreRuntime");
+  assert.equal((await rt(S, "describe")).removed, undefined);
+  show("restored", (await rt(S, "describe")).id);
+
   log("\nOK: every step passed");
 }

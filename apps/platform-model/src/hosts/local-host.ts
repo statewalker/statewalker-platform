@@ -6,9 +6,10 @@
 // view hub over a MessageChannel; `sleep()` closes them, as eviction closes a Durable Object's
 // sockets. `fetch(request)` is the edge (edge.ts), as the Worker answers it; `debug` serves its
 // debug routes. `api` calls a Durable Object directly (the tests' inspection), and like every
-// host answers only the methods its kind lists (src/cells/rpc.ts).
+// host answers only the methods its kind lists (src/cells/rpc.ts). A runtime's alarm (its removal
+// window, runtime-cell.ts) is kept here: `alarms()` lists them, `runAlarms()` fires those due.
 
-import { AuthError, hex, verifyToken } from "@statewalker/core.access";
+import { hex, verifyToken } from "@statewalker/core.access";
 import type { Catalog } from "@statewalker/core.kernel";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { newFakeDoStorage } from "@statewalker/db-sqlite-do/fake";
@@ -17,7 +18,7 @@ import type { Env } from "../cells/env.ts";
 import { FragmentCell } from "../cells/fragment-cell.ts";
 import { ProfileCell } from "../cells/profile-cell.ts";
 import { dispatch, type Kind } from "../cells/rpc.ts";
-import { RuntimeCell } from "../cells/runtime-cell.ts";
+import { type AlarmPort, RuntimeCell } from "../cells/runtime-cell.ts";
 import type { Port } from "../views/runtime-views.ts";
 import { edge } from "./edge.ts";
 
@@ -33,18 +34,29 @@ export function localHost(
   {
     debug = false,
     storage = () => newFakeDoStorage(),
+    env: extra = {},
   }: {
     debug?: boolean;
     /** Each object's storage, by "<kind>:<name>": in memory by default; `serve node` keeps them
      * in files (scripts/file-do-storage.ts), so a restart keeps profiles, mounts and runtimes. */
     storage?: (key: string) => DoSqlStorage;
+    /** More of the Worker's variables (RUNTIME_REMOVAL_DAYS). */
+    env?: Record<string, string>;
   } = {},
 ) {
   const disks = new Map<string, DoSqlStorage>();
   const storageOf = storage;
   const live = new Map<string, object>();
+  /** "runtime:<name>" -> when its alarm fires (ms) */
+  const alarms = new Map<string, number>();
+  const alarmsOf = (name: string): AlarmPort => ({
+    set: (at) => void alarms.set(`runtime:${name}`, at),
+    delete: () => void alarms.delete(`runtime:${name}`),
+  });
+  const newRuntime = (storage: DoSqlStorage, name: string) =>
+    new RuntimeCell(storage, env, catalog, alarmsOf(name));
   const channels = new Set<MessageChannel>();
-  const namespace = (kind: Kind, make: (storage: DoSqlStorage) => object) => ({
+  const namespace = (kind: Kind, make: (storage: DoSqlStorage, name: string) => object) => ({
     getByName: (name: string): Stub => ({
       async call(method, args = []) {
         const key = `${kind}:${name}`;
@@ -55,7 +67,7 @@ export function localHost(
         }
         let cell = live.get(key);
         if (!cell) {
-          cell = make(storage);
+          cell = make(storage, name);
           live.set(key, cell);
         }
         return structuredClone(await dispatch(kind, cell, method, structuredClone(args)));
@@ -64,7 +76,7 @@ export function localHost(
     }),
   });
   const kinds = {
-    runtime: namespace("runtime", (storage) => new RuntimeCell(storage, env, catalog)),
+    runtime: namespace("runtime", newRuntime),
     fragment: namespace("fragment", (storage) => new FragmentCell(storage, catalog)),
     profile: namespace("profile", (storage) => new ProfileCell(storage)),
   };
@@ -77,13 +89,13 @@ export function localHost(
     AUTH_PUBLIC_KEY: hex(keys.publicKey),
     AUTH_SECRET_KEY: hex(keys.secretKey),
     AUTH_DEV: "1",
+    ...extra,
   } as unknown as Env;
   const cellOf = (name: string) => {
     const key = `runtime:${name}`;
     const storage = disks.get(key) ?? storageOf(key);
     disks.set(key, storage);
-    const cell =
-      (live.get(key) as RuntimeCell | undefined) ?? new RuntimeCell(storage, env, catalog);
+    const cell = (live.get(key) as RuntimeCell | undefined) ?? newRuntime(storage, name);
     live.set(key, cell);
     return cell;
   };
@@ -128,11 +140,22 @@ export function localHost(
       verifyToken(token, env.AUTH_PUBLIC_KEY);
       const cell = cellOf(name);
       const admitted = cell.admit(token, name, kind);
-      if ("status" in admitted) throw new AuthError(admitted.status, admitted.error);
+      if ("status" in admitted)
+        throw Object.assign(new Error(admitted.error), { status: admitted.status });
       const c = channel();
       if (kind === "storage") cell.serveStorage(c.port1 as never);
       else cell.serve(c.port1, admitted);
       return c.port2;
+    },
+    /** The runtimes' alarms: "runtime:<name>" -> when (ms). */
+    alarms: () => Object.fromEntries(alarms),
+    /** Fires every alarm due at `now`, as the host's timer would. */
+    async runAlarms(now = Date.now()) {
+      for (const [key, at] of [...alarms])
+        if (at <= now) {
+          alarms.delete(key);
+          await kinds.runtime.getByName(key.slice("runtime:".length)).call("alarm");
+        }
     },
     sleep: () => {
       for (const c of channels) {

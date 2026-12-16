@@ -6,7 +6,8 @@
 //   public    the public API (/api/runtime/<method>, the content route): reached through `entry`
 //             only from outside; the in-process host's `api` calls them directly (tests)
 //   internal  Durable Object to Durable Object: the app runtime calls its profile and its
-//             fragments' instances; nothing outside reaches them
+//             fragments' instances (and the host, the runtime's `alarm`); nothing outside
+//             reaches them
 //   debug     inspection for the scenario and tests (/debug/<kind>/<method>), served only when
 //             the Worker's DEBUG_API is "1": a profile's disk, a fragment instance's wakes, any
 //             adapter of a runtime
@@ -27,18 +28,23 @@ export const METHODS = {
       "create",
       "install",
       "remove",
+      "upgrade",
+      "removeRuntime",
+      "restoreRuntime",
+      "exportRuntime",
+      "importRuntime",
       "share",
       "revoke",
       "readContent",
       "writeContent",
     ],
-    internal: [],
+    internal: ["alarm"],
     debug: ["call", "open", "adapters", "setting", "setSetting", "views", "dump", "audit"],
   },
   fragment: {
     edge: [],
     public: [],
-    internal: ["invoke"],
+    internal: ["invoke", "purge"],
     debug: ["stats", "dump"],
   },
   profile: {
