@@ -168,3 +168,20 @@ test("a wake does not write saved typing back over a write made while asleep", a
   expect(woken.model(surfaceId).text).toBe("# written while asleep\n");
   h.sleep();
 }, 60_000);
+
+test("a file opens by URI; a missing one is refused, naming it (apps/files' files.e2e)", async () => {
+  const h = localHost(catalog);
+  const run = (command: { id: string }, args: object) =>
+    h.api("runtime", RT, "run", command.id, args) as Promise<Json>;
+  await h.api("runtime", RT, "create", {
+    id: RT,
+    owner: "test",
+    application: "org.statewalker.app.files",
+  });
+  await run(WriteFile, { uri: "resource://notes/src/hello.ts", text: "export {};\n" });
+  const tab = new Subscriber("tab", h.connect(RT));
+  const { surfaceId } = await run(OpenResource, { uri: "resource://notes/src/hello.ts" });
+  await tab.until(() => tab.components(surfaceId).length);
+  await expect(run(OpenResource, { uri: "resource://notes/nope.md" })).rejects.toThrow(/nope\.md/);
+  expect(tab.surfaces().some((s) => s.includes("nope.md"))).toBe(false);
+});

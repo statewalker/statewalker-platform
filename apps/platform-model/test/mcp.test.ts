@@ -157,7 +157,7 @@ test("an agent with no page creates, renames, duplicates, moves and copies (apps
   const names = (await mcp.listTools()).tools.map((t) => t.name);
   for (const op of ["new-folder", "rename", "duplicate", "move", "copy-to", "move-to"])
     expect(names).toContain(`system_files__${op}`);
-  const call = async (op: string, args: object) => {
+  const call = async (op: string, args: Record<string, unknown>) => {
     const result = await mcp.callTool({ name: `system_files__${op}`, arguments: args });
     expect(result.isError, JSON.stringify(result.content)).toBeFalsy();
     return json(result);

@@ -77,7 +77,7 @@ const MIME: Record<string, string> = {
 export function mimeOfName(name: string): string {
   const dot = name.lastIndexOf(".");
   const ext = dot > name.lastIndexOf("/") && dot >= 0 ? name.slice(dot + 1).toLowerCase() : "";
-  return Object.hasOwn(MIME, ext) ? MIME[ext] : "application/octet-stream";
+  return (Object.hasOwn(MIME, ext) && MIME[ext]) || "application/octet-stream";
 }
 
 export type ParsedUri =
