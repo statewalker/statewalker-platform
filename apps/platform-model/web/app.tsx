@@ -27,6 +27,7 @@ import {
   isRuntimeEvent,
   type RuntimeLink,
 } from "@statewalker/core.kernel";
+import { isExplorerId, MOUNTS_VIEW, Refresh, ShowExplorer } from "@statewalker/system.explorer/api";
 import { WriteFile } from "@statewalker/system.files/api";
 import { ShowWorkbench } from "@statewalker/system.workbench/api";
 import type { PointMenuEntry } from "@statewalker/ui.view.shadcn";
@@ -54,12 +55,6 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createRoot } from "react-dom/client";
-import {
-  isExplorerId,
-  MOUNTS_VIEW,
-  Refresh,
-  ShowExplorer,
-} from "../fragments/system.explorer/api.ts";
 import { pageRegistry } from "./components.tsx";
 import {
   mountBrowserStorage,

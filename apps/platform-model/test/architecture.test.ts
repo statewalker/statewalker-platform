@@ -211,6 +211,10 @@ const PACKAGED = [
   "system.files.l10n-de",
   "system.files.l10n-fr",
   "system.files.l10n-ru",
+  "system.explorer",
+  "system.explorer.l10n-de",
+  "system.explorer.l10n-fr",
+  "system.explorer.l10n-ru",
 ];
 const packageOf = (id: string) =>
   id.startsWith("system.")

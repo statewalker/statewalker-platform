@@ -5,10 +5,10 @@
 // items in File, the explorer's toolbar and Settings.
 
 import { defineFragment, menu, Views } from "@statewalker/core.kernel";
+import { TITLE_MENU } from "@statewalker/system.explorer/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
-import { TITLE_MENU } from "../system.explorer/api.ts";
 import { AddConnection, ID as S3, ShowStorages } from "./api.ts";
 import { commands } from "./commands.ts";
 import { views } from "./views.ts";

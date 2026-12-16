@@ -1,6 +1,10 @@
 // PROTOTYPE: what this host can run: the applications and every fragment, bundled with the Worker.
 
 import { newCatalog } from "@statewalker/core.kernel";
+import explorer from "@statewalker/system.explorer";
+import explorerDe from "@statewalker/system.explorer.l10n-de";
+import explorerFr from "@statewalker/system.explorer.l10n-fr";
+import explorerRu from "@statewalker/system.explorer.l10n-ru";
 import files from "@statewalker/system.files";
 import filesDe from "@statewalker/system.files.l10n-de";
 import filesFr from "@statewalker/system.files.l10n-fr";
@@ -25,10 +29,6 @@ import markdownFr from "../fragments/org.statewalker.markdown.l10n-fr/index.ts";
 import markdownRu from "../fragments/org.statewalker.markdown.l10n-ru/index.ts";
 import pdf from "../fragments/org.statewalker.pdf/index.ts";
 import portableText from "../fragments/org.statewalker.portable-text/index.ts";
-import explorer from "../fragments/system.explorer/index.ts";
-import explorerDe from "../fragments/system.explorer.l10n-de/index.ts";
-import explorerFr from "../fragments/system.explorer.l10n-fr/index.ts";
-import explorerRu from "../fragments/system.explorer.l10n-ru/index.ts";
 import s3 from "../fragments/system.s3/index.ts";
 import s3De from "../fragments/system.s3.l10n-de/index.ts";
 import s3Fr from "../fragments/system.s3.l10n-fr/index.ts";

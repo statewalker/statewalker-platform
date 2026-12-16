@@ -14,8 +14,8 @@ import type { Workspace } from "@statewalker/core.kernel";
 import { adapterToken, Views } from "@statewalker/core.kernel";
 import type { FileSelectionApi } from "@statewalker/system.files/api";
 import { Workbench } from "@statewalker/system.workbench/api";
-import { EXPLORER_VIEW, ID, isExplorerId, MOUNTS_VIEW, PROPERTIES_VIEW } from "./api.ts";
-import { kindOf, locate, parentUri, within } from "./paths.ts";
+import { EXPLORER_VIEW, ID, isExplorerId, MOUNTS_VIEW, PROPERTIES_VIEW } from "./api.js";
+import { kindOf, locate, parentUri, within } from "./paths.js";
 
 export const EXPLORER_TYPE = `${ID}/explorer`;
 export const PROPERTIES_TYPE = `${ID}/properties`;
