@@ -29,7 +29,6 @@
     "@statewalker/client.core": "workspace:^",
     "@statewalker/host-jobs.node": "workspace:^",
     "@statewalker/kernel-legacy.core": "workspace:^",
-    "@statewalker/webrun-files-mem": "catalog:",
     "@statewalker/platform.browser": "workspace:^",
     "@statewalker/shared-slots": "catalog:",
     "@statewalker/system.a2ui": "workspace:^",
@@ -45,6 +44,7 @@
     "@statewalker/system.tasks": "workspace:^",
     "@statewalker/system.workbench": "workspace:^",
     "@statewalker/ui.view.shadcn": "workspace:^",
+    "@statewalker/webrun-files-mem": "catalog:",
     "@tanstack/react-query": "catalog:",
     "dockview-react": "catalog:",
     "lunorash": "catalog:",
@@ -68,6 +68,7 @@
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:",
+    "workerd": "catalog:",
     "wrangler": "catalog:",
     "ws": "catalog:"
   }

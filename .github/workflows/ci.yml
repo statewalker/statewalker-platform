@@ -84,8 +84,10 @@ jobs:
   # Seam 2 of the app runtimes (statewalker/statewalker-root#735, spec #732): a client attaches at
   # /runtimes/<user>/<name>/ through apps/notes' ingress Worker, writes and reads a note through
   # the notes fragment instance, across idle eviction and a process restart. One job per runtime:
-  # CellB on Node here (CellB 0.26, the alias @statewalker/cellb-ingress, until #172); workerd,
-  # CellB in Chromium and on Bun come with statewalker-root#737 and #738.
+  # CellB on Node (CellB 0.26, the alias @statewalker/cellb-ingress, until #172), and workerd
+  # (statewalker-root#737: the npm `workerd` the pnpm catalog pins, serving a `.capnp` generated
+  # from the catalog by @statewalker/app-shell.node/workerd). CellB in Chromium and on Bun come
+  # with statewalker-root#738.
   seam2:
     name: seam 2 (${{ matrix.runtime }})
     runs-on: ubuntu-latest
@@ -95,7 +97,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runtime: [cellb-node]
+        runtime: [cellb-node, workerd]
     steps:
       - uses: actions/checkout@v7
 
@@ -115,9 +117,14 @@ jobs:
 
       # Each app's server halves on serveFragment, through /runtimes/ (statewalker-root#736).
       - name: Seam 2 on ${{ matrix.runtime }}
-        run: >-
-          pnpm --filter @statewalker/notes.app --filter @statewalker/template.app
-          --filter @statewalker/assistant.app run test:seam2
+        env:
+          SEAM2_RUNTIMES: ${{ matrix.runtime }}
+        run: pnpm --filter @statewalker/notes.app run test:seam2
+
+      # apps/template's and apps/assistant's seam 2 run on CellB Node only (statewalker-root#736).
+      - name: Seam 2 of template and assistant on ${{ matrix.runtime }}
+        if: matrix.runtime == 'cellb-node'
+        run: pnpm --filter @statewalker/template.app --filter @statewalker/assistant.app run test:seam2
 
   # apps/platform-model, the platform's code base begun as a prototype (statewalker-root ADR
   # 2026-12-14-prototype-is-the-platform, statewalker/statewalker-root#747), in the pnpm workspace

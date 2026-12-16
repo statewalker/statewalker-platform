@@ -38,6 +38,10 @@
       "types": "./src/dev-migrations.d.mts",
       "default": "./src/dev-migrations.mjs"
     },
+    "./workerd": {
+      "types": "./src/workerd.d.mts",
+      "default": "./src/workerd.mjs"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -54,8 +58,10 @@
     "@statewalker/kernel-legacy.core": "workspace:^",
     "@statewalker/system.commands": "workspace:^",
     "@statewalker/system.tasks": "workspace:^",
+    "esbuild": "catalog:",
     "semver": "catalog:",
     "vite": "catalog:",
+    "workerd": "catalog:",
     "ws": "catalog:"
   },
   "devDependencies": {
