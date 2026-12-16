@@ -7,10 +7,10 @@
 //                            → 400 { error, code? }   an operation the store does not name, or
 //                                                     refused by the queue (`ECANCELED`, ...)
 //
-// That is the earlier route, until the clients attach to an app runtime
-// (statewalker/statewalker-root#739). As a fragment instance (statewalker/statewalker-root#736): one
-// queue per app runtime, `<user>/<name>/system.tasks`, reached only by the host through
-// `TasksEntrypoint` (`serveFragment`):
+// That is the earlier route, while the legacy apps' clients call it
+// (statewalker/statewalker-root#760, #763). As a fragment instance
+// (statewalker/statewalker-root#736): one queue per app runtime, `<user>/<name>/system.tasks`,
+// reached only by the host through `TasksEntrypoint` (`serveFragment`):
 //
 //   serve(envelope, operation) → { value } the operation's answer, or { error, code? } refused
 //

@@ -12,8 +12,9 @@
 // and given to this server half as an env binding, statewalker/statewalker-root#265), the export's
 // text signed with HMAC-SHA-256, in hex. The key itself never leaves the server half.
 //
-// Those are the earlier routes, until the client attaches to an app runtime (#739). As a fragment
-// instance (statewalker/statewalker-root#736): one object per app runtime,
+// Those are the earlier routes, while the legacy apps' clients call them
+// (statewalker/statewalker-root#760, #763). As a fragment instance
+// (statewalker/statewalker-root#736): one object per app runtime,
 // `<user>/<name>/org.statewalker.notes-export`, reached only by the host through
 // `ExportsEntrypoint` (`serveFragment`), with the same answers as methods taking the envelope
 // first: `list(envelope)` and `create(envelope, { notes, call? })` (throws for one refused).

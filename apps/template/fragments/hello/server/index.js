@@ -7,7 +7,8 @@
 //   greetings(envelope)   → { count, last }
 //   greet(envelope, name) → { message, count }, or throws for a name it refuses
 //
-// The earlier routes, until the client attaches to an app runtime (#739):
+// The earlier routes, while the legacy apps' clients call them (statewalker/statewalker-root#760,
+// #763):
 //
 //   GET  /greetings          → 200 { count, last }
 //   POST /greetings { name } → 201 { message, count }

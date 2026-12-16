@@ -24,7 +24,9 @@ const NOT_YET_SERVED = [
 
 /**
  * The halves that still route `/fragments/<id>/…` to their own object at `getByName(<id>)`: the
- * clients call them there until they attach to an app runtime (statewalker/statewalker-root#739).
+ * legacy apps' clients (app-shell.browser) call them there. They go when those clients stop doing
+ * so: when the apps are retired or moved onto the platform model (statewalker/statewalker-root#760,
+ * #763), not with #739, which attaches only the platform-model prototype's client.
  */
 const STILL_ROUTED_BY_ID = [
   "apps/assistant/fragments/model-proxy/server/index.js",
@@ -79,7 +81,7 @@ describe("fragment server halves on serveFragment", () => {
     expect(missing).toEqual([...NOT_YET_SERVED].sort());
   });
 
-  it("route to no object of their own id, but those waiting on #739", () => {
+  it("route to no object of their own id, but those the legacy clients still call", () => {
     const routed = halves.filter((file) => routesByOwnId(readFileSync(join(ROOT, file), "utf8")));
     expect(routed).toEqual([...STILL_ROUTED_BY_ID].sort());
   });
