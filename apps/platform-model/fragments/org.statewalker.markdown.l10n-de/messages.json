@@ -8,5 +8,8 @@
   "editor.body": "Markdown",
   "editor.save": "Speichern",
   "editor.outline": "Gliederung",
-  "editor.saved": "{uri} gespeichert"
+  "editor.saved": "{uri} gespeichert",
+  "editor.edit": "Bearbeiten",
+  "editor.split": "Geteilt",
+  "editor.preview": "Vorschau"
 }

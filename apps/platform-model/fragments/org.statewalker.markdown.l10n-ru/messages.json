@@ -8,5 +8,8 @@
   "editor.body": "Markdown",
   "editor.save": "Сохранить",
   "editor.outline": "Оглавление",
-  "editor.saved": "{uri} сохранён"
+  "editor.saved": "{uri} сохранён",
+  "editor.edit": "Правка",
+  "editor.split": "Разделить",
+  "editor.preview": "Просмотр"
 }
