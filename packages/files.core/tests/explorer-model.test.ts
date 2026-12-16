@@ -194,4 +194,40 @@ describe("ExplorerModel", () => {
     expect(state.selected).toBeUndefined();
     expect(state.errors.size).toBe(0);
   });
+
+  // statewalker/statewalker-platform#161: after a reload, a contributed mount (S3) appears once the
+  // contributed mounts are resolved; a folder in it is waited for, not refused at once.
+  it("waits for the mounts to settle before refusing a folder in a mount not known yet", async () => {
+    const { storage } = await setup();
+    let current: ExplorerStorage = { ...storage, mounts: [mount("a")] };
+    let settle!: () => void;
+    const settled = new Promise<void>((resolve) => {
+      settle = resolve;
+    });
+    const model = new ExplorerModel({ storage: () => current, settled: () => settled });
+    await model.start();
+    const expanding = model.expand("file:///b");
+    // The contributed mount resolves a moment later.
+    await new Promise((r) => setTimeout(r, 20));
+    current = storage;
+    settle();
+    await expanding;
+    expect(names(model.getState(), "file:///b")).toEqual(["b.txt"]);
+    expect(model.getState().errors.has("file:///b")).toBe(false);
+    // Settled and still unknown: refused.
+    await model.expand("file:///c");
+    expect(model.getState().errors.get("file:///c")).toMatch(/no mount holds/);
+  });
+
+  it("names an unavailable mount by its label (the title in the interface language)", async () => {
+    const { storage } = await setup();
+    const current = {
+      ...storage,
+      mounts: [mount("a"), mount("b", { status: "unavailable", reason: "offline" })],
+    };
+    const model = new ExplorerModel({ storage: current, label: (m) => `Mount ${m.id}` });
+    await model.start();
+    await model.expand("file:///b");
+    expect(model.getState().errors.get("file:///b")).toBe("Mount b is unavailable: offline");
+  });
 });

@@ -6,8 +6,10 @@
 
 import { ExplorerModel, type ExplorerState } from "@statewalker/files.core";
 import {
+  contributedSettled,
   changed as filesChanged,
   fileTypes,
+  mountTitle,
   onChange,
   onMountsChange,
   settingsOf,
@@ -20,6 +22,10 @@ export type { ExplorerState };
 /** The fragment's explorer. */
 export const explorer = new ExplorerModel({
   storage,
+  // A folder in a contributed mount (S3) a reload has not resolved yet waits for it, and an
+  // unavailable mount is named in the interface language (statewalker/statewalker-platform#161).
+  settled: contributedSettled,
+  label: mountTitle,
   listing: () => {
     const { showHidden, foldersFirst } = settingsOf();
     return { showHidden, foldersFirst, fileTypes: fileTypes() };

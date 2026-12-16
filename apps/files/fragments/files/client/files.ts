@@ -204,7 +204,7 @@ contributed.onChange(() => {
 });
 
 /** Wait (a while at most) for the contributed mounts being resolved: a reload's open tabs. */
-async function contributedSettled(): Promise<void> {
+export async function contributedSettled(): Promise<void> {
   await Promise.race([contributed.settled(), new Promise((done) => setTimeout(done, 5000))]);
 }
 
