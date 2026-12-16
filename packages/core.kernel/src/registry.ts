@@ -216,6 +216,11 @@ export class Registry {
     return [...this.#commands.values()].map(({ id, source, title }) => ({ id, source, title }));
   }
 
+  /** Every provider, in registration order. */
+  providers(): readonly Provider[] {
+    return this.#providers;
+  }
+
   /** Is anything registered under this adapter or command id (at any level, any MIME)? */
   has(id: string): boolean {
     return this.#commands.has(id) || this.#providers.some((p) => p.id === id);
