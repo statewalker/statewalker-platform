@@ -1,11 +1,11 @@
-// The S3 backend's DOMParser for a Worker (src/storage/s3/dom-parser.ts), with the test apps/files
+// The S3 backend's DOMParser for a Worker (src/dom-parser.ts), with the test apps/files
 // had for it (statewalker-root#827): the AWS SDK's browser XML parser, run over it, reads S3's
 // answers as the SDK's own parser (Node's) does.
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { installDomParser, parseXmlDocument } from "../src/storage/s3/dom-parser.ts";
+import { installDomParser, parseXmlDocument } from "../src/dom-parser.js";
 
 // @aws-sdk/xml-builder as @aws-sdk/core (a dependency of client-s3) resolves it.
 const require1 = createRequire(createRequire(import.meta.url).resolve("@aws-sdk/client-s3"));
