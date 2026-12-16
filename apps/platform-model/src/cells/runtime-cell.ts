@@ -346,8 +346,9 @@ export class RuntimeCell {
       await hub.restore(this.kv.get<ViewSnapshot>("views") ?? []);
       const save = () => this.kv.put("views", hub.snapshot());
       save();
-      // Refs and subscriber fields: saved when an object comes or goes, or a field changes.
-      hub.hub.subscribe(() => save());
+      // Refs and unsaved typing: stored whenever the snapshot may change, a save that covered
+      // typing included (it changes no field: the hub's events alone would miss it).
+      hub.subscribeSnapshot(save);
       return hub;
     })();
     return this.#hub;
