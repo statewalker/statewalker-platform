@@ -101,6 +101,9 @@ export interface AttachedWorkspace {
   workspace: Workspace;
   /** Applies an event the runtime pushed: a changed resource's memos recompute, listeners hear. */
   apply(event: RuntimeEvent): void;
+  /** Events may have been missed (the events connection closed and opened again): every
+   * resource the client has made recomputes, as if each had changed. */
+  reset(): void;
 }
 
 /** Builds the client's Workspace: the snapshot's projects; the runtime's `Content` over the content
@@ -138,6 +141,10 @@ export function attachWorkspace(
     workspace,
     apply(event) {
       if (event.type === "resource-changed") workspace.changed(event.uri);
+    },
+    reset() {
+      for (const project of workspace.projects())
+        for (const resource of project.resources()) workspace.changed(resource.uri);
     },
   };
 }

@@ -130,6 +130,22 @@ describe("attachWorkspace", () => {
     expect(runs).toHaveLength(2);
   });
 
+  test("reset: after missed events (a reconnect), every resource recomputes", async () => {
+    const files = { "resource://notes/a.md": "one", "resource://notes/b.md": "one two" };
+    const { link, runs } = fakeRuntime(files);
+    const attached = attachWorkspace(snapshot(), link, [wordsHalf]);
+    const count = (uri: string) => attached.workspace.resource(uri).require(Words).count();
+    expect(await count("resource://notes/a.md")).toBe(1);
+    expect(await count("resource://notes/b.md")).toBe(2);
+    files["resource://notes/a.md"] = "one two three"; // its event was missed
+    const heard: string[] = [];
+    attached.workspace.onChange((uri) => heard.push(uri));
+    attached.reset();
+    expect(heard.sort()).toEqual(["resource://notes/a.md", "resource://notes/b.md"]);
+    expect(await count("resource://notes/a.md")).toBe(3);
+    expect(runs).toHaveLength(3);
+  });
+
   test("a client half contributes adapters only", () => {
     const { link } = fakeRuntime({});
     const bad = {

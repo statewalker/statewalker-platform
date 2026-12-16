@@ -37,7 +37,7 @@ function serveOn(
 ): void {
   if (kind === "storage") cell.serveStorage(port as never);
   else if (kind === "events") {
-    const stop = cell.serveEvents(port);
+    const stop = cell.serveEvents(port, as, () => port.close());
     port.addEventListener("close", stop);
   } else cell.serve(port, as);
 }

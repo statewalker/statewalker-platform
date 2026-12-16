@@ -119,6 +119,11 @@ const OPERATION: Record<string, string> = {
  * storages. */
 export type ConnectionKind = "runtime" | "events" | "storage";
 
+interface EventsConnection {
+  token?: string;
+  close?: () => void;
+}
+
 /** One authorized or refused call at the runtime's entry points; never a token. */
 export interface AuditLine {
   id: string;
@@ -176,8 +181,9 @@ export class RuntimeCell {
   #mounts: ProjectDeclaration[] | undefined;
   /** Secrets unsealed for this runtime, by vault key: in memory only, gone at sleep. */
   #secrets = new Map<string, Promise<unknown>>();
-  /** The attached clients' events connections (`serveEvents`). */
-  #events = new Set<(event: RuntimeEvent) => void>();
+  /** The attached clients' events connections (`serveEvents`): each one's sender, and who it is
+   * for (checked again when access is taken back: `share`, `revoke`). */
+  #events = new Map<(event: RuntimeEvent) => void, EventsConnection>();
   /** The last entry-point decisions (in memory; a real host ships them to its logs). */
   #audit: AuditLine[] = [];
   #runtime: RuntimeApi = {
@@ -264,7 +270,7 @@ export class RuntimeCell {
     workspace.onChange((uri) => {
       if (this.#active?.workspace !== workspace) return;
       void this.#hub?.then((hub) => hub.resourceChanged(uri));
-      for (const send of this.#events) send({ type: "resource-changed", uri });
+      for (const send of this.#events.keys()) send({ type: "resource-changed", uri });
     });
     return { registry, workspace };
   }
@@ -413,9 +419,14 @@ export class RuntimeCell {
     return this.#pageFiles.serve(port);
   }
 
-  /** Serves one attached client's events connection: each `RuntimeEvent`, a JSON frame. Returns
-   * what stops it. Frames from the client are ignored. */
-  serveEvents(port: { postMessage(data: string): void }): () => void {
+  /** Serves one attached client's events connection: each `RuntimeEvent`, a JSON frame. `as`:
+   * whom `admit` let in (its token is checked again when access is taken back); `close`: how to
+   * close the connection then. Returns what stops it. Frames from the client are ignored. */
+  serveEvents(
+    port: { postMessage(data: string): void },
+    as?: { token: string },
+    close?: () => void,
+  ): () => void {
     const send = (event: RuntimeEvent) => {
       try {
         port.postMessage(JSON.stringify(event));
@@ -423,8 +434,27 @@ export class RuntimeCell {
         this.#events.delete(send); // a closed connection
       }
     };
-    this.#events.add(send);
+    this.#events.set(send, { token: as?.token, close });
     return () => void this.#events.delete(send);
+  }
+
+  /** Access was taken back: the events connections whose token no longer holds are closed. */
+  #recheckEvents(): void {
+    const name = this.config.id;
+    for (const [send, { token, close }] of this.#events) {
+      if (token === undefined) continue; // in process, unchecked (the tests' own `connect`)
+      try {
+        this.#authorize(token, name, "events", "read");
+      } catch (e) {
+        if (!(e instanceof AuthError)) throw e;
+        this.#events.delete(send);
+        try {
+          close?.();
+        } catch {
+          // already closed
+        }
+      }
+    }
   }
 
   /** What a client builds its Workspace from (@statewalker/core.kernel's `attachWorkspace`): the
@@ -682,6 +712,7 @@ export class RuntimeCell {
     else delete access[user];
     config.access = access;
     this.kv.put("config", config);
+    if (!level) this.#recheckEvents();
     return access;
   }
 
@@ -690,6 +721,7 @@ export class RuntimeCell {
     const config = this.config;
     config.revoked = [...(config.revoked ?? []), revocationId(token, this.#env.AUTH_PUBLIC_KEY)];
     this.kv.put("config", config);
+    this.#recheckEvents();
     return config.revoked.length;
   }
 

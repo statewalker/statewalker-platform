@@ -58,7 +58,7 @@ export class AppRuntimeDO extends Cell {
       kind === "storage"
         ? this.cell.serveStorage(port)
         : kind === "events"
-          ? this.cell.serveEvents(port)
+          ? this.cell.serveEvents(port, admitted, () => server.close(1008, "access taken back"))
           : this.cell.serve(port, admitted);
     server.addEventListener("close", () => stop());
     server.addEventListener("error", () => stop());

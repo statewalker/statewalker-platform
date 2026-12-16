@@ -147,6 +147,27 @@ test("the events connection needs read access on the runtime", async () => {
   expect(reader.heard).toContain(NOTE);
 });
 
+test("a reader whose access is taken back, or whose token is revoked, hears no more events", async () => {
+  const { h, alice } = await runtime();
+  const owner = edgeLink(h, alice);
+  await owner.call("share", "bob", "read");
+  const unshared = await attach(h, await h.login("bob"));
+  await owner.call("share", "carol", "read");
+  const carol = await h.login("carol");
+  const revoked = await attach(h, carol);
+  await owner.call("share", "bob", null);
+  await owner.call("revoke", carol);
+  await owner.link.run(WriteFile.id, { uri: NOTE, text: "# Secret plan\n" });
+  await settle();
+  expect(unshared.heard).toEqual([]);
+  expect(revoked.heard).toEqual([]);
+  // the owner's own connection still hears
+  const own = await attach(h, alice);
+  await owner.link.run(WriteFile.id, { uri: NOTE, text: "# Plan\n" });
+  await settle();
+  expect(own.heard).toContain(NOTE);
+});
+
 test("after a sleep, a client attaches again and hears events", async () => {
   const { h, alice } = await runtime();
   h.sleep();

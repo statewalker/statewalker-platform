@@ -489,13 +489,17 @@ async function boot() {
   // what the runtime reports (another tab's write, an agent's): this page's memos recompute
   const changes: string[] = [];
   attached.workspace.onChange((uri) => changes.push(uri));
-  const events = async () => {
-    const port = await connect(RUNTIME, () => setTimeout(() => void events(), 1000), "events");
+  // A closed socket (the runtime slept, the server restarted): connect again until it answers,
+  // then recompute everything, since events of the gap are lost.
+  const again = () => setTimeout(() => void events(true).catch(again), 1000);
+  const events = async (reconnect = false) => {
+    const port = await connect(RUNTIME, again, "events");
     port.addEventListener("message", (e) => {
       const event = JSON.parse(String(e.data));
       if (isRuntimeEvent(event)) attached.apply(event);
     });
     port.start?.();
+    if (reconnect) attached.reset();
   };
   await events();
   Object.assign((window as unknown as { pm: object }).pm, {
