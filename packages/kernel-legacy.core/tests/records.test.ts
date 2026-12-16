@@ -35,4 +35,25 @@ describe("the records", () => {
       enabled: true,
     });
   });
+
+  // statewalker/statewalker-platform#138: only non-core records are kept over an install; a core
+  // fragment ships with the platform and is recorded as given, whatever its record says.
+  it("records a core fragment as given, even over a record holding an upgrade", async () => {
+    const records = createMemoryRecords();
+    const old = archive(fragment("system.example", { version: "0.9.0" }));
+    await records.set(fragmentRecordKey("system.example"), {
+      version: "0.9.0",
+      archive: await archiveHash(old),
+      enabled: true,
+      upgrade: { from: { version: "0.8.0", archive: "sha256:00" }, migrations: [] },
+    });
+    const core = archive(fragment("system.example"));
+    const { kernel } = newKernel({ records, core: [core] });
+    await kernel.start();
+    expect(await records.get(fragmentRecordKey("system.example"))).toEqual({
+      version: "1.0.0",
+      archive: await archiveHash(core),
+      enabled: true,
+    });
+  });
 });
