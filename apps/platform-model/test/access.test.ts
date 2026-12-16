@@ -6,6 +6,7 @@
 
 import { issueToken } from "@statewalker/core.access";
 import { Subscriber } from "@statewalker/core.app-runtime";
+import { localHost } from "@statewalker/core.host.node";
 import {
   command,
   commandToken,
@@ -30,7 +31,6 @@ import {
   StatFile,
   WriteFile,
 } from "../fragments/system.files/api.ts";
-import { localHost } from "../src/hosts/local-host.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;

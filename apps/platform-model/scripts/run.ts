@@ -1,7 +1,7 @@
 // PROTOTYPE: runs scripts/scenario.ts on one host:
 // `node scripts/run.ts node|workerd|cloudflare|cellb|browser`.
-//   node     the cells in this process (src/hosts/local-host.ts); sleep = drop every live cell
-//   workerd  `workerd serve` with a generated config.capnp over src/hosts/worker.ts bundled by
+//   node     the cells in this process (@statewalker/core.host.node); sleep = drop every live cell
+//   workerd  `workerd serve` with a generated config.capnp over src/hosts/entry-workerd.ts bundled by
 //            Rolldown (scripts/build.ts); only the `sqlite` files backend; sleep = process
 //            restart; storage on disk in data/workerd
 //   cloudflare  `wrangler dev` (local mode) over the Cloudflare deployment scripts/build.ts
@@ -27,9 +27,9 @@ import type { Server } from "node:http";
 import { createRequire } from "node:module";
 import { hex } from "@statewalker/core.access";
 import { type Port, Subscriber, socketPort } from "@statewalker/core.app-runtime";
+import { localHost } from "@statewalker/core.host.node";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import { catalog } from "../apps/catalog.ts";
-import { localHost } from "../src/hosts/local-host.ts";
 import { buildCloudflare, buildWeb, buildWorkerd, root } from "./build.ts";
 import { fileDoStorages } from "./file-do-storage.ts";
 import { s3Target } from "./s3-target.ts";
@@ -74,7 +74,7 @@ const nodeMount = (dir: string): Mounted => {
 };
 
 async function runNode() {
-  await import("../src/hosts/node-backends.ts");
+  await import("@statewalker/core.host.node/backends");
   const h = localHost(catalog, { debug: true });
   const login = devLogin(h.fetch);
   const api = viaFetch(h.fetch, login);
@@ -1105,7 +1105,7 @@ async function serve() {
   let handler: Fetcher | undefined;
   let connect: Connect | undefined;
   if (kind === "node") {
-    await import("../src/hosts/node-backends.ts");
+    await import("@statewalker/core.host.node/backends");
     // no debug routes: a person's page; every object kept in data/serve-node (a restart keeps
     // the profiles, so the user's mounts and settings come back)
     const h = localHost(catalog, { storage: fileDoStorages(`${root}data/serve-node`) });

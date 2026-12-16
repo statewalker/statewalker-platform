@@ -2,6 +2,7 @@
 // fragments added because another requires them, an application upgrade the owner accepts, the
 // removal window, and export / import. Everything through the in-process host (seam 1).
 
+import { localHost } from "@statewalker/core.host.node";
 import { type Application, type Feature, newCatalog } from "@statewalker/core.kernel";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { newFakeDoStorage } from "@statewalker/db-sqlite-do/fake";
@@ -15,7 +16,6 @@ import { ID as EXPLORER } from "../fragments/system.explorer/api.ts";
 import { ID as FILES } from "../fragments/system.files/api.ts";
 import { ID as L10N } from "../fragments/system.l10n/api.ts";
 import { ID as WORKBENCH } from "../fragments/system.workbench/api.ts";
-import { localHost } from "../src/hosts/local-host.ts";
 
 const DOCS = "org.example.feature.docs";
 const MEDIA = "org.example.feature.media";

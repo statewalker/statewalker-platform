@@ -1,0 +1,73 @@
+{
+  "name": "@statewalker/core.host.node",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The in-process host on Node: the app runtime's cells in one process, over stand-ins for Durable Object storage (node:sqlite), for fast runs, development servers and tests (`localHost(catalog)`); and `./backends`, the Node files backend (a project in a directory of the machine).",
+  "bugs": {
+    "url": "https://github.com/statewalker/statewalker-platform/issues"
+  },
+  "homepage": "https://github.com/statewalker/statewalker-platform/tree/main/packages/core.host.node#readme",
+  "author": {
+    "name": "Mikhail Kotelnikov",
+    "email": "mikhail.kotelnikov@gmail.com"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/statewalker/statewalker-platform.git",
+    "directory": "packages/core.host.node"
+  },
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./backends": {
+      "source": "./src/backends.ts",
+      "types": "./dist/backends.d.ts",
+      "import": "./dist/backends.js",
+      "default": "./dist/backends.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "dev": "tsdown --watch",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "clean": "rimraf dist",
+    "lint": "biome check --write .",
+    "format": "biome format --write ."
+  },
+  "dependencies": {
+    "@statewalker/core.access": "workspace:^",
+    "@statewalker/core.app-runtime": "workspace:^",
+    "@statewalker/core.edge": "workspace:^",
+    "@statewalker/core.kernel": "workspace:^",
+    "@statewalker/core.runtime-storage": "workspace:^",
+    "@statewalker/core.storage-s3": "workspace:^",
+    "@statewalker/db-sqlite-do": "catalog:",
+    "@statewalker/webrun-biscuit": "catalog:platform",
+    "@statewalker/webrun-files-node": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "rimraf": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "sideEffects": [
+    "./src/backends.ts",
+    "./src/local-host.ts",
+    "./dist/backends.js",
+    "./dist/local-host.js"
+  ]
+}

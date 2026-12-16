@@ -19,6 +19,7 @@
 // serves to the runtime, on every host (web/page-storages.ts).
 
 import type { ClientModule } from "@statewalker/core.a2ui";
+import { folderHandles } from "@statewalker/core.host.browser";
 import {
   type AttachSnapshot,
   attachWorkspace,
@@ -58,7 +59,6 @@ import {
 } from "../fragments/system.explorer/api.ts";
 import { WriteFile } from "../fragments/system.files/api.ts";
 import { ShowWorkbench } from "../fragments/system.workbench/api.ts";
-import { folderHandles } from "../src/hosts/folder-handles.ts";
 import { pageRegistry } from "./components.tsx";
 import type { MenuEntry } from "./menu.tsx";
 import {

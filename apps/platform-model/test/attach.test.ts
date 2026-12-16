@@ -5,6 +5,7 @@
 // event, and the outline it memoized recomputes.
 
 import type { ClientModule } from "@statewalker/core.a2ui";
+import { localHost } from "@statewalker/core.host.node";
 import {
   type AttachSnapshot,
   attachWorkspace,
@@ -16,7 +17,6 @@ import { catalog } from "../apps/catalog.ts";
 import { ID as MARKDOWN, Outline, OutlineOf } from "../fragments/org.statewalker.markdown/api.ts";
 import * as markdownClient from "../fragments/org.statewalker.markdown/client.ts";
 import { WriteFile } from "../fragments/system.files/api.ts";
-import { localHost } from "../src/hosts/local-host.ts";
 
 const RT = "alice/notes";
 const NOTE = "resource://notes/plan.md";
