@@ -11,7 +11,7 @@ declare module "cloudflare:workers" {
     constructor(ctx: unknown, env: Env);
   }
 
-  /** A named entrypoint other Workers call over a service binding (src/hosts/fragment-worker.ts). */
+  /** A named entrypoint other Workers call over a service binding (fragment-worker.ts). */
   export abstract class WorkerEntrypoint<Env = unknown> {
     protected ctx: unknown;
     protected env: Env;

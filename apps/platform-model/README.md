@@ -147,8 +147,8 @@ pnpm --filter "@statewalker/platform-model.app^..." run build   # the workspace 
 pnpm test                    # Vitest: adapter rules, runtime checks, import rule, the scenario in process
 pnpm run typecheck           # tsc (TypeScript 7), including test/token-types.ts, which must fail where marked
 pnpm run lint:check          # Biome (`pnpm run lint` rewrites)
-node scripts/run.ts node     # the scenario, in process (src/hosts/local-host.ts), a project in data/node-folder
-node scripts/run.ts workerd  # on workerd (src/hosts/worker.ts bundled by Rolldown), restart = process restart
+node scripts/run.ts node     # the scenario, in process (`@statewalker/core.host.node`), a project in data/node-folder
+node scripts/run.ts workerd  # on workerd (src/hosts/entry-workerd.ts bundled by Rolldown), restart = process restart
 node scripts/run.ts cloudflare  # the Cloudflare deployment under `wrangler dev --local`, restart = process restart
 node scripts/run.ts cellb    # on CellB (loadProject over wrangler.jsonc), restart = close and reload
 node scripts/run.ts browser  # CellB in a headless Chromium tab, restart = reload; then the page by clicks
@@ -164,12 +164,12 @@ docker run -d --name rustfs -p 9000:9000 rustfs/rustfs   # an S3 endpoint for st
 ```
 
 **The Cloudflare deployment** (statewalker/statewalker-root#742) is generated from the catalog,
-never written by hand ([src/hosts/cloudflare.ts](src/hosts/cloudflare.ts)):
-- the app runtime's Worker, `platform-model` ([src/hosts/worker.ts](src/hosts/worker.ts)): the edge,
+never written by hand ([core.host.workerd cloudflare.ts](../../packages/core.host.workerd/src/cloudflare.ts)):
+- the app runtime's Worker, `platform-model` ([core.host.workerd worker.ts](../../packages/core.host.workerd/src/worker.ts)): the edge,
   `AppRuntimeDO` and `ProfileDO`, and a service binding (`FRAGMENT__<ID>`, entrypoint
   `FragmentEntrypoint`) to each fragment Worker;
 - one Worker per fragment with a server half, `platform-model-<id, dots to hyphens>`
-  ([src/hosts/fragment-worker.ts](src/hosts/fragment-worker.ts)): its `FragmentDO` instances, one per
+  ([core.host.workerd fragment-worker.ts](../../packages/core.host.workerd/src/fragment-worker.ts)): its `FragmentDO` instances, one per
   (app runtime, fragment), with no public URL (`workers_dev: false`). Its entrypoint reaches only
   instances of its own fragment.
 
@@ -217,7 +217,10 @@ which is why esbuild stays in `devDependencies`.
 | (package) | `@statewalker/core.access` (`packages/core.access`): session tokens (Biscuit), attenuation, the authorizer the app runtime runs (NOTES §21, §28) |
 | `../../packages/core.edge/src/` (`@statewalker/core.edge`) | `edge.ts` (the one edge every host answers through: sign-in, the token check, the runtime's public methods, the content route, the WebSocket upgrades, the debug routes with `DEBUG_API`), `mcp.ts` (the runtime's `mcp`-exposed commands as an MCP server at `/mcp/<user>/<name>`, NOTES §22) |
 | `../../packages/core.edge-peers/src/` (`@statewalker/core.edge-peers`) | `peers.ts` (the edge served to HTTPeers peers, `/peers/<peerId>/…` on the calling side, NOTES §23) |
-| `src/hosts/` | `worker.ts` (DO shells over the edge), `local-host.ts` (the cells in one process), `entry-node.ts` / `entry-browser.ts`, `node-backends.ts`, `browser-backends.ts`, `folder-handles.ts` |
+| `../../packages/core.host.node/src/` (`@statewalker/core.host.node`) | `local-host.ts` (the cells in one process), `backends.ts` (the `node` files backend) |
+| `../../packages/core.host.workerd/src/` (`@statewalker/core.host.workerd`) | `worker.ts` (`runtimeWorker(catalog)`: DO shells over the edge), `fragment-worker.ts` (one fragment's Worker on Cloudflare), `cloudflare.ts` (the deployment's configurations from the catalog) |
+| `../../packages/core.host.browser/src/` (`@statewalker/core.host.browser`) | `backends.ts` (the `opfs` and `local` files backends), `folder-handles.ts` |
+| `src/hosts/` | the app's entries, its catalog on each host: `entry-workerd.ts`, `entry-node.ts`, `entry-browser.ts` |
 | `../../packages/core.a2ui/src/` (`@statewalker/core.a2ui`) | `messages.ts` (the platform's A2UI 1.0 builders, over webrun-views' `ui`), `views.ts` (the `Editor` view, editor refs and head), `client.ts` (what a client half gets: the instance context, `draftText`) |
 | `src/a2ui/` | `code-editor.ts` (CodeMirror for the client halves) |
 | `../../packages/core.app-runtime/src/` (views) | `runtime-views.ts` (the fragments' view types on `@statewalker/webrun-views/declarative`'s hub, with what the runtime adds: callers' tokens, read-only users, connections, component ids, `socketPort`), `subscriber.ts` (a client stub for the scenario and tests) |

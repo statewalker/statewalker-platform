@@ -175,3 +175,9 @@ test("the edge and its peers glue are packages, not app code", () => {
 test("the s3 backend is a package, not app code", () => {
   expect(files("src").filter((f) => f.startsWith("src/storage/"))).toEqual([]);
 });
+
+// S8 (statewalker-root#759): the hosts are packages (`@statewalker/core.host.node`, `.workerd`,
+// `.browser`); the app keeps only its entries, which bind its catalog to a host.
+test("src/hosts holds only the app's entries", () => {
+  expect(files("src/hosts").filter((f) => !/^src\/hosts\/entry-[a-z]+\.ts$/.test(f))).toEqual([]);
+});

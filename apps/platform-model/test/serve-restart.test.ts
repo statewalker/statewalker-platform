@@ -4,12 +4,12 @@
 
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { localHost } from "@statewalker/core.host.node";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
 import { Mount, WriteFile } from "../fragments/system.files/api.ts";
 import { fileDoStorages } from "../scripts/file-do-storage.ts";
 import { viaFetch } from "../scripts/scenario.ts";
-import { localHost } from "../src/hosts/local-host.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;

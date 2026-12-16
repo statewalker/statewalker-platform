@@ -1,7 +1,7 @@
-// A fragment's own Worker on Cloudflare (statewalker/statewalker-root#742; src/hosts/cloudflare.ts):
+// A fragment's own Worker on Cloudflare (statewalker/statewalker-root#742; cloudflare.ts):
 // its instances, one FragmentDO per (app runtime, fragment), and the entrypoint the app runtime's
 // Worker calls through its service binding. The build writes one entry module per fragment with a
-// server half (scripts/build.ts `buildCloudflare`):
+// server half (apps/platform-model scripts/build.ts `buildCloudflare`):
 //
 //   import fragment from "…/fragments/<folder>/index.ts";
 //   export const { FragmentDO, FragmentEntrypoint } = fragmentWorker(fragment);
@@ -16,13 +16,20 @@ import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import type { CellNamespace } from "@statewalker/core.app-runtime";
 import { dispatch, FragmentCell, type MethodOf } from "@statewalker/core.app-runtime";
 import { type AnyFragment, newCatalog } from "@statewalker/core.kernel";
-import { type FragmentService, runtimeOf } from "./cloudflare.ts";
+import { type FragmentService, runtimeOf } from "./cloudflare.js";
+import type { DurableObjectClass } from "./worker.js";
 
 interface FragmentEnv {
   INSTANCE: CellNamespace<FragmentCell, MethodOf<"fragment">>;
 }
 
-export function fragmentWorker(fragment: AnyFragment) {
+/** What `fragmentWorker` returns: the fragment's Durable Object and its named entrypoint. */
+export interface FragmentWorker {
+  FragmentDO: DurableObjectClass;
+  FragmentEntrypoint: new (ctx: never, env: never) => FragmentService;
+}
+
+export function fragmentWorker(fragment: AnyFragment): FragmentWorker {
   const catalog = newCatalog([], [fragment]);
 
   class FragmentDO extends DurableObject {

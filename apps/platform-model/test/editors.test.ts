@@ -2,11 +2,11 @@
 // "Markdown editor" says so, every one of them through Open With; text files in CodeMirror.
 
 import { Subscriber } from "@statewalker/core.app-runtime";
+import { localHost } from "@statewalker/core.host.node";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
 import { EditorsFor, OpenResource, OpenWith, WriteFile } from "../fragments/system.files/api.ts";
 import { SetSetting } from "../fragments/system.workbench/api.ts";
-import { localHost } from "../src/hosts/local-host.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;
