@@ -7,9 +7,17 @@
 //                                  (`increment`, `reset`); 400 for another event
 //   GET  /state                  → 200 { count, events }: the count and every event taken, in order
 //
+// Those are the earlier routes, while the legacy apps' clients call them
+// (statewalker/statewalker-root#760, #763). As a fragment instance
+// (statewalker/statewalker-root#736): one object per app runtime,
+// `<user>/<name>/org.statewalker.tally`, reached only by the host through `TallyEntrypoint`
+// (`serveFragment`), with the same answers as methods taking the envelope first:
+// `surface(envelope)`, `event(envelope, name)` (throws for another event) and `state(envelope)`.
+//
 // The fragment hosts route `/fragments/org.statewalker.tally/<path>` to the object at
 // `idFromName("org.statewalker.tally")`; the Worker's own fetch does the same under `wrangler dev`.
 import { DurableObject } from "cloudflare:workers";
+import { serveFragment } from "@statewalker/kernel-legacy.core/worker";
 
 const ID = "org.statewalker.tally";
 const PREFIX = `/fragments/${ID}`;
@@ -40,7 +48,7 @@ export class TallyFragment extends DurableObject {
     );
   }
 
-  count() {
+  #count() {
     let count = 0;
     for (const { name } of this.ctx.storage.sql.exec("SELECT name FROM events ORDER BY id")) {
       count = name === "reset" ? 0 : count + 1;
@@ -48,36 +56,69 @@ export class TallyFragment extends DurableObject {
     return count;
   }
 
+  /** The surface's creation, with the count. */
+  surface(_envelope) {
+    return this.#surface();
+  }
+
+  /** Take an event of the surface (`increment`, `reset`); the update it makes. */
+  event(_envelope, name) {
+    if (typeof name !== "string" || !EVENTS.has(name))
+      throw new TypeError(`no event ${JSON.stringify(name)} on the tally`);
+    return this.#event(name);
+  }
+
+  /** The count and every event taken, in order. */
+  state(_envelope) {
+    return this.#state();
+  }
+
+  #surface() {
+    return {
+      messages: [
+        {
+          version: "1.0",
+          createSurface: {
+            surfaceId: SURFACE,
+            catalogId: CATALOG,
+            components: [
+              { id: "root", component: "Column", children: ["count", "buttons"] },
+              { id: "count", component: "Text", text: { "@path": "/label" } },
+              { id: "buttons", component: "Row", children: ["increment", "reset"] },
+              ...button("increment", "+1", "increment"),
+              ...button("reset", "Reset", "reset"),
+            ],
+            dataModel: { label: label(this.#count()) },
+          },
+        },
+      ],
+    };
+  }
+
+  #state() {
+    const events = this.ctx.storage.sql
+      .exec("SELECT name FROM events ORDER BY id")
+      .toArray()
+      .map((row) => row.name);
+    return { count: this.#count(), events };
+  }
+
+  #event(name) {
+    this.ctx.storage.sql.exec("INSERT INTO events (name) VALUES (?)", name);
+    return {
+      messages: [
+        {
+          version: "1.0",
+          updateDataModel: { surfaceId: SURFACE, path: "/label", value: label(this.#count()) },
+        },
+      ],
+    };
+  }
+
   async fetch(request) {
     const { pathname } = new URL(request.url);
-    if (pathname === "/surface" && request.method === "GET") {
-      return json({
-        messages: [
-          {
-            version: "1.0",
-            createSurface: {
-              surfaceId: SURFACE,
-              catalogId: CATALOG,
-              components: [
-                { id: "root", component: "Column", children: ["count", "buttons"] },
-                { id: "count", component: "Text", text: { "@path": "/label" } },
-                { id: "buttons", component: "Row", children: ["increment", "reset"] },
-                ...button("increment", "+1", "increment"),
-                ...button("reset", "Reset", "reset"),
-              ],
-              dataModel: { label: label(this.count()) },
-            },
-          },
-        ],
-      });
-    }
-    if (pathname === "/state" && request.method === "GET") {
-      const events = this.ctx.storage.sql
-        .exec("SELECT name FROM events ORDER BY id")
-        .toArray()
-        .map((row) => row.name);
-      return json({ count: this.count(), events });
-    }
+    if (pathname === "/surface" && request.method === "GET") return json(this.#surface());
+    if (pathname === "/state" && request.method === "GET") return json(this.#state());
     if (pathname !== "/events") return json({ error: "not found" }, 404);
     if (request.method !== "POST") return json({ error: "method not allowed" }, 405);
     let name;
@@ -88,17 +129,12 @@ export class TallyFragment extends DurableObject {
     }
     if (typeof name !== "string" || !EVENTS.has(name))
       return json({ error: `no event ${JSON.stringify(name)} on the tally` }, 400);
-    this.ctx.storage.sql.exec("INSERT INTO events (name) VALUES (?)", name);
-    return json({
-      messages: [
-        {
-          version: "1.0",
-          updateDataModel: { surfaceId: SURFACE, path: "/label", value: label(this.count()) },
-        },
-      ],
-    });
+    return json(this.#event(name));
   }
 }
+
+/** The fragment's entrypoint: the host calls an app runtime's tally instance through it. */
+export const TallyEntrypoint = serveFragment(TallyFragment, { id: ID });
 
 /**
  * Under `wrangler dev` behind the app's launch server (apps/notes/scripts/launch.mjs), a request
