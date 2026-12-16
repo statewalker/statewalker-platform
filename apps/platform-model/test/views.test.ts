@@ -120,3 +120,34 @@ test("snapshot and restore keep the objects and their subscriber fields", async 
   expect(woken.hub.get("n1")?.fields.name.value).toBe("draft");
   expect(woken.hub.get("n1")?.fields.title.value).toBe("Note 1");
 });
+
+test("waking does not write a saved editor's old text over a write made while asleep", async () => {
+  // An editor's `load` reads its text from the file; the snapshot must not bring the old text
+  // back and autosave it (the merge gate on statewalker/statewalker-platform#213).
+  const disk = { text: "v1" };
+  const Editor: ViewType = {
+    type: "editor",
+    fields: ["text"],
+    data: [],
+    async load(view) {
+      view.fields.text = disk.text;
+    },
+    components: () => [text("root", "editor")],
+    actions: {
+      save: async ({ object }) => {
+        disk.text = String(object.fields.text);
+      },
+    },
+    autosave: "save",
+  };
+  const make = () => new RuntimeViews((t) => (t === "editor" ? Editor : undefined), {} as never);
+  const views = make();
+  await views.open({ id: "e1", type: "editor" });
+  const snapshot = JSON.parse(JSON.stringify(views.snapshot()));
+  disk.text = "v2 written while asleep";
+  const woken = make();
+  await woken.restore(snapshot);
+  await new Promise((r) => setTimeout(r, 800));
+  expect(disk.text).toBe("v2 written while asleep");
+  expect(woken.get("e1")?.fields.text).toBe("v2 written while asleep");
+});

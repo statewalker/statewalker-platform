@@ -137,8 +137,8 @@ catalog:
   "@statewalker/webrun-files-sqlite": ^0.13.1
   # The views layer (statewalker/statewalker-root#806): view objects, the hub, the declarative view
   # types, and their React renderer (0.3.0: SurfaceCtx exported).
-  "@statewalker/webrun-views": ^0.2.0
-  "@statewalker/webrun-views-react": ^0.3.0
+  "@statewalker/webrun-views": ^0.2.1
+  "@statewalker/webrun-views-react": ^0.3.1
   "esbuild": ^0.28.2
   "playwright-core": 1.63.0
   "rolldown": ^1.5.0
