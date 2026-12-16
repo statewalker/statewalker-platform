@@ -42,10 +42,10 @@ The rounds before (NOTES.md §11–§13) built:
   subscriber connection (a tab, an agent) gets them as A2UI surfaces;
 - a page in React, shadcn/ui and Tailwind, with DockView panels themed by the same tokens.
 
-## One scenario, seventeen checks, four hosts
+## One scenario, seventeen checks, five hosts
 
-One scenario ([scripts/scenario.ts](scripts/scenario.ts)) runs on four hosts (in process, workerd, CellB on
-Node, CellB in a browser tab) and checks each step:
+One scenario ([scripts/scenario.ts](scripts/scenario.ts)) runs on five hosts (in process, workerd, CellB on
+Node, CellB in a browser tab, and the Cloudflare deployment under `wrangler dev`) and checks each step:
 
 1. Three app runtimes from one **application template**: `alice/notes`, `bob/notes`, and
    `alice/research` with an overlay that adds the image fragment.
@@ -149,6 +149,7 @@ pnpm run typecheck           # tsc (TypeScript 7), including test/token-types.ts
 pnpm run lint:check          # Biome (`pnpm run lint` rewrites)
 node scripts/run.ts node     # the scenario, in process (src/hosts/local-host.ts), a project in data/node-folder
 node scripts/run.ts workerd  # on workerd (src/hosts/worker.ts bundled by Rolldown), restart = process restart
+node scripts/run.ts cloudflare  # the Cloudflare deployment under `wrangler dev --local`, restart = process restart
 node scripts/run.ts cellb    # on CellB (loadProject over wrangler.jsonc), restart = close and reload
 node scripts/run.ts browser  # CellB in a headless Chromium tab, restart = reload; then the page by clicks
 
@@ -157,8 +158,26 @@ node scripts/run.ts serve browser 8080   # the page for a person: http://127.0.0
 node scripts/run.ts serve node 8080      # the same page on the Node host: http://127.0.0.1:8080/
                                          # (kept in data/serve-node: a restart keeps users and mounts)
 
+node scripts/build.ts cloudflare   # only the Cloudflare deployment, in cloudflare/ (below)
+
 docker run -d --name rustfs -p 9000:9000 rustfs/rustfs   # an S3 endpoint for step 15 and the page
 ```
+
+**The Cloudflare deployment** (statewalker/statewalker-root#742) is generated from the catalog,
+never written by hand ([src/hosts/cloudflare.ts](src/hosts/cloudflare.ts)):
+- the app runtime's Worker, `platform-model` ([src/hosts/worker.ts](src/hosts/worker.ts)): the edge,
+  `AppRuntimeDO` and `ProfileDO`, and a service binding (`FRAGMENT__<ID>`, entrypoint
+  `FragmentEntrypoint`) to each fragment Worker;
+- one Worker per fragment with a server half, `platform-model-<id, dots to hyphens>`
+  ([src/hosts/fragment-worker.ts](src/hosts/fragment-worker.ts)): its `FragmentDO` instances, one per
+  (app runtime, fragment), with no public URL (`workers_dev: false`). Its entrypoint reaches only
+  instances of its own fragment.
+
+`node scripts/build.ts cloudflare` writes each Worker's `index.js` and `wrangler.json` to
+`cloudflare/<name>/`. `node scripts/run.ts cloudflare` runs all of them in one `wrangler dev`
+process in local mode (no account, nothing deployed). A real deployment would run `wrangler deploy -c
+cloudflare/<name>/wrangler.json` for each fragment Worker, then for the app runtime's Worker, with the
+gateway's keys set as its secrets (`wrangler secret put AUTH_PUBLIC_KEY`, `AUTH_SECRET_KEY`).
 
 Step 15 and the page's S3 screenshots need an S3 endpoint:
 - `S3_TEST_ENDPOINT`, by default `http://127.0.0.1:9000` (the RustFS above);

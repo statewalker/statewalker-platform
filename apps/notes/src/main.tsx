@@ -19,6 +19,7 @@ import {
   answerRelayed,
   serveOverLaunchServer,
   serveOverServiceWorker,
+  takeRelaySecret,
 } from "@statewalker/app-shell.browser/endpoints";
 import {
   dropFragmentsServiceWorker,
@@ -57,6 +58,9 @@ const base = new URL(".", document.baseURI);
 // CellB (`browser`), or by the server the page came from (`server`), or none.
 const launch = await readLaunchConfig(base);
 window.launch = launch;
+// A server launch's relay secret, out of the URL before the app reads its own state there
+// (statewalker/statewalker-platform#114). A tab without it answers no relayed request.
+const relaySecret = launch.fragments === "server" ? takeRelaySecret() : undefined;
 // A `browser` launch's ServiceWorker left in this origin would answer `/fragments/…` in its place.
 if (launch.fragments !== "browser" && (await dropFragmentsServiceWorker(base))) {
   location.reload();
@@ -344,8 +348,8 @@ window.platform = platform;
 {
   const answer = answerRelayed(platform.endpoints, base, launch.peerId);
   if (launch.fragments === "browser") window.endpointsServed = serveOverServiceWorker(answer);
-  else if (launch.fragments === "server")
-    window.endpointsServed = serveOverLaunchServer(base, answer);
+  else if (launch.fragments === "server" && relaySecret)
+    window.endpointsServed = serveOverLaunchServer(base, answer, relaySecret);
 }
 // A Move or a route change: system.tasks' runners follow the fragment to its new home.
 placement.observe(() => platform.tasks?.rehome());

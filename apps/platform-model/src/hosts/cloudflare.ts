@@ -1,0 +1,166 @@
+// The Cloudflare deployment (statewalker/statewalker-root#742, spec #732 user story 43): the app
+// runtime's Worker plus one Worker per fragment server half, joined by service bindings. Host-free:
+// the generator the build runs (scripts/build.ts `buildCloudflare`) and the runtime's side of the
+// bindings (src/hosts/worker.ts `cellEnv`); the fragment's side is src/hosts/fragment-worker.ts.
+//
+//   the app runtime's Worker   <prefix>              src/hosts/worker.ts: the edge, AppRuntimeDO and
+//                                                    ProfileDO; a service binding per fragment Worker
+//   a fragment's Worker        <prefix>-<id, dots    its FragmentDO (binding INSTANCE): one instance
+//                              to hyphens>           per (app runtime, fragment), named
+//                                                    "<app runtime>/<fragment id>" as on every host;
+//                                                    its FragmentEntrypoint is what the binding calls
+//
+// A fragment's Worker has no public URL (`workers_dev: false`, no route): its instances are reached
+// only through the app runtime, as on workerd and CellB, where they are not routed either.
+//
+// The configurations are generated from the catalog, never written by hand: the fragments with a
+// server half get a Worker, the others run only in the app runtime's process. The gateway's keys
+// (AUTH_PUBLIC_KEY, AUTH_SECRET_KEY) are not in them: a deployment sets them as secrets of the app
+// runtime's Worker (`wrangler secret put`); `node scripts/run.ts cloudflare` passes them as vars.
+
+import type { Catalog } from "@statewalker/core.kernel";
+import type { CellNamespace } from "../cells/env.ts";
+import type { FragmentCell } from "../cells/fragment-cell.ts";
+import type { MethodOf } from "../cells/rpc.ts";
+
+/** What a fragment Worker's entrypoint answers over its service binding (fragment-worker.ts). */
+export interface FragmentService {
+  /** Runs `method` (one the fragment kind answers, src/cells/rpc.ts) on the instance `name`. */
+  call(name: string, method: string, args: unknown[]): Promise<unknown>;
+}
+
+/** A Worker's wrangler configuration, as much of it as this deployment writes. */
+export interface WranglerConfig {
+  name: string;
+  main: string;
+  compatibility_date: string;
+  compatibility_flags?: string[];
+  /** The bundle is ours (scripts/build.ts): wrangler uploads it as it is. */
+  no_bundle: true;
+  workers_dev?: boolean;
+  durable_objects: { bindings: { name: string; class_name: string }[] };
+  migrations: { tag: string; new_sqlite_classes: string[] }[];
+  services?: { binding: string; service: string; entrypoint: string }[];
+}
+
+export interface CloudflareConfig {
+  runtime: WranglerConfig;
+  fragments: { id: string; binding: string; config: WranglerConfig }[];
+}
+
+export interface CloudflareOptions {
+  /** The app runtime Worker's name, and the prefix of its fragment Workers' names. */
+  prefix: string;
+  compatibilityDate: string;
+  /** The module file each configuration's `main` names (default "index.js"). */
+  main?: string;
+}
+
+/** The entrypoint class of a fragment Worker that the runtime's service bindings name. */
+export const FRAGMENT_ENTRYPOINT = "FragmentEntrypoint";
+
+const WORKER_NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
+
+/** A fragment Worker's name: the prefix, then the fragment id with dots turned into hyphens. */
+export const workerNameOf = (prefix: string, id: string) =>
+  `${prefix}-${id.toLowerCase().replace(/[^a-z0-9-]/g, "-")}`;
+
+/** The app runtime part of an instance name of fragment `id`, or undefined when it is not one. */
+export function runtimeOf(name: string, id: string): string | undefined {
+  const suffix = `/${id}`;
+  if (!name.endsWith(suffix)) return undefined;
+  const runtime = name.slice(0, -suffix.length);
+  return runtime && !runtime.endsWith("/") ? runtime : undefined;
+}
+
+/** The app runtime Worker's binding to a fragment's Worker. */
+export const fragmentBinding = (id: string) =>
+  `FRAGMENT__${id.toUpperCase().replace(/[^A-Z0-9]/g, "_")}`;
+
+/** The configurations of the app runtime's Worker and of each fragment Worker, from the catalog. */
+export function cloudflareConfig(catalog: Catalog, options: CloudflareOptions): CloudflareConfig {
+  const { prefix, compatibilityDate, main = "index.js" } = options;
+  const named = (name: string) => {
+    if (!WORKER_NAME.test(name))
+      throw new Error(`"${name}" is not a Worker name (lowercase letters, digits, hyphens, ≤ 63)`);
+    return name;
+  };
+  const taken = new Map<string, string>();
+  const fragments = [...catalog.fragments.values()]
+    .filter((f) => f.server && Object.keys(f.server).length > 0)
+    .map((f) => {
+      const binding = fragmentBinding(f.id);
+      const name = named(workerNameOf(prefix, f.id));
+      for (const key of [binding, name]) {
+        const other = taken.get(key);
+        if (other)
+          throw new Error(`"${other}" and "${f.id}" would share the Worker or binding ${key}`);
+        taken.set(key, f.id);
+      }
+      const config: WranglerConfig = {
+        name,
+        main,
+        compatibility_date: compatibilityDate,
+        no_bundle: true,
+        workers_dev: false,
+        durable_objects: { bindings: [{ name: "INSTANCE", class_name: "FragmentDO" }] },
+        migrations: [{ tag: "v1", new_sqlite_classes: ["FragmentDO"] }],
+      };
+      return { id: f.id, binding, config };
+    });
+  const runtime: WranglerConfig = {
+    name: named(prefix),
+    main,
+    compatibility_date: compatibilityDate,
+    no_bundle: true,
+    durable_objects: {
+      bindings: [
+        { name: "RUNTIME", class_name: "AppRuntimeDO" },
+        { name: "PROFILE", class_name: "ProfileDO" },
+      ],
+    },
+    migrations: [{ tag: "v1", new_sqlite_classes: ["AppRuntimeDO", "ProfileDO"] }],
+    services: fragments.map((f) => ({
+      binding: f.binding,
+      service: f.config.name,
+      entrypoint: FRAGMENT_ENTRYPOINT,
+    })),
+  };
+  return { runtime, fragments };
+}
+
+type FragmentNamespace = CellNamespace<FragmentCell, MethodOf<"fragment">>;
+type FragmentStub = ReturnType<FragmentNamespace["getByName"]>;
+
+/**
+ * The app runtime's FRAGMENT namespace when its instances live in other Workers: an instance
+ * "<app runtime>/<fragment id>" is reached through the service binding of its fragment's Worker.
+ * A fragment id holds no "/", so the id is the name's last segment.
+ */
+export function fragmentsOverServices(env: object): FragmentNamespace {
+  const bindings = env as Record<string, FragmentService | undefined>;
+  return {
+    getByName(name) {
+      const id = name.slice(name.lastIndexOf("/") + 1);
+      return {
+        call: (async (method: string, args: unknown[]) => {
+          const service = bindings[fragmentBinding(id)];
+          if (!service) throw new Error(`No Worker for fragment "${id}" in this deployment`);
+          return service.call(name, method, args);
+        }) as FragmentStub["call"],
+        fetch: async () => new Response("Not found", { status: 404 }),
+      };
+    },
+  };
+}
+
+/** The env a cell and the edge see: the Worker's own, with FRAGMENT over the service bindings when
+ * the Worker has no FragmentDO namespace (the app runtime's Worker on Cloudflare). On workerd and
+ * CellB the one Worker binds FRAGMENT itself, and its env is used as it is. */
+export function cellEnv<E extends { FRAGMENT?: FragmentNamespace }>(
+  env: E,
+): E & { FRAGMENT: FragmentNamespace } {
+  return env.FRAGMENT
+    ? (env as E & { FRAGMENT: FragmentNamespace })
+    : { ...env, FRAGMENT: fragmentsOverServices(env) };
+}
