@@ -2,7 +2,7 @@
 // markdown fragment's MarkdownEditor): line numbers, the active line, history, search, bracket
 // matching, folding, a syntax mode per language (each a chunk of its own, loaded on first use),
 // and a theme from the shadcn tokens (light and dark follow `.dark` through the CSS variables
-// web/styles.css defines). Bundled once: the page's build shares it between client halves.
+// the page's stylesheet defines). Bundled once: the page's build shares it between client halves.
 //
 // COPIED from statewalker-platform packages-react/file-editor.view.react/src/{codemirror,
 // languages}.ts (createEditor, the theme, the highlight style, languageSupport, languageOf).

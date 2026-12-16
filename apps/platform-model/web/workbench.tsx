@@ -8,7 +8,15 @@
 // of rows, menus, settings), as the data model is the object's and the components only draw it:
 // `useModel`, `useMenu` (a context menu of a view object's `/menu` items) and `runOn`.
 
-import { Button, cn, Icon, Input, Label } from "@statewalker/ui.view.shadcn";
+import {
+  Button,
+  cn,
+  Icon,
+  Input,
+  Label,
+  PointMenu,
+  type PointMenuEntry,
+} from "@statewalker/ui.view.shadcn";
 import type { ClientStub } from "@statewalker/webrun-views";
 import { type ComponentProps, useClientChanges } from "@statewalker/webrun-views-react";
 import {
@@ -21,7 +29,6 @@ import {
   useSyncExternalStore,
 } from "react";
 import { Dialog } from "./dialog.tsx";
-import { Menu, type MenuEntry } from "./menu.tsx";
 import { runPageItem } from "./page-actions.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
@@ -41,7 +48,7 @@ export interface MenuItem {
 }
 
 /** Items only the page can run, by menu id ("file", "view"). */
-export const PageItems = createContext<Record<string, MenuEntry[]>>({});
+export const PageItems = createContext<Record<string, PointMenuEntry[]>>({});
 
 /** The page's texts in the interface language and the language: the workbench object's `texts`
  * (keys `page.*` of the workbench's bundles) and `locale`. The English is inline at each use. */
@@ -74,7 +81,7 @@ export const runOn = (client: ClientStub, surfaceId: string, name: string, conte
   void client.run(surfaceId, { name, context });
 
 /** Menu entries from items, groups apart. */
-export const entries = (items: MenuItem[], select: (item: MenuItem) => void): MenuEntry[] =>
+export const entries = (items: MenuItem[], select: (item: MenuItem) => void): PointMenuEntry[] =>
   items.map((item, i) => ({
     label: item.title,
     icon: item.icon,
@@ -92,7 +99,7 @@ export function useContextMenu(p: Pick<ComponentProps, "client" | "surfaceId">) 
   const menu = ((p.client.model(p.surfaceId) as Json)?.menu ?? []) as MenuItem[];
   const shown = open ? menu.filter((m) => !m.when || m.when.includes(open.kind)) : [];
   const element = open ? (
-    <Menu
+    <PointMenu
       label={t("menu.context", "Context menu")}
       at={open}
       items={entries(
@@ -238,7 +245,7 @@ function MenuBar({ menus, run }: { menus: Json[]; run(item: MenuItem): void }) {
         </button>
       ))}
       {open && shown ? (
-        <Menu
+        <PointMenu
           label={shown.title}
           at={open}
           items={[

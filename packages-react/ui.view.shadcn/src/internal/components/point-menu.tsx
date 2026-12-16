@@ -1,7 +1,8 @@
-// The page's menus at a point (a context menu, a menu bar's drop-down): a list of entries over
-// `@statewalker/ui.view.shadcn`'s DropdownMenu (Radix), opened at `at` by a zero-size anchor and
-// closed by a choice, a click outside or Escape.
+// A menu at a point (a context menu, a menu bar's drop-down): a list of entries over shadcn/ui's
+// DropdownMenu (Radix), opened at `at` by a zero-size anchor and closed by a choice, a click
+// outside or Escape.
 
+import { Fragment } from "react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -9,11 +10,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuShortcut,
   DropdownMenuTrigger,
-  Icon,
-} from "@statewalker/ui.view.shadcn";
-import { Fragment } from "react";
+} from "./dropdown-menu.js";
+import { Icon } from "./icon.js";
 
-export interface MenuEntry {
+export interface PointMenuEntry {
   label: string;
   /** An icon at the left (`Icon`: a name, or an asset's URL). */
   icon?: string;
@@ -25,14 +25,14 @@ export interface MenuEntry {
   onSelect(): void;
 }
 
-export function Menu({
+export function PointMenu({
   at,
   items,
   onClose,
   label,
 }: {
   at: { x: number; y: number };
-  items: MenuEntry[];
+  items: PointMenuEntry[];
   onClose(): void;
   label: string;
 }) {
@@ -48,6 +48,8 @@ export function Menu({
       </DropdownMenuTrigger>
       <DropdownMenuContent
         aria-label={label}
+        // Radix names the content by its trigger, an empty anchor here: the label names it instead
+        aria-labelledby={undefined}
         align="start"
         sideOffset={0}
         collisionPadding={4}
@@ -57,7 +59,6 @@ export function Menu({
         onFocusOutside={(e) => e.preventDefault()}
       >
         {items.map((item, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: a menu's items are fixed while it is open
           <Fragment key={`${item.label}-${i}`}>
             {item.separator && i > 0 ? <DropdownMenuSeparator /> : null}
             <DropdownMenuItem

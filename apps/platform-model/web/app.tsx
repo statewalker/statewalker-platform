@@ -27,6 +27,7 @@ import {
   isRuntimeEvent,
   type RuntimeLink,
 } from "@statewalker/core.kernel";
+import type { PointMenuEntry } from "@statewalker/ui.view.shadcn";
 import { Badge, Button, cn, fileIconName, Icon, setAssetBase } from "@statewalker/ui.view.shadcn";
 import { ClientStub, type Port } from "@statewalker/webrun-views";
 import {
@@ -60,7 +61,6 @@ import {
 import { WriteFile } from "../fragments/system.files/api.ts";
 import { ShowWorkbench } from "../fragments/system.workbench/api.ts";
 import { pageRegistry } from "./components.tsx";
-import type { MenuEntry } from "./menu.tsx";
 import {
   mountBrowserStorage,
   mountLocalFolder,
@@ -346,7 +346,7 @@ function Header({ children }: { children: React.ReactNode }) {
 
 /** What only a page can do, as menu items: mount the storages this browser holds (a folder the
  * person picks is a user gesture), re-grant access to the picked folders after a reload. */
-function usePageItems(): Record<string, MenuEntry[]> {
+function usePageItems(): Record<string, PointMenuEntry[]> {
   const t = useT();
   return {
     file: [

@@ -15,11 +15,18 @@
 // shows them. Simplified: no keyboard navigation
 // in the tree, no column resizing.
 
-import { Button, cn, fileIconName, Icon, Input } from "@statewalker/ui.view.shadcn";
+import {
+  Button,
+  cn,
+  fileIconName,
+  Icon,
+  Input,
+  PointMenu,
+  type PointMenuEntry,
+} from "@statewalker/ui.view.shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useRef, useState } from "react";
 import { Refresh } from "../fragments/system.explorer/api.ts";
-import { Menu, type MenuEntry } from "./menu.tsx";
 import {
   grantFolder,
   mountBrowserStorage,
@@ -242,7 +249,7 @@ function Breadcrumb({
   go(uri: string): void;
 }) {
   const nav = useRef<HTMLElement>(null);
-  const [open, setOpen] = useState<{ x: number; y: number; items: MenuEntry[] }>();
+  const [open, setOpen] = useState<{ x: number; y: number; items: PointMenuEntry[] }>();
   const [narrow, setNarrow] = useState(false);
   useEffect(() => {
     const el = nav.current?.parentElement;
@@ -254,11 +261,11 @@ function Breadcrumb({
   const fold = narrow && crumbs.length > 3;
   const shown = fold ? [crumbs[0], null, ...crumbs.slice(-2)] : crumbs;
   const hidden = fold ? crumbs.slice(1, -2) : [];
-  const popup = (e: React.MouseEvent, items: MenuEntry[]) => {
+  const popup = (e: React.MouseEvent, items: PointMenuEntry[]) => {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     setOpen({ x: r.left, y: r.bottom + 4, items });
   };
-  const folder = (c: Json): MenuEntry => ({
+  const folder = (c: Json): PointMenuEntry => ({
     label: str(c.label),
     icon: c.uri ? "folder" : "folder-tree",
     onSelect: () => go(str(c.uri)),
@@ -321,7 +328,7 @@ function Breadcrumb({
         ),
       )}
       {open ? (
-        <Menu label={label} at={open} items={open.items} onClose={() => setOpen(undefined)} />
+        <PointMenu label={label} at={open} items={open.items} onClose={() => setOpen(undefined)} />
       ) : null}
     </nav>
   );
