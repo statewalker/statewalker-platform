@@ -1639,6 +1639,51 @@ here, not in kernel-legacy.core, by ADR prototype-is-the-platform; tests in
 Not done: the open view connections of a removed runtime stay until they close (new ones are
 refused).
 
+## 37. Typed views of a resource (statewalker-root#705)
+
+**Asked by the ticket** (map root#699, a Wayfinder prototype): how a resource exposes typed views
+of its file. One TypeScript file as text, a syntax tree, JavaScript, minified JavaScript and
+Markdown; one PNG as a smaller JPEG and as metadata JSON. ADR porcelain-layer had settled the
+address (`resource+<view>://…?params`, `resource.view(name, params)`, the provider by priority, no
+view adapters); this round answers the rest. Tests: `packages/core.kernel/tests/resource-views.test.ts`
+(the rules) and `test/resource-views.test.ts` (the examples, through a runtime).
+
+- **Sync and async.** The lookup stays synchronous (a provider's `create`); `open(params,
+  context)` is async and resolves to a cloneable value, a `Rendition` `{ mime, body }` where the
+  body is a string, bytes or JSON. It crosses the runtime's boundary (`open` on the JSON API) as
+  it is, so an in-process object (a Lezer `Tree`) cannot be a view: the syntax tree is JSON
+  (`{ type, from, to, children }`). No streams: the byte stream stays the files fragment's
+  (`FilesApi.read`); a view's result is derived, sized by its params, and cached whole.
+- **Chains.** A view opens the views it is made from through its `ViewContext`
+  (`context.open(Text)`), never the files directly: text -> ast -> javascript, minified,
+  markdown. Each link is picked by priority on its own, so a better `ast` provider (a real
+  compiler) replaces the link for every chain. The context carries the chain: a view met twice
+  is an error naming the cycle, never a hang. `ResourceView.open` now passes over a declining
+  provider to the next one (it took the best, then looked it up again by id).
+- **Caching.** Opt-in, `provide(…, { cache: true })`: one result per (provider, view, params,
+  resource version, registry revision), the promise shared while in flight, a failure dropped, a
+  result computed across a write kept for the old version only. Not the default: the markdown
+  `html` view depends on a setting (its theme), which the key does not see. Installing or
+  removing a fragment invalidates (the revision). Invalidation is `resource.changed()`, so the
+  open point "changes from outside the runtime" below holds for views too.
+- **Fragments.** `provide(token, { level, mime, extensions, priority, view, cache, needs,
+  create })`; `requires` may name a view token (some provider of that view must be there, which
+  the kernel checked as an adapter id before). Two tokens per view stay (the adapter's id, for
+  removal and Open With; the view's name, for the URI).
+- **Editors pick views.** A provider may declare `needs: [Text]`: it is offered only for
+  resources that have those views, whatever their MIME type. Not yet applied to the text editor
+  (it still takes every file, last): that changes Open With for binaries, a decision for the
+  ticket. The workbench opens a view URI as it opens a file (`OpenResource { uri:
+  "resource+minified://…" }`): a read-only rendition viewer, `editor:<view uri>`, reloaded when
+  its file changes; `ViewsOf { uri }` lists what "Open as…" offers.
+- **The examples.** `org.statewalker.javascript` (views only): Lezer's grammar in its TypeScript
+  dialect, a prototype type stripper that refuses by name what needs code emitted (enums,
+  namespaces, parameter properties, decorators). The image fragment decodes real PNGs (8-bit,
+  non-interlaced) with `DecompressionStream`, scales by box averages and encodes with jpeg-js;
+  the scenario's text stand-ins keep their description. jpeg-js calls `Buffer` when bundled as
+  CommonJS, so on the browser host the JPEG path needs a codec of the page's (`OffscreenCanvas`)
+  at a higher priority.
+
 ## Open, not answered here
 
 

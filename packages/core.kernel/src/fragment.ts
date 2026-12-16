@@ -128,6 +128,10 @@ export interface AdapterContribution {
   title?: string;
   priority?: number;
   view?: string;
+  /** Views (names) the handle must offer for this provider to take it. */
+  needs?: readonly string[];
+  /** A view whose result depends only on its resource: the kernel caches it. */
+  cache?: boolean;
   create: (handle: Adaptable) => unknown;
 }
 
@@ -276,6 +280,12 @@ export interface ProvideOptions<T, L extends Level> {
   priority?: number;
   /** Only for adapters that are views: the view's result type must match the adapter's. */
   view?: T extends View<infer R> ? ViewToken<R> : never;
+  /** The views a handle must offer for this provider to take it: an editor that reads the "text"
+   * view is offered for every resource some fragment gives a text view, whatever its MIME type. */
+  needs?: readonly (ViewToken<unknown> | string)[];
+  /** Only for views whose result depends on the resource alone (not on settings, the time, the
+   * caller): the kernel keeps one result per (params, resource version, registry revision). */
+  cache?: boolean;
   /** The adapter for this handle, or `undefined` to decline. */
   create: (handle: HandleOf<L>) => T | undefined;
 }
@@ -294,6 +304,8 @@ export function provide<T, L extends Level>(
     ...(o.title ? { title: o.title } : {}),
     priority: o.priority,
     view: o.view?.id,
+    ...(o.needs ? { needs: o.needs.map((n) => (typeof n === "string" ? n : n.id)) } : {}),
+    ...(o.cache ? { cache: true } : {}),
     create: o.create as (handle: Adaptable) => unknown,
   };
 }
@@ -336,7 +348,7 @@ export interface Fragment<
    */
   assets?: readonly string[];
   settings?: St;
-  /** Adapters and commands of other fragments (or the runtime) this one needs, by token. */
+  /** Adapters, commands and views of other fragments (or the runtime) this one needs, by token. */
   requires?: readonly Token[];
   server?: S;
   contributes?: (f: FragmentLink<S, St>) => Contribution[];
@@ -524,7 +536,11 @@ export function providedIds(fragment: AnyFragment): string[] {
 export function checkRequires(registry: Registry, fragments: AnyFragment[]): void {
   for (const fragment of fragments)
     for (const token of fragment.requires ?? [])
-      if (!registry.has(token.id))
+      if (
+        token.kind === "view"
+          ? !registry.providers().some((p) => p.view === token.id)
+          : !registry.has(token.id)
+      )
         throw new Error(
           `Fragment "${fragment.id}" requires ${token.kind} "${token.id}", which nothing in this runtime provides`,
         );

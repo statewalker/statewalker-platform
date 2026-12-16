@@ -28,6 +28,7 @@ import type { ViewRef } from "../../src/views/runtime-views.ts";
 import { FileContent } from "../system.files/api.ts";
 import { L10n } from "../system.l10n/api.ts";
 import { ID as IMAGE, type ImageMeta, MetaView, ThumbView } from "./api.ts";
+import { decodePng, encodeJpeg, scale } from "./codec.ts";
 
 const Meta = adapterToken<View<Rendition & { body: ImageMeta }>>(`${IMAGE}/meta`);
 const Thumbnail = adapterToken<View<Rendition>>(`${IMAGE}/thumbnail`);
@@ -65,6 +66,7 @@ export const views = () => [
     level: "resource",
     mime: IMAGES,
     view: MetaView,
+    cache: true,
     create: (resource) => ({
       open: async () => ({ mime: "application/json", body: await meta(resource) }),
     }),
@@ -73,9 +75,16 @@ export const views = () => [
     level: "resource",
     mime: IMAGES,
     view: ThumbView,
+    cache: true,
     create: (resource) => ({
       open: async ({ w = "128" } = {}) => {
         const m = await meta(resource);
+        const bytes = (await resource.require(FileContent).bytes()) ?? new Uint8Array();
+        if (formatOf(bytes) === "PNG") {
+          const small = scale(await decodePng(bytes), Number(w));
+          return { mime: "image/jpeg", body: encodeJpeg(small) };
+        }
+        // the scenario's stand-in ("PNG 1024x768", text): its description
         const width = Math.min(Number(w), m.width);
         const height = Math.round((m.height * width) / m.width);
         return {

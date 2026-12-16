@@ -5,12 +5,13 @@
 // (a setting), else for Markdown the setting "Markdown editor", else the best.
 
 import { Editor } from "@statewalker/core.a2ui";
-import type { Provider, Resource, View, Workspace } from "@statewalker/core.kernel";
-import { Settings, Views } from "@statewalker/core.kernel";
+import type { Provider, Resource, Workspace } from "@statewalker/core.kernel";
+import { ResourceView, Settings, Views } from "@statewalker/core.kernel";
 import type { ViewRef } from "../../src/views/runtime-views.ts";
 import { L10n } from "../system.l10n/api.ts";
 import { Workbench } from "../system.workbench/api.ts";
 import { ID as FILES } from "./api.ts";
+import { RENDITION_VIEWER } from "./views.ts";
 
 /** "*.md=system.files/text-editor, image/*=org.statewalker.image/viewer": the editor of each pattern. */
 export const ASSOCIATIONS = `${FILES}/associations`;
@@ -74,14 +75,27 @@ export async function defaultEditor(workspace: Workspace, resource: Resource) {
 export async function openEditor(workspace: Workspace, uri: string, editor?: string) {
   const resource = workspace.resource(uri);
   const chosen = editor ?? (await defaultEditor(workspace, resource));
-  const provider = chosen && (resource.getById(chosen) as View<ViewRef> | undefined);
-  if (!chosen || !provider || !editorsOf(resource).some((e) => e.id === chosen))
+  if (!chosen || !editorsOf(resource).some((e) => e.id === chosen))
     throw new Error(`No editor ${editor ?? ""} for ${uri} (${resource.mime})`.replace("  ", " "));
-  const ref = await provider.open();
+  const ref = await resource.view<ViewRef>(Editor).openWith(chosen);
   const isDefault = chosen === (await defaultEditor(workspace, resource));
   const id = await workspace
     .require(Views)
     .open(isDefault ? ref : { ...ref, id: `${ref.id}#${chosen}` });
   workspace.require(Workbench).focus(id); // open before: its tab comes to the front
+  return id;
+}
+
+/** Opens a view URI (`resource+<view>://…`) in the read-only rendition viewer, which reloads
+ * when the view's file changes; its surface id, `editor:<view uri>`. */
+export async function openRendition(workspace: Workspace, uri: string) {
+  const view = workspace.resolve(uri);
+  if (!(view instanceof ResourceView)) throw new Error(`Not a view URI: ${uri}`);
+  const id = await workspace.require(Views).open({
+    id: `editor:${uri}`,
+    type: RENDITION_VIEWER,
+    params: { uri, source: view.resource.uri },
+  });
+  workspace.require(Workbench).focus(id);
   return id;
 }
