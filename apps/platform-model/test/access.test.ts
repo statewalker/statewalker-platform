@@ -341,12 +341,20 @@ test("review #237: another spelling of a URI is the same resource to the rules",
     "resource://notes/docs/./private/plan.md",
     "resource://notes/docs/%70rivate/plan.md",
     "resource+html://notes/docs/%70rivate/plan.md",
+    // pass 2: an encoded slash or an empty segment, which the files layer resolves after decoding
+    "resource://notes/docs/x/%2E%2E%2Fprivate/plan.md",
+    "resource://notes/docs/%2E%2E%2Fdocs/private/plan.md",
+    "resource://notes/docs//private/plan.md",
+    "resource://notes/docs/%2Fprivate/plan.md",
   ]) {
     expect((await run(carol, ReadFile.id, { uri })).status).toBe(404);
     expect((await run(bob, OutlineOf.id, { uri })).status).toBe(404);
     expect((await content(carol, uri)).status).toBe(404);
   }
   for (const uri of [
+    "resource://notes/docs/x/%2E%2E%2Ffixed/terms.md",
+    "resource://notes/docs//fixed/terms.md",
+    "resource://notes/docs/%2Ffixed/terms.md",
     "resource://notes/docs/%66ixed/terms.md",
     "resource://notes/docs/a/../fixed/terms.md",
   ])

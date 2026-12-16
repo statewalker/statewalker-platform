@@ -113,6 +113,9 @@ describe("path rules", () => {
     expect(check("resource+html://notes/hr/pay.md?x=1")).toBe("hidden");
     expect(resourceOf("resource+outline://notes/a.md#h1")).toBe("resource://notes/a.md");
     expect(resourceOf("resource://notes/")).toBe("resource://notes");
+    expect(resourceOf("resource://notes/a/%2E%2E%2Fb//c/%2Fd/./e")).toBe(
+      "resource://notes/b/c/d/e",
+    );
   });
 });
 

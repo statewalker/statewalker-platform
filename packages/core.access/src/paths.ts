@@ -68,13 +68,23 @@ const lower = (a: Access, b: Access): Access => (RANK[a] <= RANK[b] ? a : b);
 
 /** A URI's resource, in the one spelling the rules compare: a view URI's resource
  * (`resource+html://notes/a.md?x` → `resource://notes/a.md`), its path read as the workspace
- * reads it (core.kernel's `parseUri`: `.` and `..` resolved, `%xx` decoded), without a trailing
- * slash. Any other string is returned as it is. */
+ * reads it (core.kernel's `parseUri`: `.` and `..` resolved, `%xx` decoded, then the files
+ * layer's normalisation of that decoded path), without a trailing slash. Any other string is returned as it is. */
 export function resourceOf(uri: string): string {
   if (!/^resource(?:\+[\w.-]+)?:\/\//.test(uri)) return uri;
   try {
     const url = new URL(uri);
-    const path = decodeURIComponent(url.pathname).replace(/^\/+|\/+$/g, "");
+    // then as the files layer reads the decoded path (webrun-files' normalizePath): empty and `.`
+    // segments dropped, `..` resolved; a path climbing above the root opens nothing there
+    const segments: string[] = [];
+    for (const segment of decodeURIComponent(url.pathname).split("/")) {
+      if (!segment || segment === ".") continue;
+      if (segment === "..") {
+        if (!segments.length) return uri;
+        segments.pop();
+      } else segments.push(segment);
+    }
+    const path = segments.join("/");
     return `resource://${url.hostname}${path ? `/${path}` : ""}`;
   } catch {
     return uri; // not a URI the workspace opens either
