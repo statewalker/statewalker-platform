@@ -15,7 +15,7 @@
 
 import { Adaptable } from "./adaptable.js";
 import type { Registry } from "./registry.js";
-import type { View, ViewToken } from "./tokens.js";
+import type { View, ViewContext, ViewToken } from "./tokens.js";
 
 /** A project as the runtime configuration stores it. Fragments read their own options. */
 export interface ProjectDeclaration {
@@ -228,6 +228,8 @@ export class Resource extends Adaptable {
   readonly path: string;
   override readonly mime: string;
   #memo = new Map<string, { version: number; value: unknown }>();
+  #views = new Map<string, { version: number; revision: number; value: Promise<unknown> }>();
+  #waits = new Map<string, Map<string, number>>();
 
   constructor(project: Project, path: string) {
     super("resource", `${project.root}/${path}`, project, project.registry);
@@ -257,9 +259,60 @@ export class Resource extends Adaptable {
   view<R>(name: ViewToken<R> | string, params: Record<string, string> = {}): ResourceView<R> {
     return new ResourceView<R>(this, typeof name === "string" ? name : name.id, params);
   }
+
+  /** The views it offers now (names, once each, best provider's order): "Open as…", the edge. */
+  views(): string[] {
+    return [...new Set(this.list().flatMap((p) => (p.view ? [p.view] : [])))];
+  }
+
+  /** Which views (keys) wait on which, while they are in flight: `waitFor` adds one wait and
+   * returns its removal; `waitPath` is a path of waits from `from` to `to`, if there is one. */
+  waitFor(from: string, to: string): () => void {
+    const waits = this.#waits.get(from) ?? new Map<string, number>();
+    this.#waits.set(from, waits);
+    waits.set(to, (waits.get(to) ?? 0) + 1);
+    return () => {
+      const n = (waits.get(to) ?? 1) - 1;
+      if (n > 0) waits.set(to, n);
+      else waits.delete(to);
+    };
+  }
+
+  waitPath(from: string, to: string, seen = new Set<string>()): string[] | undefined {
+    if (from === to) return [to];
+    if (seen.has(from)) return undefined;
+    seen.add(from);
+    for (const next of this.#waits.get(from)?.keys() ?? []) {
+      const rest = this.waitPath(next, to, seen);
+      if (rest) return [from, ...rest];
+    }
+    return undefined;
+  }
+
+  /** A view's result kept for this resource's version and the registry's revision; the promise
+   * is shared while it runs, dropped if it fails. */
+  cached<T>(key: string, compute: () => Promise<T>): Promise<T> {
+    const version = this.version;
+    const revision = this.registry.revision;
+    const hit = this.#views.get(key);
+    if (hit && hit.version === version && hit.revision === revision) return hit.value as Promise<T>;
+    const value = compute();
+    const entry = { version, revision, value };
+    this.#views.set(key, entry);
+    value.catch(() => {
+      if (this.#views.get(key) === entry) this.#views.delete(key);
+    });
+    return value;
+  }
 }
 
-/** An address for one adapter of a resource, with parameters. Not a fourth adapter level. */
+/** An address for one adapter of a resource, with parameters. Not a fourth adapter level.
+ *
+ * `open()` asks the view's providers, best first, the first that does not decline answering. A
+ * provider marked `cache` answers once per (params, resource version, registry revision): the
+ * promise is shared while in flight, a failure is not kept, and a result computed while the
+ * resource changed is kept for the version it started from only. A view opens the views it is
+ * made from through its `ViewContext`, which carries the chain: a view met twice is a cycle. */
 export class ResourceView<R> {
   readonly resource: Resource;
   readonly name: string;
@@ -271,13 +324,60 @@ export class ResourceView<R> {
     this.name = name;
     this.params = params;
     const query = new URLSearchParams(params).toString();
-    this.uri = `resource+${name}://${resource.project.name}/${resource.path}${query ? `?${query}` : ""}`;
+    this.uri = `resource+${name}://${resource.project.mountPoint}/${resource.path}${query ? `?${query}` : ""}`;
   }
 
-  async open(): Promise<R> {
-    const provider = this.resource.registry.view(this.resource, this.name);
-    if (!provider)
-      throw new Error(`No view "${this.name}" for ${this.resource.uri} (${this.resource.mime})`);
-    return (this.resource.getById(provider.id) as View<R>).open(this.params);
+  open(): Promise<R> {
+    return this.#open([], undefined);
+  }
+
+  /** Opens it with one provider (by id), not the best: "Open With". */
+  openWith(provider: string): Promise<R> {
+    return this.#open([], provider);
+  }
+
+  /** `chain`: the views (with their params) being opened above this one. */
+  /** Its name and sorted params: what the cache and the cycle checks know it by. */
+  get key(): string {
+    return `${this.name}?${new URLSearchParams(Object.entries(this.params).sort()).toString()}`;
+  }
+
+  #open(chain: readonly string[], only: string | undefined): Promise<R> {
+    const { resource } = this;
+    const key = this.key;
+    if (chain.includes(key)) {
+      const names = [...chain.slice(chain.indexOf(key)), key].map((k) => k.replace(/\?$/, ""));
+      return Promise.reject(new Error(`View cycle on ${resource.uri}: ${names.join(" -> ")}`));
+    }
+    for (const provider of resource.registry.views(resource, this.name)) {
+      if (only && provider.id !== only) continue;
+      const adapter = provider.create(resource) as View<R> | undefined;
+      if (adapter === undefined) continue;
+      const context: ViewContext = {
+        open: <T>(view: ViewToken<T> | string, params: Record<string, string> = {}) => {
+          const child = resource.view<T>(view, params);
+          // two opens entering a cycle from both ends meet through the cache's shared promises,
+          // where neither chain sees the other: the waits in flight do
+          // (a cycle within this chain is named by the chain, below)
+          const own = child.key === key || chain.includes(child.key);
+          const loop = own ? undefined : resource.waitPath(child.key, key);
+          if (loop)
+            return Promise.reject(
+              new Error(
+                `View cycle on ${resource.uri}: ${[key, ...loop].map((k) => k.replace(/\?$/, "")).join(" -> ")}`,
+              ),
+            );
+          const done = resource.waitFor(key, child.key);
+          return child.#open([...chain, key], undefined).finally(done);
+        },
+      };
+      const run = () => adapter.open(this.params, context);
+      return provider.cache ? resource.cached(`${provider.id}|${key}`, run) : run();
+    }
+    return Promise.reject(
+      new Error(
+        `No view "${this.name}"${only ? ` by ${only}` : ""} for ${resource.uri} (${resource.mime})`,
+      ),
+    );
   }
 }

@@ -9,6 +9,7 @@ import {
   command,
   fromBase64,
   mountPointOf,
+  parseUri,
   Settings,
   toBase64,
   type Workspace,
@@ -41,6 +42,7 @@ import {
   Rename,
   Unmount,
   Upload,
+  ViewsOf,
 } from "./api.ts";
 import {
   ASSOCIATIONS,
@@ -49,6 +51,7 @@ import {
   editorName,
   editorsOf,
   openEditor,
+  openRendition,
   parseAssociations,
 } from "./editors.ts";
 import {
@@ -152,6 +155,8 @@ export const operations = () => [
     OpenResource,
     async (scope, { uri, editor, reveal: show = true }) => {
       const { workspace } = scope;
+      if (uri && parseUri(uri).kind === "view")
+        return { surfaceId: await openRendition(workspace, uri) };
       const target = await targetOf(workspace, uri);
       const at = locate(scope, target);
       const kind = await kindOf(at);
@@ -239,6 +244,12 @@ export const operations = () => [
       return runtime.run(OpenResource, { uri });
     },
     "Open File…",
+  ),
+
+  command(
+    ViewsOf,
+    async ({ workspace }, { uri }) => ({ views: workspace.resource(uri).views() }),
+    "Views of a file",
   ),
 
   command(

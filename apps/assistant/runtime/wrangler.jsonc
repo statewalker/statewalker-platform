@@ -1,6 +1,6 @@
 // The assistant app's ingress (statewalker/statewalker-root#736): the Worker every request reaches,
-// and the app runtimes' Durable Object class. `TALLY` is the tally fragment's entrypoint; on a
-// fragment host it names the fragment by its id.
+// and the app runtimes' Durable Object class. `TALLY` and `MODEL_PROXY` are the fragments'
+// entrypoints; on a fragment host each names its fragment by its id.
 {
   "$schema": "../node_modules/wrangler/config-schema.json",
   "name": "org-statewalker-app-assistant",
@@ -9,6 +9,11 @@
   "durable_objects": { "bindings": [{ "name": "APP_RUNTIME", "class_name": "AppRuntime" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AppRuntime"] }],
   "services": [
-    { "binding": "TALLY", "service": "org.statewalker.tally", "entrypoint": "TallyEntrypoint" }
+    { "binding": "TALLY", "service": "org.statewalker.tally", "entrypoint": "TallyEntrypoint" },
+    {
+      "binding": "MODEL_PROXY",
+      "service": "org.statewalker.model-proxy",
+      "entrypoint": "ModelProxyEntrypoint"
+    }
   ]
 }

@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { type WorkerdHost, workerdHost } from "@statewalker/app-shell.node/workerd";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { catalog, NOTES_EXPORT, TASKS } from "../runtime/catalog.js";
+import { catalog, LUNORA, NOTES_EXPORT, TASKS } from "../runtime/catalog.js";
 
 const APP = resolve(import.meta.dirname, "..");
 const NOTES = "org.statewalker.notes";
@@ -41,6 +41,7 @@ beforeAll(async () => {
       // The catalog's other fragments with a server half (statewalker-root#736): each its Worker.
       [NOTES_EXPORT]: join(APP, "fragments", "notes-export"),
       [TASKS]: TASKS_DIR,
+      [LUNORA]: join(APP, "fragments", "lunora-todos"),
     },
     data: join(dir, "data"),
     out: join(dir, "out"),
