@@ -113,6 +113,12 @@ jobs:
       - name: Build kernel-legacy.core and the packages it uses
         run: pnpm --filter "@statewalker/kernel-legacy.core..." run build
 
+      # lunora-todos' server half imports Lunora's generated code (gitignored; the app build
+      # makes it too).
+      - name: Generate Lunora's code for lunora-todos
+        working-directory: apps/notes/fragments/lunora-todos
+        run: ../../node_modules/.bin/lunora codegen --quiet
+
       # Each app's server halves on serveFragment, through /runtimes/ (statewalker-root#736).
       - name: Seam 2 on ${{ matrix.runtime }}
         run: >-
