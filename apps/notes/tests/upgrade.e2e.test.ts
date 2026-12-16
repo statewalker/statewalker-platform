@@ -1,6 +1,6 @@
 // Seam 2 (statewalker/statewalker-root#262, its acceptance criteria): notes-export upgraded live in
 // apps/notes through system.fragments, on every host that runs its server half (app-shell.node's launch.mjs:
-// browser, node, wrangler and celld, statewalker/statewalker-root#543; which run:
+// browser, node and wrangler, statewalker/statewalker-root#543; which run:
 // @statewalker/app-shell.node/runtimes). The app's catalog offers four versions of it
 // (`fragments/notes-export/upgrades/`):
 //
@@ -12,10 +12,6 @@
 // An upgrade deactivates notes-export, swaps its archive, runs the migrations its archive brings and
 // activates it again. Its server half answers with the version it runs (`version` of
 // `GET /exports`), and stamps each export with it.
-//
-// celld 0.6.3 applies no class rename or deletion (`celld dev` refuses those migration keys,
-// statewalker/cellb.dev#182): there 0.2.0 upgrades and rolls back, and 0.3.0 and 0.4.0 are refused,
-// saying why, by the page and by the host.
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -153,11 +149,9 @@ async function askVersion(page: Page, version: string) {
   );
 }
 
-for (const mode of runtimes(["browser", "node", "wrangler", "celld"])) {
+for (const mode of runtimes(["browser", "node", "wrangler"])) {
   /** A host serving the server halves itself, its data under `data`: it can restart on it. */
   const server = mode !== "browser";
-  /** celld creates classes only: no rename, no deletion. */
-  const renames = mode !== "celld";
   describe(`notes-export upgraded live on ${mode}`, () => {
     let app: Launched;
     let data: string | undefined;
@@ -241,171 +235,120 @@ for (const mode of runtimes(["browser", "node", "wrangler", "celld"])) {
       }
     }, 120_000);
 
-    it.runIf(!renames)(
-      "refuses the upgrades whose migrations celld cannot apply, saying why, page and host both",
-      async () => {
-        const seen: string[] = [];
-        const { context, page } = await fresh(seen);
-        try {
-          await exportNotes(page);
-          const refusedUpgrades: [string, string][] = [
-            ["0.3.0", "v2 (renamed_classes)"],
-            ["0.4.0", "v2 (renamed_classes), v3 (deleted_classes)"],
-          ];
-          for (const [version, migrations] of refusedUpgrades) {
-            await openUpgrade(page, version);
-            const dialog = upgradeDialog(page);
-            await expect(
-              dialog
-                .locator('[data-testid="consent-refusal"][data-code="host-refuses"]')
-                .innerText(),
-            ).resolves.toBe(
-              `this host applies new_sqlite_classes migrations only: ${EXPORT} ${version} brings ${migrations}`,
-            );
-            await expect(
-              dialog.getByRole("button", { name: "Upgrade" }).isDisabled(),
-            ).resolves.toBe(true);
-            await dialog.getByRole("button", { name: "Decline" }).click();
-            await dialog.waitFor({ state: "detached" });
-          }
-          // Asked anyway (a stale page), the host refuses, and keeps 0.1.0 and its data.
-          const refused = await askVersion(page, "0.3.0");
+    it("refuses the rollback once a migration ran, saying why; the migration runs once per tag", async () => {
+      const seen: string[] = [];
+      const { context, page } = await fresh(seen);
+      try {
+        await exportNotes(page);
+        await openUpgrade(page, "0.3.0");
+        const dialog = upgradeDialog(page);
+        await expect(dialog.getByTestId("consent-migrations").innerText()).resolves.toBe(
+          "v2: renames ExportsFragment to ExportsArchive",
+        );
+        await expect(dialog.getByTestId("consent-rollback").innerText()).resolves.toBe(
+          "not possible once its migrations have run",
+        );
+        await dialog.getByRole("button", { name: "Upgrade" }).click();
+        await dialog.waitFor({ state: "detached" });
+        await waitActive(page, "0.3.0");
+        // The class renamed, its objects kept: the export made by 0.1.0 is there.
+        const upgraded = await served(page);
+        expect(upgraded.version).toBe("0.3.0");
+        expect(upgraded.exports.map((e) => e.version)).toEqual(["0.1.0"]);
+
+        // No rollback offered, and the reason shown; asked anyway, it is refused with it.
+        await expect(entry(page).getByTestId("fragment-rollback").count()).resolves.toBe(0);
+        await expect(
+          entry(page).getByTestId("fragment-rollback-refused").innerText(),
+        ).resolves.toBe(
+          "No rollback to 0.1.0: the migrations v2 have run on its data; its data would not fit 0.1.0",
+        );
+        await expect(
+          page.evaluate((id) => window.platform.fragments.rollback(id), EXPORT),
+        ).rejects.toThrow(/cannot be rolled back: the migrations v2 have run/);
+        expect((await served(page)).version).toBe("0.3.0");
+        expect(await recordedMigrations(page)).toEqual({ applied: ["v1", "v2"] });
+        if (server) {
+          // A stale page (another device's profile) asking the host for 0.1.0 is refused: its data
+          // has had v2, which 0.1.0 lacks. The host keeps running 0.3.0.
+          const refused = await askVersion(page, "0.1.0");
           expect(refused.status).toBe(409);
-          expect(refused.text).toMatch(/v2 \(renamed_classes\)/);
-          const kept = await served(page);
-          expect(kept.version).toBe("0.1.0");
-          expect(kept.exports).toHaveLength(1);
-          await expect(entry(page).getAttribute("data-state")).resolves.toBe("active");
-          expect(seen).toEqual([]);
-        } finally {
-          await context.close();
-        }
-      },
-      120_000,
-    );
-
-    it.runIf(renames)(
-      "refuses the rollback once a migration ran, saying why; the migration runs once per tag",
-      async () => {
-        const seen: string[] = [];
-        const { context, page } = await fresh(seen);
-        try {
-          await exportNotes(page);
-          await openUpgrade(page, "0.3.0");
-          const dialog = upgradeDialog(page);
-          await expect(dialog.getByTestId("consent-migrations").innerText()).resolves.toBe(
-            "v2: renames ExportsFragment to ExportsArchive",
-          );
-          await expect(dialog.getByTestId("consent-rollback").innerText()).resolves.toBe(
-            "not possible once its migrations have run",
-          );
-          await dialog.getByRole("button", { name: "Upgrade" }).click();
-          await dialog.waitFor({ state: "detached" });
-          await waitActive(page, "0.3.0");
-          // The class renamed, its objects kept: the export made by 0.1.0 is there.
-          const upgraded = await served(page);
-          expect(upgraded.version).toBe("0.3.0");
-          expect(upgraded.exports.map((e) => e.version)).toEqual(["0.1.0"]);
-
-          // No rollback offered, and the reason shown; asked anyway, it is refused with it.
-          await expect(entry(page).getByTestId("fragment-rollback").count()).resolves.toBe(0);
-          await expect(
-            entry(page).getByTestId("fragment-rollback-refused").innerText(),
-          ).resolves.toBe(
-            "No rollback to 0.1.0: the migrations v2 have run on its data; its data would not fit 0.1.0",
-          );
-          await expect(
-            page.evaluate((id) => window.platform.fragments.rollback(id), EXPORT),
-          ).rejects.toThrow(/cannot be rolled back: the migrations v2 have run/);
+          expect(refused.text).toMatch(/v2/);
           expect((await served(page)).version).toBe("0.3.0");
-          expect(await recordedMigrations(page)).toEqual({ applied: ["v1", "v2"] });
-          if (server) {
-            // A stale page (another device's profile) asking the host for 0.1.0 is refused: its data
-            // has had v2, which 0.1.0 lacks. The host keeps running 0.3.0.
-            const refused = await askVersion(page, "0.1.0");
-            expect(refused.status).toBe(409);
-            expect(refused.text).toMatch(/v2/);
-            expect((await served(page)).version).toBe("0.3.0");
-          }
+        }
 
-          // Once per tag on this host: a reload starts the server half again on the migrated data
-          // (the browser's shards, the node host's project), which runs no tag again.
+        // Once per tag on this host: a reload starts the server half again on the migrated data
+        // (the browser's shards, the node host's project), which runs no tag again.
+        await reload(page);
+        await waitActive(page, "0.3.0");
+        expect((await served(page)).exports).toHaveLength(1);
+        if (server) {
+          // The host itself restarts on the same data: it starts the version it ran, migrated,
+          // and still refuses the older one.
+          await app.close();
+          app = await launch(mode, { data, port });
           await reload(page);
           await waitActive(page, "0.3.0");
-          expect((await served(page)).exports).toHaveLength(1);
-          if (server) {
-            // The host itself restarts on the same data: it starts the version it ran, migrated,
-            // and still refuses the older one.
-            await app.close();
-            app = await launch(mode, { data, port });
-            await reload(page);
-            await waitActive(page, "0.3.0");
-            const after = await served(page);
-            expect(after.version).toBe("0.3.0");
-            expect(after.exports).toHaveLength(1);
-            expect(app.unsupported?.(EXPORT) ?? []).toEqual([]);
-            expect((await askVersion(page, "0.1.0")).status).toBe(409);
-          }
-          expect(await recordedMigrations(page)).toEqual({ applied: ["v1", "v2"] });
-          expect(seen).toEqual([]);
-        } finally {
-          await context.close();
+          const after = await served(page);
+          expect(after.version).toBe("0.3.0");
+          expect(after.exports).toHaveLength(1);
+          expect(app.unsupported?.(EXPORT) ?? []).toEqual([]);
+          expect((await askVersion(page, "0.1.0")).status).toBe(409);
         }
-      },
-      180_000,
-    );
+        expect(await recordedMigrations(page)).toEqual({ applied: ["v1", "v2"] });
+        expect(seen).toEqual([]);
+      } finally {
+        await context.close();
+      }
+    }, 180_000);
 
-    it.runIf(renames)(
-      "stops an upgrade deleting classes at a confirmation; declining keeps the version and its data",
-      async () => {
-        const seen: string[] = [];
-        const { context, page } = await fresh(seen);
-        try {
-          await exportNotes(page);
-          await openUpgrade(page, "0.3.0");
-          await upgradeDialog(page).getByRole("button", { name: "Upgrade" }).click();
-          await waitActive(page, "0.3.0");
+    it("stops an upgrade deleting classes at a confirmation; declining keeps the version and its data", async () => {
+      const seen: string[] = [];
+      const { context, page } = await fresh(seen);
+      try {
+        await exportNotes(page);
+        await openUpgrade(page, "0.3.0");
+        await upgradeDialog(page).getByRole("button", { name: "Upgrade" }).click();
+        await waitActive(page, "0.3.0");
 
-          await openUpgrade(page, "0.4.0");
-          await expect(
-            upgradeDialog(page).getByTestId("consent-migrations").innerText(),
-          ).resolves.toBe("v3: creates ExportsLedger: deletes ExportsArchive and its data");
-          await upgradeDialog(page).getByRole("button", { name: "Upgrade" }).click();
-          // The confirmation names the classes; Cancel keeps 0.3.0 and its exports.
-          const confirm = confirmDialog(page);
-          await expect(confirm.getByRole("heading").innerText()).resolves.toBe(
-            "Delete the data of ExportsArchive?",
-          );
-          await expect(
-            confirm.getByTestId("fragments-confirm-dependents").innerText(),
-          ).resolves.toBe("ExportsArchive");
-          await confirm.getByRole("button", { name: "Cancel" }).click();
-          await confirm.waitFor({ state: "detached" });
-          await expect(entry(page).getByText(`${EXPORT} 0.3.0`).count()).resolves.toBe(1);
-          const kept = await served(page);
-          expect(kept.version).toBe("0.3.0");
-          expect(kept.exports).toHaveLength(1);
+        await openUpgrade(page, "0.4.0");
+        await expect(
+          upgradeDialog(page).getByTestId("consent-migrations").innerText(),
+        ).resolves.toBe("v3: creates ExportsLedger: deletes ExportsArchive and its data");
+        await upgradeDialog(page).getByRole("button", { name: "Upgrade" }).click();
+        // The confirmation names the classes; Cancel keeps 0.3.0 and its exports.
+        const confirm = confirmDialog(page);
+        await expect(confirm.getByRole("heading").innerText()).resolves.toBe(
+          "Delete the data of ExportsArchive?",
+        );
+        await expect(confirm.getByTestId("fragments-confirm-dependents").innerText()).resolves.toBe(
+          "ExportsArchive",
+        );
+        await confirm.getByRole("button", { name: "Cancel" }).click();
+        await confirm.waitFor({ state: "detached" });
+        await expect(entry(page).getByText(`${EXPORT} 0.3.0`).count()).resolves.toBe(1);
+        const kept = await served(page);
+        expect(kept.version).toBe("0.3.0");
+        expect(kept.exports).toHaveLength(1);
 
-          // Confirmed: 0.4.0 runs, the deleted class's exports gone.
-          await openUpgrade(page, "0.4.0");
-          await upgradeDialog(page).getByRole("button", { name: "Upgrade" }).click();
-          await confirmDialog(page)
-            .getByRole("button", { name: "Delete their data and upgrade" })
-            .click();
-          await waitActive(page, "0.4.0");
-          const upgraded = await served(page);
-          expect(upgraded.version).toBe("0.4.0");
-          expect(upgraded.exports).toEqual([]);
-          expect(await recordedMigrations(page)).toEqual({ applied: ["v1", "v2", "v3"] });
-          expect(seen).toEqual([]);
-        } finally {
-          await context.close();
-        }
-      },
-      120_000,
-    );
+        // Confirmed: 0.4.0 runs, the deleted class's exports gone.
+        await openUpgrade(page, "0.4.0");
+        await upgradeDialog(page).getByRole("button", { name: "Upgrade" }).click();
+        await confirmDialog(page)
+          .getByRole("button", { name: "Delete their data and upgrade" })
+          .click();
+        await waitActive(page, "0.4.0");
+        const upgraded = await served(page);
+        expect(upgraded.version).toBe("0.4.0");
+        expect(upgraded.exports).toEqual([]);
+        expect(await recordedMigrations(page)).toEqual({ applied: ["v1", "v2", "v3"] });
+        expect(seen).toEqual([]);
+      } finally {
+        await context.close();
+      }
+    }, 120_000);
   });
 }
 
-if (runtimes(["browser", "node", "wrangler", "celld"]).length === 0)
+if (runtimes(["browser", "node", "wrangler"]).length === 0)
   it.skip("notes-export upgraded live: no runtime in this run");

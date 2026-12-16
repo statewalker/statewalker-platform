@@ -16,8 +16,8 @@
 // to must offer the same version of the fragment.
 //
 // Only `node` hosts take part in a Move (statewalker/statewalker-platform#112): `host.json` says so
-// (`placement: true`), and the page asks both hosts before the first step. The `wrangler` and
-// `celld` launches describe themselves with `placement: false` and refuse every step
+// (`placement: true`), and the page asks both hosts before the first step. The `wrangler`
+// launch describes itself with `placement: false` and refuse every step
 // (`refusePlacement`); the `browser` launch has no server to ask.
 
 import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -82,8 +82,8 @@ export const cannotPlace = (mode) =>
   `this host (${mode} launch configuration) cannot take part in a Move: only node hosts do`;
 
 /**
- * Answers a placement request on a host that cannot do placement (the `wrangler` and `celld`
- * launches): `host.json` says so to any page (`placement: false`: it holds nothing else), and
+ * Answers a placement request on a host that cannot do placement (the `wrangler`
+ * launch): `host.json` says so to any page (`placement: false`: it holds nothing else), and
  * every step is refused (501), for a page that skips asking.
  * @param {Request} request
  * @param {{ action: string; id?: string }} target

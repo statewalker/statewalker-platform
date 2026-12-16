@@ -642,7 +642,7 @@ describe("upgrades and rollbacks (statewalker-root#262)", () => {
     const manager = createFragmentManager({
       kernel,
       platform,
-      // A host that applies new classes only (celld): a rename is refused.
+      // A host that applies new classes only: a rename is refused.
       upgradeRefusal: (_fragment, target) => {
         if (!target) return undefined;
         asked.push({ version: target.version, tags: target.migrations.map((m) => m.tag) });

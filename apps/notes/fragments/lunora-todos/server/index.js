@@ -5,7 +5,7 @@
 // `idFromName("org.statewalker.lunora-todos")` with the path `/<path>`, so Lunora's Worker handler
 // sees its own paths (`/_lunora/rpc`, `/_lunora/ws`). It routes them to `ShardDO`, Lunora's own DO,
 // which keeps the todos in SQLite and the live subscriptions as hibernatable WebSockets. Under
-// `wrangler dev` and `celld dev` the Worker's own fetch strips the prefix the same way.
+// `wrangler dev` the Worker's own fetch strips the prefix the same way.
 import { DurableObject } from "cloudflare:workers";
 import { createWorker } from "lunorash/runtime";
 import { createShardDO } from "../lunora/_generated/shard.js";
@@ -29,7 +29,7 @@ export class LunoraFragment extends DurableObject {
 }
 
 /**
- * Under `wrangler dev` and `celld dev` the Worker answers only its launch server, which carries the
+ * Under `wrangler dev` the Worker answers only its launch server, which carries the
  * launch's secret (statewalker/statewalker-kernel#78), as notes-export's does.
  */
 function fromLaunch(request, env) {

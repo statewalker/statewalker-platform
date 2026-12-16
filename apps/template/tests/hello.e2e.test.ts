@@ -2,8 +2,7 @@
 //
 //   browser   CellB in the page's origin: a ServiceWorker routing to a pool of shard workers;
 //   node      CellB on Node: one fragment host serving every server half;
-//   wrangler  `wrangler dev` behind the app's server;
-//   celld     `celld dev` behind the app's server (where its binary is found).
+//   wrangler  `wrangler dev` behind the app's server.
 //
 // Which of them run: `NOTES_RUNTIMES`, else every one that can start here
 // (@statewalker/app-shell.node/runtimes). The built app (`pnpm run build`) opens on the hello view;
@@ -31,7 +30,7 @@ const DESKTOP: BrowserContextOptions = {
 const PHONES = { "iphone-14": devices["iPhone 14"], "pixel-7": devices["Pixel 7"] } as const;
 /** How long a check waits for the page: a server half may still be starting. */
 const POLL = { timeout: 15_000 };
-const MODES = runtimes(["browser", "node", "wrangler", "celld"]);
+const MODES = runtimes(["browser", "node", "wrangler"]);
 
 let browser: Browser;
 beforeAll(async () => {

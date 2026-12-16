@@ -1,5 +1,5 @@
 // Seam 2 (statewalker/statewalker-root#409): system.tasks' queue in its fragment DO, on every host
-// of the server-half tracer (app-shell.node's launch.mjs: browser, node, wrangler, celld; which run:
+// of the server-half tracer (app-shell.node's launch.mjs: browser, node, wrangler; which run:
 // @statewalker/app-shell.node/runtimes). notes-export's
 // `export-slowly` is exposed as a task: the Exports view starts it, follows its job log (over a
 // reload, after the last stamp it showed), shows the reply, and cancels it. A task waiting while its
@@ -99,7 +99,7 @@ const exportsCount = (page: Page) =>
     return ((await res.json()) as { exports: unknown[] }).exports.length;
   }, EXPORT);
 
-for (const mode of runtimes(["browser", "node", "wrangler", "celld"])) {
+for (const mode of runtimes(["browser", "node", "wrangler"])) {
   describe(`system.tasks on ${mode}`, () => {
     let app: Launched;
     let data: string | undefined;
