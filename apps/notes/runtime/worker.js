@@ -4,15 +4,17 @@
 // is routed: a fragment's instances are reached only by the app runtime, through the fragment's
 // entrypoint (`serveFragment`) behind a service binding.
 import { appRuntimeObject, serveIngress } from "@statewalker/kernel-legacy.core/worker";
+import * as tasks from "@statewalker/system.tasks/module";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import * as notes from "../fragments/notes/module/index.js";
-import { catalog, NOTES } from "./catalog.js";
+import * as notesExport from "../fragments/notes-export/module/index.js";
+import { catalog, NOTES, NOTES_EXPORT, TASKS } from "./catalog.js";
 
 /** One object per app runtime: `AppRuntime` over its storage. */
 export const AppRuntime = appRuntimeObject({
   catalog,
-  modules: { [NOTES]: notes },
-  services: { [NOTES]: "NOTES" },
+  modules: { [NOTES]: notes, [NOTES_EXPORT]: notesExport, [TASKS]: tasks },
+  services: { [NOTES]: "NOTES", [NOTES_EXPORT]: "NOTES_EXPORT", [TASKS]: "TASKS" },
   // The app runtime's own files are in memory for now: no fragment of this app keeps any.
   files: () => new MemFilesApi(),
   // Seen here, not from the kernel's package, on CellB.

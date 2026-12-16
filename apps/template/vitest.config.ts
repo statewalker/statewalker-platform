@@ -1,8 +1,16 @@
 import { defineConfig } from "vitest/config";
 
+/**
+ * Seam 2 of the app runtimes (statewalker/statewalker-root#736): `pnpm test:seam2` runs it, on CellB
+ * on Node, after kernel-legacy.core is built. `pnpm test` runs every other test.
+ */
+const SEAM2_SUITE = ["tests/app-runtime.cellb-node.test.ts"];
+const seam2Suite = process.env.TEMPLATE_SUITE === "seam2";
+
 export default defineConfig({
   test: {
-    include: ["tests/**/*.test.ts"],
+    include: seam2Suite ? SEAM2_SUITE : ["tests/**/*.test.ts"],
+    exclude: ["**/node_modules/**", ...(seam2Suite ? [] : SEAM2_SUITE)],
     // The browser tests start a server and Chromium once per file.
     testTimeout: 30_000,
     hookTimeout: 60_000,
