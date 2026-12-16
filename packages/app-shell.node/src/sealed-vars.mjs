@@ -5,7 +5,7 @@
 // Theia shell and sandclaw: a random AES-GCM data key seals them, a password-derived key wraps it.
 // The same envelope covers the last hop, from this launcher to a server half. Every runtime writes
 // the configuration it runs to disk: CellB on Node copies a project given as files to a temporary
-// folder, celld keeps each deployment's vars in its state database, wrangler reads a config file.
+// folder, wrangler reads a config file.
 // So a fragment's secrets go there sealed:
 //
 //   - the launcher holds one random AES-GCM key per fragment, in memory only, for its lifetime;

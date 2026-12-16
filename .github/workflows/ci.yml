@@ -30,8 +30,8 @@ jobs:
   # The fragments' server halves on each Workers / Durable Objects runtime, one job each, so each
   # passes or fails on its own (statewalker/statewalker-root#279): apps/notes' server-half tests
   # and apps/template's (@statewalker/app-shell.node/runtimes picks the runtime) against CellB in
-  # the browser, CellB on Node, workerd (`wrangler dev`, for Cloudflare) and celld. The `ci` job
-  # runs every other test.
+  # the browser, CellB on Node and workerd (`wrangler dev`, for Cloudflare). celld left the target
+  # runtimes (statewalker-root#737). The `ci` job runs every other test.
   runtimes:
     name: runtime (${{ matrix.runtime }})
     runs-on: ubuntu-latest
@@ -41,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runtime: [browser, node, wrangler, celld]
+        runtime: [browser, node, wrangler]
     steps:
       - uses: actions/checkout@v7
 
@@ -61,18 +61,6 @@ jobs:
       - name: Chromium
         run: pnpm --filter @statewalker/notes.app exec playwright install --with-deps chromium
 
-      # The celld release cellb's interop CI pins (statewalker/cellb.dev, scripts/get-celld.sh).
-      - name: celld
-        if: matrix.runtime == 'celld'
-        env:
-          CELLD_VERSION: "0.6.3"
-        run: |
-          mkdir -p "$HOME/.cache/celld"
-          curl -fsSL "https://github.com/denoland/celld/releases/download/v$CELLD_VERSION/celld-x86_64-unknown-linux-gnu.gz" \
-            | gunzip > "$HOME/.cache/celld/celld"
-          chmod +x "$HOME/.cache/celld/celld"
-          "$HOME/.cache/celld/celld" --version
-
       - name: Server-half tests on ${{ matrix.runtime }}
         run: pnpm --filter @statewalker/notes.app run test:runtimes ${{ matrix.runtime }}
 
@@ -84,8 +72,10 @@ jobs:
   # Seam 2 of the app runtimes (statewalker/statewalker-root#735, spec #732): a client attaches at
   # /runtimes/<user>/<name>/ through apps/notes' ingress Worker, writes and reads a note through
   # the notes fragment instance, across idle eviction and a process restart. One job per runtime:
-  # CellB on Node here (CellB 0.26, the alias @statewalker/cellb-ingress, until #172); workerd,
-  # CellB in Chromium and on Bun come with statewalker-root#737 and #738.
+  # CellB on Node (CellB 0.26, the alias @statewalker/cellb-ingress, until #172), and workerd
+  # (statewalker-root#737: the npm `workerd` the pnpm catalog pins, serving a `.capnp` generated
+  # from the catalog by @statewalker/app-shell.node/workerd). CellB in Chromium and on Bun come
+  # with statewalker-root#738.
   seam2:
     name: seam 2 (${{ matrix.runtime }})
     runs-on: ubuntu-latest
@@ -95,7 +85,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runtime: [cellb-node]
+        runtime: [cellb-node, workerd]
     steps:
       - uses: actions/checkout@v7
 
@@ -113,11 +103,25 @@ jobs:
       - name: Build kernel-legacy.core and the packages it uses
         run: pnpm --filter "@statewalker/kernel-legacy.core..." run build
 
+      # lunora-todos' server half imports Lunora's generated code (gitignored; the app build
+      # makes it too).
+      - name: Generate Lunora's code for lunora-todos
+        working-directory: apps/notes/fragments/lunora-todos
+        run: ../../node_modules/.bin/lunora codegen --quiet
+
       # Each app's server halves on serveFragment, through /runtimes/ (statewalker-root#736).
       - name: Seam 2 on ${{ matrix.runtime }}
+        env:
+          SEAM2_RUNTIMES: ${{ matrix.runtime }}
+        run: pnpm --filter @statewalker/notes.app run test:seam2
+
+      # apps/template's, apps/assistant's and apps/files' seam 2 run on CellB Node only
+      # (statewalker-root#736).
+      - name: Seam 2 of template, assistant and files on ${{ matrix.runtime }}
+        if: matrix.runtime == 'cellb-node'
         run: >-
-          pnpm --filter @statewalker/notes.app --filter @statewalker/template.app
-          --filter @statewalker/assistant.app run test:seam2
+          pnpm --filter @statewalker/template.app --filter @statewalker/assistant.app
+          --filter @statewalker/files.app run test:seam2
 
   # apps/platform-model, the platform's code base begun as a prototype (statewalker-root ADR
   # 2026-12-14-prototype-is-the-platform, statewalker/statewalker-root#747), in the pnpm workspace

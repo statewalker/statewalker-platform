@@ -137,7 +137,7 @@ export function createPlacement(options: {
   }
   /**
    * Refuses, naming it, a host that cannot take part in a Move: one whose `/_launch/host.json` does
-   * not say `placement: true` (a `wrangler` or `celld` launch says `false`; a `browser` launch has
+   * not say `placement: true` (a `wrangler` launch says `false`; a `browser` launch has
    * none), or cannot be reached.
    */
   async function canPlace(host: FragmentRoute["host"]): Promise<void> {

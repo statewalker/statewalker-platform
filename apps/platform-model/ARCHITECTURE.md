@@ -140,8 +140,8 @@ and `command(token, run, title)` for commands. A provider is data plus one facto
 ## Registration: the runtime assembles, then commits
 
 A fragment has no `init` and never touches the registry. On every wake, and before every change
-of fragments (`create`, `install`, `remove`), the app runtime assembles a registry in four steps
-(`RuntimeCell.#assemble`):
+of fragments (`create`, `install`, `remove`, `upgrade`, `importRuntime`), the app runtime
+assembles a registry in four steps (`RuntimeCell.#assemble`):
 
 1. It creates a `Registry` and a `Workspace`, and adds its own adapters (`Settings`, `Vault`).
 2. It calls `contribute(registry, fragment, link, scope)` for each fragment. A fragment's command

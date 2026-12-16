@@ -3,10 +3,16 @@
 // as a secret binding (`S3_CONNECTION_<ID>`) as a FilesApi over HTTP (server/handler.ts). It keeps
 // no data: its connections are its env, which the host loads again when the secrets change.
 //
+// As a fragment instance (statewalker/statewalker-root#736, #813): one object per app runtime,
+// `<user>/<name>/org.statewalker.fragment-s3`, reached only by the host through `S3Entrypoint`
+// (`serveFragment`), which forwards the app runtime's
+// `/runtimes/<user>/<name>/fragments/org.statewalker.fragment-s3/<path>` to it at `/<path>`.
+//
 // The fragment hosts route `/fragments/org.statewalker.fragment-s3/<path>` to the object at
 // `idFromName("org.statewalker.fragment-s3")` themselves; the Worker's own fetch does the same, so that
 // `wrangler dev` serves the same paths.
 import { DurableObject } from "cloudflare:workers";
+import { serveFragment } from "@statewalker/kernel-legacy.core/worker";
 import { createS3Handler } from "./handler.ts";
 
 const ID = "org.statewalker.fragment-s3";
@@ -28,6 +34,9 @@ export class S3Fragment extends DurableObject {
     return this.handle(request);
   }
 }
+
+/** The fragment's entrypoint: the host forwards an app runtime's requests to its instance. */
+export const S3Entrypoint = serveFragment(S3Fragment, { id: ID });
 
 /** Under `wrangler dev` behind the app's launch server, only requests it forwarded are taken. */
 function fromLaunch(request, env) {

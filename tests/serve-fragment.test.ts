@@ -2,25 +2,16 @@
 // its instances are `<app runtime>/<fragment id>`, reached only by the host through the fragment's
 // entrypoint, never by a Durable Object of its own at `getByName(<fragment id>)`.
 //
-// The move is not done in one step, so this test is a ratchet: the lists below name the halves
-// still waiting, and the test fails when a list names one too many as well as one too few. Remove
-// a half from a list when it moves; when both lists are empty, so is this ratchet's exception.
+// Every half exports an entrypoint: method calls, and the requests its app runtime forwards from
+// `/runtimes/<user>/<name>/fragments/<id>/…` (statewalker/statewalker-root#813). The old routing
+// goes in a second step, so that part is a ratchet: the list below names the halves still routed
+// by their own id, and the test fails when it names one too many as well as one too few. Remove a
+// half from it when its old route goes; when it is empty, so is the ratchet's exception.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const ROOT = resolve(import.meta.dirname, "..");
-
-/**
- * The halves that speak HTTP rather than methods (Lunora's RPC and WebSocket, the model proxy, S3's
- * FilesApi over HTTP): no `serveFragment` entrypoint until statewalker/statewalker-root#813 decides
- * how they are reached under an app runtime.
- */
-const NOT_YET_SERVED = [
-  "apps/assistant/fragments/model-proxy/server/index.js",
-  "apps/files/fragments/s3/server/index.js",
-  "apps/notes/fragments/lunora-todos/server/index.js",
-];
 
 /**
  * The halves that still route `/fragments/<id>/…` to their own object at `getByName(<id>)`: the
@@ -73,12 +64,12 @@ describe("fragment server halves on serveFragment", () => {
     expect(halves.length).toBeGreaterThanOrEqual(STILL_ROUTED_BY_ID.length);
   });
 
-  it("export a serveFragment entrypoint, but those waiting on #813", () => {
+  it("export a serveFragment entrypoint", () => {
     const missing = halves.filter((file) => {
       const text = readFileSync(join(ROOT, file), "utf8");
       return !/export const \w+ = serveFragment\(/.test(text);
     });
-    expect(missing).toEqual([...NOT_YET_SERVED].sort());
+    expect(missing).toEqual([]);
   });
 
   it("route to no object of their own id, but those the legacy clients still call", () => {

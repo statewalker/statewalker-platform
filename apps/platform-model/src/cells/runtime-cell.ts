@@ -24,6 +24,22 @@
 // One generic call surface for clients: call(uri, adapter, method, args), open(viewUri) and
 // run(command, args).
 //
+// The lifecycle (statewalker-root#741):
+// - the overlay names fragments and features (catalog `features`); a feature brings what it
+//   includes, and excluding it drops only what nothing else includes;
+// - a fragment whose `requires` nothing provides brings in the catalog fragment that does
+//   ("required by", in `describe`), never stored: it goes when nothing requires it, and removing
+//   it while something does is refused;
+// - the configuration keeps the application's version; a newer one in the host's catalog is
+//   offered (`describe().upgrade`) and applied only by `upgrade`, over the same overlay;
+// - `removeRuntime` (the owner only) hides the runtime for 30 days (the host's
+//   RUNTIME_REMOVAL_DAYS may shorten it): nothing is routable but the owner's `restoreRuntime`;
+//   then an alarm deletes its fragment instances' storage and its own;
+// - `exportRuntime` gives the document (application, overlay, projects, settings; no owner,
+//   members or secret values) and, with `data`, what each fragment instance's `export` gives;
+//   `importRuntime` creates a runtime from it under a new id;
+// - the document carries `formatVersion`, and an older one migrates forward on wake.
+//
 // The app runtime is also the VIEW HUB (src/views, NOTES.md §11): fragments publish view objects
 // through the `Views` adapter, and `serve(port)` serves them to one subscriber connection (a
 // WebSocket to this Durable Object, a MessagePort in process). The hub's objects are stored as
@@ -42,17 +58,20 @@ import {
   revocationId,
   verifyToken,
 } from "@statewalker/core.access";
-import type { Adaptable, Catalog } from "@statewalker/core.kernel";
+import type { Adaptable, Application, Catalog, Feature } from "@statewalker/core.kernel";
 import {
+  applicationOf,
   Content,
   checkRequires,
   commandOfTool,
+  compareVersions,
   contribute,
   isVaultRef,
   MAX_TOOL_NAME,
   PageFiles,
   type Principal,
   type ProjectDeclaration,
+  providedIds,
   Registry,
   ResourceView,
   type RuntimeApi,
@@ -80,10 +99,18 @@ import type { Sealed, VaultAnswer, VaultHeader } from "@statewalker/core.vault";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { type Port, RuntimeViews, type ViewRef } from "../views/runtime-views.ts";
 import type { Env } from "./env.ts";
+import { dropTables } from "./purge.ts";
 
 type ViewSnapshot = ReturnType<RuntimeViews["snapshot"]>;
 
+/** The runtime configuration's format; an older document migrates forward on wake. */
+export const FORMAT_VERSION = 1;
+
+/** How long a removed app runtime can be restored, unless the host's policy is shorter. */
+export const REMOVAL_DAYS = 30;
+
 export interface RuntimeConfig {
+  formatVersion: number;
   id: string;
   owner: string;
   application: { id: string; version: string };
@@ -93,7 +120,89 @@ export interface RuntimeConfig {
   access?: Record<string, Level>;
   /** Revoked tokens' ids (a grant to a peer, an agent's token): `revoke`. */
   revoked?: string[];
+  /** Set by `removeRuntime`: hidden since `at`, deleted at `purgeAt` unless restored. */
+  removed?: { at: string; purgeAt: string };
 }
+
+/** What `exportRuntime` gives and `importRuntime` takes: a stored format. */
+export interface RuntimeExport {
+  formatVersion: number;
+  application: { id: string; version: string };
+  overlay: { add: string[]; exclude: string[] };
+  projects: (string | ProjectDeclaration)[];
+  settings: {
+    workspace: Record<string, unknown>;
+    project: Record<string, Record<string, unknown>>;
+  };
+  /** fragment id -> what its instance's `export` gave */
+  data?: Record<string, unknown>;
+}
+
+/** What resolving a configuration against the catalog gives. */
+export interface Resolved {
+  application: Application;
+  features: string[];
+  /** The fragments the application, its features and the overlay include. */
+  included: string[];
+  /** fragment id -> the fragments that require it: added because nothing included provides it */
+  required: Map<string, string[]>;
+}
+
+/** The host's timer for one app runtime: a Durable Object's alarm. */
+export interface AlarmPort {
+  set(at: number): void;
+  delete(): void;
+}
+
+/** Brings a stored document (a configuration, an export) to this platform's format. */
+function migrate<T extends { formatVersion?: number }>(doc: T, what: string): T {
+  const version = doc.formatVersion ?? 0;
+  if (version > FORMAT_VERSION)
+    throw new Error(`${what}: format ${version}, newer than this platform's ${FORMAT_VERSION}`);
+  // 0 -> 1: documents written before formatVersion (the prototype's) have the same shape
+  return version === FORMAT_VERSION ? doc : { ...doc, formatVersion: FORMAT_VERSION };
+}
+
+/** The fields that hold secrets: only `vault:` references may be there. */
+const SECRET_FIELD =
+  /^(secret|secrets|password|passphrase|token|apiKey|secretAccessKey|privateKey)$/i;
+const onlyRefs = (value: unknown): boolean =>
+  value == null ||
+  isVaultRef(value) ||
+  (Array.isArray(value) && value.every(onlyRefs)) ||
+  (typeof value === "object" && !Array.isArray(value) && Object.values(value).every(onlyRefs));
+
+/** Throws when a secret field holds a value instead of a `vault:` reference. */
+function assertNoSecrets(value: unknown, path: string[] = []): void {
+  if (!value || typeof value !== "object") return;
+  for (const [key, v] of Object.entries(value)) assertField(key, v, [...path, key]);
+}
+
+/** One field: a secret's name (a setting's by its last segment, "<fragment>/apiKey") holds only
+ * references; its value is checked inside. */
+function assertField(name: string, value: unknown, at: string[]): void {
+  if (SECRET_FIELD.test(name.slice(name.lastIndexOf("/") + 1)) && !onlyRefs(value))
+    throw new Error(`A secret in clear at "${at.join(".")}"`);
+  assertNoSecrets(value, at);
+}
+
+/** An export's document holds no secret value: its settings (by key, under project names that
+ * are only names) and its projects' declarations. The instances' `data` is theirs: file bytes and
+ * what fragments keep, where a project named "secrets" is a name, not a secret. */
+function assertDocumentHasNoSecrets(doc: RuntimeExport): void {
+  for (const [key, value] of Object.entries(doc.settings?.workspace ?? {}))
+    assertField(key, value, ["settings", "workspace", key]);
+  for (const [project, values] of Object.entries(doc.settings?.project ?? {}))
+    for (const [key, value] of Object.entries(values ?? {}))
+      assertField(key, value, ["settings", "project", project, key]);
+  assertNoSecrets(doc.projects, ["projects"]);
+}
+
+/** A refusal that answers as if the app runtime did not exist (a removed one). */
+const notFound = (name: string) => ({ status: 404 as const, error: `No app runtime ${name}` });
+
+/** The tokens every app runtime provides itself (#runtimeAdapters). */
+const RUNTIME_PROVIDED = new Set([Settings.id, Views.id, PageFiles.id, Vault.id]);
 
 /** What a public method needs (@statewalker/core.access): its operation's name and level. */
 const NEEDS: Record<string, Level> = {
@@ -107,9 +216,16 @@ const NEEDS: Record<string, Level> = {
   create: "admin",
   install: "admin",
   remove: "admin",
+  upgrade: "admin",
+  removeRuntime: "admin",
+  restoreRuntime: "admin",
+  exportRuntime: "admin",
+  importRuntime: "admin",
   share: "admin",
   revoke: "admin",
 };
+/** Methods only the runtime's owner may call, whatever the rights others hold. */
+const OWNER_ONLY = new Set(["removeRuntime", "restoreRuntime"]);
 const OPERATION: Record<string, string> = {
   readContent: "read-content",
   writeContent: "write-content",
@@ -166,8 +282,10 @@ const isUserMount = (p: string | ProjectDeclaration): p is ProjectDeclaration =>
   typeof p !== "string" && !!p.files && (p.files as { backend?: string }).backend !== "sqlite";
 
 export class RuntimeCell {
-  readonly kv: Kv;
+  kv: Kv;
   readonly wakes: number;
+  #storage: DoSqlStorage;
+  #alarms: AlarmPort | undefined;
   /** fragment id -> calls to its instance since this wake */
   readonly links: Record<string, number> = {};
   #env: Env;
@@ -196,7 +314,9 @@ export class RuntimeCell {
     principal: (o) => this.principal(o?.caller),
   };
 
-  constructor(storage: DoSqlStorage, env: Env, catalog: Catalog) {
+  constructor(storage: DoSqlStorage, env: Env, catalog: Catalog, alarms?: AlarmPort) {
+    this.#storage = storage;
+    this.#alarms = alarms;
     this.kv = sqlKv(storage.sql);
     this.#env = env;
     this.#catalog = catalog;
@@ -211,6 +331,7 @@ export class RuntimeCell {
     const app = this.#catalog.applications.get(application);
     if (!app) throw new Error(`No application "${application}"`);
     const config: RuntimeConfig = {
+      formatVersion: FORMAT_VERSION,
       id,
       owner,
       application: { id: app.id, version: app.version },
@@ -222,17 +343,102 @@ export class RuntimeCell {
   }
 
   get config(): RuntimeConfig {
-    const config = this.kv.get<RuntimeConfig>("config");
-    if (!config) throw new Error("App runtime not created");
+    const stored = this.kv.get<RuntimeConfig>("config");
+    if (!stored) throw new Error("App runtime not created");
+    const config = migrate(stored, `App runtime ${stored.id}`);
+    if (config !== stored) this.kv.put("config", config);
     return config;
   }
 
+  /** Every fragment of the runtime: those included, then those added because they are required. */
   fragmentIds(config: RuntimeConfig = this.config): string[] {
-    const app = this.#catalog.applications.get(config.application.id);
+    const r = this.#resolve(config);
+    return [...r.included, ...r.required.keys()];
+  }
+
+  /** The application at the configuration's version (the newest, if the host dropped it). */
+  #application(config: RuntimeConfig): Application {
+    const app = applicationOf(this.#catalog, config.application);
     if (!app) throw new Error(`No application "${config.application.id}"`);
-    return [...app.fragments, ...config.overlay.add].filter(
-      (id) => !config.overlay.exclude.includes(id),
-    );
+    return app;
+  }
+
+  /** Flattens the application, its features and the overlay into fragments, then adds a provider
+   * for every token a fragment requires and nothing included provides. Throws on an unknown id,
+   * and when the only provider of a required token is excluded. */
+  #resolve(config: RuntimeConfig): Resolved {
+    const catalog = this.#catalog;
+    const application = this.#application(config);
+    const excluded = new Set(config.overlay.exclude);
+    const features: string[] = [];
+    const included: string[] = [];
+    const visit = (id: string) => {
+      if (excluded.has(id) || features.includes(id) || included.includes(id)) return;
+      const feature = catalog.features.get(id);
+      if (feature) {
+        features.push(id);
+        for (const inner of feature.includes) visit(inner);
+      } else if (catalog.fragments.has(id)) included.push(id);
+      else throw new Error(`No fragment or feature "${id}"`);
+    };
+    for (const id of [
+      ...application.fragments,
+      ...(application.features ?? []),
+      ...config.overlay.add,
+    ])
+      visit(id);
+
+    const required = new Map<string, string[]>();
+    const provided = new Set(RUNTIME_PROVIDED);
+    const queue = [...included];
+    for (const id of included) for (const p of this.#provides(id)) provided.add(p);
+    while (queue.length) {
+      const id = queue.shift() as string;
+      for (const token of catalog.fragments.get(id)?.requires ?? []) {
+        if (provided.has(token.id)) {
+          const by = required.get(this.#providerAmong(token.id, required) ?? "");
+          if (by && !by.includes(id)) by.push(id);
+          continue;
+        }
+        const candidates = this.#providers(token.id);
+        const provider = candidates.find((c) => !excluded.has(c));
+        if (!provider) {
+          if (candidates.length)
+            throw new Error(`Fragment "${candidates[0]}" is required by "${id}"`);
+          continue; // nothing in the catalog provides it: checkRequires names it
+        }
+        required.set(provider, [id]);
+        for (const p of this.#provides(provider)) provided.add(p);
+        queue.push(provider);
+      }
+    }
+    return { application, features, included, required };
+  }
+
+  /** The fragment among those `required` that provides `tokenId`, if one does. */
+  #providerAmong(tokenId: string, required: Map<string, string[]>): string | undefined {
+    for (const id of required.keys()) if (this.#provides(id).includes(tokenId)) return id;
+    return undefined;
+  }
+
+  #provided = new Map<string, string[]>();
+
+  /** The adapter and command ids a fragment contributes (read once). */
+  #provides(id: string): string[] {
+    let ids = this.#provided.get(id);
+    if (!ids) {
+      const fragment = this.#catalog.fragments.get(id);
+      ids = fragment ? providedIds(fragment) : [];
+      this.#provided.set(id, ids);
+    }
+    return ids;
+  }
+
+  /** The catalog's fragments (not sidecars) that contribute `tokenId`, in catalog order. */
+  #providers(tokenId: string): string[] {
+    return [...this.#catalog.fragments.values()]
+      .filter((f) => !f.sidecarOf && this.#provides(f.id).includes(tokenId))
+      .map((f) => f.id);
   }
 
   /** The catalog's sidecars of these fragments (their languages), but those the overlay excludes:
@@ -475,6 +681,7 @@ export class RuntimeCell {
 
   #link(runtimeId: string, fragmentId: string) {
     return (method: string, args: unknown[]) => {
+      if (!this.links[fragmentId]) this.#instance(fragmentId);
       this.links[fragmentId] = (this.links[fragmentId] ?? 0) + 1;
       return this.#env.FRAGMENT.getByName(`${runtimeId}/${fragmentId}`).call("invoke", [
         runtimeId,
@@ -485,28 +692,188 @@ export class RuntimeCell {
     };
   }
 
-  install(fragmentId: string) {
+  #known(id: string) {
+    if (!this.#catalog.fragments.has(id) && !this.#catalog.features.has(id))
+      throw new Error(`No fragment or feature "${id}"`);
+  }
+
+  /** Whether the configuration includes `id` (a feature, or a fragment not only required). */
+  #includes(config: RuntimeConfig, id: string) {
+    const r = this.#resolve(config);
+    return r.features.includes(id) || r.included.includes(id);
+  }
+
+  /** Adds a fragment or a feature (with everything it includes). One the user had excluded comes
+   * back; one only required becomes the user's own, so it stays when nothing requires it. */
+  /** Records that this runtime has an instance of `fragmentId`: what its removal deletes. */
+  #instance(fragmentId: string) {
+    const instances = this.kv.get<string[]>("instances") ?? [];
+    if (!instances.includes(fragmentId)) this.kv.put("instances", [...instances, fragmentId]);
+  }
+
+  install(id: string) {
+    this.#known(id);
     const config = structuredClone(this.config);
-    if (!this.#catalog.fragments.has(fragmentId)) throw new Error(`No fragment "${fragmentId}"`);
-    if (this.fragmentIds(config).includes(fragmentId)) return this.fragmentIds(config);
-    config.overlay.exclude = config.overlay.exclude.filter((id) => id !== fragmentId);
+    if (this.#includes(config, id)) return this.fragmentIds(config);
+    config.overlay.exclude = config.overlay.exclude.filter((x) => x !== id);
     // a sidecar comes back with its main fragment; any other is added
-    if (
-      !this.fragmentIds(config).includes(fragmentId) &&
-      !this.sidecarIds(config).includes(fragmentId)
-    )
-      config.overlay.add.push(fragmentId);
+    if (!this.#includes(config, id) && !this.sidecarIds(config).includes(id))
+      config.overlay.add.push(id);
     this.#commit(config);
     return this.fragmentIds(config);
   }
 
-  remove(fragmentId: string) {
+  /** Removes a fragment or a feature: one the overlay added leaves it; any other is excluded, so
+   * a later application version does not bring it back either. A fragment still required is
+   * refused. The instances' data is kept (ADR fragment-lifecycle). */
+  remove(id: string) {
+    this.#known(id);
     const config = structuredClone(this.config);
-    config.overlay.add = config.overlay.add.filter((id) => id !== fragmentId);
-    if ([...this.fragmentIds(config), ...this.sidecarIds(config)].includes(fragmentId))
-      config.overlay.exclude.push(fragmentId);
+    const added = config.overlay.add.includes(id);
+    config.overlay.add = config.overlay.add.filter((x) => x !== id);
+    if (
+      (!added || this.#includes(config, id) || this.sidecarIds(config).includes(id)) &&
+      !config.overlay.exclude.includes(id)
+    )
+      config.overlay.exclude.push(id);
+    const required = this.#resolve(config).required.get(id);
+    if (required) throw new Error(`Fragment "${id}" is required by "${required.join('", "')}"`);
     this.#commit(config);
-    return this.fragmentIds(config); // the instance's data is kept (ADR fragment-lifecycle)
+    return this.fragmentIds(config);
+  }
+
+  /** Accepts the newest version of the application the host has: the same overlay over its new
+   * baseline, so its new features come in unless excluded. Wakes the fragments anew (#commit). */
+  upgrade() {
+    const config = structuredClone(this.config);
+    const from = config.application.version;
+    const newest = this.#catalog.applications.get(config.application.id);
+    if (!newest || compareVersions(newest.version, from) <= 0) return { from, to: from };
+    config.application = { id: newest.id, version: newest.version };
+    this.#commit(config);
+    return { from, to: newest.version };
+  }
+
+  /** The newer application version the host offers, if any. */
+  #upgrade(config: RuntimeConfig) {
+    const newest = this.#catalog.applications.get(config.application.id);
+    return newest && compareVersions(newest.version, config.application.version) > 0
+      ? { from: config.application.version, to: newest.version }
+      : undefined;
+  }
+
+  // ---- removal ----------------------------------------------------------------------------
+
+  /** Hides the runtime (`entry` and `admit` answer 404 but the owner's `restoreRuntime`) and sets
+   * the alarm that deletes it when the window closes. */
+  removeRuntime() {
+    const config = this.config;
+    if (config.removed) return config.removed;
+    const policy = Number(this.#env.RUNTIME_REMOVAL_DAYS);
+    const days =
+      Number.isFinite(policy) && policy >= 0 ? Math.min(REMOVAL_DAYS, policy) : REMOVAL_DAYS;
+    const at = Date.now();
+    const purgeAt = at + days * 24 * 60 * 60 * 1000;
+    config.removed = { at: new Date(at).toISOString(), purgeAt: new Date(purgeAt).toISOString() };
+    this.kv.put("config", config);
+    this.#alarms?.set(purgeAt);
+    return config.removed;
+  }
+
+  /** Brings a removed runtime back while its window is open. */
+  restoreRuntime() {
+    const config = this.config;
+    if (!config.removed) return config;
+    if (Date.now() >= Date.parse(config.removed.purgeAt))
+      throw new Error(`App runtime ${config.id}: the removal window has closed`);
+    delete config.removed;
+    this.kv.put("config", config);
+    this.#alarms?.delete();
+    return config;
+  }
+
+  /** The host's alarm: deletes a removed runtime whose window has closed (an early alarm is set
+   * again for the right time). */
+  async alarm() {
+    const config = this.kv.get<RuntimeConfig>("config");
+    if (!config?.removed) return;
+    const due = Date.parse(config.removed.purgeAt);
+    if (Date.now() < due) return void this.#alarms?.set(due);
+    const instances = new Set(this.kv.get<string[]>("instances") ?? []);
+    for (const id of instances)
+      await this.#env.FRAGMENT.getByName(`${config.id}/${id}`).call("purge", []);
+    dropTables(this.#storage);
+    this.kv = sqlKv(this.#storage.sql);
+    this.#active = undefined;
+    this.#hub = undefined;
+    this.#hubObject = undefined;
+    this.#mounts = undefined;
+    this.#secrets.clear();
+  }
+
+  // ---- export and import ------------------------------------------------------------------
+
+  /** The runtime as a document others can import: no owner, members, revocations or secret
+   * values. With `data`, each fragment instance's `export` too. */
+  async exportRuntime(options: { data?: boolean } = {}): Promise<RuntimeExport> {
+    const config = this.config;
+    const workspace: Record<string, unknown> = {};
+    const project: Record<string, Record<string, unknown>> = {};
+    for (const [k, v] of this.kv.list("settings/workspace/"))
+      workspace[k.slice("settings/workspace/".length)] = v;
+    for (const [k, v] of this.kv.list("settings/project/")) {
+      const rest = k.slice("settings/project/".length);
+      const slash = rest.indexOf("/");
+      const name = rest.slice(0, slash);
+      project[name] = { ...project[name], [rest.slice(slash + 1)]: v };
+    }
+    const doc: RuntimeExport = {
+      formatVersion: FORMAT_VERSION,
+      application: config.application,
+      overlay: config.overlay,
+      projects: config.projects,
+      settings: { workspace, project },
+    };
+    if (options.data) {
+      doc.data = {};
+      for (const id of this.#withServer(config, "export"))
+        doc.data[id] = await this.#link(config.id, id)("export", [{ projects: config.projects }]);
+    }
+    assertDocumentHasNoSecrets(doc);
+    return doc;
+  }
+
+  /** Creates this runtime, `id`, from an export: its document, then its instances' data. */
+  async importRuntime({ id, owner, bundle }: { id: string; owner: string; bundle: RuntimeExport }) {
+    if (this.kv.get("config")) throw new Error(`App runtime ${id} exists`);
+    const doc = migrate(bundle, "Import");
+    assertDocumentHasNoSecrets(doc);
+    const config: RuntimeConfig = {
+      formatVersion: FORMAT_VERSION,
+      id,
+      owner,
+      application: doc.application,
+      overlay: { add: [...doc.overlay.add], exclude: [...doc.overlay.exclude] },
+      projects: doc.projects,
+    };
+    this.#commit(config);
+    for (const [key, value] of Object.entries(doc.settings?.workspace ?? {}))
+      this.kv.put(`settings/workspace/${key}`, value);
+    for (const [name, values] of Object.entries(doc.settings?.project ?? {}))
+      for (const [key, value] of Object.entries(values))
+        this.kv.put(`settings/project/${name}/${key}`, value);
+    const fragments = new Set(this.#withServer(config, "import"));
+    for (const [fragmentId, data] of Object.entries(doc.data ?? {}))
+      if (fragments.has(fragmentId))
+        await this.#link(id, fragmentId)("import", [data, { projects: config.projects }]);
+    return config;
+  }
+
+  /** The runtime's fragments whose instance answers `method`. */
+  #withServer(config: RuntimeConfig, method: string): string[] {
+    return this.fragmentIds(config).filter(
+      (id) => typeof this.#catalog.fragments.get(id)?.server?.[method] === "function",
+    );
   }
 
   /** A write of the owner's profile (a user mount, a setting, the vault): only under the
@@ -631,10 +998,13 @@ export class RuntimeCell {
     peer?: string,
   ): Promise<EntryReply> {
     try {
-      if (method === "create") {
+      const removed = this.kv.get<RuntimeConfig>("config")?.removed;
+      if (method === "create" || method === "importRuntime") {
         const options = args[0] as CreateOptions;
-        if (options?.id !== name) throw new Error(`create: the id is "${name}"`);
-        this.#authorize(token, name, "create", "admin", { owner: options.owner, peer });
+        if (options?.id !== name) throw new Error(`${method}: the id is "${name}"`);
+        this.#authorize(token, name, method, "admin", { owner: options.owner, peer });
+      } else if (removed && method !== "restoreRuntime") {
+        return notFound(name);
       } else if (method === "run" || method === "tool") {
         const command =
           method === "tool"
@@ -653,7 +1023,14 @@ export class RuntimeCell {
         const needs = NEEDS[method];
         if (!needs) throw new Error(`No method "${method}" on a runtime's API`);
         const resource = method.endsWith("Content") ? String(args[0]) : undefined;
-        this.#authorize(token, name, OPERATION[method] ?? method, needs, { resource, peer });
+        const user = this.#authorize(token, name, OPERATION[method] ?? method, needs, {
+          resource,
+          peer,
+        });
+        if (OWNER_ONLY.has(method) && user !== this.config.owner)
+          return removed
+            ? notFound(name)
+            : { status: 403, error: `Only the owner of ${name} may ${method}` };
       }
       const fn = (this as unknown as Record<string, (...a: unknown[]) => unknown>)[method];
       // a command acts for its caller: the token goes with the call, on the server only, to the
@@ -675,8 +1052,11 @@ export class RuntimeCell {
     token: string,
     name: string,
     kind: ConnectionKind,
-  ): { user: string; readOnly: boolean; token: string } | { status: 401 | 403; error: string } {
+  ):
+    | { user: string; readOnly: boolean; token: string }
+    | { status: 401 | 403 | 404; error: string } {
     try {
+      if (this.kv.get<RuntimeConfig>("config")?.removed) return notFound(name);
       const user = this.#authorize(
         token,
         name,
@@ -847,10 +1227,15 @@ export class RuntimeCell {
   async describe() {
     await this.#ready();
     const config = this.config;
+    const resolved = this.#resolve(config);
+    const upgrade = this.#upgrade(config);
     return {
       ...config,
       projects: this.#projects(),
       fragments: this.fragmentIds(config),
+      features: resolved.features,
+      required: Object.fromEntries(resolved.required),
+      ...(upgrade ? { upgrade } : {}),
       sidecars: this.sidecarIds(config),
       backends: filesBackends(),
       wakes: this.wakes,
@@ -871,10 +1256,12 @@ export class RuntimeCell {
     const catalog = this.#catalog;
     const profile = () => this.#env.PROFILE.getByName(config.owner);
     const profileWrite = (caller: string | undefined) => this.#profileWrite(caller);
-    const app = catalog.applications.get(config.application.id);
+    const resolved = this.#resolve(config);
+    const app = resolved.application;
+    const features = resolved.features.map((id) => catalog.features.get(id) as Feature);
 
     // Settings, by precedence: project > workspace (this runtime) > user profile > application
-    // > fragment default. Keys are "<fragment-id>/<key>". `resolve` tells where a value came from.
+    // > its features (in the order they are included) > fragment default. Keys are "<fragment-id>/<key>". `resolve` tells where a value came from.
     const fragmentDefault = (key: string) => {
       const slash = key.indexOf("/");
       return catalog.fragments.get(key.slice(0, slash))?.settings?.[key.slice(slash + 1)];
@@ -889,8 +1276,10 @@ export class RuntimeCell {
         if (own !== undefined) return { value: own, from: "workspace" };
         const fromProfile = await profile().call("getSetting", [key]);
         if (fromProfile !== undefined) return { value: fromProfile, from: "profile" };
-        if (app?.settings?.[key] !== undefined)
+        if (app.settings?.[key] !== undefined)
           return { value: app.settings[key], from: "application" };
+        const feature = features.find((f) => f.settings?.[key] !== undefined);
+        if (feature) return { value: feature.settings?.[key], from: "feature" };
         return { value: fragmentDefault(key), from: "fragment" };
       },
       get: async (key) => (await workspaceSettings.resolve(key)).value,
@@ -906,7 +1295,8 @@ export class RuntimeCell {
       async inspect(key) {
         return {
           default: fragmentDefault(key),
-          application: app?.settings?.[key],
+          application: app.settings?.[key],
+          feature: features.find((f) => f.settings?.[key] !== undefined)?.settings?.[key],
           user: await profile().call("getSetting", [key]),
           workspace: kv.get(`settings/workspace/${key}`),
         };

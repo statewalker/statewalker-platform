@@ -5,7 +5,7 @@
 //
 //   app-shell build                       dist/: the shell, the shared modules, the fragments'
 //                                         archives, the ServiceWorker and shard worker (build.mjs)
-//   app-shell launch [browser|node|wrangler|celld] [--port 4173] [--data <dir>] [--peer-id <id>]
+//   app-shell launch [browser|node|wrangler] [--port 4173] [--data <dir>] [--peer-id <id>]
 //                                         the built app in a launch configuration (launch.mjs)
 //   app-shell serve                       dist/ as static files, without server halves
 //
@@ -43,7 +43,7 @@ try {
     console.log(`${APP_NAME} on ${server.url}`);
   } else {
     console.error(
-      "usage: app-shell build | launch [browser|node|wrangler|celld] [--port <n>] [--data <dir>] [--peer-id <id>] | serve",
+      "usage: app-shell build | launch [browser|node|wrangler] [--port <n>] [--data <dir>] [--peer-id <id>] | serve",
     );
     process.exit(2);
   }

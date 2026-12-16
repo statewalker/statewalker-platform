@@ -213,7 +213,7 @@ const platform = await boot({
   tabs,
   // Who cannot run another version of a server half (statewalker-root#262): the host of a fragment
   // placed elsewhere is that host, a server running one version of each, and a runtime that cannot
-  // apply the version's class migrations (celld, #543).
+  // apply the version's class migrations (#543).
   upgradeRefusal: (fragment, target) => {
     if (!fragment.manifest.aspects.server || launch.fragments === "none") return undefined;
     const home = placement.routeOf(fragment.id);
@@ -221,7 +221,7 @@ const platform = await boot({
       return `${fragment.id} runs on another host (${home}): move it back here to upgrade or roll it back`;
     if (launch.fragments === "server" && !launch.versions)
       return `this host runs one version of each server half: it cannot run another version of ${fragment.id}`;
-    // A migration the host's runtime cannot apply (celld: no class renames or deletions, #543).
+    // A migration the host's runtime cannot apply (one naming `classMigrations`, #543).
     const allowed = launch.fragments === "server" ? launch.classMigrations : undefined;
     const refused = target ? unsupportedMigrations(target.migrations, allowed) : [];
     if (allowed && refused.length)
