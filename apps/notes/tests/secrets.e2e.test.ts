@@ -161,7 +161,15 @@ function filesHolding(dir: string, needle: string): string[] {
       return; // gone meanwhile
     }
     if (stats.isDirectory()) {
-      for (const entry of readdirSync(path)) walk(join(path, entry));
+      let entries: string[];
+      try {
+        entries = readdirSync(path);
+      } catch {
+        // unreadable (a system service's private folder that appeared in the temporary
+        // directory meanwhile, EACCES): not ours, as for an unreadable file below
+        return;
+      }
+      for (const entry of entries) walk(join(path, entry));
     } else if (stats.isFile()) {
       try {
         if (readFileSync(path).includes(bytes)) found.push(path);
