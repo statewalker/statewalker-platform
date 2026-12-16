@@ -52,7 +52,7 @@ apps/notes' `node` launch configuration does exactly this (`scripts/launch.mjs`)
 
 | Export | Provides |
 | --- | --- |
-| `createHostJobs(options)` → `{ start, sync, stop }` | The processor. Options: `store`, `commands()`, `stateDir`, and optionally `graceMs` (5 s), `heartbeatMs` (1 s), `syncMs` (2 s), `waitMs`, `env`, `onError`. |
+| `createHostJobs(options)` → `{ start, sync, stop }` | The processor. Options: `store`, `commands()`, `stateDir`, and optionally `graceMs` (5 s), `heartbeatMs` (1 s), `syncMs` (2 s), `waitMs`, `env` (variables added to the allow-list), `maxLineLength` (4096 characters), `maxLogLines` (1000), `onError`. |
 | `processIdentity(pid)` | The boot id and the process's start time, or undefined off Linux. |
 | `HOST_JOBS_BINDING`, `HOST_JOBS_PRINCIPAL` | `host-jobs`, and the principal the subscriptions and leases are held as (system.tasks' own, `system:tasks`, so its `jobs`/`job` read these jobs and a fragment's removal removes their subscriptions). |
 | `resolveScript(root, script)`, `ScriptRefusedError` | A script's real path inside the archive. It refuses absolute paths, `..`, links leading out, and anything that is not a file. |
@@ -64,8 +64,8 @@ apps/notes' `node` launch configuration does exactly this (`scripts/launch.mjs`)
 - **The process:**
   - The interpreter comes from the script's extension: `.sh` runs with bash, `.py` with python3, `.js`/`.mjs` with node; a script with another extension is executed itself.
   - The process runs in its own group (`detached`), with the archive's root as its working directory.
-  - Its environment is the host's, plus `JOB_ID` (the job), `JOB_TASK` and `JOB_PARAMS`.
-- **The log:** each line is `{ stream: "stdout" | "stderr", line }`. The queue records the job's last entry (`done`, `error` or `cancelled`). The reply is `{ exitCode: 0 }`, or the error with the last 20 lines of stderr. The job is also recorded in system.tasks' job index, so `system.tasks/jobs` finds it.
+  - Its environment is an allow-list of the host's (`ALLOWED_ENV`: `PATH`, `HOME`, `LANG`, `LC_ALL`, `TZ`, `TMPDIR`), never the whole of it, so the host's secrets stay out; then the `env` option's variables; then `JOB_ID` (the job), `JOB_TASK` and `JOB_PARAMS`. A host whose scripts need more passes it in `env` (statewalker/statewalker-platform#84).
+- **The log:** each line is `{ stream: "stdout" | "stderr", line }`, at most `maxLineLength` characters: a longer line is cut, with `… [<n> more characters cut]`, and the rest of it is never buffered. A job logs at most `maxLogLines` lines; the rest is drained but not logged, and one entry `{ stream: "host-jobs", line: "<n> more lines not logged …" }` says how many at the job's end. The queue records the job's last entry (`done`, `error` or `cancelled`). The reply is `{ exitCode: 0 }`, or the error with the last 20 lines of stderr. The job is also recorded in system.tasks' job index, so `system.tasks/jobs` finds it.
 - **Cancel:**
   - The queue's cancel reaches a running job at its next lease renew. A heartbeat renews every `heartbeatMs` while the script prints nothing.
   - On a cancel, SIGTERM goes to the group, and SIGKILL follows `graceMs` later, even after the script itself has exited, since its children may ignore SIGTERM.
@@ -73,7 +73,9 @@ apps/notes' `node` launch configuration does exactly this (`scripts/launch.mjs`)
 - **Restart:**
   - Each running process is recorded in `stateDir/<job>.json`, with its pid, its task, and its identity: the machine's boot id and the process's start time (Linux `/proc`). The record is removed when the process ends.
   - `start()` kills each recorded group whose leader still has that identity, then cancels its task, so the job ends `cancelled` and is not run again. A pid reused since then (a reboot or a restart) has another identity and is never signalled. Where the identity cannot be read, nothing is killed: the task is only cancelled.
-- **Retries:** the queue retries a failed job up to the subscription's attempts. A refused script is refused at every attempt, and its reply says no retry follows.
+- **Retries:** the queue retries a failed job up to the subscription's attempts. A refused script (`ScriptRefusedError`) is final: its job's error is recorded and sent to the publisher at once, with no `retry`, and the task is cancelled, so no other attempt runs (the queue's log of that job ends `cancelled`, as the queue has no final failure of its own).
+- **The end of a job:** when the script exits, whatever its status, its process group gets SIGTERM, then SIGKILL after `graceMs`, so a child it left behind does not outlive the job.
+- **Heartbeats** never pile up: a beat is skipped while the previous renew waits for its answer.
 
 ## License
 

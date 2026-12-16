@@ -8,16 +8,23 @@ import {
   parseJsonc,
 } from "@statewalker/kernel-legacy.core";
 import { describe, expect, it } from "vitest";
-import { APPLICATION, catalog, NOTES } from "../runtime/catalog.js";
+import { APPLICATION, catalog, NOTES, NOTES_EXPORT, TASKS } from "../runtime/catalog.js";
 
 const FRAGMENTS = join(import.meta.dirname, "..", "fragments");
+/** Where each fragment's fragment.jsonc is. */
+const DIRS: Record<string, string> = {
+  [NOTES]: join(FRAGMENTS, "notes"),
+  [NOTES_EXPORT]: join(FRAGMENTS, "notes-export"),
+  [TASKS]: join(import.meta.dirname, "..", "..", "..", "fragments", "system.tasks"),
+};
 
 describe("the notes app's runtime catalog", () => {
   it("holds each fragment's manifest as its fragment.jsonc declares it", () => {
     for (const { manifest } of catalog.fragments) {
-      const dir = manifest.id === NOTES ? "notes" : manifest.id;
+      const dir = DIRS[manifest.id];
+      expect(dir, manifest.id).toBeDefined();
       const { value: declared } = parseJsonc(
-        readFileSync(join(FRAGMENTS, dir, "fragment.jsonc"), "utf8"),
+        readFileSync(join(dir ?? "", "fragment.jsonc"), "utf8"),
       );
       expect(manifest).toEqual(declared);
     }

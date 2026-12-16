@@ -24,13 +24,15 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
-    }
+    },
+    "./module": "./module/index.js"
   },
   "files": [
     "dist",
     "src",
     "fragment.jsonc",
     "fragment.client.jsonc",
+    "module",
     "server",
     "wrangler.jsonc"
   ],
