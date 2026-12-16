@@ -547,6 +547,48 @@ describe("publishes forwarded to a fragment's home", () => {
     expect(reply).toMatchObject({ result: { doubled: 10 } });
   });
 
+  // statewalker-platform#82: no page memory decides where a task lives, so a reload still finds it.
+  it("cancels and reads a task at its home after a reload", async () => {
+    const home = otherHost();
+    const storeOf = (f: string) => (f === NOTES ? home.store : undefined);
+    const slow = {
+      [NOTES]: {
+        export: (_input: unknown, context: { signal: AbortSignal }) =>
+          new Promise((_resolve, reject) =>
+            context.signal.addEventListener("abort", () => reject(context.signal.reason)),
+          ),
+      },
+    };
+    const first = await platform([fragment(NOTES, [taskCommand("export")])], slow, { storeOf });
+    const { task } = await first.bus.call<{ task: string }>("system.tasks/publish", {
+      subject: taskSubject(EXPORT),
+      wait: false,
+    });
+    await until(async () => (await home.store.jobsOf("local", task)).length === 1);
+    // The page reloads: a fresh system.tasks over the same stores.
+    const { bus } = await platform([fragment(NOTES, [taskCommand("export")])], slow, {
+      storeOf,
+      sqlite: { sql: first.sql, db: first.db },
+    });
+    const { jobs } = await bus.call<{ jobs: { job: string }[] }>("system.tasks/jobs", { task });
+    expect(jobs).toHaveLength(1);
+    await expect(
+      bus.call("system.tasks/job", { job: jobs[0]?.job as string }),
+    ).resolves.toBeDefined();
+    await expect(bus.call("system.tasks/cancel", { task })).resolves.toEqual({ cancelled: true });
+    // Cancelled at its home: a second cancel finds it cancelled there too.
+    await expect(home.store.cancel("local", task, "user", { admin: true })).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+    // A task no queue holds is refused with this host's answer.
+    await expect(bus.call("system.tasks/cancel", { task: "no-such-task" })).rejects.toMatchObject({
+      cause: { code: "ENOENT" },
+    });
+    await expect(bus.call("system.tasks/jobs", { task: "no-such-task" })).resolves.toEqual({
+      jobs: [],
+    });
+  });
+
   it("keeps wildcard and other subjects on this host", async () => {
     const { subjectFragment } = await import("../src/index.js");
     expect(subjectFragment("fragments.org.example.notes.export")).toBe("org.example.notes");
