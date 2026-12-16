@@ -2,7 +2,7 @@
 // storage spec holds the whole connection. It is the user's mount, stored in their profile (every
 // runtime of theirs mounts it), and its secret key is in their vault: the spec holds a reference,
 // `vault:system.s3/s3-<id>.secret-access-key`, which the files fragment fills in for each call to its
-// instance, the one that opens the bucket (src/storage/s3/backend.ts). Every answer leaves the
+// instance, the one that opens the bucket (@statewalker/core.storage-s3). Every answer leaves the
 // secret key out, and the dialogs never show it back: editing leaves it empty ("leave empty to
 // keep").
 //
@@ -12,7 +12,7 @@
 
 import type { Project, Workspace } from "@statewalker/core.kernel";
 import { command, isVaultRef, Vault, Views } from "@statewalker/core.kernel";
-import type { S3Connection } from "../../src/storage/s3/backend.ts";
+import type { S3Connection } from "@statewalker/core.storage-s3";
 import { ProjectFiles } from "../system.files/api.ts";
 import { L10n, type Translate } from "../system.l10n/api.ts";
 import { type DialogInput, Workbench } from "../system.workbench/api.ts";
