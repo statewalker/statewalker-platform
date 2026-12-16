@@ -248,8 +248,23 @@ for (const mode of ["browser", "node", "wrangler"] as const) {
             capability: all,
           });
           expect(index.status, index.text).toBe(200);
-          // No document the launch serves holds the secret.
-          for (const path of ["", "index.html", "launch.json", ".well-known/host.json"]) {
+          // An MCP call with its bearer capability is relayed to that page and answered.
+          const mcp = await rawMcp(requester(app, page), ".well-known/mcp", all);
+          expect(await mcp.list()).toContain(LIST);
+          // No document the launch serves holds the secret: the pages, the catalogue, the scripts.
+          const html = await (await fetch(new URL("index.html", app.url))).text();
+          const scripts = [...html.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)].map(
+            (m) => m[1] as string,
+          );
+          expect(scripts.length).toBeGreaterThan(0);
+          for (const path of [
+            "",
+            "index.html",
+            "launch.json",
+            ".well-known/host.json",
+            `fragments/${NOTES}/.well-known/openapi.json`,
+            ...scripts,
+          ]) {
             const text = await (await fetch(new URL(path, app.url))).text();
             expect(text.includes(secret), path).toBe(false);
           }

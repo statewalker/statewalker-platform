@@ -163,6 +163,17 @@ export function serveOverLaunchServer(
   // EventSource sends no headers of its own: the secret goes in the stream's query.
   stream.searchParams.set("relay", secret);
   const source = new EventSource(stream);
+  // Refused (a secret kept from an earlier launch on this port): the stream closes. The kept secret
+  // is dropped, so the tab stops presenting it; the launch's new URL joins again.
+  source.addEventListener("error", () => {
+    if (source.readyState !== EventSource.CLOSED) return;
+    try {
+      sessionStorage.removeItem(RELAY_SECRET_KEY);
+    } catch {}
+    console.warn(
+      "[endpoints] the launch refused this tab's relay secret: open the URL it printed to answer its relayed requests",
+    );
+  });
   let opened: () => void = () => {};
   const open = new Promise<void>((resolve) => {
     opened = resolve;
