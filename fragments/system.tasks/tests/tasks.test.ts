@@ -547,6 +547,102 @@ describe("publishes forwarded to a fragment's home", () => {
     expect(reply).toMatchObject({ result: { doubled: 10 } });
   });
 
+  // statewalker-platform#82: no page memory decides where a task lives, so a reload still finds it.
+  it("cancels and reads a task at its home after a reload", async () => {
+    const home = otherHost();
+    const storeOf = (f: string) => (f === NOTES ? home.store : undefined);
+    const slow = {
+      [NOTES]: {
+        export: (_input: unknown, context: { signal: AbortSignal }) =>
+          new Promise((_resolve, reject) =>
+            context.signal.addEventListener("abort", () => reject(context.signal.reason)),
+          ),
+      },
+    };
+    const first = await platform([fragment(NOTES, [taskCommand("export")])], slow, { storeOf });
+    const { task } = await first.bus.call<{ task: string }>("system.tasks/publish", {
+      subject: taskSubject(EXPORT),
+      wait: false,
+    });
+    await until(async () => (await home.store.jobsOf("local", task)).length === 1);
+    // The page reloads: a fresh system.tasks over the same stores.
+    const { bus } = await platform([fragment(NOTES, [taskCommand("export")])], slow, {
+      storeOf,
+      sqlite: { sql: first.sql, db: first.db },
+    });
+    const { jobs } = await bus.call<{ jobs: { job: string }[] }>("system.tasks/jobs", { task });
+    expect(jobs).toHaveLength(1);
+    await expect(
+      bus.call("system.tasks/job", { job: jobs[0]?.job as string }),
+    ).resolves.toBeDefined();
+    await expect(bus.call("system.tasks/cancel", { task })).resolves.toEqual({ cancelled: true });
+    // Cancelled at its home: a second cancel finds it cancelled there too.
+    await expect(home.store.cancel("local", task, "user", { admin: true })).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+    // A task no queue holds is refused with this host's answer.
+    await expect(bus.call("system.tasks/cancel", { task: "no-such-task" })).rejects.toMatchObject({
+      cause: { code: "ENOENT" },
+    });
+    await expect(bus.call("system.tasks/jobs", { task: "no-such-task" })).resolves.toEqual({
+      jobs: [],
+    });
+  });
+
+  // Merge gate on #216: an unreachable home never hides the others, nor this host's own tasks.
+  it("reads and cancels past a home that cannot be reached", async () => {
+    const reachable = otherHost();
+    const unreachable = new Proxy({} as QueueStore, {
+      get: () => async () => {
+        throw Object.assign(new Error("unreachable"), { code: "EHOSTUNREACH" });
+      },
+    });
+    const OTHER = "org.example.other";
+    const slow = {
+      [NOTES]: {
+        export: (_input: unknown, context: { signal: AbortSignal }) =>
+          new Promise((_resolve, reject) =>
+            context.signal.addEventListener("abort", () => reject(context.signal.reason)),
+          ),
+      },
+    };
+    const { bus, tasks } = await platform(
+      [fragment(OTHER, [taskCommand("x")]), fragment(NOTES, [taskCommand("export")])],
+      slow,
+      { storeOf: (f) => (f === NOTES ? reachable.store : f === OTHER ? unreachable : undefined) },
+    );
+    const { task } = await bus.call<{ task: string }>("system.tasks/publish", {
+      subject: taskSubject(EXPORT),
+      wait: false,
+    });
+    await until(async () => (await reachable.store.jobsOf("local", task)).length === 1);
+    await expect(bus.call("system.tasks/jobs", { task })).resolves.toMatchObject({
+      jobs: [{ job: expect.any(String) }],
+    });
+    await expect(bus.call("system.tasks/cancel", { task })).resolves.toEqual({ cancelled: true });
+    // A task of this host not started yet: no jobs, whatever the other homes say.
+    const local = await tasks.store.publish("local", { subject: "jobs.local" }, "user");
+    await expect(bus.call("system.tasks/jobs", { task: local.id })).resolves.toEqual({ jobs: [] });
+  });
+
+  it("still reaches a task left at its old home after a Move", async () => {
+    const home = otherHost();
+    let moved = false;
+    const { bus, tasks } = await platform(
+      [fragment(NOTES, [taskCommand("export")])],
+      {},
+      { storeOf: (f) => (f === NOTES && !moved ? home.store : undefined) },
+    );
+    // Disabled: its task waits at the home, unserved.
+    const { task } = await bus.call<{ task: string }>("system.tasks/publish", {
+      subject: taskSubject(EXPORT),
+      wait: false,
+    });
+    moved = true;
+    tasks.rehome();
+    await expect(bus.call("system.tasks/cancel", { task })).resolves.toEqual({ cancelled: true });
+  });
+
   it("keeps wildcard and other subjects on this host", async () => {
     const { subjectFragment } = await import("../src/index.js");
     expect(subjectFragment("fragments.org.example.notes.export")).toBe("org.example.notes");
