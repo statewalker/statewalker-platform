@@ -111,7 +111,7 @@ A fragment exposes a command to the queue in its `fragment.client.jsonc`. The op
 - **Retries and dead letters** are the queue's. A handler that throws is retried up to the subscription's attempts (3 by default); the last failure replies with the error and goes to the dead letters.
 - **A fragment's home** (statewalker-root#410). With `storeOf`, a publish under `fragments.<id>.` goes to the queue on `<id>`'s home (another host, as the route table places it), never queued here instead.
   - The runners of `<id>`'s task-exposed commands lease from that queue, so the task is served there. Its reply's inbox is opened there too, and the publisher takes the reply from it.
-  - Cancel and job reads follow the task to its home.
+  - Cancel and job reads follow the task to its home, also after a reload or from another page (statewalker/statewalker-platform#82): they try this host's queue first, then the homes of the installed fragments placed elsewhere, and take the first that knows the task or job; a home that cannot be reached is skipped, never hiding the others. Nothing per task is kept in page memory: only the homes this page has used (one entry each), so a task left at an old home after a Move is still reached from this page. After a reload, only the current homes are asked.
   - Wildcard subjects name no one fragment and stay on this host, so a wildcard subscription here never sees what is published to a home elsewhere.
   - An unreachable home fails the publish with the store's error (`EHOSTUNREACH` from apps/notes' store).
   - `rehome()` after a Move: runners serve the new home. Tasks left in the old home's queue wait there.

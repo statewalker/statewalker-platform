@@ -160,14 +160,53 @@ export function createSystemTasks(options: SystemTasksOptions): SystemTasks {
   const store: QueueStore = chosen;
   const P = TASKS_PROJECT;
   const own: QueueReaderData = { id: TASKS_PRINCIPAL, destinations: [], admin: true };
+  // Every home this page has used, kept after a Move or a removal: tasks left in an old home's
+  // queue are still cancelled and read there. One entry per home, not per task: bounded.
+  const knownHomes = new Set<QueueStore>();
   /** The queue on `fragment`'s home: another host's, or this one's. */
-  const homeOf = (fragment: string | undefined): QueueStore =>
-    (fragment !== undefined ? options.storeOf?.(fragment) : undefined) ?? store;
-  // The queue each task this host published lives in, when it is not this host's: its cancel and
-  // job reads go there.
-  const taskHomes = new Map<string, QueueStore>();
-  const storeOfTask = (task: string): QueueStore => taskHomes.get(task) ?? store;
-  const jobHomes = new Map<string, QueueStore>();
+  const homeOf = (fragment: string | undefined): QueueStore => {
+    const home = (fragment !== undefined ? options.storeOf?.(fragment) : undefined) ?? store;
+    if (home !== store) knownHomes.add(home);
+    return home;
+  };
+  /**
+   * The queues a task of this host may live in: this host's, then the homes of the installed
+   * fragments placed elsewhere. Asked afresh at each read, never remembered in page memory, so a
+   * cancel or a job read finds a task's home after a reload or from another page
+   * (statewalker-platform#82).
+   */
+  const queues = (): QueueStore[] => {
+    for (const id of slots.getSnapshot(installedFragmentsSlot).keys()) {
+      const home = options.storeOf?.(id);
+      if (home && home !== store) knownHomes.add(home);
+    }
+    return [store, ...knownHomes];
+  };
+  const unknown = (error: unknown) => (error as { code?: unknown })?.code === "ENOENT";
+  /**
+   * `run` on the first queue that knows what it names: this host's first, then the homes. A
+   * queue that does not know it says ENOENT; the first queue's refusal is the answer when none
+   * knows it.
+   */
+  async function onItsQueue<T>(run: (queue: QueueStore) => Promise<T>): Promise<T> {
+    const [here, ...homes] = queues();
+    try {
+      return await run(here as QueueStore);
+    } catch (error) {
+      // This host's queue refuses for another reason than not knowing it: that is the answer.
+      if (!unknown(error)) throw error;
+      // A home that cannot be reached, or does not know it, never hides the others; when none
+      // holds it, this host's refusal is the answer.
+      for (const home of homes) {
+        try {
+          return await run(home);
+        } catch (e) {
+          if (!unknown(e)) onError(e);
+        }
+      }
+      throw error;
+    }
+  }
   const runners = new Map<string, { stop: AbortController; home: QueueStore }>();
   let lastEntries: readonly CommandEntry[] = [];
   // The host-job commands whose subscription was made (or is being made).
@@ -205,7 +244,7 @@ export function createSystemTasks(options: SystemTasksOptions): SystemTasks {
   }
 
   async function cancelTask(task: string, by: string, admin: boolean): Promise<void> {
-    await storeOfTask(task).cancel(P, task, by, { admin });
+    await onItsQueue((queue) => queue.cancel(P, task, by, { admin }));
     running.get(task)?.();
   }
 
@@ -420,11 +459,7 @@ export function createSystemTasks(options: SystemTasksOptions): SystemTasks {
       const task = { subject, ...(payload !== undefined ? { payload } : {}) };
       // To the queue on the fragment's home (statewalker-root#410): never queued here instead.
       const home = homeOf(subjectFragment(subject));
-      const remember = (id: string) => {
-        if (home !== store) taskHomes.set(id, home);
-        return id;
-      };
-      if (wait === false) return { task: remember((await home.publish(P, task, sender)).id) };
+      if (wait === false) return { task: (await home.publish(P, task, sender)).id };
       // A live command's subscription still being made is waited for, not taken for none.
       const making = [...subscribing]
         .filter(([name]) => subjectMatches(`fragments.${name}`, subject))
@@ -449,7 +484,6 @@ export function createSystemTasks(options: SystemTasksOptions): SystemTasks {
           },
           sender,
         );
-        remember(published.id);
         const aborted = new Promise<void>((resolve) => {
           if (context.signal.aborted) resolve();
           else context.signal.addEventListener("abort", () => resolve(), { once: true });
@@ -459,7 +493,8 @@ export function createSystemTasks(options: SystemTasksOptions): SystemTasks {
           if (context.signal.aborted) {
             // The caller gave up: the task is cancelled, a running handler stops.
             try {
-              await cancelTask(published.id, TASKS_PRINCIPAL, true);
+              await home.cancel(P, published.id, TASKS_PRINCIPAL, { admin: true });
+              running.get(published.id)?.();
             } catch (error) {
               onError(error);
             }
@@ -468,7 +503,6 @@ export function createSystemTasks(options: SystemTasksOptions): SystemTasks {
           const [reply] = await home.take(P, inbox.name, reader);
           if (reply) {
             const answer = reply.payload as Record<string, unknown>;
-            if (home !== store && typeof answer?.job === "string") jobHomes.set(answer.job, home);
             return { task: published.id, ...answer };
           }
           seq = await Promise.race([home.waitChange(P, seq, waitMs), aborted.then(() => seq)]);
@@ -483,9 +517,25 @@ export function createSystemTasks(options: SystemTasksOptions): SystemTasks {
       return { cancelled: true };
     },
     async jobs({ task }, context) {
-      const home = storeOfTask(task);
-      const jobs = await home.jobsOf(P, task);
-      if (home !== store) for (const j of jobs) jobHomes.set(j.job, home);
+      // The first queue with jobs of the task: a task not started yet has none anywhere.
+      let home = store;
+      let jobs: TaskJob[] = [];
+      for (const queue of queues()) {
+        let found: TaskJob[];
+        try {
+          found = await queue.jobsOf(P, task);
+        } catch (error) {
+          // This host's own index answers; a home that cannot be reached is skipped.
+          if (queue === store) throw error;
+          onError(error);
+          continue;
+        }
+        if (found.length > 0) {
+          jobs = found;
+          home = queue;
+          break;
+        }
+      }
       if (isUser(context.caller)) return { jobs };
       // A gated caller reads only the jobs of its own tasks: those its job reads would allow.
       const reader = await principalOf(context.caller);
@@ -503,10 +553,18 @@ export function createSystemTasks(options: SystemTasksOptions): SystemTasks {
     async job({ job, after, wait_ms }, context) {
       // The user reads any job (as its holder); a gated caller those of its own tasks.
       const reader = isUser(context.caller) ? TASKS_PRINCIPAL : await principalOf(context.caller);
-      return (jobHomes.get(job) ?? store).waitJob(P, job, reader, {
-        ...(after !== undefined ? { after } : {}),
-        wait_ms: Math.min(Math.max(Number(wait_ms ?? 0), 0), MAX_WAIT_MS),
+      const wait = Math.min(Math.max(Number(wait_ms ?? 0), 0), MAX_WAIT_MS);
+      const from = after !== undefined ? { after } : {};
+      // Found without waiting first: a queue that does not hold the job refuses it at once, and
+      // only the one that holds it is waited on.
+      let found: QueueStore | undefined;
+      const now = await onItsQueue(async (queue) => {
+        const log = await queue.waitJob(P, job, reader, { ...from, wait_ms: 0 });
+        found = queue;
+        return log;
       });
+      if (wait === 0 || !found) return now;
+      return found.waitJob(P, job, reader, { ...from, wait_ms: wait });
     },
   };
 

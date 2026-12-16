@@ -1,0 +1,36 @@
+// The catalog the assistant app's app runtimes are created against (statewalker/statewalker-root#736):
+// the application `org.statewalker.app-assistant` and the tally fragment, with its contribution
+// snapshot. The manifest is that of `fragments/tally/fragment.jsonc` (tests/app-runtime.cellb-node.test.ts
+// checks it).
+import { COMMANDS as TALLY_COMMANDS } from "../fragments/tally/module/index.js";
+
+export const APPLICATION = "org.statewalker.app-assistant";
+export const TALLY = "org.statewalker.tally";
+
+/** @type {import("@statewalker/kernel-legacy.core").RuntimeCatalog} */
+export const catalog = {
+  features: [
+    {
+      $schema: "https://statewalker.dev/schemas/feature/1.json",
+      id: APPLICATION,
+      version: "0.1.0",
+      brand: { name: "Assistant" },
+      includes: [{ fragment: TALLY }],
+    },
+  ],
+  fragments: [
+    {
+      manifest: {
+        $schema:
+          "../../node_modules/@statewalker/kernel-legacy.core/schemas/fragment.v1.schema.json",
+        id: TALLY,
+        version: "0.1.0",
+        name: "Tally",
+        description: "A tally kept by a server half, shown as the server half's own A2UI surface.",
+        engines: { platform: "^0.1.0" },
+        aspects: { server: {}, client: {} },
+      },
+      snapshot: { commands: TALLY_COMMANDS.map((id) => ({ id })), adapters: [], extensions: [] },
+    },
+  ],
+};

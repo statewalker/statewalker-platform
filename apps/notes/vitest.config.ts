@@ -16,10 +16,13 @@ const RUNTIME_SUITE = [
   "tests/secrets.e2e.test.ts",
 ];
 /**
- * Seam 2 of the app runtimes (statewalker/statewalker-root#735): `pnpm test:seam2` runs it, on CellB
+ * Seam 2 of the app runtimes (statewalker/statewalker-root#735, #736): `pnpm test:seam2` runs it, on CellB
  * on Node, after kernel-legacy.core is built.
  */
-const SEAM2_SUITE = ["tests/app-runtime.cellb-node.test.ts"];
+const SEAM2_SUITE = [
+  "tests/app-runtime.cellb-node.test.ts",
+  "tests/app-runtime-fragments.cellb-node.test.ts",
+];
 const runtimeSuite = process.env.NOTES_SUITE === "runtimes";
 const seam2Suite = process.env.NOTES_SUITE === "seam2";
 
