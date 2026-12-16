@@ -1,0 +1,53 @@
+// A fragment's own Worker on Cloudflare (statewalker/statewalker-root#742; src/hosts/cloudflare.ts):
+// its instances, one FragmentDO per (app runtime, fragment), and the entrypoint the app runtime's
+// Worker calls through its service binding. The build writes one entry module per fragment with a
+// server half (scripts/build.ts `buildCloudflare`):
+//
+//   import fragment from "…/fragments/<folder>/index.ts";
+//   export const { FragmentDO, FragmentEntrypoint } = fragmentWorker(fragment);
+//
+// The entrypoint reaches only instances of its own fragment: a name that is not
+// "<app runtime>/<this fragment's id>" is refused, and `invoke` always runs this fragment's
+// methods, whatever id the caller sent. The instance answers only the methods of the fragment kind
+// (src/cells/rpc.ts `dispatch`), as on every host.
+
+import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
+import { type AnyFragment, newCatalog } from "@statewalker/core.kernel";
+import type { CellNamespace } from "../cells/env.ts";
+import { FragmentCell } from "../cells/fragment-cell.ts";
+import { dispatch, type MethodOf } from "../cells/rpc.ts";
+import { type FragmentService, runtimeOf } from "./cloudflare.ts";
+
+interface FragmentEnv {
+  INSTANCE: CellNamespace<FragmentCell, MethodOf<"fragment">>;
+}
+
+export function fragmentWorker(fragment: AnyFragment) {
+  const catalog = newCatalog([], [fragment]);
+
+  class FragmentDO extends DurableObject {
+    cell = new FragmentCell(this.ctx.storage, catalog);
+
+    call(method: string, args: unknown[] = []) {
+      return dispatch("fragment", this.cell, method, args);
+    }
+  }
+
+  class FragmentEntrypoint extends WorkerEntrypoint<FragmentEnv> implements FragmentService {
+    async call(name: string, method: string, args: unknown[] = []) {
+      const runtime = runtimeOf(name, fragment.id);
+      if (!runtime) throw new Error(`"${name}" is not an instance of "${fragment.id}"`);
+      const sent =
+        method === "invoke" ? [runtime, fragment.id, ...(args as unknown[]).slice(2)] : args;
+      // biome-ignore lint/suspicious/noExplicitAny: the method arrives as a string; the instance checks it
+      return this.env.INSTANCE.getByName(name).call(method as any, sent as any);
+    }
+
+    /** No route: instances are reached only through the app runtime's binding. */
+    fetch() {
+      return new Response("Not found", { status: 404 });
+    }
+  }
+
+  return { FragmentDO, FragmentEntrypoint };
+}

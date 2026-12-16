@@ -1,5 +1,8 @@
 // PROTOTYPE: the Worker. Three Durable Object classes, each a thin shell over a host-free cell,
-// and a JSON API. Runs unchanged on workerd and CellB (wrangler.jsonc).
+// and a JSON API. Runs unchanged on workerd and CellB (wrangler.jsonc). On Cloudflare it is the
+// app runtime's Worker: FragmentDO is not bound there, each fragment's instances live in that
+// fragment's own Worker, reached through a service binding (src/hosts/cloudflare.ts `cellEnv`,
+// src/hosts/fragment-worker.ts).
 //
 // Simplified against kernel-legacy.core (NOTES.md §3): one Worker holds every class ("stub" placement of
 // do-active-runtime); one generic FragmentDO hosts every fragment's server half, named
@@ -23,6 +26,7 @@ import { ProfileCell } from "../cells/profile-cell.ts";
 import { dispatch, type Kind } from "../cells/rpc.ts";
 import { type ConnectionKind, RuntimeCell } from "../cells/runtime-cell.ts";
 import { socketPort } from "../views/runtime-views.ts";
+import { cellEnv } from "./cloudflare.ts";
 import { edge } from "./edge.ts";
 
 declare const WebSocketPair: new () => { 0: WebSocket; 1: WebSocket & { accept(): void } };
@@ -38,7 +42,7 @@ abstract class Cell extends DurableObject<Env> {
 
 export class AppRuntimeDO extends Cell {
   kind = "runtime" as const;
-  cell = new RuntimeCell(this.ctx.storage, this.env, catalog, {
+  cell = new RuntimeCell(this.ctx.storage, cellEnv(this.env), catalog, {
     set: (at) => void this.ctx.storage.setAlarm(at),
     delete: () => void this.ctx.storage.deleteAlarm(),
   });
@@ -85,5 +89,5 @@ export class ProfileDO extends Cell {
 }
 
 export default {
-  fetch: (request: Request, env: Env): Promise<Response> => edge(request, env),
+  fetch: (request: Request, env: Env): Promise<Response> => edge(request, cellEnv(env)),
 };
