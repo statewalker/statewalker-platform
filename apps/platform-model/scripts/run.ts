@@ -1,8 +1,13 @@
-// PROTOTYPE: runs scripts/scenario.ts on one host: `node scripts/run.ts node|workerd|cellb|browser`.
+// PROTOTYPE: runs scripts/scenario.ts on one host:
+// `node scripts/run.ts node|workerd|cloudflare|cellb|browser`.
 //   node     the cells in this process (src/hosts/local-host.ts); sleep = drop every live cell
 //   workerd  `workerd serve` with a generated config.capnp over src/hosts/worker.ts bundled by
 //            Rolldown (scripts/build.ts); only the `sqlite` files backend; sleep = process
 //            restart; storage on disk in data/workerd
+//   cloudflare  `wrangler dev` (local mode) over the Cloudflare deployment scripts/build.ts
+//            generates from the catalog: the app runtime's Worker with service bindings to one
+//            Worker per fragment server half (statewalker/statewalker-root#742); sleep = process
+//            restart; storage in data/cloudflare
 //   cellb    @statewalker/cellb's loadProject over wrangler.jsonc, in this process; sleep =
 //            close the project and load it again over the same data directory (data/cellb)
 //   browser  CellB in a Dedicated Worker of a headless Chromium page (web/, built into web/build);
@@ -26,7 +31,7 @@ import { catalog } from "../apps/catalog.ts";
 import { localHost } from "../src/hosts/local-host.ts";
 import { type Port, socketPort } from "../src/views/runtime-views.ts";
 import { Subscriber } from "../src/views/subscriber.ts";
-import { buildWeb, buildWorkerd, root } from "./build.ts";
+import { buildCloudflare, buildWeb, buildWorkerd, root } from "./build.ts";
 import { fileDoStorages } from "./file-do-storage.ts";
 import { s3Target } from "./s3-target.ts";
 import {
@@ -119,24 +124,42 @@ const app :Workerd.Worker = (
 `,
   );
   const bin = createRequire(import.meta.url).resolve("workerd/bin/workerd");
+  await runServer("workerd", 8799, bin, ["serve", `${root}workerd/config.capnp`]);
+}
+
+/**
+ * The scenario against a server in a process of its own at 127.0.0.1:`port` (workerd, `wrangler
+ * dev`), with a process restart as the sleep: `command args` is spawned, the scenario runs over
+ * HTTP and WebSockets, and the server is stopped.
+ */
+async function runServer(
+  label: string,
+  port: number,
+  command: string,
+  args: string[],
+  env: NodeJS.ProcessEnv = process.env,
+) {
+  const base = `127.0.0.1:${port}`;
   let proc: ChildProcess | undefined;
   const start = async () => {
     // its own process group: `workerd/bin/workerd` may be the package's Node wrapper (pnpm runs no
-    // postinstall to replace it), which spawns the real server; stopping the group stops both
-    proc = spawn(bin, ["serve", `${root}workerd/config.capnp`], {
+    // postinstall to replace it), which spawns the real server, and wrangler spawns workerd;
+    // stopping the group stops them all
+    proc = spawn(command, args, {
       stdio: ["ignore", "inherit", "inherit"],
       detached: true,
+      env,
     });
-    for (let i = 0; i < 100; i++) {
+    for (let i = 0; i < 600; i++) {
       try {
-        await fetch("http://127.0.0.1:8799/");
+        await fetch(`http://${base}/`);
         return;
       } catch {
         await new Promise((r) => setTimeout(r, 100));
       }
     }
     await stop();
-    throw new Error("workerd did not start");
+    throw new Error(`${label} did not start`);
   };
   // Stops the whole group (the wrapper may have exited while the server lives on), then waits
   // until the port answers no more: the next start must meet the new server, not the old one.
@@ -149,18 +172,17 @@ const app :Workerd.Worker = (
     }
     for (let i = 0; i < 100; i++) {
       try {
-        await fetch("http://127.0.0.1:8799/", { signal: AbortSignal.timeout(500) });
+        await fetch(`http://${base}/`, { signal: AbortSignal.timeout(500) });
       } catch {
         return;
       }
       await new Promise((r) => setTimeout(r, 100));
     }
-    throw new Error("workerd did not stop");
+    throw new Error(`${label} did not stop`);
   };
   await start();
   try {
-    const fetcher: Fetcher = (req) =>
-      fetch(req.url.replace("http://local", "http://127.0.0.1:8799"), req);
+    const fetcher: Fetcher = (req) => fetch(req.url.replace("http://local", `http://${base}`), req);
     const login = devLogin(fetcher);
     const api = viaFetch(fetcher, login);
     const restart = async () => {
@@ -173,24 +195,66 @@ const app :Workerd.Worker = (
       const token = await login(userOf(name));
       return new Promise<Port>((resolve, reject) => {
         const ws = new WebSocket(
-          `ws://127.0.0.1:8799/ws/${kind}/${encodeURIComponent(name)}?token=${token}`,
+          `ws://${base}/ws/${kind}/${encodeURIComponent(name)}?token=${token}`,
         );
         sockets.push(ws);
         ws.onopen = () => resolve(socketPort(ws));
-        ws.onerror = () => reject(new Error("no WebSocket to workerd"));
+        ws.onerror = () => reject(new Error(`no WebSocket to ${label}`));
       });
     };
     await scenario({
       api,
       connect,
       restart,
-      s3: await s3Target("workerd"),
+      s3: await s3Target(label),
       edge: { fetch: fetcher, login },
     });
     for (const ws of sockets.splice(0)) ws.close();
   } finally {
     await stop();
   }
+}
+
+/**
+ * The Cloudflare deployment (statewalker/statewalker-root#742) under `wrangler dev`, in local mode:
+ * the app runtime's Worker and one Worker per fragment server half, as scripts/build.ts
+ * `buildCloudflare` generates them from the catalog, in one wrangler process (`-c` per Worker, the
+ * app runtime's first: it serves the port, the others are reached only through its service
+ * bindings). Storage persists in data/cloudflare; sleep = stopping wrangler and starting it again.
+ * Nothing is deployed and no account is used.
+ */
+async function runCloudflare() {
+  const data = `${root}data/cloudflare`;
+  rmSync(data, { recursive: true, force: true });
+  mkdirSync(data, { recursive: true });
+  const { folders } = await buildCloudflare();
+  const bin = `${root}node_modules/.bin/wrangler`;
+  const args = [
+    "dev",
+    ...folders.flatMap((f) => ["-c", `${f}/wrangler.json`]),
+    "--local",
+    "--ip",
+    "127.0.0.1",
+    "--port",
+    "8798",
+    "--inspector-port",
+    "0",
+    "--persist-to",
+    data,
+    "--show-interactive-dev-session=false",
+    "--log-level",
+    "warn",
+    // the scenario inspects the Durable Objects through the debug routes
+    ...Object.entries({ DEBUG_API: "1", ...authVars() }).flatMap(([k, v]) => [
+      "--var",
+      `${k}:${v}`,
+    ]),
+  ];
+  await runServer("cloudflare", 8798, bin, args, {
+    ...process.env,
+    WRANGLER_SEND_METRICS: "false",
+    CI: process.env.CI ?? "1",
+  });
 }
 
 /** A CellB project folder for this prototype's Worker: wrangler.jsonc with `vars` added (the
@@ -1061,10 +1125,12 @@ async function serve() {
 const hosts: Record<string, () => Promise<void>> = {
   node: runNode,
   workerd: runWorkerd,
+  cloudflare: runCloudflare,
   cellb: runCellb,
   browser: runBrowser,
   serve,
 };
 const run = hosts[host];
-if (!run) throw new Error(`Unknown host "${host}": node, workerd, cellb, browser or serve`);
+if (!run)
+  throw new Error(`Unknown host "${host}": node, workerd, cloudflare, cellb, browser or serve`);
 await run();

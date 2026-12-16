@@ -119,7 +119,9 @@ jobs:
   # while its modules move to packages/ and fragments/ (#759): the `ci` job builds, typechecks and
   # tests it with every package. Here: its own Biome configuration (`biome check .`, never its
   # `lint` script, which rewrites), then each host running the same steps: Node, workerd, CellB on
-  # Node, and CellB in a headless Chromium.
+  # Node, CellB in a headless Chromium, and the Cloudflare deployment (the app runtime's Worker with
+  # service bindings to one Worker per fragment, generated from the catalog) under `wrangler dev`
+  # in local mode: no account, nothing deployed (statewalker/statewalker-root#742).
   platform-model:
     name: platform-model (${{ matrix.host }})
     runs-on: ubuntu-latest
@@ -129,7 +131,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        host: [node, workerd, cellb, browser]
+        host: [node, workerd, cellb, browser, cloudflare]
     defaults:
       run:
         working-directory: apps/platform-model

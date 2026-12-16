@@ -17,7 +17,8 @@
     "cellb": "node scripts/run.ts cellb",
     "browser": "node scripts/run.ts browser",
     "serve": "node scripts/run.ts serve",
-    "all": "vitest run && tsc --noEmit && node scripts/run.ts workerd && node scripts/run.ts cellb && node scripts/run.ts browser"
+    "all": "vitest run && tsc --noEmit && node scripts/run.ts workerd && node scripts/run.ts cellb && node scripts/run.ts browser",
+    "cloudflare": "node scripts/run.ts cloudflare"
   },
   "devDependencies": {
     "@a2ui/web_core": "catalog:",
@@ -73,7 +74,8 @@
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
-    "workerd": "catalog:"
+    "workerd": "catalog:",
+    "wrangler": "catalog:"
   },
   "dependencies": {
     "@statewalker/core.a2ui": "workspace:^",
