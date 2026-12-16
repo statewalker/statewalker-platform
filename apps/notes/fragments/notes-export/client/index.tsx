@@ -6,31 +6,11 @@
 import { commands, servers } from "@statewalker/client.core";
 import { Button, Card, CardContent, CardHeader, CardTitle } from "@statewalker/ui.view.shadcn";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { createExportsStore } from "./exports.js";
 
 const ID = "org.statewalker.notes-export";
 const LIST_NOTES = "org.statewalker.notes/list-notes";
 const server = servers.of(ID);
-
-/** One export, as the server half keeps it. */
-interface Export {
-  readonly id: number;
-  readonly count: number;
-  readonly text: string;
-  readonly at: number;
-}
-
-let exports: readonly Export[] = [];
-let failure: string | undefined;
-const listeners = new Set<() => void>();
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-};
-const changed = () => {
-  for (const listener of [...listeners]) listener();
-};
 
 async function call(path: string, init?: RequestInit): Promise<unknown> {
   if (!server.available())
@@ -42,30 +22,10 @@ async function call(path: string, init?: RequestInit): Promise<unknown> {
   return body ? JSON.parse(body) : undefined;
 }
 
-/** Read the exports again from the server half. */
-async function refresh(): Promise<void> {
-  try {
-    exports = ((await call("exports")) as { exports: Export[] }).exports;
-    failure = undefined;
-  } catch (error) {
-    failure = error instanceof Error ? error.message : String(error);
-  }
-  changed();
-}
-
-async function save(notes: readonly { text: string }[], callId?: string): Promise<Export> {
-  const saved = (await call("exports", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      notes: notes.map(({ text }) => ({ text })),
-      ...(callId ? { call: callId } : {}),
-    }),
-  })) as Export;
-  exports = [...exports.filter((e) => e.id !== saved.id), saved];
-  changed();
-  return saved;
-}
+// The exports the view lists: a read sent before a save answered never drops it
+// (statewalker/statewalker-platform#160).
+const store = createExportsStore(call);
+const { subscribe, refresh, save, notify: changed } = store;
 
 /** The action on the notes view: export the notes as shown. */
 export async function exportAction({
@@ -338,8 +298,8 @@ const commandsServed = () => commands.list().some((c) => c.id === "system.tasks/
 
 /** The Exports view: every export, newest first. */
 export function ExportsView() {
-  const all = useSyncExternalStore(subscribe, () => exports);
-  const error = useSyncExternalStore(subscribe, () => failure);
+  const all = useSyncExternalStore(subscribe, store.exports);
+  const error = useSyncExternalStore(subscribe, store.failure);
   // The DO is read as the view opens; the count shows once that read has answered.
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
