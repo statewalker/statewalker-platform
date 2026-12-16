@@ -7,7 +7,7 @@ the build, the launch configurations, the boot of the kernel and the core fragme
 ServiceWorker and shard worker, comes from two packages:
 
 - [`@statewalker/app-shell.node`](../../packages/app-shell.node): the `app-shell` command, which
-  builds the app into `dist/` and launches it (`browser`, `node`, `wrangler`, `celld`), and the
+  builds the app into `dist/` and launches it (`browser`, `node`, `wrangler`), and the
   same `launch` for the tests;
 - [`@statewalker/app-shell.browser`](../../packages/app-shell.browser): `startApp`, which reads
   `launch.json`, boots the platform with the server halves where the launch configuration runs
@@ -16,7 +16,7 @@ ServiceWorker and shard worker, comes from two packages:
 ```sh
 pnpm --filter @statewalker/template.app... run build   # from the repository root
 cd apps/template
-pnpm start:browser    # or start:node, start:wrangler, start:celld
+pnpm start:browser    # or start:node, start:wrangler
 ```
 
 ## The five steps
@@ -45,7 +45,6 @@ pnpm start:browser    # or start:node, start:wrangler, start:celld
 | `pnpm start:browser`   | CellB in the page's origin: a ServiceWorker and shard workers, OPFS    |
 | `pnpm start:node`      | CellB on Node, one fragment host for every server half                 |
 | `pnpm start:wrangler`  | `wrangler dev`, one per server half, behind the app's server           |
-| `pnpm start:celld`     | `celld dev` (the binary at `CELLD_BIN`, else `~/.cache/celld/celld`)   |
 
 Each prints the URL it serves (`--port`, else `PORT`, else 4173). `pnpm start` is `browser`.
 

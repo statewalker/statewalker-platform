@@ -4,8 +4,7 @@
 //
 //   browser   CellB in the page's origin: a ServiceWorker routing to a pool of shard workers;
 //   node      CellB on Node: one fragment host serving every server half;
-//   wrangler  `wrangler dev` behind the app's server;
-//   celld     `celld dev` behind the app's server.
+//   wrangler  `wrangler dev` behind the app's server.
 //
 // Which of them run: @statewalker/app-shell.node/runtimes (`NOTES_RUNTIMES`, statewalker/statewalker-root#279).
 //
@@ -79,7 +78,7 @@ const notesOf = (page: Page) =>
     (r.json as { notes: { text: string }[] }).notes.map((n) => n.text),
   );
 
-for (const mode of runtimes(["browser", "node", "wrangler", "celld"])) {
+for (const mode of runtimes(["browser", "node", "wrangler"])) {
   describe(`launch configuration: ${mode}`, () => {
     let app: Launched;
     let data: string | undefined;
@@ -324,9 +323,9 @@ for (const mode of runtimes(["browser", "node", "wrangler", "celld"])) {
       60_000,
     );
 
-    // statewalker/statewalker-kernel#78: a server half's own `wrangler dev` (or `celld dev`) port,
+    // statewalker/statewalker-kernel#78: a server half's own `wrangler dev` port,
     // which a page could find, reaches no DO: only what this launch's server forwards does.
-    it.skipIf(mode !== "wrangler" && mode !== "celld")(
+    it.skipIf(mode !== "wrangler")(
       "answers on a Worker's own port only what the launch server forwards",
       async () => {
         const bases = app.workerBases?.() ?? new Map<string, string>();

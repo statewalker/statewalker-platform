@@ -1,7 +1,8 @@
-// The class migrations the wrangler and celld launches apply or refuse themselves
+// The class migrations the wrangler launch applies itself
 // (scripts/dev-migrations.mjs, statewalker/statewalker-root#543): wrangler dev keeps a Durable Object
 // class's storage under its name and ignores `migrations`, so the launch carries a renamed class's
-// objects over and deletes a deleted class's; celld refuses all but new SQLite classes.
+// objects over and deletes a deleted class's. `unsupportedMigrations` names what a runtime
+// applying only some keys would refuse.
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

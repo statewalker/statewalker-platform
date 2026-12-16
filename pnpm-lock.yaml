@@ -176,31 +176,31 @@ catalogs:
       version: 0.5.1
     '@statewalker/webrun-files':
       specifier: ^0.12.0
-      version: 0.12.0
+      version: 0.12.1
     '@statewalker/webrun-files-browser':
       specifier: ^0.12.0
-      version: 0.12.0
+      version: 0.12.1
     '@statewalker/webrun-files-composite':
       specifier: ^0.12.0
-      version: 0.12.0
+      version: 0.12.1
     '@statewalker/webrun-files-http':
       specifier: ^0.12.0
-      version: 0.12.0
+      version: 0.12.1
     '@statewalker/webrun-files-mem':
       specifier: ^0.12.0
-      version: 0.12.0
+      version: 0.12.1
     '@statewalker/webrun-files-node':
       specifier: ^0.12.0
-      version: 0.12.0
+      version: 0.12.1
     '@statewalker/webrun-files-rpc':
       specifier: ^0.3.0
-      version: 0.3.0
+      version: 0.3.1
     '@statewalker/webrun-files-s3':
       specifier: ^0.12.0
-      version: 0.12.0
+      version: 0.12.2
     '@statewalker/webrun-files-sqlite':
       specifier: ^0.13.1
-      version: 0.13.1
+      version: 0.13.3
     '@statewalker/webrun-modules':
       specifier: ^0.4.0
       version: 0.4.0
@@ -410,7 +410,7 @@ importers:
         version: link:../../packages/app-shell.browser
       '@statewalker/cellb':
         specifier: 'catalog:'
-        version: 0.21.1(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.0))(esbuild@0.28.2)(typescript@7.0.2)
+        version: 0.21.1(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(typescript@7.0.2)
       '@statewalker/client.core':
         specifier: workspace:^
         version: link:../../packages/client.core
@@ -464,7 +464,7 @@ importers:
         version: link:../../packages-react/ui.view.shadcn
       '@statewalker/webrun-files-mem':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       dockview-react:
         specifier: 'catalog:'
         version: 8.9.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -483,7 +483,7 @@ importers:
         version: link:../../packages/app-shell.node
       '@statewalker/cellb-ingress':
         specifier: 'catalog:'
-        version: '@statewalker/cellb@0.26.0(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.0))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)'
+        version: '@statewalker/cellb@0.26.0(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)'
       '@tailwindcss/cli':
         specifier: 'catalog:'
         version: 4.3.5
@@ -573,7 +573,7 @@ importers:
         version: link:../../packages/app-shell.browser
       '@statewalker/cellb':
         specifier: 'catalog:'
-        version: 0.21.1(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.0))(esbuild@0.28.2)(typescript@7.0.2)
+        version: 0.21.1(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(typescript@7.0.2)
       '@statewalker/client.core':
         specifier: workspace:^
         version: link:../../packages/client.core
@@ -636,22 +636,22 @@ importers:
         version: link:../../packages-react/ui.view.shadcn
       '@statewalker/webrun-files':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@statewalker/webrun-files-browser':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@statewalker/webrun-files-composite':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@statewalker/webrun-files-http':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@statewalker/webrun-files-mem':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@statewalker/webrun-files-s3':
         specifier: 'catalog:'
-        version: 0.12.0(@aws-sdk/client-s3@3.1186.0)
+        version: 0.12.2(@aws-sdk/client-s3@3.1186.0)
       dockview-react:
         specifier: 'catalog:'
         version: 8.9.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -733,7 +733,7 @@ importers:
         version: link:../../packages/app-shell.browser
       '@statewalker/cellb':
         specifier: 'catalog:'
-        version: 0.21.1(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.0))(esbuild@0.28.2)(typescript@7.0.2)
+        version: 0.21.1(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(typescript@7.0.2)
       '@statewalker/client.core':
         specifier: workspace:^
         version: link:../../packages/client.core
@@ -790,7 +790,7 @@ importers:
         version: link:../../packages-react/ui.view.shadcn
       '@statewalker/webrun-files-mem':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.108.3(@types/react@19.3.0)(react@19.3.1)
@@ -818,7 +818,7 @@ importers:
         version: link:../../packages/app-shell.node
       '@statewalker/cellb-ingress':
         specifier: 'catalog:'
-        version: '@statewalker/cellb@0.26.0(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.0))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)'
+        version: '@statewalker/cellb@0.26.0(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)'
       '@tailwindcss/cli':
         specifier: 'catalog:'
         version: 4.3.5
@@ -855,6 +855,9 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.0.3(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      workerd:
+        specifier: 'catalog:'
+        version: 1.20261210.1
       wrangler:
         specifier: 'catalog:'
         version: 4.173.1(@types/node@26.6.4)(vitest@5.0.3(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
@@ -945,7 +948,7 @@ importers:
         version: 3.54.1-build1
       '@statewalker/cellb':
         specifier: catalog:platform
-        version: 0.26.0(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.0))(esbuild@0.28.2)(sharp@0.35.5(@types/node@24.19.5))(typescript@7.0.2)
+        version: 0.26.0(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@24.19.5))(typescript@7.0.2)
       '@statewalker/db-sqlite-do':
         specifier: 'catalog:'
         version: 0.1.4
@@ -963,25 +966,25 @@ importers:
         version: 0.3.1
       '@statewalker/webrun-files':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@statewalker/webrun-files-browser':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@statewalker/webrun-files-mem':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@statewalker/webrun-files-node':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@statewalker/webrun-files-rpc':
         specifier: 'catalog:'
-        version: 0.3.0
+        version: 0.3.1
       '@statewalker/webrun-files-s3':
         specifier: 'catalog:'
-        version: 0.12.0(@aws-sdk/client-s3@3.1186.0)
+        version: 0.12.2(@aws-sdk/client-s3@3.1186.0)
       '@statewalker/webrun-files-sqlite':
         specifier: 'catalog:'
-        version: 0.13.1
+        version: 0.13.3
       '@statewalker/webrun-views':
         specifier: 'catalog:'
         version: 0.3.0
@@ -1050,7 +1053,7 @@ importers:
     dependencies:
       '@statewalker/cellb':
         specifier: 'catalog:'
-        version: 0.21.1(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.0))(esbuild@0.28.2)(typescript@7.0.2)
+        version: 0.21.1(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(typescript@7.0.2)
       '@statewalker/kernel-legacy.core':
         specifier: workspace:^
         version: link:../../packages/kernel-legacy.core
@@ -1068,10 +1071,10 @@ importers:
         version: link:../../fragments/system.security
       '@statewalker/webrun-files':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@statewalker/webrun-files-mem':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -1129,7 +1132,7 @@ importers:
         version: link:../../packages-react/ui.view.shadcn
       '@statewalker/webrun-files-mem':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       dockview-react:
         specifier: 'catalog:'
         version: 8.9.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -1145,7 +1148,7 @@ importers:
         version: link:../../packages/app-shell.node
       '@statewalker/cellb-ingress':
         specifier: 'catalog:'
-        version: '@statewalker/cellb@0.26.0(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.0))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)'
+        version: '@statewalker/cellb@0.26.0(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)'
       '@tailwindcss/cli':
         specifier: 'catalog:'
         version: 4.3.5
@@ -1792,7 +1795,7 @@ importers:
         version: link:../shell.core
       '@statewalker/webrun-files':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@statewalker/workspace.core':
         specifier: workspace:^
         version: link:../../packages/workspace.core
@@ -1802,7 +1805,7 @@ importers:
     devDependencies:
       '@statewalker/webrun-files-mem':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       tsdown:
         specifier: 'catalog:'
         version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)
@@ -1900,10 +1903,10 @@ importers:
         version: link:../shell.core
       '@statewalker/webrun-files':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@statewalker/webrun-files-mem':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@statewalker/workspace.core':
         specifier: workspace:^
         version: link:../../packages/workspace.core
@@ -1931,17 +1934,17 @@ importers:
         version: 0.1.4
       '@statewalker/webrun-files':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@statewalker/webrun-files-node':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@statewalker/workspace.core':
         specifier: workspace:^
         version: link:../../packages/workspace.core
     devDependencies:
       '@statewalker/webrun-files-mem':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.4
@@ -1971,14 +1974,14 @@ importers:
         version: 0.2.6
       '@statewalker/webrun-files':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@statewalker/workspace.core':
         specifier: workspace:^
         version: link:../../packages/workspace.core
     devDependencies:
       '@statewalker/webrun-files-mem':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       tsdown:
         specifier: 'catalog:'
         version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)
@@ -2135,10 +2138,10 @@ importers:
     devDependencies:
       '@statewalker/webrun-files':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@statewalker/webrun-files-mem':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       tsdown:
         specifier: 'catalog:'
         version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)
@@ -2284,14 +2287,14 @@ importers:
         version: link:../webapp.core
       '@statewalker/webrun-site-host':
         specifier: 'catalog:'
-        version: 0.4.0(@statewalker/webrun-files@0.12.0)
+        version: 0.4.0(@statewalker/webrun-files@0.12.1)
       '@statewalker/workspace.core':
         specifier: workspace:^
         version: link:../../packages/workspace.core
     devDependencies:
       '@statewalker/webrun-files-mem':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.4
@@ -2309,23 +2312,23 @@ importers:
     dependencies:
       '@statewalker/webrun-files':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@statewalker/webrun-modules':
         specifier: 'catalog:'
         version: 0.4.0
       '@statewalker/webrun-site-builder':
         specifier: 'catalog:'
-        version: 0.3.1(@statewalker/webrun-files@0.12.0)
+        version: 0.3.1(@statewalker/webrun-files@0.12.1)
       '@statewalker/webrun-site-host':
         specifier: 'catalog:'
-        version: 0.4.0(@statewalker/webrun-files@0.12.0)
+        version: 0.4.0(@statewalker/webrun-files@0.12.1)
       '@statewalker/workspace.core':
         specifier: workspace:^
         version: link:../../packages/workspace.core
     devDependencies:
       '@statewalker/webrun-files-mem':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.4
@@ -2364,10 +2367,10 @@ importers:
         version: 0.4.0
       '@statewalker/webrun-files':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@statewalker/webrun-files-composite':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@statewalker/workspace.core':
         specifier: workspace:^
         version: link:../../packages/workspace.core
@@ -2377,7 +2380,7 @@ importers:
         version: 0.4.0
       '@statewalker/webrun-files-mem':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.4
@@ -2404,10 +2407,10 @@ importers:
         version: 0.1.4
       '@statewalker/webrun-files':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@statewalker/webrun-files-browser':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@statewalker/workspace.core':
         specifier: workspace:^
         version: link:../../packages/workspace.core
@@ -2494,10 +2497,10 @@ importers:
     devDependencies:
       '@statewalker/webrun-files':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@statewalker/webrun-files-mem':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@testing-library/jest-dom':
         specifier: 'catalog:'
         version: 8.0.0(@testing-library/dom@10.4.2)(vitest@5.0.3(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
@@ -2612,7 +2615,7 @@ importers:
         version: 3.54.1-build1
       '@statewalker/cellb':
         specifier: 'catalog:'
-        version: 0.21.1(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.0))(esbuild@0.28.2)(typescript@7.0.2)
+        version: 0.21.1(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(typescript@7.0.2)
       '@statewalker/client.core':
         specifier: workspace:^
         version: link:../client.core
@@ -2676,7 +2679,7 @@ importers:
     dependencies:
       '@statewalker/cellb':
         specifier: 'catalog:'
-        version: 0.21.1(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.0))(esbuild@0.28.2)(typescript@7.0.2)
+        version: 0.21.1(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(typescript@7.0.2)
       '@statewalker/fragment-build.node':
         specifier: workspace:^
         version: link:../fragment-build.node
@@ -2692,12 +2695,18 @@ importers:
       '@statewalker/system.tasks':
         specifier: workspace:^
         version: link:../../fragments/system.tasks
+      esbuild:
+        specifier: 'catalog:'
+        version: 0.28.2
       semver:
         specifier: 'catalog:'
         version: 7.8.6
       vite:
         specifier: 'catalog:'
         version: 8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
+      workerd:
+        specifier: 'catalog:'
+        version: 1.20261210.1
       ws:
         specifier: 'catalog:'
         version: 8.23.0
@@ -2787,7 +2796,7 @@ importers:
     dependencies:
       '@statewalker/webrun-files':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@statewalker/webrun-views':
         specifier: 'catalog:'
         version: 0.3.0
@@ -2821,13 +2830,13 @@ importers:
         version: 0.1.4
       '@statewalker/webrun-files':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@statewalker/webrun-files-rpc':
         specifier: 'catalog:'
-        version: 0.3.0
+        version: 0.3.1
       '@statewalker/webrun-files-sqlite':
         specifier: 'catalog:'
-        version: 0.13.1
+        version: 0.13.3
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -2867,13 +2876,13 @@ importers:
     dependencies:
       '@statewalker/webrun-files':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@statewalker/webrun-files-composite':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@statewalker/webrun-files-mem':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -3016,7 +3025,7 @@ importers:
         version: 0.2.6
       '@statewalker/webrun-files':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@statewalker/workspace.core':
         specifier: workspace:^
         version: link:../workspace.core
@@ -3029,7 +3038,7 @@ importers:
     devDependencies:
       '@statewalker/webrun-files-mem':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.4
@@ -3068,17 +3077,17 @@ importers:
         version: 0.1.4
       '@statewalker/webrun-files':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@statewalker/webrun-files-browser':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@statewalker/workspace.core':
         specifier: workspace:^
         version: link:../workspace.core
     devDependencies:
       '@statewalker/webrun-files-mem':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       jsdom:
         specifier: 'catalog:'
         version: 31.0.1(@noble/hashes@2.4.0)
@@ -3108,7 +3117,7 @@ importers:
         version: 0.4.0(@types/json-schema@7.0.15)(zod-to-json-schema@3.25.2(zod@4.6.6))(zod@4.6.6)
       '@statewalker/webrun-files':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@statewalker/workspace.core':
         specifier: workspace:^
         version: link:../workspace.core
@@ -3145,14 +3154,14 @@ importers:
         version: 0.5.1
       '@statewalker/webrun-files':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@statewalker/webrun-files-composite':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
     devDependencies:
       '@statewalker/webrun-files-mem':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       tsdown:
         specifier: 'catalog:'
         version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)
@@ -6800,38 +6809,38 @@ packages:
   '@statewalker/webrun-content-store@0.3.0':
     resolution: {integrity: sha512-rcepRgn25atLduPkvmW8YtGsEWlt8/3/Trc+LtFexi4XS1CbtAIbvVmVW9aVqSLQLHwjPg2CwASWzfKwM3PkIA==}
 
-  '@statewalker/webrun-files-browser@0.12.0':
-    resolution: {integrity: sha512-HZhkQAHM3qGE77VlKvRdFxA5xHx4Do+4gOTF7Jm0omi6OHDNyUYpDKEmSKXweWFtMtmpqHtuP2r9qjW6w1PAbg==}
+  '@statewalker/webrun-files-browser@0.12.1':
+    resolution: {integrity: sha512-QZRhk9CXW1hGKFANlZq+LzQTngQ7ntr9Wc7D/Bd/LVMrvAuNQSUZV3pe2VSkzkyCDTC2DiBSHni8lRcyETT3fA==}
 
-  '@statewalker/webrun-files-composite@0.12.0':
-    resolution: {integrity: sha512-scqOp+4wilxgJvVGB+e5aAMATmSkMS6U38nIf9qavTwWW4+wPlWvhlw7HjwAoZf6fyZzFdeBjxiK05pdeDvLVQ==}
+  '@statewalker/webrun-files-composite@0.12.1':
+    resolution: {integrity: sha512-D+0mjEd/hVZA4PILVS3gyysacjZTnadh69TKTTuUJY1fCPTXdi6Ia3B2wi1a2koEpNt/kT/i6D/8nJbD9xDfdQ==}
 
-  '@statewalker/webrun-files-http@0.12.0':
-    resolution: {integrity: sha512-0UrGoE4jfY06LOnL/5Z7YOKLtEi79FTxJlnGIPSCW97RyB4L7RLmbamJHQYr8JrA75oe1VMHSYE0mrwAqLOTNw==}
+  '@statewalker/webrun-files-http@0.12.1':
+    resolution: {integrity: sha512-gtbf637fCP/X0pyiyU+PKj21U5ht6mkGlY7+eGsX+I13poycVSAA3Pc2zFGUyR8TPWE1shCV3YxtSv8ZKy/XKQ==}
 
-  '@statewalker/webrun-files-mem@0.12.0':
-    resolution: {integrity: sha512-q8UZAUs3YIvJDPkYKHFvOhBTas0IKP41SJKDVQwxJbmcGrMyH2AbNRltX086VfA6PhO5TXoQW/UQNAEhUOGGUA==}
+  '@statewalker/webrun-files-mem@0.12.1':
+    resolution: {integrity: sha512-LX7Byo1Hosaxsq1ReN009um60YmiwpDK3lWZGHUwOL6fA3yFGDXFZD6x0rvpkJ+lVXSGtQdABgrMGNKl3PLirA==}
 
-  '@statewalker/webrun-files-node@0.12.0':
-    resolution: {integrity: sha512-csbL7FFDwvizDTLEEYEBQmCzRinlX5MI32RJjmxuzCzz5i49qkVkc/znbYwZ4Zm13R+baQ9yqbR2RsnhCjq9EA==}
+  '@statewalker/webrun-files-node@0.12.1':
+    resolution: {integrity: sha512-+ky0Iw/p7sg6AgR/MsabWu6rFOSnVZt+gSkaOvV1Hp8WfUd/VzR68ohVYiafyw81K5XqZDQq6WCwSwRYTY0CPA==}
 
-  '@statewalker/webrun-files-rpc@0.3.0':
-    resolution: {integrity: sha512-t4/kfztc8eVU6A7RiiLvc8Ip1nlXYAHqfqmEKcnEarUGNNT97TQaDfOfzNyOga0CiKdXtKxAnFWx468LBaIzYA==}
+  '@statewalker/webrun-files-rpc@0.3.1':
+    resolution: {integrity: sha512-TT/edKrVvcUcnP4Q75XVBYfRaWy5sY8fT99UcQ9XCM798eeP1D03BKTwuYxQvnL6WjhjBtveeqQmESQ6RPzJTA==}
 
-  '@statewalker/webrun-files-s3@0.12.0':
-    resolution: {integrity: sha512-gjPYYADPB0WTtpB96b7L2lW+nC/Amu6Ox5KZQkihi2esdFQg9DaT+MIH2b5ImifbKc5A+XpEcWcMWW4aO9InmA==}
+  '@statewalker/webrun-files-s3@0.12.2':
+    resolution: {integrity: sha512-J4kNPMu9JnTl7g1NpPOBGYNjqok/imzHutX3BNXbTFjNTcuekL1keAIUFnbQLHh7mjB45+sGP05yVXbHTj2yYg==}
     peerDependencies:
       '@aws-sdk/client-s3': ^3.1032.0
 
-  '@statewalker/webrun-files-sqlite@0.13.1':
-    resolution: {integrity: sha512-4dTtcXlxuQ+E2TqqQvq8xdq6xNLrgvTSr2k/N5K1UnQVx4yucIz5tF7TCtFPS7FqNMBhpW95yID2Zx0Fv7Bxnw==}
+  '@statewalker/webrun-files-sqlite@0.13.3':
+    resolution: {integrity: sha512-QKree6ujlSlK0WSN0scsyii/7I79TNWD0IKLsTcmzvGjHgVFpt1ZxwZK3iRtdpmMTIZ1x3db9RdV+6glqUmCBg==}
     engines: {node: ^20.19.0 || >=22.12.0}
 
   '@statewalker/webrun-files-sync@0.3.0':
     resolution: {integrity: sha512-qDz9cMw0KRitgzNoVgFsAEzZujqRF/NXUbHGEwQfgY/87Gt7gu65BHI3yHAeZsbz30QfTMH1THgmr66Kcwf57g==}
 
-  '@statewalker/webrun-files@0.12.0':
-    resolution: {integrity: sha512-8Ygw0JjouDAJ2nNXx8plZkZQ/Pesfdmdtrsyi97sArvjAmzyZ4xZ2e3eyqXEt4MUlc6oG4Q7bVnOvzzQpVWMaA==}
+  '@statewalker/webrun-files@0.12.1':
+    resolution: {integrity: sha512-jkAoRQe51GoaqM/kPD80b1khWeAKbIbaqS8Q5f7jhQxKd6QZg3dCIyGKes7BphvRYb2re0bDbbelHl8i2s59Fw==}
 
   '@statewalker/webrun-http-browser@0.19.0':
     resolution: {integrity: sha512-WS86jZ9pc5B/E56FCJoFf92bV0BvW8rwETTCWnS8T8WMRUvr0rLlkPcURhvclaJDV/okne8FpquLobbpIw4kZQ==}
@@ -15009,14 +15018,14 @@ snapshots:
 
   '@standard-schema/spec@1.1.0': {}
 
-  '@statewalker/cellb@0.21.1(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.0))(esbuild@0.28.2)(typescript@7.0.2)':
+  '@statewalker/cellb@0.21.1(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(typescript@7.0.2)':
     dependencies:
       '@noble/hashes': 2.4.0
       '@sqlite.org/sqlite-wasm': 3.54.1-build1
-      '@statewalker/webrun-files': 0.12.0
-      '@statewalker/webrun-files-browser': 0.12.0
-      '@statewalker/webrun-files-mem': 0.12.0
-      '@statewalker/webrun-files-node': 0.12.0
+      '@statewalker/webrun-files': 0.12.1
+      '@statewalker/webrun-files-browser': 0.12.1
+      '@statewalker/webrun-files-mem': 0.12.1
+      '@statewalker/webrun-files-node': 0.12.1
       '@statewalker/webrun-http-browser': 0.19.0
       '@statewalker/webrun-http-streams': 0.8.2
       '@statewalker/webrun-msgpack': 0.16.0
@@ -15035,22 +15044,22 @@ snapshots:
       ws: 8.23.0
     optionalDependencies:
       '@statewalker/webrun-modules': 0.4.0
-      '@statewalker/webrun-site-builder': 0.3.1(@statewalker/webrun-files@0.12.0)
+      '@statewalker/webrun-site-builder': 0.3.1(@statewalker/webrun-files@0.12.1)
       esbuild: 0.28.2
     transitivePeerDependencies:
       - bufferutil
       - typescript
       - utf-8-validate
 
-  '@statewalker/cellb@0.26.0(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.0))(esbuild@0.28.2)(sharp@0.35.5(@types/node@24.19.5))(typescript@7.0.2)':
+  '@statewalker/cellb@0.26.0(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@24.19.5))(typescript@7.0.2)':
     dependencies:
       '@noble/hashes': 2.4.0
       '@rivet-dev/durable-object-migrator': 1.0.3
       '@sqlite.org/sqlite-wasm': 3.54.1-build1
-      '@statewalker/webrun-files': 0.12.0
-      '@statewalker/webrun-files-browser': 0.12.0
-      '@statewalker/webrun-files-mem': 0.12.0
-      '@statewalker/webrun-files-node': 0.12.0
+      '@statewalker/webrun-files': 0.12.1
+      '@statewalker/webrun-files-browser': 0.12.1
+      '@statewalker/webrun-files-mem': 0.12.1
+      '@statewalker/webrun-files-node': 0.12.1
       '@statewalker/webrun-http-browser': 0.19.0
       '@statewalker/webrun-http-streams': 0.8.2
       '@statewalker/webrun-msgpack': 0.16.0
@@ -15070,7 +15079,7 @@ snapshots:
       ws: 8.23.1
     optionalDependencies:
       '@statewalker/webrun-modules': 0.4.0
-      '@statewalker/webrun-site-builder': 0.3.1(@statewalker/webrun-files@0.12.0)
+      '@statewalker/webrun-site-builder': 0.3.1(@statewalker/webrun-files@0.12.1)
       esbuild: 0.28.2
       sharp: 0.35.5(@types/node@24.19.5)
     transitivePeerDependencies:
@@ -15081,15 +15090,15 @@ snapshots:
       - typescript
       - utf-8-validate
 
-  '@statewalker/cellb@0.26.0(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.0))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)':
+  '@statewalker/cellb@0.26.0(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)':
     dependencies:
       '@noble/hashes': 2.4.0
       '@rivet-dev/durable-object-migrator': 1.0.3
       '@sqlite.org/sqlite-wasm': 3.54.1-build1
-      '@statewalker/webrun-files': 0.12.0
-      '@statewalker/webrun-files-browser': 0.12.0
-      '@statewalker/webrun-files-mem': 0.12.0
-      '@statewalker/webrun-files-node': 0.12.0
+      '@statewalker/webrun-files': 0.12.1
+      '@statewalker/webrun-files-browser': 0.12.1
+      '@statewalker/webrun-files-mem': 0.12.1
+      '@statewalker/webrun-files-node': 0.12.1
       '@statewalker/webrun-http-browser': 0.19.0
       '@statewalker/webrun-http-streams': 0.8.2
       '@statewalker/webrun-msgpack': 0.16.0
@@ -15109,7 +15118,7 @@ snapshots:
       ws: 8.23.1
     optionalDependencies:
       '@statewalker/webrun-modules': 0.4.0
-      '@statewalker/webrun-site-builder': 0.3.1(@statewalker/webrun-files@0.12.0)
+      '@statewalker/webrun-site-builder': 0.3.1(@statewalker/webrun-files@0.12.1)
       esbuild: 0.28.2
       sharp: 0.35.5(@types/node@26.6.4)
     transitivePeerDependencies:
@@ -15231,13 +15240,13 @@ snapshots:
   '@statewalker/vcs-utils-node@0.4.0':
     dependencies:
       '@statewalker/vcs-utils': 0.4.0
-      '@statewalker/webrun-files-node': 0.12.0
+      '@statewalker/webrun-files-node': 0.12.1
 
   '@statewalker/vcs-utils@0.4.0':
     dependencies:
       '@noble/hashes': 2.4.0
-      '@statewalker/webrun-files': 0.12.0
-      '@statewalker/webrun-files-mem': 0.12.0
+      '@statewalker/webrun-files': 0.12.1
+      '@statewalker/webrun-files-mem': 0.12.1
       pako: 3.0.2
 
   '@statewalker/vcs-working-tree@0.4.0':
@@ -15252,7 +15261,7 @@ snapshots:
       '@statewalker/vcs-utils': 0.4.0
       '@statewalker/vcs-working-tree': 0.4.0
       '@statewalker/webrun-content-store': 0.3.0
-      '@statewalker/webrun-files': 0.12.0
+      '@statewalker/webrun-files': 0.12.1
       '@statewalker/webrun-files-sync': 0.3.0
 
   '@statewalker/webrun-biscuit@0.2.3':
@@ -15267,55 +15276,55 @@ snapshots:
 
   '@statewalker/webrun-builder@0.5.1':
     dependencies:
-      '@statewalker/webrun-files': 0.12.0
+      '@statewalker/webrun-files': 0.12.1
 
   '@statewalker/webrun-content-store@0.3.0':
     dependencies:
-      '@statewalker/webrun-files': 0.12.0
+      '@statewalker/webrun-files': 0.12.1
       '@statewalker/webrun-storage': 0.3.0
 
-  '@statewalker/webrun-files-browser@0.12.0':
+  '@statewalker/webrun-files-browser@0.12.1':
     dependencies:
-      '@statewalker/webrun-files': 0.12.0
+      '@statewalker/webrun-files': 0.12.1
 
-  '@statewalker/webrun-files-composite@0.12.0':
+  '@statewalker/webrun-files-composite@0.12.1':
     dependencies:
-      '@statewalker/webrun-files': 0.12.0
+      '@statewalker/webrun-files': 0.12.1
 
-  '@statewalker/webrun-files-http@0.12.0':
+  '@statewalker/webrun-files-http@0.12.1':
     dependencies:
-      '@statewalker/webrun-files': 0.12.0
-      '@statewalker/webrun-files-mem': 0.12.0
+      '@statewalker/webrun-files': 0.12.1
+      '@statewalker/webrun-files-mem': 0.12.1
 
-  '@statewalker/webrun-files-mem@0.12.0':
+  '@statewalker/webrun-files-mem@0.12.1':
     dependencies:
-      '@statewalker/webrun-files': 0.12.0
+      '@statewalker/webrun-files': 0.12.1
 
-  '@statewalker/webrun-files-node@0.12.0':
+  '@statewalker/webrun-files-node@0.12.1':
     dependencies:
-      '@statewalker/webrun-files': 0.12.0
+      '@statewalker/webrun-files': 0.12.1
 
-  '@statewalker/webrun-files-rpc@0.3.0':
+  '@statewalker/webrun-files-rpc@0.3.1':
     dependencies:
-      '@statewalker/webrun-files': 0.12.0
+      '@statewalker/webrun-files': 0.12.1
 
-  '@statewalker/webrun-files-s3@0.12.0(@aws-sdk/client-s3@3.1186.0)':
+  '@statewalker/webrun-files-s3@0.12.2(@aws-sdk/client-s3@3.1186.0)':
     dependencies:
       '@aws-sdk/client-s3': 3.1186.0
-      '@statewalker/webrun-files': 0.12.0
+      '@statewalker/webrun-files': 0.12.1
 
-  '@statewalker/webrun-files-sqlite@0.13.1':
+  '@statewalker/webrun-files-sqlite@0.13.3':
     dependencies:
       '@statewalker/db-api': 0.1.7
       '@statewalker/db-sqlite': 0.1.4
-      '@statewalker/webrun-files': 0.12.0
+      '@statewalker/webrun-files': 0.12.1
 
   '@statewalker/webrun-files-sync@0.3.0':
     dependencies:
-      '@statewalker/webrun-files': 0.12.0
+      '@statewalker/webrun-files': 0.12.1
       '@statewalker/webrun-merge': 0.3.0
 
-  '@statewalker/webrun-files@0.12.0': {}
+  '@statewalker/webrun-files@0.12.1': {}
 
   '@statewalker/webrun-http-browser@0.19.0':
     dependencies:
@@ -15345,13 +15354,13 @@ snapshots:
 
   '@statewalker/webrun-merge@0.3.0':
     dependencies:
-      '@statewalker/webrun-files': 0.12.0
+      '@statewalker/webrun-files': 0.12.1
 
   '@statewalker/webrun-modules@0.4.0':
     dependencies:
       '@jspm/core': 2.1.0
-      '@statewalker/webrun-files': 0.12.0
-      '@statewalker/webrun-files-mem': 0.12.0
+      '@statewalker/webrun-files': 0.12.1
+      '@statewalker/webrun-files-mem': 0.12.1
       acorn: 8.19.0
       acorn-globals: 7.0.1
       cjs-module-lexer: 2.2.1
@@ -15374,20 +15383,20 @@ snapshots:
     dependencies:
       '@statewalker/webrun-streams': 0.2.3
 
-  '@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.0)':
+  '@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1)':
     dependencies:
-      '@statewalker/webrun-files': 0.12.0
+      '@statewalker/webrun-files': 0.12.1
 
-  '@statewalker/webrun-site-host@0.4.0(@statewalker/webrun-files@0.12.0)':
+  '@statewalker/webrun-site-host@0.4.0(@statewalker/webrun-files@0.12.1)':
     dependencies:
-      '@statewalker/webrun-files': 0.12.0
-      '@statewalker/webrun-files-mem': 0.12.0
+      '@statewalker/webrun-files': 0.12.1
+      '@statewalker/webrun-files-mem': 0.12.1
       '@statewalker/webrun-http-browser': 0.7.1
-      '@statewalker/webrun-site-builder': 0.3.1(@statewalker/webrun-files@0.12.0)
+      '@statewalker/webrun-site-builder': 0.3.1(@statewalker/webrun-files@0.12.1)
 
   '@statewalker/webrun-storage@0.3.0':
     dependencies:
-      '@statewalker/webrun-files': 0.12.0
+      '@statewalker/webrun-files': 0.12.1
 
   '@statewalker/webrun-streams-ws@0.5.3':
     dependencies:

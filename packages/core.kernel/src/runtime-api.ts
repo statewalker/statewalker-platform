@@ -17,7 +17,8 @@ export interface CallerOptions {
 }
 
 export interface SettingsApi {
-  /** The value and the scope it came from: project, workspace, profile, application, fragment. */
+  /** The value and the scope it came from: project, workspace, profile, application, feature,
+   * fragment. */
   resolve(key: string): Promise<{ value: unknown; from: string }>;
   get(key: string): Promise<unknown>;
   /** Sets the value in `scope` (this adapter's level by default); `undefined` or `null` removes it
@@ -25,7 +26,9 @@ export interface SettingsApi {
    * only under that owner's token, `caller` (the command's `scope.caller`); refused otherwise. */
   set(key: string, value: unknown, scope?: SettingScope, options?: CallerOptions): Promise<void>;
   /** The value of every scope that has one (the fragment's default as `default`). */
-  inspect(key: string): Promise<Partial<Record<SettingScope | "application" | "default", unknown>>>;
+  inspect(
+    key: string,
+  ): Promise<Partial<Record<SettingScope | "application" | "feature" | "default", unknown>>>;
 }
 
 /** The user's vault. The profile stores it sealed; only a client holding the password (a page)

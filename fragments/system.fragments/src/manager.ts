@@ -286,7 +286,7 @@ export function createFragmentManager(options: {
    * Why the host cannot upgrade or roll back `fragment` (a host that cannot run another version
    * of its server half), or undefined when it can. For an upgrade, `target` is the version
    * offered and the migrations it brings that the installed version lacks: a host that cannot
-   * apply one of them (celld: no class renames or deletions) refuses it, saying why.
+   * apply one of them (one applying new classes only, say) refuses it, saying why.
    */
   upgradeRefusal?: (fragment: InstalledFragment, target?: UpgradeTarget) => string | undefined;
 }): FragmentManager {
