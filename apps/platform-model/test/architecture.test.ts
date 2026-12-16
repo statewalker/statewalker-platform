@@ -138,3 +138,26 @@ test("fragments' imports of each other form no cycle", () => {
     for (const b of outs) if (reach(b, a)) cycles.push(`${a} <-> ${b}`);
   expect(cycles).toEqual([]);
 });
+
+// S6 (statewalker-root#759): the cells and the view hub are the package
+// `@statewalker/core.app-runtime`; the app keeps no copy and imports them by name.
+test("the app runtime is @statewalker/core.app-runtime, not app code", () => {
+  const left = ["src/cells", "src/views"].filter((d) => {
+    try {
+      return files(d).length > 0;
+    } catch {
+      return false;
+    }
+  });
+  expect(left).toEqual([]);
+  const offences = [
+    ...files("src"),
+    ...files("fragments"),
+    ...files("web"),
+    ...files("scripts"),
+    ...files("test"),
+  ]
+    .flatMap((file) => importsOf(file).map(({ path }) => `${file} -> ${path}`))
+    .filter((edge) => /-> src\/(cells|views)\//.test(edge));
+  expect(offences).toEqual([]);
+});

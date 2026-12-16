@@ -5,9 +5,9 @@
 // (a setting), else for Markdown the setting "Markdown editor", else the best.
 
 import { Editor } from "@statewalker/core.a2ui";
+import type { ViewRef } from "@statewalker/core.app-runtime";
 import type { Provider, Resource, Workspace } from "@statewalker/core.kernel";
 import { ResourceView, Settings, Views } from "@statewalker/core.kernel";
-import type { ViewRef } from "../../src/views/runtime-views.ts";
 import { L10n } from "../system.l10n/api.ts";
 import { Workbench } from "../system.workbench/api.ts";
 import { ID as FILES } from "./api.ts";

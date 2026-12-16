@@ -18,14 +18,12 @@
 // (AUTH_PUBLIC_KEY, AUTH_SECRET_KEY) are not in them: a deployment sets them as secrets of the app
 // runtime's Worker (`wrangler secret put`); `node scripts/run.ts cloudflare` passes them as vars.
 
+import type { CellNamespace, FragmentCell, MethodOf } from "@statewalker/core.app-runtime";
 import type { Catalog } from "@statewalker/core.kernel";
-import type { CellNamespace } from "../cells/env.ts";
-import type { FragmentCell } from "../cells/fragment-cell.ts";
-import type { MethodOf } from "../cells/rpc.ts";
 
 /** What a fragment Worker's entrypoint answers over its service binding (fragment-worker.ts). */
 export interface FragmentService {
-  /** Runs `method` (one the fragment kind answers, src/cells/rpc.ts) on the instance `name`. */
+  /** Runs `method` (one the fragment kind answers, core.app-runtime rpc.ts) on the instance `name`. */
   call(name: string, method: string, args: unknown[]): Promise<unknown>;
 }
 

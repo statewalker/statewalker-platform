@@ -7,7 +7,7 @@
 import { createHash } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
-import type { Port } from "../src/views/runtime-views.ts";
+import type { Port } from "@statewalker/core.app-runtime";
 
 const GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 

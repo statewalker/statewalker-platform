@@ -14,8 +14,8 @@ import {
   text,
   watchesOwn,
 } from "@statewalker/core.a2ui";
+import type { ViewRef } from "@statewalker/core.app-runtime";
 import { Access, adapterToken, provide, type View, viewType } from "@statewalker/core.kernel";
-import type { ViewRef } from "../../src/views/runtime-views.ts";
 import { FileContent } from "../system.files/api.ts";
 import { L10n } from "../system.l10n/api.ts";
 import { ID as PORTABLE_TEXT, RICH_TEXT_EDITOR } from "./api.ts";

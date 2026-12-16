@@ -6,20 +6,25 @@
 // view hub over a MessageChannel; `sleep()` closes them, as eviction closes a Durable Object's
 // sockets. `fetch(request)` is the edge (edge.ts), as the Worker answers it; `debug` serves its
 // debug routes. `api` calls a Durable Object directly (the tests' inspection), and like every
-// host answers only the methods its kind lists (src/cells/rpc.ts). A runtime's alarm (its removal
+// host answers only the methods its kind lists (core.app-runtime rpc.ts). A runtime's alarm (its removal
 // window, runtime-cell.ts) is kept here: `alarms()` lists them, `runAlarms()` fires those due.
 
+import "../storage/s3/backend.ts"; // the "s3" files backend, registered on every host
 import { hex, verifyToken } from "@statewalker/core.access";
+import type { Env, Port } from "@statewalker/core.app-runtime";
+import {
+  type AlarmPort,
+  type ConnectionKind,
+  dispatch,
+  FragmentCell,
+  type Kind,
+  ProfileCell,
+  RuntimeCell,
+} from "@statewalker/core.app-runtime";
 import type { Catalog } from "@statewalker/core.kernel";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { newFakeDoStorage } from "@statewalker/db-sqlite-do/fake";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
-import type { Env } from "../cells/env.ts";
-import { FragmentCell } from "../cells/fragment-cell.ts";
-import { ProfileCell } from "../cells/profile-cell.ts";
-import { dispatch, type Kind } from "../cells/rpc.ts";
-import { type AlarmPort, type ConnectionKind, RuntimeCell } from "../cells/runtime-cell.ts";
-import type { Port } from "../views/runtime-views.ts";
 import { edge } from "./edge.ts";
 
 export type { Kind };

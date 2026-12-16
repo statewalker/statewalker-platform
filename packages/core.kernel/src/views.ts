@@ -1,7 +1,7 @@
 // The view object types a fragment describes its UI with (`ViewType`: load, components, actions)
 // and the runtime stores (`ViewRef`): @statewalker/webrun-views' declarative view types with the
 // runtime's `CommandScope` as their context (statewalker/statewalker-root#806). The runtime's view
-// hub (apps/platform-model src/views/runtime-views.ts) runs them and re-exports these.
+// hub (@statewalker/core.app-runtime) runs them and re-exports these.
 //
 // One difference from `DeclarativeType<CommandScope>`: an action gets its scope as `scope` (the
 // fragments' name for it), not `context`; the hub maps one to the other.

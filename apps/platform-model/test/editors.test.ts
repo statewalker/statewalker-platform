@@ -1,12 +1,12 @@
 // The Markdown editors: CodeMirror with its preview by default, Portable Text when the setting
 // "Markdown editor" says so, every one of them through Open With; text files in CodeMirror.
 
+import { Subscriber } from "@statewalker/core.app-runtime";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
 import { EditorsFor, OpenResource, OpenWith, WriteFile } from "../fragments/system.files/api.ts";
 import { SetSetting } from "../fragments/system.workbench/api.ts";
 import { localHost } from "../src/hosts/local-host.ts";
-import { Subscriber } from "../src/views/subscriber.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;

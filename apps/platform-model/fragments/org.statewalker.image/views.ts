@@ -15,6 +15,7 @@ import {
   text,
   watchesOwn,
 } from "@statewalker/core.a2ui";
+import type { ViewRef } from "@statewalker/core.app-runtime";
 import type { Resource } from "@statewalker/core.kernel";
 import {
   adapterToken,
@@ -24,7 +25,6 @@ import {
   type View,
   viewType,
 } from "@statewalker/core.kernel";
-import type { ViewRef } from "../../src/views/runtime-views.ts";
 import { FileContent } from "../system.files/api.ts";
 import { L10n } from "../system.l10n/api.ts";
 import { ID as IMAGE, type ImageMeta, MetaView, ThumbView } from "./api.ts";

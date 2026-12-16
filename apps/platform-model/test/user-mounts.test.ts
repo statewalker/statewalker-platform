@@ -3,6 +3,7 @@
 // by a page holding the password (the vault agent on the page's storage connection), and only a
 // reference is stored with the mount.
 
+import { USER_MOUNTS } from "@statewalker/core.app-runtime";
 import { Vault } from "@statewalker/core.kernel";
 import { servePageFiles } from "@statewalker/core.runtime-storage";
 import { vaultAgent } from "@statewalker/core.vault";
@@ -12,7 +13,6 @@ import { catalog } from "../apps/catalog.ts";
 import { EditMount, Mount, Unmount } from "../fragments/system.files/api.ts";
 import { AddConnection, RemoveConnection } from "../fragments/system.s3/api.ts";
 import { viaFetch } from "../scripts/scenario.ts";
-import { USER_MOUNTS } from "../src/cells/runtime-cell.ts";
 import { localHost } from "../src/hosts/local-host.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON

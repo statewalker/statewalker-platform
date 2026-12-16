@@ -1,6 +1,6 @@
 // The editor of last resort: any resource as text (CodeMirror, the client half's CodeEditor, in
 // the file's language), below every other editor. A view object
-// per resource (src/views): its text is a field every connection shares (a draft: the last writer
+// per resource (core.app-runtime): its text is a field every connection shares (a draft: the last writer
 // wins), Save (or a pause in typing) writes it through `FileContent`, and a write from anywhere reloads it.
 
 import {
@@ -14,6 +14,7 @@ import {
   text,
   watchesOwn,
 } from "@statewalker/core.a2ui";
+import type { ViewRef } from "@statewalker/core.app-runtime";
 import {
   Access,
   adapterToken,
@@ -23,7 +24,6 @@ import {
   type View,
   viewType,
 } from "@statewalker/core.kernel";
-import type { ViewRef } from "../../src/views/runtime-views.ts";
 import { L10n } from "../system.l10n/api.ts";
 import { CODE_EDITOR, ID as FILES, FileContent, Text } from "./api.ts";
 

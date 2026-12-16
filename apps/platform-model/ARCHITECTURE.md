@@ -43,7 +43,7 @@ This document describes the prototype, now `apps/platform-model` on statewalker-
 
 ```
 ../../packages/core.kernel/   the platform model, host-free: tokens, registry, handles, workspace, fragment format
-src/cells/      the bodies of the three Durable Objects: runtime, fragment instance, profile
+../../packages/core.app-runtime/   the app runtime: the bodies of the three Durable Objects: runtime, fragment instance, profile
 ../../packages/core.runtime-storage/   persistence ports: the JSON kv, the registry of FilesApi backends, the page's storages
 src/storage/s3/ the s3 files backend (moves with the system.s3 fragment)
 src/hosts/      what differs per host: the Worker, the in-process host, files backends, entries
@@ -274,7 +274,7 @@ runtime only through its edge (NOTES.md §35).
 
 A fragment's UI is a **view type**, contributed like an adapter: `viewType({ type, load,
 components, fields, data, actions, watches })`. The runtime is the **view hub**:
-`@statewalker/webrun-views`' declarative view types, driven by `src/views/runtime-views.ts`:
+`@statewalker/webrun-views`' declarative view types, driven by `packages/core.app-runtime/src/runtime-views.ts`:
 - `workspace.require(Views).open(ref)` publishes an object, `{ id, type, params }`;
 - every subscriber connection (a WebSocket to the runtime's Durable Object, a MessagePort in
   process) gets one A2UI surface per object, with the data model `{ ...data, ...fields }`;
@@ -453,6 +453,6 @@ await workspace.require(Workbench).ask({
 | `resource.memo(key, compute)` / `changed()` | `packages/core.kernel/src/workspace.ts` | derived values, recomputed after a change |
 | `Settings`, `Vault`, `RuntimeApi` | `packages/core.kernel/src/runtime-api.ts` | what every runtime provides |
 | `registerFilesBackend(name, open)`, `FilesSpec` | `packages/core.runtime-storage/src/files-backends.ts` | FilesApi backends per host |
-| `runtime.run(id, args)` / `commands()` / `readContent(uri)` / `serve(port)` | `src/cells/runtime-cell.ts` | the client surface (the edge: `src/hosts/edge.ts`, the methods by caller: `src/cells/rpc.ts`), reached from outside through `entry(token, …)` and `admit(token, …)`, which run the authorizer (`@statewalker/core.access`); `serve` serves the view hub to one connection. `call(uri, id, method, args)` and `open` are debug only |
+| `runtime.run(id, args)` / `commands()` / `readContent(uri)` / `serve(port)` | `packages/core.app-runtime/src/runtime-cell.ts` | the client surface (the edge: `src/hosts/edge.ts`, the methods by caller: `src/cells/rpc.ts`), reached from outside through `entry(token, …)` and `admit(token, …)`, which run the authorizer (`@statewalker/core.access`); `serve` serves the view hub to one connection. `call(uri, id, method, args)` and `open` are debug only |
 | `viewType({...})`, `Views` (`open`, `reload`, `close`, `list`) | `packages/core.kernel/src/fragment.ts`, `packages/core.kernel/src/runtime-api.ts` | view types and the hub, for fragments |
-| `ViewHub`, `serve(hub, port)`, `ViewClient` | `src/views/` | the hub, one connection, a subscriber without a screen |
+| `ViewHub`, `serve(hub, port)`, `ViewClient` | `packages/core.app-runtime/src/` | the hub, one connection, a subscriber without a screen |
