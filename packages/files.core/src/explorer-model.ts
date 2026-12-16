@@ -63,6 +63,14 @@ export interface ExplorerModelOptions {
   readonly storage: ExplorerStorage | (() => ExplorerStorage | Promise<ExplorerStorage>);
   /** How folders are listed, read before each listing (settings may change). */
   readonly listing?: ListingOptions | (() => ListingOptions);
+  /**
+   * Resolves once the mounts being resolved have settled (contributed mounts, a reload's open
+   * tabs): a folder in a mount not known yet waits for it, once, before it is refused
+   * (statewalker/statewalker-platform#161). None: refused at once.
+   */
+  readonly settled?: () => Promise<void>;
+  /** A mount's name in the interface language, in the errors it shows (its `title` by default). */
+  readonly label?: (mount: MountInfo) => string;
 }
 
 /**
@@ -114,6 +122,9 @@ const EMPTY: ExplorerState = {
 export class ExplorerModel {
   readonly #storage: () => Promise<ExplorerStorage>;
   readonly #listing: () => ListingOptions;
+  readonly #settled: () => Promise<void>;
+  readonly #waits: boolean;
+  readonly #label: (mount: MountInfo) => string;
   readonly #listeners = new Set<(state: ExplorerState) => void>();
   #state: ExplorerState = EMPTY;
   #started: Promise<void> | undefined;
@@ -122,6 +133,9 @@ export class ExplorerModel {
     const { storage, listing } = options;
     this.#storage = async () => (typeof storage === "function" ? storage() : storage);
     this.#listing = typeof listing === "function" ? listing : () => listing ?? {};
+    this.#settled = options.settled ?? (async () => {});
+    this.#waits = options.settled !== undefined;
+    this.#label = options.label ?? ((mount) => mount.title);
   }
 
   /** The state now. */
@@ -194,14 +208,21 @@ export class ExplorerModel {
   /** List a folder into the state (its error kept when it cannot be listed). */
   async load(uri: string): Promise<void> {
     try {
-      const { files, mounts } = await this.#storage();
       const id = mountOf(uri);
-      const mount = mounts.find((m) => m.id === id);
+      let storage = await this.#storage();
+      let mount = storage.mounts.find((m) => m.id === id);
+      if (!mount && this.#waits) {
+        // Not known yet: perhaps still being resolved. Asked again once the mounts settled.
+        await this.#settled();
+        storage = await this.#storage();
+        mount = storage.mounts.find((m) => m.id === id);
+      }
+      const { files } = storage;
       if (!mount) throw filesError("no-mount", { uri }, "no mount holds {uri}");
       if (mount.status !== "ready")
         throw filesError(
           "unavailable",
-          { mount: mount.title, reason: mount.reason ?? "" },
+          { mount: this.#label(mount), reason: mount.reason ?? "" },
           "{mount} is unavailable: {reason}",
         );
       const entries = await listFolder(files, uri, this.#listing());
