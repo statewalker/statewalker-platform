@@ -195,3 +195,40 @@ test("the shared code editor and menu are packages, not app code", () => {
   });
   expect(left).toEqual([]);
 });
+
+// S10 (statewalker-root#759): the fragments become packages `fragments/<id>` of the repository,
+// one pull request each with their sidecars, named by the ADR fragment-and-key-naming (point 7).
+const PACKAGED = [
+  "system.l10n",
+  "system.l10n.l10n-de",
+  "system.l10n.l10n-fr",
+  "system.l10n.l10n-ru",
+  "system.workbench",
+  "system.workbench.l10n-de",
+  "system.workbench.l10n-fr",
+  "system.workbench.l10n-ru",
+];
+const packageOf = (id: string) =>
+  id.startsWith("system.")
+    ? `@statewalker/${id}`
+    : `@statewalker/fragment.${id.replace(/^org\.statewalker\./, "")}`;
+
+test("the packaged fragments are packages fragments/<id>, named by their id, not app code", () => {
+  const offences: string[] = [];
+  for (const id of PACKAGED) {
+    try {
+      readdirSync(join(root, "fragments", id));
+      offences.push(`apps/platform-model/fragments/${id} still exists`);
+    } catch {}
+    try {
+      const pkg = JSON.parse(
+        readFileSync(join(root, "../../fragments", id, "package.json"), "utf8"),
+      );
+      if (pkg.name !== packageOf(id))
+        offences.push(`${id}: package ${pkg.name}, not ${packageOf(id)}`);
+    } catch {
+      offences.push(`fragments/${id}/package.json is missing`);
+    }
+  }
+  expect(offences).toEqual([]);
+});

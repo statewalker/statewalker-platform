@@ -6,8 +6,8 @@
 // Source: statewalker-platform apps/files fragments/portable-text.
 
 import { defineFragment } from "@statewalker/core.kernel";
+import { L10n } from "@statewalker/system.l10n/api";
 import { FileContent } from "../system.files/api.ts";
-import { L10n } from "../system.l10n/api.ts";
 import { ID as PORTABLE_TEXT, RICH_TEXT_EDITOR } from "./api.ts";
 import { views } from "./views.ts";
 

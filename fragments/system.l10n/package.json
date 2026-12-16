@@ -1,9 +1,9 @@
 {
   "name": "@statewalker/system.l10n",
-  "version": "0.1.0",
+  "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The system.l10n core fragment: the l10n extension point (message bundles per locale, namespaced per fragment; language packs for other fragments), the live interface language with fallback to the default one, Intl formatting, and its client half, a language picker.",
+  "description": "The l10n core fragment (id `system.l10n`): the runtime's language (the `system.l10n/locale` setting), the `L10n` adapter that translates a fragment's keys through the message bundles its fragments and sidecars contribute, and an asset's file in a language.",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },
@@ -25,23 +25,20 @@
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
-    "./client": {
-      "source": "./client/index.ts",
-      "types": "./dist/client/index.d.ts",
-      "import": "./dist/client/index.js",
-      "default": "./dist/client/index.js"
-    },
-    "./client.css": "./client/styles.css"
+    "./api": {
+      "source": "./src/api.ts",
+      "types": "./dist/api.d.ts",
+      "import": "./dist/api.js",
+      "default": "./dist/api.js"
+    }
   },
   "files": [
     "dist",
-    "src",
-    "client",
-    "fragment.jsonc",
-    "fragment.client.jsonc"
+    "src"
   ],
   "scripts": {
     "build": "tsdown",
+    "dev": "tsdown --watch",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
@@ -50,23 +47,14 @@
     "format": "biome format --write ."
   },
   "dependencies": {
-    "@statewalker/kernel-legacy.core": "workspace:^"
-  },
-  "peerDependencies": {
-    "react": "catalog:peers"
+    "@statewalker/core.kernel": "workspace:^"
   },
   "devDependencies": {
     "@types/node": "catalog:",
-    "@types/react": "catalog:",
-    "@types/react-dom": "catalog:",
-    "react": "catalog:",
-    "react-dom": "catalog:",
     "rimraf": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
-  "sideEffects": [
-    "**/*.css"
-  ]
+  "sideEffects": false
 }

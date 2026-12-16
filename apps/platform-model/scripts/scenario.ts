@@ -18,6 +18,15 @@ import {
   type VaultHeader,
   vaultAgent,
 } from "@statewalker/core.vault";
+import { LOCALE_SETTING } from "@statewalker/system.l10n/api";
+import {
+  SetLanguage,
+  SetSetting,
+  ShowSettings,
+  ShowWorkbench,
+  THEME_SETTING,
+  ToggleTheme,
+} from "@statewalker/system.workbench/api";
 import { ID as IMAGE } from "../fragments/org.statewalker.image/api.ts";
 import {
   ID as MARKDOWN,
@@ -54,7 +63,6 @@ import {
   StatFile,
   WriteFile,
 } from "../fragments/system.files/api.ts";
-import { LOCALE_SETTING } from "../fragments/system.l10n/api.ts";
 import {
   AddConnection,
   EditConnection,
@@ -62,14 +70,6 @@ import {
   RemoveConnection,
   TestConnection,
 } from "../fragments/system.s3/api.ts";
-import {
-  SetLanguage,
-  SetSetting,
-  ShowSettings,
-  ShowWorkbench,
-  THEME_SETTING,
-  ToggleTheme,
-} from "../fragments/system.workbench/api.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON, checked by the asserts
 type Json = any;

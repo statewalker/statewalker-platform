@@ -25,8 +25,8 @@ import {
   type View,
   viewType,
 } from "@statewalker/core.kernel";
+import { L10n } from "@statewalker/system.l10n/api";
 import { FileContent } from "../system.files/api.ts";
-import { L10n } from "../system.l10n/api.ts";
 import { ID as IMAGE, type ImageMeta, MetaView, ThumbView } from "./api.ts";
 import { decodePng, encodeJpeg, scale } from "./codec.ts";
 

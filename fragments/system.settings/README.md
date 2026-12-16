@@ -127,12 +127,12 @@ The core categories' views are in the core fragments' client modules, which the 
 const coreModules = {
   [SYSTEM_WORKBENCH_ID]: async () => ({
     ...workbench.module,
-    ...(await import("@statewalker/system.workbench/client")).workbenchSettingsModule(workbench.workbench),
+    ...(await import("@statewalker/system-legacy.workbench/client")).workbenchSettingsModule(workbench.workbench),
   }),
   [SYSTEM_APPEARANCE_ID]: async () =>
     (await import("@statewalker/system.appearance/client")).appearanceSettingsModule(appearance.appearance),
   [SYSTEM_L10N_ID]: async () =>
-    (await import("@statewalker/system.l10n/client")).l10nSettingsModule(l10n.l10n),
+    (await import("@statewalker/system-legacy.l10n/client")).l10nSettingsModule(l10n.l10n),
   [SYSTEM_SETTINGS_ID]: async () =>
     (await import("@statewalker/system.settings/client")).settingsModule(system.settings),
 };

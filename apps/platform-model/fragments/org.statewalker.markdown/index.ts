@@ -3,8 +3,8 @@
 // Source of the pattern: do-active-runtime's markdown fragment.
 
 import { defineFragment, setting, settingsGroup } from "@statewalker/core.kernel";
+import { L10n } from "@statewalker/system.l10n/api";
 import { FileContent } from "../system.files/api.ts";
-import { L10n } from "../system.l10n/api.ts";
 import { adapters } from "./adapters.ts";
 import { ID as MARKDOWN, MARKDOWN_EDITOR } from "./api.ts";
 import { commands } from "./commands.ts";

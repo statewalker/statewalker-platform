@@ -16,6 +16,7 @@ import {
 } from "@statewalker/core.kernel";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
+import { fragmentFolder } from "../scripts/build.ts";
 
 const run = async () => undefined;
 
@@ -72,10 +73,12 @@ test("the kernel refuses an ill-formed id, a key under another id, and an expose
   expect(f("com.acme.crm", command(commandToken(long), run))).not.toThrow();
 });
 
-test("every fragment here sits in `fragments/<id>`; a non-sidecar's `api.ts` exports its `ID`", async () => {
+test("every fragment sits in `fragments/<id>`, here or as a package; a non-sidecar's `api.ts` exports its `ID`", async () => {
+  // the app's own folders are fragments of the catalog; the others are packages (S10, #759)
   const folders = readdirSync(new URL("../fragments/", import.meta.url));
   const ids = [...catalog.fragments.keys()];
-  expect(folders.sort()).toEqual([...ids].sort());
+  expect(folders.filter((f) => !ids.includes(f))).toEqual([]);
+  for (const id of ids) expect(existsSync(`${fragmentFolder(id)}/index.ts`), id).toBe(true);
   for (const [id, fragment] of catalog.fragments) {
     expect(id, id).toMatch(/^(system|org\.statewalker)\./);
     if (fragment.sidecarOf) {
@@ -86,9 +89,9 @@ test("every fragment here sits in `fragments/<id>`; a non-sidecar's `api.ts` exp
       );
       continue;
     }
-    const api = new URL(`../fragments/${id}/api.ts`, import.meta.url);
+    const api = `${fragmentFolder(id)}/api.ts`;
     expect(existsSync(api), `${id}/api.ts`).toBe(true);
-    const module = (await import(api.href)) as { ID?: string };
+    const module = (await import(api)) as { ID?: string };
     expect(module.ID, `${id}/api.ts ID`).toBe(id);
   }
 });

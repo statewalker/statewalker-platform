@@ -1,8 +1,8 @@
 // The assistant's entry: start the platform (@statewalker/app-shell.browser) with agents on the
 // assistant's model, and render the workbench, the fragments' server halves (system.tasks, the
 // model proxy) where the launch configuration runs them.
-import "@statewalker/system.workbench/theme.css";
-import "@statewalker/system.workbench/client.css";
+import "@statewalker/system-legacy.workbench/theme.css";
+import "@statewalker/system-legacy.workbench/client.css";
 import "@statewalker/system.a2ui/client.css";
 import "@statewalker/system.appearance/client.css";
 import "@statewalker/system.profile/client.css";
@@ -17,7 +17,7 @@ import { startApp } from "@statewalker/app-shell.browser/start";
 import { createSurfaceDock } from "@statewalker/system.a2ui/client";
 import { createProxyModel } from "@statewalker/system.agents";
 import { applyAppearance, BrandMark } from "@statewalker/system.appearance/client";
-import { WorkbenchView } from "@statewalker/system.workbench/client";
+import { WorkbenchView } from "@statewalker/system-legacy.workbench/client";
 import { createRoot } from "react-dom/client";
 import application from "../application.json" with { type: "json" };
 import platformDefinition from "../platform.json" with { type: "json" };

@@ -4,7 +4,7 @@
 
 import type { Workspace } from "@statewalker/core.kernel";
 import { Access, command, fromBase64, toBase64 } from "@statewalker/core.kernel";
-import { L10n } from "../system.l10n/api.ts";
+import { L10n } from "@statewalker/system.l10n/api";
 import {
   type Entry,
   ID as FILES,
