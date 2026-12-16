@@ -1,55 +1,30 @@
 // The view object types a fragment describes its UI with (`ViewType`: load, components, actions)
-// and the runtime stores (`ViewRef`). The runtime's view hub (src/views/runtime-views.ts) runs
-// them and re-exports these: the model imports nothing outside itself (statewalker-root#759, S0).
+// and the runtime stores (`ViewRef`): @statewalker/webrun-views' declarative view types with the
+// runtime's `CommandScope` as their context (statewalker/statewalker-root#806). The runtime's view
+// hub (apps/platform-model src/views/runtime-views.ts) runs them and re-exports these.
+//
+// One difference from `DeclarativeType<CommandScope>`: an action gets its scope as `scope` (the
+// fragments' name for it), not `context`; the hub maps one to the other.
 
-import type { Component } from "./a2ui.js";
+import type {
+  DeclarativeActionContext,
+  DeclarativeType,
+  ViewCopy,
+} from "@statewalker/webrun-views/declarative";
 import type { CommandScope } from "./fragment.js";
 
-// biome-ignore lint/suspicious/noExplicitAny: a view's values are whatever JSON its type keeps
-type Json = Record<string, any>;
+export type { ViewRef } from "@statewalker/webrun-views/declarative";
 
-/** How to open a view object: what the runtime stores to bring it back. */
-export interface ViewRef {
-  id: string;
-  type: string;
-  params?: Json;
-}
+/** The plain copy a type's `load` and actions work on: `{ id, type, params, data, fields }`. */
+export type View = ViewCopy;
 
-/** The plain copy a type's `load` and actions work on. */
-export interface View {
-  readonly id: string;
-  readonly type: string;
-  readonly params: Json;
-  /** Shown, written by the app only (`ViewType.data` names the keys). */
-  data: Json;
-  /** Written by subscribers too (`ViewType.fields` names the keys). */
-  fields: Json;
-}
-
-export interface ActionContext {
-  object: View;
-  /** The action's context (A2UI `action.context`), its bindings resolved by the client. */
-  input: Json;
-  /** The connection's client id. */
-  by: string;
+export type ActionContext = Omit<DeclarativeActionContext<CommandScope>, "context"> & {
+  /** The runtime's scope, its caller the connection that ran the action. */
   scope: CommandScope;
-}
+};
 
-export interface ViewType {
-  type: string;
-  /** The fields subscribers may write (drafts: the last writer wins), each at `/<name>`. */
-  fields?: readonly string[];
-  /** The values only the app writes, each at `/<name>`. */
-  data: readonly string[];
-  /** Fills `data` (and field defaults) from `params`: on open, on restore, after each of its
-   * actions, and when a resource it watches changes. */
-  load(view: View, scope: CommandScope): Promise<void>;
-  /** Read when a connection opens the surface. */
-  components(view: View): (Component | Component[])[];
+/** A declarative view type over the runtime's scope: `fields` (subscribers write them), `data`
+ * (only the app writes them), `load`, `components`, `actions`, `watches`, `autosave`. */
+export type ViewType = Omit<DeclarativeType<CommandScope>, "actions"> & {
   actions?: Readonly<Record<string, (context: ActionContext) => Promise<void>>>;
-  /** Whether a change of this resource reloads the object (default: never). */
-  watches?(view: View, uri: string): boolean;
-  /** The action a subscriber's writes run by themselves, once typing pauses (an editor's
-   * `save`). Until it has run, a reload keeps the fields as they were typed. */
-  autosave?: string;
-}
+};

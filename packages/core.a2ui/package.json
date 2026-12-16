@@ -41,7 +41,8 @@
     "format": "biome format --write ."
   },
   "dependencies": {
-    "@statewalker/core.kernel": "workspace:^"
+    "@statewalker/core.kernel": "workspace:^",
+    "@statewalker/webrun-views": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",

@@ -17,10 +17,9 @@
 // no "Commonly Used" group, no JSON editing.
 
 import { cn, Icon, Input } from "@statewalker/ui.view.shadcn";
+import { type ComponentProps, SurfaceCtx, ViewsSurface } from "@statewalker/webrun-views-react";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { type ComponentProps, ViewsSurface } from "./shared-views-react/index.ts";
-import { SurfaceCtx } from "./shared-views-react/node.tsx";
 import { runOn, useModel, useT } from "./workbench.tsx";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON

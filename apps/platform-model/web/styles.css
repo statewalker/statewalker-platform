@@ -1,6 +1,7 @@
 /* PROTOTYPE: the page's styles. Tailwind v4 and shadcn/ui's tokens (the "neutral" base, light
-   and dark, as `npx shadcn init` writes them), DockView themed with the SAME tokens, and the
-   shared-views-react classes (`sw-*`) the app does not replace, restyled with them too.
+   and dark, as `npx shadcn init` writes them), and DockView themed with the SAME tokens. The
+   surfaces' renderer, @statewalker/webrun-views-react, draws with shadcn/ui on these tokens: its
+   sources are scanned for the utilities it uses.
    Built by scripts/build.ts with the Tailwind CLI into web/build/app.css. */
 
 @import "tailwindcss";
@@ -9,6 +10,7 @@
 
 @source "../fragments";
 @source "../web";
+@source "../node_modules/@statewalker/webrun-views-react/src";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -167,28 +169,6 @@
 }
 .dockview-theme-shadcn .dv-tab.dv-active-tab {
   box-shadow: inset 0 -2px 0 var(--primary);
-}
-
-/* shared-views-react's own pieces the app does not replace (refusals, transfers, previews,
-   fallbacks, ChoicePicker, CheckBox), on the same tokens. */
-@layer components {
-  .sw-surface {
-    @apply flex flex-col gap-3;
-  }
-  .sw-refusal,
-  .sw-action-error,
-  .sw-tone-error {
-    @apply text-sm text-destructive;
-  }
-  .sw-fallback {
-    @apply rounded-md border border-dashed p-2 text-xs text-muted-foreground;
-  }
-  .sw-field {
-    @apply flex flex-col gap-1.5 text-sm;
-  }
-  .sw-empty {
-    @apply p-4 text-sm text-muted-foreground;
-  }
 }
 
 /*

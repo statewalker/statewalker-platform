@@ -133,3 +133,38 @@ test("an editor saves what is typed by itself; typing during a save is kept", as
   expect(tab.model(surfaceId).text).toBe("# A\n\none\ntwo\n");
   h.sleep();
 }, 60_000);
+
+test("a wake does not write saved typing back over a write made while asleep", async () => {
+  // The merge gate on statewalker/statewalker-platform#213: the stored snapshot must learn that
+  // the autosave covered the typing, or the wake autosaves it again over the newer file. Here
+  // the explorer's change after a save also stores it; webrun-views' own test covers a save
+  // that nothing else follows.
+  const h = localHost(catalog);
+  const R = "test/wake-write";
+  const run = (command: { id: string }, args: object) =>
+    h.api("runtime", R, "run", command.id, args) as Promise<Json>;
+  const TXT = "resource://notes/a.txt";
+  const content = () => h.api("runtime", R, "call", TXT, "system.files/content", "text");
+  await h.api("runtime", R, "create", {
+    id: R,
+    owner: "test",
+    application: "org.statewalker.app.files",
+  });
+  await run(WriteFile, { uri: TXT, text: "# A\n" });
+  const tab = new Subscriber("tab", h.connect(R));
+  const { surfaceId } = await run(OpenResource, { uri: TXT });
+  await tab.until(() => tab.model(surfaceId)?.text === "# A\n");
+  expect(await tab.write(surfaceId, "/text", "# typed\n")).toEqual({ ok: true });
+  await eventually(async () => (await content()) === "# typed\n");
+  expect(await tab.write(surfaceId, "/text", "# typed again\n")).toEqual({ ok: true });
+  await eventually(async () => (await content()) === "# typed again\n");
+  h.sleep();
+
+  await run(WriteFile, { uri: TXT, text: "# written while asleep\n" });
+  const woken = new Subscriber("woken", h.connect(R));
+  await woken.until(() => woken.model(surfaceId)?.text !== undefined);
+  await new Promise((r) => setTimeout(r, 1500)); // past the autosave delay
+  expect(await content()).toBe("# written while asleep\n");
+  expect(woken.model(surfaceId).text).toBe("# written while asleep\n");
+  h.sleep();
+}, 60_000);

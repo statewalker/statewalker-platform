@@ -36,9 +36,10 @@ does one fragment export its contract to another? The answers are in
   keys in their vault, sealed and unsealed by a page holding the password (NOTES.md §17).
 
 The rounds before (NOTES.md §11–§13) built:
-- the UI as view objects, on statewalker-shared's `shared-views` and `shared-views-react`
-  (copied): the runtime publishes them, and every subscriber connection (a tab, an agent) gets
-  them as A2UI surfaces;
+- the UI as view objects, on `@statewalker/webrun-views` (its declarative view types run the
+  fragments' `ViewType`s) and `@statewalker/webrun-views-react` (statewalker/statewalker-root#806;
+  copies of statewalker-shared's `shared-views*` before): the runtime publishes them, and every
+  subscriber connection (a tab, an agent) gets them as A2UI surfaces;
 - a page in React, shadcn/ui and Tailwind, with DockView panels themed by the same tokens.
 
 ## One scenario, fifteen checks, four hosts
@@ -189,9 +190,9 @@ which is why esbuild stays in `devDependencies`.
 | `src/storage/` | `s3/` (the `s3` backend on every host, and a DOMParser for the SDK where there is none) |
 | (package) | `@statewalker/core.access` (`packages/core.access`): session tokens (Biscuit), attenuation, the authorizer the app runtime runs (NOTES §21, §28) |
 | `src/hosts/` | `edge.ts` (the one edge every host answers through: sign-in, the token check, the runtime's public methods, the content route, the WebSocket upgrades, the debug routes with `DEBUG_API`), `mcp.ts` (the runtime's `mcp`-exposed commands as an MCP server at `/mcp/<user>/<name>`, NOTES §22), `peers.ts` (the edge served to HTTPeers peers, `/peers/<peerId>/…` on the calling side, NOTES §23), `worker.ts` (DO shells over the edge), `local-host.ts` (the cells in one process), `entry-node.ts` / `entry-browser.ts`, `node-backends.ts`, `browser-backends.ts`, `folder-handles.ts` |
-| `../../packages/core.a2ui/src/` (`@statewalker/core.a2ui`) | `messages.ts` (A2UI 1.0 builders and types), `views.ts` (the `Editor` view, editor refs and head), `client.ts` (what a client half gets: the instance context, `draftText`) |
+| `../../packages/core.a2ui/src/` (`@statewalker/core.a2ui`) | `messages.ts` (the platform's A2UI 1.0 builders, over webrun-views' `ui`), `views.ts` (the `Editor` view, editor refs and head), `client.ts` (what a client half gets: the instance context, `draftText`) |
 | `src/a2ui/` | `code-editor.ts` (CodeMirror for the client halves) |
-| `src/views/` | `shared-views/` (copied: the hub, the server and client stubs, the A2UI profile), `runtime-views.ts` (the fragments' view types on that hub), `subscriber.ts` (a client stub for the scenario and tests) |
+| `src/views/` | `runtime-views.ts` (the fragments' view types on `@statewalker/webrun-views/declarative`'s hub, with what the runtime adds: callers' tokens, read-only users, connections, component ids, `socketPort`), `subscriber.ts` (a client stub for the scenario and tests) |
 | `../../packages/core.vault/src/` (`@statewalker/core.vault`) | the client half of the vault (WebCrypto), and `vaultAgent`, which answers a runtime's seal and unseal requests |
 | `fragments/<id>/` | one folder per fragment, named by its id (`system.files`, `org.statewalker.markdown`): `api.ts` (its contract: `ID` and every key built from it), `index.ts`, `server.ts`, `adapters.ts`, `views.ts`, `commands.ts`, `client.ts` |
 | `apps/` | `files.ts` (the Files application: the page's default), `notes.ts`, `catalog.ts` (what the host runs) |
@@ -200,7 +201,7 @@ which is why esbuild stays in `devDependencies`.
 | `fragments/system.workbench/`, `explorer/`, `s3/`, `l10n/` | the menus, dialogs, notifications and settings dialog; the Explorer (a tree or a list, by keys), File Properties, file panels, which run the files commands on their selection (`FileSelection`); S3 storages; the display language and the texts in it |
 | `fragments/<id>.l10n-<locale>/` | a fragment's sidecars, one per language (`system.explorer.l10n-fr`; a multi-locale one is `<id>.l10n`): a `messages.json`, an `index.ts` (`defineSidecar`), and `assets/` files replacing the fragment's in that language |
 | `fragments/<name>/assets/` | a fragment's files (icons), declared in its `index.ts` (`assets`), served as `web/build/fragments/<id>/assets/` |
-| `web/` | the page: `app.tsx` (DockView, the phone stack), `components.tsx` (shadcn components for every A2UI type), `workbench.tsx` (the menu bar, dialogs, toasts, keys, the page's texts), `files-components.tsx` (the windowed tree, file panels, the mounts table), `page-storages.ts` (OPFS and picked folders, served to the runtime over `/ws/storage/`), `vault.tsx` (the page's vault and its password dialog), `settings-dialog.tsx`, `platform.ts` (the two transports, connections), `shared-views-react/` (copied), `ui/` (shadcn/ui, copied), `styles.css` (Tailwind, the tokens, DockView's theme), `cellb-host.ts` (CellB in a Dedicated Worker, relaying the hub's WebSocket) |
+| `web/` | the page: `app.tsx` (DockView, the phone stack), `components.tsx` (the page's Button and TextField, and the app's own component types, over webrun-views-react's), `workbench.tsx` (the menu bar, dialogs, toasts, keys, the page's texts), `files-components.tsx` (the windowed tree, file panels, the mounts table), `page-storages.ts` (OPFS and picked folders, served to the runtime over `/ws/storage/`), `vault.tsx` (the page's vault and its password dialog), `settings-dialog.tsx`, `platform.ts` (the two transports, connections), `styles.css` (Tailwind, the tokens, DockView's theme; it scans `@statewalker/webrun-views-react`'s sources, which draw the basic components with shadcn/ui), `cellb-host.ts` (CellB in a Dedicated Worker, relaying the hub's WebSocket) |
 | `scripts/` | `build.ts` (Rolldown), `scenario.ts`, `run.ts` (the hosts) |
 | `test/` | Vitest suites; `token-types.ts` is checked by `tsc`, not run |
 
