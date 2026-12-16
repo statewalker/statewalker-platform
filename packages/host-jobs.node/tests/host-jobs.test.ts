@@ -309,3 +309,141 @@ describe("host-jobs serves only installed fragments, and kills only its own proc
     }
   });
 });
+
+// statewalker/statewalker-platform#84: refusals are final, output is bounded, the environment is
+// allow-listed, heartbeats never pile up, and the process group is reaped at every end.
+describe("host-jobs hardening (#84)", () => {
+  const alive = (pid: number) => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  it("ends a refused script's task at its first attempt, answering its publisher", async () => {
+    const store = queueStore();
+    const { jobs } = host(store, [command("escape", "../outside/evil.sh")]);
+    await jobs.start();
+    const inbox = await store.createInbox(P, "user");
+    const task = await store.publish(
+      P,
+      { subject: taskSubject(`${FRAGMENT}/escape`), reply_to: inbox.name },
+      "user",
+    );
+    const { reply } = await settled(store, task.id);
+    expect(reply.error).toMatch(/refused/);
+    // No other attempt follows: the task is gone from the queue.
+    await new Promise((r) => setTimeout(r, 400));
+    expect(await store.jobsOf(P, task.id)).toHaveLength(1);
+    const [answer] = await store.take(P, inbox.name, { id: "user", destinations: [] });
+    expect(answer?.payload).toMatchObject({ error: expect.stringMatching(/refused/) });
+    expect((answer?.payload as { retry?: unknown } | undefined)?.retry).toBeUndefined();
+  });
+
+  it("cuts a long line with a marker, and summarises output past the job's budget", async () => {
+    const store = queueStore();
+    const jobs = createHostJobs({
+      store,
+      commands: () => [command("noisy", "scripts/noisy.sh")],
+      stateDir: mkdtempSync(join(tmpdir(), "host-jobs-")),
+      waitMs: 50,
+      syncMs: 50,
+      maxLineLength: 1000,
+      maxLogLines: 10,
+    });
+    await installed(store, command("noisy", "scripts/noisy.sh"));
+    running.push(jobs);
+    await jobs.start();
+    const { reply, entries } = await run(store, "noisy");
+    expect(reply).toMatchObject({ result: { exitCode: 0 } });
+    const logged = lines(entries);
+    // The long line: its first 1000 characters, then the marker with what was cut.
+    expect(logged[0]).toBe(`stdout: ${"x".repeat(1000)}… [199000 more characters cut]`);
+    // Ten lines in all, then one entry for the rest.
+    expect(logged).toHaveLength(11);
+    expect(logged.at(-1)).toMatch(/41 more lines not logged/);
+  });
+
+  it("starts scripts from an allow-listed environment, with what the host adds", async () => {
+    process.env.HOST_JOBS_TEST_SECRET = "s3cret";
+    try {
+      for (const env of [undefined, { HOST_JOBS_TEST_EXTRA: "added" }]) {
+        const store = queueStore();
+        const jobs = createHostJobs({
+          store,
+          commands: () => [command("env", "scripts/env.sh")],
+          stateDir: mkdtempSync(join(tmpdir(), "host-jobs-")),
+          waitMs: 50,
+          syncMs: 50,
+          ...(env ? { env } : {}),
+        });
+        await installed(store, command("env", "scripts/env.sh"));
+        running.push(jobs);
+        await jobs.start();
+        const { entries } = await run(store, "env");
+        expect(lines(entries)).toEqual([
+          "stdout: secret: unset",
+          `stdout: extra: ${env ? "added" : "unset"}`,
+          "stdout: home: set",
+        ]);
+      }
+    } finally {
+      delete process.env.HOST_JOBS_TEST_SECRET;
+    }
+  });
+
+  it("skips a heartbeat while the previous one is still waiting for its answer", async () => {
+    const store = queueStore();
+    let inFlight = 0;
+    let most = 0;
+    let beats = 0;
+    // A queue whose renews with an entry (the heartbeats) answer after 300 ms.
+    const slow: QueueStore = {
+      ...store,
+      api: (reader) => {
+        const api = store.api(reader);
+        return {
+          ...api,
+          renew: async (id, options) => {
+            if (options && "progress" in options && options.progress === undefined) {
+              beats++;
+              most = Math.max(most, ++inFlight);
+              await new Promise((r) => setTimeout(r, 300));
+              inFlight--;
+            }
+            return api.renew(id, options);
+          },
+        };
+      },
+    };
+    const jobs = createHostJobs({
+      store: slow,
+      commands: () => [command("quiet", "scripts/quiet.sh")],
+      stateDir: mkdtempSync(join(tmpdir(), "host-jobs-")),
+      waitMs: 50,
+      syncMs: 50,
+      heartbeatMs: 20,
+    });
+    await installed(store, command("quiet", "scripts/quiet.sh"));
+    running.push(jobs);
+    await jobs.start();
+    const { reply } = await run(store, "quiet");
+    expect(reply).toMatchObject({ result: { exitCode: 0 } });
+    expect(beats).toBeGreaterThan(0);
+    expect(most).toBe(1);
+  });
+
+  it("ends the process group when the script exits 0, a child left behind included", async () => {
+    const store = queueStore();
+    const { jobs } = host(store, [command("daemon", "scripts/daemon.sh")]);
+    await jobs.start();
+    const { reply, entries } = await run(store, "daemon");
+    expect(reply).toMatchObject({ result: { exitCode: 0 } });
+    const pid = Number(/^stdout: child (\d+)$/.exec(lines(entries)[0] ?? "")?.[1]);
+    expect(pid).toBeGreaterThan(1);
+    for (let i = 0; i < 40 && alive(pid); i++) await new Promise((r) => setTimeout(r, 50));
+    expect(alive(pid)).toBe(false);
+  });
+});
