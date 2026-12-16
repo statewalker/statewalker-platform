@@ -2,10 +2,16 @@
 // is the model proxy (./proxy.js says what it answers). It keeps no state: the key and the
 // endpoint come from its env bindings, given by the host from the user's vault.
 //
+// As a fragment instance (statewalker/statewalker-root#736, #813): one object per app runtime,
+// `<user>/<name>/org.statewalker.model-proxy`, reached only by the host through
+// `ModelProxyEntrypoint` (`serveFragment`), which forwards the app runtime's
+// `/runtimes/<user>/<name>/fragments/org.statewalker.model-proxy/next` to it at `/next`.
+//
 // The fragment hosts route `/fragments/org.statewalker.model-proxy/<path>` to the object at
 // `idFromName("org.statewalker.model-proxy")`; the Worker's own fetch does the same under
 // `wrangler dev`.
 import { DurableObject } from "cloudflare:workers";
+import { serveFragment } from "@statewalker/kernel-legacy.core/worker";
 import { proxyStep } from "./proxy.js";
 
 const ID = "org.statewalker.model-proxy";
@@ -24,6 +30,9 @@ export class ModelProxyFragment extends DurableObject {
     return json({ error: "not found" }, 404);
   }
 }
+
+/** The fragment's entrypoint: the host forwards an app runtime's requests to its instance. */
+export const ModelProxyEntrypoint = serveFragment(ModelProxyFragment, { id: ID });
 
 /**
  * Under `wrangler dev`, the launch server alone may reach this Worker: it sends the secret it

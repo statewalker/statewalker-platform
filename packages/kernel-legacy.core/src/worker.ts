@@ -4,7 +4,8 @@
 //
 // - `serveFragment(FragmentClass, { id })`: a fragment's entrypoint. The host calls it through a
 //   service binding with the instance name and the envelope; it resolves `getByName(<app
-//   runtime>/<fragment id>)` and calls the method. Nothing outside reaches an instance.
+//   runtime>/<fragment id>)` and calls the method, or forwards an HTTP request to the instance's
+//   `fetch` (statewalker-root#813). Nothing outside reaches an instance.
 // - `appRuntimeObject(options)`: the app runtime's Durable Object, `AppRuntime` inside it. It
 //   owns the links to the fragment instances (`connect`): made on first call, made again after
 //   any error, never stored.
@@ -24,6 +25,7 @@ import {
 import { isFragmentId } from "./ids.js";
 import type { RuntimeCatalog } from "./resolver.js";
 import {
+  loadRuntimeConfiguration,
   RUNTIME_CONFIGURATION_KEY,
   RuntimeConfigurationError,
   type RuntimeOverlay,
@@ -47,7 +49,27 @@ export interface Envelope {
 /** What a fragment's entrypoint answers to: `invoke` on the instance the name gives. */
 export interface FragmentEntrypointApi {
   invoke(name: string, envelope: Envelope, method: string, args: readonly unknown[]): unknown;
+  /**
+   * An HTTP request for the instance's own `fetch`, the instance name and the envelope in its
+   * `INSTANCE_HEADER` and `ENVELOPE_HEADER` (statewalker-root#813). A plain fetch through the
+   * service binding, not RPC: a WebSocket upgrade and a streamed body pass unchanged.
+   */
+  fetch(request: Request): Promise<Response>;
 }
+
+/**
+ * The header of a forwarded request that names the fragment instance (`<app runtime>/<fragment
+ * id>`). Only the app runtime sets it: a fragment's entrypoint is reached through its service
+ * binding alone. The instance does not see it.
+ */
+export const INSTANCE_HEADER = "x-statewalker-instance";
+
+/**
+ * The header of a forwarded request that holds the envelope, as JSON: set by the app runtime,
+ * checked by the entrypoint, and passed to the instance as checked (`appRuntime`, `principal`,
+ * `role`, nothing else).
+ */
+export const ENVELOPE_HEADER = "x-statewalker-envelope";
 
 /** A Durable Object namespace, as far as the kernel uses it. */
 interface Namespace {
@@ -129,7 +151,12 @@ export interface ServeFragmentOptions {
  * `invoke(name, envelope, method, args)` checks that `name` is `<envelope.appRuntime>/<id>` and
  * that `method` is a public method of `FragmentClass`, then calls
  * `getByName(name)[method](envelope, ...args)`. Arguments and results cross as cloneable values.
- * Its `fetch` answers 404: a fragment instance is not reachable by URL.
+ *
+ * Its `fetch` takes a request the app runtime forwards (`/runtimes/<user>/<name>/fragments/<id>/…`,
+ * statewalker-root#813): the instance name and the envelope in `INSTANCE_HEADER` and
+ * `ENVELOPE_HEADER`, checked as for `invoke`, then the request goes to the instance's own `fetch`
+ * with the checked envelope and without the name. Anything else answers 404: a fragment instance
+ * is reachable only through its app runtime.
  *
  * ```js
  * export class NotesInstance extends DurableObject {
@@ -144,7 +171,7 @@ export function serveFragment(
 ): new (
   ctx: never,
   env: never,
-) => WorkerEntrypoint & FragmentEntrypointApi & { fetch(): Response } {
+) => WorkerEntrypoint & FragmentEntrypointApi {
   const { id, binding = "FRAGMENT" } = options;
   if (!isFragmentId(id)) throw new TypeError(`serveFragment: "${id}" is not a fragment id`);
   const methods = callableMethods(FragmentClass);
@@ -170,8 +197,36 @@ export function serveFragment(
       return await stub[method]?.({ appRuntime, principal, role }, ...args);
     }
 
-    fetch(): Response {
-      return notFound("a fragment instance is not reachable by URL");
+    async fetch(request: Request): Promise<Response> {
+      const name = request.headers.get(INSTANCE_HEADER);
+      const raw = request.headers.get(ENVELOPE_HEADER);
+      let envelope: unknown;
+      try {
+        envelope = raw === null ? undefined : JSON.parse(raw);
+      } catch {
+        envelope = undefined;
+      }
+      const e = envelope as Partial<Envelope> | undefined;
+      if (
+        !e ||
+        typeof e !== "object" ||
+        !isAppRuntimeId(e.appRuntime) ||
+        name !== instanceNameOf(e.appRuntime, id)
+      ) {
+        return notFound("a fragment instance is reachable only through its app runtime");
+      }
+      const namespace = this.env[binding] as Namespace | undefined;
+      if (!namespace) return notFound(`"${id}" has no Durable Object binding "${binding}"`);
+      const checked: Envelope = {
+        appRuntime: e.appRuntime,
+        principal: e.principal ?? null,
+        role: e.role ?? null,
+      };
+      const headers = new Headers(request.headers);
+      headers.delete(INSTANCE_HEADER);
+      headers.set(ENVELOPE_HEADER, JSON.stringify(checked));
+      const stub = namespace.getByName(name) as { fetch(r: Request): Promise<Response> };
+      return stub.fetch(new Request(request.url, { ...requestInit(request), headers }));
     }
   };
 }
@@ -255,6 +310,20 @@ function errorResponse(error: unknown): Response {
   return json({ error: message, name }, status);
 }
 
+/** What a forwarded copy of `request` is made with, but its headers: method, body, redirect. */
+function requestInit(request: Request): RequestInit {
+  const init: RequestInit & { duplex?: "half" } = {
+    method: request.method,
+    redirect: request.redirect,
+    signal: request.signal,
+  };
+  if (request.body !== null && request.method !== "GET" && request.method !== "HEAD") {
+    init.body = request.body;
+    init.duplex = "half";
+  }
+  return init;
+}
+
 async function readJson(request: Request): Promise<unknown> {
   const text = await request.text();
   return text === "" ? {} : JSON.parse(text);
@@ -270,6 +339,10 @@ async function readJson(request: Request): Promise<unknown> {
  * - `POST /commands/<command id>` `{ input }` → `{ result }`.
  * - `GET /events` with `Upgrade: websocket`: a hibernatable WebSocket getting every event,
  *   `{ type, payload }`.
+ * - `/fragments/<fragment id>/<path>`, any method: the request, at `/<path>`, forwarded to the
+ *   fragment instance's own `fetch` through the fragment's entrypoint (statewalker-root#813), for
+ *   a fragment of this app runtime that has an instance and a service binding; 404 otherwise.
+ *   WebSocket upgrades and streamed bodies pass unchanged.
  *
  * Who may call is not checked yet (statewalker-root#740).
  */
@@ -391,7 +464,40 @@ export function appRuntimeObject<Env extends Record<string, unknown> = Record<st
         const Upgrade = scope.Response ?? Response;
         return new Upgrade(null, { status: 101, webSocket: pair[0] } as ResponseInit);
       }
+      if (rest.startsWith("/fragments/")) return this.#forward(request, id, rest);
       return notFound(`no route "${rest}" in an app runtime`);
+    }
+
+    /** `/fragments/<fragment id>/<path>` → the instance's `fetch` at `/<path>`, through its entrypoint. */
+    async #forward(request: Request, id: string, rest: string): Promise<Response> {
+      const [, , raw = "", ...path] = rest.split("/");
+      let fragmentId: string;
+      try {
+        fragmentId = decodeURIComponent(raw);
+      } catch {
+        return notFound("not a fragment id");
+      }
+      if (!isFragmentId(fragmentId)) return notFound(`"${raw}" is not a fragment id`);
+      const document = await loadRuntimeConfiguration(this.#storage());
+      const fragment = document?.resolved.fragments.find((f) => f.id === fragmentId);
+      if (fragment?.placement !== "instance") {
+        return notFound(`no fragment instance "${fragmentId}" in "${id}"`);
+      }
+      const service = options.services[fragmentId];
+      const entrypoint = service
+        ? (this.env[service] as FragmentEntrypointApi | undefined)
+        : undefined;
+      if (!entrypoint) return notFound(`no service binding to "${fragmentId}"`);
+      const url = new URL(request.url);
+      const target = new URL(`/${path.join("/")}`, url);
+      target.search = url.search;
+      const envelope: Envelope = { appRuntime: id, principal: null, role: null };
+      const headers = new Headers(request.headers);
+      headers.set(INSTANCE_HEADER, instanceNameOf(id, fragmentId));
+      headers.set(ENVELOPE_HEADER, JSON.stringify(envelope));
+      // The headers go in with the request, not set on it afterwards: a runtime may rebuild a
+      // WebSocket upgrade from the init it was made with (CellB does).
+      return entrypoint.fetch(new Request(target, { ...requestInit(request), headers }));
     }
 
     async #create(id: string, request: Request): Promise<Response> {

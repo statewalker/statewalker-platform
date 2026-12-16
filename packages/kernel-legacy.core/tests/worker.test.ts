@@ -4,7 +4,9 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  ENVELOPE_HEADER,
   type Envelope,
+  INSTANCE_HEADER,
   isAppRuntimeId,
   parseInstanceName,
   runtimePathOf,
@@ -23,9 +25,24 @@ class NotesInstance {
   _internal() {
     return "internal";
   }
-  async fetch() {
-    return new Response("legacy");
+  async fetch(request: Request) {
+    return Response.json({
+      url: request.url,
+      method: request.method,
+      body: await request.text(),
+      instance: request.headers.get(INSTANCE_HEADER),
+      envelope: JSON.parse(request.headers.get(ENVELOPE_HEADER) ?? "null"),
+      other: request.headers.get("x-other"),
+    });
   }
+}
+
+/** A request forwarded by an app runtime: the instance name and the envelope in its headers. */
+function forwarded(name: string | null, envelope: unknown, init: RequestInit = {}): Request {
+  const headers = new Headers(init.headers);
+  if (name !== null) headers.set(INSTANCE_HEADER, name);
+  if (envelope !== undefined) headers.set(ENVELOPE_HEADER, JSON.stringify(envelope));
+  return new Request("http://fragment/_lunora/rpc?x=1", { ...init, headers });
 }
 
 /** The entrypoint over a namespace that records which objects were asked for. */
@@ -78,9 +95,38 @@ describe("serveFragment", () => {
     expect(asked).toEqual([]);
   });
 
-  it("answers no URL", async () => {
+  it("forwards a request to the instance the name gives, with the envelope it checked", async () => {
     const { asked, api } = entrypoint();
-    expect((await api.fetch()).status).toBe(404);
+    const extra = { ...ENVELOPE, principal: "john", role: "owner", secret: "x" };
+    const res = await api.fetch(
+      forwarded(NAME, extra, { method: "POST", body: "{}", headers: { "x-other": "kept" } }),
+    );
+    expect(await res.json()).toEqual({
+      url: "http://fragment/_lunora/rpc?x=1",
+      method: "POST",
+      body: "{}",
+      instance: null,
+      envelope: { appRuntime: "john-smith/notes", principal: "john", role: "owner" },
+      other: "kept",
+    });
+    expect(asked).toEqual([NAME]);
+  });
+
+  it("answers 404 to a request that names no instance of its own", async () => {
+    const { asked, api } = entrypoint();
+    for (const request of [
+      new Request("http://fragment/notes"),
+      forwarded(null, ENVELOPE),
+      forwarded(NAME, undefined),
+      forwarded(NAME, { appRuntime: "../x" }),
+      forwarded("john-smith/notes/org.statewalker.files", ENVELOPE),
+      forwarded(`jane-doe/notes/${NOTES}`, ENVELOPE),
+    ]) {
+      expect((await api.fetch(request)).status).toBe(404);
+    }
+    const garbled = forwarded(NAME, undefined);
+    garbled.headers.set(ENVELOPE_HEADER, "{not json");
+    expect((await api.fetch(garbled)).status).toBe(404);
     expect(asked).toEqual([]);
   });
 

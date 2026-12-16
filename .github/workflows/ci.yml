@@ -117,7 +117,7 @@ jobs:
       - name: Seam 2 on ${{ matrix.runtime }}
         run: >-
           pnpm --filter @statewalker/notes.app --filter @statewalker/template.app
-          --filter @statewalker/assistant.app run test:seam2
+          --filter @statewalker/assistant.app --filter @statewalker/files.app run test:seam2
 
   # apps/platform-model, the platform's code base begun as a prototype (statewalker-root ADR
   # 2026-12-14-prototype-is-the-platform, statewalker/statewalker-root#747), in the pnpm workspace

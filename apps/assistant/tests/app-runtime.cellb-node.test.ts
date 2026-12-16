@@ -13,7 +13,7 @@ import { join, resolve } from "node:path";
 import { createFragmentHost, type FragmentHost } from "@statewalker/cellb-ingress/node";
 import { parseJsonc } from "@statewalker/kernel-legacy.core";
 import { afterEach, describe, expect, it } from "vitest";
-import { APPLICATION, catalog, TALLY } from "../runtime/catalog.js";
+import { APPLICATION, catalog, MODEL_PROXY, TALLY } from "../runtime/catalog.js";
 
 const APP = resolve(import.meta.dirname, "..");
 const INGRESS = "org.statewalker.app-assistant";
@@ -37,6 +37,7 @@ async function start(data: string): Promise<FragmentHost> {
   const host = createFragmentHost({ data, ingress: INGRESS, hibernateAfterMs: false });
   hosts.push(host);
   await host.add(TALLY, join(APP, "fragments", "tally"));
+  await host.add(MODEL_PROXY, join(APP, "fragments", "model-proxy"));
   await host.add(INGRESS, join(APP, "runtime"));
   return host;
 }
@@ -78,11 +79,15 @@ async function evictIdle(host: FragmentHost): Promise<Record<string, number>> {
 }
 
 describe("seam 2 on CellB Node: the assistant app's tally fragment", () => {
-  it("names the tally fragment by the manifest its fragment.jsonc holds", () => {
-    const { value } = parseJsonc(
-      readFileSync(join(APP, "fragments", "tally", "fragment.jsonc"), "utf8"),
-    );
-    expect(catalog.fragments.map((f) => f.manifest)).toEqual([value]);
+  it("names each fragment by the manifest its fragment.jsonc holds", () => {
+    const dirs: Record<string, string> = { [TALLY]: "tally", [MODEL_PROXY]: "model-proxy" };
+    expect(catalog.fragments.map((f) => f.manifest.id).sort()).toEqual(Object.keys(dirs).sort());
+    for (const { manifest } of catalog.fragments) {
+      const { value } = parseJsonc(
+        readFileSync(join(APP, "fragments", dirs[manifest.id] ?? "", "fragment.jsonc"), "utf8"),
+      );
+      expect(manifest).toEqual(value);
+    }
   });
 
   it("counts, sleeps through idle eviction and a restart, and keeps the tally", async () => {
@@ -108,7 +113,7 @@ describe("seam 2 on CellB Node: the assistant app's tally fragment", () => {
         },
       ],
     });
-    expect(await evictIdle(host)).toEqual({ [TALLY]: 1, [INGRESS]: 1 });
+    expect(await evictIdle(host)).toMatchObject({ [TALLY]: 1, [INGRESS]: 1 });
 
     hosts.splice(hosts.indexOf(host), 1);
     await host.close();
@@ -133,5 +138,15 @@ describe("seam 2 on CellB Node: the assistant app's tally fragment", () => {
     for (const path of [`/fragments/${TALLY}/state`, `/${TALLY}/state`]) {
       expect([path, (await request(host, "GET", path)).status]).toEqual([path, 404]);
     }
+  });
+
+  it("forwards a model step to the model-proxy instance, which has no key here", async () => {
+    const host = await start(dataDir());
+    await request(host, "PUT", `${RUNTIME}/`, { application: { id: APPLICATION } });
+    const res = await request(host, "POST", `${RUNTIME}/fragments/${MODEL_PROXY}/next`, {
+      messages: [{ role: "user", content: "hi" }],
+    });
+    expect(res).toMatchObject({ status: 409, body: { code: "no-key" } });
+    expect((await request(host, "POST", `/fragments/${MODEL_PROXY}/next`, {})).status).toBe(404);
   });
 });

@@ -6,7 +6,15 @@
 // sees its own paths (`/_lunora/rpc`, `/_lunora/ws`). It routes them to `ShardDO`, Lunora's own DO,
 // which keeps the todos in SQLite and the live subscriptions as hibernatable WebSockets. Under
 // `wrangler dev` and `celld dev` the Worker's own fetch strips the prefix the same way.
+//
+// As a fragment instance (statewalker/statewalker-root#736, #813): one object per app runtime,
+// `<user>/<name>/org.statewalker.lunora-todos`, reached only by the host through
+// `LunoraEntrypoint` (`serveFragment`), which forwards the app runtime's
+// `/runtimes/<user>/<name>/fragments/org.statewalker.lunora-todos/<path>` to it at `/<path>`.
+// Lunora's shards are named under the app runtime's id there, so two app runtimes keep their
+// todos apart; the earlier route keeps Lunora's own names.
 import { DurableObject } from "cloudflare:workers";
+import { ENVELOPE_HEADER, serveFragment } from "@statewalker/kernel-legacy.core/worker";
 import { createWorker } from "lunorash/runtime";
 import { createShardDO } from "../lunora/_generated/shard.js";
 
@@ -15,18 +23,46 @@ const PREFIX = `/fragments/${ID}`;
 
 export const ShardDO = createShardDO();
 
-/** Lunora's Worker handler, one per isolate, as Lunora's own entry keeps it. */
-let lunora;
-const handler = (env) => {
-  lunora ??= createWorker({ shardDO: env.SHARD });
-  return lunora;
-};
+/**
+ * The shards' namespace as one app runtime sees it: every shard Lunora names `<shard>` is the
+ * object `<app runtime>/<shard>`. Ids Lunora got from it are already prefixed.
+ */
+function scoped(namespace, appRuntime) {
+  const name = (shard) => `${appRuntime}/${shard}`;
+  return new Proxy(namespace, {
+    get(target, key) {
+      if (key === "getByName") return (shard, options) => target.getByName(name(shard), options);
+      if (key === "idFromName") return (shard) => target.idFromName(name(shard));
+      const value = Reflect.get(target, key);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+}
 
-export class LunoraFragment extends DurableObject {
-  fetch(request) {
-    return handler(this.env).fetch(request, this.env, this.ctx);
+/** The app runtime a request was forwarded for, from the envelope its entrypoint checked. */
+function appRuntimeOf(request) {
+  try {
+    return JSON.parse(request.headers.get(ENVELOPE_HEADER) ?? "null")?.appRuntime;
+  } catch {
+    return undefined;
   }
 }
+
+export class LunoraFragment extends DurableObject {
+  /** Lunora's Worker handler, one per object: its shards are this app runtime's. */
+  #lunora;
+
+  fetch(request) {
+    const appRuntime = appRuntimeOf(request);
+    this.#lunora ??= createWorker({
+      shardDO: appRuntime ? scoped(this.env.SHARD, appRuntime) : this.env.SHARD,
+    });
+    return this.#lunora.fetch(request, this.env, this.ctx);
+  }
+}
+
+/** The fragment's entrypoint: the host forwards an app runtime's requests through it. */
+export const LunoraEntrypoint = serveFragment(LunoraFragment, { id: ID });
 
 /**
  * Under `wrangler dev` and `celld dev` the Worker answers only its launch server, which carries the

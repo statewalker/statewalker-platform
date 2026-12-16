@@ -22,6 +22,7 @@ const RUNTIME_SUITE = [
 const SEAM2_SUITE = [
   "tests/app-runtime.cellb-node.test.ts",
   "tests/app-runtime-fragments.cellb-node.test.ts",
+  "tests/app-runtime-forward.cellb-node.test.ts",
 ];
 const runtimeSuite = process.env.NOTES_SUITE === "runtimes";
 const seam2Suite = process.env.NOTES_SUITE === "seam2";
