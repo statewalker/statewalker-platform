@@ -1,5 +1,5 @@
 // The notes app's ingress (statewalker/statewalker-root#735): the Worker every request reaches,
-// and the app runtimes' Durable Object class. `NOTES`, `NOTES_EXPORT` and `TASKS` are the
+// and the app runtimes' Durable Object class. `NOTES`, `NOTES_EXPORT`, `TASKS` and `LUNORA` are the
 // fragments' entrypoints; on a fragment host each names its fragment by its id.
 {
   "$schema": "../node_modules/wrangler/config-schema.json",
@@ -15,6 +15,11 @@
       "service": "org.statewalker.notes-export",
       "entrypoint": "ExportsEntrypoint"
     },
-    { "binding": "TASKS", "service": "system.tasks", "entrypoint": "TasksEntrypoint" }
+    { "binding": "TASKS", "service": "system.tasks", "entrypoint": "TasksEntrypoint" },
+    {
+      "binding": "LUNORA",
+      "service": "org.statewalker.lunora-todos",
+      "entrypoint": "LunoraEntrypoint"
+    }
   ]
 }

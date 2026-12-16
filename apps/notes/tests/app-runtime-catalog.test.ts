@@ -8,13 +8,14 @@ import {
   parseJsonc,
 } from "@statewalker/kernel-legacy.core";
 import { describe, expect, it } from "vitest";
-import { APPLICATION, catalog, NOTES, NOTES_EXPORT, TASKS } from "../runtime/catalog.js";
+import { APPLICATION, catalog, LUNORA, NOTES, NOTES_EXPORT, TASKS } from "../runtime/catalog.js";
 
 const FRAGMENTS = join(import.meta.dirname, "..", "fragments");
 /** Where each fragment's fragment.jsonc is. */
 const DIRS: Record<string, string> = {
   [NOTES]: join(FRAGMENTS, "notes"),
   [NOTES_EXPORT]: join(FRAGMENTS, "notes-export"),
+  [LUNORA]: join(FRAGMENTS, "lunora-todos"),
   [TASKS]: join(import.meta.dirname, "..", "..", "..", "fragments", "system.tasks"),
 };
 
