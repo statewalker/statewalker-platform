@@ -6,6 +6,7 @@ import image from "../fragments/org.statewalker.image/index.ts";
 import imageDe from "../fragments/org.statewalker.image.l10n-de/index.ts";
 import imageFr from "../fragments/org.statewalker.image.l10n-fr/index.ts";
 import imageRu from "../fragments/org.statewalker.image.l10n-ru/index.ts";
+import javascript from "../fragments/org.statewalker.javascript/index.ts";
 import markdown from "../fragments/org.statewalker.markdown/index.ts";
 import markdownDe from "../fragments/org.statewalker.markdown.l10n-de/index.ts";
 import markdownFr from "../fragments/org.statewalker.markdown.l10n-fr/index.ts";
@@ -69,6 +70,7 @@ export const catalog = newCatalog(
     markdown,
     portableText,
     image,
+    javascript,
     explorer,
     pdf,
     s3,
