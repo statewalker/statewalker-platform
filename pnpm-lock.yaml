@@ -60,9 +60,15 @@ catalogs:
     '@json-render/react':
       specifier: ^0.22.0
       version: 0.22.0
+    '@lezer/common':
+      specifier: ^1.5.6
+      version: 1.5.6
     '@lezer/highlight':
       specifier: ^1.2.5
       version: 1.2.5
+    '@lezer/javascript':
+      specifier: ^1.5.6
+      version: 1.5.6
     '@lunora/react':
       specifier: 1.0.0-alpha.308
       version: 1.0.0-alpha.308
@@ -270,6 +276,9 @@ catalogs:
     import-meta-resolve:
       specifier: ^4.2.0
       version: 4.2.0
+    jpeg-js:
+      specifier: ^0.4.4
+      version: 0.4.4
     jsdom:
       specifier: ^31.0.0
       version: 31.0.1
@@ -931,9 +940,15 @@ importers:
       '@embedpdf/snippet':
         specifier: 'catalog:'
         version: 2.15.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(svelte@5.60.0)(vue@3.5.47(typescript@7.0.2))
+      '@lezer/common':
+        specifier: 'catalog:'
+        version: 1.5.6
       '@lezer/highlight':
         specifier: 'catalog:'
         version: 1.2.5
+      '@lezer/javascript':
+        specifier: 'catalog:'
+        version: 1.5.6
       '@modelcontextprotocol/sdk':
         specifier: 'catalog:'
         version: 1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.6)
@@ -1018,6 +1033,9 @@ importers:
       esbuild:
         specifier: 'catalog:'
         version: 0.28.2
+      jpeg-js:
+        specifier: 'catalog:'
+        version: 0.4.4
       lucide-react:
         specifier: 'catalog:'
         version: 1.78.0(@types/react@19.3.0)(react@19.3.1)
@@ -8886,6 +8904,9 @@ packages:
   joycon@3.1.1:
     resolution: {integrity: sha512-34wB/Y7MW7bzjKRjUKTa46I2Z7eV62Rkhva+KkopW7Qvv/OSWBqvkSY7vusOPrNuZcUG3tApvdVgNB8POj3SPw==}
     engines: {node: '>=10'}
+
+  jpeg-js@0.4.4:
+    resolution: {integrity: sha512-WZzeDOEtTOBK4Mdsar0IqEU5sMr3vSV2RqkAIzUEV2BHnUfKGyswWFPFwK5EeDo93K3FohSHbLAjj0s1Wzd+dg==}
 
   js-tokens@4.0.0:
     resolution: {integrity: sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==}
@@ -16889,6 +16910,8 @@ snapshots:
   jose@6.2.19: {}
 
   joycon@3.1.1: {}
+
+  jpeg-js@0.4.4: {}
 
   js-tokens@4.0.0: {}
 
