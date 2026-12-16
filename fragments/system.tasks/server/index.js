@@ -7,9 +7,19 @@
 //                            → 400 { error, code? }   an operation the store does not name, or
 //                                                     refused by the queue (`ECANCELED`, ...)
 //
+// That is the earlier route, until the clients attach to an app runtime
+// (statewalker/statewalker-root#739). As a fragment instance (statewalker/statewalker-root#736): one
+// queue per app runtime, `<user>/<name>/system.tasks`, reached only by the host through
+// `TasksEntrypoint` (`serveFragment`):
+//
+//   serve(envelope, operation) → { value } the operation's answer, or { error, code? } refused
+//
+// The answer is data, not a thrown error, so that the queue's `code` crosses the RPC.
+//
 // The fragment hosts route `/fragments/system.tasks/<path>` to the object at
 // `idFromName("system.tasks")`; the Worker's own fetch does the same under `wrangler dev`.
 import { DurableObject } from "cloudflare:workers";
+import { serveFragment } from "@statewalker/kernel-legacy.core/worker";
 import { queueErrorToData, serveQueueStore, sqlQueueStore } from "../src/store.ts";
 
 const ID = "system.tasks";
@@ -40,7 +50,21 @@ function capWaits(operation) {
 export class TasksFragment extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
-    this.serve = serveQueueStore(sqlQueueStore(ctx.storage.sql));
+    this.store = serveQueueStore(sqlQueueStore(ctx.storage.sql));
+  }
+
+  /** One queue operation (src/store.ts), its waits capped: `{ value }` or `{ error, code? }`. */
+  async serve(_envelope, operation) {
+    try {
+      const value = await this.#run(operation);
+      return value === undefined ? {} : { value };
+    } catch (error) {
+      return queueErrorToData(error);
+    }
+  }
+
+  #run(operation) {
+    return this.store(capWaits(operation));
   }
 
   async fetch(request) {
@@ -67,7 +91,7 @@ export class TasksFragment extends DurableObject {
       return json({ error: "the body is not JSON" }, 400);
     }
     try {
-      const value = await this.serve(capWaits(operation));
+      const value = await this.#run(operation);
       return json(value === undefined ? {} : { value });
     } catch (error) {
       // The queue's code goes back with the message: a runner tells a cancellation by it.
@@ -75,6 +99,9 @@ export class TasksFragment extends DurableObject {
     }
   }
 }
+
+/** The fragment's entrypoint: the host calls an app runtime's queue through it. */
+export const TasksEntrypoint = serveFragment(TasksFragment, { id: ID });
 
 /**
  * Under `wrangler dev` behind the app's launch server (apps/notes/scripts/launch.mjs), a request

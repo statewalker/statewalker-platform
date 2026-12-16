@@ -12,6 +12,12 @@
 // and given to this server half as an env binding, statewalker/statewalker-root#265), the export's
 // text signed with HMAC-SHA-256, in hex. The key itself never leaves the server half.
 //
+// Those are the earlier routes, until the client attaches to an app runtime (#739). As a fragment
+// instance (statewalker/statewalker-root#736): one object per app runtime,
+// `<user>/<name>/org.statewalker.notes-export`, reached only by the host through
+// `ExportsEntrypoint` (`serveFragment`), with the same answers as methods taking the envelope
+// first: `list(envelope)` and `create(envelope, { notes, call? })` (throws for one refused).
+//
 // The fragment hosts route `/fragments/org.statewalker.notes-export/<path>` to the object at
 // `idFromName("org.statewalker.notes-export")`; the Worker's own fetch does the same under
 // `wrangler dev`.
@@ -21,6 +27,7 @@
 // binding names, as its migrations leave it (ExportsFragment, renamed ExportsArchive by v2, deleted
 // with its exports by v3, which creates ExportsLedger). The three names are this one class.
 import { DurableObject } from "cloudflare:workers";
+import { serveFragment } from "@statewalker/kernel-legacy.core/worker";
 
 const ID = "org.statewalker.notes-export";
 const PREFIX = `/fragments/${ID}`;
@@ -42,13 +49,13 @@ async function sign(key, text) {
 }
 
 /** The export as answered: signed when the server half has the user's signing key. */
-async function answer(env, row, status) {
+async function signed(env, row) {
   const key = env.EXPORT_SIGNING_KEY;
-  return json(
-    typeof key === "string" && key ? { ...row, signature: await sign(key, row.text) } : row,
-    status,
-  );
+  return typeof key === "string" && key ? { ...row, signature: await sign(key, row.text) } : row;
 }
+
+/** A refused export: the HTTP routes answer it as 400, the instance methods throw it. */
+class ExportProblem extends TypeError {}
 
 /** A call id: what the queue gives a task (an id), at most 128 characters. */
 const CALL = /^[A-Za-z0-9._:-]{1,128}$/;
@@ -80,40 +87,42 @@ export class ExportsFragment extends DurableObject {
     this.version = String(env.FRAGMENT_VERSION ?? "0.1.0");
   }
 
-  async fetch(request) {
-    const { pathname } = new URL(request.url);
-    if (pathname !== "/exports") return json({ error: "not found" }, 404);
-    if (request.method === "GET") {
-      const exports = this.ctx.storage.sql
-        .exec("SELECT id, count, text, at, version FROM exports ORDER BY id")
-        .toArray();
-      return json({ version: this.version, exports });
-    }
-    if (request.method !== "POST") return json({ error: "method not allowed" }, 405);
-    let notes;
-    let call;
-    try {
-      ({ notes, call } = await request.json());
-    } catch {
-      return json({ error: "the body is not JSON" }, 400);
-    }
+  /** Every export, oldest first, and the version this server half runs. */
+  list(_envelope) {
+    return this.#list();
+  }
+
+  /** Export `notes` (`[{ text }]`); with `call`, an export already made for it is answered again. */
+  create(_envelope, input) {
+    return this.#create(input ?? {}).then((r) => r.row);
+  }
+
+  #list() {
+    const exports = this.ctx.storage.sql
+      .exec("SELECT id, count, text, at, version FROM exports ORDER BY id")
+      .toArray();
+    return { version: this.version, exports };
+  }
+
+  /** The export made, and whether it is new; throws `ExportProblem` for one refused. */
+  async #create({ notes, call }) {
     if (call !== undefined && (typeof call !== "string" || !CALL.test(call)))
-      return json({ error: "call must be a task's call id" }, 400);
+      throw new ExportProblem("call must be a task's call id");
     if (call !== undefined) {
       const [made] = this.ctx.storage.sql
         .exec("SELECT id, count, text, at, version FROM exports WHERE call = ?", call)
         .toArray();
-      if (made) return answer(this.env, made);
+      if (made) return { row: await signed(this.env, made), created: false };
     }
     if (
       !Array.isArray(notes) ||
       notes.length > MAX_NOTES ||
       !notes.every((n) => n && typeof n.text === "string")
     )
-      return json({ error: `notes must be at most ${MAX_NOTES} objects with a text` }, 400);
+      throw new ExportProblem(`notes must be at most ${MAX_NOTES} objects with a text`);
     // The export: the notes as a Markdown list.
     const text = notes.map((n) => `- ${n.text.replaceAll("\n", " ")}`).join("\n");
-    if (text.length > MAX_TEXT) return json({ error: "the export is too long" }, 400);
+    if (text.length > MAX_TEXT) throw new ExportProblem("the export is too long");
     const at = Date.now();
     const [row] = this.ctx.storage.sql
       .exec(
@@ -125,13 +134,33 @@ export class ExportsFragment extends DurableObject {
         this.version,
       )
       .toArray();
-    return answer(
-      this.env,
-      { id: row.id, count: notes.length, text, at, version: this.version },
-      201,
-    );
+    const made = { id: row.id, count: notes.length, text, at, version: this.version };
+    return { row: await signed(this.env, made), created: true };
+  }
+
+  async fetch(request) {
+    const { pathname } = new URL(request.url);
+    if (pathname !== "/exports") return json({ error: "not found" }, 404);
+    if (request.method === "GET") return json(this.#list());
+    if (request.method !== "POST") return json({ error: "method not allowed" }, 405);
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return json({ error: "the body is not JSON" }, 400);
+    }
+    try {
+      const { row, created } = await this.#create(body ?? {});
+      return json(row, created ? 201 : 200);
+    } catch (error) {
+      if (error instanceof ExportProblem) return json({ error: error.message }, 400);
+      throw error;
+    }
   }
 }
+
+/** The fragment's entrypoint: the host calls an app runtime's notes-export instance through it. */
+export const ExportsEntrypoint = serveFragment(ExportsFragment, { id: ID });
 
 /** The names later versions give the class (their migrations: v2 renames it, v3 creates the last). */
 export { ExportsFragment as ExportsArchive, ExportsFragment as ExportsLedger };
