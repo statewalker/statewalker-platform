@@ -35,7 +35,8 @@ const Thumbnail = adapterToken<View<Rendition>>(`${IMAGE}/thumbnail`);
 const VIEWER = `${IMAGE}/viewer`;
 const Viewer = adapterToken<View<ViewRef>>(VIEWER);
 
-const IMAGES = ["image/*"];
+// The bitmaps this fragment reads (SIGNATURES); an SVG is text, opened by the text editor.
+const IMAGES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 
 const SIGNATURES: [string, number[]][] = [
   ["PNG", [0x89, 0x50, 0x4e, 0x47]],
@@ -84,6 +85,8 @@ export const views = () => [
           const small = scale(await decodePng(bytes), Number(w));
           return { mime: "image/jpeg", body: encodeJpeg(small) };
         }
+        // a JPEG, GIF or WebP, not decoded here: its format, with no size
+        if (!m.width) return { mime: "text/plain", body: `${m.format} image` };
         // the scenario's stand-in ("PNG 1024x768", text): its description
         const width = Math.min(Number(w), m.width);
         const height = Math.round((m.height * width) / m.width);
