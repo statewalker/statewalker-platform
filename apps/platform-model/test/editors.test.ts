@@ -168,3 +168,46 @@ test("a wake does not write saved typing back over a write made while asleep", a
   expect(woken.model(surfaceId).text).toBe("# written while asleep\n");
   h.sleep();
 }, 60_000);
+
+test("a file opens by URI; a missing one is refused, naming it (apps/files' files.e2e)", async () => {
+  const h = localHost(catalog);
+  const run = (command: { id: string }, args: object) =>
+    h.api("runtime", RT, "run", command.id, args) as Promise<Json>;
+  await h.api("runtime", RT, "create", {
+    id: RT,
+    owner: "test",
+    application: "org.statewalker.app.files",
+  });
+  await run(WriteFile, { uri: "resource://notes/src/hello.ts", text: "export {};\n" });
+  const tab = new Subscriber("tab", h.connect(RT));
+  const { surfaceId } = await run(OpenResource, { uri: "resource://notes/src/hello.ts" });
+  await tab.until(() => tab.components(surfaceId).length);
+  await expect(run(OpenResource, { uri: "resource://notes/nope.md" })).rejects.toThrow(/nope\.md/);
+  expect(tab.surfaces().some((s) => s.includes("nope.md"))).toBe(false);
+});
+
+test("an SVG opens as text; a GIF in the image viewer, its thumbnail never sized 0xNaN (#255's gate)", async () => {
+  const h = localHost(catalog);
+  const run = (command: { id: string }, args: object) =>
+    h.api("runtime", RT, "run", command.id, args) as Promise<Json>;
+  await h.api("runtime", RT, "create", {
+    id: RT,
+    owner: "test",
+    application: "org.statewalker.app.files",
+  });
+  await run(WriteFile, {
+    uri: "resource://notes/a.svg",
+    text: '<svg xmlns="http://www.w3.org/2000/svg"/>',
+  });
+  const svg = (await run(EditorsFor, { uri: "resource://notes/a.svg" })).editors;
+  expect(svg.find((e: Json) => e.default)?.id).toBe("system.files/text-editor");
+  expect(svg.map((e: Json) => e.id)).not.toContain("org.statewalker.image/viewer");
+
+  // GIF89a, 1x1
+  const gif = "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+  await run(WriteFile, { uri: "resource://notes/a.gif", base64: gif });
+  const editors = (await run(EditorsFor, { uri: "resource://notes/a.gif" })).editors;
+  expect(editors.find((e: Json) => e.default)?.id).toBe("org.statewalker.image/viewer");
+  const thumb = await h.api("runtime", RT, "open", "resource+thumb://notes/a.gif");
+  expect(JSON.stringify(thumb)).not.toMatch(/NaN/);
+});

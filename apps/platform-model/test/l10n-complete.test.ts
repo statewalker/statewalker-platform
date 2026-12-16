@@ -1,0 +1,50 @@
+// Every translated fragment's sidecars hold every text it asks for: each literal `t("key", …)` in
+// the fragment's folder is in its fr, de and ru messages, and the three agree on their keys
+// (apps/files' l10n-bundles and s3-l10n tests, statewalker-root#827).
+
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, test } from "vitest";
+
+const root = join(import.meta.dirname, "../fragments");
+const LOCALES = ["fr", "de", "ru"];
+const hosts = readdirSync(root).filter((d) =>
+  LOCALES.every((l) => readdirSync(root).includes(`${d}.l10n-${l}`)),
+);
+
+function keysAsked(dir: string): Set<string> {
+  const keys = new Set<string>();
+  for (const name of readdirSync(dir, { recursive: true }) as string[]) {
+    if (!/\.tsx?$/.test(name) || name.includes(".test.")) continue;
+    for (const m of readFileSync(join(dir, name), "utf8").matchAll(/\bt\(\s*"([^"]+)"/g))
+      keys.add(m[1] as string);
+  }
+  return keys;
+}
+
+// A plural text is one key: each locale gives the categories its language has (`items.one`,
+// `items.few`, …, `items.other`).
+const PLURAL = /\.(zero|one|two|few|many|other)$/;
+const has = (have: Record<string, string>, key: string) => key in have || `${key}.other` in have;
+const base = (keys: string[]) => [...new Set(keys.map((k) => k.replace(PLURAL, "")))].sort();
+
+const messages = (host: string, locale: string): Record<string, string> =>
+  JSON.parse(readFileSync(join(root, `${host}.l10n-${locale}`, "messages.json"), "utf8"));
+
+test("the translated fragments are found", () => {
+  expect(hosts).toEqual(
+    expect.arrayContaining(["system.files", "system.explorer", "system.s3", "system.workbench"]),
+  );
+});
+
+describe.each(hosts)("%s", (host) => {
+  test.each(LOCALES)("%s has every text the fragment asks for", (locale) => {
+    const have = messages(host, locale);
+    const missing = [...keysAsked(join(root, host))].filter((k) => !has(have, k));
+    expect(missing).toEqual([]);
+  });
+  test("fr, de and ru hold the same keys", () => {
+    const [fr, ...others] = LOCALES.map((l) => base(Object.keys(messages(host, l))));
+    for (const keys of others) expect(keys).toEqual(fr);
+  });
+});

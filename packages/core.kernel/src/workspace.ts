@@ -44,17 +44,41 @@ export function mountPointOf(value: string): string {
   return segments.map((s) => s.trim()).join("/");
 }
 
+// apps/files' built-in file types (files.core BUILTIN_FILE_TYPES), by lower-case extension.
 const MIME: Record<string, string> = {
   md: "text/markdown",
+  markdown: "text/markdown",
   txt: "text/plain",
-  json: "application/json",
-  js: "text/javascript",
+  text: "text/plain",
+  log: "text/plain",
   ts: "text/typescript",
-  png: "image/png",
-  pdf: "application/pdf",
-  jpg: "image/jpeg",
+  tsx: "text/typescript",
+  mts: "text/typescript",
+  cts: "text/typescript",
+  js: "text/javascript",
+  jsx: "text/javascript",
+  mjs: "text/javascript",
+  cjs: "text/javascript",
+  json: "application/json",
+  jsonc: "application/json",
+  css: "text/css",
   html: "text/html",
+  htm: "text/html",
+  svg: "image/svg+xml",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  pdf: "application/pdf",
 };
+
+/** A name's MIME type, from its extension in any case; `application/octet-stream` if unknown. */
+export function mimeOfName(name: string): string {
+  const dot = name.lastIndexOf(".");
+  const ext = dot > name.lastIndexOf("/") && dot >= 0 ? name.slice(dot + 1).toLowerCase() : "";
+  return (Object.hasOwn(MIME, ext) && MIME[ext]) || "application/octet-stream";
+}
 
 export type ParsedUri =
   | { kind: "workspace"; id: string }
@@ -236,7 +260,7 @@ export class Resource extends Adaptable {
     this.project = project;
     this.workspace = project.workspace;
     this.path = path;
-    this.mime = MIME[path.split(".").pop() ?? ""] ?? "application/octet-stream";
+    this.mime = mimeOfName(path);
   }
 
   get version(): number {

@@ -115,6 +115,18 @@ type At = { uri?: string };
  * skip it. Asked in a dialog when absent. */
 export type OnClash = "replace" | "keep" | "skip";
 type Transfer = { from: string[]; to: string; onClash?: OnClash };
+const transferInput = object(
+  {
+    from: { type: "array", items: { type: "string" }, description: "The entries' URIs" },
+    to: { type: "string", description: "The target folder" },
+    onClash: {
+      type: "string",
+      enum: ["replace", "keep", "skip"],
+      description: "When the target has an entry of that name; asked in a dialog when absent",
+    },
+  },
+  ["from", "to"],
+);
 
 /** What the person picked, from whoever shows files (the explorer provides it, per workspace).
  * The files commands work without one: they then need their `uri`. */
@@ -196,12 +208,37 @@ export const NewFile = commandToken<At & { name?: string }, { uri: string } | { 
 export const NewFolder = commandToken<
   At & { name?: string },
   { uri: string } | { cancelled: true }
->(`${ID}/new-folder`);
+>(`${ID}/new-folder`, {
+  expose: ["agent", "mcp"],
+  input: object(
+    {
+      uri: { type: "string", description: "The parent folder (resource://<project>/<path>)" },
+      name: { type: "string", description: "The folder's name; asked in a dialog when absent" },
+    },
+    [],
+  ),
+});
 export const Rename = commandToken<At & { name?: string }, { uri: string } | { cancelled: true }>(
   `${ID}/rename`,
+  {
+    expose: ["agent", "mcp"],
+    input: object(
+      {
+        uri,
+        name: { type: "string", description: "The new name; asked in a dialog when absent" },
+      },
+      [],
+    ),
+  },
 );
 /** Moves `from` to `to` (into it when `to` is a folder); open editors follow. */
-export const Move = commandToken<{ from: string; to: string }, { uri: string }>(`${ID}/move`);
+export const Move = commandToken<{ from: string; to: string }, { uri: string }>(`${ID}/move`, {
+  expose: ["agent", "mcp"],
+  input: object(
+    { from: uri, to: { type: "string", description: "The target folder, or the new URI" } },
+    ["from", "to"],
+  ),
+});
 /** Deletes `uri` (or `uris`, or the selection) after a dialog, unless `confirm` is false or the
  * setting "Confirm delete" is off; its open editors close. */
 export const Delete = commandToken<
@@ -220,7 +257,10 @@ export const Delete = commandToken<
   },
 });
 /** A copy beside it, under a free name ("a copy.md"). */
-export const Duplicate = commandToken<At, { uri: string }>(`${ID}/duplicate`);
+export const Duplicate = commandToken<At, { uri: string }>(`${ID}/duplicate`, {
+  expose: ["agent", "mcp"],
+  input: object({ uri }, []),
+});
 
 // ---- the clipboard, copy-to and move-to ---------------------------------------------------
 export const Copy = commandToken<At & { uris?: string[] }, { clipboard: string[] }>(`${ID}/copy`);
@@ -229,8 +269,14 @@ export const Cut = commandToken<At & { uris?: string[] }, { clipboard: string[] 
  * free name. */
 export const Paste = commandToken<At & { onClash?: OnClash }, { done: string[] }>(`${ID}/paste`);
 /** Entries into the folder `to`, across projects too; a folder never goes inside itself. */
-export const CopyTo = commandToken<Transfer, { done: string[] }>(`${ID}/copy-to`);
-export const MoveTo = commandToken<Transfer, { done: string[] }>(`${ID}/move-to`);
+export const CopyTo = commandToken<Transfer, { done: string[] }>(`${ID}/copy-to`, {
+  expose: ["agent", "mcp"],
+  input: transferInput,
+});
+export const MoveTo = commandToken<Transfer, { done: string[] }>(`${ID}/move-to`, {
+  expose: ["agent", "mcp"],
+  input: transferInput,
+});
 
 /** The URI, as a notification (the page copies it). */
 export const CopyPath = commandToken<At, { uri: string }>(`${ID}/copy-path`);
