@@ -1,11 +1,8 @@
 // The Cloudflare deployment (statewalker/statewalker-root#742): the app runtime's Worker with
 // service bindings to one Worker per fragment server half, its wrangler configurations generated
-// from the catalog (src/hosts/cloudflare.ts). `node scripts/run.ts cloudflare` runs the scenario
+// from the catalog (@statewalker/core.host.workerd). `node scripts/run.ts cloudflare` runs the scenario
 // over them under `wrangler dev`; here, the generator and the runtime's side of the bindings.
 
-import { newCatalog } from "@statewalker/core.kernel";
-import { describe, expect, it } from "vitest";
-import { catalog } from "../apps/catalog.ts";
 import {
   cloudflareConfig,
   type FragmentService,
@@ -13,7 +10,10 @@ import {
   fragmentsOverServices,
   runtimeOf,
   workerNameOf,
-} from "../src/hosts/cloudflare.ts";
+} from "@statewalker/core.host.workerd";
+import { newCatalog } from "@statewalker/core.kernel";
+import { describe, expect, it } from "vitest";
+import { catalog } from "../apps/catalog.ts";
 
 const serverHalves = [...catalog.fragments.values()]
   .filter((f) => f.server)

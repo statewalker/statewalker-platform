@@ -894,6 +894,15 @@ importers:
       '@statewalker/core.edge-peers':
         specifier: workspace:^
         version: link:../../packages/core.edge-peers
+      '@statewalker/core.host.browser':
+        specifier: workspace:^
+        version: link:../../packages/core.host.browser
+      '@statewalker/core.host.node':
+        specifier: workspace:^
+        version: link:../../packages/core.host.node
+      '@statewalker/core.host.workerd':
+        specifier: workspace:^
+        version: link:../../packages/core.host.workerd
       '@statewalker/core.kernel':
         specifier: workspace:^
         version: link:../../packages/core.kernel
@@ -2911,6 +2920,114 @@ importers:
         specifier: 'catalog:'
         version: 0.5.0
       '@statewalker/httpeers-core':
+        specifier: 'catalog:'
+        version: 0.1.4
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.4
+      rimraf:
+        specifier: 'catalog:'
+        version: 6.1.5
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.3(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/core.host.browser:
+    dependencies:
+      '@statewalker/core.runtime-storage':
+        specifier: workspace:^
+        version: link:../core.runtime-storage
+      '@statewalker/webrun-files-browser':
+        specifier: 'catalog:'
+        version: 0.12.1
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.4
+      rimraf:
+        specifier: 'catalog:'
+        version: 6.1.5
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.3(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/core.host.node:
+    dependencies:
+      '@statewalker/core.access':
+        specifier: workspace:^
+        version: link:../core.access
+      '@statewalker/core.app-runtime':
+        specifier: workspace:^
+        version: link:../core.app-runtime
+      '@statewalker/core.edge':
+        specifier: workspace:^
+        version: link:../core.edge
+      '@statewalker/core.kernel':
+        specifier: workspace:^
+        version: link:../core.kernel
+      '@statewalker/core.runtime-storage':
+        specifier: workspace:^
+        version: link:../core.runtime-storage
+      '@statewalker/core.storage-s3':
+        specifier: workspace:^
+        version: link:../core.storage-s3
+      '@statewalker/db-sqlite-do':
+        specifier: 'catalog:'
+        version: 0.1.4
+      '@statewalker/webrun-biscuit':
+        specifier: catalog:platform
+        version: 0.3.1
+      '@statewalker/webrun-files-node':
+        specifier: 'catalog:'
+        version: 0.12.1
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.4
+      rimraf:
+        specifier: 'catalog:'
+        version: 6.1.5
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.3(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/core.host.workerd:
+    dependencies:
+      '@statewalker/core.access':
+        specifier: workspace:^
+        version: link:../core.access
+      '@statewalker/core.app-runtime':
+        specifier: workspace:^
+        version: link:../core.app-runtime
+      '@statewalker/core.edge':
+        specifier: workspace:^
+        version: link:../core.edge
+      '@statewalker/core.kernel':
+        specifier: workspace:^
+        version: link:../core.kernel
+      '@statewalker/core.storage-s3':
+        specifier: workspace:^
+        version: link:../core.storage-s3
+      '@statewalker/db-sqlite-do':
         specifier: 'catalog:'
         version: 0.1.4
     devDependencies:

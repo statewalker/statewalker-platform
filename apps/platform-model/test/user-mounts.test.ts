@@ -4,6 +4,7 @@
 // reference is stored with the mount.
 
 import { USER_MOUNTS } from "@statewalker/core.app-runtime";
+import { localHost } from "@statewalker/core.host.node";
 import { Vault } from "@statewalker/core.kernel";
 import { servePageFiles } from "@statewalker/core.runtime-storage";
 import { vaultAgent } from "@statewalker/core.vault";
@@ -13,7 +14,6 @@ import { catalog } from "../apps/catalog.ts";
 import { EditMount, Mount, Unmount } from "../fragments/system.files/api.ts";
 import { AddConnection, RemoveConnection } from "../fragments/system.s3/api.ts";
 import { viaFetch } from "../scripts/scenario.ts";
-import { localHost } from "../src/hosts/local-host.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;

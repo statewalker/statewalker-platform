@@ -5,11 +5,11 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { attenuate } from "@statewalker/core.access";
 import { Subscriber } from "@statewalker/core.app-runtime";
+import { localHost } from "@statewalker/core.host.node";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
 import { ShowExplorer } from "../fragments/system.explorer/api.ts";
 import { WriteFile } from "../fragments/system.files/api.ts";
-import { localHost } from "../src/hosts/local-host.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: tool results are JSON
 type Json = any;

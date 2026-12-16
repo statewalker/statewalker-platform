@@ -4,6 +4,7 @@
 
 import { mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { localHost } from "@statewalker/core.host.node";
 import {
   type AnyFragment,
   contribute,
@@ -18,7 +19,6 @@ import { notesApp } from "../apps/notes.ts";
 import { ID as IMAGE } from "../fragments/org.statewalker.image/api.ts";
 import { ID as EXPLORER } from "../fragments/system.explorer/api.ts";
 import { assetUrl, translator } from "../fragments/system.l10n/l10n.ts";
-import { localHost } from "../src/hosts/local-host.ts";
 
 const CHAT = "com.example.chat";
 

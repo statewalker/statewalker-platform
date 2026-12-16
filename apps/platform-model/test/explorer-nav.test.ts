@@ -3,11 +3,11 @@
 // folders beside it; File Properties shows the file of the view in front.
 
 import { Subscriber } from "@statewalker/core.app-runtime";
+import { localHost } from "@statewalker/core.host.node";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
 import { ShowExplorer } from "../fragments/system.explorer/api.ts";
 import { OpenResource, WriteFile } from "../fragments/system.files/api.ts";
-import { localHost } from "../src/hosts/local-host.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
 type Json = any;

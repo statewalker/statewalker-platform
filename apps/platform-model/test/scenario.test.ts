@@ -7,8 +7,8 @@ import { test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
 import { s3Target } from "../scripts/s3-target.ts";
 import { devLogin, scenario, userOf, viaFetch } from "../scripts/scenario.ts";
-import "../src/hosts/node-backends.ts";
-import { localHost } from "../src/hosts/local-host.ts";
+import "@statewalker/core.host.node/backends";
+import { localHost } from "@statewalker/core.host.node";
 
 test("the scenario, in process", async () => {
   const h = localHost(catalog, { debug: true });

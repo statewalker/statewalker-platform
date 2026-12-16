@@ -3,10 +3,10 @@
 // profile and the fragment instances only through their runtime; the debug routes only when the
 // edge serves them. The in-process host answers through the same edge as the Worker.
 
+import { localHost } from "@statewalker/core.host.node";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
 import { ReadFile } from "../fragments/system.files/api.ts";
-import { localHost } from "../src/hosts/local-host.ts";
 
 const RT = "alice/files";
 const APP = "org.statewalker.app.files";

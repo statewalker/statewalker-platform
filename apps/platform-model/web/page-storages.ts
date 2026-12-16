@@ -12,12 +12,12 @@
 // folder's error with a Grant Access button (`GrantButton`, a click is the user gesture the
 // browser asks for), and File > Grant Folder Access Again asks for every folder at once.
 
+import { folderHandles } from "@statewalker/core.host.browser";
 import type { FilesSpec } from "@statewalker/core.runtime-storage";
 import { servePageFiles } from "@statewalker/core.runtime-storage";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { BrowserFilesApi } from "@statewalker/webrun-files-browser";
 import { Mount } from "../fragments/system.files/api.ts";
-import { folderHandles } from "../src/hosts/folder-handles.ts";
 import { connect, rt, run } from "./platform.ts";
 import { pageVault } from "./vault.tsx";
 

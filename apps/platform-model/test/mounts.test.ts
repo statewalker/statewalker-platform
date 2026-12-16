@@ -3,6 +3,7 @@
 // storage connection on a host that is not the browser.
 
 import { Subscriber } from "@statewalker/core.app-runtime";
+import { localHost } from "@statewalker/core.host.node";
 import { servePageFiles } from "@statewalker/core.runtime-storage";
 import { readText } from "@statewalker/webrun-files";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
@@ -11,7 +12,6 @@ import { catalog } from "../apps/catalog.ts";
 import { ShowExplorer } from "../fragments/system.explorer/api.ts";
 import { EditMount, Mount, ReadFile, WriteFile } from "../fragments/system.files/api.ts";
 import { viaFetch } from "../scripts/scenario.ts";
-import { localHost } from "../src/hosts/local-host.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;
