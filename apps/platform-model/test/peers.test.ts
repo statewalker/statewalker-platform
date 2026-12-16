@@ -8,10 +8,10 @@ import { peersFetch, servePlatform } from "@statewalker/core.edge-peers";
 import { localHost } from "@statewalker/core.host.node";
 import { generateSigner, mintToken } from "@statewalker/httpeers-access/issuer";
 import { pairedLinks } from "@statewalker/httpeers-bridge/ports";
+import { ListFiles, WriteFile } from "@statewalker/system.files/api";
 import { datalog } from "@statewalker/webrun-biscuit";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
-import { ListFiles, WriteFile } from "../fragments/system.files/api.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;

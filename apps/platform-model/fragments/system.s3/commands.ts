@@ -13,9 +13,9 @@
 import type { Project, Workspace } from "@statewalker/core.kernel";
 import { command, isVaultRef, Vault, Views } from "@statewalker/core.kernel";
 import type { S3Connection } from "@statewalker/core.storage-s3";
+import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n, type Translate } from "@statewalker/system.l10n/api";
 import { type DialogInput, Workbench } from "@statewalker/system.workbench/api";
-import { ProjectFiles } from "../system.files/api.ts";
 import {
   AddConnection,
   EditConnection,

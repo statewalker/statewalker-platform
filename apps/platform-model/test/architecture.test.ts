@@ -207,6 +207,10 @@ const PACKAGED = [
   "system.workbench.l10n-de",
   "system.workbench.l10n-fr",
   "system.workbench.l10n-ru",
+  "system.files",
+  "system.files.l10n-de",
+  "system.files.l10n-fr",
+  "system.files.l10n-ru",
 ];
 const packageOf = (id: string) =>
   id.startsWith("system.")

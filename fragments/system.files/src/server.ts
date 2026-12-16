@@ -17,7 +17,7 @@ import {
   type FilesRpcServer,
   newFilesRpcServer,
 } from "@statewalker/webrun-files-rpc";
-import type { FilesSpec } from "./api.ts";
+import type { FilesSpec } from "./api.js";
 
 const servers = new WeakMap<FilesApi, FilesRpcServer>();
 

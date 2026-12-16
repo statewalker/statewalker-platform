@@ -15,9 +15,9 @@
 import { folderHandles } from "@statewalker/core.host.browser";
 import type { FilesSpec } from "@statewalker/core.runtime-storage";
 import { servePageFiles } from "@statewalker/core.runtime-storage";
+import { Mount } from "@statewalker/system.files/api";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { BrowserFilesApi } from "@statewalker/webrun-files-browser";
-import { Mount } from "../fragments/system.files/api.ts";
 import { connect, rt, run } from "./platform.ts";
 import { pageVault } from "./vault.tsx";
 

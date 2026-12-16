@@ -4,11 +4,11 @@
 import { attenuate, hex, issueToken } from "@statewalker/core.access";
 import { Subscriber } from "@statewalker/core.app-runtime";
 import { localHost } from "@statewalker/core.host.node";
+import { Delete, ListFiles, ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
 import { ShowExplorer } from "../fragments/system.explorer/api.ts";
-import { Delete, ListFiles, ReadFile, WriteFile } from "../fragments/system.files/api.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;

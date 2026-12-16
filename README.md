@@ -21,7 +21,7 @@ fragments/
   system.commands                                            the command bus, commands and keybindings points (private for now)
   system.security                                            capabilities, grants, the Allow/Ask/Block policy (private for now)
   system.agents                                              agent sessions, agent-exposed commands as tools, approvals from any view (private for now)
-  system.workbench                                           the views and layouts points, the workbench model, its zones and device modes (private for now)
+  system-legacy.workbench                                    the views and layouts points, the workbench model, its zones and device modes (private for now)
   system.profile                                             the user's profile on the device: layouts, kernel records, the secrets vault (private for now)
 packages-attic/
   backbone.*  explorer.core  platform.node  webapp.*  workspace-vcs.core   published, not used by the platform
@@ -47,13 +47,13 @@ kernel-legacy.core                                       (shared-slots only)
 system.commands ─> kernel-legacy.core                    (and shared-commands)
 system.security ─> system.commands, kernel-legacy.core   (and webrun-biscuit, shared-slots)
 system.agents ─> system.security, system.commands, kernel-legacy.core  (and shared-slots)
-system.workbench ─> kernel-legacy.core                   (client half: dockview-react, React)
+system-legacy.workbench ─> kernel-legacy.core                   (client half: dockview-react, React)
 system.profile ─> kernel-legacy.core, ui.view.shadcn (client)
 client.core                                              (no dependencies)
 app-shell.browser ─> the core fragments, client.core, kernel-legacy.core, platform.browser  (and cellb)
 app-shell.node ─> kernel-legacy.core, system.commands, system.tasks, host-jobs.node  (and cellb, vite, ws)
 apps/* ─> app-shell.browser, app-shell.node (dev), their fragments' packages
-apps/notes ─> system.workbench, system.commands, system.profile, client.core, ui.view.shadcn
+apps/notes ─> system-legacy.workbench, system.commands, system.profile, client.core, ui.view.shadcn
 apps/assistant ─> system.agents, system.security
 fragment-build.node ─> fragment-build.core ─> kernel-legacy.core  (zod, peer; tsx for the config)
 
@@ -84,6 +84,7 @@ inline.view.react ─┼─> inline.core, mime.core
 | [system.commands](fragments/system.commands) | The first core fragment: declares the `commands` and `keybindings` points; calls commands declared as OpenAPI operations on the bus (input and output checked against their schemas, typed errors), and projects the opt-in `agent` and `mcp` exposures to harness tool documents and MCP tools. | not published yet |
 | [system.l10n](fragments/system.l10n) | The platform model's l10n core fragment (split out of `apps/platform-model`, statewalker-root#759): the runtime's language, the `L10n` adapter over the message bundles fragments and sidecars contribute; German, French and Russian in `system.l10n.l10n-{de,fr,ru}`. | not published yet |
 | [system.workbench](fragments/system.workbench) | The platform model's workbench core fragment (statewalker-root#759): the workbench and settings view objects, dialogs and notifications through the `Workbench` adapter, the theme and the language picker; translations in `system.workbench.l10n-{de,fr,ru}`. | not published yet |
+| [system.files](fragments/system.files) | The platform model's files core fragment (statewalker-root#759): projects' files through the `ProjectFiles` adapter over each project's storage, the files commands (create, rename, copy, move, delete, upload) and the text editor view; translations in `system.files.l10n-{de,fr,ru}`. | not published yet |
 | [system-legacy.workbench](fragments/system-legacy.workbench) | The old line's core fragment (renamed from `system.workbench`, statewalker-root#759) owning the workbench: declares the `views` and `layouts` points, keeps which views exist and where the open ones are (left, right, bottom and centre zones, a layout per device mode saved in the profile; a view closes, and leaves saved layouts, when its fragment leaves), and renders them by the window's width: a dockview on a desktop, drawers on a tablet, one panel with a bottom tab bar on a phone, with the shadcn tokens; prebuilt CSS without preflight, and the tokens for fragments' CSS. | not published yet |
 | [system.profile](fragments/system.profile) | The core fragment keeping the user's profile on the device: a key-value store of JSON values over Web Storage or memory, holding the workbench's layouts per device mode, and the encrypted secrets vault with its view. | not published yet |
 | [client.core](packages/client.core) | The client API a fragment's client half imports by bare specifier (shared through the shell's import map): the command bus, installed by the shell at boot. | not published yet |

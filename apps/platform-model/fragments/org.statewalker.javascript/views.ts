@@ -4,7 +4,7 @@
 
 import type { Rendition, View } from "@statewalker/core.kernel";
 import { adapterToken, provide } from "@statewalker/core.kernel";
-import { Text } from "../system.files/api.ts";
+import { Text } from "@statewalker/system.files/api";
 import { AstView, ID, JavaScriptView, MarkdownView, MinifiedView, type SyntaxNode } from "./api.ts";
 import { declarations, minify, parse, stripTypes } from "./syntax.ts";
 

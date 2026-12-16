@@ -1,6 +1,10 @@
 // PROTOTYPE: what this host can run: the applications and every fragment, bundled with the Worker.
 
 import { newCatalog } from "@statewalker/core.kernel";
+import files from "@statewalker/system.files";
+import filesDe from "@statewalker/system.files.l10n-de";
+import filesFr from "@statewalker/system.files.l10n-fr";
+import filesRu from "@statewalker/system.files.l10n-ru";
 import l10n from "@statewalker/system.l10n";
 import l10nDe from "@statewalker/system.l10n.l10n-de";
 import l10nFr from "@statewalker/system.l10n.l10n-fr";
@@ -25,10 +29,6 @@ import explorer from "../fragments/system.explorer/index.ts";
 import explorerDe from "../fragments/system.explorer.l10n-de/index.ts";
 import explorerFr from "../fragments/system.explorer.l10n-fr/index.ts";
 import explorerRu from "../fragments/system.explorer.l10n-ru/index.ts";
-import files from "../fragments/system.files/index.ts";
-import filesDe from "../fragments/system.files.l10n-de/index.ts";
-import filesFr from "../fragments/system.files.l10n-fr/index.ts";
-import filesRu from "../fragments/system.files.l10n-ru/index.ts";
 import s3 from "../fragments/system.s3/index.ts";
 import s3De from "../fragments/system.s3.l10n-de/index.ts";
 import s3Fr from "../fragments/system.s3.l10n-fr/index.ts";

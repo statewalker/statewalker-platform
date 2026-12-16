@@ -2,7 +2,7 @@
 // only, no server half: they run in the app runtime, over the files fragment's text view.
 
 import { defineFragment } from "@statewalker/core.kernel";
-import { Text } from "../system.files/api.ts";
+import { Text } from "@statewalker/system.files/api";
 import { ID } from "./api.ts";
 import { views } from "./views.ts";
 

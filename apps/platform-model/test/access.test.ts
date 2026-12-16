@@ -14,11 +14,6 @@ import {
   defineServer,
   newCatalog,
 } from "@statewalker/core.kernel";
-import { expect, test } from "vitest";
-import { catalog as base } from "../apps/catalog.ts";
-import { ID as IMAGE } from "../fragments/org.statewalker.image/api.ts";
-import { OutlineOf, RecentOf } from "../fragments/org.statewalker.markdown/api.ts";
-import { ShowExplorer } from "../fragments/system.explorer/api.ts";
 import {
   CopyTo,
   Delete,
@@ -30,7 +25,12 @@ import {
   ReadFile,
   StatFile,
   WriteFile,
-} from "../fragments/system.files/api.ts";
+} from "@statewalker/system.files/api";
+import { expect, test } from "vitest";
+import { catalog as base } from "../apps/catalog.ts";
+import { ID as IMAGE } from "../fragments/org.statewalker.image/api.ts";
+import { OutlineOf, RecentOf } from "../fragments/org.statewalker.markdown/api.ts";
+import { ShowExplorer } from "../fragments/system.explorer/api.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;

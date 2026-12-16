@@ -9,6 +9,8 @@
 @import "@statewalker/ui.view.shadcn/styles";
 
 @source "../fragments";
+/* the fragments already split into packages (statewalker-root#759, S10) */
+@source "../../../fragments/*/src";
 @source "../web";
 @source "../node_modules/@statewalker/webrun-views-react/src";
 

@@ -12,11 +12,11 @@ import {
   isRuntimeEvent,
   type RuntimeLink,
 } from "@statewalker/core.kernel";
+import { WriteFile } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
 import { ID as MARKDOWN, Outline, OutlineOf } from "../fragments/org.statewalker.markdown/api.ts";
 import * as markdownClient from "../fragments/org.statewalker.markdown/client.ts";
-import { WriteFile } from "../fragments/system.files/api.ts";
 
 const RT = "alice/notes";
 const NOTE = "resource://notes/plan.md";

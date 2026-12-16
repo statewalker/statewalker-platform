@@ -9,8 +9,8 @@ import { Content, PageFiles, provide, Vault } from "@statewalker/core.kernel";
 import { isPageBackend } from "@statewalker/core.runtime-storage";
 import { tryReadFile, tryReadText, writeText } from "@statewalker/webrun-files";
 import { type FilesRpc, newFilesRpcClient } from "@statewalker/webrun-files-rpc";
-import { FileContent, type FilesSpec, ID, ProjectFiles } from "./api.ts";
-import type { Link } from "./server.ts";
+import { FileContent, type FilesSpec, ID, ProjectFiles } from "./api.js";
+import type { Link } from "./server.js";
 
 const LIST_LIMIT = 500; // a project mounted on a big folder lists its first 500 files
 

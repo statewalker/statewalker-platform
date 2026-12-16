@@ -13,7 +13,7 @@
 import { type ClientRenderer, draftText, type InstanceContext } from "@statewalker/core.a2ui";
 import { createCodeEditor, languageOf } from "@statewalker/core.code-editor.browser";
 import { provide, proxyCommand, type RuntimeLink } from "@statewalker/core.kernel";
-import { OpenResource } from "../system.files/api.ts";
+import { OpenResource } from "@statewalker/system.files/api";
 import { ID, MARKDOWN_EDITOR, type MarkdownEditorProps, Outline, OutlineOf } from "./api.ts";
 import { createRenderer } from "./render.ts";
 

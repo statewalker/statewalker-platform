@@ -14,9 +14,9 @@ import {
   settingsGroup,
   Views,
 } from "@statewalker/core.kernel";
+import { FileContent, FileSelection, ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
-import { FileContent, FileSelection, ProjectFiles } from "../system.files/api.ts";
 import { ID as EXPLORER, MOUNTS_VIEW } from "./api.ts";
 import { commands } from "./commands.ts";
 import { menus } from "./menus.ts";
