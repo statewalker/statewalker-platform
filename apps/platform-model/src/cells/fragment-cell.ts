@@ -2,15 +2,17 @@
 // `server` methods. Their context: `kv` (its own storage), `appRuntime` (who called), `files(spec)`
 // (a FilesApi from the host's backends, storage/files-backends.ts; opened once per spec while the
 // instance is awake; a failed open is retried on the next call, a refused grant may come later).
+// `purge` deletes everything it stores: its app runtime's removal window has closed.
 
 import type { Catalog, ServerContext } from "@statewalker/core.kernel";
 import { type FilesSpec, type Kv, openFiles, sqlKv } from "@statewalker/core.runtime-storage";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import type { FilesApi } from "@statewalker/webrun-files";
+import { dropTables } from "./purge.ts";
 import "../storage/s3/backend.ts"; // the "s3" backend: every host
 
 export class FragmentCell {
-  readonly kv: Kv;
+  kv: Kv;
   readonly wakes: number;
   #storage: DoSqlStorage;
   #catalog: Catalog;
@@ -41,6 +43,14 @@ export class FragmentCell {
       this.#files.set(key, opened);
     }
     return opened;
+  }
+
+  /** Deletes everything this instance stores: its kv and every storage it holds (its app
+   * runtime's removal window closed, statewalker-root#741). It reads as never used after. */
+  purge() {
+    this.#files.clear();
+    dropTables(this.#storage);
+    this.kv = sqlKv(this.#storage.sql);
   }
 
   stats() {

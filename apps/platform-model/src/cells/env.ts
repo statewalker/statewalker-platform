@@ -31,6 +31,8 @@ export interface Env {
   AUTH_SECRET_KEY?: string;
   /** "1": POST /auth/dev-login { user } signs anyone in (the development issuer, Q1). */
   AUTH_DEV?: string;
+  /** The host's policy: days a removed app runtime stays restorable, at most (and by default) 30. */
+  RUNTIME_REMOVAL_DAYS?: string;
 }
 
 /** A stub called with a method name that arrives as a string (the edge, the debug route): the
