@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.16.1",
-  "description": "Kernel of the StateWalker workbench (backbone, platform, workspace, explorer, render, shell, settings, mime, inline, webapp) and its React shell and views.",
+  "description": "The StateWalker platform: the fragment model, the app runtime, the core fragments and their React views.",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },
