@@ -89,6 +89,7 @@
     "@statewalker/core.edge-peers": "workspace:^",
     "@statewalker/core.kernel": "workspace:^",
     "@statewalker/core.runtime-storage": "workspace:^",
+    "@statewalker/core.storage-s3": "workspace:^",
     "@statewalker/core.vault": "workspace:^",
     "@statewalker/ui.view.shadcn": "workspace:^"
   }

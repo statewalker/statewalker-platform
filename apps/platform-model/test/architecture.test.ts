@@ -170,3 +170,8 @@ test("the edge and its peers glue are packages, not app code", () => {
   );
   expect(left).toEqual([]);
 });
+
+// S9 (statewalker-root#759): the "s3" files backend is `@statewalker/core.storage-s3`.
+test("the s3 backend is a package, not app code", () => {
+  expect(files("src").filter((f) => f.startsWith("src/storage/"))).toEqual([]);
+});

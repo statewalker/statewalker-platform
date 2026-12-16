@@ -12,7 +12,7 @@
 import { S3Client } from "@aws-sdk/client-s3";
 import { registerFilesBackend } from "@statewalker/core.runtime-storage";
 import { S3FilesApi } from "@statewalker/webrun-files-s3";
-import { installDomParser } from "./dom-parser.ts";
+import { installDomParser } from "./dom-parser.js";
 
 export type { S3Connection } from "@statewalker/core.kernel";
 

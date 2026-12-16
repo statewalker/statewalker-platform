@@ -17,7 +17,7 @@
 // way, GET /ws/storage/<name> (`serveStorage`). The socket is a standard one (`accept()`), so the object
 // stays in memory while someone watches; hibernatable sockets are not tried here (NOTES.md §11).
 
-import "../storage/s3/backend.ts"; // the "s3" files backend, registered on every host
+import "@statewalker/core.storage-s3"; // the "s3" files backend, registered on every host
 import { DurableObject } from "cloudflare:workers";
 import { bearer } from "@statewalker/core.access";
 import type { Env } from "@statewalker/core.app-runtime";
