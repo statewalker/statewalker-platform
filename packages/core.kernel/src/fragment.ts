@@ -539,11 +539,8 @@ export function checkKeys(fragment: AnyFragment, contributions: Contribution[]):
  * contributions are descriptions, and its instance is never called. */
 export function providedIds(fragment: AnyFragment): string[] {
   const unused = () => Promise.reject(new Error("providedIds: no instance"));
-  const f: FragmentLink = {
-    id: fragment.id,
-    server: new Proxy({} as Remote<ServerMethods>, { get: () => unused }),
-    setting: unused,
-  };
+  const server = new Proxy({} as Remote<ServerMethods>, { get: () => unused });
+  const f: FragmentLink = { id: fragment.id, server, for: () => ({ server }), setting: unused };
   return (fragment.contributes?.(f) ?? []).flatMap((c) =>
     c.kind === "adapter" || c.kind === "command" ? [c.id] : [],
   );
