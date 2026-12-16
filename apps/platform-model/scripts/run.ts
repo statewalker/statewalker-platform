@@ -162,20 +162,31 @@ async function runServer(
     throw new Error(`${label} did not start`);
   };
   // Stops the whole group (the wrapper may have exited while the server lives on), then waits
-  // until the port answers no more: the next start must meet the new server, not the old one.
+  // until no process of the group is left: a closed port is not enough, a server still shutting
+  // down holds its SQLite files, and the next start would fail on them (SQLITE_BUSY).
   const stop = async () => {
     if (!proc?.pid) return;
-    try {
-      process.kill(-proc.pid, "SIGTERM");
-    } catch {
-      // the group is gone already
-    }
-    for (let i = 0; i < 100; i++) {
+    const group = -proc.pid;
+    const alive = () => {
       try {
-        await fetch(`http://${base}/`, { signal: AbortSignal.timeout(500) });
+        process.kill(group, 0);
+        return true;
       } catch {
-        return;
+        return false; // ESRCH: the group is gone
       }
+    };
+    try {
+      process.kill(group, "SIGTERM");
+    } catch {
+      return; // the group is gone already
+    }
+    for (let i = 0; i < 150; i++) {
+      if (!alive()) return;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    process.kill(group, "SIGKILL");
+    for (let i = 0; i < 50; i++) {
+      if (!alive()) return;
       await new Promise((r) => setTimeout(r, 100));
     }
     throw new Error(`${label} did not stop`);
