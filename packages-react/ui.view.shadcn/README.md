@@ -29,11 +29,12 @@ Peer dependencies: `react` and `react-dom` (`>=18`). The host needs Tailwind v4.
 | `@statewalker/ui.view.shadcn/fragment` | Default export: an `init(ctx)` that does nothing and returns a no-op cleanup |
 | `@statewalker/ui.view.shadcn/styles` | `src/styles.css`: Tailwind v4 `@source` globs for the classes used in this package |
 
-Import the stylesheets once at boot. The theme variables come from
-`@statewalker/ui.view.react`:
+Import the stylesheet once at boot. The theme variables (`--primary`,
+`--muted-foreground`, `--border`, ...) come from the host's own stylesheet, as in
+`apps/platform-model/web/styles.css`; the old substrate that defined them,
+`@statewalker/ui.view.react`, is retired (statewalker/statewalker-root#760):
 
 ```ts
-import "@statewalker/ui.view.react/styles";
 import "@statewalker/ui.view.shadcn/styles";
 ```
 
@@ -122,11 +123,11 @@ drops conflicting utilities so the last one wins.
 
 ## Internals
 
-### Components are colorless without the substrate theme
+### Components are colorless without the host's theme
 
 Components use semantic tokens (`bg-primary`, `text-muted-foreground`,
-`border`, `ring`). Their values are CSS variables defined in
-`@statewalker/ui.view.react/styles`, not here. Without that stylesheet the
+`border`, `ring`). Their values are CSS variables the host defines (as
+`apps/platform-model/web/styles.css` does), not here. Without them the
 components render, but with no colors, borders or focus rings.
 
 ### Classes missing from the host CSS
