@@ -2,7 +2,7 @@
 // as the workbench's `list-views` command answers them. Types only, so a fragment imports them
 // from this shared module (statewalker-root#624) instead of declaring copies, and its bundle
 // gains no import for them. They are system.workbench's `ViewPanel`, `OpenView` and
-// `ContextValue`, kept equal by a type check in apps/files (tests/shared-client-api.test.ts).
+// `ContextValue`.
 
 /** A context key's value, as a panel sets it (`setContext`) and `when` expressions read it. */
 export type ContextValue = string | number | boolean | undefined;

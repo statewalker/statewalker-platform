@@ -22,7 +22,6 @@ const ROOT = resolve(import.meta.dirname, "..");
 const STILL_ROUTED_BY_ID = [
   "apps/assistant/fragments/model-proxy/server/index.js",
   "apps/assistant/fragments/tally/server/index.js",
-  "apps/files/fragments/s3/server/index.js",
   "apps/notes/fragments/lunora-todos/server/index.js",
   "apps/notes/fragments/notes-export/server/index.js",
   "apps/notes/fragments/notes/server/index.js",

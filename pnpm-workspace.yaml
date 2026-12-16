@@ -93,7 +93,7 @@ catalog:
   typescript: ^7.0.2
   vitest: ^5.0.3
   zod: ^4.6.5
-  # apps/files: S3 mounts (the S3 fragment's server half, webrun-files-s3's peer).
+  # apps/platform-model: S3 mounts (src/storage/s3, webrun-files-s3's peer).
   "@aws-sdk/client-s3": ^3.1032.0
   # system.a2ui: A2UI 1.0 is pinned (statewalker-root ADR 2026-11-20-a2ui-client-spec-layer); a newer
   # web_core is adopted by ticket.
