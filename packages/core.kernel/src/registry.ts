@@ -55,8 +55,12 @@ export interface Provider {
   extensions?: readonly string[];
   /** What people call it ("Text Editor"): an editor's name in Open With and the settings. */
   title?: string;
-  /** Reachable as resource+<view>://…; its adapter has `open(params)`. */
+  /** Reachable as resource+<view>://…; its adapter has `open(params, context)`. */
   view?: string;
+  /** Views the handle must offer (some provider of each takes it) for this one to take it. */
+  needs?: readonly string[];
+  /** A view whose result depends only on its resource: cached per (params, version, revision). */
+  cache?: boolean;
   create: (handle: Adaptable) => unknown;
 }
 
@@ -240,14 +244,35 @@ export class Registry {
 
   /** Providers serving `handle`, best first; every id when `id` is omitted. */
   match(handle: Adaptable, id?: string): Provider[] {
-    return this.#providers
-      .filter((p) => p.level === handle.level && (!id || p.id === id) && takes(p, handle))
-      .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
+    return this.#match(handle, (p) => !id || p.id === id, new Set());
+  }
+
+  /** The providers of view `name` for this handle, best first. */
+  views(handle: Adaptable, name: string): Provider[] {
+    return this.#match(handle, (p) => p.view === name, new Set());
   }
 
   /** The best provider of view `name` for this handle. */
   view(handle: Adaptable, name: string): Provider | undefined {
-    return this.match(handle).find((p) => p.view === name);
+    return this.views(handle, name)[0];
+  }
+
+  /** `seen`: the views being checked for `needs` (a provider needing a view whose provider
+   * needs it back takes nothing). */
+  #match(handle: Adaptable, pick: (p: Provider) => boolean, seen: Set<string>): Provider[] {
+    return this.#providers
+      .filter(
+        (p) =>
+          p.level === handle.level &&
+          pick(p) &&
+          takes(p, handle) &&
+          (p.needs ?? []).every(
+            (n) =>
+              !seen.has(n) &&
+              this.#match(handle, (q) => q.view === n, new Set([...seen, n])).length > 0,
+          ),
+      )
+      .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
   }
 }
 

@@ -14,15 +14,73 @@ import {
   text,
   watchesOwn,
 } from "@statewalker/core.a2ui";
-import { adapterToken, provide, type View, viewType } from "@statewalker/core.kernel";
+import {
+  adapterToken,
+  provide,
+  type Rendition,
+  ResourceView,
+  type View,
+  viewType,
+} from "@statewalker/core.kernel";
 import type { ViewRef } from "../../src/views/runtime-views.ts";
 import { L10n } from "../system.l10n/api.ts";
-import { CODE_EDITOR, ID as FILES, FileContent } from "./api.ts";
+import { CODE_EDITOR, ID as FILES, FileContent, Text } from "./api.ts";
 
 const TEXT_EDITOR = `${FILES}/text-editor`;
 const TextEditor = adapterToken<View<ViewRef>>(TEXT_EDITOR);
+const TextOf = adapterToken<View<Rendition & { body: string }>>(`${FILES}/text`);
+/** A read-only viewer of what a view URI gives (statewalker-root#705). */
+export const RENDITION_VIEWER = `${FILES}/rendition-viewer`;
+
+/** A name whose extension tells the code editor the language of a rendition's MIME type. */
+const NAMES: Record<string, string> = {
+  "text/javascript": "view.js",
+  "text/typescript": "view.ts",
+  "text/markdown": "view.md",
+  "text/html": "view.html",
+  "text/css": "view.css",
+};
+
+const shown = (r: Rendition) =>
+  typeof r.body === "string"
+    ? r.body
+    : r.body instanceof Uint8Array
+      ? `${r.mime}, ${r.body.length} bytes`
+      : JSON.stringify(r.body, null, 2);
 
 export const views = () => [
+  provide(TextOf, {
+    level: "resource",
+    mime: ["text/*", "application/json"],
+    view: Text,
+    cache: true,
+    create: (resource) => ({
+      open: async () => ({
+        mime: resource.mime,
+        body: (await resource.require(FileContent).text()) ?? "",
+      }),
+    }),
+  }),
+  viewType({
+    type: RENDITION_VIEWER,
+    data: ["title", "text", "name"],
+    async load(object, { workspace }) {
+      const view = workspace.resolve(object.params.uri);
+      if (!(view instanceof ResourceView)) throw new Error(`Not a view URI: ${object.params.uri}`);
+      const rendition = (await view.open()) as Rendition;
+      object.data.title = `${view.resource.path.split("/").pop()} (${view.name})`;
+      object.data.text = shown(rendition);
+      object.data.name =
+        NAMES[rendition.mime] ?? (rendition.mime.endsWith("json") ? "view.json" : "view.txt");
+    },
+    // its file's URI: a write to the file reloads the rendition
+    watches: (object, uri) => object.params.source === uri,
+    components: (object) => [
+      column("root", ["head", "body"]),
+      ...editorHead(bind("/title")),
+      { id: "body", component: CODE_EDITOR, text: bind("/text"), uri: object.params.uri },
+    ],
+  }),
   provide(TextEditor, {
     level: "resource",
     title: "Text Editor",
