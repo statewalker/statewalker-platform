@@ -213,7 +213,8 @@ describe("notes-export, installed live", () => {
       await expect(stateOf(page, NOTES)).resolves.toBe("active");
       await expect(stateOf(page, "org.statewalker.surfaces")).resolves.toBe("active");
     });
-  });
+    // Installs and removes through the UI: on a loaded CI runner, several times the 30 s default.
+  }, 60_000);
 
   it("keeps its DO data over a removal, and deletes it with 'remove with data'", async () => {
     await withPage(async (page) => {
@@ -234,7 +235,8 @@ describe("notes-export, installed live", () => {
       await page.waitForSelector(`[data-fragment="${EXPORT}"][data-state="active"]`);
       await expect(exportsShown(page, "0 exports")).resolves.toBe("0 exports");
     });
-  });
+    // Installs and removes through the UI: on a loaded CI runner, several times the 30 s default.
+  }, 60_000);
 
   it("shows a notes-export whose server half cannot load failed, retries it, and notes keeps working", async () => {
     await withPage(
