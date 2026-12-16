@@ -4,27 +4,21 @@
 //
 //   browser   CellB in the page's origin (ServiceWorker, shard workers, SQLite WASM on OPFS);
 //   node      CellB on Node (`createFragmentHost`);
-//   wrangler  workerd through `wrangler dev`, standing in for Cloudflare;
-//   celld     `celld dev`.
+//   wrangler  workerd through `wrangler dev`, standing in for Cloudflare.
+//
+// celld is not among them: it left the target runtimes (statewalker/statewalker-root#737).
 //
 // `NOTES_RUNTIMES` (comma-separated) picks them, as CI's runtime matrix does, one job each. A
 // runtime it names that cannot start here fails the run instead of being skipped. Without it, every
-// runtime that can start here runs: wrangler when the app has it installed, celld when its binary
-// is found.
+// runtime that can start here runs: wrangler when the app has it installed.
 import { existsSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { APP_ROOT } from "./app-root.mjs";
 
 /** @typedef {import("./launch.mjs").Runtime} Runtime */
 
 /** @type {readonly Runtime[]} */
-export const ALL_RUNTIMES = ["browser", "node", "wrangler", "celld"];
-
-/** Where the `celld` configuration finds celld: CELLD_BIN, else ~/.cache/celld/celld. */
-export function celldBin() {
-  return process.env.CELLD_BIN ?? join(homedir(), ".cache", "celld", "celld");
-}
+export const ALL_RUNTIMES = ["browser", "node", "wrangler"];
 
 /**
  * Why a runtime cannot start here, or `undefined` when it can.
@@ -33,8 +27,6 @@ export function celldBin() {
 export function missing(runtime) {
   if (runtime === "wrangler" && !existsSync(join(APP_ROOT, "node_modules", ".bin", "wrangler")))
     return "wrangler is not installed";
-  if (runtime === "celld" && !existsSync(celldBin()))
-    return `celld is not at ${celldBin()} (CELLD_BIN)`;
   return undefined;
 }
 

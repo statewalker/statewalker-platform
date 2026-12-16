@@ -1,4 +1,4 @@
-// The Durable Object class migrations of a server half, as the wrangler and celld launches apply
+// The Durable Object class migrations of a server half, as the wrangler launch applies
 // them (statewalker/statewalker-root#543), where the runtime does not:
 //
 //   wrangler  `wrangler dev` (workerd) ignores `migrations` and keeps each class's storage under its
@@ -7,9 +7,10 @@
 //             renamed class's objects move to the new name, re-keyed, and a deleted class's are
 //             deleted. It re-keys the objects whose names it knows (the fragment DO at
 //             idFromName(<fragment id>)), and refuses a rename that would lose others.
-//   celld     celld 0.6.3 applies `new_sqlite_classes` only: `celld dev` refuses to start a project
-//             whose migrations rename, delete or transfer classes (statewalker/cellb.dev#182). The
-//             launch refuses a version bringing such a migration, and the page says so before.
+//
+// A launch whose runtime applies only some migration keys names them in RUNTIME_MIGRATIONS: it
+// refuses a version bringing another, and the page says so before (`unsupportedMigrations`). None
+// does since celld left the target runtimes (statewalker/statewalker-root#737).
 import { createHash, createHmac } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -17,7 +18,6 @@ import { join } from "node:path";
 /** The migration keys each launch's runtime applies; undefined: all of them. */
 export const RUNTIME_MIGRATIONS = {
   wrangler: undefined,
-  celld: ["new_sqlite_classes"],
 };
 
 /**

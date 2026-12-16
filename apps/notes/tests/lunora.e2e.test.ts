@@ -1,5 +1,5 @@
 // Seam 2 (statewalker/statewalker-root#532, step 2): Lunora's todo-app as a fragment
-// (fragments/lunora-todos), on CellB in the browser and on Node, and under wrangler and celld (which
+// (fragments/lunora-todos), on CellB in the browser and on Node, and under wrangler (which
 // run: @statewalker/app-shell.node/runtimes).
 // The user installs it from the catalog through the consent screen. Its view renders the todos with
 // Lunora's React client against /fragments/org.statewalker.lunora-todos, and a todo added in one
@@ -141,9 +141,9 @@ function upgrade(url: string, headers: Record<string, string> = {}) {
 const socketUrl = (app: Launched, id = TODOS) =>
   `${app.url.replace(/^http/, "ws")}fragments/${id}/_lunora/ws`;
 
-// Under wrangler and celld the app's server bridges the upgrade to the server half's dev server
+// Under wrangler the app's server bridges the upgrade to the server half's dev server
 // (statewalker/statewalker-platform#121).
-const LUNORA_RUNTIMES = runtimes(["browser", "node", "wrangler", "celld"] as const);
+const LUNORA_RUNTIMES = runtimes(["browser", "node", "wrangler"] as const);
 if (LUNORA_RUNTIMES.length === 0) it.skip("lunora-todos: no runtime in this run");
 for (const mode of LUNORA_RUNTIMES) {
   describe(`lunora-todos on ${mode}`, () => {
@@ -255,7 +255,7 @@ for (const mode of LUNORA_RUNTIMES) {
         expect(await upgrade(url, { origin: "http://evil.example" })).toBe(403);
         expect(await upgrade(socketUrl(app, "org.example.nope"))).toBe(404);
         const worker = app.workerBases?.().get(TODOS);
-        if (mode === "wrangler" || mode === "celld") {
+        if (mode === "wrangler") {
           expect(worker).toBeDefined();
           expect(
             await upgrade(`${worker?.replace(/^http/, "ws")}/fragments/${TODOS}/_lunora/ws`),

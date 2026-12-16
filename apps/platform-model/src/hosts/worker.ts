@@ -38,7 +38,15 @@ abstract class Cell extends DurableObject<Env> {
 
 export class AppRuntimeDO extends Cell {
   kind = "runtime" as const;
-  cell = new RuntimeCell(this.ctx.storage, this.env, catalog);
+  cell = new RuntimeCell(this.ctx.storage, this.env, catalog, {
+    set: (at) => void this.ctx.storage.setAlarm(at),
+    delete: () => void this.ctx.storage.deleteAlarm(),
+  });
+
+  /** The Durable Object's alarm: a removed runtime's window closing (runtime-cell.ts). */
+  alarm() {
+    return this.cell.alarm();
+  }
 
   /** A subscriber connection to the view hub (/ws/runtime/…), or a page's storage connection
    * (/ws/storage/…: the storages it holds, @statewalker/core.runtime-storage's page-files.ts). */

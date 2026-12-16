@@ -15,7 +15,7 @@
 //
 // The fragment hosts route `/fragments/org.statewalker.hello/<path>` to the object at
 // `idFromName("org.statewalker.hello")` themselves; the Worker's own fetch does the same, so that
-// `wrangler dev` and `celld dev` serve the same paths.
+// `wrangler dev` serves the same paths.
 import { DurableObject } from "cloudflare:workers";
 import { serveFragment } from "@statewalker/kernel-legacy.core/worker";
 
@@ -103,7 +103,7 @@ export class HelloFragment extends DurableObject {
 export const HelloEntrypoint = serveFragment(HelloFragment, { id: ID });
 
 /**
- * Under `wrangler dev` or `celld dev` behind the app's launch server (@statewalker/app-shell.node),
+ * Under `wrangler dev` behind the app's launch server (@statewalker/app-shell.node),
  * a request is taken only as it forwarded it: with the launch's secret (`LAUNCH_SECRET`), so a page
  * that finds this Worker's own port reaches no DO. Deployed, the variable is unset and nothing is
  * checked here.
