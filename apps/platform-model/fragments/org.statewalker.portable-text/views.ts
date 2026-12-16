@@ -14,7 +14,7 @@ import {
   text,
   watchesOwn,
 } from "@statewalker/core.a2ui";
-import { adapterToken, provide, type View, viewType } from "@statewalker/core.kernel";
+import { Access, adapterToken, provide, type View, viewType } from "@statewalker/core.kernel";
 import type { ViewRef } from "../../src/views/runtime-views.ts";
 import { FileContent } from "../system.files/api.ts";
 import { L10n } from "../system.l10n/api.ts";
@@ -66,6 +66,7 @@ export const views = () => [
     ],
     actions: {
       async save({ object, scope }) {
+        scope.workspace.require(Access).assert(object.params.uri, "write", scope);
         await scope.workspace
           .resource(object.params.uri)
           .require(FileContent)

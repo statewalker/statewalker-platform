@@ -50,6 +50,7 @@
     "@statewalker/webrun-biscuit": "catalog:platform",
     "@statewalker/webrun-files": "catalog:",
     "@statewalker/webrun-files-browser": "catalog:",
+    "@statewalker/webrun-files-composite": "catalog:",
     "@statewalker/webrun-files-mem": "catalog:",
     "@statewalker/webrun-files-node": "catalog:",
     "@statewalker/webrun-files-rpc": "catalog:",

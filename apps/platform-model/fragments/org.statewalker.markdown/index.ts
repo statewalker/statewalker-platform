@@ -22,7 +22,7 @@ export default defineFragment({
   contributes: (f) => [
     ...adapters(f),
     ...views(f),
-    ...commands(),
+    ...commands(f),
     settingsGroup({ id: "editor", title: "Editor", order: 20 }),
     settingsGroup({ id: "editor.markdown", title: "Markdown" }),
     setting<typeof settings>({
