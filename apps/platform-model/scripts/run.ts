@@ -308,7 +308,7 @@ const TYPES: Record<string, string> = {
  * close it. */
 type Connect = (
   name: string,
-  kind: "runtime" | "storage",
+  kind: "runtime" | "events" | "storage",
   token: string,
 ) => Promise<{ port: Port; close(): void }>;
 
@@ -346,12 +346,12 @@ async function servePage(port: number, handler?: Fetcher, connect?: Connect): Pr
     }
   });
   server.on("upgrade", async (req, socket) => {
-    const [, kind, name] = /^\/ws\/(runtime|storage)\/([^/?]+)/.exec(req.url ?? "") ?? [];
+    const [, kind, name] = /^\/ws\/(runtime|events|storage)\/([^/?]+)/.exec(req.url ?? "") ?? [];
     if (!name || !connect) return void socket.end("HTTP/1.1 404 Not Found\r\n\r\n");
     const token = new URL(req.url ?? "/", "http://local").searchParams.get("token") ?? "";
     const runtime = await connect(
       decodeURIComponent(name),
-      kind as "runtime" | "storage",
+      kind as "runtime" | "events" | "storage",
       token,
     ).catch((e) => void socket.end(`HTTP/1.1 ${e.status ?? 500} Refused\r\n\r\n`));
     if (!runtime) return;
@@ -956,6 +956,7 @@ async function runBrowser() {
     console.log("   File Properties follows the editor in front, then the explorer's selection");
     console.log("\n23. On phones: iPhone 14 portrait and landscape, Pixel 7, with touch (#635)");
     await phoneChecks(browser, "http://127.0.0.1:8798", `${root}data/`);
+    await attachChecks(browser);
     console.log(
       "   screenshots: data/browser.png, data/browser-phone.png, data/browser-pdf.png\n\nOK: the page works",
     );
@@ -965,6 +966,60 @@ async function runBrowser() {
     throw e;
   } finally {
     await browser.close();
+    server.close();
+  }
+}
+
+/** Client attach (statewalker/statewalker-root#739): the notes app in two tabs of one runtime on
+ * this process's server (a tab's own CellB serves only that tab). Each page attaches: its own
+ * Workspace from the runtime's snapshot, with markdown's client half; a write in one tab reaches
+ * the other as an event, and that tab's outline, proxied over the runtime's command, recomputes. */
+async function attachChecks(
+  browser: Awaited<ReturnType<typeof import("playwright-core")["chromium"]["launch"]>>,
+) {
+  console.log("\n24. Attach: the notes app in two tabs of one server runtime (#739)");
+  const h = localHost(catalog);
+  const server = await servePage(8797, h.fetch, async (name, kind, token) => {
+    const port = (await h.connectWith(token, name, kind)) as MessagePort;
+    return { port, close: () => port.close() };
+  });
+  const context = await browser.newContext();
+  try {
+    const url =
+      "http://127.0.0.1:8797/?host=server&runtime=alice/notes&app=org.statewalker.app.notes";
+    const NOTE = "resource://notes/welcome.md";
+    const open = async () => {
+      const tab = await context.newPage();
+      tab.on("pageerror", (e) => console.log("page error:", e.message));
+      await tab.goto(url);
+      await tab.evaluate(() => (window as Json).pm.booted);
+      return tab;
+    };
+    const [one, two] = [await open(), await open()];
+    const outline = () =>
+      two.evaluate(async (uri) => {
+        const resource = (window as Json).pm.workspace.resource(uri);
+        const headings = await resource.getById("org.statewalker.markdown/outline").headings();
+        return headings.map((h: { text: string }) => h.text) as string[];
+      }, NOTE);
+    const before = await outline();
+    if (!before.includes("Welcome")) throw new Error(`tab two's outline: ${before}`);
+    await one.evaluate(
+      ([uri]) =>
+        (window as Json).pm.call("runtime", "alice/notes", "run", "system.files/write", {
+          uri,
+          text: "# Welcome\n\n## Written in tab one\n",
+        }),
+      [NOTE],
+    );
+    await two.waitForFunction((uri) => (window as Json).pm.changes.includes(uri), NOTE, {
+      timeout: 10_000,
+    });
+    const after = await outline();
+    if (!after.includes("Written in tab one")) throw new Error(`tab two's outline: ${after}`);
+    console.log(`   tab two heard the write of tab one; its outline: ${before} -> ${after}`);
+  } finally {
+    await context.close();
     server.close();
   }
 }

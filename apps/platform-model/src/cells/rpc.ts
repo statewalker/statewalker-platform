@@ -19,6 +19,7 @@ export const METHODS = {
     edge: ["entry", "admit"],
     public: [
       "run",
+      "attach",
       "describe",
       "commands",
       "tools",
