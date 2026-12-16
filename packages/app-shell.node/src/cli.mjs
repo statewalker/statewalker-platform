@@ -31,7 +31,7 @@ try {
       data: flag("data"),
       peerId: flag("peer-id"),
     });
-    console.log(`${APP_NAME} (${app.mode}) on ${app.url}`);
+    console.log(`${APP_NAME} (${app.mode}) on ${app.pageUrl}`);
     const stop = () => void app.close().then(() => process.exit(0));
     process.on("SIGINT", stop);
     process.on("SIGTERM", stop);
