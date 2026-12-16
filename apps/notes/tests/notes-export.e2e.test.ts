@@ -113,13 +113,22 @@ async function remove(page: Page, withData: boolean) {
   await entry(page, EXPORT).waitFor({ state: "detached" });
 }
 
-/** The exports the Exports view lists, its count line. */
-async function exportsShown(page: Page) {
+/**
+ * The exports the Exports view lists, its count line, once it reads `expected`: an export started
+ * from a menu may still be on its way when the view opens, and the view lists it as it lands
+ * (statewalker/statewalker-platform#160). Polled for up to 5 s; the last count read otherwise.
+ */
+async function exportsShown(page: Page, expected: string) {
   await activity(page, "Exports").click();
   const view = page.getByTestId("exports-view");
   await view.waitFor();
   // The count shows once the view has read the DO.
-  const count = await view.getByTestId("exports-count").innerText();
+  const countLine = view.getByTestId("exports-count");
+  let count = await countLine.innerText();
+  for (let i = 0; i < 50 && count !== expected; i++) {
+    await new Promise((r) => setTimeout(r, 100));
+    count = await countLine.innerText();
+  }
   // Read from the DO, not left from before: the read raised no error.
   expect(await view.getByRole("alert").count()).toBe(0);
   return count;
@@ -184,7 +193,7 @@ describe("notes-export, installed live", () => {
       await expect(commandIds(page)).resolves.toContain(`${EXPORT}/export-notes`);
       await page.getByRole("menubar").getByRole("menuitem", { name: "Notes" }).click();
       await page.getByRole("menuitem", { name: "Export the notes" }).click();
-      await expect(exportsShown(page)).resolves.toBe("2 exports");
+      await expect(exportsShown(page, "2 exports")).resolves.toBe("2 exports");
 
       await remove(page, false);
       await expect(commandIds(page)).resolves.not.toContain(`${EXPORT}/export-notes`);
@@ -213,17 +222,17 @@ describe("notes-export, installed live", () => {
       await installExport(page);
       await page.waitForSelector(`[data-fragment="${EXPORT}"][data-state="active"]`);
       await page.evaluate((id) => window.platform.commands.call(id), `${EXPORT}/export-notes`);
-      await expect(exportsShown(page)).resolves.toBe("1 exports");
+      await expect(exportsShown(page, "1 exports")).resolves.toBe("1 exports");
 
       await remove(page, false);
       await installExport(page);
       await page.waitForSelector(`[data-fragment="${EXPORT}"][data-state="active"]`);
-      await expect(exportsShown(page)).resolves.toBe("1 exports");
+      await expect(exportsShown(page, "1 exports")).resolves.toBe("1 exports");
 
       await remove(page, true);
       await installExport(page);
       await page.waitForSelector(`[data-fragment="${EXPORT}"][data-state="active"]`);
-      await expect(exportsShown(page)).resolves.toBe("0 exports");
+      await expect(exportsShown(page, "0 exports")).resolves.toBe("0 exports");
     });
   });
 
