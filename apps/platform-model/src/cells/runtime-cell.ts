@@ -48,18 +48,54 @@
 // Clients attach (statewalker/statewalker-root#739): `attach` gives them the snapshot they build
 // their own Workspace from (@statewalker/core.kernel's client.ts), and `serveEvents` pushes each
 // `resource-changed` of this runtime's workspace to their events connections.
+//
+// Identity and access (statewalker/statewalker-root#740, decided on #722 and #703 R5.2): the
+// handles carry no identity; the caller's token travels with the call (`CommandScope.caller`), and
+// this runtime, which holds the data, enforces:
+//   - the access list: users and teams (a token names its user's teams) by role, owner "admin",
+//     editor "write", viewer "read"; a team may own the runtime;
+//   - path rules (`rules`, and each project declaration's own, relative to its root): hidden or
+//     read-only paths, compiled once per caller (@statewalker/core.access's `pathAccess`);
+//   - at the entry, a hidden URI in a call's arguments answers 404 (as a missing one), and every
+//     reply is redacted for the caller (`redact`: the safety net over what fragments return);
+//   - in the storage: the files commands reach a project's FilesApi for their caller through
+//     `GuardedFilesApi` / `FilteredFilesApi` (the `Access` adapter; fragments/system.files/ops.ts);
+//   - on each view connection: frames are redacted for its user, and frames it sends that name a
+//     hidden URI are dropped;
+//   - in fragment instances: each call carries the envelope `{ appRuntime, principal, teams,
+//     role }` when made for a caller (`f.for(caller)`), and `accessCheck` answers an instance's
+//     batched `access/check`;
+//   - consent (Allow / Ask / Block) per fragment, stored in this runtime only.
 
 import {
   AuthError,
-  authorize,
+  authorized,
   authorizeProfileWrite,
   type Facts,
   type Level,
+  levelOf,
+  memberLevel,
+  type PathRule,
+  pathAccess,
+  type Role,
+  redact,
   revocationId,
+  roleOf,
+  type Subject,
+  urisIn,
   verifyToken,
 } from "@statewalker/core.access";
-import type { Adaptable, Application, Catalog, Feature } from "@statewalker/core.kernel";
+import type {
+  AccessApi,
+  Adaptable,
+  Application,
+  Catalog,
+  Envelope,
+  Feature,
+  ResourceAccess,
+} from "@statewalker/core.kernel";
 import {
+  Access,
   applicationOf,
   Content,
   checkRequires,
@@ -116,8 +152,13 @@ export interface RuntimeConfig {
   application: { id: string; version: string };
   overlay: { add: string[]; exclude: string[] };
   projects: (string | ProjectDeclaration)[];
-  /** Who else may use it, and how (the owner holds "admin"): the authorizer's `right` facts. */
+  /** Who else may use it, and how (the owner holds "admin"): users and teams, by level (owner
+   * "admin", editor "write", viewer "read"); the authorizer's `right` facts. */
   access?: Record<string, Level>;
+  /** Path rules over the whole runtime (`setRules`); a project's own are on its declaration. */
+  rules?: PathRule[];
+  /** Consent per fragment (`consent`): Block refuses its install here, and only here. */
+  consent?: Record<string, Consent>;
   /** Revoked tokens' ids (a grant to a peer, an agent's token): `revoke`. */
   revoked?: string[];
   /** Set by `removeRuntime`: hidden since `at`, deleted at `purgeAt` unless restored. */
@@ -202,7 +243,13 @@ function assertDocumentHasNoSecrets(doc: RuntimeExport): void {
 const notFound = (name: string) => ({ status: 404 as const, error: `No app runtime ${name}` });
 
 /** The tokens every app runtime provides itself (#runtimeAdapters). */
-const RUNTIME_PROVIDED = new Set([Settings.id, Views.id, PageFiles.id, Vault.id]);
+const RUNTIME_PROVIDED = new Set([Settings.id, Views.id, PageFiles.id, Vault.id, Access.id]);
+
+/** An owner's consent to a fragment in one app runtime (system.security's Allow / Ask / Block).
+ * Ask, the default, asks the owner: installing it is the answer, and records Allow. */
+export type Consent = "allow" | "ask" | "block";
+const CONSENTS: readonly Consent[] = ["allow", "ask", "block"];
+const MODES = ["hidden", "read", "write"];
 
 /** What a public method needs (@statewalker/core.access): its operation's name and level. */
 const NEEDS: Record<string, Level> = {
@@ -223,9 +270,13 @@ const NEEDS: Record<string, Level> = {
   importRuntime: "admin",
   share: "admin",
   revoke: "admin",
+  setRules: "admin",
+  consent: "admin",
 };
 /** Methods only the runtime's owner may call, whatever the rights others hold. */
 const OWNER_ONLY = new Set(["removeRuntime", "restoreRuntime"]);
+/** The methods whose URIs and replies the caller's path rules apply to. */
+const DATA = new Set(["run", "tool", "readContent", "writeContent"]);
 const OPERATION: Record<string, string> = {
   readContent: "read-content",
   writeContent: "write-content",
@@ -304,6 +355,10 @@ export class RuntimeCell {
   #events = new Map<(event: RuntimeEvent) => void, EventsConnection>();
   /** The last entry-point decisions (in memory; a real host ships them to its logs). */
   #audit: AuditLine[] = [];
+  /** Path rules compiled per subject (the rules and the subject are the key). */
+  #compiled = new Map<string, (uri: string) => ResourceAccess>();
+  /** Callers' tokens verified lately: their user and teams, until `until` (then verified again). */
+  #verified = new Map<string, { user: string; teams: string[]; until: number }>();
   #runtime: RuntimeApi = {
     addProject: async (declaration, o) => void (await this.addProject(declaration, o?.caller)),
     removeProject: async (name, o) => void (await this.removeProject(name, o?.caller)),
@@ -590,7 +645,13 @@ export class RuntimeCell {
   serve(port: Port, as?: { user: string; readOnly: boolean; token?: string }): () => void {
     const queued: { data: unknown }[] = [];
     let deliver: ((e: { data: unknown }) => void) | undefined;
-    port.addEventListener("message", (e) => (deliver ? deliver(e) : queued.push(e)));
+    const token = as?.token;
+    port.addEventListener("message", (e) => {
+      // a frame naming what its user may not read (an action on a hidden file) is not served
+      if (token && !this.#mayReceive(token, e.data)) return;
+      if (deliver) deliver(e);
+      else queued.push(e);
+    });
     port.start?.();
     if (this.#mounts) void this.#refreshMounts(); // a new connection sees the user's mounts now
     let stop: (() => void) | undefined;
@@ -599,7 +660,10 @@ export class RuntimeCell {
       if (stopped) return;
       stop = hub.serve(
         {
-          postMessage: (data) => port.postMessage(data),
+          postMessage: (data) => {
+            const out = token ? this.#redactFrame(token, data) : data;
+            if (out !== undefined) port.postMessage(out);
+          },
           addEventListener: (_: "message", listener: (e: { data: unknown }) => void) => {
             deliver = listener;
             for (const e of queued.splice(0)) listener(e);
@@ -615,6 +679,58 @@ export class RuntimeCell {
       stopped = true;
       stop?.();
     };
+  }
+
+  /** What `token`'s user may see, for a view connection's frames: undefined while no rule
+   * applies; a refusal (access taken back) sees nothing. */
+  #frameAccess(token: string): ((uri: string) => boolean) | undefined {
+    try {
+      const access = this.#accessOf(this.#callerSubject(token));
+      return access && ((uri) => access(uri) !== "hidden");
+    } catch {
+      return () => false;
+    }
+  }
+
+  /** A frame to a view connection, without what its user may not read; undefined to drop it (a
+   * surface of a hidden resource, an update of one). */
+  #redactFrame(token: string, data: string): string | undefined {
+    const visible = this.#frameAccess(token);
+    if (!visible) return data;
+    let frame: unknown;
+    try {
+      frame = JSON.parse(data);
+    } catch {
+      return data;
+    }
+    const out = redact(frame, visible);
+    if (out === undefined) return undefined;
+    if (out === frame || JSON.stringify(out) === data) return data;
+    // a message whose subject is hidden (its surface) goes as a whole, never as a null
+    if (frame && typeof frame === "object" && !Array.isArray(frame)) {
+      const before = frame as Record<string, unknown>;
+      const after = out as Record<string, unknown>;
+      if (
+        Object.keys(before).some(
+          (k) => before[k] && typeof before[k] === "object" && after[k] === null,
+        )
+      )
+        return undefined;
+    }
+    return JSON.stringify(out);
+  }
+
+  /** Whether a frame from a view connection names only what its user may read. */
+  #mayReceive(token: string, data: unknown): boolean {
+    const visible = this.#frameAccess(token);
+    if (!visible) return true;
+    let frame: unknown = data;
+    try {
+      if (typeof data === "string") frame = JSON.parse(data);
+    } catch {
+      return true;
+    }
+    return urisIn(frame).every(visible);
   }
 
   /** The storages pages hold, served over their storage connections. */
@@ -679,15 +795,23 @@ export class RuntimeCell {
     return (await this.#views()).snapshot();
   }
 
+  /** A fragment's link to its instance. With a caller, the envelope names the principal this
+   * runtime verified (the instance trusts it: only the host routes to it). */
   #link(runtimeId: string, fragmentId: string) {
-    return (method: string, args: unknown[]) => {
+    return (method: string, args: unknown[], caller?: string) => {
       if (!this.links[fragmentId]) this.#instance(fragmentId);
       this.links[fragmentId] = (this.links[fragmentId] ?? 0) + 1;
+      const envelope: Envelope = { appRuntime: runtimeId };
+      if (caller) {
+        const s = this.#callerSubject(caller);
+        Object.assign(envelope, { principal: s.user, teams: s.teams, role: roleOf(s.level) });
+      }
       return this.#env.FRAGMENT.getByName(`${runtimeId}/${fragmentId}`).call("invoke", [
         runtimeId,
         fragmentId,
         method,
         args,
+        envelope,
       ]);
     };
   }
@@ -714,11 +838,19 @@ export class RuntimeCell {
   install(id: string) {
     this.#known(id);
     const config = structuredClone(this.config);
+    if (config.consent?.[id] === "block")
+      throw new AuthError(403, `"${id}" is blocked in ${config.id}`);
     if (this.#includes(config, id)) return this.fragmentIds(config);
     config.overlay.exclude = config.overlay.exclude.filter((x) => x !== id);
     // a sidecar comes back with its main fragment; any other is added
     if (!this.#includes(config, id) && !this.sidecarIds(config).includes(id))
       config.overlay.add.push(id);
+    // a fragment blocked here does not come in through a feature either
+    const blocked = this.fragmentIds(config).filter((f) => config.consent?.[f] === "block");
+    if (blocked.length)
+      throw new AuthError(403, `"${blocked.join('", "')}" is blocked in ${config.id}`);
+    // the owner installing a fragment is the consent Ask waits for
+    if (this.#catalog.fragments.has(id)) config.consent = { ...config.consent, [id]: "allow" };
     this.#commit(config);
     return this.fragmentIds(config);
   }
@@ -946,7 +1078,7 @@ export class RuntimeCell {
     operation: string,
     needs: Level,
     extra: { owner?: string; command?: Facts["command"]; resource?: string; peer?: string } = {},
-  ): string {
+  ): { user: string; teams: string[] } {
     const config = this.kv.get<RuntimeConfig>("config");
     const line = {
       id: crypto.randomUUID(),
@@ -958,7 +1090,7 @@ export class RuntimeCell {
       ...(extra.peer ? { peer: extra.peer } : {}),
     };
     try {
-      const user = authorize(token, this.#env.AUTH_PUBLIC_KEY, {
+      const who = authorized(token, this.#env.AUTH_PUBLIC_KEY, {
         runtime: name,
         owner: extra.owner ?? config?.owner ?? "",
         operation,
@@ -969,8 +1101,8 @@ export class RuntimeCell {
         peer: extra.peer,
         revoked: config?.revoked,
       });
-      this.#log({ ...line, user, decision: "allow" });
-      return user;
+      this.#log({ ...line, user: who.user, decision: "allow" });
+      return who;
     } catch (e) {
       const user = (e as AuthError).user;
       this.#log({
@@ -999,10 +1131,11 @@ export class RuntimeCell {
   ): Promise<EntryReply> {
     try {
       const removed = this.kv.get<RuntimeConfig>("config")?.removed;
+      let who: { user: string; teams: string[] };
       if (method === "create" || method === "importRuntime") {
         const options = args[0] as CreateOptions;
         if (options?.id !== name) throw new Error(`${method}: the id is "${name}"`);
-        this.#authorize(token, name, method, "admin", { owner: options.owner, peer });
+        who = this.#authorize(token, name, method, "admin", { owner: options.owner, peer });
       } else if (removed && method !== "restoreRuntime") {
         return notFound(name);
       } else if (method === "run" || method === "tool") {
@@ -1015,7 +1148,7 @@ export class RuntimeCell {
         if (method === "tool" && !command)
           return { status: 404, error: `Unknown tool "${String(args[0])}"` };
         const id = command?.id ?? String(args[0]);
-        this.#authorize(token, name, "run", command?.access ?? "write", {
+        who = this.#authorize(token, name, "run", command?.access ?? "write", {
           command: { id, access: command?.access ?? "write", expose: command?.expose ?? [] },
           peer,
         });
@@ -1023,20 +1156,32 @@ export class RuntimeCell {
         const needs = NEEDS[method];
         if (!needs) throw new Error(`No method "${method}" on a runtime's API`);
         const resource = method.endsWith("Content") ? String(args[0]) : undefined;
-        const user = this.#authorize(token, name, OPERATION[method] ?? method, needs, {
-          resource,
-          peer,
-        });
-        if (OWNER_ONLY.has(method) && user !== this.config.owner)
+        who = this.#authorize(token, name, OPERATION[method] ?? method, needs, { resource, peer });
+        // an owner: the owning user, or a member of the owning team
+        const owner = this.config.owner;
+        if (OWNER_ONLY.has(method) && who.user !== owner && !who.teams.includes(owner))
           return removed
             ? notFound(name)
             : { status: 403, error: `Only the owner of ${name} may ${method}` };
+      }
+      // the caller's path rules: a hidden URI named in the call is missing; a read-only one is
+      // not written through the content route
+      const access = DATA.has(method) && this.kv.get("config") ? this.#accessFor(who) : undefined;
+      if (access) {
+        const named = method === "run" || method === "tool" ? args[1] : args[0];
+        const need = method === "writeContent" ? "write" : "read";
+        for (const uri of urisIn(named)) this.#check(access, uri, need, who.user);
       }
       const fn = (this as unknown as Record<string, (...a: unknown[]) => unknown>)[method];
       // a command acts for its caller: the token goes with the call, on the server only, to the
       // operations that authorize it themselves (a profile write)
       const callArgs = method === "run" || method === "tool" ? [args[0], args[1], token] : args;
-      return { value: await fn.apply(this, callArgs) };
+      const value = await fn.apply(this, callArgs);
+      if (!access) return { value };
+      // the safety net: nothing the caller may not read leaves, whatever a fragment returned
+      const out = redact(value, (uri) => access(uri) !== "hidden");
+      if (out === undefined && value !== undefined) return { status: 404, error: "Not found" };
+      return { value: out };
     } catch (e) {
       // a refusal from inside the call (a protected operation) keeps its status too
       if (e instanceof AuthError) return { status: e.status, error: e.message };
@@ -1057,14 +1202,14 @@ export class RuntimeCell {
     | { status: 401 | 403 | 404; error: string } {
     try {
       if (this.kv.get<RuntimeConfig>("config")?.removed) return notFound(name);
-      const user = this.#authorize(
+      const { user, teams } = this.#authorize(
         token,
         name,
         kind === "runtime" ? "view" : kind,
         kind === "storage" ? "admin" : "read",
       );
       const config = this.kv.get<RuntimeConfig>("config");
-      const level = user === config?.owner ? "admin" : config?.access?.[user];
+      const level = config && memberLevel({ user, teams }, config.owner, config.access ?? {});
       return { user, readOnly: level === "read", token };
     } catch (e) {
       if (e instanceof AuthError) return { status: e.status, error: e.message };
@@ -1076,23 +1221,144 @@ export class RuntimeCell {
    * taken for the owner: a view action whose connection id holds different tokens has none
    * (runtime-views.ts, `#callerOf`). */
   principal(caller?: string): Principal {
-    const config = this.config;
-    if (!caller) throw new AuthError(401, "No caller");
-    const { user } = verifyToken(caller, this.#env.AUTH_PUBLIC_KEY);
-    const level = user === config.owner ? "admin" : config.access?.[user];
-    if (!level) throw new AuthError(403, `${user} is not a member of ${config.id}`, user);
-    return { user, level };
+    const { user, teams, level } = this.#callerSubject(caller);
+    return { user, teams: [...(teams ?? [])], level };
   }
 
-  /** Gives `user` a level on this runtime, or (null) takes it back. */
-  share(user: string, level: Level | null) {
+  // ---- identity and access (statewalker/statewalker-root#740) ------------------------------
+
+  /** Every path rule: the runtime's, then each project's, its paths under its root. */
+  #rules(config: RuntimeConfig = this.config): PathRule[] {
+    const projects = [...config.projects, ...this.#userMounts(config)];
+    return [
+      ...(config.rules ?? []),
+      ...projects.flatMap((p) =>
+        typeof p === "string"
+          ? []
+          : ((p.rules as PathRule[] | undefined) ?? []).map((r) => ({
+              ...r,
+              path: `resource://${p.mountPoint ?? p.name}/${r.path.replace(/^\/+/, "")}`,
+            })),
+      ),
+    ];
+  }
+
+  /** A member's subject here: their user, teams and level; a 403 for anyone else. */
+  #subject(user: string, teams: readonly string[], config = this.config): Subject {
+    const level = memberLevel({ user, teams }, config.owner, config.access ?? {});
+    if (!level) throw new AuthError(403, `${user} is not a member of ${config.id}`, user);
+    return { user, teams: [...teams], level };
+  }
+
+  /** The subject's path rules, compiled once; undefined while no rule exists anywhere here. */
+  #accessOf(subject: Subject): ((uri: string) => ResourceAccess) | undefined {
+    const rules = this.#rules();
+    if (!rules.length) return undefined;
+    const key = JSON.stringify([rules, subject]);
+    let compiled = this.#compiled.get(key);
+    if (!compiled) {
+      if (this.#compiled.size > 200) this.#compiled.clear();
+      compiled = pathAccess(rules, subject);
+      this.#compiled.set(key, compiled);
+    }
+    return compiled;
+  }
+
+  /** What an authorized caller may do where: undefined while no rule exists anywhere here. */
+  #accessFor(who: { user: string; teams: string[] }) {
+    return this.#accessOf(this.#subject(who.user, who.teams));
+  }
+
+  /** A caller's token as a member's subject: a 401 if it does not hold (or was revoked), a 403 for
+   * a non-member. A token holds for a minute without being verified again. */
+  #callerSubject(caller: string | undefined): Subject {
+    if (!caller) throw new AuthError(401, "No caller");
+    const config = this.config;
+    let known = this.#verified.get(caller);
+    if (!known || known.until < Date.now()) {
+      const { user, teams, verified } = verifyToken(caller, this.#env.AUTH_PUBLIC_KEY);
+      if (config.revoked?.length && verified.isRevoked(new Set(config.revoked)))
+        throw new AuthError(401, "The token was revoked");
+      if (this.#verified.size > 200) this.#verified.clear();
+      known = { user, teams, until: Date.now() + 60_000 };
+      this.#verified.set(caller, known);
+    }
+    return this.#subject(known.user, known.teams, config);
+  }
+
+  /** What the caller may do at a URI (their level wherever no rule applies). */
+  #callerAccess(caller: string | undefined): (uri: string) => ResourceAccess {
+    const subject = this.#callerSubject(caller);
+    return this.#accessOf(subject) ?? (() => subject.level);
+  }
+
+  /** Throws unless `access` allows `need` at `uri`: hidden is a 404 (as missing), read-only a 403
+   * for a write. */
+  #check(
+    access: (uri: string) => ResourceAccess,
+    uri: string,
+    need: "read" | "write",
+    user?: string,
+  ) {
+    const at = access(uri);
+    if (at === "hidden") throw new AuthError(404, `No ${uri}`, user);
+    if (need === "write" && at === "read")
+      throw new AuthError(403, `${user ?? "The caller"} may not write ${uri}`, user);
+  }
+
+  /** An instance's batched `access/check` (`ServerContext.access`): what the envelope's principal
+   * may do at each URI. Without a principal (the runtime's own work), everything. */
+  accessCheck(envelope: Envelope, uris: string[]): Record<string, ResourceAccess> {
+    if (!envelope?.principal) return Object.fromEntries(uris.map((u) => [u, "admin"]));
+    const subject = this.#subject(envelope.principal, envelope.teams ?? []);
+    const access = this.#accessOf(subject);
+    return Object.fromEntries(uris.map((u) => [u, access ? access(u) : subject.level]));
+  }
+
+  /** Replaces the runtime's path rules (a project's own are on its declaration). */
+  setRules(rules: PathRule[]) {
+    if (!Array.isArray(rules)) throw new Error("setRules: a list of path rules");
+    const clean = rules.map((r) => {
+      if (typeof r?.path !== "string" || !r.path || !MODES.includes(r.mode))
+        throw new Error(`Not a path rule: ${JSON.stringify(r)}`);
+      if (r.role !== undefined) levelOf(r.role);
+      return {
+        path: r.path,
+        mode: r.mode,
+        ...(r.user !== undefined ? { user: String(r.user) } : {}),
+        ...(r.role !== undefined ? { role: r.role } : {}),
+      };
+    });
+    const config = this.config;
+    config.rules = clean;
+    this.kv.put("config", config);
+    return clean;
+  }
+
+  /** The owner's consent to a fragment in this runtime only; Block also removes it if installed
+   * (its data is kept). */
+  consent(fragmentId: string, decision: Consent) {
+    if (!this.#catalog.fragments.has(fragmentId)) throw new Error(`No fragment "${fragmentId}"`);
+    if (!CONSENTS.includes(decision))
+      throw new Error(`Not a consent: "${String(decision)}" (allow, ask, block)`);
+    const config = this.config;
+    config.consent = { ...config.consent, [fragmentId]: decision };
+    this.kv.put("config", config);
+    if (decision === "block" && this.fragmentIds(config).includes(fragmentId))
+      this.remove(fragmentId);
+    return this.config.consent;
+  }
+
+  /** Gives `user` (a user or a team) a role (or a level) on this runtime, or (null) takes it
+   * back. */
+  share(user: string, role: Role | Level | null) {
     const config = this.config;
     const access = { ...config.access };
-    if (level) access[user] = level;
+    if (role) access[user] = levelOf(role);
     else delete access[user];
     config.access = access;
     this.kv.put("config", config);
-    if (!level) this.#recheckEvents();
+    if (!role) this.#recheckEvents();
     return access;
   }
 
@@ -1101,6 +1367,7 @@ export class RuntimeCell {
     const config = this.config;
     config.revoked = [...(config.revoked ?? []), revocationId(token, this.#env.AUTH_PUBLIC_KEY)];
     this.kv.put("config", config);
+    this.#verified.clear();
     this.#recheckEvents();
     return config.revoked.length;
   }
@@ -1416,5 +1683,15 @@ export class RuntimeCell {
       },
     };
     registry.add({ id: Vault.id, level: "workspace", source: "runtime", create: () => vault });
+
+    // The caller's access list and path rules, for code that reaches storages or writes content
+    // for a caller (fragments/system.files/ops.ts guards a project's FilesApi with it).
+    const access: AccessApi = {
+      of: ({ caller }) => this.#callerAccess(caller),
+      assert: (uri, need, { caller }) => {
+        if (caller) this.#check(this.#callerAccess(caller), uri, need);
+      },
+    };
+    registry.add({ id: Access.id, level: "workspace", source: "runtime", create: () => access });
   }
 }

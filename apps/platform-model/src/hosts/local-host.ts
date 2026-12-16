@@ -91,7 +91,7 @@ export function localHost(
   });
   const kinds = {
     runtime: namespace("runtime", newRuntime),
-    fragment: namespace("fragment", (storage) => new FragmentCell(storage, catalog)),
+    fragment: namespace("fragment", (storage) => new FragmentCell(storage, catalog, env.RUNTIME)),
     profile: namespace("profile", (storage) => new ProfileCell(storage)),
   };
   const keys = generateKeypair();

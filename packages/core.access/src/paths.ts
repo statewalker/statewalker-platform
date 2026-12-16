@@ -1,0 +1,176 @@
+// Path rules and the safety net (statewalker/statewalker-root#740, decided on #722):
+//
+// - A path rule narrows what a principal may do under a resource URI: `hidden` (not readable, and
+//   missing from every listing, search and derived view), `read` (read-only) or `write`. It names
+//   whom it applies to: a user or a team (`user`), a role (`role`), or, with neither, everyone.
+//   The most specific rule that names the principal wins (the longest pattern; at equal length the
+//   most restrictive), and a rule never gives more than the access list does.
+// - The rules are compiled once per request into a predicate (`pathAccess`): a listing of a
+//   thousand entries costs a JavaScript test per entry, not an authorization per entry
+//   (subjects/platform/research/biscuit-resource-and-fragment-access.md §6–§7, measured).
+// - `redact` is the safety net the app runtime runs over what leaves it (a command's reply, a view
+//   object's frame): every URI the principal may not read is dropped from lists, nulled in fields,
+//   and a value that is itself such a URI is gone.
+
+import type { Level } from "./index.js";
+
+/** What a path rule allows under its pattern. */
+export type PathMode = "hidden" | "read" | "write";
+
+/** A role, as the access list names the levels. */
+export type Role = "owner" | "editor" | "viewer";
+
+export const ROLE_LEVEL: Readonly<Record<Role, Level>> = {
+  owner: "admin",
+  editor: "write",
+  viewer: "read",
+};
+
+const LEVEL_ROLE: Readonly<Record<Level, Role>> = {
+  admin: "owner",
+  write: "editor",
+  read: "viewer",
+};
+
+/** The level a role (or a level) stands for; throws for anything else. */
+export function levelOf(roleOrLevel: Role | Level): Level {
+  if (roleOrLevel in ROLE_LEVEL) return ROLE_LEVEL[roleOrLevel as Role];
+  if (roleOrLevel in LEVEL_ROLE) return roleOrLevel as Level;
+  throw new Error(`Not a role: "${String(roleOrLevel)}" (owner, editor, viewer)`);
+}
+
+/** The role a level stands for. */
+export const roleOf = (level: Level): Role => LEVEL_ROLE[level];
+
+export interface PathRule {
+  /** A resource URI (`resource://notes/private`: it and everything under it), or a glob over
+   * URIs (`*` within a segment, `**` across segments: `resource://notes/**\/*.key`). */
+  path: string;
+  mode: PathMode;
+  /** The user or team it applies to. */
+  user?: string;
+  /** The role it applies to. */
+  role?: Role;
+}
+
+/** Whom a rule is checked for: the user, the teams their token names, their level here. */
+export interface Subject {
+  user: string;
+  teams?: readonly string[];
+  level: Level;
+}
+
+/** What a principal may do at a URI: `hidden`, or a level. */
+export type Access = "hidden" | Level;
+
+const RANK: Readonly<Record<Access, number>> = { hidden: 0, read: 1, write: 2, admin: 3 };
+const lower = (a: Access, b: Access): Access => (RANK[a] <= RANK[b] ? a : b);
+
+/** A view URI's resource (`resource+html://notes/a.md?x` → `resource://notes/a.md`), without a
+ * trailing slash. Any other string is returned as it is. */
+export function resourceOf(uri: string): string {
+  const m = /^resource(?:\+[\w.-]+)?:\/\/([^?#]*)/.exec(uri);
+  return m ? `resource://${(m[1] ?? "").replace(/\/+$/, "")}` : uri;
+}
+
+const escapeRegExp = (s: string) => s.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+
+/** A pattern's test of one URI: a glob matches the URI or one of its ancestors; a plain URI
+ * matches itself and what is under it (boundary-aware: `…/priv` is not `…/private`). */
+function matcher(pattern: string): (uri: string) => boolean {
+  const base = resourceOf(pattern);
+  if (!base.includes("*"))
+    return (uri) => uri === base || uri.startsWith(base.endsWith("/") ? base : `${base}/`);
+  const re = new RegExp(
+    `^${base
+      .split("**")
+      .map((part) => part.split("*").map(escapeRegExp).join("[^/]*"))
+      .join(".*")}$`,
+  );
+  return (uri) => {
+    for (let at = uri.length; at > 0; at = uri.lastIndexOf("/", at - 1))
+      if (re.test(uri.slice(0, at))) return true;
+    return false;
+  };
+}
+
+/** The rules compiled for one subject: what it may do at a URI (a view URI is its resource's). */
+export function pathAccess(rules: readonly PathRule[], subject: Subject): (uri: string) => Access {
+  const role = roleOf(subject.level);
+  const mine = rules
+    .filter(
+      (r) =>
+        (r.user === undefined || r.user === subject.user || !!subject.teams?.includes(r.user)) &&
+        (r.role === undefined || r.role === role),
+    )
+    .map((r) => ({ length: resourceOf(r.path).length, mode: r.mode, test: matcher(r.path) }))
+    // the most specific first; at equal length the most restrictive
+    .sort((a, b) => b.length - a.length || RANK[a.mode] - RANK[b.mode]);
+  return (uri) => {
+    const resource = resourceOf(uri);
+    const rule = mine.find((r) => r.test(resource));
+    return rule ? lower(subject.level, rule.mode) : subject.level;
+  };
+}
+
+/** The URI a string names, when the string is one token (an id such as `editor:resource://…#2`
+ * counts; a sentence does not). */
+function uriIn(text: string): string | undefined {
+  if (/\s/.test(text)) return undefined;
+  return /resource(?:\+[\w.-]+)?:\/\/[^\s#?"]*/.exec(text)?.[0];
+}
+
+/** Every URI a value names (strings that are one token, deep in arrays and objects, keys too). */
+export function urisIn(value: unknown, out: string[] = []): string[] {
+  if (typeof value === "string") {
+    const uri = uriIn(value);
+    if (uri !== undefined) out.push(uri);
+  } else if (Array.isArray(value)) for (const v of value) urisIn(v, out);
+  else if (value && typeof value === "object" && !(value instanceof Uint8Array))
+    for (const [k, v] of Object.entries(value)) {
+      urisIn(k, out);
+      urisIn(v, out);
+    }
+  return out;
+}
+
+const GONE = Symbol("gone");
+
+/** Whether a value names a URI `visible` refuses: itself, or as an object's `uri`, `id` or
+ * `surfaceId`. */
+function names(value: unknown, visible: (uri: string) => boolean): boolean {
+  const refused = (v: unknown) => {
+    const uri = typeof v === "string" ? uriIn(v) : undefined;
+    return uri !== undefined && !visible(uri);
+  };
+  if (typeof value === "string") return refused(value);
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    const o = value as Record<string, unknown>;
+    return refused(o.uri) || refused(o.id) || refused(o.surfaceId);
+  }
+  return false;
+}
+
+function walk(value: unknown, visible: (uri: string) => boolean): unknown {
+  if (names(value, visible)) return GONE;
+  if (Array.isArray(value)) return value.map((v) => walk(v, visible)).filter((v) => v !== GONE);
+  if (value && typeof value === "object" && !(value instanceof Uint8Array)) {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) {
+      const key = uriIn(k);
+      if (key !== undefined && !visible(key)) continue;
+      const w = walk(v, visible);
+      out[k] = w === GONE ? null : w;
+    }
+    return out;
+  }
+  return value;
+}
+
+/** `value` without what names a URI `visible` refuses: dropped from arrays and from objects'
+ * keys, `null` in fields; `undefined` when the value itself names one. Strings with spaces (texts,
+ * messages) are not searched. */
+export function redact<T>(value: T, visible: (uri: string) => boolean): T | undefined {
+  const out = walk(value, visible);
+  return out === GONE ? undefined : (out as T);
+}

@@ -3,7 +3,7 @@
 // open views follow); none knows a backend.
 
 import type { Workspace } from "@statewalker/core.kernel";
-import { command, fromBase64, toBase64 } from "@statewalker/core.kernel";
+import { Access, command, fromBase64, toBase64 } from "@statewalker/core.kernel";
 import { L10n } from "../system.l10n/api.ts";
 import {
   type Entry,
@@ -31,7 +31,8 @@ const locate = (workspace: Workspace, uri: string) => {
 export const commands = () => [
   command(
     SaveFile,
-    async ({ workspace }, { uri, text }) => {
+    async ({ workspace, caller }, { uri, text }) => {
+      workspace.require(Access).assert(uri, "write", { caller });
       await workspace.resource(uri).require(FileContent).write(text);
       return (await workspace.require(L10n).translator(FILES))("editor.saved", "Saved {uri}", {
         uri,
@@ -61,8 +62,9 @@ export const commands = () => [
 
   command(
     WriteFile,
-    async ({ workspace }, { uri, text, base64 }) => {
+    async ({ workspace, caller }, { uri, text, base64 }) => {
       if (text === undefined && base64 === undefined) throw new Error("write: text or base64");
+      workspace.require(Access).assert(uri, "write", { caller });
       const bytes = base64 !== undefined ? fromBase64(base64) : new TextEncoder().encode(text);
       await workspace.resource(uri).require(FileContent).write(bytes);
       return { uri, size: bytes.length };
