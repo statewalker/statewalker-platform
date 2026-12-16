@@ -11,7 +11,7 @@
 // them to the server half sealed (app-shell.node's sealed-vars.mjs): no file the launch or its runtime
 // writes, and nothing it logs, holds the value. Each test opens a new browser context.
 import { createHmac } from "node:crypto";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -19,6 +19,7 @@ import { type Launched, launch, type Runtime } from "@statewalker/app-shell.node
 import { runtimes } from "@statewalker/app-shell.node/runtimes";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { filesHolding } from "./support/files-holding.js";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const DIST = join(ROOT, "dist");
@@ -148,31 +149,6 @@ const exportsListed = (page: Page) =>
   }, EXPORT);
 
 const hmac = (key: string, text: string) => createHmac("sha256", key).update(text).digest("hex");
-
-/** Every regular file under `dir` whose bytes hold `needle` (FIFOs and sockets skipped). */
-function filesHolding(dir: string, needle: string): string[] {
-  const found: string[] = [];
-  const bytes = Buffer.from(needle);
-  const walk = (path: string) => {
-    let stats: ReturnType<typeof statSync>;
-    try {
-      stats = statSync(path);
-    } catch {
-      return; // gone meanwhile
-    }
-    if (stats.isDirectory()) {
-      for (const entry of readdirSync(path)) walk(join(path, entry));
-    } else if (stats.isFile()) {
-      try {
-        if (readFileSync(path).includes(bytes)) found.push(path);
-      } catch {
-        // unreadable: not ours
-      }
-    }
-  };
-  if (existsSync(dir)) walk(dir);
-  return found;
-}
 
 /** What the test process writes to its console and streams, captured until `stop()`. */
 function captureLogs() {
