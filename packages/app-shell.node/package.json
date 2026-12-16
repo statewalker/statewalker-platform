@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "An application's build and launch configurations on Node: the build into dist/ (shell, shared modules, fragment archives, the browser's ServiceWorker and shard worker) and the launch configurations browser, node, wrangler and celld, as the `app-shell` command.",
+  "description": "An application's build and launch configurations on Node: the build into dist/ (shell, shared modules, fragment archives, the browser's ServiceWorker and shard worker) and the launch configurations browser, node and wrangler, as the `app-shell` command; an app on workerd from a generated `.capnp`.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -38,6 +38,10 @@
       "types": "./src/dev-migrations.d.mts",
       "default": "./src/dev-migrations.mjs"
     },
+    "./workerd": {
+      "types": "./src/workerd.d.mts",
+      "default": "./src/workerd.mjs"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -54,8 +58,10 @@
     "@statewalker/kernel-legacy.core": "workspace:^",
     "@statewalker/system.commands": "workspace:^",
     "@statewalker/system.tasks": "workspace:^",
+    "esbuild": "catalog:",
     "semver": "catalog:",
     "vite": "catalog:",
+    "workerd": "catalog:",
     "ws": "catalog:"
   },
   "devDependencies": {

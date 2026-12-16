@@ -5,9 +5,6 @@ export type { Runtime };
 /** Every launch configuration. */
 export const ALL_RUNTIMES: readonly Runtime[];
 
-/** Where the `celld` configuration finds celld: CELLD_BIN, else ~/.cache/celld/celld. */
-export function celldBin(): string;
-
 /** Why a runtime cannot start here, or `undefined` when it can. */
 export function missing(runtime: Runtime): string | undefined;
 

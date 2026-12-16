@@ -41,7 +41,7 @@ test("a command under another fragment's id refuses the install, and the runtime
 
 test("removing a fragment others require is refused", async () => {
   await expect(rt("remove", FILES)).rejects.toThrow(
-    `Fragment "${MARKDOWN}" requires adapter "system.files/content", which nothing in this runtime provides`,
+    `Fragment "${FILES}" is required by "${MARKDOWN}"`,
   );
   expect(((await rt("describe")) as { fragments: string[] }).fragments).toContain(FILES);
 });
