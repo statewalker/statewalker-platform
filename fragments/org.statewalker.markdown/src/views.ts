@@ -27,9 +27,9 @@ import {
 } from "@statewalker/core.kernel";
 import { FileContent } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { outline } from "./adapters.ts";
-import { Html, ID as MARKDOWN, MARKDOWN_EDITOR, RecentNotes } from "./api.ts";
-import type { Link } from "./server.ts";
+import { outline } from "./adapters.js";
+import { Html, ID as MARKDOWN, MARKDOWN_EDITOR, RecentNotes } from "./api.js";
+import type { Link } from "./server.js";
 
 const EDITOR = `${MARKDOWN}/editor`;
 const HtmlView = adapterToken<View<Rendition>>(`${MARKDOWN}/html`);
@@ -39,8 +39,8 @@ const toHtml = (md: string) =>
   md
     .split(/\n{2,}/)
     .map((block) => {
-      const h = block.match(/^(#{1,6})\s+(.*)$/);
-      return h ? `<h${h[1].length}>${h[2]}</h${h[1].length}>` : `<p>${block.trim()}</p>`;
+      const [, hashes, text] = block.match(/^(#{1,6})\s+(.*)$/) ?? [];
+      return hashes ? `<h${hashes.length}>${text}</h${hashes.length}>` : `<p>${block.trim()}</p>`;
     })
     .join("");
 
