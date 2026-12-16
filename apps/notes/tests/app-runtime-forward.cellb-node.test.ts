@@ -137,6 +137,22 @@ describe("seam 2 on CellB Node: requests forwarded to a fragment instance", () =
     expect(await todos(host, other)).toEqual([]);
     await lunora(host, "todos:add", { text: "jane's" }, other);
 
+    // A client's own envelope header names no other app runtime's shards.
+    const forged = await host.fetch(
+      new Request(`http://localhost${other}/fragments/${LUNORA}/_lunora/rpc`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-statewalker-envelope": JSON.stringify({ appRuntime: "john-smith/notes" }),
+          "x-statewalker-instance": `john-smith/notes/${LUNORA}`,
+        },
+        body: JSON.stringify({ functionPath: "todos:list", args: {} }),
+      }),
+    );
+    expect(
+      ((await forged.json()) as { result: { text: string }[] }).result.map((t) => t.text),
+    ).toEqual(["jane's"]);
+
     hosts.splice(hosts.indexOf(host), 1);
     await host.close();
     host = await start(data);

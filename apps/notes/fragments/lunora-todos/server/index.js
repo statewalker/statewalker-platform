@@ -14,7 +14,11 @@
 // Lunora's shards are named under the app runtime's id there, so two app runtimes keep their
 // todos apart; the earlier route keeps Lunora's own names.
 import { DurableObject } from "cloudflare:workers";
-import { ENVELOPE_HEADER, serveFragment } from "@statewalker/kernel-legacy.core/worker";
+import {
+  ENVELOPE_HEADER,
+  INSTANCE_HEADER,
+  serveFragment,
+} from "@statewalker/kernel-legacy.core/worker";
 import { createWorker } from "lunorash/runtime";
 import { createShardDO } from "../lunora/_generated/shard.js";
 
@@ -39,13 +43,16 @@ function scoped(namespace, appRuntime) {
   });
 }
 
-/** The app runtime a request was forwarded for, from the envelope its entrypoint checked. */
-function appRuntimeOf(request) {
-  try {
-    return JSON.parse(request.headers.get(ENVELOPE_HEADER) ?? "null")?.appRuntime;
-  } catch {
-    return undefined;
-  }
+/**
+ * The app runtime of the object named `<app runtime>/<fragment id>`; `undefined` for the object of
+ * the earlier route (`getByName(ID)`). From the object's own name, never from a request: a client
+ * of the earlier route sends any header it likes.
+ */
+function appRuntimeOf(name) {
+  const suffix = `/${ID}`;
+  return typeof name === "string" && name.endsWith(suffix)
+    ? name.slice(0, -suffix.length)
+    : undefined;
 }
 
 export class LunoraFragment extends DurableObject {
@@ -53,7 +60,7 @@ export class LunoraFragment extends DurableObject {
   #lunora;
 
   fetch(request) {
-    const appRuntime = appRuntimeOf(request);
+    const appRuntime = appRuntimeOf(this.ctx.id.name);
     this.#lunora ??= createWorker({
       shardDO: appRuntime ? scoped(this.env.SHARD, appRuntime) : this.env.SHARD,
     });
@@ -85,6 +92,9 @@ export default {
     forwarded.search = url.search;
     const inner = new Request(forwarded, request);
     inner.headers.delete("x-launch-secret");
+    // Only an app runtime names an instance and its envelope (serveFragment), never a client.
+    inner.headers.delete(INSTANCE_HEADER);
+    inner.headers.delete(ENVELOPE_HEADER);
     return env.FRAGMENT.getByName(ID).fetch(inner);
   },
 };

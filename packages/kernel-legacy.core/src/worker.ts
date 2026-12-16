@@ -310,6 +310,16 @@ function errorResponse(error: unknown): Response {
   return json({ error: message, name }, status);
 }
 
+/**
+ * The URL a request is forwarded to: `url` (its origin and query) at `/<segments joined>`. The
+ * path is set, not resolved, so `//host/x` stays a path and never becomes the URL's host.
+ */
+export function forwardedUrl(url: URL, segments: readonly string[]): URL {
+  const target = new URL(url);
+  target.pathname = `/${segments.join("/")}`;
+  return target;
+}
+
 /** What a forwarded copy of `request` is made with, but its headers: method, body, redirect. */
 function requestInit(request: Request): RequestInit {
   const init: RequestInit & { duplex?: "half" } = {
@@ -488,9 +498,7 @@ export function appRuntimeObject<Env extends Record<string, unknown> = Record<st
         ? (this.env[service] as FragmentEntrypointApi | undefined)
         : undefined;
       if (!entrypoint) return notFound(`no service binding to "${fragmentId}"`);
-      const url = new URL(request.url);
-      const target = new URL(`/${path.join("/")}`, url);
-      target.search = url.search;
+      const target = forwardedUrl(new URL(request.url), path);
       const envelope: Envelope = { appRuntime: id, principal: null, role: null };
       const headers = new Headers(request.headers);
       headers.set(INSTANCE_HEADER, instanceNameOf(id, fragmentId));

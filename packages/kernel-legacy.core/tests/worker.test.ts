@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   ENVELOPE_HEADER,
   type Envelope,
+  forwardedUrl,
   INSTANCE_HEADER,
   isAppRuntimeId,
   parseInstanceName,
@@ -110,6 +111,16 @@ describe("serveFragment", () => {
       other: "kept",
     });
     expect(asked).toEqual([NAME]);
+  });
+
+  it("keeps an empty path segment a path: `//host/x` never becomes the forwarded URL's host", () => {
+    // What the app runtime object does to /runtimes/<u>/<n>/fragments/<id>//evil.com/x?q=1.
+    const url = new URL(
+      "http://localhost/runtimes/a/b/fragments/org.statewalker.notes//evil.com/x?q=1",
+    );
+    expect(forwardedUrl(url, ["", "evil.com", "x"]).href).toBe("http://localhost//evil.com/x?q=1");
+    expect(forwardedUrl(url, ["_lunora", "rpc"]).href).toBe("http://localhost/_lunora/rpc?q=1");
+    expect(forwardedUrl(url, []).href).toBe("http://localhost/?q=1");
   });
 
   it("answers 404 to a request that names no instance of its own", async () => {
