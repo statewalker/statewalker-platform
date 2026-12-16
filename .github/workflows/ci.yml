@@ -103,16 +103,25 @@ jobs:
       - name: Build kernel-legacy.core and the packages it uses
         run: pnpm --filter "@statewalker/kernel-legacy.core..." run build
 
+      # lunora-todos' server half imports Lunora's generated code (gitignored; the app build
+      # makes it too).
+      - name: Generate Lunora's code for lunora-todos
+        working-directory: apps/notes/fragments/lunora-todos
+        run: ../../node_modules/.bin/lunora codegen --quiet
+
       # Each app's server halves on serveFragment, through /runtimes/ (statewalker-root#736).
       - name: Seam 2 on ${{ matrix.runtime }}
         env:
           SEAM2_RUNTIMES: ${{ matrix.runtime }}
         run: pnpm --filter @statewalker/notes.app run test:seam2
 
-      # apps/template's and apps/assistant's seam 2 run on CellB Node only (statewalker-root#736).
-      - name: Seam 2 of template and assistant on ${{ matrix.runtime }}
+      # apps/template's, apps/assistant's and apps/files' seam 2 run on CellB Node only
+      # (statewalker-root#736).
+      - name: Seam 2 of template, assistant and files on ${{ matrix.runtime }}
         if: matrix.runtime == 'cellb-node'
-        run: pnpm --filter @statewalker/template.app --filter @statewalker/assistant.app run test:seam2
+        run: >-
+          pnpm --filter @statewalker/template.app --filter @statewalker/assistant.app
+          --filter @statewalker/files.app run test:seam2
 
   # apps/platform-model, the platform's code base begun as a prototype (statewalker-root ADR
   # 2026-12-14-prototype-is-the-platform, statewalker/statewalker-root#747), in the pnpm workspace
