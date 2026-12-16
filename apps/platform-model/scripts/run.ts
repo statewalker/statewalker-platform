@@ -1027,6 +1027,7 @@ async function runBrowser() {
     console.log("\n23. On phones: iPhone 14 portrait and landscape, Pixel 7, with touch (#635)");
     await phoneChecks(browser, "http://127.0.0.1:8798", `${root}data/`);
     await attachChecks(browser);
+    await filesAppDataChecks(browser);
     console.log(
       "   screenshots: data/browser.png, data/browser-phone.png, data/browser-pdf.png\n\nOK: the page works",
     );
@@ -1036,6 +1037,65 @@ async function runBrowser() {
     throw e;
   } finally {
     await browser.close();
+    server.close();
+  }
+}
+
+/** apps/files' data (statewalker-root#827): what the old files app left in a browser (its Browser
+ * Storage folder in OPFS, its settings in localStorage) is carried into filesApp on the page's
+ * first start at the same origin (web/files-app-data.ts), once. */
+async function filesAppDataChecks(
+  browser: Awaited<ReturnType<typeof import("playwright-core")["chromium"]["launch"]>>,
+) {
+  console.log("\n25. apps/files' data in this browser, carried into filesApp (#827)");
+  const server = await servePage(8796);
+  const context = await browser.newContext();
+  try {
+    const tab = await context.newPage();
+    tab.on("pageerror", (e) => console.log("page error:", e.message));
+    const url = "http://127.0.0.1:8796/?host=browser&runtime=alice/migrated";
+    await tab.goto(`${url}&boot=none`);
+    await tab.evaluate(async () => {
+      const prefix = "org.statewalker.apps.files:";
+      localStorage.setItem(
+        `${prefix}settings/org.statewalker.fragment-files`,
+        JSON.stringify({ showHidden: true, "editor.markdown": "portable-text" }),
+      );
+      localStorage.setItem(`${prefix}l10n/locale`, JSON.stringify("fr"));
+      const root = await navigator.storage.getDirectory();
+      const old = await root.getDirectoryHandle("org.statewalker.fragment-files", { create: true });
+      const notes = await old.getDirectoryHandle("notes", { create: true });
+      const out = await (await notes.getFileHandle("kept.md", { create: true })).createWritable();
+      await out.write("# Kept from apps/files\n");
+      await out.close();
+    });
+    const MARK = "org.statewalker.apps.files:migrated-to/org.statewalker.app.files";
+    await tab.goto(url);
+    await tab.evaluate(() => (window as Json).pm.booted);
+    await tab.waitForFunction((mark) => localStorage.getItem(mark), MARK, { timeout: 30_000 });
+    const run = (command: string, args: object) =>
+      tab.evaluate(([c, a]) => (window as Json).pm.call("runtime", "alice/migrated", "run", c, a), [
+        command,
+        args,
+      ] as const) as Promise<Json>;
+    const read = await run("system.files/read", { uri: "resource://browser/notes/kept.md" });
+    if (read.text !== "# Kept from apps/files\n")
+      throw new Error(`kept.md: ${JSON.stringify(read)}`);
+    const { editors } = await run("system.files/editors-for", {
+      uri: "resource://browser/notes/kept.md",
+    });
+    const def = editors.find((e: Json) => e.default)?.id;
+    if (def !== "org.statewalker.portable-text/editor") throw new Error(`default editor: ${def}`);
+    await tab.getByText("Fichier", { exact: true }).waitFor();
+    // a second start carries nothing again
+    const report = await tab.evaluate((mark) => localStorage.getItem(mark), MARK);
+    await tab.reload();
+    await tab.evaluate(() => (window as Json).pm.booted);
+    if ((await tab.evaluate((mark) => localStorage.getItem(mark), MARK)) !== report)
+      throw new Error("carried over twice");
+    console.log(`   the Browser Storage's file, the Markdown editor and French carried: ${report}`);
+  } finally {
+    await context.close();
     server.close();
   }
 }
