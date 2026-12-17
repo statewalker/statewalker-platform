@@ -1227,6 +1227,10 @@ agents over commands, MCP), test-first.
   with schemas, calls, a page that sees the new file, an unknown tool, wrong arguments,
   "unavailable", a read-only agent and Bob refused. Scenario step 16 runs the same JSON-RPC on
   node, workerd and CellB (the browser run has no raw edge to post to).
+- **Since §38** (statewalker-root#834) the server is at `/runtimes/<user>/<name>/mcp`, under the
+  runtime's one prefix; `/mcp/<user>/<name>` is its alias for one release. A command can also be
+  exposed to plain HTTP (`commands/<id>`, declared routes), and the runtime's OpenAPI document
+  lists `mcp` for a caller who may run one of its tools.
 
 **Decisions:**
 - **Exposures as a list, access as a level, both on the token**, not the ADR's
@@ -1686,6 +1690,47 @@ view adapters); this round answers the rest. Tests: `packages/core.kernel/tests/
   the scenario's text stand-ins keep their description. jpeg-js calls `Buffer` when bundled as
   CommonJS, so on the browser host the JPEG path needs a codec of the page's (`OffscreenCanvas`)
   at a higher priority.
+
+## 38. Runtime URLs, discovery and peers (statewalker-root#834)
+
+**Asked by the ticket** (statewalker/statewalker-platform#312, building the decision of
+statewalker-root#834): one URL space per runtime, commands over plain HTTP, the forwarded fetch to
+server halves (#813), discovery, and peers as a fragment. It updates N2 (§22: MCP) and N3 (the
+peers glue). Tests: `test/edge.test.ts`, `http.test.ts`, `forward.test.ts`, `discovery.test.ts`,
+`peers.test.ts`, and `packages/core.edge/tests/edge.test.ts`.
+
+- **One prefix.** Everything of runtime `<user>/<name>` is under `/runtimes/<user>/<name>/`:
+  `api/<method>` (`{ args }`, the runtime named by the path), `content?uri=`, `attach`,
+  `ws/runtime|events|storage`, `mcp` (N2's server, unchanged but for its address), and the routes
+  below. The edge resolves a request to its route, then checks the token once for all of them,
+  the same on every host, and the runtime's `entry` and `admit` decide with the authorizer and
+  the path rules, as before. `core.app-runtime` gives the paths (`runtimePrefix`,
+  `connectionPath`, `apiPath(kind, method, runtime)`, `contentPath`), and the page, the browser
+  host, devkit's `servePage` and the scripts use them. The old routes answer as aliases for one
+  release.
+- **Commands over HTTP.** `expose: ["http"]` serves a command at `POST <prefix>/commands/<id>`, its
+  arguments the body, the reply `{ value }`. A token may declare `http: { method, path }`
+  (`notes/:name`); the command is then also served at `<prefix>/http/<fragment>/<path>`, its
+  arguments the path's parameters over the query's and the body's, the reply the value itself.
+  Declaring a route exposes the command to `http`. Both go through `entry` as `run` does: the
+  command's class and `exposed($c, "http")` facts, the path rules on its arguments, the reply
+  redacted; a schema failure is a 400.
+- **The forwarded fetch (#813).** A server half's `fetch(ctx, request)` answers
+  `<prefix>/fragments/<id>/<path>`. The request arrives as data (method, path, query, headers,
+  body), without `Authorization` or `Cookie`; the runtime authorizes operation `fetch` (read for
+  GET and HEAD, write otherwise) and calls the instance with the caller's envelope.
+- **Discovery.** `<prefix>/.well-known/openapi.json` lists what the caller may call there: the
+  runtime asks the authorizer about each route with the caller's token (no audit line), so a
+  viewer's document has no writes and a narrowed token's has only what it narrows to.
+  `/.well-known/host.json` gives the host's routes, how to sign in, and the caller when the token
+  is valid.
+- **Peers (N3).** `system.peers` is a fragment, with `core.edge-peers` as its library (its
+  `./host`). A runtime is there for a peer only when it has the fragment and its setting
+  `system.peers/peers` admits the peer (`runtime/peers`, the `Peers` adapter); otherwise a peer's
+  request is a 404, before authorization. The owner's grant, narrowed to the peer, is still what
+  the authorizer checks. Over a peer only a runtime's HTTP routes cross:
+  `/peers/<peerId>/runtimes/<user>/<name>/…` on the calling side, never a WebSocket, the sign-in,
+  a debug route or an old alias.
 
 ## Open, not answered here
 

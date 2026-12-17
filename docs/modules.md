@@ -18,7 +18,7 @@ analysis of these modules, and the changes it led to, is statewalker-root's
                   │        │              │
    devkit.app-shell.node   │ build, serve │                  (tooling, never loaded at run time)
                   │        │              │
-  fragments ── system.files, system.explorer, system.s3, org.statewalker.* (features)
+  fragments ── system.files, system.explorer, system.s3, system.peers, org.statewalker.* (features)
                   │
              system.workbench ── system.l10n                 (core fragments every app runs)
                   │
@@ -40,6 +40,17 @@ entry (`core.kernel/a2ui`); its server half runs in its fragment instance, its c
 page (`core.workbench.view-shadcn` over `core.page.browser`) draws what the runtime's view hub
 sends. `devkit.app-shell.node` bundles all of this.
 
+Everything of an app runtime is under its one prefix, `/runtimes/<user>/<name>/`, on every host
+(statewalker/statewalker-root#834): its JSON API (`api/<method>`), `content`, `attach`, the
+WebSockets (`ws/runtime|events|storage`), `mcp`, the commands exposed to HTTP (`commands/<id>`)
+and their declared routes (`http/<fragment>/<path>`), the forwarded fetch to a server half
+(`fragments/<id>/<path>`) and its OpenAPI document (`.well-known/openapi.json`); the host
+describes itself at `/.well-known/host.json`. The edge checks the token once at the prefix, and
+the runtime's authorizer and path rules decide each call. The old routes (`/api/runtime/…`,
+`/ws/<kind>/<name>`, `/mcp/<user>/<name>`) are aliases for one release. A runtime with
+`system.peers` is reachable from the peers it admits, at `/peers/<peerId>/runtimes/<user>/<name>/…`
+on their side; only the HTTP routes cross.
+
 ## 2. Libraries (`packages/`, `packages-react/`)
 
 ### core.kernel
@@ -53,7 +64,9 @@ Every other module is written against it. It imports no runtime, host or React.
 `command`, `provide`, `menu`, `setting`, `settingsGroup`, `messages`, `viewType`) and its checks;
 tokens and keys (`commandToken`, `adapterToken`, `viewToken`, `toolName`); `Registry`,
 `Workspace`, URIs, JSON Schema `validate`, base64; the catalog (`newCatalog`, `applicationOf`);
-the app runtime's API tokens (`Settings`, `Vault`, `Content`, `Views`, `Access`, `PageFiles`);
+the app runtime's API tokens (`Settings`, `Vault`, `Content`, `Views`, `Access`, `PageFiles`,
+`Peers`); a command's declared route (`HttpRoute`, `isHttpPath`, `matchHttpPath`) and a server
+half's `fetch` (`ServerFetch`, `ForwardedRequest`, `ForwardedResponse`);
 a client's attach (`attachWorkspace`, `snapshotOf`, `proxyCommand`). `./views`: the view-object
 types (`View`, `ViewType`, `ActionContext`, `ViewRef`). `./a2ui`: the A2UI message builders
 (`text`, `row`, `column`, `divider`, `list`, `field`, `button`, `image`, `act`, `bind`), their
@@ -94,7 +107,8 @@ runtime provides (settings, vault store, access, page files), the kv store and t
 registry. It holds no host code.
 
 **Provides.** `.`: `RuntimeCell`, `FragmentCell`, `ProfileCell`, `Env`; `dispatch`, `METHODS`,
-`isKind`, `isPublic`, `apiPath`, `contentPath`, `connectionOf`; `RuntimeViews`,
+`isKind`, `isPublic`, `runtimePrefix`, `runtimeRoute`, `apiPath`, `contentPath`,
+`connectionPath`, `connectionOf`; `RuntimeViews`,
 `registerFilesBackend`, `filesBackends`, `openFiles`, `PageFilesHub`, `sqlKv`, `dropTables`.
 `./page`: the page's end of its storage connection (`servePageFiles`, `socketPort`,
 `VaultResponder`). `./testing`: `Subscriber`, a test client of the view hub.
@@ -108,8 +122,11 @@ registry. It holds no host code.
 ### core.edge
 
 **Meaning.** The platform's one HTTP and MCP entry, host-free: sign-in (the development issuer),
-the token check, the runtime's public methods, the content route, the WebSocket upgrades and the
-runtime's MCP server.
+the token check, and everything of a runtime under its prefix `/runtimes/<user>/<name>/` (the
+public methods, the content route, the WebSocket upgrades, the MCP server, the HTTP-exposed
+commands and declared routes, the forwarded fetch to server halves, the runtime's OpenAPI
+document), and the host's `/.well-known/host.json`. Over a peer, only the HTTP routes under a
+prefix cross.
 
 **Provides.** `edge(request, env, peer?)`, its one function; its MCP server is internal.
 **Requires.** `core.access`, `core.app-runtime`.
@@ -120,13 +137,14 @@ runtime's MCP server.
 ### core.edge-peers
 
 **Meaning.** The platform across HTTPeers: a host serves its edge to a mesh's members, and a
-peer's fetch reaches another peer's platform. Not core: an optional transport, which becomes the
-library of a `system.peers` fragment once statewalker/statewalker-root#834 decides peer exposure.
+peer's fetch reaches another peer's platform. Not core: a feature library, the transport of the
+`system.peers` fragment (statewalker/statewalker-root#834), whose `./host` re-exports it.
 
 **Provides.** `servePlatform({ link, issuer, edge })`, `peersFetch({ link, membership })`.
 **Requires.** `httpeers-core`, `httpeers-bridge`, `httpeers-access`; an edge function.
 
-**Used by.** `apps/platform-model` (tests: `test/peers.test.ts`) only.
+**Used by.** `system.peers` (`./host`); through it, `apps/platform-model` (tests:
+`test/peers.test.ts`).
 
 ### core.host.node
 
@@ -245,6 +263,7 @@ applications list `.` in their catalog. "Requires" names the fragments and runti
 | `system.workbench` | The workbench and settings view objects; dialogs and notifications through the `Workbench` adapter; theme and language picker; the status and activity bars. No client half: the page draws it. | `Workbench`, `WORKBENCH_VIEW`, `SETTINGS_VIEW`, `STATUSBAR`, `ACTIVITYBAR` (`./api`) | `system.l10n`; `Views`, `Settings` | `./api`: `core.workbench.view-shadcn`, `system.files`, `system.explorer`, `system.s3`, `org.statewalker.assistant`, `.notes`, `.sandbox`; `.`: both apps |
 | `system.files` | The storage behind resources (a `FilesApi` per project, served from its instance), every files command, the `Text` view and the fallback text editor (its client half); `./code-editor` is CodeMirror for other client halves. | `ProjectFiles`, `FileContent`, `FileSelection`, `Text`, `OpenResource` (`./api`); `./code-editor` | `system.l10n`, `system.workbench`, `core.access`; `Settings`, `Views` | `./api`: `system.explorer`, `system.s3`, `org.statewalker.image`, `.javascript`, `.markdown`, `.pdf`, `.portable-text`; `./code-editor`: `org.statewalker.markdown`, `.notes`; `.`: `apps/platform-model` |
 | `system.explorer` | The projects' files as tree view objects, file panels, properties and the mounts table, with their menus and keys; its client half draws them. | `FileSelection` (an adapter of `system.files`), `TITLE_MENU` (`./api`) | `system.files`, `system.workbench`, `system.l10n`; client half: `core.workbench.view-shadcn`, `core.page.browser`, `core.host.browser`, `ui.view.shadcn` | `./api`: `system.s3`; `.`: `apps/platform-model` |
+| `system.peers` | Which peers of an HTTPeers mesh may reach a runtime: the `Peers` adapter from the setting `system.peers/peers` (peer ids, or `*`), and the commands that change it; `./host` is the HTTPeers transport. | `Expose`, `Unexpose`, `ListPeers`, `PEERS_SETTING`, `ANY_PEER` (`./api`); `./host` | `core.edge-peers`; `Settings` | `./api` and `./host`: `apps/platform-model` (tests); `.`: `apps/platform-model` (catalog only) |
 | `system.s3` | S3 buckets mounted as projects' files: the connections, their page and dialog; `./backend` is the `s3` files backend. | `./backend` | `system.files`, `system.explorer`, `system.workbench`, `system.l10n`, `core.app-runtime` | `./backend`: `apps/platform-model`'s `src/hosts/backends.ts`; `.`: `apps/platform-model` |
 
 ### Our fragments (`org.statewalker.*`)
@@ -278,7 +297,7 @@ hosts (in process, workerd, CellB on Node and in a tab, Cloudflare under `wrangl
 **Entry points.** `src/hosts/entry-{node,workerd,browser}.ts` and `backends.ts` (its Worker on each
 host), `web/main.tsx` (the page, `startPage`), `web/cellb-host.ts` (`serveBrowserHost`, the
 browser host for `?host=browser`), `scripts/build.ts` (`appBuilder`), `scripts/run.ts` (a development server on
-each host), `scripts/scenario.ts`, and 34 test files that run the cells end to end.
+each host), `scripts/scenario.ts`, and 37 test files that run the cells end to end.
 **Uses.** Every module of this repository but `fragment.hello`.
 **Used by.** Nobody: an application. The products move into `apps/` beside it (#762 step 6).
 
