@@ -4,7 +4,7 @@
 
 import { type CommandScope, command, menu, Views, type Workspace } from "@statewalker/core.kernel";
 import { L10n } from "@statewalker/system.l10n/api";
-import { Workbench } from "@statewalker/system.workbench/api";
+import { ACTIVITYBAR, STATUSBAR, Workbench } from "@statewalker/system.workbench/api";
 import {
   AddNote,
   CopyNote,
@@ -67,9 +67,14 @@ export const commands = (f: Link) => [
         value = String(answer.values.text ?? "");
       }
       const note = await add(f, scope, value);
+      // Undo removes the note it added (apps/notes' Undo)
       scope.workspace
         .require(Workbench)
-        .notify("info", t("newNote.added", "Note added: {text}", { text: note.text }));
+        .notify("info", t("newNote.added", "Note added: {text}", { text: note.text }), {
+          actions: [
+            { label: t("newNote.undo", "Undo"), command: RemoveNote.id, args: { id: note.id } },
+          ],
+        });
       return note;
     },
     "New Note…",
@@ -114,4 +119,8 @@ export const menus = () => [
     key: "Ctrl+Alt+N",
     icon: "file-plus",
   }),
+  menu(NewNote, { menu: STATUSBAR, title: "New Note", icon: "file-plus" }),
+  // says which view is in front, as apps/notes' status item did
+  menu(ShowNotes, { menu: STATUSBAR, title: "Notes view", align: "end", when: [NOTES_VIEW] }),
+  menu(ShowNotes, { menu: ACTIVITYBAR, title: "Notes", icon: "notebook-pen" }),
 ];

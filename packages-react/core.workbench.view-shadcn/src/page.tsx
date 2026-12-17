@@ -43,6 +43,7 @@ import {
   RUNTIME,
   rt,
   run,
+  runPageItem,
   servePageStorages,
 } from "@statewalker/core.page.browser";
 import { ShowWorkbench } from "@statewalker/system.workbench/api";
@@ -72,9 +73,21 @@ import {
 } from "react";
 import { createRoot } from "react-dom/client";
 import { pageRegistry } from "./components.js";
+import { type DeviceMode, deviceMode, layouts, pruneLayout, stackFront } from "./layouts.js";
 import { pageItems, pageSurfaces } from "./surfaces.js";
 import { VaultDialog } from "./vault.js";
-import { PageItems, PageTexts, runOn, useModel, useNarrow, useT } from "./workbench.js";
+import {
+  ActivityBar,
+  type MenuItem,
+  PageItems,
+  PageTexts,
+  runOn,
+  StatusBar,
+  useCoarse,
+  useModel,
+  useNarrow,
+  useT,
+} from "./workbench.js";
 
 const WORKBENCH = "workbench";
 const SETTINGS = "settings";
@@ -84,6 +97,24 @@ const notPanel = (id: string) =>
   id === WORKBENCH || id === SETTINGS || pageSurfaces.info(id)?.zone === "settings";
 const zoneOf = (id: string) => pageSurfaces.info(id)?.zone ?? "main";
 const MirrorCtx = createContext<SurfaceMirror | undefined>(undefined);
+
+/** The surface in front on this page (the status bar's items follow it), as the dock or the
+ * phone's stack reports it, and told to the runtime too. */
+const front = {
+  id: "",
+  listeners: new Set<() => void>(),
+  set(client: ClientStub, id: string) {
+    if (client.surface(WORKBENCH)) runOn(client, WORKBENCH, "activate", { id });
+    if (id === front.id) return;
+    front.id = id;
+    for (const l of front.listeners) l();
+  },
+  subscribe(l: () => void) {
+    front.listeners.add(l);
+    return () => void front.listeners.delete(l);
+  },
+};
+const useFront = () => useSyncExternalStore(front.subscribe, () => front.id);
 /** The project whose files' tabs need not name it (`PageOptions.homeProject`). */
 let HOME_PROJECT: string | undefined;
 /** The application's name in the header (`PageOptions.brand`). */
@@ -174,16 +205,43 @@ function useFocus(client: ClientStub, show: (id: string) => void) {
   }, [client]);
 }
 
-function Dock({ mirror, client }: { mirror: SurfaceMirror; client: ClientStub }) {
+function Dock({
+  mirror,
+  client,
+  mode,
+}: {
+  mirror: SurfaceMirror;
+  client: ClientStub;
+  mode: DeviceMode;
+}) {
   const t = useT();
   const [api, setApi] = useState<DockviewApi>();
   const ids = useSurfaceIds(mirror);
   const [closing] = useState(() => new Set<string>());
+  const restored = useRef(false);
   useFocus(client, (id) => api?.getPanel(id)?.api.setActive());
 
-  // Panels follow the surfaces: one per surface, gone with it.
+  // This mode's arrangement, kept as it changes (N7).
+  useEffect(() => {
+    const off = api?.onDidLayoutChange(() => {
+      if (restored.current) layouts.save(RUNTIME, mode, api.toJSON());
+    });
+    return () => off?.dispose();
+  }, [api, mode]);
+
+  // Panels follow the surfaces: one per surface, gone with it. The first ones come back where
+  // this mode's saved arrangement had them.
   useEffect(() => {
     if (!api) return;
+    if (!restored.current && ids.length) {
+      restored.current = true;
+      const saved = pruneLayout(layouts.load(RUNTIME, mode), ids);
+      if (saved) {
+        api.fromJSON(saved);
+        // titled in today's language, not the saved one
+        for (const panel of api.panels) panel.api.setTitle(titleOf(panel.id, t, client));
+      }
+    }
     for (const id of ids) {
       if (api.getPanel(id)) continue;
       const editor = api.panels.find((p) => zoneOf(p.id) === "main");
@@ -245,8 +303,7 @@ function Dock({ mirror, client }: { mirror: SurfaceMirror; client: ClientStub })
   // The panel in front, told to the runtime (File Properties shows its file).
   useEffect(() => {
     const off = api?.onDidActivePanelChange(({ panel }) => {
-      if (panel && client.surface(WORKBENCH))
-        runOn(client, WORKBENCH, "activate", { id: panel.id });
+      if (panel) front.set(client, panel.id);
     });
     return () => off?.dispose();
   }, [api, client]);
@@ -262,7 +319,7 @@ function Dock({ mirror, client }: { mirror: SurfaceMirror; client: ClientStub })
 
   return (
     <DockviewReact
-      className="flex-1"
+      className="min-w-0 flex-1"
       theme={{ name: "shadcn", className: "dockview-theme-shadcn" }}
       components={{ surface: SurfacePanel }}
       tabComponents={{ surface: SurfaceTab }}
@@ -279,15 +336,22 @@ function Stack({ mirror, client }: { mirror: SurfaceMirror; client: ClientStub }
   const [active, setActive] = useState(home);
   useFocus(client, (id) => ids.includes(id) && setActive(id));
   const [seen, setSeen] = useState<string[]>([]);
-  // the view on screen, told to the runtime (File Properties shows its file)
+  // the view on screen, told to the runtime (File Properties shows its file); the phone's layout
+  // is the view in front, kept and restored as the dock's are (N7)
+  const restored = useRef(false);
   useEffect(() => {
-    if (client.surface(WORKBENCH)) runOn(client, WORKBENCH, "activate", { id: active });
+    front.set(client, active);
+    if (restored.current) layouts.save(RUNTIME, "phone", { active });
   }, [active, client]);
+  // one decision per change of the surfaces: the first ones bring back the saved tab
   useEffect(() => {
-    const added = ids.filter((id) => !seen.includes(id) && id !== home);
-    const last = added.at(-1);
-    if (last) setActive(last);
-    else if (!ids.includes(active)) setActive(ids.includes(home) ? home : (ids[0] ?? home));
+    if (ids.join("\n") === seen.join("\n")) return;
+    const first = !restored.current && ids.length > 0;
+    const saved = first
+      ? (layouts.load(RUNTIME, "phone") as { active?: string } | undefined)?.active
+      : undefined;
+    setActive(stackFront({ ids, seen, active, home, saved }));
+    if (first) restored.current = true;
     setSeen(ids);
   }, [ids, seen, active, home]);
   return (
@@ -315,6 +379,22 @@ function Stack({ mirror, client }: { mirror: SurfaceMirror; client: ClientStub }
         <ViewsSurface mirror={mirror} surfaceId={active} />
       </div>
     </div>
+  );
+}
+
+/** The workbench's status bar or activity bar: the items fragments put there, run as a menu
+ * item is. */
+function Bar({ client, kind }: { client: ClientStub; kind: "status" | "activity" }) {
+  const wb = useModel(client, WORKBENCH);
+  const active = useFront();
+  const items = (wb.menus?.[kind] ?? []) as MenuItem[];
+  const run = (item: MenuItem) =>
+    runPageItem(item) ||
+    runOn(client, WORKBENCH, "run", { command: item.command, args: item.args ?? {} });
+  return kind === "status" ? (
+    <StatusBar items={items} active={active} run={run} />
+  ) : (
+    <ActivityBar items={items} run={run} />
   );
 }
 
@@ -392,6 +472,7 @@ function App(props: AppProps) {
 function Shell({ client, registry }: AppProps) {
   const mirror = useSurfaceMirror(client, { registry });
   const narrow = useNarrow();
+  const mode = deviceMode({ narrow, coarse: useCoarse() });
   // For checks from outside (scripts/run.ts): what web_core refused is `pm.mirror.errors`.
   useEffect(
     () => void Object.assign((window as unknown as { pm: object }).pm, { mirror }),
@@ -425,9 +506,13 @@ function Shell({ client, registry }: AppProps) {
             narrow ? (
               <Stack mirror={mirror} client={client} />
             ) : (
-              <Dock key={dockKey} mirror={mirror} client={client} />
+              <div className="flex min-h-0 flex-1">
+                <Bar client={client} kind="activity" />
+                <Dock key={`${dockKey}:${mode}`} mirror={mirror} client={client} mode={mode} />
+              </div>
             )
           ) : null}
+          <Bar client={client} kind="status" />
           <VaultDialog />
         </div>
       </PageItems.Provider>

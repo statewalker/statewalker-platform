@@ -1,10 +1,11 @@
 # @statewalker/core.workbench.view-shadcn
 
-The platform's page: the workbench chrome (menu bar, dialogs, notifications, settings), DockView or the phone stack, the files components and the transports to the app runtime, drawn with `@statewalker/webrun-views-react` and shadcn/ui. An application's page entry calls `startPage`.
+The platform's page: the workbench chrome (menu bar, status bar, activity bar, dialogs, notifications with their actions, settings, the vault's password or passkey), DockView or the phone stack, the files components and the transports to the app runtime, drawn with `@statewalker/webrun-views-react` and shadcn/ui. An application's page entry calls `startPage`.
 
 ## Provides
 
 - `startPage(options)`: connects to the app runtime (creating it when it does not exist), serves this browser's storages to it, and draws every surface its view hub sends. Options: `base`, `runtime`, `application`, `onCreate` (a new runtime's first data), `homeProject`, `brand`, `afterStart`; both hooks get a `PageStart` (`rt`, `run`, `hasOpfs`, `application`).
+- A layout per device mode (desktop, tablet, phone): DockView's arrangement, or the phone's tab in front, kept in this browser per runtime and mode, and restored with only the surfaces still open (`src/layouts.ts`).
 - `pageRegistry`: the page's components (the basic types, the workbench's own surfaces and settings dialog, A2UI) and those the fragments' client halves add.
 - `configurePage`, re-exported from `@statewalker/core.page.browser`.
 - What client halves draw with: `useT`, `useModel`, `runOn`, `useContextMenu`, `MenuItem`, `useDrop`, `DRAG_TYPE`, `dragProps`, `useNarrow`, `useCoarse`.

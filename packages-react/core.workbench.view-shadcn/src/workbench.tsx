@@ -48,6 +48,8 @@ export interface MenuItem {
   icon?: string;
   /** What the page does around the command (page-actions.ts). */
   page?: "upload" | "download" | "copy";
+  /** In the status bar, the end it sits at; its `when` names the surfaces in front it shows for. */
+  align?: "start" | "end";
 }
 
 /** Items only the page can run, by menu id ("file", "view"). */
@@ -355,8 +357,18 @@ function DialogView({
 
 /** The workbench's notifications as shadcn's toasts (Sonner): each shown for 6 s once it arrives
  * on this page (the runtime keeps the last 20 for everyone; those already there are not shown
- * again), at most four at a time; closing one dismisses it for everyone. */
-function Toasts({ notes, dismiss }: { notes: Json[]; dismiss(id: string): void }) {
+ * again), at most four at a time; closing one dismisses it for everyone. A notification's actions
+ * are its buttons (Sonner's action and cancel: two at most), each running its command as a menu
+ * item does. */
+export function Toasts({
+  notes,
+  run,
+  dismiss,
+}: {
+  notes: Json[];
+  run(item: { command: string; args: Json }): void;
+  dismiss(id: string): void;
+}) {
   const t = useT();
   const seen = useRef(new Set<string>(notes.map((n) => n.id)));
   useEffect(() => {
@@ -371,13 +383,23 @@ function Toasts({ notes, dismiss }: { notes: Json[]; dismiss(id: string): void }
               : n.level === "warning"
                 ? toast.warning
                 : toast.info;
+        const [first, second] = ((n.actions ?? []) as Json[]).map((a) => ({
+          label: String(a.label),
+          // Sonner closes the toast without its onDismiss: dismissed here, for everyone
+          onClick: () => {
+            run({ command: String(a.command), args: a.args ?? {} });
+            dismiss(n.id);
+          },
+        }));
         show(String(n.message), {
           id: n.id,
           duration: 6000,
           onDismiss: () => dismiss(n.id),
+          ...(first ? { action: first } : {}),
+          ...(second ? { cancel: second } : {}),
         });
       }
-  }, [notes, dismiss]);
+  }, [notes, run, dismiss]);
   return (
     <Toaster
       position="bottom-right"
@@ -385,6 +407,63 @@ function Toasts({ notes, dismiss }: { notes: Json[]; dismiss(id: string): void }
       closeButton
       containerAriaLabel={t("notifications", "Notifications")}
     />
+  );
+}
+
+/** The status bar at the page's foot: the items fragments put in `system.workbench/statusbar`, at
+ * its start or end, an item with `when` only while one of those surfaces is in front (`active`). */
+export function StatusBar({
+  items,
+  active,
+  run,
+}: {
+  items: MenuItem[];
+  active?: string;
+  run(item: MenuItem): void;
+}) {
+  const shown = items.filter((i) => !i.when?.length || (active && i.when.includes(active)));
+  if (!shown.length) return null;
+  const button = (item: MenuItem) => (
+    <Button
+      key={`${item.command}:${item.title}`}
+      variant="ghost"
+      size="sm"
+      className="h-6 gap-1 px-2 text-xs font-normal"
+      onClick={() => run(item)}
+    >
+      {item.icon ? <Icon name={item.icon} className="size-3.5" /> : null}
+      {item.title}
+    </Button>
+  );
+  return (
+    <footer className="flex items-center gap-1 border-t bg-sidebar px-2 py-0.5">
+      {shown.filter((i) => i.align !== "end").map(button)}
+      <span className="ml-auto flex items-center gap-1">
+        {shown.filter((i) => i.align === "end").map(button)}
+      </span>
+    </footer>
+  );
+}
+
+/** The activity bar at the page's side: the items fragments put in `system.workbench/activitybar`,
+ * as icon buttons named by their titles. */
+export function ActivityBar({ items, run }: { items: MenuItem[]; run(item: MenuItem): void }) {
+  if (!items.length) return null;
+  return (
+    <nav className="flex flex-col items-center gap-1 border-r bg-sidebar p-1">
+      {items.map((item) => (
+        <Button
+          key={`${item.command}:${item.title}`}
+          variant="ghost"
+          size="icon"
+          aria-label={item.title}
+          title={item.title}
+          onClick={() => run(item)}
+        >
+          <Icon name={item.icon ?? "app-window"} className="size-4" />
+        </Button>
+      ))}
+    </nav>
   );
 }
 
@@ -428,6 +507,7 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
       ) : null}
       <Toasts
         notes={model.notifications ?? []}
+        run={(item) => runOn(client, surfaceId, "run", item)}
         dismiss={(id) => runOn(client, surfaceId, "dismiss", { id })}
       />
     </>

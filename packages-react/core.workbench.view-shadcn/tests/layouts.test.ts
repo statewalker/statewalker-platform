@@ -1,0 +1,80 @@
+// A layout per device mode (statewalker/statewalker-root#831, N7; apps/notes' #253): the page keeps
+// DockView's arrangement for each mode in this browser, per runtime, and restores it with only
+// the surfaces still open.
+
+import { beforeEach, expect, it } from "vitest";
+import { deviceMode, layouts, pruneLayout, stackFront } from "../src/layouts.js";
+
+const leaf = (views: string[], id: string) => ({
+  type: "leaf",
+  data: { views, activeView: views[0], id },
+  size: 100,
+});
+const saved = {
+  grid: {
+    root: {
+      type: "branch",
+      data: [leaf(["explorer"], "1"), leaf(["notes", "editor:a"], "2"), leaf(["properties"], "3")],
+      size: 800,
+    },
+    width: 800,
+    height: 600,
+    orientation: "HORIZONTAL",
+  },
+  panels: {
+    explorer: { id: "explorer", contentComponent: "surface", params: { surfaceId: "explorer" } },
+    notes: { id: "notes", contentComponent: "surface", params: { surfaceId: "notes" } },
+    "editor:a": { id: "editor:a", contentComponent: "surface", params: { surfaceId: "editor:a" } },
+    properties: {
+      id: "properties",
+      contentComponent: "surface",
+      params: { surfaceId: "properties" },
+    },
+  },
+  activeGroup: "3",
+};
+
+beforeEach(() => localStorage.clear());
+
+it("names the device mode: a phone below 768 px, a tablet by its touch screen, else a desktop", () => {
+  expect(deviceMode({ narrow: true, coarse: true })).toBe("phone");
+  expect(deviceMode({ narrow: false, coarse: true })).toBe("tablet");
+  expect(deviceMode({ narrow: false, coarse: false })).toBe("desktop");
+});
+
+it("keeps each mode's layout apart, per runtime", () => {
+  layouts.save("alice/notes", "desktop", saved);
+  layouts.save("alice/notes", "tablet", { other: true });
+  expect(layouts.load("alice/notes", "desktop")).toEqual(saved);
+  expect(layouts.load("alice/notes", "tablet")).toEqual({ other: true });
+  expect(layouts.load("alice/notes", "phone")).toBeUndefined();
+  expect(layouts.load("bob/notes", "desktop")).toBeUndefined();
+});
+
+it("restores only the surfaces still open, dropping the groups left empty", () => {
+  const pruned = pruneLayout(saved, ["explorer", "notes"]) as typeof saved;
+  expect(Object.keys(pruned.panels)).toEqual(["explorer", "notes"]);
+  const groups = pruned.grid.root.data as { data: { views: string[]; activeView: string } }[];
+  expect(groups.map((g) => g.data.views)).toEqual([["explorer"], ["notes"]]);
+  expect(groups[1]?.data.activeView).toBe("notes");
+  // the active group went with its views
+  expect(pruned.activeGroup).toBeUndefined();
+  expect(pruneLayout(saved, ["somewhere-else"])).toBeUndefined();
+});
+
+it("the phone's first surfaces bring back the tab saved in front, not the last one (gate of #294)", () => {
+  const ids = ["explorer", "notes", "editor:a"];
+  const first = { ids, seen: [], active: "explorer", home: "explorer" };
+  expect(stackFront({ ...first, saved: "notes" })).toBe("notes");
+  // nothing saved, or saved and gone: the last one opened, as before
+  expect(stackFront({ ...first })).toBe("editor:a");
+  expect(stackFront({ ...first, saved: "closed" })).toBe("editor:a");
+  // later: a surface opened comes to the front; one closed in front gives way to home
+  expect(stackFront({ ids: [...ids, "x"], seen: ids, active: "notes", home: "explorer" })).toBe(
+    "x",
+  );
+  expect(stackFront({ ids: ["explorer"], seen: ids, active: "notes", home: "explorer" })).toBe(
+    "explorer",
+  );
+  expect(stackFront({ ids, seen: ids, active: "notes", home: "explorer" })).toBe("notes");
+});

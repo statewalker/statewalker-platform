@@ -1,9 +1,11 @@
+// @vitest-environment jsdom
 // Every icon the notes fragments name (their menu items, their tabs) is one the page draws: the
 // page's Icon (ui.view.shadcn) has a fixed map, and a name not in it falls back to a plain file
 // (statewalker-root#831).
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import notes from "@statewalker/fragment.notes";
 import notesExport from "@statewalker/fragment.notes-export";
 import { expect, test } from "vitest";
@@ -36,7 +38,15 @@ test.each([
   const { icons } = await iconsOf(fragment);
   // biome-ignore lint/suspicious/noExplicitAny: a recording renderer
   const surfaces: any[] = [];
-  const client = await import(`../../../fragments/${fragment.id}/src/client.ts`);
+  // the client half the fragment declares (src/client.ts, or client/*.tsx for a React one)
+  const file = join(
+    import.meta.dirname,
+    "../../../fragments",
+    fragment.id,
+    "src",
+    String(fragment.client?.source),
+  );
+  const client = await import(pathToFileURL(file).href);
   client.activate({ define: () => {}, surface: (s: unknown) => surfaces.push(s) });
   const all = [...icons, ...surfaces.map((s) => s.icon)];
   expect(all.length).toBeGreaterThan(0);

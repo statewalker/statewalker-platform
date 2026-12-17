@@ -14,7 +14,12 @@ import {
   RemoveNote,
   ShowNotes,
 } from "@statewalker/fragment.notes/api";
-import { SetLanguage, SetSetting } from "@statewalker/system.workbench/api";
+import {
+  SetLanguage,
+  SetSetting,
+  ShowWorkbench,
+  STATUSBAR,
+} from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
 
@@ -111,4 +116,64 @@ test("agents list and add notes through MCP; New Note without a text asks, so it
   );
   expect(names).not.toContain("org_statewalker_notes__new-note");
   await expect(run(NewNote, {})).rejects.toThrow(/unavailable/);
+});
+
+test("New Note's notification offers Undo, which removes the note it added (N3b)", async () => {
+  const { h, run } = await notesRuntime();
+  const tab = new Subscriber("tab", h.connect(RT));
+  const { surfaceId: bench } = await run(ShowWorkbench);
+  const note = await run(NewNote, { text: "call Carol" });
+  const added = () =>
+    (tab.model(bench)?.notifications ?? []).find((n: Json) => /call Carol/.test(n.message));
+  await tab.until(() => added());
+  expect(added().actions).toEqual([
+    { label: "Undo", command: RemoveNote.id, args: { id: note.id } },
+  ]);
+  // the page runs an action as it runs a menu item: the workbench's `run`
+  const [undo] = added().actions;
+  await tab.act(bench, "run", { command: undo.command, args: undo.args });
+  await expect.poll(async () => texts((await run(ListNotes)).notes)).toEqual([]);
+  h.sleep();
+});
+
+test("notes puts New Note in the status bar, the notes view in the activity bar (N3c)", async () => {
+  const { h, run } = await notesRuntime();
+  const tab = new Subscriber("tab", h.connect(RT));
+  const { surfaceId: bench } = await run(ShowWorkbench);
+  await tab.until(() => tab.model(bench)?.menus);
+  const { status, activity, context } = tab.model(bench).menus;
+  expect(status).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ command: NewNote.id, title: "New Note", align: "start" }),
+      // shown only while the notes view is in front
+      expect.objectContaining({ command: ShowNotes.id, align: "end", when: [NOTES_VIEW] }),
+    ]),
+  );
+  expect(activity).toEqual([
+    expect.objectContaining({ command: ShowNotes.id, title: "Notes", icon: "notebook-pen" }),
+  ]);
+  // the bars are not context menus
+  expect(context.map((i: Json) => i.menu)).not.toContain(STATUSBAR);
+  // in the interface language
+  await run(SetLanguage, { locale: "fr", scope: "workspace" });
+  await tab.until(() =>
+    tab.model(bench).menus.status.some((i: Json) => i.title === "Nouvelle note"),
+  );
+  h.sleep();
+});
+
+test("the notes view writes a note in its client half's NoteEditor, added by its `add` (N11)", async () => {
+  const { h, run } = await notesRuntime();
+  const tab = new Subscriber("tab", h.connect(RT));
+  const { surfaceId } = await run(ShowNotes);
+  await tab.until(() => tab.model(surfaceId)?.labels);
+  // a component of the fragment's client half, not of the page's catalog
+  expect(tab.components(surfaceId)).toEqual(
+    expect.arrayContaining([expect.objectContaining({ id: "composer", component: "NoteEditor" })]),
+  );
+  expect(tab.model(surfaceId).labels).toMatchObject({ add: "Add", placeholder: "Write a note" });
+  expect(await tab.act(surfaceId, "add", { text: "  water the plants " })).toEqual({ ok: true });
+  await tab.until(() => texts(tab.model(surfaceId).notes ?? []).length === 1);
+  expect(texts(tab.model(surfaceId).notes)).toEqual(["water the plants"]);
+  h.sleep();
 });

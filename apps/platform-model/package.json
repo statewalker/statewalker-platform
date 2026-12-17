@@ -39,6 +39,7 @@
     "@types/react-dom": "catalog:",
     "dockview-react": "catalog:",
     "jpeg-js": "catalog:",
+    "jsdom": "catalog:",
     "playwright-core": "catalog:",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
