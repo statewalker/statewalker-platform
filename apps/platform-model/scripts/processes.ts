@@ -10,6 +10,7 @@ import type { Port } from "@statewalker/core.app-runtime";
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import {
   ListRuns,
+  OpenDebugger,
   ShowProcesses,
   ShowRuns,
   StartRun,
@@ -160,6 +161,118 @@ export async function processesSteps({
   assert.equal(await napped(), "completed");
   show("a run that slept through a restart, woken", await napped());
 
+  // the rest of the explorer's tests, on statewalker-fsm's apps' processes (#786)
+  t = await open();
+  // "answers requests of every kind: questions, files, approval, with a file preview"
+  const EXPENSE = "fsm-start-alice-expense";
+  await t.act(LIBRARY, "choose", { process: "Expense" });
+  await t.until(() => t.model(EXPENSE)?.process);
+  await t.write(EXPENSE, "/draft/employee", "Ada");
+  await t.write(EXPENSE, "/draft/currency", "USD");
+  let before = new Set(t.stub.surfaceIds());
+  await t.act(EXPENSE, "start");
+  const newRun = () =>
+    t.stub.surfaceIds().find((id: string) => id.startsWith("fsm-run-alice-") && !before.has(id));
+  await t.until(() => newRun());
+  const expense = newRun() as string;
+  const states = () =>
+    t
+      .model(expense)
+      .instances.map((i: Json) => i.path.join("/"))
+      .join(" ");
+  await t.until(() => states().includes("Describe"));
+  await t.act(expense, "answer", {
+    key: "details",
+    value: { title: "Train to Basel", amount: 42.5 },
+  });
+  await t.until(() => states().includes("Attach"));
+  await t.act(expense, "upload", {
+    key: "receipt",
+    name: "tool.exe",
+    type: "application/octet-stream",
+    data: Buffer.from("MZ").toString("base64"),
+  });
+  await t.until(() => /is not one of/.test(t.model(expense).status));
+  await t.act(expense, "upload", {
+    key: "receipt",
+    name: "receipt.txt",
+    type: "text/plain",
+    data: Buffer.from("Basel 42.50").toString("base64"),
+  });
+  await t.until(() => t.model(expense).uploads?.receipt?.length === 1);
+  await t.act(expense, "answer", { key: "receipt" });
+  await t.until(() => states().includes("Approve"));
+  await t.act(expense, "read", { instance: "root", path: "summary.md" });
+  await t.until(() => t.model(expense).preview?.text);
+  assert.match(t.model(expense).preview.text, /# Train to Basel/);
+  await t.act(expense, "answer", { key: "ok", value: { decision: "approve" } });
+  await t.until(() => t.model(expense).run.status === "completed");
+  show("Expense: questions, a file refused then one uploaded, the summary, approved", "completed");
+
+  // "shows a run's sub-processes, each with its own request to answer"
+  const PAIR = "fsm-start-alice-pair";
+  await t.act(LIBRARY, "choose", { process: "Pair" });
+  await t.until(() => t.model(PAIR)?.process);
+  before = new Set(t.stub.surfaceIds());
+  await t.act(PAIR, "start");
+  await t.until(() => newRun());
+  const pair = newRun() as string;
+  await t.until(() => t.model(pair)?.requests?.length === 2);
+  const asked = t.model(pair).requests[0];
+  await t.act(pair, "answer", { key: asked.key, instance: asked.instance, value: { loud: true } });
+  await t.until(() => t.model(pair).requests.length === 1);
+  show(
+    "Pair: its two sub-processes, one answered",
+    t.model(pair).instances.map((i: Json) => [i.instance, i.status]),
+  );
+
+  // the debugger's tests (statewalker-fsm apps/fsm-process-debugger/test/e2e.test.ts), on its
+  // panels as workbench views: "opens a definition …; Start paused opens the run paused", "drives
+  // Run control at the live edge …", "stops at a breakpoint, shows watches, and evaluates the
+  // console", "goes live again … and runs the run to its end"
+  await run(OpenDebugger, { process: "Steps" });
+  const def = (panel: string) => t.model(`fsm-debug-alice-def-steps-${panel}`);
+  await t.until(() => def("toolbar")?.context?.mode === "definition");
+  before = new Set(t.stub.surfaceIds());
+  await t.act("fsm-debug-alice-def-steps-toolbar", "start", { paused: true });
+  const toolbarOf = () =>
+    t.stub
+      .surfaceIds()
+      .find(
+        (id: string) =>
+          id.startsWith("fsm-debug-alice-run-") && id.endsWith("-toolbar") && !before.has(id),
+      );
+  await t.until(() => toolbarOf());
+  const prefix = (toolbarOf() as string).slice(0, -"toolbar".length);
+  const panel = (name: string) => t.model(`${prefix}${name}`);
+  const act = (name: string, action: string, input: object = {}) =>
+    t.act(`${prefix}${name}`, action, input);
+  const path = () => (panel("data")?.instance?.path ?? []).join(" / ");
+  await t.until(() => panel("toolbar")?.control?.status === "paused" && path());
+  assert.equal(path(), "Steps / Main / Prep");
+  assert.deepEqual(
+    panel("held").held.map((h: Json) => h.event),
+    ["go"],
+  );
+  await act("toolbar", "step", { kind: "into" });
+  await t.until(() => path() === "Steps / Main / Inner / A");
+  await act("breakpoints", "set", { breakpoints: [{ kind: "state", state: "B" }] });
+  await act("watches", "set", { watches: ["state"] });
+  await act("toolbar", "continue");
+  await t.until(() => panel("toolbar")?.control?.stopped?.reason === "breakpoint");
+  await t.until(() => JSON.stringify(panel("watches").watches).includes('"B"'));
+  await act("console", "query", { expression: "size(path)" });
+  await t.until(() => panel("console")?.results?.length === 1);
+  assert.deepEqual(panel("console").results[0].values, [{ instance: "root", value: 4 }]);
+  await act("breakpoints", "set", { breakpoints: [] });
+  await act("toolbar", "continue");
+  await t.until(() => panel("toolbar")?.context?.live === false);
+  show(
+    "the debugger: Steps started paused, stepped, stopped at B, run to its end",
+    panel("toolbar").context.mode,
+  );
+  t.stub.close();
+
   if (edge) {
     // a writer starts and may not terminate; a reader sees and may not start (ADR point 5)
     const post = async (user: string, method: string, ...args: unknown[]) => {
@@ -271,6 +384,65 @@ export async function processesPageChecks(browser: Browser, origin: string, shot
     await row(3).getByText("terminated").waitFor();
     assert.equal(await runs.locator("tr[data-run]").count(), 3);
     console.log("   the runs kept across a reload");
+
+    // "answers requests of every kind: questions, files, approval, with a file preview" (#786)
+    await library.getByRole("button", { name: "Start Expense" }).click();
+    const expenseStart = panel("fsm-start-dave-expense");
+    await expenseStart.getByLabel("employee (required)").fill("Ada");
+    await expenseStart.getByRole("button", { name: "Start", exact: true }).click();
+    const expense = run(4);
+    const requestsOf = () => expense.getByRole("region", { name: "Requests" });
+    await requestsOf().getByLabel("Title").fill("Train to Basel");
+    await requestsOf().getByLabel("Amount").fill("42.5");
+    await requestsOf().getByRole("radio", { name: "travel" }).check();
+    await requestsOf().getByRole("button", { name: "Submit" }).click();
+    await requestsOf().getByText("Attach the receipt").waitFor();
+    await requestsOf()
+      .getByLabel(/^Upload/)
+      .setInputFiles({ name: "receipt.txt", mimeType: "text/plain", buffer: Buffer.from("Basel") });
+    await requestsOf().getByRole("status").getByText("receipt.txt: done").waitFor();
+    await requestsOf().getByRole("button", { name: "Submit" }).click();
+    await expense.getByRole("button", { name: "Open" }).click();
+    await page.getByRole("dialog").getByText("# Train to Basel").waitFor();
+    await page.keyboard.press("Escape");
+    await requestsOf().getByRole("button", { name: "Approve" }).click();
+    await expense.getByTestId("run-status").getByText("completed").waitFor();
+    console.log(
+      "   Expense by clicks: its questions, a receipt uploaded, the summary previewed, approved",
+    );
+
+    // the debugger's panels, from View › Debugger: Steps started paused, a step into (#786)
+    await page
+      .getByRole("navigation", { name: "Menu bar" })
+      .getByRole("button", { name: "View" })
+      .click();
+    await page.getByRole("menuitem", { name: "Debugger" }).click();
+    await panel("fsm-targets-dave")
+      .getByRole("button", { name: "Debug Steps (definition)" })
+      .click();
+    const control = page.getByRole("region", { name: "Run control", exact: true }).first();
+    await control.getByText("no run yet").waitFor();
+    await control.getByRole("button", { name: "Start paused" }).click();
+    const live = page
+      .getByRole("region", { name: "Run control", exact: true })
+      .filter({ hasText: "live, paused" });
+    await live.waitFor();
+    await live.getByRole("button", { name: "Step into" }).click();
+    // each panel is a tab of its own: the Data panel's to the front
+    await page
+      .locator(".dv-tab")
+      .filter({ hasText: /^Data · Steps / })
+      .first()
+      .click();
+    await page
+      .getByRole("region", { name: "Data", exact: true })
+      .filter({ hasText: "Steps / Main / Inner / A" })
+      .first()
+      .waitFor();
+    await page.screenshot({ path: `${shots}processes-debugger.png` });
+    console.log(
+      `   the debugger by clicks: Start paused, Step into (${shots}processes-debugger.png)`,
+    );
     assert.deepEqual(errors, []);
   } finally {
     await page.context().close();
