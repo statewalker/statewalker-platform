@@ -1,12 +1,12 @@
 // The platform model's cross-host scenario: `node scripts/run.ts node|workerd|cloudflare|cellb|bun|browser`,
 // on @statewalker/devkit.app-shell.node's hosts (`runOnHost`: how each host starts, sleeps and is
 // reached; statewalker-platform#338). Every host runs scripts/scenario.ts; the browser host then
-// drives the page by clicks (the files app, phones, attach, apps/files' data, the sandbox and
-// the processes application).
+// drives the page by clicks (the files app, phones, attach, apps/files' data and the processes
+// application).
 //
 // `node scripts/run.ts serve <node|cellb|browser> [port]` serves the page (web/) for a person:
 // node and cellb answer /api on this server; `browser` serves only files, the tab runs CellB.
-// PeerShare is apps/peershare (statewalker-platform#338).
+// PeerShare and the sandbox are apps/peershare and apps/sandbox (statewalker-platform#338).
 
 import { createRequire } from "node:module";
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
@@ -22,7 +22,6 @@ import {
   s3Target,
   serve,
   servePage as serveAppPage,
-  serveLocalPage,
 } from "@statewalker/devkit.app-shell.node/hosts";
 import { catalog } from "../apps/catalog.ts";
 import { buildCloudflare, buildWeb, buildWorkerd, root } from "./build.ts";
@@ -77,16 +76,6 @@ function makePng(width: number, height: number): Buffer {
 const servePage = (port: number, fetch?: Fetcher, connect?: Connect) =>
   serveAppPage(app, port, fetch, connect);
 
-/** The sandbox application's page on this process's server, its runtime in a local host; `run`
- * runs a command of alice/sandbox as alice (scripts/sandbox.ts). */
-async function serveSandbox(port: number) {
-  const { api, close } = await serveLocalPage(app, port);
-  return {
-    close,
-    run: (command: string, args: object) => api("runtime", "alice/sandbox", "run", command, args),
-  };
-}
-
 /** The scenario on every host but the browser. */
 const onHost = (name: "node" | "workerd" | "cloudflare" | "cellb" | "bun") => () =>
   runOnHost(app, name, (run) => scenario(run));
@@ -100,7 +89,6 @@ const runBrowser = () =>
 
 async function pageChecks(connect: HostRun["connect"], { browser, page, open }: HostPage) {
   const { phoneChecks } = await import("./phone.ts");
-  const { sandboxChecks } = await import("./sandbox.ts");
   const { processesPageChecks } = await import("./processes.ts");
   console.log(
     "\n16. The files app in the page, driven by clicks, and an agent on the same runtime",
@@ -611,7 +599,6 @@ async function pageChecks(connect: HostRun["connect"], { browser, page, open }: 
   await attachChecks(browser);
   await layoutChecks(browser, "http://127.0.0.1:8798");
   await filesAppDataChecks(browser);
-  await sandboxChecks(browser, serveSandbox);
   await processesPageChecks(browser, "http://127.0.0.1:8798", `${root}data/`);
   console.log(
     "   screenshots: data/browser.png, data/browser-phone.png, data/browser-pdf.png\n\nOK: the page works",
@@ -682,8 +669,8 @@ async function filesAppDataChecks(
 }
 
 /** Each application opens on its own views (statewalker-platform#340): its page, on the browser
- * host, shows the panels its layout declares, and a sandbox frame opens (its client half held the
- * page's context before its view was drawn). The assistant's, the chat's and PeerShare's are their folders' (`run.ts browser`). */
+ * host, shows the panels its layout declares. The other applications' are their folders'
+ * (`run.ts browser`). */
 async function layoutChecks(
   browser: Awaited<ReturnType<typeof import("playwright-core")["chromium"]["launch"]>>,
   origin: string,
@@ -707,21 +694,6 @@ async function layoutChecks(
     } finally {
       await context.close();
     }
-  }
-  const context = await browser.newContext();
-  try {
-    const page = await context.newPage();
-    await page.goto(
-      `${origin}/?host=browser&runtime=layout/sandbox&app=org.statewalker.app.sandbox`,
-    );
-    await page.evaluate(() => (window as Json).pm.booted);
-    await page.locator(".dv-tab", { hasText: "Sandbox" }).first().waitFor();
-    await page.locator("iframe[title=Sandbox]").waitFor({ state: "attached", timeout: 30_000 });
-    // the frame's own origin, reported once it runs
-    await page.getByTestId("sandbox-origin").waitFor({ timeout: 30_000 });
-    console.log("   sandbox: its view opened by the layout, its frame open");
-  } finally {
-    await context.close();
   }
 }
 

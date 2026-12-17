@@ -17,8 +17,8 @@ import {
 } from "@statewalker/fragment.sandbox/grant";
 import { ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
-import { catalog } from "../apps/catalog.ts";
-import { sandboxApp } from "../apps/sandbox.ts";
+import { sandboxApp } from "../application.ts";
+import { catalog } from "../catalog.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;
