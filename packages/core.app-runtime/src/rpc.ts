@@ -99,3 +99,14 @@ export const apiPath = (kind: Kind, method: string) =>
 /** The content route of a runtime: a resource's bytes (GET), or new ones (PUT). */
 export const contentPath = (runtime: string, uri: string) =>
   `/api/runtime/content?name=${encodeURIComponent(runtime)}&uri=${encodeURIComponent(uri)}`;
+
+/** A connection's address under the edge: `/ws/<kind>/<runtime>` (kind `runtime`, `events` or
+ * `storage`), or undefined for any other path. */
+export function connectionOf(
+  pathname: string,
+): { kind: "runtime" | "events" | "storage"; name: string } | undefined {
+  const [, root, kind = "", name = ""] = pathname.split("/");
+  if (root !== "ws" || !name) return undefined;
+  if (kind !== "runtime" && kind !== "events" && kind !== "storage") return undefined;
+  return { kind, name: decodeURIComponent(name) };
+}

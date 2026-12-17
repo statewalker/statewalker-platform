@@ -22,7 +22,7 @@
 
 import { AuthError, bearer, issueToken, verifyToken } from "@statewalker/core.access";
 import type { AnyStub, EntryReply, Env } from "@statewalker/core.app-runtime";
-import { isKind, isPublic, type Kind } from "@statewalker/core.app-runtime";
+import { connectionOf, isKind, isPublic, type Kind } from "@statewalker/core.app-runtime";
 import { mcp } from "./mcp.js";
 
 const BINDINGS: Record<Kind, "RUNTIME" | "FRAGMENT" | "PROFILE"> = {
@@ -117,8 +117,7 @@ export async function edge(request: Request, env: Env, peer?: string): Promise<R
   if (request.method === "POST" && root === "debug" && env.DEBUG_API === "1" && isKind(kind))
     return debug(request, env, kind, method);
   const api_ = root === "api" && kind === "runtime";
-  const ws =
-    root === "ws" && (kind === "runtime" || kind === "events" || kind === "storage") && !!method;
+  const ws = connectionOf(url.pathname);
   const tools = root === "mcp" && !!kind && !!method;
   if (!api_ && !ws && !tools) return failed(`No route ${request.method} ${url.pathname}`, 404);
 
@@ -133,7 +132,7 @@ export async function edge(request: Request, env: Env, peer?: string): Promise<R
   const caller: Caller = { token: token as string, peer };
   // only HTTP data crosses peers (Q5): no view connection over HTTPeers
   if (ws && peer) return failed("No WebSocket across peers", 404);
-  if (ws) return stub(env, "runtime", decodeURIComponent(method)).fetch(request);
+  if (ws) return stub(env, "runtime", ws.name).fetch(request);
   if (tools) {
     const name = url.pathname.split("/").slice(2).map(decodeURIComponent).join("/");
     return mcp(request, (m, args) => enter(env, caller, name, m, args));

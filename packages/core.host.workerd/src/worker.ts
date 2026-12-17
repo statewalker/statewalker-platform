@@ -21,7 +21,7 @@ import { DurableObject } from "cloudflare:workers";
 import { bearer } from "@statewalker/core.access";
 import type { Env } from "@statewalker/core.app-runtime";
 import {
-  type ConnectionKind,
+  connectionOf,
   dispatch,
   FragmentCell,
   type Kind,
@@ -65,21 +65,17 @@ export function runtimeWorker(catalog: Catalog): RuntimeWorker {
     fetch(request: Request): Response {
       if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket")
         return new Response("expected a WebSocket upgrade", { status: 426 });
-      const [, , path, name] = new URL(request.url).pathname.split("/");
-      const kind: ConnectionKind = path === "storage" || path === "events" ? path : "runtime";
+      const at = connectionOf(new URL(request.url).pathname);
+      if (!at) return new Response("expected /ws/<kind>/<runtime>", { status: 404 });
       // the edge checked the token; the runtime decides whether its user may connect
-      const admitted = this.cell.admit(bearer(request) ?? "", decodeURIComponent(name ?? ""), kind);
+      const admitted = this.cell.admit(bearer(request) ?? "", at.name, at.kind);
       if ("status" in admitted) return Response.json({ error: admitted.error }, admitted);
       const pair = new WebSocketPair();
       const [client, server] = [pair[0], pair[1]];
       server.accept();
-      const port = socketPort(server);
-      const stop =
-        kind === "storage"
-          ? this.cell.serveStorage(port)
-          : kind === "events"
-            ? this.cell.serveEvents(port, admitted, () => server.close(1008, "access taken back"))
-            : this.cell.serve(port, admitted);
+      const stop = this.cell.connect(at.kind, socketPort(server) as never, admitted, () =>
+        server.close(1008, "access taken back"),
+      );
       server.addEventListener("close", () => stop());
       server.addEventListener("error", () => stop());
       return new Response(null, { status: 101, webSocket: client } as ResponseInit);

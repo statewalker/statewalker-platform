@@ -40,11 +40,8 @@ function serveOn(
   port: MessagePort,
   as?: { user: string; readOnly: boolean; token: string },
 ): void {
-  if (kind === "storage") cell.serveStorage(port as never);
-  else if (kind === "events") {
-    const stop = cell.serveEvents(port, as, () => port.close());
-    port.addEventListener("close", stop);
-  } else cell.serve(port, as);
+  const stop = cell.connect(kind, port as never, as, () => port.close());
+  port.addEventListener("close", stop);
 }
 
 export function localHost(
