@@ -6,10 +6,10 @@ The fragment `org.statewalker.chat`: many agent sessions, each turn run through 
 
 - Commands, `org.statewalker.chat/<local>`: `new` (`{ title? }`: a session, opened in its view; untitled until its first message names it), `list` (the sessions, the last changed first), `send` (`{ id, text }`: runs a turn, answers the events it added), `history` (`{ id }`), `rename` (`{ id, title }`), `delete` (`{ id }`: closes its view), `open` (`{ id }`), `sessions` (the Sessions view). None is exposed to agents: no agent drives a chat.
 - Each turn runs through the assistant's `RunTurn`. Its tools are the commands fragments expose to agents. Its calls follow the user's Allow/Ask/Block policy, with approvals in the workbench's dialogs. It uses the assistant's agent plugins and its model provider (the model proxy; with none set, the fake model).
-- The view objects `chat-sessions` (one per runtime, type `org.statewalker.chat/sessions`) and `chat-session-<id>` (one per session, type `org.statewalker.chat/session`, `params.session`). Each is one component of the client half.
+- Sessions are each member's own. A command works on its caller's sessions, so another member of the runtime neither lists, reads nor changes them. The view objects are per member: `chat-list-<user>` (type `org.statewalker.chat/sessions`) and `chat-session-<user>-<id>` (type `org.statewalker.chat/session`, `params.user` and `params.session`). A view loads as the member it was opened for; each is one component of the client half.
 - The client half (`client/client.tsx`). `ChatSession` draws the session's messages and tool calls (a collapsible badge with the arguments) and a composer: Enter sends, Shift+Enter starts a new line. `ChatSessions` draws the list with New, Rename and Delete (Delete is confirmed in an alert dialog). Both are drawn with `ui.view.shadcn`, inside `webrun-views-react`'s tree.
 - Menus: View › Chats, File › New Chat (Ctrl+Alt+C).
-- A server half (`server.ts`): the sessions and each one's last 500 events, which survive the runtime's sleep.
+- A server half (`server.ts`): each member's sessions and each one's last 500 events, which survive the runtime's sleep.
 
 ## Requires
 

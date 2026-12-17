@@ -10,8 +10,10 @@ import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { activate, WikiViewer } from "../client/client.js";
-import { WIKI_VIEW, WIKI_VIEWER } from "../src/api.js";
+import { WIKI_VIEWER, wikiView } from "../src/api.js";
 import fragment from "../src/index.js";
+
+const WIKI_VIEW = wikiView("alice");
 
 afterEach(() => {
   document.body.innerHTML = "";
@@ -75,7 +77,10 @@ it("is the client half the fragment declares; registers WikiViewer and the tab",
   const surface = vi.fn();
   activate({ define: vi.fn(), component, surface } as never);
   expect(component).toHaveBeenCalledWith(WIKI_VIEWER, WikiViewer);
-  expect(surface.mock.calls[0]?.[0]).toMatchObject({ match: WIKI_VIEW, icon: "library" });
+  const info = surface.mock.calls[0]?.[0];
+  expect(info).toMatchObject({ icon: "library", zone: "main" });
+  expect(info.match(WIKI_VIEW)).toBe(true);
+  expect(info.match("chat-session-alice-s1")).toBe(false);
 });
 
 it("asks the question typed, in the wiki picked (all by default)", () => {

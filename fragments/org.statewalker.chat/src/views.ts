@@ -1,5 +1,6 @@
-// The chat's two view types: the Sessions view (one per runtime) and a session's view (one per
-// session, its id in `params.session`). Each is one component of the client half, which draws the
+// The chat's two view types: a member's Sessions view and a session's view (its member in
+// `params.user`, the session in `params.session`): a view reads as the member it was opened for,
+// an action acts as its caller (whose own sessions the commands work on). Each is one component of the client half, which draws the
 // object's whole data model; its actions run the chat's commands, and a failure shows as `status`.
 
 import { viewType } from "@statewalker/core.kernel";
@@ -26,7 +27,8 @@ export const views = (f: Link) => [
     async load(object, { workspace }) {
       const t = await textsOf(workspace);
       object.data.title = t("sessions.title", "Chats");
-      object.data.sessions = (await f.server.list()).map((s) => ({
+      const user = String((object.params as { user?: string })?.user ?? "");
+      object.data.sessions = (await f.server.list(user)).map((s) => ({
         ...s,
         title: s.title || t("session.untitled", "New chat"),
       }));
@@ -83,11 +85,13 @@ export const views = (f: Link) => [
     data: ["title", "session", "events", "labels", "status", "busy"],
     async load(object, { workspace }) {
       const t = await textsOf(workspace);
-      const id = String((object.params as { session?: string })?.session ?? "");
-      const session = await f.server.get(id);
+      const params = object.params as { user?: string; session?: string };
+      const user = String(params?.user ?? "");
+      const id = String(params?.session ?? "");
+      const session = await f.server.get(user, id);
       object.data.session = id;
       object.data.title = session.title || t("session.untitled", "New chat");
-      object.data.events = await f.server.events(id);
+      object.data.events = await f.server.events(user, id);
       object.data.labels = {
         placeholder: t("session.placeholder", "Ask anything"),
         send: t("session.send", "Send"),

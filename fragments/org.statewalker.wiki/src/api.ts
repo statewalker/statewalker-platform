@@ -141,8 +141,10 @@ export const DeleteSnapshot = commandToken<{ id: string }, { ok: true }>(`${ID}/
 export const ShowWiki = commandToken<Record<string, never>, { surfaceId: string }>(`${ID}/show`, {
   access: "read",
 });
-/** The wiki viewer: one per runtime (wiki-viewer's pages in one view). */
-export const WIKI_VIEW = "wiki";
+/** The wiki viewer (wiki-viewer's pages in one view): one per member (`params.user`). */
+export const WIKI_VIEW_PREFIX = "wiki-";
+export const wikiView = (user: string) =>
+  `${WIKI_VIEW_PREFIX}${user.toLowerCase().replace(/[^a-z0-9-]+/g, "-")}`;
 export const WIKI_TYPE = `${ID}/viewer`;
 /** The client half's component, which draws the viewer's whole data model. */
 export const WIKI_VIEWER = "WikiViewer";

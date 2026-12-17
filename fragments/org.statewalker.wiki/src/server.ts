@@ -20,6 +20,7 @@ const docKey = (wiki: string, path: string) => `doc/${wiki}/${path}`;
 const docsOf = (kv: Kv, wiki: string): StoredDoc[] =>
   kv.list(`doc/${wiki}/`).map(([, v]) => v as StoredDoc);
 const uriOf = (wiki: string, path: string) => `resource://${wiki}/${path}`;
+const snapshotKey = (user: string, id: string) => `snapshot/${user}/${id}`;
 
 export const server = defineServer({
   /** A wiki's documents as the scan compares them: no sections. */
@@ -59,28 +60,39 @@ export const server = defineServer({
     if ((await access.check([uri]))[uri] === "hidden") return undefined;
     return { uri, path, ...section };
   },
-  // ---- snapshots: saved answers and reports, frozen
-  saveSnapshot: ({ kv }, kind: Snapshot["kind"], title: string, answers: Answer[], at: number) => {
+  // ---- snapshots: saved answers and reports, frozen, each its member's (`user`). On a read, an
+  // answer that cites what the caller may no longer read is left out.
+  saveSnapshot: (
+    { kv },
+    user: string,
+    kind: Snapshot["kind"],
+    title: string,
+    answers: Answer[],
+    at: number,
+  ) => {
     const n = (kv.get<number>("snapshots/next") ?? 0) + 1;
     kv.put("snapshots/next", n);
     const snapshot: Snapshot = { id: `a${n}`, kind, title, at, answers };
-    kv.put(`snapshot/${snapshot.id}`, snapshot);
+    kv.put(snapshotKey(user, snapshot.id), snapshot);
     return { id: snapshot.id };
   },
-  snapshots: ({ kv }): SnapshotInfo[] =>
+  snapshots: ({ kv }, user: string): SnapshotInfo[] =>
     kv
-      .list("snapshot/")
+      .list(`snapshot/${user}/`)
       .map(([, v]) => v as Snapshot)
       .map(({ answers, ...info }) => ({ ...info, count: answers.length }))
       .sort((a, b) => b.at - a.at || Number(b.id.slice(1)) - Number(a.id.slice(1))),
-  snapshot: ({ kv }, id: string): Snapshot => {
-    const found = kv.get<Snapshot>(`snapshot/${id}`);
+  snapshot: async ({ kv, access }, user: string, id: string): Promise<Snapshot> => {
+    const found = kv.get<Snapshot>(snapshotKey(user, id));
     if (!found) throw new Error(`No snapshot "${id}"`);
-    return found;
+    const uris = [...new Set(found.answers.flatMap((a) => a.citations.map((c) => c.uri)))];
+    const allowed = await access.check(uris);
+    const readable = (a: Answer) => a.citations.every((c) => allowed[c.uri] !== "hidden");
+    return { ...found, answers: found.answers.filter(readable) };
   },
-  deleteSnapshot: ({ kv }, id: string): void => {
-    if (!kv.get(`snapshot/${id}`)) throw new Error(`No snapshot "${id}"`);
-    kv.delete(`snapshot/${id}`);
+  deleteSnapshot: ({ kv }, user: string, id: string): void => {
+    if (!kv.get(snapshotKey(user, id))) throw new Error(`No snapshot "${id}"`);
+    kv.delete(snapshotKey(user, id));
   },
   search: async ({ kv, access }, wikis: string[], query: string, limit: number) => {
     const docs: (IndexedDoc & { wiki: string })[] = wikis.flatMap((wiki) =>

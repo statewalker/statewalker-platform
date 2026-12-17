@@ -10,10 +10,10 @@ import {
   NewSession,
   OpenSession,
   RenameSession,
-  SESSIONS_VIEW,
   SendMessage,
   SessionHistory,
   ShowSessions,
+  sessionsView,
   sessionView,
 } from "@statewalker/fragment.chat/api";
 import { SetSetting } from "@statewalker/system.workbench/api";
@@ -87,14 +87,14 @@ test("the sessions view lists the sessions; a session's view sends what is typed
   const { h, run } = await chatRuntime();
   const tab = new Subscriber("tab", h.connect(RT));
   const { surfaceId: list } = await run(ShowSessions);
-  expect(list).toBe(SESSIONS_VIEW);
+  expect([sessionsView("test"), sessionsView("")]).toContain(list);
   await tab.until(() => tab.model(list)?.labels);
   expect(tab.model(list).sessions).toEqual([]);
   await tab.act(list, "new");
   await tab.until(() => tab.model(list).sessions.length === 1);
   const id = tab.model(list).sessions[0].id;
   const { surfaceId } = await run(OpenSession, { id });
-  expect(surfaceId).toBe(sessionView(id));
+  expect([sessionView("test", id), sessionView("", id)]).toContain(surfaceId);
   await tab.until(() => tab.model(surfaceId)?.labels);
   expect(tab.model(surfaceId).events).toEqual([]);
   await tab.act(surfaceId, "send", { text: "tools" });
@@ -125,4 +125,45 @@ test("the chat speaks the interface language: its one multi-locale sidecar (org.
     "Нечего отправлять",
   );
   h.sleep();
+});
+
+test("each member has their own sessions: another member neither lists nor reads nor changes them", async () => {
+  const h = localHost(catalog, { debug: true });
+  const alice = await h.login("alice");
+  const bob = await h.login("bob");
+  const call = async (token: string, method: string, ...args: unknown[]) => {
+    const res = await h.fetch(
+      new Request(`http://local/api/runtime/${method}`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}` },
+        body: JSON.stringify({ name: "alice/chat", args }),
+      }),
+    );
+    const json = (await res.json()) as Json;
+    if (res.status !== 200) throw new Error(`${res.status} ${JSON.stringify(json)}`);
+    return json.value ?? json;
+  };
+  const run = (token: string, command: { id: string }, args: object = {}) =>
+    call(token, "run", command.id, args);
+  await call(alice, "create", {
+    id: "alice/chat",
+    owner: "alice",
+    application: "org.statewalker.app.chat",
+  });
+  await call(alice, "share", "bob", "editor");
+  const { id } = await run(alice, NewSession);
+  await run(alice, SendMessage, { id, text: "my secret plans" });
+  expect((await run(alice, ListSessions)).sessions.map((s: Json) => s.title)).toEqual([
+    "my secret plans",
+  ]);
+  // bob sees none of them, and cannot reach one by its id
+  expect((await run(bob, ListSessions)).sessions).toEqual([]);
+  await expect(run(bob, SessionHistory, { id })).rejects.toThrow(/no session/i);
+  await expect(run(bob, RenameSession, { id, title: "Mine" })).rejects.toThrow(/no session/i);
+  await expect(run(bob, DeleteSession, { id })).rejects.toThrow(/no session/i);
+  await expect(run(bob, SendMessage, { id, text: "hi" })).rejects.toThrow(/no session/i);
+  // his own are his
+  const his = await run(bob, NewSession, { title: "Bob's" });
+  expect((await run(bob, ListSessions)).sessions.map((s: Json) => s.id)).toEqual([his.id]);
+  expect((await run(alice, SessionHistory, { id })).events).toHaveLength(2);
 });

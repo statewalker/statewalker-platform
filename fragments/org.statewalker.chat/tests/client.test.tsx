@@ -10,7 +10,10 @@ import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { activate, ChatSession, ChatSessions } from "../client/client.js";
-import { CHAT_SESSION, CHAT_SESSIONS, SESSIONS_VIEW, sessionView } from "../src/api.js";
+import { CHAT_SESSION, CHAT_SESSIONS, sessionsView, sessionView } from "../src/api.js";
+
+const SESSIONS_VIEW = sessionsView("alice");
+
 import fragment from "../src/index.js";
 
 afterEach(() => {
@@ -51,12 +54,14 @@ it("registers its components and says the tabs: a session's title, the list's", 
   expect(component).toHaveBeenCalledWith(CHAT_SESSION, ChatSession);
   expect(component).toHaveBeenCalledWith(CHAT_SESSIONS, ChatSessions);
   const infos = surface.mock.calls.map((c) => c[0]);
-  const list = infos.find((i) => i.match === SESSIONS_VIEW);
+  const [list, session] = infos;
   expect(list).toMatchObject({ zone: "aside", icon: "messages-square" });
-  const session = infos.find((i) => typeof i.match === "function");
-  expect(session.match(sessionView("s1"))).toBe(true);
+  expect(list.match(SESSIONS_VIEW)).toBe(true);
+  expect(list.match(sessionView("alice", "s1"))).toBe(false);
+  expect(session).toMatchObject({ zone: "main", icon: "messages-square" });
+  expect(session.match(sessionView("alice", "s1"))).toBe(true);
   expect(session.match(SESSIONS_VIEW)).toBe(false);
-  expect(session.title(sessionView("s1"), { title: "Plans" }, () => "")).toBe("Plans");
+  expect(session.title(sessionView("alice", "s1"), { title: "Plans" }, () => "")).toBe("Plans");
 });
 
 it("draws the events: the user's, the agent's, a tool call; and the empty session", () => {

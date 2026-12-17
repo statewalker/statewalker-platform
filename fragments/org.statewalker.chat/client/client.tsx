@@ -30,7 +30,7 @@ import {
   CHAT_SESSION,
   CHAT_SESSIONS,
   SESSION_VIEW_PREFIX,
-  SESSIONS_VIEW,
+  SESSIONS_VIEW_PREFIX,
   type ChatSession as Session,
   type SessionEvent,
 } from "../src/api.js";
@@ -262,7 +262,7 @@ export function activate(renderer: ClientRenderer): void {
   renderer.component?.(CHAT_SESSION, ChatSession);
   renderer.component?.(CHAT_SESSIONS, ChatSessions);
   renderer.surface?.({
-    match: SESSIONS_VIEW,
+    match: (id) => id.startsWith(SESSIONS_VIEW_PREFIX),
     title: (_id, model) => String((model as { title?: string } | undefined)?.title ?? "Chats"),
     icon: "messages-square",
     zone: "aside",

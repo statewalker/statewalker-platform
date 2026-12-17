@@ -34,7 +34,7 @@ import {
   type Citation,
   type Snapshot,
   type SnapshotInfo,
-  WIKI_VIEW,
+  WIKI_VIEW_PREFIX,
   WIKI_VIEWER,
   type Wiki,
 } from "../src/api.js";
@@ -312,7 +312,7 @@ export function WikiViewer({ client, surfaceId }: ComponentProps) {
 export function activate(renderer: ClientRenderer): void {
   renderer.component?.(WIKI_VIEWER, WikiViewer);
   renderer.surface?.({
-    match: WIKI_VIEW,
+    match: (id) => id.startsWith(WIKI_VIEW_PREFIX),
     title: (_id, model) => String((model as { title?: string } | undefined)?.title ?? "Wiki"),
     icon: "library",
     zone: "main",
