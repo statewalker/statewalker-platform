@@ -5,6 +5,7 @@ import assistant from "@statewalker/fragment.assistant";
 import chat from "@statewalker/fragment.chat";
 import chatTexts from "@statewalker/fragment.chat.l10n";
 import fsmProcess from "@statewalker/fragment.fsm-process";
+import fsmProcessTexts from "@statewalker/fragment.fsm-process.l10n";
 import image from "@statewalker/fragment.image";
 import imageTexts from "@statewalker/fragment.image.l10n";
 import javascript from "@statewalker/fragment.javascript";
@@ -55,6 +56,7 @@ const sidecars = [
   chatTexts,
   wikiTexts,
   peershareTexts,
+  fsmProcessTexts,
 ];
 
 export const catalog = newCatalog(

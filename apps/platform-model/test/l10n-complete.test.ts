@@ -44,6 +44,7 @@ test("the translated fragments are found", () => {
       "system.workbench",
       "org.statewalker.chat",
       "org.statewalker.wiki",
+      "org.statewalker.fsm-process",
     ]),
   );
 });

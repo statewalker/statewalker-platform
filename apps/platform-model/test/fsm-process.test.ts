@@ -16,6 +16,7 @@ import {
   StartRun,
   TerminateRun,
 } from "@statewalker/fragment.fsm-process/api";
+import { SetSetting } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
 
@@ -299,4 +300,31 @@ test("each member's run view says what that member may do; the surfaces are the 
     terminate: "Terminate the run",
   });
   expect(reader.tab.model(reader.surfaceId).title).toBe(`review ${started.run}`);
+}, 60_000);
+
+test("the explorer speaks the interface language: its one multi-locale sidecar (org.statewalker.fsm-process.l10n)", async () => {
+  const RT = "test/l10n";
+  const { h, call, token } = await setup(RT, "test");
+  const run = async (command: { id: string }, args: object = {}) => {
+    const answer = await call(token, "run", command.id, args);
+    expect(answer.status, JSON.stringify(answer)).toBe(200);
+    return answer.value as Json;
+  };
+  await run(SetSetting, { key: "system.l10n/locale", value: "fr" });
+  const tab = new Subscriber("tab", await h.connectWith(token, RT));
+  const { surfaceId: library } = await run(ShowProcesses);
+  await tab.until(() => tab.model(library)?.labels);
+  expect(tab.model(library).title).toBe("Processus");
+  expect(tab.model(library).labels.start).toBe("Démarrer");
+  await tab.act(library, "choose", { process: "review" });
+  await tab.until(() => tab.model("fsm-start-test-review")?.labels);
+  expect(tab.model("fsm-start-test-review").labels).toMatchObject({
+    start: "Démarrer",
+    title: "title (obligatoire)",
+  });
+  const started = await run(StartRun, { process: "review", params: { title: "Q4" } });
+  const { surfaceId: one } = await run(OpenRun, { run: started.run });
+  await run(SetSetting, { key: "system.l10n/locale", value: "ru" });
+  await tab.until(() => tab.model(one)?.labels?.cancel === "Отменить запуск");
+  expect(tab.model(one).labels.terminate).toBe("Прервать запуск");
 }, 60_000);
