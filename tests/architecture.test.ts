@@ -61,12 +61,9 @@ const EXCEPTIONS: Record<string, Partial<Record<Rule, string>>> = {
   "core.edge": { readme: "step 11: README in the template" },
   "core.host.node": {
     readme: "step 11: README in the template",
-    "core-deps": "steps 3, 5: no S3 in the host, core.runtime-storage folded in",
+    "core-deps": "step 5: core.runtime-storage folded into core.app-runtime",
   },
-  "core.host.workerd": {
-    readme: "step 11: README in the template",
-    "core-deps": "step 3: no S3 in the host",
-  },
+  "core.host.workerd": { readme: "step 11: README in the template" },
   "core.host.browser": {
     readme: "step 11: README in the template",
     "core-deps": "step 5: core.runtime-storage folded into core.app-runtime",
@@ -97,10 +94,6 @@ const EXCEPTIONS: Record<string, Partial<Record<Rule, string>>> = {
   "core.runtime-storage": {
     readme: "step 11: README in the template",
     "core-list": "step 5: folded into core.app-runtime and the page",
-  },
-  "core.storage-s3": {
-    readme: "step 11: README in the template",
-    "core-list": "step 3: into system.s3/backend",
   },
   "core.vault": {
     readme: "step 11: README in the template",

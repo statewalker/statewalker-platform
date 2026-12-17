@@ -11,7 +11,6 @@
 // methods, whatever id the caller sent. The instance answers only the methods of the fragment kind
 // (core.app-runtime rpc.ts `dispatch`), as on every host.
 
-import "@statewalker/core.storage-s3"; // the "s3" files backend, registered on every host
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import type { CellNamespace } from "@statewalker/core.app-runtime";
 import { dispatch, FragmentCell, type MethodOf } from "@statewalker/core.app-runtime";

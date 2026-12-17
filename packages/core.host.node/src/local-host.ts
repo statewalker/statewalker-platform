@@ -9,7 +9,6 @@
 // host answers only the methods its kind lists (core.app-runtime rpc.ts). A runtime's alarm (its removal
 // window, runtime-cell.ts) is kept here: `alarms()` lists them, `runAlarms()` fires those due.
 
-import "@statewalker/core.storage-s3"; // the "s3" files backend, registered on every host
 import { hex, verifyToken } from "@statewalker/core.access";
 import type { Env, Port } from "@statewalker/core.app-runtime";
 import {
