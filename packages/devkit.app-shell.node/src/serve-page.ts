@@ -83,8 +83,15 @@ export async function servePage({ root, port, fetch, connect }: ServePageOptions
   server.on("upgrade", async (req, socket) => {
     const [, kind, name] = /^\/ws\/(runtime|events|storage)\/([^/?]+)/.exec(req.url ?? "") ?? [];
     if (!name || !connect) return void socket.end("HTTP/1.1 404 Not Found\r\n\r\n");
+    let runtimeName: string;
+    try {
+      runtimeName = decodeURIComponent(name);
+    } catch {
+      // a malformed name: refused, never thrown out of the listener (it would stop the server)
+      return void socket.end("HTTP/1.1 400 Bad Request\r\n\r\n");
+    }
     const token = new URL(req.url ?? "/", "http://local").searchParams.get("token") ?? "";
-    const runtime = await connect(decodeURIComponent(name), kind as ConnectionKind, token).catch(
+    const runtime = await connect(runtimeName, kind as ConnectionKind, token).catch(
       (e) =>
         void socket.end(`HTTP/1.1 ${(e as { status?: number }).status ?? 500} Refused\r\n\r\n`),
     );

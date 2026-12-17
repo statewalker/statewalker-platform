@@ -15,7 +15,7 @@ afterEach(() => {
   for (const s of closing.splice(0)) s.close();
 });
 
-async function app() {
+async function app(connect?: Parameters<typeof servePage>[0]["connect"]) {
   const root = mkdtempSync(join(tmpdir(), "serve-page-"));
   mkdirSync(join(root, "web/build"), { recursive: true });
   writeFileSync(join(root, "web/index.html"), "<!doctype html><title>t</title>");
@@ -29,6 +29,7 @@ async function app() {
       seen.push(`${req.method} ${new URL(req.url).pathname} ${await req.text()}`);
       return Response.json({ ok: true });
     },
+    ...(connect ? { connect } : {}),
   });
   closing.push(server);
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -57,4 +58,23 @@ test("the JSON API and login go to the host's fetch, with their bodies", async (
   expect(await api.json()).toEqual({ ok: true });
   await fetch(`${base}/auth/login`, { method: "POST", body: "{}" });
   expect(seen).toEqual(["POST /api/runtime/alice%2Fx/run [1]", "POST /auth/login {}"]);
+});
+
+test("a connection to a malformed name is refused, and the server keeps serving (gate of #300)", async () => {
+  const { base } = await app(async () => {
+    throw new Error("not reached");
+  });
+  const { request } = await import("node:http");
+  const status = await new Promise<string>((resolve) => {
+    const req = request(`${base}/ws/runtime/%E0%A4%A`, {
+      headers: { connection: "Upgrade", upgrade: "websocket", "sec-websocket-version": "13" },
+    });
+    req.on("upgrade", () => resolve("upgraded"));
+    req.on("response", (res) => resolve(String(res.statusCode)));
+    req.on("error", (e) => resolve(`error ${e.message}`));
+    req.on("close", () => resolve("closed"));
+    req.end();
+  });
+  expect(status).not.toBe("upgraded");
+  expect((await fetch(`${base}/`)).status).toBe(200);
 });
