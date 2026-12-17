@@ -30,6 +30,19 @@ const DELETED: Record<string, string> = {
   "packages/fragment-build.core": "@statewalker/fragment-build.core",
   "packages/fragment-build.node": "@statewalker/fragment-build.node",
   "packages/host-cloudflare.core": "@statewalker/host-cloudflare.core",
+  // R8: the old line's core fragments (with a fragment.jsonc), which only the old apps loaded (statewalker-root#760).
+  "fragments/system.a2ui": "@statewalker/system.a2ui",
+  "fragments/system.agents": "@statewalker/system.agents",
+  "fragments/system.appearance": "@statewalker/system.appearance",
+  "fragments/system.commands": "@statewalker/system.commands",
+  "fragments/system.fragments": "@statewalker/system.fragments",
+  "fragments/system.host": "@statewalker/system.host",
+  "fragments/system.profile": "@statewalker/system.profile",
+  "fragments/system.security": "@statewalker/system.security",
+  "fragments/system.settings": "@statewalker/system.settings",
+  "fragments/system.tasks": "@statewalker/system.tasks",
+  "fragments/system-legacy.l10n": "@statewalker/system-legacy.l10n",
+  "fragments/system-legacy.workbench": "@statewalker/system-legacy.workbench",
 };
 
 const manifests = () =>
