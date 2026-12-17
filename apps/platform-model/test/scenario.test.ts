@@ -8,6 +8,7 @@ import { catalog } from "../apps/catalog.ts";
 import { s3Target } from "../scripts/s3-target.ts";
 import { devLogin, scenario, userOf, viaFetch } from "../scripts/scenario.ts";
 import "@statewalker/core.host.node/backends";
+import "../src/hosts/backends.ts";
 import { localHost } from "@statewalker/core.host.node";
 
 test("the scenario, in process", async () => {

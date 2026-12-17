@@ -13,7 +13,7 @@
 //       settings/org.statewalker.files), system.settings'
 //       stored form { version: 1, values }
 //       showHidden, foldersFirst, confirmDelete,            system.files/confirm-delete,
-//       editor.markdown, editor.associations                markdownEditor, associations (editor
+//       editor.markdown, editor.associations                markdown-editor, associations (editor
 //                                                           ids renamed); defaultStorage dropped
 //                                                           (no memory storage here)
 //     l10n/locale                                         SetLanguage, User scope
