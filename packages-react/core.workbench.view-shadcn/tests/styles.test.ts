@@ -1,0 +1,35 @@
+/// <reference types="node" />
+// @vitest-environment node
+// The page's styles every application imports (src/styles.css, statewalker-platform#338): what it
+// scans and imports exists, from this package, so an application's page keeps the renderer's
+// classes and the shadcn tokens. Tailwind skips a missing `@source` silently, and the page loses
+// that folder's classes (the gate of statewalker-platform#280).
+
+import { existsSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { expect, test } from "vitest";
+
+const file = new URL("../src/styles.css", import.meta.url);
+const css = readFileSync(file, "utf8");
+
+test("every folder the page's styles scan exists", () => {
+  const sources = [...css.matchAll(/^@source "([^"*]+)[^"]*";/gm)].map((m) => m[1] ?? "");
+  expect(sources.length).toBeGreaterThan(1);
+  expect(sources.filter((s) => !existsSync(new URL(s, file)))).toEqual([]);
+});
+
+test("every stylesheet it imports resolves from this package", () => {
+  const require = createRequire(file);
+  const imports = [...css.matchAll(/^@import "([^"]+)";/gm)].map((m) => m[1] ?? "");
+  expect(imports).toEqual([
+    "dockview-react/dist/styles/dockview.css",
+    "@statewalker/ui.view.shadcn/styles",
+  ]);
+  for (const spec of imports) expect(() => require.resolve(spec)).not.toThrow();
+});
+
+test("it holds the shadcn tokens, light and dark, and the editors' colours", () => {
+  for (const token of ["--background", "--sidebar", "--sw-code-keyword"])
+    expect(css).toContain(token);
+  expect(css).toContain(".dark {");
+});

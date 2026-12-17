@@ -1,5 +1,5 @@
 // The storage backends the app enables on the in-process host (scripts/run.ts node and serve
-// node, test/scenario.test.ts): the host's own and the app's (src/hosts/backends.ts: S3). The
+// node through devkit's hosts, test/scenario.test.ts): the host's own and the app's (src/hosts/backends.ts: S3). The
 // gate of statewalker/statewalker-platform#284 found the in-process host without S3 once the host
 // package stopped importing it.
 import "@statewalker/core.host.node/backends";
@@ -12,11 +12,11 @@ test("the in-process host has the node backend and the app's s3", () => {
   expect(filesBackends()).toEqual(expect.arrayContaining(["sqlite", "node", "s3"]));
 });
 
-test("every in-process path of the runner and the scenario imports the app's backends", () => {
+test("the runner gives the hosts the app's backends; the scenario test imports them", () => {
+  // @statewalker/devkit.app-shell.node/hosts imports the host's own and then `backends` on every
+  // in-process path (node, serve node)
   const run = readFileSync(new URL("../scripts/run.ts", import.meta.url), "utf8");
-  const hostImports = run.match(/import\("@statewalker\/core\.host\.node\/backends"\)/g) ?? [];
-  const appImports = run.match(/import\("\.\.\/src\/hosts\/backends\.ts"\)/g) ?? [];
-  expect(appImports.length).toBe(hostImports.length);
+  expect(run).toContain('backends: () => import("../src/hosts/backends.ts")');
   const scenario = readFileSync(new URL("./scenario.test.ts", import.meta.url), "utf8");
   expect(scenario).toContain('import "../src/hosts/backends.ts";');
 });

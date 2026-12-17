@@ -10,7 +10,6 @@ startPage({
   base: new URL(".", import.meta.url),
   runtime: "alice/template",
   application: templateApp.id,
-  brand: "Template",
   async afterStart({ run }) {
     await run(ShowHello, {});
   },

@@ -121,8 +121,9 @@ const front = {
 const useFront = () => useSyncExternalStore(front.subscribe, () => front.id);
 /** The project whose files' tabs need not name it (`PageOptions.homeProject`). */
 let HOME_PROJECT: string | undefined;
-/** The application's name in the header (`PageOptions.brand`). */
-let BRAND = "";
+/** The running application's brand in the header: its `branding` (`title`, `accent`), as the
+ * runtime describes it (statewalker-platform#333). */
+let BRAND: { title: string; accent?: string } = { title: "" };
 
 /** A tab's title: what the surface's client half says, else an editor's file
  * ("editor:resource://notes/docs/a.md#system.files/text-editor" -> "docs/a.md · text-editor"). */
@@ -423,7 +424,17 @@ function Header({ children }: { children: React.ReactNode }) {
   const t = useT();
   return (
     <header className="flex flex-wrap items-center gap-2 border-b bg-sidebar px-3 py-1.5">
-      <strong className="mr-2 text-sm font-semibold">{BRAND}</strong>
+      <strong className="mr-2 flex items-center gap-1.5 text-sm font-semibold">
+        {BRAND.accent ? (
+          <span
+            aria-hidden
+            data-brand-accent={BRAND.accent}
+            className="size-2.5 rounded-full"
+            style={{ background: BRAND.accent }}
+          />
+        ) : null}
+        {BRAND.title}
+      </strong>
       {children}
       <span className="ml-auto flex items-center gap-2 max-md:hidden">
         <Badge variant="secondary">
@@ -549,13 +560,20 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
     hasOpfs: !!pageStorages.opfs,
     application: APPLICATION,
   });
+  type Described = { branding?: { title?: string; accent?: string } };
+  let described: Described;
   try {
-    await rt("describe");
+    described = (await rt("describe")) as Described;
   } catch {
     const [owner] = RUNTIME.split("/");
     await rt("create", { id: RUNTIME, owner, application: APPLICATION });
     await onCreate?.(start());
+    described = (await rt("describe")) as Described;
   }
+  // the header and the tab's title name the application the runtime runs
+  const { title = "", accent } = described.branding ?? {};
+  BRAND = { title, ...(accent ? { accent } : {}) };
+  if (title) document.title = title;
   // Attach (statewalker/statewalker-root#739): the snapshot names the fragments' client halves.
   // Each defines its components before the first surface arrives, and gives the adapters it
   // provides on this page's own Workspace, built with the same tokens as the runtime's.
@@ -627,8 +645,6 @@ export interface PageOptions {
   /** Runs once when the page creates its runtime: an application's first data. */
   onCreate?(page: PageStart): Promise<void> | void;
   homeProject?: string;
-  /** The application's name, in the header. */
-  brand?: string;
   /** Runs once the page shows its runtime: an application's own start (it may carry data over). */
   afterStart?(page: PageStart): Promise<void> | void;
 }
@@ -650,12 +666,10 @@ export function startPage({
   application,
   onCreate,
   homeProject,
-  brand,
   afterStart,
 }: PageOptions): void {
   configurePage({ base, runtime, application });
   HOME_PROJECT = homeProject;
-  BRAND = brand ?? "";
   // Asset icons are files of the build.
   setAssetBase(base);
   Object.assign(window, {

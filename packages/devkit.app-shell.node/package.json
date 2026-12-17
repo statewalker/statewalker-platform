@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The application shell on Node: the bundles of an application on the platform (`appBuilder`: its Worker for workerd and CellB, its Cloudflare deployment generated from the catalog, its page with the fragments' client halves and assets), the WebSocket upgrade and bridge a Node server uses, and Durable Object storages kept in files.",
+  "description": "The application shell on Node: the bundles of an application on the platform (`appBuilder`: its Worker for workerd and CellB, its Cloudflare deployment generated from the catalog, its page with the fragments' client halves and assets), the WebSocket upgrade and bridge a Node server uses, and Durable Object storages kept in files, and the hosts an application's cross-host scenario runs on (`./hosts`: Node, workerd, Cloudflare under wrangler, CellB on Node and on Bun, CellB in a headless Chromium) with the helpers its scenario shares.",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },
@@ -24,6 +24,12 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./hosts": {
+      "source": "./src/hosts/index.ts",
+      "types": "./dist/hosts/index.d.ts",
+      "import": "./dist/hosts/index.js",
+      "default": "./dist/hosts/index.js"
     }
   },
   "files": [
@@ -41,11 +47,16 @@
     "format": "biome format --write ."
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "catalog:",
     "@statewalker/cellb": "catalog:platform",
+    "@statewalker/core.access": "workspace:^",
     "@statewalker/core.app-runtime": "workspace:^",
+    "@statewalker/core.host.node": "workspace:^",
     "@statewalker/core.host.workerd": "workspace:^",
     "@statewalker/core.kernel": "workspace:^",
     "@statewalker/db-sqlite-do": "catalog:",
+    "@statewalker/webrun-biscuit": "catalog:platform",
+    "playwright-core": "catalog:",
     "rolldown": "catalog:"
   },
   "devDependencies": {

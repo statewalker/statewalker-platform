@@ -1,4 +1,4 @@
-// scripts/cellb-server.ts: CellB serving the platform's Worker over HTTP in a process of its own,
+// @statewalker/devkit.app-shell.node/hosts' cellb-server: CellB serving the platform's Worker over HTTP in a process of its own,
 // the server `node scripts/run.ts bun` runs the scenario against on Bun (statewalker-root#738).
 // Here it is checked under the runtime `CELLB_SERVER_RUNTIME` names (default this Node): a process
 // restart keeps an app runtime's files, and the WebSocket upgrade reaches the runtime's view hub.
@@ -8,11 +8,15 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { socketPort } from "@statewalker/core.app-runtime";
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import {
+  cellbProject,
+  cellbServerScript,
+  devLogin,
+  viaFetch,
+} from "@statewalker/devkit.app-shell.node/hosts";
 import { ShowExplorer } from "@statewalker/system.explorer/api";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { buildWorkerd, root } from "../scripts/build.ts";
-import { cellbProject } from "../scripts/cellb-project.ts";
-import { devLogin, viaFetch } from "../scripts/scenario.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;
@@ -28,7 +32,7 @@ let proc: ChildProcess | undefined;
 beforeAll(async () => {
   if (!existsSync(`${root}workerd/worker-node.js`)) await buildWorkerd();
   dir = mkdtempSync(`${tmpdir()}/cellb-server-`);
-  folder = cellbProject(`${dir}/project`, { DEBUG_API: "1" });
+  folder = cellbProject(root, `${dir}/project`, { DEBUG_API: "1" });
 }, 120_000);
 
 afterAll(async () => {
@@ -37,7 +41,7 @@ afterAll(async () => {
 });
 
 async function start() {
-  proc = spawn(RUNTIME, [`${root}scripts/cellb-server.ts`, folder, `${dir}/data`, String(PORT)], {
+  proc = spawn(RUNTIME, [cellbServerScript(), folder, `${dir}/data`, String(PORT)], {
     stdio: ["ignore", "inherit", "inherit"],
   });
   for (let i = 0; i < 300; i++) {
