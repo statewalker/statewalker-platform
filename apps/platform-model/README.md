@@ -151,6 +151,7 @@ node scripts/run.ts node     # the scenario, in process (`@statewalker/core.host
 node scripts/run.ts workerd  # on workerd (src/hosts/entry-workerd.ts bundled by Rolldown), restart = process restart
 node scripts/run.ts cloudflare  # the Cloudflare deployment under `wrangler dev --local`, restart = process restart
 node scripts/run.ts cellb    # on CellB (loadProject over wrangler.jsonc), restart = close and reload
+node scripts/run.ts bun      # CellB on Bun (scripts/cellb-server.ts in a Bun process), restart = process restart
 node scripts/run.ts browser  # CellB in a headless Chromium tab, restart = reload; then the page by clicks
 
 node scripts/run.ts serve browser 8080   # the page for a person: http://127.0.0.1:8080/?host=browser

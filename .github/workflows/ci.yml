@@ -74,8 +74,8 @@ jobs:
   # the notes fragment instance, across idle eviction and a process restart. One job per runtime:
   # CellB on Node (CellB 0.26, the alias @statewalker/cellb-ingress, until #172), and workerd
   # (statewalker-root#737: the npm `workerd` the pnpm catalog pins, serving a `.capnp` generated
-  # from the catalog by @statewalker/app-shell.node/workerd). CellB in Chromium and on Bun come
-  # with statewalker-root#738.
+  # from the catalog by @statewalker/app-shell.node/workerd). CellB in Chromium and on Bun run
+  # platform-model's scenario, in the `platform-model` jobs below (statewalker-root#738).
   seam2:
     name: seam 2 (${{ matrix.runtime }})
     runs-on: ubuntu-latest
@@ -128,9 +128,11 @@ jobs:
   # while its modules move to packages/ and fragments/ (#759): the `ci` job builds, typechecks and
   # tests it with every package. Here: its own Biome configuration (`biome check .`, never its
   # `lint` script, which rewrites), then each host running the same steps: Node, workerd, CellB on
-  # Node, CellB in a headless Chromium, and the Cloudflare deployment (the app runtime's Worker with
-  # service bindings to one Worker per fragment, generated from the catalog) under `wrangler dev`
-  # in local mode: no account, nothing deployed (statewalker/statewalker-root#742).
+  # Node, CellB on Bun (a Bun process serving the Worker over HTTP, a process restart as the sleep;
+  # statewalker/statewalker-root#738), CellB in a headless Chromium (a page reload as the sleep),
+  # and the Cloudflare deployment (the app runtime's Worker with service bindings to one Worker per
+  # fragment, generated from the catalog) under `wrangler dev` in local mode: no account, nothing
+  # deployed (statewalker/statewalker-root#742).
   platform-model:
     name: platform-model (${{ matrix.host }})
     runs-on: ubuntu-latest
@@ -140,7 +142,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        host: [node, workerd, cellb, browser, cloudflare]
+        host: [node, workerd, cellb, bun, browser, cloudflare]
     defaults:
       run:
         working-directory: apps/platform-model
@@ -168,6 +170,13 @@ jobs:
       - name: Chromium
         if: matrix.host == 'browser'
         run: pnpm exec playwright-core install --with-deps chromium
+
+      - name: Bun
+        if: matrix.host == 'bun'
+        uses: oven-sh/setup-bun@v2
+        with:
+          # the Bun the job was checked against; Dependabot does not move it
+          bun-version: "1.4.4"
 
       - name: Host ${{ matrix.host }}
         run: node scripts/run.ts ${{ matrix.host }}

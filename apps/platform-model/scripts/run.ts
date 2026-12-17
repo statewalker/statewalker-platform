@@ -1,5 +1,5 @@
 // PROTOTYPE: runs scripts/scenario.ts on one host:
-// `node scripts/run.ts node|workerd|cloudflare|cellb|browser`.
+// `node scripts/run.ts node|workerd|cloudflare|cellb|bun|browser`.
 //   node     the cells in this process (@statewalker/core.host.node); sleep = drop every live cell
 //   workerd  `workerd serve` with a generated config.capnp over src/hosts/entry-workerd.ts bundled by
 //            Rolldown (scripts/build.ts); only the `sqlite` files backend; sleep = process
@@ -10,6 +10,8 @@
 //            restart; storage in data/cloudflare
 //   cellb    @statewalker/cellb's loadProject over wrangler.jsonc, in this process; sleep =
 //            close the project and load it again over the same data directory (data/cellb)
+//   bun      CellB on Bun: scripts/cellb-server.ts in a Bun process over the same Worker, reached
+//            over HTTP and WebSockets; sleep = process restart; storage in data/bun
 //   browser  CellB in a Dedicated Worker of a headless Chromium page (web/, built into web/build);
 //            the scenario's calls go through the page; sleep = reload the page; then the page's
 //            UI is driven by clicks (open a note, edit, save, new note), in two tabs
@@ -25,12 +27,11 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
 import { createRequire } from "node:module";
-import { hex } from "@statewalker/core.access";
 import { type Port, Subscriber, socketPort } from "@statewalker/core.app-runtime";
 import { localHost } from "@statewalker/core.host.node";
-import { generateKeypair } from "@statewalker/webrun-biscuit";
 import { catalog } from "../apps/catalog.ts";
 import { buildCloudflare, buildWeb, buildWorkerd, root } from "./build.ts";
+import { authVars, cellbProject } from "./cellb-project.ts";
 import { fileDoStorages } from "./file-do-storage.ts";
 import { s3Target } from "./s3-target.ts";
 import {
@@ -50,17 +51,6 @@ const host = process.argv[2] ?? "node";
 type Json = any;
 
 type Fetcher = (request: Request) => Promise<Response>;
-
-/** The gateway's root key pair for one run (Q2: the Worker holds it, as secret bindings), and the
- * development issuer on (Q1). */
-const authVars = () => {
-  const keys = generateKeypair();
-  return {
-    AUTH_PUBLIC_KEY: hex(keys.publicKey),
-    AUTH_SECRET_KEY: hex(keys.secretKey),
-    AUTH_DEV: "1",
-  };
-};
 
 /** A project in a directory of this machine (the `node` backend), checked with node:fs. */
 const nodeMount = (dir: string): Mounted => {
@@ -137,6 +127,7 @@ async function runServer(
   command: string,
   args: string[],
   env: NodeJS.ProcessEnv = process.env,
+  mounts: Mounted[] = [],
 ) {
   const base = `127.0.0.1:${port}`;
   let proc: ChildProcess | undefined;
@@ -216,6 +207,7 @@ async function runServer(
       api,
       connect,
       restart,
+      mounts,
       s3: await s3Target(label),
       edge: { fetch: fetcher, login },
     });
@@ -267,22 +259,26 @@ async function runCloudflare() {
   });
 }
 
-/** A CellB project folder for this prototype's Worker: wrangler.jsonc with `vars` added (the
- * auth key pair always), the Worker one level up (CellB reads the config from the folder). */
-function cellbProject(folder: string, vars: Record<string, string> = {}): string {
-  mkdirSync(folder, { recursive: true });
-  const config = JSON.parse(
-    readFileSync(`${root}wrangler.jsonc`, "utf8").replace(/^\s*\/\/.*$/gm, ""),
+/**
+ * CellB on Bun (statewalker/statewalker-root#738): scripts/cellb-server.ts in a Bun process serves
+ * the same Worker CellB on Node loads (workerd/worker-node.js) over HTTP and WebSockets, its objects
+ * in data/bun; sleep = stopping the process and starting another over the same data. The node
+ * backend's folder is written by the Bun process and checked from this one.
+ */
+async function runBun() {
+  await buildWorkerd();
+  const data = `${root}data/bun`;
+  rmSync(data, { recursive: true, force: true });
+  mkdirSync(data, { recursive: true });
+  const folder = cellbProject(`${root}data/bun-project`, { DEBUG_API: "1" });
+  await runServer(
+    "bun",
+    8797,
+    process.env.BUN ?? "bun",
+    [`${root}scripts/cellb-server.ts`, folder, data, "8797"],
+    process.env,
+    [nodeMount(`${root}data/bun-folder`)],
   );
-  writeFileSync(
-    `${folder}/wrangler.json`,
-    JSON.stringify({
-      ...config,
-      main: "../../workerd/worker-node.js",
-      vars: { ...config.vars, ...authVars(), ...vars },
-    }),
-  );
-  return folder;
 }
 
 /** The upgrade as CellB answers it in process: the 101's webSocket is the client end. */
@@ -1137,10 +1133,13 @@ const hosts: Record<string, () => Promise<void>> = {
   workerd: runWorkerd,
   cloudflare: runCloudflare,
   cellb: runCellb,
+  bun: runBun,
   browser: runBrowser,
   serve,
 };
 const run = hosts[host];
 if (!run)
-  throw new Error(`Unknown host "${host}": node, workerd, cloudflare, cellb, browser or serve`);
+  throw new Error(
+    `Unknown host "${host}": node, workerd, cloudflare, cellb, bun, browser or serve`,
+  );
 await run();
