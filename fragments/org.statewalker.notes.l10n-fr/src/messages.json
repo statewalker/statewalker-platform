@@ -1,0 +1,23 @@
+{
+  "view.title": "Notes",
+  "view.empty": "Aucune note pour l'instant",
+  "view.copy": "Copier",
+  "view.remove": "Supprimer",
+  "newNote.title": "Nouvelle note",
+  "newNote.text": "Texte",
+  "newNote.add": "Ajouter",
+  "newNote.added": "Note ajoutée : {text}",
+  "dialog.cancel": "Annuler",
+  "copied": "Copié : {text}",
+  "error.empty": "Une note ne peut pas être vide",
+  "error.noNote": "Pas de note « {id} »",
+  "menus.view.org.statewalker.notes/show": "Notes",
+  "menus.file.org.statewalker.notes/new-note": "Nouvelle note…",
+  "settingsGroups.notes.title": "Notes",
+  "settings.sort.title": "Tri",
+  "settings.sort.description": "L'ordre des notes",
+  "settings.sort.choices.added": "Dans l'ordre d'ajout",
+  "settings.sort.choices.alphabetical": "Alphabétique",
+  "settings.copyButtons.title": "Boutons Copier",
+  "settings.copyButtons.description": "Un bouton Copier sur chaque note"
+}
