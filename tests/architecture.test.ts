@@ -346,6 +346,21 @@ describe("the platform's one structure", () => {
     expect(readme).toBe(withMap(readme, repoMap(ROOT)));
   });
 
+  it("the map lists each translated fragment's languages, from its sidecar's <locale>.json files", () => {
+    const map = repoMap(ROOT);
+    const wrong = ALL.filter((m) => m.kind === "sidecar").flatMap((m) => {
+      const host = m.folder.replace(/\.l10n$/, "");
+      const want = readdirSync(join(ROOT, m.dir, "src"))
+        .filter((f) => f.endsWith(".json"))
+        .map((f) => f.replace(/\.json$/, ""))
+        .sort()
+        .join(", ");
+      const entry = map.split("\n").find((l) => l.includes(`](fragments/${host})`));
+      return entry?.includes(`Translations: ${want}.`) ? [] : [`${host}: ${want}`];
+    });
+    expect(wrong).toEqual([]);
+  });
+
   it("every exception names a module and a rule that exist", () => {
     const folders = new Set(ALL.map((m) => m.folder));
     const unknown = Object.entries(EXCEPTIONS).flatMap(([folder, rules]) => [
