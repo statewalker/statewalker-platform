@@ -17,7 +17,7 @@
 import type { Adaptable, Level } from "./adaptable.js";
 import type { MenuItem, SettingSpec, SettingsGroup } from "./fragment.js";
 import type { JsonSchema } from "./json-schema.js";
-import type { CommandAccess } from "./tokens.js";
+import type { CommandAccess, HttpRoute } from "./tokens.js";
 import type { ViewType } from "./views.js";
 
 /** A message bundle as the registry keeps it: whose keys (namespace), from whom (source), and
@@ -73,6 +73,8 @@ export interface Command {
   access: CommandAccess;
   expose: readonly string[];
   input?: JsonSchema;
+  /** The route it answers at, under its fragment (`source`). */
+  http?: HttpRoute;
   /** `caller`: the caller's token (`CommandScope.caller`), server-side only. */
   run: (args: unknown, caller?: string) => Promise<unknown>;
 }

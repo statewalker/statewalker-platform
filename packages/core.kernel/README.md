@@ -5,7 +5,7 @@ The platform's model: the fragment format and its checks, typed tokens and keys,
 ## Provides
 
 - `.`: the fragment format (`defineFragment`, `defineSidecar`, `defineServer`, `command`, `provide`, `menu`, `setting`, `settingsGroup`, `messages`, `viewType`) and its checks (`checkKeys`, `checkRequires`, `providedIds`).
-- `.`: typed tokens (`commandToken`, `adapterToken`, `viewToken`) and keys (`splitKey`, `ownsKey`, `toolName`, `commandOfTool`).
+- `.`: typed tokens (`commandToken`, `adapterToken`, `viewToken`; a command token's `http: { method, path }` is the route it answers at, `HttpRoute`) and keys (`splitKey`, `ownsKey`, `toolName`, `commandOfTool`, `isHttpPath`, `matchHttpPath`).
 - `.`: the `Registry` of contributions, the `Workspace` with its `Project`, `Resource` and `ResourceView`, URIs (`parseUri`, `parentUri`, `childUri`, `mimeOfName`), JSON Schema `validate`, `toBase64` / `fromBase64`.
 - `.`: the catalog (`newCatalog`, `applicationOf`, `compareVersions`) and the app runtime's API tokens (`Settings`, `Vault`, `Content`, `Views`, `Access`, `PageFiles`).
 - `.`: a client's attach to an app runtime: `attachWorkspace(snapshot, link, halves)`, `snapshotOf` (the runtime's side), `proxyCommand`, `isRuntimeEvent`.

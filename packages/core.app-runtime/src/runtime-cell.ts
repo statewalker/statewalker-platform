@@ -106,6 +106,7 @@ import {
   type FilesSpec,
   isVaultRef,
   type Kv,
+  matchHttpPath,
   PageFiles,
   type Principal,
   type ProjectDeclaration,
@@ -242,6 +243,9 @@ function assertDocumentHasNoSecrets(doc: RuntimeExport): void {
 /** A refusal that answers as if the app runtime did not exist (a removed one). */
 const notFound = (name: string) => ({ status: 404 as const, error: `No app runtime ${name}` });
 
+/** A call whose arguments are not what the command takes: a 400 at the entry. */
+class BadRequest extends Error {}
+
 /** The tokens every app runtime provides itself (#runtimeAdapters). */
 const RUNTIME_PROVIDED = new Set([Settings.id, Views.id, PageFiles.id, Vault.id, Access.id]);
 
@@ -276,7 +280,9 @@ const NEEDS: Record<string, Level> = {
 /** Methods only the runtime's owner may call, whatever the rights others hold. */
 const OWNER_ONLY = new Set(["removeRuntime", "restoreRuntime"]);
 /** The methods whose URIs and replies the caller's path rules apply to. */
-const DATA = new Set(["run", "tool", "readContent", "writeContent"]);
+const DATA = new Set(["run", "tool", "httpCommand", "readContent", "writeContent"]);
+/** The methods that run a command: authorized as `run`, with the command's facts. */
+const RUNS = new Set(["run", "tool", "httpCommand"]);
 const OPERATION: Record<string, string> = {
   readContent: "read-content",
   writeContent: "write-content",
@@ -305,7 +311,7 @@ export interface AuditLine {
 }
 
 /** What `entry` answers: the method's value, or why it was refused (404: no such tool). */
-export type EntryReply = { value: unknown } | { status: 401 | 403 | 404; error: string };
+export type EntryReply = { value: unknown } | { status: 400 | 401 | 403 | 404; error: string };
 
 export interface CreateOptions {
   id: string;
@@ -1206,10 +1212,12 @@ export class RuntimeCell {
   async entry(
     token: string,
     name: string,
-    method: string,
-    args: unknown[],
+    asked: string,
+    given: unknown[],
     peer?: string,
   ): Promise<EntryReply> {
+    let method = asked;
+    let args = given;
     try {
       const removed = this.kv.get<RuntimeConfig>("config")?.removed;
       let who: { user: string; teams: string[] };
@@ -1219,15 +1227,27 @@ export class RuntimeCell {
         who = this.#authorize(token, name, method, "admin", { owner: options.owner, peer });
       } else if (removed && method !== "restoreRuntime") {
         return notFound(name);
-      } else if (method === "run" || method === "tool") {
+      } else if (RUNS.has(method) || method === "httpRoute") {
+        // a declared route is its command, its arguments the route's parameters over the rest
+        if (method === "httpRoute") {
+          const [fragment, verb, path, given] = args as [string, string, string, object?];
+          const found = this.#route(String(fragment), String(verb), String(path));
+          if (!found) return { status: 404, error: `No route ${verb} ${fragment}/${path}` };
+          method = "httpCommand";
+          args = [found.command.id, { ...given, ...found.params }];
+        }
         const command =
           method === "tool"
             ? this.#tool(String(args[0]))
-            : this.kv.get("config")
-              ? this.#ws.registry.command(String(args[0]))
-              : undefined;
+            : method === "httpCommand"
+              ? this.#httpCommand(String(args[0]))
+              : this.kv.get("config")
+                ? this.#ws.registry.command(String(args[0]))
+                : undefined;
         if (method === "tool" && !command)
           return { status: 404, error: `Unknown tool "${String(args[0])}"` };
+        if (method === "httpCommand" && !command)
+          return { status: 404, error: `No command "${String(args[0])}" over HTTP` };
         const id = command?.id ?? String(args[0]);
         who = this.#authorize(token, name, "run", command?.access ?? "write", {
           command: { id, access: command?.access ?? "write", expose: command?.expose ?? [] },
@@ -1249,7 +1269,7 @@ export class RuntimeCell {
       // not written through the content route
       const access = DATA.has(method) && this.kv.get("config") ? this.#accessFor(who) : undefined;
       if (access) {
-        const named = method === "run" || method === "tool" ? args[1] : args[0];
+        const named = RUNS.has(method) ? args[1] : args[0];
         const need = method === "writeContent" ? "write" : "read";
         for (const uri of urisIn(named)) this.#check(access, uri, need, who.user);
       }
@@ -1259,7 +1279,7 @@ export class RuntimeCell {
       ) => unknown;
       // a command acts for its caller: the token goes with the call, on the server only, to the
       // operations that authorize it themselves (a profile write)
-      const callArgs = method === "run" || method === "tool" ? [args[0], args[1], token] : args;
+      const callArgs = RUNS.has(method) ? [args[0], args[1], token] : args;
       const value = await fn.apply(this, callArgs);
       if (!access) return { value };
       // the safety net: nothing the caller may not read leaves, whatever a fragment returned
@@ -1269,6 +1289,7 @@ export class RuntimeCell {
     } catch (e) {
       // a refusal from inside the call (a protected operation) keeps its status too
       if (e instanceof AuthError) return { status: e.status, error: e.message };
+      if (e instanceof BadRequest) return { status: 400, error: e.message };
       throw e;
     }
   }
@@ -1546,6 +1567,46 @@ export class RuntimeCell {
     const errors = command.input ? validate(command.input, args) : [];
     if (errors.length) throw new Error(`Invalid arguments: ${errors.join("; ")}`);
     return await command.run(args, caller);
+  }
+
+  /** The command `id` if it is exposed to "http" (a declared route exposes it). */
+  #httpCommand(id: string) {
+    if (!this.kv.get("config")) return undefined;
+    const c = this.#ws.registry.command(id);
+    return c?.expose.includes("http") ? c : undefined;
+  }
+
+  /** The command fragment `fragment` declared for route `method` `path`, and the path's
+   * parameters. */
+  #route(fragment: string, method: string, path: string) {
+    if (!this.kv.get("config")) return undefined;
+    const registry = this.#ws.registry;
+    for (const { id } of registry.commands()) {
+      const c = registry.command(id);
+      if (!c?.http || c.source !== fragment || c.http.method !== method) continue;
+      const params = matchHttpPath(c.http.path, path);
+      if (params) return { command: c, params };
+    }
+    return undefined;
+  }
+
+  /** Runs an http-exposed command (`<prefix>/commands/<id>`, or a declared route,
+   * `<prefix>/http/<fragment>/<path>`, which the entry turns into its command): the arguments
+   * are checked against its schema before `run`. */
+  async httpCommand(id: string, args: unknown = {}, caller?: string) {
+    await this.#ready();
+    const command = this.#httpCommand(id);
+    if (!command) throw new Error(`No command "${id}" over HTTP`);
+    const errors = command.input ? validate(command.input, args) : [];
+    if (errors.length) throw new BadRequest(`Invalid arguments: ${errors.join("; ")}`);
+    return await command.run(args, caller);
+  }
+
+  /** A declared route, as the edge passes it; `entry` resolves it to `httpCommand`. */
+  httpRoute(fragment: string, method: string, path: string, args: object = {}, caller?: string) {
+    const found = this.#route(fragment, method, path);
+    if (!found) throw new Error(`No route ${method} ${fragment}/${path}`);
+    return this.httpCommand(found.command.id, { ...args, ...found.params }, caller);
   }
 
   /** The client halves of this runtime's fragments: what the page imports (scripts/build.ts). */

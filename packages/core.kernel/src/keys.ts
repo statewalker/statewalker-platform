@@ -38,3 +38,37 @@ export const MAX_TOOL_NAME = 64;
 
 /** Who may run a command as a tool: these exposures make it one. */
 export const TOOL_EXPOSURES: readonly string[] = ["agent", "mcp"];
+
+/** The methods a command's declared route may answer (`CommandToken.http`). */
+export const HTTP_METHODS: readonly string[] = ["GET", "POST", "PUT", "PATCH", "DELETE"];
+
+const SEGMENT = /^(?:[a-z0-9][a-z0-9.-]*|:[a-z][a-zA-Z0-9]*)$/;
+
+/** Whether `path` is a route's path: `/`-separated segments, each `[a-z0-9.-]` (not starting
+ * with a dot) or a parameter `:name` ("notes/:name/raw"); no leading or trailing `/`. */
+export const isHttpPath = (path: string): boolean =>
+  path.split("/").every((segment) => SEGMENT.test(segment));
+
+/** A route's path with its parameters unnamed: two routes with the same shape are one. */
+export const httpShape = (path: string): string =>
+  path
+    .split("/")
+    .map((s) => (s.startsWith(":") ? ":" : s))
+    .join("/");
+
+/** The parameters of request path `path` (its segments URI-encoded) if it matches route path
+ * `pattern`; undefined otherwise. */
+export function matchHttpPath(pattern: string, path: string): Record<string, string> | undefined {
+  const want = pattern.split("/");
+  const got = path.split("/");
+  if (want.length !== got.length) return undefined;
+  const params: Record<string, string> = {};
+  for (const [i, w] of want.entries()) {
+    const g = got[i] ?? "";
+    if (w.startsWith(":")) {
+      if (!g) return undefined;
+      params[w.slice(1)] = decodeURIComponent(g);
+    } else if (w !== g) return undefined;
+  }
+  return params;
+}
