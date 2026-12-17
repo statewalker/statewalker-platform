@@ -1,0 +1,177 @@
+// @vitest-environment jsdom
+// The client half in jsdom: the components the fragment declares, the Sharer drawing the runtime's
+// Services and running its actions, the Guest's form, and a page opened on an Invite opening the
+// Guest view without the Invite reaching the runtime.
+
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { ClientStub } from "@statewalker/webrun-views";
+import type { ComponentProps } from "@statewalker/webrun-views-react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { memoryGuestStore, memoryKeyStore, nodeMeshPlatform } from "./support/mesh.js";
+
+// Radix's Checkbox measures itself; jsdom has no ResizeObserver
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver;
+
+// this browser's IndexedDB, in memory: jsdom has none
+vi.mock("../client/mesh/browser.js", async () => {
+  const { memoryStorage } = await import("@statewalker/httpeers-hub");
+  return {
+    browserMesh: (init: { relayAddrs: string[]; invitePage: string }) => ({
+      platform: nodeMeshPlatform,
+      relayAddrs: init.relayAddrs,
+      invitePage: init.invitePage,
+      sharerKey: memoryKeyStore(),
+      hubStorage: memoryStorage(),
+      guestStore: memoryGuestStore(),
+    }),
+  };
+});
+
+const { activate, PeerShareGuest, PeerShareSharer, start } = await import("../client/client.js");
+const { pendingInvite } = await import("../client/page.js");
+const { PEERSHARE_GUEST, PEERSHARE_SHARER, ShowGuest, guestView, sharerView } = await import(
+  "../src/api.js"
+);
+const { TEXTS } = await import("../src/texts.js");
+const fragment = (await import("../src/index.js")).default;
+
+afterEach(() => {
+  document.body.innerHTML = "";
+});
+
+/** A client whose surface `id` holds `model`; `run` records the actions. */
+function clientWith(id: string, model: object) {
+  const client = new ClientStub("test");
+  vi.spyOn(client, "model").mockImplementation(((s: string) =>
+    s === id ? model : undefined) as never);
+  const run = vi.spyOn(client, "run").mockResolvedValue(undefined as never);
+  const props = { client, surfaceId: id, props: {}, node: {} } as unknown as ComponentProps;
+  return { props, run };
+}
+
+const labels = { ...TEXTS } as Record<string, string>;
+const service = {
+  id: "app",
+  name: "App",
+  kind: "bridged",
+  target: "http://localhost:3999",
+  enabled: true,
+  isDefault: true,
+};
+
+it("is the client half the fragment declares, with the shell as its assets", () => {
+  const source = fragment.client?.source ?? "";
+  expect(source).toBe("../client/client.tsx");
+  expect(existsSync(join(import.meta.dirname, "../src", source))).toBe(true);
+  expect(fragment.client?.components).toEqual([PEERSHARE_SHARER, PEERSHARE_GUEST]);
+  expect(fragment.assets).toContain("shell/relay-sw.js");
+});
+
+it("registers its components and says the tabs", () => {
+  const component = vi.fn();
+  const surface = vi.fn();
+  activate({ define: vi.fn(), component, surface } as never);
+  expect(component).toHaveBeenCalledWith(PEERSHARE_SHARER, PeerShareSharer);
+  expect(component).toHaveBeenCalledWith(PEERSHARE_GUEST, PeerShareGuest);
+  const [sharer, guest] = surface.mock.calls.map((c) => c[0]);
+  expect(sharer.match(sharerView("alice"))).toBe(true);
+  expect(sharer.match(guestView("alice"))).toBe(false);
+  expect(guest.match(guestView("alice"))).toBe(true);
+  expect(sharer.title("x", { title: "PeerShare" })).toBe("PeerShare");
+});
+
+it("the Sharer draws the Services; without a relay it cannot start; its forms run the actions", async () => {
+  const id = sharerView("alice");
+  const { props, run } = clientWith(id, {
+    title: "PeerShare",
+    name: "Dirk",
+    services: [service],
+    mesh: { relayAddrs: [], invitePage: "" },
+    labels,
+    status: "A website must use https://",
+  });
+  render(<PeerShareSharer {...props} />);
+  expect(screen.getByText("App")).toBeTruthy();
+  expect(screen.getByText("http://localhost:3999")).toBeTruthy();
+  expect(screen.getByText(labels["sharer.no-relay"] as string)).toBeTruthy();
+  expect((screen.getByText(labels["sharer.start"] as string) as HTMLButtonElement).disabled).toBe(
+    true,
+  );
+  expect(screen.getByTestId("sharing-state").textContent).toBe(labels["sharer.off"]);
+  expect(screen.getByRole("alert").textContent).toBe("A website must use https://");
+
+  // the name
+  fireEvent.change(screen.getByLabelText(labels["sharer.name"] as string), {
+    target: { value: "Dirk B." },
+  });
+  fireEvent.click(screen.getAllByText(labels["sharer.save"] as string)[0] as HTMLElement);
+  expect(run).toHaveBeenLastCalledWith(id, { name: "set-name", context: { name: "Dirk B." } });
+
+  // hide it from Guests
+  fireEvent.click(screen.getByLabelText(labels["services.shown"] as string));
+  expect(run).toHaveBeenLastCalledWith(id, {
+    name: "toggle",
+    context: { id: "app", enabled: false },
+  });
+
+  // share another one
+  fireEvent.click(screen.getByText(labels["services.add"] as string));
+  fireEvent.change(await screen.findByLabelText(labels["services.name"] as string), {
+    target: { value: "Docs" },
+  });
+  fireEvent.change(screen.getByLabelText(labels["services.address"] as string), {
+    target: { value: "http://localhost:4000" },
+  });
+  fireEvent.click(within(screen.getByRole("dialog")).getByText(labels["services.save"] as string));
+  expect(run).toHaveBeenLastCalledWith(id, {
+    name: "add",
+    context: { name: "Docs", kind: "bridged", target: "http://localhost:4000", isDefault: false },
+  });
+
+  // remove asks first
+  fireEvent.click(screen.getByLabelText(`${labels["services.remove"]} App`));
+  fireEvent.click(await screen.findByRole("button", { name: labels["services.remove"] as string }));
+  expect(run).toHaveBeenLastCalledWith(id, { name: "remove", context: { id: "app" } });
+});
+
+it("the Guest asks for a link, and says when it is not an Invite", async () => {
+  const id = guestView("claudia");
+  const { props } = clientWith(id, {
+    title: "PeerShare Invite",
+    mesh: { relayAddrs: [], invitePage: "" },
+    labels,
+  });
+  render(<PeerShareGuest {...props} />);
+  // the view resumes a saved session first: none here
+  const join = await screen.findByText(labels["guest.join"] as string);
+  await waitFor(() => expect((join as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.change(screen.getByLabelText(labels["guest.link"] as string), {
+    target: { value: "http://localhost:8795/#nothing" },
+  });
+  fireEvent.click(join);
+  await waitFor(() =>
+    expect(screen.getByRole("alert").textContent).toMatch(/not a PeerShare invite/),
+  );
+});
+
+it("a page opened on an Invite opens the Guest view, and keeps the Invite from the runtime", async () => {
+  history.replaceState(null, "", "/?app=peershare#join=abc&from=Dirk");
+  const run = vi.fn().mockResolvedValue({ surfaceId: guestView("claudia") });
+  await start({ run } as never);
+  expect(run).toHaveBeenCalledWith(ShowGuest.id, {});
+  expect(JSON.stringify(run.mock.calls)).not.toContain("join=");
+  expect(location.hash).toBe("");
+  expect(location.search).toBe("?app=peershare");
+  expect(pendingInvite()).toBe("http://localhost:3000/?app=peershare#join=abc&from=Dirk");
+  expect(pendingInvite()).toBeUndefined();
+  // a page without one opens nothing
+  run.mockClear();
+  await start({ run } as never);
+  expect(run).not.toHaveBeenCalled();
+});

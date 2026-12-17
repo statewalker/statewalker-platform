@@ -74,9 +74,10 @@ export const TEXTS = {
   "proxy.unchecked": "Not checked yet",
   "proxy.checking": "Reaching the proxy…",
   "proxy.ok": "Proxy connected",
-  "proxy.down": "No proxy is running at that address",
-  "proxy.refused": "The proxy refused the key",
-  "proxy.blocked": "Your browser blocked local network access",
+  "proxy.bridge-not-running": "No proxy is running at that address",
+  "proxy.token-rejected": "The proxy refused the key",
+  "proxy.permission-needed":
+    "Your browser blocked local network access: allow it for this site, then check again.",
   "proxy.unsupported": "This browser cannot reach the local proxy: use Chrome or Firefox.",
   // the Guest
   "guest.no-link": "Open an invite link to join someone's services.",

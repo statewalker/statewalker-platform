@@ -1,0 +1,335 @@
+// What the page holds for PeerShare's two views, one of each per member of the page's runtime
+// (sandclaw's peershare.app sharer-app.tsx and guest-app.tsx): the Sharer's Services served and
+// probed, its hub and its local proxy; the Guest's session and its open session origins. Each is
+// an external store (React's `useSyncExternalStore`): the components read a snapshot and act
+// through methods. Both live as long as the page: sharing stops with the tab, not with the view.
+
+import type { SharedService } from "../src/api.js";
+import { GuestSession } from "./mesh/guest.js";
+import { upstreamKinds } from "./mesh/kinds.js";
+import { SharedServices } from "./mesh/services.js";
+import { SharerHub } from "./mesh/sharing.js";
+import type {
+  GuestRecord,
+  GuestState,
+  MeshInit,
+  ServiceHealth,
+  SharingState,
+} from "./mesh/types.js";
+import {
+  checkProxy,
+  type ProxyPage,
+  type ProxySettings,
+  type ProxyStatus,
+  saveProxySettings,
+} from "./proxy.js";
+
+/** What a view gives the page: the relay and the page Invites open (empty: this page). */
+export interface MeshSettings {
+  relayAddrs: string[];
+  invitePage: string;
+}
+
+/** How a page builds its mesh state for a member (IndexedDB in a browser, memory in tests). */
+export type MeshFactory = (user: string, settings: MeshSettings) => MeshInit;
+
+class Store<S> {
+  private readonly listeners = new Set<() => void>();
+  protected state: S;
+  constructor(initial: S) {
+    this.state = initial;
+  }
+  getSnapshot = (): S => this.state;
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+  protected set(patch: Partial<S>) {
+    this.state = { ...this.state, ...patch };
+    for (const l of this.listeners) l();
+  }
+}
+
+export interface SharerSnapshot {
+  sharing: SharingState;
+  /** Start is under way (reaching the relay). */
+  starting: boolean;
+  /** Why the last Start or Invite failed. */
+  error: string;
+  guests: GuestRecord[];
+  invite?: { url: string; expiresAt: number };
+  health: Record<string, ServiceHealth>;
+  proxy: ProxySettings;
+  proxyStatus: ProxyStatus;
+}
+
+const message = (e: unknown) => String((e as Error)?.message ?? e);
+
+/** The Sharer in this page: the runtime's Services, served at `/s` on the hub this page is. */
+export class SharerPage extends Store<SharerSnapshot> {
+  private readonly table: SharedServices;
+  private hub: SharerHub | undefined;
+  private mesh: MeshInit | undefined;
+  private settingsKey = "";
+  private name = "";
+  private checked = false;
+  private latestCheck = 0;
+
+  constructor(
+    private readonly user: string,
+    private readonly makeMesh: MeshFactory,
+    private readonly win: ProxyPage,
+    proxy: ProxySettings,
+    private readonly fetcher: typeof fetch = (...a) => fetch(...a),
+  ) {
+    super({
+      sharing: { sharing: false },
+      starting: false,
+      error: "",
+      guests: [],
+      health: {},
+      proxy,
+      proxyStatus: "unchecked",
+    });
+    const kinds = upstreamKinds(() => {
+      // The first request through the proxy checks it: opening the view never probes this machine.
+      if (!this.checked) void this.checkProxy();
+      const { url, key } = this.state.proxy;
+      return { base: url, token: key };
+    });
+    this.table = new SharedServices(
+      kinds,
+      () => this.name,
+      () => this.refresh(),
+    );
+  }
+
+  /** The Services, the name and the mesh's settings, as the Sharer view has them now. */
+  update(services: readonly SharedService[], name: string, settings: MeshSettings): void {
+    this.name = name;
+    const key = JSON.stringify(settings);
+    if (key !== this.settingsKey) {
+      this.settingsKey = key;
+      this.mesh = settings.relayAddrs.length ? this.makeMesh(this.user, settings) : undefined;
+    }
+    this.table.set(services);
+  }
+
+  /** Whether a relay is set: without one, nothing can be shared. */
+  get ready(): boolean {
+    return this.mesh != null;
+  }
+
+  async start(): Promise<void> {
+    if (this.hub || !this.mesh || this.state.starting) return;
+    this.set({ starting: true, error: "" });
+    const hub = new SharerHub(
+      this.mesh,
+      this.table.mount(),
+      () => this.name || "PeerShare",
+      () => this.refresh(),
+    );
+    try {
+      await hub.start();
+      this.hub = hub;
+    } catch (e) {
+      await hub.stop().catch(() => {});
+      this.set({ error: message(e) });
+    } finally {
+      this.set({ starting: false });
+      this.refresh();
+    }
+  }
+
+  async stop(): Promise<void> {
+    const hub = this.hub;
+    this.hub = undefined;
+    await hub?.stop();
+    this.set({ invite: undefined });
+    this.refresh();
+  }
+
+  async invite(): Promise<void> {
+    if (!this.hub) return;
+    try {
+      this.set({ invite: await this.hub.invite(), error: "" });
+    } catch (e) {
+      this.set({ error: message(e) });
+    }
+  }
+
+  revoke(peerId: string): void {
+    this.hub?.revoke(peerId);
+  }
+
+  probe(id: string): Promise<void> {
+    return this.table.probe(id);
+  }
+
+  saveProxy(next: ProxySettings): void {
+    saveProxySettings(this.win, next);
+    this.set({ proxy: next });
+    void this.checkProxy();
+  }
+
+  async checkProxy(): Promise<void> {
+    this.checked = true;
+    // Only the latest check may report: an older one (a filtered port hangs) must not overwrite it.
+    const run = ++this.latestCheck;
+    this.set({ proxyStatus: "checking" });
+    const status = await checkProxy(this.state.proxy, this.fetcher);
+    if (run === this.latestCheck) this.set({ proxyStatus: status });
+  }
+
+  private refresh(): void {
+    const health: Record<string, ServiceHealth> = {};
+    for (const s of this.table.list()) {
+      const h = this.table.healthOf(s.id);
+      if (h) health[s.id] = h;
+    }
+    this.set({
+      sharing: this.hub?.state() ?? { sharing: false },
+      guests: this.hub?.guests() ?? [],
+      health,
+    });
+  }
+}
+
+export interface GuestSnapshot {
+  guest: GuestState;
+  /** Under way: a Join, a Resume or a Close. */
+  busy: boolean;
+  /** The Sharer's Services, as the Guest's last catalog read had them. */
+  services: { id: string; name: string; isDefault: boolean; paused: boolean }[];
+  /** Each opened Service's session URL. */
+  sessions: Record<string, string>;
+  error: string;
+}
+
+/** The Guest in this page: its session on a Sharer's mesh, and the session origins it opened. */
+export class GuestPage extends Store<GuestSnapshot> {
+  private session: GuestSession | undefined;
+  private settingsKey = "";
+  private readonly opening = new Map<string, Promise<void>>();
+  private readonly closers: Array<() => Promise<void>> = [];
+  private catalogVersion = -1;
+
+  constructor(
+    private readonly user: string,
+    private readonly makeMesh: MeshFactory,
+    private readonly openSession: (
+      serviceId: string,
+      handler: (request: Request) => Promise<Response>,
+    ) => Promise<{ url(path?: string): string; close(): Promise<void> }>,
+  ) {
+    super({ guest: { stage: "no-link" }, busy: false, services: [], sessions: {}, error: "" });
+  }
+
+  /** The mesh's settings, as the Guest view has them. The relay a Guest joins through comes from
+   * its Invite; the settings only name the page Invites open. */
+  update(settings: MeshSettings): void {
+    const key = JSON.stringify(settings);
+    if (key === this.settingsKey && this.session) return;
+    this.settingsKey = key;
+    if (this.session) return;
+    this.session = new GuestSession(this.makeMesh(this.user, settings), () => this.changed());
+  }
+
+  async join(link: string): Promise<void> {
+    await this.run(() => this.required().join(link));
+  }
+
+  async resume(): Promise<void> {
+    await this.run(() => this.required().resume());
+  }
+
+  async close(): Promise<void> {
+    await this.run(async () => {
+      await this.closeSessions();
+      return this.required().closeSession();
+    });
+  }
+
+  /** The session URL of a Service, opening its origin the first time it is shown. */
+  open(serviceId: string): void {
+    if (this.state.sessions[serviceId] || this.opening.has(serviceId)) return;
+    const session = this.required();
+    const opened = this.openSession(serviceId, (request) =>
+      session.fetchService(serviceId, request),
+    )
+      .then((s) => {
+        this.closers.push(() => s.close());
+        this.set({ sessions: { ...this.state.sessions, [serviceId]: s.url("/") } });
+      })
+      .catch((e) => this.set({ error: message(e) }))
+      .finally(() => this.opening.delete(serviceId));
+    this.opening.set(serviceId, opened);
+  }
+
+  /** A socket a session frame asked for, over the mesh. */
+  socket(serviceId: string, path: string, protocols: string[]) {
+    return this.required().openSocket(serviceId, path, protocols);
+  }
+
+  private required(): GuestSession {
+    if (!this.session) throw new Error("PeerShare's Guest view has not loaded yet.");
+    return this.session;
+  }
+
+  private async run(fn: () => Promise<GuestState>): Promise<void> {
+    this.set({ busy: true, error: "" });
+    try {
+      this.set({ guest: await fn() });
+      await this.readCatalog();
+    } catch (e) {
+      this.set({ error: message(e) });
+    } finally {
+      this.set({ busy: false });
+    }
+  }
+
+  private changed(): void {
+    const guest = this.session?.state() ?? { stage: "no-link" as const };
+    this.set({ guest });
+    if ((guest.catalogVersion ?? 0) !== this.catalogVersion) void this.readCatalog();
+  }
+
+  private async readCatalog(): Promise<void> {
+    const session = this.session;
+    const guest = session?.state();
+    if (!session || guest?.stage !== "joined") {
+      if (this.state.services.length) this.set({ services: [] });
+      return;
+    }
+    this.catalogVersion = guest.catalogVersion ?? 0;
+    const services = await session.catalog().catch(() => this.state.services);
+    this.set({ services });
+  }
+
+  private async closeSessions(): Promise<void> {
+    const closers = this.closers.splice(0);
+    await Promise.all(closers.map((c) => c().catch(() => {})));
+    this.set({ sessions: {} });
+  }
+}
+
+/** An Invite the page was opened with (`#join=…`), taken from the address bar so it does not stay
+ * on screen or in the history. It never reaches the runtime: the Guest view joins it. */
+let pending: string | undefined;
+
+export function takeInvite(win: Pick<ProxyPage, "location" | "history"> & { location: Location }) {
+  const fragment = new URLSearchParams(win.location.hash.slice(1));
+  if (!fragment.has("join")) return false;
+  pending = win.location.href;
+  win.history.replaceState(null, "", win.location.pathname + win.location.search);
+  return true;
+}
+
+/** The pending Invite, once. */
+export function pendingInvite(): string | undefined {
+  const link = pending;
+  pending = undefined;
+  return link;
+}
