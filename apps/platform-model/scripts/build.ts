@@ -145,7 +145,7 @@ export async function buildWeb(): Promise<void> {
   // The page and the fragments' client halves, in one build: what they share (React, CodeMirror,
   // PortableText) is one chunk (chunks/), loaded once, so a client half may render with the page's
   // React. Each client half is fragments/<folder>/<client.source> -> build/fragments/<id>.js.
-  const input: Record<string, string> = { app: `${root}web/app.tsx` };
+  const input: Record<string, string> = { app: `${root}web/main.tsx` };
   const fragments = catalogFragments();
   for (const { folder, fragment } of fragments)
     if (fragment.client) input[`fragments/${fragment.id}`] = `${folder}/${fragment.client.source}`;

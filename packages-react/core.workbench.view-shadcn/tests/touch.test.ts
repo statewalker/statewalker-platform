@@ -1,7 +1,7 @@
 // The page's long press (#635): a finger held on a row presses it once, after LONG_PRESS_MS,
 // and the click its release makes is swallowed; a moving finger scrolls; a mouse never presses.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LONG_PRESS_MS, longPress } from "../web/touch.ts";
+import { LONG_PRESS_MS, longPress } from "../src/touch.js";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());

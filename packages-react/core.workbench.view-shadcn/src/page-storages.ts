@@ -18,8 +18,8 @@ import { servePageFiles } from "@statewalker/core.runtime-storage";
 import { Mount } from "@statewalker/system.files/api";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { BrowserFilesApi } from "@statewalker/webrun-files-browser";
-import { connect, rt, run } from "./platform.ts";
-import { pageVault } from "./vault.tsx";
+import { connect, rt, run } from "./platform.js";
+import { pageVault } from "./vault.js";
 
 type Permissioned = FileSystemDirectoryHandle & {
   queryPermission?(o: { mode: string }): Promise<PermissionState>;

@@ -28,8 +28,8 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { Dialog } from "./dialog.tsx";
-import { runPageItem } from "./page-actions.ts";
+import { Dialog } from "./dialog.js";
+import { runPageItem } from "./page-actions.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
 type Json = any;

@@ -13,6 +13,8 @@
 @source "../../../fragments/*/src/**";
 @source "../../../fragments/*/client/**";
 @source "../web";
+/* the page (statewalker-root#759, S11) */
+@source "../node_modules/@statewalker/core.workbench.view-shadcn/src";
 @source "../node_modules/@statewalker/webrun-views-react/src";
 
 @custom-variant dark (&:is(.dark *));

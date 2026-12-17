@@ -32,9 +32,9 @@ import {
   mountBrowserStorage,
   mountLocalFolder,
   pageStorages,
-} from "./page-storages.ts";
-import { run } from "./platform.ts";
-import { type LongPress, longPress } from "./touch.ts";
+} from "./page-storages.js";
+import { run } from "./platform.js";
+import { type LongPress, longPress } from "./touch.js";
 import {
   dragProps,
   runOn,
@@ -44,7 +44,7 @@ import {
   useModel,
   useNarrow,
   useT,
-} from "./workbench.tsx";
+} from "./workbench.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
 type Json = any;
