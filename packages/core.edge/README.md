@@ -4,8 +4,7 @@ The platform's one edge, host-free: sign-in (the development issuer), the gatewa
 
 ## Provides
 
-- `edge(request, env, peer?)`: the routes `POST /auth/dev-login` (only when `AUTH_DEV` is `"1"`), `POST /api/runtime/<method>` (public methods only), `GET`/`PUT /api/runtime/content`, `POST /api/runtime/attach`, the upgrades `/ws/runtime|events|storage/<name>`, `POST /mcp/<user>/<name>`, and `POST /debug/<kind>/<method>` (only when `DEBUG_API` is `"1"`). Every `/api`, `/ws` and `/mcp` route needs a token: none, a forged or an expired one is a 401; the app runtime then authorizes the request (403).
-- `mcp(request, enter)`: the runtime's `mcp`-exposed commands as an MCP server.
+- `edge(request, env, peer?)`: the routes `POST /auth/dev-login` (only when `AUTH_DEV` is `"1"`), `POST /api/runtime/<method>` (public methods only), `GET`/`PUT /api/runtime/content`, `POST /api/runtime/attach`, the upgrades `/ws/runtime|events|storage/<name>`, `POST /mcp/<user>/<name>` (the runtime's `mcp`-exposed commands as an MCP server, `src/mcp.ts`, reached only through `edge`), and `POST /debug/<kind>/<method>` (only when `DEBUG_API` is `"1"`). Every `/api`, `/ws` and `/mcp` route needs a token: none, a forged or an expired one is a 401; the app runtime then authorizes the request (403).
 
 ## Requires
 
@@ -19,4 +18,4 @@ A host passes its requests and its `Env` (the `RUNTIME`, `FRAGMENT` and `PROFILE
 
 ## Test
 
-`tests/edge.test.ts`: unknown routes, the token requirement, public and non-public methods, the dev and debug switches, no WebSocket across peers, MCP `tools/list`. More in `apps/platform-model/test/edge.test.ts` and `mcp.test.ts`. `pnpm test`.
+`tests/edge.test.ts`: unknown routes, the token requirement, public and non-public methods, the dev and debug switches, no WebSocket across peers, MCP `tools/list`; `tests/entry.test.ts`: the entry exports `edge` alone. More in `apps/platform-model/test/edge.test.ts` and `mcp.test.ts`. `pnpm test`.

@@ -110,7 +110,7 @@ registry. It holds no host code.
 the token check, the runtime's public methods, the content route, the WebSocket upgrades and the
 runtime's MCP server.
 
-**Provides.** `edge(request, env, peer?)`, `mcp(request, enter)`.
+**Provides.** `edge(request, env, peer?)`, its one function; its MCP server is internal.
 **Requires.** `core.access`, `core.app-runtime`.
 
 **Used by.** `core.host.node` (`localHost().fetch`) and `core.host.workerd` (the runtime Worker's
