@@ -6,6 +6,7 @@ import { command, menu } from "@statewalker/core.kernel";
 import {
   AnswerRequest,
   CancelRun,
+  DeclineRequest,
   LIBRARY_TYPE,
   ListProcesses,
   ListRuns,
@@ -15,6 +16,7 @@ import {
   ShowProcesses,
   ShowRuns,
   StartRun,
+  TerminateRun,
 } from "./api.js";
 import type { Link } from "./server.js";
 import { openFor, refresh, viewIds } from "./views.js";
@@ -60,6 +62,24 @@ export const commands = (f: Link) => [
       return answered;
     },
     "Answer Request",
+  ),
+  command(
+    DeclineRequest,
+    async (scope, { run, key, reason }) => {
+      const declined = await f.server.decline(scope.runtime.principal(), run, key, reason);
+      await refresh(scope.workspace);
+      return declined;
+    },
+    "Decline Request",
+  ),
+  command(
+    TerminateRun,
+    async (scope, { run }) => {
+      const terminated = await f.server.terminate(scope.runtime.principal(), run);
+      await refresh(scope.workspace);
+      return terminated;
+    },
+    "Terminate Run",
   ),
   command(
     CancelRun,

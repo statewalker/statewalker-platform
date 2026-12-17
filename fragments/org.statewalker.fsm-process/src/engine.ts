@@ -73,6 +73,8 @@ export class AccessRefused extends Error {
 type Definition = {
   description: string;
   parameters: string[];
+  /** The parameters a start must give (not empty). */
+  required?: string[];
   /** The path a run waits at, and its request; none: it ends at once. */
   waits?: { path: string[]; request: Omit<OpenRequest, "surface" | "instance" | "visit"> };
 };
@@ -82,6 +84,7 @@ const LIBRARY: Record<string, Definition> = {
   review: {
     description: "Asks for an approval",
     parameters: ["title"],
+    required: ["title"],
     waits: {
       path: ["review", "approve"],
       request: {
@@ -136,6 +139,7 @@ export function standInEngine(kv: Kv, policy: AccessPolicy, now: () => number = 
           version: 1,
           description: d.description,
           parameters: d.parameters,
+          required: d.required ?? [],
         }));
     },
 
@@ -143,6 +147,9 @@ export function standInEngine(kv: Kv, policy: AccessPolicy, now: () => number = 
       check(actor, "process.start", { process });
       const d = LIBRARY[process];
       if (!d) throw new RangeError(`No process ${process}`);
+      for (const p of d.required ?? [])
+        if (String(params[p] ?? "").trim() === "")
+          throw new RangeError(`${process}: ${p} is required`);
       const seq = (kv.get<number>("seq") ?? 0) + 1;
       kv.put("seq", seq);
       const run = `r${String(seq).padStart(4, "0")}`;
@@ -201,6 +208,27 @@ export function standInEngine(kv: Kv, policy: AccessPolicy, now: () => number = 
       if (!r.requests.some((q) => q.key === key)) throw new RangeError(`No request ${key}`);
       r.result = value;
       end(r, "completed");
+      save(r);
+      return info(r);
+    },
+
+    /** Declines a request with a reason: the process goes on as it handles a decline (the
+     * stand-in's end). */
+    decline(actor: Actor, run: string, key: string, reason: string): RunInfo {
+      const r = load(run);
+      check(actor, "run.answer", targetOf(r));
+      if (!r.requests.some((q) => q.key === key)) throw new RangeError(`No request ${key}`);
+      if (!reason.trim()) throw new RangeError("A decline needs a reason");
+      r.result = { declined: reason.trim() };
+      end(r, "completed");
+      save(r);
+      return info(r);
+    },
+
+    terminate(actor: Actor, run: string): RunInfo {
+      const r = load(run);
+      check(actor, "run.terminate", targetOf(r));
+      if (r.live) end(r, "terminated");
       save(r);
       return info(r);
     },

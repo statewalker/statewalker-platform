@@ -109,8 +109,8 @@ export const views = (f: Link) => [
       const processes: LibraryProcess[] = await f.server.processes(ownerOf(object));
       const process = processes.find((p) => p.name === object.params.process);
       if (!process) throw new RangeError(`No process ${object.params.process} to start`);
-      const { name, hash, version, description, parameters } = process;
-      object.data.process = { name, hash, version, description, parameters };
+      const { name, hash, version, description, parameters, required } = process;
+      object.data.process = { name, hash, version, description, parameters, required };
       object.data.status ??= "";
       for (const p of parameters) object.fields[draftField(p)] ??= "";
     },
@@ -200,8 +200,26 @@ export const views = (f: Link) => [
           await refresh(scope.workspace, object.id);
         });
       },
-      async [A.terminate]({ object }) {
-        object.data.status = "Terminate needs the engine (statewalker-root#785)";
+      async [A.terminate]({ object, scope }) {
+        await guarded(object, async () => {
+          await f.server.terminate(scope.runtime.principal(), object.params.run);
+          await refresh(scope.workspace, object.id);
+        });
+      },
+      async [A.answer]({ object, input, scope }) {
+        await guarded(object, async () => {
+          const who = scope.runtime.principal();
+          await f.server.answer(who, object.params.run, String(input.key), input.value);
+          await refresh(scope.workspace, object.id);
+        });
+      },
+      async [A.decline]({ object, input, scope }) {
+        await guarded(object, async () => {
+          const who = scope.runtime.principal();
+          const reason = String(input.reason ?? "");
+          await f.server.decline(who, object.params.run, String(input.key), reason);
+          await refresh(scope.workspace, object.id);
+        });
       },
     },
   }),

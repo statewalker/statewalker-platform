@@ -32,6 +32,14 @@ export const server = defineServer({
     const { actor, engine } = engineFor(kv, who);
     return engine.answer(actor, run, key, value);
   },
+  decline: ({ kv }, who: Principal, run: string, key: string, reason: string) => {
+    const { actor, engine } = engineFor(kv, who);
+    return engine.decline(actor, run, key, reason);
+  },
+  terminate: ({ kv }, who: Principal, run: string) => {
+    const { actor, engine } = engineFor(kv, who);
+    return engine.terminate(actor, run);
+  },
   cancel: ({ kv }, who: Principal, run: string) => {
     const { actor, engine } = engineFor(kv, who);
     return engine.cancel(actor, run);

@@ -31,13 +31,17 @@ export const EXPLORER_COMPONENTS = {
   run: "RunView",
 } as const;
 
-/** The actions, by surface, as the engine's explorer names them. */
+/** The actions, by surface, as the engine's explorer names them; `answer` and `decline` are the
+ * run's requests', which the engine answers on its state views (here on the run's view until
+ * #788 opens each request as a view of its own). */
 export const EXPLORER_ACTIONS = {
   choose: "choose",
   start: "start",
   open: "open",
   cancel: "cancel",
   terminate: "terminate",
+  answer: "answer",
+  decline: "decline",
 } as const;
 
 /** `library` `/processes`: a process the principal may start. */
@@ -49,6 +53,8 @@ export interface LibraryProcess {
   description: string;
   /** Its parameters, each a draft of the Start form at `/draft/<name>`. */
   parameters: string[];
+  /** The parameters a start must give. */
+  required: string[];
 }
 
 export interface RunInfo {
@@ -122,7 +128,16 @@ export const AnswerRequest = commandToken<{ run: string; key: string; value: unk
   `${ID}/answer`,
   { access: "write", expose: ["agent"] },
 );
+export const DeclineRequest = commandToken<{ run: string; key: string; reason: string }, RunInfo>(
+  `${ID}/decline`,
+  { access: "write", expose: ["agent"] },
+);
 export const CancelRun = commandToken<{ run: string }, RunInfo>(`${ID}/cancel`, {
   access: "write",
+  expose: ["agent"],
+});
+/** Ends a live run at once: the app runtime's owners only (`admin`). */
+export const TerminateRun = commandToken<{ run: string }, RunInfo>(`${ID}/terminate`, {
+  access: "admin",
   expose: ["agent"],
 });
