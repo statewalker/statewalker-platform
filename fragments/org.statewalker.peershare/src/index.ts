@@ -39,5 +39,15 @@ export default defineFragment({
   settings: defaults,
   requires: [L10n, Views],
   server,
+  // its client half: the Sharer and the Guest, the mesh in the page (client/client.tsx)
+  client: { source: "../client/client.tsx", components: ["PeerShareSharer", "PeerShareGuest"] },
+  // the session shell (scripts/build-shell.mjs): what every session origin serves at its root
+  assets: [
+    "shell/relay.html",
+    "shell/relay-sw.js",
+    "shell/index.html",
+    "shell/_shell/relay.js",
+    "shell/_shell/ws-shim.js",
+  ],
   contributes: (f) => [...views(f), ...commands(f), ...menus(), ...settings()],
 });

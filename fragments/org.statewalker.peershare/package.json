@@ -38,7 +38,7 @@
     "client"
   ],
   "scripts": {
-    "build": "tsdown",
+    "build": "tsdown && node scripts/build-shell.mjs",
     "dev": "tsdown --watch",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -61,6 +61,7 @@
     "@statewalker/system.l10n": "workspace:^",
     "@statewalker/system.workbench": "workspace:^",
     "@statewalker/ui.view.shadcn": "workspace:^",
+    "@statewalker/webrun-http-browser": "catalog:",
     "@statewalker/webrun-http-proxy": "catalog:",
     "@statewalker/webrun-views": "catalog:",
     "@statewalker/webrun-views-react": "catalog:",
@@ -84,6 +85,7 @@
     "react": "catalog:",
     "react-dom": "catalog:",
     "rimraf": "catalog:",
+    "rolldown": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
