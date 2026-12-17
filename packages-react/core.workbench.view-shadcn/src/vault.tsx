@@ -7,8 +7,8 @@
 import { vaultAgent } from "@statewalker/core.vault";
 import { Button, Input, Label } from "@statewalker/ui.view.shadcn";
 import { useState, useSyncExternalStore } from "react";
-import { Dialog } from "./dialog.tsx";
-import { useT } from "./workbench.tsx";
+import { Dialog } from "./dialog.js";
+import { useT } from "./workbench.js";
 
 interface Prompt {
   create: boolean;

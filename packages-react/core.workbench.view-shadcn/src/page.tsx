@@ -1,4 +1,4 @@
-// PROTOTYPE: the page. It holds no application logic: it connects to its app runtime's view hub
+// The page (an application's, through its web/main.tsx: `startPage`). It holds no application logic: it connects to its app runtime's view hub
 // as one subscriber (another tab or an agent is another), and shows every surface the hub sends.
 //
 //   - the state: webrun-views' ClientStub (writes and runs, pending, refusals), mirrored into
@@ -55,17 +55,28 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createRoot } from "react-dom/client";
-import { pageRegistry } from "./components.tsx";
-import { type DirectoryLike, migrateFilesAppData } from "./files-app-data.ts";
+import { pageRegistry } from "./components.js";
 import {
   mountBrowserStorage,
   mountLocalFolder,
   pageStorages,
   servePageStorages,
-} from "./page-storages.ts";
-import { APPLICATION, BOOT, call, connect, content, HOST, RUNTIME, rt, run } from "./platform.ts";
-import { pageVault, VaultDialog } from "./vault.tsx";
-import { PageItems, PageTexts, runOn, useModel, useNarrow, useT } from "./workbench.tsx";
+} from "./page-storages.js";
+import {
+  APPLICATION,
+  BASE,
+  BOOT,
+  call,
+  configurePage,
+  connect,
+  content,
+  HOST,
+  RUNTIME,
+  rt,
+  run,
+} from "./platform.js";
+import { pageVault, VaultDialog } from "./vault.js";
+import { PageItems, PageTexts, runOn, useModel, useNarrow, useT } from "./workbench.js";
 
 const EXPLORER = "explorer";
 const PROPERTIES = "properties";
@@ -291,7 +302,8 @@ function Stack({ mirror, client }: { mirror: SurfaceMirror; client: ClientStub }
   }, [active, client]);
   useEffect(() => {
     const added = ids.filter((id) => !seen.includes(id) && id !== EXPLORER);
-    if (added.length) setActive(added[added.length - 1]);
+    const last = added.at(-1);
+    if (last) setActive(last);
     else if (!ids.includes(active)) setActive(EXPLORER);
     setSeen(ids);
   }, [ids, seen, active]);
@@ -460,13 +472,13 @@ function Shell({ client, registry }: AppProps) {
   );
 }
 
-async function boot() {
+async function boot(seed: Readonly<Record<string, string>>, afterStart: PageOptions["afterStart"]) {
   try {
     await rt("describe");
   } catch {
     const [owner] = RUNTIME.split("/");
     await rt("create", { id: RUNTIME, owner, application: APPLICATION });
-    for (const [uri, text] of Object.entries(SEED)) await run(WriteFile, { uri, text });
+    for (const [uri, text] of Object.entries(seed)) await run(WriteFile, { uri, text });
   }
   // Attach (statewalker/statewalker-root#739): the snapshot names the fragments' client halves.
   // Each defines its components before the first surface arrives, and gives the adapters it
@@ -476,7 +488,7 @@ async function boot() {
   const snapshot = (await rt("attach")) as AttachSnapshot;
   const halves: ClientHalf[] = [];
   for (const { id, module } of snapshot.clients) {
-    const url = new URL(module, import.meta.url).href; // this module runs as build/app.js
+    const url = new URL(module, BASE).href; // the build holds the client halves
     const half = (await import(/* @vite-ignore */ url)) as ClientModule;
     half.activate?.(page);
     halves.push({ id, contributes: half.contributes });
@@ -516,59 +528,63 @@ async function boot() {
   );
   await run(ShowWorkbench, {});
   await run(ShowExplorer, {});
-  // apps/files' data in this browser (served at its origin), carried over once (files-app-data.ts)
-  if (APPLICATION === "org.statewalker.app.files") {
-    const opfs = pageStorages.opfs ? await navigator.storage.getDirectory() : undefined;
-    await migrateFilesAppData({
-      storage: localStorage,
-      opfs: opfs as unknown as DirectoryLike | undefined,
-      run: (command, args) => rt("run", command.id, args),
-      taken: async () => {
-        const { projects } = (await rt("describe")) as {
-          projects: (string | { name: string; mountPoint?: string })[];
-        };
-        return projects.flatMap((p) =>
-          typeof p === "string" ? [p] : [p.name, p.mountPoint ?? p.name],
-        );
-      },
-    }).then(
-      (report) => report && console.info("apps/files' data carried over:", report),
-      (error) => console.error("apps/files' data not carried over:", error),
-    );
-  }
+  // what the application does once the page runs (apps/files' data carried over, for one)
+  await afterStart?.({ rt, run, hasOpfs: !!pageStorages.opfs, application: APPLICATION });
 }
-
-/** A new runtime's first files (apps/files seeds its browser storage alike). */
-const SEED: Record<string, string> = {
-  "resource://notes/welcome.md":
-    "# Welcome\n\nThe files app on the platform model. Right-click an entry for its menu, drag it onto a folder, or use File and Edit.\n\n## Storages\n\nFile > Add S3 Storage… mounts a bucket.\n",
-  "resource://notes/notes/ideas.md":
-    "# Ideas\n\n- A file panel per folder\n- S3 beside the browser\n",
-  "resource://notes/notes/todo.txt": "buy milk\nwrite the report\n",
-  "resource://notes/data/sample.json": '{\n  "name": "sample",\n  "items": [1, 2, 3]\n}\n',
-};
 
 // For the scenario run in a browser (scripts/run.ts browser): the same JSON API as every other
 // host, and connections of this page's own kind, bridged: each frame received goes to
 // `window.pmFrame(id, data)`, which the runner exposes; `send` posts one.
 const bridged: Port[] = [];
-// Asset icons are files of the build, beside this module (build/app.js).
-setAssetBase(new URL(".", import.meta.url));
 
-Object.assign(window, {
-  pm: {
-    call,
-    async connect(name: string, kind?: "runtime" | "events" | "storage") {
-      const p = await connect(name, undefined, kind);
-      const id = bridged.push(p) - 1;
-      p.addEventListener("message", (e) =>
-        (window as unknown as { pmFrame(i: number, d: unknown): void }).pmFrame(id, e.data),
-      );
-      p.start?.();
-      return id;
+/** What an application's page entry (web/main.tsx) gives: where its build is (`base`: the entry's
+ * own URL, as `new URL(".", import.meta.url)`), its default runtime and application (the address's
+ * `?runtime=` and `?app=` win), and the files a new runtime starts with. */
+export interface PageOptions {
+  base: URL;
+  runtime: string;
+  application: string;
+  seed?: Readonly<Record<string, string>>;
+  /** Runs once the page shows its runtime: an application's own start (it may carry data over). */
+  afterStart?(page: PageStart): Promise<void> | void;
+}
+
+/** What `afterStart` is given: the page's runtime methods and commands, whether this browser
+ * holds an OPFS storage, and the application the runtime runs. */
+export interface PageStart {
+  rt(method: string, ...args: unknown[]): Promise<unknown>;
+  run: typeof run;
+  hasOpfs: boolean;
+  application: string;
+}
+
+/** Starts the page: connects to its app runtime (creating it, seeded, when it does not exist),
+ * serves this browser's storages to it, and draws every surface its view hub sends. */
+export function startPage({
+  base,
+  runtime,
+  application,
+  seed = {},
+  afterStart,
+}: PageOptions): void {
+  configurePage({ base, runtime, application });
+  // Asset icons are files of the build.
+  setAssetBase(base);
+  Object.assign(window, {
+    pm: {
+      call,
+      async connect(name: string, kind?: "runtime" | "events" | "storage") {
+        const p = await connect(name, undefined, kind);
+        const id = bridged.push(p) - 1;
+        p.addEventListener("message", (e) =>
+          (window as unknown as { pmFrame(i: number, d: unknown): void }).pmFrame(id, e.data),
+        );
+        p.start?.();
+        return id;
+      },
+      send: (id: number, data: string) => bridged[id]?.postMessage(data),
+      handles: folderHandles,
+      booted: BOOT ? boot(seed, afterStart) : Promise.resolve(),
     },
-    send: (id: number, data: string) => bridged[id]?.postMessage(data),
-    handles: folderHandles,
-    booted: BOOT ? boot() : Promise.resolve(),
-  },
-});
+  });
+}

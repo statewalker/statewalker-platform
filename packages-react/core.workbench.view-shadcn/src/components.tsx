@@ -21,9 +21,9 @@ import {
   useOutcomes,
 } from "@statewalker/webrun-views-react";
 import { useContext, useEffect, useId, useMemo, useRef } from "react";
-import { FilePanel, FilesTree, MountsTable } from "./files-components.tsx";
-import { SettingsDialog } from "./settings-dialog.tsx";
-import { Toolbar, Workbench } from "./workbench.tsx";
+import { FilePanel, FilesTree, MountsTable } from "./files-components.js";
+import { SettingsDialog } from "./settings-dialog.js";
+import { Toolbar, Workbench } from "./workbench.js";
 
 const str = (v: unknown) => (v === undefined || v === null ? "" : String(v));
 const def = (name: string) => ({
@@ -148,7 +148,6 @@ function Heading({ props }: ComponentProps) {
  * when the client half defines it (never during a render). The element is built once; a change
  * of a property updates it in place when it can, else builds it again. */
 function domComponent(render: ComponentRender<Record<string, string>>, context: ClientContext) {
-  // biome-ignore lint/correctness/noComponentHookFactories: made once per defined type, at load
   return function Dom(p: ComponentProps) {
     useClientChanges(p.client, p.surfaceId);
     const host = useRef<HTMLDivElement>(null);

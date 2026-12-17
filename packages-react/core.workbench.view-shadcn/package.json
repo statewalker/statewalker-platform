@@ -1,0 +1,71 @@
+{
+  "name": "@statewalker/core.workbench.view-shadcn",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The platform's page: the workbench chrome (menu bar, dialogs, notifications, settings), DockView or the phone stack, the files components and the transports to the app runtime, drawn with @statewalker/webrun-views-react and shadcn/ui. An application's page entry calls `startPage`.",
+  "bugs": {
+    "url": "https://github.com/statewalker/statewalker-platform/issues"
+  },
+  "homepage": "https://github.com/statewalker/statewalker-platform/tree/main/packages-react/core.workbench.view-shadcn#readme",
+  "author": null,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/statewalker/statewalker-platform.git",
+    "directory": "packages-react/core.workbench.view-shadcn"
+  },
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check --write .",
+    "format": "biome format --write ."
+  },
+  "dependencies": {
+    "@statewalker/core.a2ui": "workspace:^",
+    "@statewalker/core.app-runtime": "workspace:^",
+    "@statewalker/core.host.browser": "workspace:^",
+    "@statewalker/core.kernel": "workspace:^",
+    "@statewalker/core.runtime-storage": "workspace:^",
+    "@statewalker/core.vault": "workspace:^",
+    "@statewalker/system.explorer": "workspace:^",
+    "@statewalker/system.files": "workspace:^",
+    "@statewalker/system.workbench": "workspace:^",
+    "@statewalker/ui.view.shadcn": "workspace:^",
+    "@statewalker/webrun-files": "catalog:",
+    "@statewalker/webrun-files-browser": "catalog:",
+    "@statewalker/webrun-views": "catalog:",
+    "@statewalker/webrun-views-react": "catalog:",
+    "dockview-react": "catalog:"
+  },
+  "peerDependencies": {
+    "react": "catalog:peers",
+    "react-dom": "catalog:peers"
+  },
+  "devDependencies": {
+    "@testing-library/react": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "jsdom": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "sideEffects": false
+}

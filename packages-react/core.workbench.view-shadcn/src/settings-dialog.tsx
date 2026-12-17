@@ -20,7 +20,7 @@ import { cn, Icon, Input } from "@statewalker/ui.view.shadcn";
 import { type ComponentProps, SurfaceCtx, ViewsSurface } from "@statewalker/webrun-views-react";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { runOn, useModel, useT } from "./workbench.tsx";
+import { runOn, useModel, useT } from "./workbench.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
 type Json = any;

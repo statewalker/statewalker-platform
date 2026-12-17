@@ -22,10 +22,21 @@ import type { CommandToken } from "@statewalker/core.kernel";
 
 const params = new URLSearchParams(location.search);
 export const HOST = params.get("host") ?? "server";
-export const RUNTIME = params.get("runtime") ?? "alice/files";
-/** The application a new runtime is created from (apps/files.ts, apps/notes.ts). */
-export const APPLICATION = params.get("app") ?? "org.statewalker.app.files";
+/** The page's app runtime, `?runtime=`, else the application's default (`configurePage`). */
+export let RUNTIME = params.get("runtime") ?? "";
+/** The application a new runtime is created from, `?app=`, else the page's default. */
+export let APPLICATION = params.get("app") ?? "";
 export const BOOT = params.get("boot") !== "none";
+/** Where the page's build is: its scripts, CellB's worker, the fragments' client halves. */
+export let BASE = new URL(".", location.href);
+
+/** The page's defaults, from its entry (an application's web/main.tsx): the build's URL and, unless
+ * the address names them, the runtime and the application. Called before anything is sent. */
+export function configurePage(defaults: { base: URL; runtime: string; application: string }) {
+  BASE = defaults.base;
+  RUNTIME ||= defaults.runtime;
+  APPLICATION ||= defaults.application;
+}
 
 /** A request to the edge: the server's by fetch, or the tab's CellB by a message. */
 type Send = (
@@ -34,7 +45,7 @@ type Send = (
 ) => Promise<Response>;
 
 function workerTransport() {
-  const url = new URL("./cellb-host.js", import.meta.url); /* this module runs as build/app.js */
+  const url = new URL("./cellb-host.js", BASE);
   if (params.get("debug") === "1") url.searchParams.set("debug", "1");
   const worker = new Worker(url, { type: "module" });
   const pending = new Map<number, (response: Response) => void>();
@@ -74,10 +85,16 @@ function workerTransport() {
   return { send, connect };
 }
 
-const worker = HOST === "browser" ? workerTransport() : undefined;
-const send: Send =
-  worker?.send ??
-  ((path, { method, body, headers }) => fetch(path, { method, body: body as BodyInit, headers }));
+// the tab's CellB, started on first use (after `configurePage` named the build's URL)
+let started: ReturnType<typeof workerTransport> | undefined;
+const worker = () => {
+  if (HOST !== "browser") return undefined;
+  if (!started) started = workerTransport();
+  return started;
+};
+const send: Send = (path, init) =>
+  worker()?.send(path, init) ??
+  fetch(path, { method: init.method, body: init.body as BodyInit, headers: init.headers });
 
 const tokens = new Map<string, Promise<string>>();
 
@@ -153,7 +170,8 @@ export async function connect(
   kind: ConnectionKind = "runtime",
 ): Promise<Port> {
   const token = await tokenFor(name);
-  if (worker) return worker.connect(name, kind, token);
+  const tab = worker();
+  if (tab) return tab.connect(name, kind, token);
   const url = new URL(`/ws/${kind}/${encodeURIComponent(name)}`, location.href);
   url.searchParams.set("token", token);
   url.protocol = url.protocol.replace("http", "ws");

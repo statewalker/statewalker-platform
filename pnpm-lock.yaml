@@ -722,6 +722,9 @@ importers:
       '@statewalker/core.vault':
         specifier: workspace:^
         version: link:../../packages/core.vault
+      '@statewalker/core.workbench.view-shadcn':
+        specifier: workspace:^
+        version: link:../../packages-react/core.workbench.view-shadcn
       '@statewalker/fragment.fsm-process':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.fsm-process
@@ -3235,6 +3238,85 @@ importers:
       jsdom:
         specifier: 'catalog:'
         version: 31.0.1(@noble/hashes@2.4.0)
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.3(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages-react/core.workbench.view-shadcn:
+    dependencies:
+      '@statewalker/core.a2ui':
+        specifier: workspace:^
+        version: link:../../packages/core.a2ui
+      '@statewalker/core.app-runtime':
+        specifier: workspace:^
+        version: link:../../packages/core.app-runtime
+      '@statewalker/core.host.browser':
+        specifier: workspace:^
+        version: link:../../packages/core.host.browser
+      '@statewalker/core.kernel':
+        specifier: workspace:^
+        version: link:../../packages/core.kernel
+      '@statewalker/core.runtime-storage':
+        specifier: workspace:^
+        version: link:../../packages/core.runtime-storage
+      '@statewalker/core.vault':
+        specifier: workspace:^
+        version: link:../../packages/core.vault
+      '@statewalker/system.explorer':
+        specifier: workspace:^
+        version: link:../../fragments/system.explorer
+      '@statewalker/system.files':
+        specifier: workspace:^
+        version: link:../../fragments/system.files
+      '@statewalker/system.workbench':
+        specifier: workspace:^
+        version: link:../../fragments/system.workbench
+      '@statewalker/ui.view.shadcn':
+        specifier: workspace:^
+        version: link:../ui.view.shadcn
+      '@statewalker/webrun-files':
+        specifier: 'catalog:'
+        version: 0.12.1
+      '@statewalker/webrun-files-browser':
+        specifier: 'catalog:'
+        version: 0.12.1
+      '@statewalker/webrun-views':
+        specifier: 'catalog:'
+        version: 0.3.0
+      '@statewalker/webrun-views-react':
+        specifier: 'catalog:'
+        version: 0.4.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      dockview-react:
+        specifier: 'catalog:'
+        version: 8.9.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+    devDependencies:
+      '@testing-library/react':
+        specifier: 'catalog:'
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.4
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: 'catalog:'
+        version: 19.3.0(@types/react@19.3.0)
+      jsdom:
+        specifier: 'catalog:'
+        version: 31.0.1(@noble/hashes@2.4.0)
+      react:
+        specifier: 'catalog:'
+        version: 19.3.1
+      react-dom:
+        specifier: 'catalog:'
+        version: 19.3.1(react@19.3.1)
       tsdown:
         specifier: 'catalog:'
         version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)

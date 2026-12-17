@@ -1,0 +1,45 @@
+// The Files application's page: the platform's page (@statewalker/core.workbench.view-shadcn) on
+// this build, its runtime `alice/files` of the Files application unless the address names
+// another (`?runtime=`, `?app=`), seeded with a few files when new.
+import { startPage } from "@statewalker/core.workbench.view-shadcn";
+import { filesApp } from "../apps/files.ts";
+import { type DirectoryLike, migrateFilesAppData } from "./files-app-data.ts";
+
+/** A new runtime's first files (apps/files seeds its browser storage alike). */
+const SEED: Record<string, string> = {
+  "resource://notes/welcome.md":
+    "# Welcome\n\nThe files app on the platform model. Right-click an entry for its menu, drag it onto a folder, or use File and Edit.\n\n## Storages\n\nFile > Add S3 Storage… mounts a bucket.\n",
+  "resource://notes/notes/ideas.md":
+    "# Ideas\n\n- A file panel per folder\n- S3 beside the browser\n",
+  "resource://notes/notes/todo.txt": "buy milk\nwrite the report\n",
+  "resource://notes/data/sample.json": '{\n  "name": "sample",\n  "items": [1, 2, 3]\n}\n',
+};
+
+// this module runs as build/app.js: the build is beside it
+startPage({
+  base: new URL(".", import.meta.url),
+  runtime: "alice/files",
+  application: filesApp.id,
+  seed: SEED,
+  // apps/files' data in this browser (served at its origin), carried over once (files-app-data.ts)
+  async afterStart({ rt, hasOpfs, application }) {
+    if (application !== filesApp.id) return;
+    const opfs = hasOpfs ? await navigator.storage.getDirectory() : undefined;
+    await migrateFilesAppData({
+      storage: localStorage,
+      opfs: opfs as unknown as DirectoryLike | undefined,
+      run: (command, args) => rt("run", command.id, args),
+      taken: async () => {
+        const { projects } = (await rt("describe")) as {
+          projects: (string | { name: string; mountPoint?: string })[];
+        };
+        return projects.flatMap((p) =>
+          typeof p === "string" ? [p] : [p.name, p.mountPoint ?? p.name],
+        );
+      },
+    }).then(
+      (report) => report && console.info("apps/files' data carried over:", report),
+      (error) => console.error("apps/files' data not carried over:", error),
+    );
+  },
+});

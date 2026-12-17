@@ -95,6 +95,7 @@
     "@statewalker/core.runtime-storage": "workspace:^",
     "@statewalker/core.storage-s3": "workspace:^",
     "@statewalker/core.vault": "workspace:^",
+    "@statewalker/core.workbench.view-shadcn": "workspace:^",
     "@statewalker/fragment.fsm-process": "workspace:^",
     "@statewalker/fragment.image": "workspace:^",
     "@statewalker/fragment.image.l10n-de": "workspace:^",

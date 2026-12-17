@@ -4,7 +4,7 @@
 // answers. The commands run on the runtime like any other, so an agent or the JSON API calls them
 // with the files itself. An error becomes a notification, as a menu's run does.
 
-import { rt } from "./platform.ts";
+import { rt } from "./platform.js";
 
 export interface PageItem {
   command: string;
