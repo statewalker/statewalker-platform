@@ -34,8 +34,7 @@ catalog:
   sonner: ^2.0.7
   tailwind-merge: ^3.7.0
   "dockview-core": ^8.4.0
-  # The shell tracer (apps/notes): bundling, per-fragment Tailwind CSS.
-  vite: ^8.3.6
+  # Tailwind CSS v4.
   tailwindcss: ^4.3.5
   "@tailwindcss/cli": ^4.3.5
   "idb-keyval": "^6.3.0"
@@ -55,16 +54,9 @@ catalog:
   "@statewalker/shared-slots": ^0.2.0
   # 0.4: call options with an AbortSignal (statewalker/statewalker-root#405).
   "@statewalker/shared-commands": ^0.4.0
-  # The task queue system.tasks holds (statewalker/statewalker-root#408).
-  "@statewalker/shared-tasks": ^0.1.0
   "@statewalker/webrun-files-node": "^0.12.0"
   "@statewalker/shared-logger-pino": ^0.1.0
   "@biomejs/biome": ^2.5.15
-  "@cfworker/json-schema": ^4.1.6
-  "@statewalker/webrun-biscuit": ^0.2.3
-  "@types/semver": ^7.7.1
-  jsonc-parser: ^3.3.1
-  semver: ^7.8.6
   "@statewalker/shared-adapters": ^0.1.0
   "@statewalker/shared-baseclass": ^0.1.0
   "@statewalker/shared-logger": ^0.1.0
@@ -76,7 +68,6 @@ catalog:
   "@statewalker/webrun-files-mem": "^0.12.0"
   "@statewalker/webrun-files-s3": "^0.12.0"
   "@types/node": ^26.6.4
-  import-meta-resolve: ^4.2.0
   jsdom: ^31.0.0
   # apps/platform-model: the JavaScript fragment's parser, the image fragment's JPEG encoder
   # (statewalker-root#705).
@@ -84,7 +75,6 @@ catalog:
   "@lezer/javascript": ^1.5.6
   jpeg-js: ^0.4.4
   rimraf: ^6.1.5
-  sucrase: ^3.35.1
   tsdown: ^0.23.0
   tsx: ^4.23.15
   turbo: ^2.11.7
@@ -93,10 +83,7 @@ catalog:
   zod: ^4.6.5
   # apps/platform-model: S3 mounts (src/storage/s3, webrun-files-s3's peer).
   "@aws-sdk/client-s3": ^3.1032.0
-  # system.a2ui: A2UI 1.0 is pinned (statewalker-root ADR 2026-11-20-a2ui-client-spec-layer); a newer
-  # web_core is adopted by ticket.
-  "@a2ui/web_core": 0.15.0
-  # Complex catalog components (the A2UI prototype's tests, the apps/notes surfaces demo).
+  # The editors' fragments (CodeMirror, Portable Text, Markdown).
   "@codemirror/commands": ^6.11.1
   "@codemirror/lang-markdown": ^6.5.2
   "@codemirror/state": ^6.7.6
@@ -112,23 +99,10 @@ catalog:
   "@portabletext/markdown": ^2.9.7
   "@portabletext/toolbar": ^9.0.32
   "marked": ^16.0.0
-  leaflet: ^1.9.4
-  "@types/leaflet": ^1.9.22
   wrangler: ^4.150.0
-  # apps/notes' server halves (statewalker/statewalker-root#259): CellB in the browser and on Node.
-  "@statewalker/cellb": ^0.21.1
-  # CellB 0.26 (statewalker/cellb.dev#447: no host routing, an ingress Worker), for seam 2 of the
-  # app runtimes only, until app-shell's launch configurations move to it (#172).
-  "@statewalker/cellb-ingress": npm:@statewalker/cellb@^0.26.0
   "@sqlite.org/sqlite-wasm": ^3.54.1-build1
-  # apps/notes' MCP endpoints tests (statewalker/statewalker-root#260): the official client.
+  # MCP: the official client and server.
   "@modelcontextprotocol/sdk": ^1.32.2
-  # apps/notes' Lunora prototype (statewalker/statewalker-root#532): Lunora is alpha, pinned exactly;
-  # in apps/notes only, never in a published package. `ws` bridges its sockets on the Node launch.
-  lunorash: 1.0.0-alpha.483
-  "@lunora/react": 1.0.0-alpha.308
-  ws: ^8.23.0
-  "@types/ws": ^8.18.1
   # apps/platform-model, the platform's code base (statewalker-root#759): what it needs beyond the
   # entries above. playwright-core and workerd are pinned exactly: each fixes the binary it drives.
   "@embedpdf/snippet": ^2.15.1
@@ -142,7 +116,6 @@ catalog:
   # types, and their React renderer (0.3.0: SurfaceCtx exported).
   "@statewalker/webrun-views": ^0.3.0
   "@statewalker/webrun-views-react": ^0.5.0
-  "esbuild": ^0.28.2
   "playwright-core": 1.63.0
   "rolldown": ^1.5.0
   "workerd": 1.20261210.1
@@ -151,8 +124,6 @@ catalogs:
   peers:
     "react": ">=18"
     "react-dom": ">=18"
-    # Peer range of fragment-build.* (their configs import zod themselves).
-    zod: "^4.0.0"
   # apps/platform-model's versions where they differ from the default catalog (statewalker-root#759):
   # CellB 0.26, webrun-biscuit 0.3 and Biome 2.6 (its suppressions name 2.6 rules) are what it runs
   # on; the default entries serve the rest of the repository.
