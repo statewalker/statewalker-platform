@@ -15,6 +15,7 @@ import { ID as L10N } from "@statewalker/system.l10n/api";
 import { ID as WORKBENCH } from "@statewalker/system.workbench/api";
 import { afterEach, expect, test, vi } from "vitest";
 import { catalog as appCatalog } from "../apps/catalog.ts";
+import { AddNote, ListNotes, ID as NOTES } from "@statewalker/fragment.notes/api";
 import { notesApp } from "../apps/notes.ts";
 
 const DOCS = "org.example.feature.docs";
@@ -559,4 +560,26 @@ test("a document stored before formatVersion migrates forward on wake", async ()
   const d = (await on(h, "alice/notes").describe()) as Described & { extra?: number };
   expect(d.formatVersion).toBe(1);
   expect(d.extra).toBe(1); // unknown fields are kept
+});
+
+test("a fragment removed keeps its instance's data; removed with its data, the data goes (T4)", async () => {
+  const rt = on(machine().host(), "alice/notes");
+  await rt.api("create", { id: "alice/notes", owner: "alice", application: notesApp.id });
+  const notes = async () =>
+    ((await rt.api("run", ListNotes.id, {})) as { notes: { text: string }[] }).notes.map(
+      (n) => n.text,
+    );
+  await rt.api("run", AddNote.id, { text: "kept" });
+
+  await rt.api("remove", NOTES);
+  expect((await rt.describe()).fragments).not.toContain(NOTES);
+  await rt.api("install", NOTES);
+  expect(await notes()).toEqual(["kept"]);
+
+  await rt.api("remove", NOTES, { deleteData: true });
+  expect((await rt.describe()).fragments).not.toContain(NOTES);
+  await rt.api("install", NOTES);
+  expect(await notes()).toEqual([]);
+  // a fragment still required is refused before anything is deleted
+  await expect(rt.api("remove", FILES, { deleteData: true })).rejects.toThrow(/required/);
 });

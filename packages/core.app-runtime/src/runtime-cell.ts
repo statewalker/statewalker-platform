@@ -858,8 +858,28 @@ export class RuntimeCell {
 
   /** Removes a fragment or a feature: one the overlay added leaves it; any other is excluded, so
    * a later application version does not bring it back either. A fragment still required is
-   * refused. The instances' data is kept (ADR fragment-lifecycle). */
-  remove(id: string) {
+   * refused. The instances' data is kept (ADR fragment-lifecycle), unless `deleteData`: then the
+   * instances of the fragments that left are purged, and a later install starts empty (T4). The
+   * person's confirmation is the caller's: this is an admin operation. */
+  async remove(id: string, options: { deleteData?: boolean } = {}) {
+    const before = new Set(this.fragmentIds());
+    const fragments = this.#removeFromConfig(id);
+    if (options.deleteData) {
+      const left = [...before].filter((f) => !fragments.includes(f));
+      const instances = this.kv.get<string[]>("instances") ?? [];
+      for (const f of left.filter((f) => instances.includes(f))) {
+        await this.#env.FRAGMENT.getByName(`${this.config.id}/${f}`).call("purge", []);
+        delete this.links[f];
+      }
+      this.kv.put(
+        "instances",
+        instances.filter((f) => !left.includes(f)),
+      );
+    }
+    return fragments;
+  }
+
+  #removeFromConfig(id: string) {
     this.#known(id);
     const config = structuredClone(this.config);
     const added = config.overlay.add.includes(id);
