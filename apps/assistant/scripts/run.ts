@@ -1,0 +1,53 @@
+// The assistant application on its hosts (@statewalker/devkit.app-shell.node/hosts):
+//   `node scripts/run.ts browser`  its page on the browser host opens on its layout's views: the
+//            chat, with the todos and the tally aside, right of it (statewalker-platform#340)
+//   `node scripts/run.ts serve [node|cellb|browser] [port]`  its page for a person
+//   `node scripts/run.ts screenshots`  its views on the browser host, at deviceScaleFactor 2, into
+//            tests/screenshots/ (statewalker-platform#338)
+
+import { pageScreenshots, runOnHost, serve } from "@statewalker/devkit.app-shell.node/hosts";
+import { app } from "./build.ts";
+
+// biome-ignore lint/suspicious/noExplicitAny: the page's window
+type Json = any;
+
+const [command = "serve", kind = "node", port = "8080"] = process.argv.slice(2);
+if (command === "serve") await serve(app, kind, Number(port));
+else if (command === "browser") {
+  await runOnHost(app, "browser", async ({ page: host }) => {
+    if (!host) throw new Error("no page");
+    console.log("\nThe assistant's page opens on the views of its layout (#340)");
+    await host.open("runtime=alice/assistant");
+    const tab = (title: string) => host.page.locator(".dv-tab", { hasText: title }).first();
+    for (const title of ["assistant-chat-alice", "todos", "tally"]) await tab(title).waitFor();
+    const x = async (title: string) => (await tab(title).boundingBox())?.x ?? 0;
+    const chat = await x("assistant-chat-alice");
+    if (!((await x("todos")) > chat && (await x("tally")) > chat))
+      throw new Error("the todos and the tally are not aside, right of the chat");
+    console.log("   the chat, with the todos and the tally aside");
+  });
+  console.log("\nOK: every step passed");
+} else if (command === "screenshots")
+  await pageScreenshots(app, [
+    // its layout: the chat, with the todos and the tally aside
+    { name: "1-start" },
+    // in use: two todos, the tally at 2, a turn in the chat that lists the tools
+    {
+      name: "2-in-use",
+      act: async (page) => {
+        const run = (id: string, args: object = {}) =>
+          page.evaluate(
+            ([id, args]) => (window as Json).pm.call("runtime", "alice/assistant", "run", id, args),
+            [id, args] as const,
+          );
+        await run("org.statewalker.todos/add", { text: "Buy milk" });
+        await run("org.statewalker.todos/add", { text: "Write the report" });
+        await run("org.statewalker.tally/increment");
+        await run("org.statewalker.tally/increment");
+        await run("org.statewalker.assistant/send", { text: "tools" });
+      },
+    },
+    // at phone width: one view at a time
+    { name: "3-phone", viewport: { width: 390, height: 800 } },
+  ]);
+else throw new Error(`Unknown command "${command}": browser, serve or screenshots`);

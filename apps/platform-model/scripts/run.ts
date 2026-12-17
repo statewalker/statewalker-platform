@@ -707,9 +707,8 @@ async function filesAppDataChecks(
 }
 
 /** Each application opens on its own views (statewalker-platform#340): its page, on the browser
- * host, shows the panels its layout declares, in the areas it names (the assistant's todos and
- * tally aside, right of its chat), and a sandbox frame opens (its client half held the page's
- * context before its view was drawn). */
+ * host, shows the panels its layout declares, and a sandbox frame opens (its client half held the
+ * page's context before its view was drawn). The assistant's is apps/assistant's (`run.ts browser`). */
 async function layoutChecks(
   browser: Awaited<ReturnType<typeof import("playwright-core")["chromium"]["launch"]>>,
   origin: string,
@@ -718,7 +717,6 @@ async function layoutChecks(
   const expected: Record<string, string[]> = {
     chat: ["Explorer", "Wiki", "Chats"],
     peershare: ["Explorer", "PeerShare"],
-    assistant: ["assistant-chat-layout", "tally", "todos"],
     notes: ["Explorer", "Notes"],
   };
   for (const [name, tabs] of Object.entries(expected)) {
@@ -733,18 +731,6 @@ async function layoutChecks(
       for (const title of tabs) await page.locator(".dv-tab", { hasText: title }).first().waitFor();
       const shown = (await page.locator(".dv-tab").allTextContents()).map((t) => t.trim());
       console.log(`   ${name}: ${shown.join(", ")}`);
-      if (name === "assistant") {
-        // the layout puts the todos and the tally aside: right of the chat
-        const x = async (title: string) =>
-          (await page.locator(".dv-tab", { hasText: title }).first().boundingBox())?.x ?? 0;
-        if (
-          !(
-            (await x("todos")) > (await x("assistant-chat")) &&
-            (await x("tally")) > (await x("assistant-chat"))
-          )
-        )
-          throw new Error("the assistant's todos and tally are not aside");
-      }
     } finally {
       await context.close();
     }
