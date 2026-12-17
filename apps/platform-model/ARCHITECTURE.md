@@ -52,7 +52,7 @@ src/hosts/      the app's entries: its catalog on each host
 ../../packages/core.page.browser/   the page's runtime: transports, page storages, the vault's client half
 ../../fragments/<f>/   one package per fragment (below), src/ and, for React, client/
 apps/           application templates and the host's catalog
-web/            the page: renderer, transports, CellB in a Dedicated Worker
+web/            the page's entry (startPage, the seed), its stylesheet, CellB in a Dedicated Worker
 scripts/        build (Rolldown), the scenario, the host runner
 test/           Vitest suites, plus compile-time type checks (token-types.ts)
 ```
@@ -453,6 +453,6 @@ await workspace.require(Workbench).ask({
 | `resource.memo(key, compute)` / `changed()` | `packages/core.kernel/src/workspace.ts` | derived values, recomputed after a change |
 | `Settings`, `Vault`, `RuntimeApi` | `packages/core.kernel/src/runtime-api.ts` | what every runtime provides |
 | `registerFilesBackend(name, open)`, `FilesSpec` | `packages/core.app-runtime/src/files-backends.ts` | FilesApi backends per host |
-| `runtime.run(id, args)` / `commands()` / `readContent(uri)` / `serve(port)` | `packages/core.app-runtime/src/runtime-cell.ts` | the client surface (the edge: `packages/core.edge/src/edge.ts`, the methods by caller: `src/cells/rpc.ts`), reached from outside through `entry(token, …)` and `admit(token, …)`, which run the authorizer (`@statewalker/core.access`); `serve` serves the view hub to one connection. `call(uri, id, method, args)` and `open` are debug only |
+| `runtime.run(id, args)` / `commands()` / `readContent(uri)` / `serve(port)` | `packages/core.app-runtime/src/runtime-cell.ts` | the client surface (the edge: `packages/core.edge/src/edge.ts`, the methods by caller: `packages/core.app-runtime/src/rpc.ts`), reached from outside through `entry(token, …)` and `admit(token, …)`, which run the authorizer (`@statewalker/core.access`); `serve` serves the view hub to one connection. `call(uri, id, method, args)` and `open` are debug only |
 | `viewType({...})`, `Views` (`open`, `reload`, `close`, `list`) | `packages/core.kernel/src/fragment.ts`, `packages/core.kernel/src/runtime-api.ts` | view types and the hub, for fragments |
 | `ViewHub`, `serve(hub, port)`, `ViewClient` | `packages/core.app-runtime/src/` | the hub, one connection, a subscriber without a screen |

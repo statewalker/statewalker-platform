@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { PointMenu } from "./point-menu.js";
+import { PointMenu } from "../src/internal/components/point-menu.js";
 
 // jsdom lacks what Radix's popper measures with
 beforeAll(() => {

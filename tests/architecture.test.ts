@@ -13,23 +13,12 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { CORE as CORE_LIST, repoMap, withMap } from "../scripts/repo-map.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 
 /** The core: what every application needs and no fragment can provide (ADR minimal-core, 1). */
-const CORE = [
-  "core.kernel",
-  "core.access",
-  "core.a2ui",
-  "core.app-runtime",
-  "core.edge",
-  "core.host.node",
-  "core.host.workerd",
-  "core.host.browser",
-  "core.page.browser",
-  "core.workbench.view-shadcn",
-  "ui.view.shadcn",
-];
+const CORE: string[] = CORE_LIST;
 
 /**
  * `core.*` libraries outside the core (ADR minimal-core, 2): each has users beyond one fragment and
@@ -65,57 +54,19 @@ interface Exception {
   expect: string[];
 }
 
-const README_SECTIONS = ['no "## Provides"', 'no "## Requires"', 'no "## Use"', 'no "## Test"'];
-const readme = (step: string, ...more: string[]): Exception => ({
-  step,
-  expect: [...more, ...README_SECTIONS],
-});
 const NOT_CORE = "neither in the core list nor a declared feature library (ADR minimal-core, 1-2)";
 
 /** Module (folder name) → rule → the exception: its step and the violations it allows. */
 const EXCEPTIONS: Record<string, Partial<Record<Rule, Exception>>> = {
-  "core.kernel": { readme: readme("step 11: README in the template") },
-  "core.access": { readme: readme("step 11: README in the template") },
-  "core.a2ui": { readme: readme("step 11: README in the template") },
-  "core.app-runtime": { readme: readme("step 11: README in the template") },
-  "core.edge": { readme: readme("step 11: README in the template") },
-  "core.host.node": { readme: readme("step 11: README in the template") },
-  "core.host.workerd": { readme: readme("step 11: README in the template") },
-  "core.host.browser": { readme: readme("step 11: README in the template") },
-  "core.workbench.view-shadcn": { readme: readme("step 11: README in the template") },
-
-  "ui.view.shadcn": {
-    readme: readme("step 11: README in the template", "no sentence under the title"),
-    layout: { step: "step 8: its tests from src/internal/ to tests/", expect: ["needs tests"] },
-    fields: { step: "step 8: author, with its next release", expect: ["no author"] },
-    scripts: {
-      step: "step 8: dev, test:watch, clean, with its next release",
-      expect: ["no dev", "no test:watch", "no clean"],
-    },
-  },
   "core.app-shell.node": {
-    readme: readme("step 11: README in the template"),
     "core-list": {
       step: "tooling, not core: its family waits on the human (#836)",
       expect: [NOT_CORE],
     },
   },
   "core.edge-peers": {
-    readme: readme("step 11: README in the template"),
     "core-list": { step: "an optional transport: where it goes follows #834", expect: [NOT_CORE] },
   },
-  "system.l10n": { readme: readme("step 11: README in the template") },
-  "system.workbench": { readme: readme("step 11: README in the template") },
-  "system.files": { readme: readme("step 11: README in the template") },
-  "system.explorer": { readme: readme("step 11: README in the template") },
-  "system.s3": { readme: readme("step 11: README in the template") },
-  "org.statewalker.markdown": { readme: readme("step 11: README in the template") },
-  "org.statewalker.image": { readme: readme("step 11: README in the template") },
-  "org.statewalker.pdf": { readme: readme("step 11: README in the template") },
-  "org.statewalker.javascript": { readme: readme("step 11: README in the template") },
-  "org.statewalker.portable-text": { readme: readme("step 11: README in the template") },
-  "org.statewalker.fsm-process": { readme: readme("step 11: README in the template") },
-  "org.statewalker.notes": { readme: readme("step 11: README in the template") },
 };
 
 type Kind = "library" | "fragment" | "sidecar";
@@ -368,6 +319,11 @@ describe("the platform's one structure", () => {
       expect(failures).toEqual([]);
     });
   }
+
+  it("the README's map lists every module as its package.json describes it (pnpm run map)", () => {
+    const readme = read(join(ROOT, "README.md"));
+    expect(readme).toBe(withMap(readme, repoMap(ROOT)));
+  });
 
   it("every exception names a module and a rule that exist", () => {
     const folders = new Set(ALL.map((m) => m.folder));

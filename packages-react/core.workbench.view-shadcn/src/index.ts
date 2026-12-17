@@ -1,6 +1,7 @@
-// The platform's page: the workbench chrome (menu bar, dialogs, notifications, settings), DockView
-// or the phone stack, the files components, and the transports to the app runtime, drawn with
-// @statewalker/webrun-views-react and shadcn/ui. An application's page entry calls `startPage`.
+// The platform's page renderer: the workbench chrome (menu bar, dialogs, notifications, settings),
+// DockView or the phone stack, and the components fragments' client halves give, drawn with
+// @statewalker/webrun-views-react and shadcn/ui over @statewalker/core.page.browser (transports,
+// storages, vault). An application's page entry calls `startPage`.
 
 export { configurePage } from "@statewalker/core.page.browser";
 export { pageRegistry } from "./components.js";

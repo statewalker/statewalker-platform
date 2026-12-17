@@ -1,6 +1,30 @@
 # @statewalker/core.host.node
 
-The in-process host on Node: the app runtime's cells in one process, over stand-ins for Durable Object storage (node:sqlite), for fast runs, development servers and tests (`localHost(catalog)`); and `./backends`, the Node files backend (a project in a directory of the machine).
+The in-process host on Node: the app runtime's cells in one process, over stand-ins for Durable Object storage (node:sqlite), for fast runs, development servers and tests (`localHost(catalog)`); and `./backends`, the Node files backend.
 
-Split out of `apps/platform-model`
-([statewalker-root#759](https://github.com/statewalker/statewalker-root/issues/759), S8).
+## Provides
+
+- `.`: `localHost(catalog, { debug, storage, env })`: the cells with the Worker's env shape (`RUNTIME` / `FRAGMENT` / `PROFILE` namespaces, every call cloned as RPC does); `fetch(request)` (the edge), `login(user)` (a token from the development issuer), `connect(runtime)` (a subscriber connection to a runtime's view hub over a MessageChannel), `api` (a Durable Object called directly, for tests), `sleep()` (drops every live cell, keeps the storages), `alarms()` and `runAlarms()`. Storages are in memory by default; `storage` keeps them elsewhere (in files, with `@statewalker/core.app-shell.node`'s `fileDoStorages`).
+- `./backends`: importing it registers the `node` files backend, a project in a directory of the machine (`{ backend: "node", root: "/abs/dir" }`). The host itself registers no fragment.
+
+## Requires
+
+- `@statewalker/core.app-runtime` (the cells), `@statewalker/core.edge` (its `fetch`), `@statewalker/core.kernel` (`Catalog`), `@statewalker/core.access` and `@statewalker/webrun-biscuit` (the gateway's keys).
+- `@statewalker/db-sqlite-do` (its `fake`: node:sqlite with Durable Objects' limits), `@statewalker/webrun-files-node` (the `node` backend).
+- Node with `node:sqlite`.
+
+## Use
+
+```ts
+import "@statewalker/core.host.node/backends";
+import { localHost } from "@statewalker/core.host.node";
+
+const host = localHost(catalog, { debug: true });
+const response = await host.fetch(new Request("http://local/api/runtime/…"));
+```
+
+An application's `src/hosts/entry-node.ts` and its tests start it this way.
+
+## Test
+
+`tests/local-host.test.ts`: a runtime is created and runs a command through the edge, `sleep` keeps its state; `./backends` registers the node backend. Most of `apps/platform-model/test` runs on this host. `pnpm test`.

@@ -1,5 +1,7 @@
 # Notes: what this prototype consolidates, and what it found
 
+> A dated log, kept as it was written: its paths (`src/model/`, `src/cells/`, `src/views/`, `web/…`) are the prototype's before the split into packages (statewalker/statewalker-root#759). Today's modules are in the repository README's map; `ARCHITECTURE.md` and `README.md` describe them.
+
 2026-12-12, ported to TypeScript on 2026-12-13 (§9, §10); UI as view objects over A2UI
 connections and the files explorer, 2026-12-13 (§11, §12); the same on shared-views and
 shared-views-react themselves, with shadcn/ui, Tailwind and DockView, 2026-12-13 (§13); apps/files

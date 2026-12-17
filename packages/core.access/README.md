@@ -1,7 +1,21 @@
 # @statewalker/core.access
 
-Tokens and the authorizer of the platform, on [Biscuit](https://www.biscuitsec.org/) through
-`@statewalker/webrun-biscuit`.
+Tokens and the authorizer of the platform: Biscuit session tokens minted at the edge, attenuated by their holders, verified and decided in the app runtime against one request's facts, and profile writes allowed to the owner's own token only.
+
+## Provides
+
+- Tokens: `issueToken`, `attenuate`, `bearer` (from the `Authorization` header, else `?token=`), `verifyToken`, `revocationId`, `AuthError`.
+- Decisions: `authorize` (401 if the token is missing, forged, expired or revoked; 403 if refused) and `authorizeProfileWrite`.
+- Roles and teams: `levelOf`, `roleOf`, `memberLevel`. The access list names users and teams by role: owner (`admin`), editor (`write`), viewer (`read`).
+- Path rules: `PathRule` (a URI or a glob, `hidden` / `read` / `write`, for a user or team, a role, or everyone), `pathAccess(rules, subject)`, and `redact(value, visible)`, the safety net over what leaves the app runtime.
+
+A session token says who its user is and when it expires. Its holder can narrow it with more blocks (an agent's token, a peer's grant); a later block adds checks but never rights, because the authorizer trusts only the first block and its own facts. A token's first block may name its user's teams; a team claimed in a later block counts for nothing. Path rules narrow a level under a path, never widen it; the most specific rule naming the principal wins. Every value goes into the Datalog as a parameter, never into its text.
+
+## Requires
+
+- `@statewalker/webrun-biscuit` ([Biscuit](https://www.biscuitsec.org/) tokens and Datalog).
+
+## Use
 
 ```ts
 import { attenuate, authorize, bearer, issueToken } from "@statewalker/core.access";
@@ -20,30 +34,6 @@ const user = authorize(bearer(request), publicKeyHex, {
 });
 ```
 
-A session token says who its user is and when it expires. Its holder can narrow it with more
-blocks (`attenuate`): an agent's token, a peer's grant. A later block adds checks but never rights,
-because the authorizer trusts only the first block and its own facts.
-
-`authorize` verifies the token (401 if it is missing, forged, expired or revoked) and decides the
-request (403 if refused). The owner holds `admin` on their own runtime; anyone else holds what the
-runtime's access list gives. `authorizeProfileWrite` lets only the owner's own token write their
-profile. `revocationId` gives the id that revokes a token and every token narrowed from it.
-
-Every value goes into the Datalog as a parameter, never into its text.
-
-**Roles and teams.** The access list names users and teams by role: owner (`admin`), editor
-(`write`), viewer (`read`); `levelOf` and `roleOf` convert. A token's first block may name its
-user's teams (`issueToken(key, "carol", { teams: ["staff"] })`, from the identity layer); a team
-owns a runtime or holds a role in one like a user, and a team claimed in a later block counts for
-nothing. `memberLevel` gives a user's level from the owner and the access list.
-
-**Path rules** (`PathRule`: a URI or a glob, `hidden` / `read` / `write`, for a user or team, a
-role, or everyone) narrow a level under a path, never widen it; the most specific rule naming the
-principal wins. `pathAccess(rules, subject)` compiles them once into a predicate, so a listing
-costs a JavaScript test per entry. `redact(value, visible)` is the safety net the app runtime runs
-over what leaves it: a URI the principal may not read is dropped from lists and keys, nulled in
-fields, and a value that is one is gone.
-
 ```ts
 const access = pathAccess([{ path: "resource://notes/private", mode: "hidden", role: "viewer" }], {
   user: "bob",
@@ -54,5 +44,8 @@ redact({ uris: ["resource://notes/a.md", "resource://notes/private/b.md"] }, (u)
 // { uris: ["resource://notes/a.md"] }
 ```
 
-The app runtime that uses it is `apps/platform-model` (`src/hosts/edge.ts`,
-`core.app-runtime runtime-cell.ts`). The package is private until its first release is decided.
+Its users are `@statewalker/core.edge` (the token check) and `@statewalker/core.app-runtime` (the decision). The package is private until its first release is decided.
+
+## Test
+
+`tests/access.test.ts` (tokens, `authorize`, attenuation, revocation, `authorizeProfileWrite`) and `tests/paths.test.ts` (roles and teams, path rules, redaction). `pnpm test`.

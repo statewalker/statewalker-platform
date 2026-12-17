@@ -1,14 +1,27 @@
 # @statewalker/fragment.notes
 
-The fragment `org.statewalker.notes`: quick notes, the first step of statewalker-platform's old
-`apps/notes` demo rebuilt on the platform (statewalker/statewalker-root#831, N1).
+The fragment `org.statewalker.notes`: quick notes kept in the fragment's own instance, a notes view following its settings (Sort, Copy buttons), commands for people, agents and MCP. It is statewalker-platform's old `apps/notes` demo rebuilt on the platform (statewalker/statewalker-root#831).
 
-- **Data:** the notes live in the fragment's own instance (`server.ts`, one per app runtime), so
-  they survive its sleep.
-- **Commands** (`api.ts`): `list` and `add` and `remove` (agents and MCP), `new-note` (asks the
-  text in a dialog when absent, then a notification), `copy` and `show` (the notes view).
-- **The view** (`views.ts`): one object per runtime; it lists the notes as the settings say
-  (`sort`: as added or alphabetical; `copyButtons`), and every change reloads it.
-- **Texts:** English inline, French in the sidecar `org.statewalker.notes.l10n-fr`.
+## Provides
 
-The notes application (`apps/platform-model/apps/notes.ts`) includes it; `apps/platform-model/test/notes.test.ts` tests it there.
+- Commands, `org.statewalker.notes/<local>`: `list`, `add`, `remove` (exposed to agents and MCP); `new-note` (asks the text in a dialog when absent, then a notification); `copy`; `show` (the notes view).
+- Adapters (`@statewalker/fragment.notes/api`): `Notes` (the notes, for other fragments) and the actions point `NoteActions`: a fragment that provides one gets a button on the notes view.
+- The view object `notes` (one per runtime), of the view type `org.statewalker.notes/notes`; it lists the notes as the settings say, and every change reloads it.
+- The settings group `notes`; settings `org.statewalker.notes/sort` (`added` or `alphabetical`) and `org.statewalker.notes/copy-buttons`.
+- Menus: View › Notes, File › New Note… (`Ctrl+Alt+N`).
+- A server half (`server.ts`, one per app runtime): the notes, which survive its sleep.
+- Texts: English inline, French in the sidecar `org.statewalker.notes.l10n-fr`. No client half.
+
+## Requires
+
+- `@statewalker/system.l10n` (`L10n`), `@statewalker/system.workbench` (`Workbench`, the dialog and notifications).
+- `@statewalker/core.kernel`, `@statewalker/core.a2ui`.
+- The tokens in its `requires`: `L10n`, `Views`, `Workbench`.
+
+## Use
+
+The notes application (`apps/platform-model/apps/notes.ts`) includes it. Another fragment adds an action with `provide(NoteActions, { … })`, as `@statewalker/fragment.notes-export` does; agents call `org_statewalker_notes__add`.
+
+## Test
+
+`tests/contract.test.ts`: the fragment and its api, commands under the fragment, New Note keeps `apps/notes'` key, `Ctrl+Alt+N`. The notes run in `apps/platform-model/test/notes.test.ts`. `pnpm test`.

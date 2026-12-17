@@ -1,46 +1,34 @@
 # @statewalker/ui.view.shadcn
 
-## What it is
+Shadcn/ui primitives and the `cn()` class-merging helper, one package for the platform's page renderer and the fragments' React client halves: every view imports the same primitives, and a fix lands everywhere at once.
 
-A packaged set of [shadcn/ui](https://ui.shadcn.com/) components (Radix-based
-React primitives: Button, Dialog, AlertDialog, Card, Tabs, Select, Input,
-Textarea, Label, Separator, ScrollArea, Collapsible, Tooltip, Avatar, the
-`Resizable*` panel wrappers, and the workbench chrome's Menubar, DropdownMenu,
-ContextMenu, Command and Sonner's Toaster) plus the `cn()` class-merging helper.
+## Provides
 
-## Why it exists
+- `@statewalker/ui.view.shadcn`: the [shadcn/ui](https://ui.shadcn.com/) components (Radix-based React primitives): Button, Badge, Checkbox, Dialog, AlertDialog, Card, Tabs, Select, Input, Textarea, Label, Separator, ScrollArea, Collapsible, Tooltip, Avatar, the `Resizable*` panels, Menubar, DropdownMenu, ContextMenu, Command and Sonner's `Toaster` and `toast`; `cn()`; two of its own, `Icon` (Lucide icons by name, file-type icons, an asset mask) and `PointMenu` (a menu at a point, over DropdownMenu, sized for touch).
+- `@statewalker/ui.view.shadcn/styles`: `src/styles.css`, Tailwind v4 `@source` globs for the classes this package uses.
 
-shadcn/ui components are normally copied into each app's
-`src/components/ui`. Here they are one package, so every view package in the
-shell imports the same primitives and a fix lands everywhere at once. The
-package owns no slots and no commands.
+It owns no slots and no commands.
 
-## How to use
+## Requires
+
+- Peer dependencies `react` and `react-dom` (`>=18`); `radix-ui` and the `@radix-ui/react-*` packages, `class-variance-authority`, `clsx`, `tailwind-merge`, `lucide-react`, `cmdk`, `sonner`.
+- A host stylesheet on Tailwind v4 that defines the theme variables (`--primary`, `--muted-foreground`, `--border`, …), as `apps/platform-model/web/styles.css` does.
+
+## Use
 
 ```sh
 pnpm add @statewalker/ui.view.shadcn
 ```
 
-Peer dependencies: `react` and `react-dom` (`>=18`). The host needs Tailwind v4.
-
-| Import | Provides |
-| --- | --- |
-| `@statewalker/ui.view.shadcn` | The components and `cn()`; the default export is the fragment init |
-| `@statewalker/ui.view.shadcn/fragment` | Default export: an `init(ctx)` that does nothing and returns a no-op cleanup |
-| `@statewalker/ui.view.shadcn/styles` | `src/styles.css`: Tailwind v4 `@source` globs for the classes used in this package |
-
-Import the stylesheet once at boot. The theme variables (`--primary`,
-`--muted-foreground`, `--border`, ...) come from the host's own stylesheet, as in
-`apps/platform-model/web/styles.css`; the old substrate that defined them,
-`@statewalker/ui.view.react`, is retired (statewalker/statewalker-root#760):
+Import the stylesheet once at boot, then the components:
 
 ```ts
 import "@statewalker/ui.view.shadcn/styles";
 ```
 
-## Examples
+### Examples
 
-### Button and Dialog
+#### Button and Dialog
 
 ```tsx
 import {
@@ -69,7 +57,7 @@ import {
 `default | xs | sm | lg | icon | icon-xs | icon-sm | icon-lg`. `asChild`
 renders through a Radix `Slot`.
 
-### Resizable panels
+#### Resizable panels
 
 ```tsx
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@statewalker/ui.view.shadcn";
@@ -85,7 +73,7 @@ import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@statewalk
 `ResizablePanel` is its `Panel`, `ResizableHandle` wraps its `Separator`.
 Props are the library's (v4).
 
-### `cn()`
+#### `cn()`
 
 ```ts
 import { cn } from "@statewalker/ui.view.shadcn";
@@ -96,7 +84,7 @@ cn("px-2 py-1", isActive && "bg-background", "px-3"); // "py-1 bg-background px-
 `cn` is `twMerge(clsx(...))`: `clsx` resolves conditionals, `tailwind-merge`
 drops conflicting utilities so the last one wins.
 
-### Full export list
+#### Full export list
 
 `cn`; `AlertDialog`, `AlertDialogAction`, `AlertDialogCancel`,
 `AlertDialogContent`, `AlertDialogDescription`, `AlertDialogFooter`,
@@ -120,6 +108,10 @@ drops conflicting utilities so the last one wins.
 `TabsContent`, `TabsList`, `TabsTrigger`; `Textarea`; `Tooltip`,
 `TooltipContent`, `TooltipProvider`, `TooltipTrigger`; `Icon`, `fileIconName`, `setAssetBase`
 (icons by name, or a fragment's SVG asset drawn as a mask in the text's colour).
+
+## Test
+
+`tests/`: smoke tests of the wrappers (they mount and forward the props the platform relies on), `cn()`, the icon badge and `PointMenu`'s behaviour, in jsdom. `pnpm test`.
 
 ## Internals
 
@@ -150,7 +142,6 @@ The components follow upstream shadcn/ui. The extra `Button` sizes `xs`,
 - `class-variance-authority` — `buttonVariants` and other variants.
 - `clsx`, `tailwind-merge` — `cn()`.
 - `lucide-react` — icons inside some primitives.
-- `@statewalker/shared-registry` — declared but not imported by the source.
 
 ## License
 

@@ -1,10 +1,25 @@
 # @statewalker/core.app-runtime
 
-The app runtime: the runtime, fragment-instance and profile cells (Durable Objects on every host),
-the RPC each cell kind answers (`dispatch`, `apiPath`, `contentPath`), and the runtime's view hub
-(`RuntimeViews`, on `@statewalker/webrun-views`' declarative module) with its test client
-`Subscriber`. The hosts (workerd, Node in process, CellB in a tab) construct the cells; this
-package holds no host code.
+The app runtime: the runtime, fragment-instance and profile cells (Durable Objects on every host), the RPC each cell kind answers, and the runtime's view hub on `@statewalker/webrun-views`. The hosts (workerd, Node in process, CellB in a tab) construct the cells; this package holds no host code.
 
-Split out of `apps/platform-model`
-([statewalker-root#759](https://github.com/statewalker/statewalker-root/issues/759), S6).
+## Provides
+
+- `.`: the cells `RuntimeCell`, `FragmentCell`, `ProfileCell` and their `Env` (`CellNamespace`, `CellStub`).
+- `.`: the RPC: `dispatch`, `METHODS`, `isKind`, `isPublic`, `apiPath`, `contentPath`, `connectionOf` (`/ws/<kind>/<runtime>`).
+- `.`: the view hub `RuntimeViews`, the files backends' registry (`registerFilesBackend`, `filesBackends`, `openFiles`), `PageFilesHub`, `sqlKv`, `dropTables`.
+- `./page`: the page's end of its storage connection: `servePageFiles`, `socketPort`, `apiPath`, `contentPath`, `VaultResponder`.
+- `./testing`: `Subscriber`, a test client of the view hub.
+
+## Requires
+
+- `@statewalker/core.kernel` (the model), `@statewalker/core.a2ui` (surfaces), `@statewalker/core.access` (the authorizer).
+- `@statewalker/db-sqlite-do` (Durable Object SQL storage), `@statewalker/webrun-files`, `webrun-files-rpc` and `webrun-files-sqlite` (projects' files), `@statewalker/webrun-views` (the view hub).
+- A host that gives each cell a Durable Object storage: `@statewalker/core.host.node`, `@statewalker/core.host.workerd`, or CellB.
+
+## Use
+
+A host constructs the cells and answers their calls with `dispatch`; a host's backends register with `registerFilesBackend("<name>", (spec) => filesApi)`. The page imports `@statewalker/core.app-runtime/page` for its storage connection.
+
+## Test
+
+`tests/views.test.ts` (the view hub: surfaces, writes across connections, snapshot and restore), `tests/connection.test.ts` (connection paths), `tests/entries.test.ts` (what each entry exports). The cells run end to end in `apps/platform-model/test`. `pnpm test`.

@@ -1,16 +1,21 @@
 import { fireEvent, render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { Avatar, AvatarFallback } from "./avatar.js";
-import { Button } from "./button.js";
-import { Card, CardContent, CardHeader, CardTitle } from "./card.js";
-import { Checkbox } from "./checkbox.js";
-import { Command, CommandItem, CommandList, CommandShortcut } from "./command.js";
-import { Input } from "./input.js";
-import { Label } from "./label.js";
-import { Menubar, MenubarMenu, MenubarTrigger } from "./menubar.js";
-import { Separator } from "./separator.js";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "./tabs.js";
-import { Textarea } from "./textarea.js";
+import { Avatar, AvatarFallback } from "../src/internal/components/avatar.js";
+import { Button } from "../src/internal/components/button.js";
+import { Card, CardContent, CardHeader, CardTitle } from "../src/internal/components/card.js";
+import { Checkbox } from "../src/internal/components/checkbox.js";
+import {
+  Command,
+  CommandItem,
+  CommandList,
+  CommandShortcut,
+} from "../src/internal/components/command.js";
+import { Input } from "../src/internal/components/input.js";
+import { Label } from "../src/internal/components/label.js";
+import { Menubar, MenubarMenu, MenubarTrigger } from "../src/internal/components/menubar.js";
+import { Separator } from "../src/internal/components/separator.js";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../src/internal/components/tabs.js";
+import { Textarea } from "../src/internal/components/textarea.js";
 
 // SMOKE TESTS ONLY. These wrap third-party radix-ui / shadcn primitives.
 // We do NOT claim behavioral coverage of the primitives themselves — only
