@@ -48,6 +48,8 @@ export interface MenuItem {
   icon?: string;
   /** What the page does around the command (page-actions.ts). */
   page?: "upload" | "download" | "copy";
+  /** In the status bar, the end it sits at; its `when` names the surfaces in front it shows for. */
+  align?: "start" | "end";
 }
 
 /** Items only the page can run, by menu id ("file", "view"). */
@@ -405,6 +407,63 @@ export function Toasts({
       closeButton
       containerAriaLabel={t("notifications", "Notifications")}
     />
+  );
+}
+
+/** The status bar at the page's foot: the items fragments put in `system.workbench/statusbar`, at
+ * its start or end, an item with `when` only while one of those surfaces is in front (`active`). */
+export function StatusBar({
+  items,
+  active,
+  run,
+}: {
+  items: MenuItem[];
+  active?: string;
+  run(item: MenuItem): void;
+}) {
+  const shown = items.filter((i) => !i.when?.length || (active && i.when.includes(active)));
+  if (!shown.length) return null;
+  const button = (item: MenuItem) => (
+    <Button
+      key={`${item.command}:${item.title}`}
+      variant="ghost"
+      size="sm"
+      className="h-6 gap-1 px-2 text-xs font-normal"
+      onClick={() => run(item)}
+    >
+      {item.icon ? <Icon name={item.icon} className="size-3.5" /> : null}
+      {item.title}
+    </Button>
+  );
+  return (
+    <footer className="flex items-center gap-1 border-t bg-sidebar px-2 py-0.5">
+      {shown.filter((i) => i.align !== "end").map(button)}
+      <span className="ml-auto flex items-center gap-1">
+        {shown.filter((i) => i.align === "end").map(button)}
+      </span>
+    </footer>
+  );
+}
+
+/** The activity bar at the page's side: the items fragments put in `system.workbench/activitybar`,
+ * as icon buttons named by their titles. */
+export function ActivityBar({ items, run }: { items: MenuItem[]; run(item: MenuItem): void }) {
+  if (!items.length) return null;
+  return (
+    <nav className="flex flex-col items-center gap-1 border-r bg-sidebar p-1">
+      {items.map((item) => (
+        <Button
+          key={`${item.command}:${item.title}`}
+          variant="ghost"
+          size="icon"
+          aria-label={item.title}
+          title={item.title}
+          onClick={() => run(item)}
+        >
+          <Icon name={item.icon ?? "app-window"} className="size-4" />
+        </Button>
+      ))}
+    </nav>
   );
 }
 

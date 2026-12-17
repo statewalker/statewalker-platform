@@ -8,6 +8,13 @@ export const ID = "system.workbench";
 /** The page's theme, "light" or "dark": a setting, set in the User scope (the profile). */
 export const THEME_SETTING = `${ID}/theme`;
 
+/** The status bar at the page's foot: a fragment's `menu()` items there are buttons, at its
+ * `align` end, shown while a surface of their `when` (if any) is in front. */
+export const STATUSBAR = `${ID}/statusbar`;
+/** The activity bar at the page's side: a fragment's `menu()` items there are icon buttons (a view
+ * to show, say), named by their titles. */
+export const ACTIVITYBAR = `${ID}/activitybar`;
+
 /** The workbench's view object: menus, the current dialog, notifications. One per workspace. */
 export const WORKBENCH_VIEW = "workbench";
 /** The settings dialog's view object: open while the dialog shows. */
