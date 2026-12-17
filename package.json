@@ -41,7 +41,8 @@
   "version": "",
   "pnpm": {
     "overrides": {
-      "@cloudflare/sandbox>zod": "^4.6.6"
+      "@cloudflare/sandbox>zod": "^4.6.6",
+      "@statewalker/fsm.process": "file:vendor/statewalker-fsm/fsm.process-0.0.0-cbb5e06.tgz"
     }
   }
 }
