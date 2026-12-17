@@ -45,11 +45,19 @@ export interface DialogAnswer {
 
 export type Level = "info" | "success" | "warning" | "error";
 
+/** A button on a notification: clicking it runs `command` with `args`, as a menu item does
+ * (an Undo, say), and closes the notification. */
+export interface NotificationAction {
+  label: string;
+  command: string;
+  args?: Record<string, unknown>;
+}
+
 export interface WorkbenchApi {
   /** Shows a dialog to every connection; the first answer wins. Dialogs queue. */
   ask(dialog: DialogSpec): Promise<DialogAnswer>;
-  /** A notification every connection shows (the last 20 are kept). */
-  notify(level: Level, message: string): void;
+  /** A notification every connection shows (the last 20 are kept), with its buttons. */
+  notify(level: Level, message: string, options?: { actions?: NotificationAction[] }): void;
   /** Brings a view to the front on every connection's page (an editor opened again). */
   focus(surfaceId: string): void;
   /** The view a page shows in front, as the page last reported it (its `activate` action). */
@@ -84,6 +92,8 @@ export const ToggleTheme = commandToken<Record<string, never>, { theme: string }
   `${ID}/toggle-theme`,
 );
 /** A notification, from anyone (an agent, say). */
+/** No actions here: a button runs a command as whoever clicks it, so only a fragment's own code
+ * (the `Workbench` adapter) adds them, never a caller of this command (an agent). */
 export const Notify = commandToken<{ level?: Level; message: string }, { ok: true }>(
   `${ID}/notify`,
 );

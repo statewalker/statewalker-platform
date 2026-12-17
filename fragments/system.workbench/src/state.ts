@@ -16,6 +16,7 @@ import {
   type DialogSpec,
   ID,
   type Level,
+  type NotificationAction,
   WORKBENCH_VIEW,
   type WorkbenchApi,
 } from "./api.js";
@@ -28,6 +29,8 @@ export interface Notification {
   level: Level;
   message: string;
   at: number;
+  /** Its buttons, each running a command (absent when none). */
+  actions?: NotificationAction[];
 }
 
 export class WorkbenchState implements WorkbenchApi {
@@ -63,10 +66,11 @@ export class WorkbenchState implements WorkbenchApi {
     });
   }
 
-  notify(level: Level, message: string): void {
+  notify(level: Level, message: string, options?: { actions?: NotificationAction[] }): void {
+    const actions = options?.actions?.length ? { actions: options.actions } : {};
     this.notifications = [
       ...this.notifications,
-      { id: `note-${++this.#next}`, level, message, at: Date.now() },
+      { id: `note-${++this.#next}`, level, message, at: Date.now(), ...actions },
     ].slice(-KEEP);
     this.#show();
   }

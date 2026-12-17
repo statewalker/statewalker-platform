@@ -4,8 +4,8 @@ The workbench core fragment (id `system.workbench`): the workbench and settings 
 
 ## Provides
 
-- The adapter `Workbench` (`system.workbench/api`, per workspace): `ask(dialog)` (shown to every connection, the first answer wins, dialogs queue), `notify(level, message)` (the last 20 kept), `focus(surfaceId)`, `active`, `onActive(listener)`; the types `DialogSpec`, `DialogInput`, `DialogChoice`, `DialogAnswer`.
-- Commands: `system.workbench/show`, `/settings`, `/set-setting` (`key`, `value`, `scope` `workspace` or `user`; every open view reloads), `/set-language`, `/toggle-theme`, `/notify`.
+- The adapter `Workbench` (`system.workbench/api`, per workspace): `ask(dialog)` (shown to every connection, the first answer wins, dialogs queue), `notify(level, message, { actions })` (the last 20 kept; each action a button running a command, as a menu item does), `focus(surfaceId)`, `active`, `onActive(listener)`; the types `DialogSpec`, `DialogInput`, `DialogChoice`, `DialogAnswer`, `NotificationAction`.
+- Commands: `system.workbench/show`, `/settings`, `/set-setting` (`key`, `value`, `scope` `workspace` or `user`; every open view reloads), `/set-language`, `/toggle-theme`, `/notify` (no actions: a button runs a command as whoever clicks it, so only a fragment adds them).
 - View objects `workbench` and `settings` (`WORKBENCH_VIEW`, `SETTINGS_VIEW`), of the view types `system.workbench/workbench` and `system.workbench/settings`, drawn by the page as `Workbench` and `SettingsDialog`.
 - The settings group `appearance` and the setting `system.workbench/theme` (`light` or `dark`, set in the User scope).
 - Menus: View › Toggle Dark Mode, View › Display Language… (the asset `language.svg`; each sidecar gives its own badge), View › Settings (`Ctrl+,`).

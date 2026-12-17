@@ -7,6 +7,7 @@
   "newNote.text": "Texte",
   "newNote.add": "Ajouter",
   "newNote.added": "Note ajoutée : {text}",
+  "newNote.undo": "Annuler",
   "dialog.cancel": "Annuler",
   "copied": "Copié : {text}",
   "error.empty": "Une note ne peut pas être vide",

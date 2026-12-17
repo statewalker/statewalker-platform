@@ -355,8 +355,18 @@ function DialogView({
 
 /** The workbench's notifications as shadcn's toasts (Sonner): each shown for 6 s once it arrives
  * on this page (the runtime keeps the last 20 for everyone; those already there are not shown
- * again), at most four at a time; closing one dismisses it for everyone. */
-function Toasts({ notes, dismiss }: { notes: Json[]; dismiss(id: string): void }) {
+ * again), at most four at a time; closing one dismisses it for everyone. A notification's actions
+ * are its buttons (Sonner's action and cancel: two at most), each running its command as a menu
+ * item does. */
+export function Toasts({
+  notes,
+  run,
+  dismiss,
+}: {
+  notes: Json[];
+  run(item: { command: string; args: Json }): void;
+  dismiss(id: string): void;
+}) {
   const t = useT();
   const seen = useRef(new Set<string>(notes.map((n) => n.id)));
   useEffect(() => {
@@ -371,13 +381,23 @@ function Toasts({ notes, dismiss }: { notes: Json[]; dismiss(id: string): void }
               : n.level === "warning"
                 ? toast.warning
                 : toast.info;
+        const [first, second] = ((n.actions ?? []) as Json[]).map((a) => ({
+          label: String(a.label),
+          // Sonner closes the toast without its onDismiss: dismissed here, for everyone
+          onClick: () => {
+            run({ command: String(a.command), args: a.args ?? {} });
+            dismiss(n.id);
+          },
+        }));
         show(String(n.message), {
           id: n.id,
           duration: 6000,
           onDismiss: () => dismiss(n.id),
+          ...(first ? { action: first } : {}),
+          ...(second ? { cancel: second } : {}),
         });
       }
-  }, [notes, dismiss]);
+  }, [notes, run, dismiss]);
   return (
     <Toaster
       position="bottom-right"
@@ -428,6 +448,7 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
       ) : null}
       <Toasts
         notes={model.notifications ?? []}
+        run={(item) => runOn(client, surfaceId, "run", item)}
         dismiss={(id) => runOn(client, surfaceId, "dismiss", { id })}
       />
     </>
