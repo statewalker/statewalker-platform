@@ -395,7 +395,8 @@ export type AnyFragment = Fragment<any, any>;
  * A sidecar: translations of another fragment (its host), shipped apart from it (a translator's
  * release, a language added later), with no code of its own. Two kinds (ADR
  * fragment-and-key-naming): one locale, `<host>.l10n-<locale>` (`system.explorer.l10n-fr`), or
- * several in one package, `<host>.l10n` (`locales: { fr: {...}, de: {...} }`). It declares no
+ * several in one package, `<host>.l10n` (`locales: { fr: {...}, de: {...} }`, and its assets per
+ * locale, `assets: { fr: ["icon.svg"] }`, files of `assets/<locale>/`). It declares no
  * keys: its texts are its host's, a single-locale sidecar's winning over a multi-locale one's,
  * and both over the host's own.
  */
@@ -411,6 +412,8 @@ export function defineSidecar(o: {
   of: string;
   version?: string;
   locales: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /** Files of its `assets/<locale>/` folders, by locale: the host's of the same name. */
+  assets?: Readonly<Record<string, readonly string[]>>;
 }): Fragment;
 export function defineSidecar(o: {
   of: string;
@@ -418,7 +421,7 @@ export function defineSidecar(o: {
   locale?: string;
   messages?: Readonly<Record<string, string>>;
   locales?: Readonly<Record<string, Readonly<Record<string, string>>>>;
-  assets?: readonly string[];
+  assets?: readonly string[] | Readonly<Record<string, readonly string[]>>;
 }): Fragment {
   const base = { version: o.version ?? "1.0.0", sidecarOf: o.of };
   if (o.locale)
@@ -426,13 +429,17 @@ export function defineSidecar(o: {
       ...base,
       id: `${o.of}.l10n-${o.locale.toLowerCase()}`,
       locale: o.locale,
-      assets: o.assets,
+      assets: o.assets as readonly string[] | undefined,
       contributes: () => [messages(o.locale as string, o.messages ?? {})],
     };
   const locales = o.locales ?? {};
+  const assets = Object.entries((o.assets ?? {}) as Record<string, readonly string[]>).flatMap(
+    ([locale, files]) => files.map((file) => `${locale}/${file}`),
+  );
   return {
     ...base,
     id: `${o.of}.l10n`,
+    ...(assets.length ? { assets } : {}),
     contributes: () => Object.entries(locales).map(([locale, m]) => messages(locale, m)),
   };
 }
@@ -471,13 +478,25 @@ export function contribute(
     setting: (handle, key) => handle.require(Settings).get(`${fragment.id}/${key}`),
   };
   const contributions = fragment.contributes?.(f) ?? [];
-  if (fragment.assets?.length)
-    registry.addAssets({
-      namespace: fragment.sidecarOf ?? fragment.id,
-      source: fragment.id,
-      locale: fragment.locale,
-      files: fragment.assets,
-    });
+  if (fragment.assets?.length) {
+    const namespace = fragment.sidecarOf ?? fragment.id;
+    // a multi-locale sidecar's files are `<locale>/<file>`: one entry per locale, in its folder
+    const perLocale = new Map<string, string[]>();
+    const plain: string[] = [];
+    for (const file of fragment.assets) {
+      const at = fragment.sidecarOf && !fragment.locale ? file.indexOf("/") : -1;
+      if (at < 0) plain.push(file);
+      else
+        perLocale.set(file.slice(0, at), [
+          ...(perLocale.get(file.slice(0, at)) ?? []),
+          file.slice(at + 1),
+        ]);
+    }
+    if (plain.length)
+      registry.addAssets({ namespace, source: fragment.id, locale: fragment.locale, files: plain });
+    for (const [locale, files] of perLocale)
+      registry.addAssets({ namespace, source: fragment.id, locale, dir: locale, files });
+  }
   checkKeys(fragment, contributions);
   for (const c of contributions) {
     if (c.kind === "command" && registry.command(c.id))

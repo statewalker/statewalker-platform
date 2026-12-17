@@ -27,6 +27,8 @@ export interface Assets {
   namespace: string;
   source: string;
   locale?: string;
+  /** The folder under the source's `assets/` the files are in (a multi-locale sidecar's locale). */
+  dir?: string;
   files: readonly string[];
 }
 

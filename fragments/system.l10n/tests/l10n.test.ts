@@ -52,6 +52,23 @@ test("an asset in a language is its sidecar's file, else the fragment's own", ()
   expect(url("none.svg", "ru")).toBeUndefined();
 });
 
+test("a multi-locale sidecar's assets are per locale, under assets/<locale>/", () => {
+  const registry = new Registry();
+  const scope = {} as Parameters<typeof contribute>[3];
+  const chat = defineFragment({ id: CHAT, version: "1.0.0", assets: ["bold.svg"] });
+  const all = defineSidecar({
+    of: CHAT,
+    locales: { ru: { send: "Отправить" }, de: { send: "Senden" } },
+    assets: { ru: ["bold.svg"] },
+  });
+  expect(all.id).toBe("com.example.chat.l10n");
+  expect(all.assets).toEqual(["ru/bold.svg"]);
+  for (const f of [chat, all]) contribute(registry, f, async () => undefined, scope);
+  const url = (file: string, locale: string) => assetUrl(registry.assets(), CHAT, file, locale);
+  expect(url("bold.svg", "ru-RU")).toBe("fragments/com.example.chat.l10n/assets/ru/bold.svg");
+  expect(url("bold.svg", "de")).toBe("fragments/com.example.chat/assets/bold.svg");
+});
+
 test("the fragment is system.l10n, its api's ID", () => {
   expect(ID).toBe("system.l10n");
   expect(l10n.id).toBe(ID);

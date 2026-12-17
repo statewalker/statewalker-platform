@@ -34,10 +34,11 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname } from "node:path";
+import { dirname, sep } from "node:path";
 import { type CloudflareConfig, cloudflareConfig } from "@statewalker/core.host.workerd";
 import type { AnyFragment, Catalog } from "@statewalker/core.kernel";
 import { rolldown } from "rolldown";
@@ -66,7 +67,12 @@ async function bundle(
 /** The files a fragment declares, copied; a declared file missing, or a file not declared,
  * fails the build (the runtime knows only the declared ones). */
 export function copyAssets(from: string, fragment: AnyFragment, to: string): void {
-  const present = existsSync(from) ? readdirSync(from) : [];
+  // a multi-locale sidecar's assets are in a folder per locale (`de/language.svg`)
+  const present = existsSync(from)
+    ? readdirSync(from, { recursive: true, encoding: "utf8" })
+        .map((f) => f.split(sep).join("/"))
+        .filter((f) => !statSync(`${from}/${f}`).isDirectory())
+    : [];
   const declared = fragment.assets ?? [];
   const missing = declared.filter((f) => !present.includes(f));
   const undeclared = present.filter((f) => !declared.includes(f));
@@ -76,7 +82,10 @@ export function copyAssets(from: string, fragment: AnyFragment, to: string): voi
     );
   if (!declared.length) return;
   mkdirSync(to, { recursive: true });
-  for (const file of declared) copyFileSync(`${from}/${file}`, `${to}/${file}`);
+  for (const file of declared) {
+    mkdirSync(dirname(`${to}/${file}`), { recursive: true });
+    copyFileSync(`${from}/${file}`, `${to}/${file}`);
+  }
 }
 
 /** The page's build inputs: the page (web/main.tsx), each fragment's client half

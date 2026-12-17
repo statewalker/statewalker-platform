@@ -22,6 +22,16 @@ test("a fragment's declared assets are copied; a missing or undeclared one fails
   expect(existsSync(none)).toBe(false);
 });
 
+test("a multi-locale sidecar's assets are copied from their locale's folder", () => {
+  const from = mkdtempSync(`${tmpdir()}/assets-`);
+  mkdirSync(`${from}/de`);
+  writeFileSync(`${from}/de/a.svg`, "<svg de/>");
+  const to = `${mkdtempSync(`${tmpdir()}/out-`)}/f`;
+  copyAssets(from, fragment(["de/a.svg"]), to);
+  expect(readFileSync(`${to}/de/a.svg`, "utf8")).toBe("<svg de/>");
+  expect(() => copyAssets(from, fragment([]), to)).toThrow(/not declared de\/a\.svg/);
+});
+
 test("a Durable Object's storage in a file keeps its rows when opened again", () => {
   const dir = mkdtempSync(`${tmpdir()}/do-`);
   mkdirSync(dir, { recursive: true });
