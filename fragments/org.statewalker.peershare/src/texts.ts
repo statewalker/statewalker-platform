@@ -38,16 +38,15 @@ export const TEXTS = {
   "services.cancel": "Cancel",
   // a Service's health
   "health.checking": "Checking",
-  "health.working": "Working",
+  "health.ok": "Working",
   "health.slow": "It answers slowly",
-  "health.unreachable": "PeerShare can't reach it",
+  "health.down": "PeerShare can't reach it",
   "health.disabled": "Paused",
-  "health.bridge-down":
+  "cause.bridge-down":
     "Check that it is running, and that the local proxy is running and connected, then test again.",
-  "health.service-down": "Check the address and that the service is online, then test again.",
-  "health.no-cors": "It doesn't allow calls from PeerShare",
-  "warning.cookies": "It signs people in with cookies",
-  "warning.ws": "It uses live connections",
+  "cause.service-down": "Check the address and that the service is online, then test again.",
+  "cause.cors-missing": "It doesn't allow calls from PeerShare: share it through the local proxy.",
+  "warning.cookies-set": "It signs people in with cookies",
   // the Guests
   "guests.title": "Guests",
   "guests.empty": "Nobody yet",

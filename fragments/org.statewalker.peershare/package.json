@@ -48,27 +48,46 @@
     "format": "biome format --write ."
   },
   "dependencies": {
+    "@libp2p/crypto": "catalog:",
+    "@libp2p/interface": "catalog:",
     "@statewalker/core.kernel": "workspace:^",
     "@statewalker/core.workbench.view-shadcn": "workspace:^",
+    "@statewalker/httpeers-access": "catalog:",
+    "@statewalker/httpeers-core": "catalog:",
+    "@statewalker/httpeers-hub": "catalog:",
+    "@statewalker/httpeers-libp2p": "catalog:",
+    "@statewalker/httpeers-member": "catalog:",
     "@statewalker/httpeers-share": "catalog:",
     "@statewalker/system.l10n": "workspace:^",
     "@statewalker/system.workbench": "workspace:^",
     "@statewalker/ui.view.shadcn": "workspace:^",
+    "@statewalker/webrun-http-proxy": "catalog:",
     "@statewalker/webrun-views": "catalog:",
-    "@statewalker/webrun-views-react": "catalog:"
+    "@statewalker/webrun-views-react": "catalog:",
+    "idb-keyval": "catalog:"
   },
   "devDependencies": {
+    "@chainsafe/libp2p-noise": "catalog:",
+    "@chainsafe/libp2p-yamux": "catalog:",
+    "@libp2p/circuit-relay-v2": "catalog:",
+    "@libp2p/identify": "catalog:",
+    "@libp2p/tcp": "catalog:",
+    "@libp2p/webrtc": "catalog:",
+    "@libp2p/websockets": "catalog:",
     "@testing-library/react": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "@types/ws": "catalog:",
     "jsdom": "catalog:",
+    "libp2p": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "rimraf": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "ws": "catalog:"
   },
   "peerDependencies": {
     "react": "catalog:peers",
