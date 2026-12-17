@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The fragment `org.statewalker.pdf`, split out of `apps/platform-model`. PROTOTYPE fragment: PDF. Opens `application/pdf` resources in a PDF viewer. Two halves: - views.ts (runs in the app runtime): the \"editor\" view, a surface with a `PdfViewer`; - client.ts (runs in the page): `PdfViewer` itself, on EmbedPDF.",
+  "description": "The PDF fragment (id `org.statewalker.pdf`): opens `application/pdf` resources in a viewer, its client half, on EmbedPDF, which the page's build serves.",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },
