@@ -10,8 +10,8 @@ import type { Provider, Resource, Workspace } from "@statewalker/core.kernel";
 import { ResourceView, Settings, Views } from "@statewalker/core.kernel";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
-import { ID as FILES } from "./api.ts";
-import { RENDITION_VIEWER } from "./views.ts";
+import { ID as FILES } from "./api.js";
+import { RENDITION_VIEWER } from "./views.js";
 
 /** "*.md=system.files/text-editor, image/*=org.statewalker.image/viewer": the editor of each pattern. */
 export const ASSOCIATIONS = `${FILES}/associations`;

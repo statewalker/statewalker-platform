@@ -4,7 +4,7 @@
 // explorer provides their selection (`FileSelection`) and puts them in its menus.
 
 import { commandToken } from "@statewalker/core.kernel";
-import type { OnClash } from "../system.files/api.ts";
+import type { OnClash } from "@statewalker/system.files/api";
 
 export const ID = "system.explorer";
 

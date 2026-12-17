@@ -4,10 +4,10 @@
 
 import { Subscriber } from "@statewalker/core.app-runtime";
 import { localHost } from "@statewalker/core.host.node";
+import { Download, Upload, WriteFile } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
 import { NewExplorer, Properties, ShowExplorer } from "../fragments/system.explorer/api.ts";
-import { Download, Upload, WriteFile } from "../fragments/system.files/api.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
 type Json = any;

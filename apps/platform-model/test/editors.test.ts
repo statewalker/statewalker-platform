@@ -3,10 +3,10 @@
 
 import { Subscriber } from "@statewalker/core.app-runtime";
 import { localHost } from "@statewalker/core.host.node";
+import { EditorsFor, OpenResource, OpenWith, WriteFile } from "@statewalker/system.files/api";
 import { SetSetting } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
-import { EditorsFor, OpenResource, OpenWith, WriteFile } from "../fragments/system.files/api.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;

@@ -6,6 +6,7 @@ import { localHost } from "@statewalker/core.host.node";
 import { type Application, type Feature, newCatalog } from "@statewalker/core.kernel";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { newFakeDoStorage } from "@statewalker/db-sqlite-do/fake";
+import { ID as FILES } from "@statewalker/system.files/api";
 import { ID as L10N } from "@statewalker/system.l10n/api";
 import { ID as WORKBENCH } from "@statewalker/system.workbench/api";
 import { afterEach, expect, test, vi } from "vitest";
@@ -15,7 +16,6 @@ import { ID as IMAGE } from "../fragments/org.statewalker.image/api.ts";
 import { ID as MARKDOWN } from "../fragments/org.statewalker.markdown/api.ts";
 import { ID as PDF } from "../fragments/org.statewalker.pdf/api.ts";
 import { ID as EXPLORER } from "../fragments/system.explorer/api.ts";
-import { ID as FILES } from "../fragments/system.files/api.ts";
 
 const DOCS = "org.example.feature.docs";
 const MEDIA = "org.example.feature.media";

@@ -2,8 +2,8 @@
 // folder (the files fragment's `ProjectFiles`). The URI helpers are the platform's (uris.ts).
 
 import type { Resource, Workspace } from "@statewalker/core.kernel";
+import { ProjectFiles } from "@statewalker/system.files/api";
 import type { FilesApi } from "@statewalker/webrun-files";
-import { ProjectFiles } from "../system.files/api.ts";
 
 export { childUri, nameOf, parentUri, within } from "@statewalker/core.kernel";
 

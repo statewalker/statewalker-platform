@@ -21,13 +21,13 @@ import {
 } from "@statewalker/core.kernel";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
-import { adapters } from "./adapters.ts";
-import { CODE_EDITOR, ID as FILES } from "./api.ts";
-import { commands } from "./commands.ts";
-import { editorChoices } from "./editors.ts";
-import { operations } from "./operations.ts";
-import { server } from "./server.ts";
-import { views } from "./views.ts";
+import { adapters } from "./adapters.js";
+import { CODE_EDITOR, ID as FILES } from "./api.js";
+import { commands } from "./commands.js";
+import { editorChoices } from "./editors.js";
+import { operations } from "./operations.js";
+import { server } from "./server.js";
+import { views } from "./views.js";
 
 const defaults = {
   confirmDelete: true,

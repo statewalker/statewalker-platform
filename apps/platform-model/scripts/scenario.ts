@@ -18,6 +18,28 @@ import {
   type VaultHeader,
   vaultAgent,
 } from "@statewalker/core.vault";
+import {
+  Copy,
+  CopyTo,
+  Delete,
+  Duplicate,
+  EditorsFor,
+  FileContent,
+  ListFiles,
+  Mount,
+  Move,
+  MoveTo,
+  NewFile,
+  NewFolder,
+  OpenResource,
+  OpenWith,
+  Paste,
+  ProjectFiles,
+  ReadFile,
+  Rename,
+  StatFile,
+  WriteFile,
+} from "@statewalker/system.files/api";
 import { LOCALE_SETTING } from "@statewalker/system.l10n/api";
 import {
   SetLanguage,
@@ -41,28 +63,6 @@ import {
   Properties,
   ShowExplorer,
 } from "../fragments/system.explorer/api.ts";
-import {
-  Copy,
-  CopyTo,
-  Delete,
-  Duplicate,
-  EditorsFor,
-  FileContent,
-  ListFiles,
-  Mount,
-  Move,
-  MoveTo,
-  NewFile,
-  NewFolder,
-  OpenResource,
-  OpenWith,
-  Paste,
-  ProjectFiles,
-  ReadFile,
-  Rename,
-  StatFile,
-  WriteFile,
-} from "../fragments/system.files/api.ts";
 import {
   AddConnection,
   EditConnection,

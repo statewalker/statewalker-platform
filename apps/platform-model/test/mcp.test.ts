@@ -6,10 +6,10 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { attenuate } from "@statewalker/core.access";
 import { Subscriber } from "@statewalker/core.app-runtime";
 import { localHost } from "@statewalker/core.host.node";
+import { WriteFile } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
 import { ShowExplorer } from "../fragments/system.explorer/api.ts";
-import { WriteFile } from "../fragments/system.files/api.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: tool results are JSON
 type Json = any;

@@ -8,10 +8,10 @@ import { localHost } from "@statewalker/core.host.node";
 import { Vault } from "@statewalker/core.kernel";
 import { servePageFiles } from "@statewalker/core.runtime-storage";
 import { vaultAgent } from "@statewalker/core.vault";
+import { EditMount, Mount, Unmount } from "@statewalker/system.files/api";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
-import { EditMount, Mount, Unmount } from "../fragments/system.files/api.ts";
 import { AddConnection, RemoveConnection } from "../fragments/system.s3/api.ts";
 import { viaFetch } from "../scripts/scenario.ts";
 

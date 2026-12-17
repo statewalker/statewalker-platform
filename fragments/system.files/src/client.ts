@@ -1,12 +1,12 @@
-// The files fragment's client half: `CodeEditor`, the text editor on CodeMirror (@statewalker/core.code-editor.browser
-// code-editor.ts), the language from the file's name. Its text is the view object's draft field,
+// The files fragment's client half: `CodeEditor`, the text editor on CodeMirror
+// (@statewalker/core.code-editor.browser), the language from the file's name. Its text is the view object's draft field,
 // shared by every connection: what is typed is written there, another connection's typing is
 // applied as the smallest change, Mod-S runs `save`.
 // Source: statewalker-platform apps/files fragments/text-editor (CodeMirror, one tab per file).
 
 import { type ClientRenderer, draftText } from "@statewalker/core.a2ui";
 import { createCodeEditor, languageOf } from "@statewalker/core.code-editor.browser";
-import { CODE_EDITOR, type CodeEditorProps } from "./api.ts";
+import { CODE_EDITOR, type CodeEditorProps } from "./api.js";
 
 export function activate(renderer: ClientRenderer): void {
   renderer.define(

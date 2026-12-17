@@ -22,7 +22,7 @@ import {
   Rename,
   Unmount,
   Upload,
-} from "../system.files/api.ts";
+} from "@statewalker/system.files/api";
 import {
   CONTEXT_MENU,
   CollapseAll,

@@ -8,7 +8,7 @@
 // catalog component to the `catalog` point) and apps/files' editors chosen by MIME type.
 
 import { defineFragment } from "@statewalker/core.kernel";
-import { FileContent } from "../system.files/api.ts";
+import { FileContent } from "@statewalker/system.files/api";
 import { ID as PDF, PDF_VIEWER } from "./api.ts";
 import { views } from "./views.ts";
 

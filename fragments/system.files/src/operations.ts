@@ -43,7 +43,7 @@ import {
   Unmount,
   Upload,
   ViewsOf,
-} from "./api.ts";
+} from "./api.js";
 import {
   ASSOCIATIONS,
   defaultEditor,
@@ -53,7 +53,7 @@ import {
   openEditor,
   openRendition,
   parseAssociations,
-} from "./editors.ts";
+} from "./editors.js";
 import {
   childUri,
   closeEditors,
@@ -64,7 +64,7 @@ import {
   nameOf,
   parentUri,
   transfer,
-} from "./ops.ts";
+} from "./ops.js";
 
 export const CONFIRM_DELETE = `${FILES}/confirmDelete`;
 const cancelled = { cancelled: true as const };

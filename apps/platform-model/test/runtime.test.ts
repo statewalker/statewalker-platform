@@ -2,12 +2,12 @@
 
 import { localHost } from "@statewalker/core.host.node";
 import { command, commandToken, defineFragment, newCatalog } from "@statewalker/core.kernel";
+import { ID as FILES } from "@statewalker/system.files/api";
 import { beforeEach, expect, test } from "vitest";
 import { catalog as notesCatalog } from "../apps/catalog.ts";
 import { notesApp } from "../apps/notes.ts";
 import { ID as IMAGE } from "../fragments/org.statewalker.image/api.ts";
 import { ID as MARKDOWN } from "../fragments/org.statewalker.markdown/api.ts";
-import { ID as FILES } from "../fragments/system.files/api.ts";
 
 // A fragment declaring a command under the markdown fragment's id.
 const clash = defineFragment({

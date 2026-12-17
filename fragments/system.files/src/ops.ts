@@ -22,7 +22,7 @@ import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { FilteredFilesApi, GuardedFilesApi } from "@statewalker/webrun-files-composite";
-import { ID as FILES, type OnClash, ProjectFiles } from "./api.ts";
+import { ID as FILES, type OnClash, ProjectFiles } from "./api.js";
 
 export { childUri, nameOf, parentUri, within };
 

@@ -16,7 +16,7 @@ import {
   SaveFile,
   StatFile,
   WriteFile,
-} from "./api.ts";
+} from "./api.js";
 
 /** The project and path a resource URI names ("" for a project's root). */
 const locate = (workspace: Workspace, uri: string) => {

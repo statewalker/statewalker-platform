@@ -4,7 +4,7 @@
 
 import type { Resource } from "@statewalker/core.kernel";
 import { provide } from "@statewalker/core.kernel";
-import { FileContent } from "../system.files/api.ts";
+import { FileContent } from "@statewalker/system.files/api";
 import { type Heading, ID, Outline, RecentNotes } from "./api.ts";
 import type { Link } from "./server.ts";
 

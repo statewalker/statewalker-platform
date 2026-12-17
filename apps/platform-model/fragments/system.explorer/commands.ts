@@ -4,9 +4,9 @@
 
 import type { Workspace } from "@statewalker/core.kernel";
 import { command, Views } from "@statewalker/core.kernel";
+import { CopyTo, MoveTo } from "@statewalker/system.files/api";
 import { L10n, type Translate } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
-import { CopyTo, MoveTo } from "../system.files/api.ts";
 import {
   CollapseAll,
   Drop,

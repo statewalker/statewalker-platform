@@ -4,9 +4,9 @@
 // edge serves them. The in-process host answers through the same edge as the Worker.
 
 import { localHost } from "@statewalker/core.host.node";
+import { ReadFile } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
-import { ReadFile } from "../fragments/system.files/api.ts";
 
 const RT = "alice/files";
 const APP = "org.statewalker.app.files";
