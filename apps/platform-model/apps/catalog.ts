@@ -41,6 +41,7 @@ import { chatApp } from "./chat.ts";
 import { filesApp } from "./files.ts";
 import { notesApp } from "./notes.ts";
 import { peershareApp } from "./peershare.ts";
+import { processesApp } from "./processes.ts";
 import { sandboxApp } from "./sandbox.ts";
 
 /** The languages, one translation sidecar per fragment: a runtime loads those of its fragments. */
@@ -60,7 +61,7 @@ const sidecars = [
 ];
 
 export const catalog = newCatalog(
-  [notesApp, filesApp, assistantApp, sandboxApp, chatApp, peershareApp],
+  [notesApp, filesApp, assistantApp, sandboxApp, chatApp, peershareApp, processesApp],
   [
     files,
     l10n,

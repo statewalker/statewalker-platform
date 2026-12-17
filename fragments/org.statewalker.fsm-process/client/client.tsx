@@ -6,7 +6,7 @@
 // The names are the engine's own components' (`EXPLORER_COMPONENTS`), which replace these once
 // the engine's renderer is on npm (#785).
 
-import type { ClientRenderer } from "@statewalker/core.kernel/client";
+import type { ClientContext, ClientRenderer } from "@statewalker/core.kernel/client";
 import { runOn, useModel } from "@statewalker/core.workbench.view-shadcn";
 import {
   Alert,
@@ -45,6 +45,8 @@ import {
   type RunInfo,
   type RunInstance,
   type RunListEntry,
+  ShowProcesses,
+  ShowRuns,
   viewPrefixes,
 } from "../src/api.js";
 
@@ -338,4 +340,10 @@ export function activate(renderer: ClientRenderer): void {
     title: titleOf("Start"),
     icon: "play",
   });
+}
+
+/** The member's Processes and Runs open once the page runs. */
+export async function start(context: ClientContext): Promise<void> {
+  await context.run(ShowProcesses.id, {});
+  await context.run(ShowRuns.id, {});
 }

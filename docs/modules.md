@@ -291,14 +291,14 @@ applications list `.` in their catalog. "Requires" names the fragments and runti
 | `org.statewalker.chat` | Many agent sessions (sandclaw's chat-mini), each turn run through the assistant's `RunTurn`; a Sessions view and a view per session, drawn by its client half with the shadcn kit. | — | `org.statewalker.assistant/api`, `system.l10n`; `Views`; client half: `core.workbench.view-shadcn`, `ui.view.shadcn` | `apps/platform-model` (chat app) |
 | `org.statewalker.wiki` | Every top-level folder of a project is a wiki that indexes itself when used: the sections of its Markdown and text files, in its instance. Search ranks them (BM25) and cites `[[/<path>#<section>]]`. `ask` answers from them through the model proxy (or quotes them), keeping only verified citations, and answers and reports are saved as frozen snapshots. Search, ask and the list of wikis are agents' and MCP's reads, and an agent plugin points sessions at them. The wiki viewer (answers with citation chips, cited sections, saved answers and reports) is its client half. | — | `system.files` (`ProjectFiles`, `OpenResource`), `system.l10n`, `org.statewalker.assistant/api` (`AgentPlugin`), `org.statewalker.model-proxy/api`; `Views`; client half: `core.workbench.view-shadcn`, `ui.view.shadcn` | `apps/platform-model` (chat app) |
 | `org.statewalker.peershare` | Local HTTP services shared with invited Guests (sandclaw's PeerShare): each member's Sharer (a name and the Services, `bridged` or `direct` by httpeers-share's target rules) in its instance, commands for people only, a Sharer view and a Guest view whose data models give the page the Services, the relay and the Invite page. The mesh runs in the page (`client/mesh/`): the Sharer is the hub of its own mesh, Guests join with one-time Invites, and Services are served and probed through the local proxy or directly. Its client half draws the Sharer and the Guest with the shadcn kit; a Guest opens each Service in a session origin of its own, served by the session shell (`shell/`, built into its assets): `ps-<name>.localhost` on the loopback, a deployment's zone elsewhere. | — | `system.l10n`; `Views`; `@statewalker/httpeers-share`, `-hub`, `-member`, `-libp2p`, `-access`, `-core`, `webrun-http-browser`; client half: `core.workbench.view-shadcn`, `ui.view.shadcn` | `apps/platform-model` (PeerShare app) |
-| `org.statewalker.fsm-process` | The FSM process explorer's surfaces as views per principal (the library, a Start form, the runs, a run whose requests are answered or declined, cancelled or terminated), drawn by its client half with the shadcn kit, over a stand-in engine until `fsm-process.core` lands (statewalker/statewalker-root#785). | — | `system.l10n`; `L10n`, `Views`; client half: `core.workbench.view-shadcn`, `ui.view.shadcn` | `apps/platform-model` (catalog only) |
+| `org.statewalker.fsm-process` | The FSM process explorer's surfaces as views per principal (the library, a Start form, the runs, a run whose requests are answered or declined, cancelled or terminated), drawn by its client half with the shadcn kit, over a stand-in engine until `fsm-process.core` lands (statewalker/statewalker-root#785). | — | `system.l10n`; `L10n`, `Views`; client half: `core.workbench.view-shadcn`, `ui.view.shadcn` | `apps/platform-model` (processes app) |
 
 ## 4. Applications (`apps/`)
 
 ### apps/platform-model
 
 **Meaning.** The platform's code base and its proof: six applications on one catalog (Files,
-Notes, Assistant, Sandbox, Chat, PeerShare; `apps/*.ts`), with every fragment above, run by one scenario on five
+Notes, Assistant, Sandbox, Chat, PeerShare, Processes; `apps/*.ts`), with every fragment above, run by one scenario on five
 hosts (in process, workerd, CellB on Node and in a tab, Cloudflare under `wrangler dev`).
 
 **Entry points.** `src/hosts/entry-{node,workerd,browser}.ts` and `backends.ts` (its Worker on each
@@ -312,6 +312,9 @@ The PeerShare application (`apps/peershare.ts`, sandclaw's PeerShare, #326) is t
 explorer plus `org.statewalker.peershare`; `test/peershare.test.ts` runs its commands and views, and
 `scripts/peershare.ts` its whole scenario in Chromium (two members, a relay, a local proxy, a
 Service in a session origin of its own).
+The processes application (`apps/processes.ts`, statewalker-fsm's explorer and debugger as one,
+statewalker-root#792) is the workbench and `org.statewalker.fsm-process`; `test/processes-app.test.ts`
+holds the explorer's end-to-end tests the fragment's stand-in engine can run.
 **Uses.** Every module of this repository but `fragment.hello`.
 **Used by.** Nobody: an application. The products move into `apps/` beside it (#762 step 6).
 
