@@ -11,7 +11,8 @@ export const VAULT_KEY = `${ID}/api-key`;
 
 /** A step: the session's messages and the tools it offers, as the provider receives them. */
 export interface Step {
-  messages: { role: "user" | "agent" | "tool"; text: string }[];
+  /** `system`: an agent plugin's instructions; then the session's events. */
+  messages: { role: "system" | "user" | "agent" | "tool"; text: string }[];
   tools: { name: string; description?: string; input?: unknown }[];
 }
 

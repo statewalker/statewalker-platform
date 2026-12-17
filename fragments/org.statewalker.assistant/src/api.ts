@@ -2,7 +2,7 @@
 // per runtime on a fake model, its tools the commands exposed to agents, its calls under the
 // user's policy. Only ask-user is exposed to agents: no agent drives a session.
 
-import { commandToken } from "@statewalker/core.kernel";
+import { adapterToken, commandToken } from "@statewalker/core.kernel";
 
 export const ID = "org.statewalker.assistant";
 
@@ -55,3 +55,32 @@ export const AskUser = commandToken<
     additionalProperties: false,
   },
 });
+
+/** What a view tells an agent that asks (A7): a fragment provides one per view it describes, on
+ * the workspace; `describe` gives what it shows now. */
+export interface AgentContextApi {
+  view: string;
+  description: string;
+  describe(): Promise<unknown>;
+}
+export const AgentContext = adapterToken<AgentContextApi>(`${ID}/context`);
+
+/** What the open views describe (A7): an agent's read. */
+export const GetContext = commandToken<
+  Record<string, never>,
+  { views: { view: string; description: string; content: unknown }[] }
+>(`${ID}/get-context`, {
+  access: "read",
+  expose: ["agent", "mcp"],
+  input: { type: "object", properties: {}, additionalProperties: false },
+});
+
+/** An agent plugin a fragment carries (A6): instructions every session gets, the skills it
+ * names. A fragment provides one on the workspace; it joins while the fragment is installed. */
+export interface AgentPluginApi {
+  name: string;
+  instructions: string;
+  skills?: string[];
+  agents?: string[];
+}
+export const AgentPlugin = adapterToken<AgentPluginApi>(`${ID}/plugin`);

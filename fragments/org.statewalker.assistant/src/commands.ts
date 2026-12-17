@@ -2,7 +2,18 @@
 
 import { command, menu, Views, type Workspace } from "@statewalker/core.kernel";
 import { Workbench } from "@statewalker/system.workbench/api";
-import { AskUser, CHAT_TYPE, CHAT_VIEW, ClearSession, History, Send, ShowChat } from "./api.js";
+import {
+  AgentContext,
+  type AgentContextApi,
+  AskUser,
+  CHAT_TYPE,
+  CHAT_VIEW,
+  ClearSession,
+  GetContext,
+  History,
+  Send,
+  ShowChat,
+} from "./api.js";
 import type { Link } from "./server.js";
 import { turn } from "./session.js";
 
@@ -45,6 +56,27 @@ export const commands = (f: Link) => [
       };
     },
     "Ask the User",
+  ),
+  command(
+    GetContext,
+    async (scope) => {
+      const { workspace } = scope;
+      const open = new Set(await workspace.require(Views).list());
+      const contexts = workspace.registry
+        .match(workspace, AgentContext.id)
+        .map((p) => p.create(workspace) as AgentContextApi)
+        .filter((c) => open.has(c.view));
+      return {
+        views: await Promise.all(
+          contexts.map(async (c) => ({
+            view: c.view,
+            description: c.description,
+            content: await c.describe(),
+          })),
+        ),
+      };
+    },
+    "What the Views Show",
   ),
   command(History, async () => ({ events: await f.server.events() }), "Session"),
   command(

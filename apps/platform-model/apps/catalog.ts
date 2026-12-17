@@ -17,6 +17,7 @@ import notes from "@statewalker/fragment.notes";
 import notesFr from "@statewalker/fragment.notes.l10n-fr";
 import notesExport from "@statewalker/fragment.notes-export";
 import pdf from "@statewalker/fragment.pdf";
+import planner from "@statewalker/fragment.planner";
 import portableText from "@statewalker/fragment.portable-text";
 import tally from "@statewalker/fragment.tally";
 import todos from "@statewalker/fragment.todos";
@@ -90,6 +91,7 @@ export const catalog = newCatalog(
     tally,
     assistant,
     modelProxy,
+    planner,
     ...sidecars,
   ],
 );

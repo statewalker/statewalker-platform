@@ -8,7 +8,7 @@
 import { type CommandScope, commandToken, validate } from "@statewalker/core.kernel";
 import { ModelProxy, type StepAnswer } from "@statewalker/fragment.model-proxy/api";
 import { Workbench } from "@statewalker/system.workbench/api";
-import type { Decision, SessionEvent } from "./api.js";
+import { AgentPlugin, type AgentPluginApi, type Decision, type SessionEvent } from "./api.js";
 import type { Link, Settings } from "./server.js";
 
 const DEFAULTS: Settings = {
@@ -26,7 +26,15 @@ export function toolsOf(scope: CommandScope) {
   });
 }
 
-const HELP = "I am a fake model: say `tools`, or `call <tool> <json arguments>`.";
+const HELP = "I am a fake model: say `tools`, `plugins`, or `call <tool> <json arguments>`.";
+
+/** The agent plugins the runtime's fragments carry (A6), with the fragment of each. */
+export function pluginsOf(scope: CommandScope): (AgentPluginApi & { source: string })[] {
+  const ws = scope.workspace;
+  return ws.registry
+    .match(ws, AgentPlugin.id)
+    .map((p) => ({ ...(p.create(ws) as AgentPluginApi), source: p.source }));
+}
 
 async function decide(f: Link, scope: CommandScope, level: string): Promise<Decision> {
   const key = `policy-${level}` as keyof Settings;
@@ -93,6 +101,13 @@ function fakeStep(scope: CommandScope, text: string): StepAnswer | { error: stri
     const names = toolsOf(scope).map((c) => `${c.id} (${c.access ?? "write"})`);
     return { text: names.length ? `My tools: ${names.join(", ")}` : "I have no tools." };
   }
+  if (words === "plugins") {
+    const plugins = pluginsOf(scope).map(
+      (p) =>
+        `${p.source}: ${p.name} (${p.instructions}${p.skills?.length ? `; skills: ${p.skills.join(", ")}` : ""}${p.agents?.length ? `; agents: ${p.agents.join(", ")}` : ""})`,
+    );
+    return { text: plugins.length ? `My plugins: ${plugins.join("; ")}` : "I have no plugins." };
+  }
   const call = /^call\s+(\S+)\s*([\s\S]*)$/.exec(words);
   if (!call) return { text: HELP };
   try {
@@ -114,7 +129,11 @@ export async function turn(f: Link, scope: CommandScope, text: string): Promise<
     try {
       const history = await f.server.events();
       answer = await proxy.step({
-        messages: [...history, ...events].map(({ role, text }) => ({ role, text })),
+        messages: [
+          // the plugins' instructions first, as the provider's system messages
+          ...pluginsOf(scope).map((p) => ({ role: "system" as const, text: p.instructions })),
+          ...[...history, ...events].map(({ role, text }) => ({ role, text })),
+        ],
         tools: toolsOf(scope).map((c) => ({
           name: c.id,
           ...(c.title ? { description: c.title } : {}),
