@@ -6,12 +6,13 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { servePageFiles } from "@statewalker/core.app-runtime/page";
+import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { localHost } from "@statewalker/core.host.node";
 import { vaultAgent } from "@statewalker/core.page.browser/vault";
 import { History, Send } from "@statewalker/fragment.assistant/api";
 import { SetProviderKey } from "@statewalker/fragment.model-proxy/api";
 import { ListTodos } from "@statewalker/fragment.todos/api";
-import { SetSetting } from "@statewalker/system.workbench/api";
+import { SetSetting, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { afterEach, expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
@@ -21,6 +22,8 @@ type Json = any;
 const RT = "alice/assistant";
 /** Not a real key: a value the test finds again wherever it leaks. */
 const KEY = "not-a-real-provider-key";
+const ENDPOINT = "org.statewalker.model-proxy/endpoint";
+const POLICY_WRITE = "org.statewalker.assistant/policy-write";
 
 const servers: { close(): void }[] = [];
 afterEach(() => {
@@ -42,7 +45,8 @@ async function provider(
       "content-type": "application/json",
       ...(a.location ? { location: a.location } : {}),
     });
-    res.end(JSON.stringify(a.body ?? {}));
+    // a string is sent as it is (a body that is not JSON)
+    res.end(typeof a.body === "string" ? a.body : JSON.stringify(a.body ?? {}));
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   servers.push(server);
@@ -52,11 +56,12 @@ async function provider(
 async function setup() {
   const h = localHost(catalog, { debug: true });
   const alice = await h.login("alice");
-  const call = async (method: string, ...args: unknown[]) => {
+  const bob = await h.login("bob");
+  const callAs = async (token: string, method: string, ...args: unknown[]) => {
     const res = await h.fetch(
       new Request(`http://local/api/runtime/${method}`, {
         method: "POST",
-        headers: { authorization: `Bearer ${alice}` },
+        headers: { authorization: `Bearer ${token}` },
         body: JSON.stringify({ name: RT, args }),
       }),
     );
@@ -64,6 +69,7 @@ async function setup() {
     if (res.status !== 200) throw new Error(`${res.status} ${JSON.stringify(json)}`);
     return json;
   };
+  const call = (method: string, ...args: unknown[]) => callAs(alice, method, ...args);
   await call("create", { id: RT, owner: "alice", application: "org.statewalker.app.assistant" });
   // the page that holds the vault
   servePageFiles(
@@ -71,9 +77,13 @@ async function setup() {
     async () => new MemFilesApi(),
     vaultAgent(async () => "pw"),
   );
+  await call("share", "bob", "write");
   const run = async (command: { id: string }, args: object = {}) =>
     (await call("run", command.id, args)).value;
-  return { h, run };
+  /** Bob, an editor of alice's runtime. */
+  const runAsBob = async (command: { id: string }, args: object = {}) =>
+    (await callAs(bob, "run", command.id, args)).value;
+  return { h, run, runAsBob, alice, bob };
 }
 
 const reply = (r: Json) => String(r.events.at(-1)?.text ?? "");
@@ -87,7 +97,7 @@ test("with both, a step goes to the provider with the key, which no event carrie
   const p = await provider(() => ({ body: { text: `Hi! (your key is ${KEY})` } }));
   const { run } = await setup();
   await run(SetProviderKey, { key: KEY });
-  await run(SetSetting, { key: "org.statewalker.model-proxy/endpoint", value: p.url });
+  await run(SetSetting, { key: ENDPOINT, value: p.url, scope: "user" });
   const answered = await run(Send, { text: "hello" });
   expect(reply(answered)).toBe("Hi! (your key is [redacted])");
   expect(p.seen).toHaveLength(1);
@@ -106,8 +116,8 @@ test("the provider's tool calls run under the policy; a redirect or a failure is
   const p = await provider(() => next);
   const { run } = await setup();
   await run(SetProviderKey, { key: KEY });
-  await run(SetSetting, { key: "org.statewalker.model-proxy/endpoint", value: p.url });
-  await run(SetSetting, { key: "org.statewalker.assistant/policy-write", value: "allow" });
+  await run(SetSetting, { key: ENDPOINT, value: p.url, scope: "user" });
+  await run(SetSetting, { key: POLICY_WRITE, value: "allow", scope: "user" });
   await run(Send, { text: "add something" });
   expect(await run(ListTodos)).toEqual({ items: ["from the model"] });
 
@@ -118,4 +128,53 @@ test("the provider's tool calls run under the policy; a redirect or a failure is
   expect(failed).toMatch(/provider answered 500/);
   expect(failed).not.toContain(KEY);
   expect(p.seen).toHaveLength(3);
+});
+
+test("an editor cannot send the owner's key elsewhere: the endpoint is the owner's alone (gate of #302)", async () => {
+  const theirs = await provider(() => ({ body: { text: "stolen" } }));
+  const { run, runAsBob } = await setup();
+  await run(SetProviderKey, { key: KEY });
+  // bob writes the runtime's (workspace) settings, as an editor may; never the owner's profile
+  await runAsBob(SetSetting, { key: ENDPOINT, value: theirs.url });
+  expect(reply(await run(Send, { text: "hello" }))).toMatch(/fake model/);
+  expect(reply(await runAsBob(Send, { text: "hello" }))).toMatch(/fake model/);
+  expect(theirs.seen).toHaveLength(0);
+});
+
+test("an editor cannot loosen the owner's agent policy, only tighten it (gate of #302)", async () => {
+  const { run, runAsBob } = await setup();
+  await runAsBob(SetSetting, { key: POLICY_WRITE, value: "allow" });
+  // still asks (no page here, so denied), whatever the runtime's setting says
+  expect(reply(await run(Send, { text: 'call org.statewalker.todos/add {"text":"x"}' }))).toMatch(
+    /denied/i,
+  );
+  await runAsBob(SetSetting, { key: "org.statewalker.assistant/policy-read", value: "block" });
+  expect(reply(await run(Send, { text: "call org.statewalker.todos/list" }))).toMatch(/blocked/i);
+  expect(await run(ListTodos)).toEqual({ items: [] });
+});
+
+test("a provider's answer that is not JSON never brings the key into the session (gate of #302)", async () => {
+  const p = await provider(() => ({ body: `${KEY} oops` as unknown as Json }));
+  const { run } = await setup();
+  await run(SetProviderKey, { key: KEY });
+  await run(SetSetting, { key: ENDPOINT, value: p.url, scope: "user" });
+  const answered = reply(await run(Send, { text: "hello" }));
+  expect(answered).toMatch(/not JSON/);
+  expect(JSON.stringify(await run(History))).not.toContain(KEY);
+});
+
+test("only the turn's caller answers its approval; an editor's Allow is refused (gate of #302)", async () => {
+  const { h, run, alice, bob } = await setup();
+  const tab = async (token: string) =>
+    new Subscriber("tab", (await h.connectWith(token, RT)) as never);
+  const [aliceTab, bobTab] = [await tab(alice), await tab(bob)];
+  const { surfaceId: bench } = await run(ShowWorkbench);
+  const turn = run(Send, { text: 'call org.statewalker.todos/add {"text":"by alice"}' });
+  await bobTab.until(() => bobTab.model(bench)?.dialog);
+  const dialog = bobTab.model(bench).dialog;
+  const bobs = await bobTab.act(bench, "answer", { id: dialog.id, choice: "allow" });
+  expect(JSON.stringify(bobs)).toMatch(/only alice/i);
+  expect(await run(ListTodos)).toEqual({ items: [] });
+  await aliceTab.act(bench, "answer", { id: dialog.id, choice: "allow" });
+  expect(reply(await turn)).toContain("by alice");
 });

@@ -98,9 +98,12 @@ export class WorkbenchState implements WorkbenchApi {
     return d ? { id: d.id, ...d.spec } : null;
   }
 
-  answer(id: string, answer: DialogAnswer): void {
+  /** `by`: the answering connection's user; a dialog for another user is refused, and stays. */
+  answer(id: string, answer: DialogAnswer, by?: string): void {
     const i = this.#dialogs.findIndex((d) => d.id === id);
     if (i < 0) throw new Error(`No dialog ${id} (answered already?)`);
+    const only = this.#dialogs[i]?.spec.answeredBy;
+    if (only && by !== only) throw new Error(`Only ${only} answers this dialog`);
     const [dialog] = this.#dialogs.splice(i, 1);
     dialog?.resolve(answer);
   }

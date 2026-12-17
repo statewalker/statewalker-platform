@@ -8,7 +8,7 @@ The fragment `org.statewalker.assistant`: agent sessions on a fake model, whose 
 - `get-context` (an agent's read, also MCP): what the open views describe, `{ views: [{ view, description, content }] }`, from the `AgentContext` adapters fragments provide (todos does; the chat describes nothing).
 - Agent plugins: the `AgentPlugin` adapters fragments provide (the planner) join every session; the fake model lists them on `plugins`; the model proxy gets their instructions as system messages.
 - The fake model: `tools` lists its tools (the commands exposed to `agent`, with their access level); `call <command> [<json>]` calls one, its arguments checked against the command's schema; anything else gets the help.
-- The policy: settings `org.statewalker.assistant/policy-read`, `policy-write`, `policy-admin` (`allow`, `ask`, `block`; by default allow, ask, block) in the group `org.statewalker.assistant/policy`. Ask shows the workbench's dialog (Allow, Deny); with no page to ask, the call is denied.
+- The policy: settings `org.statewalker.assistant/policy-read`, `policy-write`, `policy-admin` (`allow`, `ask`, `block`; by default allow, ask, block) in the group `org.statewalker.assistant/policy`: the owner's (their profile), which the runtime's own setting may only make stricter, since an editor writes it. Ask shows the workbench's dialog (Allow, Deny), which only the turn's user may answer (`answeredBy`); with no page to ask, the call is denied.
 - The view object `chat` (one per runtime), of the view type `org.statewalker.assistant/chat`: the session's events, a message field, Send.
 - Menus: View › Chat, File › New Session.
 - A server half (`server.ts`): the session's last 200 events, which survive the runtime's sleep.

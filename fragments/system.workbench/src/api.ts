@@ -37,6 +37,9 @@ export interface DialogChoice {
 }
 
 export interface DialogSpec {
+  /** The user who alone may answer it (an approval of a call that runs as them); anyone
+   * connected when absent. */
+  answeredBy?: string;
   title: string;
   message?: string;
   inputs?: DialogInput[];
