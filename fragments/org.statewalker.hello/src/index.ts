@@ -55,24 +55,25 @@ export default defineFragment({
     viewType({
       type: HELLO_TYPE,
       fields: ["name"],
-      data: ["title", "label", "placeholder", "greetLabel", "count", "countText", "message"],
+      data: ["title", "label", "greetLabel", "count", "countText", "message"],
       async load(object, { workspace }) {
         const t = await textsOf(workspace);
         const { count } = await f.server.greetings();
         object.fields.name ??= "";
         object.data.title = t("view.title", "Hello");
         object.data.label = t("view.field", "Name");
-        object.data.placeholder = t("view.placeholder", "Who should be greeted?");
         object.data.greetLabel = t("view.greet", "Greet");
         object.data.count = count;
         object.data.countText = t("view.count", "Greetings counted: {count}", { count });
         object.data.message ??= "";
       },
-      components: () => [
+      // the field's label is a literal from the view copy (sent when the surface opens): bound to
+      // `/label`, data only the app writes, it would mark the whole field read-only
+      components: (view) => [
         column("root", ["title", "form", "message", "countText"]),
         text("title", bind("/title"), "h4"),
         row("form", ["name", "greet"]),
-        field("name", bind("/label"), bind("/name")),
+        field("name", String(view.data.label ?? "Name"), bind("/name")),
         ...act("greet", bind("/greetLabel"), "greet", {}, "primary"),
         text("message", bind("/message")),
         text("countText", bind("/countText"), "caption"),

@@ -1,7 +1,6 @@
 {
   "view.title": "Bonjour",
   "view.field": "Nom",
-  "view.placeholder": "Qui saluer ?",
   "view.greet": "Saluer",
   "view.count": "Salutations comptées : {count}",
   "menus.view.org.statewalker.hello/show": "Bonjour"

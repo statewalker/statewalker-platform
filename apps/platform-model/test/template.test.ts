@@ -44,6 +44,11 @@ test("the Hello view greets the name typed in it and shows the count, in French 
   expect(surfaceId).toBe(HELLO_VIEW);
   await tab.until(() => tab.model(surfaceId)?.count !== undefined);
   expect(tab.model(surfaceId).countText).toBe("Greetings counted: 0");
+  // the page may type in the name: nothing marks its field read-only (a label bound to data the
+  // app alone writes would; webrun-views marks a component by any path it binds)
+  const name = tab.components(surfaceId).find((c) => c.id === "name") as Json;
+  expect(name?.component).toBe("TextField");
+  expect(name?.metadata?.extensions?.sw_views?.readOnly ?? false).toBe(false);
   expect(await tab.write(surfaceId, "/name", "Bob")).toEqual({ ok: true });
   expect(await tab.act(surfaceId, "greet")).toEqual({ ok: true });
   await tab.until(() => tab.model(surfaceId).count === 1);
