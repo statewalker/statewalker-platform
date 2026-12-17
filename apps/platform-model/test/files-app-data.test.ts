@@ -114,6 +114,8 @@ const runner = () => {
 // system.settings' stored form (fragments/system.settings/src/settings.ts, `write`)
 const stored = (values: Record<string, unknown>) => ({ version: 1, values });
 const OLD_FILES = `${OLD_PREFIX}settings/org.statewalker.fragment-files`;
+/** A start after one that chose the storage `browser` and was cut short in its copy. */
+const retrying = () => storage({ [MIGRATED]: { target: "browser" } });
 const OLD_S3 = `${OLD_PREFIX}settings/org.statewalker.fragment-s3`;
 
 describe("apps/files' data, carried into filesApp", () => {
@@ -173,7 +175,7 @@ describe("apps/files' data, carried into filesApp", () => {
       "old",
     );
     await put(await opfs.getDirectoryHandle("pm-page-browser", { create: true }), "a.md", "new");
-    const report = await migrateFilesAppData({ storage: storage(), opfs, run: runner().run });
+    const report = await migrateFilesAppData({ storage: retrying(), opfs, run: runner().run });
     expect(await text(await opfs.getDirectoryHandle("pm-page-browser"), "a.md")).toBe("new");
     expect(report?.kept).toEqual(["a.md"]);
   });
@@ -330,9 +332,72 @@ describe("apps/files' data, carried into filesApp", () => {
       "x",
       { create: true },
     );
-    const report = await migrateFilesAppData({ storage: storage(), opfs, run: runner().run });
+    const report = await migrateFilesAppData({ storage: retrying(), opfs, run: runner().run });
     expect(report?.kept).toEqual(["x"]);
     expect(report?.failed).toEqual([]);
     expect(await text(await opfs.getDirectoryHandle("pm-page-browser"), "y.md")).toBe("Y");
+  });
+  test("each mark is kept as it is made: a start cut short after the mount mounts nothing twice", async () => {
+    const opfs = new Dir("");
+    await put(
+      await opfs.getDirectoryHandle("org.statewalker.fragment-files", { create: true }),
+      "a.md",
+      "A",
+    );
+    const s = storage({ [OLD_S3]: stored({ connections: '[{"id":"x"}]' }) });
+    const calls: string[] = [];
+    // the tab is closed while the S3 dialog is open: the run never ends
+    let asked: () => void = () => {};
+    const dialog = new Promise<void>((r) => {
+      asked = r;
+    });
+    const cut = (command: { id: string }) => {
+      calls.push(command.id);
+      if (command.id === AddConnection.id) {
+        asked();
+        return new Promise<never>(() => {}); // never answered
+      }
+      return Promise.resolve({});
+    };
+    void migrateFilesAppData({ storage: s, opfs, run: cut });
+    await dialog;
+    expect(JSON.parse(s.getItem(MIGRATED) ?? "{}")).toMatchObject({
+      mounted: "browser",
+      files: true,
+    });
+    calls.length = 0;
+    const r = runner();
+    await migrateFilesAppData({ storage: s, opfs, run: r.run, taken: async () => ["browser"] });
+    expect(r.calls.map(([id]) => id)).toEqual([AddConnection.id]);
+  });
+
+  test("an S3 connection already there (s3-<id>) counts as added: no dialog", async () => {
+    const s = storage({ [OLD_S3]: stored({ connections: '[{"id":"team"}]' }) });
+    const r = runner();
+    const report = await migrateFilesAppData({
+      storage: s,
+      opfs: new Dir(""),
+      run: r.run,
+      taken: async () => ["s3-team"],
+    });
+    expect(r.calls).toEqual([]);
+    expect(JSON.parse(s.getItem(MIGRATED) ?? "{}").s3).toEqual({ team: "added" });
+    expect(report).toBeUndefined();
+  });
+
+  test("a free name skips a storage folder left in OPFS", async () => {
+    const opfs = new Dir("");
+    await put(
+      await opfs.getDirectoryHandle("org.statewalker.fragment-files", { create: true }),
+      "a.md",
+      "A",
+    );
+    await put(await opfs.getDirectoryHandle("pm-page-browser", { create: true }), "other.md", "O");
+    const r = runner();
+    await migrateFilesAppData({ storage: storage(), opfs, run: r.run, taken: async () => [] });
+    expect(r.calls).toContainEqual([
+      Mount.id,
+      { name: "browser-2", backend: "page-opfs", root: "browser-2", title: "Browser Storage" },
+    ]);
   });
 });

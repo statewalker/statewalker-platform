@@ -88,6 +88,8 @@ export interface Report {
 
 /** What was carried over already, kept under `MIGRATED`: a part is marked once it is done. */
 interface Done {
+  /** The browser storage's name, chosen before the copy (a retry copies into the same folder). */
+  target?: string;
   /** The browser storage's project, once mounted. */
   mounted?: string;
   files?: true;
@@ -238,6 +240,18 @@ export async function migrateFilesAppData(o: {
   const oldFolderMaybe = !opfs && !done.files; // no OPFS this time: the files wait
   if (!folder && !oldFolderMaybe && !keys.some((k) => k.startsWith(OLD_PREFIX) && k !== MIGRATED))
     return undefined;
+  /** Kept at once after each mark, so a start cut short (a tab closed while a dialog asks)
+   * redoes nothing done. */
+  const save = () => storage.setItem(MIGRATED, JSON.stringify(done));
+  // the runtime's projects: a free name for the storage; an S3 connection already there
+  const taken = new Set((await o.taken?.()) ?? []);
+  for (const c of connections) {
+    const id = String(c.id);
+    if (!done.s3[id] && taken.has(`s3-${id}`)) {
+      done.s3[id] = "added";
+      save();
+    }
+  }
   const todo = {
     files: !!folder && !done.files,
     settings: !!files && !done.settings,
@@ -274,11 +288,14 @@ export async function migrateFilesAppData(o: {
 
   if (todo.files && folder && opfs) {
     const failedBefore = report.failed.length;
-    let name = done.mounted;
+    let name = done.mounted ?? done.target;
     if (!name) {
-      const taken = new Set((await o.taken?.()) ?? []);
+      // free as a project and as a storage folder (one left behind by an unmounted storage)
+      const free = async (n: string) => !taken.has(n) && !(await has(opfs, `${TARGET}${n}`));
       name = "browser";
-      for (let n = 2; taken.has(name); n++) name = `browser-${n}`;
+      for (let n = 2; !(await free(name)); n++) name = `browser-${n}`;
+      done.target = name;
+      save();
     }
     await copy(folder, await opfs.getDirectoryHandle(`${TARGET}${name}`, { create: true }), report);
     if (!done.mounted) {
@@ -288,21 +305,31 @@ export async function migrateFilesAppData(o: {
         root: name,
         title: "Browser Storage",
       });
-      if (mounted === "ok") done.mounted = name;
+      if (mounted === "ok") {
+        done.mounted = name;
+        save();
+      }
     }
-    if (done.mounted && report.failed.length === failedBefore) done.files = true;
+    if (done.mounted && report.failed.length === failedBefore) {
+      done.files = true;
+      save();
+    }
   }
 
   if (todo.settings && files) {
     const failedBefore = report.failed.length;
     for (const [key, value] of platformSettings(files, report))
       await step(key, SetSetting, { key, value, scope: "user" });
-    if (report.failed.length === failedBefore) done.settings = true;
+    if (report.failed.length === failedBefore) {
+      done.settings = true;
+      save();
+    }
   }
 
   if (todo.locale && typeof locale === "string") {
     if ((await step(locale, SetLanguage, { locale, scope: "user" })) !== "failed")
       done.locale = true;
+    save();
   }
 
   for (const c of todo.s3) {
@@ -311,14 +338,16 @@ export async function migrateFilesAppData(o: {
     const outcome = await step(id, AddConnection, args);
     if (outcome === "ok") {
       done.s3[id] = "added";
+      save();
       report.s3.push(id);
     } else if (outcome === "declined") {
       done.s3[id] = "declined";
+      save();
       report.declined.push(id);
     }
   }
 
   done.report = report;
-  storage.setItem(MIGRATED, JSON.stringify(done));
+  save();
   return report;
 }
