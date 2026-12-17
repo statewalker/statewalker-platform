@@ -28,6 +28,7 @@ import {
   type EngineApi,
   filesProcessLibrary,
   filesRunStore,
+  type History,
   hostEngine,
   importLoader,
   type LoadedProcess,
@@ -112,6 +113,8 @@ export interface EngineHost {
   api: EngineApi;
   /** The engine itself: its uploads (`uploadFile`). */
   engine: Engine;
+  /** The runs' history: an instance's files as one archive (`openArchive`). */
+  history: History;
   /** The engine API as this principal, their level granted for the call. */
   as(who: Principal): ActorApi;
   /** Resolves once `run` rests (it ended, or waits for a person, a timer or its data) and its
@@ -212,6 +215,7 @@ async function makeHost(ctx: ServerContext): Promise<EngineHost> {
   return {
     api: hosted.api,
     engine,
+    history,
     as(who) {
       levels.set(who.user, who.level as Level);
       return bindActor(hosted.api, actorOf(who));

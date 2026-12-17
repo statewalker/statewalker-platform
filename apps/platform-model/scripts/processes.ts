@@ -6,9 +6,11 @@
 // "cancels a live run" too); test/processes-app.test.ts holds them in process.
 
 import assert from "node:assert/strict";
+import { gunzipSync, inflateRawSync } from "node:zlib";
 import type { Port } from "@statewalker/core.app-runtime";
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import {
+  DownloadFiles,
   ListRuns,
   OpenDebugger,
   ShowProcesses,
@@ -207,6 +209,17 @@ export async function processesSteps({
   assert.match(t.model(expense).preview.text, /# Train to Basel/);
   await t.act(expense, "answer", { key: "ok", value: { decision: "approve" } });
   await t.until(() => t.model(expense).run.status === "completed");
+  // the instance's files as one archive the engine makes on the fly (#649)
+  for (const format of ["zip", "tar.gz"] as const) {
+    const saved = await run(DownloadFiles, {
+      run: t.model(expense).run.run,
+      instance: "root",
+      format,
+    });
+    const files = archiveFiles(format, Buffer.from(saved.data, "base64"));
+    assert.equal(files["root/inputs/receipt/receipt.txt"], "Basel 42.50");
+    assert.match(files["root/data/summary.md"] ?? "", /Train to Basel/);
+  }
   show("Expense: questions, a file refused then one uploaded, the summary, approved", "completed");
 
   // "shows a run's sub-processes, each with its own request to answer"
@@ -407,8 +420,22 @@ export async function processesPageChecks(browser: Browser, origin: string, shot
     await page.keyboard.press("Escape");
     await requestsOf().getByRole("button", { name: "Approve" }).click();
     await expense.getByTestId("run-status").getByText("completed").waitFor();
+    const downloaded = page.waitForEvent("download");
+    await expense
+      .getByTestId("instance-download")
+      .first()
+      .getByRole("button", { name: "Download files (zip)" })
+      .click();
+    const saved = await downloaded;
+    assert.match(saved.suggestedFilename(), /-root\.zip$/);
+    const zip = await saved.createReadStream().then(async (stream) => {
+      const chunks: Buffer[] = [];
+      for await (const c of stream) chunks.push(c as Buffer);
+      return Buffer.concat(chunks);
+    });
+    assert.match(archiveFiles("zip", zip)["root/data/summary.md"] ?? "", /Train to Basel/);
     console.log(
-      "   Expense by clicks: its questions, a receipt uploaded, the summary previewed, approved",
+      "   Expense by clicks: its questions, a receipt uploaded, the summary previewed, approved, its files downloaded as a zip",
     );
 
     // the debugger's panels, from View › Debugger: Steps started paused, a step into (#786)
@@ -447,4 +474,46 @@ export async function processesPageChecks(browser: Browser, origin: string, shot
   } finally {
     await page.context().close();
   }
+}
+
+/** The files of a zip or tar.gz archive, by path, as text (statewalker-fsm's apps'
+ * test/archives.ts): what the tests read of a download. */
+export function archiveFiles(format: "zip" | "tar.gz", bytes: Uint8Array): Record<string, string> {
+  const files: Record<string, string> = {};
+  const text = (b: Uint8Array) => new TextDecoder().decode(b);
+  if (format === "tar.gz") {
+    const tar = gunzipSync(bytes);
+    for (let at = 0; at + 512 <= tar.length; ) {
+      const header = tar.subarray(at, at + 512);
+      if (header.every((b) => b === 0)) break;
+      const name = text(header.subarray(0, 100)).replace(/\0.*$/s, "");
+      const size = Number.parseInt(
+        text(header.subarray(124, 136)).replace(/\0.*$/s, "").trim() || "0",
+        8,
+      );
+      if (String.fromCharCode(header[156] || 0x30) === "0")
+        files[name] = text(tar.subarray(at + 512, at + 512 + size));
+      at += 512 + Math.ceil(size / 512) * 512;
+    }
+    return files;
+  }
+  // zip: its central directory gives each entry's sizes (a streamed entry has none locally)
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let end = bytes.length - 22;
+  while (end > 0 && view.getUint32(end, true) !== 0x06054b50) end--;
+  let at = view.getUint32(end + 16, true);
+  for (let n = view.getUint16(end + 10, true); n > 0; n--) {
+    const method = view.getUint16(at + 10, true);
+    const size = view.getUint32(at + 20, true);
+    const nameLength = view.getUint16(at + 28, true);
+    const extra = view.getUint16(at + 30, true);
+    const comment = view.getUint16(at + 32, true);
+    const local = view.getUint32(at + 42, true);
+    const name = text(bytes.subarray(at + 46, at + 46 + nameLength));
+    const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
+    const data = bytes.subarray(start, start + size);
+    if (!name.endsWith("/")) files[name] = text(method === 8 ? inflateRawSync(data) : data);
+    at += 46 + nameLength + extra + comment;
+  }
+  return files;
 }

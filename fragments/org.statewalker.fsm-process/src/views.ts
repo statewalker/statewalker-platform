@@ -242,6 +242,7 @@ export const views = (f: Link) => [
         keep: t("run.keep", "Keep it running"),
         debug: t("run.debug", "Debug"),
         upload: t("run.upload", "Upload"),
+        download: t("run.download", "Download files"),
         done: t("run.done", "done"),
         shown: t("run.shown", "Files"),
         open: t("run.open", "Open"),
