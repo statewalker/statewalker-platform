@@ -47,5 +47,7 @@
   "menus.view.system.workbench/set-language": "Langue d'affichage…",
   "language.title": "Langue d'affichage",
   "language.message": "Menus, vues et dialogues suivent aussitôt. Actuellement : {current}.",
-  "language.cancel": "Annuler"
+  "language.cancel": "Annuler",
+  "page.vault.usePasskey": "Utiliser la clé d'accès",
+  "page.vault.remember": "Mémoriser sur cet appareil avec une clé d'accès"
 }
