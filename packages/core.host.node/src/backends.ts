@@ -2,7 +2,7 @@
 // (`{ backend: "node", root: "/abs/dir" }`). Imported by entry-node.ts (CellB on Node) and by the
 // in-process host (apps/platform-model scripts/run.ts node, the tests).
 
-import { registerFilesBackend } from "@statewalker/core.runtime-storage";
+import { registerFilesBackend } from "@statewalker/core.app-runtime";
 import { NodeFilesApi } from "@statewalker/webrun-files-node";
 
 registerFilesBackend("node", ({ root }) => {

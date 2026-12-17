@@ -154,8 +154,12 @@ const kernelImportsOf = (file: string) =>
           .filter(Boolean),
   );
 
-test("an api.ts takes only tokens and schema types from @statewalker/core.kernel", () => {
-  const allowed = new Set([...exportedNames("tokens.ts"), ...exportedNames("json-schema.ts")]);
+test("an api.ts takes only tokens, schema and storage types from @statewalker/core.kernel", () => {
+  const allowed = new Set([
+    ...exportedNames("tokens.ts"),
+    ...exportedNames("json-schema.ts"),
+    ...exportedNames("storage.ts"),
+  ]);
   expect(allowed.has("commandToken")).toBe(true);
   expect(apis.length).toBeGreaterThan(5);
   const offences = apis.flatMap((file) =>
@@ -166,17 +170,15 @@ test("an api.ts takes only tokens and schema types from @statewalker/core.kernel
   expect(offences).toEqual([]);
 });
 
-test("an api.ts takes only types from @statewalker/core.runtime-storage", () => {
-  // as when it was src/storage/files-backends.ts: a contract names a project's storage spec, it
-  // never opens one (statewalker-root#759, S5)
+test("an api.ts never imports the app runtime", () => {
+  // a contract names a project's storage spec (core.kernel's FilesSpec), it never opens one
+  // (statewalker-root#759, S5; the runtime's storage is core.app-runtime's since #836)
   const offences = apis.flatMap((file) =>
     [
       ...readFileSync(join(root, file), "utf8").matchAll(
-        /^(?:import|export) (type )?[^"]*?from "@statewalker\/core\.runtime-storage"/gms,
+        /^(?:import|export) [^"]*?from "@statewalker\/core\.app-runtime[^"]*"/gms,
       ),
-    ]
-      .filter((m) => !m[1])
-      .map((m) => `${file}: ${m[0]}`),
+    ].map((m) => `${file}: ${m[0]}`),
   );
   expect(offences).toEqual([]);
 });

@@ -56,22 +56,16 @@ const EXCEPTIONS: Record<string, Partial<Record<Rule, string>>> = {
   "core.a2ui": { readme: "step 11: README in the template" },
   "core.app-runtime": {
     readme: "step 11: README in the template",
-    "core-deps": "steps 5-6: core.runtime-storage folded in, core.vault into core.page.browser",
+    "core-deps": "step 6: core.vault into core.page.browser",
   },
   "core.edge": { readme: "step 11: README in the template" },
-  "core.host.node": {
-    readme: "step 11: README in the template",
-    "core-deps": "step 5: core.runtime-storage folded into core.app-runtime",
-  },
+  "core.host.node": { readme: "step 11: README in the template" },
   "core.host.workerd": { readme: "step 11: README in the template" },
-  "core.host.browser": {
-    readme: "step 11: README in the template",
-    "core-deps": "step 5: core.runtime-storage folded into core.app-runtime",
-  },
+  "core.host.browser": { readme: "step 11: README in the template" },
   "core.workbench.view-shadcn": {
     readme: "step 11: README in the template",
     "core-deps":
-      "steps 5-7: page storages and vault to core.page.browser, fragments' views to their client halves",
+      "steps 6-7: the vault to core.page.browser, fragments' views to their client halves",
   },
   "ui.view.shadcn": {
     readme: "step 11: README in the template",
@@ -86,10 +80,6 @@ const EXCEPTIONS: Record<string, Partial<Record<Rule, string>>> = {
   "core.edge-peers": {
     readme: "step 11: README in the template",
     "core-list": "an optional transport: where it goes follows #834",
-  },
-  "core.runtime-storage": {
-    readme: "step 11: README in the template",
-    "core-list": "step 5: folded into core.app-runtime and the page",
   },
   "core.vault": {
     readme: "step 11: README in the template",

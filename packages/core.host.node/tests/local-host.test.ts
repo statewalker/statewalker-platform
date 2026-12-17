@@ -1,6 +1,7 @@
 // The cells in one process with a catalog of one fragment: sign-in, a runtime created and run
 // through the edge, its state kept across `sleep()`, and the Node files backend registered (no other).
 
+import { filesBackends } from "@statewalker/core.app-runtime";
 import {
   type Application,
   command,
@@ -8,7 +9,6 @@ import {
   defineFragment,
   newCatalog,
 } from "@statewalker/core.kernel";
-import { filesBackends } from "@statewalker/core.runtime-storage";
 import { expect, test } from "vitest";
 import "../src/backends.js";
 import { localHost } from "../src/index.js";

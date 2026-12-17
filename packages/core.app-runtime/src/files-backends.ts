@@ -4,23 +4,21 @@
 //
 //   sqlite  every host: the instance's own Durable Object SQLite
 //           (@statewalker/webrun-files-sqlite SqliteFilesApi over @statewalker/db-sqlite-do)
-//   node    CellB on Node, the in-process host: a directory   (hosts/node-backends.ts, webrun-files-node)
-//   opfs    CellB in a browser: an OPFS directory             (hosts/browser-backends.ts, webrun-files-browser)
-//   local   CellB in a browser: a folder the user picked       (hosts/browser-backends.ts, webrun-files-browser)
-//   s3      every host: a bucket of S3 or an S3-compatible store (storage/s3/backend.ts, webrun-files-s3)
+//   node    CellB on Node, the in-process host: a directory   (core.host.node/backends, webrun-files-node)
+//   opfs    CellB in a browser: an OPFS directory             (core.host.browser/backends, webrun-files-browser)
+//   local   CellB in a browser: a folder the user picked       (core.host.browser/backends, webrun-files-browser)
+//   s3      where the application enables it: a bucket        (system.s3/backend, webrun-files-s3)
 //
 // Sources: files.core's mount table and `system.files/mount-types` extension point (a mount type = a
 // factory of FilesApi from a JSON spec): statewalker-platform packages/files.core/src/{mounts,
-// mount-types}.ts. Simplified: one module-level map, filled by the host's entry module before the
-// Worker runs (backends are host code, not fragment code); a project has exactly one storage.
+// mount-types}.ts. Simplified: one module-level map, filled by the application's host entries before
+// the Worker runs (ADR minimal-core: they import the hosts' and fragments' backends); a project has
+// exactly one storage.
 
+import type { FilesSpec } from "@statewalker/core.kernel";
 import { type DoSqlStorage, newDoSqliteDb } from "@statewalker/db-sqlite-do";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { SqliteFilesApi } from "@statewalker/webrun-files-sqlite";
-
-export type { FilesSpec } from "@statewalker/core.kernel";
-
-import type { FilesSpec } from "@statewalker/core.kernel";
 
 /** What a backend gets from the fragment instance that opens it. */
 export interface BackendContext {

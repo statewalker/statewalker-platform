@@ -1,5 +1,5 @@
 // The storage types the model names: a cell's key-value store (`Kv`) and a project's storage as
-// its declaration names it (`FilesSpec`). Their implementations stay in src/storage/, which
+// its declaration names it (`FilesSpec`). Their implementations are in core.app-runtime (files-backends.ts, kv.ts) and the hosts, which
 // re-exports these: the model imports nothing outside itself (statewalker-root#759, S0).
 
 export interface Kv {
@@ -20,3 +20,6 @@ export interface FilesSpec {
    * `S3Connection`), read by the backend that opens the spec. */
   [option: string]: unknown;
 }
+
+/** A storage only a page holds (OPFS, a picked folder), served by the page over its connection. */
+export const isPageBackend = (backend: string) => backend.startsWith("page-");

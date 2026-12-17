@@ -4,7 +4,7 @@
 
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { localHost } from "@statewalker/core.host.node";
-import { servePageFiles } from "@statewalker/core.runtime-storage";
+import { servePageFiles } from "@statewalker/core.app-runtime/page";
 import { ShowExplorer } from "@statewalker/system.explorer/api";
 import { EditMount, Mount, ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { readText } from "@statewalker/webrun-files";

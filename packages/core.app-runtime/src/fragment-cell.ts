@@ -1,14 +1,22 @@
 // PROTOTYPE: the fragment instance: one per (app runtime, fragment), hosting the fragment's
 // `server` methods. Their context: `kv` (its own storage), `appRuntime` (who called), `files(spec)`
-// (a FilesApi from the host's backends, core.runtime-storage; opened once per spec while the
+// (a FilesApi from the host's backends, files-backends.ts; opened once per spec while the
 // instance is awake; a failed open is retried on the next call, a refused grant may come later).
 // `purge` deletes everything it stores: its app runtime's removal window has closed.
 
-import type { Catalog, Envelope, ResourceAccess, ServerContext } from "@statewalker/core.kernel";
-import { type FilesSpec, type Kv, openFiles, sqlKv } from "@statewalker/core.runtime-storage";
+import type {
+  Catalog,
+  Envelope,
+  FilesSpec,
+  Kv,
+  ResourceAccess,
+  ServerContext,
+} from "@statewalker/core.kernel";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import type { FilesApi } from "@statewalker/webrun-files";
 import type { Env } from "./env.js";
+import { openFiles } from "./files-backends.js";
+import { sqlKv } from "./kv.js";
 import { dropTables } from "./purge.js";
 
 export class FragmentCell {

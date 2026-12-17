@@ -1,9 +1,8 @@
 // The files fragment's public contract: what other fragments (and the page) may import from it.
 // Types and tokens only; no implementation (test/architecture.test.ts holds every fragment to it).
 
-import type { JsonSchema } from "@statewalker/core.kernel";
+import type { FilesSpec, JsonSchema } from "@statewalker/core.kernel";
 import { adapterToken, commandToken, type Rendition, viewToken } from "@statewalker/core.kernel";
-import type { FilesSpec } from "@statewalker/core.runtime-storage";
 import type { FilesApi } from "@statewalker/webrun-files";
 
 export type { FilesSpec };

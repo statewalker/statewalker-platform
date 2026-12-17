@@ -47,7 +47,7 @@
     "format": "biome format --write ."
   },
   "dependencies": {
-    "@statewalker/core.runtime-storage": "workspace:^",
+    "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/webrun-files-browser": "catalog:"
   },
   "devDependencies": {

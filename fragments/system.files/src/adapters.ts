@@ -5,8 +5,7 @@
 // each call, so the stored spec never holds one.
 
 import type { Project } from "@statewalker/core.kernel";
-import { Content, PageFiles, provide, Vault } from "@statewalker/core.kernel";
-import { isPageBackend } from "@statewalker/core.runtime-storage";
+import { Content, isPageBackend, PageFiles, provide, Vault } from "@statewalker/core.kernel";
 import { tryReadFile, tryReadText, writeText } from "@statewalker/webrun-files";
 import { type FilesRpc, newFilesRpcClient } from "@statewalker/webrun-files-rpc";
 import { FileContent, type FilesSpec, ID, ProjectFiles } from "./api.js";

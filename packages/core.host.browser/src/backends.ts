@@ -7,7 +7,7 @@
 // folder, and the grant holds for the origin until the page closes. After a reload the backend
 // fails with "Permission ... not granted" until the user re-picks or re-grants (core.workbench.view-shadcn src/page.tsx).
 
-import { registerFilesBackend } from "@statewalker/core.runtime-storage";
+import { registerFilesBackend } from "@statewalker/core.app-runtime";
 import { BrowserFilesApi } from "@statewalker/webrun-files-browser";
 import { folderHandles } from "./folder-handles.js";
 
