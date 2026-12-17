@@ -3,10 +3,10 @@
 // (English here, other languages in sidecars). statewalker-platform's old apps/notes demo rebuilt
 // on the platform; its lifecycle parts follow as the platform gains them (#831's table).
 
-import { defineFragment, setting, settingsGroup, Views } from "@statewalker/core.kernel";
+import { defineFragment, provide, setting, settingsGroup, Views } from "@statewalker/core.kernel";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
-import { ID } from "./api.js";
+import { ID, Notes } from "./api.js";
 import { commands, menus } from "./commands.js";
 import { type Settings, server } from "./server.js";
 import { views } from "./views.js";
@@ -43,5 +43,11 @@ export default defineFragment({
   settings: defaults,
   requires: [L10n, Views, Workbench],
   server,
-  contributes: (f) => [...views(f), ...commands(f), ...menus(), ...settings()],
+  contributes: (f) => [
+    provide(Notes, { level: "workspace", create: () => ({ list: () => f.server.list() }) }),
+    ...views(f),
+    ...commands(f),
+    ...menus(),
+    ...settings(),
+  ],
 });

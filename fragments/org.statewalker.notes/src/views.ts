@@ -2,8 +2,16 @@
 // settings "Sort" and "Copy buttons" say, in the interface language; its rows remove and copy.
 
 import { act, bind, column, list, row, text } from "@statewalker/core.a2ui";
-import { viewType } from "@statewalker/core.kernel";
-import { CopyNote, NOTES_TYPE, type Note, RemoveNote } from "./api.js";
+import { type Provider, viewType, type Workspace } from "@statewalker/core.kernel";
+import { L10n } from "@statewalker/system.l10n/api";
+import {
+  CopyNote,
+  NOTES_TYPE,
+  type Note,
+  type NoteAction,
+  NoteActions,
+  RemoveNote,
+} from "./api.js";
 import { textsOf } from "./commands.js";
 import type { Link } from "./server.js";
 
@@ -11,6 +19,10 @@ const sorted = (notes: Note[], sort: string) =>
   sort === "alphabetical"
     ? [...notes].sort((a, b) => a.text.localeCompare(b.text))
     : [...notes].sort((a, b) => a.at - b.at || a.id.localeCompare(b.id, "en", { numeric: true }));
+
+/** The actions other fragments provide on the workspace (notes' actions point). */
+const actionsOf = (workspace: Workspace): Provider[] =>
+  workspace.registry.match(workspace).filter((p) => p.id === NoteActions.id);
 
 export const views = (f: Link) => [
   viewType({
@@ -24,6 +36,7 @@ export const views = (f: Link) => [
       "copyButtons",
       "copy",
       "remove",
+      "actions",
       "status",
     ],
     async load(object, { workspace }) {
@@ -43,10 +56,19 @@ export const views = (f: Link) => [
       object.data.withoutCopy = object.data.copyButtons ? [] : object.data.notes;
       object.data.copy = t("view.copy", "Copy");
       object.data.remove = t("view.remove", "Remove");
+      object.data.actions = await Promise.all(
+        actionsOf(workspace).map(async (p) => ({
+          source: p.source,
+          title: (await workspace.require(L10n).translator(p.source))(
+            `providers.${p.id}`,
+            p.title ?? p.source,
+          ),
+        })),
+      );
       object.data.status ??= "";
     },
     components: () => [
-      column("root", ["title", "empty", "withCopy", "withoutCopy", "status"]),
+      column("root", ["title", "empty", "withCopy", "withoutCopy", "actions", "status"]),
       text("title", bind("/title"), "h4"),
       text("empty", bind("/empty"), "caption"),
       list("withCopy", "note", "/withCopy"),
@@ -58,9 +80,22 @@ export const views = (f: Link) => [
       row("bare", ["bare.text", "bare.remove"]),
       text("bare.text", bind("text")),
       ...act("bare.remove", bind("/remove"), "remove", { id: bind("id") }),
+      list("actions", "action", "/actions"),
+      ...act("action", bind("title"), "action", { source: bind("source") }),
       text("status", bind("/status"), "caption"),
     ],
     actions: {
+      /** Runs another fragment's action with the notes; its message shows in the status. */
+      async action({ object, input, scope }) {
+        const { workspace } = scope;
+        const provider = actionsOf(workspace).find((p) => p.source === input.source);
+        const action = provider?.create(workspace) as NoteAction | undefined;
+        if (!action) {
+          object.data.status = `No action of "${String(input.source)}"`;
+          return;
+        }
+        object.data.status = (await action.run(await f.server.list())).message;
+      },
       async remove({ input, scope }) {
         await scope.runtime.run(RemoveNote, { id: String(input.id) });
       },

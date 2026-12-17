@@ -107,6 +107,7 @@
     "@statewalker/fragment.markdown.l10n-fr": "workspace:^",
     "@statewalker/fragment.markdown.l10n-ru": "workspace:^",
     "@statewalker/fragment.notes": "workspace:^",
+    "@statewalker/fragment.notes-export": "workspace:^",
     "@statewalker/fragment.notes.l10n-fr": "workspace:^",
     "@statewalker/fragment.pdf": "workspace:^",
     "@statewalker/fragment.portable-text": "workspace:^",

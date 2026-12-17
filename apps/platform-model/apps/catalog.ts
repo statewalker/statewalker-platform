@@ -13,6 +13,7 @@ import markdownFr from "@statewalker/fragment.markdown.l10n-fr";
 import markdownRu from "@statewalker/fragment.markdown.l10n-ru";
 import notes from "@statewalker/fragment.notes";
 import notesFr from "@statewalker/fragment.notes.l10n-fr";
+import notesExport from "@statewalker/fragment.notes-export";
 import pdf from "@statewalker/fragment.pdf";
 import portableText from "@statewalker/fragment.portable-text";
 import explorer from "@statewalker/system.explorer";
@@ -79,6 +80,7 @@ export const catalog = newCatalog(
     s3,
     fsmProcess,
     notes,
+    notesExport,
     ...sidecars,
   ],
 );
