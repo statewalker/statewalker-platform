@@ -1,7 +1,9 @@
 // The workbench's state in the app runtime, one per workspace (the `Workbench` adapter): the
-// dialogs waiting for an answer (a queue: one shows at a time), the last notifications, and the
-// view last brought to the front. All are shown by the workbench view object (views.ts), which every connection subscribes to, so a
-// dialog a command asks shows in every tab and an agent may answer it. A command that asks waits
+// dialogs waiting for an answer (a queue per audience: one shows at a time), the last
+// notifications, and the view last brought to the front. The workbench view object (views.ts),
+// which every connection subscribes to, shows them, so a dialog a command asks shows in every tab
+// and an agent may answer it; a dialog `answeredBy` one member shows instead in that member's own
+// dialogs view, which the runtime serves to them alone (statewalker-platform#328). A command that asks waits
 // for the answer: it should take its answers as arguments too, so that a caller with no page
 // (the JSON API, an agent) does not have to answer.
 //
@@ -14,6 +16,7 @@ import { Views } from "@statewalker/core.kernel";
 import {
   type DialogAnswer,
   type DialogSpec,
+  dialogsView,
   ID,
   type Level,
   type NotificationAction,
@@ -22,6 +25,11 @@ import {
 } from "./api.js";
 
 export const WORKBENCH_TYPE = `${ID}/workbench`;
+/** A member's dialogs view (`dialogsView`): the dialog on show for them. */
+export const DIALOGS_TYPE = `${ID}/dialogs`;
+
+/** Whom a dialog is for: its `answeredBy` member, or undefined (everyone connected). */
+const audience = (spec: DialogSpec) => spec.answeredBy || undefined;
 const KEEP = 20;
 
 export interface Notification {
@@ -33,9 +41,11 @@ export interface Notification {
   actions?: NotificationAction[];
 }
 
+type Dialog = { id: string; spec: DialogSpec; resolve(a: DialogAnswer): void };
+
 export class WorkbenchState implements WorkbenchApi {
   #workspace: Workspace;
-  #dialogs: { id: string; spec: DialogSpec; resolve(a: DialogAnswer): void }[] = [];
+  #dialogs: Dialog[] = [];
   #next = 0;
   notifications: Notification[] = [];
   /** The view last brought to the front, and a count the page tells one request from the next by. */
@@ -47,22 +57,28 @@ export class WorkbenchState implements WorkbenchApi {
     this.#workspace = workspace;
   }
 
-  /** The workbench object reloads, so every connection sees the change. */
-  #show(): void {
+  /** The workbench object reloads, so every connection sees the change; with `user`, that
+   * member's dialogs view instead (opened for them). */
+  #show(user?: string): void {
     const views = this.#workspace.require(Views);
-    void views.open({ id: WORKBENCH_VIEW, type: WORKBENCH_TYPE }).then(() => {
-      void views.reload(WORKBENCH_VIEW);
+    const ref = user
+      ? { id: dialogsView(user), type: DIALOGS_TYPE, params: { user } }
+      : { id: WORKBENCH_VIEW, type: WORKBENCH_TYPE };
+    void views.open(ref).then(() => {
+      void views.reload(ref.id);
     });
   }
 
-  /** Shows the dialog on every connection; the first answer wins. With no connection, nobody
-   * can answer: it fails "unavailable" at once (an agent passes the answer as an argument). */
+  /** Shows the dialog on every connection, or on its `answeredBy` member's alone; the first
+   * answer wins. With no connection that sees it, nobody can answer: it fails "unavailable" at
+   * once (an agent passes the answer as an argument). */
   ask(spec: DialogSpec): Promise<DialogAnswer> {
-    if (!this.#workspace.require(Views).connections())
+    const user = audience(spec);
+    if (!this.#workspace.require(Views).connections(user))
       return Promise.reject(new Error(`unavailable: no page to ask "${spec.title}"`));
     return new Promise((resolve) => {
       this.#dialogs.push({ id: `dialog-${++this.#next}`, spec, resolve });
-      this.#show();
+      this.#show(user);
     });
   }
 
@@ -92,22 +108,25 @@ export class WorkbenchState implements WorkbenchApi {
     for (const listener of this.#onActive) listener(surfaceId);
   }
 
-  /** The dialog on show: the oldest waiting. */
-  current() {
-    const d = this.#dialogs[0];
+  /** The dialog on show for `user`'s dialogs view, or (without `user`) on the workbench: the
+   * oldest waiting for that audience. */
+  current(user?: string) {
+    const d = this.#dialogs.find((d) => audience(d.spec) === (user || undefined));
     return d ? { id: d.id, ...d.spec } : null;
   }
 
-  /** `by`: the answering connection's user. A dialog for another user takes from anyone else only
-   * its dismissal (`cancel`), which never does more than refuse, so it never blocks the queue. */
+  /** `by`: the answering connection's user (none: the runtime's own). A member's dialog is
+   * answered by that member alone: anyone else is told it does not exist, as it is not shown
+   * to them. */
   answer(id: string, answer: DialogAnswer, by?: string): void {
     const i = this.#dialogs.findIndex((d) => d.id === id);
-    if (i < 0) throw new Error(`No dialog ${id} (answered already?)`);
-    const only = this.#dialogs[i]?.spec.answeredBy;
-    if (only && by !== only && answer.choice !== "cancel")
-      throw new Error(`Only ${only} answers this dialog`);
+    const only = i < 0 ? undefined : audience((this.#dialogs[i] as Dialog).spec);
+    if (i < 0 || (only && by !== undefined && by !== only))
+      throw new Error(`No dialog ${id} (answered already?)`);
     const [dialog] = this.#dialogs.splice(i, 1);
     dialog?.resolve(answer);
+    // the other view showing this audience's queue (the one that answered reloads by itself)
+    this.#show(only);
   }
 
   dismiss(id: string): void {

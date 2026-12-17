@@ -514,6 +514,21 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
   );
 }
 
+/** A member's own dialogs view (an approval of their call, an agent's question in their turn):
+ * the dialog on show, as the workbench draws its own; answered on this surface (#328). */
+export function WorkbenchDialog({ client, surfaceId }: ComponentProps) {
+  const dialog = useModel(client, surfaceId).dialog;
+  return dialog ? (
+    <DialogView
+      key={dialog.id}
+      dialog={dialog}
+      answer={(choice, values) =>
+        runOn(client, surfaceId, "answer", { id: dialog.id, choice, values })
+      }
+    />
+  ) : null;
+}
+
 /**
  * A phone (one surface at a time, taller rows): below 768 px wide, or narrower than a desktop
  * and below 480 px high, a phone held in landscape (Pixel 7: 863 × 360; #635).

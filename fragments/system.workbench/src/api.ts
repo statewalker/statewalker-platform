@@ -17,6 +17,10 @@ export const ACTIVITYBAR = `${ID}/activitybar`;
 
 /** The workbench's view object: menus, the current dialog, notifications. One per workspace. */
 export const WORKBENCH_VIEW = "workbench";
+/** A member's dialogs (those `answeredBy` them): one view object per member, its `params.user`
+ * that member, so the runtime serves it to their connections alone (statewalker-platform#328). */
+export const DIALOGS_VIEW_PREFIX = "workbench-dialogs-";
+export const dialogsView = (user: string) => `${DIALOGS_VIEW_PREFIX}${encodeURIComponent(user)}`;
 /** The settings dialog's view object: open while the dialog shows. */
 export const SETTINGS_VIEW = "settings";
 
@@ -37,8 +41,9 @@ export interface DialogChoice {
 }
 
 export interface DialogSpec {
-  /** The user who alone may answer it (an approval of a call that runs as them); anyone else
-   * connected may only dismiss it (`cancel`). Anyone connected answers when absent. */
+  /** The user who alone sees and answers it (an approval of a call that runs as them, an agent's
+   * question in their turn): it shows in their own dialogs view (`dialogsView`), never on another
+   * member's page. Anyone connected answers when absent (the workbench view). */
   answeredBy?: string;
   title: string;
   message?: string;

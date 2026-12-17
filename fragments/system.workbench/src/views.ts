@@ -11,7 +11,11 @@
 //                                          its failure becomes an error notification
 //                     answer {id, choice, values}, dismiss {id}
 //            The page draws it as the menu bar, a modal dialog and toasts (one app component,
-//            `Workbench`, core.workbench.view-shadcn/src/components.tsx), not as a panel.
+//            `Workbench`, core.workbench.view-shadcn/src/components.tsx), not as a panel. Its
+//            dialog is one anyone connected answers: a dialog `answeredBy` a member shows in
+//   dialogs (one per member, `params.user`: served to that member alone, #328)  data: dialog (the
+//            oldest waiting for them); actions: answer {id, choice, values}. The page draws it as
+//            a modal (`WorkbenchDialog`), not as a panel.
 //   settings (open while the settings dialog shows)  data: groups (the settings groups as a tree,
 //            parents first, each with its parent), settings (every registered setting: its group,
 //            schema, value, where the value came from, and its value in each scope), pages (items
@@ -25,6 +29,7 @@
 
 import type { Workspace } from "@statewalker/core.kernel";
 import { commandToken, Settings, Views, viewType } from "@statewalker/core.kernel";
+import type { ActionContext } from "@statewalker/core.kernel/views";
 import { L10n, type Translate } from "@statewalker/system.l10n/api";
 import {
   ACTIVITYBAR,
@@ -34,7 +39,7 @@ import {
   ID as WORKBENCH,
   Workbench,
 } from "./api.js";
-import { WORKBENCH_TYPE, type WorkbenchState } from "./state.js";
+import { DIALOGS_TYPE, WORKBENCH_TYPE, type WorkbenchState } from "./state.js";
 
 export const SETTINGS_TYPE = `${WORKBENCH}/settings`;
 
@@ -51,6 +56,19 @@ const pageKeys = (workspace: Workspace) =>
 const stateOf = (workspace: Workspace) => workspace.require(Workbench) as WorkbenchState;
 
 const message = (e: unknown) => String((e as Error)?.message ?? e);
+
+/** Answers a dialog as the action's caller (none: the runtime's own). */
+async function answer({ input, scope }: ActionContext) {
+  const by = scope.caller ? scope.runtime.principal({ caller: scope.caller }).user : undefined;
+  stateOf(scope.workspace).answer(
+    String(input.id),
+    {
+      choice: String(input.choice ?? "cancel"),
+      values: (input.values ?? {}) as Record<string, string | boolean>,
+    },
+    by,
+  );
+}
 
 export const views = () => [
   viewType({
@@ -105,19 +123,7 @@ export const views = () => [
           .run(commandToken<object, unknown>(command), (input.args ?? {}) as object)
           .catch((e) => state.notify("error", message(e)));
       },
-      async answer({ input, scope }) {
-        const by = scope.caller
-          ? scope.runtime.principal({ caller: scope.caller }).user
-          : undefined;
-        stateOf(scope.workspace).answer(
-          String(input.id),
-          {
-            choice: String(input.choice ?? "cancel"),
-            values: (input.values ?? {}) as Record<string, string | boolean>,
-          },
-          by,
-        );
-      },
+      answer,
       async dismiss({ input, scope }) {
         stateOf(scope.workspace).dismiss(String(input.id));
       },
@@ -126,6 +132,18 @@ export const views = () => [
         if (input.id) stateOf(scope.workspace).activate(String(input.id));
       },
     },
+  }),
+
+  viewType({
+    type: DIALOGS_TYPE,
+    data: ["dialog"],
+    async load(object, { workspace }) {
+      const user = object.params.user;
+      object.data.dialog =
+        typeof user === "string" && user ? stateOf(workspace).current(user) : null;
+    },
+    components: () => [{ id: "root", component: "WorkbenchDialog" }],
+    actions: { answer },
   }),
 
   viewType({

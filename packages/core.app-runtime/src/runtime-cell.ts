@@ -1979,7 +1979,7 @@ export class RuntimeCell {
         get: async (id: string) => this.#hubNow().get(id),
         update: async (id: string, fields: Record<string, unknown>) =>
           this.#hubNow().update(id, fields),
-        connections: () => this.#hubObject?.connections ?? 0,
+        connections: (user?: string) => this.#hubObject?.connectionsOf(user) ?? 0,
       }),
     });
 

@@ -13,7 +13,7 @@ The platform's page: the workbench chrome (menu bar, status bar, activity bar, d
 ## Requires
 
 - `@statewalker/core.page.browser` (the page's runtime: host, `run`, storages, vault), `@statewalker/core.host.browser` (picked folders), `@statewalker/core.kernel` (`./a2ui`, the messages; `./client`, the client half's contract).
-- `@statewalker/system.workbench` (the surfaces it draws: the workbench and its settings dialog).
+- `@statewalker/system.workbench` (the surfaces it draws: the workbench, its settings dialog, and the member's own dialogs, `workbench-dialogs-…`).
 - `@statewalker/ui.view.shadcn`, `@statewalker/webrun-views`, `@statewalker/webrun-views-react`, `dockview-react`; React and React DOM as peers.
 - A browser.
 

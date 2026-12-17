@@ -2,9 +2,9 @@
 // types with shadcn/ui on Tailwind (Text, Column, Row, Card, Button, TextField, ChoicePicker, …;
 // since 0.5.0 its Button shows a handler's failure in its words and draws a borderless button
 // compact, as the page's own did). Here: the platform's own types, each with the JSON schema
-// web_core needs to resolve its bindings: Heading, Workbench, Toolbar, SettingsDialog (the
-// workbench's, workbench.tsx, settings-dialog.tsx), and the components fragments' client halves
-// define: plain DOM (`define`: PdfViewer, CodeEditor), wrapped in a React component here, or React
+// web_core needs to resolve its bindings: Heading, Workbench, WorkbenchDialog, Toolbar,
+// SettingsDialog (the workbench's, workbench.tsx, settings-dialog.tsx), and the components
+// fragments' client halves define: plain DOM (`define`: PdfViewer, CodeEditor), wrapped in a React component here, or React
 // components of this registry (`component`: the explorer's FilesTree, FilePanel, MountsTable).
 
 import type {
@@ -24,7 +24,7 @@ import {
 import { useEffect, useMemo, useRef } from "react";
 import { SettingsDialog } from "./settings-dialog.js";
 import { pageItems, pageSurfaces } from "./surfaces.js";
-import { Toolbar, Workbench } from "./workbench.js";
+import { Toolbar, Workbench, WorkbenchDialog } from "./workbench.js";
 
 const str = (v: unknown) => (v === undefined || v === null ? "" : String(v));
 const def = (name: string) => ({
@@ -106,6 +106,7 @@ export function pageRegistry(context: ClientContext): ClientRenderer & {
     },
     // Components that draw their view object's whole data model (no bound properties)
     Workbench: { render: Workbench, schema: schema("Workbench", {}) },
+    WorkbenchDialog: { render: WorkbenchDialog, schema: schema("WorkbenchDialog", {}) },
     Toolbar: { render: Toolbar, schema: schema("Toolbar", { menu: { type: "string" } }) },
     SettingsDialog: { render: SettingsDialog, schema: schema("SettingsDialog", {}) },
   });
