@@ -15,9 +15,9 @@ import {
   ShowProcesses,
   ShowRuns,
   StartRun,
-} from "./api.ts";
-import type { Link } from "./server.ts";
-import { openFor, refresh, viewIds } from "./views.ts";
+} from "./api.js";
+import type { Link } from "./server.js";
+import { openFor, refresh, viewIds } from "./views.js";
 
 export const commands = (f: Link) => [
   command(

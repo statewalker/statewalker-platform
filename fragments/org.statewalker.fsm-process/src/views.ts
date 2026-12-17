@@ -20,9 +20,9 @@ import {
   RUN_TYPE,
   RUNS_TYPE,
   START_TYPE,
-} from "./api.ts";
-import { PARAMETERS } from "./engine.ts";
-import type { Link } from "./server.ts";
+} from "./api.js";
+import { PARAMETERS } from "./engine.js";
+import type { Link } from "./server.js";
 
 /** A user id as a part of a view id. */
 const part = (s: string) => s.toLowerCase().replace(/[^a-z0-9-]+/g, "-");
