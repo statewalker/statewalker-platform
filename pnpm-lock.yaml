@@ -12,6 +12,12 @@ catalogs:
     '@biomejs/biome':
       specifier: ^2.5.15
       version: 2.5.15
+    '@chainsafe/libp2p-noise':
+      specifier: ^17.0.0
+      version: 17.0.0
+    '@chainsafe/libp2p-yamux':
+      specifier: ^8.0.1
+      version: 8.0.1
     '@changesets/cli':
       specifier: ^3.2.0
       version: 3.2.0
@@ -54,6 +60,27 @@ catalogs:
     '@lezer/javascript':
       specifier: ^1.5.6
       version: 1.5.6
+    '@libp2p/circuit-relay-v2':
+      specifier: ^4.2.13
+      version: 4.2.20
+    '@libp2p/crypto':
+      specifier: ^5.1.23
+      version: 5.2.1
+    '@libp2p/identify':
+      specifier: ^4.1.14
+      version: 4.1.21
+    '@libp2p/interface':
+      specifier: ^3.4.0
+      version: 3.4.0
+    '@libp2p/tcp':
+      specifier: ^11.0.28
+      version: 11.0.35
+    '@libp2p/webrtc':
+      specifier: ^7.0.2
+      version: 7.0.6
+    '@libp2p/websockets':
+      specifier: ^10.1.21
+      version: 10.1.29
     '@modelcontextprotocol/sdk':
       specifier: ^1.32.2
       version: 1.32.2
@@ -102,6 +129,15 @@ catalogs:
     '@statewalker/httpeers-core':
       specifier: ^0.1.4
       version: 0.1.4
+    '@statewalker/httpeers-hub':
+      specifier: ^0.2.0
+      version: 0.2.0
+    '@statewalker/httpeers-libp2p':
+      specifier: ^0.8.1
+      version: 0.8.1
+    '@statewalker/httpeers-member':
+      specifier: ^0.9.2
+      version: 0.9.2
     '@statewalker/httpeers-share':
       specifier: ^0.10.2
       version: 0.10.2
@@ -129,6 +165,9 @@ catalogs:
     '@statewalker/webrun-files-sqlite':
       specifier: ^0.13.1
       version: 0.13.3
+    '@statewalker/webrun-http-proxy':
+      specifier: ^0.4.0
+      version: 0.4.0
     '@statewalker/webrun-views':
       specifier: ^0.3.0
       version: 0.3.0
@@ -150,6 +189,9 @@ catalogs:
     '@types/react-dom':
       specifier: ^19.3.0
       version: 19.3.0
+    '@types/ws':
+      specifier: ^8.18.1
+      version: 8.18.2
     class-variance-authority:
       specifier: ^0.7.1
       version: 0.7.1
@@ -162,12 +204,18 @@ catalogs:
     dockview-react:
       specifier: ^8.4.0
       version: 8.9.1
+    idb-keyval:
+      specifier: ^6.3.0
+      version: 6.3.0
     jpeg-js:
       specifier: ^0.4.4
       version: 0.4.4
     jsdom:
       specifier: ^31.0.0
       version: 31.0.1
+    libp2p:
+      specifier: ^3.5.1
+      version: 3.5.6
     lucide-react:
       specifier: ^1.51.0
       version: 1.78.0
@@ -225,6 +273,9 @@ catalogs:
     wrangler:
       specifier: ^4.150.0
       version: 4.173.1
+    ws:
+      specifier: ^8.22.0
+      version: 8.23.1
   platform:
     '@biomejs/biome':
       specifier: 2.6.11
@@ -1019,12 +1070,33 @@ importers:
 
   fragments/org.statewalker.peershare:
     dependencies:
+      '@libp2p/crypto':
+        specifier: 'catalog:'
+        version: 5.2.1
+      '@libp2p/interface':
+        specifier: 'catalog:'
+        version: 3.4.0
       '@statewalker/core.kernel':
         specifier: workspace:^
         version: link:../../packages/core.kernel
       '@statewalker/core.workbench.view-shadcn':
         specifier: workspace:^
         version: link:../../packages-react/core.workbench.view-shadcn
+      '@statewalker/httpeers-access':
+        specifier: 'catalog:'
+        version: 0.2.0
+      '@statewalker/httpeers-core':
+        specifier: 'catalog:'
+        version: 0.1.4
+      '@statewalker/httpeers-hub':
+        specifier: 'catalog:'
+        version: 0.2.0(@statewalker/webrun-files@0.12.1)
+      '@statewalker/httpeers-libp2p':
+        specifier: 'catalog:'
+        version: 0.8.1
+      '@statewalker/httpeers-member':
+        specifier: 'catalog:'
+        version: 0.9.2(@chainsafe/libp2p-noise@17.0.0)(@chainsafe/libp2p-yamux@8.0.1)(@libp2p/circuit-relay-v2@4.2.20)(@libp2p/identify@4.1.21)(@libp2p/tcp@11.0.35)(@libp2p/webrtc@7.0.6)(@libp2p/websockets@10.1.29)(@statewalker/webrun-files@0.12.1)(@statewalker/webrun-http-browser@0.19.0)(idb-keyval@6.3.0)(libp2p@3.5.6)
       '@statewalker/httpeers-share':
         specifier: 'catalog:'
         version: 0.10.2(@chainsafe/libp2p-noise@17.0.0)(@chainsafe/libp2p-yamux@8.0.1)(@libp2p/circuit-relay-v2@4.2.20)(@libp2p/identify@4.1.21)(@libp2p/tcp@11.0.35)(@libp2p/webrtc@7.0.6)(@libp2p/websockets@10.1.29)(@statewalker/webrun-files@0.12.1)(@statewalker/webrun-http-browser@0.19.0)(idb-keyval@6.3.0)(libp2p@3.5.6)
@@ -1037,13 +1109,40 @@ importers:
       '@statewalker/ui.view.shadcn':
         specifier: workspace:^
         version: link:../../packages-react/ui.view.shadcn
+      '@statewalker/webrun-http-proxy':
+        specifier: 'catalog:'
+        version: 0.4.0
       '@statewalker/webrun-views':
         specifier: 'catalog:'
         version: 0.3.0
       '@statewalker/webrun-views-react':
         specifier: 'catalog:'
         version: 0.5.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      idb-keyval:
+        specifier: 'catalog:'
+        version: 6.3.0
     devDependencies:
+      '@chainsafe/libp2p-noise':
+        specifier: 'catalog:'
+        version: 17.0.0
+      '@chainsafe/libp2p-yamux':
+        specifier: 'catalog:'
+        version: 8.0.1
+      '@libp2p/circuit-relay-v2':
+        specifier: 'catalog:'
+        version: 4.2.20
+      '@libp2p/identify':
+        specifier: 'catalog:'
+        version: 4.1.21
+      '@libp2p/tcp':
+        specifier: 'catalog:'
+        version: 11.0.35
+      '@libp2p/webrtc':
+        specifier: 'catalog:'
+        version: 7.0.6
+      '@libp2p/websockets':
+        specifier: 'catalog:'
+        version: 10.1.29
       '@testing-library/react':
         specifier: 'catalog:'
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -1056,9 +1155,15 @@ importers:
       '@types/react-dom':
         specifier: 'catalog:'
         version: 19.3.0(@types/react@19.3.0)
+      '@types/ws':
+        specifier: 'catalog:'
+        version: 8.18.2
       jsdom:
         specifier: 'catalog:'
         version: 31.0.1(@noble/hashes@2.4.0)
+      libp2p:
+        specifier: 'catalog:'
+        version: 3.5.6
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -1077,6 +1182,9 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.0.3(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      ws:
+        specifier: 'catalog:'
+        version: 8.23.1
 
   fragments/org.statewalker.planner:
     dependencies:
@@ -5792,6 +5900,9 @@ packages:
 
   '@types/trusted-types@2.0.7':
     resolution: {integrity: sha512-ScaPdn1dQczgbl0QFTeTOmVHFULt394XJgOQNoyVhZ6r2vLnMLJfBPd53SB52T/3G36VI1/g2MZaX0cwDuXsfw==}
+
+  '@types/ws@8.18.2':
+    resolution: {integrity: sha512-67MQl+fpWKVTT1NYdnmo3U4sc/xPo/zQBncVnI74qmQa0z/b+1g6iYqNmGCPbxO+zz2aklb08a0oHfegiVd0/w==}
 
   '@types/ws@8.5.10':
     resolution: {integrity: sha512-vmQSUcfalpIq0R9q7uTo2lXs6eGIpt9wtnLdMv9LVpIjCA/+ufZRozlVoVelIYixx1ugCBKDhn89vnsEGOCx9A==}
@@ -12154,6 +12265,10 @@ snapshots:
       csstype: 3.2.4
 
   '@types/trusted-types@2.0.7': {}
+
+  '@types/ws@8.18.2':
+    dependencies:
+      '@types/node': 26.6.4
 
   '@types/ws@8.5.10':
     dependencies:
