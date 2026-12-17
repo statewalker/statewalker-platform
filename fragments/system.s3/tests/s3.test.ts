@@ -4,9 +4,9 @@
 
 import { filesBackends, openFiles } from "@statewalker/core.runtime-storage";
 import { expect, test } from "vitest";
-import { describeS3Error, installDomParser } from "../src/index.js";
+import { describeS3Error, installDomParser } from "../src/backend.js";
 
-test("importing the package registers the s3 backend", () => {
+test("importing ./backend registers the s3 backend", () => {
   expect(filesBackends()).toContain("s3");
 });
 

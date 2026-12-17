@@ -1,4 +1,5 @@
-// PROTOTYPE: the "s3" files backend, on every host: a bucket (under an optional key prefix) of
+// PROTOTYPE: the "s3" files backend (`@statewalker/system.s3/backend`; importing it registers the
+// backend, which an application's host entries do, src/hosts/backends.ts): a bucket (under an optional key prefix) of
 // S3 or an S3-compatible store (AWS, MinIO, RustFS, R2) as a real FilesApi,
 // @statewalker/webrun-files-s3's S3FilesApi over @aws-sdk/client-s3.
 //
@@ -14,7 +15,9 @@ import { registerFilesBackend } from "@statewalker/core.runtime-storage";
 import { S3FilesApi } from "@statewalker/webrun-files-s3";
 import { installDomParser } from "./dom-parser.js";
 
-export type { S3Connection } from "@statewalker/core.kernel";
+export { installDomParser };
+
+import type { S3Connection } from "./api.js";
 
 /** S3FilesApi, except that a write of no chunks creates an empty file, as every other FilesApi
  * does (S3FilesApi sends no request then): New File writes no bytes. */
@@ -45,7 +48,8 @@ export function describeS3Error(error: unknown): string {
   return String(error);
 }
 
-registerFilesBackend("s3", async ({ s3 }) => {
+registerFilesBackend("s3", async (spec) => {
+  const s3 = spec.s3 as S3Connection | undefined;
   if (!s3) throw new Error('The "s3" backend needs a connection ({ s3: { endpoint, bucket, … } })');
   // A browser's Worker (CellB in a tab) and workerd have no DOMParser; the SDK's XML parser needs one.
   installDomParser();

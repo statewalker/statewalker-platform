@@ -91,10 +91,12 @@ type ShownRow = Omit<Row, "size" | "lastModified"> & {
   cursor: boolean;
 };
 
-export const describeStorage = ({ backend, root, handle, s3 }: FilesSpec) =>
-  s3
+export const describeStorage = ({ backend, root, handle, s3: bucket }: FilesSpec) => {
+  const s3 = bucket as { bucket: string; prefix?: string; endpoint: string } | undefined;
+  return s3
     ? `s3: ${s3.bucket}${s3.prefix ? `/${s3.prefix}` : ""} @ ${s3.endpoint}`
     : `${backend}${root || handle ? `: ${root ?? handle}` : ""}`;
+};
 
 const ICONS: Record<string, string> = {
   s3: "cloud",

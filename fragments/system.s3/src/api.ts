@@ -1,4 +1,4 @@
-// The ID fragment's public contract: its commands (for the menus, the storages page and agents)
+// The S3 fragment's public contract: its commands (for the menus, the storages page and agents)
 // and its page's view object id. A connection is a project of the workspace, `s3-<id>`, whose
 // storage is `{ backend: "s3", s3: { … } }`; its secret key is never answered back.
 
@@ -6,8 +6,22 @@ import { commandToken } from "@statewalker/core.kernel";
 
 export const ID = "system.s3";
 
-/** The ID storages page's view object. */
+/** The storages page's view object. */
 export const STORAGES_VIEW = "storages";
+
+/** An S3 (or S3-compatible) bucket, as a project's storage names it:
+ * `{ backend: "s3", s3: S3Connection }`. */
+export interface S3Connection {
+  endpoint: string;
+  region: string;
+  bucket: string;
+  /** A folder in the bucket ("team/docs"), or "". */
+  prefix?: string;
+  /** Path-style addresses (MinIO, RustFS need them); default true. */
+  pathStyle?: boolean;
+  accessKeyId: string;
+  secretAccessKey: string;
+}
 
 /** A connection as answered: no secret key. */
 export interface S3ConnectionInfo {

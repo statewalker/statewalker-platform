@@ -52,7 +52,6 @@
     "@statewalker/core.edge": "workspace:^",
     "@statewalker/core.kernel": "workspace:^",
     "@statewalker/core.runtime-storage": "workspace:^",
-    "@statewalker/core.storage-s3": "workspace:^",
     "@statewalker/db-sqlite-do": "catalog:",
     "@statewalker/webrun-biscuit": "catalog:platform",
     "@statewalker/webrun-files-node": "catalog:"
@@ -66,8 +65,6 @@
   },
   "sideEffects": [
     "./src/backends.ts",
-    "./src/local-host.ts",
-    "./dist/backends.js",
-    "./dist/local-host.js"
+    "./dist/backends.js"
   ]
 }

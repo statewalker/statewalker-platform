@@ -16,19 +16,7 @@ export interface FilesSpec {
   root?: string;
   /** local: the key of a picked folder's handle (hosts/folder-handles.ts). */
   handle?: string;
-  /** s3: the bucket and its keys (the secret never leaves the runtime and the files instance). */
-  s3?: S3Connection;
-}
-
-/** An S3 (or S3-compatible) bucket, as a `FilesSpec` names it. */
-export interface S3Connection {
-  endpoint: string;
-  region: string;
-  bucket: string;
-  /** A folder in the bucket ("team/docs"), or "". */
-  prefix?: string;
-  /** Path-style addresses (MinIO, RustFS need them); default true. */
-  pathStyle?: boolean;
-  accessKeyId: string;
-  secretAccessKey: string;
+  /** The backend's own options (`s3`: a bucket and its keys, @statewalker/system.s3/api's
+   * `S3Connection`), read by the backend that opens the spec. */
+  [option: string]: unknown;
 }

@@ -65,7 +65,15 @@ test("every fragment of the catalog is the package fragments/<id>, named by its 
   expect(() => readdirSync(join(root, "fragments"))).toThrow();
 });
 
-test("a fragment imports another fragment's api only; the app takes a fragment's root, api or client", () => {
+/** The subpaths a fragment package exports ("" for its root): `.`, `./api`, `./client` and its
+ * library entries (`./backend`; ADR fragment-and-key-naming, amendment of 2026-12-17). */
+const exportsOf = (pkg: string) => {
+  const id = ids.find((i) => packageOf(i) === pkg) ?? "";
+  const manifest = JSON.parse(readFileSync(join(root, "../../fragments", id, "package.json"), "utf8"));
+  return Object.keys(manifest.exports ?? {}).map((k: string) => k.slice(1));
+};
+
+test("a fragment imports another fragment's api only; the app takes a fragment's declared entries", () => {
   const offences: string[] = [];
   for (const id of ids)
     for (const file of sourcesOf(id))
@@ -79,7 +87,7 @@ test("a fragment imports another fragment's api only; the app takes a fragment's
     ...files("src"),
   ])
     for (const { pkg, sub } of fragmentImportsOf(file))
-      if (!["", "/api", "/client"].includes(sub)) offences.push(`${file} -> ${pkg}${sub}`);
+      if (!exportsOf(pkg).includes(sub)) offences.push(`${file} -> ${pkg}${sub}`);
   expect(offences).toEqual([]);
 });
 
@@ -220,15 +228,19 @@ test("the edge and its peers glue are packages, not app code", () => {
   expect(left).toEqual([]);
 });
 
-// S9 (statewalker-root#759): the "s3" files backend is `@statewalker/core.storage-s3`.
+// S9 (statewalker-root#759): the "s3" files backend is a package, `@statewalker/system.s3/backend`
+// since statewalker-root#836.
 test("the s3 backend is a package, not app code", () => {
   expect(files("src").filter((f) => f.startsWith("src/storage/"))).toEqual([]);
 });
 
 // S8 (statewalker-root#759): the hosts are packages (`@statewalker/core.host.node`, `.workerd`,
-// `.browser`); the app keeps only its entries, which bind its catalog to a host.
-test("src/hosts holds only the app's entries", () => {
-  expect(files("src/hosts").filter((f) => !/^src\/hosts\/entry-[a-z]+\.ts$/.test(f))).toEqual([]);
+// `.browser`); the app keeps only its entries, which bind its catalog to a host, and the storage
+// backends every host enables (backends.ts, statewalker-root#836).
+test("src/hosts holds only the app's entries and backends", () => {
+  expect(
+    files("src/hosts").filter((f) => !/^src\/hosts\/(entry-[a-z]+|backends)\.ts$/.test(f)),
+  ).toEqual([]);
 });
 
 // S10 groundwork (statewalker-root#759): the code editor the client halves share is

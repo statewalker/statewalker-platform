@@ -45,7 +45,7 @@ This document describes the prototype, now `apps/platform-model` on statewalker-
 ../../packages/core.kernel/   the platform model, host-free: tokens, registry, handles, workspace, fragment format
 ../../packages/core.app-runtime/   the app runtime: the bodies of the three Durable Objects: runtime, fragment instance, profile
 ../../packages/core.runtime-storage/   persistence ports: the JSON kv, the registry of FilesApi backends, the page's storages
-../../packages/core.storage-s3/   the s3 files backend, registered on every host
+src/hosts/backends.ts              the storage backends every host enables (system.s3/backend)
 ../../packages/core.host.{node,workerd,browser}/   what differs per host: the in-process host, the Workers, files backends
 src/hosts/      the app's entries: its catalog on each host
 ../../packages/core.a2ui/     A2UI messages, the shared "editor" view, the client-half contract
