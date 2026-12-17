@@ -3,11 +3,19 @@
 // (its Markdown and text files' sections, incrementally) whenever it is searched; its search is
 // an agent tool, and an agent plugin points every session at it.
 
+import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { localHost } from "@statewalker/core.host.node";
 import { Send } from "@statewalker/fragment.assistant/api";
 import { NewSession, SendMessage } from "@statewalker/fragment.chat/api";
-import { ListWikis, Reindex, SearchWiki } from "@statewalker/fragment.wiki/api";
+import {
+  ListWikis,
+  Reindex,
+  SearchWiki,
+  ShowWiki,
+  WIKI_VIEW,
+} from "@statewalker/fragment.wiki/api";
 import { Delete, WriteFile } from "@statewalker/system.files/api";
+import { ShowWorkbench } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
 
@@ -163,4 +171,43 @@ test("a search answers only what the caller may read: hidden documents and wikis
   );
   // his search did not shrink the index: alice still finds all three
   expect((await run(alice, SearchWiki, { query: "plan" })).results).toHaveLength(3);
+});
+
+test("the wiki viewer asks, shows the answer's citations and their sections, saves, and opens a source", async () => {
+  const { h, run } = await wikiRuntime();
+  const tab = new Subscriber("tab", h.connect(RT));
+  const { surfaceId } = await run(ShowWiki);
+  expect(surfaceId).toBe(WIKI_VIEW);
+  await tab.until(() => tab.model(surfaceId)?.labels);
+  expect(tab.model(surfaceId).wikis.map((w: Json) => w.id)).toEqual([
+    "notes/guide",
+    "notes/recipes",
+  ]);
+  await tab.act(surfaceId, "ask", { question: "vector index", wiki: "notes/guide" });
+  await tab.until(() => tab.model(surfaceId).answer?.citations?.length > 0);
+  const answer = tab.model(surfaceId).answer;
+  expect(answer.citations[0].cite).toBe("[[/setup.md#vector-index]]");
+  // a citation shows its section
+  await tab.act(surfaceId, "cite", { cite: answer.citations[0].cite });
+  await tab.until(() => tab.model(surfaceId).source?.title === "Vector index");
+  expect(tab.model(surfaceId).source).toMatchObject({
+    uri: "resource://notes/guide/setup.md",
+    startLine: 4,
+  });
+  expect(tab.model(surfaceId).source.text).toContain("persists embeddings");
+  // saved: the list shows it, and it opens
+  await tab.act(surfaceId, "save");
+  await tab.until(() => tab.model(surfaceId).snapshots?.length === 1);
+  await tab.act(surfaceId, "open-snapshot", { id: tab.model(surfaceId).snapshots[0].id });
+  await tab.until(() => tab.model(surfaceId).snapshot?.answers?.length === 1);
+  // the source opens in its editor
+  await run(ShowWorkbench);
+  await tab.act(surfaceId, "open-source", { uri: "resource://notes/guide/setup.md" });
+  await tab.until(
+    () => tab.model("workbench")?.focus?.id === "editor:resource://notes/guide/setup.md",
+  );
+  // a failure shows why
+  await tab.act(surfaceId, "ask", { question: " " });
+  await tab.until(() => /nothing/i.test(tab.model(surfaceId).status ?? ""));
+  h.sleep();
 });

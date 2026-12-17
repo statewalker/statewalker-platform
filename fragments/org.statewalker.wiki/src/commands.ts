@@ -1,6 +1,6 @@
 // The wiki's commands: for agents and MCP (wikis, search), the views and the JSON API.
 
-import { command } from "@statewalker/core.kernel";
+import { command, menu, Views } from "@statewalker/core.kernel";
 import type { Answer } from "./api.js";
 import {
   Ask,
@@ -12,6 +12,9 @@ import {
   RunReport,
   SaveAnswer,
   SearchWiki,
+  ShowWiki,
+  WIKI_TYPE,
+  WIKI_VIEW,
 } from "./api.js";
 import { ask } from "./ask.js";
 import { find, textsOf, wikisFor } from "./find.js";
@@ -112,4 +115,15 @@ export const commands = (f: Link) => [
     },
     "Delete",
   ),
+  command(
+    ShowWiki,
+    async (scope) => ({
+      surfaceId: await scope.workspace.require(Views).open({ id: WIKI_VIEW, type: WIKI_TYPE }),
+    }),
+    "Wiki",
+  ),
+];
+
+export const menus = () => [
+  menu(ShowWiki, { menu: "view", title: "Wiki", group: "5", icon: "library" }),
 ];

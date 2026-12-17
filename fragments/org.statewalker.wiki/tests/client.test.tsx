@@ -1,0 +1,161 @@
+// @vitest-environment jsdom
+// The wiki fragment's client half (statewalker/statewalker-platform#313; sandclaw's wiki-viewer):
+// WikiViewer draws the viewer's data model with the shadcn kit: the ask form, the answer with its
+// citations as chips, a cited section, and the saved answers and reports.
+
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { ClientStub } from "@statewalker/webrun-views";
+import type { ComponentProps } from "@statewalker/webrun-views-react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { activate, WikiViewer } from "../client/client.js";
+import { WIKI_VIEW, WIKI_VIEWER } from "../src/api.js";
+import fragment from "../src/index.js";
+
+afterEach(() => {
+  document.body.innerHTML = "";
+});
+
+function clientWith(model: object) {
+  const client = new ClientStub("test");
+  vi.spyOn(client, "model").mockImplementation(((s: string) =>
+    s === WIKI_VIEW ? model : undefined) as never);
+  const run = vi.spyOn(client, "run").mockResolvedValue(undefined as never);
+  const props = { client, surfaceId: WIKI_VIEW, props: {}, node: {} } as unknown as ComponentProps;
+  return { props, run };
+}
+
+const labels = {
+  all: "All wikis",
+  question: "Ask the wikis",
+  ask: "Ask",
+  asking: "Searching the wikis…",
+  answer: "Answer",
+  saved: "Saved",
+  save: "Save",
+  sources: "Sources",
+  show: "Show",
+  open: "Open",
+  delete: "Delete",
+  reindex: "Index again",
+  none: "No wiki yet",
+  noSaved: "No saved answers or reports",
+  empty: "Ask a question",
+  report: "Report",
+  answerKind: "Answer",
+  lines: "lines {start}–{end}",
+  documents: "{count} documents",
+  quoted: "Quoted",
+};
+const wikis = [{ id: "notes/guide", uri: "resource://notes/guide", title: "guide", documents: 2 }];
+const citation = {
+  wiki: "notes/guide",
+  uri: "resource://notes/guide/setup.md",
+  path: "setup.md",
+  section: "vector-index",
+  title: "Vector index",
+  startLine: 4,
+  endLine: 5,
+  snippet: "The vector index persists embeddings to disk.",
+  cite: "[[/setup.md#vector-index]]",
+};
+const answer = {
+  question: "Where?",
+  text: "On disk [[/setup.md#vector-index]].",
+  citations: [citation],
+  mode: "model",
+  at: 1,
+};
+
+it("is the client half the fragment declares; registers WikiViewer and the tab", () => {
+  expect(fragment.client?.source).toBe("../client/client.tsx");
+  expect(existsSync(join(import.meta.dirname, "../src", fragment.client?.source ?? ""))).toBe(true);
+  const component = vi.fn();
+  const surface = vi.fn();
+  activate({ define: vi.fn(), component, surface } as never);
+  expect(component).toHaveBeenCalledWith(WIKI_VIEWER, WikiViewer);
+  expect(surface.mock.calls[0]?.[0]).toMatchObject({ match: WIKI_VIEW, icon: "library" });
+});
+
+it("asks the question typed, in the wiki picked (all by default)", () => {
+  const { props, run } = clientWith({ labels, wikis, snapshots: [] });
+  render(<WikiViewer {...props} />);
+  expect(screen.getByText("Ask a question")).toBeTruthy();
+  const box = screen.getByPlaceholderText("Ask the wikis");
+  fireEvent.change(box, { target: { value: "Where are embeddings?" } });
+  fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+  expect(run).toHaveBeenLastCalledWith(WIKI_VIEW, {
+    name: "ask",
+    context: { question: "Where are embeddings?", wiki: "" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Index again" }));
+  expect(run).toHaveBeenLastCalledWith(WIKI_VIEW, { name: "reindex", context: {} });
+});
+
+it("draws the answer with its citations as chips: a chip shows the section, a source opens", () => {
+  const { props, run } = clientWith({ labels, wikis, snapshots: [], answer });
+  render(<WikiViewer {...props} />);
+  expect(screen.getByText(/On disk/)).toBeTruthy();
+  // the citation in the text is a numbered chip
+  fireEvent.click(screen.getByRole("button", { name: "[1] Vector index" }));
+  expect(run).toHaveBeenLastCalledWith(WIKI_VIEW, {
+    name: "cite",
+    context: { cite: "[[/setup.md#vector-index]]" },
+  });
+  const source = screen.getByRole("listitem");
+  expect(within(source).getByText("setup.md · lines 4–5")).toBeTruthy();
+  fireEvent.click(within(source).getByRole("button", { name: "Open" }));
+  expect(run).toHaveBeenLastCalledWith(WIKI_VIEW, {
+    name: "open-source",
+    context: { uri: "resource://notes/guide/setup.md" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(run).toHaveBeenLastCalledWith(WIKI_VIEW, { name: "save", context: {} });
+});
+
+it("offers no Save for an answer that found nothing", () => {
+  const { props } = clientWith({
+    labels,
+    wikis,
+    snapshots: [],
+    answer: { ...answer, text: "Nothing matches.", citations: [], mode: "extractive" },
+  });
+  render(<WikiViewer {...props} />);
+  expect(screen.getByText("Nothing matches.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+});
+
+it("shows a cited section's text, and that it is searching", () => {
+  const { props } = clientWith({
+    labels,
+    wikis,
+    snapshots: [],
+    answer,
+    busy: true,
+    source: { ...citation, text: "# Vector index\nThe whole section." },
+  });
+  render(<WikiViewer {...props} />);
+  expect(screen.getByText("Searching the wikis…")).toBeTruthy();
+  expect(screen.getByText(/The whole section\./)).toBeTruthy();
+});
+
+it("lists the saved answers and reports; opens and deletes one; draws an open report", () => {
+  const { props, run } = clientWith({
+    labels,
+    wikis,
+    snapshots: [{ id: "a1", kind: "report", title: "Basics", at: 1, count: 2 }],
+    snapshot: { id: "a1", kind: "report", title: "Basics", at: 1, answers: [answer, answer] },
+  });
+  render(<WikiViewer {...props} />);
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Saved" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Saved" }));
+  fireEvent.click(screen.getByRole("button", { name: "Basics" }));
+  expect(run).toHaveBeenLastCalledWith(WIKI_VIEW, { name: "open-snapshot", context: { id: "a1" } });
+  fireEvent.click(screen.getByRole("button", { name: "Delete Basics" }));
+  expect(run).toHaveBeenLastCalledWith(WIKI_VIEW, {
+    name: "delete-snapshot",
+    context: { id: "a1" },
+  });
+  expect(screen.getAllByText("Where?")).toHaveLength(2);
+});

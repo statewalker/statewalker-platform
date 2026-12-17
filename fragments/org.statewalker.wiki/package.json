@@ -34,7 +34,8 @@
   },
   "files": [
     "dist",
-    "src"
+    "src",
+    "client"
   ],
   "scripts": {
     "build": "tsdown",
@@ -48,18 +49,32 @@
   },
   "dependencies": {
     "@statewalker/core.kernel": "workspace:^",
+    "@statewalker/core.workbench.view-shadcn": "workspace:^",
     "@statewalker/fragment.assistant": "workspace:^",
     "@statewalker/fragment.model-proxy": "workspace:^",
     "@statewalker/system.files": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
-    "@statewalker/webrun-files": "catalog:"
+    "@statewalker/ui.view.shadcn": "workspace:^",
+    "@statewalker/webrun-files": "catalog:",
+    "@statewalker/webrun-views": "catalog:",
+    "@statewalker/webrun-views-react": "catalog:"
   },
   "devDependencies": {
+    "@testing-library/react": "catalog:",
     "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "jsdom": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
     "rimraf": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "react": "catalog:peers",
+    "react-dom": "catalog:peers"
   },
   "sideEffects": false
 }
