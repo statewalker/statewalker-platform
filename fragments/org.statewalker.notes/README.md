@@ -10,7 +10,8 @@ The fragment `org.statewalker.notes`: quick notes kept in the fragment's own ins
 - The settings group `notes`; settings `org.statewalker.notes/sort` (`added` or `alphabetical`) and `org.statewalker.notes/copy-buttons`.
 - Menus: View › Notes, File › New Note… (`Ctrl+Alt+N`).
 - A server half (`server.ts`, one per app runtime): the notes, which survive its sleep.
-- Texts: English inline, French in the sidecar `org.statewalker.notes.l10n-fr`. No client half.
+- Texts: English inline, French in the sidecar `org.statewalker.notes.l10n-fr`.
+- A client half (`client/client.ts`): the notes view's tab for the page, titled by the view object in the interface language, with its icon, among the editors.
 
 ## Requires
 

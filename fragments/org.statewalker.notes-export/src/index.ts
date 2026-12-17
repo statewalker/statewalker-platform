@@ -45,6 +45,8 @@ export default defineFragment({
   title: "Notes Export",
   requires: [Notes, L10n, Views],
   server,
+  // where the page shows its view, and its tab (client/client.ts)
+  client: { source: "../client/client.ts", components: [] },
   contributes: (f) => [
     provide(NoteActions, {
       level: "workspace",
@@ -74,7 +76,7 @@ export default defineFragment({
       }),
       "Exports",
     ),
-    menu(ShowExports, { menu: "view", title: "Exports", group: "5", icon: "archive" }),
+    menu(ShowExports, { menu: "view", title: "Exports", group: "5", icon: "download" }),
     viewType({
       type: EXPORTS_TYPE,
       data: ["title", "exports", "empty", "exportNow"],

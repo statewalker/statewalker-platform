@@ -8,6 +8,7 @@ The fragment `org.statewalker.notes-export`: an Export action on the notes view,
 - Commands `org.statewalker.notes-export/export` and `/list` (exposed to agents and MCP), `/show` (opens the Exports view; in the View menu).
 - The view type `org.statewalker.notes-export/exports`.
 - A server half that keeps the exports in the fragment's own instance; they stay when the fragment is removed.
+- A client half (`client/client.ts`): the Exports view's tab for the page, titled by the view object in the interface language, with its icon.
 
 ## Requires
 
