@@ -7,10 +7,10 @@ import assert from "node:assert/strict";
 import { attenuate } from "@statewalker/core.access";
 import type { Port } from "@statewalker/core.app-runtime";
 import { apiPath, type Kind } from "@statewalker/core.app-runtime";
+import { servePageFiles } from "@statewalker/core.app-runtime/page";
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import type { CommandToken } from "@statewalker/core.kernel";
 import { isRuntimeEvent, Vault } from "@statewalker/core.kernel";
-import { servePageFiles } from "@statewalker/core.app-runtime/page";
 import {
   createVault,
   seal,

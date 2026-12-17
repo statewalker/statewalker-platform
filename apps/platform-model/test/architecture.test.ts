@@ -69,7 +69,9 @@ test("every fragment of the catalog is the package fragments/<id>, named by its 
  * library entries (`./backend`; ADR fragment-and-key-naming, amendment of 2026-12-17). */
 const exportsOf = (pkg: string) => {
   const id = ids.find((i) => packageOf(i) === pkg) ?? "";
-  const manifest = JSON.parse(readFileSync(join(root, "../../fragments", id, "package.json"), "utf8"));
+  const manifest = JSON.parse(
+    readFileSync(join(root, "../../fragments", id, "package.json"), "utf8"),
+  );
   return Object.keys(manifest.exports ?? {}).map((k: string) => k.slice(1));
 };
 
@@ -78,7 +80,10 @@ test("a fragment imports another fragment's api or library entries only; the app
   for (const id of ids)
     for (const file of sourcesOf(id))
       for (const { pkg, sub } of fragmentImportsOf(file))
-        if (pkg !== packageOf(id) && (["", "/client"].includes(sub) || !exportsOf(pkg).includes(sub)))
+        if (
+          pkg !== packageOf(id) &&
+          (["", "/client"].includes(sub) || !exportsOf(pkg).includes(sub))
+        )
           offences.push(`${file} -> ${pkg}${sub}`);
   for (const file of [
     ...files("web"),
