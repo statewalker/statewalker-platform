@@ -47,7 +47,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
-import { t } from "./i18n.ts";
+import { t } from "./i18n.js";
 
 export { t };
 
@@ -398,7 +398,6 @@ function CodeBlockStrip({ schemaType }: { schemaType: ToolbarBlockObjectSchemaTy
     | (PortableTextObject & { code?: string; language?: string })
     | undefined;
   const [draft, setDraft] = useState({ code: "", language: "" });
-  const _key = value?._key;
   useEffect(() => {
     setDraft({ code: value?.code ?? "", language: value?.language ?? "" });
     // A new block selected: start from its value.

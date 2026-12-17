@@ -12,6 +12,7 @@ import markdownDe from "@statewalker/fragment.markdown.l10n-de";
 import markdownFr from "@statewalker/fragment.markdown.l10n-fr";
 import markdownRu from "@statewalker/fragment.markdown.l10n-ru";
 import pdf from "@statewalker/fragment.pdf";
+import portableText from "@statewalker/fragment.portable-text";
 import explorer from "@statewalker/system.explorer";
 import explorerDe from "@statewalker/system.explorer.l10n-de";
 import explorerFr from "@statewalker/system.explorer.l10n-fr";
@@ -32,7 +33,6 @@ import workbench from "@statewalker/system.workbench";
 import workbenchDe from "@statewalker/system.workbench.l10n-de";
 import workbenchFr from "@statewalker/system.workbench.l10n-fr";
 import workbenchRu from "@statewalker/system.workbench.l10n-ru";
-import portableText from "../fragments/org.statewalker.portable-text/index.ts";
 import { filesApp } from "./files.ts";
 import { notesApp } from "./notes.ts";
 

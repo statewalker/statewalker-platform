@@ -16,5 +16,5 @@
     "jsx": "react-jsx",
     "resolveJsonModule": true
   },
-  "include": ["src", "fragments", "apps", "web", "scripts", "test", "*.ts"]
+  "include": ["src", "apps", "web", "scripts", "test", "*.ts"]
 }
