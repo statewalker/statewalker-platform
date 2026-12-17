@@ -9,8 +9,8 @@
 
 import { defineFragment } from "@statewalker/core.kernel";
 import { FileContent } from "@statewalker/system.files/api";
-import { ID as PDF, PDF_VIEWER } from "./api.ts";
-import { views } from "./views.ts";
+import { ID as PDF, PDF_VIEWER } from "./api.js";
+import { views } from "./views.js";
 
 export default defineFragment({
   id: PDF,

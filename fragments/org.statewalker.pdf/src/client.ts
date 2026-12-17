@@ -9,7 +9,7 @@
 // its ~7 MB.
 
 import type { ClientRenderer } from "@statewalker/core.a2ui";
-import { PDF_VIEWER, type PdfViewerProps } from "./api.ts";
+import { PDF_VIEWER, type PdfViewerProps } from "./api.js";
 
 const vendor = new URL("./vendor/embedpdf/", new URL("..", import.meta.url)); // build/vendor/…
 
