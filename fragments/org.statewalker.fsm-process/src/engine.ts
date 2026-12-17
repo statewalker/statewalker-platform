@@ -129,8 +129,10 @@ export interface EngineHost {
   api: EngineApi;
   /** The engine itself: its uploads (`uploadFile`). */
   engine: Engine;
-  /** The runs' history: an instance's files as one archive (`openArchive`). */
+  /** The runs' history: an instance's files as one archive (`openArchive`), alternatives. */
   history: History;
+  /** The instance's run store: its runs, bundles, run index and debug store. */
+  files: RunFiles;
   /** The engine API as this principal, their level granted for the call. */
   as(who: Principal): ActorApi;
   /** Resolves once `run` rests (it ended, or waits for a person, a timer or its data) and its
@@ -166,6 +168,12 @@ export function useLibrary(ctx: ServerContext, set: string) {
   if (!isLibrarySet(set)) throw new RangeError(`No library ${set}`);
   if ((ctx.kv.get<string>(LIBRARY_KEY) ?? "apps") === set) return;
   ctx.kv.put(LIBRARY_KEY, set);
+  hosts.delete(ctx.kv);
+}
+
+/** Drops the instance's engine: the next call makes a new one over the same storage, which
+ * resumes the runs it finds running (a registered run's scenarios, server.ts `importRun`). */
+export function restartEngine(ctx: ServerContext) {
   hosts.delete(ctx.kv);
 }
 
@@ -258,6 +266,7 @@ async function makeHost(ctx: ServerContext): Promise<EngineHost> {
     api: hosted.api,
     engine,
     history,
+    files,
     as(who) {
       levels.set(who.user, who.level as Level);
       return bindActor(hosted.api, actorOf(who));

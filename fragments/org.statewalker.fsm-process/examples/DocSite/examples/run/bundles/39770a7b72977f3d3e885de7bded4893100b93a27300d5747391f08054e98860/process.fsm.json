@@ -1,0 +1,408 @@
+{
+  "key": "DocSite",
+  "description": "Write a documentation site about the project in the source folder.",
+  "outcome": "The site's pages are written, linked, reviewed for coherence and approved.",
+  "transitions": [
+    [
+      "",
+      "*",
+      "Plan"
+    ],
+    [
+      "Plan",
+      "planned",
+      "Sections"
+    ],
+    [
+      "Plan",
+      "replan",
+      "Plan"
+    ],
+    [
+      "Sections",
+      "written",
+      "Assemble"
+    ],
+    [
+      "Assemble",
+      "assembled",
+      "Overview"
+    ],
+    [
+      "Overview",
+      "overviewed",
+      "CheckLinks"
+    ],
+    [
+      "CheckLinks",
+      "checked",
+      "Review"
+    ],
+    [
+      "Review",
+      "coherent",
+      "Approve"
+    ],
+    [
+      "Review",
+      "revise",
+      "Revise"
+    ],
+    [
+      "Revise",
+      "revised",
+      "Assemble"
+    ],
+    [
+      "Approve",
+      "approve",
+      ""
+    ],
+    [
+      "Approve",
+      "reject",
+      ""
+    ]
+  ],
+  "states": [
+    {
+      "key": "Plan",
+      "description": "Read the source folder and propose a thematic table of contents.",
+      "outcome": "toc lists the sections, each with the prompt that writes it, and inventory lists the files the sections may cite.",
+      "inputs": {
+        "variables": [
+          {
+            "name": "source",
+            "description": "The absolute path of the folder to document."
+          },
+          {
+            "name": "project",
+            "description": "The project's name."
+          }
+        ]
+      },
+      "agent": {
+        "tools": [
+          "Read",
+          "Glob",
+          "Grep"
+        ],
+        "model": "haiku"
+      },
+      "events": {
+        "planned": {
+          "description": "The table of contents has 8 to 10 well-formed sections."
+        },
+        "replan": {
+          "description": "The table of contents is missing or malformed."
+        }
+      },
+      "outputs": {
+        "variables": [
+          {
+            "name": "toc",
+            "description": "8 to 10 sections, each {id, title, topic, prompt}: id is a lowercase slug, topic one of architecture, how-to, tutorial, commands, agents, and prompt the instructions that write the section."
+          },
+          {
+            "name": "inventory",
+            "description": "The files of the source folder the sections may cite, as paths relative to it."
+          }
+        ]
+      }
+    },
+    {
+      "key": "Sections",
+      "description": "Write every section in its own DocSection sub-process, three at a time.",
+      "outcome": "Every section's sub-process ended, written or skipped.",
+      "inputs": {
+        "variables": [
+          {
+            "name": "toc",
+            "description": "The sections to write."
+          },
+          {
+            "name": "source",
+            "description": "The folder to document."
+          },
+          {
+            "name": "project",
+            "description": "The project's name."
+          }
+        ]
+      },
+      "spawns": [
+        {
+          "process": "DocSection"
+        }
+      ],
+      "events": {
+        "written": {
+          "description": "Every section's sub-process ended."
+        }
+      },
+      "outputs": {
+        "variables": [
+          {
+            "name": "written",
+            "description": "How each section's sub-process ended, by id."
+          }
+        ]
+      }
+    },
+    {
+      "key": "Assemble",
+      "description": "Put the written sections into the site's pages.",
+      "outcome": "site/<id>.md holds every section; a skipped one says so.",
+      "inputs": {
+        "variables": [
+          {
+            "name": "toc",
+            "description": "The sections, in order."
+          }
+        ]
+      },
+      "events": {
+        "assembled": {
+          "description": "Every section has its page."
+        }
+      },
+      "outputs": {
+        "variables": [
+          {
+            "name": "pages",
+            "description": "The site's section pages, in order: id, title, path."
+          }
+        ]
+      }
+    },
+    {
+      "key": "Overview",
+      "description": "Write the site's overview page from the written sections.",
+      "outcome": "site/index.md introduces the project and links every section page.",
+      "inputs": {
+        "variables": [
+          {
+            "name": "project",
+            "description": "The project's name."
+          },
+          {
+            "name": "pages",
+            "description": "The section pages, in order."
+          }
+        ]
+      },
+      "agent": {
+        "tools": [
+          "Read",
+          "Glob",
+          "Write"
+        ],
+        "model": "haiku"
+      },
+      "events": {
+        "overviewed": {
+          "description": "The overview page is written."
+        }
+      },
+      "outputs": {
+        "files": [
+          {
+            "path": "site/index.md",
+            "description": "The overview: what the project is, and a linked table of contents."
+          }
+        ]
+      }
+    },
+    {
+      "key": "CheckLinks",
+      "description": "Check every link between pages, every anchor and every cited source file.",
+      "outcome": "links lists what was checked and every broken link.",
+      "inputs": {
+        "variables": [
+          {
+            "name": "pages",
+            "description": "The section pages."
+          },
+          {
+            "name": "inventory",
+            "description": "The files the sections may cite."
+          }
+        ],
+        "files": [
+          {
+            "path": "site/index.md",
+            "description": "The overview page."
+          }
+        ]
+      },
+      "events": {
+        "checked": {
+          "description": "Every link is checked."
+        }
+      },
+      "outputs": {
+        "variables": [
+          {
+            "name": "links",
+            "description": "The count of links checked and the broken ones: page, link, why."
+          }
+        ]
+      }
+    },
+    {
+      "key": "Review",
+      "description": "Review the whole site for coherence: terminology, overlaps, contradictions and broken links.",
+      "outcome": "review holds the findings, and sendBack the sections that must be rewritten, with the reason.",
+      "inputs": {
+        "variables": [
+          {
+            "name": "pages",
+            "description": "The section pages."
+          },
+          {
+            "name": "links",
+            "description": "The link check's result."
+          },
+          {
+            "name": "round",
+            "required": false,
+            "description": "How many times sections were sent back already."
+          }
+        ]
+      },
+      "agent": {
+        "tools": [
+          "Read",
+          "Glob",
+          "Grep"
+        ],
+        "model": "haiku"
+      },
+      "events": {
+        "coherent": {
+          "description": "The site reads as one document, or no more rounds are allowed."
+        },
+        "revise": {
+          "description": "Some sections are sent back to be rewritten."
+        }
+      },
+      "outputs": {
+        "variables": [
+          {
+            "name": "review",
+            "description": "The review's findings, in Markdown."
+          },
+          {
+            "name": "sendBack",
+            "description": "The sections to rewrite: a list of {id, reason}, empty when none."
+          }
+        ]
+      }
+    },
+    {
+      "key": "Revise",
+      "description": "Send each section the review named back to a DocSection sub-process, with the reason.",
+      "outcome": "Every section sent back is rewritten.",
+      "inputs": {
+        "variables": [
+          {
+            "name": "sendBack",
+            "description": "The sections to rewrite, with the reason."
+          },
+          {
+            "name": "toc",
+            "description": "The sections."
+          },
+          {
+            "name": "round",
+            "description": "The review round."
+          }
+        ]
+      },
+      "spawns": [
+        {
+          "process": "DocSection"
+        }
+      ],
+      "events": {
+        "revised": {
+          "description": "Every section sent back ended."
+        }
+      },
+      "outputs": {
+        "variables": [
+          {
+            "name": "revised",
+            "description": "How each rewrite ended, by id."
+          }
+        ]
+      }
+    },
+    {
+      "key": "Approve",
+      "description": "A person approves the site before it is published.",
+      "outcome": "The site is approved, or rejected with a reason.",
+      "inputs": {
+        "variables": [
+          {
+            "name": "review",
+            "description": "The review's findings."
+          }
+        ],
+        "files": [
+          {
+            "path": "site/index.md",
+            "description": "The overview page."
+          }
+        ]
+      },
+      "events": {
+        "approve": {
+          "description": "The person approved the site."
+        },
+        "reject": {
+          "description": "The person rejected the site."
+        }
+      },
+      "outputs": {
+        "variables": [
+          {
+            "name": "decision",
+            "description": "The person's decision and comment."
+          }
+        ]
+      },
+      "asks": {
+        "publish": {
+          "kind": "approval",
+          "message": "Publish the documentation site?",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "decision": {
+                "type": "string",
+                "title": "Decision",
+                "enum": [
+                  "approve",
+                  "reject"
+                ]
+              },
+              "comment": {
+                "type": "string",
+                "title": "Comment"
+              }
+            },
+            "required": [
+              "decision"
+            ]
+          },
+          "addressee": {
+            "kinds": [
+              "person"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

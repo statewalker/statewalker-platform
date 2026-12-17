@@ -8,6 +8,7 @@ import {
   CancelRun,
   DeclineRequest,
   DownloadFiles,
+  ImportRun,
   LIBRARY_TYPE,
   ListProcesses,
   ListRuns,
@@ -24,7 +25,7 @@ import {
 } from "./api.js";
 import { debugIds, openDebugger, targetFrom } from "./debugger.js";
 import { serverOf } from "./link.js";
-import type { Link } from "./server.js";
+import type { Link, RunFixture } from "./server.js";
 import { openFor, refresh, viewIds } from "./views.js";
 
 export const commands = (f: Link) => [
@@ -64,6 +65,18 @@ export const commands = (f: Link) => [
     ListRuns,
     async (scope) => (await serverOf(f, scope.workspace)).runs(scope.runtime.principal()),
     "List Runs",
+  ),
+  command(
+    ImportRun,
+    async (scope, fixture) => {
+      const imported = await (await serverOf(f, scope.workspace)).importRun(
+        scope.runtime.principal(),
+        fixture as unknown as RunFixture,
+      );
+      await refresh(scope.workspace);
+      return imported;
+    },
+    "Import Run",
   ),
   command(
     DownloadFiles,

@@ -1,0 +1,47 @@
+{
+  "name": "DocSite",
+  "version": 1,
+  "description": "Write a documentation site from a folder of sources: a planned table of contents, one sub-process per section (three at a time), an overview, a link check and a coherence review.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "source": {
+        "type": "string",
+        "title": "Source folder",
+        "description": "The absolute path of the folder to document (read only).",
+        "minLength": 1
+      },
+      "project": {
+        "type": "string",
+        "title": "Project",
+        "description": "The project's name, as the site calls it.",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "source",
+      "project"
+    ]
+  },
+  "limits": {
+    "concurrency": 3
+  },
+  "bundleFormat": 1,
+  "hash": "39770a7b72977f3d3e885de7bded4893100b93a27300d5747391f08054e98860",
+  "inputs": {
+    "handlers/main/site.ts": "9ef6b09ece9561eb6fe5e9c6604b387ef46c58caec9185a5a4172adb04db7414",
+    "lib/demo.ts": "7e4143d0f9f3eb932e6f47d2b244869e09af4ba64cb9da7b61b296eea015d482",
+    "lib/site.ts": "4605a613943d30b8fa2f9083a72ccfb7c3a6f91fee3ba9ef886bc353bc2139d3",
+    "process.fsm.json": "cf061f790f79503bcb99de578e0a1ea480e7b7849866dc736eb548ee463404fb",
+    "process.json": "98919fa1e1a90cc393d0c99ef773b2f208c3f6f5b3009f503907c061438b7a02",
+    "prompts/Overview.md": "34f9e1df92d9319a0e3df9f33d9864536a97343a797816ebcffb6ed815e778d5",
+    "prompts/Plan.md": "619b7d49cd5548973a0e887ad7588c0c8c2a2a883b2ded08344065d38b38fdae",
+    "prompts/Review.md": "2584298460820c394f56a18224bbe260e308c82079da397cf0a4b8b51b5f3770",
+    "prompts/_system.md": "3b6755538e60d3f78003d8b53e941408e5d2aad31643105597e938e310c5f35f",
+    "scripted/site.ts": "51ee178e3569aa1a8629c3179195983fa646ba597b7de119c013263eb3dff9dc",
+    "triggers/site.ts": "06534ba8b04e26359dd86fb6f52dd86039722991e0fa7f9246777379778ceb48"
+  },
+  "spawns": {
+    "DocSection": "b57ae90e39eb81d52528d7a0dfe7477ee90ae7226ed9eb72b60d63063be5e2b7"
+  }
+}

@@ -254,3 +254,16 @@ test("an upload is staged for the request of the instance it names, not another'
     /No request approved/,
   );
 });
+
+test("importing a registered run is an owner's: refused to a writer", async () => {
+  const { call } = instance();
+  const fixture = {
+    run: "real",
+    bundles: {},
+    repository: "",
+    index: "",
+    owner: { kind: "person" as const, id: "user" },
+    scenarios: [],
+  };
+  await expect(call("importRun", bob, fixture)).rejects.toThrow(/owner/);
+});

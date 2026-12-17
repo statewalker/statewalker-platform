@@ -1,0 +1,53 @@
+{
+  "name": "DocSection",
+  "version": 1,
+  "description": "Write one section of a documentation site: gather its sources, draft it, check it.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "section": {
+        "type": "object",
+        "description": "The table of contents item: id, title, topic and the prompt that writes it."
+      },
+      "source": {
+        "type": "string"
+      },
+      "project": {
+        "type": "string"
+      },
+      "contents": {
+        "type": "array",
+        "description": "Every section of the site, as id and title, for links between pages."
+      },
+      "reason": {
+        "type": "string",
+        "description": "Why the review sent the section back, when it did."
+      },
+      "previous": {
+        "type": "string",
+        "description": "The section as it was sent back."
+      }
+    },
+    "required": [
+      "section",
+      "source",
+      "project",
+      "contents"
+    ]
+  },
+  "bundleFormat": 1,
+  "hash": "b57ae90e39eb81d52528d7a0dfe7477ee90ae7226ed9eb72b60d63063be5e2b7",
+  "inputs": {
+    "handlers/main/section.ts": "bdd9daba6d1477b5a2be22e799752fc8796fcda97b5b6d32de1f3fcc6a104505",
+    "lib/demo.ts": "153896645316af10c518bd9b84745ff1e6660c89888a529c761d21f9ddd79249",
+    "lib/section.ts": "78e5f297f8149efef1c00f7ca3e95c65edc6debfd22a51a4187ea6e7f91cd297",
+    "process.fsm.json": "4e0f7f9758e21fa7125ed8a4bca94887d0948682700261b518048cd10d29aa0b",
+    "process.json": "5b41bd137667bd4c9cd4a0e138aec1107503309c035f344bdb17af3724549841",
+    "prompts/Draft.md": "a9f60165828c40091c8ce3d43e1550d84241cdd24d4a39f543c4a35921ed3510",
+    "prompts/Gather.md": "c90745566a567ba33f687524bb6bfa963db6ea5703b3d148b89e7daf13b90cb3",
+    "prompts/_system.md": "3b6755538e60d3f78003d8b53e941408e5d2aad31643105597e938e310c5f35f",
+    "scripted/section.ts": "9b5e115b0a723891cbcde00bbc009b55b8b7d4467aafbcdaf3418290f880b8fe",
+    "triggers/section.ts": "7e929b689d27a60bd21f7490a30b7266ea9e496016d44554e0563d9027744262"
+  },
+  "spawns": {}
+}

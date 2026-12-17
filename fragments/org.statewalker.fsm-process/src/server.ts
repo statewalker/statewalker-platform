@@ -23,7 +23,10 @@ import {
   readRun,
   readRuns,
   readTimeline,
+  runFolder,
+  runIndexPath,
   startForm,
+  webrunVcs,
 } from "@statewalker/fsm.process";
 import type { LibraryProcess } from "./api.js";
 import {
@@ -32,6 +35,7 @@ import {
   grants,
   type Level,
   type LibrarySet,
+  restartEngine,
   useLibrary,
 } from "./engine.js";
 import { LIBRARIES } from "./library/index.js";
@@ -112,6 +116,21 @@ const accept = (kind: string, value: unknown): AnswerWrite => ({
 export type UploadedFile = { name: string; type: string; data: string };
 
 const bytesOf = (base64: string) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+
+/** A registered run to import (statewalker-fsm's DocSite example keeps one, `examples/run`): its
+ * id, the bundles it is pinned to (each file's bytes in base64, by its path in the bundle), its
+ * repository as a git bundle and its run index entry (base64), and its scenarios: alternatives of
+ * it from a step (`at`), their agents replaying the run's recorded calls, opened paused or not. */
+export type RunFixture = {
+  run: string;
+  bundles: Record<string, Record<string, string>>;
+  repository: string;
+  index: string;
+  owner: { kind: "person"; id: string };
+  scenarios: { id: string; at: string; paused?: boolean }[];
+};
+
+const chunk = (base64: string) => [bytesOf(base64)];
 
 /** Answers the run's open request `key` with `write`, as the caller. */
 async function respond(
@@ -283,6 +302,42 @@ export const server = defineServer({
     let text = "";
     for (const chunk of chunks) for (const b of chunk) text += String.fromCharCode(b);
     return { name: opened.archive.name, type: opened.archive.type, data: btoa(text) };
+  },
+  /** Imports a registered run and its scenarios (an owner's: `process.publish`): its pinned
+   * bundles published, its repository and index entry in the run store, each scenario an
+   * alternative of it whose agents replay its recorded calls (a paused one's Run control paused),
+   * then a new engine over the store, which resumes the scenarios. */
+  importRun: async (ctx, who: Principal, fixture: RunFixture) => {
+    if (!grants(who.level as Level, "process.publish", who.user))
+      throw new Error(`${who.user} may not import a run: it is an owner's`);
+    const host = await engineOf(ctx);
+    const { files } = host;
+    for (const [hash, entries] of Object.entries(fixture.bundles))
+      for (const [path, data] of Object.entries(entries))
+        await files.write(`/bundles/${hash}/${path}`, chunk(data));
+    const unbundle = webrunVcs({ reflog: false }).unbundle;
+    if (!unbundle) throw new Error("the vcs layer cannot read bundles");
+    await unbundle(files, runFolder(fixture.run), chunk(fixture.repository), []);
+    await files.write(`/${runIndexPath(fixture.run)}`, chunk(fixture.index));
+    for (const s of fixture.scenarios)
+      await host.history.alternative({
+        run: fixture.run,
+        at: s.at,
+        alt: s.id,
+        owner: fixture.owner,
+        agents: { default: "recorded" },
+      });
+    // a paused scenario's Run control, as a debugger leaves it (the engine's debug store)
+    const encoder = new TextEncoder();
+    for (const s of fixture.scenarios.filter((s) => s.paused))
+      await files.write(`/debug/runs/${s.id}/control.json`, [
+        encoder.encode(
+          `${JSON.stringify({ layout: 1, run: s.id, paused: true, breakpoints: [] }, null, 2)}\n`,
+        ),
+      ]);
+    restartEngine(ctx);
+    await engineOf(ctx);
+    return { run: fixture.run, scenarios: fixture.scenarios.map((s) => s.id) };
   },
   /** The paths of an instance's files (`run.read`). */
   files: async (ctx, who: Principal, run: string, instance: string) =>

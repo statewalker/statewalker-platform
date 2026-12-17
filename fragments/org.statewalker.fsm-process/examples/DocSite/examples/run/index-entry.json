@@ -1,0 +1,40 @@
+{
+  "run": "real",
+  "process": "DocSite",
+  "hash": "39770a7b72977f3d3e885de7bded4893100b93a27300d5747391f08054e98860",
+  "pinned": [
+    "39770a7b72977f3d3e885de7bded4893100b93a27300d5747391f08054e98860",
+    "b57ae90e39eb81d52528d7a0dfe7477ee90ae7226ed9eb72b60d63063be5e2b7"
+  ],
+  "owner": {
+    "kind": "person",
+    "id": "user"
+  },
+  "status": "completed",
+  "startedAt": 1797317054089,
+  "stamp": "20261215T065648191Z-000001",
+  "shared": {
+    "sections/architecture.md": "20261215T064553405Z-000000",
+    "sections/architecture.json": "20261215T064553406Z-000000",
+    "sections/overview.md": "20261215T064607605Z-000000",
+    "sections/overview.json": "20261215T064607606Z-000000",
+    "sections/getting-started.md": "20261215T064629786Z-000000",
+    "sections/getting-started.json": "20261215T064629787Z-000000",
+    "sections/host-and-transports.md": "20261215T064630691Z-000000",
+    "sections/host-and-transports.json": "20261215T064630692Z-000000",
+    "sections/example-apps.md": "20261215T065023152Z-000000",
+    "sections/example-apps.json": "20261215T065023153Z-000000",
+    "sections/how-to-release-packages.md": "20261215T065036886Z-000000",
+    "sections/how-to-release-packages.json": "20261215T065036887Z-000000",
+    "sections/how-to-workspace-sync.md": "20261215T065052022Z-000000",
+    "sections/how-to-workspace-sync.json": "20261215T065052023Z-000000",
+    "sections/commands-vcs-git.md": "20261215T065128038Z-000000",
+    "sections/commands-vcs-git.json": "20261215T065128039Z-000000",
+    "sections/commands-pnpm-scripts.md": "20261215T065130771Z-000000",
+    "sections/commands-pnpm-scripts.json": "20261215T065130772Z-000000",
+    "sections/agents-guide.md": "20261215T065427205Z-000000",
+    "sections/agents-guide.json": "20261215T065427206Z-000000"
+  },
+  "endedAt": 1797317808191,
+  "commit": "770dd89428e15bfb080e9f20b2b6d40801aaadf3"
+}
