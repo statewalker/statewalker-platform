@@ -1,13 +1,14 @@
 // PROTOTYPE fragment: the FSM process engine (statewalker-root#783, ADR
 // fsm-process-engine-as-fragment). Its instance holds the app runtime's engine (statewalker-fsm's,
-// #785: server.ts, engine.ts); its view types are the explorer's panels,
-// opened per principal from the View menu and drawn by its React client half on the shadcn kit; its commands give agents and the JSON API the engine's
+// #785: server.ts, engine.ts); its view types are the explorer's panels and the debugger's
+// (#786: debugger.ts), opened per principal from the View menu and drawn by its React client half on the shadcn kit; its commands give agents and the JSON API the engine's
 // acts, granted by the caller's level on the app runtime.
 
 import { defineFragment, Views } from "@statewalker/core.kernel";
 import { L10n } from "@statewalker/system.l10n/api";
-import { EXPLORER_COMPONENTS, ID } from "./api.js";
+import { DEBUGGER_PANELS, EXPLORER_COMPONENTS, ID, TARGETS_COMPONENT } from "./api.js";
 import { commands, menus } from "./commands.js";
+import { debuggerViews } from "./debugger.js";
 import { server } from "./server.js";
 import { views } from "./views.js";
 
@@ -17,6 +18,13 @@ export default defineFragment({
   title: "Processes",
   requires: [L10n, Views],
   server,
-  client: { source: "../client/client.tsx", components: Object.values(EXPLORER_COMPONENTS) },
-  contributes: (f) => [...views(f), ...commands(f), ...menus()],
+  client: {
+    source: "../client/client.tsx",
+    components: [
+      ...Object.values(EXPLORER_COMPONENTS),
+      TARGETS_COMPONENT,
+      ...Object.values(DEBUGGER_PANELS).map((p) => p.component),
+    ],
+  },
+  contributes: (f) => [...views(f), ...debuggerViews(f), ...commands(f), ...menus()],
 });

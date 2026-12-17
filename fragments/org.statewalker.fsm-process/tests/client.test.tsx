@@ -11,7 +11,13 @@ import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { activate, ProcessLibrary, RunList, RunView } from "../client/client.js";
-import { EXPLORER_COMPONENTS, viewPrefixes } from "../src/api.js";
+import { BreakpointsPanel, DataPanel, HeldEventsPanel, RunToolbar } from "../client/debugger.js";
+import {
+  DEBUGGER_PANELS,
+  EXPLORER_COMPONENTS,
+  TARGETS_COMPONENT,
+  viewPrefixes,
+} from "../src/api.js";
 import fragment from "../src/index.js";
 
 afterEach(() => {
@@ -75,7 +81,11 @@ it("is the client half the fragment declares, and in the package", () => {
   const source = fragment.client?.source ?? "";
   expect(source).toBe("../client/client.tsx");
   expect(existsSync(join(import.meta.dirname, "../src", source))).toBe(true);
-  expect(fragment.client?.components).toEqual(Object.values(EXPLORER_COMPONENTS));
+  expect(fragment.client?.components).toEqual([
+    ...Object.values(EXPLORER_COMPONENTS),
+    TARGETS_COMPONENT,
+    ...Object.values(DEBUGGER_PANELS).map((p) => p.component),
+  ]);
 });
 
 it("registers the explorer's components and places its surfaces", () => {
@@ -249,4 +259,80 @@ it("RunView: an ended instance shows its status where its active states were", (
   });
   render(<RunView {...props} />);
   expect(screen.getByLabelText("Active states").textContent).toBe("root: terminated");
+});
+
+// ---- the debugger's panels (#786) --------------------------------------------------------------
+
+const live = { mode: "live", process: "Steps", run: "r1", live: true };
+
+it("registers a component per debugger panel, and places the debugger's views", () => {
+  const component = vi.fn();
+  const surface = vi.fn();
+  activate({ define: vi.fn(), component, surface } as never);
+  for (const { component: name } of Object.values(DEBUGGER_PANELS))
+    expect(component).toHaveBeenCalledWith(name, expect.any(Function));
+  const infos = surface.mock.calls.map((c) => c[0]);
+  expect(infos.filter((i) => i.match(`${viewPrefixes.debug}alice-run-r1-toolbar`))).toHaveLength(1);
+});
+
+it("RunToolbar: live and paused, its acts run the contract's actions", () => {
+  const { props, run } = clientWith({
+    context: live,
+    control: { status: "paused", held: [{ event: "go" }] },
+    status: "",
+  });
+  render(<RunToolbar {...props} />);
+  const region = screen.getByRole("region", { name: "Run control" });
+  expect(region.textContent).toContain("live, paused");
+  fireEvent.click(within(region).getByRole("button", { name: "Step into" }));
+  expect(action(run)).toEqual({ name: "step", context: { kind: "into" } });
+  fireEvent.click(within(region).getByRole("button", { name: "Continue" }));
+  expect(action(run, 1)).toEqual({ name: "continue", context: {} });
+});
+
+it("RunToolbar: a definition starts, paused or not; a finished run is read-only", () => {
+  const def = clientWith({ context: { mode: "definition", process: "Steps", live: false } });
+  render(<RunToolbar {...def.props} />);
+  expect(screen.getByText("no run yet")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Start paused" }));
+  expect(action(def.run)).toEqual({ name: "start", context: { paused: true } });
+  document.body.innerHTML = "";
+  const ended = clientWith({ context: { ...live, mode: "recorded", live: false }, control: null });
+  render(<RunToolbar {...ended.props} />);
+  expect(screen.getByText("finished: read-only")).toBeTruthy();
+  expect((screen.getByRole("button", { name: "Pause" }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole("button", { name: "Terminate" }) as HTMLButtonElement).disabled).toBe(
+    true,
+  );
+});
+
+it("BreakpointsPanel: a breakpoint added by kind and target; none on a finished run", () => {
+  const { props, run } = clientWith({ context: live, breakpoints: [] });
+  render(<BreakpointsPanel {...props} />);
+  fireEvent.change(screen.getByLabelText("Target"), { target: { value: "B" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add" }));
+  expect(action(run)).toEqual({
+    name: "set",
+    context: { breakpoints: [{ kind: "state", state: "B" }] },
+  });
+  document.body.innerHTML = "";
+  const ended = clientWith({ context: { ...live, live: false }, breakpoints: [] });
+  render(<BreakpointsPanel {...ended.props} />);
+  fireEvent.change(screen.getByLabelText("Target"), { target: { value: "B" } });
+  expect((screen.getByRole("button", { name: "Add" }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+it("HeldEventsPanel and DataPanel: the held proposals, released; the picked instance's place", () => {
+  const held = clientWith({ context: live, held: [{ id: 1, event: "go", instance: "root" }] });
+  render(<HeldEventsPanel {...held.props} />);
+  expect(screen.getByRole("region", { name: "Held events" }).textContent).toContain("go");
+  fireEvent.click(screen.getByRole("button", { name: "Release" }));
+  expect(action(held.run)).toEqual({ name: "release", context: { instance: "root" } });
+  document.body.innerHTML = "";
+  const data = clientWith({
+    context: live,
+    instance: { instance: "root", path: ["Steps", "Main", "Prep"], variables: { n: 1 } },
+  });
+  render(<DataPanel {...data.props} />);
+  expect(screen.getByRole("region", { name: "Data" }).textContent).toContain("Steps / Main / Prep");
 });

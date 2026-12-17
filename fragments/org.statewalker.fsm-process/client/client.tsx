@@ -39,6 +39,7 @@ import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useId, useState } from "react";
 import {
   type Can,
+  DEBUGGER_PANELS,
   EXPLORER_COMPONENTS,
   type LibraryProcess,
   type OpenRequest,
@@ -47,8 +48,10 @@ import {
   type RunListEntry,
   ShowProcesses,
   ShowRuns,
+  TARGETS_COMPONENT,
   viewPrefixes,
 } from "../src/api.js";
+import * as debuggerPanels from "./debugger.js";
 
 type Labels = Record<string, string>;
 type Run = (name: string, context?: object) => void;
@@ -276,6 +279,12 @@ export function RunView(props: ComponentProps) {
           </ul>
         </section>
       )}
+      {can.debug && (
+        <Button size="sm" variant="ghost" onClick={() => run("debug")}>
+          <Icon name="eye" plain />
+          {labels.debug}
+        </Button>
+      )}
       {live && (can.cancel || can.terminate) && (
         <div className="flex gap-2">
           {can.cancel && (
@@ -318,6 +327,23 @@ export function activate(renderer: ClientRenderer): void {
   renderer.component?.(EXPLORER_COMPONENTS.library, ProcessLibrary);
   renderer.component?.(EXPLORER_COMPONENTS.runs, RunList);
   renderer.component?.(EXPLORER_COMPONENTS.run, RunView);
+  // the debugger (#786): its targets and a component per panel
+  renderer.component?.(TARGETS_COMPONENT, debuggerPanels.DebugTargets);
+  for (const { component } of Object.values(DEBUGGER_PANELS))
+    renderer.component?.(
+      component,
+      (debuggerPanels as unknown as Record<string, typeof RunView>)[component] as typeof RunView,
+    );
+  renderer.surface?.({
+    match: (id) => id.startsWith(viewPrefixes.targets),
+    title: titleOf("Debugger"),
+    icon: "eye",
+  });
+  renderer.surface?.({
+    match: (id) => id.startsWith(viewPrefixes.debug),
+    title: titleOf("Debugger"),
+    icon: "eye",
+  });
   renderer.surface?.({
     match: (id) => id.startsWith(viewPrefixes.library),
     title: titleOf("Processes"),

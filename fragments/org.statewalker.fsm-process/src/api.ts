@@ -7,6 +7,8 @@
 import { commandToken } from "@statewalker/core.kernel";
 import type {
   Actor,
+  DebuggerPanel,
+  DebuggerTarget,
   LibraryProcess as EngineLibraryProcess,
   ExplorerModels,
   OpenRequest,
@@ -15,7 +17,68 @@ import type {
   RunListEntry,
 } from "@statewalker/fsm.process";
 
-export type { Actor, OpenRequest, RunInfo, RunInstance, RunListEntry };
+export type {
+  Actor,
+  DebuggerPanel,
+  DebuggerTarget,
+  OpenRequest,
+  RunInfo,
+  RunInstance,
+  RunListEntry,
+};
+
+/** The debugger's contract (#786), as the engine's `debug/debugger-contract.ts` has it (the page
+ * imports this file, not the engine; tests/contract.test.ts checks they are the same): each
+ * panel's component, its projected fields and its actions. */
+export const DEBUGGER_PANELS = {
+  toolbar: { component: "RunToolbar", object: "control" },
+  timeline: { component: "FlameChart", object: "timeline" },
+  history: { component: "HistoryList", object: "history" },
+  tree: { component: "RunTree", object: "run" },
+  chart: { component: "StateChart", object: "run" },
+  data: { component: "DataPanel", object: "session" },
+  watches: { component: "WatchesPanel", object: "session" },
+  breakpoints: { component: "BreakpointsPanel", object: "control" },
+  held: { component: "HeldEventsPanel", object: "control" },
+  console: { component: "QueryConsole", object: "session" },
+} as const satisfies Record<DebuggerPanel, { component: string; object: string }>;
+
+export const DEBUGGER_PANEL_NAMES = Object.keys(DEBUGGER_PANELS) as DebuggerPanel[];
+
+export const DEBUGGER_FIELDS = {
+  toolbar: { control: "object", started: "string", parameters: "object" },
+  timeline: { timeline: "object" },
+  history: { entries: "array", window: "object", next: "string" },
+  tree: { tree: "object", expanded: "array" },
+  chart: { instances: "array", charts: "object" },
+  data: { instance: "object" },
+  watches: { watches: "array", page: "object" },
+  breakpoints: { breakpoints: "array" },
+  held: { held: "array" },
+  console: { results: "array" },
+} as const satisfies Record<DebuggerPanel, Record<string, string>>;
+
+export const DEBUGGER_ACTIONS = {
+  toolbar: {
+    continue: "continue",
+    pause: "pause",
+    step: "step",
+    back: "back",
+    restart: "restart",
+    start: "start",
+    cancel: "cancel",
+    terminate: "terminate",
+  },
+  timeline: { seek: "seek", pick: "pick" },
+  history: { seek: "seek", window: "window" },
+  tree: { pick: "pick", expand: "expand", collapse: "collapse" },
+  chart: { pick: "pick" },
+  data: {},
+  watches: { set: "set" },
+  breakpoints: { set: "set" },
+  held: { release: "release", force: "force" },
+  console: { query: "query", clear: "clear" },
+} as const satisfies Record<DebuggerPanel, Record<string, string>>;
 
 export const ID = "org.statewalker.fsm-process";
 
@@ -26,6 +89,13 @@ export const LIBRARY_TYPE = `${ID}/library`;
 export const START_TYPE = `${ID}/start`;
 export const RUNS_TYPE = `${ID}/runs`;
 export const RUN_TYPE = `${ID}/run`;
+/** The debugger (#786): the targets to debug (a run or a definition), and one view type per
+ * panel (`debugType(panel)`), each panel its own view. */
+export const TARGETS_TYPE = `${ID}/debug-targets`;
+export const debugType = (panel: DebuggerPanel) => `${ID}/debug-${panel}`;
+
+/** The component of the debugger's targets. */
+export const TARGETS_COMPONENT = "DebugTargets";
 
 /** The engine's custom components for these surfaces (its explorer's names), drawn by the
  * fragment's client half (`client/client.tsx`, on the shadcn kit). The Start form uses the basic
@@ -43,6 +113,8 @@ export const viewPrefixes = {
   start: "fsm-start-",
   runs: "fsm-runs-",
   run: "fsm-run-",
+  targets: "fsm-targets-",
+  debug: "fsm-debug-",
 } as const;
 
 /** What the member a view is opened for may do on it (the engine's policy, by their level). */
@@ -50,6 +122,8 @@ export interface Can {
   answer: boolean;
   cancel: boolean;
   terminate: boolean;
+  /** The debugger (`run.debug`): an owner's. */
+  debug: boolean;
 }
 
 /** The actions, by surface, as the engine's explorer names them; `answer` and `decline` are the
@@ -63,6 +137,8 @@ export const EXPLORER_ACTIONS = {
   terminate: "terminate",
   answer: "answer",
   decline: "decline",
+  /** On `run`: opens the debugger's panels of the run (an owner's). */
+  debug: "debug",
 } as const;
 
 /** `library` `/processes`: a process the principal may start, with its parameters, each a draft
@@ -118,3 +194,13 @@ export const TerminateRun = commandToken<{ run: string }, RunInfo>(`${ID}/termin
   access: "admin",
   expose: ["agent"],
 });
+
+/** Opens the caller's debugger targets: the runs and definitions to debug (an owner's). */
+export const ShowDebugger = commandToken<Record<string, never>, Shown>(`${ID}/show-debugger`, {
+  access: "admin",
+});
+/** Opens the debugger's panels of a run or a definition, for the caller (an owner's). */
+export const OpenDebugger = commandToken<{ run?: string; process?: string }, Shown>(
+  `${ID}/open-debugger`,
+  { access: "admin" },
+);

@@ -232,7 +232,10 @@ test("a definition starts paused from the debugger; Run control steps, continues
   ]);
   await call("debugAct", alice, target, "toolbar", "continue", {});
   const stopped = await read("toolbar");
-  expect(stopped.models.toolbar?.control).toMatchObject({ status: "paused", stopped: expect.objectContaining({}) });
+  expect(stopped.models.toolbar?.control).toMatchObject({
+    status: "paused",
+    stopped: expect.objectContaining({}),
+  });
   expect((await read("data")).models.data?.instance?.path).toEqual(["Steps", "Main", "Inner", "B"]);
   // Continue again: the run ends, read-only
   await call("debugAct", alice, target, "breakpoints", "set", { breakpoints: [] });
