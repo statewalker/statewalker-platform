@@ -1,0 +1,1 @@
+{"name":"template","main":"worker.js","compatibility_date":"2026-11-01","compatibility_flags":[],"durable_objects":{"bindings":[{"name":"RUNTIME","class_name":"AppRuntimeDO"},{"name":"FRAGMENT","class_name":"FragmentDO"},{"name":"PROFILE","class_name":"ProfileDO"}]},"migrations":[{"tag":"v1","new_sqlite_classes":["AppRuntimeDO","FragmentDO","ProfileDO"]}]}
