@@ -21,6 +21,9 @@ const DELETED: Record<string, string> = {
   "packages-attic/backbone.core": "@statewalker/backbone.core",
   "packages-attic/backbone.browser": "@statewalker/backbone.browser",
   "packages-attic/backbone.node": "@statewalker/backbone.node",
+  // The old line's app shell, which only the old apps booted on (statewalker-root#760).
+  "packages/app-shell.browser": "@statewalker/app-shell.browser",
+  "packages/app-shell.node": "@statewalker/app-shell.node",
 };
 
 const manifests = () =>
