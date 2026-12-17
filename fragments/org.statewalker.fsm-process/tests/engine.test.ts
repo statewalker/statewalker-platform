@@ -267,3 +267,36 @@ test("importing a registered run is an owner's: refused to a writer", async () =
   };
   await expect(call("importRun", bob, fixture)).rejects.toThrow(/owner/);
 });
+
+test("an import is checked whole before anything is written: paths, hashes, ids, an existing run", async () => {
+  const { call } = instance();
+  const ok = {
+    run: "imported",
+    bundles: {},
+    repository: btoa("x"),
+    index: btoa("{}"),
+    owner: { kind: "person" as const, id: "user" },
+    scenarios: [],
+  };
+  const hash = "a".repeat(64);
+  for (const [bad, why] of [
+    [{ ...ok, bundles: { "../runs/r0001": { "x.json": btoa("{}") } } }, /hash/],
+    [{ ...ok, bundles: { [hash]: { "../../runs/r0001/x": btoa("{}") } } }, /path/],
+    [{ ...ok, bundles: { [hash]: { "process.json": btoa("{}") } } }, /bundle/],
+    [{ ...ok, run: "../r1" }, /id/],
+    [{ ...ok, scenarios: [{ id: "a/b", at: "x" }] }, /id/],
+    [{ ...ok, repository: "not base64!" }, /base64/],
+  ] as const)
+    await expect(call("importRun", alice, bad as never)).rejects.toThrow(why);
+  // an existing run is never written over
+  const started = await call("start", alice, "review", { title: "Q4" });
+  await expect(call("importRun", alice, { ...ok, run: started.run })).rejects.toThrow(/exists/);
+  expect((await call("run", alice, started.run)).run.status).toBe("running");
+}, 30_000);
+
+test("a library set switches only while no run is live in the instance's engine", async () => {
+  const { call } = instance();
+  await call("start", alice, "review", { title: "Q4" });
+  await expect(call("useLibrary", "examples")).rejects.toThrow(/live/);
+  expect((await call("processes", alice)).map((p) => p.name)).toContain("review");
+}, 30_000);

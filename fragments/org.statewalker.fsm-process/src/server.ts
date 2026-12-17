@@ -16,6 +16,7 @@ import {
   type DebuggerTarget,
   debuggerAction,
   formatRunFolderUri,
+  loadBundle,
   openRequests,
   parametersFrom,
   type RunInfo,
@@ -23,6 +24,7 @@ import {
   readRun,
   readRuns,
   readTimeline,
+  resumeRunning,
   runFolder,
   runIndexPath,
   startForm,
@@ -33,9 +35,9 @@ import {
   type EngineHost,
   engineOf,
   grants,
+  HOST,
   type Level,
   type LibrarySet,
-  restartEngine,
   useLibrary,
 } from "./engine.js";
 import { LIBRARIES } from "./library/index.js";
@@ -130,7 +132,55 @@ export type RunFixture = {
   scenarios: { id: string; at: string; paused?: boolean }[];
 };
 
-const chunk = (base64: string) => [bytesOf(base64)];
+/** A run or scenario id: letters, digits, `_` and `-`. */
+const ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
+const HASH_PATTERN = /^[0-9a-f]{64}$/;
+const BASE64_PATTERN = /^[A-Za-z0-9+/]*={0,2}$/;
+
+/** The bytes of base64 text; refuses anything else. */
+function decode(base64: string, what: string): Uint8Array {
+  if (typeof base64 !== "string" || base64.length % 4 !== 0 || !BASE64_PATTERN.test(base64))
+    throw new RangeError(`${what} is not base64`);
+  return bytesOf(base64);
+}
+
+/** A path inside a bundle: relative, its segments neither empty nor `.` / `..`. */
+const isBundlePath = (path: string) =>
+  path.split("/").every((p) => p !== "" && p !== "." && p !== "..");
+
+/**
+ * A fixture checked whole, decoded: ids well formed and none taken (`exists`), each bundle's path
+ * inside it and its content the bundle its hash names (the engine's `loadBundle`), every byte
+ * field base64. Throws before anything is written.
+ */
+async function checkFixture(fixture: RunFixture, exists: (id: string) => Promise<boolean>) {
+  const ids = [fixture.run, ...fixture.scenarios.map((s) => s.id)];
+  for (const id of ids)
+    if (typeof id !== "string" || !ID_PATTERN.test(id)) throw new RangeError(`Not a run id: ${id}`);
+  if (new Set(ids).size !== ids.length) throw new RangeError("The fixture's run ids repeat");
+  for (const id of ids) if (await exists(id)) throw new RangeError(`Run ${id} exists already`);
+  const bundles: Record<string, Record<string, Uint8Array>> = {};
+  const text = new TextDecoder();
+  for (const [hash, entries] of Object.entries(fixture.bundles)) {
+    if (!HASH_PATTERN.test(hash)) throw new RangeError(`Not a bundle hash: ${hash}`);
+    bundles[hash] = {};
+    const files: Record<string, string> = {};
+    for (const [path, data] of Object.entries(entries)) {
+      if (!isBundlePath(path)) throw new RangeError(`Not a bundle path: ${path}`);
+      const bytes = decode(data, `${hash}/${path}`);
+      bundles[hash][path] = bytes;
+      files[path] = text.decode(bytes);
+    }
+    await loadBundle(files, { hash }).catch((e) => {
+      throw new RangeError(`Not the bundle ${hash}: ${e instanceof Error ? e.message : e}`);
+    });
+  }
+  return {
+    bundles,
+    repository: decode(fixture.repository, "the repository"),
+    index: decode(fixture.index, "the index entry"),
+  };
+}
 
 /** Answers the run's open request `key` with `write`, as the caller. */
 async function respond(
@@ -311,14 +361,21 @@ export const server = defineServer({
     if (!grants(who.level as Level, "process.publish", who.user))
       throw new Error(`${who.user} may not import a run: it is an owner's`);
     const host = await engineOf(ctx);
+    // the whole fixture is checked before anything is written
+    const checked = await checkFixture(fixture, async (id) =>
+      host.api.run(HOST, id).then(
+        () => true,
+        () => false,
+      ),
+    );
     const { files } = host;
-    for (const [hash, entries] of Object.entries(fixture.bundles))
-      for (const [path, data] of Object.entries(entries))
-        await files.write(`/bundles/${hash}/${path}`, chunk(data));
+    for (const [hash, entries] of Object.entries(checked.bundles))
+      for (const [path, bytes] of Object.entries(entries))
+        await files.write(`/bundles/${hash}/${path}`, [bytes]);
     const unbundle = webrunVcs({ reflog: false }).unbundle;
     if (!unbundle) throw new Error("the vcs layer cannot read bundles");
-    await unbundle(files, runFolder(fixture.run), chunk(fixture.repository), []);
-    await files.write(`/${runIndexPath(fixture.run)}`, chunk(fixture.index));
+    await unbundle(files, runFolder(fixture.run), [checked.repository], []);
+    await files.write(`/${runIndexPath(fixture.run)}`, [checked.index]);
     for (const s of fixture.scenarios)
       await host.history.alternative({
         run: fixture.run,
@@ -335,8 +392,8 @@ export const server = defineServer({
           `${JSON.stringify({ layout: 1, run: s.id, paused: true, breakpoints: [] }, null, 2)}\n`,
         ),
       ]);
-    restartEngine(ctx);
-    await engineOf(ctx);
+    // this engine resumes the scenarios (each with its Run control), beside its own live runs
+    await resumeRunning(host.api, HOST);
     return { run: fixture.run, scenarios: fixture.scenarios.map((s) => s.id) };
   },
   /** The paths of an instance's files (`run.read`). */
