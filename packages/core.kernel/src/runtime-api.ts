@@ -102,8 +102,9 @@ export interface ViewsApi {
    * reload: an action of that object may be running (and waiting on this). */
   update(id: string, fields: Record<string, unknown>): Promise<void>;
   /** How many subscriber connections the hub serves now (pages, agents): none, and nobody can
-   * answer a dialog. With `user`: those that see a view of that member's (`params.user`), their
-   * own and the runtime's in-process ones (statewalker-platform#328). */
+   * answer a dialog. With `user`: those that see a view of that member's (`params.user`) and
+   * may act on it, their own that do not only read and the runtime's in-process ones
+   * (statewalker-platform#328). */
   connections(user?: string): number;
 }
 

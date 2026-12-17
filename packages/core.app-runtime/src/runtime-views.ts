@@ -92,8 +92,9 @@ function callerOf(tokens: Tokens, client: string): string | undefined {
 export class RuntimeViews extends DeclarativeViews<CommandScope> {
   /** The subscriber connections served now. */
   connections = 0;
-  /** The member each live connection was served as (none: an in-process connection). */
-  readonly #served = new Map<object, string | undefined>();
+  /** The member each live connection was served as, and whether it only reads (none: an
+   * in-process connection). */
+  readonly #served = new Map<object, { user: string; readOnly: boolean } | undefined>();
   /** The connections that only read (a user given "read" on the runtime), by client id. */
   readonly #readOnly: Set<string>;
   readonly #tokens: Tokens;
@@ -136,12 +137,14 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     void this.reload(id);
   }
 
-  /** The live connections that see a view of `user`'s (`audienceOf`): that member's own and
-   * the in-process ones. Without `user`: every live connection. */
+  /** The live connections that see a view of `user`'s (`audienceOf`) and may act on it: that
+   * member's own that do not only read (a reader runs no action, so cannot answer it), and the
+   * in-process ones. Without `user`: every live connection. */
   connectionsOf(user?: string): number {
     if (user === undefined) return this.connections;
     let n = 0;
-    for (const who of this.#served.values()) if (who === undefined || who === user) n++;
+    for (const who of this.#served.values())
+      if (who === undefined || (who.user === user && !who.readOnly)) n++;
     return n;
   }
 
@@ -164,7 +167,7 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
   serve(port: Port, as?: { user: string; readOnly: boolean; token?: string }): () => void {
     this.connections++;
     const connection = {}; // this connection, as the key of its token under each id it claims
-    this.#served.set(connection, as?.user);
+    this.#served.set(connection, as && { user: as.user, readOnly: as.readOnly });
     const ids = new Set<string>(); // the client ids it claimed
     const stop = serve(
       this.hub,

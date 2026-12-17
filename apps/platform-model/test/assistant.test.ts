@@ -367,3 +367,28 @@ test("an agent's question in a member's turn reaches only that member (#328)", a
   expect(lastReply(await asked)).toContain('"answer":"Ada"');
   h.sleep();
 });
+
+test("a viewer's own question is unavailable at once: their page cannot answer it (#328)", async () => {
+  const h = localHost(catalog, { debug: true });
+  const RT2 = "alice/viewer-asks";
+  const post = (token: string, method: string, ...args: unknown[]) =>
+    h.fetch(
+      new Request(`http://local/api/runtime/${method}`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}` },
+        body: JSON.stringify({ name: RT2, args }),
+      }),
+    );
+  const [alice, bob] = await Promise.all([h.login("alice"), h.login("bob")]);
+  await post(alice, "create", {
+    id: RT2,
+    owner: "alice",
+    application: "org.statewalker.app.assistant",
+  });
+  await post(alice, "share", "bob", "read");
+  new Subscriber("tab", await h.connectWith(alice, RT2));
+  new Subscriber("tab", await h.connectWith(bob, RT2)); // read-only: it runs no action
+  const res = await post(bob, "run", AskUser.id, { title: "T", question: "Q?" });
+  expect(JSON.stringify(await res.json())).toMatch(/unavailable/);
+  h.sleep();
+}, 10_000);
