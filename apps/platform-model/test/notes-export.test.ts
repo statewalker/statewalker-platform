@@ -5,10 +5,18 @@
 
 import { Subscriber } from "@statewalker/core.app-runtime";
 import { localHost } from "@statewalker/core.host.node";
-import { AddNote, NOTES_VIEW, ShowNotes } from "@statewalker/fragment.notes/api";
+import { defineFragment, newCatalog, provide } from "@statewalker/core.kernel";
+import {
+  AddNote,
+  NOTES_VIEW,
+  NoteActions,
+  Notes,
+  ShowNotes,
+} from "@statewalker/fragment.notes/api";
 import { ID as EXPORT, ExportNotes, ListExports } from "@statewalker/fragment.notes-export/api";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
+import { notesApp } from "../apps/notes.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;
@@ -31,8 +39,8 @@ test("installed live, notes-export adds Export to the notes view; removed, its d
 
   await api("install", EXPORT);
   await tab.until(() => tab.model(NOTES_VIEW).actions.length === 1);
-  expect(tab.model(NOTES_VIEW).actions).toEqual([{ source: EXPORT, title: "Export" }]);
-  expect(await tab.act(NOTES_VIEW, "action", { source: EXPORT })).toEqual({ ok: true });
+  expect(tab.model(NOTES_VIEW).actions).toEqual([{ key: `${EXPORT}#0`, title: "Export" }]);
+  expect(await tab.act(NOTES_VIEW, "action", { key: `${EXPORT}#0` })).toEqual({ ok: true });
   await tab.until(() => tab.model(NOTES_VIEW).status);
   expect(tab.model(NOTES_VIEW).status).toBe("Exported 2 notes");
 
@@ -52,4 +60,34 @@ test("installed live, notes-export adds Export to the notes view; removed, its d
   h.sleep();
   await api("install", EXPORT);
   expect((await run(ListExports)).exports.length).toBe(2);
+});
+
+test("each action on the point runs, also two from one fragment", async () => {
+  const two = defineFragment({
+    id: "org.example.two-actions",
+    version: "1.0.0",
+    requires: [Notes],
+    contributes: () =>
+      ["first", "second"].map((name) =>
+        provide(NoteActions, {
+          level: "workspace",
+          title: name,
+          create: () => ({ run: async () => ({ message: `ran ${name}` }) }),
+        }),
+      ),
+  });
+  const app = { ...notesApp, fragments: [...notesApp.fragments, two.id] };
+  const h = localHost(newCatalog([app], [...catalog.fragments.values(), two]));
+  const api = (method: string, ...args: unknown[]) =>
+    h.api("runtime", RT, method, ...args) as Promise<Json>;
+  await api("create", { id: RT, owner: "test", application: app.id });
+  const tab = new Subscriber("tab", h.connect(RT));
+  await api("run", ShowNotes.id, {});
+  await tab.until(() => tab.model(NOTES_VIEW)?.actions?.length === 2);
+  const actions = tab.model(NOTES_VIEW).actions as Json[];
+  expect(actions.map((a) => a.title)).toEqual(["first", "second"]);
+  for (const a of actions) {
+    expect(await tab.act(NOTES_VIEW, "action", { key: a.key })).toEqual({ ok: true });
+    await tab.until(() => tab.model(NOTES_VIEW).status === `ran ${a.title}`);
+  }
 });

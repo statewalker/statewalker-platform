@@ -20,9 +20,17 @@ const sorted = (notes: Note[], sort: string) =>
     ? [...notes].sort((a, b) => a.text.localeCompare(b.text))
     : [...notes].sort((a, b) => a.at - b.at || a.id.localeCompare(b.id, "en", { numeric: true }));
 
-/** The actions other fragments provide on the workspace (notes' actions point). */
-const actionsOf = (workspace: Workspace): Provider[] =>
-  workspace.registry.match(workspace).filter((p) => p.id === NoteActions.id);
+/** The actions other fragments provide on the workspace (notes' actions point), each with its
+ * key: its fragment and its place among that fragment's actions (`<fragment id>#<n>`), so two
+ * actions of one fragment are two buttons. */
+const actionsOf = (workspace: Workspace): { key: string; provider: Provider }[] => {
+  const seen = new Map<string, number>();
+  return workspace.registry.match(workspace, NoteActions.id).map((provider) => {
+    const n = seen.get(provider.source) ?? 0;
+    seen.set(provider.source, n + 1);
+    return { key: `${provider.source}#${n}`, provider };
+  });
+};
 
 export const views = (f: Link) => [
   viewType({
@@ -57,8 +65,8 @@ export const views = (f: Link) => [
       object.data.copy = t("view.copy", "Copy");
       object.data.remove = t("view.remove", "Remove");
       object.data.actions = await Promise.all(
-        actionsOf(workspace).map(async (p) => ({
-          source: p.source,
+        actionsOf(workspace).map(async ({ key, provider: p }) => ({
+          key,
           title: (await workspace.require(L10n).translator(p.source))(
             `providers.${p.id}`,
             p.title ?? p.source,
@@ -81,17 +89,17 @@ export const views = (f: Link) => [
       text("bare.text", bind("text")),
       ...act("bare.remove", bind("/remove"), "remove", { id: bind("id") }),
       list("actions", "action", "/actions"),
-      ...act("action", bind("title"), "action", { source: bind("source") }),
+      ...act("action", bind("title"), "action", { key: bind("key") }),
       text("status", bind("/status"), "caption"),
     ],
     actions: {
       /** Runs another fragment's action with the notes; its message shows in the status. */
       async action({ object, input, scope }) {
         const { workspace } = scope;
-        const provider = actionsOf(workspace).find((p) => p.source === input.source);
-        const action = provider?.create(workspace) as NoteAction | undefined;
+        const found = actionsOf(workspace).find((a) => a.key === input.key);
+        const action = found?.provider.create(workspace) as NoteAction | undefined;
         if (!action) {
-          object.data.status = `No action of "${String(input.source)}"`;
+          object.data.status = `No action "${String(input.key)}"`;
           return;
         }
         object.data.status = (await action.run(await f.server.list())).message;
