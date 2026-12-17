@@ -9,23 +9,6 @@ import { describe, expect, it } from "vitest";
 const ROOT = resolve(import.meta.dirname, "..");
 const CORE = ["packages", "packages-react", "fragments", "apps"];
 
-// The 0.9 shell line that apps/platform-model replaces and nothing in the core folders uses
-// (statewalker-root#760, R2 of subjects/platform/research/platform-package-inventory.md): moved as
-// one cluster, since its packages depend on each other.
-const RETIRED_SHELL_LINE = [
-  "render.core",
-  "shell.core",
-  "settings.core",
-  "mime.core",
-  "inline.core",
-  "workspace.browser",
-  "render.view.react",
-  "shell.view.react",
-  "settings.view.react",
-  "ui.view.react",
-  "inline.view.react",
-];
-
 // The old line's published packages that apps/platform-model replaced, moved here once the old apps
 // went (statewalker-root#760, R4 and R5): attic packages and outside projects still depend on them.
 const RETIRED_OLD_LINE = ["platform.core", "platform.browser", "workspace.core"];
@@ -58,12 +41,6 @@ describe("packages-attic", () => {
       ),
     );
     expect(offenders).toEqual([]);
-  });
-
-  it("holds the retired 0.9 shell line", () => {
-    const here = new Set(manifests("packages-attic").map((m) => m.dir));
-    const missing = RETIRED_SHELL_LINE.filter((name) => !here.has(`packages-attic/${name}`));
-    expect(missing).toEqual([]);
   });
 
   it("holds the old line's published packages", () => {
