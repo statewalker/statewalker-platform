@@ -1,7 +1,7 @@
 # @statewalker/app-shell.node
 
 An application's build and launch configurations, shared by the apps (apps/notes, apps/assistant,
-apps/files, apps/template; statewalker/statewalker-root#623). Private: the apps of this repository
+apps/template; statewalker/statewalker-root#623). Private: the apps of this repository
 use it from the workspace.
 
 ```sh

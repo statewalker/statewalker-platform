@@ -22,7 +22,7 @@ jobs:
       # (a minor on 0.x). statewalker-platform is layer L4; the check reads only this project's own packages,
       # so it does not wait for the layers below (statewalker/statewalker-root#69).
       api-diff: true
-      # The apps' seam-2 tests (notes, assistant, files, template) drive Chromium through playwright
+      # The apps' seam-2 tests (notes, assistant, template) drive Chromium through playwright
       # (pinned in the catalog, which fixes the browser revision); the runner has no browsers, so
       # install that one first.
       setup: pnpm --filter @statewalker/notes.app exec playwright install --with-deps chromium
@@ -115,13 +115,12 @@ jobs:
           SEAM2_RUNTIMES: ${{ matrix.runtime }}
         run: pnpm --filter @statewalker/notes.app run test:seam2
 
-      # apps/template's, apps/assistant's and apps/files' seam 2 run on CellB Node only
-      # (statewalker-root#736).
-      - name: Seam 2 of template, assistant and files on ${{ matrix.runtime }}
+      # apps/template's and apps/assistant's seam 2 run on CellB Node only (statewalker-root#736).
+      - name: Seam 2 of template and assistant on ${{ matrix.runtime }}
         if: matrix.runtime == 'cellb-node'
         run: >-
           pnpm --filter @statewalker/template.app --filter @statewalker/assistant.app
-          --filter @statewalker/files.app run test:seam2
+          run test:seam2
 
   # apps/platform-model, the platform's code base begun as a prototype (statewalker-root ADR
   # 2026-12-14-prototype-is-the-platform, statewalker/statewalker-root#747), in the pnpm workspace

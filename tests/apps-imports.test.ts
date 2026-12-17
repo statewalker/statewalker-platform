@@ -10,7 +10,6 @@ const ROOT = resolve(import.meta.dirname, "..");
 const NOTES = join(ROOT, "apps", "notes");
 /** The apps that must not reach apps/notes, and the shared packages they import (re-exports). */
 const DIRS = [
-  "apps/files",
   "apps/assistant",
   "apps/template",
   "packages/app-shell.browser",
