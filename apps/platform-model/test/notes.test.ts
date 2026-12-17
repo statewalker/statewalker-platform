@@ -68,6 +68,12 @@ test("the notes view lists them as the settings say, and follows every change", 
   await tab.until(() => shown()[0] === "apples");
   await run(SetSetting, { key: "org.statewalker.notes/copyButtons", value: false });
   await tab.until(() => tab.model(surfaceId).copyButtons === false);
+  // what the page draws follows too: its components were sent once, at open, so the rows
+  // without a Copy button are the ones the data fills now
+  const copies = () => tab.components(surfaceId).filter((c) => /copy/i.test(String(c.id))).length;
+  expect(copies()).toBeGreaterThan(0); // the row with Copy stays defined…
+  expect(texts(tab.model(surfaceId).withCopy)).toEqual([]); // …and empty
+  expect(texts(tab.model(surfaceId).withoutCopy)).toEqual(["apples", "pears"]);
 
   // added elsewhere (an agent, another tab): the view follows
   await run(AddNote, { text: "cherries" });
