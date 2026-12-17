@@ -17,7 +17,7 @@ import type {
   RunListEntry,
   RunModel,
   RunStatus,
-} from "./api.ts";
+} from "./api.js";
 
 export type { Actor, RunStatus };
 

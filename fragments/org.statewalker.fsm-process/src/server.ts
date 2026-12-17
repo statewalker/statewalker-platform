@@ -4,7 +4,7 @@
 // policy grants by that caller's level (point 5).
 
 import { defineServer, type FragmentLink, type Principal } from "@statewalker/core.kernel";
-import { type Actor, levelPolicy, standInEngine } from "./engine.ts";
+import { type Actor, levelPolicy, standInEngine } from "./engine.js";
 
 const engineFor = (kv: Parameters<typeof standInEngine>[0], who: Principal) => {
   const actor: Actor = { kind: "person", id: who.user };
