@@ -16,6 +16,9 @@
 //   ANY  <prefix>/http/<fragment id>/<path>  -> <value>     a command's declared route
 //        (`http: { method, path }`): its arguments the path's parameters, the query's and the
 //        body's (a JSON object). Both run through `entry`, as the JSON API does.
+//   ANY  <prefix>/fragments/<id>/<path>   forwarded to fragment <id>'s server half (its `fetch`,
+//        #813) as data: method, path, query, headers (never `Authorization` or `Cookie`: the
+//        token stays here) and body; its reply { status, headers, body } is the response
 // Outside it:
 //   POST /auth/dev-login  { user } -> { token }   only when AUTH_DEV is "1": the development
 //        issuer (Q1), a session token signed with the gateway's key (@statewalker/core.access)
@@ -145,6 +148,53 @@ async function httpRoute(
   }
 }
 
+/** Headers a forwarded request never carries: the caller's credentials stay at the edge. */
+const PRIVATE_HEADERS = new Set(["authorization", "cookie"]);
+
+/** What a server half answers a forwarded request with (core.kernel's `ForwardedResponse`). */
+interface Forwarded {
+  status?: number;
+  headers?: Record<string, string>;
+  body?: Uint8Array | string;
+}
+
+/** `<prefix>/fragments/<id>/<path>`: the request, as data, to the fragment's server half through
+ * the runtime's `entry` (`forward`); its reply is the response. */
+async function forward(
+  request: Request,
+  url: URL,
+  env: Env,
+  caller: Caller,
+  route: { name: string; fragment: string; path: string },
+) {
+  const headers: Record<string, string> = {};
+  request.headers.forEach((value, key) => {
+    if (!PRIVATE_HEADERS.has(key)) headers[key] = value;
+  });
+  const bytes =
+    request.method === "GET" || request.method === "HEAD"
+      ? undefined
+      : new Uint8Array(await request.arrayBuffer());
+  const forwarded = {
+    method: request.method,
+    path: route.path,
+    query: Object.fromEntries(url.searchParams),
+    headers,
+    ...(bytes?.length ? { body: bytes } : {}),
+  };
+  try {
+    const reply = await enter(env, caller, route.name, "forward", [route.fragment, forwarded]);
+    if ("status" in reply) return failed(reply.error, reply.status);
+    const out = (reply.value ?? {}) as Forwarded;
+    return new Response((out.body ?? null) as BodyInit | null, {
+      status: out.status ?? 200,
+      headers: out.headers ?? {},
+    });
+  } catch (e) {
+    return failed(e);
+  }
+}
+
 async function debug(request: Request, env: Env, kind: Kind, method: string) {
   const { name, args = [] } = (await request.json()) as { name: string; args?: unknown[] };
   try {
@@ -202,6 +252,7 @@ type Route =
   | { to: "mcp"; name: string }
   | { to: "command"; name: string; id: string }
   | { to: "http"; name: string; fragment: string; path: string }
+  | { to: "fragment"; name: string; fragment: string; path: string }
   | { to: "none"; name?: string };
 
 /** The route of a request for a runtime, under its prefix or an old alias; undefined for a path
@@ -227,6 +278,13 @@ function routeOf(request: Request, url: URL): Route | undefined {
         name,
         fragment: tail[0] ?? "",
         // the path as the request spelled it: the route decodes each parameter
+        path: url.pathname.split("/").slice(6).join("/"),
+      };
+    if (head === "fragments" && tail.length)
+      return {
+        to: "fragment",
+        name,
+        fragment: tail[0] ?? "",
         path: url.pathname.split("/").slice(6).join("/"),
       };
     return { to: "none", name };
@@ -283,6 +341,8 @@ export async function edge(request: Request, env: Env, peer?: string): Promise<R
       return httpCommand(request, env, caller, route.name, route.id);
     case "http":
       return httpRoute(request, url, env, caller, route);
+    case "fragment":
+      return forward(request, url, env, caller, route);
   }
   return failed(`No route ${request.method} ${url.pathname}`, 404);
 }

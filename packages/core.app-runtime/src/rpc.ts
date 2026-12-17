@@ -27,6 +27,7 @@ export const METHODS = {
       "tool",
       "httpCommand",
       "httpRoute",
+      "forward",
       "clientModules",
       "create",
       "install",

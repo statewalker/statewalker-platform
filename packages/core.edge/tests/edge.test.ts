@@ -247,3 +247,65 @@ test("a refusal from the entry keeps its status on both routes", async () => {
   const b = await edge(get("/runtimes/a/b/http/org.x/y", token), refusing);
   expect([b.status, await b.json()]).toEqual([400, { error: "Invalid arguments" }]);
 });
+
+// ---- the forwarded fetch to a server half (statewalker/statewalker-root#834, step 3; #813) --
+
+test("fragments/<id>/<path>: the request goes to the entry as data, never its token; the reply is the server's", async () => {
+  const { env, token } = setup();
+  const seen: unknown[][] = [];
+  const answering = {
+    ...env,
+    RUNTIME: {
+      getByName: () => ({
+        call: async (_: string, args: unknown[]) => {
+          seen.push(args);
+          return {
+            value: {
+              status: 201,
+              headers: { "content-type": "text/plain", "x-made": "yes" },
+              body: new TextEncoder().encode("made"),
+            },
+          };
+        },
+        fetch: async () => new Response(null),
+      }),
+    },
+  } as unknown as typeof env;
+  const res = await edge(
+    new Request("http://local/runtimes/a/b/fragments/org.x/files/a%20b.txt?v=2", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        cookie: "c=1",
+        "content-type": "text/plain",
+        "x-mine": "1",
+      },
+      body: "hello",
+    }),
+    answering,
+    "p1",
+  );
+  expect(res.status).toBe(201);
+  expect(res.headers.get("x-made")).toBe("yes");
+  expect(await res.text()).toBe("made");
+  const [, name, method, args, peer] = seen[0] as [string, string, string, unknown[], string];
+  expect([name, method, peer]).toEqual(["a/b", "forward", "p1"]);
+  const [fragment, request] = args as [string, Record<string, unknown>];
+  expect(fragment).toBe("org.x");
+  expect(request).toMatchObject({
+    method: "POST",
+    path: "files/a%20b.txt",
+    query: { v: "2" },
+    headers: { "content-type": "text/plain", "x-mine": "1" },
+  });
+  expect((request.headers as Record<string, string>).authorization).toBeUndefined();
+  expect((request.headers as Record<string, string>).cookie).toBeUndefined();
+  expect(new TextDecoder().decode(request.body as Uint8Array)).toBe("hello");
+});
+
+test("fragments/<id>: a GET has no body; a refusal keeps its status", async () => {
+  const { env, calls, token } = setup();
+  await edge(get("/runtimes/a/b/fragments/org.x", token), env);
+  expect(calls[0]?.args[3]).toEqual(["org.x", { method: "GET", path: "", query: {}, headers: {} }]);
+  expect((await edge(get("/runtimes/a/b/fragments/org.x"), env)).status).toBe(401);
+});
