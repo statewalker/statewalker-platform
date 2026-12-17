@@ -1,7 +1,6 @@
 // Seam 1 helpers: the real kernel with system.profile and system.settings as core fragments, and
 // test fragments contributing settings pages.
 import { createKernel, extensionRefusalsSlot, type Kernel } from "@statewalker/kernel-legacy.core";
-import { createSystemL10n, SYSTEM_L10N_ID, systemL10nArchive } from "@statewalker/system.l10n";
 import {
   createMemoryStorage,
   createSystemProfile,
@@ -9,6 +8,11 @@ import {
   SYSTEM_PROFILE_ID,
   systemProfileArchive,
 } from "@statewalker/system.profile";
+import {
+  createSystemL10n,
+  SYSTEM_L10N_ID,
+  systemL10nArchive,
+} from "@statewalker/system-legacy.l10n";
 import { createSystemSettings, SYSTEM_SETTINGS_ID, systemSettingsArchive } from "../src/index.js";
 
 const SCHEMA = "https://example.org/schemas/fragment.v1.schema.json";

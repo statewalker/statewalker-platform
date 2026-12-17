@@ -27,6 +27,7 @@ import {
   isRuntimeEvent,
   type RuntimeLink,
 } from "@statewalker/core.kernel";
+import { ShowWorkbench } from "@statewalker/system.workbench/api";
 import type { PointMenuEntry } from "@statewalker/ui.view.shadcn";
 import { Badge, Button, cn, fileIconName, Icon, setAssetBase } from "@statewalker/ui.view.shadcn";
 import { ClientStub, type Port } from "@statewalker/webrun-views";
@@ -59,7 +60,6 @@ import {
   ShowExplorer,
 } from "../fragments/system.explorer/api.ts";
 import { WriteFile } from "../fragments/system.files/api.ts";
-import { ShowWorkbench } from "../fragments/system.workbench/api.ts";
 import { pageRegistry } from "./components.tsx";
 import {
   mountBrowserStorage,

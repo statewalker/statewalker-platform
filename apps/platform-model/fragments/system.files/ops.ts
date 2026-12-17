@@ -18,10 +18,10 @@ import {
   Workspace,
   within,
 } from "@statewalker/core.kernel";
+import { L10n } from "@statewalker/system.l10n/api";
+import { Workbench } from "@statewalker/system.workbench/api";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { FilteredFilesApi, GuardedFilesApi } from "@statewalker/webrun-files-composite";
-import { L10n } from "../system.l10n/api.ts";
-import { Workbench } from "../system.workbench/api.ts";
 import { ID as FILES, type OnClash, ProjectFiles } from "./api.ts";
 
 export { childUri, nameOf, parentUri, within };

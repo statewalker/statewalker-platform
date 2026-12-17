@@ -58,7 +58,7 @@
     "@statewalker/shared-slots": "catalog:",
     "@statewalker/system.commands": "workspace:^",
     "@statewalker/system.security": "workspace:^",
-    "@statewalker/system.workbench": "workspace:^",
+    "@statewalker/system-legacy.workbench": "workspace:^",
     "@tailwindcss/cli": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",

@@ -6,7 +6,7 @@
 // is, showing the mode's saved layout, else its default layout (the `layouts` point and the
 // application's). The URL then mirrors the current mode's open views.
 import type { UrlState, UrlStateService } from "@statewalker/client.core";
-import type { Workbench } from "@statewalker/system.workbench";
+import type { Workbench } from "@statewalker/system-legacy.workbench";
 
 /** The query parameter holding the open views' identities, comma-separated, in the order opened. */
 export const VIEWS_PARAM = "views";

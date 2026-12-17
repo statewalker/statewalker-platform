@@ -1,13 +1,13 @@
 // The shell's entry: boot the platform, render the workbench in the device mode the window's
 // width gives, and keep the open views in the URL (src/url-layout.ts says which layout wins).
-import "@statewalker/system.workbench/theme.css";
-import "@statewalker/system.workbench/client.css";
+import "@statewalker/system-legacy.workbench/theme.css";
+import "@statewalker/system-legacy.workbench/client.css";
 import "@statewalker/system.a2ui/client.css";
 import "@statewalker/system.appearance/client.css";
 import "@statewalker/system.settings/client.css";
 import "@statewalker/system.fragments/client.css";
 import "@statewalker/system.profile/client.css";
-import "@statewalker/system.l10n/client.css";
+import "@statewalker/system-legacy.l10n/client.css";
 import "./app.css";
 import {
   type ApplicationDefinition,
@@ -36,10 +36,10 @@ import {
 } from "@statewalker/kernel-legacy.core";
 import { createSurfaceDock } from "@statewalker/system.a2ui/client";
 import { applyAppearance, BrandMark } from "@statewalker/system.appearance/client";
-import { LanguagePicker } from "@statewalker/system.l10n/client";
 import type { FragmentSecrets, ProfileStore } from "@statewalker/system.profile";
 import { createStorageProfile } from "@statewalker/system.profile";
-import { WorkbenchView } from "@statewalker/system.workbench/client";
+import { LanguagePicker } from "@statewalker/system-legacy.l10n/client";
+import { WorkbenchView } from "@statewalker/system-legacy.workbench/client";
 import { createRoot } from "react-dom/client";
 import application from "../application.json" with { type: "json" };
 import platformDefinition from "../platform.json" with { type: "json" };

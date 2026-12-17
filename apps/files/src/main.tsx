@@ -4,8 +4,8 @@
 // fragment's) run as the launch configuration says (launch.json): in this origin on CellB
 // (`browser`), by the server the page came from (`server`, its secrets sent from this tab's vault),
 // or none.
-import "@statewalker/system.workbench/theme.css";
-import "@statewalker/system.workbench/client.css";
+import "@statewalker/system-legacy.workbench/theme.css";
+import "@statewalker/system-legacy.workbench/client.css";
 import "@statewalker/system.a2ui/client.css";
 import "@statewalker/system.appearance/client.css";
 import "@statewalker/system.profile/client.css";
@@ -19,7 +19,7 @@ import type {
 import { startApp } from "@statewalker/app-shell.browser/start";
 import { createSurfaceDock } from "@statewalker/system.a2ui/client";
 import { applyAppearance } from "@statewalker/system.appearance/client";
-import { WorkbenchView } from "@statewalker/system.workbench/client";
+import { WorkbenchView } from "@statewalker/system-legacy.workbench/client";
 import { createRoot } from "react-dom/client";
 import application from "../application.json" with { type: "json" };
 import platformDefinition from "../platform.json" with { type: "json" };

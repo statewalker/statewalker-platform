@@ -1,5 +1,5 @@
 // PROTOTYPE: the settings dialog, the page's drawing of the workbench's `settings` view object
-// (fragments/system.workbench/views.ts): a modal with the settings every fragment registered, by group.
+// (@statewalker/system.workbench views.ts): a modal with the settings every fragment registered, by group.
 //
 //   - the left: the groups as a tree; a click scrolls to the group, the group on top is marked;
 //   - the top: a search (title, description, key) that keeps only the groups with matches, and

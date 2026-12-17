@@ -5,12 +5,12 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
+import { catalogFragments, fragmentFolder } from "../scripts/build.ts";
 
-const root = join(import.meta.dirname, "../fragments");
+// the catalog's fragments, in the app or already packages (statewalker-root#759, S10)
+const ids = catalogFragments().map(({ fragment }) => fragment.id);
 const LOCALES = ["fr", "de", "ru"];
-const hosts = readdirSync(root).filter((d) =>
-  LOCALES.every((l) => readdirSync(root).includes(`${d}.l10n-${l}`)),
-);
+const hosts = ids.filter((d) => LOCALES.every((l) => ids.includes(`${d}.l10n-${l}`)));
 
 function keysAsked(dir: string): Set<string> {
   const keys = new Set<string>();
@@ -29,7 +29,7 @@ const has = (have: Record<string, string>, key: string) => key in have || `${key
 const base = (keys: string[]) => [...new Set(keys.map((k) => k.replace(PLURAL, "")))].sort();
 
 const messages = (host: string, locale: string): Record<string, string> =>
-  JSON.parse(readFileSync(join(root, `${host}.l10n-${locale}`, "messages.json"), "utf8"));
+  JSON.parse(readFileSync(join(fragmentFolder(`${host}.l10n-${locale}`), "messages.json"), "utf8"));
 
 test("the translated fragments are found", () => {
   expect(hosts).toEqual(
@@ -40,7 +40,7 @@ test("the translated fragments are found", () => {
 describe.each(hosts)("%s", (host) => {
   test.each(LOCALES)("%s has every text the fragment asks for", (locale) => {
     const have = messages(host, locale);
-    const missing = [...keysAsked(join(root, host))].filter((k) => !has(have, k));
+    const missing = [...keysAsked(fragmentFolder(host))].filter((k) => !has(have, k));
     expect(missing).toEqual([]);
   });
   test("fr, de and ru hold the same keys", () => {

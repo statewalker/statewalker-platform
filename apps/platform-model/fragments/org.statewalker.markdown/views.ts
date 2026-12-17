@@ -25,8 +25,8 @@ import {
   type View,
   viewType,
 } from "@statewalker/core.kernel";
+import { L10n } from "@statewalker/system.l10n/api";
 import { FileContent } from "../system.files/api.ts";
-import { L10n } from "../system.l10n/api.ts";
 import { outline } from "./adapters.ts";
 import { Html, ID as MARKDOWN, MARKDOWN_EDITOR, RecentNotes } from "./api.ts";
 import type { Link } from "./server.ts";

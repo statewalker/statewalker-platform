@@ -1,6 +1,14 @@
 // PROTOTYPE: what this host can run: the applications and every fragment, bundled with the Worker.
 
 import { newCatalog } from "@statewalker/core.kernel";
+import l10n from "@statewalker/system.l10n";
+import l10nDe from "@statewalker/system.l10n.l10n-de";
+import l10nFr from "@statewalker/system.l10n.l10n-fr";
+import l10nRu from "@statewalker/system.l10n.l10n-ru";
+import workbench from "@statewalker/system.workbench";
+import workbenchDe from "@statewalker/system.workbench.l10n-de";
+import workbenchFr from "@statewalker/system.workbench.l10n-fr";
+import workbenchRu from "@statewalker/system.workbench.l10n-ru";
 import fsmProcess from "../fragments/org.statewalker.fsm-process/index.ts";
 import image from "../fragments/org.statewalker.image/index.ts";
 import imageDe from "../fragments/org.statewalker.image.l10n-de/index.ts";
@@ -21,18 +29,10 @@ import files from "../fragments/system.files/index.ts";
 import filesDe from "../fragments/system.files.l10n-de/index.ts";
 import filesFr from "../fragments/system.files.l10n-fr/index.ts";
 import filesRu from "../fragments/system.files.l10n-ru/index.ts";
-import l10n from "../fragments/system.l10n/index.ts";
-import l10nDe from "../fragments/system.l10n.l10n-de/index.ts";
-import l10nFr from "../fragments/system.l10n.l10n-fr/index.ts";
-import l10nRu from "../fragments/system.l10n.l10n-ru/index.ts";
 import s3 from "../fragments/system.s3/index.ts";
 import s3De from "../fragments/system.s3.l10n-de/index.ts";
 import s3Fr from "../fragments/system.s3.l10n-fr/index.ts";
 import s3Ru from "../fragments/system.s3.l10n-ru/index.ts";
-import workbench from "../fragments/system.workbench/index.ts";
-import workbenchDe from "../fragments/system.workbench.l10n-de/index.ts";
-import workbenchFr from "../fragments/system.workbench.l10n-fr/index.ts";
-import workbenchRu from "../fragments/system.workbench.l10n-ru/index.ts";
 import { filesApp } from "./files.ts";
 import { notesApp } from "./notes.ts";
 
