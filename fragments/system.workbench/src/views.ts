@@ -106,10 +106,17 @@ export const views = () => [
           .catch((e) => state.notify("error", message(e)));
       },
       async answer({ input, scope }) {
-        stateOf(scope.workspace).answer(String(input.id), {
-          choice: String(input.choice ?? "cancel"),
-          values: (input.values ?? {}) as Record<string, string | boolean>,
-        });
+        const by = scope.caller
+          ? scope.runtime.principal({ caller: scope.caller }).user
+          : undefined;
+        stateOf(scope.workspace).answer(
+          String(input.id),
+          {
+            choice: String(input.choice ?? "cancel"),
+            values: (input.values ?? {}) as Record<string, string | boolean>,
+          },
+          by,
+        );
       },
       async dismiss({ input, scope }) {
         stateOf(scope.workspace).dismiss(String(input.id));

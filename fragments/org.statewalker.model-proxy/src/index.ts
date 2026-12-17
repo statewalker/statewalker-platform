@@ -6,6 +6,7 @@ import {
   command,
   defineFragment,
   provide,
+  Settings as SettingsApi,
   setting,
   settingsGroup,
   Vault,
@@ -21,12 +22,17 @@ export default defineFragment({
   version: "1.0.0",
   title: "Model Proxy",
   settings: { endpoint: "" } satisfies Settings,
-  requires: [Vault],
-  contributes: (f) => [
+  requires: [Vault, SettingsApi],
+  contributes: () => [
     provide(ModelProxy, {
       level: "workspace",
+      // the endpoint is the owner's alone (their profile, the user scope): where the owner's key
+      // goes is never a setting an editor of the runtime may write (gate of #302)
       create: (workspace) =>
-        modelProxy(workspace, async () => String((await f.setting(workspace, "endpoint")) ?? "")),
+        modelProxy(workspace, async () => {
+          const { user } = await workspace.require(SettingsApi).inspect(`${ID}/endpoint`);
+          return typeof user === "string" ? user : "";
+        }),
     }),
     command(
       SetProviderKey,
@@ -51,7 +57,8 @@ export default defineFragment({
       key: "endpoint",
       group: GROUP,
       title: "Endpoint",
-      description: "Where each step of a session goes (POST { messages, tools })",
+      description:
+        "Where each step of a session goes (POST { messages, tools }); read from your own settings only",
       type: "string",
     }),
   ],

@@ -6,8 +6,8 @@ The fragment `org.statewalker.model-proxy`: the model provider of the assistant'
 
 - The adapter `ModelProxy` (`@statewalker/fragment.model-proxy/api`, per workspace): `ready()` (an endpoint is set and the key is in the vault; no value is read) and `step({ messages, tools })` (`{ text?, toolCalls? }`).
 - Commands, the user's only (no exposure): `org.statewalker.model-proxy/set-key` (`{ key }`, into the user's vault at `org.statewalker.model-proxy/api-key`, under the owner's token) and `clear-key`.
-- The setting `org.statewalker.model-proxy/endpoint`, in the group `org.statewalker.model-proxy/provider`.
-- The proxy: `POST <endpoint> { messages, tools }` with `Authorization: Bearer <key>`, the key filled from the vault for that call only. Nothing of the caller's but the step goes; a redirect is not followed (a 3xx is a failure); a failure is reported by its status alone; the key is cut out of the answer (`[redacted]`). The provider speaks the session's step format; an adapter to a real provider's API is not built.
+- The setting `org.statewalker.model-proxy/endpoint`, in the group `org.statewalker.model-proxy/provider`, read from the owner's profile (the user scope) only: where the owner's key goes is never a setting an editor of the runtime may write.
+- The proxy: `POST <endpoint> { messages, tools }` with `Authorization: Bearer <key>`, the key filled from the vault for that call only. Nothing of the caller's but the step goes; a redirect is not followed (a 3xx is a failure); a failure is reported by its status alone (an answer that is not JSON by that alone); the key is cut out of the answer and of every failure's message (`[redacted]`). The provider speaks the session's step format; an adapter to a real provider's API is not built.
 
 ## Requires
 

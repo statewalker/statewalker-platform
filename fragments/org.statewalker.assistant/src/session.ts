@@ -5,10 +5,15 @@
 // only as the policy says for its access level: allow runs it, ask shows the user a dialog (Allow
 // or Deny; with no page to ask, it is denied), block refuses it.
 
-import { type CommandScope, commandToken, validate } from "@statewalker/core.kernel";
+import {
+  type CommandScope,
+  commandToken,
+  Settings as SettingsApi,
+  validate,
+} from "@statewalker/core.kernel";
 import { ModelProxy, type StepAnswer } from "@statewalker/fragment.model-proxy/api";
 import { Workbench } from "@statewalker/system.workbench/api";
-import { AgentPlugin, type AgentPluginApi, type Decision, type SessionEvent } from "./api.js";
+import { AgentPlugin, type AgentPluginApi, type Decision, ID, type SessionEvent } from "./api.js";
 import type { Link, Settings } from "./server.js";
 
 const DEFAULTS: Settings = {
@@ -36,16 +41,33 @@ export function pluginsOf(scope: CommandScope): (AgentPluginApi & { source: stri
     .map((p) => ({ ...(p.create(ws) as AgentPluginApi), source: p.source }));
 }
 
-async function decide(f: Link, scope: CommandScope, level: string): Promise<Decision> {
+const STRICTNESS: Decision[] = ["allow", "ask", "block"];
+const asDecision = (v: unknown): Decision | undefined =>
+  v === "allow" || v === "ask" || v === "block" ? v : undefined;
+
+/** The policy for a level: the owner's (their profile), else the default; the runtime's own
+ * setting may only make it stricter, since an editor of the runtime writes it (gate of #302). */
+async function decide(scope: CommandScope, level: string): Promise<Decision> {
   const key = `policy-${level}` as keyof Settings;
-  const value = (await f.setting(scope.workspace, key)) ?? DEFAULTS[key];
-  return value === "allow" || value === "ask" || value === "block" ? value : "ask";
+  const scopes = await scope.workspace.require(SettingsApi).inspect(`${ID}/${key}`);
+  const own = asDecision(scopes.user) ?? DEFAULTS[key] ?? "ask";
+  const runtime = asDecision(scopes.workspace);
+  return [own, runtime]
+    .filter((d): d is Decision => !!d)
+    .reduce((a, b) => (STRICTNESS.indexOf(b) > STRICTNESS.indexOf(a) ? b : a));
 }
+
+/** Who answers an approval: the user whose turn it is (none for the runtime's own). */
+const turnsUser = (scope: CommandScope) =>
+  scope.caller ? scope.runtime.principal({ caller: scope.caller }).user : undefined;
 
 /** Asks the user; Deny, a dismissal or no page to ask all deny. */
 async function approve(scope: CommandScope, id: string, args: unknown): Promise<boolean> {
   try {
+    const by = turnsUser(scope);
     const answer = await scope.workspace.require(Workbench).ask({
+      // the call runs as the turn's user: only they answer, not whoever else is connected
+      ...(by ? { answeredBy: by } : {}),
       title: `Allow ${id}?`,
       message: `An agent asks to run ${id} with ${JSON.stringify(args)}.`,
       choices: [
@@ -60,18 +82,13 @@ async function approve(scope: CommandScope, id: string, args: unknown): Promise<
 }
 
 /** One tool call, as the policy says: the events it adds. */
-async function callTool(
-  f: Link,
-  scope: CommandScope,
-  id: string,
-  args: unknown,
-): Promise<SessionEvent[]> {
+async function callTool(scope: CommandScope, id: string, args: unknown): Promise<SessionEvent[]> {
   const say = (t: string): SessionEvent => ({ role: "agent", text: t, at: Date.now() });
   const tool = toolsOf(scope).find((c) => c.id === id);
   if (!tool) return [say(`${id} is not a tool of mine.`)];
   const errors = tool.input ? validate(tool.input, args) : [];
   if (errors.length) return [say(`Invalid arguments: ${errors.join("; ")}`)];
-  const decision = await decide(f, scope, tool.access ?? "write");
+  const decision = await decide(scope, tool.access ?? "write");
   if (decision === "block") return [say(`${id} is blocked by your policy.`)];
   if (decision === "ask" && !(await approve(scope, id, args))) return [say(`You denied ${id}.`)];
   const events: SessionEvent[] = [
@@ -150,7 +167,7 @@ export async function turn(f: Link, scope: CommandScope, text: string): Promise<
   }
   if (answer.text) events.push(say(answer.text));
   for (const call of answer.toolCalls ?? [])
-    events.push(...(await callTool(f, scope, String(call.name), call.args ?? {})));
+    events.push(...(await callTool(scope, String(call.name), call.args ?? {})));
   return events;
 }
 
