@@ -85,11 +85,7 @@ test("a fragment imports another fragment's api only; the app takes a fragment's
 
 /** Every relative import in `file` that resolves outside `home`. */
 const relativeEscapesOf = (file: string, home: string) =>
-  [
-    ...readFileSync(join(root, file), "utf8").matchAll(
-      /(?:from |import\(?)\s*"(\.{1,2}\/[^"]*)"/g,
-    ),
-  ]
+  [...readFileSync(join(root, file), "utf8").matchAll(/(?:from |import\(?)\s*"(\.{1,2}\/[^"]*)"/g)]
     .map((m) => m[1] ?? "")
     .filter((spec) => {
       const target = relative(home, resolve(root, dirname(file), spec));
