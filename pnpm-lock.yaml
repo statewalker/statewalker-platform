@@ -776,6 +776,9 @@ importers:
       '@statewalker/system.l10n':
         specifier: workspace:^
         version: link:../system.l10n
+      '@statewalker/system.workbench':
+        specifier: workspace:^
+        version: link:../system.workbench
       '@statewalker/ui.view.shadcn':
         specifier: workspace:^
         version: link:../../packages-react/ui.view.shadcn

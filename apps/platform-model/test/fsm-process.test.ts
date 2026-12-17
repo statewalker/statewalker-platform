@@ -117,7 +117,9 @@ test("no caller is never the owner: a command without a token, an action under t
   const RT = "alice/processes";
   const { h, call, token: alice } = await setup(RT, "alice");
   expect((await call(alice, "share", "bob", "write")).status).toBe(200);
-  const mine = (await call(alice, "run", StartRun.id, { process: "review", params: { title: "Q4" } })).value;
+  const mine = (
+    await call(alice, "run", StartRun.id, { process: "review", params: { title: "Q4" } })
+  ).value;
 
   // a host-internal call with no caller is refused, not run as alice
   await expect(h.api("runtime", RT, "run", StartRun.id, { process: "review" })).rejects.toThrow(
@@ -174,7 +176,10 @@ test("members by level: a reader sees, a writer starts and cancels only its own 
   expect((await call(alice, "share", "bob", "write")).status).toBe(200);
   expect((await call(alice, "share", "carol", "read")).status).toBe(200);
 
-  const mine = await call(alice, "run", StartRun.id, { process: "review", params: { title: "Q4" } });
+  const mine = await call(alice, "run", StartRun.id, {
+    process: "review",
+    params: { title: "Q4" },
+  });
   expect(mine.value).toMatchObject({ owner: { id: "alice" }, status: "running" });
   const bobs = await call(bob, "run", StartRun.id, { process: "review", params: { title: "Q4" } });
   expect(bobs.value).toMatchObject({ owner: { id: "bob" }, status: "running" });
@@ -191,7 +196,9 @@ test("members by level: a reader sees, a writer starts and cancels only its own 
   const listed = await call(carol, "run", ListRuns.id, {});
   expect(listed.value.map((r: Json) => r.owner.id).sort()).toEqual(["alice", "bob"]);
   expect((await call(carol, "run", ListProcesses.id, {})).value).toEqual([]);
-  expect((await call(carol, "run", StartRun.id, { process: "review", params: { title: "Q4" } })).status).toBe(403);
+  expect(
+    (await call(carol, "run", StartRun.id, { process: "review", params: { title: "Q4" } })).status,
+  ).toBe(403);
   // and her own library view is hers, not alice's
   expect((await call(carol, "run", ShowProcesses.id, {})).value).toEqual({
     surfaceId: "fsm-processes-carol",
@@ -255,9 +262,9 @@ test("the run view answers a request, declines one with a reason, and an owner t
     status: "completed",
   });
   const g = await run(StartRun, { process: "review", params: { title: "Q6" } });
-  expect(
-    await run(DeclineRequest, { run: g.run, key: "approved", reason: "Later" }),
-  ).toMatchObject({ status: "completed" });
+  expect(await run(DeclineRequest, { run: g.run, key: "approved", reason: "Later" })).toMatchObject(
+    { status: "completed" },
+  );
 }, 60_000);
 
 test("a writer may not terminate, even its own run", async () => {
@@ -290,7 +297,11 @@ test("each member's run view says what that member may do; the surfaces are the 
     await tab.until(() => tab.model(surfaceId)?.can);
     return { tab, surfaceId, can: tab.model(surfaceId).can };
   };
-  expect((await canOf(alice, "alice")).can).toEqual({ answer: true, cancel: true, terminate: true });
+  expect((await canOf(alice, "alice")).can).toEqual({
+    answer: true,
+    cancel: true,
+    terminate: true,
+  });
   expect((await canOf(bob, "bob")).can).toEqual({ answer: true, cancel: true, terminate: false });
   const reader = await canOf(carol, "carol");
   expect(reader.can).toEqual({ answer: false, cancel: false, terminate: false });

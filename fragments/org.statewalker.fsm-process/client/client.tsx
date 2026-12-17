@@ -262,7 +262,7 @@ export function RunView(props: ComponentProps) {
       <ul aria-label={labels.states} className="flex flex-col gap-1 text-sm">
         {instances.map((i) => (
           <li key={i.instance} data-instance={i.instance} className="font-mono text-xs">
-            {i.instance}: {i.path.join(" › ")}
+            {i.instance}: {i.path.length ? i.path.join(" › ") : i.status}
           </li>
         ))}
       </ul>
@@ -322,7 +322,9 @@ export function activate(renderer: ClientRenderer): void {
     match: (id) => id.startsWith(viewPrefixes.library),
     title: titleOf("Processes"),
     icon: "workflow",
-    zone: "aside",
+    // the left column, the runs and each run beside it (not `home`: a page's home is one id, and
+    // these are one per member)
+    zone: "side",
     width: 300,
   });
   renderer.surface?.({
@@ -342,8 +344,9 @@ export function activate(renderer: ClientRenderer): void {
   });
 }
 
-/** The member's Processes and Runs open once the page runs. */
+/** The member's Runs and Processes open once the page runs: the runs first, so the library's
+ * side column opens left of them. */
 export async function start(context: ClientContext): Promise<void> {
-  await context.run(ShowProcesses.id, {});
   await context.run(ShowRuns.id, {});
+  await context.run(ShowProcesses.id, {});
 }

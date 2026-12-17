@@ -15,6 +15,7 @@ import {
 import { act, bind, column, field, row, text } from "@statewalker/core.kernel/a2ui";
 import type { View } from "@statewalker/core.kernel/views";
 import { L10n } from "@statewalker/system.l10n/api";
+import { Workbench } from "@statewalker/system.workbench/api";
 import {
   EXPLORER_ACTIONS as A,
   EXPLORER_COMPONENTS as C,
@@ -60,7 +61,8 @@ const canOn = (view: View, run: RunInfo): Can => {
 
 export const textsOf = (workspace: Workspace) => workspace.require(L10n).translator(ID);
 
-/** Opens one of this fragment's views for the caller of `scope`. */
+/** Opens one of this fragment's views for the caller of `scope`, and brings it to the front (a
+ * view opened again too: a Start form chosen again, a run opened from the runs). */
 export async function openFor(
   scope: CommandScope,
   type: string,
@@ -68,9 +70,11 @@ export async function openFor(
   params: Record<string, unknown> = {},
 ) {
   const who = scope.runtime.principal();
-  return scope.workspace
+  const surfaceId = await scope.workspace
     .require(Views)
     .open({ id: id(who.user), type, params: { ...params, user: who.user, level: who.level } });
+  scope.workspace.get(Workbench)?.focus(surfaceId);
+  return surfaceId;
 }
 
 /** After a run changed: every open view of this fragment but `except` reads again (an action's

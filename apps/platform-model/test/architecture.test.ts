@@ -291,6 +291,7 @@ test("scripts/ holds only the application's runner, scenario and build paths", (
     "cellb-server.ts",
     "peershare.ts",
     "phone.ts",
+    "processes.ts",
     "run.ts",
     "s3-target.ts",
     "sandbox.ts",

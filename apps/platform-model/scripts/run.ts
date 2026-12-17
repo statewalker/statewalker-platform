@@ -440,6 +440,7 @@ async function runPeershare() {
 async function runBrowser() {
   const { phoneChecks } = await import("./phone.ts");
   const { sandboxChecks } = await import("./sandbox.ts");
+  const { processesPageChecks } = await import("./processes.ts");
   await buildWeb();
   const server = await servePage(8798);
   const { chromium } = await import("playwright-core");
@@ -1033,6 +1034,7 @@ async function runBrowser() {
     await sandboxChecks(browser, serveSandbox);
     const { peershareChecks } = await import("./peershare.ts");
     await peershareChecks(browser, `${root}data`, servePeershare);
+    await processesPageChecks(browser, "http://127.0.0.1:8798", `${root}data/`);
     console.log(
       "   screenshots: data/browser.png, data/browser-phone.png, data/browser-pdf.png\n\nOK: the page works",
     );
