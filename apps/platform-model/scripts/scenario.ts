@@ -19,6 +19,12 @@ import {
   vaultAgent,
 } from "@statewalker/core.vault";
 import {
+  ID as MARKDOWN,
+  Outline,
+  OutlineOf,
+  RecentNotes,
+} from "@statewalker/fragment.markdown/api";
+import {
   Drop,
   ID as EXPLORER,
   NewPanel,
@@ -57,12 +63,6 @@ import {
   ToggleTheme,
 } from "@statewalker/system.workbench/api";
 import { ID as IMAGE } from "../fragments/org.statewalker.image/api.ts";
-import {
-  ID as MARKDOWN,
-  Outline,
-  OutlineOf,
-  RecentNotes,
-} from "../fragments/org.statewalker.markdown/api.ts";
 import {
   AddConnection,
   EditConnection,

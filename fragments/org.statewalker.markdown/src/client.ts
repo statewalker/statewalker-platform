@@ -1,5 +1,5 @@
-// The markdown fragment's client half: `MarkdownEditor`, the source in CodeMirror (@statewalker/core.code-editor.browser
-// code-editor.ts) beside its preview, live with what is typed (marked, ./render.ts: raw HTML shown
+// The markdown fragment's client half: `MarkdownEditor`, the source in CodeMirror
+// (@statewalker/core.code-editor.browser) beside its preview, live with what is typed (marked, ./render.ts: raw HTML shown
 // as text, only safe links). Three layouts, Edit, Split and Preview, the person's choice, kept by
 // this browser. The text is the view object's draft field, shared by every connection; Mod-S
 // runs `save`. In the preview, a link to another file opens it (system.files/open), an image next to the
@@ -14,8 +14,8 @@ import { type ClientRenderer, draftText, type InstanceContext } from "@statewalk
 import { createCodeEditor, languageOf } from "@statewalker/core.code-editor.browser";
 import { provide, proxyCommand, type RuntimeLink } from "@statewalker/core.kernel";
 import { OpenResource } from "@statewalker/system.files/api";
-import { ID, MARKDOWN_EDITOR, type MarkdownEditorProps, Outline, OutlineOf } from "./api.ts";
-import { createRenderer } from "./render.ts";
+import { ID, MARKDOWN_EDITOR, type MarkdownEditorProps, Outline, OutlineOf } from "./api.js";
+import { createRenderer } from "./render.js";
 
 type Layout = "edit" | "split" | "preview";
 const LAYOUT_KEY = "pm.markdown.layout";

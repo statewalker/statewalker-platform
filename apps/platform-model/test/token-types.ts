@@ -11,8 +11,8 @@ import {
   provide,
   type View,
 } from "@statewalker/core.kernel";
+import { Html } from "@statewalker/fragment.markdown/api";
 import { FileContent, SaveFile } from "@statewalker/system.files/api";
-import { Html } from "../fragments/org.statewalker.markdown/api.ts";
 
 declare const resource: Resource;
 

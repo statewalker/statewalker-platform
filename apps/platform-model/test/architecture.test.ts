@@ -215,6 +215,10 @@ const PACKAGED = [
   "system.explorer.l10n-de",
   "system.explorer.l10n-fr",
   "system.explorer.l10n-ru",
+  "org.statewalker.markdown",
+  "org.statewalker.markdown.l10n-de",
+  "org.statewalker.markdown.l10n-fr",
+  "org.statewalker.markdown.l10n-ru",
 ];
 const packageOf = (id: string) =>
   id.startsWith("system.")

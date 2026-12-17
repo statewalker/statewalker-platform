@@ -5,11 +5,11 @@
 import { defineFragment, setting, settingsGroup } from "@statewalker/core.kernel";
 import { FileContent } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { adapters } from "./adapters.ts";
-import { ID as MARKDOWN, MARKDOWN_EDITOR } from "./api.ts";
-import { commands } from "./commands.ts";
-import { server, settings } from "./server.ts";
-import { views } from "./views.ts";
+import { adapters } from "./adapters.js";
+import { ID as MARKDOWN, MARKDOWN_EDITOR } from "./api.js";
+import { commands } from "./commands.js";
+import { server, settings } from "./server.js";
+import { views } from "./views.js";
 
 export default defineFragment({
   id: MARKDOWN,

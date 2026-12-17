@@ -1,9 +1,9 @@
 import { Access, command } from "@statewalker/core.kernel";
 import { FileContent } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { outline } from "./adapters.ts";
-import { ID as MARKDOWN, Outline, OutlineOf, RecentOf, SaveMarkdown } from "./api.ts";
-import type { Link } from "./server.ts";
+import { outline } from "./adapters.js";
+import { ID as MARKDOWN, Outline, OutlineOf, RecentOf, SaveMarkdown } from "./api.js";
+import type { Link } from "./server.js";
 
 export const commands = (f: Link) => [
   command(RecentOf, async (scope) => f.for(scope.caller).server.recent(), "Recent notes"),
