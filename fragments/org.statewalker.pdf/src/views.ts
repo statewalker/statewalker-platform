@@ -9,8 +9,8 @@ import {
   editorHead,
   editorRef,
 } from "@statewalker/core.a2ui";
-import type { ViewRef } from "@statewalker/core.app-runtime";
 import { adapterToken, provide, type View, viewType } from "@statewalker/core.kernel";
+import type { ViewRef } from "@statewalker/core.kernel/views";
 import { ID, PDF_VIEWER, type PdfViewerProps } from "./api.js";
 
 const VIEWER = `${ID}/viewer`;

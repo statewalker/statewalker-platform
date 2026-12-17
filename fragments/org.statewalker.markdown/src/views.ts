@@ -16,7 +16,6 @@ import {
   text,
   watchesOwn,
 } from "@statewalker/core.a2ui";
-import type { ViewRef } from "@statewalker/core.app-runtime";
 import {
   Access,
   adapterToken,
@@ -25,6 +24,7 @@ import {
   type View,
   viewType,
 } from "@statewalker/core.kernel";
+import type { ViewRef } from "@statewalker/core.kernel/views";
 import { FileContent } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { outline } from "./adapters.js";

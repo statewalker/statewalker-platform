@@ -29,7 +29,6 @@
 // entry (a panel several); no keyboard navigation inside the tree.
 
 import { act, bind, column, row, text } from "@statewalker/core.a2ui";
-import type { View } from "@statewalker/core.app-runtime";
 import type { CommandScope, Project, Workspace } from "@statewalker/core.kernel";
 import {
   type CommandToken,
@@ -38,6 +37,7 @@ import {
   Views,
   viewType,
 } from "@statewalker/core.kernel";
+import type { View } from "@statewalker/core.kernel/views";
 import {
   CopyPath,
   EditMount,

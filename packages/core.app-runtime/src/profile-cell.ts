@@ -7,7 +7,7 @@
 //
 // Decision tested (NOTES.md §4): the profile lives on the server, but the vault is opaque to it.
 // It stores a header (salt, wrapped data key) and sealed values; the client unlocks
-// (src/vault/vault-client.ts). So nothing here can read a secret, before or after eviction.
+// (core.vault). So nothing here can read a secret, before or after eviction.
 
 import { type Kv, sqlKv } from "@statewalker/core.runtime-storage";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";

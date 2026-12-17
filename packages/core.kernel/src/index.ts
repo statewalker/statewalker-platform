@@ -2,7 +2,6 @@
 // API (statewalker/statewalker-root#759, S2). `views.ts` is its own entry (`./views`): its `View`
 // (a view object) is not the tokens' `View` (an adapter that opens).
 
-export * from "./a2ui.js";
 export * from "./adaptable.js";
 export * from "./base64.js";
 export * from "./catalog.js";

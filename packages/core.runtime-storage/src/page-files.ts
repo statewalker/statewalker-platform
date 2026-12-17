@@ -17,13 +17,12 @@
 // at once, and the explorer shows the error under the storage's root (the files are where the
 // page keeps them, nowhere else).
 
+import { fromBase64, toBase64 } from "@statewalker/core.kernel";
 import type { VaultAgent, VaultAnswer, VaultRequest } from "@statewalker/core.vault";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { type FilesRpc, newFilesRpcServer } from "@statewalker/webrun-files-rpc";
 import type { FilesSpec } from "./files-backends.js";
 
-/** The backends a page serves. */
-export const PAGE_BACKENDS = ["page-opfs", "page-local"] as const;
 export const isPageBackend = (backend: string) => backend.startsWith("page-");
 
 /** One end of a socket or a MessagePort, as both hubs use it. */
@@ -33,15 +32,8 @@ export interface FramePort {
   start?(): void;
 }
 
-const toBase64 = (bytes: Uint8Array) => {
-  let s = "";
-  for (let i = 0; i < bytes.length; i += 0x8000)
-    s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(s);
-};
-
 /** JSON with bytes: a Uint8Array becomes { $bytes: base64 } and back. */
-export const encode = (value: unknown) =>
+const encode = (value: unknown) =>
   JSON.stringify(value, (_, v) =>
     v instanceof Uint8Array
       ? { $bytes: toBase64(v) }
@@ -49,11 +41,9 @@ export const encode = (value: unknown) =>
         ? { $bytes: toBase64(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)) }
         : v,
   );
-export const decode = (text: string) =>
+const decode = (text: string) =>
   JSON.parse(text, (_, v) =>
-    v && typeof v === "object" && typeof v.$bytes === "string"
-      ? Uint8Array.from(atob(v.$bytes), (c) => c.charCodeAt(0))
-      : v,
+    v && typeof v === "object" && typeof v.$bytes === "string" ? fromBase64(v.$bytes) : v,
   );
 
 type Pending = {

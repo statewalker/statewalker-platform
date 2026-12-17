@@ -1,6 +1,6 @@
 // PROTOTYPE: what a cell sees of its host: three Durable Object namespaces, reached by name, one
 // RPC method each (`call(method, args)`), typed by the methods the kind answers (rpc.ts). The
-// Worker (hosts/worker.ts) and the in-process host (hosts/local-host.ts) give the same shape.
+// Worker (core.host.workerd) and the in-process host (core.host.node) give the same shape.
 
 import type { FragmentCell } from "./fragment-cell.js";
 import type { ProfileCell } from "./profile-cell.js";
@@ -24,7 +24,7 @@ export interface Env {
   RUNTIME: CellNamespace<RuntimeCell, MethodOf<"runtime">>;
   FRAGMENT: CellNamespace<FragmentCell, MethodOf<"fragment">>;
   PROFILE: CellNamespace<ProfileCell, MethodOf<"profile">>;
-  /** "1": the edge serves the debug routes (src/hosts/edge.ts). */
+  /** "1": the edge serves the debug routes (core.edge). */
   DEBUG_API?: string;
   /** The gateway's root key pair (hex), which signs and checks tokens (@statewalker/core.access). */
   AUTH_PUBLIC_KEY: string;

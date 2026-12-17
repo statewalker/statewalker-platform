@@ -4,7 +4,8 @@
 
 import { viewToken } from "@statewalker/core.kernel";
 import type { ViewRef } from "@statewalker/core.kernel/views";
-import { act, type Bound, type Component, row, text } from "./messages.js";
+import { act, row, text } from "./messages.js";
+import type { Bound, Component } from "./types.js";
 
 export const Editor = viewToken<ViewRef>("editor");
 
