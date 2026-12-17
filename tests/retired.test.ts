@@ -24,6 +24,8 @@ const DELETED: Record<string, string> = {
   // The old line's app shell, which only the old apps booted on (statewalker-root#760).
   "packages/app-shell.browser": "@statewalker/app-shell.browser",
   "packages/app-shell.node": "@statewalker/app-shell.node",
+  // R9: host jobs, which only app-shell.node ran (statewalker-root#760).
+  "packages/host-jobs.node": "@statewalker/host-jobs.node",
 };
 
 const manifests = () =>
