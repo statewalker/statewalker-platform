@@ -23,8 +23,8 @@ analysis of these modules, and the changes it led to, is statewalker-root's
              system.workbench ── system.l10n                 (core fragments every app runs)
                   │
   page:  core.workbench.view-shadcn ── ui.view.shadcn        (React renderer and its kit)
-             core.page.browser ── core.host.browser          (the page's runtime, the browser host)
-  hosts: core.host.node   core.host.workerd                  (one host seam per runtime)
+             core.page.browser                                (the page's runtime)
+  hosts: core.host.node   core.host.workerd   core.host.browser   (one host seam per runtime)
              core.edge ── core.edge-peers                     (HTTP/MCP entry; HTTPeers transport)
              core.app-runtime                                 (cells, RPC, view hub)
              core.access                                      (rights)
@@ -32,7 +32,8 @@ analysis of these modules, and the changes it led to, is statewalker-root's
 ```
 
 An application is a list of fragments (`Application`) in a catalog. A host (`core.host.node` in a
-process, `core.host.workerd` on workerd, Cloudflare and CellB) runs the app runtime's cells
+process, `core.host.workerd` on workerd, Cloudflare and CellB on Node, `core.host.browser` in the
+page's worker) runs the app runtime's cells
 (`core.app-runtime`) behind the edge (`core.edge`), which checks tokens (`core.access`). Each
 fragment declares its contributions with the kernel (`core.kernel`) and its views with its A2UI
 entry (`core.kernel/a2ui`); its server half runs in its fragment instance, its client half in the page. The
@@ -159,15 +160,20 @@ fragment Workers it builds). `.`: `devkit.app-shell.node` (`cloudflareConfig`),
 
 ### core.host.browser
 
-**Meaning.** What a browser adds as a host: the `opfs` and `local` files backends, and the store of
-folders the user picked (`folderHandles` in IndexedDB), shared by the page and the worker. The
-CellB worker host itself is not here: each application keeps a copy in `web/cellb-host.ts`.
+**Meaning.** The browser host: CellB in the page's Dedicated Worker running the application's
+Worker, the `opfs` and `local` files backends, and the store of folders the user picked
+(`folderHandles` in IndexedDB), shared by the page and the worker. Like the other hosts, an
+application starts it with one call.
 
-**Provides.** `.`: `folderHandles`. `./backends`: registers `opfs` and `local`.
-**Requires.** `core.app-runtime`, `webrun-files-browser`; a browser or Dedicated Worker.
+**Provides.** `./worker`: `serveBrowserHost({ name })` (its OPFS pool `<name>`, its files
+`<name>-files`; it answers the page's requests and relays its connections), `storageOf`. `.`:
+`folderHandles`. `./backends`: registers `opfs` and `local`.
+**Requires.** `core.app-runtime`, `core.access`, `webrun-files-browser`, `webrun-biscuit`; for
+`./worker` `cellb` and `@sqlite.org/sqlite-wasm`; a browser or Dedicated Worker.
 
-**Used by.** `.`: `core.page.browser`, `core.workbench.view-shadcn`, `system.explorer` (client
-half). `./backends`: both apps' `src/hosts/entry-browser.ts`.
+**Used by.** `./worker`: both apps' `web/cellb-host.ts`. `.`: `core.page.browser`,
+`core.workbench.view-shadcn`, `system.explorer` (client half). `./backends`: both apps'
+`src/hosts/entry-browser.ts`.
 
 ### core.page.browser
 
@@ -270,8 +276,8 @@ Notes, Assistant, Sandbox; `apps/*.ts`), with every fragment above, run by one s
 hosts (in process, workerd, CellB on Node and in a tab, Cloudflare under `wrangler dev`).
 
 **Entry points.** `src/hosts/entry-{node,workerd,browser}.ts` and `backends.ts` (its Worker on each
-host), `web/main.tsx` (the page, `startPage`), `web/cellb-host.ts` (the CellB worker host for
-`?host=browser`), `scripts/build.ts` (`appBuilder`), `scripts/run.ts` (a development server on
+host), `web/main.tsx` (the page, `startPage`), `web/cellb-host.ts` (`serveBrowserHost`, the
+browser host for `?host=browser`), `scripts/build.ts` (`appBuilder`), `scripts/run.ts` (a development server on
 each host), `scripts/scenario.ts`, and 34 test files that run the cells end to end.
 **Uses.** Every module of this repository but `fragment.hello`.
 **Used by.** Nobody: an application. The products move into `apps/` beside it (#762 step 6).
@@ -282,7 +288,8 @@ each host), `scripts/scenario.ts`, and 34 test files that run the cells end to e
 `system.l10n`, `system.workbench`, `org.statewalker.hello`), `catalog.ts`, the hosts' entries, its
 page, a build and a serve script, and a test on the in-process host.
 
-**Entry points.** `src/hosts/entry-*.ts`, `web/main.tsx`, `web/cellb-host.ts`, `scripts/build.ts`,
+**Entry points.** `src/hosts/entry-*.ts`, `web/main.tsx`, `web/cellb-host.ts` (one call to
+`serveBrowserHost`), `scripts/build.ts`,
 `scripts/serve.ts`, `tests/hello.test.ts`.
 **Uses.** `core.kernel`, `core.access`, `core.app-runtime`, the three hosts,
 `core.workbench.view-shadcn`, `ui.view.shadcn`, `devkit.app-shell.node`, `system.l10n`,
@@ -313,3 +320,20 @@ from its host and installed beside it (ADR fragment-and-key-naming, point 10): a
 README template, the core list and its boundary, keys), `retired.test.ts` (deleted packages stay
 gone), `no-react-in-packages.test.ts`, `release-coverage.test.ts`. `scripts/repo-map.mjs` writes
 the README's module map, which the architecture test checks.
+
+## 7. What the module design changed
+
+statewalker/statewalker-root#851 asked, for every module above, whether it can be removed or
+merged, how it can be simplified, and what happens if it is deleted. The answers are in
+statewalker-root's `subjects/platform/research/platform-module-design.md`. What it changed here:
+
+- The CellB browser host left the applications: `core.host.browser/worker`'s
+  `serveBrowserHost({ name })` in place of a 111-line copy per application.
+- The A2UI package (core.a2ui) merged into `core.kernel` as `./a2ui` and `./client`, so the core has ten packages
+  (ADR minimal-core, amended).
+- `core.edge`'s interface is `edge` alone.
+
+Proposed next, filed in this repository's issues: picked folders and OPFS prefixes named per
+application (#307), one socket admission in `core.app-runtime` (#308), the page as an object rather
+than module state, with client halves only through their `ClientContext` (#309), and the edge's
+routes in one table (#310).
