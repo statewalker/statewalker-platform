@@ -1,0 +1,14 @@
+{
+  "name": "Travel",
+  "version": 1,
+  "description": "How to get there.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "destination": {
+        "type": "string"
+      }
+    },
+    "required": ["destination"]
+  }
+}

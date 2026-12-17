@@ -1,0 +1,22 @@
+{
+  "answers": [
+    {
+      "request": "travel",
+      "value": {
+        "choice": "rail"
+      }
+    },
+    {
+      "request": "stay",
+      "value": {
+        "choice": "hotel"
+      }
+    },
+    {
+      "request": "ok",
+      "value": {
+        "decision": "approve"
+      }
+    }
+  ]
+}

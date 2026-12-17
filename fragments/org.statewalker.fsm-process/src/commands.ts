@@ -23,6 +23,7 @@ import {
   TerminateRun,
 } from "./api.js";
 import { debugIds, openDebugger, targetFrom } from "./debugger.js";
+import { serverOf } from "./link.js";
 import type { Link } from "./server.js";
 import { openFor, refresh, viewIds } from "./views.js";
 
@@ -56,22 +57,36 @@ export const commands = (f: Link) => [
   ),
   command(
     ListProcesses,
-    async (scope) => f.server.processes(scope.runtime.principal()),
+    async (scope) => (await serverOf(f, scope.workspace)).processes(scope.runtime.principal()),
     "List Processes",
   ),
-  command(ListRuns, async (scope) => f.server.runs(scope.runtime.principal()), "List Runs"),
+  command(
+    ListRuns,
+    async (scope) => (await serverOf(f, scope.workspace)).runs(scope.runtime.principal()),
+    "List Runs",
+  ),
   command(
     DownloadFiles,
     async (scope, { run, instance, format, at }) => {
       if (format !== "zip" && format !== "tar.gz") throw new RangeError(`No format ${format}`);
-      return f.server.archive(scope.runtime.principal(), run, instance, format, at);
+      return (await serverOf(f, scope.workspace)).archive(
+        scope.runtime.principal(),
+        run,
+        instance,
+        format,
+        at,
+      );
     },
     "Download Files",
   ),
   command(
     StartRun,
     async (scope, { process, params }) => {
-      const run = await f.server.start(scope.runtime.principal(), process, params);
+      const run = await (await serverOf(f, scope.workspace)).start(
+        scope.runtime.principal(),
+        process,
+        params,
+      );
       await refresh(scope.workspace);
       return run;
     },
@@ -80,7 +95,12 @@ export const commands = (f: Link) => [
   command(
     AnswerRequest,
     async (scope, { run, key, value }) => {
-      const answered = await f.server.answer(scope.runtime.principal(), run, key, value);
+      const answered = await (await serverOf(f, scope.workspace)).answer(
+        scope.runtime.principal(),
+        run,
+        key,
+        value,
+      );
       await refresh(scope.workspace);
       return answered;
     },
@@ -89,7 +109,12 @@ export const commands = (f: Link) => [
   command(
     DeclineRequest,
     async (scope, { run, key, reason }) => {
-      const declined = await f.server.decline(scope.runtime.principal(), run, key, reason);
+      const declined = await (await serverOf(f, scope.workspace)).decline(
+        scope.runtime.principal(),
+        run,
+        key,
+        reason,
+      );
       await refresh(scope.workspace);
       return declined;
     },
@@ -98,7 +123,10 @@ export const commands = (f: Link) => [
   command(
     TerminateRun,
     async (scope, { run }) => {
-      const terminated = await f.server.terminate(scope.runtime.principal(), run);
+      const terminated = await (await serverOf(f, scope.workspace)).terminate(
+        scope.runtime.principal(),
+        run,
+      );
       await refresh(scope.workspace);
       return terminated;
     },
@@ -107,7 +135,10 @@ export const commands = (f: Link) => [
   command(
     CancelRun,
     async (scope, { run }) => {
-      const cancelled = await f.server.cancel(scope.runtime.principal(), run);
+      const cancelled = await (await serverOf(f, scope.workspace)).cancel(
+        scope.runtime.principal(),
+        run,
+      );
       await refresh(scope.workspace);
       return cancelled;
     },

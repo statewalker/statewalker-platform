@@ -20,6 +20,7 @@ import {
   TARGETS_COMPONENT,
   TARGETS_TYPE,
 } from "./api.js";
+import { serverOf } from "./link.js";
 import type { Link } from "./server.js";
 import { openFor, refresh, textsOf } from "./views.js";
 
@@ -97,7 +98,7 @@ function panelType(f: Link, panel: DebuggerPanel) {
     async load(object, { workspace }) {
       const t = await textsOf(workspace);
       const target = targetOf(object);
-      const read = await f.server.debugRead(ownerOf(object), target, panel);
+      const read = await (await serverOf(f, workspace)).debugRead(ownerOf(object), target, panel);
       const name = "run" in target ? `${read.context.process} ${target.run}` : read.context.process;
       object.data.title = `${t(`debug.${panel}`, PANEL_TITLES[panel])} · ${name}`;
       object.data.labels = { panel: t(`debug.${panel}`, PANEL_TITLES[panel]) };
@@ -116,7 +117,7 @@ function panelType(f: Link, panel: DebuggerPanel) {
         async ({ object, input, scope }) => {
           await guarded(object, async () => {
             const who = scope.runtime.principal();
-            const { started } = await f.server.debugAct(
+            const { started } = await (await serverOf(f, scope.workspace)).debugAct(
               who,
               targetOf(object),
               panel,
@@ -147,16 +148,20 @@ export const debuggerViews = (f: Link) => [
         runs: t("runs.title", "Runs"),
         debug: t("debug.open", "Debug"),
       };
-      object.data.processes = (await f.server.processes(who)).map(({ name, description }) => ({
-        name,
-        description,
-      }));
-      object.data.runs = (await f.server.runs(who)).map(({ run, process, status, live }) => ({
-        run,
-        process,
-        status,
-        live,
-      }));
+      object.data.processes = (await (await serverOf(f, workspace)).processes(who)).map(
+        ({ name, description }) => ({
+          name,
+          description,
+        }),
+      );
+      object.data.runs = (await (await serverOf(f, workspace)).runs(who)).map(
+        ({ run, process, status, live }) => ({
+          run,
+          process,
+          status,
+          live,
+        }),
+      );
       object.data.status ??= "";
     },
     components: () => [{ id: "root", component: TARGETS_COMPONENT }],

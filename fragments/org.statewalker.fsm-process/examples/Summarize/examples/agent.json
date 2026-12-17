@@ -1,0 +1,42 @@
+{
+  "calls": [
+    {
+      "match": "Make it shorter",
+      "steps": [
+        {
+          "print": "Shortening the summary."
+        },
+        {
+          "write": "summary.md",
+          "text": "The build broke for three days: a stale cache. The cache key now includes the lockfile.\n"
+        },
+        {
+          "submit": {
+            "title": "Short: why the build broke"
+          }
+        }
+      ]
+    },
+    {
+      "match": "Summarize the text",
+      "steps": [
+        {
+          "print": "Reading the source."
+        },
+        {
+          "tool": "read_data",
+          "input": {}
+        },
+        {
+          "write": "summary.md",
+          "text": "The nightly build failed for three days because the cache key ignored the lockfile.\n"
+        },
+        {
+          "submit": {
+            "title": "Why the build broke"
+          }
+        }
+      ]
+    }
+  ]
+}

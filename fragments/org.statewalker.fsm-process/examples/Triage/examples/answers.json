@@ -1,0 +1,18 @@
+{
+  "answers": [
+    {
+      "request": "issue",
+      "value": {
+        "summary": "Invoices show the wrong total",
+        "customer": "ACME"
+      }
+    },
+    {
+      "request": "agent-ask-1",
+      "value": {
+        "component": "billing"
+      },
+      "note": "the agent's question"
+    }
+  ]
+}

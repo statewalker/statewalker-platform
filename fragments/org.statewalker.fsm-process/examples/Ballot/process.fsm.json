@@ -1,0 +1,63 @@
+{
+  "key": "Ballot",
+  "description": "Cast one ballot.",
+  "outcome": "The ballot is cast.",
+  "transitions": [
+    ["", "*", "Cast"],
+    ["Cast", "yes", ""],
+    ["Cast", "no", ""],
+    ["Cast", "abstain", ""]
+  ],
+  "states": [
+    {
+      "key": "Cast",
+      "description": "The voter answers.",
+      "outcome": "Answered.",
+      "inputs": {
+        "variables": [
+          {
+            "name": "voter",
+            "description": "Who votes."
+          },
+          {
+            "name": "question",
+            "description": "What is asked."
+          }
+        ]
+      },
+      "events": {
+        "yes": "For.",
+        "no": "Against.",
+        "abstain": "Neither."
+      },
+      "outputs": {
+        "variables": [
+          {
+            "name": "vote",
+            "description": "The vote cast."
+          }
+        ]
+      },
+      "asks": {
+        "ballot": {
+          "kind": "choice",
+          "message": "Your vote",
+          "options": [
+            {
+              "value": "yes",
+              "label": "Yes"
+            },
+            {
+              "value": "no",
+              "label": "No"
+            },
+            {
+              "value": "abstain",
+              "label": "Abstain"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "name": "LeaveRequest",
+  "version": 1,
+  "description": "Request a leave, get it approved, revise it when it is rejected.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "employee": {
+        "type": "string",
+        "title": "Employee"
+      }
+    },
+    "required": ["employee"]
+  }
+}

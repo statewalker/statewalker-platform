@@ -17,6 +17,9 @@ export default defineFragment({
   version: "0.1.0",
   title: "Processes",
   requires: [L10n, Views],
+  // the library set its app runtime runs: "apps" (statewalker-fsm's apps' processes and the
+  // fragment's own) or "examples" (fsm.process's examples), set by the application
+  settings: { library: "apps" },
   server,
   client: {
     source: "../client/client.tsx",

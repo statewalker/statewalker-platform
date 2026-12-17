@@ -31,6 +31,7 @@ import {
 } from "./api.js";
 import { openDebugger } from "./debugger.js";
 import { grants, type Level, PARAMETERS } from "./engine.js";
+import { serverOf } from "./link.js";
 import type { Link } from "./server.js";
 
 /** A user id as a part of a view id. */
@@ -110,7 +111,7 @@ export const views = (f: Link) => [
         start: t("library.start", "Start"),
         empty: t("library.empty", "No process you may start"),
       };
-      object.data.processes = await f.server.processes(ownerOf(object));
+      object.data.processes = await (await serverOf(f, workspace)).processes(ownerOf(object));
       object.data.status ??= "";
     },
     components: () => [{ id: "root", component: C.library }],
@@ -131,7 +132,9 @@ export const views = (f: Link) => [
     data: ["title", "labels", "process", "status"],
     async load(object, { workspace }) {
       const t = await textsOf(workspace);
-      const processes: LibraryProcess[] = await f.server.processes(ownerOf(object));
+      const processes: LibraryProcess[] = await (await serverOf(f, workspace)).processes(
+        ownerOf(object),
+      );
       const process = processes.find((p) => p.name === object.params.process);
       if (!process) throw new RangeError(`No process ${object.params.process} to start`);
       const { name, hash, version, description, parameters, required } = process;
@@ -173,7 +176,11 @@ export const views = (f: Link) => [
           const params = Object.fromEntries(
             parametersOf(object).map((p) => [p, object.fields[draftField(p)]]),
           );
-          const run = await f.server.start(who, object.params.process, params);
+          const run = await (await serverOf(f, scope.workspace)).start(
+            who,
+            object.params.process,
+            params,
+          );
           await openFor(scope, RUN_TYPE, (u) => viewIds.run(u, run.run), { run: run.run });
           await refresh(scope.workspace, object.id);
         });
@@ -194,7 +201,7 @@ export const views = (f: Link) => [
         open: t("runs.open", "Open run"),
         empty: t("runs.empty", "No runs yet"),
       };
-      const runs = await f.server.runs(ownerOf(object));
+      const runs = await (await serverOf(f, workspace)).runs(ownerOf(object));
       object.data.page = { total: runs.length };
       object.data.runs = runs;
       object.data.status ??= "";
@@ -226,7 +233,7 @@ export const views = (f: Link) => [
     ],
     async load(object, { workspace }) {
       const t = await textsOf(workspace);
-      const model = await f.server.run(ownerOf(object), object.params.run);
+      const model = await (await serverOf(f, workspace)).run(ownerOf(object), object.params.run);
       object.data.title = `${model.run.process} ${model.run.run}`;
       object.data.labels = {
         states: t("run.states", "Active states"),
@@ -258,7 +265,9 @@ export const views = (f: Link) => [
         await Promise.all(
           model.instances.map(async (i) => [
             i.instance,
-            await f.server.files(who, model.run.run, i.instance).catch(() => []),
+            await (await serverOf(f, workspace))
+              .files(who, model.run.run, i.instance)
+              .catch(() => []),
           ]),
         ),
       );
@@ -277,13 +286,19 @@ export const views = (f: Link) => [
     actions: {
       async [A.cancel]({ object, scope }) {
         await guarded(object, async () => {
-          await f.server.cancel(scope.runtime.principal(), object.params.run);
+          await (await serverOf(f, scope.workspace)).cancel(
+            scope.runtime.principal(),
+            object.params.run,
+          );
           await refresh(scope.workspace, object.id);
         });
       },
       async [A.terminate]({ object, scope }) {
         await guarded(object, async () => {
-          await f.server.terminate(scope.runtime.principal(), object.params.run);
+          await (await serverOf(f, scope.workspace)).terminate(
+            scope.runtime.principal(),
+            object.params.run,
+          );
           await refresh(scope.workspace, object.id);
         });
       },
@@ -297,7 +312,9 @@ export const views = (f: Link) => [
       async [A.upload]({ object, input, scope }) {
         /** The first open request `key` of the run (an input naming no instance). */
         const requestOf = async (who: Principal, key: string) =>
-          (await f.server.run(who, object.params.run)).requests.find((q) => q.key === key);
+          (await (await serverOf(f, scope.workspace)).run(who, object.params.run)).requests.find(
+            (q) => q.key === key,
+          );
         await guarded(object, async () => {
           const who = scope.runtime.principal();
           const key = String(input.key);
@@ -307,7 +324,13 @@ export const views = (f: Link) => [
             type: String(input.type ?? ""),
             data: String(input.data ?? ""),
           };
-          const staged = await f.server.upload(who, object.params.run, key, file, instance);
+          const staged = await (await serverOf(f, scope.workspace)).upload(
+            who,
+            object.params.run,
+            key,
+            file,
+            instance,
+          );
           // kept under the instance whose request it was staged for (the server found it)
           const at = stagedKey(instance ?? (await requestOf(who, key))?.instance ?? "root", key);
           const uploads = (object.data.uploads ?? {}) as Record<string, unknown[]>;
@@ -323,13 +346,21 @@ export const views = (f: Link) => [
           const path = String(input.path);
           // at a history entry (`at`, a stamp), as it was then; now without
           const at = typeof input.at === "string" ? input.at : undefined;
-          const text = await f.server.readFile(who, object.params.run, instance, path, at);
+          const text = await (await serverOf(f, scope.workspace)).readFile(
+            who,
+            object.params.run,
+            instance,
+            path,
+            at,
+          );
           object.data.preview = { instance, path, text: text ?? null, ...(at ? { at } : {}) };
         });
       },
       async [A.answer]({ object, input, scope }) {
         const requestOf = async (who: Principal, key: string) =>
-          (await f.server.run(who, object.params.run)).requests.find((q) => q.key === key);
+          (await (await serverOf(f, scope.workspace)).run(who, object.params.run)).requests.find(
+            (q) => q.key === key,
+          );
         await guarded(object, async () => {
           const who = scope.runtime.principal();
           const key = String(input.key);
@@ -338,7 +369,13 @@ export const views = (f: Link) => [
           const at = stagedKey(instance ?? (await requestOf(who, key))?.instance ?? "root", key);
           const staged = ((object.data.uploads ?? {}) as Record<string, unknown[]>)[at];
           const value = input.value === undefined && staged ? { files: staged } : input.value;
-          await f.server.answer(who, object.params.run, key, value, instance);
+          await (await serverOf(f, scope.workspace)).answer(
+            who,
+            object.params.run,
+            key,
+            value,
+            instance,
+          );
           await refresh(scope.workspace, object.id);
         });
       },
@@ -347,7 +384,13 @@ export const views = (f: Link) => [
           const who = scope.runtime.principal();
           const reason = String(input.reason ?? "");
           const instance = typeof input.instance === "string" ? input.instance : undefined;
-          await f.server.decline(who, object.params.run, String(input.key), reason, instance);
+          await (await serverOf(f, scope.workspace)).decline(
+            who,
+            object.params.run,
+            String(input.key),
+            reason,
+            instance,
+          );
           await refresh(scope.workspace, object.id);
         });
       },

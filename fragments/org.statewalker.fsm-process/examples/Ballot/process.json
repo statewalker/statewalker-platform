@@ -1,0 +1,17 @@
+{
+  "name": "Ballot",
+  "version": 1,
+  "description": "One voter's ballot.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "voter": {
+        "type": "string"
+      },
+      "question": {
+        "type": "string"
+      }
+    },
+    "required": ["voter", "question"]
+  }
+}

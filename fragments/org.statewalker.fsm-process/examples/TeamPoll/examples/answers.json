@@ -1,0 +1,32 @@
+{
+  "answers": [
+    {
+      "request": "setup",
+      "value": {
+        "question": "Ship the release on Friday?",
+        "voters": "Ada, Bob, Cy"
+      }
+    },
+    {
+      "request": "root.1/Cast/ballot",
+      "value": {
+        "choice": "yes"
+      },
+      "note": "Ada's ballot, the first child"
+    },
+    {
+      "request": "root.2/Cast/ballot",
+      "value": {
+        "choice": "no"
+      },
+      "note": "Bob's"
+    },
+    {
+      "request": "root.3/Cast/ballot",
+      "value": {
+        "choice": "yes"
+      },
+      "note": "Cy's"
+    }
+  ]
+}

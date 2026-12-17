@@ -1,0 +1,31 @@
+{
+  "calls": [
+    {
+      "match": "Classify the issue",
+      "steps": [
+        {
+          "tool": "ask",
+          "input": {
+            "message": "Which component is affected?",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "component": {
+                  "type": "string",
+                  "enum": ["billing", "search", "login"]
+                }
+              },
+              "required": ["component"]
+            }
+          }
+        },
+        {
+          "submit": {
+            "severity": "high",
+            "component": "billing"
+          }
+        }
+      ]
+    }
+  ]
+}

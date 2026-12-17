@@ -1,0 +1,40 @@
+{
+  "answers": [
+    {
+      "request": "request",
+      "value": {
+        "start": "2027-01-04",
+        "days": 10,
+        "type": "vacation"
+      }
+    },
+    {
+      "request": "approval",
+      "value": {
+        "decision": "reject",
+        "comment": "Not during the release week"
+      }
+    },
+    {
+      "request": "next",
+      "value": {
+        "choice": "revise"
+      }
+    },
+    {
+      "request": "request",
+      "value": {
+        "start": "2027-01-11",
+        "days": 3,
+        "type": "vacation"
+      },
+      "note": "the second visit of Apply"
+    },
+    {
+      "request": "approval",
+      "value": {
+        "decision": "approve"
+      }
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "name": "DocSection",
+  "version": 1,
+  "description": "Write one section of a documentation site: gather its sources, draft it, check it.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "section": {
+        "type": "object",
+        "description": "The table of contents item: id, title, topic and the prompt that writes it."
+      },
+      "source": { "type": "string" },
+      "project": { "type": "string" },
+      "contents": {
+        "type": "array",
+        "description": "Every section of the site, as id and title, for links between pages."
+      },
+      "reason": {
+        "type": "string",
+        "description": "Why the review sent the section back, when it did."
+      },
+      "previous": {
+        "type": "string",
+        "description": "The section as it was sent back."
+      }
+    },
+    "required": ["section", "source", "project", "contents"]
+  }
+}

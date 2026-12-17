@@ -1,0 +1,409 @@
+{
+  "calls": [
+    {
+      "match": "variable `round` = 1",
+      "steps": [
+        {
+          "print": "Reviewing the revised site."
+        },
+        {
+          "submit": {
+            "review": "Coherent.",
+            "sendBack": []
+          }
+        }
+      ]
+    },
+    {
+      "match": "# DocSite › Review",
+      "steps": [
+        {
+          "print": "Reviewing the site."
+        },
+        {
+          "submit": {
+            "review": "## Links\n\n- tutorial-first-repo.md: commands.md#options is broken.\n",
+            "sendBack": [
+              {
+                "id": "tutorial-first-repo",
+                "reason": "The link commands.md#options is broken (commands.md has no heading #options): link the page itself."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "match": "# DocSite › Overview",
+      "steps": [
+        {
+          "write": "site/index.md",
+          "text": "# webrun-vcs\n\nwebrun-vcs is a version-control library that runs wherever JavaScript does. These pages\nexplain how it is built, walk through its common tasks, and list its commands.\n\n## Contents\n\n- [Architecture overview](architecture.md)\n- [Objects and storage](storage.md)\n- [How to commit and branch](howto-commit.md)\n- [How to sync with a remote](howto-sync.md)\n- [Tutorial: your first repository](tutorial-first-repo.md)\n- [Tutorial: a repository in the browser](tutorial-browser.md)\n- [Command reference](commands.md)\n- [Using it with agents](agents.md)\n\n## Where to start\n\n- A newcomer: [Architecture overview](architecture.md), then the tutorials.\n"
+        },
+        {
+          "submit": {}
+        }
+      ]
+    },
+    {
+      "match": "# DocSite › Plan",
+      "steps": [
+        {
+          "print": "Reading the source folder."
+        },
+        {
+          "submit": {
+            "toc": [
+              {
+                "id": "architecture",
+                "title": "Architecture overview",
+                "topic": "architecture",
+                "prompt": "Explain the layers of the library and how they depend on each other. Start from ARCHITECTURE.md."
+              },
+              {
+                "id": "storage",
+                "title": "Objects and storage",
+                "topic": "architecture",
+                "prompt": "Explain how objects, packs and refs are stored. Read docs/storage.md."
+              },
+              {
+                "id": "howto-commit",
+                "title": "How to commit and branch",
+                "topic": "how-to",
+                "prompt": "Show how to stage files, commit and create a branch. Read README.md."
+              },
+              {
+                "id": "howto-sync",
+                "title": "How to sync with a remote",
+                "topic": "how-to",
+                "prompt": "Show how to fetch from and push to a remote. Read docs/transport.md."
+              },
+              {
+                "id": "tutorial-first-repo",
+                "title": "Tutorial: your first repository",
+                "topic": "tutorial",
+                "prompt": "Walk from an empty folder to a first commit, step by step. Read README.md."
+              },
+              {
+                "id": "tutorial-browser",
+                "title": "Tutorial: a repository in the browser",
+                "topic": "tutorial",
+                "prompt": "Walk through running a repository in a browser tab on OPFS. Read docs/browser.md."
+              },
+              {
+                "id": "commands",
+                "title": "Command reference",
+                "topic": "commands",
+                "prompt": "List the commands and scripts with their options. Read package.json and the CLI's README."
+              },
+              {
+                "id": "agents",
+                "title": "Using it with agents",
+                "topic": "agents",
+                "prompt": "Explain the agent instructions and how an agent works in the repository. Read CLAUDE.md."
+              }
+            ],
+            "inventory": [
+              "README.md",
+              "ARCHITECTURE.md",
+              "CLAUDE.md",
+              "package.json",
+              "docs/storage.md"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "match": "Notes for architecture (revised): the ",
+      "steps": [
+        {
+          "write": "section.md",
+          "text": "# Architecture overview\n\nThis page, about architecture, describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper.\n\n## In practice\n\nThis page, about practice, describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper.\n\nSee [the command reference](commands.md) for every option, and [Objects and storage](storage.md) next.\n\n## Sources\n\n- `README.md`\n- `ARCHITECTURE.md`\n"
+        },
+        {
+          "submit": {}
+        }
+      ]
+    },
+    {
+      "match": "Notes for architecture: Architecture o",
+      "steps": [
+        {
+          "write": "section.md",
+          "text": "# Architecture overview\n\nThis page, about architecture, describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper.\n\n## In practice\n\nThis page, about practice, describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper.\n\nSee [the command reference](commands.md) for every option, and [Objects and storage](storage.md) next.\n\n## Sources\n\n- `README.md`\n- `ARCHITECTURE.md`\n"
+        },
+        {
+          "submit": {}
+        }
+      ]
+    },
+    {
+      "match": "Notes for storage (revised): the revie",
+      "steps": [
+        {
+          "write": "section.md",
+          "text": "# Objects and storage\n\nThis page, about architecture, describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper.\n\n## In practice\n\nThis page, about practice, describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper.\n\nSee [the command reference](commands.md) for every option, and [How to commit and branch](howto-commit.md) next.\n\n## Sources\n\n- `README.md`\n- `ARCHITECTURE.md`\n"
+        },
+        {
+          "submit": {}
+        }
+      ]
+    },
+    {
+      "match": "Notes for storage: Objects and storage",
+      "steps": [
+        {
+          "write": "section.md",
+          "text": "# Objects and storage\n\nThis page, about architecture, describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper.\n\n## In practice\n\nThis page, about practice, describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper.\n\nSee [the command reference](commands.md) for every option, and [How to commit and branch](howto-commit.md) next.\n\n## Sources\n\n- `README.md`\n- `ARCHITECTURE.md`\n"
+        },
+        {
+          "submit": {}
+        }
+      ]
+    },
+    {
+      "match": "Notes for howto-commit (revised): the ",
+      "steps": [
+        {
+          "write": "section.md",
+          "text": "# How to commit and branch\n\nThis page, about how-to, describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper.\n\n## In practice\n\nThis page, about practice, describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper.\n\nSee [the command reference](commands.md) for every option, and [How to sync with a remote](howto-sync.md) next.\n\n## Sources\n\n- `README.md`\n- `ARCHITECTURE.md`\n"
+        },
+        {
+          "submit": {}
+        }
+      ]
+    },
+    {
+      "match": "Notes for howto-commit: How to commit ",
+      "steps": [
+        {
+          "write": "section.md",
+          "text": "# How to commit and branch\n\nThis page, about how-to, describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper.\n\n## In practice\n\nThis page, about practice, describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper.\n\nSee [the command reference](commands.md) for every option, and [How to sync with a remote](howto-sync.md) next.\n\n## Sources\n\n- `README.md`\n- `ARCHITECTURE.md`\n"
+        },
+        {
+          "submit": {}
+        }
+      ]
+    },
+    {
+      "match": "Notes for howto-sync (revised): the re",
+      "steps": [
+        {
+          "write": "section.md",
+          "text": "# How to sync with a remote\n\nThis page, about how-to, describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper.\n\n## In practice\n\nThis page, about practice, describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper.\n\nSee [the command reference](commands.md) for every option, and [Tutorial: your first repository](tutorial-first-repo.md) next.\n\n## Sources\n\n- `README.md`\n- `ARCHITECTURE.md`\n"
+        },
+        {
+          "submit": {}
+        }
+      ]
+    },
+    {
+      "match": "Notes for howto-sync: How to sync with",
+      "steps": [
+        {
+          "write": "section.md",
+          "text": "# How to sync with a remote\n\nThis page, about how-to, describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper.\n\n## In practice\n\nThis page, about practice, describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper.\n\nSee [the command reference](commands.md) for every option, and [Tutorial: your first repository](tutorial-first-repo.md) next.\n\n## Sources\n\n- `README.md`\n- `ARCHITECTURE.md`\n"
+        },
+        {
+          "submit": {}
+        }
+      ]
+    },
+    {
+      "match": "Notes for tutorial-first-repo (revised",
+      "steps": [
+        {
+          "write": "section.md",
+          "text": "# Tutorial: your first repository\n\nThis page, about tutorial, describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper.\n\n## In practice\n\nThis page, about practice, describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper.\n\nSee [the command reference](commands.md) for every option, and [Tutorial: a repository in the browser](tutorial-browser.md) next.\n\n## Sources\n\n- `README.md`\n- `ARCHITECTURE.md`\n"
+        },
+        {
+          "submit": {}
+        }
+      ]
+    },
+    {
+      "match": "Notes for tutorial-first-repo: Tutoria",
+      "steps": [
+        {
+          "write": "section.md",
+          "text": "# Tutorial: your first repository\n\nThis page, about tutorial, describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper.\n\n## In practice\n\nThis page, about practice, describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper.\n\nSee [the command reference](commands.md#options) for every option, and [Tutorial: a repository in the browser](tutorial-browser.md) next.\n\n## Sources\n\n- `README.md`\n- `ARCHITECTURE.md`\n"
+        },
+        {
+          "submit": {}
+        }
+      ]
+    },
+    {
+      "match": "Notes for tutorial-browser (revised): ",
+      "steps": [
+        {
+          "write": "section.md",
+          "text": "# Tutorial: a repository in the browser\n\nThis page, about tutorial, describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper.\n\n## In practice\n\nThis page, about practice, describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper.\n\nSee [the command reference](commands.md) for every option, and [Command reference](commands.md) next.\n\n## Sources\n\n- `README.md`\n- `ARCHITECTURE.md`\n"
+        },
+        {
+          "submit": {}
+        }
+      ]
+    },
+    {
+      "match": "Notes for tutorial-browser: Tutorial: ",
+      "steps": [
+        {
+          "write": "section.md",
+          "text": "# Tutorial: a repository in the browser\n\nThis page, about tutorial, describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper.\n\n## In practice\n\nThis page, about practice, describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper.\n\nSee [the command reference](commands.md) for every option, and [Command reference](commands.md) next.\n\n## Sources\n\n- `README.md`\n- `ARCHITECTURE.md`\n"
+        },
+        {
+          "submit": {}
+        }
+      ]
+    },
+    {
+      "match": "Notes for commands (revised): the revi",
+      "steps": [
+        {
+          "write": "section.md",
+          "text": "# Command reference\n\nThis page, about commands, describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper.\n\n## In practice\n\nThis page, about practice, describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper.\n\nSee [the command reference](commands.md) for every option, and [Using it with agents](agents.md) next.\n\n## Sources\n\n- `README.md`\n- `ARCHITECTURE.md`\n"
+        },
+        {
+          "submit": {}
+        }
+      ]
+    },
+    {
+      "match": "Notes for commands: Command reference ",
+      "steps": [
+        {
+          "write": "section.md",
+          "text": "# Command reference\n\nThis page, about commands, describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper.\n\n## In practice\n\nThis page, about practice, describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper.\n\nSee [the command reference](commands.md) for every option, and [Using it with agents](agents.md) next.\n\n## Sources\n\n- `README.md`\n- `ARCHITECTURE.md`\n"
+        },
+        {
+          "submit": {}
+        }
+      ]
+    },
+    {
+      "match": "Notes for agents (revised): the review",
+      "steps": [
+        {
+          "write": "section.md",
+          "text": "# Using it with agents\n\nThis page, about agents, describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper.\n\n## In practice\n\nThis page, about practice, describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper.\n\nSee [the command reference](commands.md) for every option, and [Architecture overview](architecture.md) next.\n\n## Sources\n\n- `README.md`\n- `ARCHITECTURE.md`\n"
+        },
+        {
+          "submit": {}
+        }
+      ]
+    },
+    {
+      "match": "Notes for agents: Using it with agents",
+      "steps": [
+        {
+          "write": "section.md",
+          "text": "# Using it with agents\n\nThis page, about agents, describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper.\n\n## In practice\n\nThis page, about practice, describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper. It describes one part of the library in plain words, with the commands and files a reader needs, and points to the pages that go deeper.\n\nSee [the command reference](commands.md) for every option, and [Architecture overview](architecture.md) next.\n\n## Sources\n\n- `README.md`\n- `ARCHITECTURE.md`\n"
+        },
+        {
+          "submit": {}
+        }
+      ]
+    },
+    {
+      "match": "variable `reason` = \"The link commands.m",
+      "steps": [
+        {
+          "submit": {
+            "notes": "- Notes for tutorial-first-repo (revised): the review's reason is fixed.\n",
+            "sources": ["README.md", "ARCHITECTURE.md"]
+          }
+        }
+      ]
+    },
+    {
+      "match": "\"id\":\"architecture\"",
+      "steps": [
+        {
+          "submit": {
+            "notes": "- Notes for architecture: Architecture overview rests on README.md and ARCHITECTURE.md.\n",
+            "sources": ["README.md", "ARCHITECTURE.md"]
+          }
+        }
+      ]
+    },
+    {
+      "match": "\"id\":\"storage\"",
+      "steps": [
+        {
+          "submit": {
+            "notes": "- Notes for storage: Objects and storage rests on README.md and ARCHITECTURE.md.\n",
+            "sources": ["README.md", "ARCHITECTURE.md"]
+          }
+        }
+      ]
+    },
+    {
+      "match": "\"id\":\"howto-commit\"",
+      "steps": [
+        {
+          "submit": {
+            "notes": "- Notes for howto-commit: How to commit and branch rests on README.md and ARCHITECTURE.md.\n",
+            "sources": ["README.md", "ARCHITECTURE.md"]
+          }
+        }
+      ]
+    },
+    {
+      "match": "\"id\":\"howto-sync\"",
+      "steps": [
+        {
+          "submit": {
+            "notes": "- Notes for howto-sync: How to sync with a remote rests on README.md and ARCHITECTURE.md.\n",
+            "sources": ["README.md", "ARCHITECTURE.md"]
+          }
+        }
+      ]
+    },
+    {
+      "match": "\"id\":\"tutorial-first-repo\"",
+      "steps": [
+        {
+          "submit": {
+            "notes": "- Notes for tutorial-first-repo: Tutorial: your first repository rests on README.md and ARCHITECTURE.md.\n",
+            "sources": ["README.md", "ARCHITECTURE.md"]
+          }
+        }
+      ]
+    },
+    {
+      "match": "\"id\":\"tutorial-browser\"",
+      "steps": [
+        {
+          "submit": {
+            "notes": "- Notes for tutorial-browser: Tutorial: a repository in the browser rests on README.md and ARCHITECTURE.md.\n",
+            "sources": ["README.md", "ARCHITECTURE.md"]
+          }
+        }
+      ]
+    },
+    {
+      "match": "\"id\":\"commands\"",
+      "steps": [
+        {
+          "submit": {
+            "notes": "- Notes for commands: Command reference rests on README.md and ARCHITECTURE.md.\n",
+            "sources": ["README.md", "ARCHITECTURE.md"]
+          }
+        }
+      ]
+    },
+    {
+      "match": "\"id\":\"agents\"",
+      "steps": [
+        {
+          "submit": {
+            "notes": "- Notes for agents: Using it with agents rests on README.md and ARCHITECTURE.md.\n",
+            "sources": ["README.md", "ARCHITECTURE.md"]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "name": "Triage",
+  "version": 1,
+  "description": "An agent triages an issue report, asking the reporter a question when it needs to."
+}

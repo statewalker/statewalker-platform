@@ -34,6 +34,7 @@
     "@sqlite.org/sqlite-wasm": "catalog:",
     "@statewalker/cellb": "catalog:platform",
     "@statewalker/db-sqlite-do": "catalog:",
+    "@statewalker/fsm.process": "catalog:",
     "@statewalker/httpeers-access": "catalog:",
     "@statewalker/httpeers-bridge": "catalog:",
     "@statewalker/httpeers-share": "catalog:",

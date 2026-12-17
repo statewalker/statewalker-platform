@@ -20,6 +20,7 @@ import {
   type ActorApi,
   bindActor,
   bundleFiles,
+  createAgents,
   createEngine,
   createHistory,
   createStateViews,
@@ -38,12 +39,15 @@ import {
   type ProcessModule,
   type RunFiles,
   readBundleFiles,
+  recordedAdapter,
+  recordedCalls,
   requestSurfaces,
+  scriptedAdapter,
   webrunVcs,
 } from "@statewalker/fsm.process";
 import { alarmClock, durableObjectRunLock } from "@statewalker/fsm.process/durable-object";
 import { ID } from "./api.js";
-import { BUNDLES, MODULES } from "./library/index.js";
+import { LIBRARIES } from "./library/index.js";
 import type { ModuleExports } from "./library/types.js";
 
 export type { Actor };
@@ -72,10 +76,21 @@ export function grants(level: Level | undefined, act: Act, actor: string, owner?
   return false;
 }
 
-/** Every parameter of the library's processes: the Start form's drafts (views.ts). A view type
+/** The library sets an app runtime runs one of (the fragment's setting `library`). */
+export type LibrarySet = keyof typeof LIBRARIES;
+export const isLibrarySet = (name: string): name is LibrarySet => Object.hasOwn(LIBRARIES, name);
+
+/** The key in the instance's kv naming the set its app runtime runs (`useLibrary`). */
+export const LIBRARY_KEY = "library";
+
+/** Every parameter of every set's processes: the Start form's drafts (views.ts). A view type
  * declares its fields once, so a published process's new parameters need fields per view (#200). */
 export const PARAMETERS = [
-  ...new Set(BUNDLES.flatMap((b) => Object.keys(b.manifest.parameters?.properties ?? {}))),
+  ...new Set(
+    Object.values(LIBRARIES).flatMap(({ BUNDLES }) =>
+      BUNDLES.flatMap((b) => Object.keys(b.manifest.parameters?.properties ?? {})),
+    ),
+  ),
 ];
 
 /** A process module as the engine runs it (as `importLoader` turns a module into one). */
@@ -88,8 +103,9 @@ const processModule = (m: ModuleExports): ProcessModule => ({
   ...(m.migrations ? { migrations: m.migrations as ProcessModule["migrations"] } : {}),
 });
 
-/** The library's bundles with their modules; any other hash through `fallback`. */
-function libraryLoader(fallback: ProcessLoader): ProcessLoader {
+/** The set's bundles with their modules; any other hash through `fallback`. */
+function libraryLoader(set: LibrarySet, fallback: ProcessLoader): ProcessLoader {
+  const { BUNDLES, MODULES } = LIBRARIES[set];
   const loaded = new Map<string, Promise<LoadedProcess>>();
   return {
     load(hash) {
@@ -124,6 +140,8 @@ export interface EngineHost {
   wake(): Promise<void>;
   /** The id of the next run (`r0001`, …). */
   nextRun(): string;
+  /** The library set it runs. */
+  library: LibrarySet;
   /** The debuggers of this engine (#786): each member's Debug session per target, while the
    * instance is awake (a new instance attaches new ones). */
   debuggers: Map<string, DebuggerState>;
@@ -141,6 +159,15 @@ const tick = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The engines, one per awake instance (its kv: a new instance has a new one). */
 const hosts = new WeakMap<Kv, Promise<EngineHost>>();
+
+/** Makes the instance run `set` (its app runtime's `library` setting): kept in its kv; an engine
+ * of another set already made is dropped, and the next call makes one of this set. */
+export function useLibrary(ctx: ServerContext, set: string) {
+  if (!isLibrarySet(set)) throw new RangeError(`No library ${set}`);
+  if ((ctx.kv.get<string>(LIBRARY_KEY) ?? "apps") === set) return;
+  ctx.kv.put(LIBRARY_KEY, set);
+  hosts.delete(ctx.kv);
+}
 
 /** This instance's engine, made at its first call (it publishes the library and resumes the runs
  * left running, their due timers firing). */
@@ -167,7 +194,12 @@ async function makeHost(ctx: ServerContext): Promise<EngineHost> {
   });
   const history = createHistory(store, { vcs: webrunVcs({ reflog: false }) });
   const views = createStateViews({ surfaces: requestSurfaces });
-  const loader = libraryLoader(importLoader((hash) => readBundleFiles(files, hash)));
+  const set = kv.get<string>(LIBRARY_KEY) ?? "apps";
+  const library = isLibrarySet(set) ? set : "apps";
+  const loader = libraryLoader(
+    library,
+    importLoader((hash) => readBundleFiles(files, hash)),
+  );
   const levels = new Map<string, Level>();
   let api: EngineApi | undefined;
   const ownerOf = async (run: string) => (await api?.run(HOST, run))?.owner;
@@ -186,6 +218,16 @@ async function makeHost(ctx: ServerContext): Promise<EngineHost> {
     loader,
     policy,
     extensions: [history.extension, views.extension],
+    // agent states play their bundle's scripted stand-ins (the examples' agents), as
+    // statewalker-fsm's apps run them; `recorded` replays the calls of the run an alternative
+    // branched from (Restart from here, a registered run's scenarios)
+    agents: createAgents({
+      adapters: {
+        scripted: scriptedAdapter({ loader }),
+        recorded: recordedAdapter(recordedCalls(history)),
+      },
+      default: "scripted",
+    }),
   });
   const hosted = await hostEngine({
     engine,
@@ -194,7 +236,7 @@ async function makeHost(ctx: ServerContext): Promise<EngineHost> {
     // the instance's own lock: an engine made over the same storage after an eviction takes over
     lock: durableObjectRunLock(kv),
     actor: HOST,
-    bundles: Promise.resolve(BUNDLES),
+    bundles: Promise.resolve(LIBRARIES[library].BUNDLES),
   });
   api = hosted.api;
   // a run rests when it ended, or nothing is at work on it and it waits: for a person, a timer,
@@ -226,6 +268,7 @@ async function makeHost(ctx: ServerContext): Promise<EngineHost> {
       for (const { run, live } of await hosted.api.runs(HOST)) if (live) await settle(run);
     },
     debuggers: new Map(),
+    library,
     nextRun() {
       const seq = (kv.get<number>("seq") ?? 0) + 1;
       kv.put("seq", seq);
