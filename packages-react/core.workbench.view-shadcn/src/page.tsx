@@ -38,6 +38,7 @@ import {
   connect,
   content,
   HOST,
+  narrow,
   pageStorages,
   pageVault,
   RUNTIME,
@@ -584,7 +585,7 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
   );
   await run(ShowWorkbench, {});
   // what the client halves do once the page runs (the explorer opens itself)
-  for (const begin of starts) await begin({ run: link.run, content });
+  for (const begin of starts) await begin({ run: link.run, content, narrow });
   // what the application does once the page runs (apps/files' data carried over, for one)
   await afterStart?.(start());
 }

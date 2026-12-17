@@ -12,6 +12,22 @@ export interface ClientContext extends RuntimeLink {
   run(command: string, args?: unknown): Promise<unknown>;
   /** Resources' bytes, by URI, through the runtime's content route. */
   content: ResourceContent;
+  /** A link to the same runtime under the page's token narrowed by `code`: a Biscuit block of
+   * facts and checks (core.access `attenuate`), its values in `params`, never spliced into the
+   * text. A narrowing can only take rights away, so what the runtime allows the link is what both
+   * the page's user and the checks allow. What a sandbox's broker runs a grant with
+   * (statewalker/statewalker-root#848). Optional: a page without session tokens has none. */
+  narrow?(code: string, params?: Readonly<Record<string, string>>): Promise<NarrowedLink>;
+}
+
+/** A link under a narrowed token (`ClientContext.narrow`). */
+export interface NarrowedLink {
+  /** Runs a command under the narrowed token: the runtime's authorizer refuses what its checks
+   * do not allow (a 403). */
+  run(command: string, args?: unknown): Promise<unknown>;
+  /** Revokes the narrowed token, and every token narrowed from it, on the runtime (the runtime's
+   * `revoke`, run with the page's own token): a later `run` is refused. */
+  revoke(): Promise<void>;
 }
 
 export interface ResourceContent {

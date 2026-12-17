@@ -19,6 +19,7 @@ import {
   socketPort,
 } from "@statewalker/core.app-runtime";
 import type { CommandToken } from "@statewalker/core.kernel";
+import { narrower } from "./narrow.js";
 
 const params = new URLSearchParams(location.search);
 export const HOST = params.get("host") ?? "server";
@@ -118,16 +119,27 @@ function tokenFor(name: string): Promise<string> {
 
 const auth = async (name: string) => ({ authorization: `Bearer ${await tokenFor(name)}` });
 
-/** A method of a Durable Object: the runtime's public ones, or, on a debug edge, any listed. */
-export async function call(kind: Kind, name: string, method: string, ...args: unknown[]) {
+/** A method of a Durable Object, with the request's headers (its token). */
+async function callWith(
+  headers: Record<string, string>,
+  kind: Kind,
+  name: string,
+  method: string,
+  args: unknown[],
+) {
   const res = await send(apiPath(kind, method), {
     method: "POST",
-    headers: await auth(name),
+    headers,
     body: JSON.stringify({ name, args }),
   });
   const reply = await res.json();
-  if (reply.error) throw new Error(reply.error);
+  if (reply.error) throw Object.assign(new Error(reply.error), { status: res.status });
   return reply.value ?? undefined;
+}
+
+/** A method of a Durable Object: the runtime's public ones, or, on a debug edge, any listed. */
+export async function call(kind: Kind, name: string, method: string, ...args: unknown[]) {
+  return callWith(await auth(name), kind, name, method, args);
 }
 
 /** Resources' bytes of this page's runtime, by URI: what client halves read and upload. */
@@ -153,6 +165,14 @@ export const content = {
 
 /** A method of this page's app runtime. */
 export const rt = (method: string, ...args: unknown[]) => call("runtime", RUNTIME, method, ...args);
+
+/** A link to this page's runtime under the page's token narrowed by a Biscuit block
+ * (core.a2ui `ClientContext.narrow`): a sandbox's broker runs its grant with it. */
+export const narrow = narrower({
+  token: () => tokenFor(RUNTIME),
+  call: (token, method, ...args) =>
+    callWith({ authorization: `Bearer ${token}` }, "runtime", RUNTIME, method, args),
+});
 
 /** A command by its token: the arguments are checked against the command's type. */
 export const run = <A, R>(command: CommandToken<A, R>, args: A) =>
