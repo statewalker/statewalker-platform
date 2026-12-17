@@ -8,9 +8,10 @@ import { expect, test } from "vitest";
 
 const root = resolve(import.meta.dirname, "..");
 
-/** Run by their binaries or read for their types, never imported. */
+/** Run by their binaries, read for their types, or a test environment, never imported. */
 const TOOLS = new Set([
   "@biomejs/biome",
+  "jsdom",
   "@tailwindcss/cli",
   "@types/node",
   "@types/react",
