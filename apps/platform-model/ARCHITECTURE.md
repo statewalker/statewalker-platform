@@ -44,7 +44,6 @@ This document describes the prototype, now `apps/platform-model` on statewalker-
 ```
 ../../packages/core.kernel/   the platform model, host-free: tokens, registry, handles, workspace, fragment format
 ../../packages/core.app-runtime/   the app runtime: the bodies of the three Durable Objects: runtime, fragment instance, profile
-../../packages/core.runtime-storage/   persistence ports: the JSON kv, the registry of FilesApi backends, the page's storages
 src/hosts/backends.ts              the storage backends every host enables (system.s3/backend)
 ../../packages/core.host.{node,workerd,browser}/   what differs per host: the in-process host, the Workers, files backends
 src/hosts/      the app's entries: its catalog on each host
@@ -453,7 +452,7 @@ await workspace.require(Workbench).ask({
 | `workspace.resolve(uri)` / `resource(uri)`, `resource.view(token, params).open()` | `packages/core.kernel/src/workspace.ts` | URIs and views |
 | `resource.memo(key, compute)` / `changed()` | `packages/core.kernel/src/workspace.ts` | derived values, recomputed after a change |
 | `Settings`, `Vault`, `RuntimeApi` | `packages/core.kernel/src/runtime-api.ts` | what every runtime provides |
-| `registerFilesBackend(name, open)`, `FilesSpec` | `packages/core.runtime-storage/src/files-backends.ts` | FilesApi backends per host |
+| `registerFilesBackend(name, open)`, `FilesSpec` | `packages/core.app-runtime/src/files-backends.ts` | FilesApi backends per host |
 | `runtime.run(id, args)` / `commands()` / `readContent(uri)` / `serve(port)` | `packages/core.app-runtime/src/runtime-cell.ts` | the client surface (the edge: `packages/core.edge/src/edge.ts`, the methods by caller: `src/cells/rpc.ts`), reached from outside through `entry(token, …)` and `admit(token, …)`, which run the authorizer (`@statewalker/core.access`); `serve` serves the view hub to one connection. `call(uri, id, method, args)` and `open` are debug only |
 | `viewType({...})`, `Views` (`open`, `reload`, `close`, `list`) | `packages/core.kernel/src/fragment.ts`, `packages/core.kernel/src/runtime-api.ts` | view types and the hub, for fragments |
 | `ViewHub`, `serve(hub, port)`, `ViewClient` | `packages/core.app-runtime/src/` | the hub, one connection, a subscriber without a screen |

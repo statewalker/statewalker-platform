@@ -51,7 +51,6 @@
     "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/core.edge": "workspace:^",
     "@statewalker/core.kernel": "workspace:^",
-    "@statewalker/core.runtime-storage": "workspace:^",
     "@statewalker/db-sqlite-do": "catalog:",
     "@statewalker/webrun-biscuit": "catalog:platform",
     "@statewalker/webrun-files-node": "catalog:"

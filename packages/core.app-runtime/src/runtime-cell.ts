@@ -103,7 +103,9 @@ import {
   commandOfTool,
   compareVersions,
   contribute,
+  type FilesSpec,
   isVaultRef,
+  type Kv,
   PageFiles,
   type Principal,
   type ProjectDeclaration,
@@ -124,17 +126,12 @@ import {
   Workspace,
 } from "@statewalker/core.kernel";
 import type { ViewRef } from "@statewalker/core.kernel/views";
-import type { FilesSpec } from "@statewalker/core.runtime-storage";
-import {
-  type FramePort,
-  filesBackends,
-  type Kv,
-  PageFilesHub,
-  sqlKv,
-} from "@statewalker/core.runtime-storage";
 import type { Sealed, VaultAnswer, VaultHeader } from "@statewalker/core.vault";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import type { Env } from "./env.js";
+import { filesBackends } from "./files-backends.js";
+import { sqlKv } from "./kv.js";
+import { type FramePort, PageFilesHub } from "./page-files.js";
 import { dropTables } from "./purge.js";
 import { type Port, RuntimeViews } from "./runtime-views.js";
 
@@ -735,7 +732,7 @@ export class RuntimeCell {
   /** The storages pages hold, served over their storage connections. */
   #pageFiles = new PageFilesHub();
 
-  /** Serves one page's storage connection (@statewalker/core.runtime-storage's page-files.ts); returns what stops it. */
+  /** Serves one page's storage connection (page-files.ts); returns what stops it. */
   serveStorage(port: FramePort): () => void {
     return this.#pageFiles.serve(port);
   }
@@ -1697,7 +1694,7 @@ export class RuntimeCell {
       }),
     });
 
-    // The vault: the profile keeps it sealed; a page seals and unseals (@statewalker/core.runtime-storage's page-files.ts),
+    // The vault: the profile keeps it sealed; a page seals and unseals (page-files.ts),
     // and a secret unsealed for this runtime stays in its memory.
     const secret = (key: string) => {
       let value = this.#secrets.get(key);

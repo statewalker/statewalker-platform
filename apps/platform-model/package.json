@@ -57,7 +57,6 @@
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/core.host.workerd": "workspace:^",
     "@statewalker/core.kernel": "workspace:^",
-    "@statewalker/core.runtime-storage": "workspace:^",
     "@statewalker/core.vault": "workspace:^",
     "@statewalker/core.workbench.view-shadcn": "workspace:^",
     "@statewalker/fragment.fsm-process": "workspace:^",

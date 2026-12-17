@@ -2,7 +2,7 @@
 // connection is refused with the reason, S3 errors read as one line, and the DOMParser stand-in
 // reads the XML S3 answers.
 
-import { filesBackends, openFiles } from "@statewalker/core.runtime-storage";
+import { filesBackends, openFiles } from "@statewalker/core.app-runtime";
 import { expect, test } from "vitest";
 import { describeS3Error, installDomParser } from "../src/backend.js";
 

@@ -30,6 +30,12 @@
       "types": "./dist/testing.d.ts",
       "import": "./dist/testing.js",
       "default": "./dist/testing.js"
+    },
+    "./page": {
+      "source": "./src/page.ts",
+      "types": "./dist/page.d.ts",
+      "import": "./dist/page.js",
+      "default": "./dist/page.js"
     }
   },
   "files": [
@@ -50,10 +56,11 @@
     "@statewalker/core.a2ui": "workspace:^",
     "@statewalker/core.access": "workspace:^",
     "@statewalker/core.kernel": "workspace:^",
-    "@statewalker/core.runtime-storage": "workspace:^",
     "@statewalker/core.vault": "workspace:^",
     "@statewalker/db-sqlite-do": "catalog:",
     "@statewalker/webrun-files": "catalog:",
+    "@statewalker/webrun-files-rpc": "catalog:",
+    "@statewalker/webrun-files-sqlite": "catalog:",
     "@statewalker/webrun-views": "catalog:"
   },
   "devDependencies": {
@@ -63,5 +70,10 @@
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
-  "sideEffects": false
+  "sideEffects": [
+    "./src/files-backends.ts",
+    "./src/index.ts",
+    "./dist/files-backends.js",
+    "./dist/index.js"
+  ]
 }

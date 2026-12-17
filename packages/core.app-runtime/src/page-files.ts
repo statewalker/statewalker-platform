@@ -10,41 +10,20 @@
 // The protocol is webrun-files-rpc's (one call per method, content in chunks), as JSON frames:
 //   runtime -> page  { id, spec, method, args }
 //   page -> runtime  { id, value } | { id, error }
-// The same connection carries the runtime's vault requests (src/vault/vault-client.ts): the page
+// The same connection carries the runtime's vault requests (core.vault): the page
 // holds the vault's key, so it seals the secrets the runtime keeps and unseals them for it:
 //   runtime -> page  { id, vault: VaultRequest }
 // Bytes travel as { $bytes: base64 }. A call waits at most 30 s; with no page connected it fails
 // at once, and the explorer shows the error under the storage's root (the files are where the
 // page keeps them, nowhere else).
 
-import { fromBase64, toBase64 } from "@statewalker/core.kernel";
-import type { VaultAgent, VaultAnswer, VaultRequest } from "@statewalker/core.vault";
-import type { FilesApi } from "@statewalker/webrun-files";
-import { type FilesRpc, newFilesRpcServer } from "@statewalker/webrun-files-rpc";
-import type { FilesSpec } from "./files-backends.js";
+import type { VaultAnswer, VaultRequest } from "@statewalker/core.vault";
+import type { FilesRpc } from "@statewalker/webrun-files-rpc";
+import { decode, encode, type FramePort } from "./page-protocol.js";
 
-export const isPageBackend = (backend: string) => backend.startsWith("page-");
+export type { FramePort };
 
-/** One end of a socket or a MessagePort, as both hubs use it. */
-export interface FramePort {
-  postMessage(data: string): void;
-  addEventListener(type: "message", listener: (e: { data: unknown }) => void): void;
-  start?(): void;
-}
-
-/** JSON with bytes: a Uint8Array becomes { $bytes: base64 } and back. */
-const encode = (value: unknown) =>
-  JSON.stringify(value, (_, v) =>
-    v instanceof Uint8Array
-      ? { $bytes: toBase64(v) }
-      : ArrayBuffer.isView(v) && !(v instanceof DataView)
-        ? { $bytes: toBase64(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)) }
-        : v,
-  );
-const decode = (text: string) =>
-  JSON.parse(text, (_, v) =>
-    v && typeof v === "object" && typeof v.$bytes === "string" ? fromBase64(v.$bytes) : v,
-  );
+import type { FilesSpec } from "@statewalker/core.kernel";
 
 type Pending = {
   resolve(v: unknown): void;
@@ -121,51 +100,4 @@ export class PageFilesHub {
       page.postMessage(encode({ id, ...message }));
     });
   }
-}
-
-/** The page's end: opens each storage once (`open`) and answers the runtime's calls with a
- * FilesRpc server over it; answers its vault requests with `vault`, if this end holds one. */
-export function servePageFiles(
-  port: FramePort,
-  open: (spec: FilesSpec) => Promise<FilesApi>,
-  vault?: VaultAgent,
-): void {
-  const servers = new Map<string, Promise<ReturnType<typeof newFilesRpcServer>>>();
-  const serverOf = (spec: FilesSpec) => {
-    const key = `${spec.backend}:${spec.root ?? spec.handle}`;
-    let server = servers.get(key);
-    if (!server) {
-      server = open(spec).then((fs) => newFilesRpcServer({ fs }));
-      servers.set(key, server);
-      server.catch(() => servers.delete(key)); // a refused grant may be granted later
-    }
-    return server;
-  };
-  port.addEventListener("message", async ({ data }) => {
-    const {
-      id,
-      spec,
-      method,
-      args,
-      vault: request,
-    } = decode(String(data)) as {
-      id: number;
-      spec: FilesSpec;
-      method: keyof FilesRpc;
-      args: unknown[];
-      vault?: VaultRequest;
-    };
-    try {
-      if (request) {
-        if (!vault) throw new Error("This client holds no vault");
-        return port.postMessage(encode({ id, value: await vault.answer(request) }));
-      }
-      const rpc = await serverOf(spec);
-      const value = await (rpc[method] as (...a: unknown[]) => Promise<unknown>)(...args);
-      port.postMessage(encode({ id, value: value ?? null }));
-    } catch (e) {
-      port.postMessage(encode({ id, error: String((e as Error)?.message ?? e) }));
-    }
-  });
-  port.start?.();
 }

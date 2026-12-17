@@ -61,7 +61,7 @@ export function runtimeWorker(catalog: Catalog): RuntimeWorker {
     }
 
     /** A subscriber connection to the view hub (/ws/runtime/…), or a page's storage connection
-     * (/ws/storage/…: the storages it holds, @statewalker/core.runtime-storage's page-files.ts). */
+     * (/ws/storage/…: the storages it holds, @statewalker/core.app-runtime's page-files.ts). */
     fetch(request: Request): Response {
       if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket")
         return new Response("expected a WebSocket upgrade", { status: 426 });

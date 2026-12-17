@@ -9,8 +9,9 @@
 // It stores a header (salt, wrapped data key) and sealed values; the client unlocks
 // (core.vault). So nothing here can read a secret, before or after eviction.
 
-import { type Kv, sqlKv } from "@statewalker/core.runtime-storage";
+import type { Kv } from "@statewalker/core.kernel";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
+import { sqlKv } from "./kv.js";
 
 export class ProfileCell {
   readonly kv: Kv;

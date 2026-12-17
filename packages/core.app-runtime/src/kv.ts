@@ -4,11 +4,8 @@
 // Replaces: kernel-legacy.core RuntimeStorage, workspace.core json-per-key-store, system.profile's
 // Web Storage wrapper — three storage shapes for the same need.
 
-import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
-
-export type { Kv } from "@statewalker/core.kernel";
-
 import type { Kv } from "@statewalker/core.kernel";
+import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 
 export function sqlKv(sql: DoSqlStorage["sql"]): Kv {
   sql.exec("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)");
