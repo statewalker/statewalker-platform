@@ -2,7 +2,7 @@
 // this build, its runtime `alice/files` of the Files application unless the address names
 // another (`?runtime=`, `?app=`), seeded with a few files when new.
 import { startPage } from "@statewalker/core.workbench.view-shadcn";
-import { WriteFile } from "@statewalker/system.files/api";
+import { ID as FILES, WriteFile } from "@statewalker/system.files/api";
 import { filesApp } from "../apps/files.ts";
 import { type DirectoryLike, migrateFilesAppData } from "./files-app-data.ts";
 
@@ -21,8 +21,11 @@ startPage({
   base: new URL(".", import.meta.url),
   runtime: "alice/files",
   application: filesApp.id,
-  // a new runtime's first files
-  async onCreate({ run }) {
+  // a new runtime's first files, when its application has files (the processes and assistant
+  // applications have none)
+  async onCreate({ run, rt }) {
+    const { fragments } = (await rt("describe")) as { fragments: string[] };
+    if (!fragments.includes(FILES)) return;
     for (const [uri, text] of Object.entries(SEED)) await run(WriteFile, { uri, text });
   },
   // a file of the notes project says only its path in its tab

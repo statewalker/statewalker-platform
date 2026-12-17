@@ -1,0 +1,250 @@
+// The processes application on every host (statewalker-root#792): statewalker-fsm's explorer
+// end-to-end tests that the fragment's stand-in engine can run, as step 18 of the scenario
+// (scripts/scenario.ts, through each host's edge and view hub) and, in the browser host, as
+// step 28: the page driven by clicks (`processesPageChecks`). Each check names the test of
+// statewalker-fsm's apps/fsm-process-explorer/test/e2e.test.ts it ports (the debugger's
+// "cancels a live run" too); test/processes-app.test.ts holds them in process.
+
+import assert from "node:assert/strict";
+import type { Port } from "@statewalker/core.app-runtime";
+import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import {
+  ShowProcesses,
+  ShowRuns,
+  StartRun,
+  TerminateRun,
+} from "@statewalker/fragment.fsm-process/api";
+import type { Browser } from "playwright-core";
+
+// biome-ignore lint/suspicious/noExplicitAny: the runtime's answers and the page's window, untyped
+type Json = any;
+
+export const PROCESSES_APP = "org.statewalker.app.processes";
+const P = "alice/processes";
+const LIBRARY = "fsm-processes-alice";
+const START = "fsm-start-alice-review";
+const RUNS = "fsm-runs-alice";
+
+type Rt = (name: string, method: string, ...args: unknown[]) => Promise<Json>;
+
+/** Step 18: the explorer's tests on this host, as alice (the runtime's owner); with the edge, a
+ * writer and a reader too. `restart` puts every object to sleep, as the host restarts. */
+export async function processesSteps({
+  rt,
+  connect,
+  restart,
+  edge,
+  show,
+}: {
+  rt: Rt;
+  connect: (runtime: string) => Promise<Port>;
+  restart: () => Promise<unknown>;
+  edge?: {
+    fetch: (request: Request) => Promise<Response>;
+    login: (user: string) => Promise<string>;
+  };
+  show: (label: string, value: unknown) => void;
+}) {
+  await rt(P, "create", { id: P, owner: "alice", application: PROCESSES_APP });
+  const run = (command: { id: string }, args: object = {}) => rt(P, "run", command.id, args);
+  const open = async () => {
+    const t = new Subscriber("processes", await connect(P));
+    await run(ShowProcesses);
+    await run(ShowRuns);
+    await t.until(() => t.model(LIBRARY)?.processes && t.model(RUNS)?.runs);
+    return t;
+  };
+  const start = async (t: Subscriber, title: string) => {
+    await t.act(LIBRARY, "choose", { process: "review" });
+    await t.until(() => t.model(START)?.process);
+    await t.write(START, "/draft/title", title);
+    const before = new Set(t.stub.surfaceIds());
+    assert.deepEqual(await t.act(START, "start"), { ok: true });
+    const opened = () =>
+      t.stub.surfaceIds().find((id: string) => id.startsWith("fsm-run-alice-") && !before.has(id));
+    await t.until(() => opened());
+    const view = opened() as string;
+    await t.until(() => t.model(view)?.run?.status === "running");
+    return view;
+  };
+
+  // "lists the library and starts a process from a form generated from its parameter schema"
+  let t = await open();
+  show(
+    "library",
+    t.model(LIBRARY).processes.map((p: Json) => p.name),
+  );
+  assert.deepEqual(
+    t.model(LIBRARY).processes.map((p: Json) => p.name),
+    ["greet", "review"],
+  );
+  await t.act(LIBRARY, "choose", { process: "review" });
+  await t.until(() => t.model(START)?.process);
+  await t.act(START, "start");
+  await t.until(() => /title/.test(t.model(START).status));
+  show("an empty required parameter is refused", t.model(START).status);
+  const first = await start(t, "Q4 report");
+  await t.until(() => t.model(RUNS).runs.length === 1);
+  show(
+    "runs",
+    t.model(RUNS).runs.map((r: Json) => [r.process, r.status, r.requests.length]),
+  );
+  assert.equal(t.model(RUNS).runs[0].requests[0].message, "Approve this?");
+
+  // "answers requests of every kind: questions, files, approval, …" (the stand-in's: an approval)
+  await t.act(first, "answer", { key: "approved", value: true });
+  await t.until(() => t.model(first).run.status === "completed");
+  show("approved", t.model(first).run.status);
+
+  // "declines a request with a reason"
+  const second = await start(t, "Q1");
+  await t.act(second, "decline", { key: "approved", reason: "Not mine" });
+  await t.until(() => t.model(second).run.status === "completed");
+  show("declined with a reason", t.model(second).run.status);
+
+  // "terminates a run"
+  const third = await start(t, "Q2");
+  await t.act(third, "terminate", { run: t.model(third).run.run });
+  await t.until(() => t.model(third).run.status === "terminated");
+  show("terminated", t.model(third).run.status);
+
+  // "cancels a live run" (the debugger's), then "keeps its runs across a reload"
+  const fourth = await start(t, "Q3");
+  await t.act(fourth, "cancel", { run: t.model(fourth).run.run });
+  await t.until(() => t.model(fourth).run.status === "cancelled");
+  t.stub.close();
+  t = await open();
+  const statuses = t.model(RUNS).runs.map((r: Json) => r.status);
+  show("after a reload (a new connection)", statuses);
+  assert.deepEqual(statuses, ["cancelled", "terminated", "completed", "completed"]);
+
+  // "resumes the runs left running by a restart, so their requests can be answered"
+  const left = (await run(StartRun, { process: "review", params: { title: "Q5" } })).run;
+  t.stub.close();
+  await restart();
+  t = await open();
+  assert.equal(t.model(RUNS).runs.find((r: Json) => r.run === left)?.status, "running");
+  await t.act(RUNS, "open", { run: left });
+  const view = `fsm-run-alice-${left}`;
+  await t.until(() => t.model(view)?.requests?.length === 1);
+  await t.act(view, "answer", { key: "approved", value: false });
+  await t.until(() => t.model(view).run.status === "completed");
+  show("a run left running by a restart, answered", t.model(view).run.status);
+  t.stub.close();
+
+  if (edge) {
+    // a writer starts and may not terminate; a reader sees and may not start (ADR point 5)
+    const post = async (user: string, method: string, ...args: unknown[]) => {
+      const res = await edge.fetch(
+        new Request(`http://local/api/runtime/${method}`, {
+          method: "POST",
+          headers: { authorization: `Bearer ${await edge.login(user)}` },
+          body: JSON.stringify({ name: P, args }),
+        }),
+      );
+      return { status: res.status, ...((await res.json()) as Json) };
+    };
+    assert.equal((await post("alice", "share", "bob", "write")).status, 200);
+    assert.equal((await post("alice", "share", "carol", "read")).status, 200);
+    const bobs = await post("bob", "run", StartRun.id, {
+      process: "review",
+      params: { title: "B" },
+    });
+    assert.equal(bobs.value?.status, "running", JSON.stringify(bobs));
+    const refused = await post("bob", "run", TerminateRun.id, { run: bobs.value.run });
+    assert.notEqual(refused.status, 200);
+    const carols = await post("carol", "run", StartRun.id, { process: "review", params: {} });
+    assert.equal(carols.status, 403);
+    show("a writer may not terminate, a reader may not start", [refused.status, carols.status]);
+    await post("alice", "share", "bob", null);
+    await post("alice", "share", "carol", null);
+  }
+}
+
+/** Step 28: the processes application's page on the browser host, driven by clicks (the
+ * explorer's tests as a person runs them). `origin` serves the page; the tab runs CellB. */
+export async function processesPageChecks(browser: Browser, origin: string, shots: string) {
+  console.log("\n28. The processes application in the page, driven by clicks (#792)");
+  const page = await (await browser.newContext()).newPage();
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const RT = "dave/processes";
+  const load = async () => {
+    await page.goto(`${origin}/?host=browser&runtime=${RT}&app=${PROCESSES_APP}`);
+    await page.evaluate(() => (window as Json).pm.booted);
+  };
+  try {
+    await load();
+    const panel = (id: string) => page.locator(`[data-panel="${id}"]`);
+    const library = panel("fsm-processes-dave");
+    const runs = panel("fsm-runs-dave");
+    const start = panel("fsm-start-dave-review");
+    /** The view of the `n`th run of this runtime (r0001, …). */
+    const run = (n: number) => panel(`fsm-run-dave-r${String(n).padStart(4, "0")}`);
+    /** Brings a DockView tab to the front, by its title. */
+    const front = (title: string) =>
+      page
+        .locator(".dv-tab")
+        .filter({ hasText: new RegExp(`^${title}$`) })
+        .click();
+    const startReview = async (title: string) => {
+      await library.getByRole("button", { name: "Start review" }).click();
+      await start.getByLabel("title (required)").fill(title);
+      await start.getByRole("button", { name: "Start", exact: true }).click();
+    };
+
+    // "lists the library and starts a process from a form generated from its parameter schema"
+    await library.getByText("Asks for an approval").waitFor();
+    await library.getByRole("button", { name: "Start review" }).click();
+    await start.getByRole("button", { name: "Start", exact: true }).click();
+    await start.getByText("review: title is required").waitFor();
+    await startReview("Q4 report");
+    await run(1).getByTestId("run-status").getByText("running").waitFor();
+    await front("Runs");
+    const row = (n: number) => runs.locator(`tr[data-run="r${String(n).padStart(4, "0")}"]`);
+    await row(1).getByText("Approve this?").waitFor();
+    console.log(
+      "   an empty title refused; started from the Start form; the runs list shows its request",
+    );
+
+    // "answers requests of every kind: …" (an approval)
+    await front("review r0001");
+    await run(1)
+      .getByRole("region", { name: "Requests" })
+      .getByRole("button", { name: "Approve" })
+      .click();
+    await run(1).getByTestId("run-status").getByText("completed").waitFor();
+    await front("Runs");
+    await row(1).getByText("completed").waitFor();
+    console.log("   approved: the run and the runs list say completed");
+
+    // "declines a request with a reason"
+    await startReview("Q1");
+    const requests = run(2).getByRole("region", { name: "Requests" });
+    await requests.getByLabel("Reason").fill("Not mine");
+    await requests.getByRole("button", { name: "Decline" }).click();
+    await run(2).getByTestId("run-status").getByText("completed").waitFor();
+    console.log("   declined with a reason");
+
+    // "terminates a run": Terminate asks first, then the run ends and the button goes
+    await startReview("Q2");
+    await run(3).getByTestId("run-status").getByText("running").waitFor();
+    await run(3).getByRole("region", { name: "Requests" }).waitFor();
+    await page.screenshot({ path: `${shots}processes.png` });
+    await run(3).getByRole("button", { name: "Terminate the run" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Terminate the run" }).click();
+    await run(3).getByTestId("run-status").getByText("terminated").waitFor();
+    assert.equal(await run(3).getByRole("button", { name: "Terminate the run" }).count(), 0);
+    console.log(`   terminated after the AlertDialog (a run waiting: ${shots}processes.png)`);
+
+    // "keeps its runs across a reload"
+    await load();
+    await front("Runs");
+    await row(3).getByText("terminated").waitFor();
+    assert.equal(await runs.locator("tr[data-run]").count(), 3);
+    console.log("   the runs kept across a reload");
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.context().close();
+  }
+}

@@ -42,7 +42,7 @@ The rounds before (NOTES.md §11–§13) built:
   subscriber connection (a tab, an agent) gets them as A2UI surfaces;
 - a page in React, shadcn/ui and Tailwind, with DockView panels themed by the same tokens.
 
-## One scenario, seventeen checks, five hosts
+## One scenario, eighteen checks, five hosts
 
 One scenario ([scripts/scenario.ts](scripts/scenario.ts)) runs on five hosts (in process, workerd, CellB on
 Node, CellB in a browser tab, and the Cloudflare deployment under `wrangler dev`) and checks each step:
@@ -114,6 +114,13 @@ Node, CellB in a browser tab, and the Cloudflare deployment under `wrangler dev`
     answers 404. The rest is tested in process (`test/access.test.ts`): roles and teams, path rules
     for the runtime and per project, the files commands walking a caller's guarded storage, an
     instance's `access/check`, the safety net over replies and view frames, consent per runtime.
+18. **The processes application** (statewalker/statewalker-root#792, [scripts/processes.ts](scripts/processes.ts)):
+    statewalker-fsm's explorer tests that the fragment's stand-in engine can run, in
+    `alice/processes`: the library, a Start form refusing an empty required parameter, a run
+    started; its request approved; another declined with a reason; one terminated, one cancelled;
+    the runs kept across a new connection; a run left running by a restart, then answered; with an
+    edge, a writer may not terminate and a reader may not start. Below, "The processes
+    application", says what is ported and what waits.
 
 In the browser run, the Files application's page is then driven by clicks, with an agent
 connected to the same runtime (steps 16–22):
@@ -142,8 +149,41 @@ app with a WebSocket. Dirk shares the app from his Sharer view and invites Claud
 joins, and the app shows in a session origin of its own (`ps-<name>.localhost`, the session shell
 served by `servePage`'s `hosts`), its WebSocket over the mesh; Dirk revokes her and she is told.
 
+Then (step 28) the processes application's page (`?app=org.statewalker.app.processes`) by
+clicks: the library in the left column, an empty title refused in the Start form, a run started,
+its request approved in the run's view and the runs list following, another declined with a
+reason, Terminate behind its AlertDialog, and the runs kept across a reload.
+
 Screenshots go to `data/browser.png`, `data/browser-phone.png`, `data/browser-pdf.png`,
-`data/files-*.png` and `data/peershare-*.png`.
+`data/files-*.png`, `data/peershare-*.png` and `data/processes.png`.
+
+## The processes application
+
+`processesApp` (`apps/processes.ts`, `org.statewalker.app.processes`) is statewalker-fsm's
+`apps/fsm-process-explorer` and `apps/fsm-process-debugger` as one application on the platform
+(statewalker/statewalker-root#792; one application, decided on #645 Q2): the workbench and the
+fragment [org.statewalker.fsm-process](../../fragments/org.statewalker.fsm-process).
+**statewalker-root#792 stays open**: it is blocked on #785 (the real engine in the fragment; the
+engine is not on npm, #669) and #786 (the debugger's panels as workbench views), and
+statewalker-fsm's two apps are not retired until their suites run here.
+
+Ported, over the fragment's stand-in engine (`review` stands for the apps' Expense, `greet` for
+their Hello), each test named after the one it ports: in process in
+[test/processes-app.test.ts](test/processes-app.test.ts), on every host as step 18, and in the
+browser's page by clicks as step 28.
+
+| statewalker-fsm test | Here |
+|---|---|
+| explorer: lists the library and starts a process from a form generated from its parameter schema | ported (a required parameter refused) |
+| explorer: answers requests of every kind: questions, files, approval, with a file preview | the approval only; questions, files and the preview wait on #785 |
+| explorer: declines a request with a reason | ported |
+| explorer: terminates a run | ported (an owner's act; Terminate behind an AlertDialog) |
+| explorer: keeps its runs across a reload | ported |
+| explorer: resumes the runs left running by a restart, so their requests can be answered | ported (every object put to sleep) |
+| debugger: cancels a live run | ported (the run's view) |
+| explorer: downloads an ended run's files; sub-processes; the graph view; a run another tab holds; the themes and the narrow page; `examples.test.ts` | wait on #785 (the real engine) |
+| debugger: every other test (definitions, Run control, the cursor, breakpoints, watches, the console, restart from here, the run tree, the timeline, panels in tabs, history downloads; `examples.test.ts`, `docsite.test.ts`) | wait on #786 (the debugger's panels) and #785 |
+
 
 ## How to run it
 
@@ -243,7 +283,7 @@ which is why esbuild stays in `devDependencies`.
 | `../../fragments/<name>/assets/` | a fragment's files (icons), declared in its `index.ts` (`assets`), served as `web/build/fragments/<id>/assets/` |
 | `web/` | the Files application's page: `main.tsx` (`startPage` with its runtime, application and first files), `styles.css` (Tailwind: the page package, the fragments, webrun-views-react), `index.html`, and `cellb-host.ts` (CellB in a Dedicated Worker) |
 | `../../packages-react/core.workbench.view-shadcn/src/` (`@statewalker/core.workbench.view-shadcn`) | the platform's page: `page.tsx` (DockView, the phone stack, `startPage`), `components.tsx` (the registry: webrun-views-react's components and the platform's own types), `workbench.tsx`, `files-components.tsx`, `settings-dialog.tsx`, `vault.tsx`, `platform.ts` (the transports), `page-storages.ts` |
-| `scripts/` | the application's own: `build.ts` (its folder, catalog, fragment folders and vendored files on `appBuilder`), `run.ts` (its hosts), `scenario.ts` and `phone.ts` (what each host must do), `s3-target.ts`, `cellb-project.ts`, `cellb-server.ts` |
+| `scripts/` | the application's own: `build.ts` (its folder, catalog, fragment folders and vendored files on `appBuilder`), `run.ts` (its hosts), `scenario.ts`, `phone.ts` and `processes.ts` (what each host must do), `s3-target.ts`, `cellb-project.ts`, `cellb-server.ts` |
 | `../../packages/devkit.app-shell.node/src/` (`@statewalker/devkit.app-shell.node`) | `build.ts` (`appBuilder`: the Worker, the Cloudflare deployment, the page), `ws-server.ts` (a Node server's WebSocket upgrade and bridge), `file-do-storage.ts` (Durable Object storages in files) |
 | `test/` | Vitest suites; `token-types.ts` is checked by `tsc`, not run |
 

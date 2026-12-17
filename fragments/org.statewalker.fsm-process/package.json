@@ -51,6 +51,7 @@
     "@statewalker/core.kernel": "workspace:^",
     "@statewalker/core.workbench.view-shadcn": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
+    "@statewalker/system.workbench": "workspace:^",
     "@statewalker/ui.view.shadcn": "workspace:^",
     "@statewalker/webrun-views": "catalog:",
     "@statewalker/webrun-views-react": "catalog:"

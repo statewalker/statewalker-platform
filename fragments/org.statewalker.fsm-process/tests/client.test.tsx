@@ -88,7 +88,7 @@ it("registers the explorer's components and places its surfaces", () => {
   const infos = surface.mock.calls.map((c) => c[0]);
   const of = (id: string) => infos.filter((i) => i.match(id));
   expect(of(`${viewPrefixes.library}alice`)).toEqual([
-    expect.objectContaining({ zone: "aside", icon: "workflow" }),
+    expect.objectContaining({ zone: "side", icon: "workflow" }),
   ]);
   expect(of(`${viewPrefixes.runs}alice`)).toEqual([expect.objectContaining({ icon: "list" })]);
   const run = of(`${viewPrefixes.run}alice-r0001`);
@@ -226,14 +226,27 @@ it("RunView: a reader, or an ended run, offers no act; a refusal is an alert", (
   expect(screen.getByRole("alert").textContent).toContain("run.cancel");
 });
 
-it("opens the member's Processes and Runs once the page runs", async () => {
+it("opens the member's Runs, then Processes (left of them), once the page runs", async () => {
   const { start } = await import("../client/client.js");
   const ran: unknown[] = [];
   await start?.({
     run: async (command: string, args: unknown) => ran.push([command, args]),
   } as never);
   expect(ran).toEqual([
-    ["org.statewalker.fsm-process/show-processes", {}],
     ["org.statewalker.fsm-process/show-runs", {}],
+    ["org.statewalker.fsm-process/show-processes", {}],
   ]);
+});
+
+it("RunView: an ended instance shows its status where its active states were", () => {
+  const { props } = clientWith({
+    labels,
+    run: { ...review, status: "terminated", live: false },
+    instances: [{ instance: "root", path: [], status: "terminated" }],
+    requests: [],
+    can: { answer: true, cancel: true, terminate: true },
+    status: "",
+  });
+  render(<RunView {...props} />);
+  expect(screen.getByLabelText("Active states").textContent).toBe("root: terminated");
 });

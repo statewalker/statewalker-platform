@@ -21,4 +21,4 @@ An application lists it in its catalog; a person opens View › Processes, an ag
 
 ## Test
 
-`tests/contract.test.ts` (the fragment and its api), `tests/engine.test.ts` (levels map onto the engine; required parameters, answer, decline, terminate) and `tests/client.test.tsx` (the client half in jsdom). The explorer's views, ownership and levels run in `apps/platform-model/test/fsm-process.test.ts`. `pnpm test`.
+`tests/contract.test.ts` (the fragment and its api), `tests/engine.test.ts` (levels map onto the engine; required parameters, answer, decline, terminate) and `tests/client.test.tsx` (the client half in jsdom). The explorer's views, ownership, levels and languages run in `apps/platform-model/test/fsm-process.test.ts`; the processes application's end-to-end tests (statewalker-fsm's explorer tests the stand-in can run) in `apps/platform-model/test/processes-app.test.ts`, on every host in its scenario (`scripts/processes.ts`), and by clicks in the browser. `pnpm test`.
