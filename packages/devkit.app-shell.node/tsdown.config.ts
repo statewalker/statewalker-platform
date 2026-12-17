@@ -1,7 +1,7 @@
 import { defineConfig } from "tsdown";
 
 export default defineConfig({
-  entry: ["src/index.ts"],
+  entry: ["src/index.ts", "src/hosts/index.ts", "src/hosts/cellb-server.ts"],
   unbundle: true,
   format: ["esm"],
   dts: true,

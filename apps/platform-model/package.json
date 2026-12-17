@@ -21,7 +21,6 @@
     "cloudflare": "node scripts/run.ts cloudflare"
   },
   "devDependencies": {
-    "@aws-sdk/client-s3": "catalog:",
     "@biomejs/biome": "catalog:platform",
     "@chainsafe/libp2p-noise": "catalog:",
     "@chainsafe/libp2p-yamux": "catalog:",
@@ -32,7 +31,6 @@
     "@libp2p/websockets": "catalog:",
     "@modelcontextprotocol/sdk": "catalog:",
     "@sqlite.org/sqlite-wasm": "catalog:",
-    "@statewalker/cellb": "catalog:platform",
     "@statewalker/db-sqlite-do": "catalog:",
     "@statewalker/fsm.process": "catalog:",
     "@statewalker/httpeers-access": "catalog:",
@@ -46,7 +44,6 @@
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@types/ws": "catalog:",
-    "dockview-react": "catalog:",
     "jpeg-js": "catalog:",
     "jsdom": "catalog:",
     "libp2p": "catalog:",
@@ -103,7 +100,6 @@
     "@statewalker/system.s3": "workspace:^",
     "@statewalker/system.s3.l10n": "workspace:^",
     "@statewalker/system.workbench": "workspace:^",
-    "@statewalker/system.workbench.l10n": "workspace:^",
-    "@statewalker/ui.view.shadcn": "workspace:^"
+    "@statewalker/system.workbench.l10n": "workspace:^"
   }
 }

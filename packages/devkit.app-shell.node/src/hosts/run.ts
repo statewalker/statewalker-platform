@@ -1,0 +1,629 @@
+// An application's cross-host scenario on each host, and its page for a person
+// (statewalker-platform#338; moved from apps/platform-model's scripts/run.ts and cellb-project.ts).
+// An application's `scripts/run.ts` names its folder, catalog and builds (`HostApp`) and the part of
+// the scenario that is its own; this module starts the host, gives the scenario the host's JSON
+// API, connections and sleep, and stops the host.
+//
+//   node     the cells in this process (@statewalker/core.host.node); sleep = drop every live cell
+//   workerd  `workerd serve` with a generated config.capnp over the application's Worker
+//            (`buildWorkerd`); only the `sqlite` files backend; sleep = process restart; storage
+//            on disk in data/workerd
+//   cloudflare  `wrangler dev` (local mode) over the Cloudflare deployment `buildCloudflare`
+//            generates from the catalog: the app runtime's Worker with service bindings to one
+//            Worker per fragment server half (statewalker/statewalker-root#742); sleep = process
+//            restart; storage in data/cloudflare
+//   cellb    @statewalker/cellb's loadProject over wrangler.jsonc, in this process; sleep = close
+//            the project and load it again over the same data directory (data/cellb)
+//   bun      CellB on Bun: ./cellb-server.ts in a Bun process over the same Worker, reached over
+//            HTTP and WebSockets; sleep = process restart; storage in data/bun
+//   browser  CellB in a Dedicated Worker of a headless Chromium page (web/, built into web/build);
+//            the scenario's calls go through the page (`window.pm`); sleep = reload the page; the
+//            scenario is given the page too, to drive it by clicks
+//
+// The scenario's subscriber connections to a runtime's view hub, per host: a MessageChannel in
+// process, a WebSocket to /ws/runtime/<name> on workerd, the same upgrade through CellB's
+// `project.fetch` on Node, and in the browser the page's own connection, bridged to this process.
+
+import { type ChildProcess, spawn } from "node:child_process";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import type { Server } from "node:http";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import { hex } from "@statewalker/core.access";
+import { connectionPath, type Port, socketPort } from "@statewalker/core.app-runtime";
+import type { Catalog } from "@statewalker/core.kernel";
+import { generateKeypair } from "@statewalker/webrun-biscuit";
+import type { Browser, Page } from "playwright-core";
+import { fileDoStorages } from "../file-do-storage.js";
+import { type ServePageOptions, servePage as serveAppPage } from "../serve-page.js";
+import {
+  type Api,
+  devLogin,
+  type Fetcher,
+  type Mounted,
+  nodeMount,
+  type S3Target,
+  s3Target,
+  userOf,
+  viaFetch,
+} from "./kit.js";
+
+// biome-ignore lint/suspicious/noExplicitAny: the page's window and JSON replies
+type Json = any;
+
+type ConnectionKind = Parameters<typeof connectionPath>[0];
+
+/** The hosts a scenario runs on. */
+export const HOSTS = ["node", "workerd", "cloudflare", "cellb", "bun", "browser"] as const;
+export type Host = (typeof HOSTS)[number];
+
+/** An application, as its scripts give it: its folder, its catalog and its builds. */
+export interface HostApp {
+  /** The application's folder (ends with "/"): web/, workerd/, wrangler.jsonc, data/. */
+  root: string;
+  /** Its name: the Cloudflare Workers' prefix and the Durable Objects' unique keys. */
+  name: string;
+  catalog: Catalog;
+  buildWorkerd(): Promise<unknown>;
+  buildWeb(): Promise<unknown>;
+  buildCloudflare(prefix: string): Promise<{ folders: string[] }>;
+  /** The storage backends the application enables beside the host's own (its
+   * src/hosts/backends.ts), imported before an in-process host starts. */
+  backends?(): Promise<unknown>;
+  /** Hosts its page server serves from a folder of their own (a fragment's session origins). */
+  hosts?: ServePageOptions["hosts"];
+}
+
+/** The page of the browser host, for a scenario that drives it. */
+export interface HostPage {
+  browser: Browser;
+  page: Page;
+  /** Where the page is served: `http://127.0.0.1:<port>`. */
+  origin: string;
+  /** Loads the page with `?host=browser&debug=1&<query>` and waits until it booted. */
+  open(query: string): Promise<void>;
+}
+
+/** What a scenario is given on a host. */
+export interface HostRun {
+  host: Host;
+  /** A Durable Object's `call`, through the host's edge (or the page's, in the browser). */
+  api: Api;
+  /** A subscriber connection to a runtime's view hub (a WebSocket, a MessagePort), or, `storage`,
+   * a page's storage connection to it, or `events`, its runtime events. */
+  connect(runtime: string, kind?: "runtime" | "events" | "storage"): Promise<Port>;
+  /** Puts every object to sleep: the host restarts. */
+  restart(): Promise<unknown>;
+  /** The host's extra storages to try; their files are checked on the host's own disk. */
+  mounts: Mounted[];
+  /** An S3 endpoint and a bucket the scenario may write under its own prefix. */
+  s3?: S3Target;
+  /** The edge itself (not in the browser): its requests, and a session token per user. */
+  edge?: { fetch: Fetcher; login: (user: string) => Promise<string> };
+  /** The browser host's page. */
+  page?: HostPage;
+}
+
+export type Scenario = (run: HostRun) => Promise<void>;
+
+/** The gateway's root key pair for one run (the Worker holds it, as secret bindings), and the
+ * development issuer on. */
+export const authVars = (): Record<string, string> => {
+  const keys = generateKeypair();
+  return {
+    AUTH_PUBLIC_KEY: hex(keys.publicKey),
+    AUTH_SECRET_KEY: hex(keys.secretKey),
+    AUTH_DEV: "1",
+  };
+};
+
+/** A CellB project folder for an application's Worker: its wrangler.jsonc with `vars` added (the
+ * auth key pair always), `main` the Worker `buildWorkerd` bundles for CellB
+ * (workerd/worker-node.js), by its absolute path, so the folder may be anywhere (CellB reads the
+ * config from the folder). The key pair is written once: every process that loads the folder
+ * signs and checks tokens with it. */
+export function cellbProject(root: string, folder: string, vars: Record<string, string> = {}) {
+  mkdirSync(folder, { recursive: true });
+  const config = JSON.parse(
+    readFileSync(`${root}wrangler.jsonc`, "utf8").replace(/^\s*\/\/.*$/gm, ""),
+  );
+  writeFileSync(
+    `${folder}/wrangler.json`,
+    JSON.stringify({
+      ...config,
+      main: `${root}workerd/worker-node.js`,
+      vars: { ...config.vars, ...authVars(), ...vars },
+    }),
+  );
+  return folder;
+}
+
+/** This module's CellB server (./cellb-server.ts), as a file a Bun or Node process runs. */
+export const cellbServerScript = (): string =>
+  fileURLToPath(
+    new URL(`./cellb-server.${import.meta.url.endsWith(".ts") ? "ts" : "js"}`, import.meta.url),
+  );
+
+/** A fresh data folder of the application. */
+const freshData = (root: string, name: string) => {
+  const data = `${root}data/${name}`;
+  rmSync(data, { recursive: true, force: true });
+  mkdirSync(data, { recursive: true });
+  return data;
+};
+
+/** Runs `scenario` on `host`, then stops the host. */
+export async function runOnHost(app: HostApp, host: Host, scenario: Scenario): Promise<void> {
+  switch (host) {
+    case "node":
+      return runNode(app, scenario);
+    case "workerd":
+      return runWorkerd(app, scenario);
+    case "cloudflare":
+      return runCloudflare(app, scenario);
+    case "cellb":
+      return runCellb(app, scenario);
+    case "bun":
+      return runBun(app, scenario);
+    case "browser":
+      return runBrowser(app, scenario);
+    default:
+      throw new Error(`Unknown host "${host}": ${HOSTS.join(", ")}`);
+  }
+}
+
+/** The host's own backends and the application's, for a host in this process. */
+async function inProcessBackends(app: HostApp) {
+  await import("@statewalker/core.host.node/backends");
+  await app.backends?.();
+}
+
+async function runNode(app: HostApp, scenario: Scenario) {
+  await inProcessBackends(app);
+  const { localHost } = await import("@statewalker/core.host.node");
+  const h = localHost(app.catalog, { debug: true });
+  const login = devLogin(h.fetch);
+  try {
+    await scenario({
+      host: "node",
+      api: viaFetch(h.fetch, login),
+      connect: async (name, kind) => h.connectWith(await login(userOf(name)), name, kind),
+      restart: async () => h.sleep(),
+      mounts: [nodeMount(`${app.root}data/node-folder`)],
+      s3: await s3Target("node"),
+      edge: { fetch: h.fetch, login },
+    });
+  } finally {
+    h.sleep(); // closes the connections, which would keep this process alive
+  }
+}
+
+async function runWorkerd(app: HostApp, scenario: Scenario) {
+  const data = freshData(app.root, "workerd");
+  await app.buildWorkerd();
+  const modules = [`(name = "worker.js", esModule = embed "worker.js")`];
+  const ns = ["AppRuntimeDO", "FragmentDO", "ProfileDO"];
+  mkdirSync(`${app.root}workerd`, { recursive: true });
+  writeFileSync(
+    `${app.root}workerd/config.capnp`,
+    `using Workerd = import "/workerd/workerd.capnp";
+const config :Workerd.Config = (
+  services = [ (name = "app", worker = .app), (name = "disk", disk = (path = "${data}", writable = true)),
+               # the S3 endpoint of the tests is on this machine: the default "internet" allows public only
+               (name = "internet", network = (allow = ["public", "private", "local"])) ],
+  sockets = [ (name = "http", address = "127.0.0.1:8799", http = (), service = "app") ],
+);
+const app :Workerd.Worker = (
+  modules = [ ${modules.join(",\n    ")} ],
+  compatibilityDate = "2026-11-01",
+  durableObjectNamespaces = [ ${ns.map((c) => `(className = "${c}", uniqueKey = "${app.name}-${c}", enableSql = true)`).join(", ")} ],
+  durableObjectStorage = (localDisk = "disk"),
+  bindings = [ (name = "RUNTIME", durableObjectNamespace = "AppRuntimeDO"),
+               (name = "FRAGMENT", durableObjectNamespace = "FragmentDO"),
+               (name = "PROFILE", durableObjectNamespace = "ProfileDO"),
+               # the scenario inspects the Durable Objects through the debug routes
+               (name = "DEBUG_API", text = "1"),
+               ${Object.entries(authVars())
+                 .map(([name, value]) => `(name = "${name}", text = "${value}")`)
+                 .join(",\n               ")} ],
+);
+`,
+  );
+  // workerd is the application's dependency: resolved from its package.json
+  const bin = createRequire(`${app.root}package.json`).resolve("workerd/bin/workerd");
+  await runServer(scenario, "workerd", 8799, bin, ["serve", `${app.root}workerd/config.capnp`]);
+}
+
+/**
+ * The scenario against a server in a process of its own at 127.0.0.1:`port` (workerd, `wrangler
+ * dev`, CellB on Bun), with a process restart as the sleep: `command args` is spawned, the
+ * scenario runs over HTTP and WebSockets, and the server is stopped.
+ */
+async function runServer(
+  scenario: Scenario,
+  label: "workerd" | "cloudflare" | "bun",
+  port: number,
+  command: string,
+  args: string[],
+  env: NodeJS.ProcessEnv = process.env,
+  mounts: Mounted[] = [],
+) {
+  const base = `127.0.0.1:${port}`;
+  let proc: ChildProcess | undefined;
+  const start = async () => {
+    // its own process group: `workerd/bin/workerd` may be the package's Node wrapper (pnpm runs no
+    // postinstall to replace it), which spawns the real server, and wrangler spawns workerd;
+    // stopping the group stops them all
+    proc = spawn(command, args, {
+      stdio: ["ignore", "inherit", "inherit"],
+      detached: true,
+      env,
+    });
+    for (let i = 0; i < 600; i++) {
+      try {
+        await fetch(`http://${base}/`);
+        return;
+      } catch {
+        await new Promise((r) => setTimeout(r, 100));
+      }
+    }
+    await stop();
+    throw new Error(`${label} did not start`);
+  };
+  // Stops the whole group (the wrapper may have exited while the server lives on), then waits
+  // until no process of the group is left: a closed port is not enough, a server still shutting
+  // down holds its SQLite files, and the next start would fail on them (SQLITE_BUSY).
+  const stop = async () => {
+    if (!proc?.pid) return;
+    const group = -proc.pid;
+    const alive = () => {
+      try {
+        process.kill(group, 0);
+        return true;
+      } catch {
+        return false; // ESRCH: the group is gone
+      }
+    };
+    try {
+      process.kill(group, "SIGTERM");
+    } catch {
+      return; // the group is gone already
+    }
+    for (let i = 0; i < 150; i++) {
+      if (!alive()) return;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    process.kill(group, "SIGKILL");
+    for (let i = 0; i < 50; i++) {
+      if (!alive()) return;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    throw new Error(`${label} did not stop`);
+  };
+  await start();
+  try {
+    const fetcher: Fetcher = (req) => fetch(req.url.replace("http://local", `http://${base}`), req);
+    const login = devLogin(fetcher);
+    const sockets: WebSocket[] = []; // closed before a restart: workerd waits for them to drain
+    const restart = async () => {
+      for (const ws of sockets.splice(0)) ws.close();
+      await stop();
+      await start();
+    };
+    const connect = async (name: string, kind = "runtime") => {
+      const token = await login(userOf(name));
+      return new Promise<Port>((resolve, reject) => {
+        const ws = new WebSocket(
+          `ws://${base}${connectionPath(kind as ConnectionKind, name)}?token=${token}`,
+        );
+        sockets.push(ws);
+        ws.onopen = () => resolve(socketPort(ws));
+        ws.onerror = () => reject(new Error(`no WebSocket to ${label}`));
+      });
+    };
+    await scenario({
+      host: label,
+      api: viaFetch(fetcher, login),
+      connect,
+      restart,
+      mounts,
+      s3: await s3Target(label),
+      edge: { fetch: fetcher, login },
+    });
+    for (const ws of sockets.splice(0)) ws.close();
+  } finally {
+    await stop();
+  }
+}
+
+/**
+ * The Cloudflare deployment (statewalker/statewalker-root#742) under `wrangler dev`, in local mode:
+ * the app runtime's Worker and one Worker per fragment server half, as `buildCloudflare` generates
+ * them from the catalog, in one wrangler process (`-c` per Worker, the app runtime's first: it
+ * serves the port, the others are reached only through its service bindings). Storage persists in
+ * data/cloudflare; sleep = stopping wrangler and starting it again. Nothing is deployed and no
+ * account is used.
+ */
+async function runCloudflare(app: HostApp, scenario: Scenario) {
+  const data = freshData(app.root, "cloudflare");
+  const { folders } = await app.buildCloudflare(app.name);
+  const bin = `${app.root}node_modules/.bin/wrangler`;
+  const args = [
+    "dev",
+    ...folders.flatMap((f) => ["-c", `${f}/wrangler.json`]),
+    "--local",
+    "--ip",
+    "127.0.0.1",
+    "--port",
+    "8798",
+    "--inspector-port",
+    "0",
+    "--persist-to",
+    data,
+    "--show-interactive-dev-session=false",
+    "--log-level",
+    "warn",
+    // the scenario inspects the Durable Objects through the debug routes
+    ...Object.entries({ DEBUG_API: "1", ...authVars() }).flatMap(([k, v]) => [
+      "--var",
+      `${k}:${v}`,
+    ]),
+  ];
+  await runServer(scenario, "cloudflare", 8798, bin, args, {
+    ...process.env,
+    WRANGLER_SEND_METRICS: "false",
+    CI: process.env.CI ?? "1",
+  });
+}
+
+/**
+ * CellB on Bun (statewalker/statewalker-root#738): ./cellb-server.ts in a Bun process serves the
+ * same Worker CellB on Node loads (workerd/worker-node.js) over HTTP and WebSockets, its objects in
+ * data/bun; sleep = stopping the process and starting another over the same data. The node
+ * backend's folder is written by the Bun process and checked from this one.
+ */
+async function runBun(app: HostApp, scenario: Scenario) {
+  await app.buildWorkerd();
+  const data = freshData(app.root, "bun");
+  const folder = cellbProject(app.root, `${app.root}data/bun-project`, { DEBUG_API: "1" });
+  await runServer(
+    scenario,
+    "bun",
+    8797,
+    process.env.BUN ?? "bun",
+    [cellbServerScript(), folder, data, "8797"],
+    process.env,
+    [nodeMount(`${app.root}data/bun-folder`)],
+  );
+}
+
+/** The upgrade as CellB answers it in process: the 101's webSocket is the client end. */
+export async function cellbSocket(fetcher: Fetcher, name: string, kind: string, token: string) {
+  const res = (await fetcher(
+    new Request(`http://local${connectionPath(kind as ConnectionKind, name)}?token=${token}`, {
+      headers: { Upgrade: "websocket" },
+    }),
+  )) as Response & { webSocket?: WebSocket & { accept(): void } };
+  if (!res.webSocket) throw new Error(`no WebSocket: ${res.status}`);
+  res.webSocket.accept();
+  return res.webSocket;
+}
+
+async function runCellb(app: HostApp, scenario: Scenario) {
+  const { loadProject } = await import("@statewalker/cellb/node");
+  await app.buildWorkerd(); // wrangler.jsonc's main: workerd/worker-node.js
+  const data = freshData(app.root, "cellb");
+  const mounts = [nodeMount(`${app.root}data/cellb-folder`)];
+  // wrangler.jsonc with the debug routes on (DEBUG_API, for the scenario's inspection), the same
+  // Worker: a project folder of its own, since CellB reads the config from the folder
+  const folder = cellbProject(app.root, `${app.root}data/cellb-project`, { DEBUG_API: "1" });
+  let project = await loadProject(folder, { data });
+  const sockets: { close(): void }[] = []; // open sockets keep the process alive
+  if (project.unsupported.length) console.log("cellb unsupported:", project.unsupported);
+  try {
+    const fetcher: Fetcher = (req) => project.fetch(req);
+    const login = devLogin(fetcher);
+    const connect = async (name: string, kind = "runtime") => {
+      const ws = await cellbSocket(fetcher, name, kind, await login(userOf(name)));
+      sockets.push(ws);
+      return socketPort(ws);
+    };
+    await scenario({
+      host: "cellb",
+      api: viaFetch(fetcher, login),
+      connect,
+      mounts,
+      restart: async () => {
+        for (const ws of sockets.splice(0)) ws.close();
+        await project.close();
+        project = await loadProject(folder, { data });
+      },
+      s3: await s3Target("cellb"),
+      edge: { fetch: fetcher, login },
+    });
+  } finally {
+    for (const ws of sockets.splice(0)) ws.close();
+    await project.close();
+  }
+}
+
+// ---- the page ---------------------------------------------------------------------------------
+
+/** A runtime's end of a subscriber connection (or of a page's storage connection), and how to
+ * close it. */
+export type Connect = NonNullable<ServePageOptions["connect"]>;
+
+/** The application's page (web/) on 127.0.0.1:`port`, the JSON API and connections through the
+ * host's `fetch` and `connect` (none: the page's runtime is in the tab). */
+export const servePage = (
+  app: HostApp,
+  port: number,
+  fetch?: Fetcher,
+  connect?: Connect,
+): Promise<Server> =>
+  serveAppPage({
+    root: app.root,
+    port,
+    ...(app.hosts ? { hosts: app.hosts } : {}),
+    ...(fetch ? { fetch } : {}),
+    ...(connect ? { connect } : {}),
+  });
+
+/** The application's page on this process's server, its runtimes in a local host
+ * (core.host.node, in memory): `api` calls a runtime's JSON API as its user. */
+export async function serveLocalPage(app: HostApp, port: number) {
+  const { localHost } = await import("@statewalker/core.host.node");
+  const h = localHost(app.catalog);
+  const server = await servePage(app, port, h.fetch, async (name, kind, token) => {
+    const p = (await h.connectWith(token, name, kind)) as MessagePort;
+    return { port: p, close: () => p.close() };
+  });
+  return { host: h, server, api: viaFetch(h.fetch), close: () => server.close() };
+}
+
+/** Chromium: the machine's Chrome if there is one, else Playwright's own (CHROME=/path overrides).
+ * Playwright's headless shell closes the tab when the CellB worker writes to a picked folder, so it
+ * comes second. */
+export async function launchChromium(): Promise<Browser> {
+  const { chromium } = await import("playwright-core");
+  return process.env.CHROME
+    ? chromium.launch({ executablePath: process.env.CHROME })
+    : chromium.launch({ channel: "chrome" }).catch(() => chromium.launch());
+}
+
+/** Runs `run(browser)` on a Chromium, after building the page; closes it after. */
+export async function withChromium<T>(app: HostApp, run: (browser: Browser) => Promise<T>) {
+  await app.buildWeb();
+  const browser = await launchChromium();
+  try {
+    return await run(browser);
+  } finally {
+    await browser.close();
+  }
+}
+
+async function runBrowser(app: HostApp, scenario: Scenario) {
+  await app.buildWeb();
+  const server = await servePage(app, 8798);
+  const origin = "http://127.0.0.1:8798";
+  const browser = await launchChromium();
+  const page = await (await browser.newContext()).newPage();
+  page.on("pageerror", (e) => console.log("page error:", e.message));
+  const open = async (query: string) => {
+    // debug=1: the tab's Worker serves the debug routes the scenario inspects through
+    await page.goto(`${origin}/?host=browser&debug=1&${query}`);
+    await page.evaluate(() => (window as Json).pm.booted);
+  };
+  try {
+    await open("boot=none");
+    const api: Api = (...a) => page.evaluate((a) => (window as Json).pm.call(...a), a);
+    // OPFS as the browser sees it, bypassing the platform
+    const readOpfs = (dir: string, path: string) =>
+      page.evaluate(
+        async ([dir, path]) => {
+          let d = await navigator.storage.getDirectory();
+          const parts = [dir, ...path.split("/")];
+          for (const p of parts.slice(0, -1)) d = await d.getDirectoryHandle(p);
+          return (
+            await (await d.getFileHandle(parts[parts.length - 1] as string)).getFile()
+          ).text();
+        },
+        [dir, path] as const,
+      );
+    // A "picked" folder: an OPFS directory handle stored as the page stores showDirectoryPicker's
+    // (a headless browser cannot show the picker); the local backend opens it the same way.
+    await page.evaluate(async () => {
+      const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(
+        "picked-folder",
+        { create: true },
+      );
+      await (window as Json).pm.handles.put("picked", dir);
+    });
+    const mounts: Mounted[] = [
+      { backend: "opfs", root: "scenario", onDisk: (path) => readOpfs("pm-scenario", path) },
+      { backend: "local", handle: "picked", onDisk: (path) => readOpfs("picked-folder", path) },
+    ];
+    // The page's connections (pm.connect), bridged: frames out by evaluate, in by pmFrame.
+    const listeners = new Map<number, Set<(e: { data: unknown }) => void>>();
+    await page.exposeFunction("pmFrame", (id: number, data: string) => {
+      for (const l of listeners.get(id) ?? []) l({ data });
+    });
+    let sent = Promise.resolve();
+    const connect = async (name: string, kind = "runtime"): Promise<Port> => {
+      const id = (await page.evaluate(([n, k]) => (window as Json).pm.connect(n, k), [
+        name,
+        kind,
+      ] as const)) as number;
+      listeners.set(id, new Set());
+      return {
+        // one after another, so frames keep their order
+        postMessage: (data) => {
+          sent = sent.then(() =>
+            page.evaluate(([i, d]) => (window as Json).pm.send(i, d), [id, data] as const),
+          );
+        },
+        addEventListener: (_, l) => listeners.get(id)?.add(l),
+      } as Port;
+    };
+    await scenario({
+      host: "browser",
+      api,
+      connect,
+      mounts,
+      restart: () => open("boot=none"),
+      s3: await s3Target("browser"),
+      page: { browser, page, origin, open },
+    });
+  } catch (e) {
+    mkdirSync(`${app.root}data`, { recursive: true });
+    await page.screenshot({ path: `${app.root}data/browser-failure.png` }).catch(() => {});
+    console.log("   the page at the failure: data/browser-failure.png");
+    throw e;
+  } finally {
+    await browser.close();
+    server.close();
+  }
+}
+
+/**
+ * The application's page for a person: `kind` node (the app runtime in this process,
+ * core.host.node, its objects kept in data/serve-node: a restart keeps them), cellb (CellB on Node
+ * over the Worker, data/serve-cellb) or browser (only the files: the tab runs CellB,
+ * `?host=browser`).
+ */
+export async function serve(app: HostApp, kind = "node", port = 8080): Promise<Server> {
+  await app.buildWeb();
+  let handler: Fetcher | undefined;
+  let connect: Connect | undefined;
+  if (kind === "node") {
+    await inProcessBackends(app);
+    const { localHost } = await import("@statewalker/core.host.node");
+    mkdirSync(`${app.root}data`, { recursive: true });
+    // no debug routes: a person's page; every object kept in data/serve-node (a restart keeps the
+    // profiles, so the user's mounts and settings come back)
+    const h = localHost(app.catalog, { storage: fileDoStorages(`${app.root}data/serve-node`) });
+    handler = h.fetch;
+    connect = async (name, kind, token) => {
+      const port = (await h.connectWith(token, name, kind)) as MessagePort;
+      return { port, close: () => port.close() };
+    };
+  } else if (kind === "cellb") {
+    const { loadProject } = await import("@statewalker/cellb/node");
+    await app.buildWorkerd();
+    mkdirSync(`${app.root}data/serve-cellb`, { recursive: true });
+    const project = await loadProject(
+      cellbProject(app.root, `${app.root}data/serve-cellb-project`),
+      { data: `${app.root}data/serve-cellb` },
+    );
+    const fetcher: Fetcher = (req) => project.fetch(req);
+    handler = fetcher;
+    connect = async (name, kind, token) => {
+      const ws = await cellbSocket(fetcher, name, kind, token);
+      return { port: socketPort(ws), close: () => ws.close() };
+    };
+  } else if (kind !== "browser")
+    throw new Error(`Unknown page host "${kind}": node, cellb or browser`);
+  const server = await servePage(app, port, handler, connect);
+  console.log(`http://127.0.0.1:${port}/${kind === "browser" ? "?host=browser" : ""}`);
+  return server;
+}

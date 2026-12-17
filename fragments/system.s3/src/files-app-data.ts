@@ -1,7 +1,8 @@
 // The data apps/files (statewalker-platform's old files app, replaced by filesApp) left in this
 // browser, carried into filesApp on the page's first start at the same origin (apps/files was
 // served at http://127.0.0.1:4173: `node scripts/run.ts serve browser 4173` finds its data).
-// statewalker-root#827.
+// statewalker-root#827. Moved from apps/platform-model's web/ into this fragment's client half,
+// whose connections it re-adds (statewalker-platform#338); the files application's page calls it.
 //
 //   apps/files kept                                       filesApp gets
 //   OPFS org.statewalker.fragment-files/ (before the      a copy in pm-page-browser/, mounted as
@@ -27,8 +28,8 @@
 // failed (or the files, while this browser offers no OPFS) runs again on the next start.
 
 import { Mount } from "@statewalker/system.files/api";
-import { AddConnection } from "@statewalker/system.s3/api";
 import { SetLanguage, SetSetting } from "@statewalker/system.workbench/api";
+import { AddConnection } from "./api.js";
 
 /** apps/files' profile in localStorage: its application id and `:`. */
 export const OLD_PREFIX = "org.statewalker.apps.files:";

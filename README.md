@@ -33,7 +33,7 @@ Nothing in `packages/` renders UI or depends on React; `packages-react/` holds t
 
 **Tooling** (family `devkit`: building and running applications, never loaded by one):
 
-- [`@statewalker/devkit.app-shell.node`](packages/devkit.app-shell.node): The application shell on Node: the bundles of an application on the platform (`appBuilder`: its Worker for workerd and CellB, its Cloudflare deployment generated from the catalog, its page with the fragments' client halves and assets), the WebSocket upgrade and bridge a Node server uses, and Durable Object storages kept in files.
+- [`@statewalker/devkit.app-shell.node`](packages/devkit.app-shell.node): The application shell on Node: the bundles of an application on the platform (`appBuilder`: its Worker for workerd and CellB, its Cloudflare deployment generated from the catalog, its page with the fragments' client halves and assets), the WebSocket upgrade and bridge a Node server uses, and Durable Object storages kept in files, and the hosts an application's cross-host scenario runs on (`./hosts`: Node, workerd, Cloudflare under wrangler, CellB on Node and on Bun, CellB in a headless Chromium) with the helpers its scenario shares.
 
 **Fragments** (`system.*` ship with the platform; `org.statewalker.*` are ours):
 

@@ -1,19 +1,19 @@
 // The data apps/files left in a browser, carried into filesApp by the page on its first start at
-// the same origin (web/files-app-data.ts, statewalker-root#827): the Browser Storage's files (its
+// the same origin (src/files-app-data.ts, statewalker-root#827; from apps/platform-model, statewalker-platform#338): the Browser Storage's files (its
 // OPFS folder) into a page storage mounted as `browser`, its settings into the platform's, its
 // S3 connections re-added (their secret keys asked again: apps/files' vault is not readable
 // here). The old data stays where it was; each part is marked once done.
 
 import { Mount } from "@statewalker/system.files/api";
-import { AddConnection } from "@statewalker/system.s3/api";
 import { SetLanguage, SetSetting } from "@statewalker/system.workbench/api";
 import { describe, expect, test } from "vitest";
+import { AddConnection } from "../src/api.js";
 import {
   type DirectoryLike,
   MIGRATED,
   migrateFilesAppData,
   OLD_PREFIX,
-} from "../web/files-app-data.ts";
+} from "../src/files-app-data.js";
 
 // ---- an in-memory OPFS ----------------------------------------------------------------------
 class File {

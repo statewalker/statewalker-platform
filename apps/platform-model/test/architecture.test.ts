@@ -267,33 +267,26 @@ test("the shared code editor and menu are packages, not app code", () => {
 });
 
 // S11 (statewalker-root#759): the page is `@statewalker/core.workbench.view-shadcn`; the app's
-// web/ holds its entry (main.tsx), its stylesheet and HTML, CellB's worker entry, and the Files
-// application's own start (files-app-data.ts: apps/files' data carried over).
+// web/ holds its entry (main.tsx), its stylesheet and HTML, and CellB's worker entry (the Files
+// application's own start, apps/files' data carried over, is system.s3's client half's:
+// statewalker-platform#338).
 test("web/ holds only the page's entry, stylesheet, HTML and CellB's worker", () => {
   const own = readdirSync(join(root, "web")).filter((f) => f !== "build");
-  expect(own.sort()).toEqual([
-    "cellb-host.ts",
-    "files-app-data.ts",
-    "index.html",
-    "main.tsx",
-    "styles.css",
-  ]);
+  expect(own.sort()).toEqual(["cellb-host.ts", "index.html", "main.tsx", "styles.css"]);
 });
 
-// S12 (statewalker-root#759): the build and the hosts' plumbing are `@statewalker/devkit.app-shell.node`;
-// the app's scripts/ keep its own: the runner of its hosts and its scenario, the page checks (the
-// phone's, the sandbox application's: statewalker-root#848), the test S3, the CellB project it runs
-// and its server process, and its build's paths.
+// S12 (statewalker-root#759): the build and the hosts' plumbing are `@statewalker/devkit.app-shell.node`
+// (its hosts, the test S3, the CellB project and its server process: `./hosts`,
+// statewalker-platform#338); the app's scripts/ keep its own: the runner of its hosts and its
+// scenario, the page checks (the phone's, the sandbox application's: statewalker-root#848) and its
+// build's paths.
 test("scripts/ holds only the application's runner, scenario and build paths", () => {
   expect(readdirSync(join(root, "scripts")).sort()).toEqual([
     "build.ts",
-    "cellb-project.ts",
-    "cellb-server.ts",
     "peershare.ts",
     "phone.ts",
     "processes.ts",
     "run.ts",
-    "s3-target.ts",
     "sandbox.ts",
     "scenario.ts",
   ]);

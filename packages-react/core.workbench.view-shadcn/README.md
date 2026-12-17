@@ -4,7 +4,7 @@ The platform's page: the workbench chrome (menu bar, status bar, activity bar, d
 
 ## Provides
 
-- `startPage(options)`: connects to the app runtime (creating it when it does not exist), serves this browser's storages to it, and draws every surface its view hub sends. Options: `base`, `runtime`, `application`, `onCreate` (a new runtime's first data), `homeProject`, `brand`, `afterStart`; both hooks get a `PageStart` (`rt`, `run`, `hasOpfs`, `application`).
+- `startPage(options)`: connects to the app runtime (creating it when it does not exist), serves this browser's storages to it, and draws every surface its view hub sends; its header shows the running application's brand (`branding.title` and `accent`, from the runtime's `describe`). Options: `base`, `runtime`, `application`, `onCreate` (a new runtime's first data), `homeProject`, `afterStart`; both hooks get a `PageStart` (`rt`, `run`, `hasOpfs`, `application`).
 - A layout per device mode (desktop, tablet, phone): DockView's arrangement, or the phone's tab in front, kept in this browser per runtime and mode, and restored with only the surfaces still open (`src/layouts.ts`).
 - `pageRegistry`: the page's components (the basic types, the workbench's own surfaces and settings dialog, A2UI) and those the fragments' client halves add.
 - `configurePage`, re-exported from `@statewalker/core.page.browser`.
