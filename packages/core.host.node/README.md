@@ -4,7 +4,7 @@ The in-process host on Node: the app runtime's cells in one process, over stand-
 
 ## Provides
 
-- `.`: `localHost(catalog, { debug, storage, env })`: the cells with the Worker's env shape (`RUNTIME` / `FRAGMENT` / `PROFILE` namespaces, every call cloned as RPC does); `fetch(request)` (the edge), `login(user)` (a token from the development issuer), `connect(runtime)` (a subscriber connection to a runtime's view hub over a MessageChannel), `api` (a Durable Object called directly, for tests), `sleep()` (drops every live cell, keeps the storages), `alarms()` and `runAlarms()`. Storages are in memory by default; `storage` keeps them elsewhere (in files, with `@statewalker/devkit.app-shell.node`'s `fileDoStorages`).
+- `.`: `localHost(catalog, { debug, storage, env })`: the cells with the Worker's env shape (`RUNTIME` / `FRAGMENT` / `PROFILE` namespaces, every call cloned as RPC does); `fetch(request)` (the edge), `login(user)` (a token from the development issuer), `connect(runtime)` (a subscriber connection to a runtime's view hub over a MessageChannel), `api` (a Durable Object called directly, for tests), `sleep()` (drops every live cell, keeps the storages), `alarms()` and `runAlarms()` (the alarms of runtimes and of fragment instances, `ctx.alarm`). Storages are in memory by default; `storage` keeps them elsewhere (in files, with `@statewalker/devkit.app-shell.node`'s `fileDoStorages`).
 - `./backends`: importing it registers the `node` files backend, a project in a directory of the machine (`{ backend: "node", root: "/abs/dir" }`). The host itself registers no fragment.
 
 ## Requires

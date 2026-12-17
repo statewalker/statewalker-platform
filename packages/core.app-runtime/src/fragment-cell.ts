@@ -2,15 +2,19 @@
 // `server` methods. Their context: `kv` (its own storage), `appRuntime` (who called), `files(spec)`
 // (a FilesApi from the host's backends, files-backends.ts; opened once per spec while the
 // instance is awake; a failed open is retried on the next call, a refused grant may come later).
-// `purge` deletes everything it stores: its app runtime's removal window has closed.
+// `alarm` (the instance's one alarm, `ctx.alarm`) is the host's timer: when it comes, the host calls
+// the cell's `alarm()`, which runs the fragment's server method `alarm` for the app runtime that
+// last called it (statewalker-root#785). `purge` deletes everything it stores: its app runtime's
+// removal window has closed.
 
-import type {
-  Catalog,
-  Envelope,
-  FilesSpec,
-  Kv,
-  ResourceAccess,
-  ServerContext,
+import {
+  ALARM,
+  type Catalog,
+  type Envelope,
+  type FilesSpec,
+  type Kv,
+  type ResourceAccess,
+  type ServerContext,
 } from "@statewalker/core.kernel";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import type { FilesApi } from "@statewalker/webrun-files";
@@ -18,6 +22,10 @@ import type { Env } from "./env.js";
 import { openFiles } from "./files-backends.js";
 import { sqlKv } from "./kv.js";
 import { dropTables } from "./purge.js";
+import type { AlarmPort } from "./runtime-cell.js";
+
+/** Who the instance serves, kept for its alarm: the app runtime and fragment of its last call. */
+const SELF = "_self";
 
 export class FragmentCell {
   kv: Kv;
@@ -26,13 +34,21 @@ export class FragmentCell {
   #catalog: Catalog;
   #files = new Map<string, Promise<FilesApi>>();
   #runtimes: Env["RUNTIME"] | undefined;
+  #alarms: AlarmPort | undefined;
 
   /** `runtimes`: the app runtimes' namespace, for the batched `access/check` (none: every check
-   * answers as the runtime's own work would). */
-  constructor(storage: DoSqlStorage, catalog: Catalog, runtimes?: Env["RUNTIME"]) {
+   * answers as the runtime's own work would). `alarms`: the host's timer for this instance (none:
+   * `ctx.alarm` does nothing). */
+  constructor(
+    storage: DoSqlStorage,
+    catalog: Catalog,
+    runtimes?: Env["RUNTIME"],
+    alarms?: AlarmPort,
+  ) {
     this.#storage = storage;
     this.#catalog = catalog;
     this.#runtimes = runtimes;
+    this.#alarms = alarms;
     this.kv = sqlKv(storage.sql);
     this.wakes = (this.kv.get<number>("_wakes") ?? 0) + 1;
     this.kv.put("_wakes", this.wakes);
@@ -50,7 +66,11 @@ export class FragmentCell {
     const fn = this.#catalog.fragments.get(fragmentId)?.server?.[method];
     if (typeof fn !== "function")
       throw new Error(`"${fragmentId}" has no server method "${method}"`);
+    const self = this.kv.get<{ appRuntime: string; fragmentId: string }>(SELF);
+    if (self?.appRuntime !== appRuntime || self.fragmentId !== fragmentId)
+      this.kv.put(SELF, { appRuntime, fragmentId });
     const runtimes = this.#runtimes;
+    const alarms = this.#alarms;
     const ctx: ServerContext = {
       kv: this.kv,
       appRuntime,
@@ -64,8 +84,23 @@ export class FragmentCell {
             : Object.fromEntries(uris.map((u) => [u, "admin" as const])),
       },
       files: (spec) => this.#open(spec),
+      alarm: {
+        set: (at) => alarms?.set(at),
+        delete: () => alarms?.delete(),
+      },
     };
     return fn(ctx, ...args);
+  }
+
+  /** The host's alarm came: runs the fragment's server method `alarm` for the app runtime of the
+   * instance's last call, as the runtime's own work. Nothing when it was never called or the
+   * fragment has no such method. */
+  async alarm() {
+    const self = this.kv.get<{ appRuntime: string; fragmentId: string }>(SELF);
+    if (!self) return;
+    const server = this.#catalog.fragments.get(self.fragmentId)?.server;
+    if (typeof server?.[ALARM] !== "function") return;
+    await this.invoke(self.appRuntime, self.fragmentId, ALARM, []);
   }
 
   #open(spec: FilesSpec): Promise<FilesApi> {

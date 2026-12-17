@@ -32,10 +32,18 @@ export function fragmentWorker(fragment: AnyFragment): FragmentWorker {
   const catalog = newCatalog([], [fragment]);
 
   class FragmentDO extends DurableObject {
-    cell = new FragmentCell(this.ctx.storage, catalog);
+    cell = new FragmentCell(this.ctx.storage, catalog, undefined, {
+      set: (at) => void this.ctx.storage.setAlarm(at),
+      delete: () => void this.ctx.storage.deleteAlarm(),
+    });
 
     call(method: string, args: unknown[] = []) {
       return dispatch("fragment", this.cell, method, args);
+    }
+
+    /** The Durable Object's alarm: the instance's own (`ctx.alarm`, fragment-cell.ts). */
+    alarm() {
+      return this.cell.alarm();
     }
   }
 

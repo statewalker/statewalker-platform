@@ -52,7 +52,7 @@ export const METHODS = {
   fragment: {
     edge: [],
     public: [],
-    internal: ["invoke", "purge"],
+    internal: ["invoke", "purge", "alarm"],
     debug: ["stats", "dump"],
   },
   profile: {

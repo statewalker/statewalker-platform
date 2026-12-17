@@ -84,7 +84,15 @@ export function runtimeWorker(catalog: Catalog): RuntimeWorker {
 
   class FragmentDO extends Cell {
     kind = "fragment" as const;
-    cell = new FragmentCell(this.ctx.storage, catalog, this.env.RUNTIME);
+    cell = new FragmentCell(this.ctx.storage, catalog, this.env.RUNTIME, {
+      set: (at) => void this.ctx.storage.setAlarm(at),
+      delete: () => void this.ctx.storage.deleteAlarm(),
+    });
+
+    /** The Durable Object's alarm: the instance's own (`ctx.alarm`, fragment-cell.ts). */
+    alarm() {
+      return this.cell.alarm();
+    }
   }
 
   class ProfileDO extends Cell {
