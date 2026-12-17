@@ -299,7 +299,7 @@ viewType({ type: "org.statewalker.markdown/editor", fields: ["text"], data: ["ur
 
 The snapshot (kv `views`) holds refs and field values, so the open surfaces and their drafts
 come back after a sleep. The page draws the surfaces with `@statewalker/webrun-views-react` (shadcn/ui), with the
-page's own components registered over it (`web/components.tsx`), in DockView panels (NOTES.md §13, §34).
+page's own components registered over it (`core.workbench.view-shadcn/src/components.tsx`), in DockView panels (NOTES.md §13, §34).
 
 ## Menus, dialogs and settings: contributions and an adapter, not page code
 

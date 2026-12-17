@@ -3,7 +3,7 @@
 // and resources' bytes by URI. Never an adapter's method: the runtime's edge is closed. A client half
 // builds plain DOM (or renders into it with the page's React, a shared chunk of the page's build),
 // so it needs no framework of the page's: the page wraps each element in a React component of
-// its registry (web/components.tsx).
+// its registry (core.workbench.view-shadcn/src/components.tsx).
 
 import type { Contribution, RuntimeLink } from "@statewalker/core.kernel";
 

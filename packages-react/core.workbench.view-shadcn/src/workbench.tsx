@@ -43,7 +43,7 @@ export interface MenuItem {
   args?: Json;
   /** A name the page draws, or an asset's URL (the runtime resolved "asset:<file>"). */
   icon?: string;
-  /** What the page does around the command (web/page-actions.ts). */
+  /** What the page does around the command (page-actions.ts). */
   page?: "upload" | "download";
 }
 

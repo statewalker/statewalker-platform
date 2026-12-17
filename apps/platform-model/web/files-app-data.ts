@@ -35,7 +35,7 @@ export const OLD_PREFIX = "org.statewalker.apps.files:";
 /** Set once the data was carried over: the report, as JSON. */
 export const MIGRATED = `${OLD_PREFIX}migrated-to/org.statewalker.app.files`;
 const OLD_FOLDERS = ["org.statewalker.fragment-files", "org.statewalker.files"];
-/** Where a `page-opfs` storage keeps its files: `pm-page-<root>` (web/page-storages.ts). */
+/** Where a `page-opfs` storage keeps its files: `pm-page-<root>` (core.workbench.view-shadcn/src/page-storages.ts). */
 const TARGET = "pm-page-";
 
 const EDITORS: Record<string, string> = {
