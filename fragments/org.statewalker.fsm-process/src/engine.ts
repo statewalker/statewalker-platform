@@ -20,6 +20,7 @@ import {
   type ActorApi,
   bindActor,
   bundleFiles,
+  type DebuggerShared,
   createEngine,
   createHistory,
   createStateViews,
@@ -117,7 +118,18 @@ export interface EngineHost {
   wake(): Promise<void>;
   /** The id of the next run (`r0001`, …). */
   nextRun(): string;
+  /** The debuggers of this engine (#786): each member's Debug session per target, while the
+   * instance is awake (a new instance attaches new ones). */
+  debuggers: Map<string, DebuggerState>;
 }
+
+/** One member's debugger of one target: its Debug session (a run's), what its panels share, and
+ * the charts read. */
+export type DebuggerState = {
+  session?: string;
+  shared: DebuggerShared;
+  charts: Map<string, unknown>;
+};
 
 const tick = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -179,9 +191,14 @@ async function makeHost(ctx: ServerContext): Promise<EngineHost> {
     bundles: Promise.resolve(BUNDLES),
   });
   api = hosted.api;
-  const rests = (run: string) =>
-    !engine.handle(run) ||
-    (engine.rests(run) && !engine.isBusy(run) && engine.working(run).length === 0);
+  // a run rests when it ended, or nothing is at work on it and it waits: for a person, a timer,
+  // its data, or (paused by a debugger) with a proposal held
+  const rests = (run: string) => {
+    const handle = engine.handle(run);
+    if (!handle) return true;
+    if (engine.working(run).length > 0) return false;
+    return handle.control.held.length > 0 || (engine.rests(run) && !engine.isBusy(run));
+  };
   const settle = async (run: string) => {
     const end = Date.now() + 10_000;
     while (Date.now() < end && !rests(run)) await tick(5);
@@ -200,6 +217,7 @@ async function makeHost(ctx: ServerContext): Promise<EngineHost> {
       clock.fire();
       for (const { run, live } of await hosted.api.runs(HOST)) if (live) await settle(run);
     },
+    debuggers: new Map(),
     nextRun() {
       const seq = (kv.get<number>("seq") ?? 0) + 1;
       kv.put("seq", seq);

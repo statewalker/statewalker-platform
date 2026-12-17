@@ -186,3 +186,59 @@ test("a run that sleeps wakes its evicted instance with the instance's alarm, an
   });
   expect(first.disk.alarm.at).toBeUndefined();
 }, 30_000);
+
+// ---- the debugger (#786): its panels' reads and actions, an owner's ---------------------------
+
+const carol: Principal = { user: "carol", level: "read" };
+
+test("the debugger is an owner's: refused to a writer and a reader", async () => {
+  const { call } = instance();
+  for (const who of [bob, carol]) {
+    await expect(call("debugRead", who, { process: "Steps" }, "toolbar")).rejects.toThrow(
+      /run\.debug/,
+    );
+    await expect(
+      call("debugAct", who, { process: "Steps" }, "toolbar", "start", { paused: true }),
+    ).rejects.toThrow(/run\.debug/);
+  }
+});
+
+test("a definition starts paused from the debugger; Run control steps, continues, and a breakpoint stops it", async () => {
+  const { call } = instance();
+  const definition = await call("debugRead", alice, { process: "Steps" }, "toolbar");
+  expect(definition.context).toMatchObject({ mode: "definition", process: "Steps", live: false });
+  const { started } = await call("debugAct", alice, { process: "Steps" }, "toolbar", "start", {
+    paused: true,
+  });
+  expect(started).toMatch(/./);
+  const target = { run: started as string };
+  const read = (panel: Parameters<S["debugRead"]>[3]) => call("debugRead", alice, target, panel);
+  type S = typeof server;
+  // live, paused, its first proposal held
+  const toolbar = await read("toolbar");
+  expect(toolbar.context).toMatchObject({ mode: "live", live: true, process: "Steps" });
+  expect(toolbar.models.toolbar?.control).toMatchObject({ status: "paused" });
+  expect((await read("held")).models.held?.held.map((h) => h.event)).toEqual(["go"]);
+  expect((await read("data")).models.data?.instance?.path).toEqual(["Steps", "Main", "Prep"]);
+  // a step at the live edge commits the held proposal
+  await call("debugAct", alice, target, "toolbar", "step", { kind: "into" });
+  expect((await read("data")).models.data?.instance?.path).toEqual(["Steps", "Main", "Inner", "A"]);
+  // a breakpoint on state B, then Continue: it stops there
+  await call("debugAct", alice, target, "breakpoints", "set", {
+    breakpoints: [{ kind: "state", state: "B" }],
+  });
+  expect((await read("breakpoints")).models.breakpoints?.breakpoints).toEqual([
+    expect.objectContaining({ kind: "state", state: "B" }),
+  ]);
+  await call("debugAct", alice, target, "toolbar", "continue", {});
+  const stopped = await read("toolbar");
+  expect(stopped.models.toolbar?.control).toMatchObject({ status: "paused", stopped: expect.objectContaining({}) });
+  expect((await read("data")).models.data?.instance?.path).toEqual(["Steps", "Main", "Inner", "B"]);
+  // Continue again: the run ends, read-only
+  await call("debugAct", alice, target, "breakpoints", "set", { breakpoints: [] });
+  await call("debugAct", alice, target, "toolbar", "continue", {});
+  expect((await read("toolbar")).context).toMatchObject({ mode: "recorded", live: false });
+  // the timeline and the run tree read
+  expect((await read("timeline")).models.timeline?.timeline).toBeTruthy();
+  expect((await read("tree")).models.tree?.tree).toMatchObject({ instance: "root" });
+}, 30_000);
