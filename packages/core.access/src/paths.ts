@@ -12,7 +12,7 @@
 //   object's frame): every URI the principal may not read is dropped from lists, nulled in fields,
 //   and a value that is itself such a URI is gone.
 
-import type { Level } from "./index.js";
+import type { Level } from "./tokens.js";
 
 /** What a path rule allows under its pattern. */
 export type PathMode = "hidden" | "read" | "write";
