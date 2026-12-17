@@ -3,8 +3,8 @@
 
 import { defineFragment } from "@statewalker/core.kernel";
 import { Text } from "@statewalker/system.files/api";
-import { ID } from "./api.ts";
-import { views } from "./views.ts";
+import { ID } from "./api.js";
+import { views } from "./views.js";
 
 export default defineFragment({
   id: ID,

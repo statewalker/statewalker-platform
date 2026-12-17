@@ -3,7 +3,7 @@
 // JavaScript, or an error naming what is not supported; never wrong JavaScript.
 
 import { describe, expect, test } from "vitest";
-import { minify, parse, stripTypes } from "../fragments/org.statewalker.javascript/syntax.ts";
+import { minify, parse, stripTypes } from "../src/syntax.js";
 
 const strip = (ts: string) => stripTypes(ts, parse(ts));
 const min = (ts: string) => minify(ts, parse(ts));
