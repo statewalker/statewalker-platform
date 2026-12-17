@@ -4,7 +4,6 @@
 // `Outline` by proxying the runtime's read command; another client's write reaches this one as an
 // event, and the outline it memoized recomputes.
 
-import type { ClientModule } from "@statewalker/core.kernel/client";
 import { localHost } from "@statewalker/core.host.node";
 import {
   type AttachSnapshot,
@@ -12,6 +11,7 @@ import {
   isRuntimeEvent,
   type RuntimeLink,
 } from "@statewalker/core.kernel";
+import type { ClientModule } from "@statewalker/core.kernel/client";
 import { ID as MARKDOWN, Outline, OutlineOf } from "@statewalker/fragment.markdown/api";
 import * as markdownClient from "@statewalker/fragment.markdown/client";
 import { WriteFile } from "@statewalker/system.files/api";

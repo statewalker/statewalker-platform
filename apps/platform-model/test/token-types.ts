@@ -1,7 +1,6 @@
 // Compile-time checks of the typed tokens, run by `tsc --noEmit` (not by Vitest): every line
 // under `@ts-expect-error` must fail to compile, or tsc reports the directive as unused.
 
-import { button, Editor } from "@statewalker/core.kernel/a2ui";
 import type { Resource } from "@statewalker/core.kernel";
 import {
   adapterToken,
@@ -11,6 +10,7 @@ import {
   provide,
   type View,
 } from "@statewalker/core.kernel";
+import { button, Editor } from "@statewalker/core.kernel/a2ui";
 import { Html } from "@statewalker/fragment.markdown/api";
 import { FileContent, SaveFile } from "@statewalker/system.files/api";
 
