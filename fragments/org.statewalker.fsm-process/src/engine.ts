@@ -163,17 +163,16 @@ const tick = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const hosts = new WeakMap<Kv, Promise<EngineHost>>();
 
 /** Makes the instance run `set` (its app runtime's `library` setting): kept in its kv; an engine
- * of another set already made is dropped, and the next call makes one of this set. */
-export function useLibrary(ctx: ServerContext, set: string) {
+ * of another set already made is dropped, and the next call makes one of this set. Refused while
+ * runs are live in that engine. */
+export async function useLibrary(ctx: ServerContext, set: string) {
   if (!isLibrarySet(set)) throw new RangeError(`No library ${set}`);
   if ((ctx.kv.get<string>(LIBRARY_KEY) ?? "apps") === set) return;
+  // an engine with live runs holds their leases: it is never dropped (its runs would stand still)
+  const host = await hosts.get(ctx.kv)?.catch(() => undefined);
+  if (host && (await host.api.runs(HOST)).some((r) => r.live))
+    throw new Error(`Runs are live in this instance: it keeps its library set`);
   ctx.kv.put(LIBRARY_KEY, set);
-  hosts.delete(ctx.kv);
-}
-
-/** Drops the instance's engine: the next call makes a new one over the same storage, which
- * resumes the runs it finds running (a registered run's scenarios, server.ts `importRun`). */
-export function restartEngine(ctx: ServerContext) {
   hosts.delete(ctx.kv);
 }
 
