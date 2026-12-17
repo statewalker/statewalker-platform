@@ -1,0 +1,25 @@
+{
+  "run": "real",
+  "pinned": [
+    "39770a7b72977f3d3e885de7bded4893100b93a27300d5747391f08054e98860",
+    "b57ae90e39eb81d52528d7a0dfe7477ee90ae7226ed9eb72b60d63063be5e2b7"
+  ],
+  "scenarios": [
+    {
+      "id": "scenario-sections",
+      "at": "20261215T064508942Z-000000",
+      "about": "From the table of contents (planned), paused: the sections are written again, three at a time.",
+      "paused": true
+    },
+    {
+      "id": "scenario-recovery",
+      "at": "20261215T064653885Z-000000",
+      "about": "From the first failed section (root.7 failed into Stuck): its retry is answered in the UI."
+    },
+    {
+      "id": "scenario-approval",
+      "at": "20261215T065621758Z-000000",
+      "about": "From the coherent review: the publish approval is answered in the UI."
+    }
+  ]
+}

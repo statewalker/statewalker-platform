@@ -215,3 +215,10 @@ export const DownloadFiles = commandToken<
   { run: string; instance: string; format: "zip" | "tar.gz"; at?: string },
   { name: string; type: string; data: string }
 >(`${ID}/download-files`, { access: "read", expose: ["agent"] });
+
+/** Imports a registered run and its scenarios (`RunFixture` of the server half), an owner's: the
+ * DocSite example's registered run, for one. */
+export const ImportRun = commandToken<
+  Record<string, unknown>,
+  { run: string; scenarios: string[] }
+>(`${ID}/import-run`, { access: "admin" });
