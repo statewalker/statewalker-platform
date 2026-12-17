@@ -2,6 +2,7 @@
 // this build, its runtime `alice/files` of the Files application unless the address names
 // another (`?runtime=`, `?app=`), seeded with a few files when new.
 import { startPage } from "@statewalker/core.workbench.view-shadcn";
+import { WriteFile } from "@statewalker/system.files/api";
 import { filesApp } from "../apps/files.ts";
 import { type DirectoryLike, migrateFilesAppData } from "./files-app-data.ts";
 
@@ -20,7 +21,13 @@ startPage({
   base: new URL(".", import.meta.url),
   runtime: "alice/files",
   application: filesApp.id,
-  seed: SEED,
+  // a new runtime's first files
+  async onCreate({ run }) {
+    for (const [uri, text] of Object.entries(SEED)) await run(WriteFile, { uri, text });
+  },
+  // a file of the notes project says only its path in its tab
+  homeProject: "notes",
+  brand: "Files",
   // apps/files' data in this browser (served at its origin), carried over once (files-app-data.ts)
   async afterStart({ rt, hasOpfs, application }) {
     if (application !== filesApp.id) return;

@@ -37,6 +37,15 @@ const CORE = [
  */
 const FEATURE_LIBRARIES: Record<string, string> = {};
 
+/**
+ * The fragment a core package draws and may therefore name (ADR minimal-core, amendment of
+ * 2026-12-17): the page's renderer draws the workbench's own surfaces, its chrome and its
+ * settings dialog. Every other fragment brings its views through its client half.
+ */
+const RENDERS: Record<string, string[]> = {
+  "core.workbench.view-shadcn": ["@statewalker/system.workbench"],
+};
+
 type Rule =
   | "layout"
   | "name"
@@ -73,27 +82,8 @@ const EXCEPTIONS: Record<string, Partial<Record<Rule, Exception>>> = {
   "core.host.node": { readme: readme("step 11: README in the template") },
   "core.host.workerd": { readme: readme("step 11: README in the template") },
   "core.host.browser": { readme: readme("step 11: README in the template") },
-  "core.workbench.view-shadcn": {
-    readme: readme("step 11: README in the template"),
-    "core-deps": {
-      step: "step 7: the fragments' views move to their client halves",
-      expect: [
-        "depends on the fragment @statewalker/system.explorer",
-        "depends on the fragment @statewalker/system.files",
-        "depends on the fragment @statewalker/system.workbench",
-      ],
-    },
-    "core-imports": {
-      step: "step 7: the fragments' views move to their client halves",
-      expect: [
-        "src/files-components.tsx imports @statewalker/system.explorer/api",
-        "src/page-storages.ts imports @statewalker/system.files/api",
-        "src/page.tsx imports @statewalker/system.explorer/api",
-        "src/page.tsx imports @statewalker/system.files/api",
-        "src/page.tsx imports @statewalker/system.workbench/api",
-      ],
-    },
-  },
+  "core.workbench.view-shadcn": { readme: readme("step 11: README in the template") },
+
   "ui.view.shadcn": {
     readme: readme("step 11: README in the template", "no sentence under the title"),
     layout: { step: "step 8: its tests from src/internal/ to tests/", expect: ["needs tests"] },
@@ -320,7 +310,8 @@ const CHECKS: Record<Rule, (m: Module) => string[]> = {
     const deps = Object.keys({ ...pkg.dependencies, ...pkg.peerDependencies });
     if (!CORE.includes(m.folder)) return [];
     return deps.flatMap((d) => {
-      if (/^@statewalker\/(system|fragment)\./.test(d)) return [`depends on the fragment ${d}`];
+      if (/^@statewalker\/(system|fragment)\./.test(d))
+        return RENDERS[m.folder]?.includes(d) ? [] : [`depends on the fragment ${d}`];
       const name = d.replace(/^@statewalker\//, "");
       if (name.startsWith("core.") && !CORE.includes(name))
         return [`depends on ${d}, which is not core`];
@@ -337,7 +328,8 @@ const CHECKS: Record<Rule, (m: Module) => string[]> = {
         .map((x) => x[1] ?? "")
         .filter(
           (spec) =>
-            /^@statewalker\/(system|fragment)\./.test(spec) ||
+            (/^@statewalker\/(system|fragment)\./.test(spec) &&
+              !RENDERS[m.folder]?.some((r) => spec === r || spec.startsWith(`${r}/`))) ||
             (host !== undefined &&
               /^@statewalker\/core\.host\./.test(spec) &&
               !spec.startsWith(`@statewalker/core.host.${host}`)),
