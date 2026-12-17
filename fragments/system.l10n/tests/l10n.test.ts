@@ -69,6 +69,18 @@ test("a multi-locale sidecar's assets are per locale, under assets/<locale>/", (
   expect(url("bold.svg", "de")).toBe("fragments/com.example.chat/assets/bold.svg");
 });
 
+test("a single-locale sidecar's asset wins over a multi-locale one's, whatever their order", () => {
+  const registry = new Registry();
+  const scope = {} as Parameters<typeof contribute>[3];
+  const chat = defineFragment({ id: CHAT, version: "1.0.0", assets: ["bold.svg"] });
+  const all = defineSidecar({ of: CHAT, locales: { fr: {} }, assets: { fr: ["bold.svg"] } });
+  const fr = defineSidecar({ of: CHAT, locale: "fr", messages: {}, assets: ["bold.svg"] });
+  for (const f of [chat, all, fr]) contribute(registry, f, async () => undefined, scope);
+  expect(assetUrl(registry.assets(), CHAT, "bold.svg", "fr")).toBe(
+    "fragments/com.example.chat.l10n-fr/assets/bold.svg",
+  );
+});
+
 test("the fragment is system.l10n, its api's ID", () => {
   expect(ID).toBe("system.l10n");
   expect(l10n.id).toBe(ID);
