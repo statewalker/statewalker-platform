@@ -1,4 +1,4 @@
-// The markdown fragment's client half: `MarkdownEditor`, the source in CodeMirror (src/a2ui/
+// The markdown fragment's client half: `MarkdownEditor`, the source in CodeMirror (@statewalker/core.code-editor.browser
 // code-editor.ts) beside its preview, live with what is typed (marked, ./render.ts: raw HTML shown
 // as text, only safe links). Three layouts, Edit, Split and Preview, the person's choice, kept by
 // this browser. The text is the view object's draft field, shared by every connection; Mod-S
@@ -11,8 +11,8 @@
 // it recomputes when the runtime reports the note changed.
 
 import { type ClientRenderer, draftText, type InstanceContext } from "@statewalker/core.a2ui";
+import { createCodeEditor, languageOf } from "@statewalker/core.code-editor.browser";
 import { provide, proxyCommand, type RuntimeLink } from "@statewalker/core.kernel";
-import { createCodeEditor, languageOf } from "../../src/a2ui/code-editor.ts";
 import { OpenResource } from "../system.files/api.ts";
 import { ID, MARKDOWN_EDITOR, type MarkdownEditorProps, Outline, OutlineOf } from "./api.ts";
 import { createRenderer } from "./render.ts";

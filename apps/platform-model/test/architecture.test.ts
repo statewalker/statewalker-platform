@@ -181,3 +181,17 @@ test("the s3 backend is a package, not app code", () => {
 test("src/hosts holds only the app's entries", () => {
   expect(files("src/hosts").filter((f) => !/^src\/hosts\/entry-[a-z]+\.ts$/.test(f))).toEqual([]);
 });
+
+// S10 groundwork (statewalker-root#759): the code editor the client halves share is
+// `@statewalker/core.code-editor.browser`; the page's point menu is ui.view.shadcn's `PointMenu`.
+test("the shared code editor and menu are packages, not app code", () => {
+  const left = ["src/a2ui/code-editor.ts", "web/menu.tsx"].filter((f) => {
+    try {
+      readFileSync(join(root, f));
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  expect(left).toEqual([]);
+});

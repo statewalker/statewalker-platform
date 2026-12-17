@@ -26,7 +26,7 @@ import {
   useStyleSelector,
   useToolbarSchema,
 } from "@portabletext/toolbar";
-import { Button } from "@statewalker/ui.view.shadcn";
+import { Button, PointMenu } from "@statewalker/ui.view.shadcn";
 import {
   Bold,
   ChevronDown,
@@ -46,7 +46,6 @@ import {
   Undo2,
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { Menu } from "../../web/menu.tsx";
 
 import { t } from "./i18n.ts";
 
@@ -230,7 +229,7 @@ function StyleMenu({ styles }: { styles: readonly ToolbarStyleSchemaType[] }) {
         <ChevronDown className="size-3.5 opacity-60" />
       </Button>
       {at ? (
-        <Menu
+        <PointMenu
           label={t("toolbar.block-style", {}, "Block style")}
           at={at}
           items={choices.map((style) => ({

@@ -49,7 +49,7 @@ This document describes the prototype, now `apps/platform-model` on statewalker-
 ../../packages/core.host.{node,workerd,browser}/   what differs per host: the in-process host, the Workers, files backends
 src/hosts/      the app's entries: its catalog on each host
 ../../packages/core.a2ui/     A2UI messages, the shared "editor" view, the client-half contract
-src/a2ui/       CodeMirror for the editing fragments' client halves (code-editor.ts)
+../../packages/core.code-editor.browser/   CodeMirror for the editing fragments' client halves
 ../../packages/core.vault/   the client half of the vault
 fragments/<f>/  one folder per fragment (below)
 apps/           application templates and the host's catalog

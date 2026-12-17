@@ -101,6 +101,7 @@ export {
   MenubarSubTrigger,
   MenubarTrigger,
 } from "../internal/components/menubar.js";
+export { PointMenu, type PointMenuEntry } from "../internal/components/point-menu.js";
 export {
   ResizableHandle,
   ResizablePanel,

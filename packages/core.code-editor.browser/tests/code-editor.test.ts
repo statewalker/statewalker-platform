@@ -1,0 +1,30 @@
+// The editor's language by name or type, and an editor whose text from elsewhere is applied
+// without being reported back as typing.
+
+import { expect, test } from "vitest";
+import { createCodeEditor, languageOf } from "../src/index.js";
+
+test("a file's language: its extension wins, then its type, then plain text", () => {
+  expect(languageOf("file:///notes/a.md")).toEqual({ id: "markdown", name: "Markdown" });
+  expect(languageOf("resource://x/My%20File.TSX")).toEqual({
+    id: "typescript",
+    name: "TypeScript",
+  });
+  expect(languageOf("resource://x/data", "application/json; charset=utf-8").id).toBe("json");
+  expect(languageOf("resource://x/README").id).toBe("plaintext");
+});
+
+test("text from elsewhere is applied, not reported; typing is reported", () => {
+  const parent = document.createElement("div");
+  document.body.append(parent);
+  const typed: string[] = [];
+  const editor = createCodeEditor(parent, "one", languageOf("a.txt"), {
+    onChange: (text) => typed.push(text),
+  });
+  editor.setText("one two");
+  expect(editor.view.state.doc.toString()).toBe("one two");
+  expect(typed).toEqual([]);
+  editor.view.dispatch({ changes: { from: 0, insert: "> " } });
+  expect(typed).toEqual(["> one two"]);
+  editor.dispose();
+});
