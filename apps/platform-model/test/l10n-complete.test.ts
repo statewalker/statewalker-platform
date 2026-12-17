@@ -43,6 +43,7 @@ test("the translated fragments are found", () => {
       "system.s3",
       "system.workbench",
       "org.statewalker.chat",
+      "org.statewalker.wiki",
     ]),
   );
 });

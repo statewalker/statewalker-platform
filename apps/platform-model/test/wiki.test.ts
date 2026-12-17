@@ -8,6 +8,7 @@ import { localHost } from "@statewalker/core.host.node";
 import { Send } from "@statewalker/fragment.assistant/api";
 import { NewSession, SendMessage } from "@statewalker/fragment.chat/api";
 import {
+  Ask,
   ListWikis,
   Reindex,
   SearchWiki,
@@ -15,7 +16,7 @@ import {
   WIKI_VIEW,
 } from "@statewalker/fragment.wiki/api";
 import { Delete, WriteFile } from "@statewalker/system.files/api";
-import { ShowWorkbench } from "@statewalker/system.workbench/api";
+import { SetSetting, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
 
@@ -209,5 +210,18 @@ test("the wiki viewer asks, shows the answer's citations and their sections, sav
   // a failure shows why
   await tab.act(surfaceId, "ask", { question: " " });
   await tab.until(() => /nothing/i.test(tab.model(surfaceId).status ?? ""));
+  h.sleep();
+});
+
+test("the wiki speaks the interface language: its one multi-locale sidecar (org.statewalker.wiki.l10n)", async () => {
+  const { h, run } = await wikiRuntime();
+  await run(SetSetting, { key: "system.l10n/locale", value: "de" });
+  const tab = new Subscriber("tab", h.connect(RT));
+  const { surfaceId } = await run(ShowWiki);
+  await tab.until(() => tab.model(surfaceId)?.labels?.ask === "Fragen");
+  expect(tab.model(surfaceId).labels.sources).toBe("Quellen");
+  expect((await run(Ask, { question: "kubernetes" })).text).toBe(
+    "Nichts in den Wikis passt zu dieser Frage.",
+  );
   h.sleep();
 });

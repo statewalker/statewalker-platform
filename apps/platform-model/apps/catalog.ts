@@ -21,6 +21,7 @@ import sandbox from "@statewalker/fragment.sandbox";
 import tally from "@statewalker/fragment.tally";
 import todos from "@statewalker/fragment.todos";
 import wiki from "@statewalker/fragment.wiki";
+import wikiTexts from "@statewalker/fragment.wiki.l10n";
 import explorer from "@statewalker/system.explorer";
 import explorerTexts from "@statewalker/system.explorer.l10n";
 import files from "@statewalker/system.files";
@@ -49,6 +50,7 @@ const sidecars = [
   s3Texts,
   workbenchTexts,
   chatTexts,
+  wikiTexts,
 ];
 
 export const catalog = newCatalog(
