@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The files core fragment (id `system.files`): the storage behind resources (a FilesApi per project), every files command (create, rename, copy, move, delete, upload), and the text editor as its client half.",
+  "description": "The files core fragment (id `system.files`): the storage behind resources (a FilesApi per project), every files command (create, rename, copy, move, delete, upload), and the text editor as its client half; its `./code-editor` entry is CodeMirror for the editing fragments' client halves.",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },
@@ -30,6 +30,12 @@
       "types": "./dist/api.d.ts",
       "import": "./dist/api.js",
       "default": "./dist/api.js"
+    },
+    "./code-editor": {
+      "source": "./src/code-editor.ts",
+      "types": "./dist/code-editor.d.ts",
+      "import": "./dist/code-editor.js",
+      "default": "./dist/code-editor.js"
     }
   },
   "files": [
@@ -47,9 +53,19 @@
     "format": "biome format --write ."
   },
   "dependencies": {
+    "@codemirror/commands": "catalog:",
+    "@codemirror/lang-css": "catalog:",
+    "@codemirror/lang-html": "catalog:",
+    "@codemirror/lang-javascript": "catalog:",
+    "@codemirror/lang-json": "catalog:",
+    "@codemirror/lang-markdown": "catalog:",
+    "@codemirror/language": "catalog:",
+    "@codemirror/search": "catalog:",
+    "@codemirror/state": "catalog:",
+    "@codemirror/view": "catalog:",
+    "@lezer/highlight": "catalog:",
     "@statewalker/core.a2ui": "workspace:^",
     "@statewalker/core.access": "workspace:^",
-    "@statewalker/core.code-editor.browser": "workspace:^",
     "@statewalker/core.kernel": "workspace:^",
     "@statewalker/core.runtime-storage": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
@@ -60,6 +76,7 @@
   },
   "devDependencies": {
     "@types/node": "catalog:",
+    "jsdom": "catalog:",
     "rimraf": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",

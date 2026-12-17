@@ -83,10 +83,6 @@ const EXCEPTIONS: Record<string, Partial<Record<Rule, string>>> = {
     readme: "step 11: README in the template",
     "core-list": "tooling, not core: its family waits on the human (#836)",
   },
-  "core.code-editor.browser": {
-    readme: "step 11: README in the template",
-    "core-list": "step 4: into system.files/code-editor",
-  },
   "core.edge-peers": {
     readme: "step 11: README in the template",
     "core-list": "an optional transport: where it goes follows #834",
