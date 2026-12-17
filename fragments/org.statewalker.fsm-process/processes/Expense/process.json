@@ -1,0 +1,14 @@
+{
+  "name": "Expense",
+  "version": 1,
+  "description": "Claim an expense: describe it, attach a receipt, and have it approved.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "employee": { "type": "string", "title": "Employee", "minLength": 1 },
+      "currency": { "type": "string", "title": "Currency", "enum": ["EUR", "USD"] },
+      "urgent": { "type": "boolean", "title": "Urgent" }
+    },
+    "required": ["employee"]
+  }
+}

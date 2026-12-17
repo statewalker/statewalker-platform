@@ -1,0 +1,6 @@
+{
+  "name": "Steps",
+  "version": 1,
+  "description": "Nested states that each move on at once: Prep, then A and B inside Inner, then Final.",
+  "parameters": { "type": "object", "properties": {} }
+}

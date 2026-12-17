@@ -1,0 +1,6 @@
+{
+  "name": "Pair",
+  "version": 1,
+  "description": "Greet two people at once: two Hello sub-processes, each asking its own question.",
+  "parameters": { "type": "object", "properties": {} }
+}

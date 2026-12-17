@@ -1,0 +1,55 @@
+{
+  "key": "Steps",
+  "description": "Walk the steps.",
+  "outcome": "Every step was walked.",
+  "transitions": [["", "*", "Main"], ["Main", "fin", ""]],
+  "states": [
+    {
+      "key": "Main",
+      "description": "The steps.",
+      "outcome": "Walked.",
+      "events": { "fin": "Finished." },
+      "transitions": [
+        ["", "*", "Prep"],
+        ["Prep", "go", "Inner"],
+        ["Inner", "b", "Final"],
+        ["Final", "fin", ""]
+      ],
+      "states": [
+        {
+          "key": "Prep",
+          "description": "Prepare.",
+          "outcome": "Prepared.",
+          "events": { "go": "Prepared." }
+        },
+        {
+          "key": "Inner",
+          "description": "A, then B.",
+          "outcome": "B is done.",
+          "events": { "b": "B is done." },
+          "transitions": [["", "*", "A"], ["A", "a", "B"], ["B", "b", ""]],
+          "states": [
+            {
+              "key": "A",
+              "description": "A.",
+              "outcome": "A is done.",
+              "events": { "a": "A is done." }
+            },
+            {
+              "key": "B",
+              "description": "B.",
+              "outcome": "B is done.",
+              "events": { "b": "B is done." }
+            }
+          ]
+        },
+        {
+          "key": "Final",
+          "description": "Finish.",
+          "outcome": "Finished.",
+          "events": { "fin": "Finished." }
+        }
+      ]
+    }
+  ]
+}

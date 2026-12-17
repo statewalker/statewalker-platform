@@ -1,0 +1,81 @@
+{
+  "key": "Expense",
+  "description": "Describe an expense, attach its receipt, then approve it.",
+  "outcome": "The expense is approved or rejected.",
+  "transitions": [
+    ["", "*", "Describe"],
+    ["Describe", "described", "Attach"],
+    ["Describe", "declined", ""],
+    ["Attach", "attached", "Approve"],
+    ["Approve", "approve", "Done"],
+    ["Approve", "reject", ""],
+    ["Approve", "declined", ""],
+    ["Done", "closed", ""]
+  ],
+  "states": [
+    {
+      "key": "Describe",
+      "description": "Describe the expense.",
+      "outcome": "The expense is described.",
+      "outputs": {
+        "variables": [
+          { "name": "expense", "description": "The expense, as described.", "required": false }
+        ]
+      },
+      "events": { "described": "Described.", "declined": "The claim was dropped." },
+      "asks": {
+        "details": {
+          "kind": "questions",
+          "message": "Describe the expense",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "title": { "type": "string", "title": "Title", "minLength": 1 },
+              "amount": { "type": "number", "title": "Amount", "minimum": 0 },
+              "category": {
+                "type": "string",
+                "title": "Category",
+                "enum": ["travel", "meals", "other"]
+              }
+            },
+            "required": ["title", "amount"]
+          }
+        }
+      }
+    },
+    {
+      "key": "Attach",
+      "description": "Attach the receipt.",
+      "outcome": "The receipt is attached.",
+      "outputs": {
+        "variables": [
+          { "name": "receipt", "description": "The receipt's files.", "required": false }
+        ]
+      },
+      "events": { "attached": "Attached." },
+      "asks": {
+        "receipt": {
+          "kind": "files",
+          "message": "Attach the receipt",
+          "maxFiles": 2,
+          "maxSize": 1048576,
+          "accept": [".txt", ".md", ".pdf", "image/*"]
+        }
+      }
+    },
+    {
+      "key": "Approve",
+      "description": "Approve the expense.",
+      "outcome": "Decided.",
+      "outputs": { "files": [{ "path": "summary.md", "description": "The claim's summary." }] },
+      "events": { "approve": "Approved.", "reject": "Rejected.", "declined": "Turned down." },
+      "asks": { "ok": { "kind": "approval", "message": "Approve this expense?" } }
+    },
+    {
+      "key": "Done",
+      "description": "Close the claim.",
+      "outcome": "Closed.",
+      "events": { "closed": "Closed." }
+    }
+  ]
+}

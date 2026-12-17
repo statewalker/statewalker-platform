@@ -1,0 +1,6 @@
+{
+  "name": "Crowd",
+  "version": 1,
+  "description": "Spawn 24 items at once and let each one finish: a grouped run tree, more tracks than the timeline shows.",
+  "parameters": { "type": "object", "properties": {} }
+}

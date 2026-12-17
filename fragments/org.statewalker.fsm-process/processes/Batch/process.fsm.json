@@ -1,0 +1,20 @@
+{
+  "key": "Batch",
+  "description": "Spawn the items.",
+  "outcome": "Every item ran.",
+  "transitions": [["", "*", "Spread"]],
+  "states": [
+    {
+      "key": "Spread",
+      "description": "Spawn 120 items.",
+      "outcome": "Spawned.",
+      "spawns": ["Item"],
+      "outputs": {
+        "variables": [
+          { "name": "spawned", "description": "How many items it spawned.", "required": false }
+        ]
+      },
+      "events": {}
+    }
+  ]
+}

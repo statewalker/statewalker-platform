@@ -1,0 +1,6 @@
+{
+  "name": "Notes",
+  "version": 1,
+  "description": "Writes notes.md twice, a draft and then the final notes: its files differ from one history entry to the next.",
+  "parameters": { "type": "object", "properties": {} }
+}

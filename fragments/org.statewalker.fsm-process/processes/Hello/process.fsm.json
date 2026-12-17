@@ -1,0 +1,27 @@
+{
+  "key": "Hello",
+  "description": "Say hello.",
+  "outcome": "Hello was said.",
+  "transitions": [["", "*", "Greet"], ["Greet", "done", ""]],
+  "states": [
+    {
+      "key": "Greet",
+      "description": "Greet them.",
+      "outcome": "Greeted.",
+      "outputs": {
+        "variables": [{ "name": "ack", "description": "The greeting's answer.", "required": false }]
+      },
+      "events": { "done": "Greeted." },
+      "asks": {
+        "ack": {
+          "kind": "questions",
+          "message": "Say hello?",
+          "schema": {
+            "type": "object",
+            "properties": { "loud": { "type": "boolean", "title": "Loud" } }
+          }
+        }
+      }
+    }
+  ]
+}

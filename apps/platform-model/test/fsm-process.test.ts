@@ -64,7 +64,20 @@ test("the explorer as workbench views: library, start form, run, runs; cancel fr
   const { surfaceId: library } = await run(ShowProcesses);
   expect(library).toBe("fsm-processes-test");
   await tab.until(() => tab.model(library)?.processes);
-  expect(tab.model(library).processes.map((p: Json) => p.name)).toEqual(["greet", "nap", "review"]);
+  expect(tab.model(library).processes.map((p: Json) => p.name)).toEqual([
+    "Batch",
+    "Crowd",
+    "Expense",
+    "Hello",
+    "Item",
+    "Notes",
+    "Pair",
+    "Steps",
+    "Trio",
+    "greet",
+    "nap",
+    "review",
+  ]);
 
   // choose opens the Start form, start starts a run and opens its view
   expect(await tab.act(library, "choose", { process: "review" })).toEqual({ ok: true });

@@ -1,0 +1,6 @@
+{
+  "name": "Trio",
+  "version": 1,
+  "description": "Spawn three items and let each one finish: sub-processes in the run tree, small.",
+  "parameters": { "type": "object", "properties": {} }
+}
