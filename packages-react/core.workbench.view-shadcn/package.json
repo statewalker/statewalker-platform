@@ -8,7 +8,10 @@
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },
   "homepage": "https://github.com/statewalker/statewalker-platform/tree/main/packages-react/core.workbench.view-shadcn#readme",
-  "author": null,
+  "author": {
+    "name": "Mikhail Kotelnikov",
+    "email": "mikhail.kotelnikov@gmail.com"
+  },
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -29,8 +32,11 @@
   ],
   "scripts": {
     "build": "tsdown",
+    "dev": "tsdown --watch",
     "test": "vitest run",
+    "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
+    "clean": "rimraf dist",
     "lint": "biome check --write .",
     "format": "biome format --write ."
   },
@@ -63,6 +69,7 @@
     "jsdom": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
+    "rimraf": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
