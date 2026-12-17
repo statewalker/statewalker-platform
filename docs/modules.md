@@ -299,7 +299,10 @@ hosts (in process, workerd, CellB on Node and in a tab, Cloudflare under `wrangl
 **Entry points.** `src/hosts/entry-{node,workerd,browser}.ts` and `backends.ts` (its Worker on each
 host), `web/main.tsx` (the page, `startPage`), `web/cellb-host.ts` (`serveBrowserHost`, the
 browser host for `?host=browser`), `scripts/build.ts` (`appBuilder`), `scripts/run.ts` (a development server on
-each host), `scripts/scenario.ts`, and 37 test files that run the cells end to end.
+each host), `scripts/scenario.ts`, and 41 test files that run the cells end to end.
+The chat application (`apps/chat.ts`, sandclaw's chat-mini and wiki-viewer, #313) is the
+files application's fragments without the editors, plus `org.statewalker.assistant`, `.model-proxy`,
+`.chat` and `.wiki`; `test/chat-app.test.ts` runs a provider-driven turn whose agent searches a wiki.
 **Uses.** Every module of this repository but `fragment.hello`.
 **Used by.** Nobody: an application. The products move into `apps/` beside it (#762 step 6).
 
