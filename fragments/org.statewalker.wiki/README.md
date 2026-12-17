@@ -9,12 +9,13 @@ The fragment `org.statewalker.wiki`: every top-level folder of a project is a wi
 - Snapshots, like wiki.core's: `save-answer` (`{ answer }`), `run-report` (`{ title, questions, wiki? }`: each question asked, the answers saved as one report), `snapshots`, `snapshot` (`{ id }`), `delete-snapshot`. They are frozen: a later change of the wiki leaves them as they were. None is exposed.
 - The index. A wiki's Markdown and text files are split into sections: Markdown at its headings, text into paragraph chunks. The index is incremental. A file whose mtime and size are unchanged is not read again, one whose text hashes the same is not split again, and a deleted file leaves the index. Files are listed and read through `system.files`' commands, as the caller. Search ranks the sections by BM25 over their text and title (`src/index-core.ts`).
 - A server half (`server.ts`) keeps the index, one key per document, and the snapshots, so it survives the runtime's sleep. A search answers only what the caller may read (`access.check`).
+- The wiki viewer (sandclaw's wiki-viewer in one view). The view object `wiki` (type `org.statewalker.wiki/viewer`) is opened by `show` or View › Wiki. Its client half (`client/client.tsx`, `WikiViewer`) draws it with `ui.view.shadcn` inside `webrun-views-react`'s tree: a wiki picker, an ask field, the answer with its citations as numbered chips and its sources, a cited section's text, and the saved answers and reports in tabs. A source opens in its editor (`system.files/open`); a section shows only if the caller may read it.
 - An agent plugin on the assistant's `AgentPlugin` point. It tells every session to search the wikis before reading files and to cite what it uses.
 
 ## Requires
 
 - `@statewalker/system.files` (`ProjectFiles`), `@statewalker/system.l10n` (`L10n`), `@statewalker/fragment.assistant/api` (`AgentPlugin`), `@statewalker/fragment.model-proxy/api` (`ModelProxy`, when the application has it).
-- `@statewalker/core.kernel`.
+- `@statewalker/core.kernel`; client half: `@statewalker/core.workbench.view-shadcn` (`useModel`, `runOn`), `@statewalker/ui.view.shadcn`, `@statewalker/webrun-views-react`.
 
 ## Use
 
@@ -22,4 +23,4 @@ The chat application (`apps/platform-model/apps/chat.ts`) includes it, so its ag
 
 ## Test
 
-`tests/index.test.ts`: sections, hashing, ranking, snippets and citations as pure functions. `tests/contract.test.ts`: the fragment and its api. Indexing, search, access and the agent tool run in `apps/platform-model/test/wiki.test.ts`; questions, a stub provider and snapshots in `wiki-ask.test.ts`. Run them with `pnpm test`.
+`tests/index.test.ts`: sections, hashing, ranking, snippets and citations as pure functions. `tests/contract.test.ts`: the fragment and its api. `tests/client.test.tsx`: the viewer's client half in jsdom. Indexing, search, access, the agent tool and the viewer run in `apps/platform-model/test/wiki.test.ts`; questions, a stub provider and snapshots in `wiki-ask.test.ts`. Run them with `pnpm test`.
