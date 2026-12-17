@@ -139,6 +139,10 @@ export const EXPLORER_ACTIONS = {
   decline: "decline",
   /** On `run`: opens the debugger's panels of the run (an owner's). */
   debug: "debug",
+  /** On `run`: stages a file for a files request (its key, the file's name, type and bytes). */
+  upload: "upload",
+  /** On `run`: reads an instance's file into the run's preview. */
+  read: "read",
 } as const;
 
 /** `library` `/processes`: a process the principal may start, with its parameters, each a draft

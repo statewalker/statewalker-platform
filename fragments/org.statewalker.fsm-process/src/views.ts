@@ -210,7 +210,20 @@ export const views = (f: Link) => [
   }),
   viewType({
     type: RUN_TYPE,
-    data: ["title", "labels", "run", "instances", "requests", "charts", "can", "status"],
+    data: [
+      "title",
+      "labels",
+      "run",
+      "instances",
+      "requests",
+      "charts",
+      "can",
+      "files",
+      "uploads",
+      "preview",
+      "shown",
+      "status",
+    ],
     async load(object, { workspace }) {
       const t = await textsOf(workspace);
       const model = await f.server.run(ownerOf(object), object.params.run);
@@ -228,11 +241,34 @@ export const views = (f: Link) => [
         confirm: t("run.confirm", "Terminate this run? It ends at once, wherever it is."),
         keep: t("run.keep", "Keep it running"),
         debug: t("run.debug", "Debug"),
+        upload: t("run.upload", "Upload"),
+        done: t("run.done", "done"),
+        shown: t("run.shown", "Files"),
+        open: t("run.open", "Open"),
       };
       object.data.run = model.run;
       object.data.instances = model.instances;
       object.data.requests = model.requests;
       object.data.charts = model.charts;
+      object.data.shown = model.shown;
+      // each instance's files (its data and its requests' inputs), to read or preview
+      const who = ownerOf(object);
+      object.data.files = Object.fromEntries(
+        await Promise.all(
+          model.instances.map(async (i) => [
+            i.instance,
+            await f.server.files(who, model.run.run, i.instance).catch(() => []),
+          ]),
+        ),
+      );
+      // the files staged for each open files request, by its key (an answer names them)
+      const open = new Set(model.requests.map((q) => q.key));
+      object.data.uploads = Object.fromEntries(
+        Object.entries((object.data.uploads ?? {}) as Record<string, unknown[]>).filter(([k]) =>
+          open.has(k),
+        ),
+      );
+      object.data.preview ??= null;
       object.data.can = canOn(object, model.run);
       object.data.status ??= "";
     },
@@ -254,10 +290,41 @@ export const views = (f: Link) => [
       async [A.debug]({ object, scope }) {
         await guarded(object, () => openDebugger(scope, { run: String(object.params.run) }));
       },
+      /** Stages a file for a files request (`input`: its key, the file's name, type and bytes in
+       * base64); the answer names the files staged. A file the request does not accept is
+       * refused before anything is kept. */
+      async [A.upload]({ object, input, scope }) {
+        await guarded(object, async () => {
+          const who = scope.runtime.principal();
+          const key = String(input.key);
+          const staged = await f.server.upload(who, object.params.run, key, {
+            name: String(input.name),
+            type: String(input.type ?? ""),
+            data: String(input.data ?? ""),
+          });
+          const uploads = (object.data.uploads ?? {}) as Record<string, unknown[]>;
+          object.data.uploads = { ...uploads, [key]: [...(uploads[key] ?? []), staged] };
+        });
+      },
+      /** Reads an instance's file into the view's preview (`input`: the instance and the path). */
+      async [A.read]({ object, input, scope }) {
+        await guarded(object, async () => {
+          const who = scope.runtime.principal();
+          const instance = String(input.instance ?? "root");
+          const path = String(input.path);
+          const text = await f.server.readFile(who, object.params.run, instance, path);
+          object.data.preview = { instance, path, text: text ?? null };
+        });
+      },
       async [A.answer]({ object, input, scope }) {
         await guarded(object, async () => {
           const who = scope.runtime.principal();
-          await f.server.answer(who, object.params.run, String(input.key), input.value);
+          const key = String(input.key);
+          // a files request answered without a value: the files staged for it
+          const staged = ((object.data.uploads ?? {}) as Record<string, unknown[]>)[key];
+          const value = input.value === undefined && staged ? { files: staged } : input.value;
+          const instance = typeof input.instance === "string" ? input.instance : undefined;
+          await f.server.answer(who, object.params.run, key, value, instance);
           await refresh(scope.workspace, object.id);
         });
       },
@@ -265,7 +332,8 @@ export const views = (f: Link) => [
         await guarded(object, async () => {
           const who = scope.runtime.principal();
           const reason = String(input.reason ?? "");
-          await f.server.decline(who, object.params.run, String(input.key), reason);
+          const instance = typeof input.instance === "string" ? input.instance : undefined;
+          await f.server.decline(who, object.params.run, String(input.key), reason, instance);
           await refresh(scope.workspace, object.id);
         });
       },
