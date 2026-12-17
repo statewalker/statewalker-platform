@@ -126,10 +126,18 @@ describe("the attic", () => {
     const named = ["pnpm-workspace.yaml", ".github/workflows/ci.yml"].filter((f) =>
       readFileSync(join(ROOT, f), "utf8").includes("packages-attic"),
     );
-    expect({ folder: existsSync(join(ROOT, "packages-attic")), named }).toEqual({
-      folder: false,
-      named: [],
-    });
+    // a clone that had it may keep its packages' ignored node_modules/ and dist/: no source is left
+    const attic = join(ROOT, "packages-attic");
+    const left = existsSync(attic)
+      ? readdirSync(attic, { withFileTypes: true }).flatMap((e) =>
+          e.isDirectory()
+            ? readdirSync(join(attic, e.name))
+                .filter((f) => !["node_modules", "dist"].includes(f))
+                .map((f) => `${e.name}/${f}`)
+            : [e.name],
+        )
+      : [];
+    expect({ left, named }).toEqual({ left: [], named: [] });
   });
 });
 
