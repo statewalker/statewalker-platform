@@ -1,7 +1,7 @@
 // The platform's one structure (statewalker/statewalker-root#836, ADR minimal-core): every core
 // package, every fragment and every translation sidecar of the platform model follows one layout,
 // one set of package.json fields and scripts, one README template, and the core stays a fixed list
-// that never depends on a fragment. The layouts are in statewalker-root
+// (a subset of the `core` family) that depends on nothing but the core and lower layers. The layouts are in statewalker-root
 // subjects/platform/research/platform-review.md §3.
 //
 // Rules a module does not meet yet are listed in EXCEPTIONS with the review step that removes
@@ -31,6 +31,12 @@ const CORE = [
   "ui.view.shadcn",
 ];
 
+/**
+ * `core.*` libraries outside the core (ADR minimal-core, 2): each has users beyond one fragment and
+ * that fragment's dependants. Name → that reason.
+ */
+const FEATURE_LIBRARIES: Record<string, string> = {};
+
 type Rule =
   | "layout"
   | "name"
@@ -48,14 +54,27 @@ const EXCEPTIONS: Record<string, Partial<Record<Rule, string>>> = {
   "core.kernel": { readme: "step 11: README in the template" },
   "core.access": { readme: "step 11: README in the template" },
   "core.a2ui": { readme: "step 11: README in the template" },
-  "core.app-runtime": { readme: "step 11: README in the template" },
+  "core.app-runtime": {
+    readme: "step 11: README in the template",
+    "core-deps": "steps 5-6: core.runtime-storage folded in, core.vault into core.page.browser",
+  },
   "core.edge": { readme: "step 11: README in the template" },
-  "core.host.node": { readme: "step 11: README in the template" },
-  "core.host.workerd": { readme: "step 11: README in the template" },
-  "core.host.browser": { readme: "step 11: README in the template" },
+  "core.host.node": {
+    readme: "step 11: README in the template",
+    "core-deps": "steps 3, 5: no S3 in the host, core.runtime-storage folded in",
+  },
+  "core.host.workerd": {
+    readme: "step 11: README in the template",
+    "core-deps": "step 3: no S3 in the host",
+  },
+  "core.host.browser": {
+    readme: "step 11: README in the template",
+    "core-deps": "step 5: core.runtime-storage folded into core.app-runtime",
+  },
   "core.workbench.view-shadcn": {
     readme: "step 11: README in the template",
-    "core-deps": "step 7: the fragments' views move to their client halves",
+    "core-deps":
+      "steps 5-7: page storages and vault to core.page.browser, fragments' views to their client halves",
   },
   "ui.view.shadcn": {
     readme: "step 11: README in the template",
@@ -277,15 +296,21 @@ const CHECKS: Record<Rule, (m: Module) => string[]> = {
   },
   "core-list"(m) {
     if (m.kind !== "library") return [];
-    return CORE.includes(m.folder) ? [] : ["not in the core list (ADR minimal-core, 1)"];
+    if (CORE.includes(m.folder) || FEATURE_LIBRARIES[m.folder]) return [];
+    return ["neither in the core list nor a declared feature library (ADR minimal-core, 1-2)"];
   },
   "core-deps"(m) {
     if (m.kind !== "library") return [];
     const pkg = json(join(ROOT, m.dir, "package.json"));
     const deps = Object.keys({ ...pkg.dependencies, ...pkg.peerDependencies });
-    return deps
-      .filter((d) => /^@statewalker\/(system|fragment)\./.test(d))
-      .map((d) => `depends on the fragment ${d}`);
+    if (!CORE.includes(m.folder)) return [];
+    return deps.flatMap((d) => {
+      if (/^@statewalker\/(system|fragment)\./.test(d)) return [`depends on the fragment ${d}`];
+      const name = d.replace(/^@statewalker\//, "");
+      if (name.startsWith("core.") && !CORE.includes(name))
+        return [`depends on ${d}, which is not core`];
+      return [];
+    });
   },
 };
 
