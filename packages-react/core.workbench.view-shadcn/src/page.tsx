@@ -3,10 +3,10 @@
 //
 //   - the state: webrun-views' ClientStub (writes and runs, pending, refusals), mirrored into
 //     web_core and drawn by webrun-views-react (shadcn/ui on Tailwind), with this page's
-//     components (web/components.tsx);
+//     components (components.tsx);
 //   - the chrome: the workbench object's surface, drawn in the header as the menu bar, with its
-//     dialogs and notifications (web/workbench.tsx); the settings object, while open, as a modal
-//     (web/settings-dialog.tsx);
+//     dialogs and notifications (workbench.tsx); the settings object, while open, as a modal
+//     (settings-dialog.tsx);
 //   - the layout: DockView, themed by the same shadcn tokens (web/styles.css). The explorer is a
 //     panel on the left, File Properties on the right, every other surface a panel in the
 //     editors' group. Closing a panel runs the object's `close` action: it closes for every
@@ -16,7 +16,7 @@
 //
 // What only a page can do it does itself, as items of the menus: mount a folder the person picks
 // or a directory of this browser's private storage, re-grant access. Those storages the page
-// serves to the runtime, on every host (web/page-storages.ts).
+// serves to the runtime, on every host (page-storages.ts).
 
 import type { ClientModule } from "@statewalker/core.a2ui";
 import { folderHandles } from "@statewalker/core.host.browser";

@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The fragment `org.statewalker.image`, split out of `apps/platform-model`. PROTOTYPE fragment: images. Views only: a fragment may have no server half at all.",
+  "description": "The image fragment (id `org.statewalker.image`): views of image resources (the image itself, its size, a thumbnail), decoded with jpeg-js where no browser decodes them; no server half.",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },

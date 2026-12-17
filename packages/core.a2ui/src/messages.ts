@@ -27,7 +27,7 @@ import type { Bound, ButtonVariant, Component } from "@statewalker/core.kernel";
 export { bind } from "@statewalker/webrun-views";
 
 /** Text. A2UI 1.0's Text is `body` or `caption` only: `h1`…`h5` give a `Heading` (an app
- * component the page registers, web/components.tsx). */
+ * component the page registers, core.workbench.view-shadcn/src/components.tsx). */
 export const text = (
   id: string,
   value: Bound<string>,
@@ -78,7 +78,7 @@ export const act = (
   variant: ButtonVariant = "default",
 ): Component[] => ui.button(id, label, action, { variant, context, base: false });
 
-/** A row of a tree (an app component, web/components.tsx): an indented label that runs an
+/** A row of a tree (an app component, core.workbench.view-shadcn/src/components.tsx): an indented label that runs an
  * action of the surface's view object, highlighted when `selected`. */
 export const treeRow = (
   id: string,

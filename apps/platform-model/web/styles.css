@@ -14,8 +14,9 @@
 @source "../../../fragments/*/client/**";
 @source "../web";
 /* the page (statewalker-root#759, S11) */
-@source "../node_modules/@statewalker/core.workbench.view-shadcn/src";
-@source "../node_modules/@statewalker/webrun-views-react/src";
+@source "../../../packages-react/core.workbench.view-shadcn/src";
+/* webrun-views-react, through the page package, which depends on it */
+@source "../../../packages-react/core.workbench.view-shadcn/node_modules/@statewalker/webrun-views-react/src";
 
 @custom-variant dark (&:is(.dark *));
 

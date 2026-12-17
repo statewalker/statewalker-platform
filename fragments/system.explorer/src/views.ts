@@ -485,10 +485,10 @@ export const views = () => [
       column("root", ["head", "tree"]),
       row("head", ["head.title", "tools"], { justify: "spaceBetween" }),
       text("head.title", bind("/labels/title"), "h4"),
-      // the toolbar's items, icons from the explorer's assets (web/workbench.tsx `Toolbar`)
+      // the toolbar's items, icons from the explorer's assets (core.workbench.view-shadcn/src/workbench.tsx `Toolbar`)
       { id: "tools", component: "Toolbar", menu: "toolbar" },
       // the breadcrumb, the mode switch and the window of rows, drawn by the page as a list as
-      // tall as the whole tree (web/files-components.tsx `FilesTree`), which sends the actions
+      // tall as the whole tree (core.workbench.view-shadcn/src/files-components.tsx `FilesTree`), which sends the actions
       { id: "tree", component: "FilesTree" },
     ],
     actions: {
@@ -631,7 +631,7 @@ export const views = () => [
   }),
 
   // Every mount: its name, its mount point, its storage; edited, added and unmounted by the
-  // page's table in the settings dialog (web/files-components.tsx `MountsTable`), each through
+  // page's table in the settings dialog (core.workbench.view-shadcn/src/files-components.tsx `MountsTable`), each through
   // its command (EditMount, Mount, Unmount), which agents call the same way.
   viewType({
     type: MOUNTS_TYPE,

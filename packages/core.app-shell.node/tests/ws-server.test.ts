@@ -3,7 +3,7 @@
 
 import { Duplex } from "node:stream";
 import { expect, test } from "vitest";
-import { acceptWebSocket } from "../scripts/ws-server.ts";
+import { acceptWebSocket } from "../src/ws-server.js";
 
 /** A client frame: masked, as browsers send them. */
 function clientFrame(opcode: number, payload: Buffer, fin: boolean): Buffer {
@@ -13,7 +13,7 @@ function clientFrame(opcode: number, payload: Buffer, fin: boolean): Buffer {
     n < 126
       ? Buffer.from([(fin ? 0x80 : 0) | opcode, 0x80 | n])
       : Buffer.from([(fin ? 0x80 : 0) | opcode, 0x80 | 126, n >> 8, n & 255]);
-  const body = Buffer.from(payload.map((b, i) => b ^ mask[i & 3]));
+  const body = Buffer.from(payload.map((b, i) => b ^ mask.readUInt8(i & 3)));
   return Buffer.concat([head, mask, body]);
 }
 
@@ -25,7 +25,11 @@ test("a message sent in fragments arrives whole, once", async () => {
   port.addEventListener("message", (e) => got.push(String(e.data)));
   const text = JSON.stringify({ id: 1, value: "x".repeat(70_000) });
   const bytes = Buffer.from(text);
-  const parts = [bytes.subarray(0, 30_000), bytes.subarray(30_000, 60_000), bytes.subarray(60_000)];
+  const parts = [
+    bytes.subarray(0, 30_000),
+    bytes.subarray(30_000, 60_000),
+    bytes.subarray(60_000),
+  ] as const;
   const frames = Buffer.concat([
     clientFrame(1, parts[0], false),
     clientFrame(9, Buffer.from("ping"), true), // a control frame may come between fragments
