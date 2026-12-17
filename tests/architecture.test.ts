@@ -7,8 +7,9 @@
 // Rules a module does not meet yet are listed in EXCEPTIONS with the review step that removes
 // them. An exception that is no longer needed fails the test too, so the list only shrinks.
 //
-// The legacy line (#760) is out of scope: the old `system.*` fragments (those with a
-// `fragment.jsonc`), `system-legacy.*` and every package outside the `core.*` family.
+// Packages outside the `core.*` and `devkit.*` families are out of scope (the remaining old
+// packages and `ui.view.shadcn`, statewalker-root#760). Every fragment folder is in scope: the
+// old line's fragments are deleted (tests/retired.test.ts).
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -100,7 +101,6 @@ function modules(): Module[] {
   for (const folder of readdirSync(join(ROOT, "fragments"))) {
     const dir = join(ROOT, "fragments", folder);
     if (!isDir(dir) || !existsSync(join(dir, "package.json"))) continue;
-    if (folder.startsWith("system-legacy.") || existsSync(join(dir, "fragment.jsonc"))) continue;
     const index = join(dir, "src/index.ts");
     const sidecar = existsSync(index) && read(index).includes("defineSidecar(");
     const kind: Kind = sidecar ? "sidecar" : "fragment";

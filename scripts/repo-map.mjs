@@ -46,10 +46,7 @@ export function repoMap(root) {
   const core = CORE.map((name) => libraries.find((m) => m.folder === name)).filter(Boolean);
   const other = libraries.filter((m) => m.folder.startsWith("core.") && !CORE.includes(m.folder));
   const tooling = libraries.filter((m) => m.folder.startsWith("devkit."));
-  const modelFragments = packages(root, "fragments").filter(
-    (m) =>
-      !m.folder.startsWith("system-legacy.") && !existsSync(join(root, m.dir, "fragment.jsonc")),
-  );
+  const modelFragments = packages(root, "fragments");
   const sidecar = (m) => /\.l10n(-[a-z]{2,3})?$/.test(m.folder) && m.folder !== "system.l10n";
   const fragments = modelFragments.filter((m) => !sidecar(m));
   const locales = new Map();
