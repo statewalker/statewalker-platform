@@ -1,0 +1,9 @@
+{
+  "key": "Item",
+  "description": "Work on the item.",
+  "outcome": "The item is done.",
+  "transitions": [["", "*", "Work"], ["Work", "done", ""]],
+  "states": [
+    { "key": "Work", "description": "Work.", "outcome": "Worked.", "events": { "done": "Done." } }
+  ]
+}

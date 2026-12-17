@@ -1,0 +1,6 @@
+{
+  "name": "Item",
+  "version": 1,
+  "description": "One item of a batch: works, then is done.",
+  "parameters": { "type": "object", "properties": {} }
+}

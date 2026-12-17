@@ -1,0 +1,22 @@
+{
+  "key": "Notes",
+  "description": "Write the notes.",
+  "outcome": "The notes are written.",
+  "transitions": [["", "*", "Draft"], ["Draft", "next", "Final"], ["Final", "done", ""]],
+  "states": [
+    {
+      "key": "Draft",
+      "description": "Draft the notes.",
+      "outcome": "Drafted.",
+      "outputs": { "files": [{ "path": "notes.md", "description": "The notes." }] },
+      "events": { "next": "Drafted." }
+    },
+    {
+      "key": "Final",
+      "description": "Finish the notes.",
+      "outcome": "Finished.",
+      "outputs": { "files": [{ "path": "notes.md", "description": "The notes." }] },
+      "events": { "done": "Finished." }
+    }
+  ]
+}

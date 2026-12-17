@@ -110,11 +110,19 @@ test("lists the library and starts a process from a form generated from its para
   const { run, tab } = await processes();
   const t = await tab();
   await explorer(run, t);
-  expect(t.model(LIBRARY).processes).toEqual([
-    expect.objectContaining({ name: "greet", description: "Greets someone, then ends" }),
-    expect.objectContaining({ name: "nap", description: "Sleeps a second, then ends" }),
-    expect.objectContaining({ name: "review", description: "Asks for an approval" }),
-  ]);
+  // statewalker-fsm's apps' processes (Expense, Hello, …) and the fragment's own
+  expect(t.model(LIBRARY).processes).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        name: "Expense",
+        description: expect.stringMatching(/^Claim an expense/),
+      }),
+      expect.objectContaining({ name: "Hello" }),
+      expect.objectContaining({ name: "greet", description: "Greets someone, then ends" }),
+      expect.objectContaining({ name: "nap", description: "Sleeps a second, then ends" }),
+      expect.objectContaining({ name: "review", description: "Asks for an approval" }),
+    ]),
+  );
   // an empty required parameter is refused, and says which
   await t.act(LIBRARY, "choose", { process: "review" });
   await t.until(() => t.model(START)?.process);

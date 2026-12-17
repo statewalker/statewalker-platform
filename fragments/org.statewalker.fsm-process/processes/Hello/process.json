@@ -1,0 +1,22 @@
+{
+  "name": "Hello",
+  "version": 1,
+  "description": "Say hello to someone: a question the debugger answers too.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string",
+        "title": "Name"
+      },
+      "loud": {
+        "type": "boolean",
+        "title": "Loud"
+      },
+      "greeting": {
+        "enum": ["Hi", "Hello"],
+        "title": "Greeting"
+      }
+    }
+  }
+}

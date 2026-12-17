@@ -1,0 +1,18 @@
+{
+  "key": "Pair",
+  "description": "Greet two people.",
+  "outcome": "Both were greeted.",
+  "transitions": [["", "*", "Both"]],
+  "states": [
+    {
+      "key": "Both",
+      "description": "Greet both at once.",
+      "outcome": "Greeted.",
+      "spawns": ["Hello"],
+      "outputs": {
+        "variables": [{ "name": "spawned", "description": "Whom it greets.", "required": false }]
+      },
+      "events": {}
+    }
+  ]
+}

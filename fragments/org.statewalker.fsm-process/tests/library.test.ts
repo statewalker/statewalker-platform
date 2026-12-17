@@ -53,7 +53,20 @@ test("src/library/ is the build of processes/", async () => {
     bundler: nodeBundler(),
   });
   expect(built.issues.filter((i) => i.severity === "error")).toEqual([]);
-  expect(built.bundles.map(name)).toEqual(["greet", "nap", "review"]);
+  expect(built.bundles.map(name)).toEqual([
+    "Batch",
+    "Crowd",
+    "Expense",
+    "Hello",
+    "Item",
+    "Notes",
+    "Pair",
+    "Steps",
+    "Trio",
+    "greet",
+    "nap",
+    "review",
+  ]);
   const want = libraryFiles(built.bundles);
   if (process.env.UPDATE_LIBRARY === "1") {
     for (const f of await readdir(OUT))

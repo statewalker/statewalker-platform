@@ -77,7 +77,20 @@ export async function processesSteps({
   );
   assert.deepEqual(
     t.model(LIBRARY).processes.map((p: Json) => p.name),
-    ["greet", "nap", "review"],
+    [
+      "Batch",
+      "Crowd",
+      "Expense",
+      "Hello",
+      "Item",
+      "Notes",
+      "Pair",
+      "Steps",
+      "Trio",
+      "greet",
+      "nap",
+      "review",
+    ],
   );
   await t.act(LIBRARY, "choose", { process: "review" });
   await t.until(() => t.model(START)?.process);
