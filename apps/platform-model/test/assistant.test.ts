@@ -10,6 +10,7 @@ import {
   CHAT_VIEW,
   GetContext,
   History,
+  RunTurn,
   Send,
   ShowChat,
 } from "@statewalker/fragment.assistant/api";
@@ -213,4 +214,25 @@ test("fragments' agent plugins join every session: the planner's instructions an
   const reply = lastReply(await run(Send, { text: "plugins" }));
   expect(reply).toContain("org.statewalker.planner");
   expect(reply).toContain("day-plan");
+});
+
+test("another fragment runs a turn on its own session: the same tools and policy, its history apart (A8)", async () => {
+  const { run } = await assistantRuntime();
+  await run(AddTodo, { text: "milk" });
+  const history = [{ role: "user", text: "hello", at: 1 }];
+  const { events } = await run(RunTurn, { history, text: "call org.statewalker.todos/list" });
+  expect(events.map((e: Json) => e.role)).toEqual(["user", "tool", "agent"]);
+  expect(events[2].text).toContain('"milk"');
+  // a write asks the user, and with no page to ask the policy denies it
+  const denied = await run(RunTurn, {
+    history,
+    text: 'call org.statewalker.todos/add {"text":"x"}',
+  });
+  expect(lastReply(denied)).toMatch(/denied/i);
+  // the assistant's own session is untouched
+  expect(await run(History)).toEqual({ events: [] });
+  // no agent runs turns
+  expect((await run(RunTurn, { history: [], text: "tools" })).events[1].text).not.toContain(
+    "org.statewalker.assistant/turn",
+  );
 });

@@ -14,7 +14,7 @@ import {
 import { ModelProxy, type StepAnswer } from "@statewalker/fragment.model-proxy/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { AgentPlugin, type AgentPluginApi, type Decision, ID, type SessionEvent } from "./api.js";
-import type { Link, Settings } from "./server.js";
+import type { Settings } from "./server.js";
 
 const DEFAULTS: Settings = {
   "policy-read": "allow",
@@ -136,15 +136,19 @@ function fakeStep(scope: CommandScope, text: string): StepAnswer | { error: stri
 }
 
 /** A turn: the user's text, the model's step (the provider's, else the fake model's), and each
- * tool call it makes, as events. */
-export async function turn(f: Link, scope: CommandScope, text: string): Promise<SessionEvent[]> {
+ * tool call it makes, as events. `history` is the session's events before it (the provider sees
+ * them; the fake model needs none). */
+export async function turn(
+  scope: CommandScope,
+  history: readonly SessionEvent[],
+  text: string,
+): Promise<SessionEvent[]> {
   const say = (t: string): SessionEvent => ({ role: "agent", text: t, at: Date.now() });
   const events: SessionEvent[] = [{ role: "user", text, at: Date.now() }];
   const proxy = await provider(scope);
   let answer: StepAnswer;
   if (proxy) {
     try {
-      const history = await f.server.events();
       answer = await proxy.step({
         messages: [
           // the plugins' instructions first, as the provider's system messages

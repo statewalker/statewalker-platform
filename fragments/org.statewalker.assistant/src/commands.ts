@@ -11,7 +11,9 @@ import {
   ClearSession,
   GetContext,
   History,
+  RunTurn,
   Send,
+  type SessionEvent,
   ShowChat,
 } from "./api.js";
 import type { Link } from "./server.js";
@@ -29,7 +31,7 @@ export const commands = (f: Link) => [
       const said = String(text ?? "").trim();
       if (!said) throw new Error("Nothing to send");
       // the user's words show at once, the answer when the turn ends (it may wait for an approval)
-      const [mine, ...rest] = await turn(f, scope, said);
+      const [mine, ...rest] = await turn(scope, await f.server.events(), said);
       const events = [mine, ...rest].filter((e) => e !== undefined);
       await f.server.append(events);
       await refresh(scope.workspace);
@@ -77,6 +79,19 @@ export const commands = (f: Link) => [
       };
     },
     "What the Views Show",
+  ),
+  command(
+    RunTurn,
+    async (scope, { history, text }) => {
+      const said = String(text ?? "").trim();
+      if (!said) throw new Error("Nothing to send");
+      const earlier = (Array.isArray(history) ? history : []).filter(
+        (e): e is SessionEvent =>
+          !!e && ["user", "agent", "tool"].includes(e.role) && typeof e.text === "string",
+      );
+      return { events: await turn(scope, earlier, said) };
+    },
+    "Run a Turn",
   ),
   command(History, async () => ({ events: await f.server.events() }), "Session"),
   command(
