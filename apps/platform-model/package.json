@@ -76,6 +76,7 @@
     "@statewalker/fragment.notes-export": "workspace:^",
     "@statewalker/fragment.notes.l10n-fr": "workspace:^",
     "@statewalker/fragment.pdf": "workspace:^",
+    "@statewalker/fragment.planner": "workspace:^",
     "@statewalker/fragment.portable-text": "workspace:^",
     "@statewalker/fragment.tally": "workspace:^",
     "@statewalker/fragment.todos": "workspace:^",

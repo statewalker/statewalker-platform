@@ -5,7 +5,14 @@
 
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { localHost } from "@statewalker/core.host.node";
-import { AskUser, CHAT_VIEW, History, Send, ShowChat } from "@statewalker/fragment.assistant/api";
+import {
+  AskUser,
+  CHAT_VIEW,
+  GetContext,
+  History,
+  Send,
+  ShowChat,
+} from "@statewalker/fragment.assistant/api";
 import {
   CountTally,
   Increment,
@@ -179,4 +186,31 @@ test("an agent asks the user through ask-user; the answer returns to the turn (A
   await expect(run(AskUser, { title: "Again", question: "Still there?" })).rejects.toThrow(
     /unavailable/,
   );
+});
+
+test("an agent asks what the open views show: todos describe their items, the chat nothing (A7)", async () => {
+  const { h, run } = await assistantRuntime();
+  await run(AddTodo, { text: "milk" });
+  const tab = new Subscriber("tab", h.connect(RT));
+  expect(await run(GetContext)).toEqual({ views: [] }); // nothing open
+  await run(ShowTodos);
+  await run(ShowChat);
+  expect(await run(GetContext)).toEqual({
+    views: [
+      { view: TODOS_VIEW, description: "The user's todo list", content: { items: ["milk"] } },
+    ],
+  });
+  // an agent's tool, a read
+  expect(
+    lastReply(await run(Send, { text: "call org.statewalker.assistant/get-context" })),
+  ).toContain('"items":["milk"]');
+  void tab;
+  h.sleep();
+});
+
+test("fragments' agent plugins join every session: the planner's instructions and skill (A6)", async () => {
+  const { run } = await assistantRuntime();
+  const reply = lastReply(await run(Send, { text: "plugins" }));
+  expect(reply).toContain("org.statewalker.planner");
+  expect(reply).toContain("day-plan");
 });

@@ -5,6 +5,8 @@ The fragment `org.statewalker.assistant`: agent sessions on a fake model, whose 
 ## Provides
 
 - Commands, `org.statewalker.assistant/<local>`: `send` (`{ text }`: runs a turn, answers the events it added), `history`, `clear` (a new session), `show` (the Chat view); none of these is exposed to agents: no agent drives a session. `ask-user` (`{ title, question, fields? }`: a dialog form, its `{ answers }` or `{ cancelled }`; "unavailable" with no page) is exposed to agents and MCP as a read.
+- `get-context` (an agent's read, also MCP): what the open views describe, `{ views: [{ view, description, content }] }`, from the `AgentContext` adapters fragments provide (todos does; the chat describes nothing).
+- Agent plugins: the `AgentPlugin` adapters fragments provide (the planner) join every session; the fake model lists them on `plugins`; the model proxy gets their instructions as system messages.
 - The fake model: `tools` lists its tools (the commands exposed to `agent`, with their access level); `call <command> [<json>]` calls one, its arguments checked against the command's schema; anything else gets the help.
 - The policy: settings `org.statewalker.assistant/policy-read`, `policy-write`, `policy-admin` (`allow`, `ask`, `block`; by default allow, ask, block) in the group `org.statewalker.assistant/policy`. Ask shows the workbench's dialog (Allow, Deny); with no page to ask, the call is denied.
 - The view object `chat` (one per runtime), of the view type `org.statewalker.assistant/chat`: the session's events, a message field, Send.
