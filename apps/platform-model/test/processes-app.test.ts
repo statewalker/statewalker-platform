@@ -8,6 +8,8 @@ import { localHost } from "@statewalker/core.host.node";
 import {
   ID as FSM,
   ListRuns,
+  OpenDebugger,
+  OpenRun,
   ShowProcesses,
   ShowRuns,
   StartRun,
@@ -228,4 +230,294 @@ test("a view opened again comes to the front: a Start form chosen again, a run o
   await t.until(() => focused() === START);
   await t.act(RUNS, "open", { run: t.model(view).run.run });
   await t.until(() => focused() === view);
+}, 60_000);
+
+// ---- the debugger's end-to-end tests (statewalker-fsm apps/fsm-process-debugger/test/e2e.test.ts),
+// on the debugger's panels as workbench views (statewalker-root#786): each panel a view of its own,
+// driven by its actions; what the page shows of a panel is its model here.
+
+/** The debugger of `target` for alice: every panel's view id, and helpers on them. */
+function debuggerOf(t: Subscriber, target: { run: string } | { process: string }) {
+  const part = (s: string) => s.toLowerCase().replace(/[^a-z0-9-]+/g, "-");
+  const key = "run" in target ? `run-${part(target.run)}` : `def-${part(target.process)}`;
+  const id = (panel: string) => `fsm-debug-alice-${key}-${panel}`;
+  const model = (panel: string) => t.model(id(panel));
+  const ctx = () => model("toolbar")?.context ?? {};
+  return {
+    id,
+    model,
+    ctx,
+    act: (panel: string, action: string, input: object = {}) => t.act(id(panel), action, input),
+    path: () => (model("data")?.instance?.path ?? []).join(" / "),
+  };
+}
+
+/** Opens `process`'s definition in the debugger and starts it, paused or not; the run's
+ * debugger, once its panels are open. */
+async function startDebugging(
+  run: (c: { id: string }, a?: object) => Promise<Json>,
+  t: Subscriber,
+  process: string,
+  paused: boolean,
+) {
+  await run(OpenDebugger, { process });
+  const def = debuggerOf(t, { process });
+  await t.until(() => def.ctx().mode === "definition");
+  expect(def.model("toolbar").parameters).not.toBeUndefined();
+  const before = new Set(t.stub.surfaceIds());
+  await def.act("toolbar", "start", paused ? { paused: true } : {});
+  const opened = () =>
+    t.stub
+      .surfaceIds()
+      .find(
+        (s: string) =>
+          s.startsWith("fsm-debug-alice-run-") && s.endsWith("-toolbar") && !before.has(s),
+      );
+  await t.until(() => opened());
+  const runId = t.model(opened() as string).context.run as string;
+  const dbg = debuggerOf(t, { run: runId });
+  await t.until(() => dbg.ctx().run === runId && dbg.model("data") !== undefined);
+  return { ...dbg, run: runId };
+}
+
+const finished = (d: ReturnType<typeof debuggerOf>) =>
+  d.ctx().live === false && d.ctx().mode === "recorded";
+
+test("opens a definition without a run, its chart and no history; Start paused opens the run paused", async () => {
+  const { run, tab } = await processes();
+  const t = await tab();
+  await run(OpenDebugger, { process: "Steps" });
+  const def = debuggerOf(t, { process: "Steps" });
+  await t.until(() => def.ctx().mode === "definition");
+  expect(Object.values(def.model("chart").charts).map((c: Json) => c.key)).toEqual(["Steps"]);
+  expect(def.model("history")?.entries ?? null).toBeNull();
+  const d = await startDebugging(run, t, "Steps", true);
+  expect(d.ctx()).toMatchObject({ mode: "live", live: true, process: "Steps" });
+  expect(d.model("toolbar").control).toMatchObject({ status: "paused" });
+  expect(d.model("held").held.map((h: Json) => h.event)).toEqual(["go"]);
+  expect(d.path()).toBe("Steps / Main / Prep");
+  expect(Object.values(d.model("chart").charts).map((c: Json) => c.key)).toEqual(["Steps"]);
+  await t.until(() => d.model("timeline")?.timeline);
+}, 60_000);
+
+/** Starts Steps paused, steps once at the live edge, and moves the cursor back to the first step. */
+async function behindTheEdge(run: (c: { id: string }, a?: object) => Promise<Json>, t: Subscriber) {
+  const d = await startDebugging(run, t, "Steps", true);
+  await d.act("toolbar", "step", { kind: "into" });
+  await t.until(() => d.path() === "Steps / Main / Inner / A");
+  // the history: back to the first step
+  await t.until(() => d.model("history")?.entries?.length > 0);
+  const first = d.model("history").entries.find((e: Json) => e.type === "step");
+  await d.act("history", "seek", { stamp: first.stamp });
+  await t.until(() => d.ctx().cursor !== undefined && d.ctx().mode === "recorded");
+  await t.until(() => d.path() === "Steps / Main / Prep");
+  return d;
+}
+
+test("drives Run control at the live edge, and moves the cursor behind it", async () => {
+  const { run, tab } = await processes();
+  const t = await tab();
+  const d = await behindTheEdge(run, t);
+  // behind the edge a step moves the cursor only
+  await d.act("toolbar", "step", { kind: "into" });
+  await t.until(() => d.path() === "Steps / Main / Inner / A");
+  expect(d.ctx().cursor).toBeDefined();
+  await d.act("toolbar", "back");
+  await t.until(() => d.path() === "Steps / Main / Prep");
+}, 60_000);
+
+test("goes live again from behind the edge, and runs the run to its end", async () => {
+  const { run, tab } = await processes();
+  const t = await tab();
+  const d = await behindTheEdge(run, t);
+  // Continue goes live; Continue again runs the run to its end
+  await d.act("toolbar", "continue");
+  await t.until(() => d.ctx().mode === "live" && d.ctx().cursor === undefined);
+  expect(d.model("toolbar").control).toMatchObject({ status: "paused" });
+  await d.act("toolbar", "continue");
+  await t.until(() => finished(d));
+}, 60_000);
+
+test("stops at a breakpoint, shows watches, and evaluates the console", async () => {
+  const { run, tab } = await processes();
+  const t = await tab();
+  const d = await startDebugging(run, t, "Steps", true);
+  await d.act("breakpoints", "set", { breakpoints: [{ kind: "state", state: "B" }] });
+  await t.until(() => d.model("breakpoints").breakpoints.length === 1);
+  await d.act("watches", "set", { watches: ["state"] });
+  await t.until(() => JSON.stringify(d.model("watches").watches).includes('"Prep"'));
+  await d.act("toolbar", "continue");
+  await t.until(() => d.model("toolbar").control?.stopped?.reason === "breakpoint");
+  await t.until(() => JSON.stringify(d.model("watches").watches).includes('"B"'));
+  await d.act("console", "query", { expression: "size(path)" });
+  await t.until(() => d.model("console").results.length === 1);
+  expect(d.model("console").results[0].values).toEqual([{ instance: "root", value: 4 }]);
+}, 60_000);
+
+test("answers a run's request from the debugger, and the run goes on", async () => {
+  const { run, tab } = await processes();
+  const t = await tab();
+  const d = await startDebugging(run, t, "Hello", false);
+  // the run's requests are answered on its view, which the debugger's run opens
+  await run(OpenRun, { run: d.run });
+  const view = `fsm-run-alice-${d.run}`;
+  await t.until(() => t.model(view)?.requests?.length === 1);
+  expect(t.model(view).requests[0].message).toBe("Say hello?");
+  await t.act(view, "answer", { key: "ack", value: { loud: true } });
+  await t.until(() => finished(d));
+}, 60_000);
+
+test("restarts from the cursor: the alternative run opens, live", async () => {
+  const { run, tab } = await processes();
+  const t = await tab();
+  const d = await startDebugging(run, t, "Steps", false);
+  await t.until(() => finished(d));
+  await d.act("toolbar", "back");
+  await t.until(() => d.ctx().cursor !== undefined);
+  const before = new Set(t.stub.surfaceIds());
+  await d.act("toolbar", "restart");
+  const opened = () =>
+    t.stub
+      .surfaceIds()
+      .find(
+        (s: string) =>
+          s.startsWith("fsm-debug-alice-run-") && s.endsWith("-toolbar") && !before.has(s),
+      );
+  await t.until(() => opened());
+  const alternative = t.model(opened() as string).context;
+  expect(alternative.run).not.toBe(d.run);
+  expect(alternative.process).toBe("Steps");
+}, 60_000);
+
+test("cancels a live run", async () => {
+  const { run, tab } = await processes();
+  const t = await tab();
+  const d = await startDebugging(run, t, "Steps", true);
+  await d.act("toolbar", "cancel");
+  await t.until(() => finished(d));
+  const listed = (await run(ListRuns)).find((r: Json) => r.run === d.run);
+  expect(listed.status).toBe("cancelled");
+}, 60_000);
+
+test("terminates a live run", async () => {
+  const { run, tab } = await processes();
+  const t = await tab();
+  const d = await startDebugging(run, t, "Steps", true);
+  await d.act("toolbar", "terminate");
+  await t.until(() => finished(d));
+  expect((await run(ListRuns)).find((r: Json) => r.run === d.run).status).toBe("terminated");
+  // no longer live: Terminate refused
+  await d.act("toolbar", "terminate");
+  await t.until(() => /not live/.test(d.model("toolbar").status));
+}, 60_000);
+
+test("opens finished runs read-only, after a reload too", async () => {
+  const { run, tab } = await processes();
+  let t = await tab();
+  const d = await startDebugging(run, t, "Steps", false);
+  await t.until(() => finished(d));
+  t.stub.close();
+  t = await tab();
+  await run(OpenDebugger, { run: d.run });
+  const again = debuggerOf(t, { run: d.run });
+  await t.until(() => finished(again));
+  // the live acts are refused: Pause, a breakpoint, Force
+  await again.act("toolbar", "pause");
+  await t.until(() => /not live/.test(again.model("toolbar").status));
+  await again.act("breakpoints", "set", { breakpoints: [{ kind: "state", state: "B" }] });
+  await t.until(() => /not live/.test(again.model("breakpoints").status));
+  await again.act("held", "force", { event: "fin" });
+  await t.until(() => /not live/.test(again.model("held").status));
+}, 60_000);
+
+test("moves the cursor of a finished run with the commands, after a reload too", async () => {
+  const { run, tab } = await processes();
+  let t = await tab();
+  const d = await startDebugging(run, t, "Steps", false);
+  await t.until(() => finished(d));
+  t.stub.close();
+  t = await tab();
+  await run(OpenDebugger, { run: d.run });
+  const again = debuggerOf(t, { run: d.run });
+  await t.until(() => finished(again));
+  await again.act("toolbar", "back");
+  await t.until(() => again.ctx().cursor !== undefined);
+  expect(finished(again)).toBe(true);
+}, 60_000);
+
+test("shows a run's sub-processes in the run tree, and the picked one's data", async () => {
+  const { run, tab } = await processes();
+  const t = await tab();
+  const d = await startDebugging(run, t, "Trio", false);
+  await t.until(() => d.model("tree")?.tree?.groups?.[0]?.label === "Item ×3: 3 done");
+  await d.act("tree", "expand", { group: d.model("tree").tree.groups[0].key });
+  await t.until(() => d.model("tree").expanded.length === 1);
+  const members = d.model("tree").tree.groups[0].members;
+  expect(members.map((m: Json) => [m.process, m.status])).toEqual([
+    ["Item", "completed"],
+    ["Item", "completed"],
+    ["Item", "completed"],
+  ]);
+  const child = members[1].instance;
+  await d.act("tree", "pick", { instance: child });
+  await t.until(() => d.model("data")?.instance?.instance === child);
+  expect(d.model("data").instance.process).toBe("Item");
+}, 60_000);
+
+test("places each panel in a tab of its own, all following the picked state", async () => {
+  const { run, tab } = await processes();
+  const t = await tab();
+  const d = await startDebugging(run, t, "Trio", false);
+  await t.until(() => d.model("tree")?.tree?.groups?.[0]?.count === 3);
+  for (const panel of [
+    "toolbar",
+    "timeline",
+    "history",
+    "tree",
+    "chart",
+    "data",
+    "watches",
+    "breakpoints",
+    "held",
+    "console",
+  ])
+    expect(t.stub.surfaceIds()).toContain(d.id(panel));
+  const child = JSON.stringify(d.model("tree").tree).match(
+    /"instance":"(root\.[^"]+)"/,
+  )?.[1] as string;
+  await d.act("chart", "pick", { instance: child });
+  for (const panel of ["toolbar", "data", "tree", "chart", "watches"])
+    await t.until(() => d.model(panel)?.context?.picked?.instance === child);
+}, 60_000);
+
+test("the debugger is an owner's: a writer and a reader may not open it", async () => {
+  const { h, run } = await processes();
+  await run(StartRun, { process: "Steps", params: {} });
+  const share = async (user: string, level: string | null) => {
+    const alice = await h.login("alice");
+    const res = await h.fetch(
+      new Request("http://local/api/runtime/share", {
+        method: "POST",
+        headers: { authorization: `Bearer ${alice}` },
+        body: JSON.stringify({ name: "alice/processes", args: [user, level] }),
+      }),
+    );
+    expect(res.status).toBe(200);
+  };
+  await share("bob", "write");
+  await share("carol", "read");
+  for (const user of ["bob", "carol"]) {
+    const token = await h.login(user);
+    const res = await h.fetch(
+      new Request("http://local/api/runtime/run", {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          name: "alice/processes",
+          args: [OpenDebugger.id, { process: "Steps" }],
+        }),
+      }),
+    );
+    expect(res.status, user).toBe(403);
+  }
 }, 60_000);

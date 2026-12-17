@@ -2,6 +2,7 @@
 // that id, and the client half and assets it declares are files of the package.
 
 import { existsSync } from "node:fs";
+import * as engine from "@statewalker/fsm.process";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import fragment from "../src/index.js";
@@ -26,4 +27,11 @@ test("its client half and assets are in the package", () => {
     expect(existsSync(new URL(fragment.client.source, src)), fragment.client.source).toBe(true);
   for (const asset of fragment.assets ?? [])
     expect(existsSync(new URL(`assets/${asset}`, src)), asset).toBe(true);
+});
+
+test("the debugger's contract is the engine's: panels, components, fields and actions", () => {
+  expect(api.DEBUGGER_PANELS).toEqual(engine.DEBUGGER_PANELS);
+  expect(api.DEBUGGER_PANEL_NAMES).toEqual(engine.DEBUGGER_PANEL_NAMES);
+  expect(api.DEBUGGER_FIELDS).toEqual(engine.DEBUGGER_FIELDS);
+  expect(api.DEBUGGER_ACTIONS).toEqual(engine.DEBUGGER_ACTIONS);
 });

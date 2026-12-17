@@ -315,10 +315,16 @@ test("each member's run view says what that member may do; the surfaces are the 
     answer: true,
     cancel: true,
     terminate: true,
+    debug: true,
   });
-  expect((await canOf(bob, "bob")).can).toEqual({ answer: true, cancel: true, terminate: false });
+  expect((await canOf(bob, "bob")).can).toEqual({
+    answer: true,
+    cancel: true,
+    terminate: false,
+    debug: false,
+  });
   const reader = await canOf(carol, "carol");
-  expect(reader.can).toEqual({ answer: false, cancel: false, terminate: false });
+  expect(reader.can).toEqual({ answer: false, cancel: false, terminate: false, debug: false });
   // the run view is the client half's RunView, its texts in labels
   expect(reader.tab.model(reader.surfaceId).labels).toMatchObject({
     cancel: "Cancel the run",

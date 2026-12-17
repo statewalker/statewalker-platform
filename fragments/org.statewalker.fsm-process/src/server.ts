@@ -16,11 +16,11 @@ import {
   type DebuggerTarget,
   debuggerAction,
   openRequests,
-  readDebugger,
-  readTimeline,
   type RunInfo,
+  readDebugger,
   readRun,
   readRuns,
+  readTimeline,
 } from "@statewalker/fsm.process";
 import type { LibraryProcess } from "./api.js";
 import { type EngineHost, engineOf, grants, type Level } from "./engine.js";

@@ -10,14 +10,18 @@ import {
   LIBRARY_TYPE,
   ListProcesses,
   ListRuns,
+  OpenDebugger,
   OpenRun,
   RUN_TYPE,
   RUNS_TYPE,
+  ShowDebugger,
   ShowProcesses,
   ShowRuns,
   StartRun,
+  TARGETS_TYPE,
   TerminateRun,
 } from "./api.js";
+import { debugIds, openDebugger, targetFrom } from "./debugger.js";
 import type { Link } from "./server.js";
 import { openFor, refresh, viewIds } from "./views.js";
 
@@ -38,6 +42,16 @@ export const commands = (f: Link) => [
       surfaceId: await openFor(scope, RUN_TYPE, (u) => viewIds.run(u, run), { run }),
     }),
     "Open Run",
+  ),
+  command(
+    ShowDebugger,
+    async (scope) => ({ surfaceId: await openFor(scope, TARGETS_TYPE, debugIds.targets) }),
+    "Debugger",
+  ),
+  command(
+    OpenDebugger,
+    async (scope, input) => ({ surfaceId: await openDebugger(scope, targetFrom(input)) }),
+    "Open Debugger",
   ),
   command(
     ListProcesses,
@@ -95,4 +109,5 @@ export const commands = (f: Link) => [
 export const menus = () => [
   menu(ShowProcesses, { menu: "view", title: "Processes", group: "5", icon: "workflow" }),
   menu(ShowRuns, { menu: "view", title: "Runs", group: "5", icon: "list" }),
+  menu(ShowDebugger, { menu: "view", title: "Debugger", group: "5", icon: "eye" }),
 ];

@@ -29,6 +29,7 @@ import {
   type RunInfo,
   START_TYPE,
 } from "./api.js";
+import { openDebugger } from "./debugger.js";
 import { grants, type Level, PARAMETERS } from "./engine.js";
 import type { Link } from "./server.js";
 
@@ -49,12 +50,13 @@ const ownerOf = (view: View): Principal => ({ user: view.params.user, level: vie
 /** What the view's member may do on `run`, by the engine's policy for their level. */
 const canOn = (view: View, run: RunInfo): Can => {
   const who = ownerOf(view);
-  const can = (act: "run.answer" | "run.cancel" | "run.terminate") =>
+  const can = (act: "run.answer" | "run.cancel" | "run.terminate" | "run.debug") =>
     grants(who.level as Level, act, who.user, run.owner.id);
   return {
     answer: can("run.answer"),
     cancel: can("run.cancel"),
     terminate: can("run.terminate"),
+    debug: can("run.debug"),
   };
 };
 
@@ -225,6 +227,7 @@ export const views = (f: Link) => [
         terminate: t("run.terminate", "Terminate the run"),
         confirm: t("run.confirm", "Terminate this run? It ends at once, wherever it is."),
         keep: t("run.keep", "Keep it running"),
+        debug: t("run.debug", "Debug"),
       };
       object.data.run = model.run;
       object.data.instances = model.instances;
@@ -246,6 +249,10 @@ export const views = (f: Link) => [
           await f.server.terminate(scope.runtime.principal(), object.params.run);
           await refresh(scope.workspace, object.id);
         });
+      },
+      /** Opens the run's debugger (an owner's: the server refuses any other level). */
+      async [A.debug]({ object, scope }) {
+        await guarded(object, () => openDebugger(scope, { run: String(object.params.run) }));
       },
       async [A.answer]({ object, input, scope }) {
         await guarded(object, async () => {
