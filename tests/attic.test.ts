@@ -28,7 +28,7 @@ const RETIRED_SHELL_LINE = [
 
 // The old line's published packages that apps/platform-model replaced, moved here once the old apps
 // went (statewalker-root#760, R4 and R5): attic packages and outside projects still depend on them.
-const RETIRED_OLD_LINE = ["platform.core", "platform.browser"];
+const RETIRED_OLD_LINE = ["platform.core", "platform.browser", "workspace.core"];
 
 function manifests(
   parent: string,

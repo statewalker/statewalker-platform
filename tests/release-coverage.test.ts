@@ -48,10 +48,13 @@ function publicPackageDirs(): string[] {
 }
 
 describe("release coverage", () => {
-  it("finds public packages in packages/ and packages-react/", () => {
+  // A guard that the scan sees public packages at all. Since the old line's published packages
+  // moved to the attic (statewalker-root#760), packages/ holds only private ones until the core.*
+  // packages are first published; the public ones are in packages-react/ and packages-attic/.
+  it("finds public packages in packages-react/ and packages-attic/", () => {
     const dirs = publicPackageDirs();
-    expect(dirs.some((d) => d.startsWith("packages/"))).toBe(true);
     expect(dirs.some((d) => d.startsWith("packages-react/"))).toBe(true);
+    expect(dirs.some((d) => d.startsWith("packages-attic/"))).toBe(true);
   });
 
   it("every public package is a workspace package", () => {
