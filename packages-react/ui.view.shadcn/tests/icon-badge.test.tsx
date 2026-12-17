@@ -13,6 +13,18 @@ describe("Icon", () => {
     expect(plain?.getAttribute("class")).not.toContain("text-amber");
   });
 
+  it("draws the chat's and the wiki's icons (statewalker-platform#313)", () => {
+    for (const [name, lucide] of [
+      ["messages-square", "lucide-messages-square"],
+      ["send", "lucide-send"],
+      ["library", "lucide-library"],
+      ["quote", "lucide-quote"],
+    ]) {
+      const svg = render(<Icon name={name as string} />).container.querySelector("svg");
+      expect(svg?.getAttribute("class")).toContain(lucide);
+    }
+  });
+
   it("draws an unknown name as a plain file", () => {
     const { container } = render(<Icon name="no-such-icon" />);
     expect(container.querySelector("svg")?.getAttribute("data-icon")).toBe("no-such-icon");
