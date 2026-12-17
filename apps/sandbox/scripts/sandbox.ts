@@ -94,7 +94,7 @@ export async function sandboxChecks(
   ) => Promise<{ close(): void; run(command: string, args: object): Promise<Json> }>,
 ) {
   console.log(
-    "\n26. The sandbox application: a script in a random-origin iframe behind a broker (#848)",
+    "\nThe sandbox application: a script in a random-origin iframe behind a broker (#848)",
   );
   const PORT = 8795;
   const origin = `http://127.0.0.1:${PORT}`;

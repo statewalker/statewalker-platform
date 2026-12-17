@@ -147,7 +147,7 @@ connected to the same runtime (steps 16–22):
 - the explorer by keys (Up, Shift+Down), F2 renaming in place, a row's "…" menu, the list mode
   and a sibling folder from the breadcrumb; File Properties following the tab in front.
 
-Then the sandbox application's iframe (PeerShare's scenario is apps/peershare's, statewalker-platform#338).
+The sandbox's and PeerShare's scenarios are apps/sandbox's and apps/peershare's (statewalker-platform#338).
 
 Then (step 28) the processes application's page (`?app=org.statewalker.app.processes`) by
 clicks: the library in the left column, an empty title refused in the Start form, a run started,

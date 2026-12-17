@@ -709,9 +709,6 @@ importers:
       '@statewalker/fragment.portable-text':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.portable-text
-      '@statewalker/fragment.sandbox':
-        specifier: workspace:^
-        version: link:../../fragments/org.statewalker.sandbox
       '@statewalker/system.explorer':
         specifier: workspace:^
         version: link:../../fragments/system.explorer
@@ -821,6 +818,88 @@ importers:
       ws:
         specifier: 'catalog:'
         version: 8.23.1
+
+  apps/sandbox:
+    dependencies:
+      '@statewalker/core.access':
+        specifier: workspace:^
+        version: link:../../packages/core.access
+      '@statewalker/core.host.browser':
+        specifier: workspace:^
+        version: link:../../packages/core.host.browser
+      '@statewalker/core.host.node':
+        specifier: workspace:^
+        version: link:../../packages/core.host.node
+      '@statewalker/core.host.workerd':
+        specifier: workspace:^
+        version: link:../../packages/core.host.workerd
+      '@statewalker/core.kernel':
+        specifier: workspace:^
+        version: link:../../packages/core.kernel
+      '@statewalker/core.workbench.view-shadcn':
+        specifier: workspace:^
+        version: link:../../packages-react/core.workbench.view-shadcn
+      '@statewalker/devkit.app-shell.node':
+        specifier: workspace:^
+        version: link:../../packages/devkit.app-shell.node
+      '@statewalker/fragment.notes':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.notes
+      '@statewalker/fragment.notes.l10n':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.notes.l10n
+      '@statewalker/fragment.sandbox':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.sandbox
+      '@statewalker/system.files':
+        specifier: workspace:^
+        version: link:../../fragments/system.files
+      '@statewalker/system.files.l10n':
+        specifier: workspace:^
+        version: link:../../fragments/system.files.l10n
+      '@statewalker/system.l10n':
+        specifier: workspace:^
+        version: link:../../fragments/system.l10n
+      '@statewalker/system.l10n.l10n':
+        specifier: workspace:^
+        version: link:../../fragments/system.l10n.l10n
+      '@statewalker/system.workbench':
+        specifier: workspace:^
+        version: link:../../fragments/system.workbench
+      '@statewalker/system.workbench.l10n':
+        specifier: workspace:^
+        version: link:../../fragments/system.workbench.l10n
+    devDependencies:
+      '@biomejs/biome':
+        specifier: catalog:platform
+        version: 2.6.11
+      '@sqlite.org/sqlite-wasm':
+        specifier: 'catalog:'
+        version: 3.54.1-build1
+      '@tailwindcss/cli':
+        specifier: 'catalog:'
+        version: 4.3.5
+      '@types/node':
+        specifier: catalog:platform
+        version: 24.19.5
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: 'catalog:'
+        version: 19.3.0(@types/react@19.3.0)
+      playwright-core:
+        specifier: 'catalog:'
+        version: 1.63.0
+      tailwindcss:
+        specifier: 'catalog:'
+        version: 4.3.5
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.3(@types/node@24.19.5)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   apps/template:
     dependencies:

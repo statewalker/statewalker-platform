@@ -70,7 +70,6 @@
     "@statewalker/fragment.notes.l10n": "workspace:^",
     "@statewalker/fragment.pdf": "workspace:^",
     "@statewalker/fragment.portable-text": "workspace:^",
-    "@statewalker/fragment.sandbox": "workspace:^",
     "@statewalker/system.explorer": "workspace:^",
     "@statewalker/system.explorer.l10n": "workspace:^",
     "@statewalker/system.files": "workspace:^",

@@ -103,6 +103,7 @@ jobs:
       matrix:
         include:
           - { app: peershare, host: browser }
+          - { app: sandbox, host: browser }
     defaults:
       run:
         working-directory: apps/${{ matrix.app }}

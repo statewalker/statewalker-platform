@@ -1,0 +1,44 @@
+// The Sandbox application's build: its folder, its catalog and its fragments' folders, on
+// @statewalker/devkit.app-shell.node's builder (the conventions and the bundles are described there).
+//
+// `node scripts/build.ts` builds workerd/ and web/build/; `node scripts/build.ts cloudflare` the
+// Cloudflare deployment in cloudflare/.
+
+import { appBuilder } from "@statewalker/devkit.app-shell.node";
+import type { HostApp } from "@statewalker/devkit.app-shell.node/hosts";
+import { catalog } from "../catalog.ts";
+
+export const root = new URL("..", import.meta.url).pathname;
+
+/** The folder holding a fragment's index.ts: its package's `fragments/<id>/src` in the repository. */
+export const fragmentFolder = (id: string): string =>
+  new URL(`../../../fragments/${id}/src`, import.meta.url).pathname;
+
+export const { buildWorkerd, buildWeb, buildCloudflare, catalogFragments } = appBuilder({
+  root,
+  catalog,
+  fragmentFolder,
+  vendor: [
+    // SQLite for CellB in a tab
+    { from: "@sqlite.org/sqlite-wasm", files: /^sqlite3\.wasm$/, to: "." },
+  ],
+});
+
+/** This application, as @statewalker/devkit.app-shell.node/hosts runs it. */
+export const app: HostApp = {
+  root,
+  name: "sandbox",
+  catalog,
+  buildWorkerd,
+  buildWeb,
+  buildCloudflare,
+};
+
+if (import.meta.url === `file://${process.argv[1]}` && process.argv[2] === "cloudflare") {
+  const { folders } = await buildCloudflare("sandbox");
+  console.log(`built: ${folders.map((f) => f.slice(root.length)).join(", ")}`);
+} else if (import.meta.url === `file://${process.argv[1]}`) {
+  await buildWorkerd();
+  await buildWeb();
+  console.log("built: workerd/, web/build/");
+}
