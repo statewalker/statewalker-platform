@@ -51,7 +51,10 @@ export const commands = (f: Link) => [
     AskUser,
     async (scope, { title, question, fields }) => {
       const names = Array.isArray(fields) && fields.length ? fields.map(String) : ["answer"];
+      const user = whose(scope);
       const answer = await scope.workspace.require(Workbench).ask({
+        // asked in a member's turn: theirs alone to see and answer (#328)
+        ...(user ? { answeredBy: user } : {}),
         title: String(title),
         message: String(question),
         inputs: names.map((name) => ({ name, label: name === "answer" ? "Answer" : name })),

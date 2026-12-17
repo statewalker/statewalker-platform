@@ -351,3 +351,19 @@ test("an approval for a member with no page open is denied, not left to another'
   expect(await everything(bobTab)).not.toContain("my private note");
   h.sleep();
 });
+
+test("an agent's question in a member's turn reaches only that member (#328)", async () => {
+  const { h, call, alice, aliceTab, bobTab, dialogOf, everything } =
+    await twoMembers("alice/questions");
+  const asked = call(alice, "run", Send.id, {
+    text: 'call org.statewalker.assistant/ask-user {"title":"Secret","question":"my private question?"}',
+  });
+  await aliceTab.until(() => dialogOf(aliceTab));
+  const question = dialogOf(aliceTab) as string;
+  expect(aliceTab.model(question).dialog.message).toBe("my private question?");
+  expect(await everything(bobTab)).not.toContain("my private question");
+  const id = aliceTab.model(question).dialog.id;
+  await aliceTab.act(question, "answer", { id, choice: "ok", values: { answer: "Ada" } });
+  expect(lastReply(await asked)).toContain('"answer":"Ada"');
+  h.sleep();
+});

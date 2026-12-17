@@ -4,7 +4,7 @@ The fragment `org.statewalker.assistant`: agent sessions on a fake model, whose 
 
 ## Provides
 
-- Commands, `org.statewalker.assistant/<local>`: `send` (`{ text }`: runs a turn, answers the events it added), `history`, `clear` (a new session), `show` (the Chat view), each on its caller's own session; none of these is exposed to agents: no agent drives a session. `ask-user` (`{ title, question, fields? }`: a dialog form, its `{ answers }` or `{ cancelled }`; "unavailable" with no page) is exposed to agents and MCP as a read.
+- Commands, `org.statewalker.assistant/<local>`: `send` (`{ text }`: runs a turn, answers the events it added), `history`, `clear` (a new session), `show` (the Chat view), each on its caller's own session; none of these is exposed to agents: no agent drives a session. `ask-user` (`{ title, question, fields? }`: a dialog form, its `{ answers }` or `{ cancelled }`; asked in a member's turn, it is theirs alone to see and answer, `answeredBy`; "unavailable" with no page of theirs) is exposed to agents and MCP as a read.
 - `turn` (`{ history, text }`: one turn of a session another fragment keeps, the chat fragment's; the events it adds, with this fragment's tools, policy, approvals, plugins and model provider; the calls run as the caller). Not exposed: no agent runs turns.
 - `get-context` (an agent's read, also MCP): what the open views describe, `{ views: [{ view, description, content }] }`, from the `AgentContext` adapters fragments provide (todos does; the chat describes nothing).
 - Agent plugins: the `AgentPlugin` adapters fragments provide (the planner) join every session; the fake model lists them on `plugins`; the model proxy gets their instructions as system messages.
