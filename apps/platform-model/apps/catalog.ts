@@ -20,6 +20,7 @@ import portableText from "@statewalker/fragment.portable-text";
 import sandbox from "@statewalker/fragment.sandbox";
 import tally from "@statewalker/fragment.tally";
 import todos from "@statewalker/fragment.todos";
+import wiki from "@statewalker/fragment.wiki";
 import explorer from "@statewalker/system.explorer";
 import explorerTexts from "@statewalker/system.explorer.l10n";
 import files from "@statewalker/system.files";
@@ -74,6 +75,7 @@ export const catalog = newCatalog(
     planner,
     sandbox,
     chat,
+    wiki,
     ...sidecars,
   ],
 );

@@ -1,0 +1,89 @@
+// The wiki fragment's public contract (statewalker/statewalker-platform#313; sandclaw's wiki.core
+// and wiki-viewer): every top-level folder of a project is a wiki (`<project>/<folder>`), which
+// indexes itself when used. Its search is a read for agents and MCP; a section is cited as
+// `[[/<path>#<section>]]`, its path relative to the wiki.
+
+import { commandToken, type JsonSchema } from "@statewalker/core.kernel";
+
+export const ID = "org.statewalker.wiki";
+
+/** A wiki, as listed. */
+export interface Wiki {
+  /** `<project>/<folder>`. */
+  id: string;
+  /** Its folder: `resource://<project>/<folder>`. */
+  uri: string;
+  title: string;
+  /** What its index holds now (0 before its first use). */
+  documents: number;
+  sections: number;
+  /** When it was last indexed (ms since the epoch), if ever. */
+  indexed?: number;
+}
+
+/** A section a search found. */
+export interface SearchResult {
+  wiki: string;
+  /** The document: `resource://<project>/<folder>/<path>`. */
+  uri: string;
+  /** Its path in the wiki. */
+  path: string;
+  section: string;
+  title: string;
+  /** Its lines in the document, 1-based. */
+  startLine: number;
+  endLine: number;
+  score: number;
+  snippet: string;
+  /** How an answer cites it: `[[/<path>#<section>]]`. */
+  cite: string;
+}
+
+/** What indexing a wiki did. */
+export interface IndexReport {
+  id: string;
+  documents: number;
+  added: number;
+  updated: number;
+  removed: number;
+}
+
+const object = (properties: Record<string, JsonSchema>, required: string[] = []): JsonSchema => ({
+  type: "object",
+  properties,
+  required,
+  additionalProperties: false,
+});
+const wiki = {
+  type: "string",
+  description:
+    "A wiki: <project>/<folder> (org.statewalker.wiki/wikis lists them); all when absent",
+} as const;
+
+/** The wikis: every top-level folder of every project. */
+export const ListWikis = commandToken<Record<string, never>, { wikis: Wiki[] }>(`${ID}/wikis`, {
+  access: "read",
+  expose: ["agent", "mcp"],
+  input: object({}),
+});
+/** The sections that match a query best, in one wiki or all; each wiki indexes itself first. */
+export const SearchWiki = commandToken<
+  { query: string; wiki?: string; limit?: number },
+  { results: SearchResult[] }
+>(`${ID}/search`, {
+  access: "read",
+  expose: ["agent", "mcp"],
+  input: object(
+    {
+      query: { type: "string", description: "Words to look for" },
+      wiki,
+      limit: { type: "number", description: "At most this many sections (default 10)" },
+    },
+    ["query"],
+  ),
+});
+/** Brings a wiki's index (or every one's) up to date with its files; `force` reads every file. */
+export const Reindex = commandToken<{ wiki?: string; force?: boolean }, { wikis: IndexReport[] }>(
+  `${ID}/reindex`,
+  { access: "read" },
+);

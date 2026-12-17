@@ -354,6 +354,9 @@ importers:
       '@statewalker/fragment.todos':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.todos
+      '@statewalker/fragment.wiki':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.wiki
       '@statewalker/system.explorer':
         specifier: workspace:^
         version: link:../../fragments/system.explorer
@@ -1188,6 +1191,40 @@ importers:
       '@statewalker/system.l10n':
         specifier: workspace:^
         version: link:../system.l10n
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.4
+      rimraf:
+        specifier: 'catalog:'
+        version: 6.1.5
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.3(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
+  fragments/org.statewalker.wiki:
+    dependencies:
+      '@statewalker/core.kernel':
+        specifier: workspace:^
+        version: link:../../packages/core.kernel
+      '@statewalker/fragment.assistant':
+        specifier: workspace:^
+        version: link:../org.statewalker.assistant
+      '@statewalker/system.files':
+        specifier: workspace:^
+        version: link:../system.files
+      '@statewalker/system.l10n':
+        specifier: workspace:^
+        version: link:../system.l10n
+      '@statewalker/webrun-files':
+        specifier: 'catalog:'
+        version: 0.12.1
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
