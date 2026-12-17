@@ -46,6 +46,13 @@ const DELETED: Record<string, string> = {
   // R6: the old kernel and its client API, which only the old line used (statewalker-root#760).
   "packages/kernel-legacy.core": "@statewalker/kernel-legacy.core",
   "packages/client.core": "@statewalker/client.core",
+  // R3: attic packages nothing here used; outside users (shell-react, sandclaw) keep the npm
+  // versions (statewalker-root#760, "#760 R2/R3: go", 2026-12-17).
+  "packages-attic/explorer.core": "@statewalker/explorer.core",
+  "packages-attic/platform.node": "@statewalker/platform.node",
+  "packages-attic/webapp.core": "@statewalker/webapp.core",
+  "packages-attic/webapp.browser": "@statewalker/webapp.browser",
+  "packages-attic/workspace-vcs.core": "@statewalker/workspace-vcs.core",
 };
 
 const manifests = () =>
