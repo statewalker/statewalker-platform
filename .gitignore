@@ -5,7 +5,6 @@ dist-browser/
 *.log
 .DS_Store
 .wrangler/
-apps/notes/tour/
 
 # vitest run output (a json reporter run writes it)
 .vitest/
