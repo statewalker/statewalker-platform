@@ -76,12 +76,17 @@ export function audienceOf(object: { params?: unknown }): string | undefined {
  * itself when it stops. */
 type Tokens = Map<string, Map<object, string | undefined>>;
 
-/** The caller of an action by `client`: the token its live connections hold, if they all hold
- * the same one. Different tokens under one id give no caller (refused where one is needed)
- * rather than one connection's token lent to another. */
+/** The caller of an action by `client`: the token its live connections hold. An id no
+ * authenticated connection holds ("app", an in-process connection) has none: the runtime's own
+ * work. Different tokens under one id (a page reconnecting with a refreshed token before its old
+ * socket closes, a member logged in twice under one claimed id) refuse the action: it never runs
+ * with no caller, as the runtime, nor with one connection's token lent to another
+ * (statewalker-platform#325). */
 function callerOf(tokens: Tokens, client: string): string | undefined {
   const held = new Set(tokens.get(client)?.values());
-  return held.size === 1 ? [...held][0] : undefined;
+  if (held.size > 1)
+    throw new Error("This page's connection is ambiguous (more than one sign-in): reload the page");
+  return [...held][0];
 }
 
 export class RuntimeViews extends DeclarativeViews<CommandScope> {

@@ -120,7 +120,7 @@ test("no caller is never the owner: a command without a token, an action under t
     "No caller",
   );
 
-  // bob holds two tokens under one connection id: his action has no caller and is refused
+  // bob holds two tokens under one connection id: his action is refused before it runs (#325)
   const bob1 = await h.login("bob");
   await new Promise((r) => setTimeout(r, 1100)); // a later token differs
   const bob2 = await h.login("bob");
@@ -129,9 +129,10 @@ test("no caller is never the owner: a command without a token, an action under t
   const first = new Subscriber("x", await h.connectWith(bob1, RT));
   const second = new Subscriber("x", await h.connectWith(bob2, RT));
   await second.until(() => second.model(view)?.run);
-  await second.act(view, "cancel", { run: mine.run });
-  await second.until(() => second.model(view).status);
-  expect(second.model(view).status).toContain("No caller");
+  expect(await second.act(view, "cancel", { run: mine.run })).toMatchObject({
+    ok: false,
+    error: expect.stringContaining("ambiguous"),
+  });
   expect(second.model(view).run.status).toBe("running");
   // with one token again, the policy answers for bob: not his run
   first.stub.close();

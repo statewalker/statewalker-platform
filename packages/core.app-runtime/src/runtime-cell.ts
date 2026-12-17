@@ -1372,8 +1372,8 @@ export class RuntimeCell {
   }
 
   /** The caller's user and level here (`RuntimeApi.principal`). No caller is refused, never
-   * taken for the owner: a view action whose connection id holds different tokens has none
-   * (runtime-views.ts, `#callerOf`). */
+   * taken for the owner (a view action whose connection id holds different tokens is refused
+   * before it runs: runtime-views.ts, `callerOf`). */
   principal(caller?: string): Principal {
     const { user, teams, level } = this.#callerSubject(caller);
     return { user, teams: [...(teams ?? [])], level };
