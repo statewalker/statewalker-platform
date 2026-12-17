@@ -44,7 +44,7 @@ test.each([
     "../../../fragments",
     fragment.id,
     "src",
-    fragment.client.source,
+    String(fragment.client?.source),
   );
   const client = await import(pathToFileURL(file).href);
   client.activate({ define: () => {}, surface: (s: unknown) => surfaces.push(s) });
