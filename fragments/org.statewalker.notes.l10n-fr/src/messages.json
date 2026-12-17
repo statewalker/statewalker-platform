@@ -3,6 +3,8 @@
   "view.empty": "Aucune note pour l'instant",
   "view.copy": "Copier",
   "view.remove": "Supprimer",
+  "view.add": "Ajouter",
+  "view.placeholder": "Écrire une note",
   "newNote.title": "Nouvelle note",
   "newNote.text": "Texte",
   "newNote.add": "Ajouter",
