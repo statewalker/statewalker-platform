@@ -16,6 +16,8 @@ import notesFr from "@statewalker/fragment.notes.l10n-fr";
 import notesExport from "@statewalker/fragment.notes-export";
 import pdf from "@statewalker/fragment.pdf";
 import portableText from "@statewalker/fragment.portable-text";
+import tally from "@statewalker/fragment.tally";
+import todos from "@statewalker/fragment.todos";
 import explorer from "@statewalker/system.explorer";
 import explorerDe from "@statewalker/system.explorer.l10n-de";
 import explorerFr from "@statewalker/system.explorer.l10n-fr";
@@ -36,6 +38,7 @@ import workbench from "@statewalker/system.workbench";
 import workbenchDe from "@statewalker/system.workbench.l10n-de";
 import workbenchFr from "@statewalker/system.workbench.l10n-fr";
 import workbenchRu from "@statewalker/system.workbench.l10n-ru";
+import { assistantApp } from "./assistant.ts";
 import { filesApp } from "./files.ts";
 import { notesApp } from "./notes.ts";
 
@@ -66,7 +69,7 @@ const sidecars = [
 ];
 
 export const catalog = newCatalog(
-  [notesApp, filesApp],
+  [notesApp, filesApp, assistantApp],
   [
     files,
     l10n,
@@ -81,6 +84,8 @@ export const catalog = newCatalog(
     fsmProcess,
     notes,
     notesExport,
+    todos,
+    tally,
     ...sidecars,
   ],
 );
