@@ -87,7 +87,9 @@ export function checkGrant(grant: SandboxGrant, offered?: readonly string[]): Sa
     // a segment is refused as it is and as the files layer decodes it (`%2e%2e` is `..`, `%2f` a
     // slash): the folder shown is the folder the runtime resolves
     if (!match || /%/.test(match[1] ?? "") || !segments.every(isName))
-      throw new SandboxGrantError(`"${grant.folder}" is not a folder (resource://<project>/<path>)`);
+      throw new SandboxGrantError(
+        `"${grant.folder}" is not a folder (resource://<project>/<path>)`,
+      );
     folder = [`resource://${match[1]}`, ...segments].join("/");
   }
   return Object.freeze({
