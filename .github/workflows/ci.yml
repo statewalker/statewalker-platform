@@ -22,56 +22,16 @@ jobs:
       # (a minor on 0.x). statewalker-platform is layer L4; the check reads only this project's own packages,
       # so it does not wait for the layers below (statewalker/statewalker-root#69).
       api-diff: true
-      # The apps' seam-2 tests (assistant, template) drive Chromium through playwright (pinned in
-      # the catalog, which fixes the browser revision); the runner has no browsers, so install
-      # that one first.
-      setup: pnpm --filter @statewalker/template.app exec playwright install --with-deps chromium
+      # apps/assistant's seam-2 tests drive Chromium through playwright (pinned in the catalog,
+      # which fixes the browser revision); the runner has no browsers, so install that one first.
+      setup: pnpm --filter @statewalker/assistant.app exec playwright install --with-deps chromium
 
-  # The fragments' server halves on each Workers / Durable Objects runtime, one job each, so each
-  # passes or fails on its own (statewalker/statewalker-root#279): apps/template's
-  # (@statewalker/app-shell.node/runtimes picks the runtime) against CellB in the browser, CellB on
-  # Node and workerd (`wrangler dev`, for Cloudflare). apps/notes' went with it: notes runs on the
-  # platform (statewalker/statewalker-root#831), in the platform-model jobs below. The `ci` job
-  # runs every other test.
-  runtimes:
-    name: runtime (${{ matrix.runtime }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        runtime: [browser, node, wrangler]
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: pnpm/action-setup@v6
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "24"
-          cache: pnpm
-
-      - name: Install
-        run: pnpm install --frozen-lockfile
-
-      - name: Build apps/template and the packages it uses
-        run: pnpm --filter @statewalker/template.app... run build
-
-      - name: Chromium
-        run: pnpm --filter @statewalker/template.app exec playwright install --with-deps chromium
-
-      - name: apps/template on ${{ matrix.runtime }}
-        env:
-          NOTES_RUNTIMES: ${{ matrix.runtime }}
-        run: pnpm --filter @statewalker/template.app test
-
-  # Seam 2 of the old apps' runtimes (statewalker/statewalker-root#735, spec #732): template's and
-  # assistant's server halves on serveFragment, through /runtimes/ (statewalker-root#736), on
-  # CellB Node (CellB 0.26, the alias @statewalker/cellb-ingress, until #172). apps/notes' seam 2
-  # (its ingress Worker, on CellB Node and workerd) went with it: the platform's app runtimes run
-  # on every host in the `platform-model` jobs below (statewalker-root#738, #831).
+  # Seam 2 of the old apps' runtimes (statewalker/statewalker-root#735, spec #732): assistant's
+  # server halves on serveFragment, through /runtimes/ (statewalker-root#736), on CellB Node
+  # (CellB 0.26, the alias @statewalker/cellb-ingress, until #172). apps/notes' and
+  # apps/template's seam 2 and server-half jobs went with them: both run on the platform
+  # (statewalker-root#831, #763), whose app runtimes run on every host in the `platform-model`
+  # jobs below (statewalker-root#738).
   seam2:
     name: seam 2 (${{ matrix.runtime }})
     runs-on: ubuntu-latest
@@ -99,10 +59,8 @@ jobs:
       - name: Build kernel-legacy.core and the packages it uses
         run: pnpm --filter "@statewalker/kernel-legacy.core..." run build
 
-      - name: Seam 2 of template and assistant on ${{ matrix.runtime }}
-        run: >-
-          pnpm --filter @statewalker/template.app --filter @statewalker/assistant.app
-          run test:seam2
+      - name: Seam 2 of assistant on ${{ matrix.runtime }}
+        run: pnpm --filter @statewalker/assistant.app run test:seam2
 
   # apps/platform-model, the platform's code base begun as a prototype (statewalker-root ADR
   # 2026-12-14-prototype-is-the-platform, statewalker/statewalker-root#747), in the pnpm workspace
