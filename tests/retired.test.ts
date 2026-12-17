@@ -132,3 +132,26 @@ describe("the attic", () => {
     });
   });
 });
+
+describe("the catalog", () => {
+  // A retired package's dependencies leave the default catalog with it, or the catalog keeps
+  // pinning what nothing installs (statewalker-root#760).
+  it("names only what some package takes from it", () => {
+    const yaml = readFileSync(join(ROOT, "pnpm-workspace.yaml"), "utf8");
+    const section = yaml.split(/^catalog:\n/m)[1]?.split(/^\S/m)[0] ?? "";
+    const entries = [...section.matchAll(/^ {2}"?([^":#\s][^":]*?)"?:\s/gm)].map((m) => m[1]);
+    const used = new Set(
+      manifests().flatMap(({ json }) =>
+        ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"].flatMap(
+          (field) =>
+            Object.entries(json[field] ?? {})
+              .filter(([, range]) => String(range) === "catalog:")
+              .map(([name]) => name),
+        ),
+      ),
+    );
+    const root = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
+    for (const name of Object.keys(root.devDependencies ?? {})) used.add(name);
+    expect(entries.filter((name) => !used.has(name))).toEqual([]);
+  });
+});
