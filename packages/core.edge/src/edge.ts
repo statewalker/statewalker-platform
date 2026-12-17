@@ -28,6 +28,8 @@
 //        issuer (Q1), a session token signed with the gateway's key (@statewalker/core.access)
 //   POST /debug/<runtime|fragment|profile>/<method>  { name, args }   only when DEBUG_API is "1":
 //        what the scenario and the tests inspect, without a token
+// Over a peer (HTTPeers, @statewalker/core.edge-peers), only the HTTP routes under a runtime's prefix
+// and host.json answer: no WebSocket, no sign-in, no debug route, no old alias.
 // The old routes answer as aliases for one release: POST /api/runtime/<method> { name, args },
 // GET|PUT /api/runtime/content?name=…&uri=…, GET /ws/<kind>/<name>, POST /mcp/<user>/<name>.
 //
@@ -389,12 +391,16 @@ async function hostOf(request: Request, env: Env, peer: string | undefined) {
 export async function edge(request: Request, env: Env, peer?: string): Promise<Response> {
   const url = new URL(request.url);
   const [, root, kind = "", method = ""] = url.pathname.split("/");
+  if (request.method === "GET" && url.pathname === "/.well-known/host.json")
+    return Response.json(await hostOf(request, env, peer));
+  // over a peer, only a runtime's HTTP routes cross (Q5; statewalker/statewalker-root#834): no
+  // sign-in, no debug route, no old alias; the WebSockets are refused below
+  if (peer && !runtimeRoute(url.pathname))
+    return failed(`No route ${request.method} ${url.pathname} across peers`, 404);
   if (request.method === "POST" && url.pathname === "/auth/dev-login" && env.AUTH_DEV === "1")
     return devLogin(request, env);
   if (request.method === "POST" && root === "debug" && env.DEBUG_API === "1" && isKind(kind))
     return debug(request, env, kind, method);
-  if (request.method === "GET" && url.pathname === "/.well-known/host.json")
-    return Response.json(await hostOf(request, env, peer));
   const route = routeOf(request, url);
   if (!route) return failed(`No route ${request.method} ${url.pathname}`, 404);
 

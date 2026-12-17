@@ -24,6 +24,7 @@ import files from "@statewalker/system.files";
 import filesTexts from "@statewalker/system.files.l10n";
 import l10n from "@statewalker/system.l10n";
 import l10nTexts from "@statewalker/system.l10n.l10n";
+import peers from "@statewalker/system.peers";
 import s3 from "@statewalker/system.s3";
 import s3Texts from "@statewalker/system.s3.l10n";
 import workbench from "@statewalker/system.workbench";
@@ -58,6 +59,7 @@ export const catalog = newCatalog(
     explorer,
     pdf,
     s3,
+    peers,
     fsmProcess,
     notes,
     notesExport,

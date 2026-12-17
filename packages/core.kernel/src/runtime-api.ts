@@ -169,3 +169,14 @@ export interface PageFilesApi {
 }
 
 export const PageFiles = adapterToken<PageFilesApi>("runtime/page-files");
+
+/** Which peers of an HTTPeers mesh may reach this runtime (statewalker/statewalker-root#834): a
+ * runtime answers a request a peer sends (the edge passes the peer HTTPeers proved) only when a
+ * fragment provides this at the workspace level and it admits that peer; otherwise the runtime
+ * is not there for the peer (404). The `system.peers` fragment provides it. Only the HTTP routes
+ * cross; the WebSockets never do. */
+export interface PeersApi {
+  admits(peer: string): Promise<boolean>;
+}
+
+export const Peers = adapterToken<PeersApi>("runtime/peers");

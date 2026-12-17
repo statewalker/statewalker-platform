@@ -12,7 +12,6 @@ const DOC = join(ROOT, "docs", "modules.md");
 /** Names the page may use for modules that are planned, not built. */
 const PLANNED = new Set([
   "core.ui.view-shadcn", // ui.view.shadcn at its next release (ADR library-package-families)
-  "system.peers", // core.edge-peers' fragment, once statewalker-root#834 decides peer exposure
 ]);
 
 const folders = (parent: string) =>
