@@ -1,6 +1,6 @@
 // PROTOTYPE: the page's vault. The user's vault is stored sealed in their profile; this page holds
 // its key once the person gives the password, and answers its runtime's requests (seal a secret,
-// unseal one) over the page's storage connection (web/page-storages.ts). The password is asked
+// unseal one) over the page's storage connection (page-storages.ts). The password is asked
 // here, in the page: it never reaches the runtime. The key stays in memory until a reload or
 // File > Lock Vault.
 

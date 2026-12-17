@@ -71,7 +71,7 @@ A fragment's folder is split by kind of code:
 ## A token is a string id with a type
 
 ```ts
-// fragments/system.files/api.ts
+// ../../fragments/system.files/src/api.ts
 export const ID = "system.files";
 export interface FileContent { text(): Promise<string | undefined>; write(c: string | Uint8Array): Promise<void>; … }
 export const FileContent = adapterToken<FileContent>(`${ID}/content`);
@@ -112,7 +112,7 @@ returns `Promise<A2uiMessage[]>`.
 ## A fragment is one object
 
 ```ts
-// fragments/org.statewalker.markdown/index.ts
+// ../../fragments/org.statewalker.markdown/src/index.ts
 export default defineFragment({
   id: MARKDOWN,
   version: "1.0.0",
@@ -175,7 +175,7 @@ anything slow or remote is an async method of the returned object.
 ## How one fragment uses another: files on the real FilesApi
 
 The markdown fragment stores no text. It asks the resource for `FileContent`, a token it imports
-from `fragments/system.files/api.ts`:
+from `../../fragments/system.files/src/api.ts`:
 
 ```ts
 const md = (await resource.require(FileContent).text()) ?? "";
@@ -248,7 +248,7 @@ command(SaveMarkdown, async ({ workspace }, { uri, text }) => {
 
 A command can run another fragment's command by token: `scope.runtime.run(OtherCommand, args)`,
 typed by that token. The page does the same over the JSON API: `run(ShowExplorer, {})` in
-`web/app.ts` checks the arguments against the token it imports from `fragments/system.explorer/api.ts`.
+The page (`@statewalker/core.workbench.view-shadcn`) checks the arguments against the token it imports from `../../fragments/system.explorer/src/api.ts`.
 
 ## Clients attach: their own Workspace, the same tokens
 
@@ -261,7 +261,7 @@ The runtime pushes `resource-changed` over the client's events connection (`/ws/
 and the client's memos recompute:
 
 ```ts
-// fragments/org.statewalker.markdown/client.ts
+// ../../fragments/org.statewalker.markdown/src/client.ts
 export const contributes = (link: RuntimeLink) => [
   provide(Outline, { level: "resource", mime: ["text/markdown"],
     create: (r) => ({ headings: () => r.memo(`${ID}/outline`, () => proxyCommand(link, OutlineOf)({ uri: r.uri })) }) }),
@@ -299,7 +299,7 @@ viewType({ type: "org.statewalker.markdown/editor", fields: ["text"], data: ["ur
 
 The snapshot (kv `views`) holds refs and field values, so the open surfaces and their drafts
 come back after a sleep. The page draws the surfaces with `@statewalker/webrun-views-react` (shadcn/ui), with the
-page's own components registered over it (`web/components.tsx`), in DockView panels (NOTES.md §13, §34).
+page's own components registered over it (`core.workbench.view-shadcn/src/components.tsx`), in DockView panels (NOTES.md §13, §34).
 
 ## Menus, dialogs and settings: contributions and an adapter, not page code
 
@@ -382,7 +382,7 @@ await workspace.require(Workbench).ask({
   - the types the fragment's halves share (`PdfViewerProps`).
 
   It imports only the platform's tokens and A2UI types, other fragments' `api.ts`, and package
-  types. Importing it pulls no implementation: `fragments/org.statewalker.pdf/client.ts` imports
+  types. Importing it pulls no implementation: `../../fragments/org.statewalker.pdf/src/client.ts` imports
   `FileContent.id` for the page bundle and gets one small object.
 - **A fragment imports another fragment's `api.ts` only.** `test/architecture.test.ts` checks
   this rule and the previous one on every file under `fragments/`, `web/` and `apps/`. The one

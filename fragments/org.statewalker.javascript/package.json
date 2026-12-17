@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The fragment `org.statewalker.javascript`, split out of `apps/platform-model`. PROTOTYPE fragment: JavaScript and TypeScript sources as views (statewalker-root#705). Views only, no server half: they run in the app runtime, over the files fragment's text view.",
+  "description": "The JavaScript fragment (id `org.statewalker.javascript`): JavaScript and TypeScript sources as views: the syntax tree (@lezer/javascript), the source without types, and a minified version.",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },

@@ -234,7 +234,8 @@ which is why esbuild stays in `devDependencies`.
 | `../../fragments/<name>/assets/` | a fragment's files (icons), declared in its `index.ts` (`assets`), served as `web/build/fragments/<id>/assets/` |
 | `web/` | the Files application's page: `main.tsx` (`startPage` with its runtime, application and first files), `styles.css` (Tailwind: the page package, the fragments, webrun-views-react), `index.html`, and `cellb-host.ts` (CellB in a Dedicated Worker) |
 | `../../packages-react/core.workbench.view-shadcn/src/` (`@statewalker/core.workbench.view-shadcn`) | the platform's page: `page.tsx` (DockView, the phone stack, `startPage`), `components.tsx` (the registry: webrun-views-react's components and the platform's own types), `workbench.tsx`, `files-components.tsx`, `settings-dialog.tsx`, `vault.tsx`, `platform.ts` (the transports), `page-storages.ts` |
-| `scripts/` | `build.ts` (Rolldown), `scenario.ts`, `run.ts` (the hosts) |
+| `scripts/` | the application's own: `build.ts` (its folder, catalog, fragment folders and vendored files on `appBuilder`), `run.ts` (its hosts), `scenario.ts` and `phone.ts` (what each host must do), `s3-target.ts`, `cellb-project.ts`, `cellb-server.ts` |
+| `../../packages/core.app-shell.node/src/` (`@statewalker/core.app-shell.node`) | `build.ts` (`appBuilder`: the Worker, the Cloudflare deployment, the page), `ws-server.ts` (a Node server's WebSocket upgrade and bridge), `file-do-storage.ts` (Durable Object storages in files) |
 | `test/` | Vitest suites; `token-types.ts` is checked by `tsc`, not run |
 
 ## What will surprise you

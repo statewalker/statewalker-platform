@@ -1,4 +1,4 @@
-// PROTOTYPE: how the page reaches its app runtime, per host (no UI here, web/app.tsx draws):
+// PROTOTYPE: how the page reaches its app runtime, per host (no UI here, page.tsx draws):
 //   ?host=server   the JSON API by fetch, the view hub by WebSocket (/ws/runtime/<name>), and the
 //                  storages this page holds served by another (/ws/storage/<name>), all on the
 //                  server that serves this page

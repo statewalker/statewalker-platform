@@ -10,7 +10,7 @@
 //                                          its failure becomes an error notification
 //                     answer {id, choice, values}, dismiss {id}
 //            The page draws it as the menu bar, a modal dialog and toasts (one app component,
-//            `Workbench`, web/components.tsx), not as a panel.
+//            `Workbench`, core.workbench.view-shadcn/src/components.tsx), not as a panel.
 //   settings (open while the settings dialog shows)  data: groups (the settings groups as a tree,
 //            parents first, each with its parent), settings (every registered setting: its group,
 //            schema, value, where the value came from, and its value in each scope), pages (items

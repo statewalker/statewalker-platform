@@ -5,7 +5,7 @@
 //                                         FileSystemDirectoryHandle in IndexedDB under this key
 // A worker cannot ask for permission (no user gesture): the page asks when the user picks the
 // folder, and the grant holds for the origin until the page closes. After a reload the backend
-// fails with "Permission ... not granted" until the user re-picks or re-grants (apps/platform-model web/app.tsx).
+// fails with "Permission ... not granted" until the user re-picks or re-grants (core.workbench.view-shadcn src/page.tsx).
 
 import { registerFilesBackend } from "@statewalker/core.runtime-storage";
 import { BrowserFilesApi } from "@statewalker/webrun-files-browser";
