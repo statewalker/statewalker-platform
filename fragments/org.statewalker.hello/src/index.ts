@@ -1,0 +1,34 @@
+// The hello fragment (the template's, statewalker/statewalker-root#763): a view, commands for
+// people, agents (MCP) and the JSON API, a setting, a server half; its texts in English here,
+// other languages in sidecars (`org.statewalker.hello.l10n-<locale>`, as the notes fragment has).
+
+import { defineFragment, setting, settingsGroup, Views } from "@statewalker/core.kernel";
+import { L10n } from "@statewalker/system.l10n/api";
+import { ID } from "./api.js";
+import { commands, menus } from "./commands.js";
+import { type Settings, server } from "./server.js";
+import { views } from "./views.js";
+
+const defaults: Settings = { greeting: "Hello" };
+
+export default defineFragment({
+  id: ID,
+  version: "1.0.0",
+  title: "Hello",
+  settings: defaults,
+  requires: [L10n, Views],
+  server,
+  contributes: (f) => [
+    ...views(f),
+    ...commands(f),
+    ...menus(),
+    settingsGroup({ id: `${ID}/hello`, title: "Hello", order: 30 }),
+    setting<Settings>({
+      key: "greeting",
+      group: `${ID}/hello`,
+      title: "Greeting",
+      description: "The word a greeting starts with",
+      type: "string",
+    }),
+  ],
+});
