@@ -2,7 +2,7 @@
 // views (#836), so this tells it the Exports view's tab: the title the view object gives in the
 // interface language, its icon, and that it opens with the editors.
 
-import type { ClientRenderer } from "@statewalker/core.a2ui";
+import type { ClientRenderer } from "@statewalker/core.kernel/client";
 import { EXPORTS_VIEW } from "./api.js";
 
 export function activate(renderer: ClientRenderer): void {

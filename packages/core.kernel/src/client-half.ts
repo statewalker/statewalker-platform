@@ -5,7 +5,7 @@
 // so it needs no framework of the page's: the page wraps each element in a React component of
 // its registry (core.workbench.view-shadcn/src/components.tsx).
 
-import type { Contribution, RuntimeLink } from "@statewalker/core.kernel";
+import type { Contribution, RuntimeLink } from "./index.js";
 
 export interface ClientContext extends RuntimeLink {
   /** Runs a command of the app runtime the page is attached to; its reply is JSON. */

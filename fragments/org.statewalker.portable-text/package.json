@@ -51,7 +51,6 @@
     "@portabletext/editor": "catalog:",
     "@portabletext/markdown": "catalog:",
     "@portabletext/toolbar": "catalog:",
-    "@statewalker/core.a2ui": "workspace:^",
     "@statewalker/core.kernel": "workspace:^",
     "@statewalker/system.files": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",

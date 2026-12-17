@@ -2,7 +2,7 @@
 // `ClientStub` (the same stub the page's renderer reads), with outcomes flattened to
 // `{ ok }` / `{ ok: false, error }` and a way to wait for a state.
 
-import type { Component } from "@statewalker/core.a2ui";
+import type { Component } from "@statewalker/core.kernel/a2ui";
 import { ClientStub, type Port, type RunOutcome } from "@statewalker/webrun-views";
 
 // biome-ignore lint/suspicious/noExplicitAny: a surface's data model is any JSON

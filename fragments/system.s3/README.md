@@ -13,7 +13,7 @@ The S3 core fragment (id `system.s3`): S3 buckets (under an optional prefix) mou
 ## Requires
 
 - `@statewalker/system.files` (`ProjectFiles`, the mounts), `@statewalker/system.explorer` (`TITLE_MENU`), `@statewalker/system.workbench`, `@statewalker/system.l10n`.
-- `@statewalker/core.kernel`, `@statewalker/core.a2ui`, `@statewalker/core.app-runtime` (`registerFilesBackend`, for `./backend`).
+- `@statewalker/core.kernel` (with `./a2ui`), `@statewalker/core.app-runtime` (`registerFilesBackend`, for `./backend`).
 - `@statewalker/webrun-files-s3`, `@aws-sdk/client-s3`.
 - The tokens in its `requires`: `ProjectFiles`, `Views`, `Workbench`, `L10n`.
 

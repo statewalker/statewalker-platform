@@ -71,6 +71,9 @@ const DELETED: Record<string, string> = {
   "packages-attic/platform.core": "@statewalker/platform.core",
   "packages-attic/platform.browser": "@statewalker/platform.browser",
   "packages-attic/workspace.core": "@statewalker/workspace.core",
+  // Merged into core.kernel as its ./a2ui and ./client entries (statewalker-root#851): private,
+  // never published.
+  "packages/core.a2ui": "@statewalker/core.a2ui",
 };
 
 const manifests = () =>

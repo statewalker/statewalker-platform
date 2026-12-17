@@ -14,7 +14,7 @@ The fragment `org.statewalker.hello`: the template's fragment, to copy. A Hello 
 ## Requires
 
 - `@statewalker/system.l10n` (`L10n`), and the runtime's `Views`: the tokens in its `requires`.
-- `@statewalker/core.kernel`, `@statewalker/core.a2ui`.
+- `@statewalker/core.kernel` (with `./a2ui`).
 
 ## Use
 

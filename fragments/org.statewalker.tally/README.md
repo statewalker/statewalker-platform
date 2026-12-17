@@ -13,7 +13,7 @@ The fragment `org.statewalker.tally`: a count its server half keeps, with a view
 ## Requires
 
 - `@statewalker/system.l10n` (`L10n`) and the runtime's `Views`: the tokens in its `requires`.
-- `@statewalker/core.kernel`, `@statewalker/core.a2ui`.
+- `@statewalker/core.kernel` (with `./a2ui`).
 
 ## Use
 

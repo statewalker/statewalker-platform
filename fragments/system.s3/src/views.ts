@@ -3,9 +3,9 @@
 // the command may ask a dialog, answered by the workbench object. Source: statewalker-platform
 // apps/files fragments/system.s3/client/view.tsx (the Storages category of the settings).
 
-import { act, bind, column, row, text } from "@statewalker/core.a2ui";
 import type { CommandToken } from "@statewalker/core.kernel";
 import { type CommandScope, viewType } from "@statewalker/core.kernel";
+import { act, bind, column, row, text } from "@statewalker/core.kernel/a2ui";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { AddConnection, EditConnection, RemoveConnection, TestConnection } from "./api.js";
 import { infoOf, STORAGES_TYPE, s3Projects, test, textsOf } from "./commands.js";

@@ -1,8 +1,8 @@
 // The Chat view: one object per runtime. The session's events, a message field (subscribers write
 // it) and Send; a refused or failed send shows why.
 
-import { act, bind, column, field, list, row, text } from "@statewalker/core.a2ui";
 import { viewType } from "@statewalker/core.kernel";
+import { act, bind, column, field, list, row, text } from "@statewalker/core.kernel/a2ui";
 import { CHAT_TYPE, Send } from "./api.js";
 import type { Link } from "./server.js";
 

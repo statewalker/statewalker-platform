@@ -47,7 +47,7 @@ This document describes the prototype, now `apps/platform-model` on statewalker-
 src/hosts/backends.ts              the storage backends every host enables (system.s3/backend)
 ../../packages/core.host.{node,workerd,browser}/   what differs per host: the in-process host, the Workers, files backends
 src/hosts/      the app's entries: its catalog on each host
-../../packages/core.a2ui/     A2UI messages, the shared "editor" view, the client-half contract
+../../packages/core.kernel/ (./a2ui, ./client)   A2UI messages, the shared "editor" view, the client-half contract
 ../../fragments/system.files/src/code-editor.ts   CodeMirror for the editing fragments' client halves (system.files/code-editor)
 ../../packages/core.page.browser/   the page's runtime: transports, page storages, the vault's client half
 ../../fragments/<f>/   one package per fragment (below), src/ and, for React, client/

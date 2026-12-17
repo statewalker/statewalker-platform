@@ -3,7 +3,6 @@
 // actions point, keeps each export (stamped with the version that made it) in its own instance,
 // and shows them in an Exports view; agents export and list through its commands.
 
-import { act, bind, column, list, row, text } from "@statewalker/core.a2ui";
 import {
   command,
   defineFragment,
@@ -13,6 +12,7 @@ import {
   viewType,
   type Workspace,
 } from "@statewalker/core.kernel";
+import { act, bind, column, list, row, text } from "@statewalker/core.kernel/a2ui";
 import { type Note, NoteActions, Notes } from "@statewalker/fragment.notes/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import {

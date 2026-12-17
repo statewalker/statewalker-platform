@@ -6,7 +6,6 @@
 // clashes, free names, a folder never into itself, open tabs following) and packages/files.core
 // (the composite's cross-mount copy). Simplified: one dialog per clash (no "apply to all").
 
-import { Editor } from "@statewalker/core.a2ui";
 import { AuthError } from "@statewalker/core.access";
 import type { CommandScope, Resource, ResourceAccess } from "@statewalker/core.kernel";
 import {
@@ -18,6 +17,7 @@ import {
   Workspace,
   within,
 } from "@statewalker/core.kernel";
+import { Editor } from "@statewalker/core.kernel/a2ui";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import type { FilesApi } from "@statewalker/webrun-files";

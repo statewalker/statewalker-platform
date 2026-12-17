@@ -520,7 +520,7 @@ export function contribute(
 }
 
 /** The resource views several fragments may provide by design (ADR resource-views, 2, and
- * `editor`, the view every editing fragment gives, core.a2ui's `Editor`); any other is named
+ * `editor`, the view every editing fragment gives, core.kernel/a2ui's `Editor`); any other is named
  * `<fragment id>.<name>`. */
 export const WELL_KNOWN_VIEWS: readonly string[] = [
   "text",

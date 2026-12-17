@@ -8,7 +8,7 @@
 //     dialogs and notifications (workbench.tsx); the settings object, while open, as a modal
 //     (settings-dialog.tsx);
 //   - the layout: DockView, themed by the same shadcn tokens (web/styles.css). Where a surface
-//     goes is what its fragment's client half says (core.a2ui's `SurfaceInfo`, surfaces.ts): a
+//     goes is what its fragment's client half says (core.kernel/client's `SurfaceInfo`, surfaces.ts): a
 //     side column on the left (the explorer), an aside on the right (File Properties), the
 //     settings dialog, or, by default, the editors' group. Closing a panel runs the object's `close` action: it closes for every
 //     connection, as the objects are shared. A surface the hub deletes closes its panel;
@@ -20,7 +20,6 @@
 // storages this browser holds the page serves to the runtime, on every host
 // (@statewalker/core.page.browser).
 
-import type { ClientModule } from "@statewalker/core.a2ui";
 import { folderHandles } from "@statewalker/core.host.browser";
 import {
   type AttachSnapshot,
@@ -29,6 +28,7 @@ import {
   isRuntimeEvent,
   type RuntimeLink,
 } from "@statewalker/core.kernel";
+import type { ClientModule } from "@statewalker/core.kernel/client";
 import {
   APPLICATION,
   BASE,

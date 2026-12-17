@@ -48,7 +48,6 @@
     "wrangler": "catalog:"
   },
   "dependencies": {
-    "@statewalker/core.a2ui": "workspace:^",
     "@statewalker/core.access": "workspace:^",
     "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/core.edge": "workspace:^",

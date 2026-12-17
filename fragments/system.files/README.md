@@ -13,7 +13,7 @@ The files core fragment (id `system.files`): the storage behind resources (a `Fi
 
 ## Requires
 
-- `@statewalker/core.kernel`, `@statewalker/core.a2ui` (surfaces, `draftText`), `@statewalker/core.access` (path access).
+- `@statewalker/core.kernel` (`./a2ui`: surfaces; `./client`: `draftText`), `@statewalker/core.access` (path access).
 - `@statewalker/system.l10n` (`L10n`) and `@statewalker/system.workbench` (`Workbench`, for its dialogs).
 - `@statewalker/webrun-files`, `webrun-files-composite`, `webrun-files-rpc` (the projects' storage, served from its instance); `@codemirror/*` and `@lezer/highlight` for the editor.
 - The tokens in its `requires`: `L10n`, `Settings`, `Views`, `Workbench`. The files backends come from the hosts (`node`, `opfs`, `local`) and from `system.s3`.

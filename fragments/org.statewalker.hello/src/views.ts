@@ -2,8 +2,8 @@
 // (a field subscribers write) and Greet run the `greet` command; it shows the greeting and the
 // count, which the server half keeps.
 
-import { act, bind, column, field, row, text } from "@statewalker/core.a2ui";
 import { viewType } from "@statewalker/core.kernel";
+import { act, bind, column, field, row, text } from "@statewalker/core.kernel/a2ui";
 import { Greet, HELLO_TYPE } from "./api.js";
 import { textsOf } from "./commands.js";
 import type { Link } from "./server.js";

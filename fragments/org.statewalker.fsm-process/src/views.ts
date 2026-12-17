@@ -4,7 +4,6 @@
 // They keep the engine explorer's fields and actions; their components are the basic catalog's
 // until the client half draws the engine's own (`EXPLORER_COMPONENTS`, #785).
 
-import { act, bind, column, divider, field, list, row, text } from "@statewalker/core.a2ui";
 import {
   type CommandScope,
   type Principal,
@@ -12,6 +11,7 @@ import {
   viewType,
   type Workspace,
 } from "@statewalker/core.kernel";
+import { act, bind, column, divider, field, list, row, text } from "@statewalker/core.kernel/a2ui";
 import type { View } from "@statewalker/core.kernel/views";
 import {
   EXPLORER_ACTIONS as A,

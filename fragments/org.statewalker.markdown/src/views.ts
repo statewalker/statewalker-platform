@@ -4,6 +4,14 @@
 // editor and its preview, contributed to the files fragment's `editors` point).
 
 import {
+  Access,
+  adapterToken,
+  provide,
+  type Rendition,
+  type View,
+  viewType,
+} from "@statewalker/core.kernel";
+import {
   act,
   bind,
   column,
@@ -15,15 +23,7 @@ import {
   row,
   text,
   watchesOwn,
-} from "@statewalker/core.a2ui";
-import {
-  Access,
-  adapterToken,
-  provide,
-  type Rendition,
-  type View,
-  viewType,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.kernel/a2ui";
 import type { ViewRef } from "@statewalker/core.kernel/views";
 import { FileContent } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";

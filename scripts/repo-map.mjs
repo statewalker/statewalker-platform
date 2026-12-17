@@ -13,7 +13,6 @@ export const END = "<!-- repo-map:end -->";
 export const CORE = [
   "core.kernel",
   "core.access",
-  "core.a2ui",
   "core.app-runtime",
   "core.edge",
   "core.host.node",

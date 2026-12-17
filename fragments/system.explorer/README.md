@@ -15,7 +15,7 @@ The explorer core fragment (id `system.explorer`): the projects' files as a tree
 ## Requires
 
 - `@statewalker/system.files` (its commands and `FileSelection`), `@statewalker/system.workbench`, `@statewalker/system.l10n`.
-- `@statewalker/core.kernel`, `@statewalker/core.a2ui`; for the client half `@statewalker/core.workbench.view-shadcn`, `@statewalker/core.page.browser`, `@statewalker/core.host.browser` (`folderHandles`), `@statewalker/ui.view.shadcn`, `@statewalker/webrun-views-react`.
+- `@statewalker/core.kernel` (with `./a2ui`); for the client half `@statewalker/core.workbench.view-shadcn`, `@statewalker/core.page.browser`, `@statewalker/core.host.browser` (`folderHandles`), `@statewalker/ui.view.shadcn`, `@statewalker/webrun-views-react`.
 - The tokens in its `requires`: `ProjectFiles`, `FileContent`, `Views`, `Settings`, `Workbench`, `L10n`.
 
 ## Use

@@ -10,8 +10,12 @@
 // token as the runtime's, over the runtime's read command `OutlineOf`; memoized per resource, so
 // it recomputes when the runtime reports the note changed.
 
-import { type ClientRenderer, draftText, type InstanceContext } from "@statewalker/core.a2ui";
 import { provide, proxyCommand, type RuntimeLink } from "@statewalker/core.kernel";
+import {
+  type ClientRenderer,
+  draftText,
+  type InstanceContext,
+} from "@statewalker/core.kernel/client";
 import { OpenResource } from "@statewalker/system.files/api";
 import { createCodeEditor, languageOf } from "@statewalker/system.files/code-editor";
 import { ID, MARKDOWN_EDITOR, type MarkdownEditorProps, Outline, OutlineOf } from "./api.js";

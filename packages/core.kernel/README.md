@@ -10,11 +10,15 @@ The platform's model: the fragment format and its checks, typed tokens and keys,
 - `.`: the catalog (`newCatalog`, `applicationOf`, `compareVersions`) and the app runtime's API tokens (`Settings`, `Vault`, `Content`, `Views`, `Access`, `PageFiles`).
 - `.`: a client's attach to an app runtime: `attachWorkspace(snapshot, link, halves)`, `snapshotOf` (the runtime's side), `proxyCommand`, `isRuntimeEvent`.
 - `./views`: the view object types `View`, `ViewType`, `ActionContext`, `ViewRef`. It is its own entry because its `View` (a view object) is not the main entry's `View` (an adapter that opens).
+- `./a2ui`: how a fragment describes its views. The A2UI messages its surfaces are built with (`text`, `row`, `column`, `divider`, `list`, `field`, `button`, `image`, `act`, `bind`) over webrun-views' `ui`, their types (`Component`, `Binding`, `Bound`, `A2uiMessage`, `ActionMessage`), and the shared views: `Editor` (the view every editing fragment provides), `editorRef`, `editorHead`, `watchesOwn`. It renders nothing.
+- `./client`: the contract of a fragment's client half: `ClientModule`, `ClientRenderer` (components, surfaces, page items), `ClientContext` and `InstanceContext` (what the page gives it: `run`, resources' bytes, and `narrow`, a `NarrowedLink` under the page's token narrowed by a Biscuit block), `ClientElement`, `SurfaceInfo`, `PageItem`, `PageTranslate`, and `draftText` (a text bound to a view object's draft field).
+
+`./a2ui` and `./client` were the package `core.a2ui` until statewalker/statewalker-root#851: every one of its users also used the kernel, and the client half's `ClientContext` extends the kernel's `RuntimeLink`.
 
 ## Requires
 
 - `@statewalker/webrun-files` (the `FilesApi` type behind projects' storage).
-- `@statewalker/webrun-views` (the declarative view types `./views` builds on).
+- `@statewalker/webrun-views` (the declarative view types `./views` builds on, and the `ui` builders behind `./a2ui`).
 - Any JavaScript runtime: no host API.
 
 ## Use
@@ -22,10 +26,12 @@ The platform's model: the fragment format and its checks, typed tokens and keys,
 ```ts
 import { command, commandToken, defineFragment } from "@statewalker/core.kernel";
 import type { View, ViewType } from "@statewalker/core.kernel/views";
+import { button, column, text } from "@statewalker/core.kernel/a2ui";
+import type { ClientRenderer } from "@statewalker/core.kernel/client";
 ```
 
-A fragment declares its tokens in its `api.ts` and its contributions with `defineFragment`. A client attaches with `attachWorkspace`: its own `Workspace` from the runtime's `AttachSnapshot`, the same tokens, adapters from the fragments' client halves (local, or over the runtime's commands with `proxyCommand`), and `apply(event)` for each `RuntimeEvent` the runtime pushes.
+A fragment declares its tokens in its `api.ts` and its contributions with `defineFragment`; its `views.ts` returns components built with `./a2ui`, and its client half exports `activate(renderer: ClientRenderer)` (`./client`). A client attaches with `attachWorkspace`: its own `Workspace` from the runtime's `AttachSnapshot`, the same tokens, adapters from the fragments' client halves (local, or over the runtime's commands with `proxyCommand`), and `apply(event)` for each `RuntimeEvent` the runtime pushes.
 
 ## Test
 
-`tests/model.test.ts` (adapter lookup, memo, URI forms), `tests/resource-views.test.ts` (view providers, chains, caching), `tests/client.test.ts` (snapshots and attach), `tests/keys.test.ts`, `tests/mime.test.ts`, and `tests/boundaries.test.ts` (it imports only its declared dependencies). `pnpm test`.
+`tests/model.test.ts` (adapter lookup, memo, URI forms), `tests/resource-views.test.ts` (view providers, chains, caching), `tests/client.test.ts` (snapshots and attach), `tests/keys.test.ts`, `tests/mime.test.ts`, `tests/a2ui-entries.test.ts` (what `./a2ui` and `./client` offer), and `tests/boundaries.test.ts` (it imports only its declared dependencies). `pnpm test`.

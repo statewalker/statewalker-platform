@@ -13,7 +13,7 @@ The image fragment (id `org.statewalker.image`): views of image resources (the i
 ## Requires
 
 - `@statewalker/system.files` (`FileContent`, the bytes), `@statewalker/system.l10n` (`L10n`).
-- `@statewalker/core.kernel`, `@statewalker/core.a2ui`, `jpeg-js` (decoding and the thumbnail's JPEG).
+- `@statewalker/core.kernel` (with `./a2ui`), `jpeg-js` (decoding and the thumbnail's JPEG).
 - The tokens in its `requires`: `FileContent`, `L10n`.
 
 ## Use

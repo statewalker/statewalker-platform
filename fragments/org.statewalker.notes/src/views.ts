@@ -1,8 +1,8 @@
 // The notes view: one object per runtime, every connection sees it. It lists the notes as the
 // settings "Sort" and "Copy buttons" say, in the interface language; its rows remove and copy.
 
-import { act, bind, column, list, row, text } from "@statewalker/core.a2ui";
 import { type Provider, viewType, type Workspace } from "@statewalker/core.kernel";
+import { act, bind, column, list, row, text } from "@statewalker/core.kernel/a2ui";
 import { L10n } from "@statewalker/system.l10n/api";
 import {
   AddNote,
