@@ -4,10 +4,10 @@
 // S3 connections re-added (their secret keys asked again: apps/files' vault is not readable
 // here). The old data stays where it was; each part is marked once done.
 
+import { Mount } from "@statewalker/system.files/api";
+import { SetLanguage, SetSetting } from "@statewalker/system.workbench/api";
 import { describe, expect, test } from "vitest";
-import { Mount } from "../fragments/system.files/api.ts";
 import { AddConnection } from "../fragments/system.s3/api.ts";
-import { SetLanguage, SetSetting } from "../fragments/system.workbench/api.ts";
 import {
   type DirectoryLike,
   MIGRATED,

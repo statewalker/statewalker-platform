@@ -26,9 +26,9 @@
 // language, each S3 connection, added or its dialog cancelled), with the last report: a part that
 // failed (or the files, while this browser offers no OPFS) runs again on the next start.
 
-import { Mount } from "../fragments/system.files/api.ts";
+import { Mount } from "@statewalker/system.files/api";
+import { SetLanguage, SetSetting } from "@statewalker/system.workbench/api";
 import { AddConnection } from "../fragments/system.s3/api.ts";
-import { SetLanguage, SetSetting } from "../fragments/system.workbench/api.ts";
 
 /** apps/files' profile in localStorage: its application id and `:`. */
 export const OLD_PREFIX = "org.statewalker.apps.files:";
