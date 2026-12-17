@@ -5,9 +5,9 @@
 // here). The old data stays where it was; each part is marked once done.
 
 import { Mount } from "@statewalker/system.files/api";
+import { AddConnection } from "@statewalker/system.s3/api";
 import { SetLanguage, SetSetting } from "@statewalker/system.workbench/api";
 import { describe, expect, test } from "vitest";
-import { AddConnection } from "../fragments/system.s3/api.ts";
 import {
   type DirectoryLike,
   MIGRATED,

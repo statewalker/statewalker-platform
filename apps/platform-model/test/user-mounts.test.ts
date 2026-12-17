@@ -9,10 +9,10 @@ import { Vault } from "@statewalker/core.kernel";
 import { servePageFiles } from "@statewalker/core.runtime-storage";
 import { vaultAgent } from "@statewalker/core.vault";
 import { EditMount, Mount, Unmount } from "@statewalker/system.files/api";
+import { AddConnection, RemoveConnection } from "@statewalker/system.s3/api";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
-import { AddConnection, RemoveConnection } from "../fragments/system.s3/api.ts";
 import { viaFetch } from "../scripts/scenario.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON

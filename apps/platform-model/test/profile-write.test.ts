@@ -10,11 +10,11 @@ import { Vault } from "@statewalker/core.kernel";
 import { servePageFiles } from "@statewalker/core.runtime-storage";
 import { vaultAgent } from "@statewalker/core.vault";
 import { EditMount, Mount, Unmount } from "@statewalker/system.files/api";
+import { AddConnection, RemoveConnection } from "@statewalker/system.s3/api";
 import { SetSetting, ShowSettings, ToggleTheme } from "@statewalker/system.workbench/api";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { describe, expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
-import { AddConnection, RemoveConnection } from "../fragments/system.s3/api.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;

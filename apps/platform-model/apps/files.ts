@@ -10,10 +10,10 @@ import { ID as PDF } from "@statewalker/fragment.pdf/api";
 import { ID as EXPLORER } from "@statewalker/system.explorer/api";
 import { ID as FILES } from "@statewalker/system.files/api";
 import { ID as L10N } from "@statewalker/system.l10n/api";
+import { ID as S3 } from "@statewalker/system.s3/api";
 import { ID as WORKBENCH } from "@statewalker/system.workbench/api";
 import { ID as JAVASCRIPT } from "../fragments/org.statewalker.javascript/api.ts";
 import { ID as PORTABLE_TEXT } from "../fragments/org.statewalker.portable-text/api.ts";
-import { ID as S3 } from "../fragments/system.s3/api.ts";
 
 export const filesApp: Application = {
   id: "org.statewalker.app.files",
