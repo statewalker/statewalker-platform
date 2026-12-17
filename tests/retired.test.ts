@@ -26,6 +26,10 @@ const DELETED: Record<string, string> = {
   "packages/app-shell.node": "@statewalker/app-shell.node",
   // R9: host jobs, which only app-shell.node ran (statewalker-root#760).
   "packages/host-jobs.node": "@statewalker/host-jobs.node",
+  // R6, the old line's build tooling and Cloudflare host: used by nothing since the old apps went (statewalker-root#760).
+  "packages/fragment-build.core": "@statewalker/fragment-build.core",
+  "packages/fragment-build.node": "@statewalker/fragment-build.node",
+  "packages/host-cloudflare.core": "@statewalker/host-cloudflare.core",
 };
 
 const manifests = () =>
