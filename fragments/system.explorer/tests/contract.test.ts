@@ -27,3 +27,11 @@ test("its client half and assets are in the package", () => {
   for (const asset of fragment.assets ?? [])
     expect(existsSync(new URL(`assets/${asset}`, src)), asset).toBe(true);
 });
+
+test("Copy Path's menu items have the page copy the path (statewalker-root#831, N3a)", async () => {
+  const { menus } = await import("../src/menus.js");
+  const { CopyPath } = await import("@statewalker/system.files/api");
+  const items = menus().filter((m) => (m as { command?: string }).command === CopyPath.id);
+  expect(items.length).toBe(2);
+  for (const item of items) expect((item as { page?: string }).page).toBe("copy");
+});

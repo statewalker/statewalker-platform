@@ -44,7 +44,7 @@ export interface MenuItem {
   /** A name the page draws, or an asset's URL (the runtime resolved "asset:<file>"). */
   icon?: string;
   /** What the page does around the command (page-actions.ts). */
-  page?: "upload" | "download";
+  page?: "upload" | "download" | "copy";
 }
 
 /** Items only the page can run, by menu id ("file", "view"). */

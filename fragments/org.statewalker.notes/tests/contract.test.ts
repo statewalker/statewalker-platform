@@ -18,3 +18,9 @@ test("every command the api names is under the fragment's id", () => {
   expect(keys.length).toBeGreaterThan(0);
   for (const key of keys) expect(String(key).startsWith(`${api.ID}/`), String(key)).toBe(true);
 });
+
+test("New Note has apps/notes' key, Ctrl+Alt+N (N3a)", async () => {
+  const { menus } = await import("../src/commands.js");
+  const item = menus().find((m) => m.command === api.NewNote.id);
+  expect(item?.key).toBe("Ctrl+Alt+N");
+});

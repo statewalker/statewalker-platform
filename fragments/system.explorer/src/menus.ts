@@ -92,7 +92,14 @@ export const menus = () => [
   }),
   menu(Rename, { menu: "edit", title: "Rename…", group: "2", key: "F2", icon: "pencil" }),
   menu(Delete, { menu: "edit", title: "Delete", group: "2", key: "Delete", icon: "trash-2" }),
-  menu(CopyPath, { menu: "edit", title: "Copy Path", group: "3", key: "Alt+C", icon: "link" }),
+  menu(CopyPath, {
+    menu: "edit",
+    title: "Copy Path",
+    group: "3",
+    key: "Alt+C",
+    icon: "link",
+    page: "copy",
+  }),
 
   menu(ShowExplorer, { menu: "view", title: "Explorer", group: "1", key: "Alt+E", icon: "files" }),
   menu(Properties, {
@@ -210,6 +217,7 @@ export const menus = () => [
     group: "5",
     when: ANY,
     icon: "link",
+    page: "copy",
   }),
   menu(Properties, {
     menu: CONTEXT_MENU,
