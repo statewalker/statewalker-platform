@@ -4,7 +4,8 @@
 // write, which authorizes it. No client ever receives a token.
 
 import { attenuate } from "@statewalker/core.access";
-import { type Port, RuntimeViews, Subscriber, USER_MOUNTS } from "@statewalker/core.app-runtime";
+import { type Port, RuntimeViews, USER_MOUNTS } from "@statewalker/core.app-runtime";
+import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { localHost } from "@statewalker/core.host.node";
 import { Vault } from "@statewalker/core.kernel";
 import { servePageFiles } from "@statewalker/core.runtime-storage";

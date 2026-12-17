@@ -1,7 +1,7 @@
 // PROTOTYPE: the methods each Durable Object answers, by who may call them (the consolidated
 // spec's T1: one edge, explicit RPC interfaces instead of calling any method of a cell by name).
 //
-//   edge      what the edge calls (src/hosts/edge.ts), with the request's token: `entry` runs one
+//   edge      what the edge calls (core.edge), with the request's token: `entry` runs one
 //             of `public` once the authorizer allows it, `admit` lets a connection in
 //   public    the public API (/api/runtime/<method>, the content route): reached through `entry`
 //             only from outside; the in-process host's `api` calls them directly (tests)

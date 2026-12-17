@@ -6,7 +6,8 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { Subscriber, socketPort } from "@statewalker/core.app-runtime";
+import { socketPort } from "@statewalker/core.app-runtime";
+import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { ShowExplorer } from "@statewalker/system.explorer/api";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { buildWorkerd, root } from "../scripts/build.ts";

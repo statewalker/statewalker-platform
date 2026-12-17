@@ -10,19 +10,7 @@
 
 import type { CommandToken } from "@statewalker/core.kernel";
 import { ui } from "@statewalker/webrun-views";
-
-export const CATALOG = "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json";
-
-export type {
-  A2uiMessage,
-  ActionMessage,
-  Binding,
-  Bound,
-  ButtonVariant,
-  Component,
-} from "@statewalker/core.kernel";
-
-import type { Bound, ButtonVariant, Component } from "@statewalker/core.kernel";
+import type { Bound, ButtonVariant, Component } from "./types.js";
 
 export { bind } from "@statewalker/webrun-views";
 
@@ -42,8 +30,6 @@ export const column = (id: string, children: string[], extra: object = {}): Comp
 
 export const row = (id: string, children: string[], extra: object = {}): Component =>
   ui.row(id, children, { align: "center", ...extra });
-
-export const card = (id: string, child: string): Component => ui.card(id, child);
 
 export const divider = (id: string): Component => ui.divider(id);
 
@@ -77,27 +63,6 @@ export const act = (
   context: Record<string, unknown> = {},
   variant: ButtonVariant = "default",
 ): Component[] => ui.button(id, label, action, { variant, context, base: false });
-
-/** A row of a tree (an app component, core.workbench.view-shadcn/src/components.tsx): an indented label that runs an
- * action of the surface's view object, highlighted when `selected`. */
-export const treeRow = (
-  id: string,
-  o: {
-    label: Bound<string>;
-    depth: Bound<number>;
-    icon: Bound<string>;
-    selected: Bound<boolean>;
-    action: string;
-    context: Record<string, unknown>;
-  },
-): Component =>
-  ui.component(id, "TreeRow", {
-    label: o.label,
-    depth: o.depth,
-    icon: o.icon,
-    selected: o.selected,
-    action: ui.action(o.action, o.context),
-  });
 
 /** An image from a URL (a data: URL here). */
 export const image = (id: string, url: Bound<string>): Component => ui.image(id, url);

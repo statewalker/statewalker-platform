@@ -104,7 +104,6 @@ import {
   compareVersions,
   contribute,
   isVaultRef,
-  MAX_TOOL_NAME,
   PageFiles,
   type Principal,
   type ProjectDeclaration,
@@ -124,6 +123,7 @@ import {
   vaultRef,
   Workspace,
 } from "@statewalker/core.kernel";
+import type { ViewRef } from "@statewalker/core.kernel/views";
 import type { FilesSpec } from "@statewalker/core.runtime-storage";
 import {
   type FramePort,
@@ -136,7 +136,7 @@ import type { Sealed, VaultAnswer, VaultHeader } from "@statewalker/core.vault";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import type { Env } from "./env.js";
 import { dropTables } from "./purge.js";
-import { type Port, RuntimeViews, type ViewRef } from "./runtime-views.js";
+import { type Port, RuntimeViews } from "./runtime-views.js";
 
 type ViewSnapshot = ReturnType<RuntimeViews["snapshot"]>;
 
@@ -307,8 +307,6 @@ export interface AuditLine {
 
 /** What `entry` answers: the method's value, or why it was refused (404: no such tool). */
 export type EntryReply = { value: unknown } | { status: 401 | 403 | 404; error: string };
-
-export { commandOfTool, MAX_TOOL_NAME, toolName };
 
 export interface CreateOptions {
   id: string;
@@ -1184,7 +1182,7 @@ export class RuntimeCell {
     if (this.#audit.length > 500) this.#audit.shift();
   }
 
-  /** The public API's one entry (src/hosts/edge.ts): authorizes `method` for the token's user,
+  /** The public API's one entry (core.edge): authorizes `method` for the token's user,
    * then runs it. A refusal is a reply, not an error: it keeps its status over RPC. */
   async entry(
     token: string,
@@ -1468,7 +1466,7 @@ export class RuntimeCell {
     return view.open();
   }
 
-  /** A resource's bytes and MIME type, for the content route (src/hosts/edge.ts); undefined when
+  /** A resource's bytes and MIME type, for the content route (core.edge); undefined when
    * it has none. */
   async readContent(uri: string) {
     await this.#ready();

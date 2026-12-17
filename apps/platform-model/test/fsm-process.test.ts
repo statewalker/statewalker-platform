@@ -2,7 +2,7 @@
 // the explorer's surfaces as workbench views opened per principal, the engine's acts granted by
 // the caller's level on the app runtime, over the fragment's stand-in engine.
 
-import { Subscriber } from "@statewalker/core.app-runtime";
+import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { localHost } from "@statewalker/core.host.node";
 import {
   CancelRun,

@@ -48,7 +48,6 @@
   },
   "dependencies": {
     "@statewalker/core.a2ui": "workspace:^",
-    "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/core.kernel": "workspace:^",
     "@statewalker/system.files": "workspace:^"
   },

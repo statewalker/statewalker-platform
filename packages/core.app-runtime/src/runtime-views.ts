@@ -16,8 +16,6 @@ import type { ViewType } from "@statewalker/core.kernel/views";
 import { type Port, serve } from "@statewalker/webrun-views";
 import { type DeclarativeType, DeclarativeViews } from "@statewalker/webrun-views/declarative";
 
-export type { ActionContext, View, ViewRef, ViewType } from "@statewalker/core.kernel/views";
-
 // biome-ignore lint/suspicious/noExplicitAny: a view's values are whatever JSON its type keeps
 type Json = Record<string, any>;
 

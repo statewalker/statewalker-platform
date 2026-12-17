@@ -49,7 +49,6 @@
   "dependencies": {
     "@statewalker/core.a2ui": "workspace:^",
     "@statewalker/core.access": "workspace:^",
-    "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/core.code-editor.browser": "workspace:^",
     "@statewalker/core.kernel": "workspace:^",
     "@statewalker/core.runtime-storage": "workspace:^",

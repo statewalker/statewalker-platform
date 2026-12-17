@@ -20,7 +20,7 @@ export type PathMode = "hidden" | "read" | "write";
 /** A role, as the access list names the levels. */
 export type Role = "owner" | "editor" | "viewer";
 
-export const ROLE_LEVEL: Readonly<Record<Role, Level>> = {
+const ROLE_LEVEL: Readonly<Record<Role, Level>> = {
   owner: "admin",
   editor: "write",
   viewer: "read",

@@ -3,8 +3,10 @@
 
 import { bind, button, column, field, text } from "@statewalker/core.a2ui";
 import { commandToken } from "@statewalker/core.kernel";
+import type { ViewType } from "@statewalker/core.kernel/views";
 import { expect, test } from "vitest";
-import { RuntimeViews, Subscriber, type ViewType } from "../src/index.js";
+import { RuntimeViews } from "../src/index.js";
+import { Subscriber } from "../src/testing.js";
 
 const Rename = commandToken<Record<string, never>, void>("rename");
 

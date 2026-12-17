@@ -2,7 +2,7 @@
 // the tree's rows (never the whole tree), a scroll sends another, and each explorer keeps its own
 // root, open folders and selection.
 
-import { Subscriber } from "@statewalker/core.app-runtime";
+import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { localHost } from "@statewalker/core.host.node";
 import { NewExplorer, Properties, ShowExplorer } from "@statewalker/system.explorer/api";
 import { Download, Upload, WriteFile } from "@statewalker/system.files/api";

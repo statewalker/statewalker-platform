@@ -5,7 +5,7 @@
 // holding derived data checks its URIs with `access/check`; consent is per app runtime.
 
 import { issueToken } from "@statewalker/core.access";
-import { Subscriber } from "@statewalker/core.app-runtime";
+import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { localHost } from "@statewalker/core.host.node";
 import {
   command,
