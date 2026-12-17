@@ -858,9 +858,44 @@ export class RuntimeCell {
 
   /** Removes a fragment or a feature: one the overlay added leaves it; any other is excluded, so
    * a later application version does not bring it back either. A fragment still required is
-   * refused. The instances' data is kept (ADR fragment-lifecycle). */
-  remove(id: string) {
+   * refused. The instances' data is kept (ADR fragment-lifecycle), unless `deleteData`: then the
+   * instances of the fragments that left are purged, and a later install starts empty (T4). The
+   * person's confirmation is the caller's: this is an admin operation. */
+  async remove(id: string, options: { deleteData?: boolean } = {}) {
     this.#known(id);
+    // what the caller named: the fragment, or the fragments a feature includes itself; never one
+    // that leaves only because nothing requires it any more (system.files holds the projects)
+    const named = this.#named(id);
+    const present = this.fragmentIds();
+    // already out (removed earlier without its data): only its data is left to delete
+    const fragments =
+      options.deleteData && !this.#catalog.features.has(id) && !present.includes(id)
+        ? present
+        : this.#removeFromConfig(id);
+    if (options.deleteData) {
+      for (const f of named.filter((f) => !fragments.includes(f))) {
+        if (!(this.kv.get<string[]>("instances") ?? []).includes(f)) continue;
+        await this.#env.FRAGMENT.getByName(`${this.config.id}/${f}`).call("purge", []);
+        // recorded at once, so a failure further on leaves an exact record and a retry finishes
+        this.kv.put(
+          "instances",
+          (this.kv.get<string[]>("instances") ?? []).filter((x) => x !== f),
+        );
+        delete this.links[f];
+      }
+    }
+    return fragments;
+  }
+
+  /** The fragments `id` names: itself, or a feature's own includes (its features' too). */
+  #named(id: string, seen = new Set<string>()): string[] {
+    if (seen.has(id)) return [];
+    seen.add(id);
+    const feature = this.#catalog.features.get(id);
+    return feature ? feature.includes.flatMap((x) => this.#named(x, seen)) : [id];
+  }
+
+  #removeFromConfig(id: string) {
     const config = structuredClone(this.config);
     const added = config.overlay.add.includes(id);
     config.overlay.add = config.overlay.add.filter((x) => x !== id);
@@ -1369,7 +1404,7 @@ export class RuntimeCell {
 
   /** The owner's consent to a fragment in this runtime only; Block also removes it if installed
    * (its data is kept). */
-  consent(fragmentId: string, decision: Consent) {
+  async consent(fragmentId: string, decision: Consent) {
     if (!this.#catalog.fragments.has(fragmentId)) throw new Error(`No fragment "${fragmentId}"`);
     if (!CONSENTS.includes(decision))
       throw new Error(`Not a consent: "${String(decision)}" (allow, ask, block)`);
@@ -1377,7 +1412,7 @@ export class RuntimeCell {
     config.consent = { ...config.consent, [fragmentId]: decision };
     this.kv.put("config", config);
     if (decision === "block" && this.fragmentIds(config).includes(fragmentId))
-      this.remove(fragmentId);
+      await this.remove(fragmentId);
     return this.config.consent;
   }
 
