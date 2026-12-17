@@ -1,6 +1,7 @@
-// Packages and apps the platform model replaced and that were deleted, never published
-// (statewalker-root#760; R7 of subjects/platform/research/platform-package-inventory.md): their
-// folders stay gone and no package of the workspace names them again.
+// Packages and apps the platform model replaced and that were deleted (statewalker-root#760;
+// subjects/platform/research/platform-package-inventory.md §3): their folders stay gone and no
+// package of the workspace names them again. A published one keeps its versions on npm, where
+// it is deprecated by hand (statewalker-root#837); its name is never reused.
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -16,6 +17,10 @@ const DELETED: Record<string, string> = {
   "packages/files.core": "@statewalker/files.core",
   "packages-react/files.view.react": "@statewalker/files.view.react",
   "packages-react/file-editor.view.react": "@statewalker/file-editor.view.react",
+  // R1: the backbone, published (0.4.3) and used by nothing (statewalker-root#760).
+  "packages-attic/backbone.core": "@statewalker/backbone.core",
+  "packages-attic/backbone.browser": "@statewalker/backbone.browser",
+  "packages-attic/backbone.node": "@statewalker/backbone.node",
 };
 
 const manifests = () =>
