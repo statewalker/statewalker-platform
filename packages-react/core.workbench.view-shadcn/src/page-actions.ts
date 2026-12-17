@@ -1,7 +1,8 @@
 // PROTOTYPE: the page's part of the menu items that need a page (`MenuItem.page`). "upload" picks
 // files (in the click, a user gesture, as the browser requires) and passes them to the item's
 // command as base64; "download" runs the item's command and saves the `{ name, base64 }` it
-// answers. The commands run on the runtime like any other, so an agent or the JSON API calls them
+// answers; "copy" runs the item's command and writes the text it answers (`text`, else `uri`) to
+// the clipboard. The commands run on the runtime like any other, so an agent or the JSON API calls them
 // with the files itself. An error becomes a notification, as a menu's run does.
 
 import { rt } from "./platform.js";
@@ -67,6 +68,14 @@ export function runPageItem(item: PageItem, uri?: string): boolean {
         base64: string;
       };
       save(name, base64);
+    })().catch(notifyError);
+    return true;
+  }
+  if (item.page === "copy") {
+    void (async () => {
+      const answer = (await rt("run", item.command, args)) as { text?: string; uri?: string };
+      const text = answer?.text ?? answer?.uri;
+      if (typeof text === "string") await navigator.clipboard.writeText(text);
     })().catch(notifyError);
     return true;
   }

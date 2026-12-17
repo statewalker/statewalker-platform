@@ -192,9 +192,10 @@ export interface MenuItem {
    * "asset:<file>", which the runtime turns into its URL in the interface language. */
   icon?: string;
   /** What the page does around the command, which only a page can: "upload" picks files and
-   * passes them (`files`), "download" saves the command's `{ name, base64 }`. A caller with no
-   * page runs the command itself. */
-  page?: "upload" | "download";
+   * passes them (`files`), "download" saves the command's `{ name, base64 }`, "copy" writes the
+   * command's `text` (else its `uri`) to the clipboard. A caller with no page runs the command
+   * itself. */
+  page?: "upload" | "download" | "copy";
 }
 
 export interface MenuContribution extends MenuItem {
