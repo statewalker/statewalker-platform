@@ -2,6 +2,7 @@
 // (the workbench chrome, the files components, the settings dialog), and the components a
 // fragment's client half defines.
 
+import { createRegistry } from "@statewalker/webrun-views-react";
 import { describe, expect, it } from "vitest";
 import { pageRegistry } from "../src/index.js";
 
@@ -20,5 +21,11 @@ describe("pageRegistry", () => {
     const page = pageRegistry(context);
     page.define("PdfViewer", () => ({ update() {}, dispose() {} }) as never, ["uri"]);
     expect(page.registry.types()).toContain("PdfViewer");
+  });
+
+  it("draws A2UI's Button and TextField with webrun-views-react's own, not copies", () => {
+    const page = pageRegistry(context).registry;
+    const library = createRegistry();
+    for (const t of ["Button", "TextField"]) expect(page.get(t), t).toBe(library.get(t));
   });
 });

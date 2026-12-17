@@ -1,26 +1,22 @@
-// PROTOTYPE: the page's component registry for @statewalker/webrun-views-react, which draws A2UI's
-// basic types with shadcn/ui on Tailwind (Text, Column, Row, Card, Divider, Image, ChoicePicker,
-// CheckBox). Here: the page's Button (a compact borderless variant, a failed handler's message
-// without its prefix) and TextField (an editor's long text in a monospace font), and the app's
-// own types, each with the JSON schema web_core needs to resolve its bindings: Heading,
-// Workbench, Toolbar, FilePanel, FilesTree, MountsTable, SettingsDialog (web/workbench.tsx,
-// web/files-components.tsx), and the components fragments' client halves define (PdfViewer,
-// FileTransfer), whose plain DOM is wrapped in a React component here.
+// The page's component registry for @statewalker/webrun-views-react, which draws A2UI's basic
+// types with shadcn/ui on Tailwind (Text, Column, Row, Card, Button, TextField, ChoicePicker, …;
+// since 0.5.0 its Button shows a handler's failure in its words and draws a borderless button
+// compact, as the page's own did). Here: the platform's own types, each with the JSON schema
+// web_core needs to resolve its bindings: Heading, Workbench, Toolbar, FilePanel, FilesTree,
+// MountsTable, SettingsDialog (workbench.tsx, files-components.tsx), and the components fragments'
+// client halves define (PdfViewer, FileTransfer), whose plain DOM is wrapped in a React component
+// here.
 
 import type { ClientContext, ClientElement, ComponentRender } from "@statewalker/core.a2ui";
-import { cn, Input, Label, Textarea, Button as UiButton } from "@statewalker/ui.view.shadcn";
-import { type ActionStatus, actionStatusPath } from "@statewalker/webrun-views";
+import { cn } from "@statewalker/ui.view.shadcn";
 import {
-  A2uiNode,
   bindable,
   type ComponentProps,
   type ComponentSchema,
   createRegistry,
-  SurfaceCtx,
   useClientChanges,
-  useOutcomes,
 } from "@statewalker/webrun-views-react";
-import { useContext, useEffect, useId, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { FilePanel, FilesTree, MountsTable } from "./files-components.js";
 import { SettingsDialog } from "./settings-dialog.js";
 import { Toolbar, Workbench } from "./workbench.js";
@@ -38,102 +34,6 @@ const schema = (
   properties: { component: { const: type }, ...properties },
   required: ["component", ...required],
 });
-
-// biome-ignore lint/suspicious/noExplicitAny: the data model is any JSON
-const getAt = (model: any, path: string): unknown =>
-  path
-    .split("/")
-    .filter(Boolean)
-    .reduce((o, k) => o?.[k.replace(/~1/g, "/").replace(/~0/g, "~")], model);
-
-// ---- A2UI 1.0's Button and TextField, the page's way -----------------------------------------
-
-/** The A2UI event name of a component, from the surface's raw components. */
-function useEvent({ node, client, surfaceId }: ComponentProps) {
-  const raw = client.surface(surfaceId)?.components.find((c) => c.id === node.componentId) as
-    | { action?: { event?: { name?: string } } }
-    | undefined;
-  return raw?.action?.event?.name;
-}
-
-/** A run of `event` on this surface: running, or failed (shown to its runner only). The logic of
- * webrun-views-react's basic Button. */
-function useRun(p: ComponentProps, event: string | undefined) {
-  useClientChanges(p.client, p.surfaceId);
-  const mirror = useContext(SurfaceCtx)?.mirror;
-  useOutcomes(mirror, p.surfaceId);
-  const status = event
-    ? (getAt(p.client.model(p.surfaceId), actionStatusPath(event)) as ActionStatus | undefined)
-    : undefined;
-  const busy = status?.status === "running";
-  const outcome = event && !busy ? mirror?.runOutcome(p.surfaceId, event) : undefined;
-  const problem =
-    status?.status === "failed" && status.error
-      ? status.error
-      : outcome && !outcome.accepted && "interrupted" in outcome
-        ? `interrupted: ${outcome.detail}`
-        : undefined;
-  return {
-    busy,
-    problem,
-    run: () => void (typeof p.props.action === "function" && p.props.action()),
-  };
-}
-
-const VARIANT = { primary: "default", borderless: "ghost", default: "outline" } as const;
-
-function Button(p: ComponentProps) {
-  const { busy, problem, run } = useRun(p, useEvent(p));
-  const variant = VARIANT[str(p.props.variant) as keyof typeof VARIANT] ?? "outline";
-  return (
-    <span className="inline-flex flex-col gap-1">
-      <UiButton
-        type="button"
-        size="sm"
-        variant={variant}
-        className={cn(variant === "ghost" && "h-7 justify-start px-2 font-normal")}
-        disabled={busy}
-        aria-busy={busy || undefined}
-        onClick={run}
-      >
-        <A2uiNode node={p.props.child} />
-      </UiButton>
-      {problem ? (
-        <span role="status" className="max-w-64 text-xs text-destructive">
-          {problem.replace(/^unhandled: the handler failed: /, "")}
-        </span>
-      ) : null}
-    </span>
-  );
-}
-
-function TextField({ props, write, pathOf, client, surfaceId, readOnly }: ComponentProps) {
-  useClientChanges(client, surfaceId);
-  const id = useId();
-  const value = str(props.value);
-  const path = pathOf("value");
-  const pending = path ? client.hasPending(surfaceId, path) : false;
-  const common = {
-    id,
-    value,
-    disabled: readOnly || !path,
-    "data-pending": pending || undefined,
-    placeholder: str(props.placeholder) || undefined,
-    onChange: (e: { target: { value: string } }) => void write("value", e.target.value),
-  };
-  return (
-    <div className="flex min-w-48 flex-1 flex-col gap-1.5">
-      <Label htmlFor={id} className="text-xs text-muted-foreground">
-        {str(props.label)}
-      </Label>
-      {props.variant === "longText" ? (
-        <Textarea {...common} className="min-h-72 font-mono text-[13px] leading-relaxed" />
-      ) : (
-        <Input {...common} type={props.variant === "obscured" ? "password" : "text"} />
-      )}
-    </div>
-  );
-}
 
 // ---- the app's own types --------------------------------------------------------------------
 
@@ -191,8 +91,6 @@ function domComponent(render: ComponentRender<Record<string, string>>, context: 
 /** The page's registry, and `define` for the fragments' client halves (`@statewalker/core.a2ui`'s client contract). */
 export function pageRegistry(context: ClientContext) {
   let registry = createRegistry({
-    Button,
-    TextField,
     Heading: {
       render: Heading,
       schema: schema("Heading", { text: def("DynamicString"), level: { type: "number" } }, [

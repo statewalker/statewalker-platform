@@ -217,8 +217,8 @@ catalogs:
       specifier: ^0.3.0
       version: 0.3.0
     '@statewalker/webrun-views-react':
-      specifier: ^0.4.0
-      version: 0.4.0
+      specifier: ^0.5.0
+      version: 0.5.0
     '@tailwindcss/cli':
       specifier: ^4.3.5
       version: 4.3.5
@@ -938,7 +938,7 @@ importers:
         version: 0.3.0
       '@statewalker/webrun-views-react':
         specifier: 'catalog:'
-        version: 0.4.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.5.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tailwindcss/cli':
         specifier: 'catalog:'
         version: 4.3.5
@@ -3291,7 +3291,7 @@ importers:
         version: 0.3.0
       '@statewalker/webrun-views-react':
         specifier: 'catalog:'
-        version: 0.4.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.5.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       dockview-react:
         specifier: 'catalog:'
         version: 8.9.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -7970,8 +7970,8 @@ packages:
   '@statewalker/webrun-streams@0.6.2':
     resolution: {integrity: sha512-MF3gqrjPi5wdgvgtWHd4IuTgjPr0vEU23Mugf4pL+nw3ufYFT58HgT8o86bPAyuvtM8KcDavyCE24iBhjqiMjg==}
 
-  '@statewalker/webrun-views-react@0.4.0':
-    resolution: {integrity: sha512-4CC6g5rd+LVWmkKdZzdi49BhuDKLZFBC7Q7/jizBtD7S6zqFvQomQ30SsT31nGSol9QxKIIZT/NqL7je/ck9qw==}
+  '@statewalker/webrun-views-react@0.5.0':
+    resolution: {integrity: sha512-rYQ9w3nSimIINPSG8/cukMyPVXsrd1pCS2sHU3qmvl7RZP68OTZWOxcAdxhQzZ0jcmSDTAUH7o3y56OrH12ZOg==}
     peerDependencies:
       react: ^19.0.0
 
@@ -16607,7 +16607,7 @@ snapshots:
 
   '@statewalker/webrun-streams@0.6.2': {}
 
-  '@statewalker/webrun-views-react@0.4.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@statewalker/webrun-views-react@0.5.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@a2ui/web_core': 0.15.0
       '@statewalker/webrun-views': 0.3.0
