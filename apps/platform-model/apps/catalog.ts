@@ -19,6 +19,7 @@ import notesExport from "@statewalker/fragment.notes-export";
 import pdf from "@statewalker/fragment.pdf";
 import planner from "@statewalker/fragment.planner";
 import portableText from "@statewalker/fragment.portable-text";
+import sandbox from "@statewalker/fragment.sandbox";
 import tally from "@statewalker/fragment.tally";
 import todos from "@statewalker/fragment.todos";
 import explorer from "@statewalker/system.explorer";
@@ -44,6 +45,7 @@ import workbenchRu from "@statewalker/system.workbench.l10n-ru";
 import { assistantApp } from "./assistant.ts";
 import { filesApp } from "./files.ts";
 import { notesApp } from "./notes.ts";
+import { sandboxApp } from "./sandbox.ts";
 
 /** The languages, one sidecar per fragment and locale: a runtime loads those of its fragments. */
 const sidecars = [
@@ -72,7 +74,7 @@ const sidecars = [
 ];
 
 export const catalog = newCatalog(
-  [notesApp, filesApp, assistantApp],
+  [notesApp, filesApp, assistantApp, sandboxApp],
   [
     files,
     l10n,
@@ -92,6 +94,7 @@ export const catalog = newCatalog(
     assistant,
     modelProxy,
     planner,
+    sandbox,
     ...sidecars,
   ],
 );

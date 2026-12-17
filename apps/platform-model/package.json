@@ -78,6 +78,7 @@
     "@statewalker/fragment.pdf": "workspace:^",
     "@statewalker/fragment.planner": "workspace:^",
     "@statewalker/fragment.portable-text": "workspace:^",
+    "@statewalker/fragment.sandbox": "workspace:^",
     "@statewalker/fragment.tally": "workspace:^",
     "@statewalker/fragment.todos": "workspace:^",
     "@statewalker/system.explorer": "workspace:^",

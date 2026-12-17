@@ -14,7 +14,8 @@
 //            over HTTP and WebSockets; sleep = process restart; storage in data/bun
 //   browser  CellB in a Dedicated Worker of a headless Chromium page (web/, built into web/build);
 //            the scenario's calls go through the page; sleep = reload the page; then the page's
-//            UI is driven by clicks (open a note, edit, save, new note), in two tabs
+//            UI is driven by clicks (open a note, edit, save, new note), in two tabs; and the
+//            sandbox application's iframe and broker (scripts/sandbox.ts)
 //
 // The scenario's subscriber connections to a runtime's view hub, per host: a MessageChannel in
 // process, a WebSocket to /ws/runtime/<name> on workerd, the same upgrade through CellB's
@@ -377,8 +378,24 @@ type Connect = NonNullable<ServePageOptions["connect"]>;
 const servePage = (port: number, fetch?: Fetcher, connect?: Connect): Promise<Server> =>
   serveAppPage({ root, port, ...(fetch ? { fetch } : {}), ...(connect ? { connect } : {}) });
 
+/** The sandbox application's page on this process's server, its runtime in a local host; `run`
+ * runs a command of alice/sandbox as alice (scripts/sandbox.ts). */
+async function serveSandbox(port: number) {
+  const h = localHost(catalog);
+  const server = await servePage(port, h.fetch, async (name, kind, token) => {
+    const p = (await h.connectWith(token, name, kind)) as MessagePort;
+    return { port: p, close: () => p.close() };
+  });
+  const api = viaFetch(h.fetch);
+  return {
+    close: () => server.close(),
+    run: (command: string, args: object) => api("runtime", "alice/sandbox", "run", command, args),
+  };
+}
+
 async function runBrowser() {
   const { phoneChecks } = await import("./phone.ts");
+  const { sandboxChecks } = await import("./sandbox.ts");
   await buildWeb();
   const server = await servePage(8798);
   const { chromium } = await import("playwright-core");
@@ -969,6 +986,7 @@ async function runBrowser() {
     await phoneChecks(browser, "http://127.0.0.1:8798", `${root}data/`);
     await attachChecks(browser);
     await filesAppDataChecks(browser);
+    await sandboxChecks(browser, serveSandbox);
     console.log(
       "   screenshots: data/browser.png, data/browser-phone.png, data/browser-pdf.png\n\nOK: the page works",
     );
