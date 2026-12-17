@@ -102,7 +102,13 @@ describe("the folder", () => {
     expect(() => inFolder(EMPTY_GRANT, "x")).toThrow(/no folder/);
   });
   test("a path is literal names: an encoded dot segment never climbs out (gate pass 1 of #303)", () => {
-    for (const path of ["%2e%2e/secret.md", ".%2E/x", "..%2fsecret.md", "%2E%2E\\x", "a/%2e%2e/%2e%2e/x"]) {
+    for (const path of [
+      "%2e%2e/secret.md",
+      ".%2E/x",
+      "..%2fsecret.md",
+      "%2E%2E\\x",
+      "a/%2e%2e/%2e%2e/x",
+    ]) {
       const uri = inFolder(grant, path);
       // the URL parser resolves no dot segment out of it, and the files layer's decoding gives the
       // literal names back
