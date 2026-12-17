@@ -5,7 +5,7 @@
 // (statewalker-root#759) the fragments are the repository's packages `fragments/<id>`.
 
 import { readdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
 
@@ -80,6 +80,29 @@ test("a fragment imports another fragment's api only; the app takes a fragment's
   ])
     for (const { pkg, sub } of fragmentImportsOf(file))
       if (!["", "/api", "/client"].includes(sub)) offences.push(`${file} -> ${pkg}${sub}`);
+  expect(offences).toEqual([]);
+});
+
+/** Every relative import in `file` that resolves outside `home`. */
+const relativeEscapesOf = (file: string, home: string) =>
+  [
+    ...readFileSync(join(root, file), "utf8").matchAll(
+      /(?:from |import\(?)\s*"(\.{1,2}\/[^"]*)"/g,
+    ),
+  ]
+    .map((m) => m[1] ?? "")
+    .filter((spec) => {
+      const target = relative(home, resolve(root, dirname(file), spec));
+      return target.startsWith("..") || isAbsolute(target);
+    });
+
+test("a fragment's relative imports stay inside its own package", () => {
+  const offences: string[] = [];
+  for (const id of ids) {
+    const home = resolve(root, "../../fragments", id);
+    for (const file of sourcesOf(id))
+      for (const spec of relativeEscapesOf(file, home)) offences.push(`${file} -> ${spec}`);
+  }
   expect(offences).toEqual([]);
 });
 
