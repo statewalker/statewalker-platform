@@ -3,7 +3,9 @@
 // bundleWorkerForBrowser), cells in SQLite on OPFS (opfs-sahpool), files backends `sqlite`,
 // `opfs` and `local`. The page sends `{ id, path, method, body }`, a request to the edge
 // (@statewalker/core.edge); the reply is `{ id, status, type, body }` (the response's bytes). Loaded
-// with `?debug=1` (the scenario's run), the Worker's DEBUG_API is "1": the debug routes answer.
+// with `?debug=1`, the Worker's DEBUG_API is "1": the debug routes answer. Its OPFS pool and files are
+// the application's own (`template`): an app copied from this one renames them, or two apps on one
+// origin share their objects.
 //
 // A connection: the page sends `{ connect: <runtime>, kind }` with a MessagePort; this worker
 // opens the runtime's WebSocket (GET /ws/<runtime|events|storage>/<name>, the same routes as on
@@ -54,8 +56,8 @@ try {
         config,
         code: { bundle },
         sqlite3,
-        pool: "platform-model",
-        filesDir: "platform-model-files",
+        pool: "template",
+        filesDir: "template-files",
       } as Parameters<typeof browserProjectRuntime>[0]);
     } catch (e) {
       if (attempt > 20) throw e;
