@@ -178,3 +178,16 @@ test("only the turn's caller answers its approval; an editor's Allow is refused 
   await aliceTab.act(bench, "answer", { id: dialog.id, choice: "allow" });
   expect(reply(await turn)).toContain("by alice");
 });
+
+test("anyone connected may still dismiss an approval: the turn ends denied, the queue moves (gate of #302)", async () => {
+  const { h, run, bob } = await setup();
+  const bobTab = new Subscriber("tab", (await h.connectWith(bob, RT)) as never);
+  const { surfaceId: bench } = await run(ShowWorkbench);
+  // alice's turn over the API, no page of hers open: only bob is connected
+  const turn = run(Send, { text: 'call org.statewalker.todos/add {"text":"stuck?"}' });
+  await bobTab.until(() => bobTab.model(bench)?.dialog);
+  const dialog = bobTab.model(bench).dialog;
+  await bobTab.act(bench, "answer", { id: dialog.id, choice: "cancel" });
+  expect(reply(await turn)).toMatch(/denied/i);
+  expect(await run(ListTodos)).toEqual({ items: [] });
+});
