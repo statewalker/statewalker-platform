@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The peers core fragment (id `system.peers`): which peers of an HTTPeers mesh may reach a runtime (the `system.peers/peers` setting, the runtime's `Peers` adapter, the commands that change it), and the host's HTTPeers transport (`./host`, its library @statewalker/core.edge-peers).",
+  "description": "The peers core fragment (id `system.peers`): which peers of an HTTPeers mesh may reach a runtime (a list its own instance keeps, the runtime's `Peers` adapter, the admin commands that change it), and the host's HTTPeers transport (`./host`, its library @statewalker/core.edge-peers).",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },

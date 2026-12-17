@@ -76,6 +76,51 @@ test("the host's discovery goes to the host's fetch (root#834)", async () => {
   ]);
 });
 
+test("the host's fetch sees every request header and sends every response header back", async () => {
+  const root = mkdtempSync(join(tmpdir(), "serve-page-"));
+  mkdirSync(join(root, "web"), { recursive: true });
+  let seen: Headers | undefined;
+  const server = await servePage({
+    root,
+    port: 0,
+    fetch: async (req) => {
+      seen = req.headers;
+      return new Response("x", {
+        status: 302,
+        headers: { location: "/elsewhere", etag: '"1"', "content-type": "text/plain" },
+      });
+    },
+  });
+  closing.push(server);
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const res = await fetch(`${base}/runtimes/a/b/fragments/f/p`, {
+    redirect: "manual",
+    headers: { accept: "text/html", "if-none-match": '"0"' },
+  });
+  expect(seen?.get("accept")).toBe("text/html");
+  expect(seen?.get("if-none-match")).toBe('"0"');
+  expect(res.status).toBe(302);
+  expect(res.headers.get("location")).toBe("/elsewhere");
+  expect(res.headers.get("etag")).toBe('"1"');
+});
+
+test("a host's fetch that throws is a 500, and the server keeps serving", async () => {
+  const root = mkdtempSync(join(tmpdir(), "serve-page-"));
+  mkdirSync(join(root, "web"), { recursive: true });
+  writeFileSync(join(root, "web/index.html"), "<!doctype html>");
+  const server = await servePage({
+    root,
+    port: 0,
+    fetch: async () => {
+      throw new URIError("URI malformed");
+    },
+  });
+  closing.push(server);
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  expect((await fetch(`${base}/runtimes/%E0/x/api/m`, { method: "POST" })).status).toBe(500);
+  expect((await fetch(`${base}/`)).status).toBe(200);
+});
+
 test("a connection at the runtime's prefix is bridged by connect", async () => {
   const asked: string[] = [];
   const { base } = await app(async (name, kind, token) => {

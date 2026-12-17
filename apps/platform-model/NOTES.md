@@ -1725,8 +1725,8 @@ peers glue). Tests: `test/edge.test.ts`, `http.test.ts`, `forward.test.ts`, `dis
   `/.well-known/host.json` gives the host's routes, how to sign in, and the caller when the token
   is valid.
 - **Peers (N3).** `system.peers` is a fragment, with `core.edge-peers` as its library (its
-  `./host`). A runtime is there for a peer only when it has the fragment and its setting
-  `system.peers/peers` admits the peer (`runtime/peers`, the `Peers` adapter); otherwise a peer's
+  `./host`). A runtime is there for a peer only when it has the fragment and the list its instance keeps
+  (changed only by its admin commands) admits the peer (`runtime/peers`, the `Peers` adapter); otherwise a peer's
   request is a 404, before authorization. The owner's grant, narrowed to the peer, is still what
   the authorizer checks. Over a peer only a runtime's HTTP routes cross:
   `/peers/<peerId>/runtimes/<user>/<name>/…` on the calling side, never a WebSocket, the sign-in,

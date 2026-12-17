@@ -67,7 +67,11 @@ export function matchHttpPath(pattern: string, path: string): Record<string, str
     const g = got[i] ?? "";
     if (w.startsWith(":")) {
       if (!g) return undefined;
-      params[w.slice(1)] = decodeURIComponent(g);
+      try {
+        params[w.slice(1)] = decodeURIComponent(g);
+      } catch {
+        return undefined; // a malformed parameter matches nothing
+      }
     } else if (w !== g) return undefined;
   }
   return params;

@@ -115,3 +115,15 @@ test("a token narrowed to running commands does not fetch", async () => {
   const runOnly = attenuate(alice, datalog`check if operation("run");`.source);
   expect((await at(runOnly, SITE)).status).toBe(403);
 });
+
+test("the caller's path rules apply to the URIs a forwarded request names", async () => {
+  const { h, alice, bob, at } = await setup();
+  await h.api("runtime", RT, "setRules", [
+    { path: "resource://notes/private", mode: "hidden", role: "viewer" },
+  ]);
+  const ask = (token: string, uri: string) =>
+    at(token, `${SITE}/page?uri=${encodeURIComponent(uri)}`);
+  expect((await ask(alice, "resource://notes/private/p.md")).status).toBe(200);
+  expect((await ask(bob, "resource://notes/a.md")).status).toBe(200);
+  expect((await ask(bob, "resource://notes/private/p.md")).status).toBe(404);
+});

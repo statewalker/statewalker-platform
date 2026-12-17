@@ -1309,6 +1309,14 @@ export class RuntimeCell {
         const need = method === "writeContent" ? "write" : "read";
         for (const uri of urisIn(named)) this.#check(access, uri, need, who.user);
       }
+      // a forwarded request: the URIs its query names, as a command's arguments (its reply is
+      // the server half's bytes, which it filters itself for the envelope's principal)
+      if (method === "forward" && this.kv.get("config")) {
+        const forwardAccess = this.#accessFor(who);
+        const query = (args[1] as { query?: unknown } | undefined)?.query;
+        if (forwardAccess)
+          for (const uri of urisIn(query)) this.#check(forwardAccess, uri, "read", who.user);
+      }
       // the method is one its kind lists (rpc.ts), so it exists
       const fn = (this as unknown as Record<string, (...a: unknown[]) => unknown>)[method] as (
         ...a: unknown[]

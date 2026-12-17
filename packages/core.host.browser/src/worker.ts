@@ -8,7 +8,8 @@
 //
 // The page (@statewalker/core.page.browser) talks to it over the worker's messages:
 //   { id, path, method, body, headers }  a request to the edge (@statewalker/core.edge); the reply
-//                                         is { id, status, type, body } (the response's bytes)
+//                                         is { id, status, type, headers, body } (the response's
+//                                         bytes); a request that throws is a 500
 //   { connect: <runtime>, kind, token }  with a MessagePort: the runtime's WebSocket
 //                                         (/runtimes/<user>/<name>/ws/<runtime|events|storage>)
 //                                         relayed to the port
@@ -143,12 +144,26 @@ export async function serveBrowserHost(options: BrowserHostOptions): Promise<voi
           String(token ?? ""),
         );
       }
-      const res = await runtime.fetch(
-        new Request(`http://browser${path}`, { method, body, headers }),
-      );
+      let res: Response;
+      try {
+        res = await runtime.fetch(new Request(`http://browser${path}`, { method, body, headers }));
+      } catch (e) {
+        // every request is answered: a failure is a 500, never a page left waiting
+        res = Response.json({ error: String((e as Error)?.message ?? e) }, { status: 500 });
+      }
       const bytes = await res.arrayBuffer();
+      const replyHeaders: Record<string, string> = {};
+      res.headers.forEach((value, key) => {
+        replyHeaders[key] = value;
+      });
       scope.postMessage(
-        { id, status: res.status, type: res.headers.get("content-type"), body: bytes },
+        {
+          id,
+          status: res.status,
+          type: res.headers.get("content-type"),
+          headers: replyHeaders,
+          body: bytes,
+        },
         [bytes],
       );
     };

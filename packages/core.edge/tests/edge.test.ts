@@ -367,3 +367,60 @@ test("over a peer only a runtime's HTTP routes cross: no old alias, no WebSocket
     expect((await edge(request, env, "p1")).status, new URL(request.url).pathname).toBe(404);
   expect(calls).toHaveLength(1);
 });
+
+// ---- review fixes (merge gate of #315) ------------------------------------------------------
+
+test("a ?token= never reaches a server half or a command's arguments; nor the mesh token", async () => {
+  const { env, calls, token } = setup();
+  await edge(
+    new Request(`http://local/runtimes/a/b/fragments/org.x/p?token=${token}&v=1`, {
+      headers: { "x-httpeers-token": "mesh", "proxy-authorization": "p" },
+    }),
+    env,
+  );
+  const forwarded = (calls[0]?.args[3] as unknown[] | undefined)?.[1] as {
+    query: object;
+    headers: Record<string, string>;
+  };
+  expect(forwarded.query).toEqual({ v: "1" });
+  expect(forwarded.headers["x-httpeers-token"]).toBeUndefined();
+  expect(forwarded.headers["proxy-authorization"]).toBeUndefined();
+  await edge(get(`/runtimes/a/b/http/org.x/p?token=${token}&v=1`), env);
+  expect((calls[1]?.args[3] as unknown[] | undefined)?.[3]).toEqual({ v: "1" });
+});
+
+test("a server half cannot set cookies on the platform's origin", async () => {
+  const { env, token } = setup();
+  const answering = {
+    ...env,
+    RUNTIME: {
+      getByName: () => ({
+        call: async () => ({
+          value: { headers: { "set-cookie": "s=1", "x-ok": "1" }, body: "b" },
+        }),
+        fetch: async () => new Response(null),
+      }),
+    },
+  } as unknown as typeof env;
+  const res = await edge(get("/runtimes/a/b/fragments/org.x/p", token), answering);
+  expect(res.headers.get("set-cookie")).toBeNull();
+  expect(res.headers.get("x-ok")).toBe("1");
+});
+
+test("a malformed percent-encoding is a 400, never a throw", async () => {
+  const { env, token } = setup();
+  for (const path of ["/runtimes/%E0/x/api/m", "/runtimes/a/b/commands/%E0", "/ws/runtime/%E0"])
+    expect((await edge(post(path, {}, token), env)).status, path).toBe(400);
+  expect((await edge(post("/runtimes/%E0/x/api/m", {}), env, "p1")).status).toBe(400);
+});
+
+test("a body that is not JSON is a 400 on the API", async () => {
+  const { env, calls, token } = setup();
+  const bad = new Request("http://local/runtimes/a/b/api/describe", {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}` },
+    body: "{",
+  });
+  expect((await edge(bad, env)).status).toBe(400);
+  expect(calls).toEqual([]);
+});
