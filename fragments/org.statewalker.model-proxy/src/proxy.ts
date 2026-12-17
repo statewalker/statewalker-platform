@@ -14,7 +14,9 @@ const redact = (value: unknown, key: string): unknown =>
     : Array.isArray(value)
       ? value.map((v) => redact(v, key))
       : value && typeof value === "object"
-        ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, redact(v, key)]))
+        ? Object.fromEntries(
+            Object.entries(value).map(([k, v]) => [String(redact(k, key)), redact(v, key)]),
+          )
         : value;
 
 export function modelProxy(workspace: Workspace, endpoint: () => Promise<string>): ModelProxyApi {
