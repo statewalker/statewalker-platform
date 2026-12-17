@@ -91,6 +91,35 @@ export type Remote<S> = {
     : never;
 };
 
+/**
+ * A request forwarded to a fragment's server half (statewalker/statewalker-root#834; #813): the
+ * edge serves `/runtimes/<user>/<name>/fragments/<id>/<path>` by calling server method `fetch`
+ * of fragment `<id>`'s instance with it, once the runtime authorized the caller (read for a GET
+ * or a HEAD, write otherwise) and set the call's envelope for them. Plain data, cloneable: never
+ * the caller's token (no `Authorization`, no `Cookie`).
+ */
+export interface ForwardedRequest {
+  method: string;
+  /** The path after `fragments/<id>/`, as the request spelled it (URI-encoded segments). */
+  path: string;
+  query: Record<string, string>;
+  headers: Record<string, string>;
+  body?: Uint8Array;
+}
+
+/** What a server half's `fetch` answers: the response's status (200), headers and body. */
+export interface ForwardedResponse {
+  status?: number;
+  headers?: Record<string, string>;
+  body?: Uint8Array | string;
+}
+
+/** A server half's `fetch`: the server method the forwarded requests reach. */
+export type ServerFetch = (
+  ctx: ServerContext,
+  request: ForwardedRequest,
+) => ForwardedResponse | Promise<ForwardedResponse>;
+
 /** Types the server methods' context; returns them unchanged. */
 export const defineServer = <S extends ServerMethods>(server: S): S => server;
 

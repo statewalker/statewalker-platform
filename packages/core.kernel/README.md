@@ -4,7 +4,7 @@ The platform's model: the fragment format and its checks, typed tokens and keys,
 
 ## Provides
 
-- `.`: the fragment format (`defineFragment`, `defineSidecar`, `defineServer`, `command`, `provide`, `menu`, `setting`, `settingsGroup`, `messages`, `viewType`) and its checks (`checkKeys`, `checkRequires`, `providedIds`).
+- `.`: the fragment format (`defineFragment`, `defineSidecar`, `defineServer`, `command`, `provide`, `menu`, `setting`, `settingsGroup`, `messages`, `viewType`) and its checks (`checkKeys`, `checkRequires`, `providedIds`); a server half's `fetch` (`ServerFetch`, `ForwardedRequest`, `ForwardedResponse`), which the requests to `/runtimes/<user>/<name>/fragments/<id>/<path>` reach.
 - `.`: typed tokens (`commandToken`, `adapterToken`, `viewToken`; a command token's `http: { method, path }` is the route it answers at, `HttpRoute`) and keys (`splitKey`, `ownsKey`, `toolName`, `commandOfTool`, `isHttpPath`, `matchHttpPath`).
 - `.`: the `Registry` of contributions, the `Workspace` with its `Project`, `Resource` and `ResourceView`, URIs (`parseUri`, `parentUri`, `childUri`, `mimeOfName`), JSON Schema `validate`, `toBase64` / `fromBase64`.
 - `.`: the catalog (`newCatalog`, `applicationOf`, `compareVersions`) and the app runtime's API tokens (`Settings`, `Vault`, `Content`, `Views`, `Access`, `PageFiles`).

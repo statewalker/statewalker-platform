@@ -93,6 +93,8 @@ import type {
   Catalog,
   Envelope,
   Feature,
+  ForwardedRequest,
+  ForwardedResponse,
   ResourceAccess,
 } from "@statewalker/core.kernel";
 import {
@@ -1227,6 +1229,13 @@ export class RuntimeCell {
         who = this.#authorize(token, name, method, "admin", { owner: options.owner, peer });
       } else if (removed && method !== "restoreRuntime") {
         return notFound(name);
+      } else if (method === "forward") {
+        // a request to a fragment's server half: the runtime has the fragment, and it a fetch
+        const [fragmentId, request] = args as [string, { method?: string }];
+        if (!this.#fetches(String(fragmentId)))
+          return { status: 404, error: `No server half "${String(fragmentId)}" to fetch` };
+        const reads = request?.method === "GET" || request?.method === "HEAD";
+        who = this.#authorize(token, name, "fetch", reads ? "read" : "write", { peer });
       } else if (RUNS.has(method) || method === "httpRoute") {
         // a declared route is its command, its arguments the route's parameters over the rest
         if (method === "httpRoute") {
@@ -1279,7 +1288,7 @@ export class RuntimeCell {
       ) => unknown;
       // a command acts for its caller: the token goes with the call, on the server only, to the
       // operations that authorize it themselves (a profile write)
-      const callArgs = RUNS.has(method) ? [args[0], args[1], token] : args;
+      const callArgs = RUNS.has(method) || method === "forward" ? [args[0], args[1], token] : args;
       const value = await fn.apply(this, callArgs);
       if (!access) return { value };
       // the safety net: nothing the caller may not read leaves, whatever a fragment returned
@@ -1600,6 +1609,24 @@ export class RuntimeCell {
     const errors = command.input ? validate(command.input, args) : [];
     if (errors.length) throw new BadRequest(`Invalid arguments: ${errors.join("; ")}`);
     return await command.run(args, caller);
+  }
+
+  /** Whether this runtime has fragment `id` and its server half a `fetch`. */
+  #fetches(id: string): boolean {
+    if (!this.kv.get("config") || !this.fragmentIds().includes(id)) return false;
+    return typeof this.#catalog.fragments.get(id)?.server?.fetch === "function";
+  }
+
+  /** A request forwarded to fragment `fragmentId`'s server half (`<prefix>/fragments/<id>/…`):
+   * its `fetch`, in its instance, with the envelope of `caller`. */
+  async forward(fragmentId: string, request: ForwardedRequest, caller?: string) {
+    await this.#ready();
+    if (!this.#fetches(fragmentId)) throw new Error(`No server half "${fragmentId}" to fetch`);
+    return (await this.#link(this.config.id, fragmentId)(
+      "fetch",
+      [request],
+      caller,
+    )) as ForwardedResponse;
   }
 
   /** A declared route, as the edge passes it; `entry` resolves it to `httpCommand`. */
