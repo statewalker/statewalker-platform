@@ -9,11 +9,15 @@ import { Send } from "@statewalker/fragment.assistant/api";
 import { NewSession, SendMessage } from "@statewalker/fragment.chat/api";
 import {
   Ask,
+  DeleteSnapshot,
+  GetSnapshot,
+  ListSnapshots,
   ListWikis,
   Reindex,
+  SaveAnswer,
   SearchWiki,
   ShowWiki,
-  WIKI_VIEW,
+  wikiView,
 } from "@statewalker/fragment.wiki/api";
 import { Delete, WriteFile } from "@statewalker/system.files/api";
 import { SetSetting, ShowWorkbench } from "@statewalker/system.workbench/api";
@@ -172,13 +176,39 @@ test("a search answers only what the caller may read: hidden documents and wikis
   );
   // his search did not shrink the index: alice still finds all three
   expect((await run(alice, SearchWiki, { query: "plan" })).results).toHaveLength(3);
+  // what alice saved is hers: bob neither lists it nor reads it
+  const answer = await run(alice, Ask, { question: "secret plan" });
+  expect(answer.text).toContain("Secret plan");
+  const saved = await run(alice, SaveAnswer, { answer });
+  expect((await run(alice, ListSnapshots)).snapshots).toHaveLength(1);
+  expect((await run(bob, ListSnapshots)).snapshots).toEqual([]);
+  await expect(run(bob, GetSnapshot, { id: saved.id })).rejects.toThrow(/no snapshot/i);
+  // carol, an editor, may delete her own only
+  const carol = await h.login("carol");
+  await call(alice, "share", "carol", "editor");
+  await expect(run(carol, DeleteSnapshot, { id: saved.id })).rejects.toThrow(/no snapshot/i);
+  // her own answer, saved before a rule hid what it cites, no longer shows that part
+  await run(alice, WriteFile, {
+    uri: "resource://notes/guide/later.md",
+    text: "# Later\nLater plan.",
+  });
+  const hers = await run(carol, Ask, { question: "later plan" });
+  expect(hers.citations[0].uri).toBe("resource://notes/guide/later.md");
+  const kept = await run(carol, SaveAnswer, { answer: hers });
+  expect((await run(carol, GetSnapshot, { id: kept.id })).answers).toHaveLength(1);
+  await call(alice, "setRules", [
+    { path: "resource://notes/guide/private", mode: "hidden", role: "viewer" },
+    { path: "resource://notes/secret", mode: "hidden", role: "viewer" },
+    { path: "resource://notes/guide/later.md", mode: "hidden", role: "editor" },
+  ]);
+  expect((await run(carol, GetSnapshot, { id: kept.id })).answers).toEqual([]);
 });
 
 test("the wiki viewer asks, shows the answer's citations and their sections, saves, and opens a source", async () => {
   const { h, run } = await wikiRuntime();
   const tab = new Subscriber("tab", h.connect(RT));
   const { surfaceId } = await run(ShowWiki);
-  expect(surfaceId).toBe(WIKI_VIEW);
+  expect(surfaceId).toBe(wikiView(""));
   await tab.until(() => tab.model(surfaceId)?.labels);
   expect(tab.model(surfaceId).wikis.map((w: Json) => w.id)).toEqual([
     "notes/guide",

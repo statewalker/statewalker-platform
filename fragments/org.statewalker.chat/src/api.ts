@@ -1,5 +1,6 @@
 // The chat fragment's public contract (statewalker/statewalker-platform#313): sandclaw's chat-mini
-// sessions on the platform. A session is a list of events kept in the fragment's instance; each
+// sessions on the platform. A session is its member's alone (a command acts on its caller's), a
+// list of events kept in the fragment's instance; each
 // turn runs through the assistant (`RunTurn`), so its tools, policy and model are the assistant's.
 // No command here is exposed to agents: no agent drives a chat.
 
@@ -46,13 +47,17 @@ export const ShowSessions = commandToken<Record<string, never>, { surfaceId: str
   { access: "read" },
 );
 
-/** The Sessions view: one per runtime. */
-export const SESSIONS_VIEW = "chat-sessions";
+/** A member's part of a view id: lower case letters, digits and hyphens. */
+const part = (s: string) => s.toLowerCase().replace(/[^a-z0-9-]+/g, "-");
+/** The Sessions view: one per member (its `params.user`). */
+export const SESSIONS_VIEW_PREFIX = "chat-list-";
+export const sessionsView = (user: string) => `${SESSIONS_VIEW_PREFIX}${part(user)}`;
 export const SESSIONS_TYPE = `${ID}/sessions`;
-/** A session's view: one per session. */
+/** A session's view: one per session (`params.user`, `params.session`). */
 export const SESSION_TYPE = `${ID}/session`;
 export const SESSION_VIEW_PREFIX = "chat-session-";
-export const sessionView = (id: string) => `${SESSION_VIEW_PREFIX}${id}`;
+export const sessionView = (user: string, id: string) =>
+  `${SESSION_VIEW_PREFIX}${part(user)}-${part(id)}`;
 
 /** The client half's components: each draws its view object's whole data model. */
 export const CHAT_SESSION = "ChatSession";

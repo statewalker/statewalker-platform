@@ -1,5 +1,7 @@
-// The wiki viewer (sandclaw's wiki-viewer in one view): the wikis, an ask field, the answer with
-// its citations, a cited section's text, and the saved answers and reports. One component of the
+// The wiki viewer (sandclaw's wiki-viewer in one view), one per member: the wikis, an ask field,
+// the answer with its citations, a cited section's text, and the member's saved answers and
+// reports. It loads as the member it was opened for (`params.user`, `params.wikis`: the wikis as
+// they saw them); an action acts as its caller. One component of the
 // client half draws it; its actions run the wiki's commands, and a failure shows as `status`.
 
 import { viewType } from "@statewalker/core.kernel";
@@ -45,13 +47,10 @@ export const views = (f: Link) => [
     ],
     async load(object, scope) {
       const t = await textsOf(scope.workspace);
-      const [{ wikis }, { snapshots }] = await Promise.all([
-        scope.runtime.run(ListWikis, {}),
-        scope.runtime.run(ListSnapshots, {}),
-      ]);
+      const params = object.params as { user?: string; wikis?: unknown[] };
       object.data.title = t("viewer.title", "Wiki");
-      object.data.wikis = wikis;
-      object.data.snapshots = snapshots;
+      object.data.wikis ??= params?.wikis ?? [];
+      object.data.snapshots = await f.server.snapshots(String(params?.user ?? ""));
       object.data.answer ??= null;
       object.data.snapshot ??= null;
       object.data.source ??= null;

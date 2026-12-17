@@ -14,10 +14,10 @@ import {
   SearchWiki,
   ShowWiki,
   WIKI_TYPE,
-  WIKI_VIEW,
+  wikiView,
 } from "./api.js";
 import { ask } from "./ask.js";
-import { find, textsOf, wikisFor } from "./find.js";
+import { find, textsOf, whose, wikisFor } from "./find.js";
 import { refresh } from "./indexer.js";
 import type { Link } from "./server.js";
 
@@ -82,7 +82,7 @@ export const commands = (f: Link) => [
         const t = await textsOf(scope.workspace);
         throw new Error(t("error.answer", "Not an answer"));
       }
-      return f.server.saveSnapshot("answer", a.question, [a as Answer], Date.now());
+      return f.server.saveSnapshot(whose(scope), "answer", a.question, [a as Answer], Date.now());
     },
     "Save the Answer",
   ),
@@ -97,29 +97,39 @@ export const commands = (f: Link) => [
       const answers: Answer[] = [];
       for (const q of asked) answers.push(await ask(f, scope, q, wiki));
       const name = String(title ?? "").trim() || asked[0] || "";
-      return f.server.saveSnapshot("report", name, answers, Date.now());
+      return f.server.saveSnapshot(whose(scope), "report", name, answers, Date.now());
     },
     "Run a Report",
   ),
   command(
     ListSnapshots,
-    async () => ({ snapshots: await f.server.snapshots() }),
+    async (scope) => ({ snapshots: await f.server.snapshots(whose(scope)) }),
     "Answers and Reports",
   ),
-  command(GetSnapshot, async (_scope, { id }) => f.server.snapshot(String(id))),
+  command(GetSnapshot, async (scope, { id }) =>
+    f.for(scope.caller).server.snapshot(whose(scope), String(id)),
+  ),
   command(
     DeleteSnapshot,
-    async (_scope, { id }) => {
-      await f.server.deleteSnapshot(String(id));
+    async (scope, { id }) => {
+      await f.server.deleteSnapshot(whose(scope), String(id));
       return { ok: true as const };
     },
     "Delete",
   ),
   command(
     ShowWiki,
-    async (scope) => ({
-      surfaceId: await scope.workspace.require(Views).open({ id: WIKI_VIEW, type: WIKI_TYPE }),
-    }),
+    async (scope) => {
+      // the wikis as the caller sees them: a view loads as the runtime, which sees every one
+      const { wikis } = await scope.runtime.run(ListWikis, {});
+      const user = whose(scope);
+      const views = scope.workspace.require(Views);
+      const id = wikiView(user);
+      const open = (await views.list()).includes(id);
+      const surfaceId = await views.open({ id, type: WIKI_TYPE, params: { user, wikis } });
+      if (open) await views.reload(id);
+      return { surfaceId };
+    },
     "Wiki",
   ),
 ];

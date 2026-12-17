@@ -9,6 +9,11 @@ import type { Link } from "./server.js";
 
 export const textsOf = (workspace: Workspace) => workspace.require(L10n).translator(ID);
 
+/** Whose saved answers and viewer a command works on: its caller's. The runtime's own work (no
+ * caller: an in-process call) has its own, "". */
+export const whose = (scope: CommandScope): string =>
+  scope.caller ? (scope.runtime.principal().user ?? "") : "";
+
 /** The sections that match `query` best, in the wikis the caller may read (each brought up to
  * date first), with their text. */
 export async function find(
