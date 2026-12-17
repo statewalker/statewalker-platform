@@ -28,7 +28,8 @@ pnpm test
 4. **Show it** in `web/main.tsx`: `startPage` from `@statewalker/core.workbench.view-shadcn`
    connects to the app runtime (creating it when new: `onCreate`), draws every surface it sends,
    and runs `afterStart` (here: the Hello view opens). `web/styles.css` is the page's Tailwind
-   and shadcn tokens; `web/cellb-host.ts` runs the Worker in the tab for the `browser` host.
+   and shadcn tokens; `web/cellb-host.ts` runs the Worker in the tab for the `browser` host (rename
+   its OPFS `pool` and `filesDir` with the app, or two apps on one origin share their objects).
 5. **Build, serve and test it**: `pnpm run build` (`scripts/build.ts`, on
    `@statewalker/devkit.app-shell.node`), `pnpm serve [node|browser] [port]`
    (`scripts/serve.ts`), and `tests/hello.test.ts`, which runs the application in an app runtime
@@ -49,7 +50,7 @@ tests/hello.test.ts     the application on the in-process host
 
 ## What the tests show
 
-`tests/hello.test.ts`: greet answers with the greeting setting and counts, a refused name says
+`tests/build.test.ts`: the build makes the Worker for each host and the page. `tests/hello.test.ts`: greet answers with the greeting setting and counts, a refused name says
 why, and the count survives the runtime's sleep; the Hello view greets the name typed in it and
 shows the count; agents reach `greet` and `greetings` over MCP, not the view's `show`.
 
