@@ -110,6 +110,7 @@ import {
   type Kv,
   matchHttpPath,
   PageFiles,
+  Peers,
   type Principal,
   type ProjectDeclaration,
   providedIds,
@@ -1245,6 +1246,8 @@ export class RuntimeCell {
     let method = asked;
     let args = given;
     try {
+      // a peer reaches only a runtime that admits it; any other is not there for it
+      if (peer && !(await this.#admits(peer))) return notFound(name);
       const removed = this.kv.get<RuntimeConfig>("config")?.removed;
       let who: { user: string; teams: string[] };
       if (method === "create" || method === "importRuntime") {
@@ -1639,6 +1642,14 @@ export class RuntimeCell {
     const errors = command.input ? validate(command.input, args) : [];
     if (errors.length) throw new BadRequest(`Invalid arguments: ${errors.join("; ")}`);
     return await command.run(args, caller);
+  }
+
+  /** Whether peer `peer` may reach this runtime: a fragment provides `Peers` and admits it. */
+  async #admits(peer: string): Promise<boolean> {
+    if (!this.kv.get<RuntimeConfig>("config") || this.config.removed) return false;
+    await this.#ready();
+    const peers = this.#ws.get(Peers);
+    return peers ? await peers.admits(peer) : false;
   }
 
   /** Whether `token` may do `operation` here: the authorizer's answer, without an audit line

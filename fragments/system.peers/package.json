@@ -1,0 +1,67 @@
+{
+  "name": "@statewalker/system.peers",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The peers core fragment (id `system.peers`): which peers of an HTTPeers mesh may reach a runtime (the `system.peers/peers` setting, the runtime's `Peers` adapter, the commands that change it), and the host's HTTPeers transport (`./host`, its library @statewalker/core.edge-peers).",
+  "bugs": {
+    "url": "https://github.com/statewalker/statewalker-platform/issues"
+  },
+  "homepage": "https://github.com/statewalker/statewalker-platform/tree/main/fragments/system.peers#readme",
+  "author": {
+    "name": "Mikhail Kotelnikov",
+    "email": "mikhail.kotelnikov@gmail.com"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/statewalker/statewalker-platform.git",
+    "directory": "fragments/system.peers"
+  },
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./api": {
+      "source": "./src/api.ts",
+      "types": "./dist/api.d.ts",
+      "import": "./dist/api.js",
+      "default": "./dist/api.js"
+    },
+    "./host": {
+      "source": "./src/host.ts",
+      "types": "./dist/host.d.ts",
+      "import": "./dist/host.js",
+      "default": "./dist/host.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "dev": "tsdown --watch",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "clean": "rimraf dist",
+    "lint": "biome check --write .",
+    "format": "biome format --write ."
+  },
+  "dependencies": {
+    "@statewalker/core.edge-peers": "workspace:^",
+    "@statewalker/core.kernel": "workspace:^"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "rimraf": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "sideEffects": false
+}

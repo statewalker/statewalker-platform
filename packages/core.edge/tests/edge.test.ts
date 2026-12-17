@@ -52,11 +52,11 @@ test("the API needs a token of this platform", async () => {
   expect(calls).toEqual([]);
 });
 
-test("a public method goes to the runtime's entry, with the peer the transport proved", async () => {
+test("a public method goes to the runtime's entry (the old route)", async () => {
   const { env, calls, token } = setup();
-  const res = await edge(post("/api/runtime/run", { name: "a/b", args: ["x"] }, token), env, "p1");
+  const res = await edge(post("/api/runtime/run", { name: "a/b", args: ["x"] }, token), env);
   expect(res.status).toBe(200);
-  expect(await res.json()).toEqual({ value: { method: "run", args: ["x"], peer: "p1" } });
+  expect(await res.json()).toEqual({ value: { method: "run", args: ["x"] } });
   expect(calls.map((c) => [c.name, c.method])).toEqual([["a/b", "entry"]]);
 });
 
@@ -347,4 +347,23 @@ test("/.well-known/host.json: the host's routes, filtered to the caller", async 
   // without the development issuer, no sign-in route
   const prod = (await (await edge(get("/.well-known/host.json"), setup().env)).json()) as Host;
   expect(prod.auth).toEqual({ scheme: "bearer" });
+});
+
+// ---- peers (statewalker/statewalker-root#834, step 5) --------------------------------------
+
+test("over a peer only a runtime's HTTP routes cross: no old alias, no WebSocket, no sign-in", async () => {
+  const { env, calls, token } = setup({ AUTH_DEV: "1" });
+  expect((await edge(post("/runtimes/a/b/api/run", { args: [] }, token), env, "p1")).status).toBe(
+    200,
+  );
+  expect((await edge(get("/.well-known/host.json"), env, "p1")).status).toBe(200);
+  for (const request of [
+    post("/api/runtime/run", { name: "a/b" }, token),
+    post("/mcp/a/b", { jsonrpc: "2.0", id: 1, method: "tools/list" }, token),
+    get(`/ws/runtime/a%2Fb?token=${token}`),
+    get(`/runtimes/a/b/ws/runtime?token=${token}`),
+    post("/auth/dev-login", { user: "bob" }),
+  ])
+    expect((await edge(request, env, "p1")).status, new URL(request.url).pathname).toBe(404);
+  expect(calls).toHaveLength(1);
 });

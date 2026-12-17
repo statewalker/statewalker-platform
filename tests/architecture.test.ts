@@ -25,7 +25,11 @@ const CORE: string[] = CORE_LIST;
  * `core.*` libraries outside the core (ADR minimal-core, 2): each has users beyond one fragment and
  * that fragment's dependants. Name → that reason.
  */
-const FEATURE_LIBRARIES: Record<string, string> = {};
+const FEATURE_LIBRARIES: Record<string, string> = {
+  // statewalker/statewalker-root#834: it left the core as the library of system.peers
+  "core.edge-peers":
+    "the HTTPeers transport: system.peers' ./host, which every host serving its edge to a mesh imports",
+};
 
 /**
  * The fragment a core package draws and may therefore name (ADR minimal-core, amendment of
@@ -58,17 +62,8 @@ interface Exception {
   expect: string[];
 }
 
-const NOT_CORE = "neither in the core list nor a declared feature library (ADR minimal-core, 1-2)";
-
 /** Module (folder name) → rule → the exception: its step and the violations it allows. */
-const EXCEPTIONS: Record<string, Partial<Record<Rule, Exception>>> = {
-  "core.edge-peers": {
-    "core-list": {
-      step: "the human (#836): leaves the core, as the library of a system.peers fragment, once #834 decides peer exposure",
-      expect: [NOT_CORE],
-    },
-  },
-};
+const EXCEPTIONS: Record<string, Partial<Record<Rule, Exception>>> = {};
 
 type Kind = "library" | "fragment" | "sidecar";
 interface Module {

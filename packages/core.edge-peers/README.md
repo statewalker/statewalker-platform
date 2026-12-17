@@ -2,7 +2,7 @@
 
 The platform across HTTPeers: a host serves the edge to the mesh's members (membership checked by httpeers-access, the proven peer passed to the edge), and a peer's fetch reaches another peer's platform.
 
-It is not in the core: an optional transport. By the human's decision on statewalker/statewalker-root#836 it becomes the library of a `system.peers` fragment once statewalker/statewalker-root#834 decides peer exposure; until then it stays as it is.
+It is not in the core: an optional transport, the library of the `system.peers` fragment (statewalker/statewalker-root#834), whose `./host` re-exports it for the hosts. A runtime is there for a peer only when it has `system.peers` and its list admits that peer; over a peer only the HTTP routes under a runtime's prefix cross (`/peers/<peerId>/runtimes/<user>/<name>/…`), never the WebSockets (`@statewalker/core.edge`).
 
 ## Provides
 
@@ -17,7 +17,7 @@ It is not in the core: an optional transport. By the human's decision on statewa
 
 ## Use
 
-A host calls `servePlatform({ link, issuer, edge: (request, peer) => edge(request, env, peer) })`; another peer reaches it with `peersFetch({ link, membership })(url)`.
+A host calls `servePlatform({ link, issuer, edge: (request, peer) => edge(request, env, peer) })` (from `@statewalker/system.peers/host`); another peer reaches an exposed runtime with `peersFetch({ link, membership })("/peers/<host>/runtimes/<user>/<name>/api/<method>")`.
 
 ## Test
 

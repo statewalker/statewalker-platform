@@ -228,7 +228,8 @@ test("the app runtime is @statewalker/core.app-runtime, not app code", () => {
 });
 
 // S7 (statewalker-root#759): the edge (with MCP) is `@statewalker/core.edge`, the HTTPeers glue
-// `@statewalker/core.edge-peers`.
+// `@statewalker/core.edge-peers` (since statewalker-root#834 the library of `system.peers`, whose
+// `./host` the app imports).
 test("the edge and its peers glue are packages, not app code", () => {
   const left = ["src/hosts/edge.ts", "src/hosts/mcp.ts", "src/hosts/peers.ts"].filter((f) =>
     files("src/hosts").includes(f),
