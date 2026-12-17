@@ -4,7 +4,7 @@ The fragment `org.statewalker.notes`: quick notes kept in the fragment's own ins
 
 ## Provides
 
-- Commands, `org.statewalker.notes/<local>`: `list`, `add`, `remove` (exposed to agents and MCP); `new-note` (asks the text in a dialog when absent, then a notification); `copy`; `show` (the notes view).
+- Commands, `org.statewalker.notes/<local>`: `list`, `add`, `remove` (exposed to agents and MCP); `new-note` (asks the text in a dialog when absent, then a notification whose Undo removes the note); `copy`; `show` (the notes view).
 - Adapters (`@statewalker/fragment.notes/api`): `Notes` (the notes, for other fragments) and the actions point `NoteActions`: a fragment that provides one gets a button on the notes view.
 - The view object `notes` (one per runtime), of the view type `org.statewalker.notes/notes`; it lists the notes as the settings say, and every change reloads it.
 - The settings group `notes`; settings `org.statewalker.notes/sort` (`added` or `alphabetical`) and `org.statewalker.notes/copy-buttons`.
