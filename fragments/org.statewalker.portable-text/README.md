@@ -11,7 +11,7 @@ The rich-text fragment (id `org.statewalker.portable-text`): a Markdown file edi
 ## Requires
 
 - `@statewalker/system.files` (`FileContent`), `@statewalker/system.l10n` (`L10n`).
-- `@statewalker/core.kernel`, `@statewalker/core.a2ui`, `@statewalker/ui.view.shadcn` and `lucide-react` (the toolbar), `@portabletext/editor`, `@portabletext/markdown`, `@portabletext/toolbar`.
+- `@statewalker/core.kernel` (with `./a2ui`), `@statewalker/ui.view.shadcn` and `lucide-react` (the toolbar), `@portabletext/editor`, `@portabletext/markdown`, `@portabletext/toolbar`.
 - The tokens in its `requires`: `FileContent`, `L10n`.
 
 ## Use

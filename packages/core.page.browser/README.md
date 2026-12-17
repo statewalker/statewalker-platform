@@ -12,7 +12,7 @@ The page's runtime without React: how a page reaches its app runtime on each hos
 
 ## Requires
 
-- `@statewalker/core.app-runtime/page` (the storage connection's page end, the API paths), `@statewalker/core.access` (`attenuate`), `@statewalker/core.a2ui` (the `NarrowedLink` type), `@statewalker/core.kernel` (types, base64), `@statewalker/core.host.browser` (picked folders' handles), `webrun-files-browser`.
+- `@statewalker/core.app-runtime/page` (the storage connection's page end, the API paths), `@statewalker/core.access` (`attenuate`), `@statewalker/core.kernel` (types, base64; `./client`, the `NarrowedLink` type), `@statewalker/core.host.browser` (picked folders' handles), `webrun-files-browser`.
 - A browser: `location`, `fetch`, `WebSocket`, WebCrypto, OPFS and the File System Access API where available.
 
 ## Use

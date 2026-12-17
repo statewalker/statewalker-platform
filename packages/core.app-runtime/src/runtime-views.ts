@@ -10,8 +10,8 @@
 //   - connections: who is served (`serve`, `connections`), as which user, and who only reads;
 //   - `socketPort`, a WebSocket as the hub's `Port`.
 
-import type { Component } from "@statewalker/core.a2ui";
 import { type CommandScope, withCaller } from "@statewalker/core.kernel";
+import type { Component } from "@statewalker/core.kernel/a2ui";
 import type { ViewType } from "@statewalker/core.kernel/views";
 import { serve } from "@statewalker/webrun-views";
 import { type DeclarativeType, DeclarativeViews } from "@statewalker/webrun-views/declarative";

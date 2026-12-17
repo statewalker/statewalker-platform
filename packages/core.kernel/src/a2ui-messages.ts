@@ -8,9 +8,9 @@
 // command's argument type (each argument a literal of its type or a binding). Neither sends the
 // object version (`base`): the platform's actions and commands do not check it.
 
-import type { CommandToken } from "@statewalker/core.kernel";
 import { ui } from "@statewalker/webrun-views";
-import type { Bound, ButtonVariant, Component } from "./types.js";
+import type { Bound, ButtonVariant, Component } from "./a2ui-types.js";
+import type { CommandToken } from "./index.js";
 
 export { bind } from "@statewalker/webrun-views";
 

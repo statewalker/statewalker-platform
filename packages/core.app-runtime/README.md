@@ -12,7 +12,7 @@ The app runtime: the runtime, fragment-instance and profile cells (Durable Objec
 
 ## Requires
 
-- `@statewalker/core.kernel` (the model), `@statewalker/core.a2ui` (surfaces), `@statewalker/core.access` (the authorizer).
+- `@statewalker/core.kernel` (the model; `./a2ui`, surfaces), `@statewalker/core.access` (the authorizer).
 - `@statewalker/db-sqlite-do` (Durable Object SQL storage), `@statewalker/webrun-files`, `webrun-files-rpc` and `webrun-files-sqlite` (projects' files), `@statewalker/webrun-views` (the view hub).
 - A host that gives each cell a Durable Object storage: `@statewalker/core.host.node`, `@statewalker/core.host.workerd`, or CellB.
 

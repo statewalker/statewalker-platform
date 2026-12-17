@@ -4,7 +4,7 @@
 // random origin with a CellB runtime of its own (frame.ts, runtime.ts) and its broker in this page
 // (broker.ts), whose token the page narrows to the grant and narrows again on every change.
 
-import type { ClientContext, ClientRenderer } from "@statewalker/core.a2ui";
+import type { ClientContext, ClientRenderer } from "@statewalker/core.kernel/client";
 import { runOn, useModel } from "@statewalker/core.workbench.view-shadcn";
 import { Badge, Button, Checkbox, Input, Label, Textarea } from "@statewalker/ui.view.shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";

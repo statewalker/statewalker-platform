@@ -48,7 +48,6 @@
     "format": "biome format --write ."
   },
   "dependencies": {
-    "@statewalker/core.a2ui": "workspace:^",
     "@statewalker/core.kernel": "workspace:^",
     "@statewalker/core.workbench.view-shadcn": "workspace:^",
     "@statewalker/system.files": "workspace:^",

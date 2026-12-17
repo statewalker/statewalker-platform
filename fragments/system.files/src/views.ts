@@ -4,6 +4,15 @@
 // wins), Save (or a pause in typing) writes it through `FileContent`, and a write from anywhere reloads it.
 
 import {
+  Access,
+  adapterToken,
+  provide,
+  type Rendition,
+  ResourceView,
+  type View,
+  viewType,
+} from "@statewalker/core.kernel";
+import {
   act,
   bind,
   column,
@@ -13,16 +22,7 @@ import {
   row,
   text,
   watchesOwn,
-} from "@statewalker/core.a2ui";
-import {
-  Access,
-  adapterToken,
-  provide,
-  type Rendition,
-  ResourceView,
-  type View,
-  viewType,
-} from "@statewalker/core.kernel";
+} from "@statewalker/core.kernel/a2ui";
 import type { ViewRef } from "@statewalker/core.kernel/views";
 import { L10n } from "@statewalker/system.l10n/api";
 import { CODE_EDITOR, ID as FILES, FileContent, Text } from "./api.js";

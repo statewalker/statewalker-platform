@@ -32,7 +32,7 @@ A refused call rejects with an error whose `code` says why: `forbidden` (outside
 
 ## Requires
 
-- `@statewalker/core.kernel`, `@statewalker/core.a2ui` (`ClientContext.narrow`, `NarrowedLink`), `@statewalker/system.workbench` (its menus).
+- `@statewalker/core.kernel` (`./a2ui`; `./client`: `ClientContext.narrow`, `NarrowedLink`), `@statewalker/system.workbench` (its menus).
 - For the client half: a page that gives `narrow` (`@statewalker/core.page.browser` through `@statewalker/core.workbench.view-shadcn`), `@statewalker/ui.view.shadcn`, React, `@statewalker/cellb` and `@statewalker/webrun-files-mem` (the iframe's runtime); a page served on the loopback (or a configured origin template) whose server answers the sandbox's origin too.
 - The token in its `requires`: `Views`.
 

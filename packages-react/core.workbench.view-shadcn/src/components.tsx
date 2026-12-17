@@ -12,7 +12,7 @@ import type {
   ClientElement,
   ClientRenderer,
   ComponentRender,
-} from "@statewalker/core.a2ui";
+} from "@statewalker/core.kernel/client";
 import { cn } from "@statewalker/ui.view.shadcn";
 import {
   bindable,
@@ -93,7 +93,7 @@ function domComponent(render: ComponentRender<Record<string, string>>, context: 
   };
 }
 
-/** The page's registry, and `define` for the fragments' client halves (`@statewalker/core.a2ui`'s client contract). */
+/** The page's registry, and `define` for the fragments' client halves (`@statewalker/core.kernel/client`, the client half's contract). */
 export function pageRegistry(context: ClientContext): ClientRenderer & {
   readonly registry: ReturnType<typeof createRegistry>;
 } {

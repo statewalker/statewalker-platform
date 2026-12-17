@@ -4,8 +4,8 @@
 // items only a page runs (mount a folder the person picks or a directory of this browser's
 // storage, grant access again), and opening the explorer once the page runs.
 
-import type { ClientContext, ClientRenderer } from "@statewalker/core.a2ui";
 import { folderHandles } from "@statewalker/core.host.browser";
+import type { ClientContext, ClientRenderer } from "@statewalker/core.kernel/client";
 import { pageStorages, run } from "@statewalker/core.page.browser";
 import {
   EXPLORER_VIEW,

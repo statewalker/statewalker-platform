@@ -16,7 +16,7 @@ The fragment `org.statewalker.notes`: quick notes kept in the fragment's own ins
 ## Requires
 
 - `@statewalker/system.l10n` (`L10n`), `@statewalker/system.workbench` (`Workbench`, the dialog and notifications).
-- `@statewalker/core.kernel`, `@statewalker/core.a2ui`; for the client half, `@statewalker/core.workbench.view-shadcn` (`useModel`, `runOn`), `@statewalker/system.files/code-editor`, `@statewalker/ui.view.shadcn`, React.
+- `@statewalker/core.kernel` (with `./a2ui`); for the client half, `@statewalker/core.workbench.view-shadcn` (`useModel`, `runOn`), `@statewalker/system.files/code-editor`, `@statewalker/ui.view.shadcn`, React.
 - The tokens in its `requires`: `L10n`, `Views`, `Workbench`.
 
 ## Use

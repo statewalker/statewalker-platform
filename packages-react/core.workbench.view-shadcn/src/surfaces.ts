@@ -1,8 +1,8 @@
-// What the fragments' client halves tell the page of their surfaces (core.a2ui's `SurfaceInfo`:
+// What the fragments' client halves tell the page of their surfaces (core.kernel/client's `SurfaceInfo`:
 // titles, icons, where they go) and the menu items only a page runs (`PageItem`), so the page
 // names no fragment's views (statewalker/statewalker-root#836, ADR minimal-core).
 
-import type { PageItem, PageTranslate, SurfaceInfo } from "@statewalker/core.a2ui";
+import type { PageItem, PageTranslate, SurfaceInfo } from "@statewalker/core.kernel/client";
 
 const surfaces: SurfaceInfo[] = [];
 const items = new Map<string, PageItem[]>();

@@ -4,7 +4,7 @@
 // `Outline` by proxying the runtime's read command; another client's write reaches this one as an
 // event, and the outline it memoized recomputes.
 
-import type { ClientModule } from "@statewalker/core.a2ui";
+import type { ClientModule } from "@statewalker/core.kernel/client";
 import { localHost } from "@statewalker/core.host.node";
 import {
   type AttachSnapshot,

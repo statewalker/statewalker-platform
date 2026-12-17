@@ -1,8 +1,8 @@
 // The Todos view: one object per runtime. The text typed (a field subscribers write) and Add
 // add a todo; Clear clears the list, for the user only (no agent has the command).
 
-import { act, bind, column, field, list, row, text } from "@statewalker/core.a2ui";
 import { viewType } from "@statewalker/core.kernel";
+import { act, bind, column, field, list, row, text } from "@statewalker/core.kernel/a2ui";
 import { AddTodo, ClearTodos, TODOS_TYPE } from "./api.js";
 import { textsOf } from "./commands.js";
 import type { Link } from "./server.js";

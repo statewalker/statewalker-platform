@@ -16,7 +16,7 @@ The fragment `org.statewalker.assistant`: agent sessions on a fake model, whose 
 ## Requires
 
 - `@statewalker/system.workbench` (`Workbench`: the approval dialog), `@statewalker/system.l10n` (`L10n`), the runtime's `Views`: the tokens in its `requires`.
-- `@statewalker/core.kernel` (the registry's commands, `validate`), `@statewalker/core.a2ui`.
+- `@statewalker/core.kernel` (the registry's commands, `validate`; `./a2ui`).
 
 ## Use
 

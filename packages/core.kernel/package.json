@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The platform's model: the fragment format and its checks, typed tokens and keys, the registry of contributions, the workspace of projects and resources, the catalog and the app runtime's API.",
+  "description": "The platform's model: the fragment format and its checks, typed tokens and keys, the registry of contributions, the workspace of projects and resources, the catalog and the app runtime's API; how a fragment describes its views (`./a2ui`) and the contract of its client half (`./client`).",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },
@@ -30,6 +30,18 @@
       "types": "./dist/views.d.ts",
       "import": "./dist/views.js",
       "default": "./dist/views.js"
+    },
+    "./a2ui": {
+      "source": "./src/a2ui.ts",
+      "types": "./dist/a2ui.d.ts",
+      "import": "./dist/a2ui.js",
+      "default": "./dist/a2ui.js"
+    },
+    "./client": {
+      "source": "./src/client-half.ts",
+      "types": "./dist/client-half.d.ts",
+      "import": "./dist/client-half.js",
+      "default": "./dist/client-half.js"
     }
   },
   "files": [

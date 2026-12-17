@@ -14,7 +14,7 @@ The fragment `org.statewalker.todos`: the user's todo list, kept in its instance
 ## Requires
 
 - `@statewalker/system.l10n` (`L10n`) and the runtime's `Views`: the tokens in its `requires`.
-- `@statewalker/core.kernel`, `@statewalker/core.a2ui`, `@statewalker/fragment.assistant/api` (the context point).
+- `@statewalker/core.kernel` (with `./a2ui`), `@statewalker/fragment.assistant/api` (the context point).
 
 ## Use
 

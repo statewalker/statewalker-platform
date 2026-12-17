@@ -14,7 +14,7 @@ The Markdown fragment (id `org.statewalker.markdown`): views of Markdown resourc
 ## Requires
 
 - `@statewalker/system.files` (`FileContent`, `OpenResource`, and `./code-editor` for the editor), `@statewalker/system.l10n` (`L10n`).
-- `@statewalker/core.kernel`, `@statewalker/core.a2ui`, `marked` (the preview).
+- `@statewalker/core.kernel` (with `./a2ui`), `marked` (the preview).
 - The tokens in its `requires`: `FileContent`, `L10n`.
 
 ## Use

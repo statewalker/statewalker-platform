@@ -2,8 +2,8 @@
 // the grant, "none" for each empty part, and the commands a sandbox may be offered, unchecked until
 // granted; its script panel (SandboxScript) runs a script in the sandbox's iframe, under the grant.
 
-import { bind, column, text } from "@statewalker/core.a2ui";
 import { viewType } from "@statewalker/core.kernel";
+import { bind, column, text } from "@statewalker/core.kernel/a2ui";
 import { SANDBOX_TYPE, SetGrant } from "./api.js";
 import { grantState } from "./commands.js";
 import type { Link } from "./server.js";

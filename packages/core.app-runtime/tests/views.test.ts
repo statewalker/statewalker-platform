@@ -1,8 +1,8 @@
 // The runtime's view hub on shared-views: objects published once, one surface per object on
 // every connection, writes and actions coming back from any of them, the app's values read-only.
 
-import { bind, button, column, field, text } from "@statewalker/core.a2ui";
 import { commandToken } from "@statewalker/core.kernel";
+import { bind, button, column, field, text } from "@statewalker/core.kernel/a2ui";
 import type { ViewType } from "@statewalker/core.kernel/views";
 import { expect, test } from "vitest";
 import { RuntimeViews } from "../src/index.js";

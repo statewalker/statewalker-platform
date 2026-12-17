@@ -2,10 +2,10 @@
 // MIME type (markdown, image, pdf; files as the fallback). It opens to a view object's ref: the
 // runtime publishes that object (src/views), and every connection gets its surface.
 
-import { viewToken } from "@statewalker/core.kernel";
-import type { ViewRef } from "@statewalker/core.kernel/views";
-import { act, row, text } from "./messages.js";
-import type { Bound, Component } from "./types.js";
+import { act, row, text } from "./a2ui-messages.js";
+import type { Bound, Component } from "./a2ui-types.js";
+import { viewToken } from "./index.js";
+import type { ViewRef } from "./views.js";
 
 export const Editor = viewToken<ViewRef>("editor");
 

@@ -167,7 +167,7 @@ export const content = {
 export const rt = (method: string, ...args: unknown[]) => call("runtime", RUNTIME, method, ...args);
 
 /** A link to this page's runtime under the page's token narrowed by a Biscuit block
- * (core.a2ui `ClientContext.narrow`): a sandbox's broker runs its grant with it. */
+ * (core.kernel/client `ClientContext.narrow`): a sandbox's broker runs its grant with it. */
 export const narrow = narrower({
   token: () => tokenFor(RUNTIME),
   call: (token, method, ...args) =>

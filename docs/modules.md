@@ -27,15 +27,15 @@ analysis of these modules, and the changes it led to, is statewalker-root's
   hosts: core.host.node   core.host.workerd                  (one host seam per runtime)
              core.edge ── core.edge-peers                     (HTTP/MCP entry; HTTPeers transport)
              core.app-runtime                                 (cells, RPC, view hub)
-             core.a2ui   core.access                          (views and client halves; rights)
-             core.kernel                                      (porcelain and fragment format)
+             core.access                                      (rights)
+             core.kernel                                      (porcelain, fragment format, views, client halves)
 ```
 
 An application is a list of fragments (`Application`) in a catalog. A host (`core.host.node` in a
 process, `core.host.workerd` on workerd, Cloudflare and CellB) runs the app runtime's cells
 (`core.app-runtime`) behind the edge (`core.edge`), which checks tokens (`core.access`). Each
-fragment declares its contributions with the kernel (`core.kernel`) and its views with A2UI
-(`core.a2ui`); its server half runs in its fragment instance, its client half in the page. The
+fragment declares its contributions with the kernel (`core.kernel`) and its views with its A2UI
+entry (`core.kernel/a2ui`); its server half runs in its fragment instance, its client half in the page. The
 page (`core.workbench.view-shadcn` over `core.page.browser`) draws what the runtime's view hub
 sends. `devkit.app-shell.node` bundles all of this.
 
@@ -44,8 +44,9 @@ sends. `devkit.app-shell.node` bundles all of this.
 ### core.kernel
 
 **Meaning.** The platform's model: the porcelain (Workspace, Project, Resource, resource views,
-the adapter registry, typed tokens) and the fragment format (`defineFragment` and its
-contributions). Every other module is written against it. It imports no runtime, host or React.
+the adapter registry, typed tokens), the fragment format (`defineFragment` and its
+contributions), how a fragment describes its views (A2UI) and the contract of its client half.
+Every other module is written against it. It imports no runtime, host or React.
 
 **Provides.** `.`: the fragment format (`defineFragment`, `defineSidecar`, `defineServer`,
 `command`, `provide`, `menu`, `setting`, `settingsGroup`, `messages`, `viewType`) and its checks;
@@ -53,13 +54,21 @@ tokens and keys (`commandToken`, `adapterToken`, `viewToken`, `toolName`); `Regi
 `Workspace`, URIs, JSON Schema `validate`, base64; the catalog (`newCatalog`, `applicationOf`);
 the app runtime's API tokens (`Settings`, `Vault`, `Content`, `Views`, `Access`, `PageFiles`);
 a client's attach (`attachWorkspace`, `snapshotOf`, `proxyCommand`). `./views`: the view-object
-types (`View`, `ViewType`, `ActionContext`, `ViewRef`).
+types (`View`, `ViewType`, `ActionContext`, `ViewRef`). `./a2ui`: the A2UI message builders
+(`text`, `row`, `column`, `divider`, `list`, `field`, `button`, `image`, `act`, `bind`), their
+types, and the shared `Editor` view (`editorRef`, `editorHead`, `watchesOwn`). `./client`: the
+client half's contract (`ClientModule`, `ClientRenderer`, `ClientContext`, `InstanceContext`,
+`NarrowedLink`, `SurfaceInfo`, `PageItem`) and `draftText`. `./a2ui` and `./client` were a
+package of their own until statewalker/statewalker-root#851.
 **Requires.** `webrun-files` (the `FilesApi` type), `webrun-views`.
 
 **Used by.** `.`: every other core package but `core.access`, `core.edge` and the edge-peers;
-every fragment and sidecar; both apps. `./views`: `core.a2ui`, `core.app-runtime`, the fragments
-with views of their own (`system.files`, `system.explorer`, `org.statewalker.fsm-process`,
-`.image`, `.markdown`, `.pdf`, `.portable-text`).
+every fragment and sidecar; both apps. `./views`: `core.app-runtime`, the fragments with views of
+their own (`system.files`, `system.explorer`, `org.statewalker.fsm-process`, `.image`,
+`.markdown`, `.pdf`, `.portable-text`). `./a2ui` and `./client`: `core.app-runtime`,
+`core.page.browser`, `core.workbench.view-shadcn`; the fragments with views (`system.files`,
+`system.explorer`, `system.s3`, and every `org.statewalker.*` but `javascript`, `model-proxy` and
+`planner`); `apps/platform-model` (tests).
 
 ### core.access
 
@@ -76,22 +85,6 @@ and `core.host.workerd` (the gateway's keys), `core.page.browser` (`attenuate` f
 link), `system.files` (path access), `org.statewalker.sandbox` (tests), both apps (keys in their
 CellB worker host and tests).
 
-### core.a2ui
-
-**Meaning.** How a fragment describes its views and its client half: A2UI message builders bound
-to view objects and commands, the shared `Editor` view, and the contract between a fragment's
-client half and the page. It renders nothing.
-
-**Provides.** `text`, `row`, `column`, `divider`, `list`, `field`, `button`, `image`, `act`; the
-types `Component`, `Binding`, `A2uiMessage`, `ActionMessage`; `Editor`, `editorRef`, `editorHead`,
-`watchesOwn`, `draftText`; the client contract `ClientModule`, `ClientRenderer`, `ClientContext`,
-`InstanceContext`, `NarrowedLink`, `SurfaceInfo`, `PageItem`.
-**Requires.** `core.kernel`, `webrun-views`.
-
-**Used by.** `core.app-runtime`, `core.page.browser`, `core.workbench.view-shadcn`; the fragments
-with views (`system.files`, `system.explorer`, `system.s3`, and every `org.statewalker.*` but
-`javascript`, `model-proxy` and `planner`); `apps/platform-model` (tests).
-
 ### core.app-runtime
 
 **Meaning.** The app runtime itself: the runtime, fragment-instance and profile cells (Durable
@@ -104,7 +97,7 @@ registry. It holds no host code.
 `registerFilesBackend`, `filesBackends`, `openFiles`, `PageFilesHub`, `sqlKv`, `dropTables`.
 `./page`: the page's end of its storage connection (`servePageFiles`, `socketPort`,
 `VaultResponder`). `./testing`: `Subscriber`, a test client of the view hub.
-**Requires.** `core.kernel`, `core.a2ui`, `core.access`; `db-sqlite-do`, `webrun-files`,
+**Requires.** `core.kernel`, `core.access`; `db-sqlite-do`, `webrun-files`,
 `webrun-files-rpc`, `webrun-files-sqlite`, `webrun-views`.
 
 **Used by.** `.`: `core.edge`, the three hosts, `core.page.browser`, `devkit.app-shell.node`,
@@ -186,7 +179,7 @@ client half.
 `servePageStorages`, `pageStorages`, `grantFolder`, `runPageItem`, the vault (`createVault`,
 `unlockVault`, `seal`, `unseal`, `vaultAgent`, `pageVault`, `vaultPrompts`, passkeys). `./vault`:
 the vault alone, WebCrypto only.
-**Requires.** `core.app-runtime/page`, `core.access`, `core.a2ui`, `core.kernel`,
+**Requires.** `core.app-runtime/page`, `core.access`, `core.kernel`,
 `core.host.browser`, `webrun-files-browser`; it names `system.workbench` (notifications), the one
 fragment the page may name (ADR minimal-core, amendment).
 
@@ -202,7 +195,7 @@ client halves give, drawn with `webrun-views-react` and shadcn/ui.
 **Provides.** `startPage(options)`, `pageRegistry`, `configurePage`, and what client halves draw
 with: `useT`, `useModel`, `runOn`, `useContextMenu`, `MenuItem`, `useDrop`, `DRAG_TYPE`,
 `dragProps`, `useNarrow`, `useCoarse`.
-**Requires.** `core.page.browser`, `core.host.browser`, `core.kernel`, `core.a2ui`,
+**Requires.** `core.page.browser`, `core.host.browser`, `core.kernel`,
 `system.workbench` (the surfaces it draws), `ui.view.shadcn`, `webrun-views(-react)`,
 `dockview-react`, React.
 

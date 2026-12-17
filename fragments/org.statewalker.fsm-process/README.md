@@ -12,7 +12,7 @@ The FSM process fragment (id `org.statewalker.fsm-process`): the process explore
 
 ## Requires
 
-- `@statewalker/core.kernel`, `@statewalker/core.a2ui`.
+- `@statewalker/core.kernel` (with `./a2ui`).
 - The token in its `requires`: `Views`.
 
 ## Use

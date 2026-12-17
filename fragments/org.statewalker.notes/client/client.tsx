@@ -2,7 +2,7 @@
 // demo): a component of its own, NoteEditor (CodeMirror, from system.files/code-editor), which the
 // notes view places to write a note, and what the notes view's tab says.
 
-import type { ClientRenderer } from "@statewalker/core.a2ui";
+import type { ClientRenderer } from "@statewalker/core.kernel/client";
 import { runOn, useModel } from "@statewalker/core.workbench.view-shadcn";
 import {
   type CodeEditor,

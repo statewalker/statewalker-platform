@@ -2,7 +2,6 @@
 // server half keeps, a view with +1 and Reset, and commands for them. On the old line its server
 // half sent its own surface; on the platform every view is the runtime's, drawn from its data.
 
-import { act, bind, column, row, text } from "@statewalker/core.a2ui";
 import {
   command,
   defineFragment,
@@ -11,6 +10,7 @@ import {
   viewType,
   type Workspace,
 } from "@statewalker/core.kernel";
+import { act, bind, column, row, text } from "@statewalker/core.kernel/a2ui";
 import { L10n } from "@statewalker/system.l10n/api";
 import { CountTally, ID, Increment, ResetTally, ShowTally, TALLY_TYPE, TALLY_VIEW } from "./api.js";
 import { type Link, server } from "./server.js";
