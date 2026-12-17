@@ -16,10 +16,25 @@
 // tabs, the modified bar and its reset), in shadcn/ui on Tailwind. Simplified: no folder scope,
 // no "Commonly Used" group, no JSON editing.
 
-import { cn, Icon, Input } from "@statewalker/ui.view.shadcn";
+import {
+  Checkbox,
+  cn,
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  Icon,
+  Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Tabs,
+  TabsList,
+  TabsTrigger,
+} from "@statewalker/ui.view.shadcn";
 import { type ComponentProps, SurfaceCtx, ViewsSurface } from "@statewalker/webrun-views-react";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { runOn, useModel, useT } from "./workbench.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
@@ -88,30 +103,21 @@ export function SettingsDialog({ client, surfaceId }: ComponentProps) {
     setTop(id);
   };
 
-  // Escape closes it wherever the focus is (a reset button, gone once pressed, leaves it on the
-  // body), unless a dialog above it took the key
-  // biome-ignore lint/correctness/useExhaustiveDependencies: close only names the surface
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.defaultPrevented) close();
-    };
-    addEventListener("keydown", onKey);
-    return () => removeEventListener("keydown", onKey);
-  }, [surfaceId]);
-
   const set = (key: string, value: unknown) =>
     runOn(client, surfaceId, "set", { key, value, scope });
 
-  return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 animate-in fade-in-0">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={t("settings.title", "Settings")}
-        className="flex h-[min(44rem,90dvh)] w-full max-w-5xl flex-col overflow-hidden rounded-lg border bg-background shadow-lg outline-none animate-in zoom-in-95"
+  // shadcn's Dialog: Escape and a click outside close it (Radix's dismissable layer, which a
+  // dialog above it, the vault's, takes first), its close button, focus kept inside
+  return (
+    <Dialog open onOpenChange={(open) => !open && close()}>
+      <DialogContent
+        aria-describedby={undefined}
+        className="flex h-[min(44rem,90dvh)] w-full max-w-5xl flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl"
       >
-        <div className="flex items-center gap-3 border-b px-4 py-3">
-          <h2 className="text-lg leading-none font-semibold">{t("settings.title", "Settings")}</h2>
+        <div className="flex items-center gap-3 border-b py-3 pr-12 pl-4">
+          <DialogTitle className="text-lg leading-none font-semibold">
+            {t("settings.title", "Settings")}
+          </DialogTitle>
           <div className="relative ml-4 flex-1">
             <Icon
               name="search"
@@ -129,38 +135,20 @@ export function SettingsDialog({ client, surfaceId }: ComponentProps) {
           <span className="text-xs text-muted-foreground max-sm:hidden" aria-live="polite">
             {q ? t("settings.found", "{count} found", { count: found.length }) : null}
           </span>
-          <button
-            type="button"
-            aria-label={t("settings.close", "Close")}
-            className="rounded-sm p-1 text-muted-foreground opacity-70 hover:bg-accent hover:opacity-100"
-            onClick={close}
-          >
-            <Icon name="x" className="size-4" />
-          </button>
         </div>
-        <div
-          className="flex border-b px-4"
-          role="tablist"
-          aria-label={t("settings.scope", "Scope")}
+        <Tabs
+          value={scope}
+          onValueChange={(v) => setScope(v as Scope)}
+          className="border-b px-4 py-2"
         >
-          {SCOPES.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              role="tab"
-              aria-selected={scope === s.id}
-              className={cn(
-                "-mb-px border-b-2 px-3 py-2 text-sm font-medium",
-                scope === s.id
-                  ? "border-primary text-foreground"
-                  : "border-transparent text-muted-foreground hover:text-foreground",
-              )}
-              onClick={() => setScope(s.id)}
-            >
-              {scopeLabel(t, s.id)}
-            </button>
-          ))}
-        </div>
+          <TabsList aria-label={t("settings.scope", "Scope")}>
+            {SCOPES.map((s) => (
+              <TabsTrigger key={s.id} value={s.id}>
+                {scopeLabel(t, s.id)}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
         <div className="flex min-h-0 flex-1">
           <nav
             aria-label={t("settings.groups", "Settings groups")}
@@ -245,9 +233,8 @@ export function SettingsDialog({ client, surfaceId }: ComponentProps) {
             })}
           </div>
         </div>
-      </div>
-    </div>,
-    document.body,
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -313,11 +300,9 @@ function SettingControl({ s, value, set }: { s: Json; value: unknown; set(value:
   if (s.type === "boolean")
     return (
       <label className="flex w-fit cursor-pointer items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          className="size-4 accent-primary"
+        <Checkbox
           checked={value === true}
-          onChange={() => set(value !== true)}
+          onCheckedChange={() => set(value !== true)}
           aria-label={s.title}
         />
         {s.description ?? s.title}
@@ -325,18 +310,18 @@ function SettingControl({ s, value, set }: { s: Json; value: unknown; set(value:
     );
   if (s.type === "choice")
     return (
-      <select
-        aria-label={s.title}
-        value={str(value)}
-        onChange={(e) => set(e.target.value)}
-        className="h-9 w-64 max-w-full rounded-md border bg-background px-3 text-sm shadow-xs"
-      >
-        {(s.choices ?? []).map((c: Json) => (
-          <option key={c.value} value={c.value}>
-            {c.label}
-          </option>
-        ))}
-      </select>
+      <Select value={str(value)} onValueChange={(v) => set(v)}>
+        <SelectTrigger aria-label={s.title} className="w-64 max-w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {(s.choices ?? []).map((c: Json) => (
+            <SelectItem key={c.value} value={String(c.value)}>
+              {c.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     );
   return (
     <Input

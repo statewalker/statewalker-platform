@@ -17,6 +17,8 @@ import {
   Label,
   PointMenu,
   type PointMenuEntry,
+  Toaster,
+  toast,
 } from "@statewalker/ui.view.shadcn";
 import type { ClientStub } from "@statewalker/webrun-views";
 import { type ComponentProps, useClientChanges } from "@statewalker/webrun-views-react";
@@ -350,64 +352,38 @@ function DialogView({
   );
 }
 
-const TOAST_ICON: Record<string, string> = {
-  error: "alert",
-  warning: "alert",
-  success: "check",
-  info: "info",
-};
-
+/** The workbench's notifications as shadcn's toasts (Sonner): each shown for 6 s once it arrives
+ * on this page (the runtime keeps the last 20 for everyone; those already there are not shown
+ * again), at most four at a time; closing one dismisses it for everyone. */
 function Toasts({ notes, dismiss }: { notes: Json[]; dismiss(id: string): void }) {
-  // Shown for 6 s after they arrive on this page (the runtime keeps the last 20 for everyone).
   const t = useT();
-  const [hidden, setHidden] = useState<Set<string>>(() => new Set(notes.map((n) => n.id)));
   const seen = useRef(new Set<string>(notes.map((n) => n.id)));
   useEffect(() => {
     for (const n of notes)
       if (!seen.current.has(n.id)) {
         seen.current.add(n.id);
-        setTimeout(() => setHidden((h) => new Set(h).add(n.id)), 6000);
+        const show =
+          n.level === "error"
+            ? toast.error
+            : n.level === "success"
+              ? toast.success
+              : n.level === "warning"
+                ? toast.warning
+                : toast.info;
+        show(String(n.message), {
+          id: n.id,
+          duration: 6000,
+          onDismiss: () => dismiss(n.id),
+        });
       }
-  }, [notes]);
-  const shown = notes.filter((n) => !hidden.has(n.id)).slice(-4);
+  }, [notes, dismiss]);
   return (
-    <ol
-      className="pointer-events-none fixed right-4 bottom-4 z-50 flex w-96 max-w-[calc(100vw-2rem)] flex-col gap-2"
-      aria-label={t("notifications", "Notifications")}
-    >
-      {shown.map((n) => (
-        <li
-          key={n.id}
-          role={n.level === "error" ? "alert" : "status"}
-          className={cn(
-            "pointer-events-auto flex items-start gap-3 rounded-lg border bg-popover p-4 text-sm text-popover-foreground shadow-lg animate-in slide-in-from-bottom-2",
-            n.level === "error" && "border-destructive/40",
-          )}
-        >
-          <Icon
-            name={TOAST_ICON[n.level] ?? "info"}
-            className={cn(
-              "mt-0.5",
-              n.level === "error" && "text-destructive",
-              n.level === "success" && "text-emerald-600",
-              n.level === "warning" && "text-amber-600",
-            )}
-          />
-          <span className="min-w-0 flex-1 break-words">{n.message}</span>
-          <button
-            type="button"
-            aria-label={t("notifications.dismiss", "Dismiss")}
-            className="text-muted-foreground hover:text-foreground"
-            onClick={() => {
-              setHidden((h) => new Set(h).add(n.id));
-              dismiss(n.id);
-            }}
-          >
-            <Icon name="x" className="size-3.5" />
-          </button>
-        </li>
-      ))}
-    </ol>
+    <Toaster
+      position="bottom-right"
+      visibleToasts={4}
+      closeButton
+      containerAriaLabel={t("notifications", "Notifications")}
+    />
   );
 }
 

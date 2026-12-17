@@ -34,6 +34,11 @@ import {
   Input,
   PointMenu,
   type PointMenuEntry,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
 } from "@statewalker/ui.view.shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useRef, useState } from "react";
@@ -888,18 +893,18 @@ export function MountsTable(p: ComponentProps) {
             onChange={(e) => setDraft({ ...draft, mountPoint: e.target.value })}
           />
         </div>
-        <select
-          aria-label={str(labels.storage)}
-          className="h-9 rounded-md border bg-background px-2 text-sm"
-          value={backend}
-          onChange={(e) => setDraft({ ...draft, backend: e.target.value })}
-        >
-          {backends.map((b) => (
-            <option key={b} value={b}>
-              {str(labels.backend?.[b]) || b}
-            </option>
-          ))}
-        </select>
+        <Select value={backend} onValueChange={(v) => setDraft({ ...draft, backend: v })}>
+          <SelectTrigger aria-label={str(labels.storage)} className="w-auto">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {backends.map((b) => (
+              <SelectItem key={b} value={b}>
+                {str(labels.backend?.[b]) || b}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         {backend === "page-local" ? null : (
           <Input
             aria-label={str(labels.root)}
