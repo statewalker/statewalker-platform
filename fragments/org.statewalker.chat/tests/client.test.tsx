@@ -1,0 +1,183 @@
+// @vitest-environment jsdom
+// The chat fragment's client half (statewalker/statewalker-platform#313): ChatSession draws a
+// session's events and sends what is typed; ChatSessions lists, opens, renames and deletes the
+// sessions. Both draw with the shadcn kit (ui.view.shadcn) inside webrun-views-react's tree.
+
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { ClientStub } from "@statewalker/webrun-views";
+import type { ComponentProps } from "@statewalker/webrun-views-react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { activate, ChatSession, ChatSessions } from "../client/client.js";
+import { CHAT_SESSION, CHAT_SESSIONS, SESSIONS_VIEW, sessionView } from "../src/api.js";
+import fragment from "../src/index.js";
+
+afterEach(() => {
+  document.body.innerHTML = "";
+});
+
+/** A client whose surface `id` holds `model`; `run` records the actions. */
+function clientWith(id: string, model: object) {
+  const client = new ClientStub("test");
+  vi.spyOn(client, "model").mockImplementation(((s: string) =>
+    s === id ? model : undefined) as never);
+  const run = vi.spyOn(client, "run").mockResolvedValue(undefined as never);
+  const props = { client, surfaceId: id, props: {}, node: {} } as unknown as ComponentProps;
+  return { props, run };
+}
+
+const labels = {
+  placeholder: "Ask anything",
+  send: "Send",
+  empty: "Start the conversation",
+  thinking: "Thinking…",
+  you: "You",
+  agent: "Agent",
+  tool: "Tool",
+};
+
+it("is the client half the fragment declares, and in the package", () => {
+  const source = fragment.client?.source ?? "";
+  expect(source).toBe("../client/client.tsx");
+  expect(existsSync(join(import.meta.dirname, "../src", source))).toBe(true);
+  expect(fragment.client?.components).toEqual([CHAT_SESSION, CHAT_SESSIONS]);
+});
+
+it("registers its components and says the tabs: a session's title, the list's", () => {
+  const component = vi.fn();
+  const surface = vi.fn();
+  activate({ define: vi.fn(), component, surface } as never);
+  expect(component).toHaveBeenCalledWith(CHAT_SESSION, ChatSession);
+  expect(component).toHaveBeenCalledWith(CHAT_SESSIONS, ChatSessions);
+  const infos = surface.mock.calls.map((c) => c[0]);
+  const list = infos.find((i) => i.match === SESSIONS_VIEW);
+  expect(list).toMatchObject({ zone: "aside", icon: "messages-square" });
+  const session = infos.find((i) => typeof i.match === "function");
+  expect(session.match(sessionView("s1"))).toBe(true);
+  expect(session.match(SESSIONS_VIEW)).toBe(false);
+  expect(session.title(sessionView("s1"), { title: "Plans" }, () => "")).toBe("Plans");
+});
+
+it("draws the events: the user's, the agent's, a tool call; and the empty session", () => {
+  const empty = clientWith("v", { labels, events: [] });
+  render(<ChatSession {...empty.props} />);
+  expect(screen.getByText("Start the conversation")).toBeTruthy();
+  document.body.innerHTML = "";
+  const { props } = clientWith("v", {
+    labels,
+    title: "Plans",
+    events: [
+      { role: "user", text: "list my todos", at: 1 },
+      { role: "tool", text: 'org.statewalker.todos/list {"x":1}', at: 2 },
+      { role: "agent", text: "You have milk.", at: 3 },
+    ],
+  });
+  render(<ChatSession {...props} />);
+  expect(screen.getByText("list my todos")).toBeTruthy();
+  expect(screen.getByText("You have milk.")).toBeTruthy();
+  expect(screen.getByText("org.statewalker.todos/list")).toBeTruthy();
+  expect(screen.queryByText("Start the conversation")).toBeNull();
+});
+
+it("sends what is typed with its button or Enter (Shift+Enter is a new line), then empties", () => {
+  const { props, run } = clientWith("v", { labels, events: [] });
+  render(<ChatSession {...props} />);
+  const box = screen.getByPlaceholderText("Ask anything") as HTMLTextAreaElement;
+  const send = screen.getByRole("button", { name: "Send" }) as HTMLButtonElement;
+  expect(send.disabled).toBe(true);
+  fireEvent.change(box, { target: { value: "hello" } });
+  fireEvent.click(send);
+  expect(run).toHaveBeenLastCalledWith("v", { name: "send", context: { text: "hello" } });
+  expect(box.value).toBe("");
+  fireEvent.change(box, { target: { value: "again" } });
+  fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
+  expect(run).toHaveBeenCalledTimes(1);
+  fireEvent.keyDown(box, { key: "Enter" });
+  expect(run).toHaveBeenLastCalledWith("v", { name: "send", context: { text: "again" } });
+});
+
+it("shows that the agent is thinking and why a send failed, and sends nothing while busy", () => {
+  const { props, run } = clientWith("v", { labels, events: [], busy: true, status: "No model" });
+  render(<ChatSession {...props} />);
+  expect(screen.getByText("Thinking…")).toBeTruthy();
+  expect(screen.getByText("No model")).toBeTruthy();
+  const box = screen.getByPlaceholderText("Ask anything");
+  fireEvent.change(box, { target: { value: "hello" } });
+  fireEvent.keyDown(box, { key: "Enter" });
+  expect(run).not.toHaveBeenCalled();
+});
+
+const listLabels = {
+  new: "New chat",
+  empty: "No chats yet",
+  rename: "Rename",
+  delete: "Delete",
+  save: "Save",
+  cancel: "Cancel",
+};
+
+it("lists the sessions: New, open one, rename it", () => {
+  const { props, run } = clientWith(SESSIONS_VIEW, {
+    title: "Chats",
+    labels: listLabels,
+    sessions: [
+      { id: "s2", title: "Plans", created: 2, updated: 3 },
+      { id: "s1", title: "Ideas", created: 1, updated: 1 },
+    ],
+  });
+  render(<ChatSessions {...props} />);
+  fireEvent.click(screen.getByRole("button", { name: "New chat" }));
+  expect(run).toHaveBeenLastCalledWith(SESSIONS_VIEW, { name: "new", context: {} });
+  fireEvent.click(screen.getByRole("button", { name: "Ideas" }));
+  expect(run).toHaveBeenLastCalledWith(SESSIONS_VIEW, { name: "open", context: { id: "s1" } });
+  fireEvent.click(screen.getByRole("button", { name: "Rename Plans" }));
+  const input = screen.getByDisplayValue("Plans");
+  fireEvent.change(input, { target: { value: "Trips" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(run).toHaveBeenLastCalledWith(SESSIONS_VIEW, {
+    name: "rename",
+    context: { id: "s2", title: "Trips" },
+  });
+});
+
+it("deletes a session only once confirmed; shows the empty list", () => {
+  const { props, run } = clientWith(SESSIONS_VIEW, {
+    labels: listLabels,
+    sessions: [{ id: "s1", title: "Ideas", created: 1, updated: 1 }],
+  });
+  render(<ChatSessions {...props} />);
+  fireEvent.click(screen.getByRole("button", { name: "Delete Ideas" }));
+  expect(run).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  expect(run).toHaveBeenLastCalledWith(SESSIONS_VIEW, { name: "delete", context: { id: "s1" } });
+  document.body.innerHTML = "";
+  const none = clientWith(SESSIONS_VIEW, { labels: listLabels, sessions: [] });
+  render(<ChatSessions {...none.props} />);
+  expect(screen.getByText("No chats yet")).toBeTruthy();
+});
+
+it("keeps the newest message in sight, where scrollIntoView answers a promise (Chromium)", () => {
+  // jsdom has none: Chromium's, which answers a promise
+  const scroll = vi.fn(() => Promise.resolve());
+  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+    value: scroll,
+    configurable: true,
+  });
+  const first = clientWith("v", { labels, events: [{ role: "user", text: "one", at: 1 }] });
+  const { rerender, unmount } = render(<ChatSession {...first.props} />);
+  const next = clientWith("v", {
+    labels,
+    events: [
+      { role: "user", text: "one", at: 1 },
+      { role: "agent", text: "two", at: 2 },
+    ],
+  });
+  // a new event: the effect runs again, its cleanup first; then the view closes
+  expect(() => {
+    rerender(<ChatSession {...next.props} />);
+    unmount();
+  }).not.toThrow();
+  expect(scroll).toHaveBeenCalled();
+  delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+});

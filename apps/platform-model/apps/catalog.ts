@@ -2,6 +2,7 @@
 
 import { newCatalog } from "@statewalker/core.kernel";
 import assistant from "@statewalker/fragment.assistant";
+import chat from "@statewalker/fragment.chat";
 import fsmProcess from "@statewalker/fragment.fsm-process";
 import image from "@statewalker/fragment.image";
 import imageTexts from "@statewalker/fragment.image.l10n";
@@ -30,6 +31,7 @@ import s3Texts from "@statewalker/system.s3.l10n";
 import workbench from "@statewalker/system.workbench";
 import workbenchTexts from "@statewalker/system.workbench.l10n";
 import { assistantApp } from "./assistant.ts";
+import { chatApp } from "./chat.ts";
 import { filesApp } from "./files.ts";
 import { notesApp } from "./notes.ts";
 import { sandboxApp } from "./sandbox.ts";
@@ -47,7 +49,7 @@ const sidecars = [
 ];
 
 export const catalog = newCatalog(
-  [notesApp, filesApp, assistantApp, sandboxApp],
+  [notesApp, filesApp, assistantApp, sandboxApp, chatApp],
   [
     files,
     l10n,
@@ -69,6 +71,7 @@ export const catalog = newCatalog(
     modelProxy,
     planner,
     sandbox,
+    chat,
     ...sidecars,
   ],
 );

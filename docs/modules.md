@@ -278,20 +278,21 @@ applications list `.` in their catalog. "Requires" names the fragments and runti
 | `org.statewalker.image` | Image resources: `MetaView`, `ThumbView` and a viewer. | `MetaView`, `ThumbView` (`./api`) | `system.files`, `system.l10n` | `apps/platform-model` (files app) |
 | `org.statewalker.javascript` | JavaScript and TypeScript sources as views: syntax tree, source without types, minified, an outline as Markdown. | the views (`./api`) | `system.files` | `apps/platform-model` (files app) |
 | `org.statewalker.pdf` | PDF resources in an EmbedPDF viewer, its client half. | — | `system.files` | `apps/platform-model` (files and notes apps) |
-| `org.statewalker.assistant` | Agent sessions on a fake model, whose tools are the commands fragments expose to agents, under an Allow/Ask/Block policy; the Chat view; the `AgentContext` and `AgentPlugin` points; `RunTurn`, a turn of a session another fragment keeps. | `AgentContext`, `AgentPlugin`, `RunTurn` (`./api`) | `system.workbench`, `system.l10n`, `org.statewalker.model-proxy` | `./api`: `org.statewalker.todos`, `.planner`; `.`: `apps/platform-model` (assistant app) |
+| `org.statewalker.assistant` | Agent sessions on a fake model, whose tools are the commands fragments expose to agents, under an Allow/Ask/Block policy; the Chat view; the `AgentContext` and `AgentPlugin` points; `RunTurn`, a turn of a session another fragment keeps. | `AgentContext`, `AgentPlugin`, `RunTurn` (`./api`) | `system.workbench`, `system.l10n`, `org.statewalker.model-proxy` | `./api`: `org.statewalker.todos`, `.planner`, `.chat`; `.`: `apps/platform-model` (assistant app) |
 | `org.statewalker.model-proxy` | The model provider of the assistant's sessions: its key in the user's vault, each step proxied to the provider's endpoint. | `ModelProxy` (`./api`) | `Vault` | `org.statewalker.assistant`; `apps/platform-model` (assistant app) |
 | `org.statewalker.planner` | An agent plugin only: instructions, a skill and an agent that join every assistant session. | — | `org.statewalker.assistant/api` | `apps/platform-model` (assistant app) |
 | `org.statewalker.todos` | The user's todo list in its instance; agents list and add; an `AgentContext`. | — | `org.statewalker.assistant/api`, `system.l10n` | `apps/platform-model` (assistant app) |
 | `org.statewalker.tally` | A count its server half keeps, with +1 and Reset. | — | `system.l10n` | `apps/platform-model` (assistant app) |
 | `org.statewalker.sandbox` | Unreviewed code in an iframe on a random origin with its own CellB runtime, reaching the system only through a broker in the page under a narrowed token. | `./grant` | `system.workbench`, `core.workbench.view-shadcn`, `ui.view.shadcn` | `apps/platform-model` (sandbox app) |
+| `org.statewalker.chat` | Many agent sessions (sandclaw's chat-mini), each turn run through the assistant's `RunTurn`; a Sessions view and a view per session, drawn by its client half with the shadcn kit. | — | `org.statewalker.assistant/api`, `system.l10n`; `Views`; client half: `core.workbench.view-shadcn`, `ui.view.shadcn` | `apps/platform-model` (chat app) |
 | `org.statewalker.fsm-process` | The FSM process explorer's surfaces as views per principal, over a stand-in engine until `fsm-process.core` lands (statewalker/statewalker-root#785). | — | `Views` | `apps/platform-model` (catalog only) |
 
 ## 4. Applications (`apps/`)
 
 ### apps/platform-model
 
-**Meaning.** The platform's code base and its proof: four applications on one catalog (Files,
-Notes, Assistant, Sandbox; `apps/*.ts`), with every fragment above, run by one scenario on five
+**Meaning.** The platform's code base and its proof: five applications on one catalog (Files,
+Notes, Assistant, Sandbox, Chat; `apps/*.ts`), with every fragment above, run by one scenario on five
 hosts (in process, workerd, CellB on Node and in a tab, Cloudflare under `wrangler dev`).
 
 **Entry points.** `src/hosts/entry-{node,workerd,browser}.ts` and `backends.ts` (its Worker on each

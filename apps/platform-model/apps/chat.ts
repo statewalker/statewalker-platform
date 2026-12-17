@@ -1,0 +1,24 @@
+// The chat application (statewalker/statewalker-platform#313, #762 step 6): sandclaw's chat-mini
+// on the platform. The files, the explorer and the viewers (Markdown, images, PDF), plus agent
+// sessions (the chat fragment, its turns run by the assistant through the model proxy).
+
+import type { Application } from "@statewalker/core.kernel";
+import { ID as ASSISTANT } from "@statewalker/fragment.assistant/api";
+import { ID as CHAT } from "@statewalker/fragment.chat/api";
+import { ID as IMAGE } from "@statewalker/fragment.image/api";
+import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
+import { ID as MODEL_PROXY } from "@statewalker/fragment.model-proxy/api";
+import { ID as PDF } from "@statewalker/fragment.pdf/api";
+import { ID as EXPLORER } from "@statewalker/system.explorer/api";
+import { ID as FILES } from "@statewalker/system.files/api";
+import { ID as L10N } from "@statewalker/system.l10n/api";
+import { ID as WORKBENCH } from "@statewalker/system.workbench/api";
+
+export const chatApp: Application = {
+  id: "org.statewalker.app.chat",
+  version: "1.0.0",
+  title: "Chat",
+  fragments: [FILES, L10N, WORKBENCH, EXPLORER, MARKDOWN, IMAGE, PDF, ASSISTANT, MODEL_PROXY, CHAT],
+  branding: { title: "Chat", accent: "#0f766e" },
+  settings: {},
+};
