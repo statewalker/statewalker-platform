@@ -61,14 +61,11 @@ const NOT_CORE = "neither in the core list nor a declared feature library (ADR m
 
 /** Module (folder name) → rule → the exception: its step and the violations it allows. */
 const EXCEPTIONS: Record<string, Partial<Record<Rule, Exception>>> = {
-  "core.app-shell.node": {
+  "core.edge-peers": {
     "core-list": {
-      step: "tooling, not core: its family waits on the human (#836)",
+      step: "the human (#836): leaves the core, as the library of a system.peers fragment, once #834 decides peer exposure",
       expect: [NOT_CORE],
     },
-  },
-  "core.edge-peers": {
-    "core-list": { step: "an optional transport: where it goes follows #834", expect: [NOT_CORE] },
   },
 };
 
@@ -96,7 +93,7 @@ function modules(): Module[] {
     for (const folder of readdirSync(join(ROOT, parent))) {
       const dir = join(ROOT, parent, folder);
       if (!existsSync(join(dir, "package.json"))) continue;
-      if (folder.startsWith("core.") || CORE.includes(folder))
+      if (/^(core|devkit)\./.test(folder) || CORE.includes(folder))
         found.push({ folder, dir: `${parent}/${folder}`, kind: "library" });
     }
   }
@@ -254,7 +251,8 @@ const CHECKS: Record<Rule, (m: Module) => string[]> = {
     return errors;
   },
   "core-list"(m) {
-    if (m.kind !== "library") return [];
+    // devkit.* is the platform's tooling family (library-package-families, amended for #836)
+    if (m.kind !== "library" || m.folder.startsWith("devkit.")) return [];
     if (CORE.includes(m.folder) || FEATURE_LIBRARIES[m.folder]) return [];
     return ["neither in the core list nor a declared feature library (ADR minimal-core, 1-2)"];
   },
@@ -267,7 +265,7 @@ const CHECKS: Record<Rule, (m: Module) => string[]> = {
       if (/^@statewalker\/(system|fragment)\./.test(d))
         return RENDERS[m.folder]?.includes(d) ? [] : [`depends on the fragment ${d}`];
       const name = d.replace(/^@statewalker\//, "");
-      if (name.startsWith("core.") && !CORE.includes(name))
+      if (/^(core|devkit)\./.test(name) && !CORE.includes(name))
         return [`depends on ${d}, which is not core`];
       return [];
     });
