@@ -1,0 +1,228 @@
+// @vitest-environment jsdom
+// The FSM process fragment's client half (statewalker-root#792): the explorer's three projected
+// surfaces as components of webrun-views-react's tree, drawn with the shadcn kit. ProcessLibrary
+// chooses a process to start, RunList opens a run, RunView answers or declines its requests,
+// cancels and terminates; each shows only what its member may do (`can`).
+
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { ClientStub } from "@statewalker/webrun-views";
+import type { ComponentProps } from "@statewalker/webrun-views-react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { activate, ProcessLibrary, RunList, RunView } from "../client/client.js";
+import { EXPLORER_COMPONENTS, viewPrefixes } from "../src/api.js";
+import fragment from "../src/index.js";
+
+afterEach(() => {
+  document.body.innerHTML = "";
+});
+
+/** A client whose surface `id` holds `model`; `run` records the actions. */
+function clientWith(model: object, id = "s") {
+  const client = new ClientStub("test");
+  vi.spyOn(client, "model").mockImplementation(((s: string) =>
+    s === id ? model : undefined) as never);
+  const run = vi.spyOn(client, "run").mockResolvedValue(undefined as never);
+  const props = { client, surfaceId: id, props: {}, node: {} } as unknown as ComponentProps;
+  return { props, run };
+}
+const action = (run: ReturnType<typeof clientWith>["run"], i = 0) => {
+  const [, a] = run.mock.calls[i] as unknown as [string, { name: string; context: object }];
+  return a;
+};
+
+const labels = {
+  title: "Runs",
+  start: "Start",
+  empty: "Nothing here",
+  process: "Process",
+  status: "Status",
+  requests: "Requests",
+  owner: "Started by",
+  open: "Open run",
+  states: "Active states",
+  approve: "Approve",
+  reject: "Reject",
+  submit: "Submit",
+  answer: "Answer",
+  reason: "Reason",
+  decline: "Decline",
+  cancel: "Cancel the run",
+  terminate: "Terminate the run",
+  confirm: "Terminate this run? It ends at once.",
+  keep: "Keep it",
+};
+
+const review = {
+  run: "r0001",
+  process: "review",
+  hash: "review@1",
+  owner: { kind: "person", id: "alice" },
+  status: "running",
+  live: true,
+};
+const request = {
+  instance: "root",
+  state: "approve",
+  visit: 1,
+  key: "approved",
+  kind: "confirm",
+  message: "Approve this?",
+  surface: "r0001/root/approve",
+};
+
+it("is the client half the fragment declares, and in the package", () => {
+  const source = fragment.client?.source ?? "";
+  expect(source).toBe("../client/client.tsx");
+  expect(existsSync(join(import.meta.dirname, "../src", source))).toBe(true);
+  expect(fragment.client?.components).toEqual(Object.values(EXPLORER_COMPONENTS));
+});
+
+it("registers the explorer's components and places its surfaces", () => {
+  const component = vi.fn();
+  const surface = vi.fn();
+  activate({ define: vi.fn(), component, surface } as never);
+  expect(component).toHaveBeenCalledWith(EXPLORER_COMPONENTS.library, ProcessLibrary);
+  expect(component).toHaveBeenCalledWith(EXPLORER_COMPONENTS.runs, RunList);
+  expect(component).toHaveBeenCalledWith(EXPLORER_COMPONENTS.run, RunView);
+  const infos = surface.mock.calls.map((c) => c[0]);
+  const of = (id: string) => infos.filter((i) => i.match(id));
+  expect(of(`${viewPrefixes.library}alice`)).toEqual([
+    expect.objectContaining({ zone: "aside", icon: "workflow" }),
+  ]);
+  expect(of(`${viewPrefixes.runs}alice`)).toEqual([expect.objectContaining({ icon: "list" })]);
+  const run = of(`${viewPrefixes.run}alice-r0001`);
+  expect(run).toHaveLength(1);
+  expect(run[0].title("x", { title: "review r0001" })).toBe("review r0001");
+  expect(of(`${viewPrefixes.start}alice-review`)).toHaveLength(1);
+});
+
+it("ProcessLibrary: a Start button per process chooses it; a refusal is an alert", () => {
+  const { props, run } = clientWith({
+    labels,
+    processes: [
+      { name: "greet", description: "Greets someone" },
+      { name: "review", description: "Asks for an approval" },
+    ],
+    status: "review: title is required",
+  });
+  render(<ProcessLibrary {...props} />);
+  expect(screen.getByText("Asks for an approval")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Start review" }));
+  expect(action(run)).toEqual({ name: "choose", context: { process: "review" } });
+  expect(screen.getByRole("alert").textContent).toContain("title is required");
+});
+
+it("ProcessLibrary: none to start says so", () => {
+  const { props } = clientWith({ labels, processes: [], status: "" });
+  render(<ProcessLibrary {...props} />);
+  expect(screen.getByText("Nothing here")).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("RunList: a row per run with its status and open requests; Open opens it", () => {
+  const { props, run } = clientWith({
+    labels,
+    runs: [
+      { ...review, requests: [request] },
+      { ...review, run: "r0000", process: "greet", status: "completed", live: false, requests: [] },
+    ],
+    page: { total: 2 },
+    status: "",
+  });
+  const { container } = render(<RunList {...props} />);
+  const rows = container.querySelectorAll("tr[data-run]");
+  expect(rows).toHaveLength(2);
+  expect(rows[0]?.textContent).toContain("running");
+  expect(rows[0]?.textContent).toContain("Approve this?");
+  expect(rows[0]?.textContent).toContain("alice");
+  expect(rows[1]?.textContent).toContain("completed");
+  fireEvent.click(
+    within(rows[1] as HTMLElement).getByRole("button", { name: "Open run greet r0000" }),
+  );
+  expect(action(run)).toEqual({ name: "open", context: { run: "r0000" } });
+});
+
+it("RunView: approves, rejects, declines with a reason, cancels", () => {
+  const { props, run } = clientWith({
+    labels,
+    run: review,
+    instances: [{ instance: "root", path: ["review", "approve"], status: "running" }],
+    requests: [request],
+    can: { answer: true, cancel: true, terminate: false },
+    status: "",
+  });
+  render(<RunView {...props} />);
+  expect(screen.getByTestId("run-status").textContent).toBe("running");
+  expect(screen.getByLabelText("Active states").textContent).toContain("approve");
+  const requests = screen.getByRole("region", { name: "Requests" });
+  expect(within(requests).getByText("Approve this?")).toBeTruthy();
+  fireEvent.click(within(requests).getByRole("button", { name: "Approve" }));
+  expect(action(run, 0)).toEqual({ name: "answer", context: { key: "approved", value: true } });
+  fireEvent.click(within(requests).getByRole("button", { name: "Reject" }));
+  expect(action(run, 1)).toEqual({ name: "answer", context: { key: "approved", value: false } });
+  // Decline needs a reason before it is offered
+  const decline = within(requests).getByRole("button", { name: "Decline" });
+  expect((decline as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.change(within(requests).getByLabelText("Reason"), { target: { value: "Not mine" } });
+  fireEvent.click(decline);
+  expect(action(run, 2)).toEqual({
+    name: "decline",
+    context: { key: "approved", reason: "Not mine" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Cancel the run" }));
+  expect(action(run, 3)).toEqual({ name: "cancel", context: { run: "r0001" } });
+  // this member may not terminate: no button
+  expect(screen.queryByRole("button", { name: "Terminate the run" })).toBeNull();
+});
+
+it("RunView: a request of another kind is answered with what is typed", () => {
+  const { props, run } = clientWith({
+    labels,
+    run: review,
+    instances: [],
+    requests: [{ ...request, kind: "text", key: "note", message: "Any note?" }],
+    can: { answer: true, cancel: false, terminate: false },
+    status: "",
+  });
+  render(<RunView {...props} />);
+  const requests = screen.getByRole("region", { name: "Requests" });
+  fireEvent.change(within(requests).getByLabelText("Any note?"), { target: { value: "ok" } });
+  fireEvent.click(within(requests).getByRole("button", { name: "Submit" }));
+  expect(action(run)).toEqual({ name: "answer", context: { key: "note", value: "ok" } });
+});
+
+it("RunView: Terminate asks first, in an AlertDialog", async () => {
+  const { props, run } = clientWith({
+    labels,
+    run: review,
+    instances: [],
+    requests: [],
+    can: { answer: true, cancel: true, terminate: true },
+    status: "",
+  });
+  render(<RunView {...props} />);
+  fireEvent.click(screen.getByRole("button", { name: "Terminate the run" }));
+  const dialog = await screen.findByRole("alertdialog");
+  expect(dialog.textContent).toContain("It ends at once");
+  expect(run).not.toHaveBeenCalled();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Terminate the run" }));
+  expect(action(run)).toEqual({ name: "terminate", context: { run: "r0001" } });
+});
+
+it("RunView: a reader, or an ended run, offers no act; a refusal is an alert", () => {
+  const { props } = clientWith({
+    labels,
+    run: { ...review, status: "cancelled", live: false },
+    instances: [],
+    requests: [request],
+    can: { answer: false, cancel: false, terminate: false },
+    status: "bob may not run.cancel on r0001",
+  });
+  render(<RunView {...props} />);
+  expect(screen.getByTestId("run-status").textContent).toBe("cancelled");
+  expect(screen.queryAllByRole("button")).toEqual([]);
+  expect(screen.queryByRole("region", { name: "Requests" })).toBeNull();
+  expect(screen.getByRole("alert").textContent).toContain("run.cancel");
+});
