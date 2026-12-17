@@ -734,6 +734,26 @@ export class RuntimeCell {
   /** The storages pages hold, served over their storage connections. */
   #pageFiles = new PageFilesHub();
 
+  /** Serves a connection of `kind` on `port`, as every host does once it admitted it (`as`:
+   * `admit`'s answer, none for the in-process tests' own): the view hub (`runtime`), a page's
+   * storages (`storage`) or an attached client's events (`events`; `revoked` ends the connection
+   * when its access is taken back). Returns what stops it. */
+  connect(
+    kind: ConnectionKind,
+    port: Port & FramePort,
+    as?: { user: string; readOnly: boolean; token?: string },
+    revoked?: () => void,
+  ): () => void {
+    if (kind === "storage") return this.serveStorage(port);
+    if (kind === "events")
+      return this.serveEvents(
+        port,
+        as?.token === undefined ? undefined : { token: as.token },
+        revoked,
+      );
+    return this.serve(port, as);
+  }
+
   /** Serves one page's storage connection (page-files.ts); returns what stops it. */
   serveStorage(port: FramePort): () => void {
     return this.#pageFiles.serve(port);
