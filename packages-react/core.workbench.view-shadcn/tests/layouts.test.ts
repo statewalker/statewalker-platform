@@ -3,7 +3,7 @@
 // the surfaces still open.
 
 import { beforeEach, expect, it } from "vitest";
-import { deviceMode, layouts, pruneLayout } from "../src/layouts.js";
+import { deviceMode, layouts, pruneLayout, stackFront } from "../src/layouts.js";
 
 const leaf = (views: string[], id: string) => ({
   type: "leaf",
@@ -60,4 +60,21 @@ it("restores only the surfaces still open, dropping the groups left empty", () =
   // the active group went with its views
   expect(pruned.activeGroup).toBeUndefined();
   expect(pruneLayout(saved, ["somewhere-else"])).toBeUndefined();
+});
+
+it("the phone's first surfaces bring back the tab saved in front, not the last one (gate of #294)", () => {
+  const ids = ["explorer", "notes", "editor:a"];
+  const first = { ids, seen: [], active: "explorer", home: "explorer" };
+  expect(stackFront({ ...first, saved: "notes" })).toBe("notes");
+  // nothing saved, or saved and gone: the last one opened, as before
+  expect(stackFront({ ...first })).toBe("editor:a");
+  expect(stackFront({ ...first, saved: "closed" })).toBe("editor:a");
+  // later: a surface opened comes to the front; one closed in front gives way to home
+  expect(stackFront({ ids: [...ids, "x"], seen: ids, active: "notes", home: "explorer" })).toBe(
+    "x",
+  );
+  expect(stackFront({ ids: ["explorer"], seen: ids, active: "notes", home: "explorer" })).toBe(
+    "explorer",
+  );
+  expect(stackFront({ ids, seen: ids, active: "notes", home: "explorer" })).toBe("notes");
 });
