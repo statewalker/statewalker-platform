@@ -665,3 +665,65 @@ test("shows a run in the graph view, its active state highlighted", async () => 
   expect(root.path.join("/")).toBe("Expense/Describe");
   expect(t.model(view).charts[root.hash]).toMatchObject({ key: "Expense" });
 }, 60_000);
+
+test("downloads an instance's files as they were at a history entry", async () => {
+  // statewalker/statewalker-fsm#360: Notes writes notes.md twice, a draft and then the final.
+  const { run, tab } = await processes();
+  const t = await tab();
+  const d = await startDebugging(run, t, "Notes", false);
+  await t.until(() => finished(d));
+  await t.until(
+    () => d.model("history")?.entries?.filter((e: Json) => e.type === "write").length === 2,
+  );
+  const writes = d.model("history").entries.filter((e: Json) => e.type === "write");
+  await run(OpenRun, { run: d.run });
+  const view = `fsm-run-alice-${d.run}`;
+  await t.until(() => t.model(view)?.run);
+  for (const [i, notes] of [
+    [0, "draft"],
+    [1, "final"],
+  ] as const) {
+    await t.act(view, "read", { instance: "root", path: "notes.md", at: writes[i].stamp });
+    await t.until(() => t.model(view).preview?.at === writes[i].stamp);
+    expect(t.model(view).preview.text).toBe(`# Notes\n\n${notes}\n`);
+  }
+}, 60_000);
+
+test("reopens a run left waiting after its engine restarted, and the run goes on", async () => {
+  const { h, run, tab } = await processes();
+  let t = await tab();
+  const d = await startDebugging(run, t, "Hello", false);
+  await t.until(() => d.ctx().live === true);
+  // the engine restarts: every object evicted, the page loads again
+  t.stub.close();
+  h.sleep();
+  t = await tab();
+  await run(OpenDebugger, { run: d.run });
+  const again = debuggerOf(t, { run: d.run });
+  await t.until(() => again.ctx().live === true);
+  await run(OpenRun, { run: d.run });
+  const view = `fsm-run-alice-${d.run}`;
+  await t.until(() => t.model(view)?.requests?.length === 1);
+  await t.act(view, "answer", { key: "ack", value: {} });
+  await t.until(() => finished(again));
+}, 60_000);
+
+test("groups a run's many sub-processes in the run tree and the timeline", async () => {
+  // Crowd: 24 items, more tracks than the timeline shows (20)
+  const { run, tab } = await processes();
+  const t = await tab();
+  const d = await startDebugging(run, t, "Crowd", false);
+  await t.until(() => d.model("tree")?.tree?.groups?.[0]?.label === "Item ×24: 24 done");
+  const group = d.model("tree").tree.groups[0].key;
+  await d.act("tree", "expand", { group });
+  await t.until(() => d.model("tree").tree.groups[0].members?.length === 24);
+  await d.act("tree", "collapse", { group });
+  await t.until(() => d.model("tree").tree.groups[0].members === undefined);
+  // the timeline sums the items' tracks up per group
+  await t.until(() => d.model("timeline")?.timeline);
+  const timeline = d.model("timeline").timeline;
+  expect(timeline.groups).toEqual([
+    expect.objectContaining({ process: "Item", state: "Spread", instances: 24 }),
+  ]);
+  expect(timeline.visits.filter((v: Json) => v.instance.startsWith("root."))).toEqual([]);
+}, 60_000);
