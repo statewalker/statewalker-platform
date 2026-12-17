@@ -36,6 +36,7 @@ Nothing in `packages/` renders UI or depends on React; `packages-react/` holds t
 
 **Fragments** (`system.*` ship with the platform; `org.statewalker.*` are ours):
 
+- [`@statewalker/fragment.assistant`](fragments/org.statewalker.assistant): The fragment `org.statewalker.assistant`: agent sessions on a fake model, whose tools are only the commands fragments expose to agents, run under the user's Allow/Ask/Block policy with approvals as dialogs, and a Chat view (the assistant application, statewalker-root#847).
 - [`@statewalker/fragment.fsm-process`](fragments/org.statewalker.fsm-process): The FSM process fragment (id `org.statewalker.fsm-process`): the process explorer's surfaces as workbench views opened per principal, and the engine's acts granted by the caller's level on the app runtime, over a stand-in engine until the real one lands.
 - [`@statewalker/fragment.hello`](fragments/org.statewalker.hello): The fragment `org.statewalker.hello`: the template's fragment, to copy.
 - [`@statewalker/fragment.image`](fragments/org.statewalker.image): The image fragment (id `org.statewalker.image`): views of image resources (the image itself, its size, a thumbnail), decoded with jpeg-js where no browser decodes them; no server half. Translations: de, fr, ru.

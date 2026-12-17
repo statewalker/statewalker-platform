@@ -60,6 +60,7 @@
     "@statewalker/core.page.browser": "workspace:^",
     "@statewalker/core.workbench.view-shadcn": "workspace:^",
     "@statewalker/devkit.app-shell.node": "workspace:^",
+    "@statewalker/fragment.assistant": "workspace:^",
     "@statewalker/fragment.fsm-process": "workspace:^",
     "@statewalker/fragment.image": "workspace:^",
     "@statewalker/fragment.image.l10n-de": "workspace:^",

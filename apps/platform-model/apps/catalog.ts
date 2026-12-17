@@ -1,6 +1,7 @@
 // PROTOTYPE: what this host can run: the applications and every fragment, bundled with the Worker.
 
 import { newCatalog } from "@statewalker/core.kernel";
+import assistant from "@statewalker/fragment.assistant";
 import fsmProcess from "@statewalker/fragment.fsm-process";
 import image from "@statewalker/fragment.image";
 import imageDe from "@statewalker/fragment.image.l10n-de";
@@ -86,6 +87,7 @@ export const catalog = newCatalog(
     notesExport,
     todos,
     tally,
+    assistant,
     ...sidecars,
   ],
 );

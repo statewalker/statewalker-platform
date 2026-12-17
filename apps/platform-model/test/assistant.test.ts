@@ -1,9 +1,11 @@
 // The assistant application on the platform (statewalker/statewalker-root#847, part of #763):
 // statewalker-platform's old apps/assistant rebuilt as fragments. A1: todos, which agents list and
-// add to but cannot clear; A2: a tally its server half keeps.
+// add to but cannot clear; A2: a tally its server half keeps; A3: agent sessions on a fake model
+// whose tools are the commands exposed to agents, under the user's Allow/Ask/Block policy.
 
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { localHost } from "@statewalker/core.host.node";
+import { CHAT_VIEW, History, Send, ShowChat } from "@statewalker/fragment.assistant/api";
 import {
   CountTally,
   Increment,
@@ -18,6 +20,7 @@ import {
   ShowTodos,
   TODOS_VIEW,
 } from "@statewalker/fragment.todos/api";
+import { SetSetting, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
 
@@ -87,4 +90,74 @@ test("the tally counts in its server half, shown by its view's +1 and Reset (A2)
   expect(await run(CountTally)).toEqual({ count: 2 });
   await run(ResetTally);
   expect(await run(CountTally)).toEqual({ count: 0 });
+});
+
+const lastReply = (r: Json) => String(r.events.at(-1)?.text ?? "");
+
+test("a session's tools are the commands exposed to agents, nothing else (A3)", async () => {
+  const { run } = await assistantRuntime();
+  const reply = lastReply(await run(Send, { text: "tools" }));
+  expect(reply).toContain("org.statewalker.todos/list");
+  expect(reply).toContain("org.statewalker.todos/add");
+  expect(reply).not.toContain("org.statewalker.todos/clear");
+  expect(reply).not.toContain("org.statewalker.assistant/send"); // no agent drives a session
+  expect(lastReply(await run(Send, { text: "call org.statewalker.todos/clear" }))).toMatch(
+    /not a tool/i,
+  );
+});
+
+test("reads run (allow), writes ask the user, who allows or denies (A3)", async () => {
+  const { h, run } = await assistantRuntime();
+  await run(AddTodo, { text: "milk" });
+  expect(lastReply(await run(Send, { text: "call org.statewalker.todos/list" }))).toContain(
+    '"milk"',
+  );
+  const tab = new Subscriber("tab", h.connect(RT));
+  const { surfaceId: bench } = await run(ShowWorkbench);
+  const answer = async (choice: string) => {
+    await tab.until(() => tab.model(bench)?.dialog);
+    const dialog = tab.model(bench).dialog;
+    expect(dialog.title).toContain("org.statewalker.todos/add");
+    await tab.act(bench, "answer", { id: dialog.id, choice });
+  };
+  const allowed = run(Send, { text: 'call org.statewalker.todos/add {"text":"bread"}' });
+  await answer("allow");
+  expect(lastReply(await allowed)).toContain("bread");
+  const denied = run(Send, { text: 'call org.statewalker.todos/add {"text":"cake"}' });
+  await tab.until(() => !tab.model(bench)?.dialog);
+  await answer("deny");
+  expect(lastReply(await denied)).toMatch(/denied/i);
+  expect(await run(ListTodos)).toEqual({ items: ["milk", "bread"] });
+  h.sleep();
+});
+
+test("a blocked level never asks; bad arguments are refused; the session is kept (A3)", async () => {
+  const { h, run } = await assistantRuntime();
+  await run(SetSetting, { key: "org.statewalker.assistant/policy-write", value: "block" });
+  expect(
+    lastReply(await run(Send, { text: 'call org.statewalker.todos/add {"text":"x"}' })),
+  ).toMatch(/blocked/i);
+  expect(lastReply(await run(Send, { text: "call org.statewalker.todos/list {nope" }))).toMatch(
+    /json/i,
+  );
+  expect(lastReply(await run(Send, { text: "call org.statewalker.todos/add {}" }))).toMatch(
+    /invalid|blocked/i,
+  );
+  h.sleep();
+  const { events } = await run(History);
+  expect(events.filter((e: Json) => e.role === "user").length).toBe(3);
+  expect(await run(ListTodos)).toEqual({ items: [] });
+});
+
+test("the Chat view sends what is typed and shows the session (A3)", async () => {
+  const { h, run } = await assistantRuntime();
+  const tab = new Subscriber("tab", h.connect(RT));
+  const { surfaceId } = await run(ShowChat);
+  expect(surfaceId).toBe(CHAT_VIEW);
+  await tab.until(() => tab.model(surfaceId)?.labels);
+  await tab.write(surfaceId, "/text", "tools");
+  await tab.act(surfaceId, "send");
+  await tab.until(() => (tab.model(surfaceId).events ?? []).length === 2);
+  expect(tab.model(surfaceId).events[1].text).toContain("org.statewalker.todos/list");
+  h.sleep();
 });

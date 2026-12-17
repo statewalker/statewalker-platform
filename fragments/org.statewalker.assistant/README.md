@@ -1,0 +1,25 @@
+# @statewalker/fragment.assistant
+
+The fragment `org.statewalker.assistant`: agent sessions on a fake model, whose tools are only the commands fragments expose to agents, run under the user's Allow/Ask/Block policy with approvals as dialogs, and a Chat view (the assistant application, statewalker-root#847).
+
+## Provides
+
+- Commands, `org.statewalker.assistant/<local>`: `send` (`{ text }`: runs a turn, answers the events it added), `history`, `clear` (a new session), `show` (the Chat view). None is exposed to agents: no agent drives a session.
+- The fake model: `tools` lists its tools (the commands exposed to `agent`, with their access level); `call <command> [<json>]` calls one, its arguments checked against the command's schema; anything else gets the help.
+- The policy: settings `org.statewalker.assistant/policy-read`, `policy-write`, `policy-admin` (`allow`, `ask`, `block`; by default allow, ask, block) in the group `org.statewalker.assistant/policy`. Ask shows the workbench's dialog (Allow, Deny); with no page to ask, the call is denied.
+- The view object `chat` (one per runtime), of the view type `org.statewalker.assistant/chat`: the session's events, a message field, Send.
+- Menus: View › Chat, File › New Session.
+- A server half (`server.ts`): the session's last 200 events, which survive the runtime's sleep.
+
+## Requires
+
+- `@statewalker/system.workbench` (`Workbench`: the approval dialog), `@statewalker/system.l10n` (`L10n`), the runtime's `Views`: the tokens in its `requires`.
+- `@statewalker/core.kernel` (the registry's commands, `validate`), `@statewalker/core.a2ui`.
+
+## Use
+
+The assistant application (`apps/platform-model/apps/assistant.ts`) includes it. A tool call runs as the user who sent the text, limited to agent-exposed commands and the policy. Agents outside the runtime keep reaching it over MCP with their own attenuated tokens.
+
+## Test
+
+`tests/contract.test.ts`: the fragment and its api, no agent exposure. Sessions, tools, the policy and the Chat view run in `apps/platform-model/test/assistant.test.ts`. `pnpm test`.
