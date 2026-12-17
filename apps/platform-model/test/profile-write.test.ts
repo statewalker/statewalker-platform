@@ -122,7 +122,8 @@ test("a user-scope write with no caller (the runtime's own code) is refused", as
 
 // The hub keeps each connection's token by its client id, on the server. A reconnect (same id,
 // same token) whose old connection closes late keeps the token; two live connections of one id
-// with different tokens leave the id with no caller rather than lend one's token to the other.
+// with different tokens refuse its actions rather than run them with no caller or lend one's token
+// to the other (#325).
 describe("the hub's tokens, per connection", () => {
   const actionType = (seen: (string | undefined)[]) =>
     ({
@@ -162,15 +163,18 @@ describe("the hub's tokens, per connection", () => {
     expect(seen).toEqual(["TOK"]);
   });
 
-  test("two live connections of one id with different tokens act with no caller", async () => {
+  test("two live connections of one id with different tokens are refused, never run", async () => {
     const { seen, connect } = await hub();
     const full = await connect("page-x", "FULL");
     const narrow = await connect("page-x", "NARROW");
-    await narrow.go();
-    expect(seen).toEqual([undefined]);
+    expect(await narrow.go()).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("ambiguous"),
+    });
+    expect(seen).toEqual([]);
     narrow.stop(); // back to one connection: its own token again
     await full.go();
-    expect(seen).toEqual([undefined, "FULL"]);
+    expect(seen).toEqual(["FULL"]);
   });
 });
 

@@ -205,3 +205,29 @@ test("a member's view reaches only that member's connections (#324)", async () =
   expect(views.get("mine")?.fields.name).toBe("untitled");
   close();
 });
+
+test("a view action from a client id whose connections hold different tokens is refused (#325)", async () => {
+  const { views, connect, close, callers } = members();
+  await views.open({ id: "w", type: "who", params: { n: 1, user: "alice" } });
+  const old = connect("tab", { user: "alice", readOnly: false, token: "t-old" });
+  await old.client.until(() => old.client.model("w"));
+  expect(await old.client.act("w", "who")).toEqual({ ok: true });
+  expect(callers).toEqual(["t-old"]);
+  // the page reconnects with a refreshed token before its old socket is seen closed
+  const fresh = connect("tab", { user: "alice", readOnly: false, token: "t-new" });
+  await fresh.client.until(() => fresh.client.model("w"));
+  const refused = await fresh.client.act("w", "who");
+  expect(refused).toMatchObject({ ok: false });
+  expect(callers).toEqual(["t-old"]); // it never ran, with no caller or another's
+  // once the old socket closes, the id is the fresh one's alone
+  old.stop();
+  expect(await fresh.client.act("w", "who")).toEqual({ ok: true });
+  expect(callers).toEqual(["t-old", "t-new"]);
+  // an in-process connection is the runtime's own work: no caller
+  await views.open({ id: "w2", type: "who", params: { n: 2 } });
+  const local = connect("host");
+  await local.client.until(() => local.client.model("w2"));
+  expect(await local.client.act("w2", "who")).toEqual({ ok: true });
+  expect(callers).toEqual(["t-old", "t-new", undefined]);
+  close();
+});
