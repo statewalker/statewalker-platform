@@ -1,7 +1,8 @@
-// The assistant's commands, for the Chat view, the menu and the JSON API (no agent exposure).
+// The assistant's commands, for the Chat view, the menu and the JSON API; ask-user for agents too.
 
 import { command, menu, Views, type Workspace } from "@statewalker/core.kernel";
-import { CHAT_TYPE, CHAT_VIEW, ClearSession, History, Send, ShowChat } from "./api.js";
+import { Workbench } from "@statewalker/system.workbench/api";
+import { AskUser, CHAT_TYPE, CHAT_VIEW, ClearSession, History, Send, ShowChat } from "./api.js";
 import type { Link } from "./server.js";
 import { turn } from "./session.js";
 
@@ -24,6 +25,26 @@ export const commands = (f: Link) => [
       return { events };
     },
     "Send to the Assistant",
+  ),
+  command(
+    AskUser,
+    async (scope, { title, question, fields }) => {
+      const names = Array.isArray(fields) && fields.length ? fields.map(String) : ["answer"];
+      const answer = await scope.workspace.require(Workbench).ask({
+        title: String(title),
+        message: String(question),
+        inputs: names.map((name) => ({ name, label: name === "answer" ? "Answer" : name })),
+        choices: [
+          { id: "ok", label: "Answer", variant: "primary" },
+          { id: "cancel", label: "Cancel" },
+        ],
+      });
+      if (answer.choice !== "ok") return { cancelled: true as const };
+      return {
+        answers: Object.fromEntries(names.map((n) => [n, String(answer.values[n] ?? "")])),
+      };
+    },
+    "Ask the User",
   ),
   command(History, async () => ({ events: await f.server.events() }), "Session"),
   command(

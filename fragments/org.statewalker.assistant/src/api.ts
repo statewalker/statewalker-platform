@@ -1,6 +1,6 @@
 // The assistant fragment's public contract (statewalker/statewalker-root#847, A3): an agent session
 // per runtime on a fake model, its tools the commands exposed to agents, its calls under the
-// user's policy. None of its commands is exposed to agents: no agent drives a session.
+// user's policy. Only ask-user is exposed to agents: no agent drives a session.
 
 import { commandToken } from "@statewalker/core.kernel";
 
@@ -34,3 +34,24 @@ export const ShowChat = commandToken<Record<string, never>, { surfaceId: string 
 
 export const CHAT_VIEW = "chat";
 export const CHAT_TYPE = `${ID}/chat`;
+
+/** An agent's question to the user, as a dialog form (A4): `fields` names its inputs, else one,
+ * `answer`. Answers `{ answers }`, or `{ cancelled: true }`; with no page to ask, it fails
+ * "unavailable". Exposed to agents as a read: it only asks. */
+export const AskUser = commandToken<
+  { title: string; question: string; fields?: string[] },
+  { answers: Record<string, string> } | { cancelled: true }
+>(`${ID}/ask-user`, {
+  access: "read",
+  expose: ["agent", "mcp"],
+  input: {
+    type: "object",
+    properties: {
+      title: { type: "string", description: "The dialog's title" },
+      question: { type: "string", description: "What to ask" },
+      fields: { type: "array", items: { type: "string" }, description: "The answers' names" },
+    },
+    required: ["title", "question"],
+    additionalProperties: false,
+  },
+});

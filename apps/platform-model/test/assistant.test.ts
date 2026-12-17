@@ -5,7 +5,7 @@
 
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { localHost } from "@statewalker/core.host.node";
-import { CHAT_VIEW, History, Send, ShowChat } from "@statewalker/fragment.assistant/api";
+import { AskUser, CHAT_VIEW, History, Send, ShowChat } from "@statewalker/fragment.assistant/api";
 import {
   CountTally,
   Increment,
@@ -160,4 +160,23 @@ test("the Chat view sends what is typed and shows the session (A3)", async () =>
   await tab.until(() => (tab.model(surfaceId).events ?? []).length === 2);
   expect(tab.model(surfaceId).events[1].text).toContain("org.statewalker.todos/list");
   h.sleep();
+});
+
+test("an agent asks the user through ask-user; the answer returns to the turn (A4)", async () => {
+  const { h, run } = await assistantRuntime();
+  const tab = new Subscriber("tab", h.connect(RT));
+  const { surfaceId: bench } = await run(ShowWorkbench);
+  const turn = run(Send, {
+    text: 'call org.statewalker.assistant/ask-user {"title":"Your name","question":"What is your name?"}',
+  });
+  await tab.until(() => tab.model(bench)?.dialog);
+  const dialog = tab.model(bench).dialog;
+  expect(dialog).toMatchObject({ title: "Your name", message: "What is your name?" });
+  await tab.act(bench, "answer", { id: dialog.id, choice: "ok", values: { answer: "Ada" } });
+  expect(lastReply(await turn)).toContain('"answer":"Ada"');
+  // with no page to ask, the agent hears so
+  h.sleep();
+  await expect(run(AskUser, { title: "Again", question: "Still there?" })).rejects.toThrow(
+    /unavailable/,
+  );
 });
