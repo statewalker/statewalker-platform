@@ -73,6 +73,7 @@ import {
 } from "react";
 import { createRoot } from "react-dom/client";
 import { pageRegistry } from "./components.js";
+import { type DeviceMode, deviceMode, layouts, pruneLayout } from "./layouts.js";
 import { pageItems, pageSurfaces } from "./surfaces.js";
 import { VaultDialog } from "./vault.js";
 import {
@@ -82,6 +83,7 @@ import {
   PageTexts,
   runOn,
   StatusBar,
+  useCoarse,
   useModel,
   useNarrow,
   useT,
@@ -203,16 +205,43 @@ function useFocus(client: ClientStub, show: (id: string) => void) {
   }, [client]);
 }
 
-function Dock({ mirror, client }: { mirror: SurfaceMirror; client: ClientStub }) {
+function Dock({
+  mirror,
+  client,
+  mode,
+}: {
+  mirror: SurfaceMirror;
+  client: ClientStub;
+  mode: DeviceMode;
+}) {
   const t = useT();
   const [api, setApi] = useState<DockviewApi>();
   const ids = useSurfaceIds(mirror);
   const [closing] = useState(() => new Set<string>());
+  const restored = useRef(false);
   useFocus(client, (id) => api?.getPanel(id)?.api.setActive());
 
-  // Panels follow the surfaces: one per surface, gone with it.
+  // This mode's arrangement, kept as it changes (N7).
+  useEffect(() => {
+    const off = api?.onDidLayoutChange(() => {
+      if (restored.current) layouts.save(RUNTIME, mode, api.toJSON());
+    });
+    return () => off?.dispose();
+  }, [api, mode]);
+
+  // Panels follow the surfaces: one per surface, gone with it. The first ones come back where
+  // this mode's saved arrangement had them.
   useEffect(() => {
     if (!api) return;
+    if (!restored.current && ids.length) {
+      restored.current = true;
+      const saved = pruneLayout(layouts.load(RUNTIME, mode), ids);
+      if (saved) {
+        api.fromJSON(saved);
+        // titled in today's language, not the saved one
+        for (const panel of api.panels) panel.api.setTitle(titleOf(panel.id, t, client));
+      }
+    }
     for (const id of ids) {
       if (api.getPanel(id)) continue;
       const editor = api.panels.find((p) => zoneOf(p.id) === "main");
@@ -307,10 +336,19 @@ function Stack({ mirror, client }: { mirror: SurfaceMirror; client: ClientStub }
   const [active, setActive] = useState(home);
   useFocus(client, (id) => ids.includes(id) && setActive(id));
   const [seen, setSeen] = useState<string[]>([]);
-  // the view on screen, told to the runtime (File Properties shows its file)
+  // the view on screen, told to the runtime (File Properties shows its file); the phone's layout
+  // is the view in front, kept and restored as the dock's are (N7)
+  const restored = useRef(false);
   useEffect(() => {
     front.set(client, active);
+    if (restored.current) layouts.save(RUNTIME, "phone", { active });
   }, [active, client]);
+  useEffect(() => {
+    if (restored.current || !ids.length) return;
+    restored.current = true;
+    const saved = (layouts.load(RUNTIME, "phone") as { active?: string } | undefined)?.active;
+    if (saved && ids.includes(saved)) setActive(saved);
+  }, [ids]);
   useEffect(() => {
     const added = ids.filter((id) => !seen.includes(id) && id !== home);
     const last = added.at(-1);
@@ -436,6 +474,7 @@ function App(props: AppProps) {
 function Shell({ client, registry }: AppProps) {
   const mirror = useSurfaceMirror(client, { registry });
   const narrow = useNarrow();
+  const mode = deviceMode({ narrow, coarse: useCoarse() });
   // For checks from outside (scripts/run.ts): what web_core refused is `pm.mirror.errors`.
   useEffect(
     () => void Object.assign((window as unknown as { pm: object }).pm, { mirror }),
@@ -471,7 +510,7 @@ function Shell({ client, registry }: AppProps) {
             ) : (
               <div className="flex min-h-0 flex-1">
                 <Bar client={client} kind="activity" />
-                <Dock key={dockKey} mirror={mirror} client={client} />
+                <Dock key={`${dockKey}:${mode}`} mirror={mirror} client={client} mode={mode} />
               </div>
             )
           ) : null}
