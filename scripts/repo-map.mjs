@@ -50,8 +50,18 @@ export function repoMap(root) {
   const fragments = modelFragments.filter((m) => !sidecar(m));
   const locales = new Map();
   for (const m of modelFragments.filter(sidecar)) {
-    const [host, locale] = m.folder.split(/\.l10n-?/);
-    locales.set(host, [...(locales.get(host) ?? []), locale || "several"]);
+    // `<host>.l10n-<locale>` gives one language; `<host>.l10n` a `src/<locale>.json` each
+    const single = /^(.*)\.l10n-([a-z0-9-]+)$/.exec(m.folder);
+    const host = single ? single[1] : m.folder.slice(0, -".l10n".length);
+    const src = join(root, m.dir, "src");
+    const own = single
+      ? [single[2]]
+      : existsSync(src)
+        ? readdirSync(src)
+            .filter((f) => /^[a-z]{2,3}(-[a-z0-9]+)*\.json$/.test(f))
+            .map((f) => f.slice(0, -".json".length))
+        : [];
+    locales.set(host, [...(locales.get(host) ?? []), ...own]);
   }
   return [
     "**The core** (ADR minimal-core: what every application needs and no fragment can provide):",
