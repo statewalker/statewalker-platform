@@ -14,7 +14,12 @@ import {
   RemoveNote,
   ShowNotes,
 } from "@statewalker/fragment.notes/api";
-import { SetLanguage, SetSetting, ShowWorkbench } from "@statewalker/system.workbench/api";
+import {
+  SetLanguage,
+  SetSetting,
+  STATUSBAR,
+  ShowWorkbench,
+} from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
 
@@ -128,5 +133,31 @@ test("New Note's notification offers Undo, which removes the note it added (N3b)
   const [undo] = added().actions;
   await tab.act(bench, "run", { command: undo.command, args: undo.args });
   await expect.poll(async () => texts((await run(ListNotes)).notes)).toEqual([]);
+  h.sleep();
+});
+
+test("notes puts New Note in the status bar, the notes view in the activity bar (N3c)", async () => {
+  const { h, run } = await notesRuntime();
+  const tab = new Subscriber("tab", h.connect(RT));
+  const { surfaceId: bench } = await run(ShowWorkbench);
+  await tab.until(() => tab.model(bench)?.menus);
+  const { status, activity, context } = tab.model(bench).menus;
+  expect(status).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ command: NewNote.id, title: "New Note", align: "start" }),
+      // shown only while the notes view is in front
+      expect.objectContaining({ command: ShowNotes.id, align: "end", when: [NOTES_VIEW] }),
+    ]),
+  );
+  expect(activity).toEqual([
+    expect.objectContaining({ command: ShowNotes.id, title: "Notes", icon: "notebook-pen" }),
+  ]);
+  // the bars are not context menus
+  expect(context.map((i: Json) => i.menu)).not.toContain(STATUSBAR);
+  // in the interface language
+  await run(SetLanguage, { locale: "fr", scope: "workspace" });
+  await tab.until(() =>
+    tab.model(bench).menus.status.some((i: Json) => i.title === "Nouvelle note"),
+  );
   h.sleep();
 });

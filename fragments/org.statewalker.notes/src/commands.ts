@@ -4,7 +4,7 @@
 
 import { type CommandScope, command, menu, Views, type Workspace } from "@statewalker/core.kernel";
 import { L10n } from "@statewalker/system.l10n/api";
-import { Workbench } from "@statewalker/system.workbench/api";
+import { ACTIVITYBAR, STATUSBAR, Workbench } from "@statewalker/system.workbench/api";
 import {
   AddNote,
   CopyNote,
@@ -111,6 +111,16 @@ export const commands = (f: Link) => [
 ];
 
 export const menus = () => [
-  menu(ShowNotes, { menu: "view", title: "Notes", group: "5", icon: "sticky-note" }),
-  menu(NewNote, { menu: "file", title: "New Note…", group: "1", key: "Ctrl+Alt+N", icon: "plus" }),
+  menu(ShowNotes, { menu: "view", title: "Notes", group: "5", icon: "notebook-pen" }),
+  menu(NewNote, {
+    menu: "file",
+    title: "New Note…",
+    group: "1",
+    key: "Ctrl+Alt+N",
+    icon: "file-plus",
+  }),
+  menu(NewNote, { menu: STATUSBAR, title: "New Note", icon: "file-plus" }),
+  // says which view is in front, as apps/notes' status item did
+  menu(ShowNotes, { menu: STATUSBAR, title: "Notes view", align: "end", when: [NOTES_VIEW] }),
+  menu(ShowNotes, { menu: ACTIVITYBAR, title: "Notes", icon: "notebook-pen" }),
 ];
