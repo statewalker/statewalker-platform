@@ -1,7 +1,7 @@
 // The notes fragment's public contract: its id, its commands and its view (statewalker-root#831,
 // N1: statewalker-platform's old apps/notes demo rebuilt on the platform).
 
-import { commandToken, type JsonSchema } from "@statewalker/core.kernel";
+import { adapterToken, commandToken, type JsonSchema } from "@statewalker/core.kernel";
 
 export const ID = "org.statewalker.notes";
 
@@ -11,6 +11,20 @@ export interface Note {
   text: string;
   at: number;
 }
+
+/** The notes, for other fragments (on the workspace). */
+export interface NotesApi {
+  list(): Promise<Note[]>;
+}
+export const Notes = adapterToken<NotesApi>(`${ID}/api`);
+
+/** The actions point: any fragment provides `NoteActions` on the workspace, with a `title`
+ * (translated by its own messages, `providers.org.statewalker.notes/action`), and the notes view
+ * shows a button for each; the button runs it with the notes and shows its message. */
+export interface NoteAction {
+  run(notes: Note[]): Promise<{ message: string }>;
+}
+export const NoteActions = adapterToken<NoteAction>(`${ID}/action`);
 
 /** The notes view's object (one per runtime): every connection sees the same list. */
 export const NOTES_VIEW = "notes";
