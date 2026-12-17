@@ -295,6 +295,7 @@ catalogs:
 
 overrides:
   '@cloudflare/sandbox>zod': ^4.6.6
+  '@statewalker/fsm.process': file:vendor/statewalker-fsm/fsm.process-0.0.0-cbb5e06.tgz
 
 importers:
 
@@ -773,6 +774,9 @@ importers:
       '@statewalker/core.workbench.view-shadcn':
         specifier: workspace:^
         version: link:../../packages-react/core.workbench.view-shadcn
+      '@statewalker/fsm.process':
+        specifier: file:../../vendor/statewalker-fsm/fsm.process-0.0.0-cbb5e06.tgz
+        version: file:vendor/statewalker-fsm/fsm.process-0.0.0-cbb5e06.tgz
       '@statewalker/system.l10n':
         specifier: workspace:^
         version: link:../system.l10n
@@ -5705,6 +5709,17 @@ packages:
   '@statewalker/db-sqlite@0.1.4':
     resolution: {integrity: sha512-Dao18BELfACyjXwlzHLzBSB7mJPGWwYb8xM2rFfTeYR5aVsn4nqie9zchKNhvSrVWspc3fWo9kbnY+MSt27n+A==}
 
+  '@statewalker/fsm-validator@0.2.4':
+    resolution: {integrity: sha512-Iv3ZE56QkXNRZVUxwg4IOsEbOGAC8XfeWtRJEbsFmooFg0xGll4Ysxy8QlXIEaunnbuIH6UJ4kA3qwhILiE3EQ==}
+
+  '@statewalker/fsm.process@file:vendor/statewalker-fsm/fsm.process-0.0.0-cbb5e06.tgz':
+    resolution: {integrity: sha512-4+Pb1jGdbUh0zfs9Mf+8dAKTzHApDALkwyEPW99m0JzQzxqVXglT070MQB0uQCtUeerSLrkrYAIA4fHchu5meQ==, tarball: file:vendor/statewalker-fsm/fsm.process-0.0.0-cbb5e06.tgz}
+    version: 0.0.0
+    hasBin: true
+
+  '@statewalker/fsm@0.39.3':
+    resolution: {integrity: sha512-Qs31LRSFc2xRrlWJsz4OX1A1n1MC9X0T6O0CV5u98Y0GlKpcfQX9RjIlC2G4WdBBYsnFGqjA7NQP12MC3CEsKw==}
+
   '@statewalker/httpeers-access@0.2.0':
     resolution: {integrity: sha512-SCnBx6AHLAfrUohGs7nEG1iVOIfHDiD9HOjljEG8k1H+hHpfUmleIsZ9xeeBUJh+osf7mbtyxu6GCgKULpX4Sw==}
 
@@ -5769,8 +5784,35 @@ packages:
   '@statewalker/shared-generators@0.1.4':
     resolution: {integrity: sha512-XZGpMe2Wbw/L93QoQY8bQdFKJG3DZ5qotmceL+Zd591Oy5q8L5HGayBYtZSNCz9hirjsqMrmKbXKHZQOV/qjhw==}
 
+  '@statewalker/vcs-commands@0.19.0':
+    resolution: {integrity: sha512-lCN1ptc7z8Tq6mCYFMN+8A2lLNRQ9klDxoOStEJzajXmwk/8l/N/zW342EFlFQxi8aHWIxSBlE+ya6lYoM19fQ==}
+
+  '@statewalker/vcs-core@0.17.0':
+    resolution: {integrity: sha512-aXeAWFT/8nYp6sqbyFq25fKYomDAxpVazijB/mhkWG7VUTDr8NE1cScGbi3acUJ8sZ/o3LfGDGhqSs3IseSLSQ==}
+
+  '@statewalker/vcs-store-files@0.17.0':
+    resolution: {integrity: sha512-c2Nv7LmVHYKIkMZEqM4++dXJ92vIcwkI7ZGoru65llWXgcjjoTnMkDJF3ETd9aWDeSUnBcTbH6SGhngM9rJ7MQ==}
+
+  '@statewalker/vcs-store-mem@0.17.0':
+    resolution: {integrity: sha512-5J9IpLmPqVTLS0exkluH/NNiPmgFKdLN6svA28OMNzpGBZiz14C2cBQJh2i9SUo6ZW78mcyQPPQp4otJGm2H4w==}
+
+  '@statewalker/vcs-transport-lfs@0.15.0':
+    resolution: {integrity: sha512-rzimdvI5DzM1US2uRpyJzwAgqknR4oVo7GzPuAOUX017J1Ynq44MJZR4XVX8w18IWnTd3xW/h+mizZNWC6wKEQ==}
+
+  '@statewalker/vcs-transport@0.19.0':
+    resolution: {integrity: sha512-yKWQ2TsmIwjyY+LqAWp28ph5jwHh+3g/nvRcV0wX0F/Rm35rLV89B/QG5elxr7+KQn/q5wm0J6fnPCHbanBQXQ==}
+
+  '@statewalker/vcs-utils@0.14.1':
+    resolution: {integrity: sha512-ji7Toht2eSSZUjMCpK/eD0inQsZ7OoMe3pclJDEXSLCo61/i41VT2EZyjY+3E3yW5kNXKZp0ft8s0zVfHvm3eA==}
+
+  '@statewalker/vcs-working-tree@0.17.0':
+    resolution: {integrity: sha512-7jS/n8BvN28Lx15fKLhrBCP2BM+CLu6nHj+NJyWoTLg14tgtzdUpsaX+QA4DvPOZNcI+fyggfqJuiksEc85gZQ==}
+
   '@statewalker/webrun-biscuit@0.3.1':
     resolution: {integrity: sha512-IVmGlnCWoCZKT7nMggUP2rCzkIyekPaOKbqGLx9DcOQERck7hRpiTe9dZSupgraPDgWtyYtGxRHpJUoaYv5i3g==}
+
+  '@statewalker/webrun-content-store@0.3.0':
+    resolution: {integrity: sha512-rcepRgn25atLduPkvmW8YtGsEWlt8/3/Trc+LtFexi4XS1CbtAIbvVmVW9aVqSLQLHwjPg2CwASWzfKwM3PkIA==}
 
   '@statewalker/webrun-files-browser@0.12.1':
     resolution: {integrity: sha512-QZRhk9CXW1hGKFANlZq+LzQTngQ7ntr9Wc7D/Bd/LVMrvAuNQSUZV3pe2VSkzkyCDTC2DiBSHni8lRcyETT3fA==}
@@ -5814,13 +5856,22 @@ packages:
   '@statewalker/webrun-msgpack@0.16.0':
     resolution: {integrity: sha512-DmEfFHwfI4bwjNlGd1FiQNUL2nus6Ja0QG9FYbMsH7/rXa9PUTjFnClgIHf6DH0Qc/5DUjvJDtDB9Atf2TXu3g==}
 
+  '@statewalker/webrun-rpc@0.15.2':
+    resolution: {integrity: sha512-BfgZKmF5bdGpulZ1BSizM3R52m7Zq2iQR3/Iehc2wk37nqyGoeUmu76gbRaF9fBniADDnjqGSKekVISgKy/d4A==}
+
   '@statewalker/webrun-rpc@0.17.0':
     resolution: {integrity: sha512-78gX3LIJ9v8ukd5aM8w3hBIPOjJrRCfUwluDUg6EH+WXbZsdaCpFNuMTFwW4wgv12Ju4h30M2EnzF07BjcoDlA==}
+
+  '@statewalker/webrun-rpc@0.18.0':
+    resolution: {integrity: sha512-uGpHWzkI3QcmLxuVKS2NMWZLUYxbHggvr1h1Qj6d/S9qJoUKfnKx4qY/fLes6MVJ+ZdYoNePMVqrFB7ifsLF1A==}
 
   '@statewalker/webrun-site-builder@0.3.1':
     resolution: {integrity: sha512-8yNM3k5aULo/d91dnfylbdDsje9GDtT1egvzpxRya1ndxYuFWY4iHyGvPX6Dn2s6lvGZhQvr6KoHINHKA8p+3Q==}
     peerDependencies:
       '@statewalker/webrun-files': ^0.12.0
+
+  '@statewalker/webrun-storage@0.3.0':
+    resolution: {integrity: sha512-wesw3JZy4CAe3iaZESPAPPlfqhQOZ4gN2OGeD0jG9gU+6a+LU+mg0xN3HmDaM0ZBKUWDrVP+1BPEJnASgGvJHQ==}
 
   '@statewalker/webrun-streams-libp2p@0.9.0':
     resolution: {integrity: sha512-UHtcXBX4nrfDDvI63WQsSZHifUozy+4U7qM3akrwbadq5Pv3KPzLrRHRlD8Aog+2TkIsIj+eAiZ9+0lC5DJiqQ==}
@@ -5837,6 +5888,9 @@ packages:
 
   '@statewalker/webrun-streams@0.6.2':
     resolution: {integrity: sha512-MF3gqrjPi5wdgvgtWHd4IuTgjPr0vEU23Mugf4pL+nw3ufYFT58HgT8o86bPAyuvtM8KcDavyCE24iBhjqiMjg==}
+
+  '@statewalker/webrun-streams@0.7.0':
+    resolution: {integrity: sha512-+EDRDhE5i41m1ZQmuY0jZDUxyaL7XxYOuTW8/B+tlKEZnf8p6r4VuobGS6m/Qidr+ElonXrDlAPRe21DoH9LBA==}
 
   '@statewalker/webrun-views-react@0.5.0':
     resolution: {integrity: sha512-rYQ9w3nSimIINPSG8/cukMyPVXsrd1pCS2sHU3qmvl7RZP68OTZWOxcAdxhQzZ0jcmSDTAUH7o3y56OrH12ZOg==}
@@ -7461,6 +7515,9 @@ packages:
 
   package-manager-detector@1.8.0:
     resolution: {integrity: sha512-yQA4H19AmPEoMUeavPMDIe1higySl/gH/yaQrkT/s07Qp+7pp2hYz30N3z2l5BkjVkF9Ow6o0wjJamm2y7Sn0A==}
+
+  pako@3.0.3:
+    resolution: {integrity: sha512-tmrebBBYI5FOw8QICGwJNqE8fotC8R+gwcxOvoFNv+GKehOI6Lc6YBolNcQNnC4v96l1wt7rh102ifD4kVeZAQ==}
 
   parse5-parser-stream@8.1.1:
     resolution: {integrity: sha512-hMcVbbUJcQmP8rURWUdYrT1flRiBiBVjq/RYGguJpDUgIXSqdYKlE0CxthmdMWoSlBAuL5bUBa73g0pttSy7Hw==}
@@ -12010,6 +12067,24 @@ snapshots:
     dependencies:
       '@statewalker/db-api': 0.1.7
 
+  '@statewalker/fsm-validator@0.2.4': {}
+
+  '@statewalker/fsm.process@file:vendor/statewalker-fsm/fsm.process-0.0.0-cbb5e06.tgz':
+    dependencies:
+      '@statewalker/fsm': 0.39.3
+      '@statewalker/fsm-validator': 0.2.4
+      '@statewalker/vcs-commands': 0.19.0
+      '@statewalker/vcs-core': 0.17.0
+      '@statewalker/vcs-store-files': 0.17.0
+      '@statewalker/vcs-transport-lfs': 0.15.0
+      '@statewalker/webrun-files': 0.12.1
+      '@statewalker/webrun-files-node': 0.12.1
+      '@statewalker/webrun-rpc': 0.18.0
+      '@statewalker/webrun-views': 0.3.0
+      esbuild: 0.28.2
+
+  '@statewalker/fsm@0.39.3': {}
+
   '@statewalker/httpeers-access@0.2.0':
     dependencies:
       '@statewalker/httpeers-core': 0.1.4
@@ -12119,10 +12194,68 @@ snapshots:
 
   '@statewalker/shared-generators@0.1.4': {}
 
+  '@statewalker/vcs-commands@0.19.0':
+    dependencies:
+      '@statewalker/vcs-core': 0.17.0
+      '@statewalker/vcs-store-files': 0.17.0
+      '@statewalker/vcs-store-mem': 0.17.0
+      '@statewalker/vcs-transport': 0.19.0
+      '@statewalker/vcs-utils': 0.14.1
+      '@statewalker/vcs-working-tree': 0.17.0
+      '@statewalker/webrun-rpc': 0.15.2
+
+  '@statewalker/vcs-core@0.17.0':
+    dependencies:
+      '@statewalker/vcs-utils': 0.14.1
+      '@statewalker/webrun-storage': 0.3.0
+
+  '@statewalker/vcs-store-files@0.17.0':
+    dependencies:
+      '@statewalker/vcs-core': 0.17.0
+      '@statewalker/vcs-utils': 0.14.1
+      '@statewalker/vcs-working-tree': 0.17.0
+
+  '@statewalker/vcs-store-mem@0.17.0':
+    dependencies:
+      '@statewalker/vcs-core': 0.17.0
+      '@statewalker/vcs-utils': 0.14.1
+      '@statewalker/vcs-working-tree': 0.17.0
+
+  '@statewalker/vcs-transport-lfs@0.15.0':
+    dependencies:
+      '@statewalker/vcs-utils': 0.14.1
+      '@statewalker/webrun-content-store': 0.3.0
+      '@statewalker/webrun-http-streams': 0.8.2
+
+  '@statewalker/vcs-transport@0.19.0':
+    dependencies:
+      '@statewalker/vcs-core': 0.17.0
+      '@statewalker/vcs-utils': 0.14.1
+      '@statewalker/webrun-http-streams': 0.8.2
+      '@statewalker/webrun-rpc': 0.15.2
+      '@statewalker/webrun-streams': 0.6.2
+
+  '@statewalker/vcs-utils@0.14.1':
+    dependencies:
+      '@noble/hashes': 2.4.0
+      '@statewalker/webrun-files': 0.12.1
+      '@statewalker/webrun-files-mem': 0.12.1
+      pako: 3.0.3
+
+  '@statewalker/vcs-working-tree@0.17.0':
+    dependencies:
+      '@statewalker/vcs-core': 0.17.0
+      '@statewalker/vcs-utils': 0.14.1
+
   '@statewalker/webrun-biscuit@0.3.1':
     dependencies:
       '@noble/curves': 2.4.0
       '@noble/hashes': 2.4.0
+
+  '@statewalker/webrun-content-store@0.3.0':
+    dependencies:
+      '@statewalker/webrun-files': 0.12.1
+      '@statewalker/webrun-storage': 0.3.0
 
   '@statewalker/webrun-files-browser@0.12.1':
     dependencies:
@@ -12190,14 +12323,26 @@ snapshots:
     dependencies:
       '@statewalker/webrun-rpc': 0.17.0
 
+  '@statewalker/webrun-rpc@0.15.2':
+    dependencies:
+      '@statewalker/webrun-streams': 0.6.2
+
   '@statewalker/webrun-rpc@0.17.0':
     dependencies:
       '@statewalker/webrun-streams': 0.6.2
+
+  '@statewalker/webrun-rpc@0.18.0':
+    dependencies:
+      '@statewalker/webrun-streams': 0.7.0
 
   '@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1)':
     dependencies:
       '@statewalker/webrun-files': 0.12.1
     optional: true
+
+  '@statewalker/webrun-storage@0.3.0':
+    dependencies:
+      '@statewalker/webrun-files': 0.12.1
 
   '@statewalker/webrun-streams-libp2p@0.9.0(@libp2p/interface@3.4.0)(@multiformats/multiaddr@13.0.3)(libp2p@3.5.6)':
     dependencies:
@@ -12214,6 +12359,8 @@ snapshots:
       '@statewalker/webrun-streams': 0.6.2
 
   '@statewalker/webrun-streams@0.6.2': {}
+
+  '@statewalker/webrun-streams@0.7.0': {}
 
   '@statewalker/webrun-views-react@0.5.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
@@ -13761,6 +13908,8 @@ snapshots:
   package-json-from-dist@1.0.1: {}
 
   package-manager-detector@1.8.0: {}
+
+  pako@3.0.3: {}
 
   parse5-parser-stream@8.1.1:
     dependencies:

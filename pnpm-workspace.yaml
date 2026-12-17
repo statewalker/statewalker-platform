@@ -107,6 +107,11 @@ catalog:
   # types, and their React renderer (0.3.0: SurfaceCtx exported).
   "@statewalker/webrun-views": ^0.3.0
   "@statewalker/webrun-views-react": ^0.5.0
+  # The FSM process engine (statewalker/statewalker-root#785): not on npm before its first release
+  # (statewalker/statewalker-root#669), so the root package.json's `pnpm.overrides` takes it from
+  # vendor/statewalker-fsm/, packed at a commit of statewalker-fsm's main (its README). Once 0.1.0
+  # is published this entry becomes ^0.1.0 and the override and the folder go.
+  "@statewalker/fsm.process": 0.0.0
   "playwright-core": 1.63.0
   "rolldown": ^1.5.0
   "workerd": 1.20261210.1
