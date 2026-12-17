@@ -2,8 +2,9 @@
 // The notes fragment's client half (statewalker/statewalker-root#831, N11): a component of its own,
 // NoteEditor (CodeMirror), registered into the page's renderer, and what the notes view's tab says.
 
-import { ClientStub } from "@statewalker/webrun-views";
 import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { ClientStub } from "@statewalker/webrun-views";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { activate, NoteEditor } from "../client/client.js";
@@ -13,7 +14,7 @@ import fragment from "../src/index.js";
 it("is the client half the fragment declares, and in the package", () => {
   const source = fragment.client?.source ?? "";
   expect(source).toBe("../client/client.tsx");
-  expect(existsSync(new URL(source, new URL("../src/", import.meta.url)))).toBe(true);
+  expect(existsSync(join(import.meta.dirname, "../src", source))).toBe(true);
 });
 
 it("registers NoteEditor and says the notes view's tab: its own title, an icon", () => {
