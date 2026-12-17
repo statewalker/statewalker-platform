@@ -64,20 +64,9 @@ Nothing in `packages/` renders UI or depends on React; `packages-react/` holds t
 
 | Package | What it does | Why it is here |
 | --- | --- | --- |
-| [workspace.core](packages-attic/workspace.core) | The 0.9 `Workspace`: files, projects, adapters, logging. [npm](https://www.npmjs.com/package/@statewalker/workspace.core) | replaced by `core.kernel` (ADR porcelain-layer); used by the attic packages below, shell-react and sandclaw |
+| [workspace.core](packages-attic/workspace.core) | The 0.9 `Workspace`: files, projects, adapters, logging. [npm](https://www.npmjs.com/package/@statewalker/workspace.core) | replaced by `core.kernel` (ADR porcelain-layer); used by shell-react and sandclaw |
 | [platform.core](packages-attic/platform.core) | Host capabilities (pickers, downloads, clipboard, preferences, URL state) as command declarations. [npm](https://www.npmjs.com/package/@statewalker/platform.core) | the old line's host commands; used by sandclaw |
 | [platform.browser](packages-attic/platform.browser) | Browser handlers for the platform commands. [npm](https://www.npmjs.com/package/@statewalker/platform.browser) | the old line's boot used it |
-| [render.core](packages-attic/render.core) | Panel spec store, saved dock layout, renderer catalogs. [npm](https://www.npmjs.com/package/@statewalker/render.core) | the 0.9 shell line |
-| [shell.core](packages-attic/shell.core) | Dock state and the show/close/focus panel commands. [npm](https://www.npmjs.com/package/@statewalker/shell.core) | the 0.9 shell line |
-| [settings.core](packages-attic/settings.core) | Settings sections and their state. [npm](https://www.npmjs.com/package/@statewalker/settings.core) | the 0.9 shell line |
-| [mime.core](packages-attic/mime.core) | Chooses a viewer for a file by MIME type; `files:open` / `files:visualize`. [npm](https://www.npmjs.com/package/@statewalker/mime.core) | the 0.9 shell line |
-| [inline.core](packages-attic/inline.core) | Types and slot for components embedded in content. [npm](https://www.npmjs.com/package/@statewalker/inline.core) | the 0.9 shell line |
-| [workspace.browser](packages-attic/workspace.browser) | Opens a browser directory as the workspace and keeps it across reloads. [npm](https://www.npmjs.com/package/@statewalker/workspace.browser) | the 0.9 shell line |
-| [ui.view.react](packages-attic/ui.view.react) | React substrate: `mount`, `AppRoot`, the `core:views` slot, slot and adapter hooks, theme binding. [npm](https://www.npmjs.com/package/@statewalker/ui.view.react) | the 0.9 shell line |
-| [shell.view.react](packages-attic/shell.view.react) | The dock: dockview-react host, `MainShell`, `ShellHeader`, `JsonPanel`. [npm](https://www.npmjs.com/package/@statewalker/shell.view.react) | the 0.9 shell line |
-| [render.view.react](packages-attic/render.view.react) | The only `@json-render/react` boundary: `<SpecRenderer spec registry>`. [npm](https://www.npmjs.com/package/@statewalker/render.view.react) | the 0.9 shell line |
-| [settings.view.react](packages-attic/settings.view.react) | Settings dialog and header button. [npm](https://www.npmjs.com/package/@statewalker/settings.view.react) | the 0.9 shell line |
-| [inline.view.react](packages-attic/inline.view.react) | Renders components embedded in content. [npm](https://www.npmjs.com/package/@statewalker/inline.view.react) | the 0.9 shell line |
 
 The published packages are `ui.view.shadcn` and those in `packages-attic/`. Every other package, the `core.*` packages and the fragments included, stays private until its name is confirmed and its first version published. The apps are private. [apps/template](apps/template) starts an application on the platform in five steps.
 

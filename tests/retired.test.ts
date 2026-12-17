@@ -53,6 +53,19 @@ const DELETED: Record<string, string> = {
   "packages-attic/webapp.core": "@statewalker/webapp.core",
   "packages-attic/webapp.browser": "@statewalker/webapp.browser",
   "packages-attic/workspace-vcs.core": "@statewalker/workspace-vcs.core",
+  // R2: the 0.9 shell line, one cluster since its packages depend on each other; outside users
+  // keep the npm versions (statewalker-root#760).
+  "packages-attic/render.core": "@statewalker/render.core",
+  "packages-attic/shell.core": "@statewalker/shell.core",
+  "packages-attic/settings.core": "@statewalker/settings.core",
+  "packages-attic/mime.core": "@statewalker/mime.core",
+  "packages-attic/inline.core": "@statewalker/inline.core",
+  "packages-attic/workspace.browser": "@statewalker/workspace.browser",
+  "packages-attic/render.view.react": "@statewalker/render.view.react",
+  "packages-attic/shell.view.react": "@statewalker/shell.view.react",
+  "packages-attic/settings.view.react": "@statewalker/settings.view.react",
+  "packages-attic/ui.view.react": "@statewalker/ui.view.react",
+  "packages-attic/inline.view.react": "@statewalker/inline.view.react",
 };
 
 const manifests = () =>
