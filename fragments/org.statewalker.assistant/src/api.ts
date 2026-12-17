@@ -27,6 +27,14 @@ export const History = commandToken<Record<string, never>, { events: SessionEven
 export const ClearSession = commandToken<Record<string, never>, { events: SessionEvent[] }>(
   `${ID}/clear`,
 );
+/** One turn of a session another fragment keeps (A8: the chat fragment's sessions): its earlier
+ * events and the user's text; answers the events the turn adds, the user's first. The tools, the
+ * policy, the approvals, the agent plugins and the model provider are this fragment's, and the
+ * calls run as the caller. Not exposed: no agent runs turns. */
+export const RunTurn = commandToken<
+  { history: SessionEvent[]; text: string },
+  { events: SessionEvent[] }
+>(`${ID}/turn`);
 /** Opens the Chat view. */
 export const ShowChat = commandToken<Record<string, never>, { surfaceId: string }>(`${ID}/show`, {
   access: "read",

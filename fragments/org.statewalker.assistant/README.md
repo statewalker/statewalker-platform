@@ -5,6 +5,7 @@ The fragment `org.statewalker.assistant`: agent sessions on a fake model, whose 
 ## Provides
 
 - Commands, `org.statewalker.assistant/<local>`: `send` (`{ text }`: runs a turn, answers the events it added), `history`, `clear` (a new session), `show` (the Chat view); none of these is exposed to agents: no agent drives a session. `ask-user` (`{ title, question, fields? }`: a dialog form, its `{ answers }` or `{ cancelled }`; "unavailable" with no page) is exposed to agents and MCP as a read.
+- `turn` (`{ history, text }`: one turn of a session another fragment keeps, the chat fragment's; the events it adds, with this fragment's tools, policy, approvals, plugins and model provider; the calls run as the caller). Not exposed: no agent runs turns.
 - `get-context` (an agent's read, also MCP): what the open views describe, `{ views: [{ view, description, content }] }`, from the `AgentContext` adapters fragments provide (todos does; the chat describes nothing).
 - Agent plugins: the `AgentPlugin` adapters fragments provide (the planner) join every session; the fake model lists them on `plugins`; the model proxy gets their instructions as system messages.
 - The fake model: `tools` lists its tools (the commands exposed to `agent`, with their access level); `call <command> [<json>]` calls one, its arguments checked against the command's schema; anything else gets the help.
@@ -24,4 +25,4 @@ The assistant application (`apps/platform-model/apps/assistant.ts`) includes it.
 
 ## Test
 
-`tests/contract.test.ts`: the fragment and its api, no agent exposure. Sessions, tools, the policy and the Chat view run in `apps/platform-model/test/assistant.test.ts`. `pnpm test`.
+`tests/contract.test.ts`: the fragment and its api, no agent exposure. Sessions, tools, the policy, `turn` and the Chat view run in `apps/platform-model/test/assistant.test.ts`. `pnpm test`.

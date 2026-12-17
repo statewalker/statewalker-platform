@@ -10,7 +10,7 @@ test("the fragment is org.statewalker.assistant; its commands are under it, only
   const commands = Object.values(api)
     .map((v) => v as { kind?: unknown; id?: unknown; expose?: unknown })
     .filter((v) => typeof v === "object" && v?.kind === "command");
-  expect(commands.length).toBe(6);
+  expect(commands.length).toBe(7); // turn among them, for another fragment's sessions (A8)
   for (const c of commands) expect(String(c.id).startsWith(`${api.ID}/`), String(c.id)).toBe(true);
   expect(
     commands
