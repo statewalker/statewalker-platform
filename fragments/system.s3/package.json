@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The S3 core fragment (id `system.s3`): S3 buckets (under an optional prefix) mounted as projects' files over `@statewalker/core.storage-s3`'s backend, and the dialog that adds one.",
+  "description": "The S3 core fragment (id `system.s3`): S3 buckets (under an optional prefix) mounted as projects' files, the dialog that adds one, and the \"s3\" files backend (`./backend`) an application's host entries import.",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },
@@ -30,6 +30,12 @@
       "types": "./dist/api.d.ts",
       "import": "./dist/api.js",
       "default": "./dist/api.js"
+    },
+    "./backend": {
+      "source": "./src/backend.ts",
+      "types": "./dist/backend.d.ts",
+      "import": "./dist/backend.js",
+      "default": "./dist/backend.js"
     }
   },
   "files": [
@@ -47,13 +53,15 @@
     "format": "biome format --write ."
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "catalog:",
     "@statewalker/core.a2ui": "workspace:^",
     "@statewalker/core.kernel": "workspace:^",
-    "@statewalker/core.storage-s3": "workspace:^",
+    "@statewalker/core.runtime-storage": "workspace:^",
     "@statewalker/system.explorer": "workspace:^",
     "@statewalker/system.files": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
-    "@statewalker/system.workbench": "workspace:^"
+    "@statewalker/system.workbench": "workspace:^",
+    "@statewalker/webrun-files-s3": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",
@@ -62,5 +70,8 @@
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
-  "sideEffects": false
+  "sideEffects": [
+    "./src/backend.ts",
+    "./dist/backend.js"
+  ]
 }

@@ -51,7 +51,6 @@
     "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/core.edge": "workspace:^",
     "@statewalker/core.kernel": "workspace:^",
-    "@statewalker/core.storage-s3": "workspace:^",
     "@statewalker/db-sqlite-do": "catalog:"
   },
   "devDependencies": {

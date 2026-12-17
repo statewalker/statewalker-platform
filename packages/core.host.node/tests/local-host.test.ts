@@ -1,5 +1,5 @@
 // The cells in one process with a catalog of one fragment: sign-in, a runtime created and run
-// through the edge, its state kept across `sleep()`, and the Node files backend registered.
+// through the edge, its state kept across `sleep()`, and the Node files backend registered (no other).
 
 import {
   type Application,
@@ -45,6 +45,8 @@ test("a runtime is created and runs a command through the edge; sleep keeps its 
   expect(await run()).toEqual({ status: 200, body: { value: "echo: hi" } });
 });
 
-test("the in-process host registers the s3 backend, and ./backends the node one", () => {
-  expect(filesBackends()).toEqual(expect.arrayContaining(["s3", "node"]));
+test("./backends registers the node backend; the host registers no fragment's backend (no s3)", () => {
+  // ADR minimal-core (statewalker-root#836): S3 is system.s3's, enabled by an application's entries.
+  expect(filesBackends()).toContain("node");
+  expect(filesBackends()).not.toContain("s3");
 });
