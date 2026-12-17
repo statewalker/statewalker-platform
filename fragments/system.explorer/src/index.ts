@@ -17,11 +17,11 @@ import {
 import { FileContent, FileSelection, ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
-import { ID as EXPLORER, MOUNTS_VIEW } from "./api.ts";
-import { commands } from "./commands.ts";
-import { menus } from "./menus.ts";
-import { FilesState, MOUNTS_TYPE, State } from "./state.ts";
-import { views } from "./views.ts";
+import { ID as EXPLORER, MOUNTS_VIEW } from "./api.js";
+import { commands } from "./commands.js";
+import { menus } from "./menus.js";
+import { FilesState, MOUNTS_TYPE, State } from "./state.js";
+import { views } from "./views.js";
 
 const defaults = {
   showHidden: false,

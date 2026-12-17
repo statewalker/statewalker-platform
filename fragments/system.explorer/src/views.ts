@@ -52,9 +52,9 @@ import {
 import { L10n, type Translate } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import type { FileInfo } from "@statewalker/webrun-files";
-import { Drop, ID as EXPLORER, PROPERTIES_VIEW, Reveal } from "./api.ts";
-import { childUri, kindOf, locate, nameOf, parentUri, within } from "./paths.ts";
-import { EXPLORER_TYPE, MOUNTS_TYPE, PANEL_TYPE, PROPERTIES_TYPE, State } from "./state.ts";
+import { Drop, ID as EXPLORER, PROPERTIES_VIEW, Reveal } from "./api.js";
+import { childUri, kindOf, locate, nameOf, parentUri, within } from "./paths.js";
+import { EXPLORER_TYPE, MOUNTS_TYPE, PANEL_TYPE, PROPERTIES_TYPE, State } from "./state.js";
 
 /** The window a new explorer sends, before the page says what it shows. */
 const WINDOW = { start: 0, count: 200 };

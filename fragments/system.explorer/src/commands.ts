@@ -20,9 +20,9 @@ import {
   Refresh,
   Reveal,
   ShowExplorer,
-} from "./api.ts";
-import { kindOf, locate, parentUri } from "./paths.ts";
-import { EXPLORER_TYPE, PANEL_TYPE, PROPERTIES_TYPE, State, showExplorer } from "./state.ts";
+} from "./api.js";
+import { kindOf, locate, parentUri } from "./paths.js";
+import { EXPLORER_TYPE, PANEL_TYPE, PROPERTIES_TYPE, State, showExplorer } from "./state.js";
 
 const cancelled = { cancelled: true as const };
 const textsOf = (workspace: Workspace) => workspace.require(L10n).translator(EXPLORER);

@@ -19,6 +19,13 @@ import {
   vaultAgent,
 } from "@statewalker/core.vault";
 import {
+  Drop,
+  ID as EXPLORER,
+  NewPanel,
+  Properties,
+  ShowExplorer,
+} from "@statewalker/system.explorer/api";
+import {
   Copy,
   CopyTo,
   Delete,
@@ -56,13 +63,6 @@ import {
   OutlineOf,
   RecentNotes,
 } from "../fragments/org.statewalker.markdown/api.ts";
-import {
-  Drop,
-  ID as EXPLORER,
-  NewPanel,
-  Properties,
-  ShowExplorer,
-} from "../fragments/system.explorer/api.ts";
 import {
   AddConnection,
   EditConnection,

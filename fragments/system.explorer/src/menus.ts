@@ -33,7 +33,7 @@ import {
   Refresh,
   ShowExplorer,
   TITLE_MENU,
-} from "./api.ts";
+} from "./api.js";
 
 const FILE = ["file"];
 const FOLDERS = ["directory", "mount"];
