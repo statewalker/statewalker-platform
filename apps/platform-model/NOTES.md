@@ -75,7 +75,7 @@ for one adapter" from `porcelain-runtime-consolidation.md` §1; the views asked 
   record or natures yet).
 
 **Dropped for now:** natures, `ProjectBuilder`, `ProjectWatcher`, the VCS adapters
-(platform `packages/workspace.core/src/public/builders/`, `packages-attic/workspace-vcs.core`).
+(the deleted 0.9 `workspace.core` builders and `workspace-vcs.core`, statewalker-root#760; on npm).
 They fit as project-level providers with a `nature` condition next to `mime`; not tested here.
 
 ## 3. Fragments and the app runtime (`src/model/fragment.ts`, `src/cells/`, `src/hosts/worker.ts`)

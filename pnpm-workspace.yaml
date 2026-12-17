@@ -6,9 +6,7 @@ packages:
 
 catalog:
   "@changesets/cli": "^3.2.0"
-  "@json-render/core": ^0.22.0
   # React packages (packages-react/ only; packages/ stays React-free: scripts/check-no-react.mjs).
-  "@json-render/react": ^0.22.0
   "@radix-ui/react-alert-dialog": "^1.1.23"
   "@radix-ui/react-dialog": "^1.1.23"
   "@radix-ui/react-label": "^2.1.15"
@@ -16,8 +14,6 @@ catalog:
   "@radix-ui/react-select": "^2.3.7"
   "@radix-ui/react-separator": "^1.1.15"
   "@radix-ui/react-tabs": "^1.1.21"
-  "@tanstack/react-query": "^5.104.1"
-  "@testing-library/jest-dom": ^8.0.0
   "@testing-library/react": "^16.3.3"
   "@types/react": ^19.3.0
   "@types/react-dom": ^19.3.0
@@ -32,45 +28,20 @@ catalog:
   react-resizable-panels: ^4.14.2
   sonner: ^2.0.7
   tailwind-merge: ^3.7.0
-  "dockview-core": ^8.4.0
   # Tailwind CSS v4.
   tailwindcss: ^4.3.5
   "@tailwindcss/cli": ^4.3.5
-  "idb-keyval": "^6.3.0"
-  "@statewalker/webrun-builder": "^0.5.0"
-  "@statewalker/vcs-utils-node": "^0.4.0"
-  "@statewalker/vcs-workspace": "^0.4.0"
-  "@statewalker/vcs-working-tree": "^0.4.0"
-  "@statewalker/vcs-transport-adapters": "^0.4.0"
-  "@statewalker/vcs-transport": "^0.4.0"
-  "@statewalker/vcs-store-files": "^0.4.0"
-  "@statewalker/vcs-core": "^0.4.0"
-  "@statewalker/vcs-commands": "^0.4.0"
-  "@statewalker/webrun-site-builder": ^0.3.0
-  "@statewalker/webrun-modules": "^0.4.0"
-  # 0.1.7 and 0.2.0 on npm leak catalog:/workspace: specifiers and cannot install; 0.2.1 is clean.
-  "@statewalker/webrun-site-host": ^0.4.0
-  "@statewalker/shared-slots": ^0.2.0
-  # 0.4: call options with an AbortSignal (statewalker/statewalker-root#405).
-  "@statewalker/shared-commands": ^0.4.0
   "@statewalker/webrun-files-node": "^0.12.0"
-  "@statewalker/shared-logger-pino": ^0.1.0
   "@biomejs/biome": ^2.5.15
-  "@statewalker/shared-adapters": ^0.1.0
-  "@statewalker/shared-baseclass": ^0.1.0
-  "@statewalker/shared-logger": ^0.1.0
-  "@statewalker/shared-registry": ^0.1.0
   "@statewalker/webrun-files": "^0.12.0"
   "@statewalker/webrun-files-browser": "^0.12.0"
   "@statewalker/webrun-files-composite": "^0.12.0"
-  "@statewalker/webrun-files-http": "^0.12.0"
   "@statewalker/webrun-files-mem": "^0.12.0"
   "@statewalker/webrun-files-s3": "^0.12.0"
   "@types/node": ^26.6.4
   jsdom: ^31.0.0
   # apps/platform-model: the JavaScript fragment's parser, the image fragment's JPEG encoder
   # (statewalker-root#705).
-  "@lezer/common": ^1.5.6
   "@lezer/javascript": ^1.5.6
   jpeg-js: ^0.4.4
   rimraf: ^6.1.5
@@ -79,7 +50,6 @@ catalog:
   turbo: ^2.11.7
   typescript: ^7.0.2
   vitest: ^5.0.3
-  zod: ^4.6.5
   # apps/platform-model: S3 mounts (src/storage/s3, webrun-files-s3's peer).
   "@aws-sdk/client-s3": ^3.1032.0
   # The editors' fragments (CodeMirror, Portable Text, Markdown).
