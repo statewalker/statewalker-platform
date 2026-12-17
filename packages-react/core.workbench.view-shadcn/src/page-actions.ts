@@ -72,11 +72,32 @@ export function runPageItem(item: PageItem, uri?: string): boolean {
     return true;
   }
   if (item.page === "copy") {
-    void (async () => {
-      const answer = (await rt("run", item.command, args)) as { text?: string; uri?: string };
-      const text = answer?.text ?? answer?.uri;
-      if (typeof text === "string") await navigator.clipboard.writeText(text);
-    })().catch(notifyError);
+    const clipboard = navigator.clipboard as Clipboard | undefined;
+    const answer = (async () => {
+      const a = (await rt("run", item.command, args)) as { text?: string; uri?: string };
+      const text = a?.text ?? a?.uri;
+      if (typeof text !== "string") throw new Error(`${item.command} answered no text to copy`);
+      return text;
+    })();
+    if (!clipboard) {
+      void answer
+        .then(() => {
+          throw new Error("This page has no clipboard (it needs https or localhost)");
+        })
+        .catch(notifyError);
+      return true;
+    }
+    // Started now, in the click: Safari allows a write only within the gesture, so the text is
+    // promised to it (a ClipboardItem); without ClipboardItem, written when it comes.
+    const written =
+      typeof ClipboardItem === "function" && clipboard.write
+        ? clipboard.write([
+            new ClipboardItem({
+              "text/plain": answer.then((t) => new Blob([t], { type: "text/plain" })),
+            }),
+          ])
+        : answer.then((t) => clipboard.writeText(t));
+    void written.catch(notifyError);
     return true;
   }
   return false;

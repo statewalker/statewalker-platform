@@ -49,3 +49,40 @@ test("a refused copy becomes a notification", async () => {
     message: "Document is not focused",
   });
 });
+
+test("where ClipboardItem exists the write starts in the click, its text promised (Safari)", async () => {
+  let answer: (v: unknown) => void = () => {};
+  rt.mockReturnValue(new Promise((r) => (answer = r)));
+  const written: { items: unknown[] }[] = [];
+  const write = vi.fn(async (items: unknown[]) => void written.push({ items }));
+  class Item {
+    constructor(readonly parts: Record<string, Promise<Blob>>) {}
+  }
+  Object.defineProperty(globalThis, "ClipboardItem", { value: Item, configurable: true });
+  Object.defineProperty(navigator, "clipboard", {
+    value: { write, writeText },
+    configurable: true,
+  });
+  try {
+    runPageItem({ command: "system.files/copy-path", page: "copy" }, "resource://a/b.md");
+    expect(write).toHaveBeenCalledTimes(1); // before the command answered
+    answer({ uri: "resource://a/b.md" });
+    const item = written[0]?.items[0] as Item;
+    expect(await (await item.parts["text/plain"])?.text()).toBe("resource://a/b.md");
+    expect(writeText).not.toHaveBeenCalled();
+  } finally {
+    Reflect.deleteProperty(globalThis, "ClipboardItem");
+  }
+});
+
+test("no clipboard (an insecure origin) is said plainly", async () => {
+  rt.mockResolvedValueOnce({ text: "x" }).mockResolvedValueOnce(undefined);
+  Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+  runPageItem({ command: "org.statewalker.notes/copy", page: "copy" });
+  await settled();
+  await settled();
+  expect(rt).toHaveBeenLastCalledWith("run", "system.workbench/notify", {
+    level: "error",
+    message: "This page has no clipboard (it needs https or localhost)",
+  });
+});

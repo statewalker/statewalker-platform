@@ -1022,9 +1022,10 @@ theirs, and a runtime's own database storage stays the runtime's.
 - **Upload was the browser's file input** under the tree. It is now two commands: `files/upload
   { uri?, files: [{ name, base64 }] }` and `files/download { uri? } → { name, base64 }`. They are
   menu items with icons (the toolbar, File, and the context menu of folders and of files).
-  - A menu item may name what the page does around its command (`page: "upload" | "download"`,
-    web/page-actions.ts). Upload picks the files in the click (a user gesture, as the browser
-    asks) and sends them; Download saves the answer. An agent or the JSON API calls the commands
+  - A menu item may name what the page does around its command (`page: "upload" | "download" |
+    "copy"`, web/page-actions.ts). Upload picks the files in the click (a user gesture, as the
+    browser asks) and sends them; Download saves the answer; Copy writes the answer's `text` (else
+    `uri`) to the clipboard, the write started in the click with the text promised (Safari). An agent or the JSON API calls the commands
     with the files itself.
   - The explorer's client half (`FileTransfer`) is gone.
 
