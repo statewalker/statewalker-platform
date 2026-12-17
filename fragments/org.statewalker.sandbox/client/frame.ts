@@ -1,4 +1,4 @@
-// The shell's side of a sandbox's iframe: created on the sandbox's origin with the `sandbox`
+// The page's side of a sandbox's iframe (apps/sandbox's frame.ts, statewalker/statewalker-root#848): created on the sandbox's origin with the `sandbox`
 // attribute (scripts, and the iframe's own origin, which is never the shell's; no popups, no top
 // navigation, no forms, no modals), handed its two ports once it says it listens, and asked to run
 // scripts. The broker serves one port; the other carries runs and their results.
@@ -21,15 +21,15 @@ export interface SandboxFrameOptions {
   readonly broker: SandboxBroker;
   /** Where the iframe goes. */
   readonly container: HTMLElement;
-  /** The runtime page's path on the sandbox's origin. */
-  readonly path?: string;
+  /** The runtime page's path on the sandbox's origin (the fragment's asset `frame.html`). */
+  readonly path: string;
 }
 
 export function openSandboxFrame({
   origin,
   broker,
   container,
-  path = "/sandbox/index.html",
+  path,
 }: SandboxFrameOptions): SandboxFrame {
   if (origin === location.origin) throw new Error("a sandbox never runs on the shell's origin");
   const iframe = document.createElement("iframe");
@@ -85,7 +85,7 @@ export function openSandboxFrame({
     close() {
       window.removeEventListener("message", onReady);
       stopServing();
-      broker.close();
+      void broker.close();
       broke.port1.close();
       control.port1.close();
       iframe.remove();

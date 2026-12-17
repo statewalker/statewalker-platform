@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!-- The sandbox's page, on its own random origin: scripts only from its origin (the runtime) and
+         blob: (the user's script, evaluated as a module); no network, frames, workers, forms, images
+         or styles. Its only way out is the broker's MessagePort. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'"
+    />
+    <title>Sandbox runtime</title>
+    <script type="module" src="../runtime.js"></script>
+  </head>
+  <body></body>
+</html>

@@ -1337,6 +1337,76 @@ importers:
         specifier: 'catalog:'
         version: 5.0.3(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
+  fragments/org.statewalker.sandbox:
+    dependencies:
+      '@statewalker/cellb':
+        specifier: catalog:platform
+        version: 0.26.0(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)
+      '@statewalker/core.a2ui':
+        specifier: workspace:^
+        version: link:../../packages/core.a2ui
+      '@statewalker/core.kernel':
+        specifier: workspace:^
+        version: link:../../packages/core.kernel
+      '@statewalker/core.workbench.view-shadcn':
+        specifier: workspace:^
+        version: link:../../packages-react/core.workbench.view-shadcn
+      '@statewalker/system.workbench':
+        specifier: workspace:^
+        version: link:../system.workbench
+      '@statewalker/ui.view.shadcn':
+        specifier: workspace:^
+        version: link:../../packages-react/ui.view.shadcn
+      '@statewalker/webrun-files-mem':
+        specifier: 'catalog:'
+        version: 0.12.1
+      '@statewalker/webrun-views':
+        specifier: 'catalog:'
+        version: 0.3.0
+      '@statewalker/webrun-views-react':
+        specifier: 'catalog:'
+        version: 0.5.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+    devDependencies:
+      '@statewalker/core.access':
+        specifier: workspace:^
+        version: link:../../packages/core.access
+      '@statewalker/webrun-biscuit':
+        specifier: catalog:platform
+        version: 0.3.1
+      '@testing-library/react':
+        specifier: 'catalog:'
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.4
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: 'catalog:'
+        version: 19.3.0(@types/react@19.3.0)
+      jsdom:
+        specifier: 'catalog:'
+        version: 31.0.1(@noble/hashes@2.4.0)
+      react:
+        specifier: 'catalog:'
+        version: 19.3.1
+      react-dom:
+        specifier: 'catalog:'
+        version: 19.3.1(react@19.3.1)
+      rimraf:
+        specifier: 'catalog:'
+        version: 6.1.5
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.3(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
   fragments/org.statewalker.tally:
     dependencies:
       '@statewalker/core.a2ui':
@@ -13006,6 +13076,45 @@ snapshots:
       '@statewalker/webrun-site-builder': 0.3.1(@statewalker/webrun-files@0.12.1)
       esbuild: 0.28.2
       sharp: 0.35.5(@types/node@24.19.5)
+    transitivePeerDependencies:
+      - '@alchemy.run/cloudflare'
+      - alchemy
+      - bufferutil
+      - effect
+      - typescript
+      - utf-8-validate
+
+  '@statewalker/cellb@0.26.0(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)':
+    dependencies:
+      '@noble/hashes': 2.4.0
+      '@rivet-dev/durable-object-migrator': 1.0.3
+      '@sqlite.org/sqlite-wasm': 3.54.1-build1
+      '@statewalker/webrun-files': 0.12.1
+      '@statewalker/webrun-files-browser': 0.12.1
+      '@statewalker/webrun-files-mem': 0.12.1
+      '@statewalker/webrun-files-node': 0.12.1
+      '@statewalker/webrun-http-browser': 0.19.0
+      '@statewalker/webrun-http-streams': 0.8.2
+      '@statewalker/webrun-msgpack': 0.16.0
+      '@statewalker/webrun-rpc': 0.17.0
+      '@statewalker/webrun-streams': 0.6.2
+      '@statewalker/webrun-streams-ws': 0.5.3
+      acorn: 8.19.2
+      assert: 2.1.0
+      buffer: 6.0.3
+      capnp-es: 0.0.17(typescript@7.0.2)
+      devalue: 5.9.4
+      events: 3.3.0
+      path-browserify: 1.0.1
+      sqlite-vec: 0.1.9
+      util: 0.12.5
+      worker-timers: 8.0.34
+      ws: 8.23.1
+    optionalDependencies:
+      '@statewalker/webrun-modules': 0.4.0
+      '@statewalker/webrun-site-builder': 0.3.1(@statewalker/webrun-files@0.12.1)
+      esbuild: 0.28.2
+      sharp: 0.35.5(@types/node@26.6.4)
     transitivePeerDependencies:
       - '@alchemy.run/cloudflare'
       - alchemy

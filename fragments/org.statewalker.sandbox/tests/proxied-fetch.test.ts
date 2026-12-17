@@ -1,8 +1,8 @@
 // The sandbox's global `fetch`: each request goes to the broker, its answer becomes a Response.
 import { describe, expect, it } from "vitest";
-import type { BrokerClient } from "../src/broker-client.js";
-import type { ProxiedResponse } from "../src/protocol.js";
-import { proxiedFetch } from "../src/proxied-fetch.js";
+import type { BrokerClient } from "../client/broker-client.js";
+import type { ProxiedResponse } from "../client/protocol.js";
+import { proxiedFetch } from "../client/proxied-fetch.js";
 
 /** A broker client answering every fetch with `status` and a body. */
 function brokerAnswering(status: number) {

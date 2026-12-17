@@ -1,5 +1,5 @@
-// The sandbox's runtime: the page of the iframe on the sandbox's random origin
-// (`sandbox/index.html`, under a Content-Security-Policy with `connect-src 'none'`, so the page
+// The sandbox's runtime (apps/sandbox's runtime.ts, statewalker/statewalker-root#848): the page of
+// the iframe on the sandbox's random origin (the fragment's asset `frame.html`, under a Content-Security-Policy with `connect-src 'none'`, so the page
 // reaches no network by itself). It waits for its parent, the shell, to hand it two ports: one to
 // the broker, one for the shell's run requests. Each run evaluates the user's script as a Worker
 // module in CellB, a runtime of its own in this realm, with one binding, `BROKER` (JS RPC:

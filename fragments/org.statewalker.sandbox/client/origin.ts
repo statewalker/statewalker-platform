@@ -1,4 +1,4 @@
-// Where a sandbox's iframe is served: an origin of its own, new for every sandbox, so it shares
+// Where a sandbox's iframe is served (apps/sandbox's origin.ts, statewalker/statewalker-root#848): an origin of its own, new for every sandbox, so it shares
 // nothing with the shell or with another sandbox (storage, cookies, ServiceWorkers, the DOM).
 // On the loopback, a random subdomain of `localhost` (browsers resolve every `*.localhost` to the
 // loopback, and the same server answers it). Elsewhere, a template the host configures, `{id}` in
