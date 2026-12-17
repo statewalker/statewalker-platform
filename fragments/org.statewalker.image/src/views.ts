@@ -27,8 +27,8 @@ import {
 } from "@statewalker/core.kernel";
 import { FileContent } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { ID as IMAGE, type ImageMeta, MetaView, ThumbView } from "./api.ts";
-import { decodePng, encodeJpeg, scale } from "./codec.ts";
+import { ID as IMAGE, type ImageMeta, MetaView, ThumbView } from "./api.js";
+import { decodePng, encodeJpeg, scale } from "./codec.js";
 
 const Meta = adapterToken<View<Rendition & { body: ImageMeta }>>(`${IMAGE}/meta`);
 const Thumbnail = adapterToken<View<Rendition>>(`${IMAGE}/thumbnail`);
