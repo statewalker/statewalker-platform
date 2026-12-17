@@ -114,33 +114,46 @@ export function RunToolbar(props: ComponentProps) {
   );
 }
 
-/** The run's visits as tracks over time, an instance per track. */
+/** The run's visits over time, a track per instance (the session's window); with more tracks than
+ * it shows, the children's are summed up per group ("Item ×24 in Spread"). */
 export function FlameChart(props: ComponentProps) {
   const model = useModel(props.client, props.surfaceId) as Json;
   const act = actOn(props);
-  const tracks = (model.timeline?.tracks ?? []) as Json[];
+  const visits = (model.timeline?.visits ?? []) as Json[];
+  const groups = (model.timeline?.groups ?? []) as Json[];
+  const tracks = [...new Set(visits.map((v: Json) => v.instance as string))];
   return (
     <Panel name="Timeline" model={model}>
       {tracks.length === 0 ? <p className="text-muted-foreground">No visits</p> : null}
-      {tracks.map((track: Json) => (
-        <div key={track.instance ?? track.group} className="flex flex-wrap gap-1">
-          <span className="w-24 truncate text-muted-foreground">
-            {track.label ?? track.instance}
-          </span>
-          {(track.visits ?? []).map((v: Json) => (
-            <Button
-              key={`${v.state}-${v.visit}-${v.start}`}
-              size="sm"
-              variant="ghost"
-              data-visit={v.visit}
-              data-state={v.state}
-              onClick={() => act("pick", { instance: track.instance, state: v.state })}
-            >
-              {v.state}
-            </Button>
-          ))}
+      {tracks.map((instance) => (
+        <div key={instance} data-track={instance} className="flex flex-wrap items-center gap-1">
+          <span className="w-24 truncate text-muted-foreground">{instance}</span>
+          {visits
+            .filter((v: Json) => v.instance === instance)
+            .map((v: Json) => (
+              <Button
+                key={`${v.state}-${v.visit}-${v.from}`}
+                size="sm"
+                variant="ghost"
+                data-visit={v.visit}
+                data-state={v.state}
+                style={{ marginLeft: `${(v.depth ?? 0) * 4}px` }}
+                onClick={() => act("pick", { instance, state: v.state })}
+              >
+                {v.state}
+              </Button>
+            ))}
         </div>
       ))}
+      {groups.length ? (
+        <ul aria-label="Grouped tracks" className="text-muted-foreground">
+          {groups.map((g: Json) => (
+            <li key={g.key} data-group={g.key}>
+              {g.process} ×{g.instances} in {g.state}
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </Panel>
   );
 }

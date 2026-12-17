@@ -306,14 +306,17 @@ export const views = (f: Link) => [
           object.data.uploads = { ...uploads, [key]: [...(uploads[key] ?? []), staged] };
         });
       },
-      /** Reads an instance's file into the view's preview (`input`: the instance and the path). */
+      /** Reads an instance's file into the view's preview (`input`: the instance, the path, and
+       * `at`, a history entry's stamp, for the file as it was then). */
       async [A.read]({ object, input, scope }) {
         await guarded(object, async () => {
           const who = scope.runtime.principal();
           const instance = String(input.instance ?? "root");
           const path = String(input.path);
-          const text = await f.server.readFile(who, object.params.run, instance, path);
-          object.data.preview = { instance, path, text: text ?? null };
+          // at a history entry (`at`, a stamp), as it was then; now without
+          const at = typeof input.at === "string" ? input.at : undefined;
+          const text = await f.server.readFile(who, object.params.run, instance, path, at);
+          object.data.preview = { instance, path, text: text ?? null, ...(at ? { at } : {}) };
         });
       },
       async [A.answer]({ object, input, scope }) {
