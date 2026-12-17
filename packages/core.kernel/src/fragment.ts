@@ -79,7 +79,14 @@ export interface ServerContext {
   access: { check(uris: readonly string[]): Promise<Record<string, ResourceAccess>> };
   /** A FilesApi from the host's backends, opened once per spec while the instance is awake. */
   files(spec: FilesSpec): Promise<FilesApi>;
+  /** The instance's one alarm (its Durable Object's, statewalker/statewalker-root#785): when `at`
+   * (ms) comes, the host wakes the instance, evicted or not, and calls the fragment's server method
+   * `alarm` (`ALARM`) as the runtime's own work. A later `set` replaces it; `delete` clears it. */
+  alarm: { set(at: number): void; delete(): void };
 }
+
+/** The server method a fragment instance's alarm calls (`ServerContext.alarm`). */
+export const ALARM = "alarm";
 
 // biome-ignore lint/suspicious/noExplicitAny: a method's own parameters are checked where it is written
 export type ServerMethods = Record<string, (ctx: ServerContext, ...args: any[]) => unknown>;

@@ -7,6 +7,8 @@ import {
   command,
   commandToken,
   defineFragment,
+  defineServer,
+  type FragmentLink,
   newCatalog,
 } from "@statewalker/core.kernel";
 import { expect, test } from "vitest";
@@ -49,4 +51,63 @@ test("./backends registers the node backend; the host registers no fragment's ba
   // ADR minimal-core (statewalker-root#836): S3 is system.s3's, enabled by an application's entries.
   expect(filesBackends()).toContain("node");
   expect(filesBackends()).not.toContain("s3");
+});
+
+// A fragment instance's alarm (statewalker/statewalker-root#785): its server half sets it through
+// `ctx.alarm`; when it comes, the host wakes the instance (evicted or not) and calls its server
+// method `alarm`.
+const Wake = commandToken<{ at: number }, null>("org.example.sleeper/wake-at");
+const Woken = commandToken<Record<string, never>, number>("org.example.sleeper/woken");
+const sleeperServer = defineServer({
+  wakeAt: (ctx, at: number) => {
+    ctx.alarm.set(at);
+    return null;
+  },
+  woken: ({ kv }) => kv.get<number>("woken") ?? 0,
+  alarm: ({ kv }) => kv.put("woken", (kv.get<number>("woken") ?? 0) + 1),
+});
+const sleeper = defineFragment({
+  id: "org.example.sleeper",
+  version: "1.0.0",
+  server: sleeperServer,
+  contributes: (f: FragmentLink<typeof sleeperServer>) => [
+    command(Wake, async (_scope, { at }) => f.server.wakeAt(at)),
+    command(Woken, async () => f.server.woken()),
+  ],
+});
+const sleeperApp: Application = {
+  id: "org.example.app.sleeper",
+  version: "1.0.0",
+  fragments: [sleeper.id],
+};
+
+test("a fragment instance's alarm wakes it after an eviction and calls its server's alarm", async () => {
+  const h = localHost(newCatalog([sleeperApp], [sleeper]));
+  const RT = "alice/sleeper";
+  await h.api("runtime", RT, "create", { id: RT, owner: "alice", application: sleeperApp.id });
+  const run = (command: { id: string }, args: object = {}) =>
+    h.api("runtime", RT, "run", command.id, args);
+  const at = Date.now() + 60_000;
+  await run(Wake, { at });
+  expect(h.alarms()).toEqual({ [`fragment:${RT}/${sleeper.id}`]: at });
+  h.sleep();
+  await h.runAlarms(at - 1);
+  expect(await run(Woken)).toBe(0);
+  h.sleep();
+  await h.runAlarms(at);
+  expect(h.alarms()).toEqual({});
+  expect(await run(Woken)).toBe(1);
+});
+
+test("a fragment instance's alarm fires by itself when it comes, as a Durable Object's does", async () => {
+  const h = localHost(newCatalog([sleeperApp], [sleeper]));
+  const RT = "alice/sleeper";
+  await h.api("runtime", RT, "create", { id: RT, owner: "alice", application: sleeperApp.id });
+  const run = (command: { id: string }, args: object = {}) =>
+    h.api("runtime", RT, "run", command.id, args);
+  await run(Wake, { at: Date.now() + 50 });
+  h.sleep();
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(h.alarms()).toEqual({});
+  expect(await run(Woken)).toBe(1);
 });
