@@ -37,7 +37,13 @@ const messages = (host: string, locale: string): Record<string, string> =>
 
 test("the translated fragments are found", () => {
   expect(hosts).toEqual(
-    expect.arrayContaining(["system.files", "system.explorer", "system.s3", "system.workbench"]),
+    expect.arrayContaining([
+      "system.files",
+      "system.explorer",
+      "system.s3",
+      "system.workbench",
+      "org.statewalker.chat",
+    ]),
   );
 });
 

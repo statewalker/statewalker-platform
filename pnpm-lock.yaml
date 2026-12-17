@@ -303,6 +303,9 @@ importers:
       '@statewalker/fragment.chat':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.chat
+      '@statewalker/fragment.chat.l10n':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.chat.l10n
       '@statewalker/fragment.fsm-process':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.fsm-process
@@ -637,6 +640,28 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.0.3(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
+  fragments/org.statewalker.chat.l10n:
+    dependencies:
+      '@statewalker/core.kernel':
+        specifier: workspace:^
+        version: link:../../packages/core.kernel
+      '@statewalker/fragment.chat':
+        specifier: workspace:^
+        version: link:../org.statewalker.chat
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.4
+      rimraf:
+        specifier: 'catalog:'
+        version: 6.1.5
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
 
   fragments/org.statewalker.fsm-process:
     dependencies:

@@ -334,6 +334,7 @@ package per language). Each depends on `core.kernel` and its host fragment (for 
 | `org.statewalker.markdown` | `org.statewalker.markdown.l10n` | de, fr, ru | `apps/platform-model` |
 | `org.statewalker.image` | `org.statewalker.image.l10n` | de, fr, ru | `apps/platform-model` |
 | `org.statewalker.notes` | `org.statewalker.notes.l10n` | fr | `apps/platform-model` |
+| `org.statewalker.chat` | `org.statewalker.chat.l10n` | de, fr, ru | `apps/platform-model` (chat app) |
 
 ## 6. The repository's own checks
 

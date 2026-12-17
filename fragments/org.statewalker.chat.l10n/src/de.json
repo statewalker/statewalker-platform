@@ -1,0 +1,21 @@
+{
+  "error.empty": "Nichts zu senden",
+  "error.title": "Ein Titel darf nicht leer sein",
+  "session.agent": "Agent",
+  "session.empty": "Beginnen Sie das Gespräch",
+  "session.placeholder": "Fragen Sie etwas",
+  "session.send": "Senden",
+  "session.thinking": "Denkt nach…",
+  "session.tool": "Werkzeug",
+  "session.untitled": "Neuer Chat",
+  "session.you": "Sie",
+  "sessions.cancel": "Abbrechen",
+  "sessions.delete": "Löschen",
+  "sessions.empty": "Noch keine Chats",
+  "sessions.new": "Neuer Chat",
+  "sessions.rename": "Umbenennen",
+  "sessions.save": "Speichern",
+  "sessions.title": "Chats",
+  "menus.view.org.statewalker.chat/sessions": "Chats",
+  "menus.file.org.statewalker.chat/new": "Neuer Chat"
+}
