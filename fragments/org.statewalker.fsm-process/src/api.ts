@@ -23,13 +23,30 @@ export const START_TYPE = `${ID}/start`;
 export const RUNS_TYPE = `${ID}/runs`;
 export const RUN_TYPE = `${ID}/run`;
 
-/** The engine's custom components for these surfaces (fsm-process.view.react), drawn by the
- * fragment's client half once it has one (#785); until then the views use the basic catalog. */
+/** The engine's custom components for these surfaces, drawn by the fragment's client half
+ * (`client/client.tsx`, on the shadcn kit) until the engine's own renderer is on npm (#785). The
+ * Start form uses the basic catalog, as the engine's does. */
 export const EXPLORER_COMPONENTS = {
   library: "ProcessLibrary",
   runs: "RunList",
   run: "RunView",
 } as const;
+
+/** The start of each view's id: `<prefix><user>` (and `-<process>` or `-<run>`), so each member
+ * has their own. */
+export const viewPrefixes = {
+  library: "fsm-processes-",
+  start: "fsm-start-",
+  runs: "fsm-runs-",
+  run: "fsm-run-",
+} as const;
+
+/** What the member a view is opened for may do on it (the engine's policy, by their level). */
+export interface Can {
+  answer: boolean;
+  cancel: boolean;
+  terminate: boolean;
+}
 
 /** The actions, by surface, as the engine's explorer names them; `answer` and `decline` are the
  * run's requests', which the engine answers on its state views (here on the run's view until

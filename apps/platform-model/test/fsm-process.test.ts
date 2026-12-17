@@ -272,3 +272,31 @@ test("a writer may not terminate, even its own run", async () => {
   const listed = (await call(bob, "run", ListRuns.id, {})).value;
   expect(listed[0]).toMatchObject({ run: own.run, status: "running" });
 }, 60_000);
+
+test("each member's run view says what that member may do; the surfaces are the client half's components", async () => {
+  const RT = "alice/can";
+  const { h, call, token: alice } = await setup(RT, "alice");
+  expect((await call(alice, "share", "bob", "write")).status).toBe(200);
+  expect((await call(alice, "share", "carol", "read")).status).toBe(200);
+  const [bob, carol] = await Promise.all([h.login("bob"), h.login("carol")]);
+  const started = (
+    await call(bob, "run", StartRun.id, { process: "review", params: { title: "B" } })
+  ).value;
+  const canOf = async (token: string, user: string) => {
+    const tab = new Subscriber(user, await h.connectWith(token, RT));
+    const { surfaceId } = (await call(token, "run", OpenRun.id, { run: started.run })).value;
+    expect(surfaceId).toBe(`fsm-run-${user}-${started.run}`);
+    await tab.until(() => tab.model(surfaceId)?.can);
+    return { tab, surfaceId, can: tab.model(surfaceId).can };
+  };
+  expect((await canOf(alice, "alice")).can).toEqual({ answer: true, cancel: true, terminate: true });
+  expect((await canOf(bob, "bob")).can).toEqual({ answer: true, cancel: true, terminate: false });
+  const reader = await canOf(carol, "carol");
+  expect(reader.can).toEqual({ answer: false, cancel: false, terminate: false });
+  // the run view is the client half's RunView, its texts in labels
+  expect(reader.tab.model(reader.surfaceId).labels).toMatchObject({
+    cancel: "Cancel the run",
+    terminate: "Terminate the run",
+  });
+  expect(reader.tab.model(reader.surfaceId).title).toBe(`review ${started.run}`);
+}, 60_000);

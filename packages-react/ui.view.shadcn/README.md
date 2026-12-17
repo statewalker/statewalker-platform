@@ -4,7 +4,7 @@ Shadcn/ui primitives and the `cn()` class-merging helper, one package for the pl
 
 ## Provides
 
-- `@statewalker/ui.view.shadcn`: the [shadcn/ui](https://ui.shadcn.com/) components (Radix-based React primitives): Button, Badge, Checkbox, Dialog, AlertDialog, Card, Tabs, Select, Input, Textarea, Label, Separator, ScrollArea, Collapsible, Tooltip, Avatar, the `Resizable*` panels, Menubar, DropdownMenu, ContextMenu, Command and Sonner's `Toaster` and `toast`; `cn()`; two of its own, `Icon` (Lucide icons by name, file-type icons, an asset mask) and `PointMenu` (a menu at a point, over DropdownMenu, sized for touch).
+- `@statewalker/ui.view.shadcn`: the [shadcn/ui](https://ui.shadcn.com/) components (Radix-based React primitives): Button, Badge, Checkbox, Dialog, AlertDialog, Alert, Card, Table, Tabs, Select, Input, Textarea, Label, Separator, ScrollArea, Collapsible, Tooltip, Avatar, the `Resizable*` panels, Menubar, DropdownMenu, ContextMenu, Command and Sonner's `Toaster` and `toast`; `cn()`; two of its own, `Icon` (Lucide icons by name, file-type icons, an asset mask) and `PointMenu` (a menu at a point, over DropdownMenu, sized for touch).
 - `@statewalker/ui.view.shadcn/styles`: `src/styles.css`, Tailwind v4 `@source` globs for the classes this package uses.
 
 It owns no slots and no commands.

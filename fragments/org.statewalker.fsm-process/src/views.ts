@@ -1,8 +1,9 @@
 // The explorer's surfaces as view types (ADR fsm-process-engine-as-fragment, points 3 and 4): the
 // library, the Start form, the runs and one run, each opened per principal, each its own panel.
 // A view reads as the principal it was opened for (its params); an action acts as its caller.
-// They keep the engine explorer's fields and actions; their components are the basic catalog's
-// until the client half draws the engine's own (`EXPLORER_COMPONENTS`, #785).
+// They keep the engine explorer's fields and actions. The library, the runs and the run are each
+// one component of the client half (`EXPLORER_COMPONENTS`); the Start form is basic components,
+// as the engine's is. Their texts come from the fragment's translations (`labels`).
 
 import {
   type CommandScope,
@@ -11,32 +12,53 @@ import {
   viewType,
   type Workspace,
 } from "@statewalker/core.kernel";
-import { act, bind, column, divider, field, list, row, text } from "@statewalker/core.kernel/a2ui";
+import { act, bind, column, field, row, text } from "@statewalker/core.kernel/a2ui";
 import type { View } from "@statewalker/core.kernel/views";
+import { L10n } from "@statewalker/system.l10n/api";
 import {
   EXPLORER_ACTIONS as A,
+  EXPLORER_COMPONENTS as C,
+  type Can,
+  ID,
   LIBRARY_TYPE,
   type LibraryProcess,
+  viewPrefixes as P,
   RUN_TYPE,
   RUNS_TYPE,
+  type RunInfo,
   START_TYPE,
 } from "./api.js";
-import { PARAMETERS } from "./engine.js";
+import { type Actor, levelPolicy, PARAMETERS } from "./engine.js";
 import type { Link } from "./server.js";
 
 /** A user id as a part of a view id. */
 const part = (s: string) => s.toLowerCase().replace(/[^a-z0-9-]+/g, "-");
 
 export const viewIds = {
-  library: (user: string) => `fsm-processes-${part(user)}`,
-  start: (user: string, process: string) => `fsm-start-${part(user)}-${part(process)}`,
-  runs: (user: string) => `fsm-runs-${part(user)}`,
-  run: (user: string, run: string) => `fsm-run-${part(user)}-${part(run)}`,
+  library: (user: string) => `${P.library}${part(user)}`,
+  start: (user: string, process: string) => `${P.start}${part(user)}-${part(process)}`,
+  runs: (user: string) => `${P.runs}${part(user)}`,
+  run: (user: string, run: string) => `${P.run}${part(user)}-${part(run)}`,
 };
 
 /** Who a view reads as: the principal it was opened for. Its level is the one it had then;
  * #787 reads it from the access list at each load. */
 const ownerOf = (view: View): Principal => ({ user: view.params.user, level: view.params.level });
+
+/** What the view's member may do on `run`, by the engine's policy for their level. */
+const canOn = (view: View, run: RunInfo): Can => {
+  const who = ownerOf(view);
+  const policy = levelPolicy({ [who.user]: who.level });
+  const actor: Actor = { kind: "person", id: who.user };
+  const target = { run: run.run, owner: run.owner.id };
+  return {
+    answer: policy.can(actor, "run.answer", target),
+    cancel: policy.can(actor, "run.cancel", target),
+    terminate: policy.can(actor, "run.terminate", target),
+  };
+};
+
+export const textsOf = (workspace: Workspace) => workspace.require(L10n).translator(ID);
 
 /** Opens one of this fragment's views for the caller of `scope`. */
 export async function openFor(
@@ -75,21 +97,18 @@ const guarded = async (object: View, act: () => Promise<unknown>) => {
 export const views = (f: Link) => [
   viewType({
     type: LIBRARY_TYPE,
-    data: ["processes", "status"],
-    async load(object) {
+    data: ["title", "labels", "processes", "status"],
+    async load(object, { workspace }) {
+      const t = await textsOf(workspace);
+      object.data.title = t("library.title", "Processes");
+      object.data.labels = {
+        start: t("library.start", "Start"),
+        empty: t("library.empty", "No process you may start"),
+      };
       object.data.processes = await f.server.processes(ownerOf(object));
       object.data.status ??= "";
     },
-    components: () => [
-      column("root", ["title", "status", "processes"]),
-      text("title", "Processes", "h4"),
-      text("status", bind("/status"), "caption"),
-      list("processes", "process", "/processes"),
-      row("process", ["process.name", "process.description", "process.choose"]),
-      text("process.name", bind("name")),
-      text("process.description", bind("description"), "caption"),
-      ...act("process.choose", "Start…", A.choose, { process: bind("name") }),
-    ],
+    components: () => [{ id: "root", component: C.library }],
     actions: {
       async [A.choose]({ object, input, scope }) {
         await guarded(object, () =>
@@ -104,13 +123,24 @@ export const views = (f: Link) => [
     type: START_TYPE,
     // each parameter's draft at /draft/<name>, as the engine's Start form has it
     fields: PARAMETERS.map(draftField),
-    data: ["process", "status"],
-    async load(object) {
+    data: ["title", "labels", "process", "status"],
+    async load(object, { workspace }) {
+      const t = await textsOf(workspace);
       const processes: LibraryProcess[] = await f.server.processes(ownerOf(object));
       const process = processes.find((p) => p.name === object.params.process);
       if (!process) throw new RangeError(`No process ${object.params.process} to start`);
       const { name, hash, version, description, parameters, required } = process;
       object.data.process = { name, hash, version, description, parameters, required };
+      object.data.title = t("start.title", "Start {process}", { process: name });
+      object.data.labels = {
+        start: t("start.start", "Start"),
+        ...Object.fromEntries(
+          parameters.map((p) => [
+            p,
+            required.includes(p) ? t("start.required", "{name} (required)", { name: p }) : p,
+          ]),
+        ),
+      };
       object.data.status ??= "";
       for (const p of parameters) object.fields[draftField(p)] ??= "";
     },
@@ -122,11 +152,13 @@ export const views = (f: Link) => [
         "actions",
         "status",
       ]),
-      text("title", bind("/process/name"), "h4"),
+      text("title", bind("/title"), "h4"),
       text("description", bind("/process/description"), "caption"),
-      ...parametersOf(object).map((p) => field(draftId(p), p, bind(`/${draftField(p)}`))),
+      ...parametersOf(object).map((p) =>
+        field(draftId(p), bind(`/labels/${p}`), bind(`/${draftField(p)}`)),
+      ),
       row("actions", ["start"]),
-      ...act("start", "Start", A.start, {}, "primary"),
+      ...act("start", bind("/labels/start"), A.start, {}, "primary"),
       text("status", bind("/status"), "caption"),
     ],
     actions: {
@@ -145,23 +177,24 @@ export const views = (f: Link) => [
   }),
   viewType({
     type: RUNS_TYPE,
-    data: ["runs", "page", "status"],
-    async load(object) {
+    data: ["title", "labels", "runs", "page", "status"],
+    async load(object, { workspace }) {
+      const t = await textsOf(workspace);
+      object.data.title = t("runs.title", "Runs");
+      object.data.labels = {
+        process: t("runs.process", "Process"),
+        status: t("runs.status", "Status"),
+        requests: t("runs.requests", "Open requests"),
+        owner: t("runs.owner", "Started by"),
+        open: t("runs.open", "Open run"),
+        empty: t("runs.empty", "No runs yet"),
+      };
       const runs = await f.server.runs(ownerOf(object));
       object.data.page = { total: runs.length };
       object.data.runs = runs;
       object.data.status ??= "";
     },
-    components: () => [
-      column("root", ["title", "status", "runs"]),
-      text("title", "Runs", "h4"),
-      text("status", bind("/status"), "caption"),
-      list("runs", "entry", "/runs"),
-      row("entry", ["entry.process", "entry.status", "entry.open"]),
-      text("entry.process", bind("process")),
-      text("entry.status", bind("status"), "caption"),
-      ...act("entry.open", "Open", A.open, { run: bind("run") }),
-    ],
+    components: () => [{ id: "root", component: C.runs }],
     actions: {
       async [A.open]({ object, input, scope }) {
         await guarded(object, () =>
@@ -172,27 +205,33 @@ export const views = (f: Link) => [
   }),
   viewType({
     type: RUN_TYPE,
-    data: ["run", "instances", "requests", "charts", "status"],
-    async load(object) {
+    data: ["title", "labels", "run", "instances", "requests", "charts", "can", "status"],
+    async load(object, { workspace }) {
+      const t = await textsOf(workspace);
       const model = await f.server.run(ownerOf(object), object.params.run);
+      object.data.title = `${model.run.process} ${model.run.run}`;
+      object.data.labels = {
+        states: t("run.states", "Active states"),
+        requests: t("run.requests", "Requests"),
+        approve: t("run.approve", "Approve"),
+        reject: t("run.reject", "Reject"),
+        submit: t("run.submit", "Submit"),
+        answer: t("run.answer", "Answer"),
+        reason: t("run.reason", "Reason"),
+        decline: t("run.decline", "Decline"),
+        cancel: t("run.cancel", "Cancel the run"),
+        terminate: t("run.terminate", "Terminate the run"),
+        confirm: t("run.confirm", "Terminate this run? It ends at once, wherever it is."),
+        keep: t("run.keep", "Keep it running"),
+      };
       object.data.run = model.run;
       object.data.instances = model.instances;
       object.data.requests = model.requests;
       object.data.charts = {};
+      object.data.can = canOn(object, model.run);
       object.data.status ??= "";
     },
-    components: () => [
-      column("root", ["title", "state", "requests.title", "requests", "divider", "actions"]),
-      text("title", bind("/run/process"), "h4"),
-      text("state", bind("/run/status"), "caption"),
-      text("requests.title", "Open requests", "h5"),
-      list("requests", "request", "/requests"),
-      text("request", bind("message")),
-      divider("divider"),
-      row("actions", ["cancel", "terminate"]),
-      ...act("cancel", "Cancel", A.cancel, { run: bind("/run/run") }),
-      ...act("terminate", "Terminate", A.terminate, { run: bind("/run/run") }, "borderless"),
-    ],
+    components: () => [{ id: "root", component: C.run }],
     actions: {
       async [A.cancel]({ object, scope }) {
         await guarded(object, async () => {

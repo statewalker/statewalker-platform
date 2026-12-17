@@ -224,7 +224,8 @@ with: `useT`, `useModel`, `runOn`, `useContextMenu`, `MenuItem`, `useDrop`, `DRA
 `dockview-react`, React.
 
 **Used by.** Both apps' `web/main.tsx` (`startPage`); the client halves of `system.explorer`,
-`org.statewalker.notes` and `org.statewalker.sandbox` (the hooks).
+`org.statewalker.notes`, `org.statewalker.sandbox` and `org.statewalker.fsm-process` (the
+hooks).
 
 ### ui.view.shadcn
 
@@ -235,7 +236,8 @@ halves. Published (to be renamed `core.ui.view-shadcn` at its next release).
 **Requires.** Radix, `class-variance-authority`, `tailwind-merge`, `lucide-react`; React as a peer.
 
 **Used by.** `core.workbench.view-shadcn`; the client halves of `system.explorer`,
-`org.statewalker.notes`, `.portable-text`, `.sandbox`; both apps (styles).
+`org.statewalker.notes`, `.portable-text`, `.sandbox`, `.fsm-process` (its `Table` and `Alert`);
+both apps (styles).
 
 ### devkit.app-shell.node
 
@@ -289,7 +291,7 @@ applications list `.` in their catalog. "Requires" names the fragments and runti
 | `org.statewalker.chat` | Many agent sessions (sandclaw's chat-mini), each turn run through the assistant's `RunTurn`; a Sessions view and a view per session, drawn by its client half with the shadcn kit. | — | `org.statewalker.assistant/api`, `system.l10n`; `Views`; client half: `core.workbench.view-shadcn`, `ui.view.shadcn` | `apps/platform-model` (chat app) |
 | `org.statewalker.wiki` | Every top-level folder of a project is a wiki that indexes itself when used: the sections of its Markdown and text files, in its instance. Search ranks them (BM25) and cites `[[/<path>#<section>]]`. `ask` answers from them through the model proxy (or quotes them), keeping only verified citations, and answers and reports are saved as frozen snapshots. Search, ask and the list of wikis are agents' and MCP's reads, and an agent plugin points sessions at them. The wiki viewer (answers with citation chips, cited sections, saved answers and reports) is its client half. | — | `system.files` (`ProjectFiles`, `OpenResource`), `system.l10n`, `org.statewalker.assistant/api` (`AgentPlugin`), `org.statewalker.model-proxy/api`; `Views`; client half: `core.workbench.view-shadcn`, `ui.view.shadcn` | `apps/platform-model` (chat app) |
 | `org.statewalker.peershare` | Local HTTP services shared with invited Guests (sandclaw's PeerShare): each member's Sharer (a name and the Services, `bridged` or `direct` by httpeers-share's target rules) in its instance, commands for people only, a Sharer view and a Guest view whose data models give the page the Services, the relay and the Invite page. The mesh runs in the page (`client/mesh/`): the Sharer is the hub of its own mesh, Guests join with one-time Invites, and Services are served and probed through the local proxy or directly. Its client half draws the Sharer and the Guest with the shadcn kit; a Guest opens each Service in a session origin of its own, served by the session shell (`shell/`, built into its assets): `ps-<name>.localhost` on the loopback, a deployment's zone elsewhere. | — | `system.l10n`; `Views`; `@statewalker/httpeers-share`, `-hub`, `-member`, `-libp2p`, `-access`, `-core`, `webrun-http-browser`; client half: `core.workbench.view-shadcn`, `ui.view.shadcn` | `apps/platform-model` (PeerShare app) |
-| `org.statewalker.fsm-process` | The FSM process explorer's surfaces as views per principal, over a stand-in engine until `fsm-process.core` lands (statewalker/statewalker-root#785). | — | `Views` | `apps/platform-model` (catalog only) |
+| `org.statewalker.fsm-process` | The FSM process explorer's surfaces as views per principal (the library, a Start form, the runs, a run whose requests are answered or declined, cancelled or terminated), drawn by its client half with the shadcn kit, over a stand-in engine until `fsm-process.core` lands (statewalker/statewalker-root#785). | — | `system.l10n`; `L10n`, `Views`; client half: `core.workbench.view-shadcn`, `ui.view.shadcn` | `apps/platform-model` (catalog only) |
 
 ## 4. Applications (`apps/`)
 

@@ -1,5 +1,11 @@
 export { cn } from "../internal/cn.js";
 export {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+  alertVariants,
+} from "../internal/components/alert.js";
+export {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -126,6 +132,16 @@ export {
 } from "../internal/components/select.js";
 export { Separator } from "../internal/components/separator.js";
 export { Toaster, type ToasterProps, toast } from "../internal/components/sonner.js";
+export {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableFooter,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "../internal/components/table.js";
 export {
   Tabs,
   TabsContent,
