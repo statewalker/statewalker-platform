@@ -261,8 +261,8 @@ export const views = (f: Link) => [
           ]),
         ),
       );
-      // the files staged for each open files request, by its key (an answer names them)
-      const open = new Set(model.requests.map((q) => q.key));
+      // the files staged for each open files request, by `<instance>/<key>` (an answer names them)
+      const open = new Set(model.requests.map((q) => stagedKey(q.instance, q.key)));
       object.data.uploads = Object.fromEntries(
         Object.entries((object.data.uploads ?? {}) as Record<string, unknown[]>).filter(([k]) =>
           open.has(k),
@@ -294,16 +294,23 @@ export const views = (f: Link) => [
        * base64); the answer names the files staged. A file the request does not accept is
        * refused before anything is kept. */
       async [A.upload]({ object, input, scope }) {
+        /** The first open request `key` of the run (an input naming no instance). */
+        const requestOf = async (who: Principal, key: string) =>
+          (await f.server.run(who, object.params.run)).requests.find((q) => q.key === key);
         await guarded(object, async () => {
           const who = scope.runtime.principal();
           const key = String(input.key);
-          const staged = await f.server.upload(who, object.params.run, key, {
+          const instance = typeof input.instance === "string" ? input.instance : undefined;
+          const file = {
             name: String(input.name),
             type: String(input.type ?? ""),
             data: String(input.data ?? ""),
-          });
+          };
+          const staged = await f.server.upload(who, object.params.run, key, file, instance);
+          // kept under the instance whose request it was staged for (the server found it)
+          const at = stagedKey(instance ?? (await requestOf(who, key))?.instance ?? "root", key);
           const uploads = (object.data.uploads ?? {}) as Record<string, unknown[]>;
-          object.data.uploads = { ...uploads, [key]: [...(uploads[key] ?? []), staged] };
+          object.data.uploads = { ...uploads, [at]: [...(uploads[at] ?? []), staged] };
         });
       },
       /** Reads an instance's file into the view's preview (`input`: the instance, the path, and
@@ -320,13 +327,16 @@ export const views = (f: Link) => [
         });
       },
       async [A.answer]({ object, input, scope }) {
+        const requestOf = async (who: Principal, key: string) =>
+          (await f.server.run(who, object.params.run)).requests.find((q) => q.key === key);
         await guarded(object, async () => {
           const who = scope.runtime.principal();
           const key = String(input.key);
-          // a files request answered without a value: the files staged for it
-          const staged = ((object.data.uploads ?? {}) as Record<string, unknown[]>)[key];
-          const value = input.value === undefined && staged ? { files: staged } : input.value;
           const instance = typeof input.instance === "string" ? input.instance : undefined;
+          // a files request answered without a value: the files staged for it
+          const at = stagedKey(instance ?? (await requestOf(who, key))?.instance ?? "root", key);
+          const staged = ((object.data.uploads ?? {}) as Record<string, unknown[]>)[at];
+          const value = input.value === undefined && staged ? { files: staged } : input.value;
           await f.server.answer(who, object.params.run, key, value, instance);
           await refresh(scope.workspace, object.id);
         });
@@ -343,6 +353,9 @@ export const views = (f: Link) => [
     },
   }),
 ];
+
+/** Where the run view keeps the files staged for a request: by its instance and key. */
+const stagedKey = (instance: string, key: string) => `${instance}/${key}`;
 
 const draftField = (parameter: string) => `draft/${parameter}`;
 const draftId = (parameter: string) => `draft.${part(parameter)}`;

@@ -208,12 +208,22 @@ export const server = defineServer({
     await host.settle(run);
     return api.run(run);
   },
-  /** Stages a file for the run's open files request `key`, as the caller: checked against the
-   * request's limits (its `accept`, sizes). Returns the staged upload an answer names. */
-  upload: async (ctx, who: Principal, run: string, key: string, file: UploadedFile) => {
+  /** Stages a file for the run's open files request `key` (of instance `of`, when several
+   * instances ask it), as the caller: checked against the request's limits (its `accept`, sizes).
+   * Returns the staged upload an answer names. */
+  upload: async (
+    ctx,
+    who: Principal,
+    run: string,
+    key: string,
+    file: UploadedFile,
+    of?: string,
+  ) => {
     const host = await engineOf(ctx);
     const api = host.as(who);
-    const request = (await openRequests(api, run)).find((q) => q.key === key);
+    const request = (await openRequests(api, run)).find(
+      (q) => q.key === key && (of === undefined || q.instance === of),
+    );
     if (!request) throw new RangeError(`No request ${key}`);
     const bytes = bytesOf(file.data);
     const { instance, state } = request;

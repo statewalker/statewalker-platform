@@ -570,10 +570,10 @@ test("answers requests of every kind: questions, files, approval, with a file pr
   });
   await t.act(view, "upload", file("tool.exe", "application/octet-stream", "MZ"));
   await t.until(() => /is not one of \.txt/.test(t.model(view).status));
-  expect(t.model(view).uploads?.receipt).toBeUndefined();
+  expect(t.model(view).uploads?.["root/receipt"]).toBeUndefined();
   // an accepted one is staged and submitted
   await t.act(view, "upload", file("receipt.txt", "text/plain", "Basel 42.50"));
-  await t.until(() => t.model(view).uploads?.receipt?.length === 1);
+  await t.until(() => t.model(view).uploads?.["root/receipt"]?.length === 1);
   await t.act(view, "answer", { key: "receipt" });
   await t.until(() => activeStates(t, view).includes("Approve"));
   // the summary the run shows, read into the run's preview

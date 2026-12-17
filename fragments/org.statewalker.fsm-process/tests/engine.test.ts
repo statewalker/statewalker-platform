@@ -245,3 +245,12 @@ test("a definition starts paused from the debugger; Run control steps, continues
   expect((await read("timeline")).models.timeline?.timeline).toBeTruthy();
   expect((await read("tree")).models.tree?.tree).toMatchObject({ instance: "root" });
 }, 30_000);
+
+test("an upload is staged for the request of the instance it names, not another's of the same key", async () => {
+  const { call } = instance();
+  const run = await call("start", bob, "review", { title: "Q4" });
+  const file = { name: "a.txt", type: "text/plain", data: btoa("a") };
+  await expect(call("upload", bob, run.run, "approved", file, "root.9")).rejects.toThrow(
+    /No request approved/,
+  );
+});

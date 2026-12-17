@@ -395,7 +395,7 @@ it("RunView: a files request shows what it staged and submits it; a shown file o
     can: { answer: true, cancel: true, terminate: false, debug: false },
     instances: [],
     requests: [{ ...request, key: "receipt", kind: "files", message: "Attach the receipt" }],
-    uploads: { receipt: [{ name: "receipt.txt" }] },
+    uploads: { "root/receipt": [{ name: "receipt.txt" }] },
     shown: [{ instance: "root", key: "summary", path: "summary.md", label: "Summary" }],
     status: "",
   });
@@ -408,4 +408,27 @@ it("RunView: a files request shows what it staged and submits it; a shown file o
     name: "read",
     context: { instance: "root", path: "summary.md" },
   });
+});
+
+it("RunView: two instances' files requests of one key each keep and submit their own files", () => {
+  const { props, run } = clientWith({
+    labels: { ...labels, upload: "Upload", done: "done" },
+    run: expense,
+    can: { answer: true, cancel: true, terminate: false, debug: false },
+    instances: [],
+    requests: [
+      { ...request, instance: "root.1", key: "doc", kind: "files", message: "First doc" },
+      { ...request, instance: "root.2", key: "doc", kind: "files", message: "Second doc" },
+    ],
+    uploads: { "root.2/doc": [{ name: "second.txt" }] },
+    status: "",
+  });
+  render(<RunView {...props} />);
+  const statuses = screen.getAllByRole("status");
+  expect(statuses).toHaveLength(1);
+  expect(statuses[0]?.textContent).toContain("second.txt: done");
+  const submits = screen.getAllByRole("button", { name: "Submit" });
+  expect((submits[0] as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(submits[1] as HTMLElement);
+  expect(action(run)).toEqual({ name: "answer", context: { key: "doc", instance: "root.2" } });
 });
