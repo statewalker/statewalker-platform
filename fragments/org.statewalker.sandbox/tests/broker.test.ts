@@ -182,10 +182,16 @@ describe("the folder", () => {
   });
 
   it("refuses paths that leave the folder", async () => {
-    const { broker, client } = open();
+    const { broker, client, files } = open();
     await broker.setGrant({ folder: "resource://notes/demo", commands: [], network: [] });
     for (const path of ["../secret.md", "/../secret.md", "sub/../../secret.md", "..\\secret.md"])
       await expect(client.readFile(path), path).rejects.toMatchObject({ code: "forbidden" });
+    // encoded dot segments are literal names inside the folder, never the parent (gate of #303)
+    for (const path of ["%2e%2e/secret.md", "..%2fsecret.md", ".%2E/secret.md"])
+      await expect(client.readFile(path), path).rejects.toMatchObject({ code: "not-found" });
+    await client.writeFile("%2e%2e/pwned.txt", "x");
+    expect(files.get("resource://notes/pwned.txt")).toBeUndefined();
+    expect(files.get("resource://notes/demo/%252e%252e/pwned.txt")).toBe("x");
   });
 });
 

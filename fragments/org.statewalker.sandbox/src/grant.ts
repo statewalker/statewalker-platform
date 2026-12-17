@@ -84,10 +84,10 @@ export function checkGrant(grant: SandboxGrant, offered?: readonly string[]): Sa
   if (grant.folder !== undefined && grant.folder !== "") {
     const match = typeof grant.folder === "string" ? FOLDER.exec(grant.folder) : null;
     const segments = (match?.[2] ?? "").split("/").filter(Boolean);
-    if (!match || segments.some((s) => s === "." || s === ".."))
-      throw new SandboxGrantError(
-        `"${grant.folder}" is not a folder (resource://<project>/<path>)`,
-      );
+    // a segment is refused as it is and as the files layer decodes it (`%2e%2e` is `..`, `%2f` a
+    // slash): the folder shown is the folder the runtime resolves
+    if (!match || /%/.test(match[1] ?? "") || !segments.every(isName))
+      throw new SandboxGrantError(`"${grant.folder}" is not a folder (resource://<project>/<path>)`);
     folder = [`resource://${match[1]}`, ...segments].join("/");
   }
   return Object.freeze({
@@ -97,13 +97,27 @@ export function checkGrant(grant: SandboxGrant, offered?: readonly string[]): Sa
   });
 }
 
-/** The URI of `path` inside the granted folder (the sandbox's `/`); throws outside it. */
+/** Is `segment` one name, as given and once decoded: not `.` or `..`, no slash of either kind? */
+function isName(segment: string): boolean {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(segment);
+  } catch {
+    return false;
+  }
+  return ![segment, decoded].some((s) => s === "." || s === ".." || /[/\\]/.test(s));
+}
+
+/** The URI of `path` inside the granted folder (the sandbox's `/`); throws outside it. A path is
+ * literal names: each segment is percent-encoded into the URI, so an encoded dot segment
+ * (`%2e%2e`) is a name in the folder, which the URL parser never resolves and the files layer
+ * decodes back to the name (gate pass 1 of statewalker/statewalker-platform#303). */
 export function inFolder(grant: SandboxGrant, path: string): string {
   if (!grant.folder) throw new SandboxGrantError("no folder is granted to this sandbox");
   const segments = String(path).split(/[/\\]/).filter(Boolean);
   if (segments.some((s) => s === "." || s === ".."))
     throw new SandboxGrantError(`"${path}" leaves the granted folder`);
-  return [grant.folder, ...segments].join("/");
+  return [grant.folder, ...segments.map(encodeURIComponent)].join("/");
 }
 
 /** Every command the narrowed token may run: the granted ones, and the file commands with a
