@@ -3,7 +3,7 @@
 // interface language, its icon, and that it opens with the editors.
 
 import type { ClientRenderer } from "@statewalker/core.a2ui";
-import { EXPORTS_VIEW } from "../src/api.js";
+import { EXPORTS_VIEW } from "./api.js";
 
 export function activate(renderer: ClientRenderer): void {
   renderer.surface?.({

@@ -4,8 +4,8 @@
 
 import { existsSync } from "node:fs";
 import { expect, test } from "vitest";
-import { activate } from "../client/client.js";
 import { EXPORTS_VIEW } from "../src/api.js";
+import { activate } from "../src/client.js";
 import fragment from "../src/index.js";
 
 test("its client half is declared and in the package", () => {

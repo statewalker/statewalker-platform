@@ -45,8 +45,8 @@ export default defineFragment({
   title: "Notes Export",
   requires: [Notes, L10n, Views],
   server,
-  // where the page shows its view, and its tab (client/client.ts)
-  client: { source: "../client/client.ts", components: [] },
+  // where the page shows its view, and its tab (client.ts)
+  client: { source: "client.ts", components: [] },
   contributes: (f) => [
     provide(NoteActions, {
       level: "workspace",

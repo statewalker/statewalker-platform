@@ -34,8 +34,7 @@
   },
   "files": [
     "dist",
-    "src",
-    "client"
+    "src"
   ],
   "scripts": {
     "build": "tsdown",

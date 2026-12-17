@@ -36,7 +36,7 @@ test.each([
   const { icons } = await iconsOf(fragment);
   // biome-ignore lint/suspicious/noExplicitAny: a recording renderer
   const surfaces: any[] = [];
-  const client = await import(`../../../fragments/${fragment.id}/client/client.ts`);
+  const client = await import(`../../../fragments/${fragment.id}/src/client.ts`);
   client.activate({ define: () => {}, surface: (s: unknown) => surfaces.push(s) });
   const all = [...icons, ...surfaces.map((s) => s.icon)];
   expect(all.length).toBeGreaterThan(0);

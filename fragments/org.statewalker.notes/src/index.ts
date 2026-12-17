@@ -43,8 +43,8 @@ export default defineFragment({
   settings: defaults,
   requires: [L10n, Views, Workbench],
   server,
-  // where the page shows its view, and its tab (client/client.ts)
-  client: { source: "../client/client.ts", components: [] },
+  // where the page shows its view, and its tab (client.ts)
+  client: { source: "client.ts", components: [] },
   contributes: (f) => [
     provide(Notes, { level: "workspace", create: () => ({ list: () => f.server.list() }) }),
     ...views(f),
