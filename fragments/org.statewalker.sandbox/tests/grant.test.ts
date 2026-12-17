@@ -66,6 +66,12 @@ describe("the grant", () => {
       "resource://notes\\demo",
       "resource://",
       "file:///etc",
+      "resource://notes/demo/%2e%2e",
+      "resource://notes/%2E./x",
+      "resource://notes/a%2f..",
+      "resource://notes/a%5c..",
+      "resource://notes/%zz",
+      "resource://no%74es/demo",
     ])
       expect(() => checkGrant({ folder, commands: [], network: [] }), folder).toThrow(
         /not a folder/,
@@ -94,6 +100,19 @@ describe("the folder", () => {
     expect(() => inFolder(grant, "a\\..\\..\\b")).toThrow(/leaves the granted folder/);
     expect(() => inFolder(grant, "./x")).toThrow(/leaves the granted folder/);
     expect(() => inFolder(EMPTY_GRANT, "x")).toThrow(/no folder/);
+  });
+  test("a path is literal names: an encoded dot segment never climbs out (gate pass 1 of #303)", () => {
+    for (const path of ["%2e%2e/secret.md", ".%2E/x", "..%2fsecret.md", "%2E%2E\\x", "a/%2e%2e/%2e%2e/x"]) {
+      const uri = inFolder(grant, path);
+      // the URL parser resolves no dot segment out of it, and the files layer's decoding gives the
+      // literal names back
+      const resolved = new URL(uri);
+      expect(resolved.href, path).toBe(uri);
+      expect(resolved.href.startsWith("resource://notes/demo/"), path).toBe(true);
+      expect(decodeURIComponent(resolved.pathname).startsWith("/demo/"), path).toBe(true);
+    }
+    expect(inFolder(grant, "%2e%2e/secret.md")).toBe("resource://notes/demo/%252e%252e/secret.md");
+    expect(inFolder(grant, "my notes/a b.md")).toBe("resource://notes/demo/my%20notes/a%20b.md");
   });
 });
 

@@ -9,7 +9,12 @@ import { attenuate } from "@statewalker/core.access";
 import { localHost } from "@statewalker/core.host.node";
 import { AddNote, ListNotes } from "@statewalker/fragment.notes/api";
 import { GetGrant, SetGrant, ShowSandbox } from "@statewalker/fragment.sandbox/api";
-import { narrowing, type SandboxGrant } from "@statewalker/fragment.sandbox/grant";
+import {
+  checkGrant,
+  inFolder,
+  narrowing,
+  type SandboxGrant,
+} from "@statewalker/fragment.sandbox/grant";
 import { ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
@@ -122,4 +127,20 @@ test("a revoked narrowed token is refused, the page's own still runs", async () 
   // only the owner revokes; a narrowed token cannot
   const other = narrowed({ commands: [ListNotes.id], network: [] });
   expect((await call(other, "revoke", other)).status).toBe(403);
+});
+
+test("an encoded dot segment in a sandbox's path stays a name inside its folder (gate pass 1 of #303)", async () => {
+  const { run, alice, narrowed } = await setup();
+  await run(alice, WriteFile, { uri: "resource://notes/secret.md", text: "TOP SECRET" });
+  const grant = checkGrant({ folder: "resource://notes/demo", commands: [], network: [] });
+  const token = narrowed(grant);
+  // what the broker sends for the sandbox's paths, through the real files layer
+  for (const path of ["%2e%2e/secret.md", "..%2fsecret.md", ".%2E/secret.md"]) {
+    const read = await run(token, ReadFile, { uri: inFolder(grant, path) });
+    expect(read.value?.text, path).toBeUndefined();
+  }
+  await run(token, WriteFile, { uri: inFolder(grant, "%2e%2e/pwned.txt"), text: "x" });
+  expect((await run(alice, ReadFile, { uri: "resource://notes/pwned.txt" })).value).toBeUndefined();
+  const kept = await run(alice, ReadFile, { uri: "resource://notes/demo/%252e%252e/pwned.txt" });
+  expect(kept.value?.text).toBe("x");
 });
