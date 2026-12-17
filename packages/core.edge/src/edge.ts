@@ -87,7 +87,12 @@ async function api(
   method: string,
   runtime: string | undefined,
 ) {
-  const body = (await request.json().catch(() => ({}))) as { name?: string; args?: unknown[] };
+  let body: { name?: string; args?: unknown[] };
+  try {
+    body = ((await bodyOf(request, {})) ?? {}) as typeof body;
+  } catch {
+    return failed(`${method}: the body is not JSON`, 400);
+  }
   const name = runtime ?? body.name;
   const args = body.args ?? [];
   if (!name) return failed(`${method}: name`, 400);
@@ -139,7 +144,7 @@ async function httpRoute(
   }
   if (typeof body !== "object" || body === null || Array.isArray(body))
     return failed("http: the body is not a JSON object", 400);
-  const args = { ...Object.fromEntries(url.searchParams), ...body };
+  const args = { ...queryOf(url), ...body };
   try {
     const reply = await enter(env, caller, route.name, "httpRoute", [
       route.fragment,
@@ -155,7 +160,22 @@ async function httpRoute(
 }
 
 /** Headers a forwarded request never carries: the caller's credentials stay at the edge. */
-const PRIVATE_HEADERS = new Set(["authorization", "cookie"]);
+const PRIVATE_HEADERS = new Set([
+  "authorization",
+  "cookie",
+  "proxy-authorization",
+  "x-httpeers-token",
+]);
+
+/** A request's query without `token`: a credential (`bearer` reads it) never travels on. */
+const queryOf = (url: URL) => {
+  const query = Object.fromEntries(url.searchParams);
+  delete query.token;
+  return query;
+};
+
+/** Response headers a server half may not set on the platform's origin. */
+const PRIVATE_REPLY_HEADERS = new Set(["set-cookie", "set-cookie2"]);
 
 /** What a server half answers a forwarded request with (core.kernel's `ForwardedResponse`). */
 interface Forwarded {
@@ -184,7 +204,7 @@ async function forward(
   const forwarded = {
     method: request.method,
     path: route.path,
-    query: Object.fromEntries(url.searchParams),
+    query: queryOf(url),
     headers,
     ...(bytes?.length ? { body: bytes } : {}),
   };
@@ -192,9 +212,14 @@ async function forward(
     const reply = await enter(env, caller, route.name, "forward", [route.fragment, forwarded]);
     if ("status" in reply) return failed(reply.error, reply.status);
     const out = (reply.value ?? {}) as Forwarded;
+    const headers = Object.fromEntries(
+      Object.entries(out.headers ?? {}).filter(
+        ([k]) => !PRIVATE_REPLY_HEADERS.has(k.toLowerCase()),
+      ),
+    );
     return new Response((out.body ?? null) as BodyInit | null, {
       status: out.status ?? 200,
-      headers: out.headers ?? {},
+      headers,
     });
   } catch (e) {
     return failed(e);
@@ -389,6 +414,17 @@ async function hostOf(request: Request, env: Env, peer: string | undefined) {
 /** Answers one request. `peer`: the peer HTTPeers proved (@statewalker/core.edge-peers), never read from
  * the request itself; a request over plain HTTP has none. */
 export async function edge(request: Request, env: Env, peer?: string): Promise<Response> {
+  try {
+    return await answer(request, env, peer);
+  } catch (e) {
+    // a malformed percent-encoding in the path: refused, never thrown out of a host's listener
+    if (e instanceof URIError)
+      return failed(`Malformed path: ${new URL(request.url).pathname}`, 400);
+    throw e;
+  }
+}
+
+async function answer(request: Request, env: Env, peer?: string): Promise<Response> {
   const url = new URL(request.url);
   const [, root, kind = "", method = ""] = url.pathname.split("/");
   if (request.method === "GET" && url.pathname === "/.well-known/host.json")

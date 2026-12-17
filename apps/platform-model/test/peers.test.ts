@@ -13,6 +13,7 @@ import { pairedLinks } from "@statewalker/httpeers-bridge/ports";
 import { ListFiles, WriteFile } from "@statewalker/system.files/api";
 import { Expose, ID as PEERS, Unexpose } from "@statewalker/system.peers/api";
 import { peersFetch, servePlatform } from "@statewalker/system.peers/host";
+import { SetSetting } from "@statewalker/system.workbench/api";
 import { datalog } from "@statewalker/webrun-biscuit";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
@@ -137,6 +138,28 @@ test("a runtime without system.peers, or one that does not list the peer, is not
   const { h, peer, call, grant, stop } = await setup();
   expect((await call(peer, grant, "run", ListFiles.id, {})).status).toBe(200);
   await h.api("runtime", RT, "run", Unexpose.id, { peer: BOB_MACHINE });
+  expect((await call(peer, grant, "run", ListFiles.id, {})).status).toBe(404);
+  await stop();
+});
+
+test("an editor cannot expose the runtime: the list is the fragment's, not a setting", async () => {
+  const { h, peer, call, grant, stop } = await setup({ expose: false });
+  await h.api("runtime", RT, "install", PEERS);
+  await h.api("runtime", RT, "share", "carol", "editor");
+  const carol = await h.login("carol");
+  const asCarol = (id: string, args: unknown) =>
+    h.fetch(
+      new Request("http://local/runtimes/alice/files/api/run", {
+        method: "POST",
+        headers: { authorization: `Bearer ${carol}` },
+        body: JSON.stringify({ args: [id, args] }),
+      }),
+    );
+  expect(
+    (await asCarol(SetSetting.id, { key: "system.peers/peers", value: ["*"], scope: "workspace" }))
+      .status,
+  ).toBe(200);
+  expect((await asCarol(Expose.id, { peer: BOB_MACHINE })).status).toBe(403);
   expect((await call(peer, grant, "run", ListFiles.id, {})).status).toBe(404);
   await stop();
 });

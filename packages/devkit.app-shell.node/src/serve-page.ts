@@ -53,16 +53,33 @@ export async function servePage({ root, port, fetch, connect }: ServePageOptions
     if (ROUTED.some((p) => url.pathname.startsWith(p)) && fetch) {
       const chunks: Buffer[] = [];
       for await (const c of req) chunks.push(c as Buffer);
-      const response = await fetch(
-        new Request(url, {
-          method: req.method,
-          headers: req.headers.authorization ? { authorization: req.headers.authorization } : {},
-          body: req.method === "GET" || req.method === "HEAD" ? undefined : Buffer.concat(chunks),
-        }),
-      );
-      res.writeHead(response.status, {
-        "content-type": response.headers.get("content-type") ?? "application/octet-stream",
+      // every request header goes to the host (the edge keeps the credentials), and every
+      // response header comes back: a server half's redirect, cache headers, types
+      const headers = new Headers();
+      for (const [key, value] of Object.entries(req.headers))
+        if (typeof value === "string") headers.set(key, value);
+        else if (Array.isArray(value)) for (const v of value) headers.append(key, v);
+      let response: Response;
+      try {
+        response = await fetch(
+          new Request(url, {
+            method: req.method,
+            headers,
+            body: req.method === "GET" || req.method === "HEAD" ? undefined : Buffer.concat(chunks),
+          }),
+        );
+      } catch (e) {
+        // never thrown out of the listener (it would stop the server)
+        res.writeHead(500, { "content-type": "application/json" });
+        res.end(JSON.stringify({ error: String((e as Error)?.message ?? e) }));
+        return;
+      }
+      const out: Record<string, string> = {};
+      response.headers.forEach((value, key) => {
+        if (key !== "content-length" && key !== "transfer-encoding") out[key] = value;
       });
+      out["content-type"] ??= "application/octet-stream";
+      res.writeHead(response.status, out);
       res.end(Buffer.from(await response.arrayBuffer()));
       return;
     }

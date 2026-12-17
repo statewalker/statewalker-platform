@@ -87,6 +87,20 @@ test("answers a request with its status, type and bytes", async () => {
   expect(JSON.parse(new TextDecoder().decode(reply.body))).toEqual({ path: "/api/runtime/run" });
 });
 
+test("answers with the response's headers; a request that throws is a 500, never left unanswered", async () => {
+  const { scope, posted } = fakeScope();
+  await serveBrowserHost({ name: "app", base: "http://app/cellb-host.js", scope });
+  await scope.onmessage?.({ data: { id: 8, path: "/api/runtime/run", method: "POST" }, ports: [] });
+  const reply = posted.at(-1) as { headers: Record<string, string> };
+  expect(reply.headers["content-type"]).toBe("application/json");
+  runtime.fetch.mockImplementationOnce(async () => {
+    throw new URIError("URI malformed");
+  });
+  await scope.onmessage?.({ data: { id: 9, path: "/runtimes/%E0/x", method: "GET" }, ports: [] });
+  const failed = posted.at(-1) as { id: number; status: number };
+  expect([failed.id, failed.status]).toEqual([9, 500]);
+});
+
 test("a refused connection closes the page's port", async () => {
   const { scope } = fakeScope();
   await serveBrowserHost({ name: "app", base: "http://app/cellb-host.js", scope });

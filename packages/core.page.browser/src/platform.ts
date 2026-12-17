@@ -60,7 +60,7 @@ function workerTransport() {
         pending.get(data.id)?.(
           new Response(data.body, {
             status: data.status,
-            headers: data.type ? { "content-type": data.type } : {},
+            headers: data.headers ?? (data.type ? { "content-type": data.type } : {}),
           }),
         );
     });

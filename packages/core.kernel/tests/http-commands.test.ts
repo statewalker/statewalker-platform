@@ -73,4 +73,6 @@ test("a route's path matches a request's, giving its params", () => {
   expect(matchHttpPath("notes/:name", "notes")).toBeUndefined();
   expect(matchHttpPath("notes/:name", "notes/a/b")).toBeUndefined();
   expect(matchHttpPath("notes", "other")).toBeUndefined();
+  // a malformed parameter matches nothing, never throws
+  expect(matchHttpPath("notes/:name", "notes/%E0")).toBeUndefined();
 });
