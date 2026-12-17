@@ -862,25 +862,40 @@ export class RuntimeCell {
    * instances of the fragments that left are purged, and a later install starts empty (T4). The
    * person's confirmation is the caller's: this is an admin operation. */
   async remove(id: string, options: { deleteData?: boolean } = {}) {
-    const before = new Set(this.fragmentIds());
-    const fragments = this.#removeFromConfig(id);
+    this.#known(id);
+    // what the caller named: the fragment, or the fragments a feature includes itself; never one
+    // that leaves only because nothing requires it any more (system.files holds the projects)
+    const named = this.#named(id);
+    const present = this.fragmentIds();
+    // already out (removed earlier without its data): only its data is left to delete
+    const fragments =
+      options.deleteData && !this.#catalog.features.has(id) && !present.includes(id)
+        ? present
+        : this.#removeFromConfig(id);
     if (options.deleteData) {
-      const left = [...before].filter((f) => !fragments.includes(f));
-      const instances = this.kv.get<string[]>("instances") ?? [];
-      for (const f of left.filter((f) => instances.includes(f))) {
+      for (const f of named.filter((f) => !fragments.includes(f))) {
+        if (!(this.kv.get<string[]>("instances") ?? []).includes(f)) continue;
         await this.#env.FRAGMENT.getByName(`${this.config.id}/${f}`).call("purge", []);
+        // recorded at once, so a failure further on leaves an exact record and a retry finishes
+        this.kv.put(
+          "instances",
+          (this.kv.get<string[]>("instances") ?? []).filter((x) => x !== f),
+        );
         delete this.links[f];
       }
-      this.kv.put(
-        "instances",
-        instances.filter((f) => !left.includes(f)),
-      );
     }
     return fragments;
   }
 
+  /** The fragments `id` names: itself, or a feature's own includes (its features' too). */
+  #named(id: string, seen = new Set<string>()): string[] {
+    if (seen.has(id)) return [];
+    seen.add(id);
+    const feature = this.#catalog.features.get(id);
+    return feature ? feature.includes.flatMap((x) => this.#named(x, seen)) : [id];
+  }
+
   #removeFromConfig(id: string) {
-    this.#known(id);
     const config = structuredClone(this.config);
     const added = config.overlay.add.includes(id);
     config.overlay.add = config.overlay.add.filter((x) => x !== id);

@@ -583,3 +583,28 @@ test("a fragment removed keeps its instance's data; removed with its data, the d
   // a fragment still required is refused before anything is deleted
   await expect(rt.api("remove", FILES, { deleteData: true })).rejects.toThrow(/required/);
 });
+
+test("removing with data purges only what was named: a fragment that leaves as no longer required keeps its data (gate of #282)", async () => {
+  const rt = on(machine().host(), "alice/bare");
+  await rt.api("create", { id: "alice/bare", owner: "alice", application: bare.id });
+  await rt.api("install", PDF); // brings FILES, only required
+  const DOC = "resource://notes/a.md";
+  await rt.api("call", DOC, "system.files/content", "write", ["# A"]);
+  await rt.api("remove", PDF, { deleteData: true });
+  expect((await rt.describe()).fragments).not.toContain(FILES);
+  await rt.api("install", PDF);
+  expect(await rt.api("call", DOC, "system.files/content", "text")).toBe("# A");
+});
+
+test("a fragment removed without its data can have it deleted later; a purge is recorded as it succeeds", async () => {
+  const rt = on(machine().host(), "alice/notes");
+  await rt.api("create", { id: "alice/notes", owner: "alice", application: notesApp.id });
+  await rt.api("run", AddNote.id, { text: "later" });
+  await rt.api("remove", NOTES);
+  // already out of the runtime: only its data goes, and the configuration is not touched again
+  const before = await rt.describe();
+  await rt.api("remove", NOTES, { deleteData: true });
+  expect((await rt.describe()).overlay).toEqual(before.overlay);
+  await rt.api("install", NOTES);
+  expect(((await rt.api("run", ListNotes.id, {})) as { notes: unknown[] }).notes).toEqual([]);
+});
