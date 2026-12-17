@@ -50,7 +50,8 @@ export function translator(bundles: readonly Bundle[], namespace: string, locale
 }
 
 /** The URL (relative to the page) of `namespace`'s asset `file` in `locale`: the file of a
- * sidecar for a locale of the chain (`fr-CA`, then `fr`), else the fragment's own. */
+ * sidecar for a locale of the chain (`fr-CA`, then `fr`), a single-locale sidecar's before a
+ * multi-locale one's, else the fragment's own. */
 export function assetUrl(
   assets: readonly Assets[],
   namespace: string,
@@ -60,7 +61,11 @@ export function assetUrl(
   const ours = assets.filter((a) => a.namespace === namespace && a.files.includes(file));
   const found =
     localeChain(locale)
-      .map((l) => ours.find((a) => a.locale && same(a.locale, l)))
+      .map((l) => {
+        const here = ours.filter((a) => a.locale && same(a.locale, l));
+        // a single-locale sidecar's file wins over a multi-locale one's (in its `dir`)
+        return here.find((a) => !a.dir) ?? here[0];
+      })
       .find(Boolean) ?? ours.find((a) => !a.locale);
   return found && `fragments/${found.source}/assets/${found.dir ? `${found.dir}/` : ""}${file}`;
 }
