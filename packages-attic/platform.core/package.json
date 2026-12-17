@@ -7,7 +7,7 @@
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },
-  "homepage": "https://github.com/statewalker/statewalker-platform/tree/main/packages/platform.core#readme",
+  "homepage": "https://github.com/statewalker/statewalker-platform/tree/main/packages-attic/platform.core#readme",
   "author": {
     "name": "Mikhail Kotelnikov",
     "email": "mikhail.kotelnikov@gmail.com"
@@ -16,7 +16,7 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/statewalker/statewalker-platform.git",
-    "directory": "packages/platform.core"
+    "directory": "packages-attic/platform.core"
   },
   "exports": {
     ".": {
