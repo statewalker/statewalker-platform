@@ -196,6 +196,8 @@ export interface MenuItem {
    * command's `text` (else its `uri`) to the clipboard. A caller with no page runs the command
    * itself. */
   page?: "upload" | "download" | "copy";
+  /** It destroys what it acts on (Delete): the page draws it as such. */
+  destructive?: boolean;
 }
 
 export interface MenuContribution extends MenuItem {

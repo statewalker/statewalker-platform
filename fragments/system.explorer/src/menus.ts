@@ -91,7 +91,14 @@ export const menus = () => [
     icon: "copy-plus",
   }),
   menu(Rename, { menu: "edit", title: "Rename…", group: "2", key: "F2", icon: "pencil" }),
-  menu(Delete, { menu: "edit", title: "Delete", group: "2", key: "Delete", icon: "trash-2" }),
+  menu(Delete, {
+    menu: "edit",
+    title: "Delete",
+    group: "2",
+    key: "Delete",
+    icon: "trash-2",
+    destructive: true,
+  }),
   menu(CopyPath, {
     menu: "edit",
     title: "Copy Path",
@@ -210,6 +217,7 @@ export const menus = () => [
     when: ENTRIES,
     key: "Delete",
     icon: "trash-2",
+    destructive: true,
   }),
   menu(CopyPath, {
     menu: CONTEXT_MENU,
