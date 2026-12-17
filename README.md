@@ -65,13 +65,8 @@ Nothing in `packages/` renders UI or depends on React; `packages-react/` holds t
 | Package | What it does | Why it is here |
 | --- | --- | --- |
 | [workspace.core](packages-attic/workspace.core) | The 0.9 `Workspace`: files, projects, adapters, logging. [npm](https://www.npmjs.com/package/@statewalker/workspace.core) | replaced by `core.kernel` (ADR porcelain-layer); used by the attic packages below, shell-react and sandclaw |
-| [platform.core](packages-attic/platform.core) | Host capabilities (pickers, downloads, clipboard, preferences, URL state) as command declarations. [npm](https://www.npmjs.com/package/@statewalker/platform.core) | the old line's host commands; used by `platform.node` and sandclaw |
+| [platform.core](packages-attic/platform.core) | Host capabilities (pickers, downloads, clipboard, preferences, URL state) as command declarations. [npm](https://www.npmjs.com/package/@statewalker/platform.core) | the old line's host commands; used by sandclaw |
 | [platform.browser](packages-attic/platform.browser) | Browser handlers for the platform commands. [npm](https://www.npmjs.com/package/@statewalker/platform.browser) | the old line's boot used it |
-| [platform.node](packages-attic/platform.node) | Node handlers for the preference commands. [npm](https://www.npmjs.com/package/@statewalker/platform.node) | unused by the platform |
-| [explorer.core](packages-attic/explorer.core) | File explorer state: navigation, tree, search, file commands. [npm](https://www.npmjs.com/package/@statewalker/explorer.core) | replaced by `system.explorer` |
-| [webapp.core](packages-attic/webapp.core) | Web-app projects: convention detection, config, module-server cache. [npm](https://www.npmjs.com/package/@statewalker/webapp.core) | unused by the platform |
-| [webapp.browser](packages-attic/webapp.browser) | Serves a web-app project from a ServiceWorker with cross-origin isolation headers. [npm](https://www.npmjs.com/package/@statewalker/webapp.browser) | unused by the platform |
-| [workspace-vcs.core](packages-attic/workspace-vcs.core) | Git for a workspace project: init, add, commit, log, status, HTTP remotes. [npm](https://www.npmjs.com/package/@statewalker/workspace-vcs.core) | unused by the platform |
 | [render.core](packages-attic/render.core) | Panel spec store, saved dock layout, renderer catalogs. [npm](https://www.npmjs.com/package/@statewalker/render.core) | the 0.9 shell line |
 | [shell.core](packages-attic/shell.core) | Dock state and the show/close/focus panel commands. [npm](https://www.npmjs.com/package/@statewalker/shell.core) | the 0.9 shell line |
 | [settings.core](packages-attic/settings.core) | Settings sections and their state. [npm](https://www.npmjs.com/package/@statewalker/settings.core) | the 0.9 shell line |
