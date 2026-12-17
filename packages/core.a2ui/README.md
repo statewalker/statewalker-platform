@@ -6,7 +6,7 @@ A2UI for the platform: the messages fragments build their surfaces with (text, r
 
 - Messages: `text`, `row`, `column`, `divider`, `list`, `field`, `button`, `image`, `act`, and the types `Component`, `Binding`, `A2uiMessage`, `ActionMessage`.
 - Shared views: `Editor` (the view every editing fragment provides), `editorRef`, `editorHead`, `watchesOwn`.
-- The client half's contract: `ClientModule`, `ClientRenderer` (components, surfaces, page items), `ClientContext` and `InstanceContext` (what the page gives it: `run`, resources' bytes), `ClientElement`, `SurfaceInfo`, `PageItem`, and `draftText` (a text bound to a view object's draft field).
+- The client half's contract: `ClientModule`, `ClientRenderer` (components, surfaces, page items), `ClientContext` and `InstanceContext` (what the page gives it: `run`, resources' bytes, and `narrow`: a `NarrowedLink` under the page's token narrowed by a Biscuit block, which a sandbox's broker runs its grant with), `ClientElement`, `SurfaceInfo`, `PageItem`, and `draftText` (a text bound to a view object's draft field).
 
 ## Requires
 

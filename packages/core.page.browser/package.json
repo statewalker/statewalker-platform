@@ -47,6 +47,8 @@
     "format": "biome format --write ."
   },
   "dependencies": {
+    "@statewalker/core.a2ui": "workspace:^",
+    "@statewalker/core.access": "workspace:^",
     "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/core.host.browser": "workspace:^",
     "@statewalker/core.kernel": "workspace:^",
@@ -54,6 +56,7 @@
     "@statewalker/webrun-files-browser": "catalog:"
   },
   "devDependencies": {
+    "@statewalker/webrun-biscuit": "catalog:platform",
     "@types/node": "catalog:",
     "rimraf": "catalog:",
     "tsdown": "catalog:",
