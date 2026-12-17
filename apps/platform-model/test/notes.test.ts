@@ -14,7 +14,7 @@ import {
   RemoveNote,
   ShowNotes,
 } from "@statewalker/fragment.notes/api";
-import { SetLanguage, SetSetting } from "@statewalker/system.workbench/api";
+import { SetLanguage, SetSetting, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
 
@@ -111,4 +111,22 @@ test("agents list and add notes through MCP; New Note without a text asks, so it
   );
   expect(names).not.toContain("org_statewalker_notes__new-note");
   await expect(run(NewNote, {})).rejects.toThrow(/unavailable/);
+});
+
+test("New Note's notification offers Undo, which removes the note it added (N3b)", async () => {
+  const { h, run } = await notesRuntime();
+  const tab = new Subscriber("tab", h.connect(RT));
+  const { surfaceId: bench } = await run(ShowWorkbench);
+  const note = await run(NewNote, { text: "call Carol" });
+  const added = () =>
+    (tab.model(bench)?.notifications ?? []).find((n: Json) => /call Carol/.test(n.message));
+  await tab.until(() => added());
+  expect(added().actions).toEqual([
+    { label: "Undo", command: RemoveNote.id, args: { id: note.id } },
+  ]);
+  // the page runs an action as it runs a menu item: the workbench's `run`
+  const [undo] = added().actions;
+  await tab.act(bench, "run", { command: undo.command, args: undo.args });
+  await expect.poll(async () => texts((await run(ListNotes)).notes)).toEqual([]);
+  h.sleep();
 });

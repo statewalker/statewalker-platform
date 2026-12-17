@@ -67,9 +67,14 @@ export const commands = (f: Link) => [
         value = String(answer.values.text ?? "");
       }
       const note = await add(f, scope, value);
+      // Undo removes the note it added (apps/notes' Undo)
       scope.workspace
         .require(Workbench)
-        .notify("info", t("newNote.added", "Note added: {text}", { text: note.text }));
+        .notify("info", t("newNote.added", "Note added: {text}", { text: note.text }), {
+          actions: [
+            { label: t("newNote.undo", "Undo"), command: RemoveNote.id, args: { id: note.id } },
+          ],
+        });
       return note;
     },
     "New Note…",
