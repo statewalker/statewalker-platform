@@ -12,7 +12,7 @@ import { vaultAgent } from "@statewalker/core.page.browser/vault";
 import { History, Send } from "@statewalker/fragment.assistant/api";
 import { SetProviderKey } from "@statewalker/fragment.model-proxy/api";
 import { ListTodos } from "@statewalker/fragment.todos/api";
-import { SetSetting, ShowWorkbench } from "@statewalker/system.workbench/api";
+import { dialogsView, SetSetting, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { afterEach, expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
@@ -163,31 +163,34 @@ test("a provider's answer that is not JSON never brings the key into the session
   expect(JSON.stringify(await run(History))).not.toContain(KEY);
 });
 
-test("only the turn's caller answers its approval; an editor's Allow is refused (gate of #302)", async () => {
+test("only the turn's caller sees and answers its approval; an editor's Allow is refused (gate of #302, #328)", async () => {
   const { h, run, alice, bob } = await setup();
   const tab = async (token: string) =>
     new Subscriber("tab", (await h.connectWith(token, RT)) as never);
   const [aliceTab, bobTab] = [await tab(alice), await tab(bob)];
   const { surfaceId: bench } = await run(ShowWorkbench);
   const turn = run(Send, { text: 'call org.statewalker.todos/add {"text":"by alice"}' });
-  await bobTab.until(() => bobTab.model(bench)?.dialog);
-  const dialog = bobTab.model(bench).dialog;
+  const mine = dialogsView("alice"); // alice's own dialogs: her page alone gets them
+  await aliceTab.until(() => aliceTab.model(mine)?.dialog);
+  const dialog = aliceTab.model(mine).dialog;
+  await bobTab.until(() => bobTab.model(bench));
+  expect(bobTab.model(bench).dialog ?? null).toBeNull();
+  expect(bobTab.surfaces()).not.toContain(mine);
+  // naming its id on the shared workbench, bob is told there is no such dialog
   const bobs = await bobTab.act(bench, "answer", { id: dialog.id, choice: "allow" });
-  expect(JSON.stringify(bobs)).toMatch(/only alice/i);
+  expect(JSON.stringify(bobs)).toMatch(/no dialog/i);
   expect(await run(ListTodos)).toEqual({ items: [] });
-  await aliceTab.act(bench, "answer", { id: dialog.id, choice: "allow" });
+  await aliceTab.act(mine, "answer", { id: dialog.id, choice: "allow" });
   expect(reply(await turn)).toContain("by alice");
 });
 
-test("anyone connected may still dismiss an approval: the turn ends denied, the queue moves (gate of #302)", async () => {
+test("an approval whose member has no page open ends denied at once, never shown to another (gate of #302, #328)", async () => {
   const { h, run, bob } = await setup();
   const bobTab = new Subscriber("tab", (await h.connectWith(bob, RT)) as never);
   const { surfaceId: bench } = await run(ShowWorkbench);
   // alice's turn over the API, no page of hers open: only bob is connected
   const turn = run(Send, { text: 'call org.statewalker.todos/add {"text":"stuck?"}' });
-  await bobTab.until(() => bobTab.model(bench)?.dialog);
-  const dialog = bobTab.model(bench).dialog;
-  await bobTab.act(bench, "answer", { id: dialog.id, choice: "cancel" });
   expect(reply(await turn)).toMatch(/denied/i);
   expect(await run(ListTodos)).toEqual({ items: [] });
+  expect(bobTab.model(bench)?.dialog ?? null).toBeNull();
 });

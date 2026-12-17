@@ -47,7 +47,7 @@ import {
   runPageItem,
   servePageStorages,
 } from "@statewalker/core.page.browser";
-import { ShowWorkbench } from "@statewalker/system.workbench/api";
+import { DIALOGS_VIEW_PREFIX, ShowWorkbench } from "@statewalker/system.workbench/api";
 import type { PointMenuEntry } from "@statewalker/ui.view.shadcn";
 import { Badge, Button, cn, fileIconName, Icon, setAssetBase } from "@statewalker/ui.view.shadcn";
 import { ClientStub, type Port } from "@statewalker/webrun-views";
@@ -95,7 +95,10 @@ const SETTINGS = "settings";
 /** Surfaces that are not panels: the workbench is the header's menu bar, settings a dialog, and
  * the views a client half places in it (the explorer's mounts) are drawn inside it. */
 const notPanel = (id: string) =>
-  id === WORKBENCH || id === SETTINGS || pageSurfaces.info(id)?.zone === "settings";
+  id === WORKBENCH ||
+  id === SETTINGS ||
+  id.startsWith(DIALOGS_VIEW_PREFIX) ||
+  pageSurfaces.info(id)?.zone === "settings";
 const zoneOf = (id: string) => pageSurfaces.info(id)?.zone ?? "main";
 const MirrorCtx = createContext<SurfaceMirror | undefined>(undefined);
 
@@ -165,13 +168,30 @@ function SurfaceTab({ api, params }: IDockviewPanelHeaderProps<{ surfaceId: stri
   );
 }
 
-/** The surfaces the mirror shows, in arrival order; re-renders on every create and delete. */
-function useSurfaceIds(mirror: SurfaceMirror | undefined): string[] {
+/** The surfaces the mirror shows, in arrival order; re-renders on every create and delete.
+ * `which`: those to keep (default: the panels). */
+function useSurfaceIds(
+  mirror: SurfaceMirror | undefined,
+  which: (id: string) => boolean = (id) => !notPanel(id),
+): string[] {
   const subscribe = (cb: () => void) => mirror?.onChange(cb) ?? (() => {});
   const snapshot = () => mirror?.surfaceIds().join("\n") ?? "";
   return useSyncExternalStore(subscribe, snapshot)
     .split("\n")
-    .filter((id) => id && !notPanel(id));
+    .filter((id) => id && which(id));
+}
+
+/** This member's own dialogs (an approval of their call, an agent's question in their turn): the
+ * runtime sends this page only its user's (#328); each is drawn as a modal, not as a panel. */
+function MemberDialogs({ mirror }: { mirror: SurfaceMirror }) {
+  const ids = useSurfaceIds(mirror, (id) => id.startsWith(DIALOGS_VIEW_PREFIX));
+  return (
+    <>
+      {ids.map((id) => (
+        <ViewsSurface key={id} mirror={mirror} surfaceId={id} />
+      ))}
+    </>
+  );
 }
 
 function SurfacePanel({ params }: IDockviewPanelProps<{ surfaceId: string }>) {
@@ -503,6 +523,7 @@ function Shell({ client, registry }: AppProps) {
           {mirror && client.surface(SETTINGS) ? (
             <ViewsSurface mirror={mirror} surfaceId={SETTINGS} />
           ) : null}
+          {mirror ? <MemberDialogs mirror={mirror} /> : null}
           {mirror ? (
             narrow ? (
               <Stack mirror={mirror} client={client} />

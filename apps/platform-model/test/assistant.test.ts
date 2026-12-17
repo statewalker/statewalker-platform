@@ -276,3 +276,78 @@ test("each member has their own session and Chat view: another member never rece
   expect((await call(alice, "run", History.id, {})).events[0].text).toBe("my private plan");
   h.sleep();
 });
+
+/** Alice's runtime of the assistant application, shared with Bob as editor; both have the page
+ * open, Bob's showing the workbench. */
+async function twoMembers(RT2: string) {
+  const h = localHost(catalog, { debug: true });
+  const call = async (token: string, method: string, ...args: unknown[]) => {
+    const res = await h.fetch(
+      new Request(`http://local/api/runtime/${method}`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}` },
+        body: JSON.stringify({ name: RT2, args }),
+      }),
+    );
+    const answer = (await res.json()) as Json;
+    expect(res.status, JSON.stringify(answer)).toBe(200);
+    return answer.value as Json;
+  };
+  const [alice, bob] = await Promise.all([h.login("alice"), h.login("bob")]);
+  await call(alice, "create", {
+    id: RT2,
+    owner: "alice",
+    application: "org.statewalker.app.assistant",
+  });
+  await call(alice, "share", "bob", "write");
+  const alicePort = await h.connectWith(alice, RT2);
+  const aliceTab = new Subscriber("tab", alicePort);
+  const bobTab = new Subscriber("tab", await h.connectWith(bob, RT2));
+  await call(bob, "run", ShowWorkbench.id, {});
+  await bobTab.until(() => bobTab.model("workbench"));
+  /** The surface of `tab` that shows a dialog, if any. */
+  const dialogOf = (tab: Subscriber) => tab.surfaces().find((id) => tab.model(id)?.dialog);
+  /** Everything `tab` was sent, once the frames sent with the last one it saw have arrived. */
+  const everything = async (tab: Subscriber) => {
+    await new Promise((r) => setTimeout(r, 200));
+    return JSON.stringify(tab.surfaces().map((id) => tab.model(id)));
+  };
+  return { h, call, alice, bob, alicePort, aliceTab, bobTab, dialogOf, everything };
+}
+
+test("an approval reaches only the member whose call it approves (#328)", async () => {
+  const { h, call, alice, aliceTab, bobTab, dialogOf, everything } =
+    await twoMembers("alice/approvals");
+  // a write asks alice to approve it; her approval shows on her page alone
+  const turn = call(alice, "run", Send.id, {
+    text: 'call org.statewalker.todos/add {"text":"my private note"}',
+  });
+  await aliceTab.until(() => dialogOf(aliceTab));
+  const approval = dialogOf(aliceTab) as string;
+  expect(aliceTab.model(approval).dialog.message).toContain("my private note");
+  expect(await everything(bobTab)).not.toContain("my private note");
+  expect(dialogOf(bobTab)).toBeUndefined();
+  // bob cannot answer it either, naming its id on the shared workbench
+  const id = aliceTab.model(approval).dialog.id;
+  expect(await bobTab.act("workbench", "answer", { id, choice: "allow" })).toMatchObject({
+    ok: false,
+  });
+  expect(await aliceTab.act(approval, "answer", { id, choice: "allow" })).toEqual({ ok: true });
+  expect(lastReply(await turn)).not.toMatch(/denied/i);
+  expect(await call(alice, "run", ListTodos.id, {})).toEqual({ items: ["my private note"] });
+  await aliceTab.until(() => !dialogOf(aliceTab));
+  h.sleep();
+});
+
+test("an approval for a member with no page open is denied, not left to another's page (#328)", async () => {
+  const { h, call, alice, alicePort, bobTab, everything } = await twoMembers("alice/no-page");
+  (alicePort as unknown as MessagePort).close(); // alice closes her page
+  await new Promise((r) => setTimeout(r, 50));
+  // bob's page is open, but only alice may answer for her call: nobody can, so it is denied
+  const { events } = await call(alice, "run", Send.id, {
+    text: 'call org.statewalker.todos/add {"text":"my private note"}',
+  });
+  expect(lastReply({ events })).toMatch(/denied/i);
+  expect(await everything(bobTab)).not.toContain("my private note");
+  h.sleep();
+});

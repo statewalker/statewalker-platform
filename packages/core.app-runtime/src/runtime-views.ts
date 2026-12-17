@@ -92,6 +92,8 @@ function callerOf(tokens: Tokens, client: string): string | undefined {
 export class RuntimeViews extends DeclarativeViews<CommandScope> {
   /** The subscriber connections served now. */
   connections = 0;
+  /** The member each live connection was served as (none: an in-process connection). */
+  readonly #served = new Map<object, string | undefined>();
   /** The connections that only read (a user given "read" on the runtime), by client id. */
   readonly #readOnly: Set<string>;
   readonly #tokens: Tokens;
@@ -134,6 +136,15 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     void this.reload(id);
   }
 
+  /** The live connections that see a view of `user`'s (`audienceOf`): that member's own and
+   * the in-process ones. Without `user`: every live connection. */
+  connectionsOf(user?: string): number {
+    if (user === undefined) return this.connections;
+    let n = 0;
+    for (const who of this.#served.values()) if (who === undefined || who === user) n++;
+    return n;
+  }
+
   list(): string[] {
     return this.hub.list().map((o) => o.id);
   }
@@ -153,6 +164,7 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
   serve(port: Port, as?: { user: string; readOnly: boolean; token?: string }): () => void {
     this.connections++;
     const connection = {}; // this connection, as the key of its token under each id it claims
+    this.#served.set(connection, as?.user);
     const ids = new Set<string>(); // the client ids it claimed
     const stop = serve(
       this.hub,
@@ -177,6 +189,7 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     return () => {
       if (!stopped) this.connections--;
       if (!stopped) for (const id of ids) this.#forget(id, connection);
+      this.#served.delete(connection);
       stopped = true;
       stop();
     };
