@@ -8,7 +8,7 @@ The fragment `org.statewalker.notes`: quick notes kept in the fragment's own ins
 - Adapters (`@statewalker/fragment.notes/api`): `Notes` (the notes, for other fragments) and the actions point `NoteActions`: a fragment that provides one gets a button on the notes view.
 - The view object `notes` (one per runtime), of the view type `org.statewalker.notes/notes`; it lists the notes as the settings say, and every change reloads it.
 - The settings group `notes`; settings `org.statewalker.notes/sort` (`added` or `alphabetical`) and `org.statewalker.notes/copy-buttons`.
-- Menus: View › Notes, File › New Note… (`Ctrl+Alt+N`).
+- Menus: View › Notes, File › New Note… (`Ctrl+Alt+N`); the status bar's New Note and, while the notes view is in front, "Notes view"; the activity bar's Notes.
 - A server half (`server.ts`, one per app runtime): the notes, which survive its sleep.
 - Texts: English inline, French in the sidecar `org.statewalker.notes.l10n-fr`.
 - A client half (`src/client.ts`): the notes view's tab for the page, titled by the view object in the interface language, with its icon, among the editors.

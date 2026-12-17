@@ -1,7 +1,8 @@
 // The workbench's two view objects:
 //
-//   workbench (one per workspace)  data: menus (the menu bar's menus and every other menu, for
-//            the views whose context menus name them), the dialog on show, notifications, focus
+//   workbench (one per workspace)  data: menus (the menu bar's menus, the status bar's and the
+//            activity bar's items, and every other menu, for the views whose context menus name
+//            them), the dialog on show, notifications, focus
 //            (the view last brought to the front: { id, n }, n counting requests), and
 //            the user's preferences the page applies: locale, texts (the page's own, in it),
 //            theme. Every title is in the interface language (fragments/l10n).
@@ -25,7 +26,14 @@
 import type { Workspace } from "@statewalker/core.kernel";
 import { commandToken, Settings, Views, viewType } from "@statewalker/core.kernel";
 import { L10n, type Translate } from "@statewalker/system.l10n/api";
-import { SetSetting, THEME_SETTING, ID as WORKBENCH, Workbench } from "./api.js";
+import {
+  ACTIVITYBAR,
+  SetSetting,
+  STATUSBAR,
+  THEME_SETTING,
+  ID as WORKBENCH,
+  Workbench,
+} from "./api.js";
 import { WORKBENCH_TYPE, type WorkbenchState } from "./state.js";
 
 export const SETTINGS_TYPE = `${WORKBENCH}/settings`;
@@ -67,7 +75,11 @@ export const views = () => [
               .sort((a, b) => (a.group ?? "").localeCompare(b.group ?? "")),
           }))
           .filter((m) => m.items.length),
-        context: items.filter((m) => m.menu.includes("/")),
+        context: items.filter(
+          (m) => m.menu.includes("/") && m.menu !== STATUSBAR && m.menu !== ACTIVITYBAR,
+        ),
+        status: items.filter((m) => m.menu === STATUSBAR).map((m) => ({ align: "start", ...m })),
+        activity: items.filter((m) => m.menu === ACTIVITYBAR),
       };
       const state = stateOf(workspace);
       object.data.dialog = state.current();
