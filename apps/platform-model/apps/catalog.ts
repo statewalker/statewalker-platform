@@ -2,6 +2,8 @@
 
 import { newCatalog } from "@statewalker/core.kernel";
 import fsmProcess from "@statewalker/fragment.fsm-process";
+import hello from "@statewalker/fragment.hello";
+import helloFr from "@statewalker/fragment.hello.l10n-fr";
 import image from "@statewalker/fragment.image";
 import imageDe from "@statewalker/fragment.image.l10n-de";
 import imageFr from "@statewalker/fragment.image.l10n-fr";
@@ -38,6 +40,7 @@ import workbenchFr from "@statewalker/system.workbench.l10n-fr";
 import workbenchRu from "@statewalker/system.workbench.l10n-ru";
 import { filesApp } from "./files.ts";
 import { notesApp } from "./notes.ts";
+import { templateApp } from "./template.ts";
 
 /** The languages, one sidecar per fragment and locale: a runtime loads those of its fragments. */
 const sidecars = [
@@ -63,10 +66,11 @@ const sidecars = [
   imageFr,
   imageRu,
   notesFr,
+  helloFr,
 ];
 
 export const catalog = newCatalog(
-  [notesApp, filesApp],
+  [notesApp, filesApp, templateApp],
   [
     files,
     l10n,
@@ -81,6 +85,7 @@ export const catalog = newCatalog(
     fsmProcess,
     notes,
     notesExport,
+    hello,
     ...sidecars,
   ],
 );

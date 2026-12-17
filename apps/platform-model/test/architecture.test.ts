@@ -266,8 +266,9 @@ test("the shared code editor and menu are packages, not app code", () => {
 });
 
 // S11 (statewalker-root#759): the page is `@statewalker/core.workbench.view-shadcn`; the app's
-// web/ holds its entry (main.tsx), its stylesheet and HTML, CellB's worker entry, and the Files
-// application's own start (files-app-data.ts: apps/files' data carried over).
+// web/ holds its entry (main.tsx), its stylesheet and HTML, CellB's worker entry, the Files
+// application's own start (files-app-data.ts: apps/files' data carried over) and which of the
+// host's applications the page starts, with its first files (page-start.ts, statewalker-root#846).
 test("web/ holds only the page's entry, stylesheet, HTML and CellB's worker", () => {
   const own = readdirSync(join(root, "web")).filter((f) => f !== "build");
   expect(own.sort()).toEqual([
@@ -275,6 +276,7 @@ test("web/ holds only the page's entry, stylesheet, HTML and CellB's worker", ()
     "files-app-data.ts",
     "index.html",
     "main.tsx",
+    "page-start.ts",
     "styles.css",
   ]);
 });

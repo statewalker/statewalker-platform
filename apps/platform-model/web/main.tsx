@@ -1,20 +1,12 @@
-// The Files application's page: the platform's page (@statewalker/core.workbench.view-shadcn) on
-// this build, its runtime `alice/files` of the Files application unless the address names
-// another (`?runtime=`, `?app=`), seeded with a few files when new.
+// This host's page: the platform's page (@statewalker/core.workbench.view-shadcn) on this build,
+// its runtime `alice/files` of the Files application unless the address names another
+// (`?runtime=`, `?app=`), named by the application's brand, seeded with a few files when new if
+// the application has the files fragment (page-start.ts).
 import { startPage } from "@statewalker/core.workbench.view-shadcn";
 import { WriteFile } from "@statewalker/system.files/api";
 import { filesApp } from "../apps/files.ts";
 import { type DirectoryLike, migrateFilesAppData } from "./files-app-data.ts";
-
-/** A new runtime's first files (apps/files seeds its browser storage alike). */
-const SEED: Record<string, string> = {
-  "resource://notes/welcome.md":
-    "# Welcome\n\nThe files app on the platform model. Right-click an entry for its menu, drag it onto a folder, or use File and Edit.\n\n## Storages\n\nFile > Add S3 Storage… mounts a bucket.\n",
-  "resource://notes/notes/ideas.md":
-    "# Ideas\n\n- A file panel per folder\n- S3 beside the browser\n",
-  "resource://notes/notes/todo.txt": "buy milk\nwrite the report\n",
-  "resource://notes/data/sample.json": '{\n  "name": "sample",\n  "items": [1, 2, 3]\n}\n',
-};
+import { applicationOf, firstFiles } from "./page-start.ts";
 
 // this module runs as build/app.js: the build is beside it
 startPage({
@@ -22,12 +14,13 @@ startPage({
   runtime: "alice/files",
   application: filesApp.id,
   // a new runtime's first files
-  async onCreate({ run }) {
-    for (const [uri, text] of Object.entries(SEED)) await run(WriteFile, { uri, text });
+  async onCreate({ run, application }) {
+    for (const [uri, text] of Object.entries(firstFiles(applicationOf(application))))
+      await run(WriteFile, { uri, text });
   },
   // a file of the notes project says only its path in its tab
   homeProject: "notes",
-  brand: "Files",
+  brand: applicationOf(new URLSearchParams(location.search).get("app")).branding?.title ?? "Files",
   // apps/files' data in this browser (served at its origin), carried over once (files-app-data.ts)
   async afterStart({ rt, hasOpfs, application }) {
     if (application !== filesApp.id) return;
