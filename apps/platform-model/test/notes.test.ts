@@ -161,3 +161,19 @@ test("notes puts New Note in the status bar, the notes view in the activity bar 
   );
   h.sleep();
 });
+
+test("the notes view writes a note in its client half's NoteEditor, added by its `add` (N11)", async () => {
+  const { h, run } = await notesRuntime();
+  const tab = new Subscriber("tab", h.connect(RT));
+  const { surfaceId } = await run(ShowNotes);
+  await tab.until(() => tab.model(surfaceId)?.labels);
+  // a component of the fragment's client half, not of the page's catalog
+  expect(tab.components(surfaceId)).toEqual(
+    expect.arrayContaining([expect.objectContaining({ id: "composer", component: "NoteEditor" })]),
+  );
+  expect(tab.model(surfaceId).labels).toMatchObject({ add: "Add", placeholder: "Write a note" });
+  expect(await tab.act(surfaceId, "add", { text: "  water the plants " })).toEqual({ ok: true });
+  await tab.until(() => texts(tab.model(surfaceId).notes ?? []).length === 1);
+  expect(texts(tab.model(surfaceId).notes)).toEqual(["water the plants"]);
+  h.sleep();
+});

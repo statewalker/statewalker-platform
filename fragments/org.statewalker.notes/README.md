@@ -10,13 +10,13 @@ The fragment `org.statewalker.notes`: quick notes kept in the fragment's own ins
 - The settings group `notes`; settings `org.statewalker.notes/sort` (`added` or `alphabetical`) and `org.statewalker.notes/copy-buttons`.
 - Menus: View › Notes, File › New Note… (`Ctrl+Alt+N`); the status bar's New Note and, while the notes view is in front, "Notes view"; the activity bar's Notes.
 - A server half (`server.ts`, one per app runtime): the notes, which survive its sleep.
+- A client half (`client/client.tsx`): the component `NoteEditor` (CodeMirror, from `@statewalker/system.files/code-editor`), where the notes view writes a note (its button or Mod-S runs the view's `add`), and the notes view's tab (its own title in the interface language, an icon, among the editors).
 - Texts: English inline, French in the sidecar `org.statewalker.notes.l10n-fr`.
-- A client half (`src/client.ts`): the notes view's tab for the page, titled by the view object in the interface language, with its icon, among the editors.
 
 ## Requires
 
 - `@statewalker/system.l10n` (`L10n`), `@statewalker/system.workbench` (`Workbench`, the dialog and notifications).
-- `@statewalker/core.kernel`, `@statewalker/core.a2ui`.
+- `@statewalker/core.kernel`, `@statewalker/core.a2ui`; for the client half, `@statewalker/core.workbench.view-shadcn` (`useModel`, `runOn`), `@statewalker/system.files/code-editor`, `@statewalker/ui.view.shadcn`, React.
 - The tokens in its `requires`: `L10n`, `Views`, `Workbench`.
 
 ## Use
@@ -25,4 +25,4 @@ The notes application (`apps/platform-model/apps/notes.ts`) includes it. Another
 
 ## Test
 
-`tests/contract.test.ts`: the fragment and its api, commands under the fragment, New Note keeps `apps/notes'` key, `Ctrl+Alt+N`. The notes run in `apps/platform-model/test/notes.test.ts`. `pnpm test`.
+`tests/contract.test.ts`: the fragment and its api, commands under the fragment, New Note keeps `apps/notes'` key, `Ctrl+Alt+N`. `tests/client.test.tsx` (jsdom): the client half registers `NoteEditor` and the tab, and the editor adds what is written. The notes run in `apps/platform-model/test/notes.test.ts`. `pnpm test`.
