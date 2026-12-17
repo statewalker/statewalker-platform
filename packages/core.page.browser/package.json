@@ -1,13 +1,13 @@
 {
-  "name": "@statewalker/core.vault",
+  "name": "@statewalker/core.page.browser",
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The client half of the platform's vault (a browser or a CLI), WebCrypto only: a random AES-GCM data key wrapped by a PBKDF2 password key, and values sealed with the data key.",
+  "description": "The page's runtime without React: how a page reaches its app runtime on each host (the JSON API, the view hub, the content route), the storages it holds and serves to the runtime, its page actions, and the vault's client half (WebCrypto).",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },
-  "homepage": "https://github.com/statewalker/statewalker-platform/tree/main/packages/core.vault#readme",
+  "homepage": "https://github.com/statewalker/statewalker-platform/tree/main/packages/core.page.browser#readme",
   "author": {
     "name": "Mikhail Kotelnikov",
     "email": "mikhail.kotelnikov@gmail.com"
@@ -16,7 +16,7 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/statewalker/statewalker-platform.git",
-    "directory": "packages/core.vault"
+    "directory": "packages/core.page.browser"
   },
   "exports": {
     ".": {
@@ -24,6 +24,12 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./vault": {
+      "source": "./src/vault.ts",
+      "types": "./dist/vault.d.ts",
+      "import": "./dist/vault.js",
+      "default": "./dist/vault.js"
     }
   },
   "files": [
@@ -39,6 +45,13 @@
     "clean": "rimraf dist",
     "lint": "biome check --write .",
     "format": "biome format --write ."
+  },
+  "dependencies": {
+    "@statewalker/core.app-runtime": "workspace:^",
+    "@statewalker/core.host.browser": "workspace:^",
+    "@statewalker/core.kernel": "workspace:^",
+    "@statewalker/webrun-files": "catalog:",
+    "@statewalker/webrun-files-browser": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",

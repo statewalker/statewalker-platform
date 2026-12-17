@@ -7,7 +7,7 @@ import { USER_MOUNTS } from "@statewalker/core.app-runtime";
 import { localHost } from "@statewalker/core.host.node";
 import { Vault } from "@statewalker/core.kernel";
 import { servePageFiles } from "@statewalker/core.app-runtime/page";
-import { vaultAgent } from "@statewalker/core.vault";
+import { vaultAgent } from "@statewalker/core.page.browser/vault";
 import { EditMount, Mount, Unmount } from "@statewalker/system.files/api";
 import { AddConnection, RemoveConnection } from "@statewalker/system.s3/api";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";

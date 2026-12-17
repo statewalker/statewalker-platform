@@ -114,19 +114,21 @@ import {
   ResourceView,
   type RuntimeApi,
   type RuntimeEvent,
+  type Sealed,
   Settings,
   type SettingsApi,
   snapshotOf,
   toolName,
   Vault,
+  type VaultAnswer,
   type VaultApi,
+  type VaultHeader,
   Views,
   validate,
   vaultRef,
   Workspace,
 } from "@statewalker/core.kernel";
 import type { ViewRef } from "@statewalker/core.kernel/views";
-import type { Sealed, VaultAnswer, VaultHeader } from "@statewalker/core.vault";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import type { Env } from "./env.js";
 import { filesBackends } from "./files-backends.js";

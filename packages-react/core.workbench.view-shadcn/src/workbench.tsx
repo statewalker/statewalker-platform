@@ -8,6 +8,7 @@
 // of rows, menus, settings), as the data model is the object's and the components only draw it:
 // `useModel`, `useMenu` (a context menu of a view object's `/menu` items) and `runOn`.
 
+import { runPageItem } from "@statewalker/core.page.browser";
 import {
   Button,
   cn,
@@ -29,7 +30,6 @@ import {
   useSyncExternalStore,
 } from "react";
 import { Dialog } from "./dialog.js";
-import { runPageItem } from "./page-actions.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
 type Json = any;

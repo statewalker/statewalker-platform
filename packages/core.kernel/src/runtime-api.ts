@@ -31,6 +31,26 @@ export interface SettingsApi {
   ): Promise<Partial<Record<SettingScope | "application" | "feature" | "default", unknown>>>;
 }
 
+/** A vault's header, kept in the profile: the data key, wrapped by the password key. */
+export interface VaultHeader {
+  salt: string;
+  iv: string;
+  wrapped: string;
+}
+
+/** A value sealed with the vault's data key. */
+export interface Sealed {
+  iv: string;
+  data: string;
+}
+
+/** What a runtime asks the client holding the vault: seal a value (creating the vault if the
+ * profile has none: the answer then carries its header), or unseal one. */
+export type VaultRequest =
+  | { op: "seal"; header?: VaultHeader; value: unknown }
+  | { op: "unseal"; header: VaultHeader; sealed: Sealed };
+export type VaultAnswer = { header?: VaultHeader; sealed: Sealed } | { value: unknown };
+
 /** The user's vault. The profile stores it sealed; only a client holding the password (a page)
  * seals and unseals, on the runtime's request over the page's connection. A secret unsealed for
  * this runtime stays in its memory until it sleeps. */

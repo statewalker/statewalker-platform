@@ -56,7 +56,6 @@
     "@statewalker/core.a2ui": "workspace:^",
     "@statewalker/core.access": "workspace:^",
     "@statewalker/core.kernel": "workspace:^",
-    "@statewalker/core.vault": "workspace:^",
     "@statewalker/db-sqlite-do": "catalog:",
     "@statewalker/webrun-files": "catalog:",
     "@statewalker/webrun-files-rpc": "catalog:",

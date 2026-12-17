@@ -27,6 +27,22 @@ import {
   isRuntimeEvent,
   type RuntimeLink,
 } from "@statewalker/core.kernel";
+import {
+  APPLICATION,
+  BASE,
+  BOOT,
+  call,
+  configurePage,
+  connect,
+  content,
+  HOST,
+  pageStorages,
+  pageVault,
+  RUNTIME,
+  rt,
+  run,
+  servePageStorages,
+} from "@statewalker/core.page.browser";
 import { isExplorerId, MOUNTS_VIEW, Refresh, ShowExplorer } from "@statewalker/system.explorer/api";
 import { WriteFile } from "@statewalker/system.files/api";
 import { ShowWorkbench } from "@statewalker/system.workbench/api";
@@ -56,26 +72,8 @@ import {
 } from "react";
 import { createRoot } from "react-dom/client";
 import { pageRegistry } from "./components.js";
-import {
-  mountBrowserStorage,
-  mountLocalFolder,
-  pageStorages,
-  servePageStorages,
-} from "./page-storages.js";
-import {
-  APPLICATION,
-  BASE,
-  BOOT,
-  call,
-  configurePage,
-  connect,
-  content,
-  HOST,
-  RUNTIME,
-  rt,
-  run,
-} from "./platform.js";
-import { pageVault, VaultDialog } from "./vault.js";
+import { mountBrowserStorage, mountLocalFolder } from "./page-storages.js";
+import { VaultDialog } from "./vault.js";
 import { PageItems, PageTexts, runOn, useModel, useNarrow, useT } from "./workbench.js";
 
 const EXPLORER = "explorer";

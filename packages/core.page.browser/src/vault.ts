@@ -1,13 +1,21 @@
-// PROTOTYPE: the client half of the vault (browser or CLI), WebCrypto only.
+// PROTOTYPE: the client half of the vault (the page, or a CLI), WebCrypto only.
 // A random AES-GCM data key, wrapped by a PBKDF2 password key; values sealed with the data key.
 // Source: system.profile's vault (fragments/system.profile/src/secrets.ts, key-store.ts) after
 // sandclaw's SecretVault (ADR 2026-11-19-code-kinds-and-trust). Dropped here: passkeys (WebAuthn
 // PRF), the remembered device key, Web Locks across tabs — they change how the key is unwrapped,
 // not where the ciphertext lives.
 
-const b64 = (bytes: ArrayBuffer | Uint8Array) =>
-  btoa(String.fromCharCode(...new Uint8Array(bytes)));
-const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+import {
+  fromBase64,
+  type Sealed,
+  toBase64,
+  type VaultAnswer,
+  type VaultHeader,
+  type VaultRequest,
+} from "@statewalker/core.kernel";
+
+const b64 = (bytes: ArrayBuffer | Uint8Array) => toBase64(new Uint8Array(bytes));
+const unb64 = (s: string) => fromBase64(s);
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 
 async function passwordKey(password: string, salt: Uint8Array<ArrayBuffer>) {
@@ -28,17 +36,6 @@ async function passwordKey(password: string, salt: Uint8Array<ArrayBuffer>) {
 }
 
 /** A new vault: the header to store in the profile, and the unlocked key to keep in memory. */
-export interface VaultHeader {
-  salt: string;
-  iv: string;
-  wrapped: string;
-}
-
-export interface Sealed {
-  iv: string;
-  data: string;
-}
-
 export async function createVault(password: string) {
   const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, true, [
     "encrypt",
@@ -86,13 +83,6 @@ export async function unseal(key: CryptoKey, sealed: Sealed): Promise<unknown> {
   return JSON.parse(new TextDecoder().decode(data));
 }
 
-/** What a runtime asks the client holding the vault: seal a value (creating the vault if the
- * profile has none: the answer then carries its header), or unseal one. */
-export type VaultRequest =
-  | { op: "seal"; header?: VaultHeader; value: unknown }
-  | { op: "unseal"; header: VaultHeader; sealed: Sealed };
-export type VaultAnswer = { header?: VaultHeader; sealed: Sealed } | { value: unknown };
-
 /** A client's answers to its runtimes' vault requests. The data key stays in memory once
  * unlocked; `password` is asked when there is none (`create`: no vault yet), and a wrong one
  * throws. `lock` forgets the key. */
@@ -125,3 +115,43 @@ export function vaultAgent(password: (o: { create: boolean }) => Promise<string>
   };
 }
 export type VaultAgent = ReturnType<typeof vaultAgent>;
+
+export type { Sealed, VaultAnswer, VaultHeader, VaultRequest };
+
+/** A password the page asks for: what the vault dialog shows, and how it answers. */
+export interface VaultPrompt {
+  create: boolean;
+  answer(password: string | undefined): void;
+}
+
+let prompt: VaultPrompt | undefined;
+const listeners = new Set<() => void>();
+const show = (next: VaultPrompt | undefined) => {
+  prompt = next;
+  for (const l of listeners) l();
+};
+
+/** The vault this page holds: its key stays in memory once the person gives the password (asked
+ * through `vaultPrompts`, which the page's dialog draws); it never reaches the runtime. */
+export const pageVault = vaultAgent(
+  ({ create }) =>
+    new Promise<string>((resolve, reject) =>
+      show({
+        create,
+        answer(password) {
+          show(undefined);
+          if (password) resolve(password);
+          else reject(new Error("The vault stays locked"));
+        },
+      }),
+    ),
+);
+
+/** The password the page is asking for now, if any, for a dialog to draw. */
+export const vaultPrompts = {
+  current: (): VaultPrompt | undefined => prompt,
+  subscribe(listener: () => void): () => void {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  },
+};

@@ -15,6 +15,7 @@
 // shows them. Simplified: no keyboard navigation
 // in the tree, no column resizing.
 
+import { grantFolder, pageStorages, run } from "@statewalker/core.page.browser";
 import { Refresh } from "@statewalker/system.explorer/api";
 import {
   Button,
@@ -27,13 +28,7 @@ import {
 } from "@statewalker/ui.view.shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useRef, useState } from "react";
-import {
-  grantFolder,
-  mountBrowserStorage,
-  mountLocalFolder,
-  pageStorages,
-} from "./page-storages.js";
-import { run } from "./platform.js";
+import { mountBrowserStorage, mountLocalFolder } from "./page-storages.js";
 import { type LongPress, longPress } from "./touch.js";
 import {
   dragProps,
