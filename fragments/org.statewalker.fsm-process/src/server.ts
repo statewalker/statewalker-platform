@@ -9,13 +9,56 @@ import { defineServer, type FragmentLink, type Principal } from "@statewalker/co
 import {
   type ActorApi,
   type AnswerWrite,
+  applyDebuggerEffect,
+  type DebuggerModels,
+  type DebuggerPanel,
+  type DebuggerRead,
+  type DebuggerTarget,
+  debuggerAction,
   openRequests,
+  readDebugger,
+  readTimeline,
   type RunInfo,
   readRun,
   readRuns,
 } from "@statewalker/fsm.process";
 import type { LibraryProcess } from "./api.js";
-import { engineOf } from "./engine.js";
+import { type EngineHost, engineOf, grants, type Level } from "./engine.js";
+
+/** How many members of a group the run tree shows at a time, and the timeline's tracks. */
+const GROUP_PAGE = 50;
+const MAX_TRACKS = 20;
+
+/** The debugger is an owner's (`run.debug`, `run.control`: admin): refused to any other level. */
+function needDebug(who: Principal) {
+  if (!grants(who.level as Level, "run.debug", who.user))
+    throw new Error(`${who.user} may not debug: run.debug is an owner's`);
+}
+
+const keyOf = (who: Principal, target: DebuggerTarget) =>
+  `${who.user}|${"run" in target ? `run:${target.run}` : `process:${target.process}`}`;
+
+/** The member's debugger of `target`, its Debug session attached (or attached again: the session
+ * went with an earlier instance). */
+async function debuggerOf(host: EngineHost, api: ActorApi, who: Principal, target: DebuggerTarget) {
+  const key = keyOf(who, target);
+  let state = host.debuggers.get(key);
+  if (!state) {
+    state = { shared: { expanded: new Map(), results: [], started: null }, charts: new Map() };
+    host.debuggers.set(key, state);
+  }
+  if ("run" in target) {
+    if (state.session) await api.session(state.session).catch(() => delete state.session);
+    state.session ??= (await api.attach(target.run)).id;
+  }
+  return state;
+}
+
+/** What a debugger's panel shows: every panel's context, the panel's model (the timeline read
+ * apart, only for it). */
+export type DebuggerPanelRead = Omit<DebuggerRead, "models"> & {
+  models: { [P in DebuggerPanel]?: DebuggerModels[P] };
+};
 
 /** The library as the views show it: each process the caller may start, its parameters and the
  * required ones (the Start form's drafts). */
@@ -113,6 +156,59 @@ export const server = defineServer({
     if ((await api.run(run)).live) await api.cancel(run, { grace: 0 });
     await host.settle(run);
     return api.run(run);
+  },
+  /** The debugger's panels of `target` for the member (#786): the context and `panel`'s model. */
+  debugRead: async (
+    ctx,
+    who: Principal,
+    target: DebuggerTarget,
+    panel: DebuggerPanel,
+  ): Promise<DebuggerPanelRead> => {
+    needDebug(who);
+    const host = await engineOf(ctx);
+    const api = host.as(who);
+    const state = await debuggerOf(host, api, who, target);
+    const read = await readDebugger(
+      api,
+      target,
+      state.session,
+      state.shared,
+      { groupPage: GROUP_PAGE },
+      state.charts,
+    );
+    const models: DebuggerPanelRead["models"] = {};
+    if (panel === "timeline") {
+      if (state.session)
+        models.timeline = await readTimeline(api, state.session, { maxTracks: MAX_TRACKS });
+    } else if (read.models[panel]) Object.assign(models, { [panel]: read.models[panel] });
+    return { context: read.context, live: read.live, models };
+  },
+  /** An action of a debugger's panel, as the member (#786): does its work, or throws its
+   * refusal. Returns the run a Start or a Restart from here created, to open. */
+  debugAct: async (
+    ctx,
+    who: Principal,
+    target: DebuggerTarget,
+    panel: DebuggerPanel,
+    action: string,
+    input: Record<string, unknown> = {},
+  ): Promise<{ started: string | null }> => {
+    needDebug(who);
+    const host = await engineOf(ctx);
+    const api = host.as(who);
+    const state = await debuggerOf(host, api, who, target);
+    const live = "run" in target ? (await api.run(target.run)).live : false;
+    const effect = await debuggerAction(
+      api,
+      { target, ...(state.session ? { session: state.session } : {}), live },
+      panel,
+      action,
+      { value: input },
+    );
+    applyDebuggerEffect(state.shared, effect);
+    if ("run" in target) await host.settle(target.run);
+    if (effect.started) await host.settle(effect.started);
+    return { started: effect.started ?? null };
   },
   /** The instance's alarm (`ctx.alarm`): a sleeping run's timer came due. */
   alarm: async (ctx) => (await engineOf(ctx)).wake(),
