@@ -1,28 +1,41 @@
 // PROTOTYPE: the platform's one edge (the consolidated spec's §5.4, §12, T1 and T2), host-free:
 // the Worker's fetch, the in-process host and the dev server all answer through it.
 //
+// Everything of an app runtime is under its one prefix, /runtimes/<user>/<name>/
+// (statewalker/statewalker-root#834):
+//   POST <prefix>/api/<method>  { args } -> { value } | { error }
+//        the app runtime's public methods only (rpc.ts METHODS.runtime.public)
+//   GET  <prefix>/content?uri=<resource uri>   a resource's bytes, typed
+//   PUT  <prefix>/content?uri=…                body: its new bytes
+//   POST <prefix>/attach  -> { value: AttachSnapshot }   a client's attach (#739)
+//   GET  <prefix>/ws/runtime|events|storage   the WebSocket upgrades (the view hub, an attached
+//        client's events, and the page's own connection: its storages and its vault), to the
+//        runtime's Durable Object
+//   POST <prefix>/mcp   the runtime's `mcp`-exposed commands as an MCP server (mcp.ts)
+// Outside it:
 //   POST /auth/dev-login  { user } -> { token }   only when AUTH_DEV is "1": the development
 //        issuer (Q1), a session token signed with the gateway's key (@statewalker/core.access)
-//   POST /api/runtime/<method>  { name, args } -> { value } | { error }
-//        the app runtime's public methods only (rpc.ts METHODS.runtime.public)
-//   GET  /api/runtime/content?name=<runtime>&uri=<resource uri>   a resource's bytes, typed
-//   PUT  /api/runtime/content?name=…&uri=…                       body: its new bytes
-//   POST /api/runtime/attach  { name } -> { value: AttachSnapshot }   a client's attach (#739)
-//   GET  /ws/runtime/<name>, /ws/events/<name>, /ws/storage/<name>   the WebSocket upgrades (the
-//        view hub, an attached client's events, and the page's own connection: its storages and
-//        its vault), to the runtime's Durable Object
-//   POST /mcp/<user>/<name>   the runtime's `mcp`-exposed commands as an MCP server (mcp.ts)
 //   POST /debug/<runtime|fragment|profile>/<method>  { name, args }   only when DEBUG_API is "1":
 //        what the scenario and the tests inspect, without a token
+// The old routes answer as aliases for one release: POST /api/runtime/<method> { name, args },
+// GET|PUT /api/runtime/content?name=…&uri=…, GET /ws/<kind>/<name>, POST /mcp/<user>/<name>.
 //
-// Every /api, /ws and /mcp route needs a token (`Authorization: Bearer`, or `?token=` on a WebSocket's
-// URL): none, a forged or an expired one is a 401 here. The app runtime then authorizes the
-// request (`entry`, `admit`): a 403 when the token's user may not. Nothing else answers: the
-// profile and the fragment instances have no route of their own, only their app runtime calls them.
+// A request for a runtime is resolved to its route first (`routeOf`), and checked once, the same
+// way for every route and on every host: a token (`Authorization: Bearer`, or `?token=` on a
+// WebSocket's URL), none, a forged or an expired one is a 401 here. The app runtime then
+// authorizes the request (`entry`, `admit`) with its path rules: a 403 when the token's user may
+// not. Nothing else answers: the profile and the fragment instances have no route of their own,
+// only their app runtime calls them.
 
 import { AuthError, bearer, issueToken, verifyToken } from "@statewalker/core.access";
 import type { AnyStub, EntryReply, Env } from "@statewalker/core.app-runtime";
-import { connectionOf, isKind, isPublic, type Kind } from "@statewalker/core.app-runtime";
+import {
+  connectionOf,
+  isKind,
+  isPublic,
+  type Kind,
+  runtimeRoute,
+} from "@statewalker/core.app-runtime";
 import { mcp } from "./mcp.js";
 
 const BINDINGS: Record<Kind, "RUNTIME" | "FRAGMENT" | "PROFILE"> = {
@@ -54,8 +67,17 @@ async function enter(env: Env, caller: Caller, name: string, method: string, arg
   ])) as EntryReply;
 }
 
-async function api(request: Request, env: Env, caller: Caller, method: string) {
-  const { name, args = [] } = (await request.json()) as { name: string; args?: unknown[] };
+async function api(
+  request: Request,
+  env: Env,
+  caller: Caller,
+  method: string,
+  runtime: string | undefined,
+) {
+  const body = (await request.json().catch(() => ({}))) as { name?: string; args?: unknown[] };
+  const name = runtime ?? body.name;
+  const args = body.args ?? [];
+  if (!name) return failed(`${method}: name`, 400);
   try {
     const reply = await enter(env, caller, name, method, args);
     if ("status" in reply) return failed(reply.error, reply.status);
@@ -74,8 +96,14 @@ async function debug(request: Request, env: Env, kind: Kind, method: string) {
   }
 }
 
-async function content(request: Request, url: URL, env: Env, caller: Caller) {
-  const name = url.searchParams.get("name");
+async function content(
+  request: Request,
+  url: URL,
+  env: Env,
+  caller: Caller,
+  runtime: string | undefined,
+) {
+  const name = runtime ?? url.searchParams.get("name");
   const uri = url.searchParams.get("uri");
   if (!name || !uri) return failed("content: name and uri", 400);
   try {
@@ -107,6 +135,47 @@ async function devLogin(request: Request, env: Env) {
   return Response.json({ token: issueToken(env.AUTH_SECRET_KEY, user) });
 }
 
+/** What a request for a runtime asks: `name` is undefined on an old `/api/runtime` call, whose
+ * body names the runtime. */
+type Route =
+  | { to: "api"; name?: string; method: string }
+  | { to: "content"; name?: string }
+  | { to: "ws"; name: string }
+  | { to: "mcp"; name: string }
+  | { to: "none"; name?: string };
+
+/** The route of a request for a runtime, under its prefix or an old alias; undefined for a path
+ * that is no runtime's. */
+function routeOf(request: Request, url: URL): Route | undefined {
+  const at = runtimeRoute(url.pathname);
+  if (at) {
+    const { name, rest } = at;
+    const [head = "", ...tail] = rest;
+    const only = (n: number) => rest.length === n;
+    if (head === "api" && only(2) && request.method === "POST")
+      return { to: "api", name, method: tail[0] ?? "" };
+    if (head === "attach" && only(1) && request.method === "POST")
+      return { to: "api", name, method: "attach" };
+    if (head === "content" && only(1)) return { to: "content", name };
+    if (head === "ws" && connectionOf(url.pathname)) return { to: "ws", name };
+    if (head === "mcp" && only(1)) return { to: "mcp", name };
+    return { to: "none", name };
+  }
+  // the old routes, aliases for one release
+  const [, root, kind = "", method = ""] = url.pathname.split("/");
+  if (root === "api" && kind === "runtime" && method === "content") return { to: "content" };
+  if (root === "api" && kind === "runtime" && request.method === "POST")
+    return { to: "api", method };
+  const ws = connectionOf(url.pathname);
+  if (ws) return { to: "ws", name: ws.name };
+  if (root === "mcp" && kind && method)
+    return {
+      to: "mcp",
+      name: url.pathname.split("/").slice(2).map(decodeURIComponent).join("/"),
+    };
+  return undefined;
+}
+
 /** Answers one request. `peer`: the peer HTTPeers proved (@statewalker/core.edge-peers), never read from
  * the request itself; a request over plain HTTP has none. */
 export async function edge(request: Request, env: Env, peer?: string): Promise<Response> {
@@ -116,12 +185,10 @@ export async function edge(request: Request, env: Env, peer?: string): Promise<R
     return devLogin(request, env);
   if (request.method === "POST" && root === "debug" && env.DEBUG_API === "1" && isKind(kind))
     return debug(request, env, kind, method);
-  const api_ = root === "api" && kind === "runtime";
-  const ws = connectionOf(url.pathname);
-  const tools = root === "mcp" && !!kind && !!method;
-  if (!api_ && !ws && !tools) return failed(`No route ${request.method} ${url.pathname}`, 404);
+  const route = routeOf(request, url);
+  if (!route) return failed(`No route ${request.method} ${url.pathname}`, 404);
 
-  // the gateway's check: a token of this platform, not expired
+  // the gateway's check, once for every route: a token of this platform, not expired
   const token = bearer(request);
   try {
     verifyToken(token, env.AUTH_PUBLIC_KEY);
@@ -130,14 +197,18 @@ export async function edge(request: Request, env: Env, peer?: string): Promise<R
     throw e;
   }
   const caller: Caller = { token: token as string, peer };
-  // only HTTP data crosses peers (Q5): no view connection over HTTPeers
-  if (ws && peer) return failed("No WebSocket across peers", 404);
-  if (ws) return stub(env, "runtime", ws.name).fetch(request);
-  if (tools) {
-    const name = url.pathname.split("/").slice(2).map(decodeURIComponent).join("/");
-    return mcp(request, (m, args) => enter(env, caller, name, m, args));
+  switch (route.to) {
+    case "ws":
+      // only HTTP data crosses peers (Q5): no view connection over HTTPeers
+      if (peer) return failed("No WebSocket across peers", 404);
+      return stub(env, "runtime", route.name).fetch(request);
+    case "mcp":
+      return mcp(request, (m, args) => enter(env, caller, route.name, m, args));
+    case "content":
+      return content(request, url, env, caller, route.name);
+    case "api":
+      if (isPublic(route.method)) return api(request, env, caller, route.method, route.name);
+      break;
   }
-  if (method === "content") return content(request, url, env, caller);
-  if (request.method === "POST" && isPublic(method)) return api(request, env, caller, method);
   return failed(`No route ${request.method} ${url.pathname}`, 404);
 }

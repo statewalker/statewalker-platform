@@ -28,7 +28,10 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
 import { createRequire } from "node:module";
-import { type Port, socketPort } from "@statewalker/core.app-runtime";
+import { connectionPath, type Port, socketPort } from "@statewalker/core.app-runtime";
+
+type ConnectionKind = Parameters<typeof connectionPath>[0];
+
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { localHost } from "@statewalker/core.host.node";
 import {
@@ -202,7 +205,7 @@ async function runServer(
       const token = await login(userOf(name));
       return new Promise<Port>((resolve, reject) => {
         const ws = new WebSocket(
-          `ws://${base}/ws/${kind}/${encodeURIComponent(name)}?token=${token}`,
+          `ws://${base}${connectionPath(kind as ConnectionKind, name)}?token=${token}`,
         );
         sockets.push(ws);
         ws.onopen = () => resolve(socketPort(ws));
@@ -290,7 +293,7 @@ async function runBun() {
 /** The upgrade as CellB answers it in process: the 101's webSocket is the client end. */
 async function cellbSocket(fetcher: Fetcher, name: string, kind: string, token: string) {
   const res = (await fetcher(
-    new Request(`http://local/ws/${kind}/${encodeURIComponent(name)}?token=${token}`, {
+    new Request(`http://local${connectionPath(kind as ConnectionKind, name)}?token=${token}`, {
       headers: { Upgrade: "websocket" },
     }),
   )) as Response & { webSocket?: WebSocket & { accept(): void } };

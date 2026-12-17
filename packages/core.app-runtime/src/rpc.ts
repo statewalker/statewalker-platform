@@ -92,21 +92,56 @@ export function dispatch(kind: Kind, cell: object, method: string, args: unknown
   return fn.apply(cell, args);
 }
 
-/** Where a JSON call goes: the public API for its methods, the debug route otherwise. */
-export const apiPath = (kind: Kind, method: string) =>
-  kind === "runtime" && isPublic(method) ? `/api/runtime/${method}` : `/debug/${kind}/${method}`;
+/** A runtime's one prefix (statewalker/statewalker-root#834): everything of app runtime
+ * `<user>/<name>` is served under `/runtimes/<user>/<name>/` (`api/<method>`, `content`, `attach`,
+ * `ws/<kind>`, `mcp`, …), on every host. */
+export const runtimePrefix = (runtime: string) =>
+  `/runtimes/${runtime.split("/").map(encodeURIComponent).join("/")}`;
+
+/** The runtime a path under the prefix names, and the path's parts after it; undefined for a
+ * path outside `/runtimes/<user>/<name>`. */
+export function runtimeRoute(pathname: string): { name: string; rest: string[] } | undefined {
+  const [, root, user, name, ...rest] = pathname.split("/");
+  if (root !== "runtimes" || !user || !name) return undefined;
+  return {
+    name: `${decodeURIComponent(user)}/${decodeURIComponent(name)}`,
+    rest: rest.map(decodeURIComponent),
+  };
+}
+
+/** Where a JSON call goes: a public method of `runtime` under its prefix; the debug route
+ * otherwise. Without `runtime`, the old route `/api/runtime/<method>` (an alias for one
+ * release), whose body names the runtime. */
+export const apiPath = (kind: Kind, method: string, runtime?: string) =>
+  kind === "runtime" && isPublic(method)
+    ? runtime
+      ? `${runtimePrefix(runtime)}/api/${method}`
+      : `/api/runtime/${method}`
+    : `/debug/${kind}/${method}`;
 
 /** The content route of a runtime: a resource's bytes (GET), or new ones (PUT). */
 export const contentPath = (runtime: string, uri: string) =>
-  `/api/runtime/content?name=${encodeURIComponent(runtime)}&uri=${encodeURIComponent(uri)}`;
+  `${runtimePrefix(runtime)}/content?uri=${encodeURIComponent(uri)}`;
 
-/** A connection's address under the edge: `/ws/<kind>/<runtime>` (kind `runtime`, `events` or
- * `storage`), or undefined for any other path. */
-export function connectionOf(
-  pathname: string,
-): { kind: "runtime" | "events" | "storage"; name: string } | undefined {
+type ConnectionKind = "runtime" | "events" | "storage";
+const isConnection = (kind: string): kind is ConnectionKind =>
+  kind === "runtime" || kind === "events" || kind === "storage";
+
+/** A connection's path: `ws/<kind>` under the runtime's prefix. */
+export const connectionPath = (kind: ConnectionKind, runtime: string) =>
+  `${runtimePrefix(runtime)}/ws/${kind}`;
+
+/** A connection's address under the edge: `/runtimes/<user>/<name>/ws/<kind>`, or the old
+ * `/ws/<kind>/<runtime>` (an alias for one release), kind `runtime`, `events` or `storage`;
+ * undefined for any other path. */
+export function connectionOf(pathname: string): { kind: ConnectionKind; name: string } | undefined {
+  const route = runtimeRoute(pathname);
+  if (route) {
+    const [ws, kind = "", ...more] = route.rest;
+    if (ws !== "ws" || more.length || !isConnection(kind)) return undefined;
+    return { kind, name: route.name };
+  }
   const [, root, kind = "", name = ""] = pathname.split("/");
-  if (root !== "ws" || !name) return undefined;
-  if (kind !== "runtime" && kind !== "events" && kind !== "storage") return undefined;
+  if (root !== "ws" || !name || !isConnection(kind)) return undefined;
   return { kind, name: decodeURIComponent(name) };
 }

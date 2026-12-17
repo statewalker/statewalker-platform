@@ -1,13 +1,15 @@
 // An application's page served from Node, for a person or a test: the files of its `web/` (the
-// page and its build), the JSON API and login (`/api/…`, `/auth/…`) answered by the host's
-// `fetch`, and the page's connections (`/ws/<runtime|events|storage>/<name>?token=`) bridged to
+// page and its build), a runtime's routes, the JSON API and login (`/runtimes/<user>/<name>/…`,
+// `/api/…`, `/auth/…`) answered by the host's `fetch`, and the page's connections
+// (`/runtimes/<user>/<name>/ws/<runtime|events|storage>?token=`, or the old
+// `/ws/<kind>/<name>?token=`) bridged to
 // the runtime's end that `connect` gives. Moved from apps/platform-model's scripts/run.ts
 // (statewalker-root#763: every application serves its page alike).
 
 import { readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { resolve, sep } from "node:path";
-import type { Port } from "@statewalker/core.app-runtime";
+import { connectionOf, type Port } from "@statewalker/core.app-runtime";
 import { acceptWebSocket, bridge } from "./ws-server.js";
 
 const TYPES: Record<string, string> = {
@@ -20,6 +22,9 @@ const TYPES: Record<string, string> = {
   png: "image/png",
   svg: "image/svg+xml",
 };
+
+/** Paths the host's `fetch` answers. */
+const ROUTED = ["/runtimes/", "/api/", "/auth/"];
 
 /** A connection's kind: the page's views, the runtime's events, or the page's storages. */
 export type ConnectionKind = "runtime" | "events" | "storage";
@@ -45,7 +50,7 @@ export async function servePage({ root, port, fetch, connect }: ServePageOptions
   const web = resolve(root, "web");
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://local");
-    if ((url.pathname.startsWith("/api/") || url.pathname.startsWith("/auth/")) && fetch) {
+    if (ROUTED.some((p) => url.pathname.startsWith(p)) && fetch) {
       const chunks: Buffer[] = [];
       for await (const c of req) chunks.push(c as Buffer);
       const response = await fetch(
@@ -81,17 +86,17 @@ export async function servePage({ root, port, fetch, connect }: ServePageOptions
     }
   });
   server.on("upgrade", async (req, socket) => {
-    const [, kind, name] = /^\/ws\/(runtime|events|storage)\/([^/?]+)/.exec(req.url ?? "") ?? [];
-    if (!name || !connect) return void socket.end("HTTP/1.1 404 Not Found\r\n\r\n");
-    let runtimeName: string;
+    const url = new URL(req.url ?? "/", "http://local");
+    let at: ReturnType<typeof connectionOf>;
     try {
-      runtimeName = decodeURIComponent(name);
+      at = connectionOf(url.pathname);
     } catch {
       // a malformed name: refused, never thrown out of the listener (it would stop the server)
       return void socket.end("HTTP/1.1 400 Bad Request\r\n\r\n");
     }
-    const token = new URL(req.url ?? "/", "http://local").searchParams.get("token") ?? "";
-    const runtime = await connect(runtimeName, kind as ConnectionKind, token).catch(
+    if (!at || !connect) return void socket.end("HTTP/1.1 404 Not Found\r\n\r\n");
+    const token = url.searchParams.get("token") ?? "";
+    const runtime = await connect(at.name, at.kind, token).catch(
       (e) =>
         void socket.end(`HTTP/1.1 ${(e as { status?: number }).status ?? 500} Refused\r\n\r\n`),
     );

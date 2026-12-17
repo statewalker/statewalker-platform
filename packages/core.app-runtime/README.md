@@ -5,9 +5,9 @@ The app runtime: the runtime, fragment-instance and profile cells (Durable Objec
 ## Provides
 
 - `.`: the cells `RuntimeCell`, `FragmentCell`, `ProfileCell` and their `Env` (`CellNamespace`, `CellStub`).
-- `.`: the RPC: `dispatch`, `METHODS`, `isKind`, `isPublic`, `apiPath`, `contentPath`, `connectionOf` (`/ws/<kind>/<runtime>`).
+- `.`: the RPC: `dispatch`, `METHODS`, `isKind`, `isPublic`, `runtimePrefix` and `runtimeRoute` (a runtime's one prefix, `/runtimes/<user>/<name>/`), `apiPath`, `contentPath`, `connectionPath`, `connectionOf` (`<prefix>/ws/<kind>`, or the old `/ws/<kind>/<runtime>`).
 - `.`: the view hub `RuntimeViews`, the files backends' registry (`registerFilesBackend`, `filesBackends`, `openFiles`), `PageFilesHub`, `sqlKv`, `dropTables`.
-- `./page`: the page's end of its storage connection: `servePageFiles`, `socketPort`, `apiPath`, `contentPath`, `VaultResponder`.
+- `./page`: the page's end of its storage connection: `servePageFiles`, `socketPort`, `runtimePrefix`, `apiPath`, `contentPath`, `connectionPath`, `VaultResponder`.
 - `./testing`: `Subscriber`, a test client of the view hub.
 
 ## Requires
