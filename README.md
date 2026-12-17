@@ -37,6 +37,7 @@ Nothing in `packages/` renders UI or depends on React; `packages-react/` holds t
 **Fragments** (`system.*` ship with the platform; `org.statewalker.*` are ours):
 
 - [`@statewalker/fragment.fsm-process`](fragments/org.statewalker.fsm-process): The FSM process fragment (id `org.statewalker.fsm-process`): the process explorer's surfaces as workbench views opened per principal, and the engine's acts granted by the caller's level on the app runtime, over a stand-in engine until the real one lands.
+- [`@statewalker/fragment.hello`](fragments/org.statewalker.hello): The fragment `org.statewalker.hello`: the template's fragment, to copy.
 - [`@statewalker/fragment.image`](fragments/org.statewalker.image): The image fragment (id `org.statewalker.image`): views of image resources (the image itself, its size, a thumbnail), decoded with jpeg-js where no browser decodes them; no server half. Translations: de, fr, ru.
 - [`@statewalker/fragment.javascript`](fragments/org.statewalker.javascript): The JavaScript fragment (id `org.statewalker.javascript`): JavaScript and TypeScript sources as views: the syntax tree (@lezer/javascript), the source without types, and a minified version.
 - [`@statewalker/fragment.markdown`](fragments/org.statewalker.markdown): The Markdown fragment (id `org.statewalker.markdown`): views of Markdown resources (outline, preview), their commands, and the editor, CodeMirror beside a live preview, as its client half (`./client`). Translations: de, fr, ru.
