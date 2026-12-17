@@ -47,5 +47,7 @@
   "menus.view.system.workbench/set-language": "Язык интерфейса…",
   "language.title": "Язык интерфейса",
   "language.message": "Меню, виды и диалоги переключатся сразу. Сейчас: {current}.",
-  "language.cancel": "Отмена"
+  "language.cancel": "Отмена",
+  "page.vault.usePasskey": "Использовать ключ доступа",
+  "page.vault.remember": "Запомнить на этом устройстве с ключом доступа"
 }
