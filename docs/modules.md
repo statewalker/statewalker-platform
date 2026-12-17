@@ -291,11 +291,11 @@ applications list `.` in their catalog. "Requires" names the fragments and runti
 | `org.statewalker.image` | Image resources: `MetaView`, `ThumbView` and a viewer. | `MetaView`, `ThumbView` (`./api`) | `system.files`, `system.l10n` | `apps/platform-model` (files app) |
 | `org.statewalker.javascript` | JavaScript and TypeScript sources as views: syntax tree, source without types, minified, an outline as Markdown. | the views (`./api`) | `system.files` | `apps/platform-model` (files app) |
 | `org.statewalker.pdf` | PDF resources in an EmbedPDF viewer, its client half. | — | `system.files` | `apps/platform-model` (files and notes apps) |
-| `org.statewalker.assistant` | Agent sessions on a fake model, whose tools are the commands fragments expose to agents, under an Allow/Ask/Block policy; the Chat view; the `AgentContext` and `AgentPlugin` points; `RunTurn`, a turn of a session another fragment keeps. | `AgentContext`, `AgentPlugin`, `RunTurn` (`./api`) | `system.workbench`, `system.l10n`, `org.statewalker.model-proxy` | `./api`: `org.statewalker.todos`, `.planner`, `.chat`; `.`: `apps/platform-model` (assistant app) |
-| `org.statewalker.model-proxy` | The model provider of the assistant's sessions: its key in the user's vault, each step proxied to the provider's endpoint. | `ModelProxy` (`./api`) | `Vault` | `org.statewalker.assistant`, `.wiki`; `apps/platform-model` (assistant and chat apps) |
-| `org.statewalker.planner` | An agent plugin only: instructions, a skill and an agent that join every assistant session. | — | `org.statewalker.assistant/api` | `apps/platform-model` (assistant app) |
-| `org.statewalker.todos` | The user's todo list in its instance; agents list and add; an `AgentContext`. | — | `org.statewalker.assistant/api`, `system.l10n` | `apps/platform-model` (assistant app) |
-| `org.statewalker.tally` | A count its server half keeps, with +1 and Reset. | — | `system.l10n` | `apps/platform-model` (assistant app) |
+| `org.statewalker.assistant` | Agent sessions on a fake model, whose tools are the commands fragments expose to agents, under an Allow/Ask/Block policy; the Chat view; the `AgentContext` and `AgentPlugin` points; `RunTurn`, a turn of a session another fragment keeps. | `AgentContext`, `AgentPlugin`, `RunTurn` (`./api`) | `system.workbench`, `system.l10n`, `org.statewalker.model-proxy` | `./api`: `org.statewalker.todos`, `.planner`, `.chat`; `.`: `apps/assistant`, `apps/platform-model` (chat app) |
+| `org.statewalker.model-proxy` | The model provider of the assistant's sessions: its key in the user's vault, each step proxied to the provider's endpoint. | `ModelProxy` (`./api`) | `Vault` | `org.statewalker.assistant`, `.wiki`; `apps/assistant`, `apps/platform-model` (chat app) |
+| `org.statewalker.planner` | An agent plugin only: instructions, a skill and an agent that join every assistant session. | — | `org.statewalker.assistant/api` | `apps/assistant` |
+| `org.statewalker.todos` | The user's todo list in its instance; agents list and add; an `AgentContext`. | — | `org.statewalker.assistant/api`, `system.l10n` | `apps/assistant` |
+| `org.statewalker.tally` | A count its server half keeps, with +1 and Reset. | — | `system.l10n` | `apps/assistant` |
 | `org.statewalker.sandbox` | Unreviewed code in an iframe on a random origin with its own CellB runtime, reaching the system only through a broker in the page under a narrowed token. | `./grant` | `system.workbench`, `core.workbench.view-shadcn`, `ui.view.shadcn` | `apps/platform-model` (sandbox app) |
 | `org.statewalker.chat` | Many agent sessions (sandclaw's chat-mini), each turn run through the assistant's `RunTurn`; a Sessions view and a view per session, drawn by its client half with the shadcn kit. | — | `org.statewalker.assistant/api`, `system.l10n`; `Views`; client half: `core.workbench.view-shadcn`, `ui.view.shadcn` | `apps/platform-model` (chat app) |
 | `org.statewalker.wiki` | Every top-level folder of a project is a wiki that indexes itself when used: the sections of its Markdown and text files, in its instance. Search ranks them (BM25) and cites `[[/<path>#<section>]]`. `ask` answers from them through the model proxy (or quotes them), keeping only verified citations, and answers and reports are saved as frozen snapshots. Search, ask and the list of wikis are agents' and MCP's reads, and an agent plugin points sessions at them. The wiki viewer (answers with citation chips, cited sections, saved answers and reports) is its client half. | — | `system.files` (`ProjectFiles`, `OpenResource`), `system.l10n`, `org.statewalker.assistant/api` (`AgentPlugin`), `org.statewalker.model-proxy/api`; `Views`; client half: `core.workbench.view-shadcn`, `ui.view.shadcn` | `apps/platform-model` (chat app) |
@@ -307,7 +307,7 @@ applications list `.` in their catalog. "Requires" names the fragments and runti
 ### apps/platform-model
 
 **Meaning.** The platform's code base and its proof: seven applications on one catalog (Files,
-Notes, Assistant, Sandbox, Chat, PeerShare, Processes; `apps/*.ts`), with every fragment above, run by one scenario on five
+Notes, Sandbox, Chat, PeerShare, Processes; `apps/*.ts`; the assistant is `apps/assistant`), with every fragment above, run by one scenario on five
 hosts (in process, workerd, CellB on Node and in a tab, Cloudflare under `wrangler dev`).
 
 **Entry points.** `src/hosts/entry-{node,workerd,browser}.ts` and `backends.ts` (its Worker on each
@@ -326,6 +326,19 @@ statewalker-root#792) is the workbench and `org.statewalker.fsm-process`; `test/
 holds the explorer's and the debugger's end-to-end tests on the fragment's engine; the examples application (`processExamplesApp`, the fragment's `examples` set) runs fsm.process's examples (`test/process-examples.test.ts`) and DocSite's registered run (`test/docsite.test.ts`).
 **Uses.** Every module of this repository but `fragment.hello`.
 **Used by.** Nobody: an application. The products move into `apps/` beside it (#762 step 6).
+
+### apps/assistant
+
+**Meaning.** The assistant application (statewalker-root#847): the workbench, a todo list, a tally,
+agent sessions under the user's policy, the model proxy and the planner's agent plugin, as a
+configuration of fragments (`application.ts`, `catalog.ts`) with its hosts, its page and its tests.
+
+**Entry points.** `src/hosts/entry-*.ts`, `web/main.tsx`, `scripts/build.ts`, `scripts/run.ts`
+(`serve`), `tests/`.
+**Uses.** `core.kernel`, `core.app-runtime`, the three hosts, `core.workbench.view-shadcn`,
+`devkit.app-shell.node`, `system.l10n`, `system.workbench` (with their sidecars),
+`org.statewalker.assistant`, `.model-proxy`, `.planner`, `.tally`, `.todos`.
+**Used by.** Nobody: an application.
 
 ### apps/template
 

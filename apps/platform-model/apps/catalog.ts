@@ -1,4 +1,6 @@
 // PROTOTYPE: what this host can run: the applications and every fragment, bundled with the Worker.
+// The applications move to folders of their own, apps/<name> (statewalker-platform#338): the
+// assistant is apps/assistant.
 
 import { newCatalog } from "@statewalker/core.kernel";
 import assistant from "@statewalker/fragment.assistant";
@@ -18,11 +20,8 @@ import notesExport from "@statewalker/fragment.notes-export";
 import pdf from "@statewalker/fragment.pdf";
 import peershare from "@statewalker/fragment.peershare";
 import peershareTexts from "@statewalker/fragment.peershare.l10n";
-import planner from "@statewalker/fragment.planner";
 import portableText from "@statewalker/fragment.portable-text";
 import sandbox from "@statewalker/fragment.sandbox";
-import tally from "@statewalker/fragment.tally";
-import todos from "@statewalker/fragment.todos";
 import wiki from "@statewalker/fragment.wiki";
 import wikiTexts from "@statewalker/fragment.wiki.l10n";
 import explorer from "@statewalker/system.explorer";
@@ -36,7 +35,6 @@ import s3 from "@statewalker/system.s3";
 import s3Texts from "@statewalker/system.s3.l10n";
 import workbench from "@statewalker/system.workbench";
 import workbenchTexts from "@statewalker/system.workbench.l10n";
-import { assistantApp } from "./assistant.ts";
 import { chatApp } from "./chat.ts";
 import { filesApp } from "./files.ts";
 import { notesApp } from "./notes.ts";
@@ -64,7 +62,6 @@ export const catalog = newCatalog(
   [
     notesApp,
     filesApp,
-    assistantApp,
     sandboxApp,
     chatApp,
     peershareApp,
@@ -86,11 +83,8 @@ export const catalog = newCatalog(
     fsmProcess,
     notes,
     notesExport,
-    todos,
-    tally,
     assistant,
     modelProxy,
-    planner,
     sandbox,
     chat,
     wiki,
