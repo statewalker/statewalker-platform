@@ -10,20 +10,19 @@
 // The protocol is webrun-files-rpc's (one call per method, content in chunks), as JSON frames:
 //   runtime -> page  { id, spec, method, args }
 //   page -> runtime  { id, value } | { id, error }
-// The same connection carries the runtime's vault requests (core.vault): the page
+// The same connection carries the runtime's vault requests (core.page.browser's vaultAgent): the page
 // holds the vault's key, so it seals the secrets the runtime keeps and unseals them for it:
 //   runtime -> page  { id, vault: VaultRequest }
 // Bytes travel as { $bytes: base64 }. A call waits at most 30 s; with no page connected it fails
 // at once, and the explorer shows the error under the storage's root (the files are where the
 // page keeps them, nowhere else).
 
-import type { VaultAnswer, VaultRequest } from "@statewalker/core.vault";
 import type { FilesRpc } from "@statewalker/webrun-files-rpc";
 import { decode, encode, type FramePort } from "./page-protocol.js";
 
 export type { FramePort };
 
-import type { FilesSpec } from "@statewalker/core.kernel";
+import type { FilesSpec, VaultAnswer, VaultRequest } from "@statewalker/core.kernel";
 
 type Pending = {
   resolve(v: unknown): void;

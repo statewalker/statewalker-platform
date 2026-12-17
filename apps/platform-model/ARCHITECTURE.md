@@ -49,7 +49,7 @@ src/hosts/backends.ts              the storage backends every host enables (syst
 src/hosts/      the app's entries: its catalog on each host
 ../../packages/core.a2ui/     A2UI messages, the shared "editor" view, the client-half contract
 ../../fragments/system.files/src/code-editor.ts   CodeMirror for the editing fragments' client halves (system.files/code-editor)
-../../packages/core.vault/   the client half of the vault
+../../packages/core.page.browser/   the page's runtime: transports, page storages, the vault's client half
 ../../fragments/<f>/   one package per fragment (below), src/ and, for React, client/
 apps/           application templates and the host's catalog
 web/            the page: renderer, transports, CellB in a Dedicated Worker

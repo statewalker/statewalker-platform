@@ -18,7 +18,7 @@ import {
   unseal,
   type VaultHeader,
   vaultAgent,
-} from "@statewalker/core.vault";
+} from "@statewalker/core.page.browser/vault";
 import { ID as IMAGE } from "@statewalker/fragment.image/api";
 import {
   ID as MARKDOWN,

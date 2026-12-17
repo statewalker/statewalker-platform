@@ -1,52 +1,17 @@
-// PROTOTYPE: the page's vault. The user's vault is stored sealed in their profile; this page holds
-// its key once the person gives the password, and answers its runtime's requests (seal a secret,
-// unseal one) over the page's storage connection (page-storages.ts). The password is asked
-// here, in the page: it never reaches the runtime. The key stays in memory until a reload or
-// File > Lock Vault.
+// PROTOTYPE: the vault's password dialog. The page's vault (@statewalker/core.page.browser's
+// pageVault) holds the key once the person gives the password here; it never reaches the runtime.
+// The key stays in memory until a reload or File > Lock Vault.
 
-import { vaultAgent } from "@statewalker/core.vault";
+import { vaultPrompts } from "@statewalker/core.page.browser";
 import { Button, Input, Label } from "@statewalker/ui.view.shadcn";
 import { useState, useSyncExternalStore } from "react";
 import { Dialog } from "./dialog.js";
 import { useT } from "./workbench.js";
 
-interface Prompt {
-  create: boolean;
-  answer(password: string | undefined): void;
-}
-
-let prompt: Prompt | undefined;
-const listeners = new Set<() => void>();
-const show = (next: Prompt | undefined) => {
-  prompt = next;
-  for (const l of listeners) l();
-};
-
-/** The vault this page holds: asks the person for the password when the runtime needs it. */
-export const pageVault = vaultAgent(
-  ({ create }) =>
-    new Promise<string>((resolve, reject) =>
-      show({
-        create,
-        answer(password) {
-          show(undefined);
-          if (password) resolve(password);
-          else reject(new Error("The vault stays locked"));
-        },
-      }),
-    ),
-);
-
 /** The password dialog, while the runtime waits for the vault. */
 export function VaultDialog() {
   const t = useT();
-  const current = useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
-    () => prompt,
-  );
+  const current = useSyncExternalStore(vaultPrompts.subscribe, vaultPrompts.current);
   const [password, setPassword] = useState("");
   if (!current) return null;
   const done = (value: string | undefined) => {

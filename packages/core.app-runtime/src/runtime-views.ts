@@ -13,8 +13,9 @@
 import type { Component } from "@statewalker/core.a2ui";
 import { type CommandScope, withCaller } from "@statewalker/core.kernel";
 import type { ViewType } from "@statewalker/core.kernel/views";
-import { type Port, serve } from "@statewalker/webrun-views";
+import { serve } from "@statewalker/webrun-views";
 import { type DeclarativeType, DeclarativeViews } from "@statewalker/webrun-views/declarative";
+import type { Port } from "./page-protocol.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view's values are whatever JSON its type keeps
 type Json = Record<string, any>;
@@ -151,19 +152,4 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
   }
 }
 
-/** What a connection talks over (webrun-views' `Port`): a MessagePort, a WebSocket wrapped
- * with `socketPort`. */
-export type { Port } from "@statewalker/webrun-views";
-
-/** A WebSocket as a Port (both ends: the browser's and the Durable Object's accepted one). */
-export const socketPort = (ws: {
-  send(data: string): void;
-  addEventListener(type: "message", l: (e: { data: unknown }) => void): void;
-  removeEventListener(type: "message", l: (e: { data: unknown }) => void): void;
-}) => ({
-  postMessage: (data: string) => ws.send(data),
-  addEventListener: (type: "message", l: (e: { data: unknown }) => void) =>
-    ws.addEventListener(type, l),
-  removeEventListener: (type: "message", l: (e: { data: unknown }) => void) =>
-    ws.removeEventListener(type, l),
-});
+export { type Port, socketPort } from "./page-protocol.js";

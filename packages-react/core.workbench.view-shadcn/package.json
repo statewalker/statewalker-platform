@@ -42,16 +42,13 @@
   },
   "dependencies": {
     "@statewalker/core.a2ui": "workspace:^",
-    "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/core.host.browser": "workspace:^",
     "@statewalker/core.kernel": "workspace:^",
-    "@statewalker/core.vault": "workspace:^",
+    "@statewalker/core.page.browser": "workspace:^",
     "@statewalker/system.explorer": "workspace:^",
     "@statewalker/system.files": "workspace:^",
     "@statewalker/system.workbench": "workspace:^",
     "@statewalker/ui.view.shadcn": "workspace:^",
-    "@statewalker/webrun-files": "catalog:",
-    "@statewalker/webrun-files-browser": "catalog:",
     "@statewalker/webrun-views": "catalog:",
     "@statewalker/webrun-views-react": "catalog:",
     "dockview-react": "catalog:"
