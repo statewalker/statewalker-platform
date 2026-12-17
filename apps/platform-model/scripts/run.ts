@@ -597,7 +597,7 @@ async function runBrowser() {
     await row("welcome.md").click();
     await page.locator("body").press("Control+c");
     await page
-      .getByRole("status")
+      .locator("[data-sonner-toast]")
       .filter({ hasText: "Copied resource://notes/welcome.md" })
       .waitFor();
     console.log("   Ctrl+C: a notification");
@@ -757,7 +757,7 @@ async function runBrowser() {
       await shot("7-vault");
       await vault.getByRole("button", { name: "Create" }).click();
       await page
-        .getByRole("status")
+        .locator("[data-sonner-toast]")
         .filter({ hasText: 'S3 storage "team-bucket" mounted' })
         .waitFor();
       await call("system.files/copy-to", {

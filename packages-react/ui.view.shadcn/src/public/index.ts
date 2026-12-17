@@ -27,6 +27,7 @@ export {
   CardHeader,
   CardTitle,
 } from "../internal/components/card.js";
+export { Checkbox } from "../internal/components/checkbox.js";
 export {
   Collapsible,
   CollapsibleContent,

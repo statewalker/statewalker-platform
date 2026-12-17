@@ -1,8 +1,9 @@
-import { render } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { Avatar, AvatarFallback } from "./avatar.js";
 import { Button } from "./button.js";
 import { Card, CardContent, CardHeader, CardTitle } from "./card.js";
+import { Checkbox } from "./checkbox.js";
 import { Command, CommandItem, CommandList, CommandShortcut } from "./command.js";
 import { Input } from "./input.js";
 import { Label } from "./label.js";
@@ -17,6 +18,18 @@ import { Textarea } from "./textarea.js";
 // props we rely on (label text, data-slot). Behavioral guarantees belong
 // to radix-ui's own test suite, not here.
 describe("shadcn primitive wrappers (third-party)", () => {
+  // smoke: Checkbox is a checkbox that reports its state and toggles on a click
+  it("Checkbox mounts as a checkbox and toggles", () => {
+    let checked = false;
+    const { getByRole } = render(
+      <Checkbox aria-label="Show hidden" onCheckedChange={(v) => (checked = v === true)} />,
+    );
+    const box = getByRole("checkbox", { name: "Show hidden" });
+    expect(box.getAttribute("data-slot")).toBe("checkbox");
+    fireEvent.click(box);
+    expect(checked).toBe(true);
+  });
+
   // smoke: Button renders its label and forwards variant/size to data-* attrs
   it("Button mounts and shows its label", () => {
     const { getByText } = render(<Button>Save</Button>);
