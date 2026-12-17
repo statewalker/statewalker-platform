@@ -30,6 +30,8 @@ export interface Hit {
   endLine: number;
   score: number;
   snippet: string;
+  /** The section's text. */
+  text: string;
 }
 
 /** The longest text kept of a section; a plain text chunk's size. */
@@ -205,6 +207,7 @@ export function rank(docs: readonly IndexedDoc[], query: string, limit: number):
       endLine: section.endLine,
       score: Math.round(score * 1000) / 1000,
       snippet: snippetOf(section.text, terms, 240),
+      text: section.text,
     }));
 }
 

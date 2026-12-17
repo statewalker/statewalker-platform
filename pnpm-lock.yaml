@@ -1216,6 +1216,9 @@ importers:
       '@statewalker/fragment.assistant':
         specifier: workspace:^
         version: link:../org.statewalker.assistant
+      '@statewalker/fragment.model-proxy':
+        specifier: workspace:^
+        version: link:../org.statewalker.model-proxy
       '@statewalker/system.files':
         specifier: workspace:^
         version: link:../system.files

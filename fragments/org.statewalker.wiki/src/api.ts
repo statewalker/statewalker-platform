@@ -87,3 +87,52 @@ export const Reindex = commandToken<{ wiki?: string; force?: boolean }, { wikis:
   `${ID}/reindex`,
   { access: "read" },
 );
+
+/** A section an answer cites. */
+export type Citation = Omit<SearchResult, "score">;
+
+/** A question's answer (wiki.core's Answer): its text cites sections as `[[/<path>#<section>]]`;
+ * `citations` holds only those that resolve to a section found. `model` when the model provider
+ * wrote it, `extractive` when it quotes the sections found (no provider set). */
+export interface Answer {
+  question: string;
+  text: string;
+  citations: Citation[];
+  mode: "model" | "extractive";
+  /** The wiki asked, all when absent. */
+  wiki?: string;
+  at: number;
+}
+
+/** A saved answer or report (wiki.core's snapshots): frozen, never updated by the wikis. */
+export interface Snapshot {
+  id: string;
+  kind: "answer" | "report";
+  title: string;
+  at: number;
+  answers: Answer[];
+}
+export type SnapshotInfo = Omit<Snapshot, "answers"> & { count: number };
+
+/** Answers a question from the wikis' sections (one wiki, or all). */
+export const Ask = commandToken<{ question: string; wiki?: string }, Answer>(`${ID}/ask`, {
+  access: "read",
+  expose: ["agent", "mcp"],
+  input: object({ question: { type: "string", description: "The question" }, wiki }, ["question"]),
+});
+/** Saves an answer as a snapshot. */
+export const SaveAnswer = commandToken<{ answer: Answer }, { id: string }>(`${ID}/save-answer`);
+/** Asks each question and saves the answers as one report. */
+export const RunReport = commandToken<
+  { title: string; questions: string[]; wiki?: string },
+  { id: string }
+>(`${ID}/run-report`);
+/** The saved answers and reports, the newest first. */
+export const ListSnapshots = commandToken<Record<string, never>, { snapshots: SnapshotInfo[] }>(
+  `${ID}/snapshots`,
+  { access: "read" },
+);
+export const GetSnapshot = commandToken<{ id: string }, Snapshot>(`${ID}/snapshot`, {
+  access: "read",
+});
+export const DeleteSnapshot = commandToken<{ id: string }, { ok: true }>(`${ID}/delete-snapshot`);

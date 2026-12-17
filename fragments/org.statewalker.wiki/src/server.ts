@@ -4,6 +4,7 @@
 // only what the caller may read (`access.check`); the runtime drops a hidden URI again.
 
 import { defineServer, type FragmentLink, type Kv } from "@statewalker/core.kernel";
+import type { Answer, Snapshot, SnapshotInfo } from "./api.js";
 import { type IndexedDoc, rank, type Section } from "./index-core.js";
 
 /** What the index keeps of a document. */
@@ -57,6 +58,29 @@ export const server = defineServer({
     const uri = uriOf(wiki, path);
     if ((await access.check([uri]))[uri] === "hidden") return undefined;
     return { uri, path, ...section };
+  },
+  // ---- snapshots: saved answers and reports, frozen
+  saveSnapshot: ({ kv }, kind: Snapshot["kind"], title: string, answers: Answer[], at: number) => {
+    const n = (kv.get<number>("snapshots/next") ?? 0) + 1;
+    kv.put("snapshots/next", n);
+    const snapshot: Snapshot = { id: `a${n}`, kind, title, at, answers };
+    kv.put(`snapshot/${snapshot.id}`, snapshot);
+    return { id: snapshot.id };
+  },
+  snapshots: ({ kv }): SnapshotInfo[] =>
+    kv
+      .list("snapshot/")
+      .map(([, v]) => v as Snapshot)
+      .map(({ answers, ...info }) => ({ ...info, count: answers.length }))
+      .sort((a, b) => b.at - a.at || Number(b.id.slice(1)) - Number(a.id.slice(1))),
+  snapshot: ({ kv }, id: string): Snapshot => {
+    const found = kv.get<Snapshot>(`snapshot/${id}`);
+    if (!found) throw new Error(`No snapshot "${id}"`);
+    return found;
+  },
+  deleteSnapshot: ({ kv }, id: string): void => {
+    if (!kv.get(`snapshot/${id}`)) throw new Error(`No snapshot "${id}"`);
+    kv.delete(`snapshot/${id}`);
   },
   search: async ({ kv, access }, wikis: string[], query: string, limit: number) => {
     const docs: (IndexedDoc & { wiki: string })[] = wikis.flatMap((wiki) =>

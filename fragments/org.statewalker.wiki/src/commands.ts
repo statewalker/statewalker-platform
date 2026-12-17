@@ -1,22 +1,22 @@
 // The wiki's commands: for agents and MCP (wikis, search), the views and the JSON API.
 
-import { type CommandScope, command, type Workspace } from "@statewalker/core.kernel";
-import { L10n } from "@statewalker/system.l10n/api";
-import { ID, ListWikis, Reindex, type SearchResult, SearchWiki } from "./api.js";
-import { citation } from "./index-core.js";
-import { pick, refresh, type WikiRef } from "./indexer.js";
+import { command } from "@statewalker/core.kernel";
+import type { Answer } from "./api.js";
+import {
+  Ask,
+  DeleteSnapshot,
+  GetSnapshot,
+  ListSnapshots,
+  ListWikis,
+  Reindex,
+  RunReport,
+  SaveAnswer,
+  SearchWiki,
+} from "./api.js";
+import { ask } from "./ask.js";
+import { find, textsOf, wikisFor } from "./find.js";
+import { refresh } from "./indexer.js";
 import type { Link } from "./server.js";
-
-/** The wikis the caller may read (`wiki` alone when given): a hidden folder is no wiki to them. */
-async function wikisFor(f: Link, scope: CommandScope, wiki?: string): Promise<WikiRef[]> {
-  const all = await pick(scope.workspace, wiki);
-  const visible = new Set(await f.for(scope.caller).server.visible(all.map((w) => w.uri)));
-  const shown = all.filter((w) => visible.has(w.uri));
-  if (wiki && !shown.length) throw new Error(`No wiki "${wiki}"`);
-  return shown;
-}
-
-export const textsOf = (workspace: Workspace) => workspace.require(L10n).translator(ID);
 
 /** The default and the largest number of sections a search answers. */
 const LIMIT = 10;
@@ -47,30 +47,9 @@ export const commands = (f: Link) => [
   command(
     SearchWiki,
     async (scope, { query, wiki, limit }) => {
-      const t = await textsOf(scope.workspace);
-      const words = String(query ?? "").trim();
-      if (!words) throw new Error(t("error.query", "Nothing to look for"));
-      const wikis = await wikisFor(f, scope, wiki);
-      for (const w of wikis) await refresh(f, w);
       const n = Math.min(MAX_LIMIT, Math.max(1, Math.floor(Number(limit) || LIMIT)));
-      const hits = await f.for(scope.caller).server.search(
-        wikis.map((w) => w.id),
-        words,
-        n,
-      );
-      const results: SearchResult[] = hits.map((h) => ({
-        wiki: h.wiki,
-        uri: h.uri,
-        path: h.path,
-        section: h.key,
-        title: h.title,
-        startLine: h.startLine,
-        endLine: h.endLine,
-        score: h.score,
-        snippet: h.snippet,
-        cite: citation(h.path, h.key),
-      }));
-      return { results };
+      const found = await find(f, scope, String(query ?? ""), wiki, n);
+      return { results: found.map(({ text: _text, ...result }) => result) };
     },
     "Search the Wikis",
   ),
@@ -82,5 +61,55 @@ export const commands = (f: Link) => [
       return { wikis: reports };
     },
     "Index the Wikis",
+  ),
+  command(
+    Ask,
+    async (scope, { question, wiki }) => ask(f, scope, String(question ?? ""), wiki),
+    "Ask the Wikis",
+  ),
+  command(
+    SaveAnswer,
+    async (scope, { answer }) => {
+      const a = answer as Partial<Answer> | undefined;
+      if (
+        typeof a?.question !== "string" ||
+        typeof a.text !== "string" ||
+        !Array.isArray(a.citations)
+      ) {
+        const t = await textsOf(scope.workspace);
+        throw new Error(t("error.answer", "Not an answer"));
+      }
+      return f.server.saveSnapshot("answer", a.question, [a as Answer], Date.now());
+    },
+    "Save the Answer",
+  ),
+  command(
+    RunReport,
+    async (scope, { title, questions, wiki }) => {
+      const t = await textsOf(scope.workspace);
+      const asked = (Array.isArray(questions) ? questions : [])
+        .map((q) => String(q).trim())
+        .filter(Boolean);
+      if (!asked.length) throw new Error(t("error.questions", "A report needs a question"));
+      const answers: Answer[] = [];
+      for (const q of asked) answers.push(await ask(f, scope, q, wiki));
+      const name = String(title ?? "").trim() || asked[0] || "";
+      return f.server.saveSnapshot("report", name, answers, Date.now());
+    },
+    "Run a Report",
+  ),
+  command(
+    ListSnapshots,
+    async () => ({ snapshots: await f.server.snapshots() }),
+    "Answers and Reports",
+  ),
+  command(GetSnapshot, async (_scope, { id }) => f.server.snapshot(String(id))),
+  command(
+    DeleteSnapshot,
+    async (_scope, { id }) => {
+      await f.server.deleteSnapshot(String(id));
+      return { ok: true as const };
+    },
+    "Delete",
   ),
 ];
