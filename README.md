@@ -2,7 +2,7 @@
 
 ## What it is
 
-The StateWalker platform: the fragment model, the app runtime, the core fragments and their React views. [apps/platform-model](apps/platform-model) is the platform's code base, and it is being split into packages module by module (statewalker/statewalker-root#759): so far `core.access`, `core.kernel`, `core.a2ui`, `core.runtime-storage` and `core.vault` in `packages/`. Beside them, `packages/` still holds the old line that the model replaces and statewalker/statewalker-root#760 retires as the split reaches it (`kernel-legacy.core`, `client.core`, `app-shell.*`, `fragment-build.*`, `host-cloudflare.core`, `host-jobs.node`, `files.core`, `platform.*` and `workspace.core` 0.9), with its core fragments in `fragments/` (`system.*`) and its demo applications in `apps/` (`notes`, `assistant`, `files`, `sandbox` and the `template` to start one from). Nothing in `packages/` renders UI or depends on React; `packages-react/` holds the React packages (`ui.view.shadcn` and the files views). `packages-attic/` holds published packages nothing here uses any more (`backbone.*`, the 0.9 shell line and others; see below).
+The StateWalker platform: the fragment model, the app runtime, the core fragments and their React views. [apps/platform-model](apps/platform-model) is the platform's code base, and it is being split into packages module by module (statewalker/statewalker-root#759): so far `core.access`, `core.kernel`, `core.a2ui`, `core.runtime-storage` and `core.vault` in `packages/`. Beside them, `packages/` still holds the old line that the model replaces and statewalker/statewalker-root#760 retires as the split reaches it (`kernel-legacy.core`, `client.core`, `app-shell.*`, `fragment-build.*`, `host-cloudflare.core`, `host-jobs.node`, `files.core`, `platform.*` and `workspace.core` 0.9), with its core fragments in `fragments/` (`system.*`) and its demo applications in `apps/` (`notes`, `assistant`, `files`, `sandbox` and the `template` to start one from). Nothing in `packages/` renders UI or depends on React; `packages-react/` holds the React packages (`ui.view.shadcn` and the files views). `packages-attic/` holds published packages nothing here uses any more (the 0.9 shell line and others; see below).
 
 ## The shape
 
@@ -24,7 +24,7 @@ fragments/
   system-legacy.workbench                                    the views and layouts points, the workbench model, its zones and device modes (private for now)
   system.profile                                             the user's profile on the device: layouts, kernel records, the secrets vault (private for now)
 packages-attic/
-  backbone.*  explorer.core  platform.node  webapp.*  workspace-vcs.core   published, not used by the platform
+  explorer.core  platform.node  webapp.*  workspace-vcs.core   published, not used by the platform
   render.*  shell.*  settings.*  mime.core  inline.*  workspace.browser  ui.view.react   the 0.9 shell line apps/platform-model replaces
 apps/
   notes                                                      the notes demo: the shell tracer, in the browser (private)
@@ -40,9 +40,6 @@ The suffix says where a package runs: `.core` runs anywhere (no DOM, no Node bui
 Main runtime dependencies between the packages (arrows point at the dependency; some edges omitted):
 
 ```
-backbone.browser ─┐
-backbone.node ────┴─> backbone.core                      (no other dependencies)
-
 kernel-legacy.core                                       (shared-slots only)
 system.commands ─> kernel-legacy.core                    (and shared-commands)
 system.security ─> system.commands, kernel-legacy.core   (and webrun-biscuit, shared-slots)
@@ -101,9 +98,6 @@ inline.view.react ─┼─> inline.core, mime.core
 | [system.security](fragments/system.security) | The core fragment that issues capabilities: declares the `capabilities` point (standing grants, system code only), issues Biscuit capabilities to agents, peers and sandboxes, and gates their command calls on the bus by deny-by-default grants and the user's Allow/Ask/Block policy, Ask suspending the call until the user answers. The user's own calls are not restricted. | not published yet |
 | [system.agents](fragments/system.agents) | The core fragment running agent sessions: their tools are the `agent`-exposed commands (harness tools), each call made with a capability system.security issues to the session, under the user's Allow/Ask/Block policy; session events, modes (`default`, `read-only`), a fake model by default, and every approval raised as the workbench's dialog and notification from any view. The one core fragment that can be disabled. | not published yet |
 | [host-cloudflare.core](packages/host-cloudflare.core) | The Cloudflare host: each fragment's server half is one Worker named after its id, installed, upgraded (new Durable Object migrations only), disabled and removed through the Cloudflare API with an account token read from the vault; declared fragment secrets become the Worker's Cloudflare secrets. | not published yet |
-| [backbone.core](packages-attic/backbone.core) | `AppManifest`, module resolution and the fragment activation loop. No dependencies. | [@statewalker/backbone.core](https://www.npmjs.com/package/@statewalker/backbone.core) |
-| [backbone.browser](packages-attic/backbone.browser) | Browser bootstrap: bundler mode or runtime import maps with es-module-shims. | [@statewalker/backbone.browser](https://www.npmjs.com/package/@statewalker/backbone.browser) |
-| [backbone.node](packages-attic/backbone.node) | Node bootstrap and the `backbone-start` / `backbone-watch` scripts. | [@statewalker/backbone.node](https://www.npmjs.com/package/@statewalker/backbone.node) |
 | [workspace.core](packages/workspace.core) | The `Workspace`: files, projects, adapters, logging. | [@statewalker/workspace.core](https://www.npmjs.com/package/@statewalker/workspace.core) |
 | [workspace.browser](packages-attic/workspace.browser) | Opens a browser directory as the workspace and keeps it across reloads. | [@statewalker/workspace.browser](https://www.npmjs.com/package/@statewalker/workspace.browser) |
 | [workspace-vcs.core](packages-attic/workspace-vcs.core) | Git for a workspace project: init, add, commit, log, status, HTTP remotes. | [@statewalker/workspace-vcs.core](https://www.npmjs.com/package/@statewalker/workspace-vcs.core) |
@@ -125,7 +119,7 @@ inline.view.react ─┼─> inline.core, mime.core
 | [settings.view.react](packages-attic/settings.view.react) | Settings dialog and header button. | [@statewalker/settings.view.react](https://www.npmjs.com/package/@statewalker/settings.view.react) |
 | [inline.view.react](packages-attic/inline.view.react) | Renders components embedded in content. | [@statewalker/inline.view.react](https://www.npmjs.com/package/@statewalker/inline.view.react) |
 
-`packages-attic/` holds published packages the platform itself does not use: `backbone.*`, `explorer.core`, `platform.node`, `webapp.*` and `workspace-vcs.core`, and the 0.9 shell line that `apps/platform-model` replaces (`render.*`, `shell.*`, `settings.*`, `mime.core`, `inline.*`, `workspace.browser`, `ui.view.react`; statewalker/statewalker-root#760). They keep their names and versions and are still built, tested and released, because other projects may install them from npm; nothing in the core folders may depend on them. A package leaves the attic in one of two ways: it moves to the project that uses it, or the maintainers deprecate it on npm and delete its code.
+`packages-attic/` holds published packages the platform itself does not use: `explorer.core`, `platform.node`, `webapp.*` and `workspace-vcs.core`, and the 0.9 shell line that `apps/platform-model` replaces (`render.*`, `shell.*`, `settings.*`, `mime.core`, `inline.*`, `workspace.browser`, `ui.view.react`; statewalker/statewalker-root#760). They keep their names and versions and are still built, tested and released, because other projects may install them from npm; nothing in the core folders may depend on them. A package leaves the attic in one of two ways: it moves to the project that uses it, or the maintainers deprecate it on npm and delete its code.
 
 The published packages are `workspace.core`, `platform.core`, `platform.browser`, `ui.view.shadcn` and those in `packages-attic/`. Every other package, the `core.*` split packages and the `system.*` core fragments included, stays private until its name is confirmed and its first version published. The apps are private, as are `app-shell.browser` and `app-shell.node`, which they share: [apps/template](apps/template) starts an application in five steps; [apps/notes](apps/notes) boots the platform in the browser and carries the browser tests (seam 2, Playwright); [apps/assistant](apps/assistant) shows agent sessions on a fake model, their tools and approvals; [apps/sandbox](apps/sandbox) runs untrusted code in a random-origin iframe behind a broker with visible grants. The files demo is apps/platform-model's `filesApp` (the old `apps/files` and its `files.core`, `files.view.react` and `file-editor.view.react` were deleted, statewalker/statewalker-root#827).
 
@@ -156,19 +150,14 @@ State and behaviour live in `packages/`; React views live in the `*.view.react` 
 
 Each package's `exports` point at `dist/` (JavaScript plus `.d.ts`, built by tsdown without bundling), and also carry a `source` condition that points at `src/*.ts`. `src/` is in `files`, so the sources ship to npm too. Consumers get plain JavaScript; tools that resolve the `source` condition, such as the vitest configs here, run against TypeScript without a build.
 
-### The backbone depends on nothing else
-
-`backbone.*` packages may depend at runtime only on each other. `backbone.core` vendors the small logger it needs instead of depending on `@statewalker/shared-logger`. `scripts/check-backbone-isolation.ts` checks the rule; CI does not run it.
-
 ### Fragments talk through commands and slots, not imports
 
-Most `.core` packages export a `./fragment` entry (an `init(ctx)` for the backbone) and communicate through the workspace's `Commands` bus (`@statewalker/shared-commands`) and slots (`@statewalker/shared-slots`). A fragment can be replaced, or run without its UI, as long as someone answers the same commands.
+Most `.core` packages export a `./fragment` entry (an `init(ctx)` for the retired `backbone.*` loader, still on npm) and communicate through the workspace's `Commands` bus (`@statewalker/shared-commands`) and slots (`@statewalker/shared-slots`). A fragment can be replaced, or run without its UI, as long as someone answers the same commands.
 
 ## What will surprise you
 
 - **`pnpm run typecheck` fails on a fresh clone** with `TS2307: Cannot find module '@statewalker/workspace.core' or its corresponding type declarations`. `tsc` reads sibling packages' types from their `dist/`, which only exists after `pnpm run build`. Tests do not have this problem, because vitest resolves the `source` condition.
 - **A command that never returns.** Every command declared here uses the `silent` dispatch policy: if no fragment handles the command when it is called, the promise never settles and nothing is logged. Check that the fragment that handles it is in the manifest and starts first.
-- **Fragments missing at runtime after installing from npm.** The backbone follows only `workspace:` dependencies to find fragments. In an installed (non-workspace) project, list every fragment in the manifest's `roots`.
 - **`pnpm run lint:check` prints warnings.** Accessibility rules are set to `warn` in `biome.json`; warnings do not fail the check.
 - **The `./styles` entries of the React packages are CSS only.** They have no types by design; `.attw.json` tells attw (CI's `package-checks`) to skip them. Tailwind v4 in the consuming app picks up the classes through each `styles.css`'s `@source` globs.
 - `turbo.json` exists, but the root scripts use `pnpm -r`, which already runs packages in dependency order.
@@ -185,7 +174,6 @@ Most `.core` packages export a `./fragment` entry (an `init(ctx)` for the backbo
 | `pnpm run lint` / `lint:check` | `biome check --write .` / `biome check .` |
 | `pnpm run format` / `format:check` | `biome format --write .` / `biome format .` |
 | `pnpm changeset` | Record a version bump and changelog entry for your change. |
-| `pnpm exec tsx scripts/check-backbone-isolation.ts` | Check that `backbone.*` declares no runtime `@statewalker/*` dependency other than `backbone.*`. |
 
 `scripts/scaffold-substrate.sh` creates empty package skeletons and is not needed for normal work.
 
