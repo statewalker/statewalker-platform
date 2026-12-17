@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "What a browser host adds (CellB in a Dedicated Worker): `./backends`, the `opfs` and `local` files backends (OPFS, and folders the user picked on the page), and `folderHandles`, the picked folders' handles in IndexedDB, shared by the page and the worker.",
+  "description": "The browser host: CellB in the page's Dedicated Worker running the application's Worker (`./worker`, `serveBrowserHost`), `./backends`, the `opfs` and `local` files backends (OPFS, and folders the user picked on the page), and `folderHandles`, the picked folders' handles in IndexedDB, shared by the page and the worker.",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },
@@ -30,6 +30,12 @@
       "types": "./dist/backends.d.ts",
       "import": "./dist/backends.js",
       "default": "./dist/backends.js"
+    },
+    "./worker": {
+      "source": "./src/worker.ts",
+      "types": "./dist/worker.d.ts",
+      "import": "./dist/worker.js",
+      "default": "./dist/worker.js"
     }
   },
   "files": [
@@ -47,7 +53,11 @@
     "format": "biome format --write ."
   },
   "dependencies": {
+    "@sqlite.org/sqlite-wasm": "catalog:",
+    "@statewalker/cellb": "catalog:platform",
+    "@statewalker/core.access": "workspace:^",
     "@statewalker/core.app-runtime": "workspace:^",
+    "@statewalker/webrun-biscuit": "catalog:platform",
     "@statewalker/webrun-files-browser": "catalog:"
   },
   "devDependencies": {

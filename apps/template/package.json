@@ -40,7 +40,6 @@
     "@biomejs/biome": "catalog:platform",
     "@sqlite.org/sqlite-wasm": "catalog:",
     "@statewalker/cellb": "catalog:platform",
-    "@statewalker/webrun-biscuit": "catalog:platform",
     "@tailwindcss/cli": "catalog:",
     "@types/node": "catalog:platform",
     "@types/react": "catalog:",

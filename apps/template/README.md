@@ -28,8 +28,9 @@ pnpm test
 4. **Show it** in `web/main.tsx`: `startPage` from `@statewalker/core.workbench.view-shadcn`
    connects to the app runtime (creating it when new: `onCreate`), draws every surface it sends,
    and runs `afterStart` (here: the Hello view opens). `web/styles.css` is the page's Tailwind
-   and shadcn tokens; `web/cellb-host.ts` runs the Worker in the tab for the `browser` host (rename
-   its OPFS `pool` and `filesDir` with the app, or two apps on one origin share their objects).
+   and shadcn tokens; `web/cellb-host.ts` runs the Worker in the tab for the `browser` host,
+   one call to `@statewalker/core.host.browser/worker`'s `serveBrowserHost({ name })` (rename the
+   name with the app, or two apps on one origin share their objects).
 5. **Build, serve and test it**: `pnpm run build` (`scripts/build.ts`, on
    `@statewalker/devkit.app-shell.node`), `pnpm serve [node|browser] [port]`
    (`scripts/serve.ts`), and `tests/hello.test.ts`, which runs the application in an app runtime
