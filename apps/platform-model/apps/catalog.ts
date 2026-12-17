@@ -1,11 +1,8 @@
 // PROTOTYPE: what this host can run: the applications and every fragment, bundled with the Worker.
 // The applications move to folders of their own, apps/<name> (statewalker-platform#338): the
-// assistant is apps/assistant.
+// assistant is apps/assistant, the chat apps/chat.
 
 import { newCatalog } from "@statewalker/core.kernel";
-import assistant from "@statewalker/fragment.assistant";
-import chat from "@statewalker/fragment.chat";
-import chatTexts from "@statewalker/fragment.chat.l10n";
 import fsmProcess from "@statewalker/fragment.fsm-process";
 import fsmProcessTexts from "@statewalker/fragment.fsm-process.l10n";
 import image from "@statewalker/fragment.image";
@@ -13,7 +10,6 @@ import imageTexts from "@statewalker/fragment.image.l10n";
 import javascript from "@statewalker/fragment.javascript";
 import markdown from "@statewalker/fragment.markdown";
 import markdownTexts from "@statewalker/fragment.markdown.l10n";
-import modelProxy from "@statewalker/fragment.model-proxy";
 import notes from "@statewalker/fragment.notes";
 import notesTexts from "@statewalker/fragment.notes.l10n";
 import notesExport from "@statewalker/fragment.notes-export";
@@ -22,8 +18,6 @@ import peershare from "@statewalker/fragment.peershare";
 import peershareTexts from "@statewalker/fragment.peershare.l10n";
 import portableText from "@statewalker/fragment.portable-text";
 import sandbox from "@statewalker/fragment.sandbox";
-import wiki from "@statewalker/fragment.wiki";
-import wikiTexts from "@statewalker/fragment.wiki.l10n";
 import explorer from "@statewalker/system.explorer";
 import explorerTexts from "@statewalker/system.explorer.l10n";
 import files from "@statewalker/system.files";
@@ -35,7 +29,6 @@ import s3 from "@statewalker/system.s3";
 import s3Texts from "@statewalker/system.s3.l10n";
 import workbench from "@statewalker/system.workbench";
 import workbenchTexts from "@statewalker/system.workbench.l10n";
-import { chatApp } from "./chat.ts";
 import { filesApp } from "./files.ts";
 import { notesApp } from "./notes.ts";
 import { peershareApp } from "./peershare.ts";
@@ -52,14 +45,12 @@ const sidecars = [
   l10nTexts,
   s3Texts,
   workbenchTexts,
-  chatTexts,
-  wikiTexts,
   peershareTexts,
   fsmProcessTexts,
 ];
 
 export const catalog = newCatalog(
-  [notesApp, filesApp, sandboxApp, chatApp, peershareApp, processesApp, processExamplesApp],
+  [notesApp, filesApp, sandboxApp, peershareApp, processesApp, processExamplesApp],
   [
     files,
     l10n,
@@ -75,11 +66,7 @@ export const catalog = newCatalog(
     fsmProcess,
     notes,
     notesExport,
-    assistant,
-    modelProxy,
     sandbox,
-    chat,
-    wiki,
     peershare,
     ...sidecars,
   ],

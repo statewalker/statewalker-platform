@@ -19,7 +19,7 @@ The fragment `org.statewalker.wiki`: every top-level folder of a project is a wi
 
 ## Use
 
-The chat application (`apps/platform-model/apps/chat.ts`) includes it, so its agent sessions search the user's documents. Its texts in other languages are in the sidecar `org.statewalker.wiki.l10n`.
+The chat application (`apps/chat/application.ts`) includes it, so its agent sessions search the user's documents. Its texts in other languages are in the sidecar `org.statewalker.wiki.l10n`.
 
 ## Test
 
