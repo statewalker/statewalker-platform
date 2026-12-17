@@ -24,6 +24,13 @@ export interface AdapterToken<T> {
   readonly [ADAPTER]?: T;
 }
 
+/** A route a command answers at (statewalker/statewalker-root#834): `<prefix>/http/<fragment
+ * id>/<path>`, `path` of `[a-z0-9.-]` segments and `:name` parameters ("notes/:name"). */
+export interface HttpRoute {
+  readonly method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  readonly path: string;
+}
+
 /** A command id with the types of its arguments and its reply (both JSON). */
 export interface CommandToken<A, R> {
   readonly kind: "command";
@@ -35,6 +42,9 @@ export interface CommandToken<A, R> {
   readonly expose?: readonly string[];
   /** Its arguments' JSON Schema: an MCP tool's `inputSchema`, checked before `run`. */
   readonly input?: JsonSchema;
+  /** The route it also answers at, its arguments the route's parameters, the query's and the
+   * body's (a JSON object); declaring one exposes it to "http". */
+  readonly http?: HttpRoute;
   readonly [COMMAND_ARGS]?: A;
   readonly [COMMAND_RESULT]?: R;
 }
@@ -54,7 +64,12 @@ export type CommandAccess = "read" | "write" | "admin";
 
 export const commandToken = <A, R>(
   id: string,
-  meta: { access?: CommandAccess; expose?: readonly string[]; input?: JsonSchema } = {},
+  meta: {
+    access?: CommandAccess;
+    expose?: readonly string[];
+    input?: JsonSchema;
+    http?: HttpRoute;
+  } = {},
 ): CommandToken<A, R> => ({ kind: "command", id, ...meta });
 
 export const viewToken = <R>(id: string): ViewToken<R> => ({ kind: "view", id });

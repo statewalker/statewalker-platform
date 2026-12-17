@@ -26,7 +26,16 @@
 import type { FilesApi } from "@statewalker/webrun-files";
 import type { Adaptable, Level } from "./adaptable.js";
 import type { JsonSchema } from "./json-schema.js";
-import { isId, MAX_TOOL_NAME, ownsKey, TOOL_EXPOSURES, toolName } from "./keys.js";
+import {
+  HTTP_METHODS,
+  httpShape,
+  isHttpPath,
+  isId,
+  MAX_TOOL_NAME,
+  ownsKey,
+  TOOL_EXPOSURES,
+  toolName,
+} from "./keys.js";
 import type { Registry } from "./registry.js";
 import { type ResourceAccess, type RuntimeApi, Settings } from "./runtime-api.js";
 import type { FilesSpec, Kv } from "./storage.js";
@@ -34,6 +43,7 @@ import type {
   AdapterToken,
   CommandAccess,
   CommandToken,
+  HttpRoute,
   Token,
   View,
   ViewToken,
@@ -166,6 +176,7 @@ export interface CommandContribution {
   access?: CommandAccess;
   expose?: readonly string[];
   input?: JsonSchema;
+  http?: HttpRoute;
   run: (scope: CommandScope, args: unknown) => Promise<unknown>;
 }
 
@@ -353,6 +364,7 @@ export function command<A, R>(
     access: token.access,
     expose: token.expose,
     input: token.input,
+    ...(token.http ? { http: token.http } : {}),
     run: run as (scope: CommandScope, args: unknown) => Promise<unknown>,
   };
 }
@@ -531,8 +543,11 @@ export function contribute(
         source: fragment.id,
         title: c.title,
         access: c.access ?? "write",
-        expose: c.expose ?? [],
+        // a declared route exposes the command to "http"
+        expose:
+          c.http && !c.expose?.includes("http") ? [...(c.expose ?? []), "http"] : (c.expose ?? []),
         input: c.input,
+        ...(c.http ? { http: c.http } : {}),
         run: (args, caller) => c.run(withCaller(scope, caller), args),
       });
   }
@@ -585,6 +600,22 @@ export function checkKeys(fragment: AnyFragment, contributions: Contribution[]):
       throw new Error(
         `${where}: view "${c.view}" is neither well-known (${WELL_KNOWN_VIEWS.join(", ")}) nor "${fragment.id}.<name>"`,
       );
+  const routes = new Set<string>();
+  for (const c of contributions) {
+    if (c.kind !== "command" || !c.http) continue;
+    const { method, path } = c.http;
+    if (!HTTP_METHODS.includes(method))
+      throw new Error(
+        `${where}: command "${c.id}": HTTP method "${method}" is not one of ${HTTP_METHODS.join(", ")}`,
+      );
+    if (!isHttpPath(path))
+      throw new Error(
+        `${where}: command "${c.id}": HTTP path "${path}" is not [a-z0-9.-] segments or :params`,
+      );
+    const route = `${method} ${httpShape(path)}`;
+    if (routes.has(route)) throw new Error(`${where}: route ${method} ${path} is taken`);
+    routes.add(route);
+  }
   for (const c of contributions) {
     const key = c.kind === "command" ? c.id : c.kind === "viewType" ? c.type : undefined;
     if (key === undefined) continue;

@@ -25,6 +25,8 @@ export const METHODS = {
       "commands",
       "tools",
       "tool",
+      "httpCommand",
+      "httpRoute",
       "clientModules",
       "create",
       "install",

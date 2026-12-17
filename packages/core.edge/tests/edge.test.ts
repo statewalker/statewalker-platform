@@ -185,3 +185,65 @@ test("the old routes stay, as aliases of the prefix's", async () => {
     ["a/b", "tools"],
   ]);
 });
+
+// ---- HTTP-exposed commands (statewalker/statewalker-root#834, step 2) ----------------------
+
+test("commands/<id>: the body is the command's arguments, run through the entry", async () => {
+  const { env, calls, token } = setup();
+  const res = await edge(post("/runtimes/a/b/commands/org.x/do-it", { y: 2 }, token), env, "p1");
+  expect(await res.json()).toEqual({
+    value: { method: "httpCommand", args: ["org.x/do-it", { y: 2 }], peer: "p1" },
+  });
+  expect(calls[0]?.name).toBe("a/b");
+  // an empty body is no arguments; a GET is no route
+  const empty = new Request("http://local/runtimes/a/b/commands/org.x/do-it", {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}` },
+  });
+  expect(
+    ((await (await edge(empty, env)).json()) as { value: { args: unknown[] } }).value.args,
+  ).toEqual(["org.x/do-it", {}]);
+  expect((await edge(get("/runtimes/a/b/commands/org.x/do-it", token), env)).status).toBe(404);
+  expect((await edge(post("/runtimes/a/b/commands/org.x/do-it", {}), env)).status).toBe(401);
+});
+
+test("http/<fragment>/<path>: the route goes to the entry with the query and the body; the reply is the value", async () => {
+  const { env, token } = setup();
+  const res = await edge(
+    new Request("http://local/runtimes/a/b/http/org.x/notes/a.md?n=1", {
+      method: "PUT",
+      headers: { authorization: `Bearer ${token}` },
+      body: JSON.stringify({ text: "t" }),
+    }),
+    env,
+  );
+  expect(await res.json()).toEqual({
+    method: "httpRoute",
+    args: ["org.x", "PUT", "notes/a.md", { n: "1", text: "t" }],
+  });
+  // a body that is not a JSON object is a 400
+  const bad = new Request("http://local/runtimes/a/b/http/org.x/notes", {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}` },
+    body: "[1]",
+  });
+  expect((await edge(bad, env)).status).toBe(400);
+  expect((await edge(get("/runtimes/a/b/http/org.x", token), env)).status).toBe(404);
+});
+
+test("a refusal from the entry keeps its status on both routes", async () => {
+  const { env, token } = setup();
+  const refusing = {
+    ...env,
+    RUNTIME: {
+      getByName: () => ({
+        call: async () => ({ status: 400, error: "Invalid arguments" }),
+        fetch: async () => new Response(null),
+      }),
+    },
+  } as unknown as typeof env;
+  const a = await edge(post("/runtimes/a/b/commands/org.x/y", {}, token), refusing);
+  expect([a.status, await a.json()]).toEqual([400, { error: "Invalid arguments" }]);
+  const b = await edge(get("/runtimes/a/b/http/org.x/y", token), refusing);
+  expect([b.status, await b.json()]).toEqual([400, { error: "Invalid arguments" }]);
+});

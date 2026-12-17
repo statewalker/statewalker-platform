@@ -12,6 +12,10 @@
 //        client's events, and the page's own connection: its storages and its vault), to the
 //        runtime's Durable Object
 //   POST <prefix>/mcp   the runtime's `mcp`-exposed commands as an MCP server (mcp.ts)
+//   POST <prefix>/commands/<id>  <arguments> -> { value }   a command exposed to "http"
+//   ANY  <prefix>/http/<fragment id>/<path>  -> <value>     a command's declared route
+//        (`http: { method, path }`): its arguments the path's parameters, the query's and the
+//        body's (a JSON object). Both run through `entry`, as the JSON API does.
 // Outside it:
 //   POST /auth/dev-login  { user } -> { token }   only when AUTH_DEV is "1": the development
 //        issuer (Q1), a session token signed with the gateway's key (@statewalker/core.access)
@@ -87,6 +91,60 @@ async function api(
   }
 }
 
+/** A request's body as JSON; `fallback` when it has none. */
+async function bodyOf(request: Request, fallback: unknown): Promise<unknown> {
+  const text = await request.text();
+  return text ? JSON.parse(text) : fallback;
+}
+
+/** `POST <prefix>/commands/<id>`: an http-exposed command, its arguments the body. */
+async function httpCommand(request: Request, env: Env, caller: Caller, name: string, id: string) {
+  let args: unknown;
+  try {
+    args = await bodyOf(request, {});
+  } catch {
+    return failed("commands: the body is not JSON", 400);
+  }
+  try {
+    const reply = await enter(env, caller, name, "httpCommand", [id, args]);
+    if ("status" in reply) return failed(reply.error, reply.status);
+    return Response.json({ value: reply.value ?? null });
+  } catch (e) {
+    return failed(e);
+  }
+}
+
+/** `<prefix>/http/<fragment>/<path>`: a command's declared route; the reply is its value. */
+async function httpRoute(
+  request: Request,
+  url: URL,
+  env: Env,
+  caller: Caller,
+  route: { name: string; fragment: string; path: string },
+) {
+  let body: unknown;
+  try {
+    body = request.method === "GET" ? {} : await bodyOf(request, {});
+  } catch {
+    body = undefined;
+  }
+  if (typeof body !== "object" || body === null || Array.isArray(body))
+    return failed("http: the body is not a JSON object", 400);
+  const args = { ...Object.fromEntries(url.searchParams), ...body };
+  try {
+    const reply = await enter(env, caller, route.name, "httpRoute", [
+      route.fragment,
+      request.method,
+      route.path,
+      args,
+    ]);
+    if ("status" in reply) return failed(reply.error, reply.status);
+    return Response.json(reply.value ?? null);
+  } catch (e) {
+    return failed(e);
+  }
+}
+
 async function debug(request: Request, env: Env, kind: Kind, method: string) {
   const { name, args = [] } = (await request.json()) as { name: string; args?: unknown[] };
   try {
@@ -142,6 +200,8 @@ type Route =
   | { to: "content"; name?: string }
   | { to: "ws"; name: string }
   | { to: "mcp"; name: string }
+  | { to: "command"; name: string; id: string }
+  | { to: "http"; name: string; fragment: string; path: string }
   | { to: "none"; name?: string };
 
 /** The route of a request for a runtime, under its prefix or an old alias; undefined for a path
@@ -159,6 +219,16 @@ function routeOf(request: Request, url: URL): Route | undefined {
     if (head === "content" && only(1)) return { to: "content", name };
     if (head === "ws" && connectionOf(url.pathname)) return { to: "ws", name };
     if (head === "mcp" && only(1)) return { to: "mcp", name };
+    if (head === "commands" && tail.length && request.method === "POST")
+      return { to: "command", name, id: tail.join("/") };
+    if (head === "http" && tail.length > 1)
+      return {
+        to: "http",
+        name,
+        fragment: tail[0] ?? "",
+        // the path as the request spelled it: the route decodes each parameter
+        path: url.pathname.split("/").slice(6).join("/"),
+      };
     return { to: "none", name };
   }
   // the old routes, aliases for one release
@@ -209,6 +279,10 @@ export async function edge(request: Request, env: Env, peer?: string): Promise<R
     case "api":
       if (isPublic(route.method)) return api(request, env, caller, route.method, route.name);
       break;
+    case "command":
+      return httpCommand(request, env, caller, route.name, route.id);
+    case "http":
+      return httpRoute(request, url, env, caller, route);
   }
   return failed(`No route ${request.method} ${url.pathname}`, 404);
 }
