@@ -30,7 +30,11 @@ import { createRequire } from "node:module";
 import { type Port, socketPort } from "@statewalker/core.app-runtime";
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { localHost } from "@statewalker/core.host.node";
-import { acceptWebSocket, bridge, fileDoStorages } from "@statewalker/devkit.app-shell.node";
+import {
+  fileDoStorages,
+  type ServePageOptions,
+  servePage as serveAppPage,
+} from "@statewalker/devkit.app-shell.node";
 import { catalog } from "../apps/catalog.ts";
 import { buildCloudflare, buildWeb, buildWorkerd, root } from "./build.ts";
 import { authVars, cellbProject } from "./cellb-project.ts";
@@ -365,77 +369,13 @@ function makePng(width: number, height: number): Buffer {
 
 // ---- the page ---------------------------------------------------------------------------------
 
-const TYPES: Record<string, string> = {
-  html: "text/html",
-  js: "text/javascript",
-  wasm: "application/wasm",
-  json: "application/json",
-  css: "text/css",
-  png: "image/png",
-  svg: "image/svg+xml",
-};
-
 /** A runtime's end of a subscriber connection (or of a page's storage connection), and how to
  * close it. */
-type Connect = (
-  name: string,
-  kind: "runtime" | "events" | "storage",
-  token: string,
-) => Promise<{ port: Port; close(): void }>;
+type Connect = NonNullable<ServePageOptions["connect"]>;
 
-/** The page's files, /api answered by `handler` (a Request => Response), if any, and the view
- * hub's WebSocket at /ws/runtime/<name> relayed to `connect`'s end, if any. */
-async function servePage(port: number, handler?: Fetcher, connect?: Connect): Promise<Server> {
-  const { createServer } = await import("node:http");
-  const server = createServer(async (req, res) => {
-    const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
-    if ((url.pathname.startsWith("/api/") || url.pathname.startsWith("/auth/")) && handler) {
-      const chunks = [];
-      for await (const c of req) chunks.push(c);
-      const response = await handler(
-        new Request(url, {
-          method: req.method,
-          headers: req.headers.authorization ? { authorization: req.headers.authorization } : {},
-          body: req.method === "GET" || req.method === "HEAD" ? undefined : Buffer.concat(chunks),
-        }),
-      );
-      res.writeHead(response.status, {
-        "content-type": response.headers.get("content-type") ?? "application/octet-stream",
-      });
-      res.end(Buffer.from(await response.arrayBuffer()));
-      return;
-    }
-    const file = `${root}web${url.pathname === "/" ? "/index.html" : url.pathname}`;
-    try {
-      const body = readFileSync(file);
-      res.writeHead(200, {
-        "content-type": TYPES[file.split(".").pop() ?? ""] ?? "application/octet-stream",
-      });
-      res.end(body);
-    } catch {
-      res.writeHead(404).end();
-    }
-  });
-  server.on("upgrade", async (req, socket) => {
-    const [, kind, name] = /^\/ws\/(runtime|events|storage)\/([^/?]+)/.exec(req.url ?? "") ?? [];
-    if (!name || !connect) return void socket.end("HTTP/1.1 404 Not Found\r\n\r\n");
-    const token = new URL(req.url ?? "/", "http://local").searchParams.get("token") ?? "";
-    const runtime = await connect(
-      decodeURIComponent(name),
-      kind as "runtime" | "events" | "storage",
-      token,
-    ).catch((e) => void socket.end(`HTTP/1.1 ${e.status ?? 500} Refused\r\n\r\n`));
-    if (!runtime) return;
-    let unbridge = () => {};
-    const page = acceptWebSocket(req, socket, () => {
-      unbridge();
-      runtime.close();
-    });
-    unbridge = bridge(page, runtime.port);
-  });
-  await new Promise<void>((r) => server.listen(port, "127.0.0.1", r));
-  return server;
-}
+/** The page (web/) on 127.0.0.1:`port`, the JSON API and connections through the host's. */
+const servePage = (port: number, fetch?: Fetcher, connect?: Connect): Promise<Server> =>
+  serveAppPage({ root, port, ...(fetch ? { fetch } : {}), ...(connect ? { connect } : {}) });
 
 async function runBrowser() {
   const { phoneChecks } = await import("./phone.ts");
