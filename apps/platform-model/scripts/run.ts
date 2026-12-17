@@ -65,6 +65,7 @@ const nodeMount = (dir: string): Mounted => {
 
 async function runNode() {
   await import("@statewalker/core.host.node/backends");
+  await import("../src/hosts/backends.ts"); // the app's own (S3)
   const h = localHost(catalog, { debug: true });
   const login = devLogin(h.fetch);
   const api = viaFetch(h.fetch, login);
@@ -1166,6 +1167,7 @@ async function serve() {
   let connect: Connect | undefined;
   if (kind === "node") {
     await import("@statewalker/core.host.node/backends");
+    await import("../src/hosts/backends.ts"); // the app's own (S3)
     // no debug routes: a person's page; every object kept in data/serve-node (a restart keeps
     // the profiles, so the user's mounts and settings come back)
     const h = localHost(catalog, { storage: fileDoStorages(`${root}data/serve-node`) });
