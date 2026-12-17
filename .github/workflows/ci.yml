@@ -22,16 +22,17 @@ jobs:
       # (a minor on 0.x). statewalker-platform is layer L4; the check reads only this project's own packages,
       # so it does not wait for the layers below (statewalker/statewalker-root#69).
       api-diff: true
-      # The apps' seam-2 tests (notes, assistant, template) drive Chromium through playwright
-      # (pinned in the catalog, which fixes the browser revision); the runner has no browsers, so
-      # install that one first.
-      setup: pnpm --filter @statewalker/notes.app exec playwright install --with-deps chromium
+      # The apps' seam-2 tests (assistant, template) drive Chromium through playwright (pinned in
+      # the catalog, which fixes the browser revision); the runner has no browsers, so install
+      # that one first.
+      setup: pnpm --filter @statewalker/template.app exec playwright install --with-deps chromium
 
   # The fragments' server halves on each Workers / Durable Objects runtime, one job each, so each
-  # passes or fails on its own (statewalker/statewalker-root#279): apps/notes' server-half tests
-  # and apps/template's (@statewalker/app-shell.node/runtimes picks the runtime) against CellB in
-  # the browser, CellB on Node and workerd (`wrangler dev`, for Cloudflare). celld left the target
-  # runtimes (statewalker-root#737). The `ci` job runs every other test.
+  # passes or fails on its own (statewalker/statewalker-root#279): apps/template's
+  # (@statewalker/app-shell.node/runtimes picks the runtime) against CellB in the browser, CellB on
+  # Node and workerd (`wrangler dev`, for Cloudflare). apps/notes' went with it: notes runs on the
+  # platform (statewalker/statewalker-root#831), in the platform-model jobs below. The `ci` job
+  # runs every other test.
   runtimes:
     name: runtime (${{ matrix.runtime }})
     runs-on: ubuntu-latest
@@ -55,27 +56,22 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
-      - name: Build apps/notes, apps/template and the packages they use
-        run: pnpm --filter @statewalker/notes.app... --filter @statewalker/template.app... run build
+      - name: Build apps/template and the packages it uses
+        run: pnpm --filter @statewalker/template.app... run build
 
       - name: Chromium
-        run: pnpm --filter @statewalker/notes.app exec playwright install --with-deps chromium
-
-      - name: Server-half tests on ${{ matrix.runtime }}
-        run: pnpm --filter @statewalker/notes.app run test:runtimes ${{ matrix.runtime }}
+        run: pnpm --filter @statewalker/template.app exec playwright install --with-deps chromium
 
       - name: apps/template on ${{ matrix.runtime }}
         env:
           NOTES_RUNTIMES: ${{ matrix.runtime }}
         run: pnpm --filter @statewalker/template.app test
 
-  # Seam 2 of the app runtimes (statewalker/statewalker-root#735, spec #732): a client attaches at
-  # /runtimes/<user>/<name>/ through apps/notes' ingress Worker, writes and reads a note through
-  # the notes fragment instance, across idle eviction and a process restart. One job per runtime:
-  # CellB on Node (CellB 0.26, the alias @statewalker/cellb-ingress, until #172), and workerd
-  # (statewalker-root#737: the npm `workerd` the pnpm catalog pins, serving a `.capnp` generated
-  # from the catalog by @statewalker/app-shell.node/workerd). CellB in Chromium and on Bun run
-  # platform-model's scenario, in the `platform-model` jobs below (statewalker-root#738).
+  # Seam 2 of the old apps' runtimes (statewalker/statewalker-root#735, spec #732): template's and
+  # assistant's server halves on serveFragment, through /runtimes/ (statewalker-root#736), on
+  # CellB Node (CellB 0.26, the alias @statewalker/cellb-ingress, until #172). apps/notes' seam 2
+  # (its ingress Worker, on CellB Node and workerd) went with it: the platform's app runtimes run
+  # on every host in the `platform-model` jobs below (statewalker-root#738, #831).
   seam2:
     name: seam 2 (${{ matrix.runtime }})
     runs-on: ubuntu-latest
@@ -85,7 +81,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runtime: [cellb-node, workerd]
+        runtime: [cellb-node]
     steps:
       - uses: actions/checkout@v7
 
@@ -103,21 +99,7 @@ jobs:
       - name: Build kernel-legacy.core and the packages it uses
         run: pnpm --filter "@statewalker/kernel-legacy.core..." run build
 
-      # lunora-todos' server half imports Lunora's generated code (gitignored; the app build
-      # makes it too).
-      - name: Generate Lunora's code for lunora-todos
-        working-directory: apps/notes/fragments/lunora-todos
-        run: ../../node_modules/.bin/lunora codegen --quiet
-
-      # Each app's server halves on serveFragment, through /runtimes/ (statewalker-root#736).
-      - name: Seam 2 on ${{ matrix.runtime }}
-        env:
-          SEAM2_RUNTIMES: ${{ matrix.runtime }}
-        run: pnpm --filter @statewalker/notes.app run test:seam2
-
-      # apps/template's and apps/assistant's seam 2 run on CellB Node only (statewalker-root#736).
       - name: Seam 2 of template and assistant on ${{ matrix.runtime }}
-        if: matrix.runtime == 'cellb-node'
         run: >-
           pnpm --filter @statewalker/template.app --filter @statewalker/assistant.app
           run test:seam2
