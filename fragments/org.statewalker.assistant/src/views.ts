@@ -1,5 +1,7 @@
-// The Chat view: one object per runtime. The session's events, a message field (subscribers write
-// it) and Send; a refused or failed send shows why.
+// The Chat view: one object per member (`params.user`, served to that member alone), their
+// session's events, a message field (subscribers write it) and Send; a refused or failed send
+// shows why. A view without `params.user` (the shared one of earlier versions, restored from a
+// snapshot) shows no session.
 
 import { viewType } from "@statewalker/core.kernel";
 import { act, bind, column, field, list, row, text } from "@statewalker/core.kernel/a2ui";
@@ -12,7 +14,8 @@ export const views = (f: Link) => [
     fields: ["text"],
     data: ["title", "labels", "events", "rows", "status"],
     async load(object) {
-      const events = await f.server.events();
+      const user = object.params.user;
+      const events = typeof user === "string" ? await f.server.events(user) : [];
       object.data.title = "Chat";
       object.data.labels = { text: "Message", send: "Send" };
       object.data.events = events;

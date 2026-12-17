@@ -236,3 +236,43 @@ test("another fragment runs a turn on its own session: the same tools and policy
     "org.statewalker.assistant/turn",
   );
 });
+
+test("each member has their own session and Chat view: another member never receives it (#324)", async () => {
+  const h = localHost(catalog, { debug: true });
+  const RT2 = "alice/assistant";
+  const call = async (token: string, method: string, ...args: unknown[]) => {
+    const res = await h.fetch(
+      new Request(`http://local/api/runtime/${method}`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}` },
+        body: JSON.stringify({ name: RT2, args }),
+      }),
+    );
+    const answer = (await res.json()) as Json;
+    expect(res.status, JSON.stringify(answer)).toBe(200);
+    return answer.value as Json;
+  };
+  const [alice, bob] = await Promise.all([h.login("alice"), h.login("bob")]);
+  await call(alice, "create", {
+    id: RT2,
+    owner: "alice",
+    application: "org.statewalker.app.assistant",
+  });
+  await call(alice, "share", "bob", "read");
+  const aliceTab = new Subscriber("tab", await h.connectWith(alice, RT2));
+  const bobTab = new Subscriber("tab", await h.connectWith(bob, RT2));
+  const { surfaceId: hers } = await call(alice, "run", ShowChat.id, {});
+  await call(alice, "run", Send.id, { text: "my private plan" });
+  await aliceTab.until(() => (aliceTab.model(hers)?.events ?? []).length >= 2);
+  // bob opens his own: empty, and alice's never reaches his page
+  const { surfaceId: his } = await call(bob, "run", ShowChat.id, {});
+  await bobTab.until(() => bobTab.model(his)?.labels);
+  expect(his).not.toBe(hers);
+  expect(bobTab.surfaces()).not.toContain(hers);
+  expect(JSON.stringify(bobTab.surfaces().map((id) => bobTab.model(id)))).not.toContain(
+    "my private plan",
+  );
+  expect(await call(bob, "run", History.id, {})).toEqual({ events: [] });
+  expect((await call(alice, "run", History.id, {})).events[0].text).toBe("my private plan");
+  h.sleep();
+});

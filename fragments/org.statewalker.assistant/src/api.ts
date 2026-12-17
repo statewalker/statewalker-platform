@@ -1,5 +1,5 @@
 // The assistant fragment's public contract (statewalker/statewalker-root#847, A3): an agent session
-// per runtime on a fake model, its tools the commands exposed to agents, its calls under the
+// per member of the runtime (statewalker-platform#324) on a fake model, its tools the commands exposed to agents, its calls under the
 // user's policy. Only ask-user is exposed to agents: no agent drives a session.
 
 import { adapterToken, commandToken } from "@statewalker/core.kernel";
@@ -16,14 +16,14 @@ export interface SessionEvent {
 /** What the policy says for a command's access level. */
 export type Decision = "allow" | "ask" | "block";
 
-/** Sends the user's text to the session's model and runs its turn: the events it added. */
+/** Sends the user's text to the caller's session's model and runs its turn: the events it added. */
 export const Send = commandToken<{ text: string }, { events: SessionEvent[] }>(`${ID}/send`);
-/** The session's events, oldest first. */
+/** The caller's session's events, oldest first. */
 export const History = commandToken<Record<string, never>, { events: SessionEvent[] }>(
   `${ID}/history`,
   { access: "read" },
 );
-/** A new session: the events go. */
+/** A new session for the caller: their events go. */
 export const ClearSession = commandToken<Record<string, never>, { events: SessionEvent[] }>(
   `${ID}/clear`,
 );
@@ -35,12 +35,17 @@ export const RunTurn = commandToken<
   { history: SessionEvent[]; text: string },
   { events: SessionEvent[] }
 >(`${ID}/turn`);
-/** Opens the Chat view. */
+/** Opens the caller's Chat view (`chatView`). */
 export const ShowChat = commandToken<Record<string, never>, { surfaceId: string }>(`${ID}/show`, {
   access: "read",
 });
 
+/** The Chat view of the runtime's own work (no caller: an in-process call). */
 export const CHAT_VIEW = "chat";
+/** A member's Chat view: theirs alone (its `params.user`), so the hub serves it only to their
+ * connections (statewalker-platform#324). */
+export const chatView = (user: string) =>
+  user ? `assistant-chat-${encodeURIComponent(user)}` : CHAT_VIEW;
 export const CHAT_TYPE = `${ID}/chat`;
 
 /** An agent's question to the user, as a dialog form (A4): `fields` names its inputs, else one,

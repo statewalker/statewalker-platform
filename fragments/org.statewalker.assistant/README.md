@@ -4,15 +4,15 @@ The fragment `org.statewalker.assistant`: agent sessions on a fake model, whose 
 
 ## Provides
 
-- Commands, `org.statewalker.assistant/<local>`: `send` (`{ text }`: runs a turn, answers the events it added), `history`, `clear` (a new session), `show` (the Chat view); none of these is exposed to agents: no agent drives a session. `ask-user` (`{ title, question, fields? }`: a dialog form, its `{ answers }` or `{ cancelled }`; "unavailable" with no page) is exposed to agents and MCP as a read.
+- Commands, `org.statewalker.assistant/<local>`: `send` (`{ text }`: runs a turn, answers the events it added), `history`, `clear` (a new session), `show` (the Chat view), each on its caller's own session; none of these is exposed to agents: no agent drives a session. `ask-user` (`{ title, question, fields? }`: a dialog form, its `{ answers }` or `{ cancelled }`; "unavailable" with no page) is exposed to agents and MCP as a read.
 - `turn` (`{ history, text }`: one turn of a session another fragment keeps, the chat fragment's; the events it adds, with this fragment's tools, policy, approvals, plugins and model provider; the calls run as the caller). Not exposed: no agent runs turns.
 - `get-context` (an agent's read, also MCP): what the open views describe, `{ views: [{ view, description, content }] }`, from the `AgentContext` adapters fragments provide (todos does; the chat describes nothing).
 - Agent plugins: the `AgentPlugin` adapters fragments provide (the planner) join every session; the fake model lists them on `plugins`; the model proxy gets their instructions as system messages.
 - The fake model: `tools` lists its tools (the commands exposed to `agent`, with their access level); `call <command> [<json>]` calls one, its arguments checked against the command's schema; anything else gets the help.
 - The policy: settings `org.statewalker.assistant/policy-read`, `policy-write`, `policy-admin` (`allow`, `ask`, `block`; by default allow, ask, block) in the group `org.statewalker.assistant/policy`: the owner's (their profile), which the runtime's own setting may only make stricter, since an editor writes it. Ask shows the workbench's dialog (Allow, Deny), which only the turn's user may answer (`answeredBy`); with no page to ask, the call is denied.
-- The view object `chat` (one per runtime), of the view type `org.statewalker.assistant/chat`: the session's events, a message field, Send.
+- A Chat view per member, `chatView(user)` (`assistant-chat-<user>`, with `params.user`, so the runtime's view hub serves it to that member alone, statewalker-platform#324; `chat` for the runtime's own work, with no caller), of the view type `org.statewalker.assistant/chat`: the member's session's events, a message field, Send.
 - Menus: View › Chat, File › New Session.
-- A server half (`server.ts`): the session's last 200 events, which survive the runtime's sleep.
+- A server half (`server.ts`): each member's session, its last 200 events, which survive the runtime's sleep. No member reaches another's.
 
 ## Requires
 

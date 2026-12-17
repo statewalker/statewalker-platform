@@ -1,5 +1,6 @@
-// The assistant fragment's server half: the session's events, kept in the fragment's instance (one
-// per app runtime), so a session survives the runtime's sleep.
+// The assistant fragment's server half: each member's session events, kept in the fragment's
+// instance (one per app runtime), so a session survives the runtime's sleep. `user` is whose
+// session ("": the runtime's own work); a member never reaches another's (#324).
 
 import { defineServer, type FragmentLink } from "@statewalker/core.kernel";
 import type { Decision, SessionEvent } from "./api.js";
@@ -7,15 +8,18 @@ import type { Decision, SessionEvent } from "./api.js";
 /** The events kept, the newest. */
 const KEEP = 200;
 
+/** Where `user`'s events are kept. The runtime's own keep the key the one shared session had. */
+const key = (user: string) => (user ? `events/${user}` : "events");
+
 export const server = defineServer({
-  events: ({ kv }): SessionEvent[] => kv.get<SessionEvent[]>("events") ?? [],
-  append: ({ kv }, added: SessionEvent[]): SessionEvent[] => {
-    const events = [...(kv.get<SessionEvent[]>("events") ?? []), ...added].slice(-KEEP);
-    kv.put("events", events);
+  events: ({ kv }, user: string): SessionEvent[] => kv.get<SessionEvent[]>(key(user)) ?? [],
+  append: ({ kv }, user: string, added: SessionEvent[]): SessionEvent[] => {
+    const events = [...(kv.get<SessionEvent[]>(key(user)) ?? []), ...added].slice(-KEEP);
+    kv.put(key(user), events);
     return events;
   },
-  clear: ({ kv }): SessionEvent[] => {
-    kv.put("events", []);
+  clear: ({ kv }, user: string): SessionEvent[] => {
+    kv.put(key(user), []);
     return [];
   },
 });
