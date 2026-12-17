@@ -25,6 +25,11 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Checkbox,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
   Icon,
   Input,
   Label,
@@ -182,17 +187,106 @@ export function RunList(props: ComponentProps) {
 
 /** One open request: an approval is approved or rejected, any other kind answered with what is
  * typed; any request may be declined with a reason. */
-function Request({ request, labels, run }: { request: OpenRequest; labels: Labels; run: Run }) {
+/** What a request's form needs beside the request (server.ts `run`): its answer's schema, a
+ * choice's options, a files request's limits. */
+type FormRequest = OpenRequest & {
+  schema?: { properties?: Record<string, Prop>; required?: string[] };
+  options?: { value: string; label?: string }[];
+  files?: { accept?: string[]; maxFiles?: number };
+};
+type Prop = { type?: string; title?: string; enum?: unknown[] };
+
+/** A field of a questions form, by its property's type: text, number, a checkbox, or radios. */
+function Field({
+  name,
+  prop,
+  value,
+  onChange,
+}: {
+  name: string;
+  prop: Prop;
+  value: unknown;
+  onChange: (v: unknown) => void;
+}) {
+  const id = useId();
+  const label = prop.title ?? name;
+  if (prop.enum)
+    return (
+      <fieldset className="flex flex-col gap-1">
+        <legend className="text-xs">{label}</legend>
+        <div className="flex flex-wrap gap-3">
+          {prop.enum.map((option) => (
+            <label key={String(option)} className="flex items-center gap-1">
+              <input
+                type="radio"
+                name={`${id}-${name}`}
+                checked={value === option}
+                onChange={() => onChange(option)}
+              />
+              {String(option)}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    );
+  if (prop.type === "boolean")
+    return (
+      <div className="flex items-center gap-2">
+        <Checkbox id={id} checked={value === true} onCheckedChange={(c) => onChange(c === true)} />
+        <Label htmlFor={id}>{label}</Label>
+      </div>
+    );
+  const numeric = prop.type === "number" || prop.type === "integer";
+  return (
+    <div className="flex flex-col gap-1">
+      <Label htmlFor={id}>{label}</Label>
+      <Input
+        id={id}
+        type={numeric ? "number" : "text"}
+        value={value === undefined ? "" : String(value)}
+        onChange={(e) =>
+          onChange(
+            numeric ? (e.target.value === "" ? undefined : Number(e.target.value)) : e.target.value,
+          )
+        }
+      />
+    </div>
+  );
+}
+
+/** A file read as base64, for the run view's `upload`. */
+const base64Of = async (file: File) => {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let text = "";
+  for (const b of bytes) text += String.fromCharCode(b);
+  return btoa(text);
+};
+
+/** One open request: an approval is approved or rejected; questions and choices fill a form
+ * drawn from the answer's schema; a files request uploads its files, then submits them; any other
+ * kind is answered with what is typed. Any request may be declined with a reason. */
+function Request({
+  request,
+  labels,
+  run,
+  staged,
+}: {
+  request: FormRequest;
+  labels: Labels;
+  run: Run;
+  staged: { name: string }[];
+}) {
   const [value, setValue] = useState("");
+  const [answers, setAnswers] = useState<Record<string, unknown>>({});
   const [reason, setReason] = useState("");
   const answerId = useId();
   const reasonId = useId();
-  const answer = (v: unknown) => run("answer", { key: request.key, value: v });
+  const { key, instance } = request;
+  const answer = (v?: unknown) =>
+    run("answer", { key, instance, ...(v === undefined ? {} : { value: v }) });
+  const properties = Object.entries(request.schema?.properties ?? {});
   return (
-    <li
-      data-request={request.key}
-      className="flex flex-col gap-2 rounded-md border bg-card p-3 text-sm"
-    >
+    <li data-request={key} className="flex flex-col gap-2 rounded-md border bg-card p-3 text-sm">
       {request.kind === "approval" ? (
         <>
           <p>{request.message}</p>
@@ -206,6 +300,55 @@ function Request({ request, labels, run }: { request: OpenRequest; labels: Label
               {labels.reject}
             </Button>
           </div>
+        </>
+      ) : request.kind === "files" ? (
+        <>
+          <Label htmlFor={answerId}>{request.message}</Label>
+          <Input
+            id={answerId}
+            type="file"
+            aria-label={`${labels.upload} ${request.message}`}
+            accept={request.files?.accept?.join(",")}
+            onChange={async (e) => {
+              for (const file of [...(e.target.files ?? [])])
+                run("upload", {
+                  key,
+                  name: file.name,
+                  type: file.type,
+                  data: await base64Of(file),
+                });
+              e.target.value = "";
+            }}
+          />
+          {staged.length ? (
+            <p role="status" className="text-xs text-muted-foreground">
+              {staged.map((f) => f.name).join(", ")}: {labels.done}
+            </p>
+          ) : null}
+          <Button
+            size="sm"
+            className="self-start"
+            disabled={!staged.length}
+            onClick={() => answer()}
+          >
+            {labels.submit}
+          </Button>
+        </>
+      ) : properties.length ? (
+        <>
+          <p>{request.message}</p>
+          {properties.map(([name, prop]) => (
+            <Field
+              key={name}
+              name={name}
+              prop={prop}
+              value={answers[name]}
+              onChange={(v) => setAnswers((a) => ({ ...a, [name]: v }))}
+            />
+          ))}
+          <Button size="sm" className="self-start" onClick={() => answer(answers)}>
+            {labels.submit}
+          </Button>
         </>
       ) : (
         <>
@@ -234,12 +377,62 @@ function Request({ request, labels, run }: { request: OpenRequest; labels: Label
           size="sm"
           variant="outline"
           disabled={!reason.trim()}
-          onClick={() => run("decline", { key: request.key, reason })}
+          onClick={() => run("decline", { key, instance, reason })}
         >
           {labels.decline}
         </Button>
       </div>
     </li>
+  );
+}
+
+type Shown = { instance: string; key: string; path: string; label: string };
+type Preview = { instance: string; path: string; text: string | null } | null;
+
+/** The files the run's states show (`ctx.show`), each opened in a preview: its text, read from
+ * the instance's files. */
+function ShownFiles({
+  model,
+  labels,
+  run,
+}: {
+  model: Record<string, unknown>;
+  labels: Labels;
+  run: Run;
+}) {
+  const shown = (model.shown ?? []) as Shown[];
+  const preview = model.preview as Preview;
+  const [open, setOpen] = useState<string | null>(null);
+  if (!shown.length) return null;
+  const showing = preview && open === `${preview.instance}/${preview.path}` ? preview : null;
+  return (
+    <section aria-label={labels.shown} className="flex flex-col gap-1 text-sm">
+      {shown.map((f) => (
+        <div key={`${f.instance}/${f.key}/${f.path}`} className="flex items-center gap-2">
+          <span>{f.label}</span>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setOpen(`${f.instance}/${f.path}`);
+              run("read", { instance: f.instance, path: f.path });
+            }}
+          >
+            {labels.open}
+          </Button>
+        </div>
+      ))}
+      <Dialog open={showing !== null} onOpenChange={(o) => !o && setOpen(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{showing?.path}</DialogTitle>
+          </DialogHeader>
+          <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded bg-muted p-2 text-xs">
+            {showing?.text ?? ""}
+          </pre>
+        </DialogContent>
+      </Dialog>
+    </section>
   );
 }
 
@@ -274,11 +467,18 @@ export function RunView(props: ComponentProps) {
           <h5 className="text-sm font-medium">{labels.requests}</h5>
           <ul className="flex flex-col gap-2">
             {requests.map((q) => (
-              <Request key={`${q.instance}/${q.key}`} request={q} labels={labels} run={run} />
+              <Request
+                key={`${q.instance}/${q.key}`}
+                request={q as FormRequest}
+                labels={labels}
+                run={run}
+                staged={((model.uploads ?? {}) as Record<string, { name: string }[]>)[q.key] ?? []}
+              />
             ))}
           </ul>
         </section>
       )}
+      <ShownFiles model={model} labels={labels} run={run} />
       {can.debug && (
         <Button size="sm" variant="ghost" onClick={() => run("debug")}>
           <Icon name="eye" plain />

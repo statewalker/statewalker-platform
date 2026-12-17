@@ -16,11 +16,13 @@ import {
   type DebuggerTarget,
   debuggerAction,
   openRequests,
+  parametersFrom,
   type RunInfo,
   readDebugger,
   readRun,
   readRuns,
   readTimeline,
+  startForm,
 } from "@statewalker/fsm.process";
 import type { LibraryProcess } from "./api.js";
 import { type EngineHost, engineOf, grants, type Level } from "./engine.js";
@@ -94,14 +96,22 @@ const accept = (kind: string, value: unknown): AnswerWrite => ({
         : { answer: value },
 });
 
+/** A request's file, as an upload carries it: its name, media type and bytes (base64). */
+export type UploadedFile = { name: string; type: string; data: string };
+
+const bytesOf = (base64: string) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+
 /** Answers the run's open request `key` with `write`, as the caller. */
 async function respond(
   api: ActorApi,
   run: string,
   key: string,
   write: (kind: string) => AnswerWrite,
+  of?: string,
 ): Promise<void> {
-  const request = (await openRequests(api, run)).find((q) => q.key === key);
+  const request = (await openRequests(api, run)).find(
+    (q) => q.key === key && (of === undefined || q.instance === of),
+  );
   if (!request) throw new RangeError(`No request ${key}`);
   const { instance, state, kind } = request;
   await api.answer(run, { instance, state, key }, write(kind));
@@ -117,9 +127,12 @@ export const server = defineServer({
     for (const p of found.required)
       if (String(params[p] ?? "").trim() === "")
         throw new RangeError(`${process}: ${p} is required`);
-    const parameters = Object.fromEntries(
-      Object.entries(params).filter(([p, v]) => found.parameters.includes(p) && v !== ""),
-    );
+    // typed by the process's parameter schema, as the engine's Start form types its drafts
+    const form = startForm(await api.definition(found.hash));
+    const parameters = parametersFrom(form.parameters, (field) => {
+      const v = params[field.slice("draft_".length)];
+      return v === "" ? undefined : v;
+    });
     const started = await api.start({ process: found.hash, parameters, runId: host.nextRun() });
     await host.settle(started.run);
     return api.run(started.run);
@@ -127,22 +140,104 @@ export const server = defineServer({
   runs: async (ctx, who: Principal) =>
     (await readRuns((await engineOf(ctx)).as(who), { runsPage: Number.MAX_SAFE_INTEGER })).model
       .runs,
-  run: async (ctx, who: Principal, run: string) => readRun((await engineOf(ctx)).as(who), run),
-  answer: async (ctx, who: Principal, run: string, key: string, value: unknown) => {
+  /** One run as its view shows it: the engine's projection, each open request with what its form
+   * needs (its answer's schema, a choice's options, a files request's limits), and the files its
+   * states show (`ctx.show`), to preview. */
+  run: async (ctx, who: Principal, run: string) => {
+    const api = (await engineOf(ctx)).as(who);
+    const model = await readRun(api, run);
+    const items = model.run.live ? await api.stateData(run).catch(() => []) : [];
+    const forms = new Map(
+      items.flatMap(({ instance, record }) =>
+        record.type === "request"
+          ? [
+              [
+                `${instance}/${record.key}`,
+                {
+                  schema: record.request.schema,
+                  ...(record.request.options ? { options: record.request.options } : {}),
+                  ...(record.request.files ? { files: record.request.files } : {}),
+                },
+              ] as const,
+            ]
+          : [],
+      ),
+    );
+    const shown = items.flatMap(({ instance, record }) =>
+      record.type === "view"
+        ? record.blocks.flatMap((b) =>
+            b.kind === "file"
+              ? [{ instance, key: record.key, path: b.path, label: b.label ?? b.path }]
+              : [],
+          )
+        : [],
+    );
+    return {
+      ...model,
+      requests: model.requests.map((q) => ({ ...q, ...forms.get(`${q.instance}/${q.key}`) })),
+      shown,
+    };
+  },
+  /** Answers the open request `key` (of `instance`, when several instances ask it). */
+  answer: async (
+    ctx,
+    who: Principal,
+    run: string,
+    key: string,
+    value: unknown,
+    instance?: string,
+  ) => {
     const host = await engineOf(ctx);
     const api = host.as(who);
-    await respond(api, run, key, (kind) => accept(kind, value));
+    await respond(api, run, key, (kind) => accept(kind, value), instance);
     await host.settle(run);
     return api.run(run);
   },
-  decline: async (ctx, who: Principal, run: string, key: string, reason: string) => {
+  decline: async (
+    ctx,
+    who: Principal,
+    run: string,
+    key: string,
+    reason: string,
+    instance?: string,
+  ) => {
     const host = await engineOf(ctx);
     const api = host.as(who);
     if (!reason.trim()) throw new RangeError("A decline needs a reason");
-    await respond(api, run, key, () => ({ action: "decline", reason: reason.trim() }));
+    await respond(api, run, key, () => ({ action: "decline", reason: reason.trim() }), instance);
     await host.settle(run);
     return api.run(run);
   },
+  /** Stages a file for the run's open files request `key`, as the caller: checked against the
+   * request's limits (its `accept`, sizes). Returns the staged upload an answer names. */
+  upload: async (ctx, who: Principal, run: string, key: string, file: UploadedFile) => {
+    const host = await engineOf(ctx);
+    const api = host.as(who);
+    const request = (await openRequests(api, run)).find((q) => q.key === key);
+    if (!request) throw new RangeError(`No request ${key}`);
+    const bytes = bytesOf(file.data);
+    const { instance, state } = request;
+    return host.engine.uploadFile(
+      {
+        run,
+        address: { instance, state, key },
+        field: "files",
+        name: file.name,
+        type: file.type,
+        size: bytes.length,
+      },
+      (async function* () {
+        yield bytes;
+      })(),
+      { kind: "person", id: who.user },
+    );
+  },
+  /** The paths of an instance's files (`run.read`). */
+  files: async (ctx, who: Principal, run: string, instance: string) =>
+    (await engineOf(ctx)).as(who).files(run, instance),
+  /** An instance's file as text, now or at a history entry (`run.read`). */
+  readFile: async (ctx, who: Principal, run: string, instance: string, path: string, at?: string) =>
+    (await engineOf(ctx)).as(who).readFile(run, instance, path, at ? { at } : {}),
   terminate: async (ctx, who: Principal, run: string): Promise<RunInfo> => {
     const host = await engineOf(ctx);
     const api = host.as(who);

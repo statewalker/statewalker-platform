@@ -521,3 +521,147 @@ test("the debugger is an owner's: a writer and a reader may not open it", async 
     expect(res.status, user).toBe(403);
   }
 }, 60_000);
+
+// ---- the rest of the explorer's end-to-end tests, on statewalker-fsm's apps' processes (#786) ----
+
+/** Starts Expense from its Start form as the apps' tests do (Ada, USD, urgent); its run view. */
+async function startExpense(t: Subscriber, employee = "Ada"): Promise<string> {
+  const start = "fsm-start-alice-expense";
+  await t.act(LIBRARY, "choose", { process: "Expense" });
+  await t.until(() => t.model(start)?.process);
+  await t.write(start, "/draft/employee", employee);
+  await t.write(start, "/draft/currency", "USD");
+  await t.write(start, "/draft/urgent", "true");
+  const before = new Set(t.stub.surfaceIds());
+  await t.act(start, "start");
+  const opened = () =>
+    t.stub.surfaceIds().find((id: string) => id.startsWith("fsm-run-alice-") && !before.has(id));
+  await t.until(() => opened() || t.model(start).status);
+  expect(t.model(start).status).toBe("");
+  const view = opened() as string;
+  await t.until(() => t.model(view)?.run?.status === "running");
+  return view;
+}
+
+const activeStates = (t: Subscriber, view: string) =>
+  t
+    .model(view)
+    .instances.map((i: Json) => i.path.join("/"))
+    .join(" ");
+
+test("answers requests of every kind: questions, files, approval, with a file preview", async () => {
+  const { run, tab } = await processes();
+  const t = await tab();
+  await explorer(run, t);
+  const view = await startExpense(t);
+  await t.until(() => activeStates(t, view).includes("Describe"));
+  // questions: text, number, choice
+  await t.act(view, "answer", {
+    key: "details",
+    value: { title: "Train to Basel", amount: 42.5, category: "travel" },
+  });
+  await t.until(() => activeStates(t, view).includes("Attach"));
+  // files: a type the request does not accept is refused before anything is kept
+  const file = (name: string, type: string, text: string) => ({
+    key: "receipt",
+    name,
+    type,
+    data: Buffer.from(text).toString("base64"),
+  });
+  await t.act(view, "upload", file("tool.exe", "application/octet-stream", "MZ"));
+  await t.until(() => /is not one of \.txt/.test(t.model(view).status));
+  expect(t.model(view).uploads?.receipt).toBeUndefined();
+  // an accepted one is staged and submitted
+  await t.act(view, "upload", file("receipt.txt", "text/plain", "Basel 42.50"));
+  await t.until(() => t.model(view).uploads?.receipt?.length === 1);
+  await t.act(view, "answer", { key: "receipt" });
+  await t.until(() => activeStates(t, view).includes("Approve"));
+  // the summary the run shows, read into the run's preview
+  await t.act(view, "read", { instance: "root", path: "summary.md" });
+  await t.until(() => t.model(view).preview?.text);
+  expect(t.model(view).preview.text).toContain("# Train to Basel");
+  // approval
+  await t.act(view, "answer", { key: "ok", value: { decision: "approve" } });
+  await t.until(() => t.model(view).run.status === "completed");
+  await t.until(() => t.model(RUNS).runs.some((r: Json) => r.status === "completed"));
+  // the instance's files, the receipt among its inputs and the summary in its data
+  // (the apps download them as one archive; here the summary is among the instance's files and
+  // the receipt in the variable its answer was bound to, as the debugger's Data panel shows it)
+  expect(t.model(view).files.root).toContain("summary.md");
+  const id = t.model(view).run.run;
+  await run(OpenDebugger, { run: id });
+  const d = debuggerOf(t, { run: id });
+  await t.until(() => d.model("data")?.instance?.variables?.receipt);
+  expect(JSON.stringify(d.model("data").instance.variables.receipt)).toContain("receipt.txt");
+}, 60_000);
+
+test("downloads an ended run's files once its views are gone (a restart)", async () => {
+  const { h, run, tab } = await processes();
+  let t = await tab();
+  await explorer(run, t);
+  const view = await startExpense(t);
+  await t.act(view, "answer", { key: "details", value: { title: "Taxi", amount: 12 } });
+  await t.until(() => activeStates(t, view).includes("Attach"));
+  // no receipt: the request is declined, and the claim goes to approval (its summary written)
+  await t.act(view, "decline", { key: "receipt", reason: "None" });
+  await t.until(() => activeStates(t, view).includes("Approve"));
+  await t.act(view, "answer", { key: "ok", value: { decision: "approve" } });
+  await t.until(() => t.model(view).run.status === "completed");
+  const id = t.model(view).run.run;
+  // every object evicted: the ended run's files read from its store
+  t.stub.close();
+  h.sleep();
+  t = await tab();
+  await explorer(run, t);
+  await t.act(RUNS, "open", { run: id });
+  await t.until(() => t.model(view)?.run?.status === "completed");
+  await t.act(view, "read", { instance: "root", path: "summary.md" });
+  await t.until(() => t.model(view).preview?.text);
+  expect(t.model(view).preview.text).toContain("Taxi");
+}, 60_000);
+
+test("declines a request with a reason (Expense)", async () => {
+  const { run, tab } = await processes();
+  const t = await tab();
+  await explorer(run, t);
+  const view = await startExpense(t, "Bob");
+  await t.act(view, "decline", { key: "details", reason: "Not mine" });
+  await t.until(() => t.model(view).run.status === "completed");
+}, 60_000);
+
+test("shows a run's sub-processes, each with its own request to answer", async () => {
+  const { run, tab } = await processes();
+  const t = await tab();
+  await explorer(run, t);
+  await t.act(LIBRARY, "choose", { process: "Pair" });
+  const start = "fsm-start-alice-pair";
+  await t.until(() => t.model(start)?.process);
+  const before = new Set(t.stub.surfaceIds());
+  await t.act(start, "start");
+  const opened = () =>
+    t.stub.surfaceIds().find((id: string) => id.startsWith("fsm-run-alice-") && !before.has(id));
+  await t.until(() => opened());
+  const view = opened() as string;
+  await t.until(() => t.model(view)?.instances?.length === 3);
+  const children = t.model(view).instances.filter((i: Json) => i.instance.startsWith("root."));
+  expect(children).toHaveLength(2);
+  await t.until(() => t.model(view).requests.length === 2);
+  expect(t.model(view).requests.map((q: Json) => q.message)).toEqual(["Say hello?", "Say hello?"]);
+  const first = t.model(view).requests[0];
+  await t.act(view, "answer", { key: first.key, instance: first.instance, value: { loud: true } });
+  await t.until(() => t.model(view).requests.length === 1);
+  await t.until(
+    () => t.model(view).instances.filter((i: Json) => i.status === "completed").length === 1,
+  );
+}, 60_000);
+
+test("shows a run in the graph view, its active state highlighted", async () => {
+  const { run, tab } = await processes();
+  const t = await tab();
+  await explorer(run, t);
+  const view = await startExpense(t);
+  // the run's chart, and its token at the active state
+  const root = t.model(view).instances.find((i: Json) => i.instance === "root");
+  expect(root.path.join("/")).toBe("Expense/Describe");
+  expect(t.model(view).charts[root.hash]).toMatchObject({ key: "Expense" });
+}, 60_000);
