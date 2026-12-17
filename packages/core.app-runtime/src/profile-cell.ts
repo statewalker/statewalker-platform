@@ -29,6 +29,20 @@ export class ProfileCell {
     else this.kv.put(`setting/${key}`, value);
   }
 
+  /** The runtimes this user (or team) may reach: theirs, and those shared with them
+   * (statewalker/statewalker-root#834, host.json). An index only: each runtime decides again. */
+  runtimes(): string[] {
+    return this.kv.list("runtime/").map(([k]) => k.slice("runtime/".length));
+  }
+
+  listRuntime(id: string) {
+    this.kv.put(`runtime/${id}`, true);
+  }
+
+  unlistRuntime(id: string) {
+    this.kv.delete(`runtime/${id}`);
+  }
+
   settings() {
     return Object.fromEntries(this.kv.list("setting/").map(([k, v]) => [k.slice(8), v]));
   }

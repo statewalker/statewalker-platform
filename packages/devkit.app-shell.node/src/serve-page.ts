@@ -1,6 +1,6 @@
 // An application's page served from Node, for a person or a test: the files of its `web/` (the
 // page and its build), a runtime's routes, the JSON API and login (`/runtimes/<user>/<name>/…`,
-// `/api/…`, `/auth/…`) answered by the host's `fetch`, and the page's connections
+// `/api/…`, `/auth/…`, `/.well-known/…`) answered by the host's `fetch`, and the page's connections
 // (`/runtimes/<user>/<name>/ws/<runtime|events|storage>?token=`, or the old
 // `/ws/<kind>/<name>?token=`) bridged to
 // the runtime's end that `connect` gives. Moved from apps/platform-model's scripts/run.ts
@@ -24,7 +24,7 @@ const TYPES: Record<string, string> = {
 };
 
 /** Paths the host's `fetch` answers. */
-const ROUTED = ["/runtimes/", "/api/", "/auth/"];
+const ROUTED = ["/runtimes/", "/api/", "/auth/", "/.well-known/"];
 
 /** A connection's kind: the page's views, the runtime's events, or the page's storages. */
 export type ConnectionKind = "runtime" | "events" | "storage";

@@ -66,6 +66,16 @@ test("a runtime's prefix goes to the host's fetch too (root#834)", async () => {
   expect(seen).toEqual(["POST /runtimes/alice/x/api/run {}"]);
 });
 
+test("the host's discovery goes to the host's fetch (root#834)", async () => {
+  const { base, seen } = await app();
+  await fetch(`${base}/.well-known/host.json`);
+  await fetch(`${base}/runtimes/alice/x/.well-known/openapi.json`);
+  expect(seen).toEqual([
+    "GET /.well-known/host.json ",
+    "GET /runtimes/alice/x/.well-known/openapi.json ",
+  ]);
+});
+
 test("a connection at the runtime's prefix is bridged by connect", async () => {
   const asked: string[] = [];
   const { base } = await app(async (name, kind, token) => {

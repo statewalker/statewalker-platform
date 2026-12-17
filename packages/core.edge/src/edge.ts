@@ -19,7 +19,11 @@
 //   ANY  <prefix>/fragments/<id>/<path>   forwarded to fragment <id>'s server half (its `fetch`,
 //        #813) as data: method, path, query, headers (never `Authorization` or `Cookie`: the
 //        token stays here) and body; its reply { status, headers, body } is the response
+//   GET  <prefix>/.well-known/openapi.json   the runtime's OpenAPI document, filtered to what
+//        the caller may call (the runtime's `openapi`)
 // Outside it:
+//   GET  /.well-known/host.json   the host's routes and how to sign in; with a valid token, who
+//        the caller is; over a peer, only what crosses peers. Never a 401.
 //   POST /auth/dev-login  { user } -> { token }   only when AUTH_DEV is "1": the development
 //        issuer (Q1), a session token signed with the gateway's key (@statewalker/core.access)
 //   POST /debug/<runtime|fragment|profile>/<method>  { name, args }   only when DEBUG_API is "1":
@@ -253,6 +257,7 @@ type Route =
   | { to: "command"; name: string; id: string }
   | { to: "http"; name: string; fragment: string; path: string }
   | { to: "fragment"; name: string; fragment: string; path: string }
+  | { to: "openapi"; name: string }
   | { to: "none"; name?: string };
 
 /** The route of a request for a runtime, under its prefix or an old alias; undefined for a path
@@ -280,6 +285,8 @@ function routeOf(request: Request, url: URL): Route | undefined {
         // the path as the request spelled it: the route decodes each parameter
         path: url.pathname.split("/").slice(6).join("/"),
       };
+    if (head === ".well-known" && tail.join("/") === "openapi.json" && request.method === "GET")
+      return { to: "openapi", name };
     if (head === "fragments" && tail.length)
       return {
         to: "fragment",
@@ -304,6 +311,79 @@ function routeOf(request: Request, url: URL): Route | undefined {
   return undefined;
 }
 
+/** The routes under a runtime's prefix, as host.json lists them. */
+const RUNTIME_ROUTES = [
+  "api/{method}",
+  "content",
+  "attach",
+  "ws/{kind}",
+  "mcp",
+  "commands/{id}",
+  "http/{fragment}/{path}",
+  "fragments/{id}/{path}",
+  ".well-known/openapi.json",
+];
+
+/** The runtimes `caller` may reach, as each runtime describes itself to them (its `card`, through
+ * `entry`): those its profile and its teams' list, each asked again; a refusal leaves it out. */
+async function reachable(env: Env, caller: Caller, names: string[]) {
+  const ids = new Set<string>();
+  for (const name of names) {
+    const listed = await stub(env, "profile", name).call("runtimes", []);
+    if (Array.isArray(listed)) for (const id of listed) if (typeof id === "string") ids.add(id);
+  }
+  const cards: unknown[] = [];
+  for (const id of [...ids].sort()) {
+    const reply = await enter(env, caller, id, "card", []).catch(() => undefined);
+    if (reply && !("status" in reply)) cards.push(reply.value);
+  }
+  return cards;
+}
+
+/** The days a removed runtime stays restorable here (core.app-runtime's policy). */
+const removalDays = (env: Env) => {
+  const policy = Number(env.RUNTIME_REMOVAL_DAYS);
+  return Number.isFinite(policy) && policy >= 0 && env.RUNTIME_REMOVAL_DAYS
+    ? Math.min(30, policy)
+    : 30;
+};
+
+/** `/.well-known/host.json`: the host (its bindings and limits), the runtimes' routes and how to
+ * sign in, filtered to the caller: with a valid token, who they are and the runtimes they may
+ * reach; over a peer, only what crosses peers (no WebSocket, no sign-in) and only the runtimes
+ * that admit that peer. */
+async function hostOf(request: Request, env: Env, peer: string | undefined) {
+  let caller: { user: string; teams: string[] } | undefined;
+  try {
+    const { user, teams } = verifyToken(bearer(request), env.AUTH_PUBLIC_KEY);
+    caller = { user, teams: [...teams] };
+  } catch {
+    caller = undefined;
+  }
+  const bindings = (["RUNTIME", "FRAGMENT", "PROFILE"] as const).filter((b) => !!env[b]);
+  const cards = caller
+    ? await reachable(env, { token: bearer(request) as string, peer }, [
+        caller.user,
+        ...caller.teams,
+      ])
+    : undefined;
+  return {
+    platform: "statewalker",
+    host: { bindings, limits: { runtimeRemovalDays: removalDays(env) } },
+    runtimes: {
+      prefix: "/runtimes/{user}/{name}",
+      openapi: "/runtimes/{user}/{name}/.well-known/openapi.json",
+      routes: peer ? RUNTIME_ROUTES.filter((r) => !r.startsWith("ws/")) : RUNTIME_ROUTES,
+      ...(cards ? { reachable: cards } : {}),
+    },
+    auth: {
+      scheme: "bearer",
+      ...(env.AUTH_DEV === "1" && !peer ? { devLogin: "/auth/dev-login" } : {}),
+    },
+    ...(caller ? { caller } : {}),
+  };
+}
+
 /** Answers one request. `peer`: the peer HTTPeers proved (@statewalker/core.edge-peers), never read from
  * the request itself; a request over plain HTTP has none. */
 export async function edge(request: Request, env: Env, peer?: string): Promise<Response> {
@@ -313,6 +393,8 @@ export async function edge(request: Request, env: Env, peer?: string): Promise<R
     return devLogin(request, env);
   if (request.method === "POST" && root === "debug" && env.DEBUG_API === "1" && isKind(kind))
     return debug(request, env, kind, method);
+  if (request.method === "GET" && url.pathname === "/.well-known/host.json")
+    return Response.json(await hostOf(request, env, peer));
   const route = routeOf(request, url);
   if (!route) return failed(`No route ${request.method} ${url.pathname}`, 404);
 
@@ -343,6 +425,14 @@ export async function edge(request: Request, env: Env, peer?: string): Promise<R
       return httpRoute(request, url, env, caller, route);
     case "fragment":
       return forward(request, url, env, caller, route);
+    case "openapi":
+      try {
+        const reply = await enter(env, caller, route.name, "openapi", []);
+        if ("status" in reply) return failed(reply.error, reply.status);
+        return Response.json(reply.value);
+      } catch (e) {
+        return failed(e);
+      }
   }
   return failed(`No route ${request.method} ${url.pathname}`, 404);
 }
