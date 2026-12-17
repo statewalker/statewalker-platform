@@ -106,6 +106,12 @@ export const commands = (f: Link) => [
 ];
 
 export const menus = () => [
-  menu(ShowNotes, { menu: "view", title: "Notes", group: "5", icon: "sticky-note" }),
-  menu(NewNote, { menu: "file", title: "New Note…", group: "1", key: "Ctrl+Alt+N", icon: "plus" }),
+  menu(ShowNotes, { menu: "view", title: "Notes", group: "5", icon: "notebook-pen" }),
+  menu(NewNote, {
+    menu: "file",
+    title: "New Note…",
+    group: "1",
+    key: "Ctrl+Alt+N",
+    icon: "file-plus",
+  }),
 ];
