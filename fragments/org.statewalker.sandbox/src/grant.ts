@@ -86,17 +86,39 @@ export function checkGrant(grant: SandboxGrant, offered?: readonly string[]): Sa
     const segments = (match?.[2] ?? "").split("/").filter(Boolean);
     // a segment is refused as it is and as the files layer decodes it (`%2e%2e` is `..`, `%2f` a
     // slash): the folder shown is the folder the runtime resolves
-    if (!match || /%/.test(match[1] ?? "") || !segments.every(isName))
+    // and nothing the URL parser strips or moves (controls, spaces, a query, a fragment, a user
+    // or port in the host): the folder parses back to itself (gate pass 2 of #303)
+    const plain = ![...String(grant.folder).slice("resource://".length)].some(
+      (c) => c.charCodeAt(0) <= 0x20 || c.charCodeAt(0) === 0x7f || "?#@:".includes(c),
+    );
+    const parsed = [`resource://${match?.[1]}`, ...segments].join("/");
+    if (
+      !match ||
+      !plain ||
+      /%/.test(match[1] ?? "") ||
+      !segments.every(isName) ||
+      !roundTrips(parsed)
+    )
       throw new SandboxGrantError(
         `"${grant.folder}" is not a folder (resource://<project>/<path>)`,
       );
-    folder = [`resource://${match[1]}`, ...segments].join("/");
+    folder = parsed;
   }
   return Object.freeze({
     ...(folder ? { folder } : {}),
     commands: Object.freeze(commands),
     network: Object.freeze(network),
   });
+}
+
+/** Does `uri` parse back to itself, with no query or fragment? */
+function roundTrips(uri: string): boolean {
+  try {
+    const url = new URL(uri);
+    return url.href === uri && !url.search && !url.hash;
+  } catch {
+    return false;
+  }
 }
 
 /** Is `segment` one name, as given and once decoded: not `.` or `..`, no slash of either kind? */
