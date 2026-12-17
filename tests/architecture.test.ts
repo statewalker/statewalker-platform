@@ -47,48 +47,85 @@ type Rule =
   | "api"
   | "readme"
   | "core-list"
-  | "core-deps";
+  | "core-deps"
+  | "core-imports";
 
-/** Module (folder name) → rule → the review step that brings it to the rule. */
-const EXCEPTIONS: Record<string, Partial<Record<Rule, string>>> = {
-  "core.kernel": { readme: "step 11: README in the template" },
-  "core.access": { readme: "step 11: README in the template" },
-  "core.a2ui": { readme: "step 11: README in the template" },
-  "core.app-runtime": { readme: "step 11: README in the template" },
-  "core.edge": { readme: "step 11: README in the template" },
-  "core.host.node": { readme: "step 11: README in the template" },
-  "core.host.workerd": { readme: "step 11: README in the template" },
-  "core.host.browser": { readme: "step 11: README in the template" },
+/** An exception: the review step that removes it, and exactly the violations it allows. */
+interface Exception {
+  step: string;
+  expect: string[];
+}
+
+const README_SECTIONS = ['no "## Provides"', 'no "## Requires"', 'no "## Use"', 'no "## Test"'];
+const readme = (step: string, ...more: string[]): Exception => ({
+  step,
+  expect: [...more, ...README_SECTIONS],
+});
+const NOT_CORE = "neither in the core list nor a declared feature library (ADR minimal-core, 1-2)";
+
+/** Module (folder name) → rule → the exception: its step and the violations it allows. */
+const EXCEPTIONS: Record<string, Partial<Record<Rule, Exception>>> = {
+  "core.kernel": { readme: readme("step 11: README in the template") },
+  "core.access": { readme: readme("step 11: README in the template") },
+  "core.a2ui": { readme: readme("step 11: README in the template") },
+  "core.app-runtime": { readme: readme("step 11: README in the template") },
+  "core.edge": { readme: readme("step 11: README in the template") },
+  "core.host.node": { readme: readme("step 11: README in the template") },
+  "core.host.workerd": { readme: readme("step 11: README in the template") },
+  "core.host.browser": { readme: readme("step 11: README in the template") },
   "core.workbench.view-shadcn": {
-    readme: "step 11: README in the template",
-    "core-deps": "step 7: the fragments' views move to their client halves",
+    readme: readme("step 11: README in the template"),
+    "core-deps": {
+      step: "step 7: the fragments' views move to their client halves",
+      expect: [
+        "depends on the fragment @statewalker/system.explorer",
+        "depends on the fragment @statewalker/system.files",
+        "depends on the fragment @statewalker/system.workbench",
+      ],
+    },
+    "core-imports": {
+      step: "step 7: the fragments' views move to their client halves",
+      expect: [
+        "src/files-components.tsx imports @statewalker/system.explorer/api",
+        "src/page-storages.ts imports @statewalker/system.files/api",
+        "src/page.tsx imports @statewalker/system.explorer/api",
+        "src/page.tsx imports @statewalker/system.files/api",
+        "src/page.tsx imports @statewalker/system.workbench/api",
+      ],
+    },
   },
   "ui.view.shadcn": {
-    readme: "step 11: README in the template",
-    layout: "step 8: its tests from src/internal/ to tests/",
-    fields: "step 8: author, with its next release",
-    scripts: "step 8: dev, test:watch, clean, with its next release",
+    readme: readme("step 11: README in the template", "no sentence under the title"),
+    layout: { step: "step 8: its tests from src/internal/ to tests/", expect: ["needs tests"] },
+    fields: { step: "step 8: author, with its next release", expect: ["no author"] },
+    scripts: {
+      step: "step 8: dev, test:watch, clean, with its next release",
+      expect: ["no dev", "no test:watch", "no clean"],
+    },
   },
   "core.app-shell.node": {
-    readme: "step 11: README in the template",
-    "core-list": "tooling, not core: its family waits on the human (#836)",
+    readme: readme("step 11: README in the template"),
+    "core-list": {
+      step: "tooling, not core: its family waits on the human (#836)",
+      expect: [NOT_CORE],
+    },
   },
   "core.edge-peers": {
-    readme: "step 11: README in the template",
-    "core-list": "an optional transport: where it goes follows #834",
+    readme: readme("step 11: README in the template"),
+    "core-list": { step: "an optional transport: where it goes follows #834", expect: [NOT_CORE] },
   },
-  "system.l10n": { readme: "step 11: README in the template" },
-  "system.workbench": { readme: "step 11: README in the template" },
-  "system.files": { readme: "step 11: README in the template" },
-  "system.explorer": { readme: "step 11: README in the template" },
-  "system.s3": { readme: "step 11: README in the template" },
-  "org.statewalker.markdown": { readme: "step 11: README in the template" },
-  "org.statewalker.image": { readme: "step 11: README in the template" },
-  "org.statewalker.pdf": { readme: "step 11: README in the template" },
-  "org.statewalker.javascript": { readme: "step 11: README in the template" },
-  "org.statewalker.portable-text": { readme: "step 11: README in the template" },
-  "org.statewalker.fsm-process": { readme: "step 11: README in the template" },
-  "org.statewalker.notes": { readme: "step 11: README in the template" },
+  "system.l10n": { readme: readme("step 11: README in the template") },
+  "system.workbench": { readme: readme("step 11: README in the template") },
+  "system.files": { readme: readme("step 11: README in the template") },
+  "system.explorer": { readme: readme("step 11: README in the template") },
+  "system.s3": { readme: readme("step 11: README in the template") },
+  "org.statewalker.markdown": { readme: readme("step 11: README in the template") },
+  "org.statewalker.image": { readme: readme("step 11: README in the template") },
+  "org.statewalker.pdf": { readme: readme("step 11: README in the template") },
+  "org.statewalker.javascript": { readme: readme("step 11: README in the template") },
+  "org.statewalker.portable-text": { readme: readme("step 11: README in the template") },
+  "org.statewalker.fsm-process": { readme: readme("step 11: README in the template") },
+  "org.statewalker.notes": { readme: readme("step 11: README in the template") },
 };
 
 type Kind = "library" | "fragment" | "sidecar";
@@ -101,6 +138,13 @@ interface Module {
 const isDir = (path: string) => existsSync(path) && statSync(path).isDirectory();
 const read = (path: string) => readFileSync(path, "utf8");
 const json = (path: string) => JSON.parse(read(path));
+/** Every .ts/.tsx file under `dir`. */
+const sourcesOf = (dir: string): string[] =>
+  isDir(dir)
+    ? readdirSync(dir, { recursive: true, encoding: "utf8" })
+        .filter((f) => /\.tsx?$/.test(f))
+        .map((f) => join(dir, f))
+    : [];
 
 function modules(): Module[] {
   const found: Module[] = [];
@@ -283,6 +327,24 @@ const CHECKS: Record<Rule, (m: Module) => string[]> = {
       return [];
     });
   },
+  "core-imports"(m) {
+    // A core package's sources import no fragment, and a host no other host: a host enables only
+    // its own runtime's backends (ADR minimal-core, 2-3).
+    if (!CORE.includes(m.folder)) return [];
+    const host = /^core\.host\.(.+)$/.exec(m.folder)?.[1];
+    return sourcesOf(join(ROOT, m.dir, "src")).flatMap((file) =>
+      [...read(file).matchAll(/(?:from|import)\s*\(?\s*["'](@statewalker\/[^"']+)["']/g)]
+        .map((x) => x[1] ?? "")
+        .filter(
+          (spec) =>
+            /^@statewalker\/(system|fragment)\./.test(spec) ||
+            (host !== undefined &&
+              /^@statewalker\/core\.host\./.test(spec) &&
+              !spec.startsWith(`@statewalker/core.host.${host}`)),
+        )
+        .map((spec) => `${file.slice(join(ROOT, m.dir).length + 1)} imports ${spec}`),
+    );
+  },
 };
 
 const RULES = Object.keys(CHECKS) as Rule[];
@@ -295,14 +357,21 @@ describe("the platform's one structure", () => {
   });
 
   for (const rule of RULES) {
-    it(`rule ${rule}: every module meets it, or is a listed exception still needed`, () => {
+    it(`rule ${rule}: every module meets it, but for exactly the violations its exception lists`, () => {
       const failures: string[] = [];
       for (const m of ALL) {
         const violations = CHECKS[rule](m);
         const excepted = EXCEPTIONS[m.folder]?.[rule];
-        if (violations.length > 0 && !excepted) failures.push(`${m.dir}: ${violations.join("; ")}`);
-        if (violations.length === 0 && excepted)
-          failures.push(`${m.dir}: meets "${rule}" now; remove its exception (${excepted})`);
+        const allowed = new Set(excepted?.expect ?? []);
+        const unexpected = violations.filter((v) => !allowed.has(v));
+        if (unexpected.length > 0) failures.push(`${m.dir}: ${unexpected.join("; ")}`);
+        const gone = [...allowed].filter((v) => !violations.includes(v));
+        if (gone.length > 0)
+          failures.push(
+            `${m.dir}: no longer "${gone.join("; ")}"; shrink its exception (${excepted?.step})`,
+          );
+        if (excepted && excepted.expect.length === 0)
+          failures.push(`${m.dir}: an exception of "${rule}" must list what it allows`);
       }
       expect(failures).toEqual([]);
     });
