@@ -18,7 +18,7 @@ import {
 } from "@statewalker/fragment.chat/api";
 import { SetSetting } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
-import { catalog } from "../apps/catalog.ts";
+import { catalog } from "../catalog.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;

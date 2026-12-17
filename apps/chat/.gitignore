@@ -1,0 +1,5 @@
+cloudflare/
+data/
+node_modules/
+workerd/
+web/build/

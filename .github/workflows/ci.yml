@@ -103,6 +103,7 @@ jobs:
       matrix:
         include:
           - { app: assistant, host: browser }
+          - { app: chat, host: browser }
     defaults:
       run:
         working-directory: apps/${{ matrix.app }}

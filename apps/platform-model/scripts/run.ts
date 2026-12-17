@@ -708,14 +708,13 @@ async function filesAppDataChecks(
 
 /** Each application opens on its own views (statewalker-platform#340): its page, on the browser
  * host, shows the panels its layout declares, and a sandbox frame opens (its client half held the
- * page's context before its view was drawn). The assistant's is apps/assistant's (`run.ts browser`). */
+ * page's context before its view was drawn). The assistant's and the chat's are their folders' (`run.ts browser`). */
 async function layoutChecks(
   browser: Awaited<ReturnType<typeof import("playwright-core")["chromium"]["launch"]>>,
   origin: string,
 ) {
   console.log("\n26. Each application opens on the views of its layout (#340)");
   const expected: Record<string, string[]> = {
-    chat: ["Explorer", "Wiki", "Chats"],
     peershare: ["Explorer", "PeerShare"],
     notes: ["Explorer", "Notes"],
   };

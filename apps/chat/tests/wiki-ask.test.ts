@@ -21,7 +21,7 @@ import { WriteFile } from "@statewalker/system.files/api";
 import { SetSetting } from "@statewalker/system.workbench/api";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { afterEach, expect, test } from "vitest";
-import { catalog } from "../apps/catalog.ts";
+import { catalog } from "../catalog.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;
