@@ -10,6 +10,7 @@ import { gunzipSync, inflateRawSync } from "node:zlib";
 import type { Port } from "@statewalker/core.app-runtime";
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import {
+  AnswerRequest,
   DownloadFiles,
   ListRuns,
   OpenDebugger,
@@ -285,6 +286,50 @@ export async function processesSteps({
     panel("toolbar").context.mode,
   );
   t.stub.close();
+
+  // fsm.process's examples (#792): the examples application runs the fragment's `examples` set,
+  // its modules loaded with the Worker on this host too; Triage runs to its end, its agent's
+  // question answered (the agent state plays its scripted stand-in), as "Triage (agents) runs to
+  // its end, answered in the Requests panel" does
+  const X = "alice/examples";
+  await rt(X, "create", {
+    id: X,
+    owner: "alice",
+    application: "org.statewalker.app.process-examples",
+  });
+  const triage = (await rt(X, "run", StartRun.id, { process: "Triage", params: {} })).run;
+  const triageAsks = async (key: string) => {
+    for (let i = 0; i < 100; i++) {
+      const listed = ((await rt(X, "run", ListRuns.id, {})) as Json[]).find(
+        (r) => r.run === triage,
+      );
+      const q = listed?.requests?.find((r: Json) => r.key === key);
+      if (q) return q;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    throw new Error(`Triage: no request ${key}`);
+  };
+  await triageAsks("issue");
+  await rt(X, "run", AnswerRequest.id, {
+    run: triage,
+    key: "issue",
+    value: { summary: "Invoices show the wrong total", customer: "ACME" },
+  });
+  await triageAsks("agent-ask-1");
+  await rt(X, "run", AnswerRequest.id, {
+    run: triage,
+    key: "agent-ask-1",
+    value: { component: "billing" },
+  });
+  let triaged = "";
+  for (let i = 0; i < 100 && triaged !== "completed"; i++) {
+    triaged = ((await rt(X, "run", ListRuns.id, {})) as Json[]).find(
+      (r) => r.run === triage,
+    )?.status;
+    if (triaged !== "completed") await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  assert.equal(triaged, "completed");
+  show("the examples application: Triage, its agent's question answered", triaged);
 
   if (edge) {
     // a writer starts and may not terminate; a reader sees and may not start (ADR point 5)
