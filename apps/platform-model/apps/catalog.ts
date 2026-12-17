@@ -16,6 +16,7 @@ import notesTexts from "@statewalker/fragment.notes.l10n";
 import notesExport from "@statewalker/fragment.notes-export";
 import pdf from "@statewalker/fragment.pdf";
 import peershare from "@statewalker/fragment.peershare";
+import peershareTexts from "@statewalker/fragment.peershare.l10n";
 import planner from "@statewalker/fragment.planner";
 import portableText from "@statewalker/fragment.portable-text";
 import sandbox from "@statewalker/fragment.sandbox";
@@ -53,6 +54,7 @@ const sidecars = [
   workbenchTexts,
   chatTexts,
   wikiTexts,
+  peershareTexts,
 ];
 
 export const catalog = newCatalog(
