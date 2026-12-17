@@ -129,11 +129,16 @@ const SECTIONS = ["Provides", "Requires", "Use", "Test"];
 const CHECKS: Record<Rule, (m: Module) => string[]> = {
   layout(m) {
     const base = ["README.md", "package.json", "src/index.ts", "tsconfig.json", "tsdown.config.ts"];
-    const need =
-      m.kind === "sidecar"
-        ? [...base, "src/messages.json"]
-        : [...base, "vitest.config.ts", "tests"];
+    const need = m.kind === "sidecar" ? base : [...base, "vitest.config.ts", "tests"];
     const missing = need.filter((f) => !existsSync(join(ROOT, m.dir, f)));
+    // a fragment's translations are one sidecar, `<id>.l10n`, a `<locale>.json` per language (the
+    // human, statewalker-root#851)
+    if (m.kind === "sidecar") {
+      if (!m.folder.endsWith(".l10n")) missing.push("the folder <host id>.l10n");
+      const src = join(ROOT, m.dir, "src");
+      if (!isDir(src) || !readdirSync(src).some((f) => /^[a-z]{2,3}(-[a-z0-9]+)*\.json$/.test(f)))
+        missing.push("src/<locale>.json");
+    }
     if (m.kind !== "sidecar" && isDir(join(ROOT, m.dir, "tests"))) {
       const tests = readdirSync(join(ROOT, m.dir, "tests")).filter((f) => /\.test\.tsx?$/.test(f));
       if (tests.length === 0) missing.push("tests/*.test.ts");

@@ -1,10 +1,5 @@
-// PROTOTYPE fragment: l10n. statewalker-platform's system.l10n on this model: the interface
-// language and the texts in it (the `L10n` adapter, l10n.ts), the bundles fragments contribute
-// (`messages()`), and the setting in Appearance. The way to switch from the menu (View > Display
-// Language…) is the workbench's: l10n is the lower layer and imports no other fragment.
-// The language is a setting, set in the User scope (the profile), so the user's choice follows
-// them to each of their runtimes; the runtime writes menus, views and dialogs in it, and every
-// view reloads when it changes (`system.workbench/set-setting`).
+// The translation sidecar of system: its  texts,
+// one <locale>.json each.
 
 import { defineFragment, provide, Settings, setting } from "@statewalker/core.kernel";
 import { DEFAULT_LOCALE, ID as L10N, L10n } from "./api.js";

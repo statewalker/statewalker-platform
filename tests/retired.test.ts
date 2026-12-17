@@ -74,6 +74,30 @@ const DELETED: Record<string, string> = {
   // Merged into core.kernel as its ./a2ui and ./client entries (statewalker-root#851): private,
   // never published.
   "packages/core.a2ui": "@statewalker/core.a2ui",
+  // One translation sidecar per fragment, with every locale (the human, statewalker-root#851):
+  // the single-locale sidecars were private and never published.
+  "fragments/org.statewalker.image.l10n-de": "@statewalker/fragment.image.l10n-de",
+  "fragments/org.statewalker.image.l10n-fr": "@statewalker/fragment.image.l10n-fr",
+  "fragments/org.statewalker.image.l10n-ru": "@statewalker/fragment.image.l10n-ru",
+  "fragments/org.statewalker.markdown.l10n-de": "@statewalker/fragment.markdown.l10n-de",
+  "fragments/org.statewalker.markdown.l10n-fr": "@statewalker/fragment.markdown.l10n-fr",
+  "fragments/org.statewalker.markdown.l10n-ru": "@statewalker/fragment.markdown.l10n-ru",
+  "fragments/system.explorer.l10n-de": "@statewalker/system.explorer.l10n-de",
+  "fragments/system.explorer.l10n-fr": "@statewalker/system.explorer.l10n-fr",
+  "fragments/system.explorer.l10n-ru": "@statewalker/system.explorer.l10n-ru",
+  "fragments/system.files.l10n-de": "@statewalker/system.files.l10n-de",
+  "fragments/system.files.l10n-fr": "@statewalker/system.files.l10n-fr",
+  "fragments/system.files.l10n-ru": "@statewalker/system.files.l10n-ru",
+  "fragments/system.l10n.l10n-de": "@statewalker/system.l10n.l10n-de",
+  "fragments/system.l10n.l10n-fr": "@statewalker/system.l10n.l10n-fr",
+  "fragments/system.l10n.l10n-ru": "@statewalker/system.l10n.l10n-ru",
+  "fragments/system.s3.l10n-de": "@statewalker/system.s3.l10n-de",
+  "fragments/system.s3.l10n-fr": "@statewalker/system.s3.l10n-fr",
+  "fragments/system.s3.l10n-ru": "@statewalker/system.s3.l10n-ru",
+  "fragments/system.workbench.l10n-de": "@statewalker/system.workbench.l10n-de",
+  "fragments/system.workbench.l10n-fr": "@statewalker/system.workbench.l10n-fr",
+  "fragments/system.workbench.l10n-ru": "@statewalker/system.workbench.l10n-ru",
+  "fragments/org.statewalker.notes.l10n-fr": "@statewalker/fragment.notes.l10n-fr",
 };
 
 const manifests = () =>

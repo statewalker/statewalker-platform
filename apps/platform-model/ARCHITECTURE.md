@@ -338,10 +338,10 @@ Every text a person reads is written by the runtime (menus, dialogs, notificatio
 so the runtime translates, in the language the setting `system.l10n/locale` gives. That
 setting, like the theme, is set in the User scope (the profile), so it follows the user to each
 of their runtimes. A change reloads every view, and every connection shows the new language.
-- **a fragment's languages are its sidecars**: the fragment `<id>.l10n-<locale>`, a folder of
-  its own with a `messages.json` and three lines of `index.ts`
-  (`defineSidecar({ of: EXPLORER, locale: "fr", messages })`), or several locales in one
-  `<id>.l10n` (`defineSidecar({ of: EXPLORER, locales: { fr, de } })`). A runtime that has the
+- **a fragment's languages are its sidecar**: the fragment `<id>.l10n`, a folder of its own with
+  a `<locale>.json` each (`defineSidecar({ of: EXPLORER, locales: { de, fr, ru } })`), the
+  platform's one package per fragment (statewalker-root#851); one language may also ship alone as
+  `<id>.l10n-<locale>` (`defineSidecar({ of: EXPLORER, locale: "fr", messages })`). A runtime that has the
   main fragment loads its sidecars without naming them; excluding one drops that language. A
   sidecar declares no keys: its texts count as the main fragment's own, a single-locale
   sidecar's winning over a multi-locale one's, both over the fragment's own texts; two sidecars
@@ -349,10 +349,10 @@ of their runtimes. A change reloads every view, and every connection shows the n
   missing text falls back to it;
 - **a fragment's assets are files** in its `assets/` folder (icons, images), declared by name
   (`assets: ["new-file.svg"]`) and served beside the page as `fragments/<id>/assets/<file>`. A
-  sidecar declaring a file of the same name replaces it in its language:
+  sidecar declaring a file of the same name (a multi-locale one's in `assets/<locale>/`) replaces it in its language:
   `L10n.asset(namespace, file)` gives the URL for the interface language, and a menu item's
   `icon: "asset:language.svg"` is resolved the same way (the View menu's language badge is "EN",
-  then "FR" from `system.workbench.l10n-fr`'s file);
+  then "FR" from `system.workbench.l10n`'s `assets/fr/` file);
 - **a fragment may also carry texts itself**, `messages("en", { "items.one": "{count} item" })`,
   or translate another's: a language pack, `messages(locale, texts, namespace)`, fills only what
   the owner and its sidecars leave;

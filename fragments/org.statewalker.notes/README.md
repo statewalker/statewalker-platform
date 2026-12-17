@@ -11,7 +11,7 @@ The fragment `org.statewalker.notes`: quick notes kept in the fragment's own ins
 - Menus: View › Notes, File › New Note… (`Ctrl+Alt+N`); the status bar's New Note and, while the notes view is in front, "Notes view"; the activity bar's Notes.
 - A server half (`server.ts`, one per app runtime): the notes, which survive its sleep.
 - A client half (`client/client.tsx`): the component `NoteEditor` (CodeMirror, from `@statewalker/system.files/code-editor`), where the notes view writes a note (its button or Mod-S runs the view's `add`), and the notes view's tab (its own title in the interface language, an icon, among the editors).
-- Texts: English inline, French in the sidecar `org.statewalker.notes.l10n-fr`.
+- Texts: English inline, French in the sidecar `org.statewalker.notes.l10n`.
 
 ## Requires
 

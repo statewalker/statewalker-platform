@@ -4,17 +4,13 @@ import { newCatalog } from "@statewalker/core.kernel";
 import assistant from "@statewalker/fragment.assistant";
 import fsmProcess from "@statewalker/fragment.fsm-process";
 import image from "@statewalker/fragment.image";
-import imageDe from "@statewalker/fragment.image.l10n-de";
-import imageFr from "@statewalker/fragment.image.l10n-fr";
-import imageRu from "@statewalker/fragment.image.l10n-ru";
+import imageTexts from "@statewalker/fragment.image.l10n";
 import javascript from "@statewalker/fragment.javascript";
 import markdown from "@statewalker/fragment.markdown";
-import markdownDe from "@statewalker/fragment.markdown.l10n-de";
-import markdownFr from "@statewalker/fragment.markdown.l10n-fr";
-import markdownRu from "@statewalker/fragment.markdown.l10n-ru";
+import markdownTexts from "@statewalker/fragment.markdown.l10n";
 import modelProxy from "@statewalker/fragment.model-proxy";
 import notes from "@statewalker/fragment.notes";
-import notesFr from "@statewalker/fragment.notes.l10n-fr";
+import notesTexts from "@statewalker/fragment.notes.l10n";
 import notesExport from "@statewalker/fragment.notes-export";
 import pdf from "@statewalker/fragment.pdf";
 import planner from "@statewalker/fragment.planner";
@@ -23,54 +19,30 @@ import sandbox from "@statewalker/fragment.sandbox";
 import tally from "@statewalker/fragment.tally";
 import todos from "@statewalker/fragment.todos";
 import explorer from "@statewalker/system.explorer";
-import explorerDe from "@statewalker/system.explorer.l10n-de";
-import explorerFr from "@statewalker/system.explorer.l10n-fr";
-import explorerRu from "@statewalker/system.explorer.l10n-ru";
+import explorerTexts from "@statewalker/system.explorer.l10n";
 import files from "@statewalker/system.files";
-import filesDe from "@statewalker/system.files.l10n-de";
-import filesFr from "@statewalker/system.files.l10n-fr";
-import filesRu from "@statewalker/system.files.l10n-ru";
+import filesTexts from "@statewalker/system.files.l10n";
 import l10n from "@statewalker/system.l10n";
-import l10nDe from "@statewalker/system.l10n.l10n-de";
-import l10nFr from "@statewalker/system.l10n.l10n-fr";
-import l10nRu from "@statewalker/system.l10n.l10n-ru";
+import l10nTexts from "@statewalker/system.l10n.l10n";
 import s3 from "@statewalker/system.s3";
-import s3De from "@statewalker/system.s3.l10n-de";
-import s3Fr from "@statewalker/system.s3.l10n-fr";
-import s3Ru from "@statewalker/system.s3.l10n-ru";
+import s3Texts from "@statewalker/system.s3.l10n";
 import workbench from "@statewalker/system.workbench";
-import workbenchDe from "@statewalker/system.workbench.l10n-de";
-import workbenchFr from "@statewalker/system.workbench.l10n-fr";
-import workbenchRu from "@statewalker/system.workbench.l10n-ru";
+import workbenchTexts from "@statewalker/system.workbench.l10n";
 import { assistantApp } from "./assistant.ts";
 import { filesApp } from "./files.ts";
 import { notesApp } from "./notes.ts";
 import { sandboxApp } from "./sandbox.ts";
 
-/** The languages, one sidecar per fragment and locale: a runtime loads those of its fragments. */
+/** The languages, one translation sidecar per fragment: a runtime loads those of its fragments. */
 const sidecars = [
-  explorerDe,
-  explorerFr,
-  explorerRu,
-  workbenchDe,
-  workbenchFr,
-  workbenchRu,
-  l10nDe,
-  l10nFr,
-  l10nRu,
-  s3De,
-  s3Fr,
-  s3Ru,
-  markdownDe,
-  markdownFr,
-  markdownRu,
-  filesDe,
-  filesFr,
-  filesRu,
-  imageDe,
-  imageFr,
-  imageRu,
-  notesFr,
+  imageTexts,
+  markdownTexts,
+  notesTexts,
+  explorerTexts,
+  filesTexts,
+  l10nTexts,
+  s3Texts,
+  workbenchTexts,
 ];
 
 export const catalog = newCatalog(

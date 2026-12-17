@@ -738,7 +738,7 @@ export async function scenario({
   const languageItem = tab
     .model(WB)
     .menus.bar[2].items.find((i: Json) => i.command === SetLanguage.id);
-  assert.equal(languageItem.icon, "fragments/system.workbench.l10n-fr/assets/language.svg");
+  assert.equal(languageItem.icon, "fragments/system.workbench.l10n/assets/fr/language.svg");
   assert.deepEqual(
     tab.model(EXP).toolbar.map((i: Json) => i.icon),
     [
@@ -761,15 +761,15 @@ export async function scenario({
   assert.equal(frenchAsk.title, "Supprimer data.json ?");
   await answer(frenchAsk.id, "cancel");
   await frenchDelete;
-  // The translations are sidecars (fragments/<name>.<locale>), loaded with their fragments.
-  // Removing the explorer's French sidecar leaves the workbench French and the explorer English;
+  // The translations are sidecars (fragments/<id>.l10n, every locale), loaded with their fragments.
+  // Removing the explorer's sidecar leaves the workbench French and the explorer English;
   // installing it back brings the French back.
-  assert.ok(((await rt(A, "describe")) as Json).sidecars.includes(`${EXPLORER}.l10n-fr`));
-  await rt(A, "remove", `${EXPLORER}.l10n-fr`);
+  assert.ok(((await rt(A, "describe")) as Json).sidecars.includes(`${EXPLORER}.l10n`));
+  await rt(A, "remove", `${EXPLORER}.l10n`);
   await tab.until(
     () => tab.model(PANEL).status === "2 of 2 selected" && barTitles(tab)[0] === "Fichier",
   );
-  show("without the explorer's French sidecar", {
+  show("without the explorer's sidecar", {
     menus: barTitles(tab),
     edit: tab
       .model(WB)
@@ -777,7 +777,7 @@ export async function scenario({
       .slice(0, 3),
     panel: tab.model(PANEL).status,
   });
-  await rt(A, "install", `${EXPLORER}.l10n-fr`);
+  await rt(A, "install", `${EXPLORER}.l10n`);
   await tab.until(() => tab.model(PANEL).status === "2 sur 2 sélectionnés");
   // Russian, without a dialog: plural forms (2 элемента) and the explorer's own title
   assert.deepEqual(await run(SetLanguage, { locale: "ru" }), { locale: "ru" });
