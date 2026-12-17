@@ -1,0 +1,26 @@
+{
+  "name": "DocSite",
+  "version": 1,
+  "description": "Write a documentation site from a folder of sources: a planned table of contents, one sub-process per section (three at a time), an overview, a link check and a coherence review.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "source": {
+        "type": "string",
+        "title": "Source folder",
+        "description": "The absolute path of the folder to document (read only).",
+        "minLength": 1
+      },
+      "project": {
+        "type": "string",
+        "title": "Project",
+        "description": "The project's name, as the site calls it.",
+        "minLength": 1
+      }
+    },
+    "required": ["source", "project"]
+  },
+  "limits": {
+    "concurrency": 3
+  }
+}

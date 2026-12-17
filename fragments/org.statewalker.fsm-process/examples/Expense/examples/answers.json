@@ -1,0 +1,18 @@
+{
+  "answers": [
+    {
+      "request": "details",
+      "value": {
+        "title": "Taxi to the airport",
+        "amount": 42
+      }
+    },
+    {
+      "request": "ok",
+      "value": {
+        "decision": "approve",
+        "comment": "Receipt attached"
+      }
+    }
+  ]
+}

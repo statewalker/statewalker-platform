@@ -1,0 +1,78 @@
+{
+  "key": "TeamPoll",
+  "description": "Poll a team.",
+  "outcome": "The question is carried or rejected.",
+  "transitions": [
+    ["", "*", "Ask"],
+    ["Ask", "asked", "Poll"],
+    ["Poll", "carried", ""],
+    ["Poll", "rejected", ""]
+  ],
+  "states": [
+    {
+      "key": "Ask",
+      "description": "Say what to ask, and whom.",
+      "outcome": "The poll is set up.",
+      "events": {
+        "asked": "The question and the voters are known."
+      },
+      "outputs": {
+        "variables": [
+          {
+            "name": "poll",
+            "description": "The question and the voters."
+          }
+        ]
+      },
+      "asks": {
+        "setup": {
+          "kind": "questions",
+          "message": "What do you ask, and whom?",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "question": {
+                "type": "string",
+                "title": "Question",
+                "minLength": 1
+              },
+              "voters": {
+                "type": "string",
+                "title": "Voters",
+                "description": "Names, separated by commas.",
+                "minLength": 1
+              }
+            },
+            "required": ["question", "voters"]
+          }
+        }
+      }
+    },
+    {
+      "key": "Poll",
+      "description": "One ballot per voter, in parallel; count them once all are cast.",
+      "outcome": "Counted.",
+      "inputs": {
+        "variables": [
+          {
+            "name": "poll",
+            "description": "The question and the voters."
+          }
+        ]
+      },
+      "spawns": ["Ballot"],
+      "events": {
+        "carried": "More yes than no.",
+        "rejected": "No more yes than no."
+      },
+      "outputs": {
+        "variables": [
+          {
+            "name": "tally",
+            "description": "The votes, counted."
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,128 @@
+{
+  "key": "DocSection",
+  "description": "Write one section of the documentation site.",
+  "outcome": "The section is checked and shared as sections/<id>.md, or skipped by a person.",
+  "transitions": [
+    ["", "*", "Gather"],
+    ["Gather", "gathered", "Draft"],
+    ["Gather", "failed", "Stuck"],
+    ["Draft", "drafted", "Check"],
+    ["Draft", "failed", "Stuck"],
+    ["Check", "written", ""],
+    ["Check", "redraft", "Draft"],
+    ["Stuck", "retry", "Gather"],
+    ["Stuck", "skip", ""]
+  ],
+  "states": [
+    {
+      "key": "Gather",
+      "description": "Find and read the source files the section needs.",
+      "outcome": "notes holds the facts the section rests on, and sources the files they come from.",
+      "inputs": {
+        "variables": [
+          { "name": "section", "description": "The section: id, title, topic and its prompt." },
+          { "name": "source", "description": "The absolute path of the folder to document." },
+          { "name": "project", "description": "The project's name." },
+          {
+            "name": "reason",
+            "required": false,
+            "description": "Why the review sent the section back."
+          }
+        ]
+      },
+      "agent": { "tools": ["Read", "Glob", "Grep"], "model": "haiku" },
+      "events": {
+        "gathered": "The notes and their sources are given."
+      },
+      "outputs": {
+        "variables": [
+          {
+            "name": "notes",
+            "description": "The facts the section rests on, in Markdown, each with the file it comes from."
+          },
+          {
+            "name": "sources",
+            "description": "The files read, as paths relative to the source folder."
+          }
+        ]
+      }
+    },
+    {
+      "key": "Draft",
+      "description": "Write the section from the gathered notes.",
+      "outcome": "section.md holds the section, with its sources listed.",
+      "inputs": {
+        "variables": [
+          { "name": "section", "description": "The section: id, title, topic and its prompt." },
+          { "name": "notes", "description": "The gathered facts." },
+          { "name": "sources", "description": "The files they come from." },
+          { "name": "contents", "description": "Every section of the site, as id and title." },
+          {
+            "name": "reason",
+            "required": false,
+            "description": "Why the review sent the section back."
+          },
+          {
+            "name": "previous",
+            "required": false,
+            "description": "The section as it was sent back."
+          }
+        ]
+      },
+      "agent": { "tools": ["Read", "Write"], "model": "haiku" },
+      "events": {
+        "drafted": "section.md is written."
+      },
+      "outputs": {
+        "files": [{ "path": "section.md", "description": "The section, in Markdown." }]
+      }
+    },
+    {
+      "key": "Check",
+      "description": "Check the draft's shape and share it with the site.",
+      "outcome": "The draft has its title, a body and its sources, and is shared; or it goes back with the problems.",
+      "inputs": {
+        "variables": [
+          { "name": "section", "description": "The section." },
+          { "name": "sources", "description": "The files gathered." }
+        ],
+        "files": [{ "path": "section.md", "description": "The draft." }]
+      },
+      "events": {
+        "written": "The section passed its check (or its second draft is kept) and is shared.",
+        "redraft": "The first draft has problems: it goes back with them."
+      },
+      "outputs": {
+        "variables": [
+          { "name": "check", "description": "The problems found, and whether the draft is shared." }
+        ]
+      }
+    },
+    {
+      "key": "Stuck",
+      "description": "A person decides what happens to a section whose agent failed.",
+      "outcome": "The section is retried or skipped.",
+      "inputs": {
+        "variables": [{ "name": "section", "description": "The section." }]
+      },
+      "events": {
+        "retry": "The person asked to try the section again.",
+        "skip": "The person skipped the section."
+      },
+      "outputs": {
+        "variables": [{ "name": "recovery", "description": "The person's choice." }]
+      },
+      "asks": {
+        "recover": {
+          "kind": "choice",
+          "message": "The section's agent failed. What now?",
+          "options": [
+            { "value": "retry", "label": "Try again" },
+            { "value": "skip", "label": "Skip the section" }
+          ],
+          "addressee": { "kinds": ["person"] }
+        }
+      }
+    }
+  ]
+}

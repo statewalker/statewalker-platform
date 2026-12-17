@@ -1,0 +1,150 @@
+{
+  "key": "LeaveRequest",
+  "description": "Request a leave and get it decided.",
+  "outcome": "The leave is approved, or withdrawn.",
+  "transitions": [
+    ["", "*", "Apply"],
+    ["Apply", "applied", "Approve"],
+    ["Apply", "declined", ""],
+    ["Approve", "approve", ""],
+    ["Approve", "reject", "Revise"],
+    ["Revise", "revise", "Apply"],
+    ["Revise", "withdraw", ""]
+  ],
+  "states": [
+    {
+      "key": "Apply",
+      "description": "Say when and how long.",
+      "outcome": "The request is described.",
+      "inputs": {
+        "variables": [
+          {
+            "name": "employee",
+            "description": "Who asks."
+          }
+        ]
+      },
+      "events": {
+        "applied": "Described.",
+        "declined": "The employee gave up."
+      },
+      "outputs": {
+        "variables": [
+          {
+            "name": "request",
+            "description": "The leave asked for.",
+            "required": false
+          }
+        ]
+      },
+      "asks": {
+        "request": {
+          "kind": "questions",
+          "message": "When do you leave?",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "start": {
+                "type": "string",
+                "format": "date",
+                "title": "First day"
+              },
+              "days": {
+                "type": "integer",
+                "title": "Days",
+                "minimum": 1,
+                "maximum": 30
+              },
+              "type": {
+                "type": "string",
+                "title": "Type",
+                "enum": ["vacation", "sick", "unpaid"]
+              }
+            },
+            "required": ["start", "days", "type"]
+          }
+        }
+      }
+    },
+    {
+      "key": "Approve",
+      "description": "The manager decides.",
+      "outcome": "Decided.",
+      "inputs": {
+        "variables": [
+          {
+            "name": "request",
+            "description": "The leave asked for."
+          },
+          {
+            "name": "employee",
+            "description": "Who asks for the leave."
+          }
+        ]
+      },
+      "events": {
+        "approve": "Approved.",
+        "reject": "Rejected."
+      },
+      "outputs": {
+        "variables": [
+          {
+            "name": "decision",
+            "description": "What the manager decided, with their comment."
+          }
+        ]
+      },
+      "asks": {
+        "approval": {
+          "kind": "approval",
+          "message": "Approve the leave?",
+          "addressee": {
+            "kinds": ["person"]
+          }
+        }
+      }
+    },
+    {
+      "key": "Revise",
+      "description": "Change the request, or withdraw it.",
+      "outcome": "Revised or withdrawn.",
+      "events": {
+        "revise": "The employee changes the request.",
+        "withdraw": "The employee withdraws it."
+      },
+      "outputs": {
+        "variables": [
+          {
+            "name": "revisions",
+            "description": "How often the request was revised.",
+            "required": false
+          }
+        ]
+      },
+      "asks": {
+        "next": {
+          "kind": "choice",
+          "message": "The leave was rejected. What now?",
+          "options": [
+            {
+              "value": "revise",
+              "label": "Change the dates"
+            },
+            {
+              "value": "withdraw",
+              "label": "Withdraw the request"
+            }
+          ]
+        }
+      },
+      "inputs": {
+        "variables": [
+          {
+            "name": "decision",
+            "description": "The manager's decision and comment."
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -18,3 +18,16 @@ export const processesApp: Application = {
   branding: { title: "Processes", accent: "#b45309" },
   settings: {},
 };
+
+/** fsm.process's example processes as an application (statewalker-root#792): the processes
+ * application on the fragment's `examples` library set (Expense, LeaveRequest, TeamPoll, Trip,
+ * Summarize, Triage, DocSite and the children they spawn), its agent states played by their
+ * scripted stand-ins. */
+export const processExamplesApp: Application = {
+  id: "org.statewalker.app.process-examples",
+  version: "1.0.0",
+  title: "Process examples",
+  fragments: [L10N, WORKBENCH, FSM_PROCESS],
+  branding: { title: "Process examples", accent: "#b45309" },
+  settings: { [`${FSM_PROCESS}/library`]: "examples" },
+};

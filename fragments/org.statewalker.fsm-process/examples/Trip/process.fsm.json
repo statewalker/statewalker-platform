@@ -1,0 +1,74 @@
+{
+  "key": "Trip",
+  "description": "Plan a trip.",
+  "outcome": "The trip is confirmed or dropped.",
+  "transitions": [
+    ["", "*", "Plan"],
+    ["Plan", "planned", "Confirm"],
+    ["Plan", "childFailed", ""],
+    ["Confirm", "approve", ""],
+    ["Confirm", "reject", ""]
+  ],
+  "states": [
+    {
+      "key": "Plan",
+      "description": "Choose the travel and the stay, in parallel.",
+      "outcome": "Both are chosen.",
+      "inputs": {
+        "variables": [
+          {
+            "name": "destination",
+            "description": "Where to."
+          }
+        ]
+      },
+      "spawns": ["Travel", "Stay"],
+      "events": {
+        "planned": "Both are chosen."
+      },
+      "outputs": {
+        "variables": [
+          {
+            "name": "booking",
+            "description": "The travel and the stay chosen."
+          }
+        ]
+      }
+    },
+    {
+      "key": "Confirm",
+      "description": "Confirm the plan.",
+      "outcome": "Confirmed or dropped.",
+      "inputs": {
+        "variables": [
+          {
+            "name": "booking",
+            "description": "What was chosen."
+          },
+          {
+            "name": "destination",
+            "description": "Where the trip goes."
+          }
+        ]
+      },
+      "events": {
+        "approve": "Book it.",
+        "reject": "Drop it."
+      },
+      "outputs": {
+        "variables": [
+          {
+            "name": "decision",
+            "description": "The decision."
+          }
+        ]
+      },
+      "asks": {
+        "ok": {
+          "kind": "approval",
+          "message": "Book the trip?"
+        }
+      }
+    }
+  ]
+}

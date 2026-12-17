@@ -1,0 +1,83 @@
+{
+  "key": "Triage",
+  "description": "Triage an issue report.",
+  "outcome": "The issue has a severity and a component.",
+  "transitions": [
+    ["", "*", "Report"],
+    ["Report", "reported", "Classify"],
+    ["Classify", "high", ""],
+    ["Classify", "low", ""],
+    ["Classify", "failed", ""]
+  ],
+  "states": [
+    {
+      "key": "Report",
+      "description": "Describe the issue.",
+      "outcome": "The issue is described.",
+      "events": {
+        "reported": "Described."
+      },
+      "outputs": {
+        "variables": [
+          {
+            "name": "issue",
+            "description": "The issue as reported."
+          }
+        ]
+      },
+      "asks": {
+        "issue": {
+          "kind": "questions",
+          "message": "What went wrong?",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "summary": {
+                "type": "string",
+                "title": "Summary",
+                "minLength": 1
+              },
+              "customer": {
+                "type": "string",
+                "title": "Customer"
+              }
+            },
+            "required": ["summary"]
+          }
+        }
+      }
+    },
+    {
+      "key": "Classify",
+      "description": "Give the issue a severity and the component it is in; ask the reporter when the report does not say.",
+      "outcome": "severity and component are set.",
+      "inputs": {
+        "variables": [
+          {
+            "name": "issue",
+            "description": "The issue as reported."
+          }
+        ]
+      },
+      "agent": {
+        "tools": ["ask", "read_data"]
+      },
+      "events": {
+        "high": "It needs someone now.",
+        "low": "It can wait."
+      },
+      "outputs": {
+        "variables": [
+          {
+            "name": "severity",
+            "description": "high or low."
+          },
+          {
+            "name": "component",
+            "description": "billing, search or login."
+          }
+        ]
+      }
+    }
+  ]
+}

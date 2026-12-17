@@ -1,0 +1,5 @@
+{
+  "name": "Summarize",
+  "version": 1,
+  "description": "An agent summarizes a text; a person approves the summary or asks for another one."
+}

@@ -503,6 +503,9 @@ importers:
       '@statewalker/db-sqlite-do':
         specifier: 'catalog:'
         version: 0.1.4
+      '@statewalker/fsm.process':
+        specifier: file:../../vendor/statewalker-fsm/fsm.process-0.0.0-cbb5e06.tgz
+        version: file:vendor/statewalker-fsm/fsm.process-0.0.0-cbb5e06.tgz
       '@statewalker/httpeers-access':
         specifier: 'catalog:'
         version: 0.2.0

@@ -1,0 +1,5 @@
+{
+  "name": "TeamPoll",
+  "version": 1,
+  "description": "Ask a team a yes-or-no question: one ballot per voter, counted when all are cast."
+}

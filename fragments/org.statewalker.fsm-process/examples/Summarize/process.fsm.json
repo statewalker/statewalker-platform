@@ -1,0 +1,126 @@
+{
+  "key": "Summarize",
+  "description": "Summarize a text for an audience.",
+  "outcome": "An approved summary.",
+  "transitions": [
+    ["", "*", "Paste"],
+    ["Paste", "pasted", "Draft"],
+    ["Draft", "drafted", "Review"],
+    ["Draft", "failed", ""],
+    ["Review", "approve", ""],
+    ["Review", "reject", "Draft"]
+  ],
+  "states": [
+    {
+      "key": "Paste",
+      "description": "Give the text and its audience.",
+      "outcome": "The source is known.",
+      "events": {
+        "pasted": "The text is given."
+      },
+      "outputs": {
+        "variables": [
+          {
+            "name": "source",
+            "description": "The text and its audience."
+          }
+        ]
+      },
+      "asks": {
+        "source": {
+          "kind": "questions",
+          "message": "What do you want summarized?",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string",
+                "title": "Text",
+                "minLength": 1
+              },
+              "audience": {
+                "type": "string",
+                "title": "Audience",
+                "enum": ["engineers", "managers"]
+              }
+            },
+            "required": ["text", "audience"]
+          }
+        }
+      }
+    },
+    {
+      "key": "Draft",
+      "description": "Write a summary of the source's text for its audience.",
+      "outcome": "summary.md holds the summary, and title names it.",
+      "inputs": {
+        "variables": [
+          {
+            "name": "source",
+            "description": "The text and its audience."
+          }
+        ]
+      },
+      "agent": {
+        "tools": ["read_data", "Read", "Write"]
+      },
+      "events": {
+        "drafted": "The summary is written."
+      },
+      "outputs": {
+        "files": [
+          {
+            "path": "summary.md",
+            "description": "The summary, in Markdown, at most five lines."
+          }
+        ],
+        "variables": [
+          {
+            "name": "title",
+            "description": "A title for the summary, at most eight words."
+          }
+        ]
+      }
+    },
+    {
+      "key": "Review",
+      "description": "A person reads the summary.",
+      "outcome": "Approved, or sent back with a reason.",
+      "inputs": {
+        "variables": [
+          {
+            "name": "title",
+            "description": "The summary's title."
+          }
+        ],
+        "files": [
+          {
+            "path": "summary.md",
+            "description": "The summary."
+          }
+        ]
+      },
+      "events": {
+        "approve": "Approved.",
+        "reject": "Sent back, with the reason."
+      },
+      "outputs": {
+        "variables": [
+          {
+            "name": "review",
+            "description": "The reviewer's decision and comment."
+          }
+        ]
+      },
+      "asks": {
+        "ok": {
+          "kind": "approval",
+          "message": "Publish the summary?",
+          "addressee": {
+            "kinds": ["person"]
+          }
+        }
+      }
+    }
+  ]
+}

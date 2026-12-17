@@ -1,0 +1,14 @@
+{
+  "name": "Stay",
+  "version": 1,
+  "description": "Where to stay.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "destination": {
+        "type": "string"
+      }
+    },
+    "required": ["destination"]
+  }
+}

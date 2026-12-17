@@ -1,0 +1,26 @@
+{
+  "answers": [
+    {
+      "request": "source",
+      "value": {
+        "text": "The nightly build failed for three days. The cache key ignored the lockfile, so an old dependency was restored after the upgrade; the tests then ran against two versions of the same library. Clearing the cache fixed it, and the key now includes the lockfile's hash.",
+        "audience": "managers"
+      }
+    },
+    {
+      "request": "ok",
+      "value": {
+        "decision": "reject",
+        "comment": "Make it shorter"
+      },
+      "note": "sends the draft back"
+    },
+    {
+      "request": "ok",
+      "value": {
+        "decision": "approve"
+      },
+      "note": "the second draft's review"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "answers": [
+    {
+      "request": "root.7/Stuck/recover",
+      "value": {
+        "choice": "retry"
+      },
+      "note": "the command reference's agent failed: try it again"
+    },
+    {
+      "request": "publish",
+      "value": {
+        "decision": "approve",
+        "comment": "Ship it."
+      }
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "name": "Trip",
+  "version": 1,
+  "description": "Plan a trip: travel and stay chosen in parallel, then confirmed.",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "destination": {
+        "type": "string",
+        "title": "Destination"
+      }
+    },
+    "required": ["destination"]
+  }
+}

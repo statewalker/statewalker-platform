@@ -26,7 +26,15 @@ import {
   startForm,
 } from "@statewalker/fsm.process";
 import type { LibraryProcess } from "./api.js";
-import { type EngineHost, engineOf, grants, type Level } from "./engine.js";
+import {
+  type EngineHost,
+  engineOf,
+  grants,
+  type Level,
+  type LibrarySet,
+  useLibrary,
+} from "./engine.js";
+import { LIBRARIES } from "./library/index.js";
 
 /** How many members of a group the run tree shows at a time, and the timeline's tracks. */
 const GROUP_PAGE = 50;
@@ -65,11 +73,14 @@ export type DebuggerPanelRead = Omit<DebuggerRead, "models"> & {
 
 /** The library as the views show it: each process the caller may start, its parameters and the
  * required ones (the Start form's drafts). */
-async function library(api: ActorApi): Promise<LibraryProcess[]> {
+async function library(api: ActorApi, set: LibrarySet): Promise<LibraryProcess[]> {
   const processes: LibraryProcess[] = [];
+  // the set's processes only (a store that ran another set has its bundles too), each at the
+  // definition the set holds
+  const ours = new Map(LIBRARIES[set].BUNDLES.map((b) => [b.manifest.name, b.manifest.hash]));
   for (const entry of await api.processes()) {
-    const hash = entry.hashes[entry.hashes.length - 1];
-    if (!hash) continue;
+    const hash = ours.get(entry.name);
+    if (!hash || !entry.hashes.includes(hash)) continue;
     const def = await api.definition(hash).catch(() => undefined);
     if (!def) continue;
     processes.push({
@@ -119,11 +130,17 @@ async function respond(
 }
 
 export const server = defineServer({
-  processes: async (ctx, who: Principal) => library((await engineOf(ctx)).as(who)),
+  /** Runs the library set `set` (the app runtime's `library` setting, told once per workspace by
+   * link.ts). */
+  useLibrary: (ctx, set: string) => useLibrary(ctx, set),
+  processes: async (ctx, who: Principal) => {
+    const host = await engineOf(ctx);
+    return library(host.as(who), host.library);
+  },
   start: async (ctx, who: Principal, process: string, params: Record<string, unknown> = {}) => {
     const host = await engineOf(ctx);
     const api = host.as(who);
-    const found = (await library(api)).find((p) => p.name === process);
+    const found = (await library(api, host.library)).find((p) => p.name === process);
     if (!found) throw new RangeError(`No process ${process}`);
     for (const p of found.required)
       if (String(params[p] ?? "").trim() === "")

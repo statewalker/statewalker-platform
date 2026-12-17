@@ -1,0 +1,49 @@
+{
+  "key": "Travel",
+  "description": "How to get there.",
+  "outcome": "Chosen.",
+  "transitions": [["", "*", "Choose"], ["Choose", "rail", ""], ["Choose", "air", ""]],
+  "states": [
+    {
+      "key": "Choose",
+      "description": "How to get there.",
+      "outcome": "Chosen.",
+      "inputs": {
+        "variables": [
+          {
+            "name": "destination",
+            "description": "Where to."
+          }
+        ]
+      },
+      "events": {
+        "rail": "By rail.",
+        "air": "By air."
+      },
+      "outputs": {
+        "variables": [
+          {
+            "name": "choice",
+            "description": "The travel chosen."
+          }
+        ]
+      },
+      "asks": {
+        "travel": {
+          "kind": "choice",
+          "message": "How to get there.",
+          "options": [
+            {
+              "value": "rail",
+              "label": "By rail"
+            },
+            {
+              "value": "air",
+              "label": "By air"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

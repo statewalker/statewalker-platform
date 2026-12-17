@@ -1,0 +1,49 @@
+{
+  "key": "Stay",
+  "description": "Where to stay.",
+  "outcome": "Chosen.",
+  "transitions": [["", "*", "Choose"], ["Choose", "hotel", ""], ["Choose", "apartment", ""]],
+  "states": [
+    {
+      "key": "Choose",
+      "description": "Where to stay.",
+      "outcome": "Chosen.",
+      "inputs": {
+        "variables": [
+          {
+            "name": "destination",
+            "description": "Where to."
+          }
+        ]
+      },
+      "events": {
+        "hotel": "A hotel.",
+        "apartment": "An apartment."
+      },
+      "outputs": {
+        "variables": [
+          {
+            "name": "choice",
+            "description": "The stay chosen."
+          }
+        ]
+      },
+      "asks": {
+        "stay": {
+          "kind": "choice",
+          "message": "Where to stay.",
+          "options": [
+            {
+              "value": "hotel",
+              "label": "A hotel"
+            },
+            {
+              "value": "apartment",
+              "label": "An apartment"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
