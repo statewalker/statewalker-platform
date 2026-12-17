@@ -6,7 +6,7 @@
 // esbuild, oxc) would provide the same views at a higher priority.
 
 import { parser } from "@lezer/javascript";
-import type { SyntaxNode } from "./api.ts";
+import type { SyntaxNode } from "./api.js";
 
 const ts = parser.configure({ dialect: "ts" });
 

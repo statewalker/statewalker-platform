@@ -615,7 +615,7 @@ importers:
         version: 8.9.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       lunorash:
         specifier: 'catalog:'
-        version: 1.0.0-alpha.483(a8ab8cdf1c309c29b704834b5a07ff53)
+        version: 1.0.0-alpha.483(6f3d46bba2712a979da7a76a12dafbd0)
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -734,6 +734,9 @@ importers:
       '@statewalker/fragment.image.l10n-ru':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.image.l10n-ru
+      '@statewalker/fragment.javascript':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.javascript
       '@statewalker/fragment.markdown':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.markdown
@@ -1221,6 +1224,34 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
+
+  fragments/org.statewalker.javascript:
+    dependencies:
+      '@lezer/javascript':
+        specifier: 'catalog:'
+        version: 1.5.6
+      '@statewalker/core.kernel':
+        specifier: workspace:^
+        version: link:../../packages/core.kernel
+      '@statewalker/system.files':
+        specifier: workspace:^
+        version: link:../system.files
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.4
+      rimraf:
+        specifier: 'catalog:'
+        version: 6.1.5
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.3(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   fragments/org.statewalker.markdown:
     dependencies:
@@ -12806,7 +12837,7 @@ snapshots:
       '@lunora/errors': 1.0.0-alpha.96
       '@lunora/platform': 1.0.0-alpha.85
 
-  '@lunora/cli@1.0.0-alpha.523(81852d02701d5a89b7adcc94b860ade3)':
+  '@lunora/cli@1.0.0-alpha.523(467908b12c9328aa0a90495b8370cc83)':
     dependencies:
       '@bomb.sh/tab': 0.0.23(cac@7.0.0)
       '@lunora/advisor': 1.0.0-alpha.299(@cloudflare/workers-types@5.20261208.1)(@lunora/runtime@1.0.0-alpha.308(@cloudflare/workers-types@5.20261208.1)(@lunora/shard-engine@1.0.0-alpha.226(@cloudflare/workers-types@5.20261208.1)(zod@4.6.6))(@lunora/workflow@1.0.0-alpha.115)(zod@4.6.6))(zod@4.6.6)
@@ -12820,10 +12851,10 @@ snapshots:
       '@lunora/runtime': 1.0.0-alpha.308(@cloudflare/workers-types@5.20261208.1)(@lunora/shard-engine@1.0.0-alpha.226(@cloudflare/workers-types@5.20261208.1)(zod@4.6.6))(@lunora/workflow@1.0.0-alpha.115)(zod@4.6.6)
       '@lunora/seed': 1.0.0-alpha.283(@lunora/server@1.0.0-alpha.292(@cloudflare/workers-types@5.20261208.1)(@lunora/runtime@1.0.0-alpha.308(@cloudflare/workers-types@5.20261208.1)(@lunora/shard-engine@1.0.0-alpha.226(@cloudflare/workers-types@5.20261208.1)(zod@4.6.6))(@lunora/workflow@1.0.0-alpha.115)(zod@4.6.6))(zod@4.6.6))(@lunora/testing@1.0.0-alpha.344(@cloudflare/workers-types@5.20261208.1)(@lunora/runtime@1.0.0-alpha.308(@cloudflare/workers-types@5.20261208.1)(@lunora/shard-engine@1.0.0-alpha.226(@cloudflare/workers-types@5.20261208.1)(zod@4.6.6))(@lunora/workflow@1.0.0-alpha.115)(zod@4.6.6))(@types/node@26.6.4)(@visulima/email@4.2.1(@react-email/render@2.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/node@26.6.4))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(zod@4.6.6))(@lunora/values@1.0.0-alpha.96)
       '@lunora/wire': 1.0.0-alpha.7
-      '@visulima/cerebro': 4.0.2(@bomb.sh/tab@0.0.23(cac@7.0.0))(@visulima/pail@6.0.1(@visulima/redact@5.0.0)(express@5.3.0)(hono@4.13.27))
+      '@visulima/cerebro': 4.0.2(@bomb.sh/tab@0.0.23(cac@7.0.0))(@visulima/pail@6.0.1(@visulima/redact@5.0.0)(express@5.3.0)(hono@4.13.23))
       '@visulima/error': 6.1.1(ai@7.0.184(zod@4.6.6))
       '@visulima/fs': 7.0.1(@visulima/yaml@2.0.0)(json5@2.2.3)(jsonc-parser@3.3.1)(smol-toml@1.9.1)
-      '@visulima/pail': 6.0.1(@visulima/redact@5.0.0)(express@5.3.0)(hono@4.13.27)
+      '@visulima/pail': 6.0.1(@visulima/redact@5.0.0)(express@5.3.0)(hono@4.13.23)
       '@visulima/path': 5.0.0
       '@visulima/spinner': 1.0.1
       '@visulima/tui': 5.0.0(ai@7.0.184(zod@4.6.6))(react-reconciler@0.33.0(react@19.3.1))(react@19.3.1)
@@ -16728,14 +16759,14 @@ snapshots:
 
   '@visulima/ansi@5.0.0': {}
 
-  '@visulima/cerebro@4.0.2(@bomb.sh/tab@0.0.23(cac@7.0.0))(@visulima/pail@6.0.1(@visulima/redact@5.0.0)(express@5.3.0)(hono@4.13.27))':
+  '@visulima/cerebro@4.0.2(@bomb.sh/tab@0.0.23(cac@7.0.0))(@visulima/pail@6.0.1(@visulima/redact@5.0.0)(express@5.3.0)(hono@4.13.23))':
     dependencies:
       '@visulima/colorize': 3.0.0
       '@visulima/tabular': 4.1.0
       fastest-levenshtein: 1.0.16
     optionalDependencies:
       '@bomb.sh/tab': 0.0.23(cac@7.0.0)
-      '@visulima/pail': 6.0.1(@visulima/redact@5.0.0)(express@5.3.0)(hono@4.13.27)
+      '@visulima/pail': 6.0.1(@visulima/redact@5.0.0)(express@5.3.0)(hono@4.13.23)
 
   '@visulima/colorize@2.2.0':
     dependencies:
@@ -16808,14 +16839,14 @@ snapshots:
       - jsonc-parser
       - smol-toml
 
-  '@visulima/pail@6.0.1(@visulima/redact@5.0.0)(express@5.3.0)(hono@4.13.27)':
+  '@visulima/pail@6.0.1(@visulima/redact@5.0.0)(express@5.3.0)(hono@4.13.23)':
     dependencies:
       '@visulima/colorize': 3.0.0
       '@visulima/interactive-manager': 1.0.1
     optionalDependencies:
       '@visulima/redact': 5.0.0
       express: 5.3.0
-      hono: 4.13.27
+      hono: 4.13.23
 
   '@visulima/path@5.0.0': {}
 
@@ -18028,9 +18059,9 @@ snapshots:
     optionalDependencies:
       '@types/react': 19.3.0
 
-  lunorash@1.0.0-alpha.483(a8ab8cdf1c309c29b704834b5a07ff53):
+  lunorash@1.0.0-alpha.483(6f3d46bba2712a979da7a76a12dafbd0):
     dependencies:
-      '@lunora/cli': 1.0.0-alpha.523(81852d02701d5a89b7adcc94b860ade3)
+      '@lunora/cli': 1.0.0-alpha.523(467908b12c9328aa0a90495b8370cc83)
       '@lunora/client': 1.0.0-alpha.308(@lunora/runtime@1.0.0-alpha.308(@cloudflare/workers-types@5.20261208.1)(@lunora/shard-engine@1.0.0-alpha.226(@cloudflare/workers-types@5.20261208.1)(zod@4.6.6))(@lunora/workflow@1.0.0-alpha.115)(zod@4.6.6))(@tanstack/react-query@5.108.3(@types/react@19.3.0)(react@19.3.1))(@tanstack/solid-query@5.108.4(solid-js@2.0.4))(@tanstack/svelte-query@6.4.7(svelte@5.60.0))(@tanstack/vue-query@5.108.4(vue@3.5.47(typescript@7.0.2)))(react@19.3.1)(solid-js@2.0.4)(svelte@5.60.0)(vue@3.5.47(typescript@7.0.2))
       '@lunora/do': 1.0.0-alpha.307(@cloudflare/workers-types@5.20261208.1)(zod@4.6.6)
       '@lunora/errors': 1.0.0-alpha.96
