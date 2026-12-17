@@ -86,6 +86,57 @@ jobs:
       - name: Host ${{ matrix.host }}
         run: node scripts/run.ts ${{ matrix.host }}
 
+  # Each application in apps/ (statewalker-platform#338: one folder per application, a
+  # configuration of fragments with its hosts and its tests) runs its part of the cross-host
+  # scenario on each host it supports: `node scripts/run.ts <host>` in its folder, on
+  # @statewalker/devkit.app-shell.node/hosts. The `ci` job builds, typechecks and tests every
+  # application with every package; an application without a host part (chat, assistant,
+  # template) has no entry here.
+  apps:
+    name: ${{ matrix.app }} (${{ matrix.host }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { app: peershare, host: browser }
+    defaults:
+      run:
+        working-directory: apps/${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # the workspace packages it imports run from their dist/
+      - name: Build its packages
+        run: pnpm --filter "@statewalker/${{ matrix.app }}.app^..." run build
+
+      - name: Chromium
+        if: matrix.host == 'browser'
+        run: pnpm exec playwright-core install --with-deps chromium
+
+      - name: Bun
+        if: matrix.host == 'bun'
+        uses: oven-sh/setup-bun@v2
+        with:
+          # the Bun the job was checked against; Dependabot does not move it
+          bun-version: "1.4.4"
+
+      - name: Host ${{ matrix.host }}
+        run: node scripts/run.ts ${{ matrix.host }}
+
   # The lockfile-only pull request that .github/workflows/statewalker-update.yml opens: merged
   # once every other check on it passes, after checking it changes pnpm-lock.yaml alone
   # (statewalker/statewalker-ci's merge-lockfile.yml; statewalker-root docs/process/merging.md).
@@ -123,7 +174,7 @@ jobs:
   # breaking line), then opens or updates the "chore: version packages" pull request. Never
   # publishes.
   version:
-    needs: [ci, platform-model]
+    needs: [ci, platform-model, apps]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     concurrency:
