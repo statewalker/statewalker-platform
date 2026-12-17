@@ -1,0 +1,17 @@
+// The application as one Worker, as CellB on Node runs it (src/hosts/entry-node.ts, bundled into
+// workerd/worker-node.js by scripts/build.ts). The auth bindings are not here: a deployment sets
+// the keys as secrets.
+{
+  "name": "template",
+  "main": "workerd/worker-node.js",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": {
+    "bindings": [
+      { "name": "RUNTIME", "class_name": "AppRuntimeDO" },
+      { "name": "FRAGMENT", "class_name": "FragmentDO" },
+      { "name": "PROFILE", "class_name": "ProfileDO" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AppRuntimeDO", "FragmentDO", "ProfileDO"] }]
+}
