@@ -312,7 +312,7 @@ describe("a reveal request", () => {
 
 describe("the core fragments' categories", () => {
   it("are accepted by the point: system.l10n's Language, system.workbench's Keyboard Shortcuts", async () => {
-    const { systemWorkbenchArchive } = await import("@statewalker/system.workbench");
+    const { systemWorkbenchArchive } = await import("@statewalker/system-legacy.workbench");
     const aspect = JSON.parse(systemWorkbenchArchive["fragment.client.jsonc"] ?? "{}") as {
       extensions: { point: string; data: unknown; reference?: unknown }[];
     };

@@ -11,7 +11,7 @@ import {
   createSystemWorkbench,
   SYSTEM_WORKBENCH_ID,
   systemWorkbenchArchive,
-} from "@statewalker/system.workbench";
+} from "@statewalker/system-legacy.workbench";
 import { describe, expect, it } from "vitest";
 import { createSurfaceDock } from "../client/index.js";
 import {

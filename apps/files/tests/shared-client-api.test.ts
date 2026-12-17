@@ -16,7 +16,7 @@ import type {
   ContextValue as WorkbenchContextValue,
   OpenView as WorkbenchOpenView,
   ViewPanel as WorkbenchViewPanel,
-} from "@statewalker/system.workbench";
+} from "@statewalker/system-legacy.workbench";
 import { describe, expect, it } from "vitest";
 
 const ROOT = resolve(import.meta.dirname, "..");

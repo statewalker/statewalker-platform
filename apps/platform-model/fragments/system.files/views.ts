@@ -24,7 +24,7 @@ import {
   type View,
   viewType,
 } from "@statewalker/core.kernel";
-import { L10n } from "../system.l10n/api.ts";
+import { L10n } from "@statewalker/system.l10n/api";
 import { CODE_EDITOR, ID as FILES, FileContent, Text } from "./api.ts";
 
 const TEXT_EDITOR = `${FILES}/text-editor`;

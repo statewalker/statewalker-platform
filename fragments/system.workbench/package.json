@@ -1,9 +1,9 @@
 {
   "name": "@statewalker/system.workbench",
-  "version": "0.1.0",
+  "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The system.workbench core fragment: the views extension point, the workbench model (which views exist, which are open), and its client half, one dockview rendered with shadcn tokens.",
+  "description": "The workbench core fragment (id `system.workbench`): the workbench and settings view objects, dialogs and notifications commands ask through the `Workbench` adapter, the theme and the language picker.",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },
@@ -25,25 +25,20 @@
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
-    "./client": {
-      "source": "./client/index.ts",
-      "types": "./dist/client/index.d.ts",
-      "import": "./dist/client/index.js",
-      "default": "./dist/client/index.js"
-    },
-    "./client.css": "./dist/client.css",
-    "./theme.css": "./client/theme.css",
-    "./tokens.css": "./client/tokens.css"
+    "./api": {
+      "source": "./src/api.ts",
+      "types": "./dist/api.d.ts",
+      "import": "./dist/api.js",
+      "default": "./dist/api.js"
+    }
   },
   "files": [
     "dist",
-    "src",
-    "client",
-    "fragment.jsonc",
-    "fragment.client.jsonc"
+    "src"
   ],
   "scripts": {
-    "build": "tsdown && tailwindcss -i client/styles.css -o dist/client.css --minify",
+    "build": "tsdown",
+    "dev": "tsdown --watch",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
@@ -52,33 +47,15 @@
     "format": "biome format --write ."
   },
   "dependencies": {
-    "@statewalker/kernel-legacy.core": "workspace:^",
-    "@statewalker/system.commands": "workspace:^",
-    "@statewalker/ui.view.shadcn": "workspace:^",
-    "dockview-react": "catalog:",
-    "lucide-react": "catalog:"
-  },
-  "peerDependencies": {
-    "react": "catalog:peers",
-    "react-dom": "catalog:peers"
+    "@statewalker/core.kernel": "workspace:^",
+    "@statewalker/system.l10n": "workspace:^"
   },
   "devDependencies": {
-    "@statewalker/shared-slots": "catalog:",
-    "@statewalker/system.commands": "workspace:^",
-    "@statewalker/system.l10n": "workspace:^",
-    "@tailwindcss/cli": "catalog:",
     "@types/node": "catalog:",
-    "@types/react": "catalog:",
-    "@types/react-dom": "catalog:",
-    "react": "catalog:",
-    "react-dom": "catalog:",
     "rimraf": "catalog:",
-    "tailwindcss": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
-  "sideEffects": [
-    "**/*.css"
-  ]
+  "sideEffects": false
 }

@@ -95,6 +95,14 @@
     "@statewalker/core.runtime-storage": "workspace:^",
     "@statewalker/core.storage-s3": "workspace:^",
     "@statewalker/core.vault": "workspace:^",
+    "@statewalker/system.l10n": "workspace:^",
+    "@statewalker/system.l10n.l10n-de": "workspace:^",
+    "@statewalker/system.l10n.l10n-fr": "workspace:^",
+    "@statewalker/system.l10n.l10n-ru": "workspace:^",
+    "@statewalker/system.workbench": "workspace:^",
+    "@statewalker/system.workbench.l10n-de": "workspace:^",
+    "@statewalker/system.workbench.l10n-fr": "workspace:^",
+    "@statewalker/system.workbench.l10n-ru": "workspace:^",
     "@statewalker/ui.view.shadcn": "workspace:^"
   }
 }

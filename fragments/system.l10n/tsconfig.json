@@ -4,8 +4,7 @@
     "target": "ES2022",
     "module": "Preserve",
     "moduleResolution": "Bundler",
-    "lib": ["ESNext", "DOM", "DOM.Iterable"],
-    "jsx": "react-jsx",
+    "lib": ["ESNext", "DOM"],
     "types": ["node"],
     "strict": true,
     "skipLibCheck": true,
@@ -23,9 +22,8 @@
     "declaration": true,
     "declarationMap": true,
     "sourceMap": true,
-    "noEmit": true,
-    "customConditions": ["source"]
+    "noEmit": true
   },
-  "include": ["./src", "./client", "./tests"],
+  "include": ["./src", "./tests"],
   "exclude": ["node_modules", "dist"]
 }

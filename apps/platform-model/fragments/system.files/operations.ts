@@ -14,8 +14,8 @@ import {
   toBase64,
   type Workspace,
 } from "@statewalker/core.kernel";
-import { L10n, type Translate } from "../system.l10n/api.ts";
-import { Workbench } from "../system.workbench/api.ts";
+import { L10n, type Translate } from "@statewalker/system.l10n/api";
+import { Workbench } from "@statewalker/system.workbench/api";
 import {
   ConfigureDefaultEditor,
   Copy,

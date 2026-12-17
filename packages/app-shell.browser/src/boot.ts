@@ -83,12 +83,6 @@ import {
   systemHostArchive,
 } from "@statewalker/system.host";
 import {
-  createSystemL10n,
-  type L10n,
-  SYSTEM_L10N_ID,
-  systemL10nArchive,
-} from "@statewalker/system.l10n";
-import {
   createIndexedDbKeyStore,
   createSystemProfile,
   createWebAuthnPasskeys,
@@ -121,13 +115,19 @@ import {
   systemTasksArchive,
 } from "@statewalker/system.tasks";
 import {
+  createSystemL10n,
+  type L10n,
+  SYSTEM_L10N_ID,
+  systemL10nArchive,
+} from "@statewalker/system-legacy.l10n";
+import {
   createSystemWorkbench,
   deviceModeOf,
   type LayoutContribution,
   SYSTEM_WORKBENCH_ID,
   systemWorkbenchArchive,
   type Workbench,
-} from "@statewalker/system.workbench";
+} from "@statewalker/system-legacy.workbench";
 import { type AppPoints, createAppPoints } from "./app-points.js";
 import { type ArchiveRoots, archiveRoots, reinstallFromProfile } from "./archive-choice.js";
 
@@ -800,7 +800,7 @@ export async function boot({
   const coreModules: Record<string, () => Promise<Record<string, unknown>>> = {
     // The chrome, and the Keyboard Shortcuts category of the settings (React, loaded with it).
     [SYSTEM_WORKBENCH_ID]: once(async () => {
-      const client = await import("@statewalker/system.workbench/client");
+      const client = await import("@statewalker/system-legacy.workbench/client");
       return { ...workbench.module, ...client.workbenchSettingsModule(workbench.workbench) };
     }),
     // The Appearance and Language categories of the settings.
@@ -809,7 +809,7 @@ export async function boot({
       return client.appearanceSettingsModule(appearance.appearance);
     }),
     [SYSTEM_L10N_ID]: once(async () => {
-      const client = await import("@statewalker/system.l10n/client");
+      const client = await import("@statewalker/system-legacy.l10n/client");
       return client.l10nSettingsModule(l10n.l10n);
     }),
     // The vault view is React: its module loads with the view, bound to the vault.

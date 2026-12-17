@@ -55,7 +55,7 @@
     "@statewalker/ui.view.shadcn": "workspace:^"
   },
   "devDependencies": {
-    "@statewalker/system.workbench": "workspace:^",
+    "@statewalker/system-legacy.workbench": "workspace:^",
     "@tailwindcss/cli": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",

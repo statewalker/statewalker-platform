@@ -9,12 +9,12 @@ import { localHost } from "@statewalker/core.host.node";
 import { Vault } from "@statewalker/core.kernel";
 import { servePageFiles } from "@statewalker/core.runtime-storage";
 import { vaultAgent } from "@statewalker/core.vault";
+import { SetSetting, ShowSettings, ToggleTheme } from "@statewalker/system.workbench/api";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { describe, expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
 import { EditMount, Mount, Unmount } from "../fragments/system.files/api.ts";
 import { AddConnection, RemoveConnection } from "../fragments/system.s3/api.ts";
-import { SetSetting, ShowSettings, ToggleTheme } from "../fragments/system.workbench/api.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;

@@ -16,8 +16,8 @@ import {
 } from "@statewalker/core.a2ui";
 import type { ViewRef } from "@statewalker/core.app-runtime";
 import { Access, adapterToken, provide, type View, viewType } from "@statewalker/core.kernel";
+import { L10n } from "@statewalker/system.l10n/api";
 import { FileContent } from "../system.files/api.ts";
-import { L10n } from "../system.l10n/api.ts";
 import { ID as PORTABLE_TEXT, RICH_TEXT_EDITOR } from "./api.ts";
 
 const EDITOR = `${PORTABLE_TEXT}/editor`;

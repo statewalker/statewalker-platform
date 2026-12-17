@@ -38,6 +38,8 @@ import {
   Views,
   viewType,
 } from "@statewalker/core.kernel";
+import { L10n, type Translate } from "@statewalker/system.l10n/api";
+import { Workbench } from "@statewalker/system.workbench/api";
 import type { FileInfo } from "@statewalker/webrun-files";
 import {
   CopyPath,
@@ -50,8 +52,6 @@ import {
   ProjectFiles,
   Unmount,
 } from "../system.files/api.ts";
-import { L10n, type Translate } from "../system.l10n/api.ts";
-import { Workbench } from "../system.workbench/api.ts";
 import { Drop, ID as EXPLORER, PROPERTIES_VIEW, Reveal } from "./api.ts";
 import { childUri, kindOf, locate, nameOf, parentUri, within } from "./paths.ts";
 import { EXPLORER_TYPE, MOUNTS_TYPE, PANEL_TYPE, PROPERTIES_TYPE, State } from "./state.ts";

@@ -19,8 +19,8 @@ import {
   settingsGroup,
   Views,
 } from "@statewalker/core.kernel";
-import { L10n } from "../system.l10n/api.ts";
-import { Workbench } from "../system.workbench/api.ts";
+import { L10n } from "@statewalker/system.l10n/api";
+import { Workbench } from "@statewalker/system.workbench/api";
 import { adapters } from "./adapters.ts";
 import { CODE_EDITOR, ID as FILES } from "./api.ts";
 import { commands } from "./commands.ts";
