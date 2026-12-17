@@ -2,7 +2,7 @@
 // those halves are packages of the repository (statewalker-root#759, S10), not app folders.
 
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { fragmentFolder } from "../scripts/build.ts";
 
@@ -24,4 +24,13 @@ test("the page's CSS has the classes of a packaged fragment's client half", () =
     },
   );
   expect(css).toContain("calc(100dvh - 12rem)");
+});
+
+test("every folder the page's CSS scans exists", () => {
+  // Tailwind skips a missing `@source` silently, and the page loses that folder's classes (the gate
+  // of statewalker-platform#280: webrun-views-react's, once the app no longer linked it)
+  const css = readFileSync(`${root}web/styles.css`, "utf8");
+  const sources = [...css.matchAll(/^@source "([^"*]+)[^"]*";/gm)].map((m) => m[1] ?? "");
+  expect(sources.length).toBeGreaterThan(3);
+  expect(sources.filter((s) => !existsSync(new URL(s, `file://${root}web/`)))).toEqual([]);
 });
