@@ -1,14 +1,17 @@
 // Every translated fragment's sidecar holds every text it asks for: each literal `t("key", …)` in
 // the fragment's folder is in its fr, de and ru messages (`<id>.l10n`'s `<locale>.json`), and the three agree on their keys
-// (apps/files' l10n-bundles and s3-l10n tests, statewalker-root#827).
+// (apps/files' l10n-bundles and s3-l10n tests, statewalker-root#827). Every fragment of the
+// repository's fragments/ with a sidecar, whichever applications run it (moved from
+// apps/platform-model, statewalker-platform#338).
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { catalogFragments, fragmentFolder } from "../scripts/build.ts";
 
-// the catalog's fragments, in the app or already packages (statewalker-root#759, S10)
-const ids = catalogFragments().map(({ fragment }) => fragment.id);
+const FRAGMENTS = join(import.meta.dirname, "..", "fragments");
+/** The folder holding a fragment's (or a sidecar's) sources. */
+const fragmentFolder = (id: string) => join(FRAGMENTS, id, "src");
+const ids = readdirSync(FRAGMENTS).filter((d) => existsSync(fragmentFolder(d)));
 const LOCALES = ["fr", "de", "ru"];
 const hosts = ids.filter(
   (d) =>
