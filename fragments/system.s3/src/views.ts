@@ -7,8 +7,8 @@ import { act, bind, column, row, text } from "@statewalker/core.a2ui";
 import type { CommandToken } from "@statewalker/core.kernel";
 import { type CommandScope, viewType } from "@statewalker/core.kernel";
 import { Workbench } from "@statewalker/system.workbench/api";
-import { AddConnection, EditConnection, RemoveConnection, TestConnection } from "./api.ts";
-import { infoOf, STORAGES_TYPE, s3Projects, test, textsOf } from "./commands.ts";
+import { AddConnection, EditConnection, RemoveConnection, TestConnection } from "./api.js";
+import { infoOf, STORAGES_TYPE, s3Projects, test, textsOf } from "./commands.js";
 
 function detach<A>(scope: CommandScope, token: CommandToken<A, unknown>, args: A) {
   const workbench = scope.workspace.require(Workbench);

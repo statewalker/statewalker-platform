@@ -9,9 +9,9 @@ import { TITLE_MENU } from "@statewalker/system.explorer/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
-import { AddConnection, ID as S3, ShowStorages } from "./api.ts";
-import { commands } from "./commands.ts";
-import { views } from "./views.ts";
+import { AddConnection, ID as S3, ShowStorages } from "./api.js";
+import { commands } from "./commands.js";
+import { views } from "./views.js";
 
 export default defineFragment({
   id: S3,
