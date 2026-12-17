@@ -56,6 +56,7 @@ import {
 } from "react";
 import { createRoot } from "react-dom/client";
 import { pageRegistry } from "./components.tsx";
+import { type DirectoryLike, migrateFilesAppData } from "./files-app-data.ts";
 import {
   mountBrowserStorage,
   mountLocalFolder,
@@ -515,6 +516,26 @@ async function boot() {
   );
   await run(ShowWorkbench, {});
   await run(ShowExplorer, {});
+  // apps/files' data in this browser (served at its origin), carried over once (files-app-data.ts)
+  if (APPLICATION === "org.statewalker.app.files") {
+    const opfs = pageStorages.opfs ? await navigator.storage.getDirectory() : undefined;
+    await migrateFilesAppData({
+      storage: localStorage,
+      opfs: opfs as unknown as DirectoryLike | undefined,
+      run: (command, args) => rt("run", command.id, args),
+      taken: async () => {
+        const { projects } = (await rt("describe")) as {
+          projects: (string | { name: string; mountPoint?: string })[];
+        };
+        return projects.flatMap((p) =>
+          typeof p === "string" ? [p] : [p.name, p.mountPoint ?? p.name],
+        );
+      },
+    }).then(
+      (report) => report && console.info("apps/files' data carried over:", report),
+      (error) => console.error("apps/files' data not carried over:", error),
+    );
+  }
 }
 
 /** A new runtime's first files (apps/files seeds its browser storage alike). */
