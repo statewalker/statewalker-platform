@@ -15,7 +15,7 @@ import {
 } from "@portabletext/editor";
 import type { ResourceContent } from "@statewalker/core.a2ui";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
-import { t } from "./i18n.ts";
+import { t } from "./i18n.js";
 
 /** This fragment's texts in the interface language (its bundles in fragment.client.jsonc). */
 

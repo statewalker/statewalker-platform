@@ -8,14 +8,14 @@
 import { defineFragment } from "@statewalker/core.kernel";
 import { FileContent } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { ID as PORTABLE_TEXT, RICH_TEXT_EDITOR } from "./api.ts";
-import { views } from "./views.ts";
+import { ID as PORTABLE_TEXT, RICH_TEXT_EDITOR } from "./api.js";
+import { views } from "./views.js";
 
 export default defineFragment({
   id: PORTABLE_TEXT,
   version: "1.0.0",
   title: "Rich Text",
   requires: [FileContent, L10n],
-  client: { source: "client.tsx", components: [RICH_TEXT_EDITOR] },
+  client: { source: "../client/client.tsx", components: [RICH_TEXT_EDITOR] },
   contributes: () => views(),
 });

@@ -1,51 +1,97 @@
-// The import rule between fragments: a fragment imports another fragment's `api.ts` only, and an
-// `api.ts` holds types and tokens (it imports only the platform's model and a2ui, other api.ts
-// files, and packages for their types). The page (web/) and apps/ follow the same rule.
+// The import rule between fragments: a fragment imports another fragment's `api` only, and an
+// `api.ts` holds types and tokens (it imports only the platform's model and a2ui, other fragments'
+// api, and packages for their types). The page (web/), apps/, scripts/ and the tests take a
+// fragment package by its root, its `./api` or its `./client` only. Since S10
+// (statewalker-root#759) the fragments are the repository's packages `fragments/<id>`.
 
 import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { expect, test } from "vitest";
+import { catalog } from "../apps/catalog.ts";
 
 const root = resolve(import.meta.dirname, "..");
 
 const files = (dir: string): string[] =>
   readdirSync(join(root, dir), { recursive: true, encoding: "utf8" })
-    .filter((f) => f.endsWith(".ts"))
+    .filter((f) => /\.tsx?$/.test(f))
     .map((f) => join(dir, f));
 
-/** Every relative import of a file, as a path from the root, with whether it is type-only. */
-const importsOf = (file: string) =>
+/** A fragment's package name, by ADR fragment-and-key-naming (point 7). */
+const packageOf = (id: string) =>
+  id.startsWith("system.")
+    ? `@statewalker/${id}`
+    : `@statewalker/fragment.${id.replace(/^org\.statewalker\./, "")}`;
+
+const ids = [...catalog.fragments.keys()];
+const fragmentPackages = new Set(ids.map(packageOf));
+/** A fragment package's folders of source, relative to the app. */
+const sourcesOf = (id: string) =>
+  ["src", "client"].flatMap((d) => {
+    try {
+      return files(`../../fragments/${id}/${d}`);
+    } catch {
+      return [];
+    }
+  });
+const apis = ids
+  .filter((id) => !catalog.fragments.get(id)?.sidecarOf)
+  .map((id) => `../../fragments/${id}/src/api.ts`);
+
+/** Every import of a fragment package in `file`: the package and its subpath ("" for its root). */
+const fragmentImportsOf = (file: string) =>
   [
-    // `import … from`, `export … from` and side-effect `import "…"`, over several lines too
     ...readFileSync(join(root, file), "utf8").matchAll(
-      /^(?:import|export) (type )?(?:[^"]*?from )?"(\.[^"]+)"/gms,
+      /(?:from |import\(?)\s*"(@statewalker\/[a-z0-9.-]+)(\/[^"]*)?"/g,
     ),
-  ].map((m) => ({
-    typeOnly: !!m[1],
-    path: relative(root, resolve(root, dirname(file), m[2])),
-  }));
+  ]
+    .filter((m) => fragmentPackages.has(m[1] ?? ""))
+    .map((m) => ({ pkg: m[1] ?? "", sub: m[2] ?? "" }));
 
-const fragmentOf = (path: string) => path.match(/^fragments\/([^/]+)\//)?.[1];
-
-test("fragments, apps and the page import other fragments through their api.ts only", () => {
+test("every fragment of the catalog is the package fragments/<id>, named by its id", () => {
   const offences: string[] = [];
-  for (const file of [...files("fragments"), ...files("web"), ...files("apps")]) {
-    const own = fragmentOf(file);
-    for (const { path } of importsOf(file)) {
-      const other = fragmentOf(path);
-      if (other && other !== own && !path.endsWith("/api.ts") && !file.startsWith("apps/catalog"))
-        offences.push(`${file} -> ${path}`);
+  for (const id of ids) {
+    try {
+      const pkg = JSON.parse(
+        readFileSync(join(root, "../../fragments", id, "package.json"), "utf8"),
+      );
+      if (pkg.name !== packageOf(id))
+        offences.push(`${id}: package ${pkg.name}, not ${packageOf(id)}`);
+    } catch {
+      offences.push(`fragments/${id}/package.json is missing`);
     }
   }
   expect(offences).toEqual([]);
+  // nothing is left of the app's own fragments
+  expect(() => readdirSync(join(root, "fragments"))).toThrow();
 });
 
-test("an api.ts imports only the platform's types and tokens and other api.ts files", () => {
-  const allowed = /^(src\/a2ui\/|fragments\/[^/]+\/api\.ts)/;
+test("a fragment imports another fragment's api only; the app takes a fragment's root, api or client", () => {
   const offences: string[] = [];
-  for (const file of files("fragments").filter((f) => f.endsWith("/api.ts")))
-    for (const { path } of importsOf(file))
-      if (!allowed.test(path)) offences.push(`${file} -> ${path}`);
+  for (const id of ids)
+    for (const file of sourcesOf(id))
+      for (const { pkg, sub } of fragmentImportsOf(file))
+        if (pkg !== packageOf(id) && sub !== "/api") offences.push(`${file} -> ${pkg}${sub}`);
+  for (const file of [
+    ...files("web"),
+    ...files("apps"),
+    ...files("scripts"),
+    ...files("test"),
+    ...files("src"),
+  ])
+    for (const { pkg, sub } of fragmentImportsOf(file))
+      if (!["", "/api", "/client"].includes(sub)) offences.push(`${file} -> ${pkg}${sub}`);
+  expect(offences).toEqual([]);
+});
+
+test("an api.ts imports only the platform's types and tokens and other fragments' api", () => {
+  const allowed = /^@statewalker\/(core\.kernel|core\.a2ui|core\.runtime-storage)$|\/api$/;
+  const offences: string[] = [];
+  // any package for its types; for values, only the model, a2ui and other fragments' api
+  for (const file of apis)
+    for (const m of readFileSync(join(root, file), "utf8").matchAll(
+      /^(?:import|export) (type )?[^"]*?from "([^"]+)"/gms,
+    ))
+      if (!m[1] && !allowed.test(m[2] ?? "")) offences.push(`${file} -> ${m[2]}`);
   expect(offences).toEqual([]);
 });
 
@@ -83,46 +129,40 @@ const kernelImportsOf = (file: string) =>
 test("an api.ts takes only tokens and schema types from @statewalker/core.kernel", () => {
   const allowed = new Set([...exportedNames("tokens.ts"), ...exportedNames("json-schema.ts")]);
   expect(allowed.has("commandToken")).toBe(true);
-  const offences = files("fragments")
-    .filter((f) => f.endsWith("/api.ts"))
-    .flatMap((file) =>
-      kernelImportsOf(file)
-        .filter((name) => !allowed.has(name))
-        .map((name) => `${file} -> ${name}`),
-    );
+  expect(apis.length).toBeGreaterThan(5);
+  const offences = apis.flatMap((file) =>
+    kernelImportsOf(file)
+      .filter((name) => !allowed.has(name))
+      .map((name) => `${file} -> ${name}`),
+  );
   expect(offences).toEqual([]);
 });
 
 test("an api.ts takes only types from @statewalker/core.runtime-storage", () => {
   // as when it was src/storage/files-backends.ts: a contract names a project's storage spec, it
   // never opens one (statewalker-root#759, S5)
-  const offences = files("fragments")
-    .filter((f) => f.endsWith("/api.ts"))
-    .flatMap((file) =>
-      [
-        ...readFileSync(join(root, file), "utf8").matchAll(
-          /^(?:import|export) (type )?[^"]*?from "@statewalker\/core\.runtime-storage"/gms,
-        ),
-      ]
-        .filter((m) => !m[1])
-        .map((m) => `${file}: ${m[0]}`),
-    );
+  const offences = apis.flatMap((file) =>
+    [
+      ...readFileSync(join(root, file), "utf8").matchAll(
+        /^(?:import|export) (type )?[^"]*?from "@statewalker\/core\.runtime-storage"/gms,
+      ),
+    ]
+      .filter((m) => !m[1])
+      .map((m) => `${file}: ${m[0]}`),
+  );
   expect(offences).toEqual([]);
 });
 
-// The module split (statewalker-root#759, step S0): packages cannot import each other in a cycle,
-// so fragments' contracts form no cycle. The model is now the package `@statewalker/core.kernel`
-// (S2), whose own dependencies keep it from importing the runtime.
-
-test("fragments' imports of each other form no cycle", () => {
+// The module split (statewalker-root#759, step S0): fragments' contracts form no cycle. Now that
+// they are packages, by their dependencies on each other.
+test("fragments' dependencies on each other form no cycle", () => {
   const edges = new Map<string, Set<string>>();
-  for (const file of files("fragments")) {
-    const own = fragmentOf(file);
-    if (!own) continue;
-    for (const { path } of importsOf(file)) {
-      const other = fragmentOf(path);
-      if (other && other !== own) edges.set(own, (edges.get(own) ?? new Set()).add(other));
-    }
+  for (const id of ids) {
+    const pkg = JSON.parse(readFileSync(join(root, "../../fragments", id, "package.json"), "utf8"));
+    edges.set(
+      pkg.name,
+      new Set(Object.keys(pkg.dependencies ?? {}).filter((d) => fragmentPackages.has(d))),
+    );
   }
   const cycles: string[] = [];
   const reach = (from: string, to: string, seen = new Set<string>()): boolean => {
@@ -150,16 +190,6 @@ test("the app runtime is @statewalker/core.app-runtime, not app code", () => {
     }
   });
   expect(left).toEqual([]);
-  const offences = [
-    ...files("src"),
-    ...files("fragments"),
-    ...files("web"),
-    ...files("scripts"),
-    ...files("test"),
-  ]
-    .flatMap((file) => importsOf(file).map(({ path }) => `${file} -> ${path}`))
-    .filter((edge) => /-> src\/(cells|views)\//.test(edge));
-  expect(offences).toEqual([]);
 });
 
 // S7 (statewalker-root#759): the edge (with MCP) is `@statewalker/core.edge`, the HTTPeers glue
@@ -194,64 +224,4 @@ test("the shared code editor and menu are packages, not app code", () => {
     }
   });
   expect(left).toEqual([]);
-});
-
-// S10 (statewalker-root#759): the fragments become packages `fragments/<id>` of the repository,
-// one pull request each with their sidecars, named by the ADR fragment-and-key-naming (point 7).
-const PACKAGED = [
-  "system.l10n",
-  "system.l10n.l10n-de",
-  "system.l10n.l10n-fr",
-  "system.l10n.l10n-ru",
-  "system.workbench",
-  "system.workbench.l10n-de",
-  "system.workbench.l10n-fr",
-  "system.workbench.l10n-ru",
-  "system.files",
-  "system.files.l10n-de",
-  "system.files.l10n-fr",
-  "system.files.l10n-ru",
-  "system.explorer",
-  "system.explorer.l10n-de",
-  "system.explorer.l10n-fr",
-  "system.explorer.l10n-ru",
-  "org.statewalker.markdown",
-  "org.statewalker.markdown.l10n-de",
-  "org.statewalker.markdown.l10n-fr",
-  "org.statewalker.markdown.l10n-ru",
-  "org.statewalker.image",
-  "org.statewalker.image.l10n-de",
-  "org.statewalker.image.l10n-fr",
-  "org.statewalker.image.l10n-ru",
-  "org.statewalker.pdf",
-  "system.s3",
-  "system.s3.l10n-de",
-  "system.s3.l10n-fr",
-  "system.s3.l10n-ru",
-  "org.statewalker.javascript",
-  "org.statewalker.fsm-process",
-];
-const packageOf = (id: string) =>
-  id.startsWith("system.")
-    ? `@statewalker/${id}`
-    : `@statewalker/fragment.${id.replace(/^org\.statewalker\./, "")}`;
-
-test("the packaged fragments are packages fragments/<id>, named by their id, not app code", () => {
-  const offences: string[] = [];
-  for (const id of PACKAGED) {
-    try {
-      readdirSync(join(root, "fragments", id));
-      offences.push(`apps/platform-model/fragments/${id} still exists`);
-    } catch {}
-    try {
-      const pkg = JSON.parse(
-        readFileSync(join(root, "../../fragments", id, "package.json"), "utf8"),
-      );
-      if (pkg.name !== packageOf(id))
-        offences.push(`${id}: package ${pkg.name}, not ${packageOf(id)}`);
-    } catch {
-      offences.push(`fragments/${id}/package.json is missing`);
-    }
-  }
-  expect(offences).toEqual([]);
 });

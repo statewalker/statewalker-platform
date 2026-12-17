@@ -43,12 +43,10 @@ import { catalog } from "../apps/catalog.ts";
 export const root = new URL("..", import.meta.url).pathname;
 const require = createRequire(import.meta.url);
 
-/** The folder holding a fragment's index.ts: the app's own `fragments/<id>`, or, once the fragment
- * is a package of the repository (statewalker-root#759, S10), that package's `fragments/<id>/src`. */
-export function fragmentFolder(id: string): string {
-  const own = `${root}fragments/${id}`;
-  return existsSync(own) ? own : new URL(`../../../fragments/${id}/src`, import.meta.url).pathname;
-}
+/** The folder holding a fragment's index.ts: its package's `fragments/<id>/src` in the repository
+ * (the fragments became packages in statewalker-root#759, S10). */
+export const fragmentFolder = (id: string): string =>
+  new URL(`../../../fragments/${id}/src`, import.meta.url).pathname;
 
 /** Every fragment of the catalog, with its folder. */
 export const catalogFragments = (): { folder: string; fragment: AnyFragment }[] =>

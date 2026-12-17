@@ -18,7 +18,7 @@ import type { ViewRef } from "@statewalker/core.app-runtime";
 import { Access, adapterToken, provide, type View, viewType } from "@statewalker/core.kernel";
 import { FileContent } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { ID as PORTABLE_TEXT, RICH_TEXT_EDITOR } from "./api.ts";
+import { ID as PORTABLE_TEXT, RICH_TEXT_EDITOR } from "./api.js";
 
 const EDITOR = `${PORTABLE_TEXT}/editor`;
 const RichText = adapterToken<View<ViewRef>>(EDITOR);

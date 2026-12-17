@@ -21,11 +21,11 @@ import { EditorRefPlugin, EventListenerPlugin, NodePlugin } from "@portabletext/
 import { type ClientRenderer, draftText, type InstanceContext } from "@statewalker/core.a2ui";
 import { useRef } from "react";
 import { createRoot } from "react-dom/client";
-import { RICH_TEXT_EDITOR, type RichTextEditorProps } from "./api.ts";
-import { blocksToMarkdown, markdownToBlocks, normalizeMarkdown } from "./markdown.ts";
-import { Content, DocumentUri, nodes } from "./nodes.tsx";
-import { schemaDefinition } from "./schema.ts";
-import { Toolbar } from "./toolbar.tsx";
+import { RICH_TEXT_EDITOR, type RichTextEditorProps } from "../src/api.js";
+import { blocksToMarkdown, markdownToBlocks, normalizeMarkdown } from "./markdown.js";
+import { Content, DocumentUri, nodes } from "./nodes.js";
+import { schemaDefinition } from "./schema.js";
+import { Toolbar } from "./toolbar.js";
 
 interface Shown {
   blocks: PortableTextBlock[];

@@ -51,7 +51,7 @@ src/hosts/      the app's entries: its catalog on each host
 ../../packages/core.a2ui/     A2UI messages, the shared "editor" view, the client-half contract
 ../../packages/core.code-editor.browser/   CodeMirror for the editing fragments' client halves
 ../../packages/core.vault/   the client half of the vault
-fragments/<f>/  one folder per fragment (below)
+../../fragments/<f>/   one package per fragment (below), src/ and, for React, client/
 apps/           application templates and the host's catalog
 web/            the page: renderer, transports, CellB in a Dedicated Worker
 scripts/        build (Rolldown), the scenario, the host runner

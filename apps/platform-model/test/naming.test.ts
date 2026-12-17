@@ -1,7 +1,7 @@
 // The naming rules (statewalker-root ADR fragment-and-key-naming): ids, keys under their
 // fragment's id, tool names, and the folder <-> id <-> `api.ts` mapping of every fragment here.
 
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync } from "node:fs";
 import {
   checkKeys,
   command,
@@ -73,11 +73,8 @@ test("the kernel refuses an ill-formed id, a key under another id, and an expose
   expect(f("com.acme.crm", command(commandToken(long), run))).not.toThrow();
 });
 
-test("every fragment sits in `fragments/<id>`, here or as a package; a non-sidecar's `api.ts` exports its `ID`", async () => {
-  // the app's own folders are fragments of the catalog; the others are packages (S10, #759)
-  const folders = readdirSync(new URL("../fragments/", import.meta.url));
+test("every fragment sits in the package `fragments/<id>`; a non-sidecar's `api.ts` exports its `ID`", async () => {
   const ids = [...catalog.fragments.keys()];
-  expect(folders.filter((f) => !ids.includes(f))).toEqual([]);
   for (const id of ids) expect(existsSync(`${fragmentFolder(id)}/index.ts`), id).toBe(true);
   for (const [id, fragment] of catalog.fragments) {
     expect(id, id).toMatch(/^(system|org\.statewalker)\./);

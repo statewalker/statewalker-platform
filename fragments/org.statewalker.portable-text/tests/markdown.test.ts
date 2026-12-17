@@ -1,14 +1,10 @@
-// Markdown through the Portable Text editor and back (org.statewalker.portable-text/markdown.ts):
+// Markdown through the Portable Text editor and back (client/markdown.ts):
 // apps/files' portable-text-seed test, with the documents its browser storage was seeded with
 // (statewalker-root#827).
 import type { PortableTextBlock } from "@portabletext/editor";
 import { describe, expect, it } from "vitest";
-import {
-  blocksToMarkdown,
-  markdownToBlocks,
-  normalizeMarkdown,
-} from "../fragments/org.statewalker.portable-text/markdown.ts";
-import { blockTypes, schemaDefinition } from "../fragments/org.statewalker.portable-text/schema.ts";
+import { blocksToMarkdown, markdownToBlocks, normalizeMarkdown } from "../client/markdown.js";
+import { blockTypes, schemaDefinition } from "../client/schema.js";
 
 /** Blocks without their keys (regenerated on every parse): what must survive a round trip. */
 function structure(value: unknown): unknown {
