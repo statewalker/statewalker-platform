@@ -1059,7 +1059,11 @@ async function filesAppDataChecks(
       const prefix = "org.statewalker.apps.files:";
       localStorage.setItem(
         `${prefix}settings/org.statewalker.fragment-files`,
-        JSON.stringify({ showHidden: true, "editor.markdown": "portable-text" }),
+        // system.settings' stored form, as apps/files wrote it
+        JSON.stringify({
+          version: 1,
+          values: { showHidden: true, "editor.markdown": "portable-text" },
+        }),
       );
       localStorage.setItem(`${prefix}l10n/locale`, JSON.stringify("fr"));
       const root = await navigator.storage.getDirectory();

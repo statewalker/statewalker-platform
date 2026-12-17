@@ -6,9 +6,12 @@
 //   apps/files kept                                       filesApp gets
 //   OPFS org.statewalker.fragment-files/ (before the      a copy in pm-page-browser/, mounted as
 //     rename: org.statewalker.files/), Browser Storage      `browser` (file:///browser/a.md is
-//                                                           now resource://browser/a.md)
+//                                                           now resource://browser/a.md), or
+//                                                           browser-2, … when that name is taken
 //   localStorage org.statewalker.apps.files:              SetSetting, User scope:
-//     settings/org.statewalker.fragment-files               system.explorer/showHidden, foldersFirst;
+//     settings/org.statewalker.fragment-files (or           system.explorer/showHidden, foldersFirst;
+//       settings/org.statewalker.files), system.settings'
+//       stored form { version: 1, values }
 //       showHidden, foldersFirst, confirmDelete,            system.files/confirmDelete,
 //       editor.markdown, editor.associations                markdownEditor, associations (editor
 //                                                           ids renamed); defaultStorage dropped
@@ -19,8 +22,9 @@
 //                                                           its own password) is not read
 //
 // Not carried: the workbench layouts (they name file:// URIs and the old views) and the vault. The
-// old data is left as it was; a mark (`MIGRATED`, with the report) makes this run once. Each step
-// that fails is reported, and the others still run.
+// old data is left as it was. `MIGRATED` marks each part once done (the files, the settings, the
+// language, each S3 connection, added or its dialog cancelled), with the last report: a part that
+// failed (or the files, while this browser offers no OPFS) runs again on the next start.
 
 import { Mount } from "../fragments/system.files/api.ts";
 import { AddConnection } from "../fragments/system.s3/api.ts";
@@ -31,8 +35,8 @@ export const OLD_PREFIX = "org.statewalker.apps.files:";
 /** Set once the data was carried over: the report, as JSON. */
 export const MIGRATED = `${OLD_PREFIX}migrated-to/org.statewalker.app.files`;
 const OLD_FOLDERS = ["org.statewalker.fragment-files", "org.statewalker.files"];
-/** Where filesApp's `page-opfs` storage `browser` keeps its files (web/page-storages.ts). */
-const TARGET = "pm-page-browser";
+/** Where a `page-opfs` storage keeps its files: `pm-page-<root>` (web/page-storages.ts). */
+const TARGET = "pm-page-";
 
 const EDITORS: Record<string, string> = {
   markdown: "org.statewalker.markdown/editor",
@@ -68,16 +72,31 @@ interface StorageLike {
 
 export interface Report {
   at: string;
-  /** Files copied into the `browser` storage. */
+  /** Files copied into the browser storage this time. */
   files: number;
-  /** Files the target already had, kept as they were (paths). */
+  /** Entries the target already had (a file, or a folder of that name), kept as they were. */
   kept: string[];
-  /** The S3 connections added again (ids). */
+  /** The S3 connections added again this time (ids). */
   s3: string[];
+  /** The S3 connections whose dialog the person cancelled (ids): not asked again. */
+  declined: string[];
   /** Old values with no place in filesApp. */
   dropped: string[];
-  /** Steps that failed: `<command> <what>: <error>`. */
+  /** Steps that failed, run again on the next start: `<command> <what>: <error>`. */
   failed: string[];
+}
+
+/** What was carried over already, kept under `MIGRATED`: a part is marked once it is done. */
+interface Done {
+  /** The browser storage's project, once mounted. */
+  mounted?: string;
+  files?: true;
+  settings?: true;
+  locale?: true;
+  /** Each S3 connection's outcome. */
+  s3?: Record<string, "added" | "declined">;
+  /** The last run's report. */
+  report?: Report;
 }
 
 type Run = (command: { id: string }, args: object) => Promise<unknown>;
@@ -92,6 +111,18 @@ const json = (storage: StorageLike, key: string): unknown => {
   }
 };
 
+/** A fragment's settings as system.settings stored them, `{ version: 1, values }`, under its id
+ * or the id it had before the rename (`org.statewalker.<name>`). */
+const settingsOf = (storage: StorageLike, name: string): Record<string, unknown> | undefined => {
+  for (const id of [`org.statewalker.fragment-${name}`, `org.statewalker.${name}`]) {
+    const stored = json(storage, `${OLD_PREFIX}settings/${id}`) as
+      | { values?: Record<string, unknown> }
+      | undefined;
+    if (stored?.values && typeof stored.values === "object") return stored.values;
+  }
+  return undefined;
+};
+
 async function child(dir: DirectoryLike, name: string): Promise<DirectoryLike | undefined> {
   try {
     return await dir.getDirectoryHandle(name);
@@ -100,39 +131,40 @@ async function child(dir: DirectoryLike, name: string): Promise<DirectoryLike | 
   }
 }
 
-async function exists(dir: DirectoryLike, name: string): Promise<boolean> {
-  try {
-    await dir.getFileHandle(name);
-    return true;
-  } catch {
-    return false;
-  }
+/** Whether `dir` has an entry `name`, of either kind. */
+async function has(dir: DirectoryLike, name: string): Promise<boolean> {
+  for await (const entry of dir.values()) if (entry.name === name) return true;
+  return false;
 }
 
-/** Copies `from` into `to`, keeping what `to` already has. */
+/** Copies `from` into `to`, keeping what `to` already has; an entry that fails is reported and
+ * the copy goes on. */
 async function copy(from: DirectoryLike, to: DirectoryLike, report: Report, path = "") {
   for await (const entry of from.values()) {
     const at = `${path}${entry.name}`;
-    if (entry.kind === "directory") {
-      await copy(
-        entry,
-        await to.getDirectoryHandle(entry.name, { create: true }),
-        report,
-        `${at}/`,
-      );
-    } else if (await exists(to, entry.name)) {
-      report.kept.push(at);
-    } else {
-      const out = await (await to.getFileHandle(entry.name, { create: true })).createWritable();
-      await out.write(await entry.getFile());
-      await out.close();
-      report.files++;
+    try {
+      if (entry.kind === "directory") {
+        const target = (await has(to, entry.name))
+          ? await child(to, entry.name)
+          : await to.getDirectoryHandle(entry.name, { create: true });
+        if (target) await copy(entry, target, report, `${at}/`);
+        else report.kept.push(at); // a file of that name
+      } else if (await has(to, entry.name)) {
+        report.kept.push(at);
+      } else {
+        const out = await (await to.getFileHandle(entry.name, { create: true })).createWritable();
+        await out.write(await entry.getFile());
+        await out.close();
+        report.files++;
+      }
+    } catch (error) {
+      report.failed.push(`copy ${at}: ${(error as Error).message}`);
     }
   }
 }
 
 /** apps/files' settings as filesApp's (key, value), only those changed from apps/files' defaults. */
-function settingsOf(old: Record<string, unknown>, report: Report): [string, unknown][] {
+function platformSettings(old: Record<string, unknown>, report: Report): [string, unknown][] {
   const out: [string, unknown][] = [];
   if (old.showHidden === true) out.push(["system.explorer/showHidden", true]);
   if (old.foldersFirst === false) out.push(["system.explorer/foldersFirst", false]);
@@ -172,78 +204,121 @@ const S3_FIELDS = [
 
 /**
  * Carries apps/files' data in this browser into filesApp through `run` (the runtime's commands,
- * a page connected to answer their dialogs). Returns the report, or undefined when there is
- * nothing of apps/files here or it was carried over before.
+ * a page connected to answer their dialogs). Each part (the files, the settings, the language,
+ * each S3 connection) is marked once done; a part that failed runs again on the next start.
+ * `taken` gives the names (and mount points) of the runtime's projects, so the browser storage
+ * takes a free one. Returns this run's report, or undefined when there is nothing of apps/files
+ * here or everything was carried over before.
  */
 export async function migrateFilesAppData(o: {
   storage: StorageLike;
   opfs?: DirectoryLike;
   run: Run;
+  taken?: () => Promise<string[]>;
 }): Promise<Report | undefined> {
   const { storage, opfs, run } = o;
-  if (storage.getItem(MIGRATED) !== null) return undefined;
+  const done = (json(storage, MIGRATED) ?? {}) as Done;
+  done.s3 ??= {};
+
+  // what apps/files left here, and is not carried over yet
   let folder: DirectoryLike | undefined;
   for (const name of OLD_FOLDERS) if (opfs && !folder) folder = await child(opfs, name);
+  const files = settingsOf(storage, "files");
+  const locale = json(storage, `${OLD_PREFIX}l10n/locale`);
+  let connections: Record<string, unknown>[] = [];
+  const s3 = settingsOf(storage, "s3");
+  let s3Unreadable = false;
+  try {
+    const parsed = JSON.parse(String(s3?.connections ?? "[]"));
+    if (Array.isArray(parsed)) connections = parsed;
+  } catch {
+    s3Unreadable = true;
+  }
   const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i) ?? "");
-  if (!folder && !keys.some((k) => k.startsWith(OLD_PREFIX))) return undefined;
+  const oldFolderMaybe = !opfs && !done.files; // no OPFS this time: the files wait
+  if (!folder && !oldFolderMaybe && !keys.some((k) => k.startsWith(OLD_PREFIX) && k !== MIGRATED))
+    return undefined;
+  const todo = {
+    files: !!folder && !done.files,
+    settings: !!files && !done.settings,
+    locale: typeof locale === "string" && !!locale && !done.locale,
+    s3: connections.filter((c) => !done.s3?.[String(c.id)]),
+  };
+  if (!todo.files && !todo.settings && !todo.locale && !todo.s3.length && !s3Unreadable) {
+    if (json(storage, MIGRATED) === undefined && !oldFolderMaybe) {
+      storage.setItem(MIGRATED, JSON.stringify(done)); // nothing to carry: marked
+    }
+    return undefined;
+  }
 
   const report: Report = {
     at: new Date().toISOString(),
     files: 0,
     kept: [],
     s3: [],
+    declined: [],
     dropped: [],
     failed: [],
   };
+  if (s3Unreadable && !done.report) report.dropped.push("S3 connections: not JSON");
+  /** Runs a step: "ok", "declined" (a dialog cancelled) or "failed" (reported). */
   const step = async (what: string, command: { id: string }, args: object) => {
     try {
       const result = (await run(command, args)) as { cancelled?: boolean } | undefined;
-      if (result?.cancelled) throw new Error("cancelled");
-      return true;
+      return result?.cancelled ? "declined" : "ok";
     } catch (error) {
       report.failed.push(`${command.id} ${what}: ${(error as Error).message}`);
-      return false;
+      return "failed";
     }
   };
 
-  if (folder && opfs) {
-    try {
-      await copy(folder, await opfs.getDirectoryHandle(TARGET, { create: true }), report);
-    } catch (error) {
-      report.failed.push(`copy ${folder.name}: ${(error as Error).message}`);
+  if (todo.files && folder && opfs) {
+    const failedBefore = report.failed.length;
+    let name = done.mounted;
+    if (!name) {
+      const taken = new Set((await o.taken?.()) ?? []);
+      name = "browser";
+      for (let n = 2; taken.has(name); n++) name = `browser-${n}`;
     }
-    await step("browser", Mount, {
-      name: "browser",
-      backend: "page-opfs",
-      root: "browser",
-      title: "Browser Storage",
-    });
+    await copy(folder, await opfs.getDirectoryHandle(`${TARGET}${name}`, { create: true }), report);
+    if (!done.mounted) {
+      const mounted = await step(name, Mount, {
+        name,
+        backend: "page-opfs",
+        root: name,
+        title: "Browser Storage",
+      });
+      if (mounted === "ok") done.mounted = name;
+    }
+    if (done.mounted && report.failed.length === failedBefore) done.files = true;
   }
 
-  const files = json(storage, `${OLD_PREFIX}settings/org.statewalker.fragment-files`);
-  if (files && typeof files === "object")
-    for (const [key, value] of settingsOf(files as Record<string, unknown>, report))
+  if (todo.settings && files) {
+    const failedBefore = report.failed.length;
+    for (const [key, value] of platformSettings(files, report))
       await step(key, SetSetting, { key, value, scope: "user" });
-
-  const locale = json(storage, `${OLD_PREFIX}l10n/locale`);
-  if (typeof locale === "string" && locale)
-    await step(locale, SetLanguage, { locale, scope: "user" });
-
-  const s3 = json(storage, `${OLD_PREFIX}settings/org.statewalker.fragment-s3`) as
-    | { connections?: unknown }
-    | undefined;
-  let connections: Record<string, unknown>[] = [];
-  try {
-    const parsed = JSON.parse(String(s3?.connections ?? "[]"));
-    if (Array.isArray(parsed)) connections = parsed;
-  } catch {
-    report.dropped.push("S3 connections: not JSON");
+    if (report.failed.length === failedBefore) done.settings = true;
   }
-  for (const c of connections) {
+
+  if (todo.locale && typeof locale === "string") {
+    if ((await step(locale, SetLanguage, { locale, scope: "user" })) !== "failed")
+      done.locale = true;
+  }
+
+  for (const c of todo.s3) {
+    const id = String(c.id);
     const args = Object.fromEntries(S3_FIELDS.filter((f) => f in c).map((f) => [f, c[f]]));
-    if (await step(String(c.id), AddConnection, args)) report.s3.push(String(c.id));
+    const outcome = await step(id, AddConnection, args);
+    if (outcome === "ok") {
+      done.s3[id] = "added";
+      report.s3.push(id);
+    } else if (outcome === "declined") {
+      done.s3[id] = "declined";
+      report.declined.push(id);
+    }
   }
 
-  storage.setItem(MIGRATED, JSON.stringify(report));
+  done.report = report;
+  storage.setItem(MIGRATED, JSON.stringify(done));
   return report;
 }

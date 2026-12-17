@@ -523,6 +523,14 @@ async function boot() {
       storage: localStorage,
       opfs: opfs as unknown as DirectoryLike | undefined,
       run: (command, args) => rt("run", command.id, args),
+      taken: async () => {
+        const { projects } = (await rt("describe")) as {
+          projects: (string | { name: string; mountPoint?: string })[];
+        };
+        return projects.flatMap((p) =>
+          typeof p === "string" ? [p] : [p.name, p.mountPoint ?? p.name],
+        );
+      },
     }).then(
       (report) => report && console.info("apps/files' data carried over:", report),
       (error) => console.error("apps/files' data not carried over:", error),

@@ -2,7 +2,7 @@
 // the same origin (web/files-app-data.ts, statewalker-root#827): the Browser Storage's files (its
 // OPFS folder) into a page storage mounted as `browser`, its settings into the platform's, its
 // S3 connections re-added (their secret keys asked again: apps/files' vault is not readable
-// here). The old data stays where it was; a mark makes it run once.
+// here). The old data stays where it was; each part is marked once done.
 
 import { describe, expect, test } from "vitest";
 import { Mount } from "../fragments/system.files/api.ts";
@@ -111,6 +111,8 @@ const runner = () => {
   };
 };
 
+// system.settings' stored form (fragments/system.settings/src/settings.ts, `write`)
+const stored = (values: Record<string, unknown>) => ({ version: 1, values });
 const OLD_FILES = `${OLD_PREFIX}settings/org.statewalker.fragment-files`;
 const OLD_S3 = `${OLD_PREFIX}settings/org.statewalker.fragment-s3`;
 
@@ -144,7 +146,11 @@ describe("apps/files' data, carried into filesApp", () => {
     expect(report?.files).toBe(3);
     // the old folder is kept
     expect(await text(old, "welcome.md")).toBe("# Welcome\n");
-    expect(JSON.parse(s.getItem(MIGRATED) ?? "null")).toMatchObject({ files: 3 });
+    expect(JSON.parse(s.getItem(MIGRATED) ?? "null")).toMatchObject({
+      mounted: "browser",
+      files: true,
+      report: { files: 3 },
+    });
   });
 
   test("the folder's name before the fragment rename (org.statewalker.files) is read too", async () => {
@@ -174,14 +180,14 @@ describe("apps/files' data, carried into filesApp", () => {
 
   test("the settings move to the platform's keys and editor ids, for the user", async () => {
     const s = storage({
-      [OLD_FILES]: {
+      [OLD_FILES]: stored({
         showHidden: true,
         foldersFirst: false,
         confirmDelete: false,
         defaultStorage: "memory",
         "editor.markdown": "portable-text",
         "editor.associations": "*.txt=markdown, image/*=image, *.json=text, *.md=markdown-preview",
-      },
+      }),
       [`${OLD_PREFIX}l10n/locale`]: "fr",
     });
     const r = runner();
@@ -208,11 +214,11 @@ describe("apps/files' data, carried into filesApp", () => {
 
   test("an association to an editor filesApp lacks is dropped; defaults are not written", async () => {
     const s = storage({
-      [OLD_FILES]: {
+      [OLD_FILES]: stored({
         foldersFirst: true,
         "editor.markdown": "markdown",
         "editor.associations": "*.x=nope",
-      },
+      }),
     });
     const r = runner();
     const report = await migrateFilesAppData({ storage: s, opfs: new Dir(""), run: r.run });
@@ -231,32 +237,102 @@ describe("apps/files' data, carried into filesApp", () => {
       pathStyle: true,
       accessKeyId: "AKIA1",
     };
-    const s = storage({ [OLD_S3]: { connections: JSON.stringify([connection]) } });
+    const s = storage({ [OLD_S3]: stored({ connections: JSON.stringify([connection]) }) });
     const r = runner();
     const report = await migrateFilesAppData({ storage: s, opfs: new Dir(""), run: r.run });
     expect(r.calls).toEqual([[AddConnection.id, connection]]);
     expect(report?.s3).toEqual(["team"]);
   });
 
-  test("it runs once: the mark stops a second run; a failed step is reported, not fatal", async () => {
+  test("settings stored under the id before the fragment rename are read too", async () => {
+    const s = storage({
+      [`${OLD_PREFIX}settings/org.statewalker.files`]: stored({ confirmDelete: false }),
+    });
+    const r = runner();
+    await migrateFilesAppData({ storage: s, opfs: new Dir(""), run: r.run });
+    expect(r.calls).toEqual([
+      [SetSetting.id, { key: "system.files/confirmDelete", value: false, scope: "user" }],
+    ]);
+  });
+
+  test("each part is marked once it is done: a part that failed runs again, the others do not", async () => {
     const s = storage({
       [`${OLD_PREFIX}l10n/locale`]: "de",
-      [OLD_S3]: { connections: '[{"id":"x"}]' },
+      [OLD_S3]: stored({ connections: '[{"id":"x"},{"id":"y"}]' }),
     });
-    const failing = {
-      calls: 0,
-      run: async (command: { id: string }) => {
-        failing.calls++;
-        if (command.id === AddConnection.id) throw new Error("cancelled");
-        return {};
-      },
+    let down = true;
+    const calls: string[] = [];
+    const run = async (command: { id: string }, args: object) => {
+      calls.push(`${command.id} ${JSON.stringify(args)}`);
+      if (command.id === AddConnection.id && (args as { id: string }).id === "x" && down)
+        throw new Error("unavailable");
+      // the person cancels y's dialog: decided, not asked again
+      if (command.id === AddConnection.id && (args as { id: string }).id === "y")
+        return { cancelled: true };
+      return {};
     };
-    const report = await migrateFilesAppData({ storage: s, opfs: new Dir(""), run: failing.run });
-    expect(report?.failed).toEqual([`${AddConnection.id} x: cancelled`]);
-    const before = failing.calls;
-    expect(
-      await migrateFilesAppData({ storage: s, opfs: new Dir(""), run: failing.run }),
-    ).toBeUndefined();
-    expect(failing.calls).toBe(before);
+    const first = await migrateFilesAppData({ storage: s, opfs: new Dir(""), run });
+    expect(first?.failed).toEqual([`${AddConnection.id} x: unavailable`]);
+    expect(first?.declined).toEqual(["y"]);
+    down = false;
+    calls.length = 0;
+    const second = await migrateFilesAppData({ storage: s, opfs: new Dir(""), run });
+    expect(calls).toEqual([`${AddConnection.id} {"id":"x"}`]);
+    expect(second?.s3).toEqual(["x"]);
+    calls.length = 0;
+    expect(await migrateFilesAppData({ storage: s, opfs: new Dir(""), run })).toBeUndefined();
+    expect(calls).toEqual([]);
+  });
+
+  test("with no OPFS the files wait for a start that has it", async () => {
+    const s = storage({ [`${OLD_PREFIX}l10n/locale`]: "fr" });
+    const r = runner();
+    await migrateFilesAppData({ storage: s, run: r.run });
+    const opfs = new Dir("");
+    await put(
+      await opfs.getDirectoryHandle("org.statewalker.fragment-files", { create: true }),
+      "a.md",
+      "A",
+    );
+    r.calls.length = 0;
+    const report = await migrateFilesAppData({ storage: s, opfs, run: r.run });
+    expect(report?.files).toBe(1);
+    expect(r.calls.map(([id]) => id)).toEqual([Mount.id]);
+  });
+
+  test("a project named `browser` already there: the storage takes a free name", async () => {
+    const opfs = new Dir("");
+    await put(
+      await opfs.getDirectoryHandle("org.statewalker.fragment-files", { create: true }),
+      "a.md",
+      "A",
+    );
+    const r = runner();
+    await migrateFilesAppData({
+      storage: storage(),
+      opfs,
+      run: r.run,
+      taken: async () => ["notes", "browser"],
+    });
+    expect(r.calls).toContainEqual([
+      Mount.id,
+      { name: "browser-2", backend: "page-opfs", root: "browser-2", title: "Browser Storage" },
+    ]);
+    expect(await text(await opfs.getDirectoryHandle("pm-page-browser-2"), "a.md")).toBe("A");
+  });
+
+  test("an entry of the other kind in the target is kept; the copy goes on", async () => {
+    const opfs = new Dir("");
+    const old = await opfs.getDirectoryHandle("org.statewalker.fragment-files", { create: true });
+    await put(old, "x", "a file");
+    await put(old, "y.md", "Y");
+    await (await opfs.getDirectoryHandle("pm-page-browser", { create: true })).getDirectoryHandle(
+      "x",
+      { create: true },
+    );
+    const report = await migrateFilesAppData({ storage: storage(), opfs, run: runner().run });
+    expect(report?.kept).toEqual(["x"]);
+    expect(report?.failed).toEqual([]);
+    expect(await text(await opfs.getDirectoryHandle("pm-page-browser"), "y.md")).toBe("Y");
   });
 });
