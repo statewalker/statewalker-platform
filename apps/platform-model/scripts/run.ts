@@ -377,9 +377,22 @@ function makePng(width: number, height: number): Buffer {
  * close it. */
 type Connect = NonNullable<ServePageOptions["connect"]>;
 
+/** PeerShare's session origins on the loopback, `ps-<name>.localhost`: its session shell, from
+ * the build (statewalker/statewalker-platform#326). */
+const PEERSHARE_SESSIONS = {
+  match: /^ps-[a-z2-7]+\.localhost$/,
+  root: `${root}web/build/fragments/org.statewalker.peershare/assets/shell`,
+};
+
 /** The page (web/) on 127.0.0.1:`port`, the JSON API and connections through the host's. */
 const servePage = (port: number, fetch?: Fetcher, connect?: Connect): Promise<Server> =>
-  serveAppPage({ root, port, ...(fetch ? { fetch } : {}), ...(connect ? { connect } : {}) });
+  serveAppPage({
+    root,
+    port,
+    hosts: [PEERSHARE_SESSIONS],
+    ...(fetch ? { fetch } : {}),
+    ...(connect ? { connect } : {}),
+  });
 
 /** The sandbox application's page on this process's server, its runtime in a local host; `run`
  * runs a command of alice/sandbox as alice (scripts/sandbox.ts). */
@@ -394,6 +407,34 @@ async function serveSandbox(port: number) {
     close: () => server.close(),
     run: (command: string, args: object) => api("runtime", "alice/sandbox", "run", command, args),
   };
+}
+
+/** The PeerShare application's page on this process's server, its runtimes in a local host
+ * (scripts/peershare.ts); `api` calls a runtime's JSON API as the runtime itself. */
+async function servePeershare(port: number) {
+  const h = localHost(catalog);
+  const server = await servePage(port, h.fetch, async (name, kind, token) => {
+    const p = (await h.connectWith(token, name, kind)) as MessagePort;
+    return { port: p, close: () => p.close() };
+  });
+  const api = viaFetch(h.fetch);
+  return { close: () => server.close(), api };
+}
+
+/** The PeerShare scenario alone, in Chromium (`node scripts/run.ts peershare`). */
+async function runPeershare() {
+  const { peershareChecks } = await import("./peershare.ts");
+  await buildWeb();
+  const { chromium } = await import("playwright-core");
+  const browser = await (process.env.CHROME
+    ? chromium.launch({ executablePath: process.env.CHROME })
+    : chromium.launch({ channel: "chrome" }).catch(() => chromium.launch()));
+  try {
+    await peershareChecks(browser, `${root}data`, servePeershare);
+    console.log("\nOK: PeerShare works");
+  } finally {
+    await browser.close();
+  }
 }
 
 async function runBrowser() {
@@ -990,6 +1031,8 @@ async function runBrowser() {
     await attachChecks(browser);
     await filesAppDataChecks(browser);
     await sandboxChecks(browser, serveSandbox);
+    const { peershareChecks } = await import("./peershare.ts");
+    await peershareChecks(browser, `${root}data`, servePeershare);
     console.log(
       "   screenshots: data/browser.png, data/browser-phone.png, data/browser-pdf.png\n\nOK: the page works",
     );
@@ -1162,11 +1205,12 @@ const hosts: Record<string, () => Promise<void>> = {
   cellb: runCellb,
   bun: runBun,
   browser: runBrowser,
+  peershare: runPeershare,
   serve,
 };
 const run = hosts[host];
 if (!run)
   throw new Error(
-    `Unknown host "${host}": node, workerd, cloudflare, cellb, bun, browser or serve`,
+    `Unknown host "${host}": node, workerd, cloudflare, cellb, bun, browser, peershare or serve`,
   );
 await run();

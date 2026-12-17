@@ -33,7 +33,9 @@ vi.mock("../client/mesh/browser.js", async () => {
   };
 });
 
-const { activate, PeerShareGuest, PeerShareSharer, start } = await import("../client/client.js");
+const { activate, invitePageOf, PeerShareGuest, PeerShareSharer, start } = await import(
+  "../client/client.js"
+);
 const { pendingInvite } = await import("../client/page.js");
 const { PEERSHARE_GUEST, PEERSHARE_SHARER, ShowGuest, guestView, sharerView } = await import(
   "../src/api.js"
@@ -174,4 +176,12 @@ it("a page opened on an Invite opens the Guest view, and keeps the Invite from t
   run.mockClear();
   await start({ run } as never);
   expect(run).not.toHaveBeenCalled();
+});
+
+it("Invites open this page as anyone opens it: without the Sharer's runtime", () => {
+  expect(
+    invitePageOf(
+      new URL("http://127.0.0.1:8794/?host=server&runtime=alice/peershare&app=x#join=old"),
+    ),
+  ).toBe("http://127.0.0.1:8794/?host=server&app=x");
 });

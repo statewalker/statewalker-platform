@@ -16,6 +16,7 @@ const TOOLS = new Set([
   "@types/node",
   "@types/react",
   "@types/react-dom",
+  "@types/ws",
   "typescript",
   "wrangler",
 ]);

@@ -79,12 +79,22 @@ const say = (labels: Labels, key: string, params: Record<string, string> = {}) =
   (labels[key] ?? key).replace(/\{(\w+)\}/g, (_, p: string) => params[p] ?? "");
 
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);
+
+/** The page Invites open by default: this page as anyone opens it, without the runtime it names
+ * (a Guest's page opens the Guest's own) and without its fragment. */
+export function invitePageOf(page: URL): string {
+  const url = new URL(page.href);
+  url.searchParams.delete("runtime");
+  url.hash = "";
+  return url.href;
+}
+
 /** A browser dials a plain `ws://` relay only from a page on the loopback (development). */
 const makeMesh: MeshFactory = (user, settings) =>
   browserMesh({
     user,
     relayAddrs: settings.relayAddrs,
-    invitePage: settings.invitePage || `${location.origin}${location.pathname}${location.search}`,
+    invitePage: settings.invitePage || invitePageOf(new URL(location.href)),
     dev: LOOPBACK.has(location.hostname),
   });
 
