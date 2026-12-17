@@ -1389,7 +1389,7 @@ export class RuntimeCell {
 
   /** The owner's consent to a fragment in this runtime only; Block also removes it if installed
    * (its data is kept). */
-  consent(fragmentId: string, decision: Consent) {
+  async consent(fragmentId: string, decision: Consent) {
     if (!this.#catalog.fragments.has(fragmentId)) throw new Error(`No fragment "${fragmentId}"`);
     if (!CONSENTS.includes(decision))
       throw new Error(`Not a consent: "${String(decision)}" (allow, ask, block)`);
@@ -1397,7 +1397,7 @@ export class RuntimeCell {
     config.consent = { ...config.consent, [fragmentId]: decision };
     this.kv.put("config", config);
     if (decision === "block" && this.fragmentIds(config).includes(fragmentId))
-      this.remove(fragmentId);
+      await this.remove(fragmentId);
     return this.config.consent;
   }
 
