@@ -13,11 +13,11 @@ import {
   messages,
   Registry,
 } from "@statewalker/core.kernel";
+import { ID as IMAGE } from "@statewalker/fragment.image/api";
 import { ID as EXPLORER } from "@statewalker/system.explorer/api";
 import { beforeEach, expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
 import { notesApp } from "../apps/notes.ts";
-import { ID as IMAGE } from "../fragments/org.statewalker.image/api.ts";
 
 const CHAT = "com.example.chat";
 
