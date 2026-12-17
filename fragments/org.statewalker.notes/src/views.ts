@@ -5,6 +5,7 @@ import { act, bind, column, list, row, text } from "@statewalker/core.a2ui";
 import { type Provider, viewType, type Workspace } from "@statewalker/core.kernel";
 import { L10n } from "@statewalker/system.l10n/api";
 import {
+  AddNote,
   CopyNote,
   NOTES_TYPE,
   type Note,
@@ -46,6 +47,7 @@ export const views = (f: Link) => [
       "remove",
       "actions",
       "status",
+      "labels",
     ],
     async load(object, { workspace }) {
       const t = await textsOf(workspace);
@@ -74,10 +76,25 @@ export const views = (f: Link) => [
         })),
       );
       object.data.status ??= "";
+      // NoteEditor's (the client half's)
+      object.data.labels = {
+        add: t("view.add", "Add"),
+        placeholder: t("view.placeholder", "Write a note"),
+      };
     },
     components: () => [
-      column("root", ["title", "empty", "withCopy", "withoutCopy", "actions", "status"]),
+      column("root", [
+        "title",
+        "composer",
+        "empty",
+        "withCopy",
+        "withoutCopy",
+        "actions",
+        "status",
+      ]),
       text("title", bind("/title"), "h4"),
+      // the client half's component: CodeMirror to write a note, sent back by `add`
+      { id: "composer", component: "NoteEditor" },
       text("empty", bind("/empty"), "caption"),
       list("withCopy", "note", "/withCopy"),
       row("note", ["note.text", "note.copy", "note.remove"]),
@@ -93,6 +110,10 @@ export const views = (f: Link) => [
       text("status", bind("/status"), "caption"),
     ],
     actions: {
+      /** A note written in the NoteEditor. */
+      async add({ input, scope }) {
+        await scope.runtime.run(AddNote, { text: String(input.text ?? "") });
+      },
       /** Runs another fragment's action with the notes; its message shows in the status. */
       async action({ object, input, scope }) {
         const { workspace } = scope;

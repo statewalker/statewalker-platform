@@ -43,6 +43,8 @@ export default defineFragment({
   settings: defaults,
   requires: [L10n, Views, Workbench],
   server,
+  // its client half: NoteEditor, and the notes view's tab (client/client.tsx)
+  client: { source: "../client/client.tsx", components: ["NoteEditor"] },
   contributes: (f) => [
     provide(Notes, { level: "workspace", create: () => ({ list: () => f.server.list() }) }),
     ...views(f),
