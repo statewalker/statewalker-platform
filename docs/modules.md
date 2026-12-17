@@ -314,7 +314,7 @@ explorer plus `org.statewalker.peershare`; `test/peershare.test.ts` runs its com
 Service in a session origin of its own).
 The processes application (`apps/processes.ts`, statewalker-fsm's explorer and debugger as one,
 statewalker-root#792) is the workbench and `org.statewalker.fsm-process`; `test/processes-app.test.ts`
-holds the explorer's and the debugger's end-to-end tests on the fragment's engine.
+holds the explorer's and the debugger's end-to-end tests on the fragment's engine; the examples application (`processExamplesApp`, the fragment's `examples` set) runs fsm.process's examples (`test/process-examples.test.ts`) and DocSite's registered run (`test/docsite.test.ts`).
 **Uses.** Every module of this repository but `fragment.hello`.
 **Used by.** Nobody: an application. The products move into `apps/` beside it (#762 step 6).
 

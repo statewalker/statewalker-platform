@@ -123,8 +123,8 @@ Node, CellB in a browser tab, and the Cloudflare deployment under `wrangler dev`
     refused then one uploaded, its summary read, approved; Pair's sub-processes; the debugger's
     panels (#786): Steps started paused from its definition, stepped, stopped at a breakpoint with
     a watch and a console query, then run to its end; with an edge, a writer may not terminate and
-    a reader may not start. Below, "The processes application", says what is ported and what is
-    not.
+    a reader may not start; then the examples application's Triage, its agent's question
+    answered. Below, "The processes application", says what is ported and what is not.
 
 In the browser run, the Files application's page is then driven by clicks, with an agent
 connected to the same runtime (steps 16–22):
@@ -170,7 +170,9 @@ Screenshots go to `data/browser.png`, `data/browser-phone.png`, `data/browser-pd
 (statewalker/statewalker-root#792; one application, decided on #645 Q2): the workbench and the
 fragment [org.statewalker.fsm-process](../../fragments/org.statewalker.fsm-process).
 The fragment runs statewalker-fsm's engine (#785), and the debugger's panels are workbench views
-(#786).
+(#786). `processExamplesApp` (`org.statewalker.app.process-examples`) is the same application on
+the fragment's `examples` library set: fsm.process's example processes, their agents played by
+their scripted stand-ins, and DocSite's registered run, imported with `import-run`.
 
 Ported, on the fragment's engine and statewalker-fsm's apps' processes (and the fragment's own
 `review` and `greet`), each test named after the one it ports: in process in
@@ -180,21 +182,21 @@ browser's page by clicks as step 28.
 | statewalker-fsm test | Here |
 |---|---|
 | explorer: lists the library and starts a process from a form generated from its parameter schema | ported (a required parameter refused) |
-| explorer: answers requests of every kind: questions, files, approval, with a file preview | ported (Expense: its questions, a file refused then one uploaded, the summary previewed, approved); the files are read, not downloaded as a zip or tar.gz archive |
-| explorer: downloads an ended run's files once its views are gone (a restart) | ported (read from the run's store after every object slept) |
+| explorer: answers requests of every kind: questions, files, approval, with a file preview | ported (Expense: its questions, a file refused then one uploaded, the summary previewed, approved; its files downloaded as a zip and a tar.gz archive) |
+| explorer: downloads an ended run's files once its views are gone (a restart) | ported (the zip archive, after every object slept) |
 | explorer: declines a request with a reason | ported (review and Expense) |
 | explorer: shows a run's sub-processes, each with its own request to answer | ported (Pair) |
 | explorer: shows a run in the graph view, its active state highlighted | ported as the run's model: its chart and the token's path (the page lists the active states; no graph is drawn) |
 | explorer: terminates a run | ported (an owner's act; Terminate behind an AlertDialog) |
 | explorer: keeps its runs across a reload | ported |
 | explorer: resumes the runs left running by a restart, so their requests can be answered | ported (every object put to sleep) |
-| explorer: keeps no git reflog in its run repositories; skips a run another tab advances (Web Locks) | not ported: the browser page's own engine on OPFS; here the engine is the fragment instance's, one per app runtime, its lock the instance |
+| explorer: keeps no git reflog in its run repositories; skips a run another tab advances (Web Locks) | out of scope: the browser page's own engine on OPFS (statewalker-fsm's libraries); here the engine is the fragment instance's, one per app runtime, its lock the instance |
 | debugger: opens a definition without a run, its chart and no history; Start paused opens the run paused | ported |
 | debugger: drives Run control at the live edge, and moves the cursor behind it | ported |
 | debugger: goes live again from behind the edge, and runs the run to its end | ported |
 | debugger: stops at a breakpoint, shows watches, and evaluates the console | ported |
 | debugger: answers a run's request from the debugger, and the run goes on | ported (the request answered on the run's view) |
-| debugger: downloads an instance's files as they were at a history entry | ported (each file read at its history entry) |
+| debugger: downloads an instance's files as they were at a history entry | ported (the zip archive at each history entry) |
 | debugger: reopens a run left waiting after its engine restarted, and the run goes on | ported |
 | debugger: restarts from the cursor: the alternative run opens, live | ported |
 | debugger: cancels a live run; terminates a live run | ported |
@@ -202,8 +204,9 @@ browser's page by clicks as step 28.
 | debugger: shows a run's sub-processes in the run tree, and the picked one's data | ported (Trio) |
 | debugger: groups a run's many sub-processes in the run tree and the timeline | ported (Crowd) |
 | debugger: places each panel in a tab of its own, all following the picked state | ported (each panel a workbench view) |
-| debugger: builds every control from the shared components (three tests) | not ported as such: the panels are the fragment's own, on the shadcn kit (`tests/client.test.tsx`) |
-| explorer and debugger: `examples.test.ts` (fsm.process's example processes run to their end); debugger: `docsite.test.ts` | not ported: their processes (agents, the DocSite example) are not in the fragment's library |
+| debugger: builds every control from the shared components (three tests) | out of scope: they test statewalker-fsm's own renderer; the fragment's panels are its own, on the shadcn kit (`tests/client.test.tsx`) |
+| explorer and debugger: `examples.test.ts` (each example runs to its end, answered in the Requests panel) | ported in [test/process-examples.test.ts](test/process-examples.test.ts), on the examples application (the fragment's `examples` set; agents played by their scripted stand-ins); Triage on every host too |
+| debugger: `docsite.test.ts` (DocSite's registered run: a breakpoint on a section's Draft, failed sections parked and retried, the publish approval, back on the timeline and restart) | ported in [test/docsite.test.ts](test/docsite.test.ts) (the registered run imported with `import-run`), in process; its "zooms the timeline, and no two labels on a row overlap" tests statewalker-fsm's own timeline renderer, not ported |
 
 
 ## How to run it
