@@ -22,45 +22,13 @@ jobs:
       # (a minor on 0.x). statewalker-platform is layer L4; the check reads only this project's own packages,
       # so it does not wait for the layers below (statewalker/statewalker-root#69).
       api-diff: true
-      # apps/assistant's seam-2 tests drive Chromium through playwright (pinned in the catalog,
-      # which fixes the browser revision); the runner has no browsers, so install that one first.
-      setup: pnpm --filter @statewalker/assistant.app exec playwright install --with-deps chromium
+      # apps/sandbox's tests drive Chromium through playwright (pinned in the catalog, which fixes
+      # the browser revision); the runner has no browsers, so install that one first.
+      setup: pnpm --filter @statewalker/sandbox.app exec playwright install --with-deps chromium
 
-  # Seam 2 of the old apps' runtimes (statewalker/statewalker-root#735, spec #732): assistant's
-  # server halves on serveFragment, through /runtimes/ (statewalker-root#736), on CellB Node
-  # (CellB 0.26, the alias @statewalker/cellb-ingress, until #172). apps/notes' and
-  # apps/template's seam 2 and server-half jobs went with them: both run on the platform
-  # (statewalker-root#831, #763), whose app runtimes run on every host in the `platform-model`
-  # jobs below (statewalker-root#738).
-  seam2:
-    name: seam 2 (${{ matrix.runtime }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        runtime: [cellb-node]
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: pnpm/action-setup@v6
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "24"
-          cache: pnpm
-
-      - name: Install
-        run: pnpm install --frozen-lockfile
-
-      # The Workers import kernel-legacy.core's dist.
-      - name: Build kernel-legacy.core and the packages it uses
-        run: pnpm --filter "@statewalker/kernel-legacy.core..." run build
-
-      - name: Seam 2 of assistant on ${{ matrix.runtime }}
-        run: pnpm --filter @statewalker/assistant.app run test:seam2
+  # The old apps' seam 2 and server-half jobs went with them: notes, template and assistant run on
+  # the platform (statewalker-root#831, #845, #847), whose app runtimes run on every host in the
+  # `platform-model` jobs below (statewalker-root#738).
 
   # apps/platform-model, the platform's code base begun as a prototype (statewalker-root ADR
   # 2026-12-14-prototype-is-the-platform, statewalker/statewalker-root#747), in the pnpm workspace
@@ -157,7 +125,7 @@ jobs:
   # breaking line), then opens or updates the "chore: version packages" pull request. Never
   # publishes.
   version:
-    needs: [ci, seam2, platform-model]
+    needs: [ci, platform-model]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     concurrency:
