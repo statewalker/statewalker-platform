@@ -16,7 +16,16 @@
 // in the tree, no column resizing.
 
 import { grantFolder, pageStorages, run } from "@statewalker/core.page.browser";
-import { Refresh } from "@statewalker/system.explorer/api";
+import {
+  dragProps,
+  runOn,
+  useCoarse,
+  useContextMenu,
+  useDrop,
+  useModel,
+  useNarrow,
+  useT,
+} from "@statewalker/core.workbench.view-shadcn";
 import {
   Button,
   cn,
@@ -28,18 +37,9 @@ import {
 } from "@statewalker/ui.view.shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useRef, useState } from "react";
+import { Refresh } from "../src/api.js";
 import { mountBrowserStorage, mountLocalFolder } from "./page-storages.js";
 import { type LongPress, longPress } from "./touch.js";
-import {
-  dragProps,
-  runOn,
-  useCoarse,
-  useContextMenu,
-  useDrop,
-  useModel,
-  useNarrow,
-  useT,
-} from "./workbench.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
 type Json = any;

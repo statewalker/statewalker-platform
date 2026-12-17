@@ -7,16 +7,18 @@
 //   - the chrome: the workbench object's surface, drawn in the header as the menu bar, with its
 //     dialogs and notifications (workbench.tsx); the settings object, while open, as a modal
 //     (settings-dialog.tsx);
-//   - the layout: DockView, themed by the same shadcn tokens (web/styles.css). The explorer is a
-//     panel on the left, File Properties on the right, every other surface a panel in the
-//     editors' group. Closing a panel runs the object's `close` action: it closes for every
+//   - the layout: DockView, themed by the same shadcn tokens (web/styles.css). Where a surface
+//     goes is what its fragment's client half says (core.a2ui's `SurfaceInfo`, surfaces.ts): a
+//     side column on the left (the explorer), an aside on the right (File Properties), the
+//     settings dialog, or, by default, the editors' group. Closing a panel runs the object's `close` action: it closes for every
 //     connection, as the objects are shared. A surface the hub deletes closes its panel;
 //   - phones (#635): below 768 px wide, or below 1024 and 480 high (landscape), no docking: one
 //     surface at a time, chosen in a tab strip; on a touch screen 44 px targets and long presses.
 //
-// What only a page can do it does itself, as items of the menus: mount a folder the person picks
-// or a directory of this browser's private storage, re-grant access. Those storages the page
-// serves to the runtime, on every host (page-storages.ts).
+// What only a page can do it does itself, as items of the menus the client halves give (the
+// explorer's: mount a folder the person picks, re-grant access) and its own (lock the vault). The
+// storages this browser holds the page serves to the runtime, on every host
+// (@statewalker/core.page.browser).
 
 import type { ClientModule } from "@statewalker/core.a2ui";
 import { folderHandles } from "@statewalker/core.host.browser";
@@ -43,8 +45,6 @@ import {
   run,
   servePageStorages,
 } from "@statewalker/core.page.browser";
-import { isExplorerId, MOUNTS_VIEW, Refresh, ShowExplorer } from "@statewalker/system.explorer/api";
-import { WriteFile } from "@statewalker/system.files/api";
 import { ShowWorkbench } from "@statewalker/system.workbench/api";
 import type { PointMenuEntry } from "@statewalker/ui.view.shadcn";
 import { Badge, Button, cn, fileIconName, Icon, setAssetBase } from "@statewalker/ui.view.shadcn";
@@ -72,58 +72,38 @@ import {
 } from "react";
 import { createRoot } from "react-dom/client";
 import { pageRegistry } from "./components.js";
-import { mountBrowserStorage, mountLocalFolder } from "./page-storages.js";
+import { pageItems, pageSurfaces } from "./surfaces.js";
 import { VaultDialog } from "./vault.js";
 import { PageItems, PageTexts, runOn, useModel, useNarrow, useT } from "./workbench.js";
 
-const EXPLORER = "explorer";
-const PROPERTIES = "properties";
 const WORKBENCH = "workbench";
 const SETTINGS = "settings";
 /** Surfaces that are not panels: the workbench is the header's menu bar, settings a dialog, and
- * the views its groups show (the mounts) are drawn inside it. */
-const IN_SETTINGS = new Set([MOUNTS_VIEW]);
-const notPanel = (id: string) => id === WORKBENCH || id === SETTINGS || IN_SETTINGS.has(id);
+ * the views a client half places in it (the explorer's mounts) are drawn inside it. */
+const notPanel = (id: string) =>
+  id === WORKBENCH || id === SETTINGS || pageSurfaces.info(id)?.zone === "settings";
+const zoneOf = (id: string) => pageSurfaces.info(id)?.zone ?? "main";
 const MirrorCtx = createContext<SurfaceMirror | undefined>(undefined);
+/** The project whose files' tabs need not name it (`PageOptions.homeProject`). */
+let HOME_PROJECT: string | undefined;
+/** The application's name in the header (`PageOptions.brand`). */
+let BRAND = "";
 
-/** "editor:resource://notes/docs/a.md#system.files/text-editor" -> "docs/a.md · text-editor" */
-const TITLES: Record<string, [key: string, english: string]> = {
-  [EXPLORER]: ["panel.explorer", "Explorer"],
-  [PROPERTIES]: ["panel.properties", "Properties"],
-  storages: ["panel.storages", "S3 Storages"],
-};
+/** A tab's title: what the surface's client half says, else an editor's file
+ * ("editor:resource://notes/docs/a.md#system.files/text-editor" -> "docs/a.md · text-editor"). */
 const titleOf = (surfaceId: string, t: ReturnType<typeof useT>, client?: ClientStub) => {
-  const known = TITLES[surfaceId];
-  if (known) return t(...known);
-  if (isExplorerId(surfaceId))
-    return String(
-      // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
-      (client?.model(surfaceId) as any)?.labels?.title ??
-        t("panel.explorerN", "Explorer {n}", { n: Number(surfaceId.slice(9)) }),
-    );
-  if (surfaceId.startsWith("panel-"))
-    return t("panel.files", "Panel {n}", { n: Number(surfaceId.slice(6)) });
-  // a file of another project than the default one ("notes") says which
+  const known = pageSurfaces.title(surfaceId, client?.model(surfaceId), t);
+  if (known !== undefined) return known;
+  // a file of another project than the home one says which
   const m = surfaceId.match(/^editor:resource:\/\/([^/]+)\/([^#]+)(?:#.*\/(.*))?$/);
   return m
-    ? `${m[2]}${m[1] !== "notes" ? ` · ${m[1]}` : ""}${m[3] ? ` · ${m[3]}` : ""}`
+    ? `${m[2]}${m[1] !== HOME_PROJECT ? ` · ${m[1]}` : ""}${m[3] ? ` · ${m[3]}` : ""}`
     : surfaceId;
 };
 
-/** A tab's icon: what the surface shows (an editor, its file's type). */
-const ICONS: Record<string, string> = {
-  [EXPLORER]: "files",
-  [PROPERTIES]: "info",
-  storages: "cloud",
-  mounts: "hard-drive",
-};
+/** A tab's icon: what its client half says, else its file's type. */
 const iconOf = (surfaceId: string) =>
-  ICONS[surfaceId] ??
-  (isExplorerId(surfaceId)
-    ? "folder-tree"
-    : surfaceId.startsWith("panel-")
-      ? "columns-2"
-      : fileIconName(surfaceId.replace(/#.*$/, "")));
+  pageSurfaces.info(surfaceId)?.icon ?? fileIconName(surfaceId.replace(/#.*$/, ""));
 
 /** A panel's tab: DockView's default tab (its classes), with the surface's icon. */
 function SurfaceTab({ api, params }: IDockviewPanelHeaderProps<{ surfaceId: string }>) {
@@ -206,25 +186,26 @@ function Dock({ mirror, client }: { mirror: SurfaceMirror; client: ClientStub })
     if (!api) return;
     for (const id of ids) {
       if (api.getPanel(id)) continue;
-      const editor = api.panels.find((p) => !isExplorerId(p.id) && p.id !== PROPERTIES);
-      const explorer = api.getPanel(EXPLORER);
-      // another explorer goes under the last one, in the explorers' column
-      const lastExplorer = api.panels.filter((p) => isExplorerId(p.id)).pop();
+      const editor = api.panels.find((p) => zoneOf(p.id) === "main");
+      const homeId = pageSurfaces.home();
+      const home = homeId ? api.getPanel(homeId) : undefined;
+      // another side view goes under the last one, in the side column
+      const lastSide = api.panels.filter((p) => zoneOf(p.id) === "side").pop();
+      const zone = zoneOf(id);
+      const info = pageSurfaces.info(id);
       const position =
-        id === EXPLORER
-          ? editor && { referencePanel: editor.id, direction: "left" as const }
-          : isExplorerId(id)
-            ? lastExplorer
-              ? { referencePanel: lastExplorer.id, direction: "below" as const }
-              : editor && { referencePanel: editor.id, direction: "left" as const }
-            : id === PROPERTIES
-              ? (editor ?? explorer) && {
-                  referencePanel: (editor ?? explorer)?.id as string,
-                  direction: "right" as const,
-                }
-              : editor
-                ? { referencePanel: editor.id, direction: "within" as const }
-                : explorer && { referencePanel: EXPLORER, direction: "right" as const };
+        zone === "side"
+          ? info?.home || !lastSide
+            ? editor && { referencePanel: editor.id, direction: "left" as const }
+            : { referencePanel: lastSide.id, direction: "below" as const }
+          : zone === "aside"
+            ? (editor ?? home) && {
+                referencePanel: (editor ?? home)?.id as string,
+                direction: "right" as const,
+              }
+            : editor
+              ? { referencePanel: editor.id, direction: "within" as const }
+              : home && { referencePanel: home.id, direction: "right" as const };
       api.addPanel({
         id,
         component: "surface",
@@ -233,9 +214,11 @@ function Dock({ mirror, client }: { mirror: SurfaceMirror; client: ClientStub })
         params: { surfaceId: id },
         ...(position ? { position } : {}),
       });
-      if (id === EXPLORER || (!editor && explorer))
-        api.getPanel(EXPLORER)?.group.api.setSize({ width: 340 });
-      if (id === PROPERTIES) api.getPanel(PROPERTIES)?.group.api.setSize({ width: 300 });
+      const homeWidth = homeId ? pageSurfaces.info(homeId)?.width : undefined;
+      if (homeId && homeWidth && (id === homeId || (!editor && home)))
+        api.getPanel(homeId)?.group.api.setSize({ width: homeWidth });
+      if (zone === "aside" && info?.width)
+        api.getPanel(id)?.group.api.setSize({ width: info.width });
     }
     for (const panel of api.panels)
       if (!ids.includes(panel.id)) {
@@ -249,11 +232,12 @@ function Dock({ mirror, client }: { mirror: SurfaceMirror; client: ClientStub })
   useEffect(() => {
     for (const panel of api?.panels ?? []) panel.api.setTitle(titleOf(panel.id, t, client));
   }, [api, useContext(PageTexts)]);
-  // An explorer's title is its view's (it names its folder), known once its model arrives.
+  // A title computed from the view's model (an explorer names its folder), known once it arrives.
   useEffect(
     () =>
       client.onChange((id) => {
-        if (isExplorerId(id)) api?.getPanel(id)?.api.setTitle(titleOf(id, t, client));
+        if (typeof pageSurfaces.info(id)?.title === "function")
+          api?.getPanel(id)?.api.setTitle(titleOf(id, t, client));
       }),
     [api, client, t],
   );
@@ -270,7 +254,7 @@ function Dock({ mirror, client }: { mirror: SurfaceMirror; client: ClientStub })
   // A panel the person closes: the object's `close` (the explorer only hides).
   useEffect(() => {
     const off = api?.onDidRemovePanel((panel) => {
-      if (closing.delete(panel.id) || panel.id === EXPLORER) return;
+      if (closing.delete(panel.id) || pageSurfaces.info(panel.id)?.home) return;
       if (client.surface(panel.id)) void client.run(panel.id, { name: "close" });
     });
     return () => off?.dispose();
@@ -291,7 +275,8 @@ function Dock({ mirror, client }: { mirror: SurfaceMirror; client: ClientStub })
 function Stack({ mirror, client }: { mirror: SurfaceMirror; client: ClientStub }) {
   const t = useT();
   const ids = useSurfaceIds(mirror);
-  const [active, setActive] = useState(EXPLORER);
+  const home = pageSurfaces.home() ?? "";
+  const [active, setActive] = useState(home);
   useFocus(client, (id) => ids.includes(id) && setActive(id));
   const [seen, setSeen] = useState<string[]>([]);
   // the view on screen, told to the runtime (File Properties shows its file)
@@ -299,12 +284,12 @@ function Stack({ mirror, client }: { mirror: SurfaceMirror; client: ClientStub }
     if (client.surface(WORKBENCH)) runOn(client, WORKBENCH, "activate", { id: active });
   }, [active, client]);
   useEffect(() => {
-    const added = ids.filter((id) => !seen.includes(id) && id !== EXPLORER);
+    const added = ids.filter((id) => !seen.includes(id) && id !== home);
     const last = added.at(-1);
     if (last) setActive(last);
-    else if (!ids.includes(active)) setActive(EXPLORER);
+    else if (!ids.includes(active)) setActive(ids.includes(home) ? home : (ids[0] ?? home));
     setSeen(ids);
-  }, [ids, seen, active]);
+  }, [ids, seen, active, home]);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <nav
@@ -319,7 +304,10 @@ function Stack({ mirror, client }: { mirror: SurfaceMirror; client: ClientStub }
             className={cn(id === active && "bg-background shadow-xs")}
             onClick={() => setActive(id)}
           >
-            {id === EXPLORER ? t("stack.files", "Files") : titleOf(id, t)}
+            {(() => {
+              const short = pageSurfaces.info(id)?.shortTitle;
+              return short ? t(...short) : titleOf(id, t);
+            })()}
           </Button>
         ))}
       </nav>
@@ -330,15 +318,11 @@ function Stack({ mirror, client }: { mirror: SurfaceMirror; client: ClientStub }
   );
 }
 
-type Grantable = FileSystemDirectoryHandle & {
-  requestPermission(o: { mode: string }): Promise<string>;
-};
-
 function Header({ children }: { children: React.ReactNode }) {
   const t = useT();
   return (
     <header className="flex flex-wrap items-center gap-2 border-b bg-sidebar px-3 py-1.5">
-      <strong className="mr-2 text-sm font-semibold">Files</strong>
+      <strong className="mr-2 text-sm font-semibold">{BRAND}</strong>
       {children}
       <span className="ml-auto flex items-center gap-2 max-md:hidden">
         <Badge variant="secondary">
@@ -350,44 +334,23 @@ function Header({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** What only a page can do, as menu items: mount the storages this browser holds (a folder the
- * person picks is a user gesture), re-grant access to the picked folders after a reload. */
+/** What only a page can do, as menu items: the client halves' (the explorer mounts the storages
+ * this browser holds; a folder the person picks is a user gesture) and the page's own (lock the
+ * vault). */
 function usePageItems(): Record<string, PointMenuEntry[]> {
   const t = useT();
+  const given = pageItems.all();
+  const entries = (menu: string): PointMenuEntry[] =>
+    (given[menu] ?? []).map((item) => ({
+      label: t(...item.label),
+      ...(item.icon ? { icon: item.icon } : {}),
+      onSelect: () => void item.run(),
+    }));
+  const menus = Object.fromEntries(Object.keys(given).map((menu) => [menu, entries(menu)]));
   return {
+    ...menus,
     file: [
-      ...(pageStorages.local
-        ? [
-            {
-              label: t("menu.mountLocal", "Mount a Local Folder…"),
-              icon: "laptop",
-              onSelect: () => void mountLocalFolder(),
-            },
-          ]
-        : []),
-      ...(pageStorages.opfs
-        ? [
-            {
-              label: t("menu.mountBrowser", "Mount Browser Storage"),
-              icon: "app-window",
-              onSelect: () => void mountBrowserStorage(),
-            },
-          ]
-        : []),
-      ...(pageStorages.local
-        ? [
-            {
-              label: t("menu.grantAgain", "Grant Folder Access Again"),
-              onSelect: async () => {
-                for (const key of await folderHandles.keys())
-                  await ((await folderHandles.get(key)) as Grantable).requestPermission({
-                    mode: "readwrite",
-                  });
-                await run(Refresh, {});
-              },
-            },
-          ]
-        : []),
+      ...(menus.file ?? []),
       {
         label: t("menu.lockVault", "Lock Vault"),
         icon: "lock",
@@ -436,13 +399,15 @@ function Shell({ client, registry }: AppProps) {
   );
   const items = usePageItems();
   const ids = useSurfaceIds(mirror);
-  // The explorer panel, closed by the person, comes back with View > Explorer: a fresh layout.
+  // The home panel (the explorer), closed by the person, comes back with its view: a fresh layout.
   const [dockKey, setDockKey] = useState(0);
-  const explorerOpen = useRef(true);
+  const homeOpen = useRef(true);
   useEffect(() => {
-    const open = ids.includes(EXPLORER);
-    if (open && !explorerOpen.current) setDockKey((k) => k + 1);
-    explorerOpen.current = open;
+    const home = pageSurfaces.home();
+    if (!home) return;
+    const open = ids.includes(home);
+    if (open && !homeOpen.current) setDockKey((k) => k + 1);
+    homeOpen.current = open;
   }, [ids]);
   return (
     <MirrorCtx.Provider value={mirror}>
@@ -470,13 +435,19 @@ function Shell({ client, registry }: AppProps) {
   );
 }
 
-async function boot(seed: Readonly<Record<string, string>>, afterStart: PageOptions["afterStart"]) {
+async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["afterStart"]) {
+  const start = (): PageStart => ({
+    rt,
+    run,
+    hasOpfs: !!pageStorages.opfs,
+    application: APPLICATION,
+  });
   try {
     await rt("describe");
   } catch {
     const [owner] = RUNTIME.split("/");
     await rt("create", { id: RUNTIME, owner, application: APPLICATION });
-    for (const [uri, text] of Object.entries(seed)) await run(WriteFile, { uri, text });
+    await onCreate?.(start());
   }
   // Attach (statewalker/statewalker-root#739): the snapshot names the fragments' client halves.
   // Each defines its components before the first surface arrives, and gives the adapters it
@@ -485,11 +456,13 @@ async function boot(seed: Readonly<Record<string, string>>, afterStart: PageOpti
   const page = pageRegistry(link);
   const snapshot = (await rt("attach")) as AttachSnapshot;
   const halves: ClientHalf[] = [];
+  const starts: NonNullable<ClientModule["start"]>[] = [];
   for (const { id, module } of snapshot.clients) {
     const url = new URL(module, BASE).href; // the build holds the client halves
     const half = (await import(/* @vite-ignore */ url)) as ClientModule;
     half.activate?.(page);
     halves.push({ id, contributes: half.contributes });
+    if (half.start) starts.push(half.start);
   }
   const attached = attachWorkspace(snapshot, link, halves);
   // what the runtime reports (another tab's write, an agent's): this page's memos recompute
@@ -525,9 +498,10 @@ async function boot(seed: Readonly<Record<string, string>>, afterStart: PageOpti
     <App client={client} registry={page.registry} />,
   );
   await run(ShowWorkbench, {});
-  await run(ShowExplorer, {});
+  // what the client halves do once the page runs (the explorer opens itself)
+  for (const begin of starts) await begin({ run: link.run, content });
   // what the application does once the page runs (apps/files' data carried over, for one)
-  await afterStart?.({ rt, run, hasOpfs: !!pageStorages.opfs, application: APPLICATION });
+  await afterStart?.(start());
 }
 
 // For the scenario run in a browser (scripts/run.ts browser): the same JSON API as every other
@@ -537,12 +511,17 @@ const bridged: Port[] = [];
 
 /** What an application's page entry (web/main.tsx) gives: where its build is (`base`: the entry's
  * own URL, as `new URL(".", import.meta.url)`), its default runtime and application (the address's
- * `?runtime=` and `?app=` win), and the files a new runtime starts with. */
+ * `?runtime=` and `?app=` win), what it does with a runtime it has just created (seed files), and
+ * the project whose files' tabs need not name it. */
 export interface PageOptions {
   base: URL;
   runtime: string;
   application: string;
-  seed?: Readonly<Record<string, string>>;
+  /** Runs once when the page creates its runtime: an application's first data. */
+  onCreate?(page: PageStart): Promise<void> | void;
+  homeProject?: string;
+  /** The application's name, in the header. */
+  brand?: string;
   /** Runs once the page shows its runtime: an application's own start (it may carry data over). */
   afterStart?(page: PageStart): Promise<void> | void;
 }
@@ -562,10 +541,14 @@ export function startPage({
   base,
   runtime,
   application,
-  seed = {},
+  onCreate,
+  homeProject,
+  brand,
   afterStart,
 }: PageOptions): void {
   configurePage({ base, runtime, application });
+  HOME_PROJECT = homeProject;
+  BRAND = brand ?? "";
   // Asset icons are files of the build.
   setAssetBase(base);
   Object.assign(window, {
@@ -582,7 +565,7 @@ export function startPage({
       },
       send: (id: number, data: string) => bridged[id]?.postMessage(data),
       handles: folderHandles,
-      booted: BOOT ? boot(seed, afterStart) : Promise.resolve(),
+      booted: BOOT ? boot(onCreate, afterStart) : Promise.resolve(),
     },
   });
 }

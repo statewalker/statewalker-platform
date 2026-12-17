@@ -16,6 +16,8 @@ import { views } from "./views.js";
 export default defineFragment({
   id: S3,
   version: "1.0.0",
+  // the storages page's tab in the platform's page (src/client.ts)
+  client: { source: "client.ts", components: [] },
   title: "S3 Storages",
   requires: [ProjectFiles, Views, Workbench, L10n],
   contributes: () => [

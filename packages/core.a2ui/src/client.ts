@@ -49,6 +49,57 @@ export interface ClientRenderer {
    * bindings (a type it has no schema for renders a fallback). */
   // biome-ignore lint/suspicious/noExplicitAny: each component declares its own props
   define(name: string, render: ComponentRender<any>, props: readonly string[]): void;
+  /** Defines a component type drawn by the page's own renderer, in its tree: for the platform's
+   * page (core.workbench.view-shadcn) a React component of webrun-views-react
+   * (`ComponentProps`) that draws its view object's whole data model. Optional: a page without
+   * one only takes `define`. */
+  component?(name: string, component: unknown): void;
+  /** Describes the surfaces of the fragment's views to the page: their tabs' titles and icons,
+   * and where the page places them (statewalker/statewalker-root#836: the page names no
+   * fragment's views). */
+  surface?(info: SurfaceInfo): void;
+  /** Adds menu items only a page can run (a folder picker needs a user gesture) to the
+   * workbench's menu `menu` ("file", "edit", …). */
+  pageItems?(menu: string, items: readonly PageItem[]): void;
+}
+
+/** A translation of the page: a key of the workbench's texts, its English, its parameters. */
+export type PageTranslate = (
+  key: string,
+  english: string,
+  params?: Record<string, unknown>,
+) => string;
+
+/** What a page knows of some surfaces (`match`: an id, or a test of ids). */
+export interface SurfaceInfo {
+  match: string | ((surfaceId: string) => boolean);
+  /** The tab's title: a key of the workbench's texts and its English, or computed from the
+   * surface's id and its view object's data model. */
+  title?:
+    | [key: string, english: string]
+    | ((surfaceId: string, model: unknown, t: PageTranslate) => string);
+  /** A short title for a phone's tab bar. */
+  shortTitle?: [key: string, english: string];
+  /** The tab's icon (ui.view.shadcn's `Icon` names). */
+  icon?: string;
+  /** Where the page places it: `main`, with the editors (the default); `side`, a column left of
+   * them (the first one `home`, more stacked below the last); `aside`, a column on their right;
+   * `settings`, inside the settings dialog, never a panel. */
+  zone?: "main" | "side" | "aside" | "settings";
+  /** The column's width in pixels, for `side` and `aside`. */
+  width?: number;
+  /** The page's home view: the phone's first tab, and closed only to hide (it comes back with a
+   * fresh layout). */
+  home?: boolean;
+}
+
+/** A menu item a page runs itself. */
+export interface PageItem {
+  label: [key: string, english: string];
+  icon?: string;
+  /** Whether this page offers it (a browser without folder pickers does not). */
+  available?(): boolean;
+  run(): void | Promise<void>;
 }
 
 /** A fragment's client module: `activate` defines its components; `contributes` gives the
@@ -58,6 +109,9 @@ export interface ClientRenderer {
 export interface ClientModule {
   activate?(renderer: ClientRenderer): void;
   contributes?(link: RuntimeLink): Contribution[];
+  /** Runs once the page shows its runtime, in the order of the snapshot's client halves (the
+   * explorer opens itself). */
+  start?(context: ClientContext): void | Promise<void>;
 }
 
 /** A text property bound to a draft field, edited in place (an editor's document): `local` sends

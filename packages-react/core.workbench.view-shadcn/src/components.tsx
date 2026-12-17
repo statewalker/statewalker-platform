@@ -2,12 +2,17 @@
 // types with shadcn/ui on Tailwind (Text, Column, Row, Card, Button, TextField, ChoicePicker, …;
 // since 0.5.0 its Button shows a handler's failure in its words and draws a borderless button
 // compact, as the page's own did). Here: the platform's own types, each with the JSON schema
-// web_core needs to resolve its bindings: Heading, Workbench, Toolbar, FilePanel, FilesTree,
-// MountsTable, SettingsDialog (workbench.tsx, files-components.tsx), and the components fragments'
-// client halves define (PdfViewer, FileTransfer), whose plain DOM is wrapped in a React component
-// here.
+// web_core needs to resolve its bindings: Heading, Workbench, Toolbar, SettingsDialog (the
+// workbench's, workbench.tsx, settings-dialog.tsx), and the components fragments' client halves
+// define: plain DOM (`define`: PdfViewer, CodeEditor), wrapped in a React component here, or React
+// components of this registry (`component`: the explorer's FilesTree, FilePanel, MountsTable).
 
-import type { ClientContext, ClientElement, ComponentRender } from "@statewalker/core.a2ui";
+import type {
+  ClientContext,
+  ClientElement,
+  ClientRenderer,
+  ComponentRender,
+} from "@statewalker/core.a2ui";
 import { cn } from "@statewalker/ui.view.shadcn";
 import {
   bindable,
@@ -17,8 +22,8 @@ import {
   useClientChanges,
 } from "@statewalker/webrun-views-react";
 import { useEffect, useMemo, useRef } from "react";
-import { FilePanel, FilesTree, MountsTable } from "./files-components.js";
 import { SettingsDialog } from "./settings-dialog.js";
+import { pageItems, pageSurfaces } from "./surfaces.js";
 import { Toolbar, Workbench } from "./workbench.js";
 
 const str = (v: unknown) => (v === undefined || v === null ? "" : String(v));
@@ -89,7 +94,9 @@ function domComponent(render: ComponentRender<Record<string, string>>, context: 
 }
 
 /** The page's registry, and `define` for the fragments' client halves (`@statewalker/core.a2ui`'s client contract). */
-export function pageRegistry(context: ClientContext) {
+export function pageRegistry(context: ClientContext): ClientRenderer & {
+  readonly registry: ReturnType<typeof createRegistry>;
+} {
   let registry = createRegistry({
     Heading: {
       render: Heading,
@@ -100,9 +107,6 @@ export function pageRegistry(context: ClientContext) {
     // Components that draw their view object's whole data model (no bound properties)
     Workbench: { render: Workbench, schema: schema("Workbench", {}) },
     Toolbar: { render: Toolbar, schema: schema("Toolbar", { menu: { type: "string" } }) },
-    FilePanel: { render: FilePanel, schema: schema("FilePanel", {}) },
-    FilesTree: { render: FilesTree, schema: schema("FilesTree", {}) },
-    MountsTable: { render: MountsTable, schema: schema("MountsTable", {}) },
     SettingsDialog: { render: SettingsDialog, schema: schema("SettingsDialog", {}) },
   });
   return {
@@ -119,5 +123,12 @@ export function pageRegistry(context: ClientContext) {
         [name]: { render: domComponent(render, context), schema: schema(name, properties) },
       });
     },
+    component(name: string, component: unknown) {
+      registry = registry.extend({
+        [name]: { render: component as typeof Heading, schema: schema(name, {}) },
+      });
+    },
+    surface: (info) => pageSurfaces.add(info),
+    pageItems: (menu, items) => pageItems.add(menu, items),
   };
 }

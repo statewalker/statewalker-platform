@@ -45,8 +45,6 @@
     "@statewalker/core.host.browser": "workspace:^",
     "@statewalker/core.kernel": "workspace:^",
     "@statewalker/core.page.browser": "workspace:^",
-    "@statewalker/system.explorer": "workspace:^",
-    "@statewalker/system.files": "workspace:^",
     "@statewalker/system.workbench": "workspace:^",
     "@statewalker/ui.view.shadcn": "workspace:^",
     "@statewalker/webrun-views": "catalog:",
