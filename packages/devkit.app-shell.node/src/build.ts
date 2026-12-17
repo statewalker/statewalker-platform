@@ -12,7 +12,8 @@
 //                   imports). Both resolve packages as a browser does: the AWS SDK's fetch-based
 //                   build (its package.json "browser" field), which CellB's own bundling would not pick
 //   buildWeb()      web/build: the page (app.js, React; app.css, Tailwind) and the fragments' client
-//                   halves (fragments/<id>.js) in one build, sharing chunks/; CellB's worker host
+//                   halves (fragments/<id>.js, and the entries they declare, fragments/<id>/<name>.js)
+//                   in one build, sharing chunks/; CellB's worker host
 //                   (cellb-host.js), the fragments' assets (fragments/<id>/assets/: icons, a
 //                   sidecar's per language), the Worker for the browser (worker.js, by cellb's
 //                   bundleWorkerForBrowser), wrangler.json, and the files the page loads at run time
@@ -76,6 +77,26 @@ export function copyAssets(from: string, fragment: AnyFragment, to: string): voi
   if (!declared.length) return;
   mkdirSync(to, { recursive: true });
   for (const file of declared) copyFileSync(`${from}/${file}`, `${to}/${file}`);
+}
+
+/** The page's build inputs: the page (web/main.tsx), each fragment's client half
+ * (`fragments/<id>`) and the other modules it declares (`client.entries`: `fragments/<id>/<name>`,
+ * a page an iframe loads), in one build so they share chunks. */
+export function webInputs(
+  root: string,
+  fragments: readonly { folder: string; fragment: AnyFragment }[],
+): Record<string, string> {
+  const input: Record<string, string> = { app: `${root}web/main.tsx` };
+  for (const { folder, fragment } of fragments) {
+    if (!fragment.client) continue;
+    input[`fragments/${fragment.id}`] = `${folder}/${fragment.client.source}`;
+    for (const [name, source] of Object.entries(fragment.client.entries ?? {})) {
+      if (!/^[a-z][a-z0-9-]*$/.test(name))
+        throw new Error(`${fragment.id}: client entry "${name}" is not a lowercase name`);
+      input[`fragments/${fragment.id}/${name}`] = `${folder}/${source}`;
+    }
+  }
+  return input;
 }
 
 /** An application to build: its folder (ending with "/"), its catalog, where each fragment's
@@ -155,11 +176,8 @@ export function appBuilder(app: AppBuild) {
     // The page and the fragments' client halves, in one build: what they share (React, CodeMirror,
     // PortableText) is one chunk (chunks/), loaded once, so a client half may render with the page's
     // React. Each client half is fragments/<folder>/<client.source> -> build/fragments/<id>.js.
-    const input: Record<string, string> = { app: `${root}web/main.tsx` };
     const fragments = catalogFragments();
-    for (const { folder, fragment } of fragments)
-      if (fragment.client)
-        input[`fragments/${fragment.id}`] = `${folder}/${fragment.client.source}`;
+    const input = webInputs(root, fragments);
     const page = await rolldown({
       input,
       platform: "browser",

@@ -382,8 +382,10 @@ export interface Fragment<
   requires?: readonly Token[];
   server?: S;
   contributes?: (f: FragmentLink<S, St>) => Contribution[];
-  /** The page side: a module (built from the fragment's folder) and the components it defines. */
-  client?: { source: string; components: string[] };
+  /** The page side: a module (built from the fragment's folder) and the components it defines.
+   * `entries`: other modules of the page side, name -> source (as `source`), built beside it and
+   * served at `fragments/<id>/<name>.js`: a page an iframe loads (a sandbox's runtime). */
+  client?: { source: string; components: string[]; entries?: Readonly<Record<string, string>> };
 }
 
 // biome-ignore lint/suspicious/noExplicitAny: a catalog holds fragments of every server shape

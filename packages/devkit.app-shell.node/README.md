@@ -8,10 +8,10 @@ It is not in the core: it is the platform's tooling, family `devkit` (the human'
 
 - `appBuilder({ root, catalog, fragmentFolder, vendor })`, with Rolldown, by an application's folder conventions (`src/hosts/entry-*.ts`, an optional `src/hosts/backends.ts`, `web/main.tsx`, `web/styles.css`, `web/cellb-host.ts`, `wrangler.jsonc`):
   - `buildWorkerd()`: `workerd/worker.js` and `workerd/worker-node.js` (the Worker CellB on Node loads);
-  - `buildWeb()`: `web/build`, the page, the fragments' client halves and assets, CellB's worker host, the Worker for the browser, and the `vendor` files the page loads at run time;
+  - `buildWeb()`: `web/build`, the page, the fragments' client halves (with the entries a half declares, `client.entries`: `fragments/<id>/<name>.js`, a page an iframe loads) and assets, CellB's worker host, the Worker for the browser, and the `vendor` files the page loads at run time;
   - `buildCloudflare(prefix)`: `cloudflare/`, the app runtime's Worker and one Worker per fragment with a server half, each with its `wrangler.json`.
 - `servePage({ root, port, fetch, connect })`: the application's `web/` served on 127.0.0.1 (nothing outside it), the JSON API and login (`/api/…`, `/auth/…`) answered by the host's `fetch`, and the page's connections (`/ws/<runtime|events|storage>/<name>`) bridged to the runtime's end `connect` gives.
-- `copyAssets` (a fragment's declared asset files; one missing or undeclared fails the build); `acceptWebSocket` and `bridge` (a Node server's WebSocket upgrade, relayed to the runtime's end of a connection); `fileDoStorages(dir)` (one SQLite file per Durable Object key, for `localHost`'s `storage`).
+- `copyAssets` (a fragment's declared asset files; one missing or undeclared fails the build); `webInputs` (the page build's inputs); `acceptWebSocket` and `bridge` (a Node server's WebSocket upgrade, relayed to the runtime's end of a connection); `fileDoStorages(dir)` (one SQLite file per Durable Object key, for `localHost`'s `storage`).
 
 ## Requires
 
@@ -25,4 +25,4 @@ An application keeps its own `scripts/build.ts`: `appBuilder({ root, catalog, fr
 
 ## Test
 
-`tests/build.test.ts` (a fragment's bundle, a Durable Object storage in a file), `tests/serve-page.test.ts` (the page's files, nothing outside `web/`, the API through `fetch`) and `tests/ws-server.test.ts` (a message sent in fragments arrives whole, once). Also `apps/platform-model/test/serve-restart.test.ts`. `pnpm test`.
+`tests/build.test.ts` (a fragment's bundle, the page's inputs with client entries, a Durable Object storage in a file), `tests/serve-page.test.ts` (the page's files, nothing outside `web/`, the API through `fetch`) and `tests/ws-server.test.ts` (a message sent in fragments arrives whole, once). Also `apps/platform-model/test/serve-restart.test.ts`. `pnpm test`.
