@@ -1,0 +1,157 @@
+// The browser host: CellB in the page's Dedicated Worker, running the application's Worker
+// (src/hosts/entry-browser.ts, bundled by @statewalker/devkit.app-shell.node beside this file as
+// worker.js with its wrangler.json) with the same Durable Objects as on workerd and Node. Cells live
+// in SQLite on OPFS (opfs-sahpool). An application's web/cellb-host.ts is one call:
+//
+//   import { serveBrowserHost } from "@statewalker/core.host.browser/worker";
+//   serveBrowserHost({ name: "template" });
+//
+// The page (@statewalker/core.page.browser) talks to it over the worker's messages:
+//   { id, path, method, body, headers }  a request to the edge (@statewalker/core.edge); the reply
+//                                         is { id, status, type, body } (the response's bytes)
+//   { connect: <runtime>, kind, token }  with a MessagePort: the runtime's WebSocket
+//                                         (/ws/<runtime|events|storage>/<name>) relayed to the port
+// and it posts { ready: true } once the runtime runs, or { failed: <stack> }. Loaded with
+// `?debug=1`, the Worker's DEBUG_API is "1": the debug routes answer.
+//
+// Source: @statewalker/cellb README, "A wrangler project in a browser worker". One worker per tab
+// (an origin's tabs would share shards: cellb's joinProjectShards).
+
+import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
+import { browserProjectRuntime } from "@statewalker/cellb/browser";
+import { hex } from "@statewalker/core.access";
+import { generateKeypair } from "@statewalker/webrun-biscuit";
+
+/** What the host needs of the worker's global scope (a Dedicated Worker's `self`). */
+export interface WorkerScope {
+  onmessage: ((e: { data: Record<string, unknown>; ports: readonly MessagePort[] }) => void) | null;
+  postMessage(message: unknown, transfer?: Transferable[]): void;
+}
+
+export interface BrowserHostOptions {
+  /**
+   * The application's name in this origin's storage: its OPFS pool is `<name>`, its files
+   * `<name>-files`. Two applications on one origin need two names, or they share their objects.
+   */
+  name: string;
+  /** Where worker.js and wrangler.json are; by default the URL this worker was loaded from. */
+  base?: string | URL;
+  /** How many times to retry the pool a reload's previous worker still holds (every 250 ms). */
+  attempts?: number;
+  /** The worker's scope; `self` by default. */
+  scope?: WorkerScope;
+}
+
+interface Socket {
+  accept(): void;
+  send(data: string): void;
+  addEventListener(type: string, listener: (e: { data: unknown }) => void): void;
+}
+
+/** Where an application's runtime keeps its cells and files in OPFS. */
+export function storageOf(name: string): { pool: string; filesDir: string } {
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(name))
+    throw new Error(`a browser host's name is [a-z0-9-], got "${name}"`);
+  return { pool: name, filesDir: `${name}-files` };
+}
+
+/**
+ * Runs the application's Worker in this Dedicated Worker and answers the page. It posts
+ * `{ ready: true }` once requests are answered, or `{ failed }`; it never throws.
+ */
+export async function serveBrowserHost(options: BrowserHostOptions): Promise<void> {
+  const scope = options.scope ?? (self as unknown as WorkerScope);
+  try {
+    const { pool, filesDir } = storageOf(options.name);
+    const base = new URL(options.base ?? (self as unknown as { location: URL }).location.href);
+    const [config, bundle] = await Promise.all([
+      fetch(new URL("./wrangler.json", base)).then((r) => r.json()),
+      fetch(new URL("./worker.js", base)).then((r) => r.text()),
+    ]);
+    if (base.searchParams.get("debug") === "1") config.vars = { ...config.vars, DEBUG_API: "1" };
+    // The gateway's key pair, made in this tab for its platform (the Worker holds it); the
+    // development issuer signs the page in.
+    const keys = generateKeypair();
+    config.vars = {
+      ...config.vars,
+      AUTH_PUBLIC_KEY: hex(keys.publicKey),
+      AUTH_SECRET_KEY: hex(keys.secretKey),
+      AUTH_DEV: "1",
+    };
+    const sqlite3 = await sqlite3InitModule();
+    // The pool is exclusive per worker: a reload can find the previous worker still holding it.
+    type Host = Awaited<ReturnType<typeof browserProjectRuntime>>;
+    let host: Host | undefined;
+    for (let attempt = 0; !host; attempt++) {
+      try {
+        host = await browserProjectRuntime({
+          config,
+          code: { bundle },
+          sqlite3,
+          pool,
+          filesDir,
+        } as Parameters<typeof browserProjectRuntime>[0]);
+      } catch (e) {
+        if (attempt >= (options.attempts ?? 20)) throw e;
+        await new Promise((r) => setTimeout(r, 250));
+      }
+    }
+    const runtime = host.runtime;
+
+    const relay = async (
+      name: string,
+      port: MessagePort,
+      kind: "runtime" | "events" | "storage",
+      token: string,
+    ) => {
+      const request = new Request(
+        `http://browser/ws/${kind}/${encodeURIComponent(name)}?token=${encodeURIComponent(token)}`,
+      );
+      // A browser drops `Upgrade` from every Request; CellB reads it from an own `headers`
+      // (cellb's `withUpgrade`, src/ws/upgrade.ts).
+      const headers = new Headers({ Upgrade: "websocket" });
+      Object.defineProperty(request, "headers", { value: headers, configurable: true });
+      const res = (await runtime.fetch(request)) as Response & { webSocket?: Socket };
+      const ws = res.webSocket;
+      if (!ws) return port.close();
+      ws.accept();
+      ws.addEventListener("message", (e) => port.postMessage(e.data));
+      ws.addEventListener("close", () => port.close());
+      port.onmessage = (e) => ws.send(e.data);
+    };
+
+    scope.onmessage = async ({ data, ports }) => {
+      const { id, path, method, body, headers, connect, kind, token } = data as {
+        id?: number;
+        path?: string;
+        method?: string;
+        body?: BodyInit;
+        headers?: Record<string, string>;
+        connect?: string;
+        kind?: string;
+        token?: string;
+      };
+      if (connect) {
+        const port = ports[0];
+        if (!port) return;
+        return relay(
+          String(connect),
+          port,
+          kind === "storage" || kind === "events" ? kind : "runtime",
+          String(token ?? ""),
+        );
+      }
+      const res = await runtime.fetch(
+        new Request(`http://browser${path}`, { method, body, headers }),
+      );
+      const bytes = await res.arrayBuffer();
+      scope.postMessage(
+        { id, status: res.status, type: res.headers.get("content-type"), body: bytes },
+        [bytes],
+      );
+    };
+    scope.postMessage({ ready: true });
+  } catch (e) {
+    scope.postMessage({ failed: String((e as Error)?.stack ?? e) });
+  }
+}

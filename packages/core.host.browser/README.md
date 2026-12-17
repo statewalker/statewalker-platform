@@ -1,10 +1,11 @@
 # @statewalker/core.host.browser
 
-What a browser host adds (CellB in a Dedicated Worker): the `opfs` and `local` files backends (OPFS, and folders the user picked on the page), and `folderHandles`, the picked folders' handles in IndexedDB, shared by the page and the worker.
+The browser host: CellB in the page's Dedicated Worker running the application's Worker (`serveBrowserHost`), the `opfs` and `local` files backends (OPFS, and folders the user picked on the page), and `folderHandles`, the picked folders' handles in IndexedDB, shared by the page and the worker.
 
 ## Provides
 
 - `.`: `folderHandles`, the store of picked folders' `FileSystemDirectoryHandle`s in IndexedDB, by key.
+- `./worker`: `serveBrowserHost({ name, base?, attempts?, scope? })`, the whole worker an application's `web/cellb-host.ts` runs: it fetches the application's `worker.js` and `wrangler.json` beside its own URL, gives the Worker the development issuer's keys (and `DEBUG_API` with `?debug=1`), starts it in CellB with its cells in the OPFS pool `<name>` and its files in `<name>-files` (retrying while a reload's previous worker holds the pool), answers the page's requests (`{ id, path, method, body, headers }` → `{ id, status, type, body }`) and relays its connections (`{ connect, kind, token }` with a port, to the runtime's WebSocket). It posts `{ ready: true }`, or `{ failed }` and never throws. `storageOf(name)` gives the pool and files' names.
 - `./backends`: importing it registers two files backends: `opfs` (`{ backend: "opfs", root: "notes" }`, a directory under the origin's OPFS root) and `local` (`{ backend: "local", handle: "docs" }`, a folder the user picked, by its key in `folderHandles`).
 
 A worker cannot ask for permission (no user gesture): the page asks when the user picks the folder, and the grant holds for the origin until the page closes. After a reload, `local` fails with "Permission ... not granted" until the user picks or grants the folder again.
@@ -13,12 +14,13 @@ A worker cannot ask for permission (no user gesture): the page asks when the use
 
 - `@statewalker/core.app-runtime` (`registerFilesBackend`).
 - `@statewalker/webrun-files-browser` (`BrowserFilesApi` over a directory handle).
+- For `./worker`: `@statewalker/cellb` (`browserProjectRuntime`), `@sqlite.org/sqlite-wasm`, `@statewalker/core.access` and `@statewalker/webrun-biscuit` (the gateway's key pair).
 - A browser or a Dedicated Worker: OPFS, IndexedDB, the File System Access API.
 
 ## Use
 
-An application's `src/hosts/entry-browser.ts` imports `@statewalker/core.host.browser/backends`; the page (`@statewalker/core.page.browser`) and `system.explorer`'s client half use `folderHandles` to keep and grant picked folders.
+An application's `web/cellb-host.ts` is `await serveBrowserHost({ name: "<app>" })` from `@statewalker/core.host.browser/worker`, and its `src/hosts/entry-browser.ts` (the Worker it runs) imports `@statewalker/core.host.browser/backends`; the page (`@statewalker/core.page.browser`) and `system.explorer`'s client half use `folderHandles` to keep and grant picked folders.
 
 ## Test
 
-`tests/backends.test.ts`: importing `./backends` registers `opfs` and `local`; `local` without a folder handle key is refused. `pnpm test`.
+`tests/backends.test.ts`: importing `./backends` registers `opfs` and `local`; `local` without a folder handle key is refused. `tests/worker.test.ts` (CellB and SQLite as stand-ins, a fake worker scope): the Worker runs under its name's pool with the development keys, `?debug=1`, a request answered, a connection relayed, a failure posted. In a real tab: `apps/platform-model`'s browser job. `pnpm test`.

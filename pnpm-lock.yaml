@@ -578,9 +578,6 @@ importers:
       '@statewalker/cellb':
         specifier: catalog:platform
         version: 0.26.0(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@24.19.5))(typescript@7.0.2)
-      '@statewalker/webrun-biscuit':
-        specifier: catalog:platform
-        version: 0.3.1
       '@tailwindcss/cli':
         specifier: 'catalog:'
         version: 4.3.5
@@ -2157,9 +2154,21 @@ importers:
 
   packages/core.host.browser:
     dependencies:
+      '@sqlite.org/sqlite-wasm':
+        specifier: 'catalog:'
+        version: 3.54.1-build1
+      '@statewalker/cellb':
+        specifier: catalog:platform
+        version: 0.26.0(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)
+      '@statewalker/core.access':
+        specifier: workspace:^
+        version: link:../core.access
       '@statewalker/core.app-runtime':
         specifier: workspace:^
         version: link:../core.app-runtime
+      '@statewalker/webrun-biscuit':
+        specifier: catalog:platform
+        version: 0.3.1
       '@statewalker/webrun-files-browser':
         specifier: 'catalog:'
         version: 0.12.1
