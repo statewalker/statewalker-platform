@@ -1,0 +1,322 @@
+# The platform's modules
+
+What each package, fragment and application of this repository means, what it provides and
+requires, how it is used (its entry points), and who uses it. The users are read from the code:
+the `package.json` dependencies and the `import`s of every module's sources, tests, scripts and
+pages, not guessed. `tests/modules-doc.test.ts` checks that it names every module, and no module that does not exist. "(tests)" marks a user that imports it only in tests. Translation sidecars
+are counted apart (§5).
+
+The README of each module holds the detail (its Provides, Requires, Use and Test sections in one
+template, ADR minimal-core in statewalker-root); this page is the map between them. The design
+analysis of these modules, and the changes it led to, is statewalker-root's
+`subjects/platform/research/platform-module-design.md` (statewalker/statewalker-root#851).
+
+## 1. How the modules fit
+
+```
+                apps/platform-model   apps/template          (applications: a catalog, hosts, a page)
+                  │        │              │
+   devkit.app-shell.node   │ build, serve │                  (tooling, never loaded at run time)
+                  │        │              │
+  fragments ── system.files, system.explorer, system.s3, org.statewalker.* (features)
+                  │
+             system.workbench ── system.l10n                 (core fragments every app runs)
+                  │
+  page:  core.workbench.view-shadcn ── ui.view.shadcn        (React renderer and its kit)
+             core.page.browser ── core.host.browser          (the page's runtime, the browser host)
+  hosts: core.host.node   core.host.workerd                  (one host seam per runtime)
+             core.edge ── core.edge-peers                     (HTTP/MCP entry; HTTPeers transport)
+             core.app-runtime                                 (cells, RPC, view hub)
+             core.a2ui   core.access                          (views and client halves; rights)
+             core.kernel                                      (porcelain and fragment format)
+```
+
+An application is a list of fragments (`Application`) in a catalog. A host (`core.host.node` in a
+process, `core.host.workerd` on workerd, Cloudflare and CellB) runs the app runtime's cells
+(`core.app-runtime`) behind the edge (`core.edge`), which checks tokens (`core.access`). Each
+fragment declares its contributions with the kernel (`core.kernel`) and its views with A2UI
+(`core.a2ui`); its server half runs in its fragment instance, its client half in the page. The
+page (`core.workbench.view-shadcn` over `core.page.browser`) draws what the runtime's view hub
+sends. `devkit.app-shell.node` bundles all of this.
+
+## 2. Libraries (`packages/`, `packages-react/`)
+
+### core.kernel
+
+**Meaning.** The platform's model: the porcelain (Workspace, Project, Resource, resource views,
+the adapter registry, typed tokens) and the fragment format (`defineFragment` and its
+contributions). Every other module is written against it. It imports no runtime, host or React.
+
+**Provides.** `.`: the fragment format (`defineFragment`, `defineSidecar`, `defineServer`,
+`command`, `provide`, `menu`, `setting`, `settingsGroup`, `messages`, `viewType`) and its checks;
+tokens and keys (`commandToken`, `adapterToken`, `viewToken`, `toolName`); `Registry`,
+`Workspace`, URIs, JSON Schema `validate`, base64; the catalog (`newCatalog`, `applicationOf`);
+the app runtime's API tokens (`Settings`, `Vault`, `Content`, `Views`, `Access`, `PageFiles`);
+a client's attach (`attachWorkspace`, `snapshotOf`, `proxyCommand`). `./views`: the view-object
+types (`View`, `ViewType`, `ActionContext`, `ViewRef`).
+**Requires.** `webrun-files` (the `FilesApi` type), `webrun-views`.
+
+**Used by.** `.`: every other core package but `core.access`, `core.edge` and the edge-peers;
+every fragment and sidecar; both apps. `./views`: `core.a2ui`, `core.app-runtime`, the fragments
+with views of their own (`system.files`, `system.explorer`, `org.statewalker.fsm-process`,
+`.image`, `.markdown`, `.pdf`, `.portable-text`).
+
+### core.access
+
+**Meaning.** The rights of the platform: Biscuit session tokens minted at the edge, narrowed by
+their holders, and the authorizer that decides one request in the app runtime; roles, teams and
+path rules.
+
+**Provides.** `issueToken`, `attenuate`, `bearer`, `verifyToken`, `revocationId`, `authorize`,
+`authorizeProfileWrite`, `levelOf`, `roleOf`, `memberLevel`, `pathAccess`, `redact`, `hex`.
+**Requires.** `webrun-biscuit`.
+
+**Used by.** `core.edge` (the token check), `core.app-runtime` (the decision), `core.host.node`
+and `core.host.workerd` (the gateway's keys), `core.page.browser` (`attenuate` for a narrowed
+link), `system.files` (path access), `org.statewalker.sandbox` (tests), both apps (keys in their
+CellB worker host and tests).
+
+### core.a2ui
+
+**Meaning.** How a fragment describes its views and its client half: A2UI message builders bound
+to view objects and commands, the shared `Editor` view, and the contract between a fragment's
+client half and the page. It renders nothing.
+
+**Provides.** `text`, `row`, `column`, `divider`, `list`, `field`, `button`, `image`, `act`; the
+types `Component`, `Binding`, `A2uiMessage`, `ActionMessage`; `Editor`, `editorRef`, `editorHead`,
+`watchesOwn`, `draftText`; the client contract `ClientModule`, `ClientRenderer`, `ClientContext`,
+`InstanceContext`, `NarrowedLink`, `SurfaceInfo`, `PageItem`.
+**Requires.** `core.kernel`, `webrun-views`.
+
+**Used by.** `core.app-runtime`, `core.page.browser`, `core.workbench.view-shadcn`; the fragments
+with views (`system.files`, `system.explorer`, `system.s3`, and every `org.statewalker.*` but
+`javascript`, `model-proxy` and `planner`); `apps/platform-model` (tests).
+
+### core.app-runtime
+
+**Meaning.** The app runtime itself: the runtime, fragment-instance and profile cells (Durable
+Objects on every host), the RPC each cell kind answers, the view hub, and the adapters the
+runtime provides (settings, vault store, access, page files), the kv store and the files-backend
+registry. It holds no host code.
+
+**Provides.** `.`: `RuntimeCell`, `FragmentCell`, `ProfileCell`, `Env`; `dispatch`, `METHODS`,
+`isKind`, `isPublic`, `apiPath`, `contentPath`, `connectionOf`; `RuntimeViews`,
+`registerFilesBackend`, `filesBackends`, `openFiles`, `PageFilesHub`, `sqlKv`, `dropTables`.
+`./page`: the page's end of its storage connection (`servePageFiles`, `socketPort`,
+`VaultResponder`). `./testing`: `Subscriber`, a test client of the view hub.
+**Requires.** `core.kernel`, `core.a2ui`, `core.access`; `db-sqlite-do`, `webrun-files`,
+`webrun-files-rpc`, `webrun-files-sqlite`, `webrun-views`.
+
+**Used by.** `.`: `core.edge`, the three hosts, `core.page.browser`, `devkit.app-shell.node`,
+`system.s3` (`registerFilesBackend` in `./backend`), `apps/platform-model`. `./page`:
+`core.page.browser`, `apps/platform-model`. `./testing`: both apps' tests.
+
+### core.edge
+
+**Meaning.** The platform's one HTTP and MCP entry, host-free: sign-in (the development issuer),
+the token check, the runtime's public methods, the content route, the WebSocket upgrades and the
+runtime's MCP server.
+
+**Provides.** `edge(request, env, peer?)`, `mcp(request, enter)`.
+**Requires.** `core.access`, `core.app-runtime`.
+
+**Used by.** `core.host.node` (`localHost().fetch`) and `core.host.workerd` (the runtime Worker's
+`fetch`). Nothing else imports it; `core.edge-peers` takes it as a function argument.
+
+### core.edge-peers
+
+**Meaning.** The platform across HTTPeers: a host serves its edge to a mesh's members, and a
+peer's fetch reaches another peer's platform. Not core: an optional transport, which becomes the
+library of a `system.peers` fragment once statewalker/statewalker-root#834 decides peer exposure.
+
+**Provides.** `servePlatform({ link, issuer, edge })`, `peersFetch({ link, membership })`.
+**Requires.** `httpeers-core`, `httpeers-bridge`, `httpeers-access`; an edge function.
+
+**Used by.** `apps/platform-model` (tests: `test/peers.test.ts`) only.
+
+### core.host.node
+
+**Meaning.** The in-process host on Node: the app runtime's cells in one process over node:sqlite
+stand-ins for Durable Object storage, for development servers and tests.
+
+**Provides.** `.`: `localHost(catalog, { debug, storage, env })` with `fetch`, `login`, `connect`,
+`connectWith`, `api`, `sleep`, `alarms`, `runAlarms`. `./backends`: registers the `node` files
+backend.
+**Requires.** `core.app-runtime`, `core.edge`, `core.kernel`, `core.access`; `db-sqlite-do`,
+`webrun-files-node`, `webrun-biscuit`.
+
+**Used by.** Both apps: their `src/hosts/entry-node.ts` (`./backends`), their serve scripts and
+their tests (`localHost`).
+
+### core.host.workerd
+
+**Meaning.** The Worker hosts (workerd, CellB on Node and in the browser, Cloudflare): the app
+runtime's Worker with its three Durable Object classes and the edge as its fetch, one fragment's
+Worker on Cloudflare, and the deployment's wrangler configurations generated from the catalog.
+
+**Provides.** `.`: `cloudflareConfig`, `fragmentsOverServices`, `fragmentBinding`, `workerNameOf`,
+`runtimeOf`, `cellEnv`, `FRAGMENT_ENTRYPOINT`. `./worker`: `runtimeWorker(catalog)`,
+`fragmentWorker(fragment)`.
+**Requires.** `core.app-runtime`, `core.edge`, `core.kernel`, `core.access`; `db-sqlite-do`;
+`cloudflare:workers` for `./worker`.
+
+**Used by.** `./worker`: both apps' `src/hosts/entry-workerd.ts`, `devkit.app-shell.node` (the
+fragment Workers it builds). `.`: `devkit.app-shell.node` (`cloudflareConfig`),
+`apps/platform-model` (tests).
+
+### core.host.browser
+
+**Meaning.** What a browser adds as a host: the `opfs` and `local` files backends, and the store of
+folders the user picked (`folderHandles` in IndexedDB), shared by the page and the worker. The
+CellB worker host itself is not here: each application keeps a copy in `web/cellb-host.ts`.
+
+**Provides.** `.`: `folderHandles`. `./backends`: registers `opfs` and `local`.
+**Requires.** `core.app-runtime`, `webrun-files-browser`; a browser or Dedicated Worker.
+
+**Used by.** `.`: `core.page.browser`, `core.workbench.view-shadcn`, `system.explorer` (client
+half). `./backends`: both apps' `src/hosts/entry-browser.ts`.
+
+### core.page.browser
+
+**Meaning.** The page's runtime without React: how a page reaches its app runtime on each host,
+the storages it holds and serves to the runtime, its page actions, narrowed links, and the vault's
+client half.
+
+**Provides.** `.`: `configurePage`, `call`, `rt`, `run`, `content`, `connect`, `narrow`,
+`servePageStorages`, `pageStorages`, `grantFolder`, `runPageItem`, the vault (`createVault`,
+`unlockVault`, `seal`, `unseal`, `vaultAgent`, `pageVault`, `vaultPrompts`, passkeys). `./vault`:
+the vault alone, WebCrypto only.
+**Requires.** `core.app-runtime/page`, `core.access`, `core.a2ui`, `core.kernel`,
+`core.host.browser`, `webrun-files-browser`; it names `system.workbench` (notifications), the one
+fragment the page may name (ADR minimal-core, amendment).
+
+**Used by.** `.`: `core.workbench.view-shadcn`, `system.explorer` (client half). `./vault`:
+`apps/platform-model` (a script and tests).
+
+### core.workbench.view-shadcn
+
+**Meaning.** The platform's page: the workbench chrome (menu, status and activity bars, dialogs,
+notifications, settings, the vault's prompt), DockView or the phone stack, and the components
+client halves give, drawn with `webrun-views-react` and shadcn/ui.
+
+**Provides.** `startPage(options)`, `pageRegistry`, `configurePage`, and what client halves draw
+with: `useT`, `useModel`, `runOn`, `useContextMenu`, `MenuItem`, `useDrop`, `DRAG_TYPE`,
+`dragProps`, `useNarrow`, `useCoarse`.
+**Requires.** `core.page.browser`, `core.host.browser`, `core.kernel`, `core.a2ui`,
+`system.workbench` (the surfaces it draws), `ui.view.shadcn`, `webrun-views(-react)`,
+`dockview-react`, React.
+
+**Used by.** Both apps' `web/main.tsx` (`startPage`); the client halves of `system.explorer`,
+`org.statewalker.notes` and `org.statewalker.sandbox` (the hooks).
+
+### ui.view.shadcn
+
+**Meaning.** The shadcn/ui kit: primitives and `cn()`, one copy for the renderer and the client
+halves. Published (to be renamed `core.ui.view-shadcn` at its next release).
+
+**Provides.** `.`: the components; `./styles`: the tokens' CSS.
+**Requires.** Radix, `class-variance-authority`, `tailwind-merge`, `lucide-react`; React as a peer.
+
+**Used by.** `core.workbench.view-shadcn`; the client halves of `system.explorer`,
+`org.statewalker.notes`, `.portable-text`, `.sandbox`; both apps (styles).
+
+### devkit.app-shell.node
+
+**Meaning.** Tooling, never loaded at run time: builds an application (its Worker for workerd and
+CellB, its Cloudflare deployment, its page with the client halves and assets), serves its page in
+development, and keeps Durable Object storages in files.
+
+**Provides.** `appBuilder` (`buildWorkerd`, `buildWeb`, `buildCloudflare`), `servePage`,
+`copyAssets`, `webInputs`, `acceptWebSocket`, `bridge`, `fileDoStorages`.
+**Requires.** `core.kernel`, `core.app-runtime`, `core.host.workerd`; `cellb`, `db-sqlite-do`,
+`rolldown`; Node.
+
+**Used by.** Both apps' `scripts/` (build, serve, run) and `apps/platform-model`'s tests.
+
+## 3. Fragments (`fragments/`)
+
+Every fragment exports `.` (its `defineFragment`) and `./api` (its id and contract); the
+applications list `.` in their catalog. "Requires" names the fragments and runtime tokens it needs.
+
+### Core fragments (`system.*`, shipped with the platform)
+
+| Fragment | Meaning | Provides (to other modules) | Requires | Used by |
+|---|---|---|---|---|
+| `system.l10n` | The runtime's language and the `L10n` adapter that translates every fragment's keys from the bundles fragments and sidecars contribute. | `L10n`, `LOCALE_SETTING`, `DEFAULT_LOCALE` (`./api`) | `Settings` | `./api`: `system.workbench`, `system.files`, `system.explorer`, `system.s3` and 9 `org.statewalker.*`; `.`: both apps |
+| `system.workbench` | The workbench and settings view objects; dialogs and notifications through the `Workbench` adapter; theme and language picker; the status and activity bars. No client half: the page draws it. | `Workbench`, `WORKBENCH_VIEW`, `SETTINGS_VIEW`, `STATUSBAR`, `ACTIVITYBAR` (`./api`) | `system.l10n`; `Views`, `Settings` | `./api`: `core.workbench.view-shadcn`, `system.files`, `system.explorer`, `system.s3`, `org.statewalker.assistant`, `.notes`, `.sandbox`; `.`: both apps |
+| `system.files` | The storage behind resources (a `FilesApi` per project, served from its instance), every files command, the `Text` view and the fallback text editor (its client half); `./code-editor` is CodeMirror for other client halves. | `ProjectFiles`, `FileContent`, `FileSelection`, `Text`, `OpenResource` (`./api`); `./code-editor` | `system.l10n`, `system.workbench`, `core.access`; `Settings`, `Views` | `./api`: `system.explorer`, `system.s3`, `org.statewalker.image`, `.javascript`, `.markdown`, `.pdf`, `.portable-text`; `./code-editor`: `org.statewalker.markdown`, `.notes`; `.`: `apps/platform-model` |
+| `system.explorer` | The projects' files as tree view objects, file panels, properties and the mounts table, with their menus and keys; its client half draws them. | `FileSelection` (an adapter of `system.files`), `TITLE_MENU` (`./api`) | `system.files`, `system.workbench`, `system.l10n`; client half: `core.workbench.view-shadcn`, `core.page.browser`, `core.host.browser`, `ui.view.shadcn` | `./api`: `system.s3`; `.`: `apps/platform-model` |
+| `system.s3` | S3 buckets mounted as projects' files: the connections, their page and dialog; `./backend` is the `s3` files backend. | `./backend` | `system.files`, `system.explorer`, `system.workbench`, `system.l10n`, `core.app-runtime` | `./backend`: `apps/platform-model`'s `src/hosts/backends.ts`; `.`: `apps/platform-model` |
+
+### Our fragments (`org.statewalker.*`)
+
+| Fragment | Meaning | Provides (to other modules) | Requires | Used by |
+|---|---|---|---|---|
+| `org.statewalker.hello` | The template's fragment, to copy: a view, a command for people, agents and MCP, a setting, a server half that counts. | — | `system.l10n`; `Views` | `apps/template` |
+| `org.statewalker.notes` | Quick notes kept in its instance, the notes view, commands for people, agents and MCP; its client half writes a note in CodeMirror. | `Notes`, `NoteActions` (`./api`) | `system.l10n`, `system.workbench`, `system.files/code-editor`, `core.workbench.view-shadcn`, `ui.view.shadcn` | `./api`: `org.statewalker.notes-export`; `.`: `apps/platform-model` (notes and sandbox apps) |
+| `org.statewalker.notes-export` | An Export action on the notes view (the `NoteActions` point), exports kept in its instance, an Exports view. | — | `org.statewalker.notes`, `system.l10n` | `apps/platform-model` (catalog only, no application lists it) |
+| `org.statewalker.markdown` | Markdown resources: the `Html` view, `Outline`, recent notes, and the editor (CodeMirror beside a preview) as its client half. | `Outline`, `RecentNotes` (`./api`), `./client` | `system.files`, `system.l10n` | `apps/platform-model` (files and notes apps) |
+| `org.statewalker.portable-text` | A Markdown file edited as rich text (Portable Text), beside the Markdown editor. | — | `system.files`, `system.l10n`, `ui.view.shadcn` | `apps/platform-model` (files app) |
+| `org.statewalker.image` | Image resources: `MetaView`, `ThumbView` and a viewer. | `MetaView`, `ThumbView` (`./api`) | `system.files`, `system.l10n` | `apps/platform-model` (files app) |
+| `org.statewalker.javascript` | JavaScript and TypeScript sources as views: syntax tree, source without types, minified, an outline as Markdown. | the views (`./api`) | `system.files` | `apps/platform-model` (files app) |
+| `org.statewalker.pdf` | PDF resources in an EmbedPDF viewer, its client half. | — | `system.files` | `apps/platform-model` (files and notes apps) |
+| `org.statewalker.assistant` | Agent sessions on a fake model, whose tools are the commands fragments expose to agents, under an Allow/Ask/Block policy; the Chat view; the `AgentContext` and `AgentPlugin` points. | `AgentContext`, `AgentPlugin` (`./api`) | `system.workbench`, `system.l10n`, `org.statewalker.model-proxy` | `./api`: `org.statewalker.todos`, `.planner`; `.`: `apps/platform-model` (assistant app) |
+| `org.statewalker.model-proxy` | The model provider of the assistant's sessions: its key in the user's vault, each step proxied to the provider's endpoint. | `ModelProxy` (`./api`) | `Vault` | `org.statewalker.assistant`; `apps/platform-model` (assistant app) |
+| `org.statewalker.planner` | An agent plugin only: instructions, a skill and an agent that join every assistant session. | — | `org.statewalker.assistant/api` | `apps/platform-model` (assistant app) |
+| `org.statewalker.todos` | The user's todo list in its instance; agents list and add; an `AgentContext`. | — | `org.statewalker.assistant/api`, `system.l10n` | `apps/platform-model` (assistant app) |
+| `org.statewalker.tally` | A count its server half keeps, with +1 and Reset. | — | `system.l10n` | `apps/platform-model` (assistant app) |
+| `org.statewalker.sandbox` | Unreviewed code in an iframe on a random origin with its own CellB runtime, reaching the system only through a broker in the page under a narrowed token. | `./grant` | `system.workbench`, `core.workbench.view-shadcn`, `ui.view.shadcn` | `apps/platform-model` (sandbox app) |
+| `org.statewalker.fsm-process` | The FSM process explorer's surfaces as views per principal, over a stand-in engine until `fsm-process.core` lands (statewalker/statewalker-root#785). | — | `Views` | `apps/platform-model` (catalog only) |
+
+## 4. Applications (`apps/`)
+
+### apps/platform-model
+
+**Meaning.** The platform's code base and its proof: four applications on one catalog (Files,
+Notes, Assistant, Sandbox; `apps/*.ts`), with every fragment above, run by one scenario on five
+hosts (in process, workerd, CellB on Node and in a tab, Cloudflare under `wrangler dev`).
+
+**Entry points.** `src/hosts/entry-{node,workerd,browser}.ts` and `backends.ts` (its Worker on each
+host), `web/main.tsx` (the page, `startPage`), `web/cellb-host.ts` (the CellB worker host for
+`?host=browser`), `scripts/build.ts` (`appBuilder`), `scripts/run.ts` (a development server on
+each host), `scripts/scenario.ts`, and 34 test files that run the cells end to end.
+**Uses.** Every module of this repository but `fragment.hello`.
+**Used by.** Nobody: an application. The products move into `apps/` beside it (#762 step 6).
+
+### apps/template
+
+**Meaning.** The smallest application, to copy: `application.ts` (its id, brand and fragments:
+`system.l10n`, `system.workbench`, `org.statewalker.hello`), `catalog.ts`, the hosts' entries, its
+page, a build and a serve script, and a test on the in-process host.
+
+**Entry points.** `src/hosts/entry-*.ts`, `web/main.tsx`, `web/cellb-host.ts`, `scripts/build.ts`,
+`scripts/serve.ts`, `tests/hello.test.ts`.
+**Uses.** `core.kernel`, `core.access`, `core.app-runtime`, the three hosts,
+`core.workbench.view-shadcn`, `ui.view.shadcn`, `devkit.app-shell.node`, `system.l10n`,
+`system.workbench` (with their sidecars), `org.statewalker.hello`.
+**Used by.** Nobody: copied to start an application.
+
+## 5. Translation sidecars
+
+A sidecar is a fragment of its own (`<host id>.l10n-<locale>`, `defineSidecar`), packaged apart
+from its host and installed beside it (ADR fragment-and-key-naming, point 10): a 7-line
+`src/index.ts` and a `messages.json`, plus its README, `package.json`, `tsconfig.json` and
+`tsdown.config.ts`. Each depends on `core.kernel` and its host fragment (for the host's `ID`).
+
+| Host fragment | Sidecars | Used by |
+|---|---|---|
+| `system.l10n` | `-de`, `-fr`, `-ru` | both apps |
+| `system.workbench` | `-de`, `-fr`, `-ru` | both apps |
+| `system.files` | `-de`, `-fr`, `-ru` | `apps/platform-model` |
+| `system.explorer` | `-de`, `-fr`, `-ru` | `apps/platform-model` |
+| `system.s3` | `-de`, `-fr`, `-ru` | `apps/platform-model` |
+| `org.statewalker.markdown` | `-de`, `-fr`, `-ru` | `apps/platform-model` |
+| `org.statewalker.image` | `-de`, `-fr`, `-ru` | `apps/platform-model` |
+| `org.statewalker.notes` | `-fr` | `apps/platform-model` |
+
+## 6. The repository's own checks
+
+`tests/` at the root holds what spans modules: `architecture.test.ts` (the layouts, names,
+README template, the core list and its boundary, keys), `retired.test.ts` (deleted packages stay
+gone), `no-react-in-packages.test.ts`, `release-coverage.test.ts`. `scripts/repo-map.mjs` writes
+the README's module map, which the architecture test checks.

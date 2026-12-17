@@ -11,6 +11,8 @@ Nothing in `packages/` renders UI or depends on React; `packages-react/` holds t
 
 ## The platform's modules
 
+[docs/modules.md](docs/modules.md) explains each module: what it means, what it provides and requires, its entry points, and who uses it (read from the imports). The map below lists them.
+
 <!-- repo-map:begin (node scripts/repo-map.mjs) -->
 **The core** (ADR minimal-core: what every application needs and no fragment can provide):
 
