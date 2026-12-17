@@ -1,6 +1,6 @@
 // Seam 2: where a sandbox's iframe is served. A new random origin per sandbox, never the shell's.
 import { describe, expect, it } from "vitest";
-import { sandboxOrigin } from "../src/origin.js";
+import { sandboxOrigin } from "../client/origin.js";
 
 describe("a sandbox's origin", () => {
   it("is a random subdomain of localhost when the shell runs on the loopback", () => {
