@@ -17,8 +17,8 @@ import {
 import {
   SetLanguage,
   SetSetting,
-  STATUSBAR,
   ShowWorkbench,
+  STATUSBAR,
 } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
