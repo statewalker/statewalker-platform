@@ -73,7 +73,7 @@ import {
 } from "react";
 import { createRoot } from "react-dom/client";
 import { pageRegistry } from "./components.js";
-import { type DeviceMode, deviceMode, layouts, pruneLayout } from "./layouts.js";
+import { type DeviceMode, deviceMode, layouts, pruneLayout, stackFront } from "./layouts.js";
 import { pageItems, pageSurfaces } from "./surfaces.js";
 import { VaultDialog } from "./vault.js";
 import {
@@ -343,17 +343,15 @@ function Stack({ mirror, client }: { mirror: SurfaceMirror; client: ClientStub }
     front.set(client, active);
     if (restored.current) layouts.save(RUNTIME, "phone", { active });
   }, [active, client]);
+  // one decision per change of the surfaces: the first ones bring back the saved tab
   useEffect(() => {
-    if (restored.current || !ids.length) return;
-    restored.current = true;
-    const saved = (layouts.load(RUNTIME, "phone") as { active?: string } | undefined)?.active;
-    if (saved && ids.includes(saved)) setActive(saved);
-  }, [ids]);
-  useEffect(() => {
-    const added = ids.filter((id) => !seen.includes(id) && id !== home);
-    const last = added.at(-1);
-    if (last) setActive(last);
-    else if (!ids.includes(active)) setActive(ids.includes(home) ? home : (ids[0] ?? home));
+    if (ids.join("\n") === seen.join("\n")) return;
+    const first = !restored.current && ids.length > 0;
+    const saved = first
+      ? (layouts.load(RUNTIME, "phone") as { active?: string } | undefined)?.active
+      : undefined;
+    setActive(stackFront({ ids, seen, active, home, saved }));
+    if (first) restored.current = true;
     setSeen(ids);
   }, [ids, seen, active, home]);
   return (

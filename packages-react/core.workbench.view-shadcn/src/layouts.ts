@@ -65,3 +65,26 @@ export function pruneLayout(layout: Json, open: readonly string[]): Json | undef
     ...(groups.has(activeGroup) ? { activeGroup } : {}),
   };
 }
+
+/** The phone's tab in front after the surfaces change from `seen` to `ids`: on the first ones
+ * (`seen` empty), the tab `saved` in front if still open; else the last surface opened (not
+ * home); else the one in front if still open; else home, else the first. */
+export function stackFront({
+  ids,
+  seen,
+  active,
+  home,
+  saved,
+}: {
+  ids: readonly string[];
+  seen: readonly string[];
+  active: string;
+  home: string;
+  saved?: string | undefined;
+}): string {
+  if (!seen.length && saved && ids.includes(saved)) return saved;
+  const last = ids.filter((id) => !seen.includes(id) && id !== home).at(-1);
+  if (last) return last;
+  if (ids.includes(active)) return active;
+  return ids.includes(home) ? home : (ids[0] ?? home);
+}
