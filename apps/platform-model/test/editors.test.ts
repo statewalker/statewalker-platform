@@ -43,7 +43,7 @@ test("Markdown opens in the editor the setting names; Open With offers the other
   expect(main(surfaceId)).toBe("MarkdownEditor");
 
   await run(SetSetting, {
-    key: "system.files/markdownEditor",
+    key: "system.files/markdown-editor",
     value: "org.statewalker.portable-text/editor",
     scope: "workspace",
   });

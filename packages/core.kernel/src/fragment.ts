@@ -512,10 +512,29 @@ export function contribute(
   }
 }
 
+/** The resource views several fragments may provide by design (ADR resource-views, 2, and
+ * `editor`, the view every editing fragment gives, core.a2ui's `Editor`); any other is named
+ * `<fragment id>.<name>`. */
+export const WELL_KNOWN_VIEWS: readonly string[] = [
+  "text",
+  "html",
+  "thumb",
+  "meta",
+  "ast",
+  "editor",
+];
+
+/** Whether `name` is a view `owner` may provide: well-known, or `<owner>.<name>`. */
+export const isViewName = (owner: string, name: string): boolean =>
+  WELL_KNOWN_VIEWS.includes(name) ||
+  (name.startsWith(`${owner}.`) && /^[a-z][a-z0-9-]*$/.test(name.slice(owner.length + 1)));
+
 /**
  * The naming rules (ADR fragment-and-key-naming): a well-formed id; a sidecar contributes only
- * texts; every command and view type a fragment declares is under its own id; a command exposed as
- * a tool has a tool name every provider takes. Throws on the first broken rule.
+ * texts; every command and view type a fragment declares is under its own id; its settings' local
+ * keys are `[a-z0-9-]` parts (stored as `<id>/<key>`); a resource view it provides has a
+ * well-known name or `<id>.<name>` (ADR resource-views, 2); a command exposed as a tool has a tool
+ * name every provider takes. Throws on the first broken rule.
  */
 export function checkKeys(fragment: AnyFragment, contributions: Contribution[]): void {
   const where = `Fragment "${fragment.id}"`;
@@ -532,6 +551,14 @@ export function checkKeys(fragment: AnyFragment, contributions: Contribution[]):
       );
     return;
   }
+  for (const key of Object.keys(fragment.settings ?? {}))
+    if (!ownsKey(fragment.id, `${fragment.id}/${key}`))
+      throw new Error(`${where}: setting "${key}" is not a local key ([a-z0-9-] parts)`);
+  for (const c of contributions)
+    if (c.kind === "adapter" && c.view !== undefined && !isViewName(fragment.id, c.view))
+      throw new Error(
+        `${where}: view "${c.view}" is neither well-known (${WELL_KNOWN_VIEWS.join(", ")}) nor "${fragment.id}.<name>"`,
+      );
   for (const c of contributions) {
     const key = c.kind === "command" ? c.id : c.kind === "viewType" ? c.type : undefined;
     if (key === undefined) continue;

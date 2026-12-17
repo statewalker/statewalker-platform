@@ -159,8 +159,8 @@ const order = (foldersFirst: boolean) => (a: { kind: string; name: string }, b: 
 async function settingsOf(workspace: Workspace) {
   const settings = workspace.require(Settings);
   return {
-    showHidden: (await settings.get(`${EXPLORER}/showHidden`)) === true,
-    foldersFirst: (await settings.get(`${EXPLORER}/foldersFirst`)) !== false,
+    showHidden: (await settings.get(`${EXPLORER}/show-hidden`)) === true,
+    foldersFirst: (await settings.get(`${EXPLORER}/folders-first`)) !== false,
   };
 }
 

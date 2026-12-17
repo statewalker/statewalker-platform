@@ -69,7 +69,8 @@ export const views = () => [
       const view = workspace.resolve(object.params.uri);
       if (!(view instanceof ResourceView)) throw new Error(`Not a view URI: ${object.params.uri}`);
       const rendition = (await view.open()) as Rendition;
-      object.data.title = `${view.resource.path.split("/").pop()} (${view.name})`;
+      // a view under a fragment's id shows its own name ("org.statewalker.javascript.minified" -> "minified")
+      object.data.title = `${view.resource.path.split("/").pop()} (${view.name.split(".").pop()})`;
       object.data.text = shown(rendition);
       object.data.name =
         NAMES[rendition.mime] ?? (rendition.mime.endsWith("json") ? "view.json" : "view.txt");

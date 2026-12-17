@@ -25,5 +25,5 @@ export const server = defineServer({
   },
 });
 
-export type Settings = { sort: "added" | "alphabetical"; copyButtons: boolean };
+export type Settings = { sort: "added" | "alphabetical"; "copy-buttons": boolean };
 export type Link = FragmentLink<typeof server, Settings>;

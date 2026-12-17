@@ -18,6 +18,6 @@
   "settings.sort.description": "L'ordre des notes",
   "settings.sort.choices.added": "Dans l'ordre d'ajout",
   "settings.sort.choices.alphabetical": "Alphabétique",
-  "settings.copyButtons.title": "Boutons Copier",
-  "settings.copyButtons.description": "Un bouton Copier sur chaque note"
+  "settings.copy-buttons.title": "Boutons Copier",
+  "settings.copy-buttons.description": "Un bouton Copier sur chaque note"
 }

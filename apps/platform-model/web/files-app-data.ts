@@ -9,10 +9,10 @@
 //                                                           now resource://browser/a.md), or
 //                                                           browser-2, … when that name is taken
 //   localStorage org.statewalker.apps.files:              SetSetting, User scope:
-//     settings/org.statewalker.fragment-files (or           system.explorer/showHidden, foldersFirst;
+//     settings/org.statewalker.fragment-files (or           system.explorer/show-hidden, foldersFirst;
 //       settings/org.statewalker.files), system.settings'
 //       stored form { version: 1, values }
-//       showHidden, foldersFirst, confirmDelete,            system.files/confirmDelete,
+//       showHidden, foldersFirst, confirmDelete,            system.files/confirm-delete,
 //       editor.markdown, editor.associations                markdownEditor, associations (editor
 //                                                           ids renamed); defaultStorage dropped
 //                                                           (no memory storage here)
@@ -168,12 +168,12 @@ async function copy(from: DirectoryLike, to: DirectoryLike, report: Report, path
 /** apps/files' settings as filesApp's (key, value), only those changed from apps/files' defaults. */
 function platformSettings(old: Record<string, unknown>, report: Report): [string, unknown][] {
   const out: [string, unknown][] = [];
-  if (old.showHidden === true) out.push(["system.explorer/showHidden", true]);
-  if (old.foldersFirst === false) out.push(["system.explorer/foldersFirst", false]);
-  if (old.confirmDelete === false) out.push(["system.files/confirmDelete", false]);
+  if (old.showHidden === true) out.push(["system.explorer/show-hidden", true]);
+  if (old.foldersFirst === false) out.push(["system.explorer/folders-first", false]);
+  if (old.confirmDelete === false) out.push(["system.files/confirm-delete", false]);
   const markdown = old["editor.markdown"];
   if (typeof markdown === "string" && markdown !== "markdown") {
-    if (EDITORS[markdown]) out.push(["system.files/markdownEditor", EDITORS[markdown]]);
+    if (EDITORS[markdown]) out.push(["system.files/markdown-editor", EDITORS[markdown]]);
     else report.dropped.push(`editor.markdown: ${markdown}`);
   }
   const associations = String(old["editor.associations"] ?? "")

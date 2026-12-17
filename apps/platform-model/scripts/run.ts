@@ -690,7 +690,7 @@ async function runBrowser() {
     await shot("6-settings-search");
     await settings.getByLabel("Search settings").fill("");
     await settings.getByRole("tab", { name: "User" }).click();
-    const hidden = settings.locator('[data-setting="system.explorer/showHidden"]');
+    const hidden = settings.locator('[data-setting="system.explorer/show-hidden"]');
     await hidden.getByRole("checkbox").click();
     await hidden.and(page.locator("[data-modified]")).waitFor();
     await shot("6-settings-user");
@@ -829,7 +829,7 @@ async function runBrowser() {
     await shot("13-two-explorers");
     // the Markdown editor's choice, a setting: Portable Text for the files opened from now on
     await call("system.workbench/set-setting", {
-      key: "system.files/markdownEditor",
+      key: "system.files/markdown-editor",
       value: "org.statewalker.portable-text/editor",
       scope: "workspace",
     });
@@ -843,7 +843,7 @@ async function runBrowser() {
     console.log("   the rich-text editor (Portable Text) for rich.md, chosen in the settings");
     await shot("14-rich-text");
     await call("system.workbench/set-setting", {
-      key: "system.files/markdownEditor",
+      key: "system.files/markdown-editor",
       value: null,
       scope: "workspace",
     });

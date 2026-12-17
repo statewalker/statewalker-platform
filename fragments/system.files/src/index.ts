@@ -30,9 +30,9 @@ import { server } from "./server.js";
 import { views } from "./views.js";
 
 const defaults = {
-  confirmDelete: true,
+  "confirm-delete": true,
   associations: "",
-  markdownEditor: "org.statewalker.markdown/editor",
+  "markdown-editor": "org.statewalker.markdown/editor",
 };
 const own = setting<typeof defaults>;
 
@@ -45,14 +45,14 @@ const settings = () => [
     description: "Which editor opens a file",
   }),
   own({
-    key: "confirmDelete",
+    key: "confirm-delete",
     group: "files",
     title: "Confirm delete",
     description: "Ask before deleting",
     type: "boolean",
   }),
   own({
-    key: "markdownEditor",
+    key: "markdown-editor",
     group: "files.editors",
     title: "Markdown editor",
     description: "What a Markdown file opens in (Open With offers the others)",

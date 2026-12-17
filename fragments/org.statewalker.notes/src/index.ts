@@ -11,7 +11,7 @@ import { commands, menus } from "./commands.js";
 import { type Settings, server } from "./server.js";
 import { views } from "./views.js";
 
-const defaults: Settings = { sort: "added", copyButtons: true };
+const defaults: Settings = { sort: "added", "copy-buttons": true };
 const own = setting<Settings>;
 
 const settings = () => [
@@ -28,7 +28,7 @@ const settings = () => [
     ],
   }),
   own({
-    key: "copyButtons",
+    key: "copy-buttons",
     group: "notes",
     title: "Copy buttons",
     description: "A Copy button on each note",

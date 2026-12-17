@@ -21,7 +21,7 @@ import { catalog } from "../apps/catalog.ts";
 type Json = any;
 const APP = "org.statewalker.app.files";
 const RT = "alice/files";
-const KEY = "system.files/confirmDelete";
+const KEY = "system.files/confirm-delete";
 
 const setup = async () => {
   const h = localHost(catalog, { debug: true });
