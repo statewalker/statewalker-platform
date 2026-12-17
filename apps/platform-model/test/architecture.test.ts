@@ -278,7 +278,7 @@ test("web/ holds only the page's entry, stylesheet, HTML and CellB's worker", ()
 // S12 (statewalker-root#759): the build and the hosts' plumbing are `@statewalker/devkit.app-shell.node`
 // (its hosts, the test S3, the CellB project and its server process: `./hosts`,
 // statewalker-platform#338); the app's scripts/ keep its own: the runner of its hosts and its
-// scenario, the page checks (the phone's, the sandbox application's: statewalker-root#848) and its
+// scenario, the page checks (the phone's) and its
 // build's paths.
 test("scripts/ holds only the application's runner, scenario and build paths", () => {
   expect(readdirSync(join(root, "scripts")).sort()).toEqual([
@@ -286,7 +286,6 @@ test("scripts/ holds only the application's runner, scenario and build paths", (
     "phone.ts",
     "processes.ts",
     "run.ts",
-    "sandbox.ts",
     "scenario.ts",
   ]);
 });

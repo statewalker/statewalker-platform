@@ -287,7 +287,7 @@ applications list `.` in their catalog. "Requires" names the fragments and runti
 | Fragment | Meaning | Provides (to other modules) | Requires | Used by |
 |---|---|---|---|---|
 | `org.statewalker.hello` | The template's fragment, to copy: a view, a command for people, agents and MCP, a setting, a server half that counts. | — | `system.l10n`; `Views` | `apps/template` |
-| `org.statewalker.notes` | Quick notes kept in its instance, the notes view, commands for people, agents and MCP; its client half writes a note in CodeMirror. | `Notes`, `NoteActions` (`./api`) | `system.l10n`, `system.workbench`, `system.files/code-editor`, `core.workbench.view-shadcn`, `ui.view.shadcn` | `./api`: `org.statewalker.notes-export`; `.`: `apps/platform-model` (notes and sandbox apps) |
+| `org.statewalker.notes` | Quick notes kept in its instance, the notes view, commands for people, agents and MCP; its client half writes a note in CodeMirror. | `Notes`, `NoteActions` (`./api`) | `system.l10n`, `system.workbench`, `system.files/code-editor`, `core.workbench.view-shadcn`, `ui.view.shadcn` | `./api`: `org.statewalker.notes-export`; `.`: `apps/platform-model` (notes app), `apps/sandbox` |
 | `org.statewalker.notes-export` | An Export action on the notes view (the `NoteActions` point), exports kept in its instance, an Exports view. | — | `org.statewalker.notes`, `system.l10n` | `apps/platform-model` (catalog only, no application lists it) |
 | `org.statewalker.markdown` | Markdown resources: the `Html` view, `Outline`, recent notes, and the editor (CodeMirror beside a preview) as its client half. | `Outline`, `RecentNotes` (`./api`), `./client` | `system.files`, `system.l10n` | `apps/platform-model` (files and notes apps) |
 | `org.statewalker.portable-text` | A Markdown file edited as rich text (Portable Text), beside the Markdown editor. | — | `system.files`, `system.l10n`, `ui.view.shadcn` | `apps/platform-model` (files app) |
@@ -299,7 +299,7 @@ applications list `.` in their catalog. "Requires" names the fragments and runti
 | `org.statewalker.planner` | An agent plugin only: instructions, a skill and an agent that join every assistant session. | — | `org.statewalker.assistant/api` | `apps/assistant` |
 | `org.statewalker.todos` | The user's todo list in its instance; agents list and add; an `AgentContext`. | — | `org.statewalker.assistant/api`, `system.l10n` | `apps/assistant` |
 | `org.statewalker.tally` | A count its server half keeps, with +1 and Reset. | — | `system.l10n` | `apps/assistant` |
-| `org.statewalker.sandbox` | Unreviewed code in an iframe on a random origin with its own CellB runtime, reaching the system only through a broker in the page under a narrowed token. | `./grant` | `system.workbench`, `core.workbench.view-shadcn`, `ui.view.shadcn` | `apps/platform-model` (sandbox app) |
+| `org.statewalker.sandbox` | Unreviewed code in an iframe on a random origin with its own CellB runtime, reaching the system only through a broker in the page under a narrowed token. | `./grant` | `system.workbench`, `core.workbench.view-shadcn`, `ui.view.shadcn` | `apps/sandbox` |
 | `org.statewalker.chat` | Many agent sessions (sandclaw's chat-mini), each turn run through the assistant's `RunTurn`; a Sessions view and a view per session, drawn by its client half with the shadcn kit. | — | `org.statewalker.assistant/api`, `system.l10n`; `Views`; client half: `core.workbench.view-shadcn`, `ui.view.shadcn` | `apps/chat` |
 | `org.statewalker.wiki` | Every top-level folder of a project is a wiki that indexes itself when used: the sections of its Markdown and text files, in its instance. Search ranks them (BM25) and cites `[[/<path>#<section>]]`. `ask` answers from them through the model proxy (or quotes them), keeping only verified citations, and answers and reports are saved as frozen snapshots. Search, ask and the list of wikis are agents' and MCP's reads, and an agent plugin points sessions at them. The wiki viewer (answers with citation chips, cited sections, saved answers and reports) is its client half. | — | `system.files` (`ProjectFiles`, `OpenResource`), `system.l10n`, `org.statewalker.assistant/api` (`AgentPlugin`), `org.statewalker.model-proxy/api`; `Views`; client half: `core.workbench.view-shadcn`, `ui.view.shadcn` | `apps/chat` |
 | `org.statewalker.peershare` | Local HTTP services shared with invited Guests (sandclaw's PeerShare): each member's Sharer (a name and the Services, `bridged` or `direct` by httpeers-share's target rules) in its instance, commands for people only, a Sharer view and a Guest view whose data models give the page the Services, the relay and the Invite page. The mesh runs in the page (`client/mesh/`): the Sharer is the hub of its own mesh, Guests join with one-time Invites, and Services are served and probed through the local proxy or directly. Its client half draws the Sharer and the Guest with the shadcn kit; a Guest opens each Service in a session origin of its own, served by the session shell (`shell/`, built into its assets): `ps-<name>.localhost` on the loopback, a deployment's zone elsewhere. | — | `system.l10n`; `Views`; `@statewalker/httpeers-share`, `-hub`, `-member`, `-libp2p`, `-access`, `-core`, `webrun-http-browser`; client half: `core.workbench.view-shadcn`, `ui.view.shadcn` | `apps/peershare` |
@@ -311,17 +311,17 @@ applications list `.` in their catalog. "Requires" names the fragments and runti
 ### apps/platform-model
 
 **Meaning.** The platform's code base and its proof: the applications still on one catalog (Files,
-Notes, Sandbox, Processes; `apps/*.ts`; the assistant, the chat and PeerShare moved to `apps/assistant`, `apps/chat`, `apps/peershare`), run by one scenario on five
+Notes, Processes; `apps/*.ts`; the assistant, the chat, PeerShare and the sandbox moved to `apps/assistant`, `apps/chat`, `apps/peershare`, `apps/sandbox`), run by one scenario on five
 hosts (in process, workerd, CellB on Node and in a tab, Cloudflare under `wrangler dev`).
 
 **Entry points.** `src/hosts/entry-{node,workerd,browser}.ts` and `backends.ts` (its Worker on each
 host), `web/main.tsx` (the page, `startPage`), `web/cellb-host.ts` (`serveBrowserHost`, the
 browser host for `?host=browser`), `scripts/build.ts` (`appBuilder`), `scripts/run.ts` (a development server on
-each host), `scripts/scenario.ts`, and 36 test files that run the cells end to end.
+each host), `scripts/scenario.ts`, and 35 test files that run the cells end to end.
 The processes application (`apps/processes.ts`, statewalker-fsm's explorer and debugger as one,
 statewalker-root#792) is the workbench and `org.statewalker.fsm-process`; `test/processes-app.test.ts`
 holds the explorer's and the debugger's end-to-end tests on the fragment's engine; the examples application (`processExamplesApp`, the fragment's `examples` set) runs fsm.process's examples (`test/process-examples.test.ts`) and DocSite's registered run (`test/docsite.test.ts`).
-**Uses.** The fragments of its applications and the core; not those only `apps/assistant`, `apps/chat`, `apps/peershare` or `apps/template` run.
+**Uses.** The fragments of its applications and the core; not those only `apps/assistant`, `apps/chat`, `apps/peershare`, `apps/sandbox` or `apps/template` run.
 **Used by.** Nobody: an application. The products move into `apps/` beside it (#762 step 6).
 
 ### apps/assistant
@@ -365,6 +365,19 @@ a Service in a session origin of its own; `serve`), `tests/`.
 `devkit.app-shell.node`, `system.files`, `system.explorer`, `system.l10n`, `system.workbench`
 (with their sidecars), `org.statewalker.peershare`; `httpeers-share`, `libp2p` (the scenario's
 relay and bridge).
+**Used by.** Nobody: an application.
+
+### apps/sandbox
+
+**Meaning.** The sandbox application (statewalker-root#848): the files, the notes and
+`org.statewalker.sandbox` (a script in a random-origin iframe behind the page's broker), as a
+configuration of fragments with its hosts, its page and its tests.
+
+**Entry points.** `src/hosts/entry-*.ts`, `web/main.tsx`, `scripts/build.ts`, `scripts/run.ts`
+(`browser`: `scripts/sandbox.ts`, its scenario in Chromium; `serve`), `tests/`.
+**Uses.** `core.kernel`, `core.access`, `core.app-runtime`, the three hosts,
+`core.workbench.view-shadcn`, `devkit.app-shell.node`, `system.files`, `system.l10n`,
+`system.workbench` (with their sidecars), `org.statewalker.notes`, `.sandbox`.
 **Used by.** Nobody: an application.
 
 ### apps/template
