@@ -286,23 +286,26 @@ applications list `.` in their catalog. "Requires" names the fragments and runti
 | `org.statewalker.sandbox` | Unreviewed code in an iframe on a random origin with its own CellB runtime, reaching the system only through a broker in the page under a narrowed token. | `./grant` | `system.workbench`, `core.workbench.view-shadcn`, `ui.view.shadcn` | `apps/platform-model` (sandbox app) |
 | `org.statewalker.chat` | Many agent sessions (sandclaw's chat-mini), each turn run through the assistant's `RunTurn`; a Sessions view and a view per session, drawn by its client half with the shadcn kit. | — | `org.statewalker.assistant/api`, `system.l10n`; `Views`; client half: `core.workbench.view-shadcn`, `ui.view.shadcn` | `apps/platform-model` (chat app) |
 | `org.statewalker.wiki` | Every top-level folder of a project is a wiki that indexes itself when used: the sections of its Markdown and text files, in its instance. Search ranks them (BM25) and cites `[[/<path>#<section>]]`. `ask` answers from them through the model proxy (or quotes them), keeping only verified citations, and answers and reports are saved as frozen snapshots. Search, ask and the list of wikis are agents' and MCP's reads, and an agent plugin points sessions at them. The wiki viewer (answers with citation chips, cited sections, saved answers and reports) is its client half. | — | `system.files` (`ProjectFiles`, `OpenResource`), `system.l10n`, `org.statewalker.assistant/api` (`AgentPlugin`), `org.statewalker.model-proxy/api`; `Views`; client half: `core.workbench.view-shadcn`, `ui.view.shadcn` | `apps/platform-model` (chat app) |
+| `org.statewalker.peershare` | Local HTTP services shared with invited Guests (sandclaw's PeerShare): each member's Sharer (a name and the Services, `bridged` or `direct` by httpeers-share's target rules) in its instance, commands for people only, a Sharer view and a Guest view whose data models give the page the Services, the relay and the Invite page. | — | `system.l10n`; `Views`; `@statewalker/httpeers-share` | `apps/platform-model` (PeerShare app) |
 | `org.statewalker.fsm-process` | The FSM process explorer's surfaces as views per principal, over a stand-in engine until `fsm-process.core` lands (statewalker/statewalker-root#785). | — | `Views` | `apps/platform-model` (catalog only) |
 
 ## 4. Applications (`apps/`)
 
 ### apps/platform-model
 
-**Meaning.** The platform's code base and its proof: five applications on one catalog (Files,
-Notes, Assistant, Sandbox, Chat; `apps/*.ts`), with every fragment above, run by one scenario on five
+**Meaning.** The platform's code base and its proof: six applications on one catalog (Files,
+Notes, Assistant, Sandbox, Chat, PeerShare; `apps/*.ts`), with every fragment above, run by one scenario on five
 hosts (in process, workerd, CellB on Node and in a tab, Cloudflare under `wrangler dev`).
 
 **Entry points.** `src/hosts/entry-{node,workerd,browser}.ts` and `backends.ts` (its Worker on each
 host), `web/main.tsx` (the page, `startPage`), `web/cellb-host.ts` (`serveBrowserHost`, the
 browser host for `?host=browser`), `scripts/build.ts` (`appBuilder`), `scripts/run.ts` (a development server on
-each host), `scripts/scenario.ts`, and 41 test files that run the cells end to end.
+each host), `scripts/scenario.ts`, and 42 test files that run the cells end to end.
 The chat application (`apps/chat.ts`, sandclaw's chat-mini and wiki-viewer, #313) is the
 files application's fragments without the editors, plus `org.statewalker.assistant`, `.model-proxy`,
 `.chat` and `.wiki`; `test/chat-app.test.ts` runs a provider-driven turn whose agent searches a wiki.
+The PeerShare application (`apps/peershare.ts`, sandclaw's PeerShare, #326) is the files and the
+explorer plus `org.statewalker.peershare`; `test/peershare.test.ts` runs its commands and views.
 **Uses.** Every module of this repository but `fragment.hello`.
 **Used by.** Nobody: an application. The products move into `apps/` beside it (#762 step 6).
 

@@ -79,6 +79,8 @@ catalog:
   "@statewalker/httpeers-access": ^0.2.0
   "@statewalker/httpeers-bridge": ^0.5.0
   "@statewalker/httpeers-core": ^0.1.4
+  # PeerShare (statewalker-platform#326): its mesh in the page.
+  "@statewalker/httpeers-share": ^0.10.2
   "@statewalker/webrun-files-rpc": ^0.3.0
   "@statewalker/webrun-files-sqlite": ^0.13.1
   # The views layer (statewalker/statewalker-root#806): view objects, the hub, the declarative view

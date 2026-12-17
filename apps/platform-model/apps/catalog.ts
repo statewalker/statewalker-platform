@@ -15,6 +15,7 @@ import notes from "@statewalker/fragment.notes";
 import notesTexts from "@statewalker/fragment.notes.l10n";
 import notesExport from "@statewalker/fragment.notes-export";
 import pdf from "@statewalker/fragment.pdf";
+import peershare from "@statewalker/fragment.peershare";
 import planner from "@statewalker/fragment.planner";
 import portableText from "@statewalker/fragment.portable-text";
 import sandbox from "@statewalker/fragment.sandbox";
@@ -37,6 +38,7 @@ import { assistantApp } from "./assistant.ts";
 import { chatApp } from "./chat.ts";
 import { filesApp } from "./files.ts";
 import { notesApp } from "./notes.ts";
+import { peershareApp } from "./peershare.ts";
 import { sandboxApp } from "./sandbox.ts";
 
 /** The languages, one translation sidecar per fragment: a runtime loads those of its fragments. */
@@ -54,7 +56,7 @@ const sidecars = [
 ];
 
 export const catalog = newCatalog(
-  [notesApp, filesApp, assistantApp, sandboxApp, chatApp],
+  [notesApp, filesApp, assistantApp, sandboxApp, chatApp, peershareApp],
   [
     files,
     l10n,
@@ -78,6 +80,7 @@ export const catalog = newCatalog(
     sandbox,
     chat,
     wiki,
+    peershare,
     ...sidecars,
   ],
 );
