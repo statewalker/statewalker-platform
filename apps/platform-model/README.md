@@ -165,6 +165,8 @@ node scripts/run.ts serve browser 8080   # the page for a person: http://127.0.0
                                          # (all of it in the tab; ?runtime=… picks another runtime)
 node scripts/run.ts serve node 8080      # the same page on the Node host: http://127.0.0.1:8080/
                                          # (kept in data/serve-node: a restart keeps users and mounts)
+                                         # ?runtime=alice/processes&app=org.statewalker.app.processes:
+                                         # the processes application (the FSM process explorer)
 
 node scripts/build.ts cloudflare   # only the Cloudflare deployment, in cloudflare/ (below)
 

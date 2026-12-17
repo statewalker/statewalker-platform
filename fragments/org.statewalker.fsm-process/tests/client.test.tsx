@@ -225,3 +225,15 @@ it("RunView: a reader, or an ended run, offers no act; a refusal is an alert", (
   expect(screen.queryByRole("region", { name: "Requests" })).toBeNull();
   expect(screen.getByRole("alert").textContent).toContain("run.cancel");
 });
+
+it("opens the member's Processes and Runs once the page runs", async () => {
+  const { start } = await import("../client/client.js");
+  const ran: unknown[] = [];
+  await start?.({
+    run: async (command: string, args: unknown) => ran.push([command, args]),
+  } as never);
+  expect(ran).toEqual([
+    ["org.statewalker.fsm-process/show-processes", {}],
+    ["org.statewalker.fsm-process/show-runs", {}],
+  ]);
+});
