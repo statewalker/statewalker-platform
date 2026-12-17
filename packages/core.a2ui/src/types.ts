@@ -1,6 +1,6 @@
-// The A2UI 1.0 message and component types the model names (a view type's components, a
-// command's reply), taken from @statewalker/webrun-views (statewalker/statewalker-root#806). The
-// builders and the catalog id are @statewalker/core.a2ui's, which re-exports these.
+// The A2UI 1.0 message and component types the platform names (a view type's components, a
+// command's reply), taken from @statewalker/webrun-views (statewalker/statewalker-root#806). Their
+// one home: core.kernel held them until statewalker/statewalker-root#836.
 
 import type {
   A2uiComponent,

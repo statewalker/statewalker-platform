@@ -5,6 +5,7 @@
 // the clipboard. The commands run on the runtime like any other, so an agent or the JSON API calls them
 // with the files itself. An error becomes a notification, as a menu's run does.
 
+import { fromBase64, toBase64 } from "@statewalker/core.kernel";
 import { rt } from "./platform.js";
 
 export interface PageItem {
@@ -13,13 +14,7 @@ export interface PageItem {
   page?: string;
 }
 
-const toBase64 = async (file: Blob) => {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  let s = "";
-  for (let i = 0; i < bytes.length; i += 0x8000)
-    s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(s);
-};
+const fileBase64 = async (file: Blob) => toBase64(new Uint8Array(await file.arrayBuffer()));
 
 const pick = () =>
   new Promise<File[]>((resolve) => {
@@ -30,7 +25,7 @@ const pick = () =>
   });
 
 const save = (name: string, base64: string) => {
-  const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+  const bytes = fromBase64(base64);
   const a = Object.assign(document.createElement("a"), {
     href: URL.createObjectURL(new Blob([bytes])),
     download: name,
@@ -55,7 +50,7 @@ export function runPageItem(item: PageItem, uri?: string): boolean {
       const files = await picked;
       if (!files.length) return;
       const sent = await Promise.all(
-        files.map(async (f) => ({ name: f.name, base64: await toBase64(f) })),
+        files.map(async (f) => ({ name: f.name, base64: await fileBase64(f) })),
       );
       await rt("run", item.command, { ...args, files: sent });
     })().catch(notifyError);

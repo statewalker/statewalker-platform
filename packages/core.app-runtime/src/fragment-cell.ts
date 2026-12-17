@@ -1,6 +1,6 @@
 // PROTOTYPE: the fragment instance: one per (app runtime, fragment), hosting the fragment's
 // `server` methods. Their context: `kv` (its own storage), `appRuntime` (who called), `files(spec)`
-// (a FilesApi from the host's backends, storage/files-backends.ts; opened once per spec while the
+// (a FilesApi from the host's backends, core.runtime-storage; opened once per spec while the
 // instance is awake; a failed open is retried on the next call, a refused grant may come later).
 // `purge` deletes everything it stores: its app runtime's removal window has closed.
 

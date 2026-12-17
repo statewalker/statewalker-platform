@@ -7,7 +7,7 @@
 //     reloaded when the file changes; a resource lists the views it offers ("Open as…").
 
 import { deflateSync } from "node:zlib";
-import { Subscriber } from "@statewalker/core.app-runtime";
+import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { localHost } from "@statewalker/core.host.node";
 import { OpenResource, ViewsOf, WriteFile } from "@statewalker/system.files/api";
 import jpeg from "jpeg-js";

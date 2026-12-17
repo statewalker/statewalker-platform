@@ -4,7 +4,7 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { attenuate } from "@statewalker/core.access";
-import { Subscriber } from "@statewalker/core.app-runtime";
+import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { localHost } from "@statewalker/core.host.node";
 import { ShowExplorer } from "@statewalker/system.explorer/api";
 import { WriteFile } from "@statewalker/system.files/api";

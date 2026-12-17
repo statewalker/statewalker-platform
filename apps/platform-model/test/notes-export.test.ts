@@ -3,7 +3,7 @@
 // instance, shows them in an Exports view and to agents; removed, its action and commands go and
 // its data stays, so a reinstall finds the exports again (ADR fragment-lifecycle).
 
-import { Subscriber } from "@statewalker/core.app-runtime";
+import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { localHost } from "@statewalker/core.host.node";
 import { defineFragment, newCatalog, provide } from "@statewalker/core.kernel";
 import {
