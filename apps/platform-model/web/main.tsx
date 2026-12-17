@@ -3,8 +3,8 @@
 // another (`?runtime=`, `?app=`), seeded with a few files when new.
 import { startPage } from "@statewalker/core.workbench.view-shadcn";
 import { ID as FILES, WriteFile } from "@statewalker/system.files/api";
+import { type DirectoryLike, migrateFilesAppData } from "@statewalker/system.s3/client";
 import { filesApp } from "../apps/files.ts";
-import { type DirectoryLike, migrateFilesAppData } from "./files-app-data.ts";
 
 /** A new runtime's first files (apps/files seeds its browser storage alike). */
 const SEED: Record<string, string> = {
@@ -30,8 +30,7 @@ startPage({
   },
   // a file of the notes project says only its path in its tab
   homeProject: "notes",
-  brand: "Files",
-  // apps/files' data in this browser (served at its origin), carried over once (files-app-data.ts)
+  // apps/files' data in this browser (served at its origin), carried over once (system.s3/client)
   async afterStart({ rt, hasOpfs, application }) {
     if (application !== filesApp.id) return;
     const opfs = hasOpfs ? await navigator.storage.getDirectory() : undefined;

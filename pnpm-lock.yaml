@@ -460,13 +460,7 @@ importers:
       '@statewalker/system.workbench.l10n':
         specifier: workspace:^
         version: link:../../fragments/system.workbench.l10n
-      '@statewalker/ui.view.shadcn':
-        specifier: workspace:^
-        version: link:../../packages-react/ui.view.shadcn
     devDependencies:
-      '@aws-sdk/client-s3':
-        specifier: 'catalog:'
-        version: 3.1186.0
       '@biomejs/biome':
         specifier: catalog:platform
         version: 2.6.11
@@ -497,9 +491,6 @@ importers:
       '@sqlite.org/sqlite-wasm':
         specifier: 'catalog:'
         version: 3.54.1-build1
-      '@statewalker/cellb':
-        specifier: catalog:platform
-        version: 0.26.0(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@24.19.5))(typescript@7.0.2)
       '@statewalker/db-sqlite-do':
         specifier: 'catalog:'
         version: 0.1.4
@@ -539,9 +530,6 @@ importers:
       '@types/ws':
         specifier: 'catalog:'
         version: 8.18.2
-      dockview-react:
-        specifier: 'catalog:'
-        version: 8.9.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       jpeg-js:
         specifier: 'catalog:'
         version: 0.4.4
@@ -2405,12 +2393,21 @@ importers:
 
   packages/devkit.app-shell.node:
     dependencies:
+      '@aws-sdk/client-s3':
+        specifier: 'catalog:'
+        version: 3.1186.0
       '@statewalker/cellb':
         specifier: catalog:platform
         version: 0.26.0(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@24.19.5))(typescript@7.0.2)
+      '@statewalker/core.access':
+        specifier: workspace:^
+        version: link:../core.access
       '@statewalker/core.app-runtime':
         specifier: workspace:^
         version: link:../core.app-runtime
+      '@statewalker/core.host.node':
+        specifier: workspace:^
+        version: link:../core.host.node
       '@statewalker/core.host.workerd':
         specifier: workspace:^
         version: link:../core.host.workerd
@@ -2420,6 +2417,12 @@ importers:
       '@statewalker/db-sqlite-do':
         specifier: 'catalog:'
         version: 0.1.4
+      '@statewalker/webrun-biscuit':
+        specifier: catalog:platform
+        version: 0.3.1
+      playwright-core:
+        specifier: 'catalog:'
+        version: 1.63.0
       rolldown:
         specifier: 'catalog:'
         version: 1.5.0

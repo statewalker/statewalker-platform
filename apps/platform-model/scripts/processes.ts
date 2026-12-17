@@ -392,6 +392,13 @@ export async function processesPageChecks(browser: Browser, origin: string, shot
       await start.getByRole("button", { name: "Start", exact: true }).click();
     };
 
+    // the header names the application the runtime runs, with its accent (statewalker-platform#333)
+    await page.locator("header strong", { hasText: "Processes" }).waitFor();
+    await page.locator('header [data-brand-accent="#b45309"]').waitFor();
+    if ((await page.title()) !== "Processes")
+      throw new Error(`the tab's title: ${await page.title()}`);
+    console.log("   the header and the tab's title name the processes application");
+
     // "lists the library and starts a process from a form generated from its parameter schema"
     await library.getByText("Asks for an approval").waitFor();
     await library.getByRole("button", { name: "Start review" }).click();

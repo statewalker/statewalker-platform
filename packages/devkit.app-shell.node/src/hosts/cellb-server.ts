@@ -1,17 +1,18 @@
-// PROTOTYPE: CellB serving the platform's Worker over HTTP, in a process of its own:
-// `bun scripts/cellb-server.ts <project folder> <data dir> <port>` (or `node …`). Every request goes
+// CellB serving an application's Worker over HTTP, in a process of its own:
+// `bun cellb-server.js <project folder> <data dir> <port>` (or `node …`). Every request goes
 // to the project's `fetch` unchanged; a WebSocket upgrade (/ws/runtime|events|storage/<name>) is
 // answered by the Worker's 101 and its socket bridged to the client's. SIGTERM or SIGINT closes
 // the project (its objects, their databases) and ends the process: the data directory stays, so a
 // process started again over it wakes every object from storage.
 //
-// `node scripts/run.ts bun` runs the scenario against it on Bun, a process restart as the sleep
-// (statewalker/statewalker-root#738); test/cellb-server.test.ts checks it.
+// `runOnHost(app, "bun", …)` (./run.ts) runs an application's scenario against it on Bun, a process
+// restart as the sleep (statewalker/statewalker-root#738); apps/files' tests/cellb-server.test.ts
+// checks it. Moved from apps/platform-model's scripts/ (statewalker-platform#338).
 
 import { createServer } from "node:http";
 import { loadProject } from "@statewalker/cellb/node";
 import { socketPort } from "@statewalker/core.app-runtime";
-import { acceptWebSocket, bridge } from "@statewalker/devkit.app-shell.node";
+import { acceptWebSocket, bridge } from "../ws-server.js";
 
 const [folder, data, port = "8797"] = process.argv.slice(2);
 if (!folder || !data) throw new Error("usage: cellb-server.ts <project folder> <data dir> [port]");

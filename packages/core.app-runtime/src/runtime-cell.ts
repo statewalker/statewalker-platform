@@ -1858,8 +1858,11 @@ export class RuntimeCell {
     const config = this.config;
     const resolved = this.#resolve(config);
     const upgrade = this.#upgrade(config);
+    const app = resolved.application;
     return {
       ...config,
+      // the application's brand, as its page shows it (statewalker-platform#333)
+      branding: { title: app.title ?? app.id, ...app.branding },
       projects: this.#projects(),
       fragments: this.fragmentIds(config),
       features: resolved.features,

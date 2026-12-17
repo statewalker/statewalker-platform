@@ -36,6 +36,12 @@
       "types": "./dist/backend.d.ts",
       "import": "./dist/backend.js",
       "default": "./dist/backend.js"
+    },
+    "./client": {
+      "source": "./src/client.ts",
+      "types": "./dist/client.d.ts",
+      "import": "./dist/client.js",
+      "default": "./dist/client.js"
     }
   },
   "files": [

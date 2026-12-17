@@ -216,9 +216,12 @@ fragment the page may name (ADR minimal-core, amendment).
 notifications, settings, the vault's prompt), DockView or the phone stack, and the components
 client halves give, drawn with `webrun-views-react` and shadcn/ui.
 
-**Provides.** `startPage(options)`, `pageRegistry`, `configurePage`, and what client halves draw
+**Provides.** `startPage(options)` (its header shows the running application's brand, from the
+runtime's `describe`), `pageRegistry`, `configurePage`, and what client halves draw
 with: `useT`, `useModel`, `runOn`, `useContextMenu`, `MenuItem`, `useDrop`, `DRAG_TYPE`,
-`dragProps`, `useNarrow`, `useCoarse`.
+`dragProps`, `useNarrow`, `useCoarse`. `./styles.css`: the page's styles (shadcn/ui's tokens,
+DockView themed with them, the editors' syntax colours), which an application's `web/styles.css`
+imports.
 **Requires.** `core.page.browser`, `core.host.browser`, `core.kernel`,
 `system.workbench` (the surfaces it draws), `ui.view.shadcn`, `webrun-views(-react)`,
 `dockview-react`, React.
@@ -243,14 +246,20 @@ both apps (styles).
 
 **Meaning.** Tooling, never loaded at run time: builds an application (its Worker for workerd and
 CellB, its Cloudflare deployment, its page with the client halves and assets), serves its page in
-development, and keeps Durable Object storages in files.
+development, keeps Durable Object storages in files, and runs an application's cross-host scenario
+on every host.
 
 **Provides.** `appBuilder` (`buildWorkerd`, `buildWeb`, `buildCloudflare`), `servePage` (its
 `hosts`: named hosts served from a folder of their own at their root, PeerShare's session
 origins on the loopback), `copyAssets`, `webInputs`, `acceptWebSocket`, `bridge`,
-`fileDoStorages`.
-**Requires.** `core.kernel`, `core.app-runtime`, `core.host.workerd`; `cellb`, `db-sqlite-do`,
-`rolldown`; Node.
+`fileDoStorages`. `./hosts`: `runOnHost(app, host, scenario)` on `node`, `workerd`,
+`cloudflare` (`wrangler dev`), `cellb`, `bun` (its `cellb-server`) and `browser` (CellB in a
+headless Chromium), `serve` (the page for a person), `serveLocalPage`, `withChromium`,
+`cellbProject`, and the scenarios' kit (`viaFetch`, `devLogin`, `nodeMount`, `s3Target`,
+`minimalPdf`).
+**Requires.** `core.kernel`, `core.access`, `core.app-runtime`, `core.host.workerd`,
+`core.host.node`; `cellb`, `db-sqlite-do`, `rolldown`, `webrun-biscuit`, `playwright-core`,
+`@aws-sdk/client-s3`; Node.
 
 **Used by.** Both apps' `scripts/` (build, serve, run) and `apps/platform-model`'s tests.
 
@@ -268,7 +277,7 @@ applications list `.` in their catalog. "Requires" names the fragments and runti
 | `system.files` | The storage behind resources (a `FilesApi` per project, served from its instance), every files command, the `Text` view and the fallback text editor (its client half); `./code-editor` is CodeMirror for other client halves. | `ProjectFiles`, `FileContent`, `FileSelection`, `Text`, `OpenResource` (`./api`); `./code-editor` | `system.l10n`, `system.workbench`, `core.access`; `Settings`, `Views` | `./api`: `system.explorer`, `system.s3`, `org.statewalker.image`, `.javascript`, `.markdown`, `.pdf`, `.portable-text`; `./code-editor`: `org.statewalker.markdown`, `.notes`; `.`: `apps/platform-model` |
 | `system.explorer` | The projects' files as tree view objects, file panels, properties and the mounts table, with their menus and keys; its client half draws them. | `FileSelection` (an adapter of `system.files`), `TITLE_MENU` (`./api`) | `system.files`, `system.workbench`, `system.l10n`; client half: `core.workbench.view-shadcn`, `core.page.browser`, `core.host.browser`, `ui.view.shadcn` | `./api`: `system.s3`; `.`: `apps/platform-model` |
 | `system.peers` | Which peers of an HTTPeers mesh may reach a runtime: the `Peers` adapter from a list its own instance keeps (peer ids, or `*`), and the admin commands that change it; `./host` is the HTTPeers transport. | `Expose`, `Unexpose`, `ListPeers`, `ANY_PEER` (`./api`); `./host` | `core.edge-peers` | `./api` and `./host`: `apps/platform-model` (tests); `.`: `apps/platform-model` (catalog only) |
-| `system.s3` | S3 buckets mounted as projects' files: the connections, their page and dialog; `./backend` is the `s3` files backend. | `./backend` | `system.files`, `system.explorer`, `system.workbench`, `system.l10n`, `core.app-runtime` | `./backend`: `apps/platform-model`'s `src/hosts/backends.ts`; `.`: `apps/platform-model` |
+| `system.s3` | S3 buckets mounted as projects' files: the connections, their page and dialog; `./backend` is the `s3` files backend; `./client`, its client half, also carries the old apps/files' data in a browser into the files application (`migrateFilesAppData`). | `./backend`, `./client` | `system.files`, `system.explorer`, `system.workbench`, `system.l10n`, `core.app-runtime` | `./backend`: `apps/platform-model`'s `src/hosts/backends.ts`; `.`: `apps/platform-model` |
 
 ### Our fragments (`org.statewalker.*`)
 

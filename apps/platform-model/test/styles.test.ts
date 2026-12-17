@@ -31,6 +31,6 @@ test("every folder the page's CSS scans exists", () => {
   // of statewalker-platform#280: webrun-views-react's, once the app no longer linked it)
   const css = readFileSync(`${root}web/styles.css`, "utf8");
   const sources = [...css.matchAll(/^@source "([^"*]+)[^"]*";/gm)].map((m) => m[1] ?? "");
-  expect(sources.length).toBeGreaterThan(3);
+  expect(sources.length).toBeGreaterThan(2);
   expect(sources.filter((s) => !existsSync(new URL(s, `file://${root}web/`)))).toEqual([]);
 });

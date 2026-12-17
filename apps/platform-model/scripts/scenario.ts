@@ -6,7 +6,6 @@
 import assert from "node:assert/strict";
 import { attenuate } from "@statewalker/core.access";
 import type { Port } from "@statewalker/core.app-runtime";
-import { apiPath, type Kind } from "@statewalker/core.app-runtime";
 import { servePageFiles } from "@statewalker/core.app-runtime/page";
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import type { CommandToken } from "@statewalker/core.kernel";
@@ -19,6 +18,13 @@ import {
   type VaultHeader,
   vaultAgent,
 } from "@statewalker/core.page.browser/vault";
+import {
+  type Api,
+  type Fetcher,
+  type Mounted,
+  minimalPdf,
+  type S3Target,
+} from "@statewalker/devkit.app-shell.node/hosts";
 import { ID as IMAGE } from "@statewalker/fragment.image/api";
 import {
   ID as MARKDOWN,
@@ -75,67 +81,6 @@ import { processesSteps } from "./processes.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON, checked by the asserts
 type Json = any;
-export type Api = (kind: Kind, name: string, method: string, ...args: unknown[]) => Promise<Json>;
-
-type Fetcher = (request: Request) => Promise<Response>;
-
-/** The user a runtime belongs to, by the scenario's names: "<user>/<name>". */
-export const userOf = (runtime: string) => runtime.split("/")[0] ?? "";
-
-/** Session tokens from an edge's development issuer (POST /auth/dev-login), one per user. */
-export function devLogin(fetcher: Fetcher): (user: string) => Promise<string> {
-  const tokens = new Map<string, Promise<string>>();
-  return (user) => {
-    let token = tokens.get(user);
-    if (!token) {
-      token = fetcher(
-        new Request("http://local/auth/dev-login", {
-          method: "POST",
-          body: JSON.stringify({ user }),
-        }),
-      ).then(async (res) => ((await res.json()) as { token: string }).token);
-      tokens.set(user, token);
-    }
-    return token;
-  };
-}
-
-/** The scenario's calls as requests to an edge (@statewalker/core.edge): the runtime's public methods,
- * as the runtime's user (the name's first part), and everything it inspects by the debug routes
- * (the edge must serve them: DEBUG_API "1"). */
-export const viaFetch =
-  (fetcher: Fetcher, login = devLogin(fetcher)): Api =>
-  async (kind, name, method, ...args) => {
-    const res = await fetcher(
-      new Request(`http://local${apiPath(kind, method, name)}`, {
-        method: "POST",
-        headers: { authorization: `Bearer ${await login(userOf(name))}` },
-        body: JSON.stringify({ name, args }),
-      }),
-    );
-    const body = (await res.json()) as { value?: unknown; error?: string };
-    if (body.error) throw new Error(body.error);
-    return body.value ?? undefined;
-  };
-
-export interface S3Target {
-  endpoint: string;
-  bucket: string;
-  accessKeyId: string;
-  secretAccessKey: string;
-  /** A folder of the bucket for this run (the hosts share the bucket). */
-  prefix: string;
-  /** Reads an object of the bucket directly (the S3 SDK on the host). */
-  object(key: string): Promise<string | undefined>;
-}
-
-export interface Mounted {
-  backend: string;
-  root?: string;
-  handle?: string;
-  /** Reads a file the way the host sees it (fs on Node, OPFS in a browser), bypassing the platform. */
-  onDisk(path: string): Promise<string>;
-}
 
 const APP = "org.statewalker.app.notes";
 const A = "alice/notes";
@@ -144,28 +89,6 @@ const R = "alice/research";
 const README = "resource://notes/readme.md";
 const THEME = `${MARKDOWN}/theme`;
 const CONTENT = FileContent.id;
-
-/** A one-page PDF saying `line`, all ASCII (so it travels as text), with exact xref offsets. */
-export function minimalPdf(line: string): string {
-  const stream = `BT /F1 24 Tf 72 720 Td (${line}) Tj ET`;
-  const objects = [
-    "<< /Type /Catalog /Pages 2 0 R >>",
-    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
-    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
-    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-  ];
-  let pdf = "%PDF-1.4\n";
-  const offsets = objects.map((body, i) => {
-    const at = pdf.length;
-    pdf += `${i + 1} 0 obj\n${body}\nendobj\n`;
-    return at;
-  });
-  const xref = pdf.length;
-  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
-  for (const at of offsets) pdf += `${String(at).padStart(10, "0")} 00000 n \n`;
-  return `${pdf}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
-}
 
 /** `mounts`: the host's extra storages to try; their files are checked on the host's own disk. */
 export async function scenario({
