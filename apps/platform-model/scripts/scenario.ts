@@ -106,7 +106,7 @@ export const viaFetch =
   (fetcher: Fetcher, login = devLogin(fetcher)): Api =>
   async (kind, name, method, ...args) => {
     const res = await fetcher(
-      new Request(`http://local${apiPath(kind, method)}`, {
+      new Request(`http://local${apiPath(kind, method, name)}`, {
         method: "POST",
         headers: { authorization: `Bearer ${await login(userOf(name))}` },
         body: JSON.stringify({ name, args }),

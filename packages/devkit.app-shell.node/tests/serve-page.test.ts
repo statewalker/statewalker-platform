@@ -60,6 +60,29 @@ test("the JSON API and login go to the host's fetch, with their bodies", async (
   expect(seen).toEqual(["POST /api/runtime/alice%2Fx/run [1]", "POST /auth/login {}"]);
 });
 
+test("a runtime's prefix goes to the host's fetch too (root#834)", async () => {
+  const { base, seen } = await app();
+  await fetch(`${base}/runtimes/alice/x/api/run`, { method: "POST", body: "{}" });
+  expect(seen).toEqual(["POST /runtimes/alice/x/api/run {}"]);
+});
+
+test("a connection at the runtime's prefix is bridged by connect", async () => {
+  const asked: string[] = [];
+  const { base } = await app(async (name, kind, token) => {
+    asked.push(`${name} ${kind} ${token}`);
+    throw Object.assign(new Error("refused"), { status: 403 });
+  });
+  const { request } = await import("node:http");
+  await new Promise<void>((resolve) => {
+    const req = request(`${base}/runtimes/alice/my%20x/ws/events?token=t`, {
+      headers: { connection: "Upgrade", upgrade: "websocket", "sec-websocket-version": "13" },
+    });
+    for (const e of ["upgrade", "response", "error", "close"]) req.on(e, () => resolve());
+    req.end();
+  });
+  expect(asked).toEqual(["alice/my x events t"]);
+});
+
 test("a connection to a malformed name is refused, and the server keeps serving (gate of #300)", async () => {
   const { base } = await app(async () => {
     throw new Error("not reached");

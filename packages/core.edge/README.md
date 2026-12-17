@@ -4,7 +4,8 @@ The platform's one edge, host-free: sign-in (the development issuer), the gatewa
 
 ## Provides
 
-- `edge(request, env, peer?)`: the routes `POST /auth/dev-login` (only when `AUTH_DEV` is `"1"`), `POST /api/runtime/<method>` (public methods only), `GET`/`PUT /api/runtime/content`, `POST /api/runtime/attach`, the upgrades `/ws/runtime|events|storage/<name>`, `POST /mcp/<user>/<name>` (the runtime's `mcp`-exposed commands as an MCP server, `src/mcp.ts`, reached only through `edge`), and `POST /debug/<kind>/<method>` (only when `DEBUG_API` is `"1"`). Every `/api`, `/ws` and `/mcp` route needs a token: none, a forged or an expired one is a 401; the app runtime then authorizes the request (403).
+- `edge(request, env, peer?)`. Everything of app runtime `<user>/<name>` is under its one prefix, `/runtimes/<user>/<name>/` (statewalker/statewalker-root#834): `POST api/<method>` `{ args }` (public methods only), `GET`/`PUT content?uri=…`, `POST attach`, the upgrades `ws/runtime|events|storage`, and `POST mcp` (the runtime's `mcp`-exposed commands as an MCP server, `src/mcp.ts`, reached only through `edge`). Outside it: `POST /auth/dev-login` (only when `AUTH_DEV` is `"1"`) and `POST /debug/<kind>/<method>` (only when `DEBUG_API` is `"1"`). A request for a runtime is resolved to its route, then checked once, the same way for every route and on every host: none, a forged or an expired token is a 401; the app runtime then authorizes the request with its path rules (403, or 404 for a hidden resource).
+- The old routes answer as aliases for one release: `POST /api/runtime/<method>` `{ name, args }`, `GET`/`PUT /api/runtime/content?name=…&uri=…`, `/ws/<kind>/<name>`, `POST /mcp/<user>/<name>`.
 
 ## Requires
 
@@ -18,4 +19,4 @@ A host passes its requests and its `Env` (the `RUNTIME`, `FRAGMENT` and `PROFILE
 
 ## Test
 
-`tests/edge.test.ts`: unknown routes, the token requirement, public and non-public methods, the dev and debug switches, no WebSocket across peers, MCP `tools/list`; `tests/entry.test.ts`: the entry exports `edge` alone. More in `apps/platform-model/test/edge.test.ts` and `mcp.test.ts`. `pnpm test`.
+`tests/edge.test.ts`: unknown routes, the token requirement, public and non-public methods, the dev and debug switches, no WebSocket across peers, MCP `tools/list`, every route under the prefix and the old aliases; `tests/entry.test.ts`: the entry exports `edge` alone. More in `apps/platform-model/test/edge.test.ts` and `mcp.test.ts`. `pnpm test`.

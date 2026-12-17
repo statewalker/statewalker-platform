@@ -103,3 +103,58 @@ test("the content route: a resource's bytes in and out, typed; none is 404", asy
   expect((await content("resource://notes/missing.png")).status).toBe(404);
   expect((await content("resource://notes/pic.png", { method: "DELETE" })).status).toBe(405);
 });
+
+test("one prefix (root#834): the API, the content route and the path rules alike under /runtimes/<user>/<name>/", async () => {
+  const { h } = await edgeOf(false);
+  const alice = await h.login("alice");
+  const bob = await h.login("bob");
+  const at = (token: string, path: string, init: RequestInit = {}) =>
+    h.fetch(
+      new Request(`http://local/runtimes/alice/files/${path}`, {
+        ...init,
+        headers: { authorization: `Bearer ${token}` },
+      }),
+    );
+  const api = (token: string, method: string, ...args: unknown[]) =>
+    at(token, `api/${method}`, { method: "POST", body: JSON.stringify({ args }) });
+
+  expect((await api(alice, "create", { id: RT, owner: "alice", application: APP })).status).toBe(
+    200,
+  );
+  expect((await api(alice, "share", "bob", "viewer")).status).toBe(200);
+  const rules = [{ path: "resource://notes/private", mode: "hidden", role: "viewer" }];
+  expect((await api(alice, "setRules", rules)).status).toBe(200);
+  for (const [uri, text] of [
+    ["resource://notes/a.md", "# A"],
+    ["resource://notes/private/b.md", "# B"],
+  ])
+    expect(
+      (await at(alice, `content?uri=${encodeURIComponent(uri)}`, { method: "PUT", body: text }))
+        .status,
+    ).toBe(204);
+
+  // the owner reads both; the viewer the open one only, by the prefix and by the old route alike
+  const read = (token: string, uri: string) => at(token, `content?uri=${encodeURIComponent(uri)}`);
+  expect(await (await read(alice, "resource://notes/private/b.md")).text()).toBe("# B");
+  expect(await (await read(bob, "resource://notes/a.md")).text()).toBe("# A");
+  expect((await read(bob, "resource://notes/private/b.md")).status).toBe(404);
+  const old = await h.fetch(
+    new Request(
+      `http://local/api/runtime/content?name=${encodeURIComponent(RT)}&uri=${encodeURIComponent("resource://notes/private/b.md")}`,
+      { headers: { authorization: `Bearer ${bob}` } },
+    ),
+  );
+  expect(old.status).toBe(404);
+  // a viewer writes nothing, by either route
+  expect(
+    (await at(bob, "content?uri=resource%3A%2F%2Fnotes%2Fc.md", { method: "PUT", body: "x" }))
+      .status,
+  ).toBe(403);
+  const listed = await (
+    await api(bob, "run", "system.files/list", { uri: "resource://notes" })
+  ).json();
+  expect(listed.value.entries.map((e: { name: string }) => e.name).sort()).toEqual(["a.md"]);
+
+  // attach under the prefix
+  expect((await at(alice, "attach", { method: "POST", body: "{}" })).status).toBe(200);
+});

@@ -13,6 +13,7 @@
 
 import {
   apiPath,
+  connectionPath,
   contentPath,
   type Kind,
   type Port,
@@ -127,7 +128,7 @@ async function callWith(
   method: string,
   args: unknown[],
 ) {
-  const res = await send(apiPath(kind, method), {
+  const res = await send(apiPath(kind, method, name), {
     method: "POST",
     headers,
     body: JSON.stringify({ name, args }),
@@ -192,7 +193,7 @@ export async function connect(
   const token = await tokenFor(name);
   const tab = worker();
   if (tab) return tab.connect(name, kind, token);
-  const url = new URL(`/ws/${kind}/${encodeURIComponent(name)}`, location.href);
+  const url = new URL(connectionPath(kind, name), location.href);
   url.searchParams.set("token", token);
   url.protocol = url.protocol.replace("http", "ws");
   const ws = new WebSocket(url);

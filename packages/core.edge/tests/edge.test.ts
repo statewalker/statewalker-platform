@@ -93,3 +93,95 @@ test("MCP: tools/list goes through the runtime's entry", async () => {
   expect(res.status).toBe(200);
   expect(calls[0]?.name).toBe("a/b");
 });
+
+// ---- one prefix: /runtimes/<user>/<name>/ (statewalker/statewalker-root#834) ----------------
+
+const get = (path: string, token?: string) =>
+  new Request(`http://local${path}`, {
+    headers: token ? { authorization: `Bearer ${token}` } : {},
+  });
+
+test("prefix: a public method at api/<method>, the runtime named by the path", async () => {
+  const { env, calls, token } = setup();
+  const res = await edge(post("/runtimes/a/b/api/run", { args: ["x"] }, token), env, "p1");
+  expect(res.status).toBe(200);
+  expect(await res.json()).toEqual({ value: { method: "run", args: ["x"], peer: "p1" } });
+  expect(calls.map((c) => [c.name, c.method])).toEqual([["a/b", "entry"]]);
+  // the body cannot name another runtime
+  await edge(post("/runtimes/a/b/api/run", { name: "c/d", args: [] }, token), env);
+  expect(calls.at(-1)?.name).toBe("a/b");
+  expect((await edge(post("/runtimes/a/b/api/purge", {}, token), env)).status).toBe(404);
+});
+
+test("prefix: attach is api/attach's alias", async () => {
+  const { env, token } = setup();
+  const res = await edge(post("/runtimes/a/b/attach", {}, token), env);
+  expect(await res.json()).toEqual({ value: { method: "attach", args: [] } });
+});
+
+test("prefix: every route needs a token, checked once at the prefix", async () => {
+  const { env, calls } = setup();
+  const other = setup().token;
+  for (const path of [
+    "/runtimes/a/b/api/run",
+    "/runtimes/a/b/attach",
+    "/runtimes/a/b/content?uri=resource%3A%2F%2Fx",
+    "/runtimes/a/b/ws/runtime",
+    "/runtimes/a/b/mcp",
+    "/runtimes/a/b/nowhere",
+  ]) {
+    expect((await edge(post(path, {}), env)).status, path).toBe(401);
+    expect((await edge(post(path, {}, other), env)).status, path).toBe(401);
+  }
+  expect(calls).toEqual([]);
+});
+
+test("prefix: an unknown route under it is a 404, after the token", async () => {
+  const { env, token } = setup();
+  expect((await edge(post("/runtimes/a/b/nowhere", {}, token), env)).status).toBe(404);
+  expect((await edge(post("/runtimes/a", {}, token), env)).status).toBe(404);
+});
+
+test("prefix: the content route reads through readContent", async () => {
+  const { env, calls, token } = setup();
+  const res = await edge(get("/runtimes/a/b/content?uri=resource%3A%2F%2Fn%2Fa.md", token), env);
+  expect(calls).toEqual([
+    {
+      name: "a/b",
+      method: "entry",
+      args: [token, "a/b", "readContent", ["resource://n/a.md"], undefined],
+    },
+  ]);
+  // the stub answers no bytes: a 500 from the shape, but the call went where it should
+  expect(res.status).toBeGreaterThanOrEqual(200);
+});
+
+test("prefix: ws/<kind> is upgraded by the runtime's Durable Object; never across peers", async () => {
+  const { env, token } = setup();
+  const ws = get(`/runtimes/a/b/ws/runtime?token=${token}`);
+  expect(await (await edge(ws, env)).text()).toBe("upgraded");
+  expect((await edge(get(`/runtimes/a/b/ws/events?token=${token}`), env, "p1")).status).toBe(404);
+});
+
+test("prefix: mcp is the runtime's MCP server", async () => {
+  const { env, calls, token } = setup();
+  const res = await edge(
+    post("/runtimes/a/b/mcp", { jsonrpc: "2.0", id: 1, method: "tools/list" }, token),
+    env,
+  );
+  expect(res.status).toBe(200);
+  expect(calls[0]).toMatchObject({ name: "a/b", method: "entry" });
+  expect(calls[0]?.args[2]).toBe("tools");
+});
+
+test("the old routes stay, as aliases of the prefix's", async () => {
+  const { env, calls, token } = setup();
+  await edge(post("/api/runtime/attach", { name: "a/b" }, token), env);
+  await edge(get("/api/runtime/content?name=a%2Fb&uri=resource%3A%2F%2Fx", token), env);
+  await edge(post("/mcp/a/b", { jsonrpc: "2.0", id: 1, method: "tools/list" }, token), env);
+  expect(calls.map((c) => [c.name, c.args[2]])).toEqual([
+    ["a/b", "attach"],
+    ["a/b", "readContent"],
+    ["a/b", "tools"],
+  ]);
+});

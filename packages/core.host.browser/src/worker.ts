@@ -10,7 +10,8 @@
 //   { id, path, method, body, headers }  a request to the edge (@statewalker/core.edge); the reply
 //                                         is { id, status, type, body } (the response's bytes)
 //   { connect: <runtime>, kind, token }  with a MessagePort: the runtime's WebSocket
-//                                         (/ws/<runtime|events|storage>/<name>) relayed to the port
+//                                         (/runtimes/<user>/<name>/ws/<runtime|events|storage>)
+//                                         relayed to the port
 // and it posts { ready: true } once the runtime runs, or { failed: <stack> }. Loaded with
 // `?debug=1`, the Worker's DEBUG_API is "1": the debug routes answer.
 //
@@ -20,6 +21,7 @@
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import { browserProjectRuntime } from "@statewalker/cellb/browser";
 import { hex } from "@statewalker/core.access";
+import { connectionPath } from "@statewalker/core.app-runtime/page";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 
 /** What the host needs of the worker's global scope (a Dedicated Worker's `self`). */
@@ -105,7 +107,7 @@ export async function serveBrowserHost(options: BrowserHostOptions): Promise<voi
       token: string,
     ) => {
       const request = new Request(
-        `http://browser/ws/${kind}/${encodeURIComponent(name)}?token=${encodeURIComponent(token)}`,
+        `http://browser${connectionPath(kind, name)}?token=${encodeURIComponent(token)}`,
       );
       // A browser drops `Upgrade` from every Request; CellB reads it from an own `headers`
       // (cellb's `withUpgrade`, src/ws/upgrade.ts).

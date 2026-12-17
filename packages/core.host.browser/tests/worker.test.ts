@@ -97,7 +97,7 @@ test("a refused connection closes the page's port", async () => {
     ports: [port2],
   });
   const request = runtime.fetch.mock.calls.at(-1)?.[0] as Request;
-  expect(new URL(request.url).pathname).toBe("/ws/storage/alice%2Fnotes");
+  expect(new URL(request.url).pathname).toBe("/runtimes/alice/notes/ws/storage");
   expect(request.headers.get("Upgrade")).toBe("websocket");
   expect(closed).toHaveBeenCalled();
   port1.close();
