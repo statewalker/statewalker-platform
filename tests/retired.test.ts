@@ -43,6 +43,9 @@ const DELETED: Record<string, string> = {
   "fragments/system.tasks": "@statewalker/system.tasks",
   "fragments/system-legacy.l10n": "@statewalker/system-legacy.l10n",
   "fragments/system-legacy.workbench": "@statewalker/system-legacy.workbench",
+  // R6: the old kernel and its client API, which only the old line used (statewalker-root#760).
+  "packages/kernel-legacy.core": "@statewalker/kernel-legacy.core",
+  "packages/client.core": "@statewalker/client.core",
 };
 
 const manifests = () =>
