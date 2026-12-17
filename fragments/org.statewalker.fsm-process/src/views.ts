@@ -216,7 +216,6 @@ export const views = (f: Link) => [
         approve: t("run.approve", "Approve"),
         reject: t("run.reject", "Reject"),
         submit: t("run.submit", "Submit"),
-        answer: t("run.answer", "Answer"),
         reason: t("run.reason", "Reason"),
         decline: t("run.decline", "Decline"),
         cancel: t("run.cancel", "Cancel the run"),

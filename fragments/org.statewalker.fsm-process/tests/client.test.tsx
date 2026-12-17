@@ -45,7 +45,6 @@ const labels = {
   approve: "Approve",
   reject: "Reject",
   submit: "Submit",
-  answer: "Answer",
   reason: "Reason",
   decline: "Decline",
   cancel: "Cancel the run",
