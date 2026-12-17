@@ -37,6 +37,7 @@ import { Dialog } from "./dialog.js";
 type Json = any;
 
 export interface MenuItem {
+  destructive?: boolean;
   command: string;
   title: string;
   group?: string;
@@ -89,7 +90,7 @@ export const entries = (items: MenuItem[], select: (item: MenuItem) => void): Po
     icon: item.icon,
     hint: item.key,
     separator: i > 0 && items[i - 1]?.group !== item.group,
-    destructive: item.command === "system.files/delete",
+    destructive: item.destructive === true,
     onSelect: () => select(item),
   }));
 

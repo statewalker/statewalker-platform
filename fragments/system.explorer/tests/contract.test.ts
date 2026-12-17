@@ -2,6 +2,7 @@
 // that id, and the client half and assets it declares are files of the package.
 
 import { existsSync } from "node:fs";
+import { Delete } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import fragment from "../src/index.js";
@@ -34,4 +35,11 @@ test("Copy Path's menu items have the page copy the path (statewalker-root#831, 
   const items = menus().filter((m) => (m as { command?: string }).command === CopyPath.id);
   expect(items.length).toBe(2);
   for (const item of items) expect((item as { page?: string }).page).toBe("copy");
+});
+
+test("its Delete items say they destroy, so the page needs no command id to draw them so", () => {
+  const contributions = fragment.contributes?.({} as never) ?? [];
+  const deletes = contributions.filter((c) => c.kind === "menu" && c.command === Delete.id);
+  expect(deletes.length).toBeGreaterThan(1);
+  for (const d of deletes) expect(d.kind === "menu" && d.destructive).toBe(true);
 });

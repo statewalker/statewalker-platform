@@ -33,6 +33,8 @@ const FEATURE_LIBRARIES: Record<string, string> = {};
  */
 const RENDERS: Record<string, string[]> = {
   "core.workbench.view-shadcn": ["@statewalker/system.workbench"],
+  // the page's runtime reports what a page item did through the workbench's notifications
+  "core.page.browser": ["@statewalker/system.workbench"],
 };
 
 type Rule =
@@ -46,7 +48,8 @@ type Rule =
   | "readme"
   | "core-list"
   | "core-deps"
-  | "core-imports";
+  | "core-imports"
+  | "core-keys";
 
 /** An exception: the review step that removes it, and exactly the violations it allows. */
 interface Exception {
@@ -286,6 +289,21 @@ const CHECKS: Record<Rule, (m: Module) => string[]> = {
               !spec.startsWith(`@statewalker/core.host.${host}`)),
         )
         .map((spec) => `${file.slice(join(ROOT, m.dir).length + 1)} imports ${spec}`),
+    );
+  },
+  "core-keys"(m) {
+    // A core package's sources name no fragment's key in a string ("system.files/delete"): the
+    // fragment says it (a menu item's `destructive`), or its client half does (ADR minimal-core, 3).
+    if (!CORE.includes(m.folder)) return [];
+    const allowed = (RENDERS[m.folder] ?? []).map((r) => r.replace("@statewalker/", ""));
+    const code = (file: string) =>
+      read(file)
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
+    return sourcesOf(join(ROOT, m.dir, "src")).flatMap((file) =>
+      [...code(file).matchAll(/["'`]((?:system|org\.statewalker)\.[a-z0-9.-]+)\/[a-z0-9.-]+["'`]/g)]
+        .filter((x) => !allowed.includes(x[1] ?? ""))
+        .map((x) => `${file.slice(join(ROOT, m.dir).length + 1)} names ${x[0]}`),
     );
   },
 };
