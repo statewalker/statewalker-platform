@@ -283,7 +283,6 @@ test("web/ holds only the page's entry, stylesheet, HTML and CellB's worker", ()
 test("scripts/ holds only the application's runner, scenario and build paths", () => {
   expect(readdirSync(join(root, "scripts")).sort()).toEqual([
     "build.ts",
-    "peershare.ts",
     "phone.ts",
     "processes.ts",
     "run.ts",

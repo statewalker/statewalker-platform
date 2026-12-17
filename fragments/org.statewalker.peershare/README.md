@@ -60,7 +60,7 @@ The shell is the one part outside the page, by construction. It must be served a
 
 ## Use
 
-The PeerShare application (`apps/platform-model/apps/peershare.ts`) includes it. Its texts in other languages are in the sidecar `org.statewalker.peershare.l10n` (de, fr, ru).
+The PeerShare application (`apps/peershare/application.ts`) includes it. Its texts in other languages are in the sidecar `org.statewalker.peershare.l10n` (de, fr, ru).
 
 ## Test
 

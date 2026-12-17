@@ -556,6 +556,121 @@ importers:
         specifier: 'catalog:'
         version: 5.0.3(@types/node@24.19.5)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
+  apps/peershare:
+    dependencies:
+      '@statewalker/core.app-runtime':
+        specifier: workspace:^
+        version: link:../../packages/core.app-runtime
+      '@statewalker/core.host.browser':
+        specifier: workspace:^
+        version: link:../../packages/core.host.browser
+      '@statewalker/core.host.node':
+        specifier: workspace:^
+        version: link:../../packages/core.host.node
+      '@statewalker/core.host.workerd':
+        specifier: workspace:^
+        version: link:../../packages/core.host.workerd
+      '@statewalker/core.kernel':
+        specifier: workspace:^
+        version: link:../../packages/core.kernel
+      '@statewalker/core.workbench.view-shadcn':
+        specifier: workspace:^
+        version: link:../../packages-react/core.workbench.view-shadcn
+      '@statewalker/devkit.app-shell.node':
+        specifier: workspace:^
+        version: link:../../packages/devkit.app-shell.node
+      '@statewalker/fragment.peershare':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.peershare
+      '@statewalker/fragment.peershare.l10n':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.peershare.l10n
+      '@statewalker/system.explorer':
+        specifier: workspace:^
+        version: link:../../fragments/system.explorer
+      '@statewalker/system.explorer.l10n':
+        specifier: workspace:^
+        version: link:../../fragments/system.explorer.l10n
+      '@statewalker/system.files':
+        specifier: workspace:^
+        version: link:../../fragments/system.files
+      '@statewalker/system.files.l10n':
+        specifier: workspace:^
+        version: link:../../fragments/system.files.l10n
+      '@statewalker/system.l10n':
+        specifier: workspace:^
+        version: link:../../fragments/system.l10n
+      '@statewalker/system.l10n.l10n':
+        specifier: workspace:^
+        version: link:../../fragments/system.l10n.l10n
+      '@statewalker/system.workbench':
+        specifier: workspace:^
+        version: link:../../fragments/system.workbench
+      '@statewalker/system.workbench.l10n':
+        specifier: workspace:^
+        version: link:../../fragments/system.workbench.l10n
+    devDependencies:
+      '@biomejs/biome':
+        specifier: 'catalog:'
+        version: 2.5.15
+      '@chainsafe/libp2p-noise':
+        specifier: 'catalog:'
+        version: 17.0.0
+      '@chainsafe/libp2p-yamux':
+        specifier: 'catalog:'
+        version: 8.0.1
+      '@libp2p/circuit-relay-v2':
+        specifier: 'catalog:'
+        version: 4.2.20
+      '@libp2p/crypto':
+        specifier: 'catalog:'
+        version: 5.2.1
+      '@libp2p/identify':
+        specifier: 'catalog:'
+        version: 4.1.21
+      '@libp2p/websockets':
+        specifier: 'catalog:'
+        version: 10.1.29
+      '@sqlite.org/sqlite-wasm':
+        specifier: 'catalog:'
+        version: 3.54.1-build1
+      '@statewalker/httpeers-share':
+        specifier: 'catalog:'
+        version: 0.10.2(@chainsafe/libp2p-noise@17.0.0)(@chainsafe/libp2p-yamux@8.0.1)(@libp2p/circuit-relay-v2@4.2.20)(@libp2p/identify@4.1.21)(@libp2p/tcp@11.0.35)(@libp2p/webrtc@7.0.6)(@libp2p/websockets@10.1.29)(@statewalker/webrun-files@0.12.1)(@statewalker/webrun-http-browser@0.19.0)(idb-keyval@6.3.0)(libp2p@3.5.6)
+      '@tailwindcss/cli':
+        specifier: 'catalog:'
+        version: 4.3.5
+      '@types/node':
+        specifier: catalog:platform
+        version: 24.19.5
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: 'catalog:'
+        version: 19.3.0(@types/react@19.3.0)
+      '@types/ws':
+        specifier: 'catalog:'
+        version: 8.18.2
+      libp2p:
+        specifier: 'catalog:'
+        version: 3.5.6
+      playwright-core:
+        specifier: 'catalog:'
+        version: 1.63.0
+      tailwindcss:
+        specifier: 'catalog:'
+        version: 4.3.5
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.3(@types/node@24.19.5)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      ws:
+        specifier: 'catalog:'
+        version: 8.23.1
+
   apps/platform-model:
     dependencies:
       '@statewalker/core.access':
@@ -621,12 +736,6 @@ importers:
       '@statewalker/fragment.pdf':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.pdf
-      '@statewalker/fragment.peershare':
-        specifier: workspace:^
-        version: link:../../fragments/org.statewalker.peershare
-      '@statewalker/fragment.peershare.l10n':
-        specifier: workspace:^
-        version: link:../../fragments/org.statewalker.peershare.l10n
       '@statewalker/fragment.portable-text':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.portable-text
@@ -670,27 +779,9 @@ importers:
       '@biomejs/biome':
         specifier: catalog:platform
         version: 2.6.11
-      '@chainsafe/libp2p-noise':
-        specifier: 'catalog:'
-        version: 17.0.0
-      '@chainsafe/libp2p-yamux':
-        specifier: 'catalog:'
-        version: 8.0.1
       '@embedpdf/snippet':
         specifier: 'catalog:'
         version: 2.15.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(svelte@5.60.0)(vue@3.5.47(typescript@7.0.2))
-      '@libp2p/circuit-relay-v2':
-        specifier: 'catalog:'
-        version: 4.2.20
-      '@libp2p/crypto':
-        specifier: 'catalog:'
-        version: 5.2.1
-      '@libp2p/identify':
-        specifier: 'catalog:'
-        version: 4.1.21
-      '@libp2p/websockets':
-        specifier: 'catalog:'
-        version: 10.1.29
       '@modelcontextprotocol/sdk':
         specifier: 'catalog:'
         version: 1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.6)
@@ -709,9 +800,6 @@ importers:
       '@statewalker/httpeers-bridge':
         specifier: 'catalog:'
         version: 0.5.0
-      '@statewalker/httpeers-share':
-        specifier: 'catalog:'
-        version: 0.10.2(@chainsafe/libp2p-noise@17.0.0)(@chainsafe/libp2p-yamux@8.0.1)(@libp2p/circuit-relay-v2@4.2.20)(@libp2p/identify@4.1.21)(@libp2p/tcp@11.0.35)(@libp2p/webrtc@7.0.6)(@libp2p/websockets@10.1.29)(@statewalker/webrun-files@0.12.1)(@statewalker/webrun-http-browser@0.19.0)(idb-keyval@6.3.0)(libp2p@3.5.6)
       '@statewalker/webrun-biscuit':
         specifier: catalog:platform
         version: 0.3.1
@@ -742,9 +830,6 @@ importers:
       jsdom:
         specifier: 'catalog:'
         version: 31.0.1(@noble/hashes@2.4.0)
-      libp2p:
-        specifier: 'catalog:'
-        version: 3.5.6
       playwright-core:
         specifier: 'catalog:'
         version: 1.63.0

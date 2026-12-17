@@ -1,12 +1,12 @@
 // The platform model's cross-host scenario: `node scripts/run.ts node|workerd|cloudflare|cellb|bun|browser`,
 // on @statewalker/devkit.app-shell.node's hosts (`runOnHost`: how each host starts, sleeps and is
 // reached; statewalker-platform#338). Every host runs scripts/scenario.ts; the browser host then
-// drives the page by clicks (the files app, phones, attach, apps/files' data, the sandbox,
-// PeerShare and the processes application).
+// drives the page by clicks (the files app, phones, attach, apps/files' data, the sandbox and
+// the processes application).
 //
 // `node scripts/run.ts serve <node|cellb|browser> [port]` serves the page (web/) for a person:
 // node and cellb answer /api on this server; `browser` serves only files, the tab runs CellB.
-// `node scripts/run.ts peershare`: the PeerShare checks alone, in Chromium.
+// PeerShare is apps/peershare (statewalker-platform#338).
 
 import { createRequire } from "node:module";
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
@@ -23,7 +23,6 @@ import {
   serve,
   servePage as serveAppPage,
   serveLocalPage,
-  withChromium,
 } from "@statewalker/devkit.app-shell.node/hosts";
 import { catalog } from "../apps/catalog.ts";
 import { buildCloudflare, buildWeb, buildWorkerd, root } from "./build.ts";
@@ -34,13 +33,6 @@ const host = process.argv[2] ?? "node";
 // biome-ignore lint/suspicious/noExplicitAny: the page's window and JSON replies
 type Json = any;
 
-/** PeerShare's session origins on the loopback, `ps-<name>.localhost`: its session shell, from
- * the build (statewalker/statewalker-platform#326). */
-const PEERSHARE_SESSIONS = {
-  match: /^ps-[a-z2-7]+\.localhost$/,
-  root: `${root}web/build/fragments/org.statewalker.peershare/assets/shell`,
-};
-
 /** This application, as the hosts run it. */
 export const app: HostApp = {
   root,
@@ -50,7 +42,6 @@ export const app: HostApp = {
   buildWeb,
   buildCloudflare,
   backends: () => import("../src/hosts/backends.ts"), // the app's own (S3)
-  hosts: [PEERSHARE_SESSIONS],
 };
 
 /** A real PNG (RGB, a gradient), for the image viewer: no codec, zlib only. */
@@ -94,20 +85,6 @@ async function serveSandbox(port: number) {
     close,
     run: (command: string, args: object) => api("runtime", "alice/sandbox", "run", command, args),
   };
-}
-
-/** The PeerShare application's page on this process's server, its runtimes in a local host
- * (scripts/peershare.ts); `api` calls a runtime's JSON API as the runtime itself. */
-async function servePeershare(port: number) {
-  const { api, close } = await serveLocalPage(app, port);
-  return { close, api };
-}
-
-/** The PeerShare scenario alone, in Chromium (`node scripts/run.ts peershare`). */
-async function runPeershare() {
-  const { peershareChecks } = await import("./peershare.ts");
-  await withChromium(app, (browser) => peershareChecks(browser, `${root}data`, servePeershare));
-  console.log("\nOK: PeerShare works");
 }
 
 /** The scenario on every host but the browser. */
@@ -635,8 +612,6 @@ async function pageChecks(connect: HostRun["connect"], { browser, page, open }: 
   await layoutChecks(browser, "http://127.0.0.1:8798");
   await filesAppDataChecks(browser);
   await sandboxChecks(browser, serveSandbox);
-  const { peershareChecks } = await import("./peershare.ts");
-  await peershareChecks(browser, `${root}data`, servePeershare);
   await processesPageChecks(browser, "http://127.0.0.1:8798", `${root}data/`);
   console.log(
     "   screenshots: data/browser.png, data/browser-phone.png, data/browser-pdf.png\n\nOK: the page works",
@@ -708,14 +683,13 @@ async function filesAppDataChecks(
 
 /** Each application opens on its own views (statewalker-platform#340): its page, on the browser
  * host, shows the panels its layout declares, and a sandbox frame opens (its client half held the
- * page's context before its view was drawn). The assistant's and the chat's are their folders' (`run.ts browser`). */
+ * page's context before its view was drawn). The assistant's, the chat's and PeerShare's are their folders' (`run.ts browser`). */
 async function layoutChecks(
   browser: Awaited<ReturnType<typeof import("playwright-core")["chromium"]["launch"]>>,
   origin: string,
 ) {
   console.log("\n26. Each application opens on the views of its layout (#340)");
   const expected: Record<string, string[]> = {
-    peershare: ["Explorer", "PeerShare"],
     notes: ["Explorer", "Notes"],
   };
   for (const [name, tabs] of Object.entries(expected)) {
@@ -812,12 +786,11 @@ const hosts: Record<string, () => Promise<unknown>> = {
   cellb: onHost("cellb"),
   bun: onHost("bun"),
   browser: runBrowser,
-  peershare: runPeershare,
   serve: () => serve(app, process.argv[3] ?? "node", Number(process.argv[4] ?? 8080)),
 };
 const run = hosts[host];
 if (!run)
   throw new Error(
-    `Unknown host "${host}": node, workerd, cloudflare, cellb, bun, browser, peershare or serve`,
+    `Unknown host "${host}": node, workerd, cloudflare, cellb, bun, browser or serve`,
   );
 await run();

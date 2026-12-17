@@ -87,7 +87,7 @@ export async function peershareChecks(
   }>,
 ) {
   console.log(
-    "\n27. The PeerShare application: a Service shared over the mesh, in a session origin of its own (#326)",
+    "\nThe PeerShare application: a Service shared over the mesh, in a session origin of its own (#326)",
   );
   const PORT = 8794;
   const origin = `http://127.0.0.1:${PORT}`;

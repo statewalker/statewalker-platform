@@ -104,6 +104,7 @@ jobs:
         include:
           - { app: assistant, host: browser }
           - { app: chat, host: browser }
+          - { app: peershare, host: browser }
     defaults:
       run:
         working-directory: apps/${{ matrix.app }}
