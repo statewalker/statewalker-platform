@@ -3282,9 +3282,6 @@ importers:
       '@radix-ui/react-tabs':
         specifier: 'catalog:'
         version: 1.2.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@statewalker/shared-registry':
-        specifier: 'catalog:'
-        version: 0.1.4
       class-variance-authority:
         specifier: 'catalog:'
         version: 0.7.1
@@ -3325,6 +3322,9 @@ importers:
       react-dom:
         specifier: 'catalog:'
         version: 19.3.1(react@19.3.1)
+      rimraf:
+        specifier: 'catalog:'
+        version: 6.1.5
       tsdown:
         specifier: 'catalog:'
         version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)

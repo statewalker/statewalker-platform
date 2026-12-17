@@ -1,7 +1,7 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { Badge } from "./badge.js";
-import { fileIconName, Icon, setAssetBase } from "./icon.js";
+import { Badge } from "../src/internal/components/badge.js";
+import { fileIconName, Icon, setAssetBase } from "../src/internal/components/icon.js";
 
 describe("Icon", () => {
   it("draws a Lucide icon by name, coloured unless plain", () => {

@@ -26,7 +26,8 @@
     "format": "biome format --write .",
     "format:check": "biome format .",
     "changeset": "changeset",
-    "test:repo": "vitest run --config tests/vitest.config.ts"
+    "test:repo": "vitest run --config tests/vitest.config.ts",
+    "map": "node scripts/repo-map.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "catalog:",

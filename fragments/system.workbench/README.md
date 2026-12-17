@@ -2,5 +2,31 @@
 
 The workbench core fragment (id `system.workbench`): the workbench and settings view objects, dialogs and notifications commands ask through the `Workbench` adapter, the theme and the language picker.
 
-Split out of `apps/platform-model`
-([statewalker-root#759](https://github.com/statewalker/statewalker-root/issues/759), S10).
+## Provides
+
+- The adapter `Workbench` (`system.workbench/api`, per workspace): `ask(dialog)` (shown to every connection, the first answer wins, dialogs queue), `notify(level, message)` (the last 20 kept), `focus(surfaceId)`, `active`, `onActive(listener)`; the types `DialogSpec`, `DialogInput`, `DialogChoice`, `DialogAnswer`.
+- Commands: `system.workbench/show`, `/settings`, `/set-setting` (`key`, `value`, `scope` `workspace` or `user`; every open view reloads), `/set-language`, `/toggle-theme`, `/notify`.
+- View objects `workbench` and `settings` (`WORKBENCH_VIEW`, `SETTINGS_VIEW`), of the view types `system.workbench/workbench` and `system.workbench/settings`, drawn by the page as `Workbench` and `SettingsDialog`.
+- The settings group `appearance` and the setting `system.workbench/theme` (`light` or `dark`, set in the User scope).
+- Menus: View › Toggle Dark Mode, View › Display Language… (the asset `language.svg`; each sidecar gives its own badge), View › Settings (`Ctrl+,`).
+- No client half: `@statewalker/core.workbench.view-shadcn` draws its surfaces.
+
+## Requires
+
+- `@statewalker/core.kernel` (the fragment format, `Views`, `Settings`).
+- `@statewalker/system.l10n` (`L10n`, `LOCALE_SETTING`).
+- The tokens in its `requires`: `Views`, `Settings`, `L10n`.
+
+## Use
+
+```ts
+import { Workbench } from "@statewalker/system.workbench/api";
+
+const { choice } = await workspace.require(Workbench).ask({ title: "Delete?", choices: [/* … */] });
+```
+
+A fragment lists `Workbench` in its `requires` to ask and notify; it adds menu items with `menu()` from `@statewalker/core.kernel`, and the workbench shows them.
+
+## Test
+
+`tests/workbench.test.ts`: the fragment and its api, every command and setting the api names is under the fragment. Dialogs, settings and the language run in `apps/platform-model/test` (`editors.test.ts`, `notes.test.ts`, `lifecycle.test.ts`). `pnpm test`.

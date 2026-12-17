@@ -2,9 +2,55 @@
 
 ## What it is
 
-The StateWalker platform: the fragment model, the app runtime, the core fragments and their React views. [apps/platform-model](apps/platform-model) is the platform's code base, and it is being split into packages module by module (statewalker/statewalker-root#759): so far `core.access`, `core.kernel`, `core.a2ui` and `core.page.browser` in `packages/`. Beside them, `packages/` still holds the old line that the model replaces and statewalker/statewalker-root#760 retires as the split reaches it (`kernel-legacy.core`, `client.core`, `app-shell.*`, `fragment-build.*`, `host-cloudflare.core`, `host-jobs.node`, `files.core`, `platform.*` and `workspace.core` 0.9), with its core fragments in `fragments/` (`system.*`) and its demo applications in `apps/` (`notes`, `assistant`, `files`, `sandbox` and the `template` to start one from). Nothing in `packages/` renders UI or depends on React; `packages-react/` holds the React packages (`ui.view.shadcn` and the files views). `packages-attic/` holds published packages nothing here uses any more (the 0.9 shell line and others; see below).
+The StateWalker platform: the fragment model, the app runtime, the platform's fragments and the page that draws them. It holds two lines:
 
-## The shape
+- **The platform model** (statewalker/statewalker-root#747, #759, #836): the core packages in `packages/core.*` and `packages-react/`, the fragments in `fragments/system.*` and `fragments/org.statewalker.*`, and [apps/platform-model](apps/platform-model), the application that runs them on every host (Node, workerd, CellB on Node and in the browser, Cloudflare). The core is a fixed list (statewalker-root ADR `subjects/platform/adr/2026-12-17-minimal-core.md`); everything else is a fragment. Every module has a README in one template (Provides, Requires, Use, Test), and `tests/architecture.test.ts` checks the layout, the names, the core's boundary and the map below.
+- **The old line**, which statewalker/statewalker-root#760 retires as #763 moves its applications onto the model: `kernel-legacy.core`, `client.core`, `app-shell.*`, `fragment-build.*`, `host-*`, `platform.*`, `workspace.core` 0.9, the old `system.*` fragments (those with a `fragment.jsonc`), `system-legacy.*`, and the demo applications `notes`, `assistant`, `sandbox`, `template`. `packages-attic/` holds published packages nothing here uses any more.
+
+Nothing in `packages/` renders UI or depends on React; `packages-react/` holds the React packages, and a fragment's React client half is its `client/` folder.
+
+## The platform's modules
+
+<!-- repo-map:begin (node scripts/repo-map.mjs) -->
+**The core** (ADR minimal-core: what every application needs and no fragment can provide):
+
+- [`@statewalker/core.kernel`](packages/core.kernel): The platform's model: the fragment format and its checks, typed tokens and keys, the registry of contributions, the workspace of projects and resources, the catalog and the app runtime's API.
+- [`@statewalker/core.access`](packages/core.access): Tokens and the authorizer of the platform: Biscuit session tokens minted at the edge, attenuated by their holders, verified and decided in the app runtime against one request's facts (runtime, owner, operation, level, command, access list), and profile writes allowed to the owner's own token only.
+- [`@statewalker/core.a2ui`](packages/core.a2ui): A2UI for the platform: the messages fragments build their surfaces with (text, rows, fields, buttons bound to view objects and commands), the shared view types such as the editor, and the contract of a fragment's client half (its context, components and instances).
+- [`@statewalker/core.app-runtime`](packages/core.app-runtime): The app runtime: the runtime, fragment-instance and profile cells (Durable Objects on every host), the RPC each cell kind answers, and the runtime's view hub on @statewalker/webrun-views.
+- [`@statewalker/core.edge`](packages/core.edge): The platform's one edge, host-free: sign-in (the development issuer), the gateway's token check, the app runtime's public methods, the content route, the WebSocket upgrades and the runtime's MCP server, every host answering through it.
+- [`@statewalker/core.host.node`](packages/core.host.node): The in-process host on Node: the app runtime's cells in one process, over stand-ins for Durable Object storage (node:sqlite), for fast runs, development servers and tests (`localHost(catalog)`); and `./backends`, the Node files backend (a project in a directory of the machine).
+- [`@statewalker/core.host.workerd`](packages/core.host.workerd): The Worker hosts (workerd, CellB, Cloudflare): `runtimeWorker(catalog)`, the app runtime's Worker with its three Durable Object classes and the edge as its fetch; `fragmentWorker(fragment)`, one fragment's Worker on Cloudflare; and `cloudflareConfig(catalog)`, the deployment's wrangler configurations generated from the catalog.
+- [`@statewalker/core.host.browser`](packages/core.host.browser): What a browser host adds (CellB in a Dedicated Worker): `./backends`, the `opfs` and `local` files backends (OPFS, and folders the user picked on the page), and `folderHandles`, the picked folders' handles in IndexedDB, shared by the page and the worker.
+- [`@statewalker/core.page.browser`](packages/core.page.browser): The page's runtime without React: how a page reaches its app runtime on each host (the JSON API, the view hub, the content route), the storages it holds and serves to the runtime, its page actions, and the vault's client half (WebCrypto).
+- [`@statewalker/core.workbench.view-shadcn`](packages-react/core.workbench.view-shadcn): The platform's page renderer: the workbench chrome (menu bar, dialogs, notifications, settings), DockView or the phone stack, and the components fragments' client halves give, drawn with @statewalker/webrun-views-react and shadcn/ui over @statewalker/core.page.browser.
+- [`@statewalker/ui.view.shadcn`](packages-react/ui.view.shadcn): Shadcn/ui primitives and the cn() class-merging helper, one package for the platform's page renderer and the fragments' React client halves.
+
+**Other platform libraries** (not core; their place waits on a decision, statewalker/statewalker-root#836):
+
+- [`@statewalker/core.app-shell.node`](packages/core.app-shell.node): The application shell on Node: the bundles of an application on the platform (`appBuilder`: its Worker for workerd and CellB, its Cloudflare deployment generated from the catalog, its page with the fragments' client halves and assets), the WebSocket upgrade and bridge a Node server uses, and Durable Object storages kept in files.
+- [`@statewalker/core.edge-peers`](packages/core.edge-peers): The platform across HTTPeers: a host serves the edge to the mesh's members (membership checked by httpeers-access, the proven peer passed to the edge), and a peer's fetch reaches another peer's platform.
+
+**Fragments** (`system.*` ship with the platform; `org.statewalker.*` are ours):
+
+- [`@statewalker/fragment.fsm-process`](fragments/org.statewalker.fsm-process): The FSM process fragment (id `org.statewalker.fsm-process`): the process explorer's surfaces as workbench views opened per principal, and the engine's acts granted by the caller's level on the app runtime, over a stand-in engine until the real one lands.
+- [`@statewalker/fragment.image`](fragments/org.statewalker.image): The image fragment (id `org.statewalker.image`): views of image resources (the image itself, its size, a thumbnail), decoded with jpeg-js where no browser decodes them; no server half. Translations: de, fr, ru.
+- [`@statewalker/fragment.javascript`](fragments/org.statewalker.javascript): The JavaScript fragment (id `org.statewalker.javascript`): JavaScript and TypeScript sources as views: the syntax tree (@lezer/javascript), the source without types, and a minified version.
+- [`@statewalker/fragment.markdown`](fragments/org.statewalker.markdown): The Markdown fragment (id `org.statewalker.markdown`): views of Markdown resources (outline, preview), their commands, and the editor, CodeMirror beside a live preview, as its client half (`./client`). Translations: de, fr, ru.
+- [`@statewalker/fragment.notes`](fragments/org.statewalker.notes): The fragment `org.statewalker.notes`: quick notes kept in the fragment's own instance, a notes view following its settings (Sort, Copy buttons), commands for people, agents and MCP. Translations: fr.
+- [`@statewalker/fragment.notes-export`](fragments/org.statewalker.notes-export): The fragment `org.statewalker.notes-export`: an Export action on the notes view (notes' actions point), every export kept in its own instance, an Exports view and commands for agents.
+- [`@statewalker/fragment.pdf`](fragments/org.statewalker.pdf): The PDF fragment (id `org.statewalker.pdf`): opens `application/pdf` resources in a viewer, its client half, on EmbedPDF, which the page's build serves.
+- [`@statewalker/fragment.portable-text`](fragments/org.statewalker.portable-text): The rich-text fragment (id `org.statewalker.portable-text`): a Markdown file edited as rich text on Portable Text; its React client half is in `client/`, its views and contract in `src/`.
+- [`@statewalker/system.explorer`](fragments/system.explorer): The explorer core fragment (id `system.explorer`): the projects' files as a tree view object, its menus and keys, and the commands that reveal, refresh and collapse it. Translations: de, fr, ru.
+- [`@statewalker/system.files`](fragments/system.files): The files core fragment (id `system.files`): the storage behind resources (a FilesApi per project), every files command (create, rename, copy, move, delete, upload), and the text editor as its client half; its `./code-editor` entry is CodeMirror for the editing fragments' client halves. Translations: de, fr, ru.
+- [`@statewalker/system.l10n`](fragments/system.l10n): The l10n core fragment (id `system.l10n`): the runtime's language (the `system.l10n/locale` setting), the `L10n` adapter that translates a fragment's keys through the message bundles its fragments and sidecars contribute, and an asset's file in a language.
+- [`@statewalker/system.s3`](fragments/system.s3): The S3 core fragment (id `system.s3`): S3 buckets (under an optional prefix) mounted as projects' files, the dialog that adds one, and the "s3" files backend (`./backend`) an application's host entries import. Translations: de, fr, ru.
+- [`@statewalker/system.workbench`](fragments/system.workbench): The workbench core fragment (id `system.workbench`): the workbench and settings view objects, dialogs and notifications commands ask through the `Workbench` adapter, the theme and the language picker. Translations: de, fr, ru.
+<!-- repo-map:end -->
+
+## The old line
+
+Its shape, until statewalker/statewalker-root#760 retires it:
 
 ```
 packages/

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cn } from "./cn.js";
+import { cn } from "../src/internal/cn.js";
 
 // Real unit tests for the `cn` class-merge helper (clsx + tailwind-merge).
 // These assert the composition contract, not a tautology: each case has a
