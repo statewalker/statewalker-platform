@@ -1,0 +1,67 @@
+// A layout per device mode (statewalker/statewalker-root#831, N7; apps/notes' "three device modes,
+// a layout remembered per mode", statewalker-root#253). Which surfaces are open is the runtime's
+// (its view objects are shared by every connection); how this page arranges them is this
+// browser's: DockView's arrangement for the desktop and the tablet, the tab in front for the
+// phone, kept per runtime and mode in localStorage. A saved arrangement comes back with only the
+// surfaces still open.
+
+/** The device mode: a phone (the narrow stack, #635), a tablet (a touch screen wide enough to
+ * dock), or a desktop. */
+export type DeviceMode = "desktop" | "tablet" | "phone";
+
+export const deviceMode = ({ narrow, coarse }: { narrow: boolean; coarse: boolean }): DeviceMode =>
+  narrow ? "phone" : coarse ? "tablet" : "desktop";
+
+const keyOf = (runtime: string, mode: DeviceMode) => `statewalker.layout:${runtime}:${mode}`;
+
+/** This browser's layouts, per runtime and mode; nothing when storage is refused (a private
+ * window), and the page then opens the default arrangement. */
+export const layouts = {
+  load(runtime: string, mode: DeviceMode): unknown {
+    try {
+      const text = localStorage.getItem(keyOf(runtime, mode));
+      return text ? JSON.parse(text) : undefined;
+    } catch {
+      return undefined;
+    }
+  },
+  save(runtime: string, mode: DeviceMode, layout: unknown): void {
+    try {
+      localStorage.setItem(keyOf(runtime, mode), JSON.stringify(layout));
+    } catch {
+      // storage refused or full: the layout is not remembered
+    }
+  },
+};
+
+// biome-ignore lint/suspicious/noExplicitAny: DockView's serialized layout, walked as JSON
+type Json = any;
+
+/** A DockView layout (`toJSON()`) with only the panels of `open` surfaces, its emptied groups and
+ * branches dropped; undefined when none is left. */
+export function pruneLayout(layout: Json, open: readonly string[]): Json | undefined {
+  if (!layout?.grid?.root || !layout.panels) return undefined;
+  const keep = new Set(open);
+  const groups = new Set<string>();
+  const prune = (node: Json): Json | undefined => {
+    if (node.type === "leaf") {
+      const views = (node.data?.views ?? []).filter((v: string) => keep.has(v));
+      if (!views.length) return undefined;
+      groups.add(node.data.id);
+      const activeView = views.includes(node.data.activeView) ? node.data.activeView : views[0];
+      return { ...node, data: { ...node.data, views, activeView } };
+    }
+    const data = (node.data ?? []).map(prune).filter(Boolean);
+    return data.length ? { ...node, data } : undefined;
+  };
+  const root = prune(layout.grid.root);
+  if (!root) return undefined;
+  const panels = Object.fromEntries(Object.entries(layout.panels).filter(([id]) => keep.has(id)));
+  const { activeGroup, ...rest } = layout;
+  return {
+    ...rest,
+    grid: { ...layout.grid, root },
+    panels,
+    ...(groups.has(activeGroup) ? { activeGroup } : {}),
+  };
+}
