@@ -1,10 +1,11 @@
 // The assistant application (statewalker/statewalker-root#847, part of #763): statewalker-platform's
 // old apps/assistant rebuilt as fragments on the platform, step by step (#847's table): todos (A1)
-// a tally (A2) agent sessions under the user's policy (A3, A4) and the model proxy (A5) so far.
+// a tally (A2) agent sessions under the user's policy (A3, A4) the model proxy (A5), agent plugins (A6) and agent context (A7).
 
 import type { Application } from "@statewalker/core.kernel";
 import { ID as ASSISTANT } from "@statewalker/fragment.assistant/api";
 import { ID as MODEL_PROXY } from "@statewalker/fragment.model-proxy/api";
+import { ID as PLANNER } from "@statewalker/fragment.planner/api";
 import { ID as TALLY } from "@statewalker/fragment.tally/api";
 import { ID as TODOS } from "@statewalker/fragment.todos/api";
 import { ID as L10N } from "@statewalker/system.l10n/api";
@@ -14,7 +15,7 @@ export const assistantApp: Application = {
   id: "org.statewalker.app.assistant",
   version: "1.0.0",
   title: "Assistant",
-  fragments: [L10N, WORKBENCH, TODOS, TALLY, ASSISTANT, MODEL_PROXY],
+  fragments: [L10N, WORKBENCH, TODOS, TALLY, ASSISTANT, MODEL_PROXY, PLANNER],
   branding: { title: "Assistant", accent: "#7c3aed" },
   settings: {},
 };
