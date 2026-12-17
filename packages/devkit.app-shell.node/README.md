@@ -1,8 +1,8 @@
-# @statewalker/core.app-shell.node
+# @statewalker/devkit.app-shell.node
 
 The application shell on Node: the bundles of an application on the platform (its Worker for workerd and CellB, its Cloudflare deployment generated from the catalog, its page with the fragments' client halves and assets), the WebSocket upgrade and bridge a Node server uses, and Durable Object storages kept in files.
 
-It is not in the core: build and development tooling, whose family waits on a human decision (statewalker/statewalker-root#836).
+It is not in the core: it is the platform's tooling, family `devkit` (the human's decision on statewalker/statewalker-root#836); no application loads it at run time.
 
 ## Provides
 

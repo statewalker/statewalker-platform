@@ -26,10 +26,13 @@ Nothing in `packages/` renders UI or depends on React; `packages-react/` holds t
 - [`@statewalker/core.workbench.view-shadcn`](packages-react/core.workbench.view-shadcn): The platform's page renderer: the workbench chrome (menu bar, dialogs, notifications, settings), DockView or the phone stack, and the components fragments' client halves give, drawn with @statewalker/webrun-views-react and shadcn/ui over @statewalker/core.page.browser.
 - [`@statewalker/ui.view.shadcn`](packages-react/ui.view.shadcn): Shadcn/ui primitives and the cn() class-merging helper, one package for the platform's page renderer and the fragments' React client halves.
 
-**Other platform libraries** (not core; their place waits on a decision, statewalker/statewalker-root#836):
+**Other platform libraries** (not core: `core.edge-peers` becomes the library of a `system.peers` fragment once statewalker/statewalker-root#834 decides peer exposure):
 
-- [`@statewalker/core.app-shell.node`](packages/core.app-shell.node): The application shell on Node: the bundles of an application on the platform (`appBuilder`: its Worker for workerd and CellB, its Cloudflare deployment generated from the catalog, its page with the fragments' client halves and assets), the WebSocket upgrade and bridge a Node server uses, and Durable Object storages kept in files.
 - [`@statewalker/core.edge-peers`](packages/core.edge-peers): The platform across HTTPeers: a host serves the edge to the mesh's members (membership checked by httpeers-access, the proven peer passed to the edge), and a peer's fetch reaches another peer's platform.
+
+**Tooling** (family `devkit`: building and running applications, never loaded by one):
+
+- [`@statewalker/devkit.app-shell.node`](packages/devkit.app-shell.node): The application shell on Node: the bundles of an application on the platform (`appBuilder`: its Worker for workerd and CellB, its Cloudflare deployment generated from the catalog, its page with the fragments' client halves and assets), the WebSocket upgrade and bridge a Node server uses, and Durable Object storages kept in files.
 
 **Fragments** (`system.*` ship with the platform; `org.statewalker.*` are ours):
 

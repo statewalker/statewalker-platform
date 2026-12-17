@@ -45,6 +45,7 @@ export function repoMap(root) {
   const libraries = [...packages(root, "packages"), ...packages(root, "packages-react")];
   const core = CORE.map((name) => libraries.find((m) => m.folder === name)).filter(Boolean);
   const other = libraries.filter((m) => m.folder.startsWith("core.") && !CORE.includes(m.folder));
+  const tooling = libraries.filter((m) => m.folder.startsWith("devkit."));
   const modelFragments = packages(root, "fragments").filter(
     (m) =>
       !m.folder.startsWith("system-legacy.") && !existsSync(join(root, m.dir, "fragment.jsonc")),
@@ -61,9 +62,13 @@ export function repoMap(root) {
     "",
     ...core.map(line),
     "",
-    "**Other platform libraries** (not core; their place waits on a decision, statewalker/statewalker-root#836):",
+    "**Other platform libraries** (not core: `core.edge-peers` becomes the library of a `system.peers` fragment once statewalker/statewalker-root#834 decides peer exposure):",
     "",
     ...other.map(line),
+    "",
+    "**Tooling** (family `devkit`: building and running applications, never loaded by one):",
+    "",
+    ...tooling.map(line),
     "",
     "**Fragments** (`system.*` ship with the platform; `org.statewalker.*` are ours):",
     "",

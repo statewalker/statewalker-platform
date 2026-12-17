@@ -53,7 +53,7 @@ export function localHost(
   }: {
     debug?: boolean;
     /** Each object's storage, by "<kind>:<name>": in memory by default; `serve node` keeps them
-     * in files (@statewalker/core.app-shell.node `fileDoStorages`), so a restart keeps profiles, mounts and runtimes. */
+     * in files (@statewalker/devkit.app-shell.node `fileDoStorages`), so a restart keeps profiles, mounts and runtimes. */
     storage?: (key: string) => DoSqlStorage;
     /** More of the Worker's variables (RUNTIME_REMOVAL_DAYS). */
     env?: Record<string, string>;
