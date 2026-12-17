@@ -1,62 +1,57 @@
-# Template: start an application in five steps
+# Template: start an application on the platform
 
-The smallest application of the platform: an application definition with its brand, the platform
-version it runs on, and one fragment, `hello`, with a client half (a view and a `greet` command)
-and a server half (a fragment Durable Object counting the greetings in SQLite). Everything else,
-the build, the launch configurations, the boot of the kernel and the core fragments, CellB's
-ServiceWorker and shard worker, comes from two packages:
-
-- [`@statewalker/app-shell.node`](../../packages/app-shell.node): the `app-shell` command, which
-  builds the app into `dist/` and launches it (`browser`, `node`, `wrangler`), and the
-  same `launch` for the tests;
-- [`@statewalker/app-shell.browser`](../../packages/app-shell.browser): `startApp`, which reads
-  `launch.json`, boots the platform with the server halves where the launch configuration runs
-  them, and serves the host's relayed endpoints.
+The smallest application of the platform: an application definition with its brand, the
+fragments it runs (the platform's `system.l10n` and `system.workbench`, and one of its own,
+[`org.statewalker.hello`](../../fragments/org.statewalker.hello)), the Worker its hosts run, and
+its page. The hello fragment has a view, commands for people, agents and MCP, a setting and a
+server half that counts greetings in the fragment's instance.
 
 ```sh
-pnpm --filter @statewalker/template.app... run build   # from the repository root
+pnpm --filter "@statewalker/template.app^..." run build   # the packages it uses, from the root
 cd apps/template
-pnpm start:browser    # or start:node, start:wrangler
+pnpm serve            # the app runtime in this process (node); `pnpm serve browser`: CellB in the tab
+pnpm test
 ```
 
-## The five steps
+## Start an application in five steps
 
 1. **Copy this folder** to `apps/<name>/` and rename the package in `package.json`
    (`@statewalker/<name>.app`). `pnpm install` from the repository root links it.
-2. **Name and brand it** in `application.json`: its `id` (the prefix of everything it stores in
-   the browser), its `brand` (name, logo, colour tokens for light and dark), the fragments it
-   installs at its first start (`baseline`) and the views open then (`layout`).
-3. **Write its fragments** in `fragments/<name>/`, as `fragments/hello/` does:
-   `fragment.jsonc` (id, version, aspects), `fragment.client.jsonc` (views, commands, menus, texts)
-   with `client/index.tsx`, and, for a server half, `wrangler.jsonc` with `server/index.js`. Add
-   each to `baseline` to install it at the first start.
-4. **Render it** in `src/main.tsx`: `startApp({ application, platform })` boots it; the page
-   renders `WorkbenchView` with whatever chrome the app wants. `startApp`'s options cover what
-   differs between apps (the agents, the tasks, the locale, the server halves' boot options).
-   Keep `platform.json`'s shared modules and their ranges in step with the platform.
-5. **Build, launch and test it**: `pnpm run build`, then `pnpm start:<configuration>`; copy
-   `tests/hello.e2e.test.ts`, which runs on every launch configuration that can start here
-   (`NOTES_RUNTIMES` picks them).
+2. **Name and brand it** in `application.ts`: its `id`, `title`, `branding`, the fragments it
+   runs (`fragments`) and application-level setting defaults (`settings`).
+3. **Write its fragments** as packages in the repository's `fragments/`, as
+   [`org.statewalker.hello`](../../fragments/org.statewalker.hello) is: `src/api.ts` (`ID` and
+   every key built from it), `src/index.ts` (`defineFragment`), one file per role (views,
+   commands, server), its README in the platform's template, `tests/`. The repository's
+   architecture test checks the layout and the keys. List each in `catalog.ts`, with its
+   language sidecars, and in the application's `fragments`.
+4. **Show it** in `web/main.tsx`: `startPage` from `@statewalker/core.workbench.view-shadcn`
+   connects to the app runtime (creating it when new: `onCreate`), draws every surface it sends,
+   and runs `afterStart` (here: the Hello view opens). `web/styles.css` is the page's Tailwind
+   and shadcn tokens; `web/cellb-host.ts` runs the Worker in the tab for the `browser` host.
+5. **Build, serve and test it**: `pnpm run build` (`scripts/build.ts`, on
+   `@statewalker/devkit.app-shell.node`), `pnpm serve [node|browser] [port]`
+   (`scripts/serve.ts`), and `tests/hello.test.ts`, which runs the application in an app runtime
+   of the in-process host (`@statewalker/core.host.node`).
 
-## The launch configurations
+## Layout
 
-| Command                | Server halves                                                          |
-| ---------------------- | ---------------------------------------------------------------------- |
-| `pnpm start:browser`   | CellB in the page's origin: a ServiceWorker and shard workers, OPFS    |
-| `pnpm start:node`      | CellB on Node, one fragment host for every server half                 |
-| `pnpm start:wrangler`  | `wrangler dev`, one per server half, behind the app's server           |
-
-Each prints the URL it serves (`--port`, else `PORT`, else 4173). `pnpm start` is `browser`.
+```
+application.ts          the application definition
+catalog.ts              what its hosts can run: the application, its fragments, their sidecars
+src/hosts/entry-*.ts    the Worker per host: workerd (and Cloudflare), CellB on Node, CellB in a tab
+wrangler.jsonc          the Worker's Durable Objects, as CellB on Node and wrangler read them
+web/                    the page: index.html, main.tsx, styles.css, cellb-host.ts
+scripts/build.ts        workerd/ and web/build/
+scripts/serve.ts        the page for a person, on the node or browser host
+tests/hello.test.ts     the application on the in-process host
+```
 
 ## What the tests show
 
-`tests/hello.e2e.test.ts`, once per launch configuration:
+`tests/hello.test.ts`: greet answers with the greeting setting and counts, a refused name says
+why, and the count survives the runtime's sleep; the Hello view greets the name typed in it and
+shows the count; agents reach `greet` and `greetings` over MCP, not the view's `show`.
 
-- the app opens on the hello view; the name typed and Greet pressed runs `org.statewalker.hello/greet`
-  on the command bus, which the server half answers and counts;
-- the count survives a reload (it is the server half's), and `/fragments/org.statewalker.hello/greetings`
-  answers the page directly: 400 for an empty name, 404 for a path or a fragment that is not there;
-- the settings window opens, and on two phones (Playwright's iPhone 14 and Pixel 7) the app shows
-  one panel, nothing wider than the screen, and the More menu.
-
-`SCREENSHOTS=<dir> pnpm test` saves screenshots of these steps in `<dir>`.
+It replaced the old line's template (`app-shell.*`, `application.json`, a `fragment.jsonc`
+fragment; statewalker/statewalker-root#763).

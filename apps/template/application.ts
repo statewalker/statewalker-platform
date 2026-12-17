@@ -1,0 +1,17 @@
+// The template application: an application definition as plain data (which fragments, its brand,
+// setting defaults). An app runtime is created from it. Copy this folder to start an application:
+// change the id, the title, the brand and the fragments.
+
+import type { Application } from "@statewalker/core.kernel";
+import { ID as HELLO } from "@statewalker/fragment.hello/api";
+import { ID as L10N } from "@statewalker/system.l10n/api";
+import { ID as WORKBENCH } from "@statewalker/system.workbench/api";
+
+export const templateApp: Application = {
+  id: "org.statewalker.app.template",
+  version: "1.0.0",
+  title: "Template",
+  fragments: [L10N, WORKBENCH, HELLO],
+  branding: { title: "Template", accent: "#0f766e" },
+  settings: {},
+};

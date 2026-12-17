@@ -22,7 +22,6 @@ const ROOT = resolve(import.meta.dirname, "..");
 const STILL_ROUTED_BY_ID = [
   "apps/assistant/fragments/model-proxy/server/index.js",
   "apps/assistant/fragments/tally/server/index.js",
-  "apps/template/fragments/hello/server/index.js",
   "fragments/system.tasks/server/index.js",
 ];
 
