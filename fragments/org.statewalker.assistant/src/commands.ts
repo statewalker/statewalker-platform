@@ -1,14 +1,14 @@
 // The assistant's commands, for the Chat view, the menu and the JSON API; ask-user for agents too.
 
-import { command, menu, Views, type Workspace } from "@statewalker/core.kernel";
+import { type CommandScope, command, menu, Views, type Workspace } from "@statewalker/core.kernel";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
   AgentContext,
   type AgentContextApi,
   AskUser,
   CHAT_TYPE,
-  CHAT_VIEW,
   ClearSession,
+  chatView,
   GetContext,
   History,
   RunTurn,
@@ -19,9 +19,16 @@ import {
 import type { Link } from "./server.js";
 import { turn } from "./session.js";
 
-async function refresh(workspace: Workspace) {
+/** Whose session a command works on: its caller's. The runtime's own work (no caller: an
+ * in-process call) has its own, "". */
+export const whose = (scope: CommandScope): string =>
+  scope.caller ? (scope.runtime.principal().user ?? "") : "";
+
+/** After a change: `user`'s Chat view reads again, if open. */
+async function refresh(workspace: Workspace, user: string) {
   const views = workspace.require(Views);
-  if ((await views.list()).includes(CHAT_VIEW)) void views.reload(CHAT_VIEW).catch(() => {});
+  const id = chatView(user);
+  if ((await views.list()).includes(id)) void views.reload(id).catch(() => {});
 }
 
 export const commands = (f: Link) => [
@@ -31,10 +38,11 @@ export const commands = (f: Link) => [
       const said = String(text ?? "").trim();
       if (!said) throw new Error("Nothing to send");
       // the user's words show at once, the answer when the turn ends (it may wait for an approval)
-      const [mine, ...rest] = await turn(scope, await f.server.events(), said);
+      const user = whose(scope);
+      const [mine, ...rest] = await turn(scope, await f.server.events(user), said);
       const events = [mine, ...rest].filter((e) => e !== undefined);
-      await f.server.append(events);
-      await refresh(scope.workspace);
+      await f.server.append(user, events);
+      await refresh(scope.workspace, user);
       return { events };
     },
     "Send to the Assistant",
@@ -93,21 +101,27 @@ export const commands = (f: Link) => [
     },
     "Run a Turn",
   ),
-  command(History, async () => ({ events: await f.server.events() }), "Session"),
+  command(History, async (scope) => ({ events: await f.server.events(whose(scope)) }), "Session"),
   command(
     ClearSession,
     async (scope) => {
-      const events = await f.server.clear();
-      await refresh(scope.workspace);
+      const user = whose(scope);
+      const events = await f.server.clear(user);
+      await refresh(scope.workspace, user);
       return { events };
     },
     "New Session",
   ),
   command(
     ShowChat,
-    async (scope) => ({
-      surfaceId: await scope.workspace.require(Views).open({ id: CHAT_VIEW, type: CHAT_TYPE }),
-    }),
+    async (scope) => {
+      const user = whose(scope);
+      return {
+        surfaceId: await scope.workspace
+          .require(Views)
+          .open({ id: chatView(user), type: CHAT_TYPE, params: { user } }),
+      };
+    },
     "Chat",
   ),
 ];
