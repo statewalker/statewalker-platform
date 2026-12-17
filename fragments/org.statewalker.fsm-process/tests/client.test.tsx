@@ -66,7 +66,7 @@ const request = {
   state: "approve",
   visit: 1,
   key: "approved",
-  kind: "confirm",
+  kind: "approval",
   message: "Approve this?",
   surface: "r0001/root/approve",
 };

@@ -1,0 +1,15 @@
+{
+  "key": "nap",
+  "description": "Sleep a while.",
+  "outcome": "Slept.",
+  "transitions": [["", "*", "Sleep"], ["Sleep", "woke", ""]],
+  "states": [
+    {
+      "key": "Sleep",
+      "description": "Sleep a second: its timer wakes the run.",
+      "outcome": "Woke.",
+      "after": { "1s": "woke" },
+      "events": { "woke": "Woke." }
+    }
+  ]
+}

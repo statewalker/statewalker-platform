@@ -29,7 +29,7 @@ import {
   type RunInfo,
   START_TYPE,
 } from "./api.js";
-import { type Actor, levelPolicy, PARAMETERS } from "./engine.js";
+import { grants, type Level, PARAMETERS } from "./engine.js";
 import type { Link } from "./server.js";
 
 /** A user id as a part of a view id. */
@@ -49,13 +49,12 @@ const ownerOf = (view: View): Principal => ({ user: view.params.user, level: vie
 /** What the view's member may do on `run`, by the engine's policy for their level. */
 const canOn = (view: View, run: RunInfo): Can => {
   const who = ownerOf(view);
-  const policy = levelPolicy({ [who.user]: who.level });
-  const actor: Actor = { kind: "person", id: who.user };
-  const target = { run: run.run, owner: run.owner.id };
+  const can = (act: "run.answer" | "run.cancel" | "run.terminate") =>
+    grants(who.level as Level, act, who.user, run.owner.id);
   return {
-    answer: policy.can(actor, "run.answer", target),
-    cancel: policy.can(actor, "run.cancel", target),
-    terminate: policy.can(actor, "run.terminate", target),
+    answer: can("run.answer"),
+    cancel: can("run.cancel"),
+    terminate: can("run.terminate"),
   };
 };
 
@@ -230,7 +229,7 @@ export const views = (f: Link) => [
       object.data.run = model.run;
       object.data.instances = model.instances;
       object.data.requests = model.requests;
-      object.data.charts = {};
+      object.data.charts = model.charts;
       object.data.can = canOn(object, model.run);
       object.data.status ??= "";
     },

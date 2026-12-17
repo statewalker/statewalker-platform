@@ -1,0 +1,10 @@
+{
+  "name": "review",
+  "version": 1,
+  "description": "Asks for an approval",
+  "parameters": {
+    "type": "object",
+    "properties": { "title": { "type": "string", "title": "title", "minLength": 1 } },
+    "required": ["title"]
+  }
+}

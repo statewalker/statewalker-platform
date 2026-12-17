@@ -115,10 +115,11 @@ Node, CellB in a browser tab, and the Cloudflare deployment under `wrangler dev`
     for the runtime and per project, the files commands walking a caller's guarded storage, an
     instance's `access/check`, the safety net over replies and view frames, consent per runtime.
 18. **The processes application** (statewalker/statewalker-root#792, [scripts/processes.ts](scripts/processes.ts)):
-    statewalker-fsm's explorer tests that the fragment's stand-in engine can run, in
+    statewalker-fsm's explorer tests on the fragment's engine (statewalker-fsm's, #785), in
     `alice/processes`: the library, a Start form refusing an empty required parameter, a run
     started; its request approved; another declined with a reason; one terminated, one cancelled;
-    the runs kept across a new connection; a run left running by a restart, then answered; with an
+    the runs kept across a new connection; a run left running by a restart, then answered; a run
+    that sleeps through a restart, woken by its instance's alarm; with an
     edge, a writer may not terminate and a reader may not start. Below, "The processes
     application", says what is ported and what waits.
 
@@ -163,26 +164,26 @@ Screenshots go to `data/browser.png`, `data/browser-phone.png`, `data/browser-pd
 `apps/fsm-process-explorer` and `apps/fsm-process-debugger` as one application on the platform
 (statewalker/statewalker-root#792; one application, decided on #645 Q2): the workbench and the
 fragment [org.statewalker.fsm-process](../../fragments/org.statewalker.fsm-process).
-**statewalker-root#792 stays open**: it is blocked on #785 (the real engine in the fragment; the
-engine is not on npm, #669) and #786 (the debugger's panels as workbench views), and
-statewalker-fsm's two apps are not retired until their suites run here.
+**statewalker-root#792 stays open**: it waits on #786 (the debugger's panels as workbench views),
+and statewalker-fsm's two apps are not retired until their suites run here. The fragment runs
+statewalker-fsm's engine (#785).
 
-Ported, over the fragment's stand-in engine (`review` stands for the apps' Expense, `greet` for
-their Hello), each test named after the one it ports: in process in
+Ported, on the fragment's engine and its own processes (`review` stands for the apps' Expense,
+`greet` for their Hello), each test named after the one it ports: in process in
 [test/processes-app.test.ts](test/processes-app.test.ts), on every host as step 18, and in the
 browser's page by clicks as step 28.
 
 | statewalker-fsm test | Here |
 |---|---|
 | explorer: lists the library and starts a process from a form generated from its parameter schema | ported (a required parameter refused) |
-| explorer: answers requests of every kind: questions, files, approval, with a file preview | the approval only; questions, files and the preview wait on #785 |
+| explorer: answers requests of every kind: questions, files, approval, with a file preview | the approval only; questions, files and the preview wait on #786 |
 | explorer: declines a request with a reason | ported |
 | explorer: terminates a run | ported (an owner's act; Terminate behind an AlertDialog) |
 | explorer: keeps its runs across a reload | ported |
 | explorer: resumes the runs left running by a restart, so their requests can be answered | ported (every object put to sleep) |
 | debugger: cancels a live run | ported (the run's view) |
-| explorer: downloads an ended run's files; sub-processes; the graph view; a run another tab holds; the themes and the narrow page; `examples.test.ts` | wait on #785 (the real engine) |
-| debugger: every other test (definitions, Run control, the cursor, breakpoints, watches, the console, restart from here, the run tree, the timeline, panels in tabs, history downloads; `examples.test.ts`, `docsite.test.ts`) | wait on #786 (the debugger's panels) and #785 |
+| explorer: downloads an ended run's files; sub-processes; the graph view; a run another tab holds; the themes and the narrow page; `examples.test.ts` | wait on #786 |
+| debugger: every other test (definitions, Run control, the cursor, breakpoints, watches, the console, restart from here, the run tree, the timeline, panels in tabs, history downloads; `examples.test.ts`, `docsite.test.ts`) | wait on #786 (the debugger's panels) |
 
 
 ## How to run it

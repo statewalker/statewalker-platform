@@ -1,21 +1,25 @@
 // The FSM process engine fragment's public contract (statewalker-root ADR
 // fsm-process-engine-as-fragment, #783): its id, its commands, its view types and the explorer's
-// surface contract. The contract mirrors `@statewalker/fsm-process.core`'s
-// `explorer/contract.ts` (surface ids, fields, actions, component names) and is replaced by an
-// import of it once the engine is on npm (statewalker-root#785).
+// surface contract. Its types are the engine's own (`@statewalker/fsm.process`'s
+// `explorer/contract.ts`, statewalker-root#785); the view ids, component names and actions keep
+// the engine explorer's names.
 
 import { commandToken } from "@statewalker/core.kernel";
+import type {
+  Actor,
+  LibraryProcess as EngineLibraryProcess,
+  ExplorerModels,
+  OpenRequest,
+  RunInfo,
+  RunInstance,
+  RunListEntry,
+} from "@statewalker/fsm.process";
+
+export type { Actor, OpenRequest, RunInfo, RunInstance, RunListEntry };
 
 export const ID = "org.statewalker.fsm-process";
 
-/** Who performs an act, as `@statewalker/fsm-process.core` names it (core/ports.ts). */
-export type Actor = {
-  kind: "person" | "agent" | "service" | "autopilot";
-  id: string;
-  name?: string;
-};
-
-export type RunStatus = "running" | "completed" | "cancelled" | "terminated" | "failed";
+export type RunStatus = RunInfo["status"];
 
 /** The view types: the explorer's surfaces, each opened per principal (`viewId`). */
 export const LIBRARY_TYPE = `${ID}/library`;
@@ -23,9 +27,9 @@ export const START_TYPE = `${ID}/start`;
 export const RUNS_TYPE = `${ID}/runs`;
 export const RUN_TYPE = `${ID}/run`;
 
-/** The engine's custom components for these surfaces, drawn by the fragment's client half
- * (`client/client.tsx`, on the shadcn kit) until the engine's own renderer is on npm (#785). The
- * Start form uses the basic catalog, as the engine's does. */
+/** The engine's custom components for these surfaces (its explorer's names), drawn by the
+ * fragment's client half (`client/client.tsx`, on the shadcn kit). The Start form uses the basic
+ * catalog, as the engine's does. */
 export const EXPLORER_COMPONENTS = {
   library: "ProcessLibrary",
   runs: "RunList",
@@ -61,59 +65,15 @@ export const EXPLORER_ACTIONS = {
   decline: "decline",
 } as const;
 
-/** `library` `/processes`: a process the principal may start. */
-export interface LibraryProcess {
-  name: string;
-  hash: string;
-  hashes: string[];
-  version: number;
-  description: string;
-  /** Its parameters, each a draft of the Start form at `/draft/<name>`. */
+/** `library` `/processes`: a process the principal may start, with its parameters, each a draft
+ * of the Start form at `/draft/<name>`, and the required ones. */
+export interface LibraryProcess extends EngineLibraryProcess {
   parameters: string[];
-  /** The parameters a start must give. */
   required: string[];
 }
 
-export interface RunInfo {
-  run: string;
-  process: string;
-  hash: string;
-  owner: Actor;
-  status: RunStatus;
-  startedAt?: number;
-  endedAt?: number;
-  live: boolean;
-}
-
-/** An open request of a run. */
-export interface OpenRequest {
-  instance: string;
-  state: string;
-  visit: number;
-  key: string;
-  kind: string;
-  message: string;
-  /** The id of its surface on the run's state views. */
-  surface: string;
-}
-
-export interface RunInstance {
-  instance: string;
-  process: string;
-  hash: string;
-  status: string;
-  /** Its active path, from its chart's own key down. */
-  path: string[];
-}
-
-export type RunListEntry = RunInfo & { requests: OpenRequest[] };
-
-/** `run`: one run, its instances and open requests (charts once the engine is in). */
-export interface RunModel {
-  run: RunInfo;
-  instances: RunInstance[];
-  requests: OpenRequest[];
-}
+/** `run`: one run, its instances, open requests and its processes' charts. */
+export type RunModel = ExplorerModels["run"];
 
 type Shown = { surfaceId: string };
 

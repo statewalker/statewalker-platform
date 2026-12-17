@@ -5,7 +5,13 @@
 
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { localHost } from "@statewalker/core.host.node";
-import { ID as FSM, ShowProcesses, ShowRuns } from "@statewalker/fragment.fsm-process/api";
+import {
+  ID as FSM,
+  ListRuns,
+  ShowProcesses,
+  ShowRuns,
+  StartRun,
+} from "@statewalker/fragment.fsm-process/api";
 import { WORKBENCH_VIEW } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
@@ -22,13 +28,34 @@ test("the processes application is the workbench and the FSM process fragment, t
   expect(catalog.fragments.has(`${FSM}.l10n`)).toBe(true);
 });
 
+// ---- the real engine in the fragment's instance (statewalker-root#785) -------------------------
+
+test("a run that sleeps wakes with its app runtime: the instance's alarm, after an eviction", async () => {
+  const { h, run } = await processes();
+  const napping = await run(StartRun, { process: "nap", params: {} });
+  expect(napping).toMatchObject({ process: "nap", status: "running", live: true });
+  // its timer is the fragment instance's alarm, kept by the host
+  const instance = `fragment:alice/processes/${FSM}`;
+  const due = h.alarms()[instance] as number;
+  expect(due).toBeGreaterThan(Date.now());
+  // every object evicted while it sleeps: the alarm wakes the instance, whose engine fires the timer
+  h.sleep();
+  await new Promise((resolve) => setTimeout(resolve, due - Date.now() + 500));
+  expect(h.alarms()[instance]).toBeUndefined();
+  const status = async () =>
+    ((await run(ListRuns)) as Json[]).find((r) => r.run === napping.run)?.status;
+  const until = Date.now() + 10_000;
+  while (Date.now() < until && (await status()) !== "completed")
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(await status()).toBe("completed");
+}, 60_000);
+
 // ---- the explorer's end-to-end tests (statewalker-fsm apps/fsm-process-explorer/test/e2e.test.ts
 // and the run-level ones of apps/fsm-process-debugger/test/e2e.test.ts), on the processes
-// application in process. The stand-in engine has two processes: `review` (its title required,
-// one approval request) for the apps' Expense, and `greet` (ends at once) for their Hello. Not
-// ported, waiting on the real engine (statewalker-root#785) and the debugger's panels (#786): the
-// questions and files requests and the file preview, downloads, sub-processes, the graph view, the
-// examples, a tab holding a run (Web Locks), and the whole debugger suite.
+// application in process, on the fragment's own processes: `review` (its title required, one
+// approval request) for the apps' Expense, and `greet` (ends at once) for their Hello. Not ported
+// yet (#786): the questions and files requests and the file preview, downloads, sub-processes, the
+// graph view, the examples, a tab holding a run (Web Locks), and the whole debugger suite.
 
 /** `alice/processes` of the processes application, a tab of hers and her commands. */
 async function processes(RT = "alice/processes") {
@@ -85,6 +112,7 @@ test("lists the library and starts a process from a form generated from its para
   await explorer(run, t);
   expect(t.model(LIBRARY).processes).toEqual([
     expect.objectContaining({ name: "greet", description: "Greets someone, then ends" }),
+    expect.objectContaining({ name: "nap", description: "Sleeps a second, then ends" }),
     expect.objectContaining({ name: "review", description: "Asks for an approval" }),
   ]);
   // an empty required parameter is refused, and says which
@@ -99,10 +127,10 @@ test("lists the library and starts a process from a form generated from its para
   await t.until(() => t.model(RUNS).runs.length === 1);
   expect(t.model(RUNS).runs[0]).toMatchObject({ process: "review", status: "running" });
   expect(t.model(RUNS).runs[0].requests.map((q: Json) => q.message)).toEqual(["Approve this?"]);
-  expect(t.model(view).instances[0].path).toEqual(["review", "approve"]);
+  expect(t.model(view).instances[0].path).toEqual(["review", "Approve"]);
 }, 60_000);
 
-test("answers requests of every kind: questions, files, approval, with a file preview (the stand-in's kind: an approval)", async () => {
+test("answers requests of every kind: questions, files, approval, with a file preview (the fragment's review: an approval)", async () => {
   const { run, tab } = await processes();
   const t = await tab();
   await explorer(run, t);

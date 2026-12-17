@@ -1,0 +1,9 @@
+{
+  "name": "greet",
+  "version": 1,
+  "description": "Greets someone, then ends",
+  "parameters": {
+    "type": "object",
+    "properties": { "name": { "type": "string", "title": "name" } }
+  }
+}

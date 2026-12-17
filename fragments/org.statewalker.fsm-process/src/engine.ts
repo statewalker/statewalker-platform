@@ -1,244 +1,209 @@
-// PROTOTYPE: the stand-in engine of the FSM process fragment (statewalker-root#783). The real
-// engine, `@statewalker/fsm-process.core`, is not on npm yet (#669); this file holds the subset
-// of its `EngineApi` the explorer uses, over the fragment instance's kv, with the same types and
-// acts, so #785 swaps it for the real one. Its two processes are fixed: `greet` ends at once,
-// `review` waits on one request (`approved`).
+// The FSM process engine of one app runtime, in the fragment's instance (statewalker-root#785, ADR
+// fsm-process-engine-as-fragment point 2): `@statewalker/fsm.process` hosted as its engine object
+// hosts it (`EngineObject`, tenant = the app runtime), over what the instance has:
 //
-// Who may do what (ADR fsm-process-engine-as-fragment, point 5): the engine owns no users or
-// roles; the host's `AccessPolicy` answers from the caller's level on the app runtime.
+//   run store   the instance's storage: a `sqlite` FilesApi of its own Durable Object (`ctx.files`)
+//   clock       the instance's alarm (`ctx.alarm`, `alarmClock`): a sleeping run's timer wakes its
+//               instance, evicted or not, whose server method `alarm` fires it
+//   lock        the instance itself (`durableObjectRunLock`): one engine per instance advances a run
+//   loader      the fragment's built library (library/), its modules imported with the Worker, so no
+//               host needs eval; a bundle published later loads through `import()` where it can
+//
+// Who may do what (point 5): the engine owns no users or roles; the policy grants by the caller's
+// level on the app runtime, which each call names (`Principal`).
 
-import type { Kv } from "@statewalker/core.kernel";
-import type {
-  Actor,
-  LibraryProcess,
-  OpenRequest,
-  RunInfo,
-  RunInstance,
-  RunListEntry,
-  RunModel,
-  RunStatus,
-} from "./api.js";
+import type { Kv, Principal, ServerContext } from "@statewalker/core.kernel";
+import {
+  type AccessPolicy,
+  type Act,
+  type Actor,
+  type ActorApi,
+  bindActor,
+  bundleFiles,
+  createEngine,
+  createHistory,
+  createStateViews,
+  type EngineApi,
+  filesProcessLibrary,
+  filesRunStore,
+  hostEngine,
+  importLoader,
+  type LoadedProcess,
+  loadBundle,
+  localTriggers,
+  type ProcessLoader,
+  type ProcessModule,
+  type RunFiles,
+  readBundleFiles,
+  requestSurfaces,
+  webrunVcs,
+} from "@statewalker/fsm.process";
+import { alarmClock, durableObjectRunLock } from "@statewalker/fsm.process/durable-object";
+import { ID } from "./api.js";
+import { BUNDLES, MODULES } from "./library/index.js";
+import type { ModuleExports } from "./library/types.js";
 
-export type { Actor, RunStatus };
-
-/** As `@statewalker/fsm-process.core` names them (core/ports.ts). */
-export type Act =
-  | "process.start"
-  | `process.start:${string}`
-  | "process.publish"
-  | "run.read"
-  | "run.answer"
-  | "run.debug"
-  | "run.control"
-  | "run.change"
-  | "run.restore"
-  | "run.migrate"
-  | "run.cancel"
-  | "run.terminate";
-
-/** What an act is on. `owner` is the host's own lookup of the run's owner (the engine's target
- * names the run only). */
-export type AccessTarget = { process?: string; run?: string; owner?: string };
-
-export type AccessPolicy = { can(actor: Actor, act: Act, target: AccessTarget): boolean };
+export type { Actor };
 
 export type Level = "read" | "write" | "admin";
 
-/** The acts each level grants: read reads; write also starts, answers and cancels its own runs;
- * admin does everything. A user with no level may do nothing. */
-export function levelPolicy(levels: Readonly<Record<string, Level>>): AccessPolicy {
-  return {
-    can(actor, act, target) {
-      const level = levels[actor.id];
-      if (!level) return false;
-      if (level === "admin") return true;
-      if (act === "run.read") return true;
-      if (level === "read") return false;
-      if (act === "process.start" || act.startsWith("process.start:")) return true;
-      if (act === "run.answer") return true;
-      if (act === "run.cancel") return target.owner === actor.id;
-      return false;
-    },
-  };
+/** The host's own actor: it publishes the library and resumes the runs. */
+export const HOST: Actor = { kind: "service", id: ID };
+
+/** The person a principal acts as. */
+export const actorOf = (who: Principal): Actor => ({ kind: "person", id: who.user });
+
+/**
+ * What a level grants (ADR point 5): read reads; write also starts, answers and cancels its own
+ * runs; admin does everything. No level, nothing. `owner` is the run's owner, when the act is on
+ * a run.
+ */
+export function grants(level: Level | undefined, act: Act, actor: string, owner?: string): boolean {
+  if (!level) return false;
+  if (level === "admin") return true;
+  if (act === "run.read") return true;
+  if (level === "read") return false;
+  if (act === "process.start" || act.startsWith("process.start:")) return true;
+  if (act === "run.answer") return true;
+  if (act === "run.cancel") return owner === actor;
+  return false;
 }
 
-/** An act the policy refused. */
-export class AccessRefused extends Error {
-  constructor(actor: Actor, act: Act, target: AccessTarget) {
-    super(`${actor.id} may not ${act}${target.run ? ` on ${target.run}` : ""}`);
-    this.name = "AccessRefused";
-  }
-}
+/** Every parameter of the library's processes: the Start form's drafts (views.ts). A view type
+ * declares its fields once, so a published process's new parameters need fields per view (#200). */
+export const PARAMETERS = [
+  ...new Set(BUNDLES.flatMap((b) => Object.keys(b.manifest.parameters?.properties ?? {}))),
+];
 
-type Definition = {
-  description: string;
-  parameters: string[];
-  /** The parameters a start must give (not empty). */
-  required?: string[];
-  /** The path a run waits at, and its request; none: it ends at once. */
-  waits?: { path: string[]; request: Omit<OpenRequest, "surface" | "instance" | "visit"> };
-};
+/** A process module as the engine runs it (as `importLoader` turns a module into one). */
+const processModule = (m: ModuleExports): ProcessModule => ({
+  triggers: localTriggers((m.triggers ?? {}) as never),
+  handlers: (m.handlers ?? {}) as ProcessModule["handlers"],
+  exits: (m.exits ?? {}) as ProcessModule["exits"],
+  cleanups: (m.cleanups ?? {}) as ProcessModule["cleanups"],
+  scripted: m.scripted ?? {},
+  ...(m.migrations ? { migrations: m.migrations as ProcessModule["migrations"] } : {}),
+});
 
-const LIBRARY: Record<string, Definition> = {
-  greet: { description: "Greets someone, then ends", parameters: ["name"] },
-  review: {
-    description: "Asks for an approval",
-    parameters: ["title"],
-    required: ["title"],
-    waits: {
-      path: ["review", "approve"],
-      request: {
-        state: "approve",
-        key: "approved",
-        kind: "confirm",
-        message: "Approve this?",
-      },
-    },
-  },
-};
-
-/** Every parameter of the library: the Start form's drafts (views.ts). A view type declares its
- * fields once, so a published process's new parameters need fields per view (#200). */
-export const PARAMETERS = [...new Set(Object.values(LIBRARY).flatMap((d) => d.parameters))];
-
-const hashOf = (name: string) => `${name}@1`;
-
-type Stored = RunInfo & {
-  params: Record<string, unknown>;
-  instances: RunInstance[];
-  requests: OpenRequest[];
-  result?: unknown;
-};
-
-/** The explorer's engine API for one actor, over `kv` (keys `run/<id>`, `seq`). */
-export function standInEngine(kv: Kv, policy: AccessPolicy, now: () => number = Date.now) {
-  const check = (actor: Actor, act: Act, target: AccessTarget) => {
-    if (!policy.can(actor, act, target)) throw new AccessRefused(actor, act, target);
-  };
-  const load = (run: string): Stored => {
-    const stored = kv.get<Stored>(`run/${run}`);
-    if (!stored) throw new RangeError(`No run ${run}`);
-    return stored;
-  };
-  const targetOf = (r: Stored): AccessTarget => ({ run: r.run, owner: r.owner.id });
-  const info = ({ params, instances, requests, result, ...run }: Stored): RunInfo => run;
-  const save = (r: Stored) => kv.put(`run/${r.run}`, r);
-  const end = (r: Stored, status: RunStatus) => {
-    Object.assign(r, { status, live: false, endedAt: now(), requests: [] });
-    for (const i of r.instances) Object.assign(i, { status, path: [] });
-  };
-
+/** The library's bundles with their modules; any other hash through `fallback`. */
+function libraryLoader(fallback: ProcessLoader): ProcessLoader {
+  const loaded = new Map<string, Promise<LoadedProcess>>();
   return {
-    processes(actor: Actor): LibraryProcess[] {
-      return Object.entries(LIBRARY)
-        .filter(([name]) => policy.can(actor, "process.start", { process: name }))
-        .map(([name, d]) => ({
-          name,
-          hash: hashOf(name),
-          hashes: [hashOf(name)],
-          version: 1,
-          description: d.description,
-          parameters: d.parameters,
-          required: d.required ?? [],
+    load(hash) {
+      const module = MODULES[hash];
+      const bundle = BUNDLES.find((b) => b.manifest.hash === hash);
+      if (!module || !bundle) return fallback.load(hash);
+      let found = loaded.get(hash);
+      if (!found) {
+        found = loadBundle(bundleFiles(bundle), { hash }).then((checked) => ({
+          bundle: checked,
+          module: processModule(module),
         }));
+        loaded.set(hash, found);
+      }
+      return found;
     },
+  };
+}
 
-    start(actor: Actor, process: string, params: Record<string, unknown> = {}): RunInfo {
-      check(actor, "process.start", { process });
-      const d = LIBRARY[process];
-      if (!d) throw new RangeError(`No process ${process}`);
-      for (const p of d.required ?? [])
-        if (String(params[p] ?? "").trim() === "")
-          throw new RangeError(`${process}: ${p} is required`);
+export interface EngineHost {
+  api: EngineApi;
+  /** The engine API as this principal, their level granted for the call. */
+  as(who: Principal): ActorApi;
+  /** Resolves once `run` rests (it ended, or waits for a person, a timer or its data) and its
+   * history is written (at most 10 s): what an act on it changed is there to read. */
+  settle(run: string): Promise<void>;
+  /** The alarm came: the due timers fire. */
+  wake(): Promise<void>;
+  /** The id of the next run (`r0001`, …). */
+  nextRun(): string;
+}
+
+const tick = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** The engines, one per awake instance (its kv: a new instance has a new one). */
+const hosts = new WeakMap<Kv, Promise<EngineHost>>();
+
+/** This instance's engine, made at its first call (it publishes the library and resumes the runs
+ * left running, their due timers firing). */
+export function engineOf(ctx: ServerContext): Promise<EngineHost> {
+  let host = hosts.get(ctx.kv);
+  if (!host) {
+    host = makeHost(ctx);
+    host.catch(() => hosts.delete(ctx.kv));
+    hosts.set(ctx.kv, host);
+  }
+  return host;
+}
+
+async function makeHost(ctx: ServerContext): Promise<EngineHost> {
+  const { kv } = ctx;
+  const files = (await ctx.files({
+    backend: "sqlite",
+    root: "fsm-process",
+  })) as unknown as RunFiles;
+  const store = filesRunStore(files);
+  const clock = alarmClock({
+    setAlarm: async (at) => ctx.alarm.set(typeof at === "number" ? at : at.getTime()),
+    deleteAlarm: async () => ctx.alarm.delete(),
+  });
+  const history = createHistory(store, { vcs: webrunVcs({ reflog: false }) });
+  const views = createStateViews({ surfaces: requestSurfaces });
+  const loader = libraryLoader(importLoader((hash) => readBundleFiles(files, hash)));
+  const levels = new Map<string, Level>();
+  let api: EngineApi | undefined;
+  const ownerOf = async (run: string) => (await api?.run(HOST, run))?.owner;
+  const policy: AccessPolicy = {
+    async can(actor, act, target) {
+      if (actor.kind === HOST.kind && actor.id === HOST.id) return true;
+      if (actor.kind !== "person") return false;
+      const owner = act === "run.cancel" && target.run ? await ownerOf(target.run) : undefined;
+      return grants(levels.get(actor.id), act, actor.id, owner?.id);
+    },
+    hasRole: () => false,
+  };
+  const engine = createEngine({
+    runStore: store,
+    clock,
+    loader,
+    policy,
+    extensions: [history.extension, views.extension],
+  });
+  const hosted = await hostEngine({
+    engine,
+    history,
+    library: { ...filesProcessLibrary(files), loader },
+    // the instance's own lock: an engine made over the same storage after an eviction takes over
+    lock: durableObjectRunLock(kv),
+    actor: HOST,
+    bundles: Promise.resolve(BUNDLES),
+  });
+  api = hosted.api;
+  const rests = (run: string) =>
+    !engine.handle(run) ||
+    (engine.rests(run) && !engine.isBusy(run) && engine.working(run).length === 0);
+  const settle = async (run: string) => {
+    const end = Date.now() + 10_000;
+    while (Date.now() < end && !rests(run)) await tick(5);
+    await history.settled(run).catch(() => {
+      // a run this engine does not advance
+    });
+  };
+  return {
+    api: hosted.api,
+    as(who) {
+      levels.set(who.user, who.level as Level);
+      return bindActor(hosted.api, actorOf(who));
+    },
+    settle,
+    async wake() {
+      clock.fire();
+      for (const { run, live } of await hosted.api.runs(HOST)) if (live) await settle(run);
+    },
+    nextRun() {
       const seq = (kv.get<number>("seq") ?? 0) + 1;
       kv.put("seq", seq);
-      const run = `r${String(seq).padStart(4, "0")}`;
-      const r: Stored = {
-        run,
-        process,
-        hash: hashOf(process),
-        owner: actor,
-        status: "running",
-        startedAt: now(),
-        live: true,
-        params,
-        instances: [
-          {
-            instance: "root",
-            process,
-            hash: hashOf(process),
-            status: "running",
-            path: d.waits?.path ?? [process],
-          },
-        ],
-        requests: d.waits
-          ? [
-              {
-                ...d.waits.request,
-                instance: "root",
-                visit: 1,
-                surface: `${run}/root/${d.waits.request.state}`,
-              },
-            ]
-          : [],
-      };
-      if (!d.waits) end(r, "completed");
-      save(r);
-      return info(r);
-    },
-
-    runs(actor: Actor): RunListEntry[] {
-      return kv
-        .list("run/")
-        .map(([, v]) => v as Stored)
-        .filter((r) => policy.can(actor, "run.read", targetOf(r)))
-        .sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0) || (a.run < b.run ? 1 : -1))
-        .map((r) => ({ ...info(r), requests: r.requests }));
-    },
-
-    run(actor: Actor, run: string): RunModel {
-      const r = load(run);
-      check(actor, "run.read", targetOf(r));
-      return { run: info(r), instances: r.instances, requests: r.requests };
-    },
-
-    answer(actor: Actor, run: string, key: string, value: unknown): RunInfo {
-      const r = load(run);
-      check(actor, "run.answer", targetOf(r));
-      if (!r.requests.some((q) => q.key === key)) throw new RangeError(`No request ${key}`);
-      r.result = value;
-      end(r, "completed");
-      save(r);
-      return info(r);
-    },
-
-    /** Declines a request with a reason: the process goes on as it handles a decline (the
-     * stand-in's end). */
-    decline(actor: Actor, run: string, key: string, reason: string): RunInfo {
-      const r = load(run);
-      check(actor, "run.answer", targetOf(r));
-      if (!r.requests.some((q) => q.key === key)) throw new RangeError(`No request ${key}`);
-      if (!reason.trim()) throw new RangeError("A decline needs a reason");
-      r.result = { declined: reason.trim() };
-      end(r, "completed");
-      save(r);
-      return info(r);
-    },
-
-    terminate(actor: Actor, run: string): RunInfo {
-      const r = load(run);
-      check(actor, "run.terminate", targetOf(r));
-      if (r.live) end(r, "terminated");
-      save(r);
-      return info(r);
-    },
-
-    cancel(actor: Actor, run: string): RunInfo {
-      const r = load(run);
-      check(actor, "run.cancel", targetOf(r));
-      if (r.live) end(r, "cancelled");
-      save(r);
-      return info(r);
+      return `r${String(seq).padStart(4, "0")}`;
     },
   };
 }

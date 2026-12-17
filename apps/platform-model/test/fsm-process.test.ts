@@ -1,6 +1,7 @@
 // The FSM process engine as a fragment (statewalker-root#783, ADR fsm-process-engine-as-fragment):
 // the explorer's surfaces as workbench views opened per principal, the engine's acts granted by
-// the caller's level on the app runtime, over the fragment's stand-in engine.
+// the caller's level on the app runtime, on statewalker-fsm's engine in the fragment's instance
+// (statewalker-root#785).
 
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { localHost } from "@statewalker/core.host.node";
@@ -63,7 +64,7 @@ test("the explorer as workbench views: library, start form, run, runs; cancel fr
   const { surfaceId: library } = await run(ShowProcesses);
   expect(library).toBe("fsm-processes-test");
   await tab.until(() => tab.model(library)?.processes);
-  expect(tab.model(library).processes.map((p: Json) => p.name)).toEqual(["greet", "review"]);
+  expect(tab.model(library).processes.map((p: Json) => p.name)).toEqual(["greet", "nap", "review"]);
 
   // choose opens the Start form, start starts a run and opens its view
   expect(await tab.act(library, "choose", { process: "review" })).toEqual({ ok: true });
@@ -77,9 +78,9 @@ test("the explorer as workbench views: library, start form, run, runs; cancel fr
   await tab.until(() => tab.model(runView)?.run?.status === "running");
   const shown = tab.model(runView);
   expect(shown.run).toMatchObject({ process: "review", owner: { id: "test" }, live: true });
-  expect(shown.instances[0]).toMatchObject({ instance: "root", path: ["review", "approve"] });
+  expect(shown.instances[0]).toMatchObject({ instance: "root", path: ["review", "Approve"] });
   expect(shown.requests).toEqual([
-    expect.objectContaining({ instance: "root", state: "approve", key: "approved" }),
+    expect.objectContaining({ instance: "root", state: "Approve", key: "approved" }),
   ]);
 
   // the runs view lists it, newest first, with its open request

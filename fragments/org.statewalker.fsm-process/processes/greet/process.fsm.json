@@ -1,0 +1,16 @@
+{
+  "key": "greet",
+  "description": "Greet someone.",
+  "outcome": "They were greeted.",
+  "transitions": [["", "*", "Greet"], ["Greet", "done", ""]],
+  "states": [
+    {
+      "key": "Greet",
+      "description": "Greet them.",
+      "outcome": "Greeted.",
+      "events": {
+        "done": "Greeted."
+      }
+    }
+  ]
+}

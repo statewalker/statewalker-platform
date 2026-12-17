@@ -1,0 +1,6 @@
+{
+  "name": "nap",
+  "version": 1,
+  "description": "Sleeps a second, then ends",
+  "parameters": { "type": "object", "properties": {} }
+}

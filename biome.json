@@ -45,7 +45,12 @@
     }
   },
   "files": {
-    "includes": ["**", "!**/*.css", "!apps/platform-model"]
+    "includes": [
+      "**",
+      "!**/*.css",
+      "!apps/platform-model",
+      "!fragments/org.statewalker.fsm-process/src/library"
+    ]
   },
   "overrides": [
     {

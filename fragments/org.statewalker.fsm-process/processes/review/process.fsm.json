@@ -1,0 +1,38 @@
+{
+  "key": "review",
+  "description": "Ask for an approval.",
+  "outcome": "Approved, rejected or declined.",
+  "transitions": [
+    ["", "*", "Approve"],
+    ["Approve", "approve", ""],
+    ["Approve", "reject", ""],
+    ["Approve", "declined", ""]
+  ],
+  "states": [
+    {
+      "key": "Approve",
+      "description": "Approve it.",
+      "outcome": "Decided.",
+      "events": {
+        "approve": "Approved.",
+        "reject": "Rejected.",
+        "declined": "Declined."
+      },
+      "asks": {
+        "approved": {
+          "kind": "approval",
+          "message": "Approve this?"
+        }
+      },
+      "outputs": {
+        "variables": [
+          {
+            "name": "decision",
+            "description": "approve or reject, as answered.",
+            "required": false
+          }
+        ]
+      }
+    }
+  ]
+}
