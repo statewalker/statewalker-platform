@@ -243,8 +243,10 @@ halves. Published (to be renamed `core.ui.view-shadcn` at its next release).
 CellB, its Cloudflare deployment, its page with the client halves and assets), serves its page in
 development, and keeps Durable Object storages in files.
 
-**Provides.** `appBuilder` (`buildWorkerd`, `buildWeb`, `buildCloudflare`), `servePage`,
-`copyAssets`, `webInputs`, `acceptWebSocket`, `bridge`, `fileDoStorages`.
+**Provides.** `appBuilder` (`buildWorkerd`, `buildWeb`, `buildCloudflare`), `servePage` (its
+`hosts`: named hosts served from a folder of their own at their root, PeerShare's session
+origins on the loopback), `copyAssets`, `webInputs`, `acceptWebSocket`, `bridge`,
+`fileDoStorages`.
 **Requires.** `core.kernel`, `core.app-runtime`, `core.host.workerd`; `cellb`, `db-sqlite-do`,
 `rolldown`; Node.
 
@@ -305,7 +307,9 @@ The chat application (`apps/chat.ts`, sandclaw's chat-mini and wiki-viewer, #313
 files application's fragments without the editors, plus `org.statewalker.assistant`, `.model-proxy`,
 `.chat` and `.wiki`; `test/chat-app.test.ts` runs a provider-driven turn whose agent searches a wiki.
 The PeerShare application (`apps/peershare.ts`, sandclaw's PeerShare, #326) is the files and the
-explorer plus `org.statewalker.peershare`; `test/peershare.test.ts` runs its commands and views.
+explorer plus `org.statewalker.peershare`; `test/peershare.test.ts` runs its commands and views, and
+`scripts/peershare.ts` its whole scenario in Chromium (two members, a relay, a local proxy, a
+Service in a session origin of its own).
 **Uses.** Every module of this repository but `fragment.hello`.
 **Used by.** Nobody: an application. The products move into `apps/` beside it (#762 step 6).
 

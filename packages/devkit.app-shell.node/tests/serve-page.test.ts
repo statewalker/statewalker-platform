@@ -156,3 +156,56 @@ test("a connection to a malformed name is refused, and the server keeps serving 
   expect(status).not.toBe("upgraded");
   expect((await fetch(`${base}/`)).status).toBe(200);
 });
+
+test("a host the page names is served from its own folder, at its root (a session origin's shell)", async () => {
+  const root = mkdtempSync(join(tmpdir(), "serve-page-"));
+  mkdirSync(join(root, "web"), { recursive: true });
+  writeFileSync(join(root, "web/index.html"), "<!doctype html><title>page</title>");
+  const shell = join(root, "shell");
+  mkdirSync(join(shell, "_shell"), { recursive: true });
+  writeFileSync(join(shell, "index.html"), "<!doctype html><title>empty session</title>");
+  writeFileSync(join(shell, "relay.html"), "<!doctype html><title>relay</title>");
+  writeFileSync(join(shell, "relay-sw.js"), "self.x = 1");
+  writeFileSync(join(shell, "_shell/relay.js"), "relay()");
+  writeFileSync(join(root, "secret.txt"), "not served");
+  const server = await servePage({
+    root,
+    port: 0,
+    hosts: [{ match: /^ps-[a-z2-7]+\.localhost$/, root: shell }],
+  });
+  closing.push(server);
+  const port = (server.address() as AddressInfo).port;
+  const { request } = await import("node:http");
+  const get = (host: string, path: string) =>
+    new Promise<{ status: number; type: string; body: string }>((resolve, reject) => {
+      const req = request({ host: "127.0.0.1", port, path, headers: { host } }, (res) => {
+        let body = "";
+        res.on("data", (c) => (body += c));
+        res.on("end", () =>
+          resolve({ status: res.statusCode ?? 0, type: String(res.headers["content-type"]), body }),
+        );
+      });
+      req.on("error", reject);
+      req.end();
+    });
+  const session = `ps-abc.localhost:${port}`;
+  expect(await get(session, "/relay.html")).toMatchObject({
+    status: 200,
+    body: "<!doctype html><title>relay</title>",
+  });
+  expect(await get(session, "/relay-sw.js")).toMatchObject({
+    status: 200,
+    type: "text/javascript",
+  });
+  expect((await get(session, "/_shell/relay.js")).body).toBe("relay()");
+  // every other path is the shell's fallback page: its worker answers it once installed
+  expect(await get(session, "/some/app/page")).toMatchObject({
+    status: 200,
+    body: "<!doctype html><title>empty session</title>",
+  });
+  for (const path of ["/../secret.txt", "/%2e%2e/secret.txt"])
+    expect((await get(session, path)).body, path).not.toBe("not served");
+  // the page's own host, and any other, is the page
+  expect((await get(`127.0.0.1:${port}`, "/")).body).toContain("<title>page</title>");
+  expect((await get(`ps-ABC!.localhost:${port}`, "/")).body).toContain("<title>page</title>");
+});

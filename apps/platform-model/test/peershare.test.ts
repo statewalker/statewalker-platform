@@ -9,14 +9,14 @@ import {
   AddService,
   EditService,
   GetSharer,
+  guestView,
   RemoveService,
   SetDefault,
   SetName,
   ShowGuest,
   ShowSharer,
-  ToggleService,
-  guestView,
   sharerView,
+  ToggleService,
 } from "@statewalker/fragment.peershare/api";
 import { SetSetting } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";

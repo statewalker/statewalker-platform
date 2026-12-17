@@ -25,7 +25,7 @@ The fragment `org.statewalker.peershare`: a member shares local HTTP services wi
 - Each view's data model gives the page what it needs to run the mesh: `services`, `mesh.relayAddrs` and `mesh.invitePage`. It also carries every text of the client half (`labels`, `src/texts.ts`) in the interface language.
 - Settings (group PeerShare):
   - `relay`: the relay's multiaddrs, comma separated;
-  - `invite-page`: the page invite links open; empty means this page.
+  - `invite-page`: the page invite links open; empty means this page as anyone opens it, without the `runtime` it names, so a Guest opens the application in a runtime of their own.
 - Menus: View › PeerShare, View › PeerShare Invite.
 - A server half (`server.ts`): each member's Sharer, which survives the runtime's sleep.
 - The mesh in the page (`client/mesh/`), for the client half. It runs in the member's page, not in the runtime: the Services are on the member's machine, which only the member's browser reaches, and sharing stops when the page does.

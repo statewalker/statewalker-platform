@@ -6,8 +6,8 @@
 // the runtime's end that `connect` gives. Moved from apps/platform-model's scripts/run.ts
 // (statewalker-root#763: every application serves its page alike).
 
-import { readFileSync } from "node:fs";
-import { createServer, type Server } from "node:http";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { createServer, type Server, type ServerResponse } from "node:http";
 import { resolve, sep } from "node:path";
 import { connectionOf, type Port } from "@statewalker/core.app-runtime";
 import { acceptWebSocket, bridge } from "./ws-server.js";
@@ -37,6 +37,11 @@ export interface ServePageOptions {
   /** The host's HTTP entry (the edge): the JSON API and login. None for a page whose runtime is
    * in the tab (CellB in the browser). */
   fetch?(request: Request): Promise<Response>;
+  /** Hosts served from a folder of their own, at their root: a request whose `Host` names one
+   * (`match`, the host name without its port) gets that folder's file at its path, else the
+   * folder's `index.html`. A fragment's session origins on the loopback
+   * (`ps-<name>.localhost`, its session shell) are these. */
+  hosts?: readonly { match: RegExp; root: string }[];
   /** The runtime's end of a page's connection under the caller's `token`, and how to close it. */
   connect?(
     name: string,
@@ -46,10 +51,19 @@ export interface ServePageOptions {
 }
 
 /** Serves the page on 127.0.0.1:`port`; resolves once it listens. */
-export async function servePage({ root, port, fetch, connect }: ServePageOptions): Promise<Server> {
+export async function servePage({
+  root,
+  port,
+  fetch,
+  connect,
+  hosts = [],
+}: ServePageOptions): Promise<Server> {
   const web = resolve(root, "web");
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://local");
+    const hostname = (req.headers.host ?? "").replace(/:\d+$/, "").toLowerCase();
+    const own = hosts.find((h) => h.match.test(hostname));
+    if (own) return serveFolder(resolve(own.root), url.pathname, res);
     if (ROUTED.some((p) => url.pathname.startsWith(p)) && fetch) {
       const chunks: Buffer[] = [];
       for await (const c of req) chunks.push(c as Buffer);
@@ -127,4 +141,27 @@ export async function servePage({ root, port, fetch, connect }: ServePageOptions
   });
   await new Promise<void>((r) => server.listen(port, "127.0.0.1", r));
   return server;
+}
+
+/** A file of `folder` at `pathname`, never outside it; any other path is its `index.html`. */
+function serveFolder(folder: string, pathname: string, res: ServerResponse): void {
+  let path: string;
+  try {
+    path = decodeURIComponent(pathname);
+  } catch {
+    return void res.writeHead(400).end();
+  }
+  let file = resolve(folder, `.${path === "/" ? "/index.html" : path}`);
+  if (!file.startsWith(`${folder}${sep}`) || !existsSync(file) || statSync(file).isDirectory())
+    file = resolve(folder, "index.html");
+  try {
+    const body = readFileSync(file);
+    res.writeHead(200, {
+      "content-type": TYPES[file.split(".").pop() ?? ""] ?? "application/octet-stream",
+      "cache-control": "no-store",
+    });
+    res.end(body);
+  } catch {
+    res.writeHead(404).end();
+  }
 }

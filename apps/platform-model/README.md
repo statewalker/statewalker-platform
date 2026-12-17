@@ -136,8 +136,14 @@ connected to the same runtime (steps 16–22):
 - the explorer by keys (Up, Shift+Down), F2 renaming in place, a row's "…" menu, the list mode
   and a sibling folder from the breadcrumb; File Properties following the tab in front.
 
-Screenshots go to `data/browser.png`, `data/browser-phone.png`, `data/browser-pdf.png` and
-`data/files-*.png`.
+Then the sandbox application's iframe, and the PeerShare application ([scripts/peershare.ts](scripts/peershare.ts),
+#326): Dirk and Claudia, two browser contexts with a runtime each, a relay, Dirk's local proxy and an
+app with a WebSocket. Dirk shares the app from his Sharer view and invites Claudia; her Guest view
+joins, and the app shows in a session origin of its own (`ps-<name>.localhost`, the session shell
+served by `servePage`'s `hosts`), its WebSocket over the mesh; Dirk revokes her and she is told.
+
+Screenshots go to `data/browser.png`, `data/browser-phone.png`, `data/browser-pdf.png`,
+`data/files-*.png` and `data/peershare-*.png`.
 
 ## How to run it
 
@@ -153,6 +159,7 @@ node scripts/run.ts cloudflare  # the Cloudflare deployment under `wrangler dev 
 node scripts/run.ts cellb    # on CellB (loadProject over wrangler.jsonc), restart = close and reload
 node scripts/run.ts bun      # CellB on Bun (scripts/cellb-server.ts in a Bun process), restart = process restart
 node scripts/run.ts browser  # CellB in a headless Chromium tab, restart = reload; then the page by clicks
+node scripts/run.ts peershare  # PeerShare alone in Chromium: Dirk shares, Claudia joins (CHROME=/path picks the browser)
 
 node scripts/run.ts serve browser 8080   # the page for a person: http://127.0.0.1:8080/?host=browser
                                          # (all of it in the tab; ?runtime=… picks another runtime)
