@@ -229,6 +229,7 @@ const PACKAGED = [
   "system.s3.l10n-fr",
   "system.s3.l10n-ru",
   "org.statewalker.javascript",
+  "org.statewalker.fsm-process",
 ];
 const packageOf = (id: string) =>
   id.startsWith("system.")

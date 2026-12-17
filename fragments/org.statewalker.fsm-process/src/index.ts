@@ -5,10 +5,10 @@
 // acts, granted by the caller's level on the app runtime.
 
 import { defineFragment, Views } from "@statewalker/core.kernel";
-import { ID } from "./api.ts";
-import { commands, menus } from "./commands.ts";
-import { server } from "./server.ts";
-import { views } from "./views.ts";
+import { ID } from "./api.js";
+import { commands, menus } from "./commands.js";
+import { server } from "./server.js";
+import { views } from "./views.js";
 
 export default defineFragment({
   id: ID,

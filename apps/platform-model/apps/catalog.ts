@@ -1,6 +1,7 @@
 // PROTOTYPE: what this host can run: the applications and every fragment, bundled with the Worker.
 
 import { newCatalog } from "@statewalker/core.kernel";
+import fsmProcess from "@statewalker/fragment.fsm-process";
 import image from "@statewalker/fragment.image";
 import imageDe from "@statewalker/fragment.image.l10n-de";
 import imageFr from "@statewalker/fragment.image.l10n-fr";
@@ -31,7 +32,6 @@ import workbench from "@statewalker/system.workbench";
 import workbenchDe from "@statewalker/system.workbench.l10n-de";
 import workbenchFr from "@statewalker/system.workbench.l10n-fr";
 import workbenchRu from "@statewalker/system.workbench.l10n-ru";
-import fsmProcess from "../fragments/org.statewalker.fsm-process/index.ts";
 import portableText from "../fragments/org.statewalker.portable-text/index.ts";
 import { filesApp } from "./files.ts";
 import { notesApp } from "./notes.ts";
