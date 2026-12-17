@@ -182,8 +182,11 @@ export interface MenuItem {
   title: string;
   /** Items of one group sit together, groups apart (sorted by name). */
   group?: string;
-  /** Where a context menu shows it: "file", "folder", "mount" (any of them by default). */
+  /** Where a context menu shows it: "file", "folder", "mount" (any of them by default); in the
+   * workbench's status bar, the surfaces in front for which it shows (always by default). */
   when?: readonly string[];
+  /** In a bar (the workbench's status bar), the end it sits at: "start" by default. */
+  align?: "start" | "end";
   /** A key the page binds to it: "F2", "Delete", "Ctrl+N". */
   key?: string;
   /** Fixed arguments; a context menu adds `uri`. */

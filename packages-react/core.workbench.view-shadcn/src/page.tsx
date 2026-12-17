@@ -43,6 +43,7 @@ import {
   RUNTIME,
   rt,
   run,
+  runPageItem,
   servePageStorages,
 } from "@statewalker/core.page.browser";
 import { ShowWorkbench } from "@statewalker/system.workbench/api";
@@ -74,7 +75,17 @@ import { createRoot } from "react-dom/client";
 import { pageRegistry } from "./components.js";
 import { pageItems, pageSurfaces } from "./surfaces.js";
 import { VaultDialog } from "./vault.js";
-import { PageItems, PageTexts, runOn, useModel, useNarrow, useT } from "./workbench.js";
+import {
+  ActivityBar,
+  type MenuItem,
+  PageItems,
+  PageTexts,
+  runOn,
+  StatusBar,
+  useModel,
+  useNarrow,
+  useT,
+} from "./workbench.js";
 
 const WORKBENCH = "workbench";
 const SETTINGS = "settings";
@@ -84,6 +95,24 @@ const notPanel = (id: string) =>
   id === WORKBENCH || id === SETTINGS || pageSurfaces.info(id)?.zone === "settings";
 const zoneOf = (id: string) => pageSurfaces.info(id)?.zone ?? "main";
 const MirrorCtx = createContext<SurfaceMirror | undefined>(undefined);
+
+/** The surface in front on this page (the status bar's items follow it), as the dock or the
+ * phone's stack reports it, and told to the runtime too. */
+const front = {
+  id: "",
+  listeners: new Set<() => void>(),
+  set(client: ClientStub, id: string) {
+    if (client.surface(WORKBENCH)) runOn(client, WORKBENCH, "activate", { id });
+    if (id === front.id) return;
+    front.id = id;
+    for (const l of front.listeners) l();
+  },
+  subscribe(l: () => void) {
+    front.listeners.add(l);
+    return () => void front.listeners.delete(l);
+  },
+};
+const useFront = () => useSyncExternalStore(front.subscribe, () => front.id);
 /** The project whose files' tabs need not name it (`PageOptions.homeProject`). */
 let HOME_PROJECT: string | undefined;
 /** The application's name in the header (`PageOptions.brand`). */
@@ -245,8 +274,7 @@ function Dock({ mirror, client }: { mirror: SurfaceMirror; client: ClientStub })
   // The panel in front, told to the runtime (File Properties shows its file).
   useEffect(() => {
     const off = api?.onDidActivePanelChange(({ panel }) => {
-      if (panel && client.surface(WORKBENCH))
-        runOn(client, WORKBENCH, "activate", { id: panel.id });
+      if (panel) front.set(client, panel.id);
     });
     return () => off?.dispose();
   }, [api, client]);
@@ -262,7 +290,7 @@ function Dock({ mirror, client }: { mirror: SurfaceMirror; client: ClientStub })
 
   return (
     <DockviewReact
-      className="flex-1"
+      className="min-w-0 flex-1"
       theme={{ name: "shadcn", className: "dockview-theme-shadcn" }}
       components={{ surface: SurfacePanel }}
       tabComponents={{ surface: SurfaceTab }}
@@ -281,7 +309,7 @@ function Stack({ mirror, client }: { mirror: SurfaceMirror; client: ClientStub }
   const [seen, setSeen] = useState<string[]>([]);
   // the view on screen, told to the runtime (File Properties shows its file)
   useEffect(() => {
-    if (client.surface(WORKBENCH)) runOn(client, WORKBENCH, "activate", { id: active });
+    front.set(client, active);
   }, [active, client]);
   useEffect(() => {
     const added = ids.filter((id) => !seen.includes(id) && id !== home);
@@ -315,6 +343,22 @@ function Stack({ mirror, client }: { mirror: SurfaceMirror; client: ClientStub }
         <ViewsSurface mirror={mirror} surfaceId={active} />
       </div>
     </div>
+  );
+}
+
+/** The workbench's status bar or activity bar: the items fragments put there, run as a menu
+ * item is. */
+function Bar({ client, kind }: { client: ClientStub; kind: "status" | "activity" }) {
+  const wb = useModel(client, WORKBENCH);
+  const active = useFront();
+  const items = (wb.menus?.[kind] ?? []) as MenuItem[];
+  const run = (item: MenuItem) =>
+    runPageItem(item) ||
+    runOn(client, WORKBENCH, "run", { command: item.command, args: item.args ?? {} });
+  return kind === "status" ? (
+    <StatusBar items={items} active={active} run={run} />
+  ) : (
+    <ActivityBar items={items} run={run} />
   );
 }
 
@@ -425,9 +469,13 @@ function Shell({ client, registry }: AppProps) {
             narrow ? (
               <Stack mirror={mirror} client={client} />
             ) : (
-              <Dock key={dockKey} mirror={mirror} client={client} />
+              <div className="flex min-h-0 flex-1">
+                <Bar client={client} kind="activity" />
+                <Dock key={dockKey} mirror={mirror} client={client} />
+              </div>
             )
           ) : null}
+          <Bar client={client} kind="status" />
           <VaultDialog />
         </div>
       </PageItems.Provider>

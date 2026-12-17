@@ -1,6 +1,6 @@
 # @statewalker/core.workbench.view-shadcn
 
-The platform's page: the workbench chrome (menu bar, dialogs, notifications, settings), DockView or the phone stack, the files components and the transports to the app runtime, drawn with `@statewalker/webrun-views-react` and shadcn/ui. An application's page entry calls `startPage`.
+The platform's page: the workbench chrome (menu bar, status bar, activity bar, dialogs, notifications with their actions, settings), DockView or the phone stack, the files components and the transports to the app runtime, drawn with `@statewalker/webrun-views-react` and shadcn/ui. An application's page entry calls `startPage`.
 
 ## Provides
 
