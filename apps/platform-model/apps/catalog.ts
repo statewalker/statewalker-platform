@@ -12,6 +12,7 @@ import markdown from "@statewalker/fragment.markdown";
 import markdownDe from "@statewalker/fragment.markdown.l10n-de";
 import markdownFr from "@statewalker/fragment.markdown.l10n-fr";
 import markdownRu from "@statewalker/fragment.markdown.l10n-ru";
+import modelProxy from "@statewalker/fragment.model-proxy";
 import notes from "@statewalker/fragment.notes";
 import notesFr from "@statewalker/fragment.notes.l10n-fr";
 import notesExport from "@statewalker/fragment.notes-export";
@@ -88,6 +89,7 @@ export const catalog = newCatalog(
     todos,
     tally,
     assistant,
+    modelProxy,
     ...sidecars,
   ],
 );
