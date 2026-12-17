@@ -152,3 +152,56 @@ test("waking does not write a saved editor's old text over a write made while as
   expect(disk.text).toBe("v2 written while asleep");
   expect(woken.get("e1")?.fields.text).toBe("v2 written while asleep");
 });
+
+/** A hub whose connections are members, each served as `as` (admit's answer). The note type's
+ * `who` action records the caller it ran with. */
+function members() {
+  const callers: (string | undefined)[] = [];
+  const Who: ViewType = {
+    ...Note,
+    type: "who",
+    actions: {
+      who: async ({ scope }) => {
+        callers.push(scope.caller);
+      },
+    },
+  };
+  const views = new RuntimeViews((t) => (t === "who" ? Who : t === "note" ? Note : undefined), {
+    runtime: {},
+  } as never);
+  const ports: MessagePort[] = [];
+  const connect = (clientId: string, as?: { user: string; readOnly: boolean; token?: string }) => {
+    const { port1, port2 } = new MessageChannel();
+    ports.push(port1, port2);
+    const stop = views.serve(port1, as);
+    return { client: new Subscriber(clientId, port2), stop };
+  };
+  const close = () => {
+    for (const p of ports) p.close();
+  };
+  return { views, connect, close, callers };
+}
+
+test("a member's view reaches only that member's connections (#324)", async () => {
+  const { views, connect, close } = members();
+  const alice = connect("tab", { user: "alice", readOnly: false, token: "t-alice" });
+  const bob = connect("tab", { user: "bob", readOnly: true, token: "t-bob" });
+  const local = connect("host"); // the runtime's own (in process, unauthenticated)
+  await views.open({ id: "mine", type: "note", params: { n: 1, user: "alice" } });
+  await views.open({ id: "shared", type: "note", params: { n: 2 } });
+  await alice.client.until(() => alice.client.surfaces().length === 2);
+  await bob.client.until(() => bob.client.surfaces().includes("shared"));
+  await local.client.until(() => local.client.surfaces().length === 2);
+  views.update("mine", { renamed: "derived text for alice" });
+  await alice.client.until(() => alice.client.model("mine")?.renamed);
+  // a later connection of bob's, and the update, do not bring alice's view either
+  const bob2 = connect("tab2", { user: "bob", readOnly: false, token: "t-bob" });
+  await bob2.client.until(() => bob2.client.surfaces().includes("shared"));
+  expect(bob.client.surfaces()).toEqual(["shared"]);
+  expect(bob2.client.surfaces()).toEqual(["shared"]);
+  // nor can bob act on it or write it by its id
+  expect(await bob2.client.act("mine", "rename")).toMatchObject({ ok: false });
+  expect(await bob2.client.write("mine", "/name", "x")).toMatchObject({ ok: false });
+  expect(views.get("mine")?.fields.name).toBe("untitled");
+  close();
+});
