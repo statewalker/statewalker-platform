@@ -313,6 +313,7 @@ function Request({
               for (const file of [...(e.target.files ?? [])])
                 run("upload", {
                   key,
+                  instance,
                   name: file.name,
                   type: file.type,
                   data: await base64Of(file),
@@ -472,7 +473,11 @@ export function RunView(props: ComponentProps) {
                 request={q as FormRequest}
                 labels={labels}
                 run={run}
-                staged={((model.uploads ?? {}) as Record<string, { name: string }[]>)[q.key] ?? []}
+                staged={
+                  ((model.uploads ?? {}) as Record<string, { name: string }[]>)[
+                    `${q.instance}/${q.key}`
+                  ] ?? []
+                }
               />
             ))}
           </ul>

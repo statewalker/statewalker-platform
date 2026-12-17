@@ -199,7 +199,7 @@ export async function processesSteps({
     type: "text/plain",
     data: Buffer.from("Basel 42.50").toString("base64"),
   });
-  await t.until(() => t.model(expense).uploads?.receipt?.length === 1);
+  await t.until(() => t.model(expense).uploads?.["root/receipt"]?.length === 1);
   await t.act(expense, "answer", { key: "receipt" });
   await t.until(() => states().includes("Approve"));
   await t.act(expense, "read", { instance: "root", path: "summary.md" });
