@@ -77,6 +77,7 @@
     "@statewalker/fragment.sandbox": "workspace:^",
     "@statewalker/fragment.tally": "workspace:^",
     "@statewalker/fragment.todos": "workspace:^",
+    "@statewalker/fragment.wiki": "workspace:^",
     "@statewalker/system.explorer": "workspace:^",
     "@statewalker/system.explorer.l10n": "workspace:^",
     "@statewalker/system.files": "workspace:^",

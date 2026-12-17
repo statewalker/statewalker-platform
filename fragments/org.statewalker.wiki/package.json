@@ -1,0 +1,64 @@
+{
+  "name": "@statewalker/fragment.wiki",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The fragment `org.statewalker.wiki`: every top-level folder of a project is a wiki, indexed by itself (sections of its Markdown and text files, incrementally), searched and asked with cited answers, its search an agent tool, and a wiki viewer drawn by its React client half (sandclaw's wiki.core and wiki-viewer, statewalker-platform#313).",
+  "bugs": {
+    "url": "https://github.com/statewalker/statewalker-platform/issues"
+  },
+  "homepage": "https://github.com/statewalker/statewalker-platform/tree/main/fragments/org.statewalker.wiki#readme",
+  "author": {
+    "name": "Mikhail Kotelnikov",
+    "email": "mikhail.kotelnikov@gmail.com"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/statewalker/statewalker-platform.git",
+    "directory": "fragments/org.statewalker.wiki"
+  },
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./api": {
+      "source": "./src/api.ts",
+      "types": "./dist/api.d.ts",
+      "import": "./dist/api.js",
+      "default": "./dist/api.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "dev": "tsdown --watch",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "clean": "rimraf dist",
+    "lint": "biome check --write .",
+    "format": "biome format --write ."
+  },
+  "dependencies": {
+    "@statewalker/core.kernel": "workspace:^",
+    "@statewalker/fragment.assistant": "workspace:^",
+    "@statewalker/system.files": "workspace:^",
+    "@statewalker/system.l10n": "workspace:^",
+    "@statewalker/webrun-files": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "rimraf": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "sideEffects": false
+}
