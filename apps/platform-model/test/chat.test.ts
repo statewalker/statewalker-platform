@@ -16,6 +16,7 @@ import {
   ShowSessions,
   sessionView,
 } from "@statewalker/fragment.chat/api";
+import { SetSetting } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
 
@@ -107,5 +108,21 @@ test("the sessions view lists the sessions; a session's view sends what is typed
   expect(await h.api("runtime", RT, "run", "org.statewalker.chat/list", {})).toEqual({
     sessions: [],
   });
+  h.sleep();
+});
+
+test("the chat speaks the interface language: its one multi-locale sidecar (org.statewalker.chat.l10n)", async () => {
+  const { h, run } = await chatRuntime();
+  await run(SetSetting, { key: "system.l10n/locale", value: "fr" });
+  const tab = new Subscriber("tab", h.connect(RT));
+  const { surfaceId } = await run(ShowSessions);
+  await tab.until(() => tab.model(surfaceId)?.labels);
+  expect(tab.model(surfaceId).title).toBe("Discussions");
+  expect(tab.model(surfaceId).labels.new).toBe("Nouvelle discussion");
+  await run(SetSetting, { key: "system.l10n/locale", value: "ru" });
+  await tab.until(() => tab.model(surfaceId).title === "Чаты");
+  await expect(run(SendMessage, { id: (await run(NewSession)).id, text: " " })).rejects.toThrow(
+    "Нечего отправлять",
+  );
   h.sleep();
 });

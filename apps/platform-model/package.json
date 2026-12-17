@@ -60,6 +60,7 @@
     "@statewalker/devkit.app-shell.node": "workspace:^",
     "@statewalker/fragment.assistant": "workspace:^",
     "@statewalker/fragment.chat": "workspace:^",
+    "@statewalker/fragment.chat.l10n": "workspace:^",
     "@statewalker/fragment.fsm-process": "workspace:^",
     "@statewalker/fragment.image": "workspace:^",
     "@statewalker/fragment.image.l10n": "workspace:^",

@@ -3,6 +3,7 @@
 import { newCatalog } from "@statewalker/core.kernel";
 import assistant from "@statewalker/fragment.assistant";
 import chat from "@statewalker/fragment.chat";
+import chatTexts from "@statewalker/fragment.chat.l10n";
 import fsmProcess from "@statewalker/fragment.fsm-process";
 import image from "@statewalker/fragment.image";
 import imageTexts from "@statewalker/fragment.image.l10n";
@@ -46,6 +47,7 @@ const sidecars = [
   l10nTexts,
   s3Texts,
   workbenchTexts,
+  chatTexts,
 ];
 
 export const catalog = newCatalog(
