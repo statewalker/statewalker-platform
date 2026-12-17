@@ -8,6 +8,7 @@ import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { newFakeDoStorage } from "@statewalker/db-sqlite-do/fake";
 import { ID as IMAGE } from "@statewalker/fragment.image/api";
 import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
+import { AddNote, ListNotes, ID as NOTES } from "@statewalker/fragment.notes/api";
 import { ID as PDF } from "@statewalker/fragment.pdf/api";
 import { ID as EXPLORER } from "@statewalker/system.explorer/api";
 import { ID as FILES } from "@statewalker/system.files/api";
@@ -15,7 +16,6 @@ import { ID as L10N } from "@statewalker/system.l10n/api";
 import { ID as WORKBENCH } from "@statewalker/system.workbench/api";
 import { afterEach, expect, test, vi } from "vitest";
 import { catalog as appCatalog } from "../apps/catalog.ts";
-import { AddNote, ListNotes, ID as NOTES } from "@statewalker/fragment.notes/api";
 import { notesApp } from "../apps/notes.ts";
 
 const DOCS = "org.example.feature.docs";
