@@ -399,6 +399,9 @@ importers:
       '@statewalker/fragment.peershare':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.peershare
+      '@statewalker/fragment.peershare.l10n':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.peershare.l10n
       '@statewalker/fragment.planner':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.planner
@@ -1194,6 +1197,28 @@ importers:
       ws:
         specifier: 'catalog:'
         version: 8.23.1
+
+  fragments/org.statewalker.peershare.l10n:
+    dependencies:
+      '@statewalker/core.kernel':
+        specifier: workspace:^
+        version: link:../../packages/core.kernel
+      '@statewalker/fragment.peershare':
+        specifier: workspace:^
+        version: link:../org.statewalker.peershare
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.4
+      rimraf:
+        specifier: 'catalog:'
+        version: 6.1.5
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
 
   fragments/org.statewalker.planner:
     dependencies:

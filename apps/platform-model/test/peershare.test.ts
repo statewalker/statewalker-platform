@@ -168,3 +168,41 @@ test("each member has their own Sharer", async () => {
   await expect(run(bob, RemoveService, { id: "mine" })).rejects.toThrow("No such Service");
   expect((await run(alice, GetSharer)).services).toHaveLength(1);
 });
+
+test("PeerShare speaks the interface language: its one multi-locale sidecar (org.statewalker.peershare.l10n)", async () => {
+  const { h, run } = await peershareRuntime();
+  await run(SetSetting, { key: "system.l10n/locale", value: "fr" });
+  const tab = new Subscriber("tab", h.connect(RT));
+  const { surfaceId } = await run(ShowSharer);
+  await tab.until(() => tab.model(surfaceId)?.labels);
+  expect(tab.model(surfaceId).labels["services.add"]).toBe("Partager un service");
+  await run(SetSetting, { key: "system.l10n/locale", value: "de" });
+  await tab.until(() => tab.model(surfaceId).labels["services.add"] === "Dienst teilen");
+  await run(SetSetting, { key: "system.l10n/locale", value: "ru" });
+  await expect(
+    run(AddService, { name: "Сайт", kind: "direct", target: "http://example.org" }),
+  ).rejects.toThrow("Сайт должен использовать https://");
+  h.sleep();
+});
+
+test("every text PeerShare shows is in each of its languages", async () => {
+  const { TEXTS } = await import("../../../fragments/org.statewalker.peershare/src/texts.ts");
+  const { REFUSALS } = await import("../../../fragments/org.statewalker.peershare/src/commands.ts");
+  const keys = [
+    ...Object.keys(TEXTS),
+    ...Object.keys(REFUSALS).map((r) => `refusal.${r}`),
+    "menus.view.org.statewalker.peershare/show",
+    "menus.view.org.statewalker.peershare/guest",
+    "settingsGroups.peershare.title",
+    "settings.relay.title",
+    "settings.relay.description",
+    "settings.invite-page.title",
+    "settings.invite-page.description",
+  ].sort();
+  for (const locale of ["de", "fr", "ru"]) {
+    const { default: texts } = await import(
+      `../../../fragments/org.statewalker.peershare.l10n/src/${locale}.json`
+    );
+    expect(Object.keys(texts).sort(), locale).toEqual(keys);
+  }
+});
