@@ -66,7 +66,7 @@ import {
   transfer,
 } from "./ops.js";
 
-export const CONFIRM_DELETE = `${FILES}/confirmDelete`;
+export const CONFIRM_DELETE = `${FILES}/confirm-delete`;
 const cancelled = { cancelled: true as const };
 const textsOf = (workspace: Workspace) => workspace.require(L10n).translator(FILES);
 

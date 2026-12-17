@@ -15,9 +15,9 @@ export interface SyntaxNode {
 
 /** resource+ast://… : the file's syntax tree (Lezer's JavaScript grammar, TypeScript dialect). */
 export const AstView = viewToken<Rendition & { body: SyntaxNode }>("ast");
-/** resource+javascript://… : the file with its types removed. */
-export const JavaScriptView = viewToken<Rendition & { body: string }>("javascript");
-/** resource+minified://… : the JavaScript without comments and spaces. */
-export const MinifiedView = viewToken<Rendition & { body: string }>("minified");
-/** resource+markdown://… : what the file declares and exports, then its source. */
-export const MarkdownView = viewToken<Rendition & { body: string }>("markdown");
+/** resource+org.statewalker.javascript.javascript://… : the file with its types removed. */
+export const JavaScriptView = viewToken<Rendition & { body: string }>(`${ID}.javascript`);
+/** resource+org.statewalker.javascript.minified://… : the JavaScript without comments and spaces. */
+export const MinifiedView = viewToken<Rendition & { body: string }>(`${ID}.minified`);
+/** resource+org.statewalker.javascript.markdown://… : what the file declares and exports, then its source. */
+export const MarkdownView = viewToken<Rendition & { body: string }>(`${ID}.markdown`);

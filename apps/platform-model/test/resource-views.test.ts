@@ -108,7 +108,14 @@ test("one TypeScript file as text, a syntax tree, JavaScript, minified JavaScrip
   await run(WriteFile, { uri: TS, text: SOURCE });
 
   expect((await run(ViewsOf, { uri: TS })).views).toEqual(
-    expect.arrayContaining(["text", "ast", "javascript", "minified", "markdown", "editor"]),
+    expect.arrayContaining([
+      "text",
+      "ast",
+      "org.statewalker.javascript.javascript",
+      "org.statewalker.javascript.minified",
+      "org.statewalker.javascript.markdown",
+      "editor",
+    ]),
   );
 
   expect(await open("resource+text://notes/geo.ts")).toEqual({
@@ -121,7 +128,7 @@ test("one TypeScript file as text, a syntax tree, JavaScript, minified JavaScrip
   expect(ast.body.type).toBe("Script");
   expect(ast.body.children.map((n: Json) => n.type)).toContain("TypeAliasDeclaration");
 
-  const js = await open("resource+javascript://notes/geo.ts");
+  const js = await open("resource+org.statewalker.javascript.javascript://notes/geo.ts");
   expect(js.mime).toBe("text/javascript");
   expect(js.body).not.toMatch(
     /interface|: number|as number|implements|private|import type|type Pair/,
@@ -132,7 +139,7 @@ test("one TypeScript file as text, a syntax tree, JavaScript, minified JavaScrip
   expect(new m.Counter().add("a")).toBe(1);
   expect(m.twice([1])).toEqual([1, 1]);
 
-  const min = await open("resource+minified://notes/geo.ts");
+  const min = await open("resource+org.statewalker.javascript.minified://notes/geo.ts");
   expect(min.mime).toBe("text/javascript");
   expect(min.body).not.toMatch(/\/\/|\/\*|\n/);
   expect(min.body.length).toBeLessThan(js.body.length * 0.75);
@@ -140,7 +147,7 @@ test("one TypeScript file as text, a syntax tree, JavaScript, minified JavaScrip
   expect(mm.distance({ x: 0, y: 0 }, { x: 6, y: 8 })).toBe(10);
   expect(mm.twice([2])).toEqual([2, 2]);
 
-  const md = await open("resource+markdown://notes/geo.ts");
+  const md = await open("resource+org.statewalker.javascript.markdown://notes/geo.ts");
   expect(md.mime).toBe("text/markdown");
   expect(md.body).toContain("# geo.ts");
   expect(md.body).toContain("- `function distance` — The distance between two points.");
@@ -150,8 +157,12 @@ test("one TypeScript file as text, a syntax tree, JavaScript, minified JavaScrip
 
   // a change recomputes every view made from the file
   await run(WriteFile, { uri: TS, text: "export const answer: number = 42;\n" });
-  expect((await open("resource+minified://notes/geo.ts")).body).toBe("export const answer=42;");
-  expect((await open("resource+markdown://notes/geo.ts")).body).toContain("- `const answer`");
+  expect((await open("resource+org.statewalker.javascript.minified://notes/geo.ts")).body).toBe(
+    "export const answer=42;",
+  );
+  expect(
+    (await open("resource+org.statewalker.javascript.markdown://notes/geo.ts")).body,
+  ).toContain("- `const answer`");
 });
 
 test("what the prototype's type stripper does not handle is an error, not wrong JavaScript", async () => {
@@ -162,7 +173,9 @@ test("what the prototype's type stripper does not handle is an error, not wrong 
     application: "org.statewalker.app.files",
   });
   await run(WriteFile, { uri: "resource://notes/e.ts", text: "export enum Color { Red }\n" });
-  await expect(open("resource+javascript://notes/e.ts")).rejects.toThrow(/EnumDeclaration/);
+  await expect(open("resource+org.statewalker.javascript.javascript://notes/e.ts")).rejects.toThrow(
+    /EnumDeclaration/,
+  );
   // the tree itself is fine
   expect((await open("resource+ast://notes/e.ts")).body.type).toBe("Script");
 });
@@ -222,7 +235,7 @@ test("the workbench opens a view URI in a read-only viewer that follows its file
   await run(WriteFile, { uri: TS, text: SOURCE });
   const tab = new Subscriber("tab", h.connect(RT));
 
-  const view = "resource+minified://notes/geo.ts";
+  const view = "resource+org.statewalker.javascript.minified://notes/geo.ts";
   const { surfaceId } = await run(OpenResource, { uri: view });
   expect(surfaceId).toBe(`editor:${view}`);
   await tab.until(() => tab.model(surfaceId)?.text);

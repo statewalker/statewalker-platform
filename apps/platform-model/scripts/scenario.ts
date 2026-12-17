@@ -662,7 +662,7 @@ export async function scenario({
     "settings",
     prefs().settings.map((x: Json) => `${x.group} ${x.key}=${JSON.stringify(x.value)} (${x.from})`),
   );
-  const CONFIRM = "system.files/confirmDelete";
+  const CONFIRM = "system.files/confirm-delete";
   const confirmSetting = () => prefs().settings.find((x: Json) => x.key === CONFIRM);
   await ok(tab.act("settings", "set", { key: CONFIRM, value: false, scope: "user" }));
   await tab.until(() => confirmSetting().user === false && confirmSetting().from === "profile");

@@ -52,7 +52,7 @@ export const views = (f: Link) => [
       const [notes, sort, copyButtons] = await Promise.all([
         f.server.list(),
         f.setting(workspace, "sort"),
-        f.setting(workspace, "copyButtons"),
+        f.setting(workspace, "copy-buttons"),
       ]);
       object.data.title = t("view.title", "Notes");
       object.data.notes = sorted(notes, String(sort));

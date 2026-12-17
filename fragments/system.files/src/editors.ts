@@ -16,7 +16,7 @@ import { RENDITION_VIEWER } from "./views.js";
 /** "*.md=system.files/text-editor, image/*=org.statewalker.image/viewer": the editor of each pattern. */
 export const ASSOCIATIONS = `${FILES}/associations`;
 /** What a Markdown file opens in. */
-export const MARKDOWN_EDITOR = `${FILES}/markdownEditor`;
+export const MARKDOWN_EDITOR = `${FILES}/markdown-editor`;
 
 /** The editors that take a resource, best first, one per provider id. */
 export const editorsOf = (resource: Resource): Provider[] => [

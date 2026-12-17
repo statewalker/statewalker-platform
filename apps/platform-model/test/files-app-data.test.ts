@@ -196,11 +196,11 @@ describe("apps/files' data, carried into filesApp", () => {
     await migrateFilesAppData({ storage: s, opfs: new Dir(""), run: r.run });
     const set = r.calls.filter(([id]) => id === SetSetting.id).map(([, a]) => a);
     expect(set).toEqual([
-      { key: "system.explorer/showHidden", value: true, scope: "user" },
-      { key: "system.explorer/foldersFirst", value: false, scope: "user" },
-      { key: "system.files/confirmDelete", value: false, scope: "user" },
+      { key: "system.explorer/show-hidden", value: true, scope: "user" },
+      { key: "system.explorer/folders-first", value: false, scope: "user" },
+      { key: "system.files/confirm-delete", value: false, scope: "user" },
       {
-        key: "system.files/markdownEditor",
+        key: "system.files/markdown-editor",
         value: "org.statewalker.portable-text/editor",
         scope: "user",
       },
@@ -253,7 +253,7 @@ describe("apps/files' data, carried into filesApp", () => {
     const r = runner();
     await migrateFilesAppData({ storage: s, opfs: new Dir(""), run: r.run });
     expect(r.calls).toEqual([
-      [SetSetting.id, { key: "system.files/confirmDelete", value: false, scope: "user" }],
+      [SetSetting.id, { key: "system.files/confirm-delete", value: false, scope: "user" }],
     ]);
   });
 

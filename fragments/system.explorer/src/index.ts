@@ -24,8 +24,8 @@ import { FilesState, MOUNTS_TYPE, State } from "./state.js";
 import { views } from "./views.js";
 
 const defaults = {
-  showHidden: false,
-  foldersFirst: true,
+  "show-hidden": false,
+  "folders-first": true,
 };
 const own = setting<typeof defaults>;
 
@@ -46,13 +46,13 @@ const settings = () => [
     view: { id: MOUNTS_VIEW, type: MOUNTS_TYPE },
   }),
   own({
-    key: "showHidden",
+    key: "show-hidden",
     group: "files.explorer",
     title: "Show hidden files",
     description: "Names that start with a dot",
     type: "boolean",
   }),
-  own({ key: "foldersFirst", group: "files.explorer", title: "Folders first", type: "boolean" }),
+  own({ key: "folders-first", group: "files.explorer", title: "Folders first", type: "boolean" }),
 ];
 
 export default defineFragment({
