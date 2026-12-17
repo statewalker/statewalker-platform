@@ -2,8 +2,8 @@
 // step 6): statewalker-fsm's process explorer and debugger apps on the platform. The workbench,
 // its language, and the FSM process fragment: the process library, the Start form, the runs and
 // each run as workbench views opened per member, the engine's acts granted by their level. The
-// fragment runs a stand-in engine until the real one is on npm (#785), and the debugger's panels
-// come with #786.
+// fragment runs statewalker-fsm's engine in its instance (#785); the debugger's panels come with
+// #786.
 
 import type { Application } from "@statewalker/core.kernel";
 import { ID as FSM_PROCESS } from "@statewalker/fragment.fsm-process/api";

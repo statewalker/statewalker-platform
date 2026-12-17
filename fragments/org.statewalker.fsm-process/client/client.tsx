@@ -177,7 +177,7 @@ export function RunList(props: ComponentProps) {
   );
 }
 
-/** One open request: a confirm is approved or rejected, any other kind answered with what is
+/** One open request: an approval is approved or rejected, any other kind answered with what is
  * typed; any request may be declined with a reason. */
 function Request({ request, labels, run }: { request: OpenRequest; labels: Labels; run: Run }) {
   const [value, setValue] = useState("");
@@ -190,7 +190,7 @@ function Request({ request, labels, run }: { request: OpenRequest; labels: Label
       data-request={request.key}
       className="flex flex-col gap-2 rounded-md border bg-card p-3 text-sm"
     >
-      {request.kind === "confirm" ? (
+      {request.kind === "approval" ? (
         <>
           <p>{request.message}</p>
           <div className="flex gap-2">

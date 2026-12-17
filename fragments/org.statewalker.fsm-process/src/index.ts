@@ -1,6 +1,6 @@
 // PROTOTYPE fragment: the FSM process engine (statewalker-root#783, ADR
-// fsm-process-engine-as-fragment). Its instance holds the app runtime's engine (a stand-in until
-// `@statewalker/fsm-process.core` is on npm, #785); its view types are the explorer's panels,
+// fsm-process-engine-as-fragment). Its instance holds the app runtime's engine (statewalker-fsm's,
+// #785: server.ts, engine.ts); its view types are the explorer's panels,
 // opened per principal from the View menu and drawn by its React client half on the shadcn kit; its commands give agents and the JSON API the engine's
 // acts, granted by the caller's level on the app runtime.
 

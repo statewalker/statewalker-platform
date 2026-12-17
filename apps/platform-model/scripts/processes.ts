@@ -1,5 +1,5 @@
 // The processes application on every host (statewalker-root#792): statewalker-fsm's explorer
-// end-to-end tests that the fragment's stand-in engine can run, as step 18 of the scenario
+// end-to-end tests on the fragment's engine (statewalker-root#785), as step 18 of the scenario
 // (scripts/scenario.ts, through each host's edge and view hub) and, in the browser host, as
 // step 28: the page driven by clicks (`processesPageChecks`). Each check names the test of
 // statewalker-fsm's apps/fsm-process-explorer/test/e2e.test.ts it ports (the debugger's
@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import type { Port } from "@statewalker/core.app-runtime";
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import {
+  ListRuns,
   ShowProcesses,
   ShowRuns,
   StartRun,
@@ -76,7 +77,7 @@ export async function processesSteps({
   );
   assert.deepEqual(
     t.model(LIBRARY).processes.map((p: Json) => p.name),
-    ["greet", "review"],
+    ["greet", "nap", "review"],
   );
   await t.act(LIBRARY, "choose", { process: "review" });
   await t.until(() => t.model(START)?.process);
@@ -91,7 +92,7 @@ export async function processesSteps({
   );
   assert.equal(t.model(RUNS).runs[0].requests[0].message, "Approve this?");
 
-  // "answers requests of every kind: questions, files, approval, …" (the stand-in's: an approval)
+  // "answers requests of every kind: questions, files, approval, …" (the review's: an approval)
   await t.act(first, "answer", { key: "approved", value: true });
   await t.until(() => t.model(first).run.status === "completed");
   show("approved", t.model(first).run.status);
@@ -131,6 +132,20 @@ export async function processesSteps({
   await t.until(() => t.model(view).run.status === "completed");
   show("a run left running by a restart, answered", t.model(view).run.status);
   t.stub.close();
+
+  // a run that sleeps wakes with its app runtime (statewalker-root#785): its timer is the fragment
+  // instance's alarm; every object sleeps meanwhile, and the run has ended when the runtime is
+  // reached again (the alarm woke the instance, or, on a host whose restart drops alarms, the
+  // instance's next call resumed the run and its overdue timer fired)
+  const napping = (await run(StartRun, { process: "nap", params: {} })).run;
+  await restart();
+  await new Promise((resolve) => setTimeout(resolve, 1_500));
+  const napped = async () =>
+    ((await run(ListRuns)) as Json[]).find((r: Json) => r.run === napping)?.status;
+  for (let i = 0; i < 100 && (await napped()) !== "completed"; i++)
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(await napped(), "completed");
+  show("a run that slept through a restart, woken", await napped());
 
   if (edge) {
     // a writer starts and may not terminate; a reader sees and may not start (ADR point 5)
