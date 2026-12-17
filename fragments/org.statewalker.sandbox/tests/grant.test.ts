@@ -72,6 +72,16 @@ describe("the grant", () => {
       "resource://notes/a%5c..",
       "resource://notes/%zz",
       "resource://no%74es/demo",
+      // gate pass 2 of #303: what the URL parser strips or moves elsewhere
+      "resource://notes/demo/.\t.",
+      "resource://notes/demo/..\n",
+      "resource://notes/demo/.\r.",
+      "resource://notes/demo/ ..",
+      "resource://notes/demo?x",
+      "resource://notes/#/demo",
+      "resource://u@notes/demo",
+      "resource://not\tes/demo",
+      "resource://notes:1/demo",
     ])
       expect(() => checkGrant({ folder, commands: [], network: [] }), folder).toThrow(
         /not a folder/,
