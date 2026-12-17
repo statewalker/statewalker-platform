@@ -28,6 +28,8 @@ export const METHODS = {
       "httpCommand",
       "httpRoute",
       "forward",
+      "openapi",
+      "card",
       "clientModules",
       "create",
       "install",
@@ -57,6 +59,9 @@ export const METHODS = {
     edge: [],
     public: [],
     internal: [
+      "runtimes",
+      "listRuntime",
+      "unlistRuntime",
       "getSetting",
       "setSetting",
       "vaultHeader",

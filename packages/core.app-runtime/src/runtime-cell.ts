@@ -138,6 +138,7 @@ import { filesBackends } from "./files-backends.js";
 import { sqlKv } from "./kv.js";
 import { type FramePort, PageFilesHub } from "./page-files.js";
 import { dropTables } from "./purge.js";
+import { runtimePrefix } from "./rpc.js";
 import { type Port, RuntimeViews } from "./runtime-views.js";
 
 type ViewSnapshot = ReturnType<RuntimeViews["snapshot"]>;
@@ -260,6 +261,8 @@ const MODES = ["hidden", "read", "write"];
 /** What a public method needs (@statewalker/core.access): its operation's name and level. */
 const NEEDS: Record<string, Level> = {
   attach: "read",
+  card: "read",
+  openapi: "read",
   describe: "read",
   commands: "read",
   tools: "read",
@@ -279,6 +282,15 @@ const NEEDS: Record<string, Level> = {
   setRules: "admin",
   consent: "admin",
 };
+/** The public methods an OpenAPI document lists under `api/`: not those with routes of their
+ * own (commands, content, the forwarded fetch, discovery) nor a new runtime's. */
+const API_LISTED = new Set(Object.keys(NEEDS));
+for (const m of ["readContent", "writeContent", "openapi", "card", "create", "importRuntime"])
+  API_LISTED.delete(m);
+const OK = { "200": { description: "OK" } };
+const API_ARGS = { type: "object", properties: { args: { type: "array" } } };
+const URI_PARAM = { name: "uri", in: "query", required: true, schema: { type: "string" } };
+const PATH_PARAM = { name: "path", in: "path", required: true, schema: { type: "string" } };
 /** Methods only the runtime's owner may call, whatever the rights others hold. */
 const OWNER_ONLY = new Set(["removeRuntime", "restoreRuntime"]);
 /** The methods whose URIs and replies the caller's path rules apply to. */
@@ -387,7 +399,7 @@ export class RuntimeCell {
 
   // ---- lifecycle --------------------------------------------------------------------------
 
-  create({ id, owner, application, overlay = {}, projects = ["notes"] }: CreateOptions) {
+  async create({ id, owner, application, overlay = {}, projects = ["notes"] }: CreateOptions) {
     if (this.kv.get("config")) throw new Error(`App runtime ${id} exists`);
     const app = this.#catalog.applications.get(application);
     if (!app) throw new Error(`No application "${application}"`);
@@ -400,7 +412,16 @@ export class RuntimeCell {
       projects,
     };
     this.#commit(config);
+    await this.#index(owner, true);
     return config;
+  }
+
+  /** Lists this runtime in `who`'s profile (a user or a team), or takes it off: the index
+   * host.json reads (statewalker/statewalker-root#834). */
+  async #index(who: string, listed: boolean) {
+    const id = this.kv.get<RuntimeConfig>("config")?.id;
+    if (!id) return;
+    await this.#env.PROFILE.getByName(who).call(listed ? "listRuntime" : "unlistRuntime", [id]);
   }
 
   get config(): RuntimeConfig {
@@ -995,6 +1016,8 @@ export class RuntimeCell {
     const instances = new Set(this.kv.get<string[]>("instances") ?? []);
     for (const id of instances)
       await this.#env.FRAGMENT.getByName(`${config.id}/${id}`).call("purge", []);
+    for (const who of [config.owner, ...Object.keys(config.access ?? {})])
+      await this.#index(who, false);
     dropTables(this.#storage);
     this.kv = sqlKv(this.#storage.sql);
     this.#active = undefined;
@@ -1059,6 +1082,7 @@ export class RuntimeCell {
     for (const [fragmentId, data] of Object.entries(doc.data ?? {}))
       if (fragments.has(fragmentId))
         await this.#link(id, fragmentId)("import", [data, { projects: config.projects }]);
+    await this.#index(owner, true);
     return config;
   }
 
@@ -1288,7 +1312,12 @@ export class RuntimeCell {
       ) => unknown;
       // a command acts for its caller: the token goes with the call, on the server only, to the
       // operations that authorize it themselves (a profile write)
-      const callArgs = RUNS.has(method) || method === "forward" ? [args[0], args[1], token] : args;
+      const callArgs =
+        RUNS.has(method) || method === "forward"
+          ? [args[0], args[1], token]
+          : method === "openapi"
+            ? [name, token, peer]
+            : args;
       const value = await fn.apply(this, callArgs);
       if (!access) return { value };
       // the safety net: nothing the caller may not read leaves, whatever a fragment returned
@@ -1465,7 +1494,7 @@ export class RuntimeCell {
 
   /** Gives `user` (a user or a team) a role (or a level) on this runtime, or (null) takes it
    * back. */
-  share(user: string, role: Role | Level | null) {
+  async share(user: string, role: Role | Level | null) {
     const config = this.config;
     const access = { ...config.access };
     if (role) access[user] = levelOf(role);
@@ -1473,6 +1502,7 @@ export class RuntimeCell {
     config.access = access;
     this.kv.put("config", config);
     if (!role) this.#recheckEvents();
+    if (user !== config.owner) await this.#index(user, !!role);
     return access;
   }
 
@@ -1609,6 +1639,147 @@ export class RuntimeCell {
     const errors = command.input ? validate(command.input, args) : [];
     if (errors.length) throw new BadRequest(`Invalid arguments: ${errors.join("; ")}`);
     return await command.run(args, caller);
+  }
+
+  /** Whether `token` may do `operation` here: the authorizer's answer, without an audit line
+   * (what discovery lists). */
+  #may(
+    token: string,
+    name: string,
+    operation: string,
+    needs: Level,
+    extra: { command?: Facts["command"]; peer?: string } = {},
+  ): boolean {
+    const config = this.kv.get<RuntimeConfig>("config");
+    try {
+      authorized(token, this.#env.AUTH_PUBLIC_KEY, {
+        runtime: name,
+        owner: config?.owner ?? "",
+        operation,
+        needs,
+        command: extra.command,
+        rights: config?.access ?? {},
+        peer: extra.peer,
+        revoked: config?.revoked,
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** The runtime's OpenAPI document (`<prefix>/.well-known/openapi.json`), filtered to what
+   * `token` may call here: the JSON API's methods, the content route, MCP, the http-exposed
+   * commands with their schemas, the declared routes and the server halves' fetch. */
+  async openapi(name: string, token: string, peer?: string) {
+    await this.#ready();
+    const config = this.config;
+    const { user, teams } = verifyToken(token, this.#env.AUTH_PUBLIC_KEY);
+    const owner = user === config.owner || teams.includes(config.owner);
+    const may = (operation: string, needs: Level, command?: Facts["command"]) =>
+      this.#may(token, name, operation, needs, { command, peer });
+    const paths: Record<string, Record<string, unknown>> = {};
+    const add = (path: string, method: string, operation: Record<string, unknown>) => {
+      paths[path] = { ...paths[path], [method]: { ...operation, responses: OK } };
+    };
+    const body = (schema: unknown = { type: "object" }) => ({
+      required: true,
+      content: { "application/json": { schema } },
+    });
+    const registry = this.#ws.registry;
+    const commands = registry.commands().flatMap(({ id }) => registry.command(id) ?? []);
+    const runs = (c: (typeof commands)[number]) =>
+      may("run", c.access, { id: c.id, access: c.access, expose: c.expose });
+
+    for (const m of API_LISTED) {
+      const needs = NEEDS[m];
+      if (!needs || (OWNER_ONLY.has(m) && !owner) || !may(OPERATION[m] ?? m, needs)) continue;
+      add(`/api/${m}`, "post", { operationId: m, requestBody: body(API_ARGS) });
+    }
+    if (commands.some(runs))
+      add("/api/run", "post", { operationId: "run", requestBody: body(API_ARGS) });
+    if (may("read-content", "read"))
+      add("/content", "get", { operationId: "readContent", parameters: [URI_PARAM] });
+    if (may("write-content", "write"))
+      add("/content", "put", { operationId: "writeContent", parameters: [URI_PARAM] });
+    if (commands.some((c) => c.expose.includes("mcp") && runs(c)))
+      add("/mcp", "post", { operationId: "mcp", summary: "The runtime's MCP server" });
+    for (const c of commands) {
+      if (!c.expose.includes("http") || !runs(c)) continue;
+      const summary = c.title ? { summary: c.title } : {};
+      add(`/commands/${c.id}`, "post", {
+        operationId: c.id,
+        ...summary,
+        requestBody: body(c.input),
+      });
+      if (!c.http) continue;
+      const params = c.http.path.split("/").filter((p) => p.startsWith(":"));
+      add(
+        `/http/${c.source}/${c.http.path.replace(/:([a-zA-Z0-9]+)/g, "{$1}")}`,
+        c.http.method.toLowerCase(),
+        {
+          operationId: `${c.id}@http`,
+          ...summary,
+          ...(params.length
+            ? {
+                parameters: params.map((p) => ({
+                  name: p.slice(1),
+                  in: "path",
+                  required: true,
+                  schema: { type: "string" },
+                })),
+              }
+            : {}),
+        },
+      );
+    }
+    for (const id of this.fragmentIds()) {
+      if (!this.#fetches(id)) continue;
+      const path = `/fragments/${id}/{path}`;
+      const at = { parameters: [PATH_PARAM] };
+      if (may("fetch", "read")) add(path, "get", { operationId: `${id}@fetch`, ...at });
+      if (may("fetch", "write"))
+        for (const m of ["post", "put", "patch", "delete"])
+          add(path, m, { operationId: `${id}@fetch-${m}`, ...at });
+    }
+    const tools = this.tools().filter((t) => {
+      const c = this.#tool(t.name);
+      return c ? runs(c) : false;
+    });
+    return {
+      openapi: "3.1.0",
+      info: { title: name, version: config.application.version },
+      servers: [{ url: runtimePrefix(name) }],
+      components: { securitySchemes: { bearer: { type: "http", scheme: "bearer" } } },
+      security: [{ bearer: [] }],
+      paths,
+      // the runtime's fragment index and the MCP tools the caller may run
+      "x-statewalker": {
+        fragments: this.fragmentIds().map((id) => {
+          const f = this.#catalog.fragments.get(id);
+          return { id, version: f?.version ?? "", ...(f?.title ? { title: f.title } : {}) };
+        }),
+        tools,
+      },
+    };
+  }
+
+  /** What host.json lists of this runtime for a caller who may read it: its id, title,
+   * application and links. */
+  card() {
+    const config = this.config;
+    const app = applicationOf(this.#catalog, config.application);
+    const prefix = runtimePrefix(config.id);
+    return {
+      id: config.id,
+      title: app?.title ?? config.id,
+      app: { id: config.application.id, version: config.application.version },
+      links: {
+        self: prefix,
+        openapi: `${prefix}/.well-known/openapi.json`,
+        mcp: `${prefix}/mcp`,
+      },
+    };
   }
 
   /** Whether this runtime has fragment `id` and its server half a `fetch`. */

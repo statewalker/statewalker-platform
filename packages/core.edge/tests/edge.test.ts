@@ -309,3 +309,42 @@ test("fragments/<id>: a GET has no body; a refusal keeps its status", async () =
   expect(calls[0]?.args[3]).toEqual(["org.x", { method: "GET", path: "", query: {}, headers: {} }]);
   expect((await edge(get("/runtimes/a/b/fragments/org.x"), env)).status).toBe(401);
 });
+
+// ---- discovery (statewalker/statewalker-root#834, step 4) ----------------------------------
+
+test("<prefix>/.well-known/openapi.json is the runtime's openapi, through the entry", async () => {
+  const { env, calls, token } = setup();
+  const res = await edge(get("/runtimes/a/b/.well-known/openapi.json", token), env, "p1");
+  expect(res.status).toBe(200);
+  expect(await res.json()).toEqual({ method: "openapi", args: [], peer: "p1" });
+  expect(calls[0]?.name).toBe("a/b");
+  expect((await edge(get("/runtimes/a/b/.well-known/openapi.json"), env)).status).toBe(401);
+});
+
+test("/.well-known/host.json: the host's routes, filtered to the caller", async () => {
+  const { env, token } = setup({ AUTH_DEV: "1" });
+  type Host = {
+    runtimes: { prefix: string; openapi: string; routes: string[] };
+    auth: { scheme: string; devLogin?: string };
+    caller?: { user: string; teams: string[] };
+  };
+  const anonymous = (await (await edge(get("/.well-known/host.json"), env)).json()) as Host;
+  expect(anonymous.runtimes.prefix).toBe("/runtimes/{user}/{name}");
+  expect(anonymous.runtimes.openapi).toBe("/runtimes/{user}/{name}/.well-known/openapi.json");
+  expect(anonymous.runtimes.routes).toContain("ws/{kind}");
+  expect(anonymous.auth).toEqual({ scheme: "bearer", devLogin: "/auth/dev-login" });
+  expect(anonymous.caller).toBeUndefined();
+
+  const signedIn = (await (await edge(get("/.well-known/host.json", token), env)).json()) as Host;
+  expect(signedIn.caller).toEqual({ user: "alice", teams: [] });
+  // a forged token is no caller, not an error
+  const forged = await edge(get("/.well-known/host.json", setup().token), env);
+  expect([forged.status, ((await forged.json()) as Host).caller]).toEqual([200, undefined]);
+  // a peer sees what crosses peers: no WebSocket, no sign-in
+  const peer = (await (await edge(get("/.well-known/host.json", token), env, "p1")).json()) as Host;
+  expect(peer.runtimes.routes).not.toContain("ws/{kind}");
+  expect(peer.auth.devLogin).toBeUndefined();
+  // without the development issuer, no sign-in route
+  const prod = (await (await edge(get("/.well-known/host.json"), setup().env)).json()) as Host;
+  expect(prod.auth).toEqual({ scheme: "bearer" });
+});
