@@ -47,5 +47,7 @@
   "menus.view.system.workbench/set-language": "Anzeigesprache…",
   "language.title": "Anzeigesprache",
   "language.message": "Menüs, Ansichten und Dialoge folgen sofort. Jetzt: {current}.",
-  "language.cancel": "Abbrechen"
+  "language.cancel": "Abbrechen",
+  "page.vault.usePasskey": "Passkey verwenden",
+  "page.vault.remember": "Auf diesem Gerät mit einem Passkey merken"
 }
