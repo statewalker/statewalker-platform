@@ -214,6 +214,7 @@ export async function scenario({
     "org.statewalker.markdown",
     "system.explorer",
     "org.statewalker.pdf",
+    "org.statewalker.notes",
     IMAGE,
   ]);
 
@@ -653,6 +654,7 @@ export async function scenario({
       "files.explorer",
       "editor",
       "editor.markdown",
+      "notes",
     ],
   );
   show(

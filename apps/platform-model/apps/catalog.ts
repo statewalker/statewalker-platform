@@ -11,6 +11,8 @@ import markdown from "@statewalker/fragment.markdown";
 import markdownDe from "@statewalker/fragment.markdown.l10n-de";
 import markdownFr from "@statewalker/fragment.markdown.l10n-fr";
 import markdownRu from "@statewalker/fragment.markdown.l10n-ru";
+import notes from "@statewalker/fragment.notes";
+import notesFr from "@statewalker/fragment.notes.l10n-fr";
 import pdf from "@statewalker/fragment.pdf";
 import portableText from "@statewalker/fragment.portable-text";
 import explorer from "@statewalker/system.explorer";
@@ -59,6 +61,7 @@ const sidecars = [
   imageDe,
   imageFr,
   imageRu,
+  notesFr,
 ];
 
 export const catalog = newCatalog(
@@ -75,6 +78,7 @@ export const catalog = newCatalog(
     pdf,
     s3,
     fsmProcess,
+    notes,
     ...sidecars,
   ],
 );

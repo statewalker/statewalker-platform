@@ -1,0 +1,114 @@
+// The notes fragment (org.statewalker.notes) in the notes application: statewalker-platform's old
+// apps/notes demo rebuilt on the platform, step N1 of statewalker-root#831. Its notes are kept in
+// the fragment's own instance; its commands add, list and remove them (agents and MCP too); its
+// view lists them, following the settings "Sort" and "Copy buttons", in the interface language.
+
+import { Subscriber } from "@statewalker/core.app-runtime";
+import { localHost } from "@statewalker/core.host.node";
+import {
+  AddNote,
+  CopyNote,
+  ListNotes,
+  NewNote,
+  NOTES_VIEW,
+  RemoveNote,
+  ShowNotes,
+} from "@statewalker/fragment.notes/api";
+import { SetLanguage, SetSetting } from "@statewalker/system.workbench/api";
+import { expect, test } from "vitest";
+import { catalog } from "../apps/catalog.ts";
+
+// biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
+type Json = any;
+const RT = "test/notes";
+
+async function notesRuntime() {
+  const h = localHost(catalog);
+  const run = (command: { id: string }, args: object = {}) =>
+    h.api("runtime", RT, "run", command.id, args) as Promise<Json>;
+  await h.api("runtime", RT, "create", {
+    id: RT,
+    owner: "test",
+    application: "org.statewalker.app.notes",
+  });
+  return { h, run };
+}
+
+const texts = (notes: { text: string }[]) => notes.map((n) => n.text);
+
+test("notes are added, listed in the order added, removed, and kept across a sleep", async () => {
+  const { h, run } = await notesRuntime();
+  const b = await run(AddNote, { text: "buy milk" });
+  expect(b).toMatchObject({ text: "buy milk" });
+  expect(typeof b.id).toBe("string");
+  await run(AddNote, { text: "answer Alice" });
+  expect(texts((await run(ListNotes)).notes)).toEqual(["buy milk", "answer Alice"]);
+  // New Note with its text given asks nothing
+  await run(NewNote, { text: "call Bob" });
+  await run(RemoveNote, { id: b.id });
+  expect(texts((await run(ListNotes)).notes)).toEqual(["answer Alice", "call Bob"]);
+  await expect(run(AddNote, { text: "  " })).rejects.toThrow(/empty/i);
+  h.sleep();
+  expect(texts((await run(ListNotes)).notes)).toEqual(["answer Alice", "call Bob"]);
+});
+
+test("the notes view lists them as the settings say, and follows every change", async () => {
+  const { h, run } = await notesRuntime();
+  await run(AddNote, { text: "pears" });
+  await run(AddNote, { text: "apples" });
+  const tab = new Subscriber("tab", h.connect(RT));
+  const { surfaceId } = await run(ShowNotes);
+  expect(surfaceId).toBe(NOTES_VIEW);
+  const shown = () => texts(tab.model(surfaceId)?.notes ?? []);
+  await tab.until(() => shown().length === 2);
+  expect(shown()).toEqual(["pears", "apples"]);
+  expect(tab.model(surfaceId).copyButtons).toBe(true);
+
+  await run(SetSetting, { key: "org.statewalker.notes/sort", value: "alphabetical" });
+  await tab.until(() => shown()[0] === "apples");
+  await run(SetSetting, { key: "org.statewalker.notes/copyButtons", value: false });
+  await tab.until(() => tab.model(surfaceId).copyButtons === false);
+  // what the page draws follows too: its components were sent once, at open, so the rows
+  // without a Copy button are the ones the data fills now
+  const copies = () => tab.components(surfaceId).filter((c) => /copy/i.test(String(c.id))).length;
+  expect(copies()).toBeGreaterThan(0); // the row with Copy stays defined…
+  expect(texts(tab.model(surfaceId).withCopy)).toEqual([]); // …and empty
+  expect(texts(tab.model(surfaceId).withoutCopy)).toEqual(["apples", "pears"]);
+
+  // added elsewhere (an agent, another tab): the view follows
+  await run(AddNote, { text: "cherries" });
+  await tab.until(() => shown().length === 3);
+  expect(shown()).toEqual(["apples", "cherries", "pears"]);
+  // removed from the view itself
+  const cherries = tab.model(surfaceId).notes.find((n: Json) => n.text === "cherries");
+  expect(await tab.act(surfaceId, "remove", { id: cherries.id })).toEqual({ ok: true });
+  await tab.until(() => shown().length === 2);
+  h.sleep();
+});
+
+test("Copy gives the note's text; the view speaks French when the user does", async () => {
+  const { h, run } = await notesRuntime();
+  const note = await run(AddNote, { text: "the code is 42" });
+  expect(await run(CopyNote, { id: note.id })).toEqual({ text: "the code is 42" });
+  await expect(run(CopyNote, { id: "nope" })).rejects.toThrow(/nope/);
+
+  const tab = new Subscriber("tab", h.connect(RT));
+  await run(RemoveNote, { id: note.id });
+  const { surfaceId } = await run(ShowNotes);
+  await tab.until(() => tab.model(surfaceId)?.empty);
+  expect(tab.model(surfaceId).empty).toBe("No notes yet");
+  await run(SetLanguage, { locale: "fr", scope: "workspace" });
+  await tab.until(() => tab.model(surfaceId).empty === "Aucune note pour l'instant");
+  h.sleep();
+});
+
+test("agents list and add notes through MCP; New Note without a text asks, so it needs a page", async () => {
+  const { h, run } = await notesRuntime();
+  const tools = (await h.api("runtime", RT, "tools")) as { name: string }[] | undefined;
+  const names = (tools ?? []).map((t) => t.name);
+  expect(names).toEqual(
+    expect.arrayContaining(["org_statewalker_notes__list", "org_statewalker_notes__add"]),
+  );
+  expect(names).not.toContain("org_statewalker_notes__new-note");
+  await expect(run(NewNote, {})).rejects.toThrow(/unavailable/);
+});
