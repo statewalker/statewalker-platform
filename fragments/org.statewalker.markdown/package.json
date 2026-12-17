@@ -54,7 +54,6 @@
   },
   "dependencies": {
     "@statewalker/core.a2ui": "workspace:^",
-    "@statewalker/core.code-editor.browser": "workspace:^",
     "@statewalker/core.kernel": "workspace:^",
     "@statewalker/system.files": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",

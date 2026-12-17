@@ -223,7 +223,7 @@ which is why esbuild stays in `devDependencies`.
 | `../../packages/core.host.browser/src/` (`@statewalker/core.host.browser`) | `backends.ts` (the `opfs` and `local` files backends), `folder-handles.ts` |
 | `src/hosts/` | the app's entries, its catalog on each host: `entry-workerd.ts`, `entry-node.ts`, `entry-browser.ts` |
 | `../../packages/core.a2ui/src/` (`@statewalker/core.a2ui`) | `messages.ts` (the platform's A2UI 1.0 builders, over webrun-views' `ui`), `views.ts` (the `Editor` view, editor refs and head), `client.ts` (what a client half gets: the instance context, `draftText`) |
-| `../../packages/core.code-editor.browser/src/` (`@statewalker/core.code-editor.browser`) | `code-editor.ts` (CodeMirror for the client halves) |
+| `../../fragments/system.files/src/code-editor.ts` (`@statewalker/system.files/code-editor`) | CodeMirror for the editing fragments' client halves |
 | `../../packages/core.app-runtime/src/` (views) | `runtime-views.ts` (the fragments' view types on `@statewalker/webrun-views/declarative`'s hub, with what the runtime adds: callers' tokens, read-only users, connections, component ids, `socketPort`), `subscriber.ts` (a client stub for the scenario and tests) |
 | `../../packages/core.vault/src/` (`@statewalker/core.vault`) | the client half of the vault (WebCrypto), and `vaultAgent`, which answers a runtime's seal and unseal requests |
 | `../../fragments/<id>/src/` (`@statewalker/<id>`, `@statewalker/fragment.<name>`) | every fragment of the catalog, a package of the repository since statewalker-root#759 (S10), with its sidecars; `scripts/build.ts` `fragmentFolder(id)` finds its folder |

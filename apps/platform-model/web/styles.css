@@ -178,7 +178,7 @@
 }
 
 /*
- * Syntax colours of the editors (@statewalker/core.code-editor.browser), COPIED from statewalker-platform
+ * Syntax colours of the editors (@statewalker/system.files/code-editor), COPIED from statewalker-platform
  * packages-react/file-editor.view.react/src/code.css: (VS Code's light and dark palettes), as CSS variables
  * the CodeMirror highlight style reads, so the shell's `.dark` switches them live. Everything else
  * in the editor uses the shadcn tokens.

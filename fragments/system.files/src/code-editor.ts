@@ -119,7 +119,7 @@ export function languageOf(uri: string, mimeType?: string): EditorLanguage {
  * The syntax mode of a language, loaded on demand (each mode is a chunk of its own, so a fragment
  * only downloads the modes of the files it opens). Module objects, never destructured imports.
  */
-export async function languageSupport(id: EditorLanguage["id"]): Promise<Extension> {
+async function languageSupport(id: EditorLanguage["id"]): Promise<Extension> {
   switch (id) {
     case "markdown": {
       const m = await import("@codemirror/lang-markdown");
@@ -363,14 +363,4 @@ export function createCodeEditor(
     },
     dispose: () => view.destroy(),
   };
-}
-
-/** Puts the cursor at the start of 1-based `line`, scrolled to the top, and focuses. */
-export function revealLine(view: EditorView, line: number): void {
-  const target = view.state.doc.line(Math.min(Math.max(line, 1), view.state.doc.lines));
-  view.dispatch({
-    selection: { anchor: target.from },
-    effects: EditorView.scrollIntoView(target.from, { y: "start", yMargin: 16 }),
-  });
-  view.focus();
 }

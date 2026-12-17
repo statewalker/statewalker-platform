@@ -51,7 +51,6 @@
     "@statewalker/core.access": "workspace:^",
     "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/core.app-shell.node": "workspace:^",
-    "@statewalker/core.code-editor.browser": "workspace:^",
     "@statewalker/core.edge": "workspace:^",
     "@statewalker/core.edge-peers": "workspace:^",
     "@statewalker/core.host.browser": "workspace:^",

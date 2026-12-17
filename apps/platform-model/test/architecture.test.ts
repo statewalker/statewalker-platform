@@ -73,12 +73,13 @@ const exportsOf = (pkg: string) => {
   return Object.keys(manifest.exports ?? {}).map((k: string) => k.slice(1));
 };
 
-test("a fragment imports another fragment's api only; the app takes a fragment's declared entries", () => {
+test("a fragment imports another fragment's api or library entries only; the app takes a fragment's declared entries", () => {
   const offences: string[] = [];
   for (const id of ids)
     for (const file of sourcesOf(id))
       for (const { pkg, sub } of fragmentImportsOf(file))
-        if (pkg !== packageOf(id) && sub !== "/api") offences.push(`${file} -> ${pkg}${sub}`);
+        if (pkg !== packageOf(id) && (["", "/client"].includes(sub) || !exportsOf(pkg).includes(sub)))
+          offences.push(`${file} -> ${pkg}${sub}`);
   for (const file of [
     ...files("web"),
     ...files("apps"),
@@ -244,7 +245,7 @@ test("src/hosts holds only the app's entries and backends", () => {
 });
 
 // S10 groundwork (statewalker-root#759): the code editor the client halves share is
-// `@statewalker/core.code-editor.browser`; the page's point menu is ui.view.shadcn's `PointMenu`.
+// `@statewalker/system.files/code-editor` (statewalker-root#836); the page's point menu is ui.view.shadcn's `PointMenu`.
 test("the shared code editor and menu are packages, not app code", () => {
   const left = ["src/a2ui/code-editor.ts", "web/menu.tsx"].filter((f) => {
     try {

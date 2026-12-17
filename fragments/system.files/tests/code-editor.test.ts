@@ -1,8 +1,9 @@
+// @vitest-environment jsdom
 // The editor's language by name or type, and an editor whose text from elsewhere is applied
 // without being reported back as typing.
 
 import { expect, test } from "vitest";
-import { createCodeEditor, languageOf } from "../src/index.js";
+import { createCodeEditor, languageOf } from "../src/code-editor.js";
 
 test("a file's language: its extension wins, then its type, then plain text", () => {
   expect(languageOf("file:///notes/a.md")).toEqual({ id: "markdown", name: "Markdown" });
