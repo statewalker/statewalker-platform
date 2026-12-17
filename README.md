@@ -5,7 +5,7 @@
 The StateWalker platform: the fragment model, the app runtime, the platform's fragments and the page that draws them. It holds:
 
 - **The platform model** (statewalker/statewalker-root#747, #759, #836): the core packages in `packages/core.*` and `packages-react/`, the fragments in `fragments/system.*` and `fragments/org.statewalker.*`, and [apps/platform-model](apps/platform-model), the application that runs them on every host (Node, workerd, CellB on Node and in the browser, Cloudflare). The core is a fixed list (statewalker-root ADR `subjects/platform/adr/2026-12-17-minimal-core.md`); everything else is a fragment. Every module has a README in one template (Provides, Requires, Use, Test), and `tests/architecture.test.ts` checks the layout, the names, the core's boundary and the map below.
-- **The attic** (`packages-attic/`): published packages that the platform model replaced and nothing here uses any more. They stay under their names and versions for the projects that still install them from npm (statewalker/statewalker-root#760). The old line that ran the old applications (`kernel-legacy.core`, `client.core`, `app-shell.*`, `fragment-build.*`, `host-*`, the old `system.*` fragments and `system-legacy.*`) is deleted. Its applications run on the platform as apps/platform-model's `notesApp`, `assistantApp`, `sandboxApp` and `filesApp` (statewalker/statewalker-root#763), and [apps/template](apps/template) is rebuilt on it.
+- **No retired code.** The old line that ran the old applications (`kernel-legacy.core`, `client.core`, `app-shell.*`, `fragment-build.*`, `host-*`, the old `system.*` fragments and `system-legacy.*`) and the attic of published packages the platform model replaced (the 0.9 shell line, `workspace.core`, `platform.*`, `explorer.core`, `webapp.*`, `workspace-vcs.core`) are deleted; the published ones keep their versions on npm for outside projects (statewalker/statewalker-root#760, deprecation #837), and `tests/retired.test.ts` keeps them gone. The old applications run on the platform as apps/platform-model's `notesApp`, `assistantApp`, `sandboxApp` and `filesApp` (statewalker/statewalker-root#763), and [apps/template](apps/template) is rebuilt on it.
 
 Nothing in `packages/` renders UI or depends on React; `packages-react/` holds the React packages, and a fragment's React client half is its `client/` folder.
 
@@ -58,17 +58,7 @@ Nothing in `packages/` renders UI or depends on React; `packages-react/` holds t
 - [`@statewalker/system.workbench`](fragments/system.workbench): The workbench core fragment (id `system.workbench`): the workbench and settings view objects, dialogs and notifications commands ask through the `Workbench` adapter, the theme and the language picker. Translations: de, fr, ru.
 <!-- repo-map:end -->
 
-## The attic
-
-`packages-attic/` holds published packages that the platform no longer uses. They keep their names and versions and are still built, tested and released, because other projects install them from npm. Nothing in the other folders may depend on them (`tests/attic.test.ts`). A package leaves the attic in one of two ways: it moves to the project that uses it, or its code is deleted and the human deprecates it on npm (statewalker/statewalker-root#837).
-
-| Package | What it does | Why it is here |
-| --- | --- | --- |
-| [workspace.core](packages-attic/workspace.core) | The 0.9 `Workspace`: files, projects, adapters, logging. [npm](https://www.npmjs.com/package/@statewalker/workspace.core) | replaced by `core.kernel` (ADR porcelain-layer); used by shell-react and sandclaw |
-| [platform.core](packages-attic/platform.core) | Host capabilities (pickers, downloads, clipboard, preferences, URL state) as command declarations. [npm](https://www.npmjs.com/package/@statewalker/platform.core) | the old line's host commands; used by sandclaw |
-| [platform.browser](packages-attic/platform.browser) | Browser handlers for the platform commands. [npm](https://www.npmjs.com/package/@statewalker/platform.browser) | the old line's boot used it |
-
-The published packages are `ui.view.shadcn` and those in `packages-attic/`. Every other package, the `core.*` packages and the fragments included, stays private until its name is confirmed and its first version published. The apps are private. [apps/template](apps/template) starts an application on the platform in five steps.
+The published package is `ui.view.shadcn`. Every other package, the `core.*` packages and the fragments included, stays private until its name is confirmed and its first version published. The apps are private. [apps/template](apps/template) starts an application on the platform in five steps.
 
 `packages/` holds only UI-free, isomorphic packages: `lint:check` fails on any `react` or `react-dom` import there (a Biome rule) and on React entering without an import (`scripts/check-no-react.mjs`: `.tsx`/`.jsx` files, a tsconfig `jsx` option, React in a `package.json`); `tests/no-react-in-packages.test.ts` checks both. A fragment's `src/` is React-free the same way, while its `client/` folder may use React. React code goes to `packages-react/` or a fragment's `client/`.
 
@@ -124,7 +114,7 @@ Each package's `exports` point at `dist/` (JavaScript plus `.d.ts`, built by tsd
 
 ### Releases
 
-Merging the version pull request publishes (`.github/workflows/ci.yml`, jobs `version`, `pack` and `publish`). `pack` walks `packages/`, `packages-react/`, `packages-attic/` and `fragments/`; `tests/release-coverage.test.ts` fails when a public package sits where neither the workspace globs nor that loop reach. After CI passes on `main`, the `version` job adds changesets for packages whose packed contents differ from npm's `latest` and opens or updates a "chore: version packages" pull request that applies all pending changesets; merging it packs what npm lacks, and `publish` uploads it with npm trusted publishing and provenance and tags a GitHub release per package. To choose the bump or the changelog text yourself, add a changeset with `pnpm changeset` in your pull request.
+Merging the version pull request publishes (`.github/workflows/ci.yml`, jobs `version`, `pack` and `publish`). `pack` walks `packages/`, `packages-react/` and `fragments/`; `tests/release-coverage.test.ts` fails when a public package sits where neither the workspace globs nor that loop reach. After CI passes on `main`, the `version` job adds changesets for packages whose packed contents differ from npm's `latest` and opens or updates a "chore: version packages" pull request that applies all pending changesets; merging it packs what npm lacks, and `publish` uploads it with npm trusted publishing and provenance and tags a GitHub release per package. To choose the bump or the changelog text yourself, add a changeset with `pnpm changeset` in your pull request.
 
 One-time set-up: npm's trusted publisher for each package names this repository, `ci.yml` and the `npm` environment (only `main`, no required reviewers); the `statewalker-release` GitHub App opens the version pull request, so its checks run. A package npm has never seen fails `publish` with a 404 until its first version is published by hand.
 

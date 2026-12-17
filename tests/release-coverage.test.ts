@@ -34,7 +34,7 @@ function packGlobs(): string[] {
 /** Public packages under the directories that may hold publishable packages. */
 function publicPackageDirs(): string[] {
   const dirs: string[] = [];
-  for (const parent of ["packages", "packages-react", "packages-attic", "fragments"]) {
+  for (const parent of ["packages", "packages-react", "fragments"]) {
     const full = join(ROOT, parent);
     if (!existsSync(full)) continue;
     for (const entry of readdirSync(full, { withFileTypes: true })) {
@@ -48,13 +48,12 @@ function publicPackageDirs(): string[] {
 }
 
 describe("release coverage", () => {
-  // A guard that the scan sees public packages at all. Since the old line's published packages
-  // moved to the attic (statewalker-root#760), packages/ holds only private ones until the core.*
-  // packages are first published; the public ones are in packages-react/ and packages-attic/.
-  it("finds public packages in packages-react/ and packages-attic/", () => {
+  // A guard that the scan sees public packages at all. packages/ holds only private ones until the
+  // core.* packages are first published (statewalker-root#760 emptied the attic); the public ones
+  // are in packages-react/.
+  it("finds public packages in packages-react/", () => {
     const dirs = publicPackageDirs();
     expect(dirs.some((d) => d.startsWith("packages-react/"))).toBe(true);
-    expect(dirs.some((d) => d.startsWith("packages-attic/"))).toBe(true);
   });
 
   it("every public package is a workspace package", () => {

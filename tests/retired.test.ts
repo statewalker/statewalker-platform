@@ -66,6 +66,11 @@ const DELETED: Record<string, string> = {
   "packages-attic/settings.view.react": "@statewalker/settings.view.react",
   "packages-attic/ui.view.react": "@statewalker/ui.view.react",
   "packages-attic/inline.view.react": "@statewalker/inline.view.react",
+  // R4 and R5: kept in the attic only for R2 and R3; outside users keep the npm versions
+  // (statewalker-root#760).
+  "packages-attic/platform.core": "@statewalker/platform.core",
+  "packages-attic/platform.browser": "@statewalker/platform.browser",
+  "packages-attic/workspace.core": "@statewalker/workspace.core",
 };
 
 const manifests = () =>
@@ -111,5 +116,19 @@ describe("deleted packages and apps", () => {
         names.some((n) => readFileSync(join(ROOT, ".changeset", f), "utf8").includes(`"${n}"`)),
       );
     expect(offenders).toEqual([]);
+  });
+});
+
+describe("the attic", () => {
+  // Emptied by statewalker-root#760: a published package the platform stops using is deleted, and
+  // its npm versions stay for outside users (deprecated by the human, statewalker-root#837).
+  it("is gone, with its workspace glob and its place in the release job", () => {
+    const named = ["pnpm-workspace.yaml", ".github/workflows/ci.yml"].filter((f) =>
+      readFileSync(join(ROOT, f), "utf8").includes("packages-attic"),
+    );
+    expect({ folder: existsSync(join(ROOT, "packages-attic")), named }).toEqual({
+      folder: false,
+      named: [],
+    });
   });
 });
