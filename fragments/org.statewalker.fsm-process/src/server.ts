@@ -15,6 +15,7 @@ import {
   type DebuggerRead,
   type DebuggerTarget,
   debuggerAction,
+  formatRunFolderUri,
   openRequests,
   parametersFrom,
   type RunInfo,
@@ -241,6 +242,30 @@ export const server = defineServer({
       })(),
       { kind: "person", id: who.user },
     );
+  },
+  /** An instance's files (its `data/` and `inputs/`) as one archive of `format`, the engine makes
+   * on the fly (#649): now, or as they were at a history entry (`at`, a stamp). `run.read`. Its
+   * file name and media type, and its bytes in base64. */
+  archive: async (
+    ctx,
+    who: Principal,
+    run: string,
+    instance: string,
+    format: "zip" | "tar.gz",
+    at?: string,
+  ): Promise<{ name: string; type: string; data: string }> => {
+    const host = await engineOf(ctx);
+    host.as(who);
+    const uri = formatRunFolderUri({ scope: instance, path: "", ...(at ? { at } : {}) });
+    const opened = await host.history.openArchive(run, uri, {
+      actor: { kind: "person", id: who.user },
+      format,
+    });
+    const chunks: Uint8Array[] = [];
+    for await (const chunk of opened.content) chunks.push(chunk);
+    let text = "";
+    for (const chunk of chunks) for (const b of chunk) text += String.fromCharCode(b);
+    return { name: opened.archive.name, type: opened.archive.type, data: btoa(text) };
   },
   /** The paths of an instance's files (`run.read`). */
   files: async (ctx, who: Principal, run: string, instance: string) =>

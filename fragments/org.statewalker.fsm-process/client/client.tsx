@@ -45,6 +45,7 @@ import { useId, useState } from "react";
 import {
   type Can,
   DEBUGGER_PANELS,
+  DownloadFiles,
   EXPLORER_COMPONENTS,
   type LibraryProcess,
   type OpenRequest,
@@ -460,6 +461,23 @@ export function RunView(props: ComponentProps) {
         {instances.map((i) => (
           <li key={i.instance} data-instance={i.instance} className="font-mono text-xs">
             {i.instance}: {i.path.length ? i.path.join(" › ") : i.status}
+            <span data-testid="instance-download" className="ml-2 inline-flex gap-1">
+              {(["zip", "tar.gz"] as const).map((format) => (
+                <Button
+                  key={format}
+                  size="sm"
+                  variant="ghost"
+                  aria-label={`${labels.download} (${format})`}
+                  onClick={() =>
+                    download(info.run, i.instance, format).catch((e) =>
+                      console.error("download failed", e),
+                    )
+                  }
+                >
+                  <Icon name="download" plain />
+                </Button>
+              ))}
+            </span>
           </li>
         ))}
       </ul>
@@ -575,9 +593,31 @@ export function activate(renderer: ClientRenderer): void {
   });
 }
 
+/** The page's context, once the client half started: what a download runs its command through. */
+let page: ClientContext | undefined;
+
+/** Downloads an instance's files as one archive the engine makes (`download-files`): saved as a
+ * file of the page. */
+export async function download(run: string, instance: string, format: "zip" | "tar.gz") {
+  if (!page) return;
+  const saved = (await page.run(DownloadFiles.id, { run, instance, format })) as {
+    name: string;
+    type: string;
+    data: string;
+  };
+  const bytes = Uint8Array.from(atob(saved.data), (c) => c.charCodeAt(0));
+  const url = URL.createObjectURL(new Blob([bytes], { type: saved.type }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: saved.name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
 /** The member's Runs and Processes open once the page runs: the runs first, so the library's
  * side column opens left of them. */
 export async function start(context: ClientContext): Promise<void> {
+  page = context;
   await context.run(ShowRuns.id, {});
   await context.run(ShowProcesses.id, {});
 }

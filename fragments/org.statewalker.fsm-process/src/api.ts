@@ -208,3 +208,10 @@ export const OpenDebugger = commandToken<{ run?: string; process?: string }, Sho
   `${ID}/open-debugger`,
   { access: "admin" },
 );
+
+/** An instance's files (`data/` and `inputs/`) as one zip or tar.gz archive the engine makes,
+ * now or as they were at a history entry (`at`): its file name, media type and bytes (base64). */
+export const DownloadFiles = commandToken<
+  { run: string; instance: string; format: "zip" | "tar.gz"; at?: string },
+  { name: string; type: string; data: string }
+>(`${ID}/download-files`, { access: "read", expose: ["agent"] });

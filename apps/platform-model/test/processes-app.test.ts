@@ -6,6 +6,7 @@
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { localHost } from "@statewalker/core.host.node";
 import {
+  DownloadFiles,
   ID as FSM,
   ListRuns,
   OpenDebugger,
@@ -18,6 +19,7 @@ import { WORKBENCH_VIEW } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
 import { processesApp } from "../apps/processes.ts";
+import { archiveFiles } from "../scripts/processes.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;
@@ -584,15 +586,15 @@ test("answers requests of every kind: questions, files, approval, with a file pr
   await t.act(view, "answer", { key: "ok", value: { decision: "approve" } });
   await t.until(() => t.model(view).run.status === "completed");
   await t.until(() => t.model(RUNS).runs.some((r: Json) => r.status === "completed"));
-  // the instance's files, the receipt among its inputs and the summary in its data
-  // (the apps download them as one archive; here the summary is among the instance's files and
-  // the receipt in the variable its answer was bound to, as the debugger's Data panel shows it)
-  expect(t.model(view).files.root).toContain("summary.md");
+  // the instance's files download as one archive the engine makes on the fly (#649)
   const id = t.model(view).run.run;
-  await run(OpenDebugger, { run: id });
-  const d = debuggerOf(t, { run: id });
-  await t.until(() => d.model("data")?.instance?.variables?.receipt);
-  expect(JSON.stringify(d.model("data").instance.variables.receipt)).toContain("receipt.txt");
+  for (const format of ["zip", "tar.gz"] as const) {
+    const saved = await run(DownloadFiles, { run: id, instance: "root", format });
+    expect(saved.name).toMatch(new RegExp(`-root\\.${format.replace(".", "\\.")}$`));
+    const files = archiveFiles(format, Buffer.from(saved.data, "base64"));
+    expect(files["root/inputs/receipt/receipt.txt"]).toBe("Basel 42.50");
+    expect(files["root/data/summary.md"]).toContain("Train to Basel");
+  }
 }, 60_000);
 
 test("downloads an ended run's files once its views are gone (a restart)", async () => {
@@ -615,9 +617,10 @@ test("downloads an ended run's files once its views are gone (a restart)", async
   await explorer(run, t);
   await t.act(RUNS, "open", { run: id });
   await t.until(() => t.model(view)?.run?.status === "completed");
-  await t.act(view, "read", { instance: "root", path: "summary.md" });
-  await t.until(() => t.model(view).preview?.text);
-  expect(t.model(view).preview.text).toContain("Taxi");
+  const saved = await run(DownloadFiles, { run: id, instance: "root", format: "zip" });
+  expect(archiveFiles("zip", Buffer.from(saved.data, "base64"))["root/data/summary.md"]).toContain(
+    "Taxi",
+  );
 }, 60_000);
 
 test("declines a request with a reason (Expense)", async () => {
@@ -683,9 +686,16 @@ test("downloads an instance's files as they were at a history entry", async () =
     [0, "draft"],
     [1, "final"],
   ] as const) {
-    await t.act(view, "read", { instance: "root", path: "notes.md", at: writes[i].stamp });
-    await t.until(() => t.model(view).preview?.at === writes[i].stamp);
-    expect(t.model(view).preview.text).toBe(`# Notes\n\n${notes}\n`);
+    const { stamp } = writes[i];
+    const saved = await run(DownloadFiles, {
+      run: d.run,
+      instance: "root",
+      format: "zip",
+      at: stamp,
+    });
+    expect(saved.name).toMatch(new RegExp(`-root-${stamp}\\.zip$`));
+    const files = archiveFiles("zip", Buffer.from(saved.data, "base64"));
+    expect(files["root/data/notes.md"]).toBe(`# Notes\n\n${notes}\n`);
   }
 }, 60_000);
 

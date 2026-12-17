@@ -10,7 +10,7 @@ import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { activate, ProcessLibrary, RunList, RunView } from "../client/client.js";
+import { activate, ProcessLibrary, RunList, RunView, start } from "../client/client.js";
 import { BreakpointsPanel, DataPanel, HeldEventsPanel, RunToolbar } from "../client/debugger.js";
 import {
   DEBUGGER_PANELS,
@@ -431,4 +431,33 @@ it("RunView: two instances' files requests of one key each keep and submit their
   expect((submits[0] as HTMLButtonElement).disabled).toBe(true);
   fireEvent.click(submits[1] as HTMLElement);
   expect(action(run)).toEqual({ name: "answer", context: { key: "doc", instance: "root.2" } });
+});
+
+it("RunView: each instance's files download as a zip or a tar.gz archive, through the page's command", async () => {
+  const runCommand = vi.fn().mockResolvedValue({
+    name: "r0001-root.zip",
+    type: "application/zip",
+    data: btoa("PK"),
+  });
+  await start({ run: runCommand } as never);
+  runCommand.mockClear();
+  URL.createObjectURL = vi.fn(() => "blob:x");
+  URL.revokeObjectURL = vi.fn();
+  const { props } = clientWith({
+    labels: { ...labels, download: "Download files" },
+    run: review,
+    can: { answer: true, cancel: true, terminate: false, debug: false },
+    instances: [{ instance: "root", process: "review", hash: "h", status: "running", path: [] }],
+    requests: [],
+    status: "",
+  });
+  render(<RunView {...props} />);
+  const files = screen.getByTestId("instance-download");
+  fireEvent.click(within(files).getByRole("button", { name: "Download files (tar.gz)" }));
+  await vi.waitFor(() => expect(URL.createObjectURL).toHaveBeenCalled());
+  expect(runCommand).toHaveBeenCalledWith("org.statewalker.fsm-process/download-files", {
+    run: "r0001",
+    instance: "root",
+    format: "tar.gz",
+  });
 });

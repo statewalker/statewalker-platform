@@ -7,6 +7,7 @@ import {
   AnswerRequest,
   CancelRun,
   DeclineRequest,
+  DownloadFiles,
   LIBRARY_TYPE,
   ListProcesses,
   ListRuns,
@@ -59,6 +60,14 @@ export const commands = (f: Link) => [
     "List Processes",
   ),
   command(ListRuns, async (scope) => f.server.runs(scope.runtime.principal()), "List Runs"),
+  command(
+    DownloadFiles,
+    async (scope, { run, instance, format, at }) => {
+      if (format !== "zip" && format !== "tar.gz") throw new RangeError(`No format ${format}`);
+      return f.server.archive(scope.runtime.principal(), run, instance, format, at);
+    },
+    "Download Files",
+  ),
   command(
     StartRun,
     async (scope, { process, params }) => {
