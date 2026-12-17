@@ -55,9 +55,9 @@ export function acceptWebSocket(
     buf = Buffer.concat([buf, chunk]);
     for (;;) {
       if (buf.length < 2) return;
-      const fin = (buf[0] & 128) !== 0;
-      const opcode = buf[0] & 15;
-      let len = buf[1] & 127;
+      const fin = (buf.readUInt8(0) & 128) !== 0;
+      const opcode = buf.readUInt8(0) & 15;
+      let len = buf.readUInt8(1) & 127;
       let at = 2;
       if (len === 126) {
         if (buf.length < 4) return;
@@ -68,11 +68,13 @@ export function acceptWebSocket(
         len = Number(buf.readBigUInt64BE(2));
         at = 10;
       }
-      const masked = (buf[1] & 128) !== 0;
+      const masked = (buf.readUInt8(1) & 128) !== 0;
       const end = at + (masked ? 4 : 0) + len;
       if (buf.length < end) return;
       const payload = Buffer.from(buf.subarray(end - len, end));
-      if (masked) for (let i = 0; i < len; i++) payload[i] ^= buf[at + (i & 3)];
+      if (masked)
+        for (let i = 0; i < len; i++)
+          payload.writeUInt8(payload.readUInt8(i) ^ buf.readUInt8(at + (i & 3)), i);
       buf = buf.subarray(end);
       if (opcode === 1 || opcode === 0) {
         parts.push(payload);
