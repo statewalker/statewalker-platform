@@ -1,10 +1,12 @@
 // One turn of a session on the fake model (apps/assistant's, system.agents' README "The fake
 // model"): `tools` lists the tools it is offered; `call <command> [<json>]` calls one; anything
-// else gets the help. Tools are only the commands exposed to agents. A call runs as the user, and
+// else gets the help; with the model proxy set (an endpoint and a key), the provider takes the
+// step instead (A5). Tools are only the commands exposed to agents. A call runs as the user, and
 // only as the policy says for its access level: allow runs it, ask shows the user a dialog (Allow
 // or Deny; with no page to ask, it is denied), block refuses it.
 
 import { type CommandScope, commandToken, validate } from "@statewalker/core.kernel";
+import { ModelProxy, type StepAnswer } from "@statewalker/fragment.model-proxy/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import type { Decision, SessionEvent } from "./api.js";
 import type { Link, Settings } from "./server.js";
@@ -49,41 +51,87 @@ async function approve(scope: CommandScope, id: string, args: unknown): Promise<
   }
 }
 
-/** The model's answer and the tool call it made, as events. */
-export async function turn(f: Link, scope: CommandScope, text: string): Promise<SessionEvent[]> {
-  const at = Date.now();
+/** One tool call, as the policy says: the events it adds. */
+async function callTool(
+  f: Link,
+  scope: CommandScope,
+  id: string,
+  args: unknown,
+): Promise<SessionEvent[]> {
   const say = (t: string): SessionEvent => ({ role: "agent", text: t, at: Date.now() });
-  const events: SessionEvent[] = [{ role: "user", text, at }];
-  const words = text.trim();
-  if (words === "tools") {
-    const names = toolsOf(scope).map((c) => `${c.id} (${c.access ?? "write"})`);
-    events.push(say(names.length ? `My tools: ${names.join(", ")}` : "I have no tools."));
-    return events;
-  }
-  const call = /^call\s+(\S+)\s*([\s\S]*)$/.exec(words);
-  if (!call) return [...events, say(HELP)];
-  const id = call[1] ?? "";
   const tool = toolsOf(scope).find((c) => c.id === id);
-  if (!tool) return [...events, say(`${id} is not a tool of mine.`)];
-  let args: unknown = {};
-  try {
-    args = call[2]?.trim() ? JSON.parse(call[2]) : {};
-  } catch {
-    return [...events, say(`The arguments are not JSON: ${call[2]}`)];
-  }
+  if (!tool) return [say(`${id} is not a tool of mine.`)];
   const errors = tool.input ? validate(tool.input, args) : [];
-  if (errors.length) return [...events, say(`Invalid arguments: ${errors.join("; ")}`)];
+  if (errors.length) return [say(`Invalid arguments: ${errors.join("; ")}`)];
   const decision = await decide(f, scope, tool.access ?? "write");
-  if (decision === "block") return [...events, say(`${id} is blocked by your policy.`)];
-  if (decision === "ask" && !(await approve(scope, id, args)))
-    return [...events, say(`You denied ${id}.`)];
-  events.push({ role: "tool", text: `${id} ${JSON.stringify(args)}`, at: Date.now() });
+  if (decision === "block") return [say(`${id} is blocked by your policy.`)];
+  if (decision === "ask" && !(await approve(scope, id, args))) return [say(`You denied ${id}.`)];
+  const events: SessionEvent[] = [
+    { role: "tool", text: `${id} ${JSON.stringify(args)}`, at: Date.now() },
+  ];
   try {
     const result = await scope.runtime.run(commandToken<object, unknown>(id), args as object);
     events.push(say(`${id} answered: ${JSON.stringify(result)}`));
   } catch (e) {
     events.push(say(`${id} failed: ${String((e as Error).message ?? e)}`));
   }
+  return events;
+}
+
+/** The model proxy, when the application has one and the user set it (A5). */
+async function provider(scope: CommandScope) {
+  const ws = scope.workspace;
+  if (!ws.registry.has(ModelProxy.id)) return undefined;
+  const proxy = ws.require(ModelProxy);
+  return (await proxy.ready()) ? proxy : undefined;
+}
+
+/** The fake model's step: `tools`, `call <command> [<json>]`, else the help. */
+function fakeStep(scope: CommandScope, text: string): StepAnswer | { error: string } {
+  const words = text.trim();
+  if (words === "tools") {
+    const names = toolsOf(scope).map((c) => `${c.id} (${c.access ?? "write"})`);
+    return { text: names.length ? `My tools: ${names.join(", ")}` : "I have no tools." };
+  }
+  const call = /^call\s+(\S+)\s*([\s\S]*)$/.exec(words);
+  if (!call) return { text: HELP };
+  try {
+    const args = call[2]?.trim() ? JSON.parse(call[2]) : {};
+    return { toolCalls: [{ name: call[1] ?? "", args }] };
+  } catch {
+    return { error: `The arguments are not JSON: ${call[2]}` };
+  }
+}
+
+/** A turn: the user's text, the model's step (the provider's, else the fake model's), and each
+ * tool call it makes, as events. */
+export async function turn(f: Link, scope: CommandScope, text: string): Promise<SessionEvent[]> {
+  const say = (t: string): SessionEvent => ({ role: "agent", text: t, at: Date.now() });
+  const events: SessionEvent[] = [{ role: "user", text, at: Date.now() }];
+  const proxy = await provider(scope);
+  let answer: StepAnswer;
+  if (proxy) {
+    try {
+      const history = await f.server.events();
+      answer = await proxy.step({
+        messages: [...history, ...events].map(({ role, text }) => ({ role, text })),
+        tools: toolsOf(scope).map((c) => ({
+          name: c.id,
+          ...(c.title ? { description: c.title } : {}),
+          ...(c.input ? { input: c.input } : {}),
+        })),
+      });
+    } catch (e) {
+      return [...events, say(String((e as Error).message ?? e))];
+    }
+  } else {
+    const step = fakeStep(scope, text);
+    if ("error" in step) return [...events, say(step.error)];
+    answer = step;
+  }
+  if (answer.text) events.push(say(answer.text));
+  for (const call of answer.toolCalls ?? [])
+    events.push(...(await callTool(f, scope, String(call.name), call.args ?? {})));
   return events;
 }
 
