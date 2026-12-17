@@ -2,7 +2,7 @@
 
 The platform across HTTPeers: a host serves the edge to the mesh's members (membership checked by httpeers-access, the proven peer passed to the edge), and a peer's fetch reaches another peer's platform.
 
-It is not in the core: an optional transport, whose place waits on a human decision (statewalker/statewalker-root#834).
+It is not in the core: an optional transport. By the human's decision on statewalker/statewalker-root#836 it becomes the library of a `system.peers` fragment once statewalker/statewalker-root#834 decides peer exposure; until then it stays as it is.
 
 ## Provides
 

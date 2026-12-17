@@ -279,7 +279,7 @@ test("web/ holds only the page's entry, stylesheet, HTML and CellB's worker", ()
   ]);
 });
 
-// S12 (statewalker-root#759): the build and the hosts' plumbing are `@statewalker/core.app-shell.node`;
+// S12 (statewalker-root#759): the build and the hosts' plumbing are `@statewalker/devkit.app-shell.node`;
 // the app's scripts/ keep its own: the runner of its hosts and its scenario, the page checks, the
 // test S3, the CellB project it runs and its server process, and its build's paths.
 test("scripts/ holds only the application's runner, scenario and build paths", () => {

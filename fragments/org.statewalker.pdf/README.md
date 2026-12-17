@@ -12,7 +12,7 @@ The PDF fragment (id `org.statewalker.pdf`): opens `application/pdf` resources i
 
 - `@statewalker/system.files` (`FileContent`), `@statewalker/core.kernel`, `@statewalker/core.a2ui`.
 - The token in its `requires`: `FileContent`.
-- The page's build copies `@embedpdf/snippet` and its PDFium wasm to `build/vendor/embedpdf` (`@statewalker/core.app-shell.node`'s `vendor` option).
+- The page's build copies `@embedpdf/snippet` and its PDFium wasm to `build/vendor/embedpdf` (`@statewalker/devkit.app-shell.node`'s `vendor` option).
 
 ## Use
 

@@ -1,13 +1,13 @@
 // The Files application's build: its folder, its catalog and its fragments' folders, on
-// @statewalker/core.app-shell.node's builder (the conventions and the bundles are described there).
+// @statewalker/devkit.app-shell.node's builder (the conventions and the bundles are described there).
 //
 // `node scripts/build.ts` builds workerd/ and web/build/; `node scripts/build.ts cloudflare` the
 // Cloudflare deployment in cloudflare/.
 
-import { appBuilder } from "@statewalker/core.app-shell.node";
+import { appBuilder } from "@statewalker/devkit.app-shell.node";
 import { catalog } from "../apps/catalog.ts";
 
-export { copyAssets } from "@statewalker/core.app-shell.node";
+export { copyAssets } from "@statewalker/devkit.app-shell.node";
 
 export const root = new URL("..", import.meta.url).pathname;
 
