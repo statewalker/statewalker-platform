@@ -8,6 +8,9 @@
 //   - component ids become UAX #31 identifiers (web_core refuses a surface over one dotted id),
 //     for components a fragment writes by hand as well as for the builders' own;
 //   - connections: who is served (`serve`, `connections`), as which user, and who only reads;
+//   - audiences: a view opened for one member (`params.user`, `audienceOf`) reaches only that
+//     member's connections and the runtime's own (in process); the others neither see it nor
+//     write or act on it (statewalker-platform#324);
 //   - `socketPort`, a WebSocket as the hub's `Port`.
 
 import { type CommandScope, withCaller } from "@statewalker/core.kernel";
@@ -61,6 +64,13 @@ function declarative(type: ViewType): DeclarativeType<CommandScope> {
   return out;
 }
 
+/** Whom a view object is for: the member its `params.user` names (a view opened per principal:
+ * fsm-process, chat, wiki), or undefined for a view every connection shares. */
+export function audienceOf(object: { params?: unknown }): string | undefined {
+  const params = object.params as Json | undefined;
+  return typeof params?.user === "string" ? params.user : undefined;
+}
+
 /** The live connections' tokens by client id (connection -> its token). Several connections may
  * hold one id (a page reconnecting before its old socket is seen closed); each is removed by
  * itself when it stops. */
@@ -80,6 +90,9 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
   /** The connections that only read (a user given "read" on the runtime), by client id. */
   readonly #readOnly: Set<string>;
   readonly #tokens: Tokens;
+  /** The user of each client id an authenticated connection claimed. An id missing here is the
+   * runtime's own (an in-process connection, or "app"). */
+  readonly #users = new Map<string, string>();
 
   constructor(types: (type: string) => ViewType | undefined, scope: CommandScope) {
     const readOnly = new Set<string>();
@@ -97,6 +110,15 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     });
     this.#readOnly = readOnly;
     this.#tokens = tokens;
+    // A member's view reaches only that member (and the runtime's own connections): it is never
+    // sent to another member, and their writes and actions on it are refused as for a view that
+    // does not exist (webrun-views' `canSee`; DeclarativeViews takes no option for it).
+    this.hub.access.canSee = (clientId, object) => {
+      const audience = audienceOf(object as { params?: unknown });
+      if (audience === undefined) return true;
+      const user = this.#users.get(clientId);
+      return user === undefined || user === audience;
+    };
   }
 
   /** Writes fields as the app; the reload that follows is not awaited (see ViewsApi.update). */
@@ -114,7 +136,10 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
   #forget(client: string, connection: object) {
     const held = this.#tokens.get(client);
     held?.delete(connection);
-    if (held && !held.size) this.#tokens.delete(client);
+    if (held && !held.size) {
+      this.#tokens.delete(client);
+      this.#users.delete(client);
+    }
   }
 
   /** Serves the hub to one subscriber connection (webrun-views' server stub). `as`: the
@@ -135,6 +160,7 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
           for (const other of ids) this.#forget(other, connection); // a new hello moves it
           ids.clear();
           ids.add(id);
+          this.#users.set(id, as.user);
           const held = this.#tokens.get(id) ?? new Map<object, string | undefined>();
           held.set(connection, as.token);
           this.#tokens.set(id, held);
