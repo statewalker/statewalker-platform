@@ -27,7 +27,7 @@ import {
   ShowStorages,
   STORAGES_VIEW,
   TestConnection,
-} from "./api.ts";
+} from "./api.js";
 
 export const textsOf = (workspace: Workspace) => workspace.require(L10n).translator(S3);
 

@@ -27,8 +27,8 @@
 // failed (or the files, while this browser offers no OPFS) runs again on the next start.
 
 import { Mount } from "@statewalker/system.files/api";
+import { AddConnection } from "@statewalker/system.s3/api";
 import { SetLanguage, SetSetting } from "@statewalker/system.workbench/api";
-import { AddConnection } from "../fragments/system.s3/api.ts";
 
 /** apps/files' profile in localStorage: its application id and `:`. */
 export const OLD_PREFIX = "org.statewalker.apps.files:";

@@ -56,6 +56,13 @@ import {
 } from "@statewalker/system.files/api";
 import { LOCALE_SETTING } from "@statewalker/system.l10n/api";
 import {
+  AddConnection,
+  EditConnection,
+  ListConnections,
+  RemoveConnection,
+  TestConnection,
+} from "@statewalker/system.s3/api";
+import {
   SetLanguage,
   SetSetting,
   ShowSettings,
@@ -63,13 +70,6 @@ import {
   THEME_SETTING,
   ToggleTheme,
 } from "@statewalker/system.workbench/api";
-import {
-  AddConnection,
-  EditConnection,
-  ListConnections,
-  RemoveConnection,
-  TestConnection,
-} from "../fragments/system.s3/api.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON, checked by the asserts
 type Json = any;

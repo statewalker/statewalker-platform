@@ -224,6 +224,10 @@ const PACKAGED = [
   "org.statewalker.image.l10n-fr",
   "org.statewalker.image.l10n-ru",
   "org.statewalker.pdf",
+  "system.s3",
+  "system.s3.l10n-de",
+  "system.s3.l10n-fr",
+  "system.s3.l10n-ru",
 ];
 const packageOf = (id: string) =>
   id.startsWith("system.")
