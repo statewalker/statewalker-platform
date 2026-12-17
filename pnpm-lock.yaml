@@ -1281,16 +1281,52 @@ importers:
       '@statewalker/core.kernel':
         specifier: workspace:^
         version: link:../../packages/core.kernel
+      '@statewalker/core.workbench.view-shadcn':
+        specifier: workspace:^
+        version: link:../../packages-react/core.workbench.view-shadcn
+      '@statewalker/system.files':
+        specifier: workspace:^
+        version: link:../system.files
       '@statewalker/system.l10n':
         specifier: workspace:^
         version: link:../system.l10n
       '@statewalker/system.workbench':
         specifier: workspace:^
         version: link:../system.workbench
+      '@statewalker/ui.view.shadcn':
+        specifier: workspace:^
+        version: link:../../packages-react/ui.view.shadcn
+      '@statewalker/webrun-views':
+        specifier: 'catalog:'
+        version: 0.3.0
+      '@statewalker/webrun-views-react':
+        specifier: 'catalog:'
+        version: 0.5.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
+      '@codemirror/view':
+        specifier: 'catalog:'
+        version: 6.43.15
+      '@testing-library/react':
+        specifier: 'catalog:'
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.4
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: 'catalog:'
+        version: 19.3.0(@types/react@19.3.0)
+      jsdom:
+        specifier: 'catalog:'
+        version: 31.0.1(@noble/hashes@2.4.0)
+      react:
+        specifier: 'catalog:'
+        version: 19.3.1
+      react-dom:
+        specifier: 'catalog:'
+        version: 19.3.1(react@19.3.1)
       rimraf:
         specifier: 'catalog:'
         version: 6.1.5
@@ -16612,7 +16648,7 @@ snapshots:
 
   '@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@babel/runtime': 7.29.17
+      '@babel/runtime': 7.29.20
       '@testing-library/dom': 10.4.2
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
@@ -17259,7 +17295,7 @@ snapshots:
 
   broker-factory@3.1.15:
     dependencies:
-      '@babel/runtime': 7.29.17
+      '@babel/runtime': 7.29.20
       fast-unique-numbers: 9.0.27
       tslib: 2.9.1
       worker-factory: 7.0.50
@@ -17689,7 +17725,7 @@ snapshots:
 
   fast-unique-numbers@9.0.27:
     dependencies:
-      '@babel/runtime': 7.29.17
+      '@babel/runtime': 7.29.20
       tslib: 2.9.1
 
   fast-uri@3.1.9: {}
@@ -19540,13 +19576,13 @@ snapshots:
 
   worker-factory@7.0.50:
     dependencies:
-      '@babel/runtime': 7.29.17
+      '@babel/runtime': 7.29.20
       fast-unique-numbers: 9.0.27
       tslib: 2.9.1
 
   worker-timers-broker@8.0.18:
     dependencies:
-      '@babel/runtime': 7.29.17
+      '@babel/runtime': 7.29.20
       broker-factory: 3.1.15
       fast-unique-numbers: 9.0.27
       tslib: 2.9.1
@@ -19554,7 +19590,7 @@ snapshots:
 
   worker-timers-worker@9.0.15:
     dependencies:
-      '@babel/runtime': 7.29.17
+      '@babel/runtime': 7.29.20
       tslib: 2.9.1
       worker-factory: 7.0.50
 
