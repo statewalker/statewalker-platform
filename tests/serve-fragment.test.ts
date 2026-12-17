@@ -19,11 +19,7 @@ const ROOT = resolve(import.meta.dirname, "..");
  * so: when the apps are retired or moved onto the platform model (statewalker/statewalker-root#760,
  * #763), not with #739, which attaches only the platform-model prototype's client.
  */
-const STILL_ROUTED_BY_ID = [
-  "apps/assistant/fragments/model-proxy/server/index.js",
-  "apps/assistant/fragments/tally/server/index.js",
-  "fragments/system.tasks/server/index.js",
-];
+const STILL_ROUTED_BY_ID = ["fragments/system.tasks/server/index.js"];
 
 /** Every fragment's server half: `<fragment>/server/index.js` under apps/<app>/fragments/ and fragments/. */
 function serverHalves(): string[] {

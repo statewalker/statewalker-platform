@@ -105,9 +105,6 @@ catalogs:
     '@statewalker/cellb':
       specifier: ^0.21.1
       version: 0.21.1
-    '@statewalker/cellb-ingress':
-      specifier: npm:@statewalker/cellb@^0.26.0
-      version: 0.26.0
     '@statewalker/db-sqlite-do':
       specifier: ^0.1.4
       version: 0.1.4
@@ -390,127 +387,6 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.0.3(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
-
-  apps/assistant:
-    dependencies:
-      '@sqlite.org/sqlite-wasm':
-        specifier: 'catalog:'
-        version: 3.54.1-build1
-      '@statewalker/app-shell.browser':
-        specifier: workspace:^
-        version: link:../../packages/app-shell.browser
-      '@statewalker/cellb':
-        specifier: 'catalog:'
-        version: 0.21.1(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(typescript@7.0.2)
-      '@statewalker/client.core':
-        specifier: workspace:^
-        version: link:../../packages/client.core
-      '@statewalker/kernel-legacy.core':
-        specifier: workspace:^
-        version: link:../../packages/kernel-legacy.core
-      '@statewalker/platform.browser':
-        specifier: workspace:^
-        version: link:../../packages/platform.browser
-      '@statewalker/shared-slots':
-        specifier: 'catalog:'
-        version: 0.2.6
-      '@statewalker/system-legacy.l10n':
-        specifier: workspace:^
-        version: link:../../fragments/system-legacy.l10n
-      '@statewalker/system-legacy.workbench':
-        specifier: workspace:^
-        version: link:../../fragments/system-legacy.workbench
-      '@statewalker/system.a2ui':
-        specifier: workspace:^
-        version: link:../../fragments/system.a2ui
-      '@statewalker/system.agents':
-        specifier: workspace:^
-        version: link:../../fragments/system.agents
-      '@statewalker/system.appearance':
-        specifier: workspace:^
-        version: link:../../fragments/system.appearance
-      '@statewalker/system.commands':
-        specifier: workspace:^
-        version: link:../../fragments/system.commands
-      '@statewalker/system.fragments':
-        specifier: workspace:^
-        version: link:../../fragments/system.fragments
-      '@statewalker/system.host':
-        specifier: workspace:^
-        version: link:../../fragments/system.host
-      '@statewalker/system.profile':
-        specifier: workspace:^
-        version: link:../../fragments/system.profile
-      '@statewalker/system.security':
-        specifier: workspace:^
-        version: link:../../fragments/system.security
-      '@statewalker/system.settings':
-        specifier: workspace:^
-        version: link:../../fragments/system.settings
-      '@statewalker/system.tasks':
-        specifier: workspace:^
-        version: link:../../fragments/system.tasks
-      '@statewalker/ui.view.shadcn':
-        specifier: workspace:^
-        version: link:../../packages-react/ui.view.shadcn
-      '@statewalker/webrun-files-mem':
-        specifier: 'catalog:'
-        version: 0.12.1
-      dockview-react:
-        specifier: 'catalog:'
-        version: 8.9.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      react:
-        specifier: 'catalog:'
-        version: 19.3.1
-      react-dom:
-        specifier: 'catalog:'
-        version: 19.3.1(react@19.3.1)
-      zod:
-        specifier: 'catalog:'
-        version: 4.6.6
-    devDependencies:
-      '@statewalker/app-shell.node':
-        specifier: workspace:^
-        version: link:../../packages/app-shell.node
-      '@statewalker/cellb-ingress':
-        specifier: 'catalog:'
-        version: '@statewalker/cellb@0.26.0(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)'
-      '@tailwindcss/cli':
-        specifier: 'catalog:'
-        version: 4.3.5
-      '@types/node':
-        specifier: 'catalog:'
-        version: 26.6.4
-      '@types/react':
-        specifier: 'catalog:'
-        version: 19.3.0
-      '@types/react-dom':
-        specifier: 'catalog:'
-        version: 19.3.0(@types/react@19.3.0)
-      '@types/semver':
-        specifier: 'catalog:'
-        version: 7.8.0
-      playwright:
-        specifier: 'catalog:'
-        version: 1.63.0
-      semver:
-        specifier: 'catalog:'
-        version: 7.8.6
-      tailwindcss:
-        specifier: 'catalog:'
-        version: 4.3.5
-      typescript:
-        specifier: 'catalog:'
-        version: 7.0.2
-      vite:
-        specifier: 'catalog:'
-        version: 8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
-      vitest:
-        specifier: 'catalog:'
-        version: 5.0.3(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
-      wrangler:
-        specifier: 'catalog:'
-        version: 4.173.1(@types/node@26.6.4)(vitest@5.0.3(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
 
   apps/platform-model:
     dependencies:
@@ -13121,45 +12997,6 @@ snapshots:
       '@statewalker/webrun-site-builder': 0.3.1(@statewalker/webrun-files@0.12.1)
       esbuild: 0.28.2
       sharp: 0.35.5(@types/node@24.19.5)
-    transitivePeerDependencies:
-      - '@alchemy.run/cloudflare'
-      - alchemy
-      - bufferutil
-      - effect
-      - typescript
-      - utf-8-validate
-
-  '@statewalker/cellb@0.26.0(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)':
-    dependencies:
-      '@noble/hashes': 2.4.0
-      '@rivet-dev/durable-object-migrator': 1.0.3
-      '@sqlite.org/sqlite-wasm': 3.54.1-build1
-      '@statewalker/webrun-files': 0.12.1
-      '@statewalker/webrun-files-browser': 0.12.1
-      '@statewalker/webrun-files-mem': 0.12.1
-      '@statewalker/webrun-files-node': 0.12.1
-      '@statewalker/webrun-http-browser': 0.19.0
-      '@statewalker/webrun-http-streams': 0.8.2
-      '@statewalker/webrun-msgpack': 0.16.0
-      '@statewalker/webrun-rpc': 0.17.0
-      '@statewalker/webrun-streams': 0.6.2
-      '@statewalker/webrun-streams-ws': 0.5.3
-      acorn: 8.19.2
-      assert: 2.1.0
-      buffer: 6.0.3
-      capnp-es: 0.0.17(typescript@7.0.2)
-      devalue: 5.9.4
-      events: 3.3.0
-      path-browserify: 1.0.1
-      sqlite-vec: 0.1.9
-      util: 0.12.5
-      worker-timers: 8.0.34
-      ws: 8.23.1
-    optionalDependencies:
-      '@statewalker/webrun-modules': 0.4.0
-      '@statewalker/webrun-site-builder': 0.3.1(@statewalker/webrun-files@0.12.1)
-      esbuild: 0.28.2
-      sharp: 0.35.5(@types/node@26.6.4)
     transitivePeerDependencies:
       - '@alchemy.run/cloudflare'
       - alchemy
