@@ -9,7 +9,7 @@ The fragment `org.statewalker.hello`: the template's fragment, to copy. A Hello 
 - The settings group `org.statewalker.hello/hello` and the setting `org.statewalker.hello/greeting` ("Hello" by default).
 - The menu item View › Hello.
 - A server half (`server.ts`, one per app runtime): the count and the last name, which survive its sleep.
-- Texts: English inline. A language is a sidecar package, `org.statewalker.hello.l10n-<locale>`, as `org.statewalker.notes.l10n-fr` is for notes.
+- Texts: English inline. Languages are a sidecar package, `org.statewalker.hello.l10n`, as `org.statewalker.notes.l10n` is for notes.
 
 ## Requires
 

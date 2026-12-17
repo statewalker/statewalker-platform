@@ -23,8 +23,8 @@ const folders = (parent: string) =>
     : [];
 
 const libraries = [...folders("packages"), ...folders("packages-react")];
-/** Fragments, without the translation sidecars (`<host>.l10n-<locale>`), which §5 lists by host. */
-const fragments = folders("fragments").filter((f) => !/\.l10n-[a-z]+$/.test(f));
+/** Fragments, without the translation sidecars (`<host>.l10n`), which §5 lists by host. */
+const fragments = folders("fragments").filter((f) => !/\.l10n(-[a-z]+)?$/.test(f));
 const apps = folders("apps");
 
 describe("docs/modules.md", () => {

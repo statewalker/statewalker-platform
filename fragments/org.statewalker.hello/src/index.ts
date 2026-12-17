@@ -1,6 +1,6 @@
 // The hello fragment (the template's, statewalker/statewalker-root#763): a view, commands for
 // people, agents (MCP) and the JSON API, a setting, a server half; its texts in English here,
-// other languages in sidecars (`org.statewalker.hello.l10n-<locale>`, as the notes fragment has).
+// other languages in sidecars (`org.statewalker.hello.l10n`, as the notes fragment has).
 
 import { defineFragment, setting, settingsGroup, Views } from "@statewalker/core.kernel";
 import { L10n } from "@statewalker/system.l10n/api";

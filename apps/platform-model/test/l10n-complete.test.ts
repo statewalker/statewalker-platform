@@ -1,8 +1,8 @@
-// Every translated fragment's sidecars hold every text it asks for: each literal `t("key", …)` in
-// the fragment's folder is in its fr, de and ru messages, and the three agree on their keys
+// Every translated fragment's sidecar holds every text it asks for: each literal `t("key", …)` in
+// the fragment's folder is in its fr, de and ru messages (`<id>.l10n`'s `<locale>.json`), and the three agree on their keys
 // (apps/files' l10n-bundles and s3-l10n tests, statewalker-root#827).
 
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { catalogFragments, fragmentFolder } from "../scripts/build.ts";
@@ -10,7 +10,11 @@ import { catalogFragments, fragmentFolder } from "../scripts/build.ts";
 // the catalog's fragments, in the app or already packages (statewalker-root#759, S10)
 const ids = catalogFragments().map(({ fragment }) => fragment.id);
 const LOCALES = ["fr", "de", "ru"];
-const hosts = ids.filter((d) => LOCALES.every((l) => ids.includes(`${d}.l10n-${l}`)));
+const hosts = ids.filter(
+  (d) =>
+    ids.includes(`${d}.l10n`) &&
+    LOCALES.every((l) => existsSync(join(fragmentFolder(`${d}.l10n`), `${l}.json`))),
+);
 
 function keysAsked(dir: string): Set<string> {
   const keys = new Set<string>();
@@ -29,7 +33,7 @@ const has = (have: Record<string, string>, key: string) => key in have || `${key
 const base = (keys: string[]) => [...new Set(keys.map((k) => k.replace(PLURAL, "")))].sort();
 
 const messages = (host: string, locale: string): Record<string, string> =>
-  JSON.parse(readFileSync(join(fragmentFolder(`${host}.l10n-${locale}`), "messages.json"), "utf8"));
+  JSON.parse(readFileSync(join(fragmentFolder(`${host}.l10n`), `${locale}.json`), "utf8"));
 
 test("the translated fragments are found", () => {
   expect(hosts).toEqual(

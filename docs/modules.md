@@ -298,21 +298,22 @@ page, a build and a serve script, and a test on the in-process host.
 
 ## 5. Translation sidecars
 
-A sidecar is a fragment of its own (`<host id>.l10n-<locale>`, `defineSidecar`), packaged apart
-from its host and installed beside it (ADR fragment-and-key-naming, point 10): a 7-line
-`src/index.ts` and a `messages.json`, plus its README, `package.json`, `tsconfig.json` and
-`tsdown.config.ts`. Each depends on `core.kernel` and its host fragment (for the host's `ID`).
+A sidecar is a fragment of its own (`<host id>.l10n`, `defineSidecar({ of, locales, assets })`),
+packaged apart from its host and installed beside it (ADR fragment-and-key-naming, point 10): one
+package per fragment with every language, a `<locale>.json` each, and a language's files in
+`assets/<locale>/` (the human's decision on statewalker/statewalker-root#851; until then one
+package per language). Each depends on `core.kernel` and its host fragment (for the host's `ID`).
 
-| Host fragment | Sidecars | Used by |
-|---|---|---|
-| `system.l10n` | `-de`, `-fr`, `-ru` | both apps |
-| `system.workbench` | `-de`, `-fr`, `-ru` | both apps |
-| `system.files` | `-de`, `-fr`, `-ru` | `apps/platform-model` |
-| `system.explorer` | `-de`, `-fr`, `-ru` | `apps/platform-model` |
-| `system.s3` | `-de`, `-fr`, `-ru` | `apps/platform-model` |
-| `org.statewalker.markdown` | `-de`, `-fr`, `-ru` | `apps/platform-model` |
-| `org.statewalker.image` | `-de`, `-fr`, `-ru` | `apps/platform-model` |
-| `org.statewalker.notes` | `-fr` | `apps/platform-model` |
+| Host fragment | Sidecar | Languages | Used by |
+|---|---|---|---|
+| `system.l10n` | `system.l10n.l10n` | de, fr, ru | both apps |
+| `system.workbench` | `system.workbench.l10n` | de, fr, ru (and each language's badge) | both apps |
+| `system.files` | `system.files.l10n` | de, fr, ru | `apps/platform-model` |
+| `system.explorer` | `system.explorer.l10n` | de, fr, ru | `apps/platform-model` |
+| `system.s3` | `system.s3.l10n` | de, fr, ru | `apps/platform-model` |
+| `org.statewalker.markdown` | `org.statewalker.markdown.l10n` | de, fr, ru | `apps/platform-model` |
+| `org.statewalker.image` | `org.statewalker.image.l10n` | de, fr, ru | `apps/platform-model` |
+| `org.statewalker.notes` | `org.statewalker.notes.l10n` | fr | `apps/platform-model` |
 
 ## 6. The repository's own checks
 
@@ -332,6 +333,7 @@ statewalker-root's `subjects/platform/research/platform-module-design.md`. What 
 - The A2UI package (core.a2ui) merged into `core.kernel` as `./a2ui` and `./client`, so the core has ten packages
   (ADR minimal-core, amended).
 - `core.edge`'s interface is `edge` alone.
+- The translation sidecars are one package per fragment (`<id>.l10n`): 22 packages became 8.
 
 Proposed next, filed in this repository's issues: picked folders and OPFS prefixes named per
 application (#307), one socket admission in `core.app-runtime` (#308), the page as an object rather

@@ -1,4 +1,4 @@
-// Sidecars: a fragment's languages shipped as fragments of their own (`<id>.<locale>`). Their texts
+// Sidecars: a fragment's languages shipped as a fragment of its own (`<id>.l10n`, every locale). Their texts
 // count as the main fragment's (a language pack only fills gaps), and a runtime loads the
 // sidecars of its fragments without naming them, dropping one when the overlay excludes it.
 
@@ -33,7 +33,7 @@ test("every fragment's declared assets are in its folder, and nothing else is", 
   const out = mkdtempSync(`${tmpdir()}/assets-`);
   for (const { folder, fragment: f } of catalogFragments())
     expect(() => copyAssets(`${folder}/assets`, f, `${out}/${f.id}`)).not.toThrow();
-  expect(readdirSync(`${out}/system.workbench.l10n-fr`)).toEqual(["language.svg"]);
+  expect(readdirSync(`${out}/system.workbench.l10n/fr`)).toEqual(["language.svg"]);
 });
 
 let rt: (method: string, ...args: unknown[]) => Promise<unknown>;
@@ -46,21 +46,19 @@ beforeEach(async () => {
 });
 
 test("a runtime has the sidecars of its fragments, and drops or takes one back", async () => {
-  expect(await sidecars()).toEqual(
-    expect.arrayContaining([`${EXPLORER}.l10n-de`, `${EXPLORER}.l10n-fr`, `${EXPLORER}.l10n-ru`]),
-  );
-  expect(await sidecars()).not.toContain(`${IMAGE}.l10n-fr`); // the notes app has no images
+  expect(await sidecars()).toContain(`${EXPLORER}.l10n`);
+  expect(await sidecars()).not.toContain(`${IMAGE}.l10n`); // the notes app has no images
   await rt("install", IMAGE);
-  expect(await sidecars()).toContain(`${IMAGE}.l10n-fr`);
+  expect(await sidecars()).toContain(`${IMAGE}.l10n`);
 
-  await rt("remove", `${EXPLORER}.l10n-fr`);
-  expect(await sidecars()).not.toContain(`${EXPLORER}.l10n-fr`);
-  expect(await sidecars()).toContain(`${EXPLORER}.l10n-de`);
-  await rt("install", `${EXPLORER}.l10n-fr`);
-  expect(await sidecars()).toContain(`${EXPLORER}.l10n-fr`);
+  await rt("remove", `${EXPLORER}.l10n`);
+  expect(await sidecars()).not.toContain(`${EXPLORER}.l10n`);
+  expect(await sidecars()).toContain(`${IMAGE}.l10n`);
+  await rt("install", `${EXPLORER}.l10n`);
+  expect(await sidecars()).toContain(`${EXPLORER}.l10n`);
   // taken back as a sidecar, not as an added fragment
   expect(((await rt("describe")) as { fragments: string[] }).fragments).not.toContain(
-    `${EXPLORER}.l10n-fr`,
+    `${EXPLORER}.l10n`,
   );
 });
 

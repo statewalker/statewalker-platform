@@ -667,7 +667,7 @@ async function runBrowser() {
     await shot("6-french-menu");
     // the French sidecar's asset, served beside the page as an SVG
     const badge = await page.evaluate(() =>
-      fetch("build/fragments/system.workbench.l10n-fr/assets/language.svg").then(
+      fetch("build/fragments/system.workbench.l10n/assets/fr/language.svg").then(
         async (r) => `${r.headers.get("content-type")} ${(await r.text()).includes(">FR<")}`,
       ),
     );

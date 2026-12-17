@@ -2,9 +2,9 @@
 // is a setting (`system.l10n/locale`, set in the User scope: the profile), so it follows the
 // user across their runtimes; the runtime writes every view object, menu and dialog in it.
 //
-// A fragment's languages are its sidecars: `defineSidecar({ of, locale, messages })`, the fragment
-// `<id>.<locale>` in its own folder with a messages.json (fragments/system.explorer.l10n-fr/), loaded by any
-// runtime that has the main fragment. A fragment may also contribute bundles itself with
+// A fragment's languages are its sidecar: `defineSidecar({ of, locales, assets })`, the fragment
+// `<id>.l10n` in its own folder with a <locale>.json each (fragments/system.explorer.l10n/), loaded
+// by any runtime that has the main fragment; one language can also ship alone (`<id>.l10n-<locale>`). A fragment may also contribute bundles itself with
 // `messages(locale, texts)`, or translate another's (a language pack: `messages(locale, texts,
 // namespace)`, which only fills what the owner and its sidecars leave). English is the inline
 // text at each use. The chrome derives the keys of what fragments contribute, in
