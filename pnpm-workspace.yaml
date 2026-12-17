@@ -127,7 +127,7 @@ catalog:
   "@modelcontextprotocol/sdk": ^1.32.2
   # apps/notes' Lunora prototype (statewalker/statewalker-root#532): Lunora is alpha, pinned exactly;
   # in apps/notes only, never in a published package. `ws` bridges its sockets on the Node launch.
-  lunorash: 1.0.0-alpha.483
+  lunorash: 1.0.0-alpha.484
   "@lunora/react": 1.0.0-alpha.308
   ws: ^8.23.0
   "@types/ws": ^8.18.1
