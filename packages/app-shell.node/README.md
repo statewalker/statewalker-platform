@@ -1,6 +1,6 @@
 # @statewalker/app-shell.node
 
-An application's build and launch configurations, shared by the apps (apps/notes, apps/assistant,
+An application's build and launch configurations, shared by the old line's apps (apps/sandbox; notes, assistant and
 apps/template on the old line; statewalker/statewalker-root#623). Private: the apps of this repository
 use it from the workspace.
 
