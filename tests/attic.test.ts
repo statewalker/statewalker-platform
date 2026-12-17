@@ -26,6 +26,10 @@ const RETIRED_SHELL_LINE = [
   "inline.view.react",
 ];
 
+// The old line's published packages that apps/platform-model replaced, moved here once the old apps
+// went (statewalker-root#760, R4 and R5): attic packages and outside projects still depend on them.
+const RETIRED_OLD_LINE = ["platform.core", "platform.browser"];
+
 function manifests(
   parent: string,
 ): { dir: string; json: Record<string, Record<string, string>> }[] {
@@ -59,6 +63,12 @@ describe("packages-attic", () => {
   it("holds the retired 0.9 shell line", () => {
     const here = new Set(manifests("packages-attic").map((m) => m.dir));
     const missing = RETIRED_SHELL_LINE.filter((name) => !here.has(`packages-attic/${name}`));
+    expect(missing).toEqual([]);
+  });
+
+  it("holds the old line's published packages", () => {
+    const here = new Set(manifests("packages-attic").map((m) => m.dir));
+    const missing = RETIRED_OLD_LINE.filter((name) => !here.has(`packages-attic/${name}`));
     expect(missing).toEqual([]);
   });
 
