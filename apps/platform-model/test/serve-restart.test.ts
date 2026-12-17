@@ -4,11 +4,11 @@
 
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { fileDoStorages } from "@statewalker/core.app-shell.node";
 import { localHost } from "@statewalker/core.host.node";
 import { Mount, WriteFile } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
-import { fileDoStorages } from "../scripts/file-do-storage.ts";
 import { viaFetch } from "../scripts/scenario.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON

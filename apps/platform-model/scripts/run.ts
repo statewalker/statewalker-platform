@@ -28,11 +28,11 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
 import { createRequire } from "node:module";
 import { type Port, Subscriber, socketPort } from "@statewalker/core.app-runtime";
+import { acceptWebSocket, bridge, fileDoStorages } from "@statewalker/core.app-shell.node";
 import { localHost } from "@statewalker/core.host.node";
 import { catalog } from "../apps/catalog.ts";
 import { buildCloudflare, buildWeb, buildWorkerd, root } from "./build.ts";
 import { authVars, cellbProject } from "./cellb-project.ts";
-import { fileDoStorages } from "./file-do-storage.ts";
 import { s3Target } from "./s3-target.ts";
 import {
   type Api,
@@ -43,7 +43,6 @@ import {
   userOf,
   viaFetch,
 } from "./scenario.ts";
-import { acceptWebSocket, bridge } from "./ws-server.ts";
 
 const host = process.argv[2] ?? "node";
 
@@ -229,7 +228,7 @@ async function runCloudflare() {
   const data = `${root}data/cloudflare`;
   rmSync(data, { recursive: true, force: true });
   mkdirSync(data, { recursive: true });
-  const { folders } = await buildCloudflare();
+  const { folders } = await buildCloudflare("platform-model");
   const bin = `${root}node_modules/.bin/wrangler`;
   const args = [
     "dev",

@@ -1,6 +1,6 @@
 # @statewalker/system.files
 
-The fragment `system.files`, split out of `apps/platform-model`. PROTOTYPE fragment: files. The storage behind resources, and every operation on files. Its instance opens the project's FilesApi (the backend the project declares, src/storage/files-backends.ts: sqlite, node, opfs, local) and serves it as webrun-files-rpc; its
+The files core fragment (id `system.files`): the storage behind resources (a FilesApi per project), every files command (create, rename, copy, move, delete, upload), and the text editor as its client half.
 
 Split out of `apps/platform-model`
 ([statewalker-root#759](https://github.com/statewalker/statewalker-root/issues/759), S10).

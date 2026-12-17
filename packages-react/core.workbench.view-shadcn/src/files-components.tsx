@@ -782,7 +782,7 @@ const idOf = (s: string) =>
  * edited in place (Save when changed), Unmount, and a row to add one. What is typed stays in the
  * page until saved; `save`, `add` and `unmount` run the object's actions (the commands
  * EditMount, Mount, Unmount). A storage this browser holds is added by the page itself (it picks
- * the folder), and the page serves it (web/page-storages.ts). */
+ * the folder), and the page serves it (page-storages.ts). */
 export function MountsTable(p: ComponentProps) {
   const { client, surfaceId } = p;
   const model = useModel(client, surfaceId);

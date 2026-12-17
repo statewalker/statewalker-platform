@@ -11,7 +11,7 @@
 import { createServer } from "node:http";
 import { loadProject } from "@statewalker/cellb/node";
 import { socketPort } from "@statewalker/core.app-runtime";
-import { acceptWebSocket, bridge } from "./ws-server.ts";
+import { acceptWebSocket, bridge } from "@statewalker/core.app-shell.node";
 
 const [folder, data, port = "8797"] = process.argv.slice(2);
 if (!folder || !data) throw new Error("usage: cellb-server.ts <project folder> <data dir> [port]");

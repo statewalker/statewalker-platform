@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The fragment `system.explorer`, split out of `apps/platform-model`. PROTOTYPE fragment: explorer. The layouts of files: the Explorer (a tree or a list), File Properties and file panels as view objects shared by every connection (views.ts), the menus and keys that run the files fragment's commands on what is picked there (menus.ts), and its settings",
+  "description": "The explorer core fragment (id `system.explorer`): the projects' files as a tree view object, its menus and keys, and the commands that reveal, refresh and collapse it.",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },

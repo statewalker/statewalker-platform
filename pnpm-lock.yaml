@@ -60,9 +60,6 @@ catalogs:
     '@json-render/react':
       specifier: ^0.22.0
       version: 0.22.0
-    '@lezer/common':
-      specifier: ^1.5.6
-      version: 1.5.6
     '@lezer/highlight':
       specifier: ^1.2.5
       version: 1.2.5
@@ -692,6 +689,9 @@ importers:
       '@statewalker/core.app-runtime':
         specifier: workspace:^
         version: link:../../packages/core.app-runtime
+      '@statewalker/core.app-shell.node':
+        specifier: workspace:^
+        version: link:../../packages/core.app-shell.node
       '@statewalker/core.code-editor.browser':
         specifier: workspace:^
         version: link:../../packages/core.code-editor.browser
@@ -834,69 +834,18 @@ importers:
         specifier: workspace:^
         version: link:../../packages-react/ui.view.shadcn
     devDependencies:
-      '@a2ui/web_core':
-        specifier: 'catalog:'
-        version: 0.15.0
       '@aws-sdk/client-s3':
         specifier: 'catalog:'
         version: 3.1186.0
       '@biomejs/biome':
         specifier: catalog:platform
         version: 2.6.11
-      '@codemirror/commands':
-        specifier: 'catalog:'
-        version: 6.11.1
-      '@codemirror/lang-css':
-        specifier: 'catalog:'
-        version: 6.3.1
-      '@codemirror/lang-html':
-        specifier: 'catalog:'
-        version: 6.4.12
-      '@codemirror/lang-javascript':
-        specifier: 'catalog:'
-        version: 6.2.5
-      '@codemirror/lang-json':
-        specifier: 'catalog:'
-        version: 6.0.2
-      '@codemirror/lang-markdown':
-        specifier: 'catalog:'
-        version: 6.5.2
-      '@codemirror/language':
-        specifier: 'catalog:'
-        version: 6.13.1
-      '@codemirror/search':
-        specifier: 'catalog:'
-        version: 6.7.3
-      '@codemirror/state':
-        specifier: 'catalog:'
-        version: 6.7.6
-      '@codemirror/view':
-        specifier: 'catalog:'
-        version: 6.43.15
       '@embedpdf/snippet':
         specifier: 'catalog:'
         version: 2.15.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(svelte@5.60.0)(vue@3.5.47(typescript@7.0.2))
-      '@lezer/common':
-        specifier: 'catalog:'
-        version: 1.5.6
-      '@lezer/highlight':
-        specifier: 'catalog:'
-        version: 1.2.5
-      '@lezer/javascript':
-        specifier: 'catalog:'
-        version: 1.5.6
       '@modelcontextprotocol/sdk':
         specifier: 'catalog:'
         version: 1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.6)
-      '@portabletext/editor':
-        specifier: 'catalog:'
-        version: 8.3.0(@types/react@19.3.0)(react@19.3.1)
-      '@portabletext/markdown':
-        specifier: 'catalog:'
-        version: 2.9.7
-      '@portabletext/toolbar':
-        specifier: 'catalog:'
-        version: 9.0.32(@portabletext/editor@8.3.0(@types/react@19.3.0)(react@19.3.1))(@types/react@19.3.0)(react@19.3.1)
       '@sqlite.org/sqlite-wasm':
         specifier: 'catalog:'
         version: 3.54.1-build1
@@ -912,42 +861,15 @@ importers:
       '@statewalker/httpeers-bridge':
         specifier: 'catalog:'
         version: 0.5.0
-      '@statewalker/httpeers-core':
-        specifier: 'catalog:'
-        version: 0.1.4
       '@statewalker/webrun-biscuit':
         specifier: catalog:platform
         version: 0.3.1
       '@statewalker/webrun-files':
         specifier: 'catalog:'
         version: 0.12.1
-      '@statewalker/webrun-files-browser':
-        specifier: 'catalog:'
-        version: 0.12.1
-      '@statewalker/webrun-files-composite':
-        specifier: 'catalog:'
-        version: 0.12.1
       '@statewalker/webrun-files-mem':
         specifier: 'catalog:'
         version: 0.12.1
-      '@statewalker/webrun-files-node':
-        specifier: 'catalog:'
-        version: 0.12.1
-      '@statewalker/webrun-files-rpc':
-        specifier: 'catalog:'
-        version: 0.3.1
-      '@statewalker/webrun-files-s3':
-        specifier: 'catalog:'
-        version: 0.12.2(@aws-sdk/client-s3@3.1186.0)
-      '@statewalker/webrun-files-sqlite':
-        specifier: 'catalog:'
-        version: 0.13.3
-      '@statewalker/webrun-views':
-        specifier: 'catalog:'
-        version: 0.3.0
-      '@statewalker/webrun-views-react':
-        specifier: 'catalog:'
-        version: 0.5.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tailwindcss/cli':
         specifier: 'catalog:'
         version: 4.3.5
@@ -960,42 +882,15 @@ importers:
       '@types/react-dom':
         specifier: 'catalog:'
         version: 19.3.0(@types/react@19.3.0)
-      class-variance-authority:
-        specifier: 'catalog:'
-        version: 0.7.1
-      clsx:
-        specifier: 'catalog:'
-        version: 2.1.1
       dockview-react:
         specifier: 'catalog:'
         version: 8.9.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      esbuild:
-        specifier: 'catalog:'
-        version: 0.28.2
       jpeg-js:
         specifier: 'catalog:'
         version: 0.4.4
-      lucide-react:
-        specifier: 'catalog:'
-        version: 1.78.0(@types/react@19.3.0)(react@19.3.1)
-      marked:
-        specifier: 'catalog:'
-        version: 16.4.2
       playwright-core:
         specifier: 'catalog:'
         version: 1.63.0
-      react:
-        specifier: 'catalog:'
-        version: 19.3.1
-      react-dom:
-        specifier: 'catalog:'
-        version: 19.3.1(react@19.3.1)
-      rolldown:
-        specifier: 'catalog:'
-        version: 1.5.0
-      tailwind-merge:
-        specifier: 'catalog:'
-        version: 3.7.1
       tailwindcss:
         specifier: 'catalog:'
         version: 4.3.5
@@ -3722,6 +3617,43 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.0.3(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/core.app-shell.node:
+    dependencies:
+      '@statewalker/cellb':
+        specifier: catalog:platform
+        version: 0.26.0(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@24.19.5))(typescript@7.0.2)
+      '@statewalker/core.app-runtime':
+        specifier: workspace:^
+        version: link:../core.app-runtime
+      '@statewalker/core.host.workerd':
+        specifier: workspace:^
+        version: link:../core.host.workerd
+      '@statewalker/core.kernel':
+        specifier: workspace:^
+        version: link:../core.kernel
+      '@statewalker/db-sqlite-do':
+        specifier: 'catalog:'
+        version: 0.1.4
+      rolldown:
+        specifier: 'catalog:'
+        version: 1.5.0
+    devDependencies:
+      '@types/node':
+        specifier: catalog:platform
+        version: 24.19.5
+      rimraf:
+        specifier: 'catalog:'
+        version: 6.1.5
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.3(@types/node@24.19.5)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   packages/core.code-editor.browser:
     dependencies:
