@@ -1,0 +1,60 @@
+// An application's page served from Node (statewalker/statewalker-root#763, template; out of
+// apps/platform-model's scripts/run.ts, which the platform review lists as generic code an app
+// should not carry): the files of its `web/`, the JSON API and login answered by the host's
+// `fetch`, nothing outside `web/`.
+
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, expect, test } from "vitest";
+import { servePage } from "../src/serve-page.js";
+
+const closing: { close(): void }[] = [];
+afterEach(() => {
+  for (const s of closing.splice(0)) s.close();
+});
+
+async function app() {
+  const root = mkdtempSync(join(tmpdir(), "serve-page-"));
+  mkdirSync(join(root, "web/build"), { recursive: true });
+  writeFileSync(join(root, "web/index.html"), "<!doctype html><title>t</title>");
+  writeFileSync(join(root, "web/build/app.js"), "export {}");
+  writeFileSync(join(root, "secret.txt"), "not served");
+  const seen: string[] = [];
+  const server = await servePage({
+    root,
+    port: 0,
+    fetch: async (req) => {
+      seen.push(`${req.method} ${new URL(req.url).pathname} ${await req.text()}`);
+      return Response.json({ ok: true });
+    },
+  });
+  closing.push(server);
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  return { base, seen };
+}
+
+test("serves web/: the page at /, its build with its type", async () => {
+  const { base } = await app();
+  const page = await fetch(`${base}/`);
+  expect(page.headers.get("content-type")).toBe("text/html");
+  expect(await page.text()).toContain("<title>t</title>");
+  const js = await fetch(`${base}/build/app.js`);
+  expect(js.headers.get("content-type")).toBe("text/javascript");
+  expect((await fetch(`${base}/build/none.js`)).status).toBe(404);
+});
+
+test("nothing outside web/, however the path is spelled", async () => {
+  const { base } = await app();
+  for (const path of ["/../secret.txt", "/%2e%2e/secret.txt", "/build/..%2f..%2fsecret.txt"])
+    expect((await fetch(`${base}${path}`)).status, path).toBe(404);
+});
+
+test("the JSON API and login go to the host's fetch, with their bodies", async () => {
+  const { base, seen } = await app();
+  const api = await fetch(`${base}/api/runtime/alice%2Fx/run`, { method: "POST", body: "[1]" });
+  expect(await api.json()).toEqual({ ok: true });
+  await fetch(`${base}/auth/login`, { method: "POST", body: "{}" });
+  expect(seen).toEqual(["POST /api/runtime/alice%2Fx/run [1]", "POST /auth/login {}"]);
+});
