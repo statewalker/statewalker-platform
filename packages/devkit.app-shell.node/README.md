@@ -11,7 +11,7 @@ It is not in the core: it is the platform's tooling, family `devkit` (the human'
   - `buildWeb()`: `web/build`, the page, the fragments' client halves (with the entries a half declares, `client.entries`: `fragments/<id>/<name>.js`, a page an iframe loads) and assets, CellB's worker host, the Worker for the browser, and the `vendor` files the page loads at run time;
   - `buildCloudflare(prefix)`: `cloudflare/`, the app runtime's Worker and one Worker per fragment with a server half, each with its `wrangler.json`.
 - `servePage({ root, port, fetch, connect })`: the application's `web/` served on 127.0.0.1 (nothing outside it), the JSON API and login (`/api/…`, `/auth/…`) answered by the host's `fetch`, and the page's connections (`/ws/<runtime|events|storage>/<name>`) bridged to the runtime's end `connect` gives.
-- `copyAssets` (a fragment's declared asset files; one missing or undeclared fails the build); `webInputs` (the page build's inputs); `acceptWebSocket` and `bridge` (a Node server's WebSocket upgrade, relayed to the runtime's end of a connection); `fileDoStorages(dir)` (one SQLite file per Durable Object key, for `localHost`'s `storage`).
+- `copyAssets` (a fragment's declared asset files, a multi-locale sidecar's in a folder per locale; one missing or undeclared fails the build); `webInputs` (the page build's inputs); `acceptWebSocket` and `bridge` (a Node server's WebSocket upgrade, relayed to the runtime's end of a connection); `fileDoStorages(dir)` (one SQLite file per Durable Object key, for `localHost`'s `storage`).
 
 ## Requires
 

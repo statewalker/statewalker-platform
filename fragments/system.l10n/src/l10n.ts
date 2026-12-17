@@ -62,7 +62,7 @@ export function assetUrl(
     localeChain(locale)
       .map((l) => ours.find((a) => a.locale && same(a.locale, l)))
       .find(Boolean) ?? ours.find((a) => !a.locale);
-  return found && `fragments/${found.source}/assets/${file}`;
+  return found && `fragments/${found.source}/assets/${found.dir ? `${found.dir}/` : ""}${file}`;
 }
 
 export class WorkspaceL10n implements L10nApi {
