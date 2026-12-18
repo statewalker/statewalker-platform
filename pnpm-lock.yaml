@@ -1081,6 +1081,9 @@ importers:
       '@statewalker/fragment.notes-export':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.notes-export
+      '@statewalker/fragment.notes-export.l10n':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.notes-export.l10n
       '@statewalker/fragment.notes.l10n':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.notes.l10n
@@ -1099,6 +1102,12 @@ importers:
       '@statewalker/system.files.l10n':
         specifier: workspace:^
         version: link:../../fragments/system.files.l10n
+      '@statewalker/system.jobs':
+        specifier: workspace:^
+        version: link:../../fragments/system.jobs
+      '@statewalker/system.jobs.l10n':
+        specifier: workspace:^
+        version: link:../../fragments/system.jobs.l10n
       '@statewalker/system.l10n':
         specifier: workspace:^
         version: link:../../fragments/system.l10n

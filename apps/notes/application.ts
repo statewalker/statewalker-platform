@@ -7,6 +7,7 @@ import { ID as NOTES, ShowNotes } from "@statewalker/fragment.notes/api";
 import { ID as PDF } from "@statewalker/fragment.pdf/api";
 import { ID as EXPLORER, ShowExplorer } from "@statewalker/system.explorer/api";
 import { ID as FILES } from "@statewalker/system.files/api";
+import { ID as JOBS } from "@statewalker/system.jobs/api";
 import { ID as L10N } from "@statewalker/system.l10n/api";
 import { ID as WORKBENCH } from "@statewalker/system.workbench/api";
 
@@ -14,7 +15,8 @@ export const notesApp: Application = {
   id: "org.statewalker.app.notes",
   version: "1.0.0",
   title: "Notes",
-  fragments: [FILES, L10N, WORKBENCH, MARKDOWN, EXPLORER, PDF, NOTES],
+  // system.jobs: the jobs of its fragments (notes-export's, once installed) for their starters
+  fragments: [FILES, L10N, WORKBENCH, JOBS, MARKDOWN, EXPLORER, PDF, NOTES],
   branding: { title: "Notes", accent: "#2f6fde" },
   settings: { [`${MARKDOWN}/theme`]: "notes-light" },
   // its initial layout: the views its page opens, in order (statewalker-platform#340)

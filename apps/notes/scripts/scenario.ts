@@ -67,6 +67,7 @@ import {
   THEME_SETTING,
   ToggleTheme,
 } from "@statewalker/system.workbench/api";
+import { exportJobScenario } from "./scenario-export.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON, checked by the asserts
 type Json = any;
@@ -86,6 +87,7 @@ export async function scenario({
   restart,
   mounts = [],
   edge,
+  host,
   log = console.log,
 }: {
   api: Api;
@@ -96,6 +98,8 @@ export async function scenario({
   mounts?: Mounted[];
   /** The edge itself, for the MCP step (16): its requests, and a session token per user. */
   edge?: { fetch: Fetcher; login: (user: string) => Promise<string> };
+  /** The host's name (`HostRun.host`): the cloudflare host does not restart a job (step 18). */
+  host?: string;
   log?: (line: string) => void;
 }) {
   const rt = (name: string, method: string, ...args: unknown[]) =>
@@ -122,6 +126,7 @@ export async function scenario({
     "system.files",
     "system.l10n",
     "system.workbench",
+    "system.jobs",
     "org.statewalker.markdown",
     "system.explorer",
     "org.statewalker.pdf",
@@ -821,6 +826,9 @@ export async function scenario({
   await rt(S, "restoreRuntime");
   assert.equal((await rt(S, "describe")).removed, undefined);
   show("restored", (await rt(S, "describe")).id);
+
+  step("18. The notes export as a job: a batch per step, across a restart; followed, cancelled");
+  await exportJobScenario({ api, restart, host, log });
 
   log("\nOK: every step passed");
 }
