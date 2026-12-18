@@ -493,3 +493,59 @@ test("a rule set after a build takes the narrowed source's output away without a
   expect(await exists(app, `${SITE}/build/x.txt`)).toBe(false);
   expect(await text(app, `${SITE}/build/a.txt`)).toBe("ONE\n");
 });
+
+/** alice's own file in the output folder, hidden from bob, and bob's source of that name: its
+ * output is left unbuilt (#373). */
+async function kept() {
+  const app = await project();
+  await app.ok(app.alice, Build, { project: "site" });
+  await app.write(app.alice, `${SITE}/build/q3.txt`, "alice's\n");
+  await app.h.api("runtime", "alice/build", "setRules", [
+    { path: `${SITE}/build/q3.txt`, mode: "hidden", user: "bob" },
+  ]);
+  await app.write(app.bob, `${SITE}/q3.txt`, "bob's\n");
+  await until(async () => (await problems(app, app.alice)).length > 0);
+  return app;
+}
+
+const problems = async (app: App, token: string) =>
+  (await app.ok<{ problems: ProjectProblem[] }>(token, ListProblems, { project: "site" })).problems;
+
+const removeFile = (app: App, uri: string) =>
+  app.ok(app.alice, { id: "system.files/delete" }, { uri, confirm: false });
+
+test("an output left unbuilt is built once the file in its way is removed, its warning gone (#411)", async () => {
+  const app = await kept();
+  expect(await text(app, `${SITE}/build/q3.txt`)).toBe("alice's\n");
+  // alice removes her file: the change stream builds bob's output there, with no Build command
+  await removeFile(app, `${SITE}/build/q3.txt`);
+  await until(async () => (await exists(app, `${SITE}/build/q3.txt`)) || undefined);
+  await until(async () => (await text(app, `${SITE}/build/q3.txt`)) === "BOB'S\n");
+  await until(async () => (await problems(app, app.alice)).length === 0);
+  expect((await status(app))[0]).toMatchObject({ state: "ok", problems: 0 });
+});
+
+test("an output left unbuilt is remembered after the runtime sleeps, and built on Build once free (#411)", async () => {
+  const app = await kept();
+  await app.h.sleep();
+  // the warning is read back with no build
+  expect(await problems(app, app.alice)).toEqual([
+    expect.objectContaining({ path: "build/q3.txt", severity: "warning" }),
+  ]);
+  expect(await problems(app, app.bob)).toEqual([]);
+  // removed while nothing listens (a fresh wake: no build ran yet): Build looks again
+  await app.h.sleep();
+  await removeFile(app, `${SITE}/build/q3.txt`);
+  await app.ok(app.alice, Build, { project: "site" });
+  expect(await text(app, `${SITE}/build/q3.txt`)).toBe("BOB'S\n");
+  expect(await problems(app, app.alice)).toEqual([]);
+});
+
+test("Clean forgets an output left unbuilt: no stale warning after it (#411)", async () => {
+  const app = await kept();
+  await app.ok(app.alice, CleanBuild, { project: "site" });
+  expect(await problems(app, app.alice)).toEqual([]);
+  await app.h.sleep();
+  expect(await problems(app, app.alice)).toEqual([]);
+  expect(await text(app, `${SITE}/build/q3.txt`)).toBe("alice's\n");
+});
