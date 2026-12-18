@@ -83,14 +83,19 @@ export const OpenJob = commandToken<{ job: string }, Shown>(`${ID}/open`, {
 /** A member's Jobs list (`params.user`: the runtime's view hub serves it to that member alone). */
 export const JOBS_TYPE = `${ID}/jobs`;
 export const JOBS_VIEW_PREFIX = "jobs-";
-const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9-]+/g, "-");
-export const jobsView = (user: string) => `${JOBS_VIEW_PREFIX}${slug(user)}`;
+/** Users and job ids are encoded without loss (as the workbench's `dialogsView`): two members
+ * never share a view. */
+const enc = (s: string) => encodeURIComponent(s);
+export const jobsView = (user: string) => `${JOBS_VIEW_PREFIX}${enc(user)}`;
 
 /** A member's view of one job. */
 export const JOB_TYPE = `${ID}/job`;
 export const JOB_VIEW_PREFIX = "job-";
-export const jobView = (user: string, job: string) =>
-  `${JOB_VIEW_PREFIX}${slug(user)}--${slug(job)}`;
+/** ":" separates the member from the job: `encodeURIComponent` escapes it in both. */
+export const jobView = (user: string, job: string) => `${JOB_VIEW_PREFIX}${enc(user)}:${enc(job)}`;
+/** Whether view `id` is a member's view of job `job`. */
+export const isJobView = (id: string, job: string) =>
+  id.startsWith(JOB_VIEW_PREFIX) && id.endsWith(`:${enc(job)}`);
 
 /** The client half's components (client/client.tsx). */
 export const JOBS_PANEL = "JobsList";
