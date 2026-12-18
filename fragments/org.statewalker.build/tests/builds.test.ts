@@ -352,11 +352,22 @@ test("no file in the folder can claim it: a folder with others' files is refused
 test("in the build's own folder, a build never overwrites or removes a file it did not write", async () => {
   const app = await project();
   await app.ok(app.alice, Build, { project: "site" });
+  // a build that ended after `at`, and nothing running: the builds started so far are done
+  const doneAfter = async (at: number) => {
+    const s = (await status(app))[0];
+    return s?.state === "ok" && (s.at ?? 0) > at ? s : undefined;
+  };
+  const at = async () => (await status(app))[0]?.at ?? 0;
   // alice puts a file of her own in the output folder, hidden from bob
   await app.write(app.alice, `${SITE}/build/q3.txt`, "alice's\n");
+  const beforeRule = await at();
   await app.h.api("runtime", "alice/build", "setRules", [
     { path: `${SITE}/build/q3.txt`, mode: "hidden", user: "bob" },
   ]);
+  // the rule change builds the project again (#367): let that build end first, so that only the
+  // build of bob's write is left to wait for
+  await until(() => doneAfter(beforeRule));
+  const beforeBob = await at();
   // bob writes a source of that name: its output would overwrite hers; it is left unbuilt. The
   // build does not fail and nothing is said at his source: he cannot tell her file is there
   // (#373); alice, who reads it, is told at her file
@@ -364,11 +375,8 @@ test("in the build's own folder, a build never overwrites or removes a file it d
   const problemsOf = async (token: string) =>
     (await app.ok<{ problems: ProjectProblem[] }>(token, ListProblems, { project: "site" }))
       .problems;
-  // the rule set above starts a build of its own (#367), and bob's write another: the warning
-  // may come from the first while the second still runs, so wait for both to be done
-  await until(
-    async () => (await problemsOf(app.alice)).length > 0 && (await status(app))[0]?.state === "ok",
-  );
+  // the build of bob's write ended, with alice's warning
+  await until(async () => (await doneAfter(beforeBob)) && (await problemsOf(app.alice)).length > 0);
   expect((await status(app, app.bob))[0]).toMatchObject({ state: "ok", problems: 0, errors: 0 });
   expect((await status(app))[0]).toMatchObject({ problems: 1, errors: 0 });
   expect(await text(app, `${SITE}/build/q3.txt`)).toBe("alice's\n");
