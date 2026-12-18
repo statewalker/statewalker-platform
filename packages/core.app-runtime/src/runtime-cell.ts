@@ -478,7 +478,8 @@ interface Active {
   /** fragment id -> its runtime half's listeners of its instance's events (`f.on`) */
   listeners: Map<string, Set<(event: unknown) => void>>;
   /** Its fragments' `start`s, run once it is the runtime's (`#activate`), and what stops them. */
-  starts: (() => (() => void) | undefined)[];
+  /** Each fragment's `start`, with the fragment it is. */
+  starts: { fragment: string; start: () => (() => void) | undefined }[];
   stops: (() => void)[];
 }
 
@@ -705,6 +706,9 @@ export class RuntimeCell {
     return this.#active.workspace;
   }
 
+  /** The fragment whose `start` runs now (#activate), if one does. */
+  #starting: string | undefined;
+
   /** Stops what the fragments' `start`s of a workspace no longer the runtime's began. */
   #deactivate(active: Active | undefined) {
     for (const stop of active?.stops.splice(0) ?? [])
@@ -717,12 +721,16 @@ export class RuntimeCell {
 
   /** Runs the fragments' `start`s of the workspace that is now the runtime's. */
   #activate(active: Active) {
-    for (const start of active.starts)
+    for (const { fragment, start } of active.starts)
       try {
+        // what the fragment provides while it starts is its own (`Jobs.provide`)
+        this.#starting = fragment;
         const stop = start();
         if (stop) active.stops.push(stop);
       } catch (e) {
         console.error("A fragment's start failed:", e);
+      } finally {
+        this.#starting = undefined;
       }
   }
 
@@ -758,7 +766,7 @@ export class RuntimeCell {
         { workspace, runtime },
         listen(fragment.id),
       );
-      if (start) starts.push(start);
+      if (start) starts.push({ fragment: fragment.id, start });
     }
     checkRequires(registry, fragments);
     workspace.onChange((uri) => {
@@ -1413,7 +1421,17 @@ export class RuntimeCell {
           offSources();
         };
       },
-      provide: (source) => sources.provide(source),
+      // a fragment provides its own jobs only, from its own `start`: never another fragment's
+      provide: (source) => {
+        const starting = this.#starting;
+        if (!starting || String(source?.fragment) !== starting)
+          throw new Error(
+            starting
+              ? `${starting} may provide its own jobs only, not ${String(source?.fragment)}'s`
+              : "Jobs are provided from a fragment's start only",
+          );
+        return sources.provide(source);
+      },
     };
   }
 

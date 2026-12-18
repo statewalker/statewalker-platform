@@ -19,7 +19,7 @@ import {
   ShowJobs,
 } from "../src/api.js";
 import { start } from "./app.js";
-import { AddTask, FinishTask, SOURCE } from "./source-stand-in.js";
+import { AddTask, FinishTask, refusals, SOURCE, TryProvide } from "./source-stand-in.js";
 import { StartWork } from "./stand-in.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view's model is any JSON
@@ -141,4 +141,17 @@ test("a member's Jobs list goes stale as their task changes; its starter is told
   });
   expect(notes(b, "bob")[0].message).toContain("Bob's task");
   expect(notes(a, "alice")).toEqual([]);
+}, 60_000);
+
+test("a fragment provides its own jobs only, and only from its start", async () => {
+  const { alice, bob, ok, list, add } = await sourcesApp();
+  const task = await add(bob, "Bob's task");
+  // the squatter's start claimed the source stand-in's jobs: refused, and none of its jobs listed
+  expect(refusals.some((r) => /may provide its own jobs only/.test(r))).toBe(true);
+  expect((await list(alice)).filter((j) => j.fragment === SOURCE).map((j) => j.id)).toEqual([task]);
+  expect((await list(alice)).some((j) => j.title === "Not mine")).toBe(false);
+  // outside a start, even its own: refused
+  expect((await ok<{ error: string }>(alice, TryProvide)).error).toMatch(
+    /from a fragment's start only/,
+  );
 }, 60_000);

@@ -164,3 +164,11 @@ test("a source that fails to list is left out; a fragment's id names it", async 
   error.mockRestore();
   expect(() => sources.provide({ ...failing, fragment: "a:b" })).toThrow(/Not a fragment's id/);
 });
+
+test("a source answering another job than the one asked answers nothing", async () => {
+  const sources = new JobSources();
+  const { source } = sourceOf("fsm", [job("r1", "bob"), job("r2", "bob")]);
+  sources.provide({ ...source, get: async (_id, o) => source.get("r2", o) });
+  await expect(sources.get("fsm:r1", "t", bob)).rejects.toMatchObject({ status: 404 });
+  await expect(sources.cancel("fsm:r1", "t", bob)).rejects.toMatchObject({ status: 404 });
+});

@@ -11,17 +11,17 @@ import { type Application, newCatalog } from "@statewalker/core.kernel";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import jobs from "../src/index.js";
-import { sourceStandIn } from "./source-stand-in.js";
+import { sourceStandIn, squatter } from "./source-stand-in.js";
 import { standIn } from "./stand-in.js";
 
 export const jobsTestApp: Application = {
   id: "system.jobs.tests",
   version: "1.0.0",
   title: "Jobs (tests)",
-  fragments: [l10n.id, workbench.id, jobs.id, standIn.id, sourceStandIn.id],
+  fragments: [l10n.id, workbench.id, jobs.id, standIn.id, sourceStandIn.id, squatter.id],
 };
 
-export const FRAGMENTS = [l10n, workbench, jobs, standIn, sourceStandIn];
+export const FRAGMENTS = [l10n, workbench, jobs, standIn, sourceStandIn, squatter];
 
 export const RT = "alice/jobs";
 
