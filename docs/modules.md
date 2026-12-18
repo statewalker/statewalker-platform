@@ -378,6 +378,23 @@ and `scripts/phone.ts`, the page by clicks; `serve`), `tests/` (22 files).
 sidecars), `org.statewalker.markdown`, `.portable-text`, `.image`, `.javascript`, `.pdf`.
 **Used by.** Nobody: an application.
 
+### apps/file-sync
+
+**Meaning.** The file-sync application (statewalker/statewalker-root#861): peers share folders and
+keep them in sync, as a configuration of fragments: the files, the explorer, `system.peers`,
+`org.statewalker.git`, `org.statewalker.peershare` and `org.statewalker.file-sync`, with its hosts,
+its page and its tests.
+
+**Entry points.** `src/hosts/entry-*.ts`, `web/main.tsx`, `scripts/build.ts`, `scripts/machines.ts`
+(machines on one HTTPeers mesh, each a Node host), `scripts/run.ts` (`browser`: its layout;
+`node`: `scripts/file-sync.ts`, two peers' pages in Chromium on their Node hosts; `serve`;
+`screenshots`), `tests/`.
+**Uses.** `core.kernel`, `core.app-runtime`, the three hosts, `core.workbench.view-shadcn`,
+`devkit.app-shell.node`, `system.files`, `system.explorer`, `system.l10n`, `system.workbench`,
+`system.peers`, `org.statewalker.git`, `org.statewalker.peershare` (with their sidecars),
+`org.statewalker.file-sync`; `httpeers-access`, `httpeers-bridge` (the machines' mesh).
+**Used by.** Nobody: an application.
+
 ### apps/peershare
 
 **Meaning.** The PeerShare application (sandclaw's PeerShare, #326): the files, the explorer and
@@ -455,7 +472,7 @@ package per language). Each depends on `core.kernel` and its host fragment (for 
 | `org.statewalker.image` | `org.statewalker.image.l10n` | de, fr, ru | `apps/files`, `apps/chat`, `apps/notes` (offered) |
 | `org.statewalker.notes` | `org.statewalker.notes.l10n` | fr | `apps/notes` |
 | `org.statewalker.chat` | `org.statewalker.chat.l10n` | de, fr, ru | `apps/chat` |
-| `org.statewalker.git` | `org.statewalker.git.l10n` | de, fr, ru | — (no application lists the git fragment yet) |
+| `org.statewalker.git` | `org.statewalker.git.l10n` | de, fr, ru | `apps/file-sync` |
 | `org.statewalker.search` | `org.statewalker.search.l10n` | de, fr, ru | `apps/chat` |
 | `org.statewalker.wiki` | `org.statewalker.wiki.l10n` | de, fr, ru | `apps/chat` |
 | `org.statewalker.peershare` | `org.statewalker.peershare.l10n` | de, fr, ru | `apps/peershare` |

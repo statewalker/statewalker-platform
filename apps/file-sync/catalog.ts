@@ -1,0 +1,45 @@
+// What the file-sync application's hosts can run: the application, every fragment it names, with
+// their languages (one translation sidecar per fragment, with every locale), bundled with the
+// Worker. `catalogWith(fileSync)` puts another file-sync fragment in it (`fileSync({ mesh })`:
+// several machines in one process, each on its own side of a mesh); the default one uses the
+// mesh the host's entry joined (@statewalker/fragment.file-sync/host).
+
+import { type AnyFragment, newCatalog } from "@statewalker/core.kernel";
+import fileSync from "@statewalker/fragment.file-sync";
+import git from "@statewalker/fragment.git";
+import gitTexts from "@statewalker/fragment.git.l10n";
+import peershare from "@statewalker/fragment.peershare";
+import peershareTexts from "@statewalker/fragment.peershare.l10n";
+import explorer from "@statewalker/system.explorer";
+import explorerTexts from "@statewalker/system.explorer.l10n";
+import files from "@statewalker/system.files";
+import filesTexts from "@statewalker/system.files.l10n";
+import l10n from "@statewalker/system.l10n";
+import l10nTexts from "@statewalker/system.l10n.l10n";
+import peers from "@statewalker/system.peers";
+import workbench from "@statewalker/system.workbench";
+import workbenchTexts from "@statewalker/system.workbench.l10n";
+import { fileSyncApp } from "./application.ts";
+
+export const catalogWith = (sync: AnyFragment) =>
+  newCatalog(
+    [fileSyncApp],
+    [
+      sync,
+      git,
+      peershare,
+      peers,
+      explorer,
+      files,
+      l10n,
+      workbench,
+      gitTexts,
+      peershareTexts,
+      explorerTexts,
+      filesTexts,
+      l10nTexts,
+      workbenchTexts,
+    ],
+  );
+
+export const catalog = catalogWith(fileSync);

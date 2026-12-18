@@ -1,0 +1,57 @@
+{
+  "name": "@statewalker/file-sync.app",
+  "private": true,
+  "type": "module",
+  "description": "",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check --write --unsafe .",
+    "lint:check": "biome check .",
+    "build": "node scripts/build.ts",
+    "serve": "node scripts/run.ts serve",
+    "browser": "node scripts/run.ts browser",
+    "screenshots": "node scripts/run.ts screenshots",
+    "node": "node scripts/run.ts node"
+  },
+  "dependencies": {
+    "@statewalker/core.app-runtime": "workspace:^",
+    "@statewalker/core.host.browser": "workspace:^",
+    "@statewalker/core.host.node": "workspace:^",
+    "@statewalker/core.host.workerd": "workspace:^",
+    "@statewalker/core.kernel": "workspace:^",
+    "@statewalker/core.workbench.view-shadcn": "workspace:^",
+    "@statewalker/devkit.app-shell.node": "workspace:^",
+    "@statewalker/fragment.file-sync": "workspace:^",
+    "@statewalker/fragment.git": "workspace:^",
+    "@statewalker/fragment.git.l10n": "workspace:^",
+    "@statewalker/fragment.peershare": "workspace:^",
+    "@statewalker/fragment.peershare.l10n": "workspace:^",
+    "@statewalker/system.explorer": "workspace:^",
+    "@statewalker/system.explorer.l10n": "workspace:^",
+    "@statewalker/system.files": "workspace:^",
+    "@statewalker/system.files.l10n": "workspace:^",
+    "@statewalker/system.l10n": "workspace:^",
+    "@statewalker/system.l10n.l10n": "workspace:^",
+    "@statewalker/system.peers": "workspace:^",
+    "@statewalker/system.workbench": "workspace:^",
+    "@statewalker/system.workbench.l10n": "workspace:^"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "catalog:",
+    "@sqlite.org/sqlite-wasm": "catalog:",
+    "@statewalker/httpeers-access": "catalog:",
+    "@statewalker/httpeers-bridge": "catalog:",
+    "@tailwindcss/cli": "catalog:",
+    "@types/node": "catalog:platform",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "playwright-core": "catalog:",
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}
