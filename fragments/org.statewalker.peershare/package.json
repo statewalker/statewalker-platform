@@ -32,9 +32,10 @@
       "default": "./dist/api.js"
     },
     "./session": {
-      "types": "./client/session.ts",
-      "source": "./client/session.ts",
-      "default": "./client/session.ts"
+      "source": "./src/session.ts",
+      "types": "./dist/session.d.ts",
+      "import": "./dist/session.js",
+      "default": "./dist/session.js"
     }
   },
   "files": [

@@ -7,29 +7,11 @@
 import { asAgent } from "@statewalker/core.access";
 import "@statewalker/core.host.node/backends";
 import { localHost } from "@statewalker/core.host.node";
-import {
-  type AnyFragment,
-  type Application,
-  type MountDeclaration,
-  newCatalog,
-} from "@statewalker/core.kernel";
-import build from "@statewalker/fragment.build";
-import modules from "@statewalker/fragment.build-modules";
-import files from "@statewalker/system.files";
+import { type AnyFragment, type MountDeclaration, newCatalog } from "@statewalker/core.kernel";
 import { WriteFile } from "@statewalker/system.files/api";
-import l10n from "@statewalker/system.l10n";
-import workbench from "@statewalker/system.workbench";
-import preview from "../src/index.js";
+import { FRAGMENTS, previewTestApp } from "./app-catalog.js";
 
-export const previewTestApp: Application = {
-  id: "org.statewalker.preview.tests",
-  version: "1.0.0",
-  title: "Preview (tests)",
-  fragments: [l10n.id, workbench.id, files.id, build.id, modules.id, preview.id],
-  hosting: { crossOriginIsolated: true },
-};
-
-export const FRAGMENTS: AnyFragment[] = [l10n, workbench, files, build, modules, preview];
+export { FRAGMENTS, previewTestApp };
 export const RT = "alice/preview";
 
 export interface Reply<T> {

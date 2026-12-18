@@ -366,8 +366,9 @@ export class Builds {
   async #localize(entry: Entry): Promise<void> {
     const ws = this.#ws;
     if (!ws.registry.has(L10n.id)) return;
-    const t = await ws.require(L10n).translator(entry.spec.id);
-    entry.info.title = t("builder.title", entry.spec.title ?? entry.spec.id);
+    // the builder fragment's own text (its sidecar has it), not this fragment's
+    const ofBuilder = await ws.require(L10n).translator(entry.spec.id);
+    entry.info.title = ofBuilder("builder.title", entry.spec.title ?? entry.spec.id);
   }
 
   async #run(entry: Entry, signal: AbortSignal): Promise<void> {

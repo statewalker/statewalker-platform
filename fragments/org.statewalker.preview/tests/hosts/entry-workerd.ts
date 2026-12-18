@@ -1,0 +1,10 @@
+// The previewer's test application as a Worker on workerd (tests/workerd.test.ts bundles it):
+// the same catalog as tests/app.ts, on @statewalker/core.host.workerd's runtime Worker.
+
+import { runtimeWorker } from "@statewalker/core.host.workerd/worker";
+import { newCatalog } from "@statewalker/core.kernel";
+import { FRAGMENTS, previewTestApp } from "../app-catalog.js";
+
+const worker = runtimeWorker(newCatalog([previewTestApp], FRAGMENTS));
+export const { AppRuntimeDO, FragmentDO, ProfileDO } = worker;
+export default worker.default;

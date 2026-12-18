@@ -181,6 +181,8 @@ export function PreviewPanel({ client, surfaceId }: ComponentProps) {
           ref={frame}
           title={m.name ?? "preview"}
           src={url}
+          // the frame is cross-origin isolated too where the page is (Astro's shared memory)
+          allow="cross-origin-isolated"
           className="min-h-0 w-full flex-1 rounded-md border bg-background"
         />
       ) : null}
