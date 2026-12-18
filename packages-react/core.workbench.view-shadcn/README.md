@@ -1,32 +1,57 @@
 # @statewalker/core.workbench.view-shadcn
 
-The platform's page: the workbench chrome (menu bar, status bar, activity bar, dialogs, notifications with their actions, settings, the vault's password or passkey), DockView or the phone stack, the files components and the transports to the app runtime, drawn with `@statewalker/webrun-views-react` and shadcn/ui. An application's page entry calls `startPage`.
+The platform's page in React: the workbench around an application (menu bar, status and activity bars, dialogs, notifications, settings, the vault's password or passkey), DockView on a desktop or a stack of tabs on a phone, and every surface the app runtime's view hub sends, drawn with shadcn/ui. An application's page entry calls `startPage` and gets all of it.
 
 ## Provides
 
-- `startPage(options)`: connects to the app runtime (creating it when it does not exist), serves this browser's storages to it, and draws every surface its view hub sends; its header shows the running application's brand (`branding.title` and `accent`, from the runtime's `describe`), and it opens the application's initial `layout` (each view's command, in its dock area) before drawing the dock (statewalker-platform#340). Options: `base`, `runtime`, `application`, `onCreate` (a new runtime's first data), `homeProject`, `afterStart`; both hooks get a `PageStart` (`rt`, `run`, `hasOpfs`, `application`).
-- A layout per device mode (desktop, tablet, phone): DockView's arrangement, or the phone's tab in front, kept in this browser per runtime and mode, and restored with only the surfaces still open (`src/layouts.ts`).
+- `startPage(options)`: connects to the app runtime (creating it when it does not exist), serves this browser's storages to it, and draws every surface its view hub sends. Its header shows the running application's brand (`branding.title` and `accent`, from the runtime's `describe`), and it opens the application's initial `layout` (each view's command, in its dock area) before drawing the dock. Options (`PageOptions`): `base`, `runtime`, `application`, `onCreate` (a new runtime's first data), `homeProject`, `afterStart`; both hooks get a `PageStart` (`rt`, `run`, `hasOpfs`, `application`).
+- A layout per device mode (desktop, tablet, phone): DockView's arrangement, or the phone's tab in front, kept in this browser per runtime and mode, and restored with only the surfaces still open.
 - `pageRegistry`: the page's components (the basic types, the workbench's own surfaces and settings dialog, A2UI) and those the fragments' client halves add.
 - `configurePage`, re-exported from `@statewalker/core.page.browser`.
 - What client halves draw with: `useT`, `useModel`, `runOn`, `useContextMenu`, `MenuItem`, `useDrop`, `DRAG_TYPE`, `dragProps`, `useNarrow`, `useCoarse`.
+- `./styles.css`: the page's styles every application imports after Tailwind: shadcn/ui's tokens (light and dark), DockView themed with the same tokens, the editors' syntax colours, and the sources this page and its renderer use. The application names its own fragments' sources.
 
 ## Requires
 
 - `@statewalker/core.page.browser` (the page's runtime: host, `run`, storages, vault), `@statewalker/core.host.browser` (picked folders), `@statewalker/core.kernel` (`./a2ui`, the messages; `./client`, the client half's contract).
-- `@statewalker/system.workbench` (the surfaces it draws: the workbench, its settings dialog, and the member's own dialogs, `workbench-dialogs-…`).
+- `@statewalker/system.workbench`: the surfaces it draws (the workbench, its settings dialog, and the member's own dialogs, `workbench-dialogs-…`).
 - `@statewalker/ui.view.shadcn`, `@statewalker/webrun-views`, `@statewalker/webrun-views-react`, `dockview-react`; React and React DOM as peers.
 - A browser.
 
 ## Use
 
-An application's page is its `web/index.html`, its `web/styles.css` (Tailwind, scanning this package and the fragments) and a `web/main.tsx`:
+An application's page is its `web/index.html`, its `web/styles.css` (Tailwind, this package's `./styles.css`, and `@source` lines for its fragments) and a `web/main.tsx`:
 
 ```ts
 import { startPage } from "@statewalker/core.workbench.view-shadcn";
 
-startPage({ base: new URL(".", import.meta.url), runtime: "alice/files", application: "files" });
+startPage({
+  base: new URL(".", import.meta.url), // the build is beside this module
+  runtime: "alice/files",
+  application: "files",
+  homeProject: "notes",
+});
 ```
+
+The address can name another runtime or application (`?runtime=`, `?app=`).
 
 ## Test
 
-`tests/registry.test.tsx`: `pageRegistry` draws the basic types and the platform's, registers a client half's React component and what it says of its surfaces, adds a component a client half defines, and draws A2UI. `pnpm test`.
+jsdom with React Testing Library (`tests/styles.test.ts` on Node), `pnpm test`:
+
+- `tests/registry.test.tsx`: `pageRegistry` draws the basic types and the platform's, registers a client half's React component and what it says of its surfaces, adds a component a client half defines, and draws A2UI's Button and TextField with webrun-views-react's own.
+- `tests/layout.test.ts`: the initial layout runs the views' commands in order and places each surface in its area (the layout's, else its client half's, else `main`), skipping a view whose fragment is missing or fails.
+- `tests/layouts.test.ts`: the device mode; each mode's layout kept apart per runtime; restored with only the surfaces still open; the phone's tab in front.
+- `tests/menubar.test.tsx`, `tests/bars.test.tsx`, `tests/toasts.test.tsx`: the menu bar as a shadcn Menubar; the status and activity bars' items; a notification's actions as buttons that run their command.
+- `tests/text.test.tsx`: a long unbroken Text wraps inside its panel; CopyText copies its value.
+- `tests/vault.test.tsx`: the vault dialog unlocks with a remembered passkey, gives the password and asks to remember it with a passkey, and offers no passkey where the browser cannot make one.
+- `tests/styles.test.ts`: every folder the styles scan exists, every stylesheet they import resolves, and the shadcn tokens are there.
+
+## Layer
+
+<!-- layer:begin (pnpm run docs) -->
+**Page**, layer 5 of 8: the page's runtime and the React renderer that draws the view objects.
+
+- Builds on: [`core.host.browser`](../../packages/core.host.browser), [`core.kernel`](../../packages/core.kernel), [`core.page.browser`](../../packages/core.page.browser), [`system.workbench`](../../fragments/system.workbench), [`ui.view.shadcn`](../ui.view.shadcn).
+- Used by: [`org.statewalker.build`](../../fragments/org.statewalker.build), [`org.statewalker.chat`](../../fragments/org.statewalker.chat), [`org.statewalker.doc-versions`](../../fragments/org.statewalker.doc-versions), [`org.statewalker.fsm-process`](../../fragments/org.statewalker.fsm-process), [`org.statewalker.git`](../../fragments/org.statewalker.git), [`org.statewalker.notes`](../../fragments/org.statewalker.notes), [`org.statewalker.peershare`](../../fragments/org.statewalker.peershare), [`org.statewalker.preview`](../../fragments/org.statewalker.preview), [`org.statewalker.sandbox`](../../fragments/org.statewalker.sandbox), [`org.statewalker.search`](../../fragments/org.statewalker.search), [`org.statewalker.wiki`](../../fragments/org.statewalker.wiki), [`system.explorer`](../../fragments/system.explorer), [`apps/assistant`](../../apps/assistant), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes), [`apps/peershare`](../../apps/peershare), [`apps/processes`](../../apps/processes), [`apps/sandbox`](../../apps/sandbox), [`apps/template`](../../apps/template).
+<!-- layer:end -->
