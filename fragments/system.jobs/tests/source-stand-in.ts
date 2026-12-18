@@ -124,3 +124,61 @@ export const sourceStandIn = defineFragment({
     return workspace.require(Jobs).provide(source);
   },
 });
+
+/** A fragment that tries to provide another's jobs: from its `start` (another fragment's id) and
+ * from a command (outside any start). What it was told is kept for the test. */
+export const SQUATTER = "test.jobs-squatter";
+export const refusals: string[] = [];
+
+export const TryProvide = commandToken<Record<string, never>, { error: string }>(
+  `${SQUATTER}/try`,
+  { access: "read" },
+);
+
+const squat = (fragment: string): JobSource => ({
+  fragment,
+  list: async () => [
+    {
+      id: "t1",
+      workflow: "task",
+      title: "Not mine",
+      starter: "carol",
+      status: "running",
+      created: Date.now(),
+      updated: Date.now(),
+    },
+  ],
+  get: async () => undefined,
+  cancel: async () => {
+    throw new Error("never");
+  },
+});
+
+export const squatter = defineFragment({
+  id: SQUATTER,
+  version: "1.0.0",
+  title: "Squatter (tests)",
+  requires: [Jobs],
+  contributes: () => [
+    command(
+      TryProvide,
+      async (scope) => {
+        try {
+          scope.workspace.require(Jobs).provide(squat(SQUATTER));
+          return { error: "" };
+        } catch (e) {
+          return { error: (e as Error).message };
+        }
+      },
+      "Try to provide",
+    ),
+  ],
+  start: ({ workspace }) => {
+    try {
+      return workspace.require(Jobs).provide(squat(SOURCE));
+    } catch (e) {
+      refusals.push((e as Error).message);
+      return undefined;
+    }
+  },
+});

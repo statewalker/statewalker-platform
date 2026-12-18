@@ -107,7 +107,8 @@ export interface JobsApi {
    * it. */
   onChange(listener: (event: JobEvent) => void): () => void;
   /** Lists a fragment's own jobs beside the index's (`JobSource`): from its runtime half's
-   * `start`, which returns what this returns, so a replaced workspace drops it. */
+   * `start`, which returns what this returns, so a replaced workspace drops it. The runtime
+   * refuses a source of another fragment's id, and a call from anywhere but a fragment's start. */
   provide(source: JobSource): () => void;
 }
 

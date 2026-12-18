@@ -437,7 +437,9 @@ export class JobSources {
     const got = route
       ? await route.source.get(route.own, { ...(caller ? { caller } : {}), since })
       : undefined;
-    const job = got && route ? this.#info(route.fragment, got) : undefined;
+    // the job asked for, and no other: a source answering another id answers nothing
+    const job =
+      got && route && String(got.id) === route.own ? this.#info(route.fragment, got) : undefined;
     if (!job || !seesJob(job, who)) throw new AuthError(404, `No job ${id}`, who?.user);
     return job;
   }
