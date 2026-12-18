@@ -114,6 +114,7 @@ export {
   NativeSelectOption,
 } from "../internal/components/native-select.js";
 export { PointMenu, type PointMenuEntry } from "../internal/components/point-menu.js";
+export { Progress } from "../internal/components/progress.js";
 export { RadioGroup, RadioGroupItem } from "../internal/components/radio-group.js";
 export {
   ResizableHandle,
