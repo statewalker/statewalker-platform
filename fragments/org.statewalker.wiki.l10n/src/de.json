@@ -4,6 +4,7 @@
   "error.query": "Nichts zu suchen",
   "error.question": "Nichts zu fragen",
   "error.questions": "Ein Bericht braucht eine Frage",
+  "job.reindex": "Wikis indizieren: {wikis}",
   "viewer.all": "Alle Wikis",
   "viewer.answer": "Antwort",
   "viewer.answerKind": "Antwort",

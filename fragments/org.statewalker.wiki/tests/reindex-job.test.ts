@@ -37,7 +37,10 @@ const docs = async (ok: Ok, wiki: string) =>
 
 test("a change to a wiki's pages starts a re-index job; the index holds it when the job ends", async () => {
   const { ok } = await start().then((s) => ({ ok: s.as(s.alice) }));
-  await ok(WriteFile, { uri: "resource://notes/guide/setup.md", text: "# Setup\nThe vector index." });
+  await ok(WriteFile, {
+    uri: "resource://notes/guide/setup.md",
+    text: "# Setup\nThe vector index.",
+  });
   const [job] = (await settled(ok)) as JobInfo[];
   // the runtime's own work: no member started it, and its title names the wiki
   expect(job).toMatchObject({ status: "complete", starter: "", title: "Index notes/guide" });
@@ -117,7 +120,9 @@ test("search stays filtered per caller; the job is the runtime's, seen by admins
       (await settled(asAlice)),
   );
   const wikisOf = async (token: string) =>
-    ((await as(token)(SearchWiki, { query: "vector" })).results as Json[]).map((r) => r.wiki).sort();
+    ((await as(token)(SearchWiki, { query: "vector" })).results as Json[])
+      .map((r) => r.wiki)
+      .sort();
   expect(await wikisOf(alice)).toEqual(["notes/guide", "notes/private", "notes/secret"]);
   expect(await wikisOf(bob)).toEqual(["notes/guide", "notes/private"]);
   expect(await wikisOf(agent)).toEqual(["notes/guide", "notes/secret"]);

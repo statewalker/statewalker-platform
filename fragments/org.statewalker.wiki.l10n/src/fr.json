@@ -4,6 +4,7 @@
   "error.query": "Rien à chercher",
   "error.question": "Rien à demander",
   "error.questions": "Un rapport demande une question",
+  "job.reindex": "Indexer les wikis : {wikis}",
   "viewer.all": "Tous les wikis",
   "viewer.answer": "Réponse",
   "viewer.answerKind": "Réponse",
