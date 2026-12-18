@@ -10,6 +10,9 @@
 //                                                    "<app runtime>/<fragment id>" as on every host;
 //                                                    its FragmentEntrypoint is what the binding calls
 //
+// A fragment that declares a Worker Loader (`bindings: { loader: true }`, statewalker-platform#413)
+// gets one on its own Worker (`worker_loaders`, binding LOADER), and no other Worker does.
+//
 // A fragment's Worker has no public URL (`workers_dev: false`, no route): its instances are reached
 // only through the app runtime, as on workerd and CellB, where they are not routed either.
 //
@@ -39,6 +42,7 @@ export interface WranglerConfig {
   durable_objects: { bindings: { name: string; class_name: string }[] };
   migrations: { tag: string; new_sqlite_classes: string[] }[];
   services?: { binding: string; service: string; entrypoint: string }[];
+  worker_loaders?: { binding: string }[];
 }
 
 export interface CloudflareConfig {
@@ -103,6 +107,7 @@ export function cloudflareConfig(catalog: Catalog, options: CloudflareOptions): 
         workers_dev: false,
         durable_objects: { bindings: [{ name: "INSTANCE", class_name: "FragmentDO" }] },
         migrations: [{ tag: "v1", new_sqlite_classes: ["FragmentDO"] }],
+        ...(f.bindings?.loader ? { worker_loaders: [{ binding: "LOADER" }] } : {}),
       };
       return { id: f.id, binding, config };
     });

@@ -2,6 +2,7 @@
 // RPC method each (`call(method, args)`), typed by the methods the kind answers (rpc.ts). The
 // Worker (core.host.workerd) and the in-process host (core.host.node) give the same shape.
 
+import type { WorkerLoader } from "@statewalker/core.kernel";
 import type { FragmentCell } from "./fragment-cell.js";
 import type { ProfileCell } from "./profile-cell.js";
 import type { MethodOf } from "./rpc.js";
@@ -24,6 +25,9 @@ export interface Env {
   RUNTIME: CellNamespace<RuntimeCell, MethodOf<"runtime">>;
   FRAGMENT: CellNamespace<FragmentCell, MethodOf<"fragment">>;
   PROFILE: CellNamespace<ProfileCell, MethodOf<"profile">>;
+  /** The host's Worker Loader (`worker_loaders`, statewalker-platform#413), given to the
+   * fragments that declare `bindings: { loader: true }`; absent where the host has none. */
+  LOADER?: WorkerLoader;
   /** "1": the edge serves the debug routes (core.edge). */
   DEBUG_API?: string;
   /** The gateway's root key pair (hex), which signs and checks tokens (@statewalker/core.access). */

@@ -84,10 +84,17 @@ export function runtimeWorker(catalog: Catalog): RuntimeWorker {
 
   class FragmentDO extends Cell {
     kind = "fragment" as const;
-    cell = new FragmentCell(this.ctx.storage, catalog, this.env.RUNTIME, {
-      set: (at) => void this.ctx.storage.setAlarm(at),
-      delete: () => void this.ctx.storage.deleteAlarm(),
-    });
+    cell = new FragmentCell(
+      this.ctx.storage,
+      catalog,
+      this.env.RUNTIME,
+      {
+        set: (at) => void this.ctx.storage.setAlarm(at),
+        delete: () => void this.ctx.storage.deleteAlarm(),
+      },
+      // the Worker's Worker Loader, for the fragments that declare it (statewalker-platform#413)
+      { loader: this.env.LOADER },
+    );
 
     /** The Durable Object's alarm: the instance's own (`ctx.alarm`, fragment-cell.ts). */
     alarm() {

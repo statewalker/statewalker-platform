@@ -4,8 +4,8 @@ The Worker hosts (workerd, CellB, Cloudflare): the app runtime's Worker with its
 
 ## Provides
 
-- `.`: `cloudflareConfig(catalog, { prefix, compatibilityDate, main })`: the configurations of the app runtime's Worker and of each fragment Worker; with `fragmentsOverServices`, `fragmentBinding`, `workerNameOf`, `runtimeOf`, `cellEnv`, `FRAGMENT_ENTRYPOINT` and the types `CloudflareConfig`, `WranglerConfig`, `FragmentService`.
-- `./worker`: `runtimeWorker(catalog)`, the app runtime's Worker (`AppRuntimeDO`, `FragmentDO`, `ProfileDO` and `default`, its fetch); `fragmentWorker(fragment)`, one fragment's Durable Object and named entrypoint.
+- `.`: `cloudflareConfig(catalog, { prefix, compatibilityDate, main })`: the configurations of the app runtime's Worker and of each fragment Worker (a fragment that declares `bindings: { loader: true }` gets a Worker Loader, `worker_loaders` as `LOADER`, on its own Worker only); with `fragmentsOverServices`, `fragmentBinding`, `workerNameOf`, `runtimeOf`, `cellEnv`, `FRAGMENT_ENTRYPOINT` and the types `CloudflareConfig`, `WranglerConfig`, `FragmentService`.
+- `./worker`: `runtimeWorker(catalog)`, the app runtime's Worker (`AppRuntimeDO`, `FragmentDO`, `ProfileDO` and `default`, its fetch); `fragmentWorker(fragment)`, one fragment's Durable Object and named entrypoint. Both give the Worker's `LOADER` (a Worker Loader: workerd's and Cloudflare's `worker_loaders`, CellB's) to the server halves of the fragments that declare it, as `ctx.loader`; an application whose fragments declare it binds `LOADER` in its Worker's configuration (`worker_loaders` in wrangler.jsonc, `workerLoader` in a workerd config).
 
 ## Requires
 
