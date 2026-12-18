@@ -141,7 +141,8 @@ describe("an agent run", () => {
       project: "p",
     });
     expect(checkpoints).toHaveLength(1);
-    expect(checkpoints[0]?.message).toBe(`Before the agent: ${call}`.slice(0, 18 + 72));
+    // the prompt is not in it: every member who reads the checkpoints sees their messages
+    expect(checkpoints[0]?.message).toBe("Before an agent run of alice");
     await ok(alice, RestoreCheckpoint, { project: "p", id: checkpoints[0]?.id });
     expect(read(dir, "a.txt")).toBe("one\nchanged\n");
     expect(gitState(dir)).toBe(before);
