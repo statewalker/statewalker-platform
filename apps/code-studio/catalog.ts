@@ -1,0 +1,75 @@
+// What the code studio's hosts can run: the application, every fragment it names, with their
+// languages (one translation sidecar per fragment, with every locale), bundled with the Worker.
+
+import { newCatalog } from "@statewalker/core.kernel";
+import assistant from "@statewalker/fragment.assistant";
+import build from "@statewalker/fragment.build";
+import buildTexts from "@statewalker/fragment.build.l10n";
+import buildBundle from "@statewalker/fragment.build-bundle";
+import buildBundleTexts from "@statewalker/fragment.build-bundle.l10n";
+import buildModules from "@statewalker/fragment.build-modules";
+import buildModulesTexts from "@statewalker/fragment.build-modules.l10n";
+import chat from "@statewalker/fragment.chat";
+import chatTexts from "@statewalker/fragment.chat.l10n";
+import fileSync from "@statewalker/fragment.file-sync";
+import git from "@statewalker/fragment.git";
+import gitTexts from "@statewalker/fragment.git.l10n";
+import markdown from "@statewalker/fragment.markdown";
+import markdownTexts from "@statewalker/fragment.markdown.l10n";
+import modelProxy from "@statewalker/fragment.model-proxy";
+import peershare from "@statewalker/fragment.peershare";
+import peershareTexts from "@statewalker/fragment.peershare.l10n";
+import preview from "@statewalker/fragment.preview";
+import previewTexts from "@statewalker/fragment.preview.l10n";
+import search from "@statewalker/fragment.search";
+import searchTexts from "@statewalker/fragment.search.l10n";
+import typescript from "@statewalker/fragment.typescript";
+import typescriptTexts from "@statewalker/fragment.typescript.l10n";
+import explorer from "@statewalker/system.explorer";
+import explorerTexts from "@statewalker/system.explorer.l10n";
+import files from "@statewalker/system.files";
+import filesTexts from "@statewalker/system.files.l10n";
+import l10n from "@statewalker/system.l10n";
+import l10nTexts from "@statewalker/system.l10n.l10n";
+import peers from "@statewalker/system.peers";
+import workbench from "@statewalker/system.workbench";
+import workbenchTexts from "@statewalker/system.workbench.l10n";
+import { codeStudioApp } from "./application.ts";
+
+export const catalog = newCatalog(
+  [codeStudioApp],
+  [
+    files,
+    l10n,
+    workbench,
+    explorer,
+    typescript,
+    markdown,
+    build,
+    buildBundle,
+    buildModules,
+    preview,
+    assistant,
+    modelProxy,
+    chat,
+    git,
+    search,
+    peers,
+    peershare,
+    fileSync,
+    filesTexts,
+    l10nTexts,
+    workbenchTexts,
+    explorerTexts,
+    typescriptTexts,
+    markdownTexts,
+    buildTexts,
+    buildBundleTexts,
+    buildModulesTexts,
+    previewTexts,
+    chatTexts,
+    gitTexts,
+    searchTexts,
+    peershareTexts,
+  ],
+);
