@@ -163,17 +163,22 @@ function routeOf(request: ServeRequest) {
   const path = String(request.path ?? "");
   const route = Object.hasOwn(ROUTES, path) ? ROUTES[path] : undefined;
   const keys = Object.keys(request.query ?? {});
-  const service = request.query?.service;
+  // the service as the handler will read it: a string, or none (an array or object is no service)
+  const raw = request.query?.service;
+  const service = typeof raw === "string" ? raw : undefined;
   const known =
     route &&
     String(request.method).toUpperCase() === route.method &&
     (route.services
-      ? keys.length === 1 && keys[0] === "service" && route.services.includes(String(service))
+      ? keys.length === 1 &&
+        keys[0] === "service" &&
+        service !== undefined &&
+        route.services.includes(service)
       : keys.length === 0);
   if (!known) throw new AuthError(404, `Not a request a share answers: ${request.method} ${path}`);
   return {
     path,
-    service: route.services ? String(service) : undefined,
+    service: route.services ? service : undefined,
     receives: path === "/git-receive-pack" || service === "git-receive-pack",
   };
 }
