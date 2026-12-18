@@ -48,7 +48,7 @@ else if (command === "screenshots")
   await pageScreenshots(app, [
     // its layout: the sandbox view, its frame open and nothing granted
     { name: "1-start", act: (page) => page.getByTestId("sandbox-origin").waitFor() },
-    // in use: List Notes granted, a note to list
+    // in use: List Notes granted, a note listed by the script through the broker
     {
       name: "2-in-use",
       act: async (page) => {
@@ -60,7 +60,12 @@ else if (command === "screenshots")
         );
         await page.getByRole("checkbox", { name: /List Notes/ }).check();
         await page.getByRole("button", { name: "Apply" }).click();
-        await page.waitForTimeout(1000);
+        await page.getByTestId("grant-commands").filter({ hasText: "notes/list" }).waitFor();
+        // the default script lists the notes through the broker: its answer shows below it
+        await page.getByRole("button", { name: "Run" }).click();
+        const answer = page.getByTestId("sandbox-answer").filter({ hasText: "buy bread" });
+        await answer.waitFor();
+        await answer.scrollIntoViewIfNeeded();
       },
     },
     // at phone width
