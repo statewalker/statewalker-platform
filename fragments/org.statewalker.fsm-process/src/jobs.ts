@@ -128,9 +128,7 @@ export function startJobs(scope: CommandScope, f: Link): (() => void) | undefine
       const runs = await s.jobRuns(member?.who);
       if (!member) await look(runs);
       else void look();
-      return runs
-        .filter((r) => member?.at(runUri(r.process, r.run)) !== "hidden")
-        .map(runAsJob);
+      return runs.filter((r) => member?.at(runUri(r.process, r.run)) !== "hidden").map(runAsJob);
     },
     async get(run, o) {
       const who = o?.caller ? await at(run, o.caller) : undefined;
