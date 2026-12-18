@@ -144,6 +144,13 @@ export interface RuntimeApi {
    * view connection id holding different tokens) or for a token that does not hold, and a 403
    * for a user who is not a member. Never falls back to the owner. */
   principal(options?: CallerOptions): Principal;
+  /** A member as this runtime knows them now, when no call of theirs runs (a view of theirs
+   * loading, or reloaded after someone else's act; statewalker/statewalker-root#787): their level
+   * from the owner and the access list as it stands, through their own grant or a team's (the
+   * teams the latest token of theirs this runtime verified named; none while it has seen no
+   * token of theirs). Throws a 403 for a user who is not a member. Never their agent: an agent
+   * acts only through a call. */
+  member(user: string): Principal;
   /** Asks the owner to install fragments this runtime lacks (a project's nature or manifest wants
    * them, ADR projects-natures-builders-and-history 10): each is recorded as a proposal, with its
    * reason, until the owner installs it (`install`) or blocks it (`consent`). Nothing is installed
@@ -182,6 +189,11 @@ export interface AccessApi {
   /** The caller's rules compiled once: what they may do at a URI (a view URI is its resource's).
    * Throws a 401 without a caller, a 403 for one who is not a member. */
   of(options: CallerOptions): (uri: string) => ResourceAccess;
+  /** A member's rules as `of` compiles a caller's, for the member `RuntimeApi.member` gives
+   * (their level and teams now): what code acting for a member without their call (a view of
+   * theirs loading) may show them. Throws a 403 for one who is not a member. Absent where no
+   * runtime checks: everything at the member's level. */
+  ofMember?(user: string): (uri: string) => ResourceAccess;
   /** Throws unless the caller may `need` at `uri`: a 404 where it is hidden (as if missing), a 403
    * where it is read-only and `need` is "write". Without a caller (the runtime's own work), passes.
    * For code that writes a resource's content itself (a save) rather than through a storage the
