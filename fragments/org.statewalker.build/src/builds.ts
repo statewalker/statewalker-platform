@@ -246,6 +246,7 @@ export class Builds {
 
   /** Reads the entries' last state without building (their engines opened once per wake). */
   async load(entries: Entry[]): Promise<Entry[]> {
+    for (const entry of entries) await this.#localize(entry);
     for (const entry of entries)
       if (!entry.engine && !this.#runner.busy(entry.key))
         try {
@@ -366,7 +367,16 @@ export class Builds {
     entry.info.errors = entry.problems.filter((p) => p.severity === "error").length;
   }
 
+  /** The builder's title in the workspace's language: its fragment's `builder.title`. */
+  async #localize(entry: Entry): Promise<void> {
+    const ws = this.#ws;
+    if (!ws.registry.has(L10n.id)) return;
+    const t = await ws.require(L10n).translator(entry.spec.id);
+    entry.info.title = t("builder.title", entry.spec.title ?? entry.spec.id);
+  }
+
   async #run(entry: Entry, signal: AbortSignal): Promise<void> {
+    await this.#localize(entry).catch(() => {});
     entry.info.state = "running";
     entry.info.executed = 0;
     delete entry.info.error;
