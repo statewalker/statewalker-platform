@@ -304,6 +304,10 @@ test("a shared view never shows a connection what its principal may not read", a
     new Promise((r) => setTimeout(() => r("no answer"), 2000)),
   ]);
   expect(clicked).toEqual({ ok: false, error: "Not found" });
+  // an action on a surface hidden from her is answered as one on a surface that is not there
+  const onHidden = await tab.act(`editor:${PLAN}`, "save", {});
+  const onMissing = await tab.act("editor:resource://notes/docs/none.md", "save", {});
+  expect(onHidden).toEqual(onMissing);
   expect(JSON.stringify(tab.model("explorer"))).not.toContain("private");
   h.sleep();
 });
