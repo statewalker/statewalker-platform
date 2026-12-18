@@ -47,5 +47,7 @@
   "run.request": "Ouvrir la demande",
   "request.title": "{process} {run} : {key}",
   "request.open": "Ouvrir l'exécution",
-  "request.closed": "Cette demande n'est plus ouverte."
+  "request.closed": "Cette demande n'est plus ouverte.",
+  "notify.request": "{process} {run} demande : {message}",
+  "notify.open": "Ouvrir"
 }

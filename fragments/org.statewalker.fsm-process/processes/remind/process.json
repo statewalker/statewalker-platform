@@ -1,0 +1,6 @@
+{
+  "name": "remind",
+  "version": 1,
+  "description": "Sleeps a second, then asks for an approval",
+  "parameters": { "type": "object", "properties": {} }
+}

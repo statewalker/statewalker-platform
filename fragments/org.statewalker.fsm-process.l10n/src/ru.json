@@ -47,5 +47,7 @@
   "run.request": "Открыть запрос",
   "request.title": "{process} {run}: {key}",
   "request.open": "Открыть запуск",
-  "request.closed": "Этот запрос больше не открыт."
+  "request.closed": "Этот запрос больше не открыт.",
+  "notify.request": "{process} {run} спрашивает: {message}",
+  "notify.open": "Открыть"
 }

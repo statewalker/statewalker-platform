@@ -16,6 +16,7 @@ import {
 import { commands, menus } from "./commands.js";
 import { debuggerViews } from "./debugger.js";
 import { startJobs } from "./jobs.js";
+import { startRequests } from "./requests.js";
 import { server } from "./server.js";
 import { views } from "./views.js";
 
@@ -38,6 +39,12 @@ export default defineFragment({
     ],
   },
   contributes: (f) => [...views(f), ...debuggerViews(f), ...commands(f), ...menus()],
-  // its runs in the runtime's Jobs views (jobs.ts), where the runtime has a job index
-  start: startJobs,
+  // its runs in the runtime's Jobs views (jobs.ts), where the runtime has a job index; its runs'
+  // open requests as their addressees' views, announced by a notification (requests.ts)
+  start: (scope, f) => {
+    const stops = [startJobs(scope, f), startRequests(scope, f)];
+    return () => {
+      for (const stop of stops) stop?.();
+    };
+  },
 });

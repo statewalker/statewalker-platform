@@ -9,6 +9,7 @@ import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
+import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import {
   ListRuns,
@@ -47,7 +48,11 @@ async function requestsRuntime() {
     );
     return id as string;
   };
-  return { app, runAs, tab, review, statusOf, viewOf };
+  /** A member's notifications, as their tab shows them (their own dialogs view). */
+  const notes = (tab: Subscriber, user: string) =>
+    ((tab.model(dialogsView(user)) as Json)?.notifications ?? []) as Json[];
+  await runAs("alice", ShowWorkbench);
+  return { app, runAs, tab, review, statusOf, viewOf, notes };
 }
 
 test("a request opens as its addressee's view, is answered there, and the run moves on", async () => {
@@ -122,5 +127,72 @@ test("only a request's addressee, or an admin, opens and answers it", async () =
   await alice.until(() => alice.model(surfaceId)?.request);
   expect(alice.model(surfaceId).can).toEqual({ answer: true });
   expect(await alice.act(surfaceId, "answer", { value: false })).toEqual({ ok: true });
+  expect(await statusOf("bob", r)).toBe("completed");
+}, 60_000);
+
+test("a request opened by a run notifies its addressee, opens as their view, is answered there, and the run moves on", async () => {
+  const { runAs, tab, review, statusOf, viewOf, notes } = await requestsRuntime();
+  const bob = await tab("bob");
+  const carol = await tab("carol");
+  const alice = await tab("alice");
+  const r = await review("bob");
+  // bob is told, with a button that opens the request
+  await bob.until(() => notes(bob, "bob").length === 1);
+  expect(notes(bob, "bob")[0]).toMatchObject({
+    level: "info",
+    actions: [{ command: OpenRequestView.id, args: { run: r, key: "approved", instance: "root" } }],
+  });
+  expect(notes(bob, "bob")[0].message).toContain("Approve this?");
+  // its view is open on his page: no one else's
+  const view = await viewOf(bob, r);
+  expect(view).toContain("bob");
+  await bob.until(() => bob.model(view)?.request?.key === "approved");
+  expect(notes(carol, "carol")).toEqual([]);
+  expect(notes(alice, "alice")).toEqual([]);
+  expect(carol.surfaces().some((s) => s.startsWith(viewPrefixes.request))).toBe(false);
+
+  // the notification's button opens it (in front): the same view
+  const { surfaceId } = await runAs("bob", OpenRequestView, {
+    run: r,
+    key: "approved",
+    instance: "root",
+  });
+  expect(surfaceId).toBe(view);
+  expect(await bob.act(view, "answer", { value: true })).toEqual({ ok: true });
+  expect(await statusOf("bob", r)).toBe("completed");
+  await bob.until(() => !bob.surfaces().includes(view));
+  // told once
+  expect(notes(bob, "bob")).toHaveLength(1);
+}, 60_000);
+
+test("a request a timer opens, while nobody acts on the runtime, notifies and opens too", async () => {
+  const { runAs, tab, viewOf, notes, statusOf } = await requestsRuntime();
+  const bob = await tab("bob");
+  const { run: r } = await runAs("bob", StartRun, { process: "remind" });
+  expect(notes(bob, "bob")).toEqual([]);
+  // a second later its timer asks: nobody calls the runtime meanwhile
+  await bob.until(() => notes(bob, "bob").length === 1, 15_000);
+  expect(notes(bob, "bob")[0].message).toContain("Still approve this?");
+  const view = await viewOf(bob, r);
+  await bob.until(() => bob.model(view)?.request?.key === "approved");
+  expect(await bob.act(view, "answer", { value: false })).toEqual({ ok: true });
+  expect(await statusOf("bob", r)).toBe("completed");
+}, 60_000);
+
+test("a reconnecting page gets its open request views back, across the runtime's sleep", async () => {
+  const { app, tab, review, viewOf, statusOf } = await requestsRuntime();
+  const r = await review("bob");
+  const first = await tab("bob");
+  const view = await viewOf(first, r);
+  // the page goes away, the runtime sleeps; a new page of bob's finds the view again
+  app.sleep();
+  const again = await tab("bob");
+  expect(await viewOf(again, r)).toBe(view);
+  await again.until(() => again.model(view)?.request?.key === "approved");
+  // carol's page never gets it
+  const carol = await tab("carol");
+  await carol.until(() => carol.surfaces().length > 0);
+  expect(carol.surfaces().some((s) => s.startsWith(viewPrefixes.request))).toBe(false);
+  expect(await again.act(view, "answer", { value: true })).toEqual({ ok: true });
   expect(await statusOf("bob", r)).toBe("completed");
 }, 60_000);
