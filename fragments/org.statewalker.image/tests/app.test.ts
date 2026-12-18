@@ -1,0 +1,70 @@
+// The image fragment on its own test application (statewalker-platform#338): the fragment and
+// what it requires (system.files' FileContent, system.l10n's L10n), with system.workbench. Tested
+// through the runtime: an image's metadata and its thumbnail as renditions (`resource+meta:`,
+// `resource+thumb:`, the runtime's `open`), its viewer opened by system.files' Open, and a
+// stranger refused.
+
+import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { testApplication } from "@statewalker/core.host.node/testing";
+import files from "@statewalker/system.files";
+import { OpenResource, WriteFile } from "@statewalker/system.files/api";
+import l10n from "@statewalker/system.l10n";
+import workbench from "@statewalker/system.workbench";
+import { expect, test } from "vitest";
+import image from "../src/index.js";
+
+// biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
+type Json = any;
+/** A real PNG, 4 × 2 red pixels. */
+const PNG =
+  "iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGP4z8AARwzIHABvqgf5gNwAKAAAAABJRU5ErkJggg==";
+const PIC = "resource://notes/pic.png";
+
+async function imageRuntime() {
+  const app = await testApplication([l10n, workbench, files, image], { owner: "alice" });
+  const run = app.run as (command: { id: string }, args?: object) => Promise<Json>;
+  const open = (uri: string) => app.host.api("runtime", app.runtime, "open", uri) as Promise<Json>;
+  return { app, run, open };
+}
+
+test("an image's metadata and its thumbnail, as renditions", async () => {
+  const { run, open } = await imageRuntime();
+  await run(WriteFile, { uri: PIC, base64: PNG });
+  const meta = await open("resource+meta://notes/pic.png");
+  expect(meta).toEqual({
+    mime: "application/json",
+    body: { format: "PNG", width: 4, height: 2 },
+  });
+  // a PNG is decoded and scaled into a JPEG
+  const thumb = await open("resource+thumb://notes/pic.png?w=2");
+  expect(thumb.mime).toBe("image/jpeg");
+  const bytes = new Uint8Array(Object.values(thumb.body as Record<string, number>));
+  expect([bytes[0], bytes[1]]).toEqual([0xff, 0xd8]);
+
+  // the scenario's stand-in (a text "PNG 1024x768"): its size, and its thumbnail described
+  await run(WriteFile, { uri: "resource://notes/big.png", text: "PNG 1024x768" });
+  expect((await open("resource+meta://notes/big.png")).body).toEqual({
+    format: "PNG",
+    width: 1024,
+    height: 768,
+  });
+  expect((await open("resource+thumb://notes/big.png?w=128")).body).toBe(
+    "PNG 128x96 (from 1024x768)",
+  );
+}, 60_000);
+
+test("an image opens in its viewer: its size and the image itself", async () => {
+  const { app, run } = await imageRuntime();
+  await run(WriteFile, { uri: PIC, base64: PNG });
+  const tab = new Subscriber("tab", await app.connect());
+  const { surfaceId } = await run(OpenResource, { uri: PIC });
+  await tab.until(() => tab.model(surfaceId)?.info);
+  expect(tab.model(surfaceId)).toMatchObject({ title: "pic.png", info: "PNG image, 4 × 2" });
+  expect(tab.model(surfaceId).src).toBe(`data:image/png;base64,${PNG}`);
+}, 60_000);
+
+test("a stranger opens no image", async () => {
+  const { app, run } = await imageRuntime();
+  await run(WriteFile, { uri: PIC, base64: PNG });
+  await expect(app.runAs("mallory", OpenResource, { uri: PIC })).rejects.toThrow();
+}, 60_000);
