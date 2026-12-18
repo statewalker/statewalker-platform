@@ -52,9 +52,22 @@ export async function testRuntime(
   });
   const run = <A, R>(token: CommandToken<A, R>, args: A, caller?: string) =>
     h.api("runtime", RT, "run", token.id, args, caller) as Promise<R>;
+  /** A command through the edge, as a member's request is served (the runtime's entry checks):
+   * its status and value. */
+  const request = async <A, R>(token: CommandToken<A, R>, args: A, bearer: string) => {
+    const res = await h.fetch(
+      new Request("http://local/api/runtime/run", {
+        method: "POST",
+        headers: { authorization: `Bearer ${bearer}` },
+        body: JSON.stringify({ name: RT, args: [token.id, args] }),
+      }),
+    );
+    return { status: res.status, value: ((await res.json()) as { value?: R }).value };
+  };
   return {
     h,
     run,
+    request,
     api: (method: string, ...args: unknown[]) => h.api("runtime", RT, method, ...args),
   };
 }
