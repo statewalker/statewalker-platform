@@ -357,16 +357,24 @@ test("in the build's own folder, a build never overwrites or removes a file it d
   await app.h.api("runtime", "alice/build", "setRules", [
     { path: `${SITE}/build/q3.txt`, mode: "hidden", user: "bob" },
   ]);
-  // bob writes a source of that name: its output would overwrite hers; it is a problem instead
+  // bob writes a source of that name: its output would overwrite hers; it is left unbuilt. The
+  // build does not fail and nothing is said at his source: he cannot tell her file is there
+  // (#373); alice, who reads it, is told at her file
   await app.write(app.bob, `${SITE}/q3.txt`, "bob's\n");
-  await until(async () => (await status(app))[0]?.state === "failed");
+  const problemsOf = async (token: string) =>
+    (await app.ok<{ problems: ProjectProblem[] }>(token, ListProblems, { project: "site" }))
+      .problems;
+  await until(async () => (await problemsOf(app.alice)).length > 0);
+  expect((await status(app, app.bob))[0]?.state).toBe("ok");
   expect(await text(app, `${SITE}/build/q3.txt`)).toBe("alice's\n");
-  const { problems } = await app.ok<{ problems: ProjectProblem[] }>(app.alice, ListProblems, {
-    project: "site",
-  });
-  expect(problems).toEqual([
-    expect.objectContaining({ path: "q3.txt", message: expect.stringMatching(/no build wrote/) }),
+  expect(await problemsOf(app.alice)).toEqual([
+    expect.objectContaining({
+      path: "build/q3.txt",
+      severity: "warning",
+      message: expect.stringMatching(/no build wrote/),
+    }),
   ]);
+  expect(await problemsOf(app.bob)).toEqual([]);
   // removing his source removes nothing of hers
   await app.ok(app.bob, { id: "system.files/delete" }, { uri: `${SITE}/q3.txt`, confirm: false });
   await until(async () => (await status(app))[0]?.state === "ok");
