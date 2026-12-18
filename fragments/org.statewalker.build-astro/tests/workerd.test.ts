@@ -1,9 +1,15 @@
-// The Astro builder on workerd (statewalker/statewalker-root#859, statewalker-platform#344's host
-// tests): its test application as a Worker (`tests/hosts/entry-workerd.ts`) under `workerd serve`,
+// The Astro builder on workerd (statewalker/statewalker-root#859, statewalker-platform#413;
+// statewalker-platform#344's host tests): its test application as a Worker under `workerd serve`,
 // driven over HTTP through the edge. workerd evaluates no code (no `data:` import, no `new
-// Function`), which Astro's config needs, and the platform's hosts give no Worker Loader: an
-// Astro project's build fails with that one problem, at its config, and writes nothing.
+// Function`), which Astro's config needs.
+//
+// - With a Worker Loader (`tests/hosts/entry-workerd-loader.ts`, LOADER bound): the site is built
+//   in a Worker the loader loads, on a host that does not trust its projects' writers; the project's
+//   code there reaches none of the host's bindings.
+// - Without one (`tests/hosts/entry-workerd.ts`): the build fails with one problem, at the config,
+//   and writes nothing.
 
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import {
   Build,
@@ -11,53 +17,153 @@ import {
   ListProblems,
   type ProjectProblem,
 } from "@statewalker/fragment.build/api";
-import { StatFile, WriteFile } from "@statewalker/system.files/api";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { ReadFile, StatFile, WriteFile } from "@statewalker/system.files/api";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { ID } from "../src/api.js";
 import { startWorkerd, type Workerd } from "./hosts/workerd.js";
 
+const require = createRequire(import.meta.url);
 const RT = "alice/astro";
 const SITE = "resource://w/site";
-let w: Workerd;
+const ESBUILD_WASM = { "esbuild-wasm/esbuild.wasm": "esbuild-wasm/esbuild.wasm" };
 
-beforeAll(async () => {
-  w = await startWorkerd(join(import.meta.dirname, "hosts", "entry-workerd.ts"), "astro");
-}, 120_000);
-afterAll(() => w?.stop());
-
-test("on workerd: an Astro site is refused with one clear problem, nothing written", async () => {
+/** A runtime of the test application on `w`, alice's (`RT`, or `name`), and its commands. */
+async function runtime(w: Workerd, name = RT) {
   const alice = await w.login("alice");
-  expect(
-    (
-      await w.call(alice, RT, "create", {
-        id: RT,
-        owner: "alice",
-        application: "org.statewalker.build-astro.tests",
-        mounts: ["w"],
-      })
-    ).status,
-  ).toBe(200);
+  const created = await w.call(alice, name, "create", {
+    id: name,
+    owner: "alice",
+    application: "org.statewalker.build-astro.tests",
+    mounts: ["w"],
+  });
+  expect(created.status).toBe(200);
   const ok = async <T>(command: { id: string }, args: object): Promise<T> => {
-    const r = await w.call<T>(alice, RT, "run", command.id, args);
+    const r = await w.call<T>(alice, name, "run", command.id, args);
     if (r.status !== 200) throw new Error(`${command.id}: ${r.status} ${r.error}`);
     return r.value as T;
   };
-  await ok(WriteFile, {
-    uri: `${SITE}/.project/manifest.json`,
-    text: JSON.stringify({ name: "site" }),
-  });
-  await ok(WriteFile, { uri: `${SITE}/astro.config.mjs`, text: "export default {};\n" });
-  await ok(WriteFile, { uri: `${SITE}/src/pages/index.astro`, text: "<h1>Hi</h1>\n" });
-  const { builds } = await ok<{ builds: BuildInfo[] }>(Build, { project: "site" });
-  expect(builds[0]).toEqual(expect.objectContaining({ builder: ID, state: "failed", errors: 1 }));
-  const { problems } = await ok<{ problems: ProjectProblem[] }>(ListProblems, {});
-  expect(problems).toEqual([
-    expect.objectContaining({
-      path: "astro.config.mjs",
-      message: expect.stringMatching(/evaluates no code/),
-    }),
-  ]);
-  expect(
-    (await ok<{ exists: boolean }>(StatFile, { uri: `${SITE}/build/server/entry.mjs` })).exists,
-  ).toBe(false);
-}, 120_000);
+  const write = (path: string, text: string) => ok(WriteFile, { uri: `${SITE}/${path}`, text });
+  const build = async () =>
+    (await ok<{ builds: BuildInfo[] }>(Build, { project: "site" })).builds[0];
+  const problems = async () =>
+    (await ok<{ problems: ProjectProblem[] }>(ListProblems, {})).problems;
+  const exists = async (path: string) =>
+    (await ok<{ exists: boolean }>(StatFile, { uri: `${SITE}/${path}` })).exists;
+  const text = async (path: string) =>
+    (await ok<{ text: string }>(ReadFile, { uri: `${SITE}/${path}` })).text;
+  await write(".project/manifest.json", JSON.stringify({ name: "site" }));
+  return { write, build, problems, exists, text };
+}
+
+/** The built Worker, run: its answer at `path`. */
+async function render(code: string, path: string): Promise<string> {
+  const mod = await import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
+  const env = { ASSETS: { fetch: async () => new Response("", { status: 404 }) } };
+  const ctx = { waitUntil() {}, passThroughOnException() {} };
+  const res = (await mod.default.fetch(
+    new Request(`http://site.test${path}`),
+    env,
+    ctx,
+  )) as Response;
+  return `${res.status} ${await res.text()}`;
+}
+
+describe("with a Worker Loader", () => {
+  let w: Workerd;
+  beforeAll(async () => {
+    const wasm = Object.fromEntries(
+      Object.entries(ESBUILD_WASM).map(([spec, file]) => [spec, require.resolve(file)]),
+    );
+    w = await startWorkerd(
+      join(import.meta.dirname, "hosts", "entry-workerd-loader.ts"),
+      "astro-loader",
+      wasm,
+      { loader: true },
+    );
+  }, 120_000);
+  afterAll(() => w?.stop());
+
+  test("an Astro site is built in a loaded Worker, on a host that does not trust its projects' writers", async () => {
+    const site = await runtime(w);
+    await site.write(
+      "package.json",
+      JSON.stringify({ name: "site", type: "module", dependencies: { astro: "7.5.2" } }),
+    );
+    await site.write(
+      "astro.config.mjs",
+      'import { defineConfig } from "astro/config";\nexport default defineConfig({});\n',
+    );
+    await site.write(
+      "src/pages/index.astro",
+      "---\nconst title: string = 'Hi from workerd';\n---\n<h1>{title}</h1>\n",
+    );
+    await site.write("public/robots.txt", "User-agent: *\n");
+    const built = await site.build();
+    expect(await site.problems()).toEqual([]);
+    expect(built).toEqual(expect.objectContaining({ builder: ID, state: "ok" }));
+    expect(JSON.parse(await site.text("build/wrangler.json"))).toEqual(
+      expect.objectContaining({ main: "server/entry.mjs" }),
+    );
+    expect(await render(await site.text("build/server/entry.mjs"), "/")).toBe(
+      "200 <!DOCTYPE html><h1>Hi from workerd</h1>",
+    );
+    expect(await site.text("build/client/robots.txt")).toBe("User-agent: *\n");
+  }, 300_000);
+
+  test("the project's code in the loaded Worker reaches none of the host's bindings or storage", async () => {
+    const site = await runtime(w, "alice/probe");
+    // the config reports what it can reach, as its build's error
+    await site.write(
+      "astro.config.mjs",
+      `const g = globalThis;
+// the Worker's env, as any module of a Worker reads it (a specifier esbuild leaves alone)
+let workers;
+try {
+  const spec = ["cloudflare", "workers"].join(":");
+  workers = Object.keys((await import(spec)).env ?? {});
+} catch (e) {
+  workers = "no cloudflare:workers: " + e.message;
+}
+const seen = {
+  workers,
+  globals: ["RUNTIME", "FRAGMENT", "PROFILE", "LOADER", "AUTH_SECRET_KEY"].filter((k) => k in g),
+  process: Object.keys(g.process?.env ?? {}),
+};
+throw new Error("PROBE " + JSON.stringify(seen) + " END");
+`,
+    );
+    await site.write("src/pages/index.astro", "<h1>Hi</h1>\n");
+    const built = await site.build();
+    expect(built).toEqual(expect.objectContaining({ builder: ID, state: "failed" }));
+    const [problem] = await site.problems();
+    const seen = JSON.parse(/PROBE (.*) END/.exec(problem?.message ?? "")?.[1] ?? "null");
+    // its Worker's env is empty: no Durable Object namespace (the host's storage), no Worker
+    // Loader, no key; nor are they globals or process.env
+    expect(seen).toEqual({ workers: [], globals: [], process: [] });
+    expect(await site.exists("build/server/entry.mjs")).toBe(false);
+  }, 300_000);
+});
+
+describe("without a Worker Loader", () => {
+  let w: Workerd;
+  beforeAll(async () => {
+    w = await startWorkerd(join(import.meta.dirname, "hosts", "entry-workerd.ts"), "astro");
+  }, 120_000);
+  afterAll(() => w?.stop());
+
+  test("an Astro site is refused with one clear problem, nothing written", async () => {
+    const site = await runtime(w);
+    await site.write("astro.config.mjs", "export default {};\n");
+    await site.write("src/pages/index.astro", "<h1>Hi</h1>\n");
+    expect(await site.build()).toEqual(
+      expect.objectContaining({ builder: ID, state: "failed", errors: 1 }),
+    );
+    expect(await site.problems()).toEqual([
+      expect.objectContaining({
+        path: "astro.config.mjs",
+        message: expect.stringMatching(/evaluates no code/),
+      }),
+    ]);
+    expect(await site.exists("build/server/entry.mjs")).toBe(false);
+  }, 120_000);
+});

@@ -6,29 +6,40 @@
 // never read does not. The output replaces what the last build wrote. A build that fails reports
 // its problem (esbuild's errors at their file and line) and keeps the last good site.
 //
-// Where it runs: the config is bundled and evaluated (a `data:` import) and Astro's compiler
-// needs a shared WebAssembly memory. Node, CellB and a cross-origin isolated browser page allow
-// both; workerd and Cloudflare evaluate no code, and a page that is not isolated shares no memory:
-// there the build says so, as the project's problem.
-//
-// Whose authority: the config, its integrations and their plugins run in this realm, with the
-// host's authority (src/trust.ts). The build runs only on a host whose entry trusts its projects'
-// writers with that; elsewhere it is the project's problem. The build sets globals of this realm
-// (the project's files for the `fs` shim, the working directory): one build at a time, and each
-// leaves them as it found them.
+// Where and with whose authority it runs (statewalker-platform#413):
+// - in an isolate, where the host gives the fragment a Worker Loader (workerd, Cloudflare, CellB:
+//   `isolate`, the fragment's server half, src/isolate.ts). The project's files are sent to a
+//   loaded Worker that holds nothing else; the config, its integrations and their plugins run
+//   there. Every file of the project is the task's dependency (the isolate reads them all).
+// - else in this realm, which needs the realm to evaluate code (a `data:` import; Node, CellB and
+//   a cross-origin isolated page do, workerd does not) and gives the project's code the host's
+//   authority: only on a host whose entry trusts its projects' writers with that (src/trust.ts).
+//   The build sets globals of this realm (the project's files for the `fs` shim, the working
+//   directory): one build at a time, and each leaves them as it found them.
+// Elsewhere the build is one problem at the config, and no project code runs.
 
 import { type BuildTarget, PROBLEMS, type Problem, SOURCES } from "@statewalker/fragment.build/api";
-import { reportProblems, writeBytes } from "@statewalker/fragment.build/builder";
+import { ignoreOf, reportProblems, writeBytes } from "@statewalker/fragment.build/builder";
 import { esbuild } from "@statewalker/fragment.build-bundle/esbuild";
 import type { BuilderDef } from "@statewalker/webrun-builder";
 import { chainPackages, nodeModulesPackages, npmPackages } from "@statewalker/webrun-bundler";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { ASTRO_CONFIGS, type AstroConfig, ID } from "./api.js";
+import type { IsolatedBuild } from "./isolate.js";
 import { projectCodeTrusted } from "./trust.js";
 import { astroCompilerFromRegistry } from "./vendor/astro-builder/compiler.js";
 import { VFS_GLOBAL } from "./vendor/astro-builder/node-shims.js";
 import { buildAstroProject } from "./vendor/astro-builder/project.js";
 import { projectPeers } from "./vendor/platform-core/peers.js";
+import { unzip, zip } from "./vendor/platform-core/util.js";
+
+/** Where a build runs isolated: the fragment's server half (src/isolate.ts), through its link. */
+export interface AstroIsolate {
+  /** Whether the host gives a Worker Loader. */
+  isolated(): Promise<boolean>;
+  /** Builds the project (its files as a ZIP) in a loaded Worker. */
+  build(project: Uint8Array, npm: boolean): Promise<IsolatedBuild>;
+}
 
 const DEF = "astro";
 const OUTPUTS = "sites";
@@ -118,7 +129,28 @@ function problemsOf(e: unknown, config: string): Problem[] {
   ];
 }
 
-export function pipeline(target: BuildTarget): BuilderDef[] {
+/** The project's files (the ignored ones left out) as a ZIP, each read through `files`. */
+async function projectZip(files: FilesApi, ignored: (path: string) => boolean) {
+  const entries: [string, Uint8Array][] = [];
+  const stack = ["/"];
+  while (stack.length) {
+    const at = stack.pop() as string;
+    for await (const e of files.list(at)) {
+      if (ignored(e.path.replace(/^\/+/, ""))) continue;
+      if (e.kind === "directory") stack.push(e.path);
+      else {
+        const chunks: Uint8Array[] = [];
+        for await (const c of files.read(e.path)) chunks.push(c);
+        entries.push([e.path, new Uint8Array(await new Blob(chunks as BlobPart[]).arrayBuffer())]);
+      }
+    }
+  }
+  return zip(entries);
+}
+
+/** The site's builders; `isolate`: the fragment's server half, which builds in a Worker Loader
+ * where the host gives one (none: this realm only). */
+export function pipeline(target: BuildTarget, isolate?: AstroIsolate): BuilderDef[] {
   const config = target.config as AstroConfig;
   return [
     {
@@ -143,26 +175,27 @@ export function pipeline(target: BuildTarget): BuilderDef[] {
             break;
           }
         if (ctx.key !== site) return;
-        if (!projectCodeTrusted()) {
+        const isolated = !!isolate && (await isolate.isolated());
+        if (!isolated && !projectCodeTrusted()) {
           reportProblems(ctx, DEF, [
             {
               builder: ID,
               path: site,
               severity: "error",
               message:
-                "This host runs no project code: Astro's config and integrations would run with its authority. Its entry calls trustProjectCode() when every writer of its projects is trusted with that",
+                "This host runs no project code: it gives no Worker Loader to build in, and in its own realm Astro's config and integrations would run with its authority. Its entry calls trustProjectCode() when every writer of its projects is trusted with that",
             },
           ]);
           return;
         }
-        if (!(await evaluates())) {
+        if (!isolated && !(await evaluates())) {
           reportProblems(ctx, DEF, [
             {
               builder: ID,
               path: site,
               severity: "error",
               message:
-                "This host evaluates no code, as Astro's config needs: build the site on Node, CellB or in a cross-origin isolated browser page",
+                "This host evaluates no code, as Astro's config needs, and gives no Worker Loader: build the site on a host with a Worker Loader, on Node, CellB or in a cross-origin isolated browser page",
             },
           ]);
           return;
@@ -174,14 +207,24 @@ export function pipeline(target: BuildTarget): BuilderDef[] {
             config.npm === false
               ? nodeModulesPackages()
               : chainPackages(nodeModulesPackages(), npmPackages());
-          const built = await oneAtATime(async () =>
-            buildAstroProject({
+          let built: { files: Map<string, Uint8Array>; routes: number };
+          if (isolate && isolated) {
+            const project = await projectZip(
               files,
-              esbuild: (await esbuild()) as never,
-              transform: await astroCompilerFromRegistry(),
-              packages: await projectPeers(store, files),
-            }),
-          );
+              await ignoreOf(target.files, target.outputPath),
+            );
+            const answer = await isolate.build(project, config.npm !== false);
+            if (!answer.ok) throw answer.error;
+            built = { files: await unzip(answer.files), routes: answer.routes };
+          } else
+            built = await oneAtATime(async () =>
+              buildAstroProject({
+                files,
+                esbuild: (await esbuild()) as never,
+                transform: await astroCompilerFromRegistry(),
+                packages: await projectPeers(store, files),
+              }),
+            );
           // the new site first (the old one keeps serving meanwhile), then what the last build
           // wrote and this one did not (only what a build wrote is ever removed)
           for (const [path, bytes] of built.files) await writeBytes(target.output, path, bytes);
