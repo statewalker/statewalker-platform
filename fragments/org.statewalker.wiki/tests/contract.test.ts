@@ -1,6 +1,7 @@
 // The fragment's contract as a package: its id is its api's ID, every command it names is under
 // that id, search and the list of wikis are agents' and MCP's reads, and it carries an agent plugin.
 
+import { Search } from "@statewalker/fragment.search/api";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import fragment, { INSTRUCTIONS } from "../src/index.js";
@@ -27,4 +28,8 @@ test("every command is under the fragment's id; agents get only reads", () => {
 test("the agent plugin names the search and the citation form", () => {
   expect(INSTRUCTIONS).toContain(api.SearchWiki.id);
   expect(INSTRUCTIONS).toContain("[[/<path>#<section>]]");
+});
+
+test("the wiki requires the search fragment, which keeps its index (statewalker-root#862)", () => {
+  expect(fragment.requires?.map((t) => t.id)).toContain(Search.id);
 });
