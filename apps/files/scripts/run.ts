@@ -77,5 +77,23 @@ else if (command === "screenshots") {
     },
     // at phone width: one view at a time
     { name: "4-phone", viewport: { width: 390, height: 800 }, act: tree },
+    // the rich-text editor (Portable Text) and its toolbar, the kit's Toolbar (#208)
+    {
+      name: "5-rich-text",
+      act: async (page) => {
+        await tree(page);
+        await call(page, "system.workbench/set-setting", {
+          key: "system.files/markdown-editor",
+          value: "org.statewalker.portable-text/editor",
+          scope: "workspace",
+        });
+        await call(page, "system.files/write", {
+          uri: "resource://notes/rich.md",
+          text: "# Rich text\n\nA paragraph with **bold** and a [link](welcome.md).\n\n- one\n- two\n",
+        });
+        await call(page, "system.files/open", { uri: "resource://notes/rich.md" });
+        await page.getByRole("toolbar", { name: "Formatting" }).waitFor();
+      },
+    },
   ]);
 } else throw new Error(`Unknown command "${command}": ${HOSTS.join(", ")}, serve or screenshots`);
