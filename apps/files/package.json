@@ -50,7 +50,7 @@
     "@statewalker/system.workbench.l10n": "workspace:^"
   },
   "devDependencies": {
-    "@biomejs/biome": "catalog:platform",
+    "@biomejs/biome": "catalog:",
     "@embedpdf/snippet": "catalog:",
     "@modelcontextprotocol/sdk": "catalog:",
     "@sqlite.org/sqlite-wasm": "catalog:",

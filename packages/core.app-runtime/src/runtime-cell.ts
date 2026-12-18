@@ -17,7 +17,7 @@
 // runtime-configuration,app-runtime}.ts; settings precedence: kernel-legacy.core runtime-settings.ts and
 // statewalker-root#703 Q15; do-active-runtime src/host.js.
 //
-// Simplified (NOTES.md §3): fragment code is bundled with the runtime, so wake just re-runs
+// Simplified (docs/platform-notes.md §3): fragment code is bundled with the runtime, so wake just re-runs
 // `contribute` (no stored contribution snapshots, no stand-ins); no versions resolution. A change
 // of fragments (create, install, remove) assembles the new registry first and saves the
 // configuration only if it holds together (no taken command id, every `requires` provided).
@@ -40,7 +40,7 @@
 //   `importRuntime` creates a runtime from it under a new id;
 // - the document carries `formatVersion`, and an older one migrates forward on wake.
 //
-// The app runtime is also the VIEW HUB (runtime-views.ts, NOTES.md §11): fragments publish view objects
+// The app runtime is also the VIEW HUB (runtime-views.ts, docs/platform-notes.md §11): fragments publish view objects
 // through the `Views` adapter, and `serve(port)` serves them to one subscriber connection (a
 // WebSocket to this Durable Object, a MessagePort in process). The hub's objects are stored as
 // refs and field values (kv "views") and reopened on the first connection or command after a wake.

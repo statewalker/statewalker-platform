@@ -24,4 +24,4 @@ An application lists it in its catalog beside `system.files`; another fragment a
 
 ## Test
 
-`tests/contract.test.ts` (the fragment and its api, commands under the fragment, client half and assets in the package, Copy Path) and `tests/touch.test.ts` (long press). The explorer's behaviour runs in `apps/platform-model/test/explorer.test.ts` and `explorer-nav.test.ts`. `pnpm test`.
+`tests/contract.test.ts` (the fragment and its api, commands under the fragment, client half and assets in the package, Copy Path) and `tests/touch.test.ts` (long press). The explorer's behaviour runs in `apps/files/tests/explorer.test.ts` and `explorer-nav.test.ts`. `pnpm test`.

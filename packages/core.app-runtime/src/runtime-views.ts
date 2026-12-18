@@ -1,6 +1,6 @@
 // The app runtime's view hub: the fragments' view types (`ViewType`, @statewalker/core.kernel/views)
 // run on @statewalker/webrun-views' declarative views, the runtime's `CommandScope` as their
-// context (statewalker/statewalker-root#806; NOTES.md §11, §13). What the module leaves to its
+// context (statewalker/statewalker-root#806; docs/platform-notes.md §11, §13). What the module leaves to its
 // host is here:
 //
 //   - an action gets its scope as `scope`, its caller the connection that ran it: the live

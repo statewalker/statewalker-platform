@@ -35,7 +35,7 @@
     "@statewalker/system.workbench.l10n": "workspace:^"
   },
   "devDependencies": {
-    "@biomejs/biome": "catalog:platform",
+    "@biomejs/biome": "catalog:",
     "@chainsafe/libp2p-noise": "catalog:",
     "@chainsafe/libp2p-yamux": "catalog:",
     "@libp2p/circuit-relay-v2": "catalog:",

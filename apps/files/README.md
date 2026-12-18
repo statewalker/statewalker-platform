@@ -87,3 +87,10 @@ The tests run the application in process: the explorer (`explorer`, `explorer-na
 access (`auth`, `access`), the edge and what it serves (`edge`, `http`, `forward`, `mcp`,
 `discovery`, `peers`, `naming`), the hosts (`backends`, `cellb-server`, `cloudflare`,
 `serve-restart`), its build (`build`) and its scenario in process (`scenario`).
+
+## What will surprise you
+
+- `S3 platform-model at http://…: SignatureDoesNotMatch (HTTP 403)` as an explorer row under an
+  S3 project: the stored key is wrong. S3 Storages > Edit… takes a new one. `TypeError: Failed
+  to fetch` there instead, in the tab, means the bucket's CORS refuses the page's origin.
+- `(no S3 endpoint: the files application's S3 step is skipped)`: no endpoint answered; start RustFS.

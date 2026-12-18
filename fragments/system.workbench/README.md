@@ -30,4 +30,4 @@ A fragment lists `Workbench` in its `requires` to ask and notify; it adds menu i
 
 ## Test
 
-`tests/workbench.test.ts`: the fragment and its api, every command and setting the api names is under the fragment. Dialogs, settings and the language run in `apps/platform-model/test` (`editors.test.ts`, `notes.test.ts`, `lifecycle.test.ts`). `pnpm test`.
+`tests/workbench.test.ts`: the fragment and its api, every command and setting the api names is under the fragment. Dialogs, settings and the language run in apps/files' and apps/notes' tests (`editors.test.ts`; `notes.test.ts`, `lifecycle.test.ts`). `pnpm test`.

@@ -1,6 +1,6 @@
 // PROTOTYPE: one table for every adapter provider and every command of an app runtime.
 //
-// Consolidates five mechanisms (NOTES.md §1):
+// Consolidates five mechanisms (docs/platform-notes.md §1):
 //   - workspace.core `Adaptable` / `AdaptersRegistry` (class keys, 3 levels, `adapterId`):
 //     statewalker-platform packages/workspace.core/src/public/types/{adaptable,adapters-registry}.ts
 //   - shared-adapters `newAdapter` (string key, parent walk over a plain ctx):

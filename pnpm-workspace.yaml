@@ -40,7 +40,7 @@ catalog:
   "@statewalker/webrun-files-s3": "^0.12.0"
   "@types/node": ^26.6.4
   jsdom: ^31.0.0
-  # apps/platform-model: the JavaScript fragment's parser, the image fragment's JPEG encoder
+  # The applications (apps/): the JavaScript fragment's parser, the image fragment's JPEG encoder
   # (statewalker-root#705).
   "@lezer/javascript": ^1.5.6
   jpeg-js: ^0.4.4
@@ -50,7 +50,7 @@ catalog:
   turbo: ^2.11.7
   typescript: ^7.0.2
   vitest: ^5.0.3
-  # apps/platform-model: S3 mounts (src/storage/s3, webrun-files-s3's peer).
+  # S3 mounts (system.s3, webrun-files-s3's peer).
   "@aws-sdk/client-s3": ^3.1032.0
   # The editors' fragments (CodeMirror, Portable Text, Markdown).
   "@codemirror/commands": ^6.11.1
@@ -72,7 +72,7 @@ catalog:
   "@sqlite.org/sqlite-wasm": ^3.54.1-build1
   # MCP: the official client and server.
   "@modelcontextprotocol/sdk": ^1.32.2
-  # apps/platform-model, the platform's code base (statewalker-root#759): what it needs beyond the
+  # The applications (apps/; apps/platform-model until statewalker-platform#338): what they need beyond the
   # entries above. playwright-core and workerd are pinned exactly: each fixes the binary it drives.
   "@embedpdf/snippet": ^2.15.1
   "@statewalker/db-sqlite-do": ^0.1.4
@@ -120,7 +120,7 @@ catalogs:
   peers:
     "react": ">=18"
     "react-dom": ">=18"
-  # apps/platform-model's versions where they differ from the default catalog (statewalker-root#759):
+  # The platform's versions where they differ from the default catalog (statewalker-root#759):
   # CellB 0.26, webrun-biscuit 0.3 and Biome 2.6 (its suppressions name 2.6 rules) are what it runs
   # on; the default entries serve the rest of the repository.
   # Each moves to the default catalog once nothing needs the older line.

@@ -3,7 +3,7 @@
 // on the server. The runtime stays authoritative: the client's adapters come from the fragments'
 // client halves and either work locally or call the runtime through its edge (its commands, and
 // resources' bytes by its content route). Nothing else of the runtime is reachable: the edge is
-// closed (apps/platform-model NOTES.md §20).
+// closed (docs/platform-notes.md §20).
 //
 //   runtime                                   client
 //   attach()  ── AttachSnapshot (JSON) ──────> attachWorkspace(snapshot, link, halves)

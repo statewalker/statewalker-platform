@@ -21,8 +21,8 @@ The fragment `org.statewalker.assistant`: agent sessions on a fake model, whose 
 
 ## Use
 
-The assistant application (`apps/platform-model/apps/assistant.ts`) includes it. A tool call runs as the user who sent the text, limited to agent-exposed commands and the policy. Agents outside the runtime keep reaching it over MCP with their own attenuated tokens.
+The assistant application (`apps/assistant/application.ts`) includes it. A tool call runs as the user who sent the text, limited to agent-exposed commands and the policy. Agents outside the runtime keep reaching it over MCP with their own attenuated tokens.
 
 ## Test
 
-`tests/contract.test.ts`: the fragment and its api, no agent exposure. Sessions, tools, the policy, `turn` and the Chat view run in `apps/platform-model/test/assistant.test.ts`. `pnpm test`.
+`tests/contract.test.ts`: the fragment and its api, no agent exposure. Sessions, tools, the policy, `turn` and the Chat view run in `apps/assistant/tests/assistant.test.ts`. `pnpm test`.

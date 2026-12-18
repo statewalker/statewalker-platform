@@ -22,4 +22,4 @@ An application lists it in its catalog; an image then opens in its viewer, and `
 
 ## Test
 
-`tests/contract.test.ts`: the fragment and its api, every command the api names under the fragment, its client half and assets in the package. The viewer and the thumbnail run in `apps/platform-model/test/editors.test.ts` and `runtime.test.ts`. `pnpm test`.
+`tests/contract.test.ts`: the fragment and its api, every command the api names under the fragment, its client half and assets in the package. The viewer and the thumbnail run in `apps/files/tests/editors.test.ts` and `runtime.test.ts`. `pnpm test`.

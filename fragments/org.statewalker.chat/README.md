@@ -18,8 +18,8 @@ The fragment `org.statewalker.chat`: many agent sessions, each turn run through 
 
 ## Use
 
-The chat application (`apps/platform-model/apps/chat.ts`) includes it, beside the assistant and the model proxy. Its texts in other languages are in the sidecar `org.statewalker.chat.l10n`.
+The chat application (`apps/chat/application.ts`) includes it, beside the assistant and the model proxy. Its texts in other languages are in the sidecar `org.statewalker.chat.l10n`.
 
 ## Test
 
-`tests/contract.test.ts`: the fragment and its api, with no agent exposure. `tests/client.test.tsx`: the client half in jsdom. Sessions, turns and the views run in `apps/platform-model/test/chat.test.ts`. Run them with `pnpm test`.
+`tests/contract.test.ts`: the fragment and its api, with no agent exposure. `tests/client.test.tsx`: the client half in jsdom. Sessions, turns and the views run in `apps/chat/tests/chat.test.ts`. Run them with `pnpm test`.

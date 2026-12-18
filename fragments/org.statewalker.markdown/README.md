@@ -23,4 +23,4 @@ An application lists it in its catalog; a Markdown file then opens in its editor
 
 ## Test
 
-`tests/contract.test.ts`: the fragment and its api, commands under the fragment, the client half and assets in the package. Opening, saving and the HTML view run in `apps/platform-model/test` (`editors.test.ts`, `attach.test.ts`, `access.test.ts`, `runtime.test.ts`). `pnpm test`.
+`tests/contract.test.ts`: the fragment and its api, commands under the fragment, the client half and assets in the package. Opening, saving and the HTML view run in apps/files' and apps/notes' tests (`editors.test.ts`, `access.test.ts`; `attach.test.ts`, `runtime.test.ts`). `pnpm test`.

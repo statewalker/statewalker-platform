@@ -18,8 +18,8 @@ The fragment `org.statewalker.todos`: the user's todo list, kept in its instance
 
 ## Use
 
-The assistant application (`apps/platform-model/apps/assistant.ts`) includes it; an agent calls `org_statewalker_todos__add`.
+The assistant application (`apps/assistant/application.ts`) includes it; an agent calls `org_statewalker_todos__add`.
 
 ## Test
 
-`tests/contract.test.ts`: the fragment and its api; which commands agents get. The todos run in `apps/platform-model/test/assistant.test.ts`. `pnpm test`.
+`tests/contract.test.ts`: the fragment and its api; which commands agents get. The todos run in `apps/assistant/tests/assistant.test.ts`. `pnpm test`.

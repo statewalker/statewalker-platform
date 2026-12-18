@@ -22,4 +22,4 @@ A host constructs the cells and answers their calls with `dispatch`; a host's ba
 
 ## Test
 
-`tests/views.test.ts` (the view hub: surfaces, writes across connections, snapshot and restore), `tests/connection.test.ts` (connection paths), `tests/entries.test.ts` (what each entry exports). The cells run end to end in `apps/platform-model/test`. `pnpm test`.
+`tests/views.test.ts` (the view hub: surfaces, writes across connections, snapshot and restore), `tests/connection.test.ts` (connection paths), `tests/entries.test.ts` (what each entry exports). The cells run end to end in every application's tests (apps/files' and apps/notes' most). `pnpm test`.

@@ -19,8 +19,8 @@ The fragment `org.statewalker.wiki`: every top-level folder of a project is a wi
 
 ## Use
 
-The chat application (`apps/platform-model/apps/chat.ts`) includes it, so its agent sessions search the user's documents. Its texts in other languages are in the sidecar `org.statewalker.wiki.l10n`.
+The chat application (`apps/chat/application.ts`) includes it, so its agent sessions search the user's documents. Its texts in other languages are in the sidecar `org.statewalker.wiki.l10n`.
 
 ## Test
 
-`tests/index.test.ts`: sections, hashing, ranking, snippets and citations as pure functions. `tests/contract.test.ts`: the fragment and its api. `tests/client.test.tsx`: the viewer's client half in jsdom. Indexing, search, access, the agent tool and the viewer run in `apps/platform-model/test/wiki.test.ts`; questions, a stub provider and snapshots in `wiki-ask.test.ts`. Run them with `pnpm test`.
+`tests/index.test.ts`: sections, hashing, ranking, snippets and citations as pure functions. `tests/contract.test.ts`: the fragment and its api. `tests/client.test.tsx`: the viewer's client half in jsdom. Indexing, search, access, the agent tool and the viewer run in `apps/chat/tests/wiki.test.ts`; questions, a stub provider and snapshots in `wiki-ask.test.ts`. Run them with `pnpm test`.

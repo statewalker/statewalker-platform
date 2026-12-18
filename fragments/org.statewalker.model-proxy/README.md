@@ -16,8 +16,8 @@ The fragment `org.statewalker.model-proxy`: the model provider of the assistant'
 
 ## Use
 
-The assistant application (`apps/platform-model/apps/assistant.ts`) includes it; `org.statewalker.assistant`'s sessions step through it when `ready()`, else on the fake model.
+The assistant application (`apps/assistant/application.ts`) includes it; `org.statewalker.assistant`'s sessions step through it when `ready()`, else on the fake model.
 
 ## Test
 
-`tests/contract.test.ts`: the fragment and its api, no agent exposure. `apps/platform-model/test/model-proxy.test.ts`: the fake model without a provider; with one, the key in the header and nowhere in the session; tool calls under the policy; no redirect followed; a failure by its status, the key cut out. `pnpm test`.
+`tests/contract.test.ts`: the fragment and its api, no agent exposure. `apps/assistant/tests/model-proxy.test.ts`: the fake model without a provider; with one, the key in the header and nowhere in the session; tool calls under the policy; no redirect followed; a failure by its status, the key cut out. `pnpm test`.

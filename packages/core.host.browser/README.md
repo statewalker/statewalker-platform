@@ -23,4 +23,4 @@ An application's `web/cellb-host.ts` is `await serveBrowserHost({ name: "<app>" 
 
 ## Test
 
-`tests/backends.test.ts`: importing `./backends` registers `opfs` and `local`; `local` without a folder handle key is refused. `tests/worker.test.ts` (CellB and SQLite as stand-ins, a fake worker scope): the Worker runs under its name's pool with the development keys, `?debug=1`, a request answered, a connection relayed, a failure posted. In a real tab: `apps/platform-model`'s browser job. `pnpm test`.
+`tests/backends.test.ts`: importing `./backends` registers `opfs` and `local`; `local` without a folder handle key is refused. `tests/worker.test.ts` (CellB and SQLite as stand-ins, a fake worker scope): the Worker runs under its name's pool with the development keys, `?debug=1`, a request answered, a connection relayed, a failure posted. In a real tab: the applications' browser jobs (`<app> (browser)`). `pnpm test`.

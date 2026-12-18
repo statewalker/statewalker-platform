@@ -1,12 +1,38 @@
 # apps
 
-**[platform-model](platform-model)** is the platform model's application: its catalog (`apps/`), its host entries and the backends they enable (`src/hosts/`), its page entry (`web/main.tsx`, `startPage` from `@statewalker/core.workbench.view-shadcn`), its runner and scenario (`scripts/`), built by `@statewalker/devkit.app-shell.node`. The old line's applications were moved onto it by statewalker/statewalker-root#763: files (`filesApp`, #827), notes (`notesApp`, #831), assistant (`assistantApp`, #847) and sandbox (`sandboxApp`, #848); none is left. The products follow (statewalker/statewalker-root#762 step 6): sandclaw's chat-mini and wiki-viewer are `chatApp` (`apps/chat.ts`), the files, the explorer and the viewers with the fragments [`org.statewalker.chat`](../fragments/org.statewalker.chat) and [`org.statewalker.wiki`](../fragments/org.statewalker.wiki) (statewalker-platform#313). sandclaw's PeerShare is `peershareApp` (`apps/peershare.ts`), the files and the explorer with the fragment [`org.statewalker.peershare`](../fragments/org.statewalker.peershare) (statewalker-platform#326). statewalker-fsm's process explorer and debugger are one application, `processesApp` (`apps/processes.ts`, `org.statewalker.app.processes`), the workbench and [`org.statewalker.fsm-process`](../fragments/org.statewalker.fsm-process) (statewalker/statewalker-root#792; its debugger's panels wait on #786, its real engine on #785).
+Every application is a predefined configuration of fragments, in a folder of its own
+(statewalker-platform#338, decided on statewalker/statewalker-root#706 Q4). Fragments are added and
+removed while an application runs, and they all share the workbench's menus, dock panels, dialogs,
+notifications and settings. A folder holds only:
 
-**[template](template)** is the smallest application on the platform, laid out as platform-model is: an application definition, a catalog, host entries, a page and one fragment of its own (`org.statewalker.hello`). Copy it to start an application.
+- the application's definition: `application.ts` (its fragments, brand and setting defaults) and
+  `catalog.ts` (what its hosts can run: the application, its fragments and those it offers to add,
+  their language sidecars);
+- its hosts: `src/hosts/entry-*.ts` (the Worker for workerd and Cloudflare, CellB on Node, CellB in
+  a tab), `src/hosts/backends.ts` when it enables storage backends of its own, `wrangler.jsonc`;
+- its page: `web/` (`index.html`, `main.tsx` calling `startPage` from
+  `@statewalker/core.workbench.view-shadcn`, `styles.css` importing that package's styles, and
+  `cellb-host.ts`);
+- its scripts: `scripts/build.ts` (on `@statewalker/devkit.app-shell.node`'s `appBuilder`) and
+  `scripts/run.ts` (on `@statewalker/devkit.app-shell.node/hosts`: `node scripts/run.ts <host>`
+  runs its part of the cross-host scenario on node, workerd, cloudflare, cellb, bun or browser, and
+  `serve` its page for a person), with its part of the scenario beside them;
+- its tests (`tests/`), and its part of the cross-host scenario, one CI job per host it supports
+  (the `apps` matrix of `.github/workflows/ci.yml`).
 
-- files: replaced by [platform-model](platform-model)'s `filesApp`, which carries the old app's data in a browser into it on its first start at the old app's origin (`node scripts/run.ts serve browser 4173`; statewalker/statewalker-root#827).
-- sandbox: replaced by platform-model's `sandboxApp` and the fragment [`org.statewalker.sandbox`](../fragments/org.statewalker.sandbox): untrusted code in an iframe on a random origin, in a CellB runtime of its own, reaching the system only through a broker under the page's token narrowed to a grant (one folder, selected commands, proxied network) that is shown on the page and empty by default (statewalker/statewalker-root#848).
+Code that belongs in a fragment or a package lives there; the repository's `tests/apps.test.ts`
+checks every folder.
 
-- [platform-model](platform-model): the platform's application, begun as a prototype (statewalker-root ADR `2026-12-14-prototype-is-the-platform`): one model of tokens, a registry and adaptable handles, fragments assembled into app runtimes as Durable Objects, storages per host, the UI sent as A2UI, one edge with Biscuit tokens, MCP and HTTPeers, on Node, workerd, CellB and CellB in Chromium. It keeps its own Biome configuration (the root lint skips it) and does not use the app shell; its modules move to `packages/` and `fragments/` one at a time.
+| Application | What it is | Its part of the scenario |
+|---|---|---|
+| [files](files) | the old `apps/files`: the explorer over every storage (S3 among them), the editors, the workbench; most of the platform's end-to-end tests run on it | the S3 step on every host; the page by clicks, phones and the old app's data in the browser |
+| [notes](notes) | the old `apps/notes`: the files, Markdown and PDF, quick notes; formerly apps/platform-model, the platform's code base begun as a prototype | the platform's model on notes runtimes on every host; attach in two tabs |
+| [chat](chat) | sandclaw's chat-mini and wiki-viewer (#313) | none yet |
+| [assistant](assistant) | the old `apps/assistant`: todos, a tally, agent sessions, the model proxy (statewalker-root#847) | none yet |
+| [sandbox](sandbox) | the old `apps/sandbox`: a script in a random-origin iframe behind a broker (statewalker-root#848) | the iframe and the broker in Chromium |
+| [peershare](peershare) | sandclaw's PeerShare (#326) | two members, a relay and a Service in a session origin, in Chromium |
+| [processes](processes) | statewalker-fsm's process explorer and debugger, and fsm.process's examples (statewalker-root#792) | the explorer's and debugger's tests on every host; the page by clicks |
+| [template](template) | the smallest application, to copy | greet, its count across a sleep and its view on every host |
 
-The demos are specified in statewalker/statewalker-root#215. Each README's "What the tests show" maps its test steps to the features they show, and its "Acceptance" section maps the spec's criterion for that demo to the tests that cover it and links what is not covered yet.
+The demos are specified in statewalker/statewalker-root#215. Each README's "What the tests show"
+maps its test steps to the features they show.

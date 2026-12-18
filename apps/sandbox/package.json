@@ -34,7 +34,7 @@
     "@statewalker/system.workbench.l10n": "workspace:^"
   },
   "devDependencies": {
-    "@biomejs/biome": "catalog:platform",
+    "@biomejs/biome": "catalog:",
     "@sqlite.org/sqlite-wasm": "catalog:",
     "@tailwindcss/cli": "catalog:",
     "@types/node": "catalog:platform",

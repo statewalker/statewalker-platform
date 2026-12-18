@@ -31,4 +31,4 @@ Other fragments reach files only through `ProjectFiles` and `FileContent`. An ed
 
 ## Test
 
-`tests/files.test.ts` (the fragment and its api, commands under the fragment, client half and assets in the package) and `tests/code-editor.test.ts` (languages; remote text applied, typing reported). The operations run in `apps/platform-model/test` (`editors.test.ts`, `mounts.test.ts`, `resource-views.test.ts`, `access.test.ts`). `pnpm test`.
+`tests/files.test.ts` (the fragment and its api, commands under the fragment, client half and assets in the package) and `tests/code-editor.test.ts` (languages; remote text applied, typing reported). The operations run in apps/files' tests (`editors.test.ts`, `mounts.test.ts`, `resource-views.test.ts`, `access.test.ts`). `pnpm test`.

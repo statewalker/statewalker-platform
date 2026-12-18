@@ -60,7 +60,7 @@ The shell is the one part outside the page, by construction. It must be served a
 
 ## Use
 
-The PeerShare application (`apps/platform-model/apps/peershare.ts`) includes it. Its texts in other languages are in the sidecar `org.statewalker.peershare.l10n` (de, fr, ru).
+The PeerShare application (`apps/peershare/application.ts`) includes it. Its texts in other languages are in the sidecar `org.statewalker.peershare.l10n` (de, fr, ru).
 
 ## Test
 
@@ -76,4 +76,4 @@ The PeerShare application (`apps/platform-model/apps/peershare.ts`) includes it.
 
 `tests/session.test.ts`: where sessions live, the shell's rules, the WebSocket shim. `tests/proxy.test.ts`: the local proxy's settings and check. `tests/page.test.ts`: the Sharer page and the Guest page on a real mesh, a Service's session answered through the local proxy. `tests/client.test.tsx` (jsdom): the components, their actions, and a page opened on an Invite.
 
-The commands and the views run on a runtime in `apps/platform-model/test/peershare.test.ts`. Run them with `pnpm test`.
+The commands and the views run on a runtime in `apps/peershare/tests/peershare.test.ts`. Run them with `pnpm test`.

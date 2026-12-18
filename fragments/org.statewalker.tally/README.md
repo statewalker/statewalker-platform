@@ -17,8 +17,8 @@ The fragment `org.statewalker.tally`: a count its server half keeps, with a view
 
 ## Use
 
-The assistant application (`apps/platform-model/apps/assistant.ts`) includes it.
+The assistant application (`apps/assistant/application.ts`) includes it.
 
 ## Test
 
-`tests/contract.test.ts`: the fragment and its api. The tally runs in `apps/platform-model/test/assistant.test.ts`. `pnpm test`.
+`tests/contract.test.ts`: the fragment and its api. The tally runs in `apps/assistant/tests/assistant.test.ts`. `pnpm test`.

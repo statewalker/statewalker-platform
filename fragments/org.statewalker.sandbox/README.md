@@ -38,7 +38,7 @@ A refused call rejects with an error whose `code` says why: `forbidden` (outside
 
 ## Use
 
-The sandbox application (`apps/platform-model/apps/sandbox.ts`) includes it, with the notes fragment whose commands it offers. The page opens the sandbox view when it starts; `window.statewalkerSandbox` holds the broker and the frame for the console (another origin's script cannot reach it).
+The sandbox application (`apps/sandbox/application.ts`) includes it, with the notes fragment whose commands it offers. The page opens the sandbox view when it starts; `window.statewalkerSandbox` holds the broker and the frame for the console (another origin's script cannot reach it).
 
 Not covered yet:
 - **The folder and the network are the broker's to enforce.** The runtime's authorizer sees no resource for a command it runs, so the narrowed token names commands only; the folder and the origins are checked by the broker.
@@ -48,4 +48,4 @@ Not covered yet:
 
 ## Test
 
-`tests/grant.test.ts`: the grant (empty by default, no system command nor the sandbox's own, a folder as a resource URI without `..`, http(s) origins only) and the narrowing (one parameter per command, never Datalog text). `tests/broker.test.ts`: the broker's port protocol against a fake runtime that decides every call with core.access's authorizer on the narrowed token (commands, re-issue and revocation, the folder, the network, the raw port, closing). `tests/origin.test.ts`, `tests/proxied-fetch.test.ts`. `tests/client.test.tsx` (jsdom): the grant panel, its Apply, and no sandbox without `narrow`. `tests/contract.test.ts`. The fragment on a runtime: `apps/platform-model/test/sandbox.test.ts`; in Chromium: `node scripts/run.ts browser` in apps/platform-model. `pnpm test`.
+`tests/grant.test.ts`: the grant (empty by default, no system command nor the sandbox's own, a folder as a resource URI without `..`, http(s) origins only) and the narrowing (one parameter per command, never Datalog text). `tests/broker.test.ts`: the broker's port protocol against a fake runtime that decides every call with core.access's authorizer on the narrowed token (commands, re-issue and revocation, the folder, the network, the raw port, closing). `tests/origin.test.ts`, `tests/proxied-fetch.test.ts`. `tests/client.test.tsx` (jsdom): the grant panel, its Apply, and no sandbox without `narrow`. `tests/contract.test.ts`. The fragment on a runtime: `apps/sandbox/tests/sandbox.test.ts`; in Chromium: `node scripts/run.ts browser` in apps/sandbox. `pnpm test`.

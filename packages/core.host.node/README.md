@@ -27,4 +27,4 @@ An application's `src/hosts/entry-node.ts` and its tests start it this way.
 
 ## Test
 
-`tests/local-host.test.ts`: a runtime is created and runs a command through the edge, `sleep` keeps its state; `./backends` registers the node backend. Most of `apps/platform-model/test` runs on this host. `pnpm test`.
+`tests/local-host.test.ts`: a runtime is created and runs a command through the edge, `sleep` keeps its state; `./backends` registers the node backend. Most of the applications' tests run on this host. `pnpm test`.
