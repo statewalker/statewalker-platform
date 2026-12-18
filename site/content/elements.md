@@ -155,8 +155,15 @@ tabs, a phone, a test, an agent. A field typed in one shows in the others.
 ```ts src="fragments/org.statewalker.hello/src/views.ts"
 ```
 
-The [Why](/why/) page opens this view on a connection in your tab, types a name and presses
-Greet, with no page drawing it.
+Below, that view runs in this tab, on CellB, drawn twice by the platform's own renderer: two panes,
+each a connection of its own to the runtime's view hub, as two tabs or two devices would hold one.
+Type a name in one pane and press Greet in the other: both follow the one view object.
+
+```js cell
+import { twoViews } from "@site/lib/demos/two-views.tsx";
+
+display(await twoViews());
+```
 
 ## The page: shadcn/ui, Tailwind and React
 

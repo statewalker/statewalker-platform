@@ -5,6 +5,7 @@
     "allowImportingTsExtensions": true,
     "lib": ["ES2022", "ESNext.Disposable", "DOM", "DOM.Iterable"],
     "types": ["node"],
+    "jsx": "react-jsx",
     "skipLibCheck": true,
     // The site is not a workspace package: its cells name the platform's packages through
     // site.json `aliases`, and these paths give tsc the same modules (their built types).
@@ -21,6 +22,31 @@
         "../packages/core.host.browser/node_modules/@sqlite.org/sqlite-wasm/dist/index.d.mts"
       ],
       "@statewalker/fragment.hello/api": ["../fragments/org.statewalker.hello/dist/api.d.ts"],
+      "@statewalker/core.workbench.view-shadcn": [
+        "../packages-react/core.workbench.view-shadcn/dist/index.d.ts"
+      ],
+      "@statewalker/ui.view.shadcn": [
+        "../packages-react/core.workbench.view-shadcn/node_modules/@statewalker/ui.view.shadcn/dist/index.d.ts"
+      ],
+      "@statewalker/webrun-views": [
+        "../packages-react/core.workbench.view-shadcn/node_modules/@statewalker/webrun-views/dist/index.d.ts"
+      ],
+      "@statewalker/webrun-views-react": [
+        "../packages-react/core.workbench.view-shadcn/node_modules/@statewalker/webrun-views-react/dist/index.d.ts"
+      ],
+      "@statewalker/fragment.tally": ["../fragments/org.statewalker.tally/dist/index.d.ts"],
+      "@statewalker/fragment.tally/api": ["../fragments/org.statewalker.tally/dist/api.d.ts"],
+      "@statewalker/fragment.todos": ["../fragments/org.statewalker.todos/dist/index.d.ts"],
+      "@statewalker/fragment.todos/api": ["../fragments/org.statewalker.todos/dist/api.d.ts"],
+      "react": [
+        "../packages-react/core.workbench.view-shadcn/node_modules/@types/react/index.d.ts"
+      ],
+      "react/jsx-runtime": [
+        "../packages-react/core.workbench.view-shadcn/node_modules/@types/react/jsx-runtime.d.ts"
+      ],
+      "react-dom/client": [
+        "../packages-react/core.workbench.view-shadcn/node_modules/@types/react-dom/client.d.ts"
+      ],
       "@statewalker/webrun-biscuit": [
         "../packages/core.access/node_modules/@statewalker/webrun-biscuit/dist/index.d.ts"
       ]
