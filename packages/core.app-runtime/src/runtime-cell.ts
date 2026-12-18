@@ -445,6 +445,9 @@ export class RuntimeCell {
    * authorized with it as the entry authorized it (a grant narrowed to a peer, #345). */
   #peerOf = new Map<string, string>();
   #verified = new Map<string, { user: string; teams: string[]; agent?: string; until: number }>();
+  /** The teams each user's latest token verified here named (`member`): a member's level without
+   * their call counts their teams' grants. */
+  #teamsOf = new Map<string, string[]>();
   #runtime: RuntimeApi = {
     addMount: async (declaration, o) => void (await this.addMount(declaration, o?.caller)),
     removeMount: async (name, o) => void (await this.removeMount(name, o?.caller)),
@@ -456,6 +459,7 @@ export class RuntimeCell {
     run: async (command, args) => (await this.run(command.id, args)) as never,
     backends: filesBackends,
     principal: (o) => this.principal(o?.caller),
+    member: (user) => this.member(user),
     proposeInstall: async (ids, o) => this.proposeInstall(ids, o?.caller, o?.reason),
   };
 
@@ -1416,6 +1420,7 @@ export class RuntimeCell {
         revoked: config?.revoked,
       });
       this.#log({ ...line, user: who.user, decision: "allow" });
+      this.#sawTeams(who.user, who.teams);
       return who;
     } catch (e) {
       const user = (e as AuthError).user;
@@ -1587,6 +1592,19 @@ export class RuntimeCell {
     return { user, teams: [...(teams ?? [])], level, ...(agent !== undefined ? { agent } : {}) };
   }
 
+  /** A member's user and level now, without their call (`RuntimeApi.member`): the teams their
+   * latest token here named. A 403 for one who is not a member. */
+  member(user: string): Principal {
+    const { level, teams } = this.#subject(user, this.#teamsOf.get(user) ?? []);
+    return { user, teams: [...(teams ?? [])], level };
+  }
+
+  /** Keeps the teams `user`'s latest verified token named (`member`). */
+  #sawTeams(user: string, teams: readonly string[]) {
+    if (this.#teamsOf.size > 1000 && !this.#teamsOf.has(user)) this.#teamsOf.clear();
+    this.#teamsOf.set(user, [...teams]);
+  }
+
   // ---- identity and access (statewalker/statewalker-root#740) ------------------------------
 
   /** Every path rule: the runtime's, then each project's, its paths under its root. */
@@ -1661,6 +1679,7 @@ export class RuntimeCell {
         until: Date.now() + 60_000,
       };
       this.#verified.set(caller, known);
+      this.#sawTeams(user, teams);
     }
     return this.#subject(known.user, known.teams, config, known.agent);
   }
@@ -2375,6 +2394,10 @@ export class RuntimeCell {
     // for a caller (fragments/system.files/ops.ts guards a project's FilesApi with it).
     const access: AccessApi = {
       of: ({ caller }) => this.#callerAccess(caller),
+      ofMember: (user) => {
+        const subject = this.#subject(user, this.#teamsOf.get(user) ?? []);
+        return this.#accessOf(subject) ?? this.#levelOnly(subject);
+      },
       assert: (uri, need, { caller }) => {
         if (caller) this.#check(this.#callerAccess(caller), uri, need);
       },
