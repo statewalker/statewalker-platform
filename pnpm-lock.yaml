@@ -1625,6 +1625,9 @@ importers:
       '@statewalker/core.host.workerd':
         specifier: workspace:^
         version: link:../../packages/core.host.workerd
+      '@statewalker/system.jobs':
+        specifier: workspace:^
+        version: link:../system.jobs
       '@statewalker/webrun-biscuit':
         specifier: catalog:platform
         version: 0.3.1

@@ -21,22 +21,31 @@ export interface Reply<T> {
 }
 
 /** A runtime of the test application, owned by alice, with `mounts`; `bob` an editor. `extra`:
- * fragments a test adds (a builder of its own). */
+ * fragments a test adds (a builder of its own). `data`: the host keeps its objects there, so
+ * `restart` stops it and starts another over the same disk, as a host restarts (its jobs go on). */
 export async function start(
   mounts: (string | MountDeclaration)[] = ["w"],
   extra: AnyFragment[] = [],
+  { data }: { data?: string } = {},
 ) {
   const app = {
     ...buildTestApp,
     fragments: [...buildTestApp.fragments, ...extra.map((f) => f.id)],
   };
-  const h = localHost(newCatalog([app], [...FRAGMENTS, ...extra]));
+  const catalog = newCatalog([app], [...FRAGMENTS, ...extra]);
+  let h = localHost(catalog, data ? { data } : {});
   const alice = await h.login("alice");
   const bob = await h.login("bob");
   const carol = await h.login("carol");
   await h.api("runtime", RT, "create", { id: RT, owner: "alice", application: app.id, mounts });
   await h.api("runtime", RT, "share", "bob", "editor");
   await h.api("runtime", RT, "share", "carol", "viewer");
+  /** Stops the host and starts another over its disk (with `data`). */
+  const restart = async () => {
+    if (!data) throw new Error("A restart needs the host's data on disk");
+    await h.close();
+    h = localHost(catalog, { data });
+  };
   const call = async <T>(token: string, method: string, args: unknown[]): Promise<Reply<T>> => {
     const res = await h.fetch(
       new Request(`http://local/api/runtime/${method}`, {
@@ -57,7 +66,20 @@ export async function start(
   };
   /** Writes a file as `token`'s holder (the files fragment's command: the change stream hears). */
   const write = (token: string, uri: string, text: string) => ok(token, WriteFile, { uri, text });
-  return { h, alice, bob, carol, agent: asAgent(alice, "assistant"), call, run, ok, write };
+  return {
+    get h() {
+      return h;
+    },
+    restart,
+    alice,
+    bob,
+    carol,
+    agent: asAgent(alice, "assistant"),
+    call,
+    run,
+    ok,
+    write,
+  };
 }
 
 /** Waits until `check` holds (polling), or fails after `ms`. */
