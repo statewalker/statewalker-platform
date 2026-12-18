@@ -107,6 +107,11 @@ export interface ViewsApi {
    * may act on it, their own that do not only read and the runtime's in-process ones
    * (statewalker-platform#328). */
   connections(user?: string): number;
+  /** The members the hub serves now (its live connections served as a user, those that only
+   * read included), each with the tokens their connections hold: what a fragment reads as each
+   * of them (`Access.of`) before it sends a member something of their own, a notification say
+   * (statewalker-platform#415). Never sent to any client. Absent where no hub serves members. */
+  members?(): { user: string; callers: string[] }[];
 }
 
 export const Views = adapterToken<ViewsApi>("runtime/views");

@@ -7,7 +7,8 @@
 //     connections' tokens are kept here by client id, never sent to any client;
 //   - component ids become UAX #31 identifiers (web_core refuses a surface over one dotted id),
 //     for components a fragment writes by hand as well as for the builders' own;
-//   - connections: who is served (`serve`, `connections`), as which user, and who only reads;
+//   - connections: who is served (`serve`, `connections`, `members`), as which user, and who
+//     only reads;
 //   - audiences: a view opened for one member (`params.user`, `audienceOf`) reaches only that
 //     member's connections and the runtime's own (in process); the others neither see it nor
 //     write or act on it (statewalker-platform#324);
@@ -94,7 +95,10 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
   connections = 0;
   /** The member each live connection was served as, and whether it only reads (none: an
    * in-process connection). */
-  readonly #served = new Map<object, { user: string; readOnly: boolean } | undefined>();
+  readonly #served = new Map<
+    object,
+    { user: string; readOnly: boolean; token?: string } | undefined
+  >();
   /** The connections that only read (a user given "read" on the runtime), by client id. */
   readonly #readOnly: Set<string>;
   readonly #tokens: Tokens;
@@ -148,6 +152,19 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     return n;
   }
 
+  /** The members served now, each with the tokens their live connections hold (a connection
+   * with none is left out of `callers`). */
+  members(): { user: string; callers: string[] }[] {
+    const out = new Map<string, Set<string>>();
+    for (const who of this.#served.values()) {
+      if (!who) continue;
+      const callers = out.get(who.user) ?? new Set<string>();
+      if (who.token) callers.add(who.token);
+      out.set(who.user, callers);
+    }
+    return [...out].map(([user, callers]) => ({ user, callers: [...callers] }));
+  }
+
   list(): string[] {
     return this.hub.list().map((o) => o.id);
   }
@@ -167,7 +184,14 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
   serve(port: Port, as?: { user: string; readOnly: boolean; token?: string }): () => void {
     this.connections++;
     const connection = {}; // this connection, as the key of its token under each id it claims
-    this.#served.set(connection, as && { user: as.user, readOnly: as.readOnly });
+    this.#served.set(
+      connection,
+      as && {
+        user: as.user,
+        readOnly: as.readOnly,
+        ...(as.token ? { token: as.token } : {}),
+      },
+    );
     const ids = new Set<string>(); // the client ids it claimed
     const stop = serve(
       this.hub,
