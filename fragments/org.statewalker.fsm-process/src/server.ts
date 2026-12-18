@@ -5,7 +5,7 @@
 // projection (`readRun`, `readRuns`, `openRequests`, statewalker-root#784). An act returns once
 // what it changed is written, so the views read again see it.
 
-import { defineServer, type FragmentLink, type Principal } from "@statewalker/core.kernel";
+import { defineServer, type FragmentLink, type Kv, type Principal } from "@statewalker/core.kernel";
 import {
   type ActorApi,
   type AnswerWrite,
@@ -16,6 +16,7 @@ import {
   type DebuggerTarget,
   debuggerAction,
   formatRunFolderUri,
+  type HistoryEntry,
   loadBundle,
   openRequests,
   parametersFrom,
@@ -41,6 +42,51 @@ import {
   useLibrary,
 } from "./engine.js";
 import { LIBRARIES } from "./library/index.js";
+
+/** A run as the Jobs views list it (jobs.ts). */
+export type RunJob = {
+  run: string;
+  process: string;
+  owner: string;
+  status: RunInfo["status"];
+  startedAt?: number;
+  endedAt?: number;
+  agent?: string;
+};
+
+/** A run's log as a job's: its history entries, numbered from 1, and the last one's number. */
+export type JobLog = { log: { stamp: number; at: number; text: string }[]; stamp: number };
+
+/** Where the agent that started a run is kept, in the instance's kv. */
+const agentKey = (run: string) => `job-agent/${run}`;
+
+const runJob = (kv: Kv, r: RunInfo): RunJob => {
+  const agent = kv.get<string>(agentKey(r.run));
+  return {
+    run: r.run,
+    process: r.process,
+    owner: r.owner.id,
+    status: r.status,
+    ...(r.startedAt !== undefined ? { startedAt: r.startedAt } : {}),
+    ...(r.endedAt !== undefined ? { endedAt: r.endedAt } : {}),
+    ...(agent ? { agent } : {}),
+  };
+};
+
+/** A history entry as one line, as the debugger's History panel shows it: its type, its
+ * instance, and its event or state. */
+export const logLine = (e: HistoryEntry) => {
+  const x = e as { event?: string; state?: string };
+  return `${e.type} ${e.instance} ${x.event ?? x.state ?? ""}`.trim();
+};
+
+/** The time a history entry's stamp was taken at (`20261210T081608123Z-000000`). */
+const stampTime = (stamp: string): number | undefined => {
+  const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(\d{3})Z/.exec(stamp);
+  if (!m) return undefined;
+  const [y, mo, d, h, mi, sec, ms] = m.slice(1).map(Number) as number[];
+  return Date.UTC(y as number, (mo as number) - 1, d, h, mi, sec, ms);
+};
 
 /** How many members of a group the run tree shows at a time, and the timeline's tracks. */
 const GROUP_PAGE = 50;
@@ -221,8 +267,40 @@ export const server = defineServer({
       return v === "" ? undefined : v;
     });
     const started = await api.start({ process: found.hash, parameters, runId: host.nextRun() });
+    // the agent that started it for its user, when one did: its mark as a job (jobs.ts)
+    if (who.agent) ctx.kv.put(agentKey(started.run), String(who.agent));
     await host.settle(started.run);
     return api.run(started.run);
+  },
+  /** Every run as a job (jobs.ts): its process, owner, status and times, and the agent that
+   * started it; read as `who` (the runtime's own work without). */
+  jobRuns: async (ctx, who?: Principal): Promise<RunJob[]> => {
+    const host = await engineOf(ctx);
+    const runs = who ? await host.as(who).runs() : await host.api.runs(HOST);
+    return runs.map((r) => runJob(ctx.kv, r));
+  },
+  /** One run as a job, as `who` reads it (`run.read`): with its log, the run's history entries
+   * after the `since`-th, each one line as the debugger's History panel lists it. */
+  jobRun: async (ctx, who: Principal, run: string, since = 0): Promise<RunJob & JobLog> => {
+    const api = (await engineOf(ctx)).as(who);
+    const info = await api.run(run);
+    const entries: HistoryEntry[] = [];
+    for (let at: string | undefined; ; ) {
+      const page = await api.history(run, { ...(at ? { since: at } : {}), limit: 500 });
+      entries.push(...page.entries);
+      if (!page.next || page.entries.length === 0) break;
+      at = page.next;
+    }
+    const from = Math.max(0, Number(since) || 0);
+    return {
+      ...runJob(ctx.kv, info),
+      log: entries.slice(from).map((e, i) => ({
+        stamp: from + i + 1,
+        at: stampTime(e.stamp) ?? info.startedAt ?? 0,
+        text: logLine(e),
+      })),
+      stamp: entries.length,
+    };
   },
   /** The process `run` is of (undefined: no such run): the runtime half names a run by it for
    * the runtime's path rules (members.ts). */

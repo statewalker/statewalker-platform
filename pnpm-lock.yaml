@@ -1311,6 +1311,12 @@ importers:
       '@statewalker/fragment.fsm-process.l10n':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.fsm-process.l10n
+      '@statewalker/system.jobs':
+        specifier: workspace:^
+        version: link:../../fragments/system.jobs
+      '@statewalker/system.jobs.l10n':
+        specifier: workspace:^
+        version: link:../../fragments/system.jobs.l10n
       '@statewalker/system.l10n':
         specifier: workspace:^
         version: link:../../fragments/system.l10n
@@ -2481,6 +2487,9 @@ importers:
       '@statewalker/devkit.app-shell.node':
         specifier: workspace:^
         version: link:../../packages/devkit.app-shell.node
+      '@statewalker/system.jobs':
+        specifier: workspace:^
+        version: link:../system.jobs
       '@statewalker/webrun-files-mem':
         specifier: 'catalog:'
         version: 0.12.1
