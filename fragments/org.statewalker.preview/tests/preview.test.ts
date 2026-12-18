@@ -53,7 +53,11 @@ test("a member's preview: theirs alone, of a project they see, its session origi
   const aliceTab = new Subscriber("alice", await app.h.connectWith(app.alice, RT));
   const { surfaceId } = await app.ok<{ surfaceId: string }>(app.bob, ShowPreview, {});
   expect(surfaceId).toBe(previewView("bob"));
-  await bobTab.until(() => (bobTab.model(surfaceId) as Json)?.session !== undefined);
+  // the model's fields come frame by frame: wait for all of them
+  await bobTab.until(() => {
+    const m = bobTab.model(surfaceId) as Json;
+    return m?.session !== undefined && m.projects !== undefined && m.built !== undefined;
+  });
   const m = bobTab.model(surfaceId) as Json;
   expect(m).toEqual(
     expect.objectContaining({

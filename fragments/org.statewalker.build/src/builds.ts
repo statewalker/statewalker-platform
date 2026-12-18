@@ -34,7 +34,15 @@ import {
   ShowProblems,
   SOURCES,
 } from "./api.js";
-import { ignoreOf, openEngine, problemsOf, runEngine, syncSources } from "./builder.js";
+import {
+  ignoreOf,
+  openEngine,
+  problemsOf,
+  readText,
+  runEngine,
+  syncSources,
+  writeBytes,
+} from "./builder.js";
 import { type BuildRunner, localRunner } from "./runner.js";
 import { NOTICES } from "./texts.js";
 
@@ -57,11 +65,14 @@ interface Entry {
   narrower?: (path: string) => boolean;
   /** The project's own files, walked to sync the sources (the builders read them hidden). */
   files?: FilesApi;
+  /** The paths in the output folder this builder wrote ("a/b.js"), kept in its instance: the only
+   * ones a build may overwrite or remove, and Clean removes. */
+  outputs: Set<string>;
 }
 
-/** The mark of an output folder a build owns: a build writes only into a folder that is new or
- * empty when it first builds, or holds this, and Clean removes only such a folder. */
-export const OUTPUT_MARK = ".statewalker-build";
+/** Where a builder's instance records the output folders it took (new or empty when it first
+ * built): members cannot write there, so a file in the folder can never claim it. */
+const ownedRecord = (outputUri: string) => `/owned/${encodeURIComponent(outputUri)}`;
 
 /** A FilesApi without the paths `hidden` names (as missing): what a builder may read. */
 function hiding(files: FilesApi, hidden: (path: string) => boolean): FilesApi {
@@ -124,23 +135,68 @@ const outputUriOf = (project: ProjectData): string | undefined => {
   }
 };
 
-/** Wraps a FilesApi to hear the paths written and removed through it. */
-function recording(files: FilesApi, heard: (path: string) => void): FilesApi {
-  const writes = new Set(["write", "remove", "mkdir", "createExclusive"]);
+const norm = (path: string) => String(path).replace(/^\/+|\/+$/g, "");
+
+/** The output folder as a builder writes it: every path written heard, and a build never
+ * overwrites or removes a file it did not write (`known`, kept in the builder's instance): a
+ * member may have put one there that others may not read or write. */
+function guarded(files: FilesApi, known: Set<string>, heard: (path: string) => void): FilesApi {
+  const refuse = (p: string) =>
+    new Error(`The output "${p}" exists and no build wrote it: it is left as it is`);
+  const mayWrite = async (path: string) => {
+    const p = norm(path);
+    if (!known.has(p) && (await files.exists(`/${p}`))) throw refuse(p);
+    return p;
+  };
+  const removeKnown = async (path: string) => {
+    const p = norm(path);
+    let removed = false;
+    for (const k of [...known])
+      if (k === p || k.startsWith(`${p}/`)) {
+        removed = (await files.remove(`/${k}`)) || removed;
+        known.delete(k);
+        heard(k);
+      }
+    return removed;
+  };
   return new Proxy(files, {
     get(target, prop, receiver) {
       const value = Reflect.get(target, prop, receiver);
       if (typeof value !== "function") return value;
-      if (writes.has(String(prop)))
-        return (path: string, ...rest: unknown[]) => {
-          heard(path);
-          return value.call(target, path, ...rest);
+      if (prop === "write")
+        return async (path: string, content: unknown) => {
+          const p = await mayWrite(path);
+          await value.call(target, path, content);
+          known.add(p);
+          heard(p);
         };
+      if (prop === "createExclusive")
+        return async (path: string, content: unknown) => {
+          const done = await value.call(target, path, content);
+          if (done) {
+            known.add(norm(path));
+            heard(norm(path));
+          }
+          return done;
+        };
+      if (prop === "remove") return removeKnown;
       if (prop === "move" || prop === "copy")
-        return (from: string, to: string) => {
-          if (prop === "move") heard(from);
-          heard(to);
-          return value.call(target, from, to);
+        return async (from: string, to: string) => {
+          if (prop === "move" && !known.has(norm(from))) throw refuse(norm(from));
+          const p = await mayWrite(to);
+          const done = await value.call(target, from, to);
+          known.add(p);
+          heard(p);
+          if (prop === "move") {
+            known.delete(norm(from));
+            heard(norm(from));
+          }
+          return done;
+        };
+      if (prop === "mkdir")
+        return (path: string) => {
+          heard(norm(path));
+          return value.call(target, path);
         };
       return value.bind(target);
     },
@@ -209,6 +265,7 @@ export class Builds {
             dirty: "all",
             problems: [],
             excluded: new Set(),
+            outputs: new Set(),
             info: {
               project: project.uri,
               name: project.name,
@@ -309,12 +366,13 @@ export class Builds {
     return entries;
   }
 
-  /** Forgets the entries' state and empties their output folders. */
+  /** Forgets the entries' state and removes what they wrote in their output folders (only
+   * that: never a file no build wrote). */
   async clean(entries: Entry[]): Promise<string[]> {
     const cleaned: string[] = [];
     for (const entry of entries) {
       this.#runner.cancel(entry.key);
-      await this.#forget(entry);
+      const removed = await this.#wipe(entry);
       entry.engine = undefined;
       entry.version = undefined;
       entry.dirty = "all";
@@ -322,19 +380,57 @@ export class Builds {
       entry.info = { ...entry.info, state: "idle", problems: 0, errors: 0, executed: 0 };
       delete entry.info.at;
       delete entry.info.error;
-      if (!entry.info.output) continue; // an output folder outside the project: nothing of ours
-      // only a folder a build owns: never one the manifest merely names
-      if (!(await this.owns(entry.project))) continue;
-      const { files, path } = this.#filesOf(entry.project);
-      const out = `/${[path, outputOf(entry.project)].filter(Boolean).join("/")}`;
-      if (await files.exists(out)) {
-        await files.remove(out);
-        this.#ws.changed(entry.info.output);
-      }
-      cleaned.push(entry.info.output);
+      if (removed && entry.info.output) cleaned.push(entry.info.output);
     }
     this.#notifyViews();
     return cleaned;
+  }
+
+  /** Removes what the entry's builder wrote in the output folder (and the folders it leaves
+   * empty), and forgets its engine's state. Answers whether it removed anything. */
+  async #wipe(entry: Entry): Promise<boolean> {
+    if (!entry.engine)
+      entry.outputs = new Set(
+        JSON.parse(
+          (await readText(entry.spec.storage, `${this.#folderOf(entry)}/outputs.json`).catch(
+            () => undefined,
+          )) ?? "[]",
+        ),
+      );
+    let removed = false;
+    let folder: string | undefined;
+    try {
+      const { path } = this.#filesOf(entry.project);
+      folder = `/${[path, outputOf(entry.project)].filter(Boolean).join("/")}`;
+    } catch {
+      folder = undefined; // an output folder outside the project: nothing of ours there
+    }
+    if (folder) {
+      const { files } = this.#filesOf(entry.project);
+      const dirs = new Set<string>();
+      for (const p of entry.outputs) {
+        if (await files.remove(`${folder}/${p}`)) removed = true;
+        this.#ws.changed(`${entry.info.output}/${p}`);
+        for (let d = p.lastIndexOf("/"); d > 0; d = p.lastIndexOf("/", d - 1))
+          dirs.add(p.slice(0, d));
+      }
+      // the folders it leaves empty, the deepest first, then the output folder itself
+      for (const d of [...dirs]
+        .sort((a, b) => b.length - a.length)
+        .map((d) => `${folder}/${d}`)
+        .concat(folder))
+        if (await files.exists(d)) {
+          let empty = true;
+          for await (const _ of files.list(d)) {
+            empty = false;
+            break;
+          }
+          if (empty) await files.remove(d);
+        }
+    }
+    entry.outputs.clear();
+    await this.#forget(entry);
+    return removed;
   }
 
   /** The problems of the entries, as `caller` may read them: a problem of a file they do not
@@ -385,7 +481,12 @@ export class Builds {
     const { files: mountFiles, path } = this.#filesOf(project);
     const files = path ? new CompositeFilesApi(mountFiles, `/${path}`) : mountFiles;
     const written = new Set<string>();
-    const output = recording(new CompositeFilesApi(files, `/${outputPath}`), (p) => written.add(p));
+    entry.outputs = new Set(
+      JSON.parse((await readText(spec.storage, `${this.#folderOf(entry)}/outputs.json`)) ?? "[]"),
+    );
+    const output = guarded(new CompositeFilesApi(files, `/${outputPath}`), entry.outputs, (p) =>
+      written.add(p),
+    );
     // a build is the runtime's own work, and its output is read by whoever reads the output
     // folder: a source whose path rules are narrower than the folder's is no source, and no
     // builder reads it (its content would reach people it is hidden from)
@@ -440,29 +541,41 @@ export class Builds {
     }));
   }
 
-  /** The output folder is the build's: new or empty when it first builds (then marked), or
-   * marked. A folder holding files no build wrote is refused (the manifest may name any folder). */
+  /** The output folder is the builds': new or empty when one first builds into it, then
+   * recorded in that builder's instance (where no member writes). A folder holding files no build
+   * wrote is refused: the manifest, which editors write, may name any folder. */
   async #own(entry: Entry): Promise<void> {
+    const outputUri = entry.info.output;
+    if (await this.owns(entry.project)) {
+      await writeBytes(entry.spec.storage, ownedRecord(outputUri), entry.spec.id);
+      return;
+    }
     const { files: mountFiles, path } = this.#filesOf(entry.project);
     const folder = `/${[path, outputOf(entry.project)].filter(Boolean).join("/")}`;
-    if (await mountFiles.exists(`${folder}/${OUTPUT_MARK}`)) return;
     if (await mountFiles.exists(folder))
       for await (const _ of mountFiles.list(folder))
         throw new Error(
           `The manifest's output folder "${outputOf(entry.project)}" holds files no build wrote: it must be a new or empty folder`,
         );
-    await mountFiles.write(`${folder}/${OUTPUT_MARK}`, [
-      new TextEncoder().encode(
-        "This folder is a build's output: a build may rewrite or remove it.\n",
-      ),
-    ]);
+    await writeBytes(entry.spec.storage, ownedRecord(outputUri), entry.spec.id);
   }
 
-  /** Whether the output folder is a build's (marked). */
+  /** Whether a builder here took the project's output folder (its instance's record). */
   async owns(project: ProjectData): Promise<boolean> {
-    const { files: mountFiles, path } = this.#filesOf(project);
-    const folder = `/${[path, outputOf(project)].filter(Boolean).join("/")}`;
-    return mountFiles.exists(`${folder}/${OUTPUT_MARK}`);
+    const uri = outputUriOf(project);
+    if (!uri) return false;
+    for (const spec of this.specs())
+      if (await spec.storage.exists(ownedRecord(uri)).catch(() => false)) return true;
+    return false;
+  }
+
+  /** Keeps the paths the builder wrote, in its instance. */
+  async #saveOutputs(entry: Entry): Promise<void> {
+    await writeBytes(
+      entry.spec.storage,
+      `${this.#folderOf(entry)}/outputs.json`,
+      JSON.stringify([...entry.outputs].sort()),
+    );
   }
 
   #folderOf(entry: Entry): string {
@@ -495,14 +608,19 @@ export class Builds {
     delete entry.info.error;
     this.#notifyViews();
     try {
-      const engine = await this.#open(entry);
-      const target = entry.target as BuildTarget;
+      let engine = await this.#open(entry);
       await this.#own(entry);
-      // the rules may have changed since: a source now narrower goes (its output disposed), and
-      // one left out before is looked at again
+      // the rules may have changed since: a source now narrower may be in any output (a bundle
+      // mixes them, and keeps its last good one): everything written goes, and all is built
+      // again without it. One left out before is looked at again.
       const narrower = entry.narrower ?? (() => false);
-      for (const key of await engine.keys(SOURCES))
-        if (narrower(key)) await engine.remove(SOURCES, key);
+      if ((await engine.keys(SOURCES)).some(narrower)) {
+        await this.#wipe(entry);
+        entry.engine = undefined;
+        entry.version = undefined;
+        engine = await this.#open(entry);
+      }
+      const target = entry.target as BuildTarget;
       const dirty = entry.dirty;
       if (dirty !== "all") for (const p of entry.excluded) dirty.add(p);
       else entry.excluded.clear();
@@ -541,6 +659,7 @@ export class Builds {
       entry.version = undefined;
     } finally {
       entry.info.at = Date.now();
+      if (entry.engine) await this.#saveOutputs(entry).catch(() => {});
       this.#report(entry);
       this.#notify(entry);
       this.#notifyViews();

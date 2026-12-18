@@ -184,3 +184,19 @@ test("an entry or a bundle path outside the project is refused: nothing read, no
     expect(exists, uri).toBe(false);
   }
 });
+
+test("a source made narrower than the output folder takes every output away: no stale bundle keeps it", async () => {
+  const app = await project();
+  await app.ok(app.alice, Build, { project: "api" });
+  expect(await text(app, `${SITE}/build/worker.js`)).toContain("hello, ");
+  // greet.ts is hidden from bob from now on: the bundle (and its map, which quotes it) must go
+  await app.h.api("runtime", RT, "setRules", [
+    { path: `${SITE}/src/lib/greet.ts`, mode: "hidden", user: "bob" },
+  ]);
+  const { builds } = await app.ok<{ builds: BuildInfo[] }>(app.alice, Build, { project: "api" });
+  expect(builds[0]?.state).toBe("failed"); // its import is missing now
+  for (const uri of [`${SITE}/build/worker.js`, `${SITE}/build/worker.js.map`]) {
+    const { exists } = await app.ok<{ exists: boolean }>(app.alice, StatFile, { uri });
+    expect(exists, uri).toBe(false);
+  }
+});
