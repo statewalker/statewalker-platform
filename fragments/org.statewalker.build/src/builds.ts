@@ -322,6 +322,7 @@ export class Builds {
   async #changed(uris: readonly string[]) {
     const projects = await this.projects();
     const touched = new Map<string, { project: ProjectData; paths: Set<string> }>();
+    const freed = new Set<Entry>();
     for (const uri of uris) {
       // the innermost project holding it (projects do not nest, but be sure)
       const project = projects
@@ -332,7 +333,14 @@ export class Builds {
       // its own output (written by a build) is no source: a build never builds again on the
       // echo of what it wrote. `.project/` is its configuration, which the manifest carries.
       const out = outputUriOf(project);
-      if (out && (uri === out || uri.startsWith(`${out}/`))) continue;
+      if (out && (uri === out || uri.startsWith(`${out}/`))) {
+        // ...but a file in the way of an output left unbuilt may have gone (#411)
+        const at = uri.slice(out.length + 1);
+        for (const entry of this.entriesOf([project]))
+          if ([...entry.kept].some((k) => !at || k === at || k.startsWith(`${at}/`)))
+            freed.add(entry);
+        continue;
+      }
       let t = touched.get(project.uri);
       if (!t) {
         t = { project, paths: new Set() };
@@ -348,8 +356,11 @@ export class Builds {
           if (paths.has("")) entry.dirty = "all";
           else for (const p of paths) entry.dirty.add(p);
         }
+        freed.delete(entry);
         runs.push(this.#submit(entry).catch(() => {}));
       }
+    // the run looks at its kept outputs again (#411)
+    for (const entry of freed) runs.push(this.#submit(entry).catch(() => {}));
     await Promise.all(runs);
   }
 
@@ -377,7 +388,7 @@ export class Builds {
       if (!entry.engine && !this.#runner.busy(entry.key))
         try {
           const engine = await this.#open(entry);
-          entry.problems = await problemsOf(engine, entry.spec.id);
+          entry.problems = [...(await problemsOf(engine, entry.spec.id)), ...this.#keptOut(entry)];
           this.#count(entry);
         } catch (e) {
           entry.info.error = failure(e);
@@ -419,7 +430,9 @@ export class Builds {
     // in the new folder), never the paths of another folder
     if (!outputPath) entry.outputs = new Set();
     else if (!entry.engine || entry.target?.outputPath !== outputPath)
-      entry.outputs = await this.#loadOutputs(entry, outputPath).catch(() => new Set<string>());
+      entry.outputs = await this.#loadOutputs(entry, outputPath)
+        .then((r) => r.outputs)
+        .catch(() => new Set<string>());
     let removed = false;
     const folder = outputPath
       ? `/${[this.#filesOf(entry.project).path, outputPath].filter(Boolean).join("/")}`
@@ -448,6 +461,7 @@ export class Builds {
         }
     }
     entry.outputs.clear();
+    entry.kept.clear();
     if (folder) await this.#saveOutputs(entry).catch(() => {});
     await this.#forget(entry);
     return removed;
@@ -501,7 +515,7 @@ export class Builds {
     const { files: mountFiles, path } = this.#filesOf(project);
     const files = path ? new CompositeFilesApi(mountFiles, `/${path}`) : mountFiles;
     const written = new Set<string>();
-    entry.outputs = await this.#loadOutputs(entry, outputPath);
+    ({ outputs: entry.outputs, kept: entry.kept } = await this.#loadOutputs(entry, outputPath));
     const output = guarded(
       new CompositeFilesApi(files, `/${outputPath}`),
       entry.outputs,
@@ -525,12 +539,12 @@ export class Builds {
       output,
       outputPath,
     };
-    const engine = await openEngine(
-      spec.storage,
-      this.#folderOf(entry),
-      spec.pipeline(target),
-      version,
+    const pipeline = spec.pipeline(target);
+    this.#defs.set(
+      entry.key,
+      pipeline.map((d) => d.id),
     );
+    const engine = await openEngine(spec.storage, this.#folderOf(entry), pipeline, version);
     entry.engine = engine;
     entry.version = version;
     entry.target = target;
@@ -550,6 +564,8 @@ export class Builds {
   }
 
   #written = new Map<string, Set<string>>();
+  /** The ids of each entry's pipeline's builders (what `invalidate` takes). */
+  #defs = new Map<string, string[]>();
 
   /** The outputs left unbuilt, as warnings about the file that is there: only those who may
    * read it learn of it (the runtime drops the problem for others), never at the source (#373). */
@@ -612,10 +628,16 @@ export class Builds {
   /** The paths the builder wrote in `outputPath`. Written for another folder (the manifest's
    * output moved): none here, and the old folder is no longer the builder's (its record goes;
    * what it wrote there stays, as anyone's). */
-  async #loadOutputs(entry: Entry, outputPath: string): Promise<Set<string>> {
+  async #loadOutputs(
+    entry: Entry,
+    outputPath: string,
+  ): Promise<{ outputs: Set<string>; kept: Set<string> }> {
     const raw = await readText(entry.spec.storage, this.#outputsFile(entry));
-    const record = raw ? (JSON.parse(raw) as { output?: string; paths?: string[] }) : undefined;
-    if (record?.output === outputPath) return new Set(record.paths ?? []);
+    const record = raw
+      ? (JSON.parse(raw) as { output?: string; paths?: string[]; kept?: string[] })
+      : undefined;
+    if (record?.output === outputPath)
+      return { outputs: new Set(record.paths ?? []), kept: new Set(record.kept ?? []) };
     if (record?.output) {
       const old = ownedRecord(`${entry.project.uri}/${record.output}`);
       if (await entry.spec.storage.exists(old)) await entry.spec.storage.remove(old);
@@ -625,10 +647,11 @@ export class Builds {
       this.#outputsFile(entry),
       JSON.stringify({ output: outputPath, paths: [] }),
     );
-    return new Set();
+    return { outputs: new Set(), kept: new Set() };
   }
 
-  /** Keeps the paths the builder wrote, with their output folder, in its instance. */
+  /** Keeps the paths the builder wrote, and those it left unbuilt (#411), with their output
+   * folder, in its instance. */
   async #saveOutputs(entry: Entry): Promise<void> {
     await writeBytes(
       entry.spec.storage,
@@ -636,6 +659,7 @@ export class Builds {
       JSON.stringify({
         output: entry.target?.outputPath ?? outputOf(entry.project),
         paths: [...entry.outputs].sort(),
+        kept: [...entry.kept].sort(),
       }),
     );
   }
@@ -683,6 +707,15 @@ export class Builds {
         engine = await this.#open(entry);
       }
       const target = entry.target as BuildTarget;
+      // an output left unbuilt whose file in the way went (removed while no one listened, the
+      // runtime asleep): its tasks run again, and it is built now (#411)
+      let freed = false;
+      for (const p of [...entry.kept])
+        if (!(await target.output.exists(`/${p}`).catch(() => true))) {
+          entry.kept.delete(p);
+          freed = true;
+        }
+      if (freed) for (const def of this.#defs.get(entry.key) ?? []) await engine.invalidate(def);
       const dirty = entry.dirty;
       if (dirty !== "all") for (const p of entry.excluded) dirty.add(p);
       else entry.excluded.clear();
