@@ -188,7 +188,7 @@ export interface RuntimeExport {
     workspace: Record<string, unknown>;
     /** By mount name. */
     mount?: Record<string, Record<string, unknown>>;
-    /** @deprecated Format 1's name of `mount`, read on import (one release). */
+    /** @deprecated Format 1's name of `mount`, read on import. Removed after the next release. */
     project?: Record<string, Record<string, unknown>>;
   };
   /** fragment id -> what its instance's `export` gave */
@@ -218,14 +218,14 @@ function migrate<T extends { formatVersion?: number }>(doc: T, what: string): T 
     throw new Error(`${what}: format ${version}, newer than this platform's ${FORMAT_VERSION}`);
   if (version === FORMAT_VERSION) return doc;
   // 0 -> 1: documents written before formatVersion (the prototype's) have the same shape
-  // 1 -> 2 (statewalker-root#857): `projects` were the mounts; a mount's own `projects`
+  // 1 -> 2 (statewalker-root#857; removed after the next release): `projects` were the mounts; a mount's own `projects`
   // declarations become the document's, by their folders' URIs
   const old = doc as T & { mounts?: unknown; projects?: (string | MountDeclaration)[] };
   if (Array.isArray(old.mounts)) return { ...doc, formatVersion: FORMAT_VERSION }; // shaped already
   return { ...doc, ...splitMounts(old.projects ?? []), formatVersion: FORMAT_VERSION };
 }
 
-/** The old shape (format 1, and `create`'s `projects` for one release): mount declarations,
+/** The old shape (format 1, and `create`'s `projects`, removed after the next release): mount declarations,
  * each with its own projects under its root, as mounts and top-level declared projects. */
 function splitMounts(old: (string | MountDeclaration)[]): {
   mounts: (string | MountDeclaration)[];
@@ -246,7 +246,7 @@ function splitMounts(old: (string | MountDeclaration)[]): {
 }
 
 /** `create`'s and an import's mounts and projects: `projects` entries with no `path` are mounts
- * (the old shape, one release). */
+ * (the old shape: removed after the next release). */
 function mountsAndProjects(o: {
   mounts?: (string | MountDeclaration)[];
   projects?: (string | MountDeclaration | DeclaredProject)[];
@@ -294,6 +294,7 @@ function assertDocumentHasNoSecrets(doc: RuntimeExport): void {
   for (const [mount, values] of Object.entries(doc.settings?.mount ?? doc.settings?.project ?? {}))
     for (const [key, value] of Object.entries(values ?? {}))
       assertField(key, value, ["settings", "mount", mount, key]);
+  assertNoSecrets(doc.mounts, ["mounts"]);
   assertNoSecrets(doc.projects, ["projects"]);
 }
 
@@ -388,7 +389,8 @@ export interface CreateOptions {
   overlay?: { add?: string[]; exclude?: string[] };
   /** Its mounts ("notes" when neither these nor old-shape `projects` are given). */
   mounts?: (string | MountDeclaration)[];
-  /** Its declared projects. One release: entries with no `path` are mounts (the old shape). */
+  /** Its declared projects. Removed after the next release: entries with no `path` are mounts
+   * (the old shape). */
   projects?: (string | MountDeclaration | DeclaredProject)[];
 }
 
@@ -443,7 +445,7 @@ export class RuntimeCell {
     addMount: async (declaration, o) => void (await this.addMount(declaration, o?.caller)),
     removeMount: async (name, o) => void (await this.removeMount(name, o?.caller)),
     updateMount: async (name, patch, o) => void (await this.updateMount(name, patch, o?.caller)),
-    // one release (statewalker-root#857)
+    // removed after the next release (statewalker-root#857)
     addProject: async (declaration, o) => void (await this.addMount(declaration, o?.caller)),
     removeProject: async (name, o) => void (await this.removeMount(name, o?.caller)),
     updateProject: async (name, patch, o) => void (await this.updateMount(name, patch, o?.caller)),
@@ -495,7 +497,8 @@ export class RuntimeCell {
     if (!stored) throw new Error("App runtime not created");
     const config = migrate(stored, `App runtime ${stored.id}`);
     if (config !== stored) {
-      // format 1 kept a mount's settings as "project" settings (statewalker-root#857)
+      // format 1 kept a mount's settings as "project" settings: removed after the next release
+      // (statewalker-root#857)
       if ((stored.formatVersion ?? 0) < 2)
         for (const [k, v] of this.kv.list("settings/project/")) {
           this.kv.put(`settings/mount/${k.slice("settings/project/".length)}`, v);
@@ -621,7 +624,7 @@ export class RuntimeCell {
       id: config.id,
       registry,
       mounts: [...config.mounts, ...this.#userMounts(config)],
-      declared: config.projects ?? [],
+      declared: this.#declared(config),
     });
     this.#runtimeAdapters(registry, config);
     const runtime = this.#runtime;
@@ -703,6 +706,13 @@ export class RuntimeCell {
     if (!this.#mounts) await this.#refreshMounts();
   }
 
+  /** The projects declared: the configuration's, then (removed after the next release,
+   * statewalker-root#857) those a user's mount in their profile still declares itself, as #341
+   * stored them, under its root. */
+  #declared(config: RuntimeConfig = this.config): DeclaredProject[] {
+    return [...(config.projects ?? []), ...splitMounts(this.#userMounts(config)).projects];
+  }
+
   /** Reads the user's mounts again (another runtime of theirs may have changed them) and mounts
    * or unmounts what changed; the open views reload. */
   async #refreshMounts(): Promise<void> {
@@ -721,6 +731,7 @@ export class RuntimeCell {
       if (current) ws.removeMount(m.name);
       ws.addMount(m);
     }
+    ws.setDeclaredProjects(this.#declared());
     void this.#hub?.then(async (hub) => {
       for (const id of await hub.list()) void hub.reload(id);
     });
@@ -1233,7 +1244,7 @@ export class RuntimeCell {
     this.#commit(config);
     for (const [key, value] of Object.entries(doc.settings?.workspace ?? {}))
       this.kv.put(`settings/workspace/${key}`, value);
-    // format 1 named a mount's settings `project` (one release)
+    // format 1 named a mount's settings `project`: removed after the next release
     for (const [name, values] of Object.entries(doc.settings?.mount ?? doc.settings?.project ?? {}))
       for (const [key, value] of Object.entries(values))
         this.kv.put(`settings/mount/${name}/${key}`, value);
@@ -1308,6 +1319,16 @@ export class RuntimeCell {
         });
         this.kv.put("config", config);
       }
+      // the projects declared on it follow it too
+      const moved = (path: string) =>
+        path === before || path.startsWith(`${before}/`)
+          ? `${after}${path.slice(before.length)}`
+          : path;
+      if (config.projects?.some((p) => moved(p.path) !== p.path)) {
+        config.projects = config.projects.map((p) => ({ ...p, path: moved(p.path) }));
+        this.kv.put("config", config);
+      }
+      this.#ws.setDeclaredProjects(this.#declared(config));
     }
     if (this.#userMounts().some((m) => m.name === name)) {
       const mounts = await this.#readMounts();
@@ -2158,7 +2179,7 @@ export class RuntimeCell {
           },
           get: async (key) => (await settings.resolve(key)).value,
           async set(key, value, scope = "mount", options) {
-            // "project" on a mount: its own settings, as before (one release)
+            // "project" on a mount: its own settings, as before; removed after the next release
             if (scope === "mount" || scope === "project")
               put(`settings/mount/${name}/${key}`, value);
             else await workspaceSettings.set(key, value, scope, options);

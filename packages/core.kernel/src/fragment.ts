@@ -209,6 +209,7 @@ export function withCaller(scope: CommandScope, caller: string | undefined): Com
       addMount: (declaration) => runtime.addMount(declaration, { caller }),
       updateMount: (name, patch) => runtime.updateMount(name, patch, { caller }),
       removeMount: (name) => runtime.removeMount(name, { caller }),
+      // removed after the next release (statewalker-root#857)
       addProject: (declaration) => runtime.addMount(declaration, { caller }),
       updateProject: (name, patch) => runtime.updateMount(name, patch, { caller }),
       removeProject: (name) => runtime.removeMount(name, { caller }),
