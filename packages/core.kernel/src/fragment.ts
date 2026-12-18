@@ -37,7 +37,7 @@ import {
   toolName,
 } from "./keys.js";
 import type { Registry } from "./registry.js";
-import { type ResourceAccess, type RuntimeApi, Settings } from "./runtime-api.js";
+import { Access, type ResourceAccess, type RuntimeApi, Settings } from "./runtime-api.js";
 import type { FilesSpec, Kv } from "./storage.js";
 import type {
   AdapterToken,
@@ -193,7 +193,11 @@ export function withCaller(scope: CommandScope, caller: string | undefined): Com
   const run: RuntimeApi["run"] = async (command, args) => {
     const c = scope.workspace.registry.command(command.id);
     if (!c) throw new Error(`No command "${command.id}"`);
-    return (await c.run(args, caller)) as never;
+    // the runtime entry's checks, for a call that does not pass the entry (#345)
+    const ws = scope.workspace;
+    const access = ws.registry.has(Access.id) ? ws.require(Access) : undefined;
+    const go = async () => (await c.run(args, caller)) as never;
+    return access?.run ? access.run(c, args, { caller }, go) : go();
   };
   const { runtime } = scope;
   return {
