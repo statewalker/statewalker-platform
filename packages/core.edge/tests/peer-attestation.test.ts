@@ -105,3 +105,78 @@ test("an attested peer is a peer everywhere: only a runtime's routes cross", asy
   expect(res.status).toBe(404);
   expect(token).toBeTruthy();
 });
+
+// Domain separation (statewalker/statewalker-root#861's requirements for #369): the gateway key
+// also signs the platform's tokens, so what an attestation signs starts with its own context
+// (`statewalker-peer-attestation/v1`): nothing signed for another purpose verifies as one, and an
+// attestation is good for nothing else.
+
+/** An HMAC of `text` under `key`, hex: what a signature for another purpose could be. */
+async function hmacHex(key: string, text: string) {
+  const k = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(key),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const sig = await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(text));
+  return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+test("a signature made for anything else is no attestation: a token's, or the same fields without the context", async () => {
+  const { env, secret, token } = setup();
+  const expires = Date.now() + 30_000;
+  const fields = `peer-bob\n${expires}\nPOST\n/runtimes/alice/files/api/run`;
+  for (const sig of [
+    // the gateway key's other signatures: a session token, whole or its last block's signature
+    token,
+    token.split(".").pop() ?? "",
+    // the attestation's own fields signed without its context, under the key or its derivation
+    await hmacHex(secret, fields),
+    await hmacHex(`statewalker-peer:${secret}`, fields),
+  ]) {
+    const res = await edge(run(token, { [PEER_HEADER]: `peer-bob;${expires};${sig}` }), env);
+    expect(res.status, sig.slice(0, 12)).toBe(401);
+  }
+});
+
+test("an attestation is no token: its value as a bearer token is refused", async () => {
+  const { env, secret, token } = setup();
+  const signed = await attestPeer(run(token), "peer-bob", secret);
+  const value = signed.headers.get(PEER_HEADER) ?? "";
+  const res = await edge(
+    new Request("http://worker/runtimes/alice/files/api/run", {
+      method: "POST",
+      headers: { authorization: `Bearer ${value}` },
+      body: JSON.stringify({ args: [] }),
+    }),
+    env,
+  );
+  expect(res.status).toBe(401);
+});
+
+test("an attestation is bound to the query too: the same header with another query is refused", async () => {
+  const { env, secret, token } = setup();
+  const path = "/runtimes/alice/files/fragments/org.x/repo/info/refs";
+  const signed = await attestPeer(
+    new Request(`http://worker${path}?service=git-upload-pack`, {
+      headers: { authorization: `Bearer ${token}` },
+    }),
+    "peer-bob",
+    secret,
+  );
+  const value = signed.headers.get(PEER_HEADER) ?? "";
+  for (const query of ["?service=git-receive-pack", "", "?service=git-upload-pack&x=1"]) {
+    const moved = new Request(`http://worker${path}${query}`, {
+      headers: { authorization: `Bearer ${token}`, [PEER_HEADER]: value },
+    });
+    expect((await edge(moved, env)).status, query).toBe(401);
+  }
+  // and to the peer it names: another peer id with the same signature is refused
+  const [, expires, sig] = value.split(";");
+  const other = new Request(`http://worker${path}?service=git-upload-pack`, {
+    headers: { authorization: `Bearer ${token}`, [PEER_HEADER]: `peer-eve;${expires};${sig}` },
+  });
+  expect((await edge(other, env)).status).toBe(401);
+});
