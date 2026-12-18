@@ -3,9 +3,9 @@
 
 import type { Application } from "@statewalker/core.kernel";
 import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
-import { ID as NOTES } from "@statewalker/fragment.notes/api";
+import { ID as NOTES, ShowNotes } from "@statewalker/fragment.notes/api";
 import { ID as PDF } from "@statewalker/fragment.pdf/api";
-import { ID as EXPLORER } from "@statewalker/system.explorer/api";
+import { ID as EXPLORER, ShowExplorer } from "@statewalker/system.explorer/api";
 import { ID as FILES } from "@statewalker/system.files/api";
 import { ID as L10N } from "@statewalker/system.l10n/api";
 import { ID as WORKBENCH } from "@statewalker/system.workbench/api";
@@ -17,4 +17,6 @@ export const notesApp: Application = {
   fragments: [FILES, L10N, WORKBENCH, MARKDOWN, EXPLORER, PDF, NOTES],
   branding: { title: "Notes", accent: "#2f6fde" },
   settings: { [`${MARKDOWN}/theme`]: "notes-light" },
+  // its initial layout: the views its page opens, in order (statewalker-platform#340)
+  layout: [{ command: ShowExplorer.id }, { command: ShowNotes.id }],
 };

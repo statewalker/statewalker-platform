@@ -31,7 +31,8 @@ analysis of these modules, and the changes it led to, is statewalker-root's
              core.kernel                                      (porcelain, fragment format, views, client halves)
 ```
 
-An application is a list of fragments (`Application`) in a catalog. A host (`core.host.node` in a
+An application is a list of fragments (`Application`) in a catalog, with its brand, setting
+defaults and initial layout (the views its page opens, `LayoutView`). A host (`core.host.node` in a
 process, `core.host.workerd` on workerd, Cloudflare and CellB on Node, `core.host.browser` in the
 page's worker) runs the app runtime's cells
 (`core.app-runtime`) behind the edge (`core.edge`), which checks tokens (`core.access`). Each
@@ -217,8 +218,8 @@ fragment the page may name (ADR minimal-core, amendment).
 notifications, settings, the vault's prompt), DockView or the phone stack, and the components
 client halves give, drawn with `webrun-views-react` and shadcn/ui.
 
-**Provides.** `startPage(options)` (its header shows the running application's brand, from the
-runtime's `describe`), `pageRegistry`, `configurePage`, and what client halves draw
+**Provides.** `startPage(options)` (its header shows the running application's brand, and it
+opens the application's initial `layout`, both from the runtime's `describe`), `pageRegistry`, `configurePage`, and what client halves draw
 with: `useT`, `useModel`, `runOn`, `useContextMenu`, `MenuItem`, `useDrop`, `DRAG_TYPE`,
 `dragProps`, `useNarrow`, `useCoarse`. `./styles.css`: the page's styles (shadcn/ui's tokens,
 DockView themed with them, the editors' syntax colours), which an application's `web/styles.css`

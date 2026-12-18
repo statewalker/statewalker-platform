@@ -7,6 +7,15 @@
 
 import type { AnyFragment } from "./fragment.js";
 
+/** A view an application opens when its page starts (statewalker-platform#340): the command that
+ * shows it, its arguments, and the dock area it goes to (else the one its client half declares,
+ * else `main`). */
+export interface LayoutView {
+  command: string;
+  args?: Record<string, unknown>;
+  zone?: "main" | "side" | "aside";
+}
+
 export interface Application {
   id: string;
   version: string;
@@ -18,6 +27,9 @@ export interface Application {
   branding?: Record<string, string>;
   /** Application-level setting defaults, "<fragment-id>/<key>" -> value. */
   settings?: Record<string, unknown>;
+  /** Its initial layout: the views its page opens when it starts, in this order. A view whose
+   * fragment the runtime does not run (removed, or excluded by an overlay) is skipped. */
+  layout?: LayoutView[];
 }
 
 /** A named set of fragments and features, added or excluded in one step. */

@@ -50,3 +50,15 @@ test("a fragment nobody requires installs and removes", async () => {
   expect(await rt("install", IMAGE)).toContain(IMAGE);
   expect(await rt("remove", IMAGE)).not.toContain(IMAGE);
 });
+
+test("describe reports the application's brand and initial layout, for the page (#333, #340)", async () => {
+  const described = (await rt("describe")) as {
+    branding: Record<string, string>;
+    layout: { command: string }[];
+  };
+  expect(described.branding).toEqual({ title: "Notes", accent: "#2f6fde" });
+  expect(described.layout.map((v) => v.command)).toEqual([
+    "system.explorer/show-explorer",
+    "org.statewalker.notes/show",
+  ]);
+});

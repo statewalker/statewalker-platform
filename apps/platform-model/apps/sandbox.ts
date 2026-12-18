@@ -6,7 +6,7 @@
 
 import type { Application } from "@statewalker/core.kernel";
 import { ID as NOTES } from "@statewalker/fragment.notes/api";
-import { ID as SANDBOX } from "@statewalker/fragment.sandbox/api";
+import { ID as SANDBOX, ShowSandbox } from "@statewalker/fragment.sandbox/api";
 import { ID as FILES } from "@statewalker/system.files/api";
 import { ID as L10N } from "@statewalker/system.l10n/api";
 import { ID as WORKBENCH } from "@statewalker/system.workbench/api";
@@ -18,4 +18,6 @@ export const sandboxApp: Application = {
   fragments: [FILES, L10N, WORKBENCH, NOTES, SANDBOX],
   branding: { title: "Sandbox", accent: "#0f766e" },
   settings: {},
+  // its initial layout: the views its page opens, in order (statewalker-platform#340)
+  layout: [{ command: ShowSandbox.id }],
 };

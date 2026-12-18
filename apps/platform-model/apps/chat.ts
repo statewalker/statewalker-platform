@@ -5,13 +5,13 @@
 
 import type { Application } from "@statewalker/core.kernel";
 import { ID as ASSISTANT } from "@statewalker/fragment.assistant/api";
-import { ID as CHAT } from "@statewalker/fragment.chat/api";
+import { ID as CHAT, ShowSessions } from "@statewalker/fragment.chat/api";
 import { ID as IMAGE } from "@statewalker/fragment.image/api";
 import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
 import { ID as MODEL_PROXY } from "@statewalker/fragment.model-proxy/api";
 import { ID as PDF } from "@statewalker/fragment.pdf/api";
-import { ID as WIKI } from "@statewalker/fragment.wiki/api";
-import { ID as EXPLORER } from "@statewalker/system.explorer/api";
+import { ShowWiki, ID as WIKI } from "@statewalker/fragment.wiki/api";
+import { ID as EXPLORER, ShowExplorer } from "@statewalker/system.explorer/api";
 import { ID as FILES } from "@statewalker/system.files/api";
 import { ID as L10N } from "@statewalker/system.l10n/api";
 import { ID as WORKBENCH } from "@statewalker/system.workbench/api";
@@ -35,4 +35,6 @@ export const chatApp: Application = {
   ],
   branding: { title: "Chat", accent: "#0f766e" },
   settings: {},
+  // its initial layout: the views its page opens, in order (statewalker-platform#340)
+  layout: [{ command: ShowExplorer.id }, { command: ShowSessions.id }, { command: ShowWiki.id }],
 };

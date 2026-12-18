@@ -18,7 +18,7 @@ The FSM process fragment (id `org.statewalker.fsm-process`): the process explore
 
 ## Use
 
-An application lists it in its catalog; a person opens View › Processes, an agent calls `org.statewalker.fsm-process/start` with `{ process: "greet" }`. Who may do what comes from the caller's level on the app runtime: a reader sees, a writer starts runs, answers or declines their requests and cancels its own runs, an owner (`admin`) also terminates any run.
+An application lists it in its catalog and opens its views by its layout (the processes application: `show-runs`, `show-processes`; statewalker-platform#340); a person opens View › Processes, an agent calls `org.statewalker.fsm-process/start` with `{ process: "greet" }`. Who may do what comes from the caller's level on the app runtime: a reader sees, a writer starts runs, answers or declines their requests and cancels its own runs, an owner (`admin`) also terminates any run.
 
 ## Test
 

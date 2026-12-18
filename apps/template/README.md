@@ -17,7 +17,8 @@ pnpm test
 
 1. **Copy this folder** to `apps/<name>/` and rename the package in `package.json`
    (`@statewalker/<name>.app`). `pnpm install` from the repository root links it.
-2. **Name and brand it** in `application.ts`: its `id`, `title`, `branding`, the fragments it
+2. **Name and brand it** in `application.ts`: its `id`, `title`, `branding`, its initial
+   `layout` (the views its page opens and their dock areas), the fragments it
    runs (`fragments`) and application-level setting defaults (`settings`).
 3. **Write its fragments** as packages in the repository's `fragments/`, as
    [`org.statewalker.hello`](../../fragments/org.statewalker.hello) is: `src/api.ts` (`ID` and
@@ -27,7 +28,8 @@ pnpm test
    language sidecars, and in the application's `fragments`.
 4. **Show it** in `web/main.tsx`: `startPage` from `@statewalker/core.workbench.view-shadcn`
    connects to the app runtime (creating it when new: `onCreate`), draws every surface it sends,
-   and runs `afterStart` (here: the Hello view opens). `web/styles.css` is the page's Tailwind
+   opens the views of the application's `layout` (here: the Hello view; statewalker-platform#340)
+   and runs `afterStart`. `web/styles.css` is the page's Tailwind
    and shadcn tokens; `web/cellb-host.ts` runs the Worker in the tab for the `browser` host,
    one call to `@statewalker/core.host.browser/worker`'s `serveBrowserHost({ name })` (rename the
    name with the app, or two apps on one origin share their objects).

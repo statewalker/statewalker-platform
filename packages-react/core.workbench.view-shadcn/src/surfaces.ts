@@ -6,6 +6,8 @@ import type { PageItem, PageTranslate, SurfaceInfo } from "@statewalker/core.ker
 
 const surfaces: SurfaceInfo[] = [];
 const items = new Map<string, PageItem[]>();
+/** The dock areas the application's layout gives its views (statewalker-platform#340). */
+const placed = new Map<string, NonNullable<SurfaceInfo["zone"]>>();
 
 export const pageSurfaces = {
   add(info: SurfaceInfo): void {
@@ -16,6 +18,15 @@ export const pageSurfaces = {
     return surfaces.find((s) =>
       typeof s.match === "string" ? s.match === surfaceId : s.match(surfaceId),
     );
+  },
+  /** Places a surface in a dock area, over what its client half declares (an application's
+   * layout). */
+  place(surfaceId: string, zone: NonNullable<SurfaceInfo["zone"]>): void {
+    placed.set(surfaceId, zone);
+  },
+  /** Where a surface goes: the layout's area, else its client half's, else `main`. */
+  zone(surfaceId: string): NonNullable<SurfaceInfo["zone"]> {
+    return placed.get(surfaceId) ?? this.info(surfaceId)?.zone ?? "main";
   },
   /** The id of the page's home view, if a client half named one. */
   home(): string | undefined {
