@@ -28,5 +28,6 @@ export const server = defineServer({
   },
 });
 
-export type Settings = { auto: boolean };
+/** `keep`: how many versions a document keeps ("all", or a number). */
+export type Settings = { auto: boolean; keep: string };
 export type Link = FragmentLink<typeof server, Settings>;

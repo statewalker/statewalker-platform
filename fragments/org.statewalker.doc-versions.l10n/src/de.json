@@ -29,5 +29,12 @@
   "menus.system.explorer/context.org.statewalker.doc-versions/show": "Versionen…",
   "settingsGroups.doc-versions.title": "Versionierte Dokumente",
   "settings.auto.title": "Eine Version bei jeder Änderung",
-  "settings.auto.description": "Ein Dokument mit Versionen erhält eine neue, sobald sich seine Datei ändert"
+  "settings.auto.description": "Ein Dokument mit Versionen erhält eine neue, sobald sich seine Datei ändert",
+  "settings.keep.title": "Aufbewahrte Versionen",
+  "settings.keep.description": "Wie viele Versionen eines Dokuments aufbewahrt werden; ältere werden gelöscht",
+  "settings.keep.choices.all": "Alle",
+  "settings.keep.choices.10": "10",
+  "settings.keep.choices.50": "50",
+  "settings.keep.choices.100": "100",
+  "settings.keep.choices.500": "500"
 }

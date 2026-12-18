@@ -2,51 +2,83 @@
 // versions gets a new one whenever its file changes (system.files' `ProjectChanges`), as the
 // runtime's own work (author `auto`, message "Changed"), unless the setting
 // `org.statewalker.doc-versions/auto` is off. A change that leaves the parts as the newest version
-// has them (a restore's own write, a save) takes none.
+// has them takes none.
+//
+// A burst of changes is one version: a document is taken `TIMING.debounce` ms after the last
+// batch that reported it. The fragment's own writes (a restore, a reconstruct) take none: each is
+// noted with its bytes' hash before it is written (`ownWrite`), and a reported file still holding
+// exactly those bytes is passed over. Every version saved keeps the setting `keep`.
 //
 // The stream is followed from the first time the fragment is used in a workspace while its
 // runtime is awake (a command or the versions view); a change made while it was not followed is
 // what a version list reports as `changed`, and the next save takes it.
 
 import type { Workspace } from "@statewalker/core.kernel";
-import { ProjectChanges } from "@statewalker/system.files/api";
-import type { FilesApi } from "@statewalker/webrun-files";
+import { FileContent, ProjectChanges } from "@statewalker/system.files/api";
+import { type FilesApi, tryReadFile } from "@statewalker/webrun-files";
 import { DocumentFormat } from "./api.js";
-import { currentParts, documentOf, withStore } from "./documents.js";
+import { blobId } from "./diff.js";
+import { documentOf, keepOf, withStore } from "./documents.js";
 import type { Link } from "./server.js";
 import { AUTO, hasVersions, saveVersion } from "./store.js";
 
-const followed = new WeakMap<Workspace, { flushing?: Promise<void> }>();
+/** How long a burst of changes is waited out (ms). */
+export const TIMING = { debounce: 500 };
+
+/** The fragment's own writes, per workspace: a document's URI -> the hash of the bytes written. */
+const own = new WeakMap<Workspace, Map<string, string>>();
+
+/** Notes that the fragment writes `bytes` to `uri` itself: the change it causes takes no version. */
+export async function ownWrite(workspace: Workspace, uri: string, bytes: Uint8Array) {
+  const writes = own.get(workspace) ?? new Map<string, string>();
+  own.set(workspace, writes);
+  writes.set(uri, await blobId(bytes));
+}
+
+const followed = new WeakSet<Workspace>();
 
 /** Follows the workspace's change stream, once. */
 export function follow(workspace: Workspace, f: Link, storage: FilesApi) {
   if (followed.has(workspace) || !workspace.registry.has(ProjectChanges.id)) return;
-  const state: { flushing?: Promise<void> } = {};
-  followed.set(workspace, state);
+  followed.add(workspace);
   const pending = new Set<string>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let flushing: Promise<void> = Promise.resolve();
   const flush = async () => {
-    while (pending.size) {
-      const uris = [...pending];
-      pending.clear();
-      if ((await f.setting(workspace, "auto")) === false) continue;
-      for (const uri of uris) await take(workspace, storage, uri).catch(() => undefined);
-    }
-    state.flushing = undefined;
+    const uris = [...pending];
+    pending.clear();
+    if ((await f.setting(workspace, "auto")) === false) return;
+    const keep = await keepOf(f, workspace);
+    for (const uri of uris) await take(workspace, storage, uri, keep).catch(() => undefined);
   };
   workspace.require(ProjectChanges).subscribe((batch) => {
     // only what some format takes (a cheap, synchronous look) is read further
     for (const uri of batch.uris) if (workspace.resource(uri).get(DocumentFormat)) pending.add(uri);
-    if (pending.size) state.flushing ??= Promise.resolve().then(flush);
+    if (!pending.size) return;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = undefined;
+      flushing = flushing.then(flush, flush);
+    }, TIMING.debounce);
   });
 }
 
-/** A version of `uri` as it is now, if it has versions. */
-async function take(workspace: Workspace, storage: FilesApi, uri: string) {
+/** A version of `uri` as it is now, if it has versions and the change is not the fragment's own. */
+async function take(workspace: Workspace, storage: FilesApi, uri: string, keep: number) {
   if (!(await hasVersions(storage, uri))) return;
   // the runtime's own work: no caller, every part
   const doc = documentOf({ workspace } as never, uri, "read");
-  const parts = await currentParts(doc);
+  const { files, path } = doc.resource.require(FileContent);
+  const bytes = await tryReadFile(files, path);
+  if (!bytes) return;
+  const writes = own.get(workspace);
+  const mine = writes?.get(uri);
+  if (mine) {
+    writes?.delete(uri);
+    if (mine === (await blobId(bytes))) return;
+  }
+  const parts = await doc.format.decompose(bytes);
   await withStore(storage, doc, false, (store) =>
-    store ? saveVersion(store, parts, "Changed", AUTO) : Promise.resolve(undefined),
+    store ? saveVersion(store, parts, "Changed", AUTO, { keep }) : Promise.resolve(undefined),
   );
 }

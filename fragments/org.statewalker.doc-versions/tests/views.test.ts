@@ -78,9 +78,12 @@ test("saving from the view; the view goes stale when its document changes", asyn
     },
   );
   await tab.until(() => (tab.model(surfaceId) as Json)?.stale > 0);
-  await tab.act(surfaceId, "refresh");
-  // the change stream took a version of its own
-  await tab.until(() => (tab.model(surfaceId) as Json)?.versions?.length === 3);
+  // the change stream takes a version of its own, once the burst is over
+  for (let i = 0; i < 50 && (tab.model(surfaceId) as Json)?.versions?.length !== 3; i++) {
+    await new Promise((r) => setTimeout(r, 100));
+    await tab.act(surfaceId, "refresh");
+  }
+  expect((tab.model(surfaceId) as Json).versions).toHaveLength(3);
   await tab.act(surfaceId, "save", { message: "by hand" });
   await new Promise((r) => setTimeout(r, 50));
   const m = tab.model(surfaceId) as Json;

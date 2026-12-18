@@ -188,3 +188,33 @@ test("versions persist: another host on the same storage lists them", async () =
   });
   expect(versions.map((v) => [v.id, v.message])).toEqual([[kept.id, "kept"]]);
 });
+
+test("reconstruct writes only inside the document's project: `..`, absolute, `\\` and another mount refused", async () => {
+  const dir = folder();
+  const other = folder();
+  put(dir, "docs/report.docx", docx("Hello"));
+  const { ok, run, alice } = await start([onDisk(dir), onDisk(other, "q")]);
+  const uri = "resource://p/docs/report.docx";
+  const { id } = await ok<{ id: string }>(alice, SaveVersion, { uri });
+  for (const to of [
+    "../escaped.docx",
+    "a/../../escaped.docx",
+    "/abs.docx",
+    "file:///tmp/abs.docx",
+    "a\\b.docx",
+    "resource://q/elsewhere.docx",
+    "resource://p/../q/elsewhere.docx",
+    "resource://p//double.docx",
+  ]) {
+    const r = await run(alice, ReconstructVersion, { uri, id, to });
+    expect(r.status, to).not.toBe(200);
+  }
+  expect(readdirSync(dir).sort()).toEqual(["docs"]);
+  expect(readdirSync(join(dir, "docs"))).toEqual(["report.docx"]);
+  expect(readdirSync(other)).toEqual([]);
+  // a path beside the document, and a URI in its mount
+  await ok(alice, ReconstructVersion, { uri, id, to: "old/first.docx" });
+  await ok(alice, ReconstructVersion, { uri, id, to: "resource://p/top.docx" });
+  expect(textOfDocx(get(dir, "docs/old/first.docx"))).toBe("Hello");
+  expect(textOfDocx(get(dir, "top.docx"))).toBe("Hello");
+});

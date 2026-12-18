@@ -104,6 +104,16 @@ describe("members", () => {
 });
 
 describe("agents", () => {
+  test("an agent restores only a document it may write", async () => {
+    const { h, alice, ok, run, a } = await twoVersions();
+    const mine = asAgent(alice, "assistant");
+    await h.api("runtime", RT, "setRules", [{ path: DOC, mode: "read", agent: true }]);
+    expect((await run(mine, RestoreVersion, { uri: DOC, id: a })).status).toBe(403);
+    expect((await run(mine, SaveVersion, { uri: DOC })).status).toBe(403);
+    // its user still may
+    await ok(alice, RestoreVersion, { uri: DOC, id: a });
+  });
+
   test("an agent reads what its user reads, and no more", async () => {
     const { h, alice, bob, ok, run, a, b } = await twoVersions();
     const mine = asAgent(alice, "assistant");

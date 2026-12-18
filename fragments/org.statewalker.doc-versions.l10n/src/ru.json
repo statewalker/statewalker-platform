@@ -29,5 +29,12 @@
   "menus.system.explorer/context.org.statewalker.doc-versions/show": "Версии…",
   "settingsGroups.doc-versions.title": "Версии документов",
   "settings.auto.title": "Версия при каждом изменении",
-  "settings.auto.description": "Документ с версиями получает новую версию при каждом изменении его файла"
+  "settings.auto.description": "Документ с версиями получает новую версию при каждом изменении его файла",
+  "settings.keep.title": "Хранимые версии",
+  "settings.keep.description": "Сколько версий документа хранится; более старые удаляются",
+  "settings.keep.choices.all": "Все",
+  "settings.keep.choices.10": "10",
+  "settings.keep.choices.50": "50",
+  "settings.keep.choices.100": "100",
+  "settings.keep.choices.500": "500"
 }

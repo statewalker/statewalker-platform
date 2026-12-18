@@ -37,14 +37,18 @@ async function run() {
   const storage = new MemFilesApi();
   const store = await openStore(storage, URI, true);
   if (!store) throw new Error("no store");
-  const first = await saveVersion(store, await OOXML.decompose(docx("Hello")), "first", who, 1000);
-  const again = await saveVersion(store, await OOXML.decompose(docx("Hello")), "same", who, 2000);
+  const first = await saveVersion(store, await OOXML.decompose(docx("Hello")), "first", who, {
+    now: 1000,
+  });
+  const again = await saveVersion(store, await OOXML.decompose(docx("Hello")), "same", who, {
+    now: 2000,
+  });
   const second = await saveVersion(
     store,
     await OOXML.decompose(docx("Hello again", true)),
     "second",
     who,
-    3000,
+    { now: 3000 },
   );
   const a = await partsOfVersion(store, first.id);
   const b = await partsOfVersion(store, second.id);
