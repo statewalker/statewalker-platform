@@ -296,7 +296,8 @@ export interface StepJob {
   agent?: string;
 }
 
-/** What a runtime step runs against: the runtime's own scope, and its job. */
+/** What a runtime step runs against: a command's scope for the job's starter (`caller`, none
+ * for a job of the runtime's own), and its job. */
 export interface StepScope extends CommandScope {
   job: StepJob;
 }
@@ -614,7 +615,11 @@ export interface Fragment<
   /** What its jobs' steps run in the app runtime, by name (statewalker/statewalker-root#882): a
    * Workflow it started as a job (`ctx.jobs`) calls `this.env.runtime(name, ...args)` from a
    * step, and the runtime runs `steps[name]` on the workspace it has assembled (waking it if it
-   * slept), as the runtime's own work (`scope.caller` is undefined), told the job it serves.
+   * slept), told the job it serves, acting as its starter: `scope.caller` is a handle of theirs
+   * for this step alone (their access and their agent's rules, their teams the latest the
+   * runtime knows; a starter no longer a member is refused before the step runs), so every
+   * caller-scoped API (`Access`, `Projects`, `f.for(caller)`) guards it as theirs; a command run
+   * for it is refused (it holds no token). A job of the runtime's own: `scope.caller` undefined.
    * For long work that needs the runtime half (projects, mounts, other fragments' adapters):
    * each step one piece of it, so a run that restarts goes on from its last completed step. */
   steps?: StepMethods;
