@@ -6,8 +6,13 @@
 // not, and a file it looked for and missed builds it again when it appears. A failed bundle
 // reports esbuild's errors as problems and keeps the last good output.
 
-import type { BuildTarget } from "@statewalker/fragment.build/api";
-import { PROBLEMS, type Problem, SOURCES } from "@statewalker/fragment.build/api";
+import {
+  type BuildTarget,
+  insideProject,
+  PROBLEMS,
+  type Problem,
+  SOURCES,
+} from "@statewalker/fragment.build/api";
 import { reportProblems, writeBytes } from "@statewalker/fragment.build/builder";
 import type { BuilderDef } from "@statewalker/webrun-builder";
 import {
@@ -62,13 +67,20 @@ const problemOf = (m: EsbuildMessage, severity: Problem["severity"]): Problem =>
 
 /** The entry the config names, else the first default that the sources hold. */
 async function entryOf(config: BundleConfig, has: (path: string) => Promise<boolean>) {
-  if (config.entry) return String(config.entry).replace(/^\/+/, "");
+  if (config.entry) return config.entry;
   for (const e of DEFAULT_ENTRIES) if (await has(e)) return e;
   return undefined;
 }
 
 export function pipeline(target: BuildTarget): BuilderDef[] {
-  const config = target.config as BundleConfig;
+  const given = target.config as BundleConfig;
+  // the manifest's paths stay inside the project (the entry) and the output folder (the bundle):
+  // a build with one outside never starts, and says why
+  const config: BundleConfig = {
+    ...given,
+    ...(given.entry !== undefined ? { entry: insideProject(given.entry, "bundle entry") } : {}),
+    ...(given.out !== undefined ? { out: insideProject(given.out, "bundle output") } : {}),
+  };
   const outOf = (entry: string) =>
     String(
       config.out ??

@@ -3,6 +3,7 @@
 // and nothing else; problems come and go with the sources; the state is the builder instance's,
 // so a build resumes after the runtime sleeps; what each caller reads is what they see.
 
+import { redact } from "@statewalker/core.access";
 import { ReadFile, StatFile } from "@statewalker/system.files/api";
 import { beforeEach, expect, test } from "vitest";
 import {
@@ -20,8 +21,11 @@ const SITE = "resource://w/site";
 
 beforeEach(() => runs.clear());
 
-async function project(manifest: object = { name: "site", builders: [UPPER] }) {
-  const app = await start(["w"]);
+async function project(
+  manifest: object = { name: "site", builders: [UPPER] },
+  mounts: string[] = ["w"],
+) {
+  const app = await start(mounts);
   const { alice, write } = app;
   await write(alice, `${SITE}/.project/manifest.json`, JSON.stringify(manifest));
   await write(alice, `${SITE}/a.txt`, "one\n");
@@ -96,6 +100,7 @@ test("problems come with a source and go when it is fixed", async () => {
   expect(problems).toEqual([
     {
       project: SITE,
+      uri: `${SITE}/a.txt`,
       builder: UPPER,
       path: "a.txt",
       line: 2,
@@ -170,4 +175,85 @@ test("each caller reads what they see; building needs write access", async () =>
   ]);
   expect((await app.run(app.bob, Build, { project: "site" })).status).toBe(404);
   expect((await app.ok<{ builds: BuildInfo[] }>(app.bob, BuildStatus, {})).builds).toEqual([]);
+});
+
+test("an output folder outside the project is refused: nothing written, the manifest's problem", async () => {
+  const app = await project(undefined, ["w", "other"]);
+  await app.write(app.alice, "resource://other/keep.txt", "other mount\n");
+  for (const output of [
+    "../out",
+    "/abs",
+    "resource://other/x",
+    ".project/out",
+    ".git/x",
+    "a/../../out",
+  ]) {
+    await app.write(
+      app.alice,
+      `${SITE}/.project/manifest.json`,
+      JSON.stringify({ name: "site", builders: [UPPER], output }),
+    );
+    const { builds } = await app.ok<{ builds: BuildInfo[] }>(app.alice, Build, { project: "site" });
+    expect(builds[0]?.state, output).toBe("failed");
+    expect(builds[0]?.error, output).toMatch(
+      /output folder .* must be a folder inside the project/,
+    );
+    const { problems } = await app.ok<{ problems: ProjectProblem[] }>(app.alice, ListProblems, {
+      project: "site",
+    });
+    expect(problems, output).toEqual([
+      expect.objectContaining({
+        path: ".project/manifest.json",
+        uri: `${SITE}/.project/manifest.json`,
+        severity: "error",
+      }),
+    ]);
+  }
+  // nothing landed anywhere but where it may
+  for (const uri of [
+    "resource://w/out",
+    "resource://w/abs",
+    `${SITE}/.project/out`,
+    `${SITE}/.git`,
+    "resource://other/x",
+    `${SITE}/build`,
+  ])
+    expect(await exists(app, uri), uri).toBe(false);
+  // a fixed manifest builds again
+  await app.write(
+    app.alice,
+    `${SITE}/.project/manifest.json`,
+    JSON.stringify({ name: "site", builders: [UPPER], output: "dist" }),
+  );
+  const { builds } = await app.ok<{ builds: BuildInfo[] }>(app.alice, Build, { project: "site" });
+  expect(builds[0]?.state).toBe("ok");
+  expect(await text(app, `${SITE}/dist/a.txt`)).toBe("ONE\n");
+});
+
+test("the build's own output writes do not build again: no echo loop", async () => {
+  const app = await project();
+  await app.ok(app.alice, Build, { project: "site" });
+  const at = (await status(app))[0]?.at;
+  // the change stream heard the output (a preview reloads on it), and builds nothing for it
+  await new Promise((r) => setTimeout(r, 500));
+  expect((await status(app))[0]?.at).toBe(at);
+  expect(Object.fromEntries(runs)).toEqual({ "a.txt": 1, "b.txt": 1 });
+  // one edit: one build, then quiet again
+  await app.write(app.alice, `${SITE}/a.txt`, "edited\n");
+  await until(async () => ((await status(app))[0]?.at ?? 0) > (at ?? 0));
+  const after = (await status(app))[0]?.at;
+  await new Promise((r) => setTimeout(r, 500));
+  expect((await status(app))[0]?.at).toBe(after);
+  expect(Object.fromEntries(runs)).toEqual({ "a.txt": 2, "b.txt": 1 });
+});
+
+test("problems carry the URI they are about: the runtime's reply redaction drops a hidden one", async () => {
+  const app = await project();
+  await app.write(app.alice, `${SITE}/secret/s.txt`, "an ERROR quoting the secret\n");
+  await app.ok(app.alice, Build, { project: "site" });
+  const { problems } = await app.ok<{ problems: ProjectProblem[] }>(app.alice, ListProblems, {});
+  expect(problems.map((p) => p.uri)).toEqual([`${SITE}/secret/s.txt`]);
+  // the safety net over every reply and view frame, whatever the fragment filtered
+  const redacted = redact(problems, (uri) => !uri.startsWith(`${SITE}/secret`));
+  expect(redacted).toEqual([]);
 });
