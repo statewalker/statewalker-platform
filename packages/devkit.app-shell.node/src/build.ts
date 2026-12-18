@@ -23,7 +23,12 @@
 //                   app runtime's Worker (cloudflare/<prefix>/) and one Worker per fragment with a
 //                   server half (cloudflare/<prefix>-<id>/: a generated entry over fragmentWorker and
 //                   that fragment alone), each an index.js and its wrangler.json; a deployment is
-//                   `wrangler deploy -c <folder>/wrangler.json`, the fragment Workers first
+//                   `wrangler deploy -c <folder>/wrangler.json` per Worker. The bindings go both
+//                   ways (the runtime's to each fragment Worker, each fragment Worker's back to
+//                   the runtime's RuntimeEntrypoint, #428), so a first deployment is in two steps:
+//                   the runtime's Worker without its `services`, then the fragment Workers, then the
+//                   runtime's Worker again as generated. Later deployments: the runtime's Worker
+//                   first (it exports RuntimeEntrypoint), then the fragment Workers
 // Packages resolve from the application (its package.json), not from here.
 
 import { execFileSync } from "node:child_process";

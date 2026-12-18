@@ -13,6 +13,11 @@
 // A fragment that declares a Worker Loader (`bindings: { loader: true }`, statewalker-platform#413)
 // gets one on its own Worker (`worker_loaders`, binding LOADER), and no other Worker does.
 //
+// Each fragment Worker binds back to the app runtime's Worker (RUNTIME_SERVICE, its
+// RuntimeEntrypoint, #428): its instances' access checks and events. The bindings go both ways, so
+// a first deployment puts the runtime's Worker up without its `services`, then the fragment
+// Workers, then the runtime's Worker as generated (devkit.app-shell.node's build.ts).
+//
 // A fragment's Worker has no public URL (`workers_dev: false`, no route): its instances are reached
 // only through the app runtime, as on workerd and CellB, where they are not routed either.
 //
