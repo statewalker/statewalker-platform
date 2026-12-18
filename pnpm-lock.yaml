@@ -637,6 +637,21 @@ importers:
       '@biomejs/biome':
         specifier: 'catalog:'
         version: 2.5.15
+      '@chainsafe/libp2p-noise':
+        specifier: 'catalog:'
+        version: 17.0.0
+      '@chainsafe/libp2p-yamux':
+        specifier: 'catalog:'
+        version: 8.0.1
+      '@libp2p/circuit-relay-v2':
+        specifier: 'catalog:'
+        version: 4.2.20
+      '@libp2p/identify':
+        specifier: 'catalog:'
+        version: 4.1.21
+      '@libp2p/websockets':
+        specifier: 'catalog:'
+        version: 10.1.29
       '@sqlite.org/sqlite-wasm':
         specifier: 'catalog:'
         version: 3.54.1-build1
@@ -646,6 +661,9 @@ importers:
       '@statewalker/httpeers-bridge':
         specifier: 'catalog:'
         version: 0.5.0
+      '@statewalker/httpeers-libp2p':
+        specifier: 'catalog:'
+        version: 0.8.1
       '@tailwindcss/cli':
         specifier: 'catalog:'
         version: 4.3.5
@@ -658,6 +676,9 @@ importers:
       '@types/react-dom':
         specifier: 'catalog:'
         version: 19.3.0(@types/react@19.3.0)
+      libp2p:
+        specifier: 'catalog:'
+        version: 3.5.6
       playwright-core:
         specifier: 'catalog:'
         version: 1.63.0

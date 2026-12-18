@@ -1,7 +1,8 @@
 // The file-sync application on its hosts (@statewalker/devkit.app-shell.node/hosts):
 //   `node scripts/run.ts browser`  its page on the browser host opens on its layout's views (the
-//            explorer and the Sync view; statewalker-platform#340); the Sync view says this tab's
-//            host is on no mesh (the Worker hosts serve none yet: statewalker-platform#369)
+//            explorer and the Sync view; statewalker-platform#340), on no mesh; then two peers,
+//            each runtime in its own tab, on one HTTPeers mesh through a relay, share a folder
+//            and see each other's changes (scripts/browser-mesh.ts, statewalker-platform#369)
 //   `node scripts/run.ts node`  two peers in Chromium, each page on its own Node host, the hosts on
 //            one HTTPeers mesh (scripts/machines.ts): Alice shares a folder from her Sync view,
 //            Bob joins it from his and syncs; each sees the other's changes in the explorer
@@ -37,7 +38,9 @@ async function layoutOnBrowser() {
 
 if (command === "browser") {
   await layoutOnBrowser();
-  console.log("\nOK: file-sync's layout on the browser host");
+  const { browserMeshScenario } = await import("./browser-mesh.ts");
+  await withChromium(app, (browser) => browserMeshScenario(browser, `${root}data`));
+  console.log("\nOK: two peers share a folder and see each other's changes (browser host)");
 } else if (command === "node") {
   const { fileSyncScenario } = await import("./file-sync.ts");
   await withChromium(app, (browser) => fileSyncScenario(browser, `${root}data`));

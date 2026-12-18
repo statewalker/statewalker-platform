@@ -24,8 +24,9 @@ wrangler.jsonc          the Worker's Durable Objects, as CellB on Node and wrang
 web/                    the page: index.html, main.tsx, styles.css, cellb-host.ts
 scripts/build.ts        workerd/ and web/build/ (with PeerShare's session origins)
 scripts/machines.ts     machines on one HTTPeers mesh, each a Node host running the application
-scripts/run.ts          `browser`: its layout; `node`: the two peers' scenario; `serve`; `screenshots`
-scripts/file-sync.ts    the two peers' scenario in Chromium
+scripts/run.ts          `browser`: its layout, then two tabs on a mesh; `node`: two Node hosts; `serve`; `screenshots`
+scripts/file-sync.ts    the two peers' scenario in Chromium on Node hosts
+scripts/browser-mesh.ts the two peers' scenario on the browser host, through a relay
 tests/                  the application on Node hosts; tests/screenshots/ its views
 ```
 
@@ -37,13 +38,13 @@ Its page opens on its own views (`layout` in `application.ts`): the explorer and
 
 ## Hosts
 
-- **Node:** the acceptance holds: two peers share a folder and see each other's changes (`tests/file-sync.test.ts` through the commands, `node scripts/run.ts node` through the pages in Chromium).
-- **Browser:** the page and its layout run on CellB in the tab (`node scripts/run.ts browser`), but no Worker host (workerd, CellB, the browser's) serves an HTTPeers mesh yet, so the Sync view says the device is on no mesh: #369.
+- **Node:** two peers share a folder and see each other's changes (`tests/file-sync.test.ts` through the commands, `node scripts/run.ts node` through the pages in Chromium, each page on its own Node host).
+- **Browser:** the same, with each peer's runtime in its own tab (CellB in the tab's worker): `node scripts/run.ts browser`. The tab joins an HTTPeers mesh when its page names a mesh configuration beside the build (`?mesh=<file>.json`; system.peers' `./browser`, statewalker-platform#369): its worker runs a libp2p node over a relay, serves its Worker's edge to the mesh's members with their peers attested, and file-sync reaches peers through it. Without one, the Sync view says the device is on no mesh. How a person's tab gets its configuration (PeerShare's invite as the hub's) is a follow-up.
 
 ## What the tests show
 
 - `node scripts/run.ts node` (the CI job `file-sync (node)`), [scripts/file-sync.ts](scripts/file-sync.ts): Alice's and Bob's machines, each a Node host serving the page on its own port, on one HTTPeers mesh. Alice shares a folder from her Sync view (the link shows there); Bob pastes it into his and joins, and Alice's files show in his explorer; his new file reaches hers after his Sync, and hers reaches him after his next.
-- `node scripts/run.ts browser` (the CI job `file-sync (browser)`): its page on the browser host opens on the explorer and the Sync view, which says the tab is on no mesh.
+- `node scripts/run.ts browser` (the CI job `file-sync (browser)`): its page on the browser host opens on the explorer and the Sync view, on no mesh; then [scripts/browser-mesh.ts](scripts/browser-mesh.ts): a circuit relay on the loopback, the runner as the mesh's hub (a key and a membership per tab, in `mesh-<user>.json` beside the build), two browser contexts each with its runtime in its tab. Alice shares a folder from her Sync view, Bob joins it across the relay, and each one's change reaches the other, seen in their explorer.
 - `tests/file-sync.test.ts`: its layout; two peers share a folder through the commands: Bob joins, his changes (a new folder too) reach Alice's folder, hers reach his, his commit is in her git log, and once she ends the share his sync is refused and nothing reaches her.
 - `tests/build.test.ts`: the build makes the Worker for each host and the page.
 

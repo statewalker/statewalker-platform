@@ -47,12 +47,12 @@ async function write(host: Host, user: string, uri: string, text: string) {
   if (res.status !== 200) throw new Error(`write ${uri}: ${res.status} ${await res.text()}`);
 }
 
-const field = (page: Page, label: string) => page.getByLabel(label, { exact: true }).first();
-const press = (page: Page, name: string) =>
+export const field = (page: Page, label: string) => page.getByLabel(label, { exact: true }).first();
+export const press = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true }).first().click();
 
 /** The explorer shows `name` in the folder `trip` (expanded when it is not). */
-async function seen(page: Page, name: string) {
+export async function seen(page: Page, name: string) {
   const file = page.getByText(name, { exact: true }).first();
   if (!(await file.isVisible())) {
     await page.getByText("trip", { exact: true }).first().waitFor({ timeout: 20_000 });
