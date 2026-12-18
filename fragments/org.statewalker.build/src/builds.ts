@@ -389,14 +389,17 @@ export class Builds {
   /** Removes what the entry's builder wrote in the output folder (and the folders it leaves
    * empty), and forgets its engine's state. Answers whether it removed anything. */
   async #wipe(entry: Entry): Promise<boolean> {
-    if (!entry.engine)
-      entry.outputs = new Set(
-        JSON.parse(
-          (await readText(entry.spec.storage, `${this.#folderOf(entry)}/outputs.json`).catch(
-            () => undefined,
-          )) ?? "[]",
-        ),
-      );
+    if (!entry.engine) {
+      let outputPath: string | undefined;
+      try {
+        outputPath = outputOf(entry.project);
+      } catch {
+        outputPath = undefined;
+      }
+      entry.outputs = outputPath
+        ? await this.#loadOutputs(entry, outputPath).catch(() => new Set<string>())
+        : new Set();
+    }
     let removed = false;
     let folder: string | undefined;
     try {
@@ -429,6 +432,7 @@ export class Builds {
         }
     }
     entry.outputs.clear();
+    if (folder) await this.#saveOutputs(entry).catch(() => {});
     await this.#forget(entry);
     return removed;
   }
@@ -481,9 +485,7 @@ export class Builds {
     const { files: mountFiles, path } = this.#filesOf(project);
     const files = path ? new CompositeFilesApi(mountFiles, `/${path}`) : mountFiles;
     const written = new Set<string>();
-    entry.outputs = new Set(
-      JSON.parse((await readText(spec.storage, `${this.#folderOf(entry)}/outputs.json`)) ?? "[]"),
-    );
+    entry.outputs = await this.#loadOutputs(entry, outputPath);
     const output = guarded(new CompositeFilesApi(files, `/${outputPath}`), entry.outputs, (p) =>
       written.add(p),
     );
@@ -569,12 +571,41 @@ export class Builds {
     return false;
   }
 
-  /** Keeps the paths the builder wrote, in its instance. */
+  /** Where the builder's instance keeps the paths it wrote for a project, with the output
+   * folder they are in: beside its engine's state, not in it (a full build forgets the state,
+   * never what was written). */
+  #outputsFile(entry: Entry): string {
+    return `/outputs/${encodeURIComponent(entry.spec.id)}/${encodeURIComponent(entry.project.uri)}.json`;
+  }
+
+  /** The paths the builder wrote in `outputPath`. Written for another folder (the manifest's
+   * output moved): none here, and the old folder is no longer the builder's (its record goes;
+   * what it wrote there stays, as anyone's). */
+  async #loadOutputs(entry: Entry, outputPath: string): Promise<Set<string>> {
+    const raw = await readText(entry.spec.storage, this.#outputsFile(entry));
+    const record = raw ? (JSON.parse(raw) as { output?: string; paths?: string[] }) : undefined;
+    if (record?.output === outputPath) return new Set(record.paths ?? []);
+    if (record?.output) {
+      const old = ownedRecord(`${entry.project.uri}/${record.output}`);
+      if (await entry.spec.storage.exists(old)) await entry.spec.storage.remove(old);
+    }
+    await writeBytes(
+      entry.spec.storage,
+      this.#outputsFile(entry),
+      JSON.stringify({ output: outputPath, paths: [] }),
+    );
+    return new Set();
+  }
+
+  /** Keeps the paths the builder wrote, with their output folder, in its instance. */
   async #saveOutputs(entry: Entry): Promise<void> {
     await writeBytes(
       entry.spec.storage,
-      `${this.#folderOf(entry)}/outputs.json`,
-      JSON.stringify([...entry.outputs].sort()),
+      this.#outputsFile(entry),
+      JSON.stringify({
+        output: entry.target?.outputPath ?? outputOf(entry.project),
+        paths: [...entry.outputs].sort(),
+      }),
     );
   }
 
