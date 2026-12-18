@@ -5,9 +5,8 @@
 // only as the policy says for its access level: allow runs it, ask shows the user a dialog (Allow
 // or Deny; with no page to ask, it is denied), block refuses it.
 
-import { AuthError, asAgent, redact, urisIn } from "@statewalker/core.access";
+import { asAgent } from "@statewalker/core.access";
 import {
-  Access,
   type CommandScope,
   commandToken,
   Settings as SettingsApi,
@@ -54,7 +53,6 @@ export function pluginsOf(scope: CommandScope): (AgentPluginApi & { source: stri
 }
 
 const STRICTNESS: Decision[] = ["allow", "ask", "block"];
-const RANK: Record<string, number> = { read: 1, write: 2, admin: 3 };
 const asDecision = (v: unknown): Decision | undefined =>
   v === "allow" || v === "ask" || v === "block" ? v : undefined;
 
@@ -109,23 +107,11 @@ async function callTool(scope: CommandScope, id: string, args: unknown): Promise
   ];
   try {
     // as the user's agent: the caller's token narrowed for it, so path rules for agents hold (the
-    // runtime's own turn, with no caller, has none to narrow). A call made here does not pass the
-    // runtime's entry, so its checks are made here as the entry makes them (the access ADR's
-    // layers 1 and 4): the command's level against the agent's, every URI named in the
-    // arguments readable, and the reply without what the agent may not see.
-    const caller = scope.caller && asAgent(scope.caller, AGENT);
-    const agent = withCaller(scope, caller);
-    if (caller) {
-      const need = tool.access ?? "write";
-      if ((RANK[agent.runtime.principal().level] ?? 0) < (RANK[need] ?? 3))
-        throw new AuthError(403, `${id} needs ${need} access`);
-      const access = scope.workspace.require(Access);
-      for (const uri of urisIn(args)) access.assert(uri, "read", { caller });
-    }
-    const answer = await agent.runtime.run(commandToken<object, unknown>(id), args as object);
-    const result = caller
-      ? redact(answer, (uri) => scope.workspace.require(Access).of({ caller })(uri) !== "hidden")
-      : answer;
+    // runtime's own turn, with no caller, has none to narrow); the run passes the runtime entry's
+    // checks as the agent (`withCaller`, statewalker-platform#345): the command's level and the
+    // token's own checks, the URIs the arguments name, the reply's redaction
+    const agent = withCaller(scope, scope.caller && asAgent(scope.caller, AGENT));
+    const result = await agent.runtime.run(commandToken<object, unknown>(id), args as object);
     events.push(say(`${id} answered: ${JSON.stringify(result)}`));
   } catch (e) {
     events.push(say(`${id} failed: ${String((e as Error).message ?? e)}`));

@@ -163,5 +163,7 @@ test("an agent runs no command above its user's level, whatever the policy allow
   // the policy is the owner's: allowed, an editor's agent is still refused an admin command
   await allowAdmin(alice);
   expect((await send(alice, `call ${Admin.id} {}`)).at(-1)?.text).toContain("administered");
-  expect((await send(bob, `call ${Admin.id} {}`)).at(-1)?.text).toMatch(/failed: .*needs admin/);
+  expect((await send(bob, `call ${Admin.id} {}`)).at(-1)?.text).toMatch(
+    /failed: bob may not run org.example.guarded\/admin/,
+  );
 });
