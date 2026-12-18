@@ -156,16 +156,18 @@ test("each caller reads what they see; building needs write access", async () =>
   await app.h.api("runtime", "alice/build", "setRules", [
     { path: `${SITE}/secret`, mode: "hidden", user: "bob" },
   ]);
-  await app.ok(app.alice, Build, { project: "site" });
+  const built = await app.ok<{ builds: BuildInfo[] }>(app.alice, Build, { project: "site" });
+  expect(built.builds[0]?.errors).toBe(1);
   const of = async (token: string) =>
     (
       await app.ok<{ problems: ProjectProblem[] }>(token, ListProblems, { project: "site" })
     ).problems
       .map((p) => p.path)
       .sort();
-  expect(await of(app.alice)).toEqual(["a.txt", "secret/s.txt"]);
+  // secret/ is hidden from bob, the output folder is not: secret/ is left out (a warning at it)
+  expect(await of(app.alice)).toEqual(["a.txt", "secret"]);
   expect(await of(app.bob)).toEqual(["a.txt"]);
-  expect(await of(app.carol)).toEqual(["a.txt", "secret/s.txt"]);
+  expect(await of(app.carol)).toEqual(["a.txt", "secret"]);
   // a viewer reads the status, and may not build
   expect((await status(app, app.carol))[0]?.state).toBe("failed");
   expect((await app.run(app.carol, Build, { project: "site" })).status).toBe(403);
@@ -256,4 +258,71 @@ test("problems carry the URI they are about: the runtime's reply redaction drops
   // the safety net over every reply and view frame, whatever the fragment filtered
   const redacted = redact(problems, (uri) => !uri.startsWith(`${SITE}/secret`));
   expect(redacted).toEqual([]);
+});
+
+test("a source hidden from someone the output folder is not: left out, never copied", async () => {
+  const app = await project();
+  await app.write(app.alice, `${SITE}/private/salary.txt`, "bob earns less\n");
+  await app.h.api("runtime", "alice/build", "setRules", [
+    { path: `${SITE}/private`, mode: "hidden", user: "bob" },
+  ]);
+  // bob, an editor, builds: nothing of private/ reaches the output he reads
+  await app.ok(app.bob, Build, { project: "site" });
+  expect(await exists(app, `${SITE}/build/private/salary.txt`)).toBe(false);
+  expect(runs.get("private/salary.txt")).toBeUndefined();
+  // alice is told why, as a warning; bob does not see it (it names a path hidden from him)
+  const of = async (token: string) =>
+    (await app.ok<{ problems: ProjectProblem[] }>(token, ListProblems, { project: "site" }))
+      .problems;
+  expect(await of(app.alice)).toEqual([
+    expect.objectContaining({
+      path: "private",
+      severity: "warning",
+      message: expect.stringMatching(/narrower/),
+    }),
+  ]);
+  expect(await of(app.bob)).toEqual([]);
+  expect((await status(app))[0]?.state).toBe("ok");
+  // an agent's rule narrows the same way
+  await app.h.api("runtime", "alice/build", "setRules", [
+    { path: `${SITE}/private`, mode: "hidden", agent: true },
+  ]);
+  await app.ok(app.alice, Build, { project: "site" });
+  expect(await exists(app, `${SITE}/build/private/salary.txt`)).toBe(false);
+  // once the rule goes, the next build takes it
+  await app.h.api("runtime", "alice/build", "setRules", []);
+  await app.ok(app.alice, Build, { project: "site" });
+  expect(await text(app, `${SITE}/build/private/salary.txt`)).toBe("BOB EARNS LESS\n");
+  // and a rule set after it was built takes its output away on the next build
+  await app.h.api("runtime", "alice/build", "setRules", [
+    { path: `${SITE}/private`, mode: "hidden", user: "bob" },
+  ]);
+  await app.ok(app.alice, Build, { project: "site" });
+  expect(await exists(app, `${SITE}/build/private/salary.txt`)).toBe(false);
+});
+
+test("an output folder holding files no build wrote is refused; Clean removes only a build's folder", async () => {
+  const app = await project();
+  await app.write(app.alice, `${SITE}/docs/contract.md`, "signed\n");
+  await app.h.api("runtime", "alice/build", "setRules", [
+    { path: `${SITE}/docs`, mode: "read", user: "bob" },
+  ]);
+  // bob may edit the manifest, and points the output at a folder he may only read
+  await app.write(
+    app.bob,
+    `${SITE}/.project/manifest.json`,
+    JSON.stringify({ name: "site", builders: [UPPER], output: "docs" }),
+  );
+  expect((await app.run(app.bob, Build, { project: "site" })).status).toBe(403);
+  expect((await app.run(app.bob, CleanBuild, { project: "site" })).status).toBe(403);
+  // the owner's build (or the change stream's) refuses a folder that holds files no build wrote
+  const { builds } = await app.ok<{ builds: BuildInfo[] }>(app.alice, Build, { project: "site" });
+  expect(builds[0]?.state).toBe("failed");
+  expect(builds[0]?.error).toMatch(/holds files no build wrote/);
+  // and the owner's Clean removes nothing that is not a build's
+  expect(
+    (await app.ok<{ cleaned: string[] }>(app.alice, CleanBuild, { project: "site" })).cleaned,
+  ).toEqual([]);
+  expect(await text(app, `${SITE}/docs/contract.md`)).toBe("signed\n");
+  expect(await exists(app, `${SITE}/docs/a.txt`)).toBe(false);
 });

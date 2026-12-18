@@ -153,6 +153,39 @@ const compile = (rules: readonly PathRule[]): Compiled[] =>
     .sort((a, b) => b.length - a.length || RANK[a.mode] - RANK[b.mode]);
 
 /**
+ * Whether whoever may read something under `to` may read `from` too, for every subject
+ * (statewalker/statewalker-root#859: a build copies a source into an output folder, which its
+ * readers then read). Conservative, over the owner's rules and the fragments' defaults alike: no
+ * rule that hides names `from` without hiding all of `to`, and no rule that does not hide names `to` or
+ * something under it without naming `from` (it could lift a hiding rule there). With the first
+ * match per layer, that keeps every subject's access at `to` at most its access at `from`, as far
+ * as reading goes. A glob that may match under `to` counts as naming it.
+ */
+export function covers(
+  rules: readonly PathRule[],
+  defaults: readonly PathRule[],
+  from: string,
+  to: string,
+): boolean {
+  const source = resourceOf(from);
+  const target = resourceOf(to).replace(/\/+$/, "");
+  for (const rule of [...rules, ...defaults]) {
+    const c = compiled(rule);
+    const base = resourceOf(rule.path).replace(/\/+$/, "");
+    const literal = base.split("*")[0] ?? "";
+    const namesFrom = c.test(source);
+    // a hiding rule covers a copy only when it hides the whole folder (a bundle mixes sources)
+    if (rule.mode === "hidden" && namesFrom && !c.test(target)) return false;
+    const mayNameUnder =
+      c.test(target) ||
+      base.startsWith(`${target}/`) ||
+      (base.includes("*") && (literal.startsWith(target) || target.startsWith(literal)));
+    if (rule.mode !== "hidden" && mayNameUnder && !namesFrom) return false;
+  }
+  return true;
+}
+
+/**
  * The rules compiled for one subject: what it may do at a URI (a view URI is its resource's).
  *
  * `rules` are the owner's (the runtime's and its projects'); `defaults` are the fragments'

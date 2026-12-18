@@ -32,6 +32,7 @@ import {
   PROBLEMS_VIEW_PREFIX,
   type Problem,
   ShowProblems,
+  SOURCES,
 } from "./api.js";
 import { ignoreOf, openEngine, problemsOf, runEngine, syncSources } from "./builder.js";
 import { type BuildRunner, localRunner } from "./runner.js";
@@ -50,6 +51,50 @@ interface Entry {
   /** What to sync before the next run: every file, or these paths. */
   dirty: Set<string> | "all";
   problems: Problem[];
+  /** Sources left out because their path rules are narrower than the output folder's. */
+  excluded: Set<string>;
+  /** Whether a source's path rules are narrower than the output folder's. */
+  narrower?: (path: string) => boolean;
+  /** The project's own files, walked to sync the sources (the builders read them hidden). */
+  files?: FilesApi;
+}
+
+/** The mark of an output folder a build owns: a build writes only into a folder that is new or
+ * empty when it first builds, or holds this, and Clean removes only such a folder. */
+export const OUTPUT_MARK = ".statewalker-build";
+
+/** A FilesApi without the paths `hidden` names (as missing): what a builder may read. */
+function hiding(files: FilesApi, hidden: (path: string) => boolean): FilesApi {
+  const rel = (path: string) => String(path).replace(/^\/+/, "");
+  const isHidden = (path: string) => {
+    const parts = rel(path).split("/");
+    for (let i = 1; i <= parts.length; i++) if (hidden(parts.slice(0, i).join("/"))) return true;
+    return false;
+  };
+  return new Proxy(files, {
+    get(target, prop, receiver) {
+      const value = Reflect.get(target, prop, receiver);
+      if (typeof value !== "function") return value;
+      if (prop === "read")
+        return (path: string, ...rest: unknown[]) =>
+          isHidden(path) ? (async function* () {})() : value.call(target, path, ...rest);
+      if (prop === "stats")
+        return async (path: string) => (isHidden(path) ? undefined : value.call(target, path));
+      if (prop === "exists")
+        return async (path: string) => (isHidden(path) ? false : value.call(target, path));
+      if (prop === "list")
+        return (path: string, ...rest: unknown[]) =>
+          isHidden(path)
+            ? (async function* () {})()
+            : (async function* () {
+                for await (const e of value.call(target, path, ...rest) as AsyncIterable<{
+                  path: string;
+                }>)
+                  if (!isHidden(e.path)) yield e;
+              })();
+      return value.bind(target);
+    },
+  });
 }
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
@@ -163,6 +208,7 @@ export class Builds {
             project,
             dirty: "all",
             problems: [],
+            excluded: new Set(),
             info: {
               project: project.uri,
               name: project.name,
@@ -277,6 +323,8 @@ export class Builds {
       delete entry.info.at;
       delete entry.info.error;
       if (!entry.info.output) continue; // an output folder outside the project: nothing of ours
+      // only a folder a build owns: never one the manifest merely names
+      if (!(await this.owns(entry.project))) continue;
       const { files, path } = this.#filesOf(entry.project);
       const out = `/${[path, outputOf(entry.project)].filter(Boolean).join("/")}`;
       if (await files.exists(out)) {
@@ -338,10 +386,20 @@ export class Builds {
     const files = path ? new CompositeFilesApi(mountFiles, `/${path}`) : mountFiles;
     const written = new Set<string>();
     const output = recording(new CompositeFilesApi(files, `/${outputPath}`), (p) => written.add(p));
+    // a build is the runtime's own work, and its output is read by whoever reads the output
+    // folder: a source whose path rules are narrower than the folder's is no source, and no
+    // builder reads it (its content would reach people it is hidden from)
+    const ws = this.#ws;
+    const access = ws.registry.has(Access.id) ? ws.require(Access) : undefined;
+    const outputUri = `${project.uri}/${outputPath}`;
+    const narrower = (p: string) =>
+      !!p && !!access?.covers && !access.covers(`${project.uri}/${p}`, outputUri);
+    entry.narrower = narrower;
+    entry.files = files;
     const target: BuildTarget = {
       project: { name: project.name, uri: project.uri },
       config,
-      files,
+      files: hiding(files, narrower),
       output,
       outputPath,
     };
@@ -354,13 +412,58 @@ export class Builds {
     entry.engine = engine;
     entry.version = version;
     entry.target = target;
-    entry.ignored = await ignoreOf(files, outputPath);
+    const ignored = await ignoreOf(files, outputPath);
+    entry.ignored = (p: string) => {
+      if (ignored(p)) return true;
+      if (narrower(p)) {
+        entry.excluded.add(p);
+        return true;
+      }
+      entry.excluded.delete(p);
+      return false;
+    };
     entry.dirty = "all";
     this.#written.set(entry.key, written);
     return engine;
   }
 
   #written = new Map<string, Set<string>>();
+
+  /** The sources left out for their path rules, as warnings (only those who read them see them). */
+  #leftOut(entry: Entry): Problem[] {
+    return [...entry.excluded].sort().map((path) => ({
+      builder: entry.spec.id,
+      path,
+      severity: "warning" as const,
+      message:
+        "Left out of the build: its path rules are narrower than the output folder's, so its output would show it to more people",
+    }));
+  }
+
+  /** The output folder is the build's: new or empty when it first builds (then marked), or
+   * marked. A folder holding files no build wrote is refused (the manifest may name any folder). */
+  async #own(entry: Entry): Promise<void> {
+    const { files: mountFiles, path } = this.#filesOf(entry.project);
+    const folder = `/${[path, outputOf(entry.project)].filter(Boolean).join("/")}`;
+    if (await mountFiles.exists(`${folder}/${OUTPUT_MARK}`)) return;
+    if (await mountFiles.exists(folder))
+      for await (const _ of mountFiles.list(folder))
+        throw new Error(
+          `The manifest's output folder "${outputOf(entry.project)}" holds files no build wrote: it must be a new or empty folder`,
+        );
+    await mountFiles.write(`${folder}/${OUTPUT_MARK}`, [
+      new TextEncoder().encode(
+        "This folder is a build's output: a build may rewrite or remove it.\n",
+      ),
+    ]);
+  }
+
+  /** Whether the output folder is a build's (marked). */
+  async owns(project: ProjectData): Promise<boolean> {
+    const { files: mountFiles, path } = this.#filesOf(project);
+    const folder = `/${[path, outputOf(project)].filter(Boolean).join("/")}`;
+    return mountFiles.exists(`${folder}/${OUTPUT_MARK}`);
+  }
 
   #folderOf(entry: Entry): string {
     return `/${encodeURIComponent(entry.spec.id)}/${encodeURIComponent(entry.project.uri)}`;
@@ -394,11 +497,19 @@ export class Builds {
     try {
       const engine = await this.#open(entry);
       const target = entry.target as BuildTarget;
+      await this.#own(entry);
+      // the rules may have changed since: a source now narrower goes (its output disposed), and
+      // one left out before is looked at again
+      const narrower = entry.narrower ?? (() => false);
+      for (const key of await engine.keys(SOURCES))
+        if (narrower(key)) await engine.remove(SOURCES, key);
       const dirty = entry.dirty;
+      if (dirty !== "all") for (const p of entry.excluded) dirty.add(p);
+      else entry.excluded.clear();
       entry.dirty = new Set();
       await syncSources(
         engine,
-        target.files,
+        entry.files ?? target.files,
         entry.ignored ?? (() => false),
         dirty === "all" ? undefined : [...dirty],
       );
@@ -409,7 +520,7 @@ export class Builds {
           this.#notifyViews();
         },
       });
-      entry.problems = await problemsOf(engine, entry.spec.id);
+      entry.problems = [...(await problemsOf(engine, entry.spec.id)), ...this.#leftOut(entry)];
       this.#count(entry);
       entry.info.state = entry.info.errors ? "failed" : "ok";
     } catch (e) {

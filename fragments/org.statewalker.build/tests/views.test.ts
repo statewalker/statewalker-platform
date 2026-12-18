@@ -47,9 +47,16 @@ test("a member's Problems view: theirs alone, filled as them, stale as builds mo
   const model = bobTab.model(surfaceId) as Json;
   expect(model.labels["view.title"]).toBe("Problems");
   expect(model.builds[0]).toEqual(
-    expect.objectContaining({ name: "site", builder: UPPER, state: "failed", errors: 2 }),
+    expect.objectContaining({
+      name: "site",
+      builder: UPPER,
+      state: "failed",
+      errors: 1,
+      problems: 2,
+    }),
   );
-  // the count is the build's; the list is what bob may read
+  // the count is the build's (secret/ is left out: hidden from bob, a warning); the list is
+  // what bob may read
   expect(paths(model)).toEqual(["a.txt"]);
   expect(model.problems[0]).toEqual(
     expect.objectContaining({ project: SITE, line: 1, column: 4, message: "an ERROR" }),
@@ -98,7 +105,7 @@ test("a build that starts failing, and one that recovers, is a notification with
   await app.ok(app.alice, Build, { project: "site" });
   await tab.until(() => notes().some((n) => n.level === "error"));
   const failed = notes().find((n) => n.level === "error");
-  expect(failed.message).toBe("Upper case: the build failed (2 errors)");
+  expect(failed.message).toBe("Upper case: the build failed (1 error)");
   expect(failed.message).not.toContain("site");
   expect(failed.actions).toEqual([{ label: "Problems", command: ShowProblems.id }]);
   // another failing build says nothing again
