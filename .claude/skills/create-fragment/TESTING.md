@@ -29,7 +29,7 @@ What it returns:
 | | |
 |---|---|
 | `run(token, args)` | runs a command as the owner; rejects with the command's error |
-| `call("share", user, "viewer" \| "editor")` | lets another user in; `call("tools")` lists what agents and MCP get, by tool name (`org.statewalker.todos/add` is `org_statewalker_todos__add`) |
+| `call("share", user, role)` | lets another user in, as `"viewer"` (or `"read"`) or `"editor"` (or `"write"`); `call("tools")` lists what agents and MCP get, by tool name (`org.statewalker.todos/add` is `org_statewalker_todos__add`) |
 | `runAs(user, token, args)` | runs a command as another user (a stranger is refused) |
 | `connect(user?)` | a connection to the runtime's view hub, for `new Subscriber("tab", port)` |
 | `sleep()` | every object sleeps; the next call wakes it from its storage |
@@ -48,6 +48,8 @@ expect(await tab.act(surfaceId, "add")).toEqual({ ok: true }); // one of its `ac
 await tab.until(() => tab.model(surfaceId).items?.length === 1);
 ```
 
+An action with a context, as a row's button sends it (`add-view`): `await tab.act(surfaceId, "remove", { url })`.
+
 A member's view (`params.user`) comes only on that member's connection: `await app.connect("bob")` after `call("share", "bob", "viewer")`. Another member's connection has `tab.model(surfaceId)` undefined.
 
 ## An agent's call
@@ -63,6 +65,8 @@ const res = await app.host.fetch(new Request("http://local/api/runtime/run", {
 }));
 expect(res.status).toBe(403);
 ```
+
+The answer's JSON is `{ value }` on 200 and `{ error }` otherwise.
 
 ## When the fragment needs projects
 
