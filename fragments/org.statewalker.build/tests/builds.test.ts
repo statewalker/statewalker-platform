@@ -436,3 +436,22 @@ test("Clean right after the output moved removes nothing of the new folder that 
   await app.ok(app.alice, CleanBuild, { project: "site" });
   expect(await text(app, `${SITE}/docs/a.txt`)).toBe("never built\n");
 });
+
+test("a rule set after a build takes the narrowed source's output away without another build (#367)", async () => {
+  const app = await project();
+  await app.write(app.alice, `${SITE}/x.txt`, "for alice only\n");
+  await app.ok(app.alice, Build, { project: "site" });
+  expect(await text(app, `${SITE}/build/x.txt`)).toBe("FOR ALICE ONLY\n");
+  // alice hides x.txt from bob: no edit, no Build command follows
+  await app.h.api("runtime", "alice/build", "setRules", [
+    { path: `${SITE}/x.txt`, mode: "hidden", user: "bob" },
+  ]);
+  // built again without it
+  await until(
+    async () =>
+      !(await exists(app, `${SITE}/build/x.txt`)) && (await exists(app, `${SITE}/build/a.txt`)),
+  );
+  await until(async () => (await status(app))[0]?.state === "ok");
+  expect(await exists(app, `${SITE}/build/x.txt`)).toBe(false);
+  expect(await text(app, `${SITE}/build/a.txt`)).toBe("ONE\n");
+});
