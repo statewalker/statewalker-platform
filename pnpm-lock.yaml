@@ -3205,6 +3205,9 @@ importers:
       '@statewalker/core.access':
         specifier: workspace:^
         version: link:../../packages/core.access
+      '@statewalker/core.host.node':
+        specifier: workspace:^
+        version: link:../../packages/core.host.node
       '@statewalker/httpeers-access':
         specifier: 'catalog:'
         version: 0.2.0
