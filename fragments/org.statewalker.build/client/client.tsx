@@ -16,6 +16,7 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
+  cn,
   ScrollArea,
   Table,
   TableBody,
@@ -53,6 +54,22 @@ const STATE_VARIANT: Record<
   failed: "destructive",
 };
 
+/** A cell that wraps, a long word (an output path) anywhere: in a narrow panel the table keeps
+ * every column in view instead of cutting the last ones off (statewalker-platform#397). */
+const WRAP = "whitespace-normal [overflow-wrap:anywhere]";
+
+/** Below 36rem of its card (a quarter-width dock panel, a phone) the builds table stacks: no
+ * header, each build a block of its own lines (project, builder and state; its output; its
+ * actions), so no column is cut off (statewalker-platform#397). One DOM, container queries. */
+const STACK = {
+  table: "@max-xl:block",
+  head: "@max-xl:hidden",
+  body: "@max-xl:block",
+  row: "@max-xl:flex @max-xl:flex-wrap @max-xl:items-center @max-xl:gap-x-3 @max-xl:gap-y-1 @max-xl:py-2",
+  cell: "@max-xl:p-0",
+  line: "@max-xl:basis-full",
+};
+
 /** "resource://w/site/src/a.ts" → "site/src/a.ts": a project's name and the path in it. */
 const where = (p: ProjectProblem, builds: BuildInfo[]) => {
   const name = builds.find((b) => b.project === p.project)?.name ?? p.project;
@@ -88,10 +105,10 @@ export function BuildProblems({ client, surfaceId }: ComponentProps) {
             {t("view.refresh", "Refresh")}
           </Button>
         </CardHeader>
-        <CardContent>
+        <CardContent className="@container">
           {builds.length ? (
-            <Table>
-              <TableHeader>
+            <Table className={STACK.table}>
+              <TableHeader className={STACK.head}>
                 <TableRow>
                   <TableHead>{t("builds.project", "Project")}</TableHead>
                   <TableHead>{t("builds.builder", "Builder")}</TableHead>
@@ -100,20 +117,32 @@ export function BuildProblems({ client, surfaceId }: ComponentProps) {
                   <TableHead />
                 </TableRow>
               </TableHeader>
-              <TableBody>
+              <TableBody className={STACK.body}>
                 {builds.map((b) => (
-                  <TableRow key={`${b.builder}|${b.project}`}>
-                    <TableCell>{b.name}</TableCell>
-                    <TableCell>{b.title}</TableCell>
-                    <TableCell>
+                  <TableRow key={`${b.builder}|${b.project}`} className={STACK.row}>
+                    <TableCell className={cn(WRAP, STACK.cell, "@max-xl:font-medium")}>
+                      {b.name}
+                    </TableCell>
+                    <TableCell className={cn(WRAP, STACK.cell)}>{b.title}</TableCell>
+                    <TableCell className={cn("whitespace-normal", STACK.cell)}>
                       <Badge variant={STATE_VARIANT[b.state]} title={b.error}>
                         {t(`state.${b.state}`, b.state)}
                         {b.state === "running" && b.executed ? ` (${b.executed})` : ""}
                         {b.errors ? ` · ${b.errors}` : ""}
                       </Badge>
                     </TableCell>
-                    <TableCell className="text-muted-foreground text-xs">{b.output}</TableCell>
-                    <TableCell className="flex gap-1">
+                    <TableCell
+                      className={cn(WRAP, STACK.cell, STACK.line, "text-muted-foreground text-xs")}
+                    >
+                      {b.output}
+                    </TableCell>
+                    <TableCell
+                      className={cn(
+                        "flex flex-wrap gap-1 whitespace-normal",
+                        STACK.cell,
+                        STACK.line,
+                      )}
+                    >
                       <Button
                         size="sm"
                         onClick={() => act("build", { project: b.project, builder: b.builder })}
@@ -175,11 +204,13 @@ export function BuildProblems({ client, surfaceId }: ComponentProps) {
                           {t(`severity.${p.severity}`, p.severity)}
                         </Badge>
                       </TableCell>
-                      <TableCell className="whitespace-pre-wrap font-mono text-xs">
+                      <TableCell className="whitespace-pre-wrap font-mono text-xs [overflow-wrap:anywhere]">
                         {p.message}
                       </TableCell>
-                      <TableCell className="font-mono text-xs">{where(p, builds)}</TableCell>
-                      <TableCell className="text-muted-foreground text-xs">
+                      <TableCell className={cn(WRAP, "font-mono text-xs")}>
+                        {where(p, builds)}
+                      </TableCell>
+                      <TableCell className={cn(WRAP, "text-muted-foreground text-xs")}>
                         {builds.find((b) => b.builder === p.builder)?.title ?? p.builder}
                       </TableCell>
                     </TableRow>

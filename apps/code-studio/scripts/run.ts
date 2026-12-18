@@ -98,6 +98,18 @@ async function inPanel(page: Page, tab: string, editor: string) {
     throw new Error(`a short panel's editor covers Save: ${short.y + short.height} > ${below.y}`);
 }
 
+/** The Problems view's builds table, in its quarter-width panel, shows every column: its
+ * container does not scroll sideways (statewalker-platform#397). */
+async function builds(page: Page) {
+  const table = page.locator('[data-panel^="build-problems"] [data-slot="table-container"]');
+  await table.first().waitFor();
+  const overflow = await table
+    .first()
+    .evaluate((e) => ({ scroll: e.scrollWidth, client: e.clientWidth }));
+  if (overflow.scroll > overflow.client + 1)
+    throw new Error(`the builds table is clipped: ${overflow.scroll} > ${overflow.client} px`);
+}
+
 /** What a person sees: the editor's tab, the preview's frame showing the built page. */
 async function onThePage(page: Page, preview: string) {
   console.log("\nOn the page");
@@ -109,6 +121,8 @@ async function onThePage(page: Page, preview: string) {
   console.log("   the TypeScript editor's tab, src/main.ts");
   await inPanel(page, "main.ts", ".typescript-editor");
   console.log("   its Save button and status inside the panel, the editor filling the rest (#396)");
+  await builds(page);
+  console.log("   the Problems view's builds table fits its quarter-width panel (#397)");
   await page
     .locator(".dv-tab")
     .filter({ hasText: /Preview/ })
