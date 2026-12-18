@@ -712,6 +712,16 @@ export class RuntimeCell {
     return this.#active.workspace;
   }
 
+  /** Stops what the fragments' `start`s of a workspace no longer the runtime's began. */
+  #deactivate(active: Active | undefined) {
+    for (const stop of active?.stops.splice(0) ?? [])
+      try {
+        stop();
+      } catch (e) {
+        console.error("A fragment's stop failed:", e);
+      }
+  }
+
   /** Runs the fragments' `start`s of the workspace that is now the runtime's. */
   #activate(active: Active) {
     for (const start of active.starts)
@@ -772,12 +782,7 @@ export class RuntimeCell {
     this.kv.put("config", config);
     const before = this.#active;
     this.#active = active;
-    for (const stop of before?.stops ?? [])
-      try {
-        stop();
-      } catch (e) {
-        console.error("A fragment's stop failed:", e);
-      }
+    this.#deactivate(before);
     this.#activate(active);
     // objects of a removed fragment's types go; the others reload, as the fragments' menus,
     // settings and texts (a language's sidecar) may have changed
@@ -1423,6 +1428,7 @@ export class RuntimeCell {
     dropTables(this.#storage);
     this.kv = sqlKv(this.#storage.sql);
     this.#jobIndex = undefined;
+    this.#deactivate(this.#active);
     this.#active = undefined;
     this.#hub = undefined;
     this.#hubObject = undefined;
