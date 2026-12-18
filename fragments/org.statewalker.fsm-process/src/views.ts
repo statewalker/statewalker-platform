@@ -1,6 +1,8 @@
 // The explorer's surfaces as view types (ADR fsm-process-engine-as-fragment, points 3 and 4): the
 // library, the Start form, the runs and one run, each opened per principal, each its own panel.
-// A view reads as the principal it was opened for (its params); an action acts as its caller.
+// A view reads as the member it was opened for (`params.user`) at their level now, from the app
+// runtime's access list and its path rules (members.ts, statewalker/statewalker-root#787); an
+// action acts as its caller.
 // They keep the engine explorer's fields and actions. The library, the runs and the run are each
 // one component of the client half (`EXPLORER_COMPONENTS`); the Start form is basic components,
 // as the engine's is. Their texts come from the fragment's translations (`labels`).
@@ -24,14 +26,17 @@ import {
   LIBRARY_TYPE,
   type LibraryProcess,
   viewPrefixes as P,
+  processUri,
   RUN_TYPE,
   RUNS_TYPE,
   type RunInfo,
+  runUri,
   START_TYPE,
 } from "./api.js";
 import { openDebugger } from "./debugger.js";
 import { grants, type Level, PARAMETERS } from "./engine.js";
 import { serverOf } from "./link.js";
+import { at, callerOf, type Member, memberOf, onRun, toStart, visibleRuns } from "./members.js";
 import type { Link } from "./server.js";
 
 /** A user id as a part of a view id. */
@@ -44,15 +49,11 @@ export const viewIds = {
   run: (user: string, run: string) => `${P.run}${part(user)}-${part(run)}`,
 };
 
-/** Who a view reads as: the principal it was opened for. Its level is the one it had then;
- * #787 reads it from the access list at each load. */
-const ownerOf = (view: View): Principal => ({ user: view.params.user, level: view.params.level });
-
-/** What the view's member may do on `run`, by the engine's policy for their level. */
-const canOn = (view: View, run: RunInfo): Can => {
-  const who = ownerOf(view);
+/** What `member` may do on `run`, by the engine's policy for their level there. */
+const canOn = (member: Member, run: RunInfo): Can => {
+  const who = at(member, runUri(run.process, run.run));
   const can = (act: "run.answer" | "run.cancel" | "run.terminate" | "run.debug") =>
-    grants(who.level as Level, act, who.user, run.owner.id);
+    !!who && grants(who.level as Level, act, who.user, run.owner.id);
   return {
     answer: can("run.answer"),
     cancel: can("run.cancel"),
@@ -62,6 +63,34 @@ const canOn = (view: View, run: RunInfo): Can => {
 };
 
 export const textsOf = (workspace: Workspace) => workspace.require(L10n).translator(ID);
+
+/** The processes `member` may start: those the server half lists for their level, but where a
+ * rule leaves them less than `write` on the process. */
+export const startable = (member: Member, processes: LibraryProcess[]) =>
+  processes.filter((p) => {
+    const level = member.at(processUri(p.name));
+    return level === "write" || level === "admin";
+  });
+
+/** Loads a view as its member now (`read`). Where they may not read it any more (no longer a
+ * member, a rule hides it, their level refuses it) its data becomes `empty` and the refusal its
+ * status: a failing load would keep showing what it read before. */
+export async function loadAs(
+  object: View,
+  scope: CommandScope,
+  empty: Record<string, unknown>,
+  read: (member: Member) => Promise<void>,
+) {
+  try {
+    await read(memberOf(object, scope));
+    if (object.data.refused) object.data.status = "";
+    object.data.refused = false;
+  } catch (e) {
+    Object.assign(object.data, empty);
+    object.data.status = e instanceof Error ? e.message : String(e);
+    object.data.refused = true;
+  }
+}
 
 /** Opens one of this fragment's views for the caller of `scope`, and brings it to the front (a
  * view opened again too: a Start form chosen again, a run opened from the runs). */
@@ -74,7 +103,7 @@ export async function openFor(
   const who = scope.runtime.principal();
   const surfaceId = await scope.workspace
     .require(Views)
-    .open({ id: id(who.user), type, params: { ...params, user: who.user, level: who.level } });
+    .open({ id: id(who.user), type, params: { ...params, user: who.user } });
   scope.workspace.get(Workbench)?.focus(surfaceId);
   return surfaceId;
 }
@@ -103,16 +132,19 @@ const guarded = async (object: View, act: () => Promise<unknown>) => {
 export const views = (f: Link) => [
   viewType({
     type: LIBRARY_TYPE,
-    data: ["title", "labels", "processes", "status"],
-    async load(object, { workspace }) {
-      const t = await textsOf(workspace);
+    data: ["title", "labels", "processes", "status", "refused"],
+    async load(object, scope) {
+      const t = await textsOf(scope.workspace);
       object.data.title = t("library.title", "Processes");
       object.data.labels = {
         start: t("library.start", "Start"),
         empty: t("library.empty", "No process you may start"),
       };
-      object.data.processes = await (await serverOf(f, workspace)).processes(ownerOf(object));
       object.data.status ??= "";
+      await loadAs(object, scope, { processes: [] }, async (member) => {
+        const server = await serverOf(f, scope.workspace);
+        object.data.processes = startable(member, await server.processes(member.who));
+      });
     },
     components: () => [{ id: "root", component: C.library }],
     actions: {
@@ -129,28 +161,32 @@ export const views = (f: Link) => [
     type: START_TYPE,
     // each parameter's draft at /draft/<name>, as the engine's Start form has it
     fields: PARAMETERS.map(draftField),
-    data: ["title", "labels", "process", "status"],
-    async load(object, { workspace }) {
-      const t = await textsOf(workspace);
-      const processes: LibraryProcess[] = await (await serverOf(f, workspace)).processes(
-        ownerOf(object),
-      );
-      const process = processes.find((p) => p.name === object.params.process);
-      if (!process) throw new RangeError(`No process ${object.params.process} to start`);
-      const { name, hash, version, description, parameters, required } = process;
-      object.data.process = { name, hash, version, description, parameters, required };
-      object.data.title = t("start.title", "Start {process}", { process: name });
-      object.data.labels = {
-        start: t("start.start", "Start"),
-        ...Object.fromEntries(
-          parameters.map((p) => [
-            p,
-            required.includes(p) ? t("start.required", "{name} (required)", { name: p }) : p,
-          ]),
-        ),
-      };
+    data: ["title", "labels", "process", "status", "refused"],
+    async load(object, scope) {
+      const t = await textsOf(scope.workspace);
+      object.data.title = t("start.title", "Start {process}", { process: object.params.process });
+      object.data.labels = { start: t("start.start", "Start") };
       object.data.status ??= "";
-      for (const p of parameters) object.fields[draftField(p)] ??= "";
+      await loadAs(object, scope, { process: null }, async (member) => {
+        const processes: LibraryProcess[] = startable(
+          member,
+          await (await serverOf(f, scope.workspace)).processes(member.who),
+        );
+        const process = processes.find((p) => p.name === object.params.process);
+        if (!process) throw new RangeError(`No process ${object.params.process} to start`);
+        const { name, hash, version, description, parameters, required } = process;
+        object.data.process = { name, hash, version, description, parameters, required };
+        object.data.labels = {
+          start: t("start.start", "Start"),
+          ...Object.fromEntries(
+            parameters.map((p) => [
+              p,
+              required.includes(p) ? t("start.required", "{name} (required)", { name: p }) : p,
+            ]),
+          ),
+        };
+        for (const p of parameters) object.fields[draftField(p)] ??= "";
+      });
     },
     components: (object) => [
       column("root", [
@@ -172,7 +208,7 @@ export const views = (f: Link) => [
     actions: {
       async [A.start]({ object, scope }) {
         await guarded(object, async () => {
-          const who = scope.runtime.principal();
+          const who = toStart(callerOf(scope), object.params.process);
           const params = Object.fromEntries(
             parametersOf(object).map((p) => [p, object.fields[draftField(p)]]),
           );
@@ -189,9 +225,9 @@ export const views = (f: Link) => [
   }),
   viewType({
     type: RUNS_TYPE,
-    data: ["title", "labels", "runs", "page", "status"],
-    async load(object, { workspace }) {
-      const t = await textsOf(workspace);
+    data: ["title", "labels", "runs", "page", "status", "refused"],
+    async load(object, scope) {
+      const t = await textsOf(scope.workspace);
       object.data.title = t("runs.title", "Runs");
       object.data.labels = {
         process: t("runs.process", "Process"),
@@ -201,17 +237,23 @@ export const views = (f: Link) => [
         open: t("runs.open", "Open run"),
         empty: t("runs.empty", "No runs yet"),
       };
-      const runs = await (await serverOf(f, workspace)).runs(ownerOf(object));
-      object.data.page = { total: runs.length };
-      object.data.runs = runs;
       object.data.status ??= "";
+      await loadAs(object, scope, { runs: [], page: { total: 0 } }, async (member) => {
+        const runs = visibleRuns(
+          member,
+          await (await serverOf(f, scope.workspace)).runs(member.who),
+        );
+        object.data.page = { total: runs.length };
+        object.data.runs = runs;
+      });
     },
     components: () => [{ id: "root", component: C.runs }],
     actions: {
       async [A.open]({ object, input, scope }) {
-        await guarded(object, () =>
-          openFor(scope, RUN_TYPE, (u) => viewIds.run(u, input.run), { run: input.run }),
-        );
+        await guarded(object, async () => {
+          await onRun(f, scope.workspace, callerOf(scope), String(input.run));
+          await openFor(scope, RUN_TYPE, (u) => viewIds.run(u, input.run), { run: input.run });
+        });
       },
     },
   }),
@@ -230,11 +272,12 @@ export const views = (f: Link) => [
       "preview",
       "shown",
       "status",
+      "refused",
     ],
-    async load(object, { workspace }) {
+    async load(object, scope) {
+      const { workspace } = scope;
       const t = await textsOf(workspace);
-      const model = await (await serverOf(f, workspace)).run(ownerOf(object), object.params.run);
-      object.data.title = `${model.run.process} ${model.run.run}`;
+      object.data.status ??= "";
       object.data.labels = {
         states: t("run.states", "Active states"),
         requests: t("run.requests", "Requests"),
@@ -254,40 +297,54 @@ export const views = (f: Link) => [
         shown: t("run.shown", "Files"),
         open: t("run.open", "Open"),
       };
-      object.data.run = model.run;
-      object.data.instances = model.instances;
-      object.data.requests = model.requests;
-      object.data.charts = model.charts;
-      object.data.shown = model.shown;
-      // each instance's files (its data and its requests' inputs), to read or preview
-      const who = ownerOf(object);
-      object.data.files = Object.fromEntries(
-        await Promise.all(
-          model.instances.map(async (i) => [
-            i.instance,
-            await (await serverOf(f, workspace))
-              .files(who, model.run.run, i.instance)
-              .catch(() => []),
-          ]),
-        ),
-      );
-      // the files staged for each open files request, by `<instance>/<key>` (an answer names them)
-      const open = new Set(model.requests.map((q) => stagedKey(q.instance, q.key)));
-      object.data.uploads = Object.fromEntries(
-        Object.entries((object.data.uploads ?? {}) as Record<string, unknown[]>).filter(([k]) =>
-          open.has(k),
-        ),
-      );
-      object.data.preview ??= null;
-      object.data.can = canOn(object, model.run);
-      object.data.status ??= "";
+      const empty = {
+        run: null,
+        instances: [],
+        requests: [],
+        charts: {},
+        shown: [],
+        files: {},
+        uploads: {},
+        preview: null,
+        can: { answer: false, cancel: false, terminate: false, debug: false },
+      };
+      await loadAs(object, scope, empty, async (member) => {
+        const who = await onRun(f, workspace, member, String(object.params.run));
+        const model = await (await serverOf(f, workspace)).run(who, object.params.run);
+        object.data.title = `${model.run.process} ${model.run.run}`;
+        object.data.run = model.run;
+        object.data.instances = model.instances;
+        object.data.requests = model.requests;
+        object.data.charts = model.charts;
+        object.data.shown = model.shown;
+        // each instance's files (its data and its requests' inputs), to read or preview
+        object.data.files = Object.fromEntries(
+          await Promise.all(
+            model.instances.map(async (i) => [
+              i.instance,
+              await (await serverOf(f, workspace))
+                .files(who, model.run.run, i.instance)
+                .catch(() => []),
+            ]),
+          ),
+        );
+        // the files staged for each open files request, by `<instance>/<key>` (an answer names them)
+        const open = new Set(model.requests.map((q) => stagedKey(q.instance, q.key)));
+        object.data.uploads = Object.fromEntries(
+          Object.entries((object.data.uploads ?? {}) as Record<string, unknown[]>).filter(([k]) =>
+            open.has(k),
+          ),
+        );
+        object.data.preview ??= null;
+        object.data.can = canOn(member, model.run);
+      });
     },
     components: () => [{ id: "root", component: C.run }],
     actions: {
       async [A.cancel]({ object, scope }) {
         await guarded(object, async () => {
           await (await serverOf(f, scope.workspace)).cancel(
-            scope.runtime.principal(),
+            await onRun(f, scope.workspace, callerOf(scope), String(object.params.run)),
             object.params.run,
           );
           await refresh(scope.workspace, object.id);
@@ -296,7 +353,7 @@ export const views = (f: Link) => [
       async [A.terminate]({ object, scope }) {
         await guarded(object, async () => {
           await (await serverOf(f, scope.workspace)).terminate(
-            scope.runtime.principal(),
+            await onRun(f, scope.workspace, callerOf(scope), String(object.params.run)),
             object.params.run,
           );
           await refresh(scope.workspace, object.id);
@@ -304,7 +361,7 @@ export const views = (f: Link) => [
       },
       /** Opens the run's debugger (an owner's: the server refuses any other level). */
       async [A.debug]({ object, scope }) {
-        await guarded(object, () => openDebugger(scope, { run: String(object.params.run) }));
+        await guarded(object, () => openDebugger(f, scope, { run: String(object.params.run) }));
       },
       /** Stages a file for a files request (`input`: its key, the file's name, type and bytes in
        * base64); the answer names the files staged. A file the request does not accept is
@@ -316,7 +373,7 @@ export const views = (f: Link) => [
             (q) => q.key === key,
           );
         await guarded(object, async () => {
-          const who = scope.runtime.principal();
+          const who = await onRun(f, scope.workspace, callerOf(scope), String(object.params.run));
           const key = String(input.key);
           const instance = typeof input.instance === "string" ? input.instance : undefined;
           const file = {
@@ -341,7 +398,7 @@ export const views = (f: Link) => [
        * `at`, a history entry's stamp, for the file as it was then). */
       async [A.read]({ object, input, scope }) {
         await guarded(object, async () => {
-          const who = scope.runtime.principal();
+          const who = await onRun(f, scope.workspace, callerOf(scope), String(object.params.run));
           const instance = String(input.instance ?? "root");
           const path = String(input.path);
           // at a history entry (`at`, a stamp), as it was then; now without
@@ -362,7 +419,7 @@ export const views = (f: Link) => [
             (q) => q.key === key,
           );
         await guarded(object, async () => {
-          const who = scope.runtime.principal();
+          const who = await onRun(f, scope.workspace, callerOf(scope), String(object.params.run));
           const key = String(input.key);
           const instance = typeof input.instance === "string" ? input.instance : undefined;
           // a files request answered without a value: the files staged for it
@@ -381,7 +438,7 @@ export const views = (f: Link) => [
       },
       async [A.decline]({ object, input, scope }) {
         await guarded(object, async () => {
-          const who = scope.runtime.principal();
+          const who = await onRun(f, scope.workspace, callerOf(scope), String(object.params.run));
           const reason = String(input.reason ?? "");
           const instance = typeof input.instance === "string" ? input.instance : undefined;
           await (await serverOf(f, scope.workspace)).decline(

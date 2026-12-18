@@ -224,6 +224,10 @@ export const server = defineServer({
     await host.settle(started.run);
     return api.run(started.run);
   },
+  /** The process `run` is of (undefined: no such run): the runtime half names a run by it for
+   * the runtime's path rules (members.ts). */
+  processOf: async (ctx, run: string): Promise<string | undefined> =>
+    (await (await engineOf(ctx)).api.run(HOST, run).catch(() => undefined))?.process,
   runs: async (ctx, who: Principal) =>
     (await readRuns((await engineOf(ctx)).as(who), { runsPage: Number.MAX_SAFE_INTEGER })).model
       .runs,

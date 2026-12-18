@@ -5,8 +5,16 @@
 // view holds the contract's fields of its panel and `context`, read by the engine's projection
 // (server.ts `debugRead`), and answers the panel's actions (`debugAct`). An owner's (`run.debug`,
 // `run.control`): the commands that open them need `admin`, and the server refuses any other level.
+// A panel reads as its member at their level now, narrowed by the rules that name its run or its
+// process (members.ts, statewalker/statewalker-root#787): a member demoted since sees the refusal,
+// not what they read as an owner.
 
-import { type CommandScope, type Principal, viewType } from "@statewalker/core.kernel";
+import {
+  type CommandScope,
+  type Principal,
+  viewType,
+  type Workspace,
+} from "@statewalker/core.kernel";
 import type { View } from "@statewalker/core.kernel/views";
 import {
   DEBUGGER_ACTIONS,
@@ -17,12 +25,14 @@ import {
   type DebuggerTarget,
   debugType,
   viewPrefixes as P,
+  processUri,
   TARGETS_COMPONENT,
   TARGETS_TYPE,
 } from "./api.js";
 import { serverOf } from "./link.js";
+import { callerOf, type Member, onProcess, onRun, visibleRuns } from "./members.js";
 import type { Link } from "./server.js";
-import { openFor, refresh, textsOf } from "./views.js";
+import { loadAs, openFor, refresh, textsOf } from "./views.js";
 
 const part = (s: string) => s.toLowerCase().replace(/[^a-z0-9-]+/g, "-");
 
@@ -50,7 +60,17 @@ const PANEL_TITLES: Record<DebuggerPanel, string> = {
   console: "Query console",
 };
 
-const ownerOf = (view: View): Principal => ({ user: view.params.user, level: view.params.level });
+/** `member` at a debugger's target: its run's or its process's level for them; missing where a
+ * rule hides it. */
+const onTarget = (
+  f: Link,
+  workspace: Workspace,
+  member: Member,
+  target: DebuggerTarget,
+): Promise<Principal> =>
+  "run" in target
+    ? onRun(f, workspace, member, target.run)
+    : Promise.resolve(onProcess(member, target.process));
 
 const targetOf = (view: View): DebuggerTarget =>
   view.params.run ? { run: String(view.params.run) } : { process: String(view.params.process) };
@@ -63,8 +83,13 @@ export function targetFrom(input: { run?: unknown; process?: unknown }): Debugge
 }
 
 /** Opens every panel of the debugger of `target` for the caller of `scope`; Run control comes to
- * the front. Resolves its id. */
-export async function openDebugger(scope: CommandScope, target: DebuggerTarget): Promise<string> {
+ * the front. Resolves its id. A target a rule hides from the caller is missing. */
+export async function openDebugger(
+  f: Link,
+  scope: CommandScope,
+  target: DebuggerTarget,
+): Promise<string> {
+  await onTarget(f, scope.workspace, callerOf(scope), target);
   let toolbar = "";
   // Run control last: each view opened comes to the front
   for (const panel of [
@@ -94,21 +119,29 @@ function panelType(f: Link, panel: DebuggerPanel) {
   const actions = Object.values(DEBUGGER_ACTIONS[panel]) as string[];
   return viewType({
     type: debugType(panel),
-    data: ["title", "labels", "context", ...fields, "status"],
-    async load(object, { workspace }) {
+    data: ["title", "labels", "context", ...fields, "status", "refused"],
+    async load(object, scope) {
+      const { workspace } = scope;
       const t = await textsOf(workspace);
       const target = targetOf(object);
-      const read = await (await serverOf(f, workspace)).debugRead(ownerOf(object), target, panel);
-      const name = "run" in target ? `${read.context.process} ${target.run}` : read.context.process;
-      object.data.title = `${t(`debug.${panel}`, PANEL_TITLES[panel])} · ${name}`;
-      object.data.labels = { panel: t(`debug.${panel}`, PANEL_TITLES[panel]) };
+      const title = t(`debug.${panel}`, PANEL_TITLES[panel]);
+      object.data.labels = { panel: title };
+      object.data.title ??= title;
       object.data.status ??= "";
-      object.data.context = {
-        ...read.context,
-        ...(object.data.status ? { problem: object.data.status } : {}),
-      };
-      const model = (read.models[panel] ?? {}) as Record<string, unknown>;
-      for (const field of fields) object.data[field] = model[field] ?? null;
+      const empty = { context: {}, ...Object.fromEntries(fields.map((field) => [field, null])) };
+      await loadAs(object, scope, empty, async (member) => {
+        const who = await onTarget(f, workspace, member, target);
+        const read = await (await serverOf(f, workspace)).debugRead(who, target, panel);
+        const name =
+          "run" in target ? `${read.context.process} ${target.run}` : read.context.process;
+        object.data.title = `${title} · ${name}`;
+        // an action's refusal stays shown (a refusal to read is cleared once it reads again)
+        const problem = object.data.refused ? "" : object.data.status;
+        object.data.context = { ...read.context, ...(problem ? { problem } : {}) };
+        const model = (read.models[panel] ?? {}) as Record<string, unknown>;
+        for (const field of fields) object.data[field] = model[field] ?? null;
+      });
+      if (object.data.refused) object.data.context = { problem: object.data.status };
     },
     components: () => [{ id: "root", component: DEBUGGER_PANELS[panel].component }],
     actions: Object.fromEntries(
@@ -116,16 +149,17 @@ function panelType(f: Link, panel: DebuggerPanel) {
         action,
         async ({ object, input, scope }) => {
           await guarded(object, async () => {
-            const who = scope.runtime.principal();
+            const target = targetOf(object);
+            const who = await onTarget(f, scope.workspace, callerOf(scope), target);
             const { started } = await (await serverOf(f, scope.workspace)).debugAct(
               who,
-              targetOf(object),
+              target,
               panel,
               action,
               input,
             );
             // a Start or a Restart from here: the new run's debugger opens
-            if (started) await openDebugger(scope, { run: started });
+            if (started) await openDebugger(f, scope, { run: started });
             await refresh(scope.workspace, object.id);
           });
         },
@@ -138,36 +172,32 @@ export const debuggerViews = (f: Link) => [
   // the targets: every run and every definition the owner may debug
   viewType({
     type: TARGETS_TYPE,
-    data: ["title", "labels", "processes", "runs", "status"],
-    async load(object, { workspace }) {
+    data: ["title", "labels", "processes", "runs", "status", "refused"],
+    async load(object, scope) {
+      const { workspace } = scope;
       const t = await textsOf(workspace);
-      const who = ownerOf(object);
       object.data.title = t("debug.targets", "Debugger");
       object.data.labels = {
         processes: t("debug.definitions", "Definitions"),
         runs: t("runs.title", "Runs"),
         debug: t("debug.open", "Debug"),
       };
-      object.data.processes = (await (await serverOf(f, workspace)).processes(who)).map(
-        ({ name, description }) => ({
-          name,
-          description,
-        }),
-      );
-      object.data.runs = (await (await serverOf(f, workspace)).runs(who)).map(
-        ({ run, process, status, live }) => ({
-          run,
-          process,
-          status,
-          live,
-        }),
-      );
       object.data.status ??= "";
+      await loadAs(object, scope, { processes: [], runs: [] }, async (member) => {
+        const server = await serverOf(f, workspace);
+        // the definitions the member owns there (a definition's debugger is an owner's)
+        object.data.processes = (await server.processes(member.who))
+          .filter(({ name }) => member.at(processUri(name)) === "admin")
+          .map(({ name, description }) => ({ name, description }));
+        object.data.runs = visibleRuns(member, await server.runs(member.who)).map(
+          ({ run, process, status, live }) => ({ run, process, status, live }),
+        );
+      });
     },
     components: () => [{ id: "root", component: TARGETS_COMPONENT }],
     actions: {
       async debug({ object, input, scope }) {
-        await guarded(object, () => openDebugger(scope, targetFrom(input)));
+        await guarded(object, () => openDebugger(f, scope, targetFrom(input)));
       },
     },
   }),

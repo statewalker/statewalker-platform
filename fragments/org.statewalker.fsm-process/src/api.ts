@@ -108,6 +108,13 @@ export const EXPLORER_COMPONENTS = {
 
 /** The start of each view's id: `<prefix><user>` (and `-<process>` or `-<run>`), so each member
  * has their own. */
+/** A process as the runtime's path rules name it (statewalker/statewalker-root#787): a rule on
+ * it covers its runs. */
+export const processUri = (process: string) => `fsm-process://${encodeURIComponent(process)}`;
+/** A run as the runtime's path rules name it: under its process. */
+export const runUri = (process: string, run: string) =>
+  `${processUri(process)}/${encodeURIComponent(run)}`;
+
 export const viewPrefixes = {
   library: "fsm-processes-",
   start: "fsm-start-",
