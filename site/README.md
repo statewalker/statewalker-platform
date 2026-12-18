@@ -113,6 +113,33 @@ the A2UI view reference. `llms-full.txt` holds every page's Markdown. A module p
 which has no front matter, so the kit takes its first paragraph after the title as its summary
 (statewalker-knowledge#120): the lead the README template asks for. `sw-site check` fails when either file is missing or a link in `llms.txt` is broken.
 
+### The live demos (statewalker-root#894)
+
+Four demos run the platform in the reader's tab, on CellB, each a module of `lib/demos/` embedded
+in its concept page by a cell, drawn with the platform's own renderer (`core.workbench.view-shadcn`
+over `webrun-views-react` and `ui.view.shadcn`):
+
+| Demo | Page | What the reader does |
+| --- | --- | --- |
+| `composition.tsx` | Why | adds and removes tally and todos in a running template application; its fragments, commands and views follow |
+| `commands.tsx` | Elements | picks any contributed command from a palette, runs it, or asks the agent to call it over MCP |
+| `two-views.tsx` | Elements | types and greets in one of two panes, each its own connection to one view object |
+| `isomorphism.tsx` | Runs everywhere | replays a recorded workerd run (`hello-workerd.json`) in the tab, answer by answer |
+
+None needs an origin of its own (a ServiceWorker at `/`): CellB holds the Durable Objects on the
+page's main thread, over SQLite in memory, with no Worker and nothing the site's policy refuses.
+
+- `lib/demo-styles.ts`, a generator, compiles `/demos.css` with the Tailwind CLI (the site's own
+  dependency): the utilities the renderer, the demos' fragments and the demos use, on the site's
+  tokens, without Preflight. Add a folder to its `SOURCES` when a demo draws another fragment.
+- `lib/check.ts` does in Chromium what each page asks the reader to do, and fails the page unless
+  the demo answers as it should.
+- `tests/` (vitest, `site/vitest.config.ts`, through the site's own aliases) checks the demos'
+  models in Node: the host, composition, commands, two connections, and the recording against CellB.
+- `scripts/record-workerd.ts` records `hello-workerd.json` on workerd. When the isomorphism test
+  fails after a change that moves an answer, record again and read the diff.
+- `scripts/screenshots.cjs` takes `tests/screenshots/`, from a built site.
+
 ## Design
 
 `design/index.ts` is a Starlight plugin: the kit's `baseDesign` (Tailwind v4, the shadcn/ui
