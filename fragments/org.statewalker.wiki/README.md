@@ -23,4 +23,4 @@ The chat application (`apps/platform-model/apps/chat.ts`) includes it, so its ag
 
 ## Test
 
-`tests/index.test.ts`: sections, hashing, ranking, snippets and citations as pure functions. `tests/contract.test.ts`: the fragment and its api. `tests/client.test.tsx`: the viewer's client half in jsdom. Indexing, search, access, the agent tool and the viewer run in `apps/platform-model/test/wiki.test.ts`; questions, a stub provider and snapshots in `wiki-ask.test.ts`. Run them with `pnpm test`.
+`tests/index.test.ts`: sections, hashing, ranking, snippets and citations as pure functions. `tests/contract.test.ts`: the fragment and its api. `tests/client.test.tsx`: the viewer's client half in jsdom. On its own test application (the fragment, system.files, the assistant, the chat, system.l10n, system.workbench and the model proxy; `@statewalker/core.host.node/testing`), through its commands: indexing, search, access, the agent tool and the viewer in `tests/app.test.ts`; questions, a stub provider and snapshots in `tests/ask.test.ts`. Its language, with its sidecar, runs in `apps/chat/tests/wiki.test.ts`. Run them with `pnpm test`.

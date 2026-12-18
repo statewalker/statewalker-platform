@@ -1,0 +1,158 @@
+// The wiki's ask on its own test application (statewalker-platform#338): the wiki answers from its
+// sections, through the model proxy when the owner has set a provider (a page holds the vault), or
+// quotes them; saved answers and reports are frozen snapshots. Tested through its commands.
+
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { servePageFiles } from "@statewalker/core.app-runtime/page";
+import { testApplication } from "@statewalker/core.host.node/testing";
+import { vaultAgent } from "@statewalker/core.page.browser/vault";
+import assistant from "@statewalker/fragment.assistant";
+import chat from "@statewalker/fragment.chat";
+import modelProxy from "@statewalker/fragment.model-proxy";
+import { SetProviderKey } from "@statewalker/fragment.model-proxy/api";
+import files from "@statewalker/system.files";
+import { WriteFile } from "@statewalker/system.files/api";
+import l10n from "@statewalker/system.l10n";
+import workbench from "@statewalker/system.workbench";
+import { SetSetting } from "@statewalker/system.workbench/api";
+import { MemFilesApi } from "@statewalker/webrun-files-mem";
+import { afterEach, expect, test } from "vitest";
+import {
+  Ask,
+  DeleteSnapshot,
+  GetSnapshot,
+  ListSnapshots,
+  RunReport,
+  SaveAnswer,
+} from "../src/api.js";
+import wiki from "../src/index.js";
+
+// biome-ignore lint/suspicious/noExplicitAny: replies are JSON
+type Json = any;
+const fragments = () => [l10n, workbench, files, modelProxy, assistant, chat, wiki];
+const KEY = "not-a-real-provider-key";
+const ENDPOINT = "org.statewalker.model-proxy/endpoint";
+
+const servers: { close(): void }[] = [];
+afterEach(() => {
+  for (const s of servers.splice(0)) s.close();
+});
+
+/** A provider speaking the session's step format; `answer` decides each reply. */
+async function provider(answer: (body: Json) => Json) {
+  const seen: Json[] = [];
+  const server = createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const c of req) chunks.push(c as Buffer);
+    const body = JSON.parse(Buffer.concat(chunks).toString() || "{}");
+    seen.push(body);
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify(answer(body)));
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  servers.push(server);
+  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/next`, seen };
+}
+
+async function setup() {
+  const app = await testApplication(fragments(), { owner: "alice" });
+  servePageFiles(
+    app.host.connect(app.runtime, "storage") as never,
+    async () => new MemFilesApi(),
+    vaultAgent(async () => "pw"),
+  );
+  const run = app.run as (command: { id: string }, args?: object) => Promise<Json>;
+  const h = { sleep: () => app.sleep() };
+  await run(WriteFile, {
+    uri: "resource://notes/guide/setup.md",
+    text: "# Install\nRun the installer, then restart.\n\n# Vector index\nThe vector index persists embeddings to disk.\n",
+  });
+  await run(WriteFile, {
+    uri: "resource://notes/guide/sky.txt",
+    text: "Why is the sky blue? Because of Rayleigh scattering.",
+  });
+  return { app, h, run };
+}
+
+test("without a provider, an answer quotes the sections found, each cited", async () => {
+  const { run } = await setup();
+  const answer = await run(Ask, { question: "Where does the vector index persist embeddings?" });
+  expect(answer.mode).toBe("extractive");
+  expect(answer.question).toBe("Where does the vector index persist embeddings?");
+  expect(answer.citations[0]).toMatchObject({
+    wiki: "notes/guide",
+    uri: "resource://notes/guide/setup.md",
+    section: "vector-index",
+    cite: "[[/setup.md#vector-index]]",
+  });
+  expect(answer.text).toContain("persists embeddings to disk");
+  expect(answer.text).toContain("[[/setup.md#vector-index]]");
+  // nothing found: it says so
+  const none = await run(Ask, { question: "kubernetes" });
+  expect(none.citations).toEqual([]);
+  expect(none.text).toMatch(/nothing/i);
+});
+
+test("with a provider, the model answers from the sections; a citation found nowhere is dropped", async () => {
+  const p = await provider(() => ({
+    text: "On disk [[/setup.md#vector-index]], not in the cloud [[/nope.md#x]].",
+  }));
+  const { run } = await setup();
+  await run(SetProviderKey, { key: KEY });
+  await run(SetSetting, { key: ENDPOINT, value: p.url, scope: "user" });
+  const answer = await run(Ask, {
+    question: "Where are embeddings persisted?",
+    wiki: "notes/guide",
+  });
+  expect(answer.mode).toBe("model");
+  expect(answer.text).toBe("On disk [[/setup.md#vector-index]], not in the cloud.");
+  expect(answer.citations.map((c: Json) => c.cite)).toEqual(["[[/setup.md#vector-index]]"]);
+  // the step: the sources as a system message, then the question; no tools
+  const step = p.seen[0];
+  expect(step.tools).toEqual([]);
+  expect(step.messages[0].role).toBe("system");
+  expect(step.messages[0].text).toContain("[[/setup.md#vector-index]]");
+  expect(step.messages[0].text).toContain("persists embeddings to disk");
+  expect(step.messages.at(-1)).toEqual({ role: "user", text: "Where are embeddings persisted?" });
+  // nothing found: the provider is not asked
+  await run(Ask, { question: "kubernetes" });
+  expect(p.seen).toHaveLength(1);
+});
+
+test("answers and reports are saved, frozen, listed, read and deleted; they survive a sleep", async () => {
+  const { h, run } = await setup();
+  const answer = await run(Ask, { question: "Why is the sky blue?" });
+  const saved = await run(SaveAnswer, { answer });
+  const report = await run(RunReport, {
+    title: "Basics",
+    questions: ["How do I install it?", "Why is the sky blue?"],
+  });
+  h.sleep();
+  const { snapshots } = await run(ListSnapshots);
+  expect(snapshots.map((s: Json) => [s.kind, s.title, s.count])).toEqual([
+    ["report", "Basics", 2],
+    ["answer", "Why is the sky blue?", 1],
+  ]);
+  const read = await run(GetSnapshot, { id: report.id });
+  expect(read.answers.map((a: Json) => a.question)).toEqual([
+    "How do I install it?",
+    "Why is the sky blue?",
+  ]);
+  expect(read.answers[0].citations[0].cite).toBe("[[/setup.md#install]]");
+  // frozen: a later change of the wiki leaves it as it was
+  await run(WriteFile, { uri: "resource://notes/guide/sky.txt", text: "Changed." });
+  expect((await run(GetSnapshot, { id: saved.id })).answers[0].text).toContain("Rayleigh");
+  await run(DeleteSnapshot, { id: saved.id });
+  expect((await run(ListSnapshots)).snapshots).toHaveLength(1);
+  await expect(run(GetSnapshot, { id: saved.id })).rejects.toThrow(/no snapshot/i);
+  await expect(run(RunReport, { title: "Empty", questions: [] })).rejects.toThrow(/question/i);
+  await expect(run(SaveAnswer, { answer: { question: 1 } })).rejects.toThrow(/not an answer/i);
+});
+
+test("ask is an agent's and MCP's read; saving is not", async () => {
+  const { app } = await setup();
+  const tools = ((await app.call("tools")) as { name: string }[]).map((t) => t.name);
+  expect(tools).toContain("org_statewalker_wiki__ask");
+  expect(tools.filter((t) => /snapshot|save|report/.test(t))).toEqual([]);
+});

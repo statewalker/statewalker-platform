@@ -60,6 +60,12 @@
     "@statewalker/webrun-views-react": "catalog:"
   },
   "devDependencies": {
+    "@statewalker/core.app-runtime": "workspace:^",
+    "@statewalker/core.host.node": "workspace:^",
+    "@statewalker/core.page.browser": "workspace:^",
+    "@statewalker/fragment.chat": "workspace:^",
+    "@statewalker/system.workbench": "workspace:^",
+    "@statewalker/webrun-files-mem": "catalog:",
     "@testing-library/react": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",

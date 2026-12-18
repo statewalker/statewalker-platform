@@ -22,4 +22,4 @@ The chat application (`apps/platform-model/apps/chat.ts`) includes it, beside th
 
 ## Test
 
-`tests/contract.test.ts`: the fragment and its api, with no agent exposure. `tests/client.test.tsx`: the client half in jsdom. Sessions, turns and the views run in `apps/platform-model/test/chat.test.ts`. Run them with `pnpm test`.
+`tests/contract.test.ts`: the fragment and its api, with no agent exposure. `tests/client.test.tsx`: the client half in jsdom. `tests/app.test.ts`, on its own test application (the fragment, the assistant, system.l10n, system.workbench and the model proxy; `@statewalker/core.host.node/testing`), through its commands: sessions created, kept apart and kept across a sleep; their tools and the assistant's policy; renamed and deleted; the sessions view and a session's view; each member's own sessions. Its language, with its sidecar, runs in `apps/chat/tests/chat.test.ts`. Run them with `pnpm test`.
