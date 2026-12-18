@@ -4,9 +4,9 @@
 // they saw them); an action acts as its caller. One component of the
 // client half draws it; its actions run the wiki's commands, and a failure shows as `status`.
 
-import { viewType } from "@statewalker/core.kernel";
+import { Views, viewType, type Workspace } from "@statewalker/core.kernel";
 import { GetBlock } from "@statewalker/fragment.search/api";
-import { OpenResource } from "@statewalker/system.files/api";
+import { OpenResource, ProjectChanges } from "@statewalker/system.files/api";
 import {
   type Answer,
   Ask,
@@ -32,6 +32,31 @@ const citationsOf = (data: Record<string, unknown>): Citation[] => [
   ...((data.snapshot as Snapshot | null)?.answers ?? []).flatMap((a) => a.citations),
 ];
 
+/** The wiki views open per workspace, and the change stream's subscription that marks them
+ * stale (statewalker-platform#347). A file written, moved or deleted may add a wiki, drop one or
+ * change its counts. The view loads as the runtime, which sees every wiki, so it is only marked
+ * stale (`Views.update`, never a reload: a load after an action marks nothing), and its panel reads
+ * its wikis again as its member (the `wikis` action), as git's history view does. */
+const open = new WeakMap<Workspace, Set<string>>();
+
+function watch(workspace: Workspace, id: string) {
+  let views = open.get(workspace);
+  if (!views) {
+    const known = new Set<string>();
+    views = known;
+    open.set(workspace, known);
+    if (workspace.registry.has(ProjectChanges.id))
+      workspace.require(ProjectChanges).subscribe((batch) => {
+        for (const view of known)
+          workspace
+            .require(Views)
+            .update(view, { stale: batch.seq })
+            .catch(() => known.delete(view)); // closed meanwhile
+      });
+  }
+  views.add(id);
+}
+
 export const views = (f: Link) => [
   viewType({
     type: WIKI_TYPE,
@@ -45,12 +70,15 @@ export const views = (f: Link) => [
       "busy",
       "status",
       "labels",
+      "stale",
     ],
     async load(object, scope) {
       const t = await textsOf(scope.workspace);
       const params = object.params as { user?: string; wikis?: unknown[] };
       object.data.title = t("viewer.title", "Wiki");
       object.data.wikis ??= params?.wikis ?? [];
+      object.data.stale ??= 0;
+      watch(scope.workspace, object.id);
       object.data.snapshots = await f.server.snapshots(String(params?.user ?? ""));
       object.data.answer ??= null;
       object.data.snapshot ??= null;
@@ -82,6 +110,14 @@ export const views = (f: Link) => [
     },
     components: () => [{ id: "root", component: WIKI_VIEWER }],
     actions: {
+      /** The wikis again, as the caller sees them. */
+      async wikis({ object, scope }) {
+        try {
+          object.data.wikis = (await scope.runtime.run(ListWikis, {})).wikis;
+        } catch (e) {
+          object.data.status = failure(e);
+        }
+      },
       async ask({ object, input, scope }) {
         object.data.busy = true;
         object.data.snapshot = null;

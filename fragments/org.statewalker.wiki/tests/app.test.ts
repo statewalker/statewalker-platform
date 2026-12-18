@@ -213,6 +213,25 @@ test("a search answers only what the caller may read: hidden documents and wikis
   expect((await run(carol, GetSnapshot, { id: kept.id })).answers).toEqual([]);
 });
 
+test("the wiki viewer's wikis follow the files: a new wiki marks it stale, read again as its member (#347)", async () => {
+  const { app, run } = await wikiRuntime();
+  const tab = new Subscriber("tab", await app.connect());
+  const { surfaceId } = await run(ShowWiki);
+  await tab.until(() => tab.model(surfaceId)?.labels);
+  const before = tab.model(surfaceId).stale;
+  await run(WriteFile, { uri: "resource://notes/travel/rome.md", text: "# Rome\nThe forum." });
+  await tab.until(() => tab.model(surfaceId).stale !== before);
+  await tab.act(surfaceId, "wikis");
+  await tab.until(() => tab.model(surfaceId).wikis.length === 3);
+  expect(tab.model(surfaceId).wikis.map((w: Json) => w.id)).toContain("notes/travel");
+  // reading the wikis again (or any other action) does not mark the view stale again: no loop
+  const after = tab.model(surfaceId).stale;
+  await tab.act(surfaceId, "wikis");
+  await tab.act(surfaceId, "reindex");
+  await new Promise((r) => setTimeout(r, 200));
+  expect(tab.model(surfaceId).stale).toBe(after);
+});
+
 test("the wiki viewer asks, shows the answer's citations and their sections, saves, and opens a source", async () => {
   const { app, run } = await wikiRuntime();
   const tab = new Subscriber("tab", await app.connect());

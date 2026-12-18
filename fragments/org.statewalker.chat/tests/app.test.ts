@@ -108,6 +108,19 @@ test("the sessions view lists the sessions; a session's view sends what is typed
   app.sleep();
 });
 
+test("opening a session's view again brings it to the front, as a file's editor (#347)", async () => {
+  const { app, run } = await chatRuntime();
+  const tab = new Subscriber("tab", await app.connect());
+  const { id } = await run(NewSession);
+  const { surfaceId } = await run(OpenSession, { id });
+  await tab.until(() => tab.model("workbench")?.focus?.id === surfaceId);
+  const first = tab.model("workbench").focus.n;
+  await run(ShowSessions); // another view in front
+  await run(OpenSession, { id });
+  await tab.until(() => tab.model("workbench").focus.n > first);
+  expect(tab.model("workbench").focus.id).toBe(surfaceId);
+});
+
 test("each member has their own sessions: another member neither lists nor reads nor changes them", async () => {
   const { app } = await chatRuntime();
   await app.call("share", "bob", "editor");

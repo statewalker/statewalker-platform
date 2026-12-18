@@ -3,6 +3,7 @@
 import { type CommandScope, command, menu, Views, type Workspace } from "@statewalker/core.kernel";
 import { RunTurn } from "@statewalker/fragment.assistant/api";
 import { L10n } from "@statewalker/system.l10n/api";
+import { Workbench } from "@statewalker/system.workbench/api";
 import {
   DeleteSession,
   ID,
@@ -44,13 +45,15 @@ export async function refresh(workspace: Workspace, user: string, id?: string) {
       });
 }
 
+/** Opens a session's view and brings it to the front, open before or not, as a file's editor
+ * does (statewalker-platform#347). */
 const openSession = async (scope: CommandScope, id: string) => {
   const user = whose(scope);
-  return {
-    surfaceId: await scope.workspace
-      .require(Views)
-      .open({ id: sessionView(user, id), type: SESSION_TYPE, params: { user, session: id } }),
-  };
+  const surfaceId = await scope.workspace
+    .require(Views)
+    .open({ id: sessionView(user, id), type: SESSION_TYPE, params: { user, session: id } });
+  scope.workspace.get(Workbench)?.focus(surfaceId);
+  return { surfaceId };
 };
 
 export const commands = (f: Link) => [
