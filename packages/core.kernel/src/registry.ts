@@ -89,7 +89,18 @@ export class Registry {
   #settings: (SettingSpec & { source: string })[] = [];
   #bundles: Bundle[] = [];
   #assets: Assets[] = [];
+  /** The fragments contributed here (`contribute`), sidecars included. */
+  #fragments = new Set<string>();
   revision = 0;
+
+  addFragment(id: string): void {
+    this.#fragments.add(id);
+  }
+
+  /** The fragments of the runtime, by id: those that contributed nothing too. */
+  fragments(): string[] {
+    return [...this.#fragments];
+  }
 
   add(provider: Provider): () => void {
     this.#providers.push(provider);
@@ -235,6 +246,7 @@ export class Registry {
   }
 
   removeSource(source: string): void {
+    this.#fragments.delete(source);
     this.#providers = this.#providers.filter((p) => p.source !== source);
     for (const [id, c] of this.#commands) if (c.source === source) this.#commands.delete(id);
     for (const [id, t] of this.#viewTypes) if (t.source === source) this.#viewTypes.delete(id);

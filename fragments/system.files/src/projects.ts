@@ -218,6 +218,15 @@ export class Finder implements ProjectsApi {
   }
 }
 
+/** Proposes to the owner the fragments the projects miss (ADR 10: nothing is installed here). */
+async function propose(runtime: CommandScope["runtime"], projects: ProjectInfo[]) {
+  for (const p of projects)
+    if (p.missing.length)
+      await runtime.proposeInstall(p.missing, { reason: p.uri }).catch((e) => {
+        console.warn(`system.files: proposing ${p.missing.join(", ")} failed:`, e);
+      });
+}
+
 /** The folder a command acts on: its `uri`, else the selection's first. */
 async function folderOf(workspace: Workspace, uri: string | undefined) {
   const picked = uri ?? (await workspace.get(FileSelection)?.selection())?.[0];
@@ -233,12 +242,15 @@ export const projects = (f: Link, describe?: Describe, suggest?: SuggestNatures)
   };
   return [
     provide(ProjectsOf, { level: "workspace", create: (ws) => finderOf(ws) }),
-    command(Projects, async ({ workspace, caller }, { under }) => ({
-      projects: await finderOf(workspace).list({ caller, under }),
-    })),
-    command(ProjectOf, async ({ workspace, caller }, { uri }) => {
+    command(Projects, async ({ workspace, caller, runtime }, { under }) => {
+      const projects = await finderOf(workspace).list({ caller, under });
+      await propose(runtime, projects);
+      return { projects };
+    }),
+    command(ProjectOf, async ({ workspace, caller, runtime }, { uri }) => {
       workspace.require(Access).assert(uri, "read", { caller });
       const project = await finderOf(workspace).of(uri, { caller });
+      if (project) await propose(runtime, [project]);
       return project ? { project } : {};
     }),
     command(OpenAsProject, (scope, args) =>
