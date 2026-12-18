@@ -49,8 +49,9 @@ export interface GreetingJobStatus {
   error?: unknown;
 }
 
-/** Greets `name` later, as a job (statewalker/statewalker-root#879): the fragment's Workflow
- * "greet-later" waits `seconds`, then greets once. Answers with the job's id at once. */
+/** Greets `name` later, as a job of the caller's (statewalker/statewalker-root#879, #880): the
+ * fragment's Workflow "greet-later" waits `seconds`, then greets once. Answers with the job's id at
+ * once; system.jobs lists, follows and cancels it. */
 export const GreetLater = commandToken<{ name: string; seconds: number }, { job: string }>(
   `${ID}/greet-later`,
   {

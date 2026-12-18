@@ -52,7 +52,13 @@ export const commands = (f: Link) => [
       if (!Number.isInteger(wait) || wait < 1 || wait > MAX_WAIT)
         throw new Error(t("error.wait", "A wait of 1 to {max} seconds", { max: String(MAX_WAIT) }));
       const greeting = String((await f.setting(scope.workspace, "greeting")) ?? "Hello");
-      return { job: await f.server.greetLater({ name: who, seconds: wait, greeting }) };
+      // a job of the caller's: theirs to follow and cancel (system.jobs)
+      const title = t("job.title", "Greet {name}", { name: who });
+      return {
+        job: await f
+          .for(scope.caller)
+          .server.greetLater(title, { name: who, seconds: wait, greeting }),
+      };
     },
     "Greet later",
   ),

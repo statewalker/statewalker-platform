@@ -2704,6 +2704,9 @@ importers:
       '@statewalker/core.host.node':
         specifier: workspace:^
         version: link:../../packages/core.host.node
+      '@statewalker/system.jobs':
+        specifier: workspace:^
+        version: link:../system.jobs
       '@statewalker/system.workbench':
         specifier: workspace:^
         version: link:../system.workbench
