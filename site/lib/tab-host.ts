@@ -30,8 +30,8 @@ import {
 } from "@statewalker/core.app-runtime";
 import { edge } from "@statewalker/core.edge";
 import { type Catalog, workflowsOf } from "@statewalker/core.kernel";
-import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
+import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { catalog as templateCatalog } from "../../apps/template/catalog.ts";
 
 const BINDINGS = {

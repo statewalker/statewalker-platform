@@ -95,6 +95,7 @@
     "node:assert/strict": "lib/assert.ts",
     "@statewalker/fragment.hello/api": "../fragments/org.statewalker.hello/dist/api.js",
     "@statewalker/cellb": "../packages/core.host.node/node_modules/@statewalker/cellb/dist/index.js",
+    "@statewalker/webrun-files-mem": "../packages/core.host.node/node_modules/@statewalker/webrun-files-mem/dist/esm/index.js",
     "@sqlite.org/sqlite-wasm": "../packages/core.host.browser/node_modules/@sqlite.org/sqlite-wasm/dist/index.mjs",
     "react": "../packages-react/core.workbench.view-shadcn/node_modules/react/index.js",
     "react/jsx-runtime": "../packages-react/core.workbench.view-shadcn/node_modules/react/jsx-runtime.js",

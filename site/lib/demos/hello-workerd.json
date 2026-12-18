@@ -150,6 +150,16 @@
               "title": "Greetings"
             },
             {
+              "id": "org.statewalker.hello/greet-later",
+              "source": "org.statewalker.hello",
+              "title": "Greet later"
+            },
+            {
+              "id": "org.statewalker.hello/greeting-job",
+              "source": "org.statewalker.hello",
+              "title": "Greeting job"
+            },
+            {
               "id": "org.statewalker.hello/show",
               "source": "org.statewalker.hello",
               "title": "Hello"
@@ -197,6 +207,42 @@
                 "inputSchema": {
                   "type": "object",
                   "properties": {},
+                  "additionalProperties": false
+                }
+              },
+              {
+                "name": "org_statewalker_hello__greet-later",
+                "title": "Greet later",
+                "description": "Greet later",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "Who to greet (1 to 100 characters)"
+                    },
+                    "seconds": {
+                      "type": "number",
+                      "description": "How long to wait first (1 to 3600 seconds)"
+                    }
+                  },
+                  "required": ["name", "seconds"],
+                  "additionalProperties": false
+                }
+              },
+              {
+                "name": "org_statewalker_hello__greeting-job",
+                "title": "Greeting job",
+                "description": "Greeting job",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "job": {
+                      "type": "string",
+                      "description": "The job's id, as greet-later gave it"
+                    }
+                  },
+                  "required": ["job"],
                   "additionalProperties": false
                 }
               }

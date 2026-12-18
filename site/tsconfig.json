@@ -18,6 +18,9 @@
       "@statewalker/cellb": [
         "../packages/core.host.node/node_modules/@statewalker/cellb/dist/index.d.ts"
       ],
+      "@statewalker/webrun-files-mem": [
+        "../packages/core.host.node/node_modules/@statewalker/webrun-files-mem/dist/index.d.ts"
+      ],
       "@sqlite.org/sqlite-wasm": [
         "../packages/core.host.browser/node_modules/@sqlite.org/sqlite-wasm/dist/index.d.mts"
       ],
