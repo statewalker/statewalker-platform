@@ -13,8 +13,8 @@ The fragment `org.statewalker.planner`: an agent plugin only, its instructions, 
 
 ## Use
 
-The assistant application (`apps/platform-model/apps/assistant.ts`) includes it. On the old line it was offered in the catalog and an agent could propose its install; that waits on lifecycle operations offered to fragments (statewalker-root#844).
+The assistant application (`apps/assistant/application.ts`) includes it. On the old line it was offered in the catalog and an agent could propose its install; that waits on lifecycle operations offered to fragments (statewalker-root#844).
 
 ## Test
 
-`tests/contract.test.ts`: the fragment contributes only its plugin. `tests/app.test.ts`, on its own test application with the assistant: its instructions, skill and agent join a session and leave with the fragment; no command of its own. A session lists it in `apps/platform-model/test/assistant.test.ts`. `pnpm test`.
+`tests/contract.test.ts`: the fragment contributes only its plugin. `tests/app.test.ts`, on its own test application with the assistant: its instructions, skill and agent join a session and leave with the fragment; no command of its own. A session lists it in `apps/assistant/tests/assistant.test.ts`. `pnpm test`.

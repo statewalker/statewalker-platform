@@ -16,8 +16,8 @@ The fragment `org.statewalker.model-proxy`: the model provider of the assistant'
 
 ## Use
 
-The assistant application (`apps/platform-model/apps/assistant.ts`) includes it; `org.statewalker.assistant`'s sessions step through it when `ready()`, else on the fake model.
+The assistant application (`apps/assistant/application.ts`) includes it; `org.statewalker.assistant`'s sessions step through it when `ready()`, else on the fake model.
 
 ## Test
 
-`tests/contract.test.ts`: the fragment and its api, no agent exposure. `tests/app.test.ts`, on its own test application (the fragment, system.l10n, system.workbench and a probe fragment stepping through `ModelProxy`, a page holding the vault), through commands: ready only with a key in the vault and an endpoint in the owner's own settings; a step at the provider with the key, cut out of the answer; a workspace endpoint unused; a redirect not followed; failures and non-JSON answers without the key. `apps/platform-model/test/model-proxy.test.ts`: the fake model without a provider; with one, the key in the header and nowhere in the session; tool calls under the policy; no redirect followed; a failure by its status, the key cut out. `pnpm test`.
+`tests/contract.test.ts`: the fragment and its api, no agent exposure. `tests/app.test.ts`, on its own test application (the fragment, system.l10n, system.workbench and a probe fragment stepping through `ModelProxy`, a page holding the vault), through commands: ready only with a key in the vault and an endpoint in the owner's own settings; a step at the provider with the key, cut out of the answer; a workspace endpoint unused; a redirect not followed; failures and non-JSON answers without the key. `apps/assistant/tests/model-proxy.test.ts`: the fake model without a provider; with one, the key in the header and nowhere in the session; tool calls under the policy; no redirect followed; a failure by its status, the key cut out. `pnpm test`.
