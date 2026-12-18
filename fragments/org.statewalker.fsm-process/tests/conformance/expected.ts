@@ -44,7 +44,7 @@ export const EXPECTED: readonly ExpectedFailure[] = [
     outcome: "may fail",
     error: /run r1 has layout undefined/,
     reason:
-      "An engine race (statewalker-fsm, filed from statewalker-root#790): in the replay mode, the " +
+      "An engine race (statewalker-fsm#476): in the replay mode, the " +
       "replay check restores the run while the cancel's checkpoint is being written, and reads a " +
       "head commit whose tree does not read back yet. It shows on a store whose calls yield (the " +
       "instance's `sqlite` storage); an in-memory store hides it.",
