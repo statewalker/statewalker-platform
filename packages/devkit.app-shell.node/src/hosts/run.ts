@@ -25,9 +25,10 @@
 // `project.fetch` on Node, and in the browser the page's own connection, bridged to this process.
 
 import { type ChildProcess, spawn } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
 import { createRequire } from "node:module";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hex } from "@statewalker/core.access";
 import { connectionPath, type Port, socketPort } from "@statewalker/core.app-runtime";
@@ -340,6 +341,17 @@ async function runServer(
   }
 }
 
+/** The nearest `node_modules/.bin/wrangler` from the application's folder up, as Node finds a
+ * package: an application of apps/ has its own; a fragment's test application in a folder of its
+ * tests uses the fragment's (statewalker/statewalker-root#883). */
+export function wranglerBin(root: string): string {
+  for (let dir = resolve(root); ; dir = dirname(dir)) {
+    const bin = join(dir, "node_modules", ".bin", "wrangler");
+    if (existsSync(bin)) return bin;
+    if (dirname(dir) === dir) return `${root}node_modules/.bin/wrangler`;
+  }
+}
+
 /**
  * The Cloudflare deployment (statewalker/statewalker-root#742) under `wrangler dev`, in local mode:
  * the app runtime's Worker and one Worker per fragment server half, as `buildCloudflare` generates
@@ -351,7 +363,7 @@ async function runServer(
 async function runCloudflare(app: HostApp, scenario: Scenario) {
   const data = freshData(app.root, "cloudflare");
   const { folders } = await app.buildCloudflare(app.name);
-  const bin = `${app.root}node_modules/.bin/wrangler`;
+  const bin = wranglerBin(app.root);
   const args = [
     "dev",
     ...folders.flatMap((f) => ["-c", `${f}/wrangler.json`]),
