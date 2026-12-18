@@ -53,6 +53,29 @@ test("for one release: the `projects` option means mounts, project://<mount> rea
   const ws = new Workspace({ id: "a/w", registry: new Registry(), projects: ["notes"] });
   expect(ws.mounts().map((m) => m.name)).toEqual(["notes"]);
   expect(ws.resolve("project://notes")).toBe(ws.mount("notes"));
-  ws.setProjects([data("resource://notes/x", "notes")]);
-  expect(ws.resolve("project://notes")).toBeInstanceOf(Project);
+  ws.setProjects([data("resource://notes/x", "x")]);
+  expect(ws.resolve("project://x")).toBeInstanceOf(Project);
+});
+
+test("a rescan never renames a project: a folder that stays keeps its name, whatever the order", () => {
+  const ws = new Workspace({ id: "a/w", registry: new Registry(), mounts: ["notes", "disk"] });
+  ws.setProjects([data("resource://disk/site", "site")], ["disk"]);
+  ws.setProjects([data("resource://notes/site", "site")], ["notes"]);
+  const names = () => ws.projects().map((p) => [p.root, p.name]);
+  const before = names();
+  expect(before).toEqual([
+    ["resource://disk/site", "site"],
+    ["resource://notes/site", "site-2"],
+  ]);
+  ws.setProjects([data("resource://notes/site", "site")], ["notes"]);
+  ws.setProjects([data("resource://disk/site", "site")], ["disk"]);
+  ws.setProjects([data("resource://notes/site", "site"), data("resource://disk/site", "site")]);
+  expect(names().sort()).toEqual([...before].sort());
+});
+
+test("one release: a project never takes a mount's name, so project://<mount> still reads the mount", () => {
+  const ws = new Workspace({ id: "a/w", registry: new Registry(), mounts: ["notes"] });
+  ws.setProjects([data("resource://notes", "notes")]);
+  expect(ws.projects().map((p) => p.name)).toEqual(["notes-2"]);
+  expect(ws.resolve("project://notes")).toBe(ws.mount("notes"));
 });

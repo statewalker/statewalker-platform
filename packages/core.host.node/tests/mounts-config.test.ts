@@ -4,11 +4,27 @@
 // `projects` of mount declarations, and a format-1 document (its `projects` the mounts, a mount's
 // own `projects` declarations under its root), migrated to format 2.
 
-import { type Application, defineFragment, newCatalog } from "@statewalker/core.kernel";
+import {
+  type Application,
+  command,
+  commandToken,
+  defineFragment,
+  newCatalog,
+} from "@statewalker/core.kernel";
 import { expect, test } from "vitest";
 import { localHost } from "../src/index.js";
 
-const none = defineFragment({ id: "org.example.none", version: "1.0.0" });
+const Move = commandToken<{ name: string; mountPoint: string }, null>("org.example.none/move");
+const none = defineFragment({
+  id: "org.example.none",
+  version: "1.0.0",
+  contributes: () => [
+    command(Move, async ({ runtime }, { name, mountPoint }) => {
+      await runtime.updateMount(name, { mountPoint });
+      return null;
+    }),
+  ],
+});
 const app: Application = { id: "org.example.app.none", version: "1.0.0", fragments: [none.id] };
 const RT = "alice/rt";
 
@@ -68,4 +84,54 @@ test("a format-1 document migrates: its projects are mounts, their declarations 
   ]);
   const exported = (await h.api("runtime", RT, "exportRuntime")) as Record<string, unknown>;
   expect(exported).toMatchObject({ formatVersion: 2, mounts: d.mounts, projects: d.projects });
+});
+
+test("a mount's secret in clear is refused, on export and on an import of either format", async () => {
+  const leaky = { name: "s3", files: { backend: "sqlite", secretAccessKey: "PLAIN" } };
+  const h = localHost(newCatalog([app], [none]));
+  await h.api("runtime", RT, "create", {
+    id: RT,
+    owner: "alice",
+    application: app.id,
+    mounts: ["notes", leaky],
+  });
+  await expect(h.api("runtime", RT, "exportRuntime")).rejects.toThrow(
+    /secret in clear at "mounts\.1\.files\.secretAccessKey"/,
+  );
+  const bundle = {
+    application: { id: app.id, version: "1.0.0" },
+    overlay: { add: [], exclude: [] },
+    settings: { workspace: {} },
+  };
+  await expect(
+    h.api("runtime", "alice/a", "importRuntime", {
+      id: "alice/a",
+      owner: "alice",
+      bundle: { ...bundle, formatVersion: 2, mounts: [leaky], projects: [] },
+    }),
+  ).rejects.toThrow(/secret in clear/);
+  await expect(
+    h.api("runtime", "alice/b", "importRuntime", {
+      id: "alice/b",
+      owner: "alice",
+      bundle: { ...bundle, formatVersion: 1, projects: [leaky] },
+    }),
+  ).rejects.toThrow(/secret in clear/);
+});
+
+test("a mount moved takes its declared projects along", async () => {
+  const h = localHost(newCatalog([app], [none]));
+  await h.api("runtime", RT, "create", {
+    id: RT,
+    owner: "alice",
+    application: app.id,
+    mounts: ["notes"],
+    projects: [{ path: "resource://notes/site", name: "Site" }, { path: "resource://notes" }],
+  });
+  await h.api("runtime", RT, "run", Move.id, { name: "notes", mountPoint: "n2" });
+  const d = (await h.api("runtime", RT, "describe")) as { projects: unknown[] };
+  expect(d.projects).toEqual([
+    { path: "resource://n2/site", name: "Site" },
+    { path: "resource://n2" },
+  ]);
 });

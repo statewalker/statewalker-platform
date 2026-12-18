@@ -211,3 +211,19 @@ test("the projects found are the workspace's: project://<name> resolves, and fol
   );
   await expect(api("adapters", "project://App-2")).rejects.toThrow(/No project "App-2"/);
 });
+
+test("one release: a project declared on one of the user's mounts (their profile) is read", async () => {
+  const disk = tempDir();
+  const { h, run } = await testRuntime();
+  await h.api("profile", "alice", "setSetting", "runtime/mounts", [
+    {
+      name: "disk",
+      files: { backend: "node", root: disk },
+      projects: [{ path: "site", name: "Site" }],
+    },
+  ]);
+  h.sleep();
+  expect((await run(Projects, {})).projects.map((p) => [p.uri, p.name, p.declared])).toEqual([
+    ["resource://disk/site", "Site", true],
+  ]);
+});

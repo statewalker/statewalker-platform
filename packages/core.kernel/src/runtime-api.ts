@@ -126,11 +126,11 @@ export interface RuntimeApi {
     patch: { title?: string; mountPoint?: string },
     options?: CallerOptions,
   ): Promise<void>;
-  /** @deprecated `addMount` (one release, statewalker-root#857). */
+  /** @deprecated `addMount`. Removed after the next release (statewalker-root#857). */
   addProject(declaration: MountDeclaration, options?: CallerOptions): Promise<void>;
-  /** @deprecated `removeMount`. */
+  /** @deprecated `removeMount`. Removed after the next release. */
   removeProject(name: string, options?: CallerOptions): Promise<void>;
-  /** @deprecated `updateMount`. */
+  /** @deprecated `updateMount`. Removed after the next release. */
   updateProject(
     name: string,
     patch: { title?: string; mountPoint?: string },

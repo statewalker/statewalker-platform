@@ -32,8 +32,11 @@ export interface MountDeclaration {
   [option: string]: unknown;
 }
 
-/** @deprecated The mount's declaration: `MountDeclaration` (one release, statewalker-root#857). */
+/** @deprecated The mount's declaration: `MountDeclaration`. Removed after the next release
+ * (statewalker-root#857). */
 export type ProjectDeclaration = MountDeclaration;
+
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** A mount point as stored ("cloud/team"): no slashes around; the first segment is a URI host
  * (lower case, digits, "-"), the others any names. Throws on anything else. */
@@ -129,7 +132,7 @@ export class Workspace extends Adaptable {
     id: string;
     registry: Registry;
     mounts?: (string | MountDeclaration)[];
-    /** @deprecated `mounts` (one release, statewalker-root#857). */
+    /** @deprecated `mounts`. Removed after the next release (statewalker-root#857). */
     projects?: (string | MountDeclaration)[];
     /** The projects the runtime configuration declares (ADR 6). */
     declared?: DeclaredProject[];
@@ -145,6 +148,11 @@ export class Workspace extends Adaptable {
   /** The projects the runtime configuration declares, by their folders' URIs. */
   declaredProjects(): readonly DeclaredProject[] {
     return this.#declared;
+  }
+
+  /** The configuration's declarations changed (a mount moved, the user's mounts read again). */
+  setDeclaredProjects(declared: DeclaredProject[]): void {
+    this.#declared = declared;
   }
 
   mounts(): Mount[] {
@@ -223,22 +231,33 @@ export class Workspace extends Adaptable {
     return undefined;
   }
 
-  /** Replaces the projects found on mounts `of` (all when omitted) by `found`. A Project keeps its
-   * object while its folder stays (its adapters' caches with it); names stay unique ("site-2"). */
+  /** Replaces the projects found on mounts `of` (all when omitted) by `found`. A folder that
+   * stays keeps its Project, and its name, whatever order the projects come in (its adapters'
+   * caches with it); a new one gets its name, or the first "<name>-<n>" free. */
   setProjects(found: ProjectData[], of?: string[]): void {
+    const roots = (of ?? []).map((m) => this.mount(m).root);
     const replaced = (p: Project) =>
-      !of ||
-      of.some((m) => p.root === this.mount(m).root || p.root.startsWith(`${this.mount(m).root}/`));
-    const byRoot = new Map([...this.#projects.values()].map((p) => [p.root, p]));
-    const kept = [...this.#projects.values()].filter((p) => !replaced(p));
-    const next = new Map(kept.map((p) => [p.name, p]));
+      !of || roots.some((root) => p.root === root || p.root.startsWith(`${root}/`));
+    const all = [...this.#projects.values()];
+    const byRoot = new Map(all.map((p) => [p.root, p]));
+    const next = new Map(all.filter((p) => !replaced(p)).map((p) => [p.name, p]));
+    const fresh: ProjectData[] = [];
     for (const data of found) {
-      let name = data.name || "project";
-      for (let i = 2; next.has(name); i++) name = `${data.name}-${i}`;
       const old = byRoot.get(data.uri);
-      const project =
-        old && old.name === name ? old.update(data) : new Project(this, { ...data, name });
-      next.set(name, project);
+      const base = data.name || "project";
+      const same =
+        old && (old.name === base || new RegExp(`^${escapeRegExp(base)}-\\d+$`).test(old.name));
+      if (old && same && !next.has(old.name)) next.set(old.name, old.update(data));
+      else fresh.push(data);
+    }
+    // removed after the next release: a project never takes a mount's name, so that
+    // `project://<mount>` keeps reading the mount (statewalker-root#857)
+    const taken = (name: string) => next.has(name) || this.#mounts.has(name);
+    for (const data of fresh) {
+      const base = data.name || "project";
+      let name = base;
+      for (let i = 2; taken(name); i++) name = `${base}-${i}`;
+      next.set(name, new Project(this, { ...data, name }));
     }
     this.#projects = next;
   }
@@ -250,7 +269,7 @@ export class Workspace extends Adaptable {
     if (u.kind === "project") {
       const project = this.#projects.get(u.project);
       if (project) return project;
-      // one release: project://<name> named a mount (statewalker-root#857)
+      // removed after the next release: project://<name> named a mount (statewalker-root#857)
       if (this.#mounts.has(u.project)) return this.mount(u.project);
       throw new Error(`No project "${u.project}" in ${this.uri}`);
     }
