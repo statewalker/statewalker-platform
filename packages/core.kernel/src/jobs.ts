@@ -103,11 +103,46 @@ export interface JobsApi {
    * the job as it stands after (`cancelled`, or `cancelling` while a step finishes). A job that
    * has ended stays as it ended. */
   cancel(id: string, options?: CallerOptions): Promise<JobInfo>;
-  /** Hears every job's changes while the runtime is awake; returns what stops it. */
+  /** Hears every job's changes while the runtime is awake (its sources' too); returns what stops
+   * it. */
   onChange(listener: (event: JobEvent) => void): () => void;
+  /** Lists a fragment's own jobs beside the index's (`JobSource`): from its runtime half's
+   * `start`, which returns what this returns, so a replaced workspace drops it. */
+  provide(source: JobSource): () => void;
 }
 
 export const Jobs = adapterToken<JobsApi>("runtime/jobs");
+
+/**
+ * A fragment's own jobs, kept by the fragment rather than run as its Workflows: an FSM process
+ * run, for one (statewalker/statewalker-root#885; ADR jobs-as-workflows, decision 6). Its runtime
+ * half provides it to the index (`Jobs.provide`), which lists, reads and cancels its jobs beside
+ * the Workflows' under the same rules (`seesJob`, `cancelsJob` on the `starter` and `agent` it
+ * answers). Its ids are its own: the index names each `<fragment>:<id>` (`sourceJobId`) and gives
+ * the source its own id back. Every method acts for `caller`, as the index's do (without one, the
+ * runtime's own work): a source may narrow further by its own rules (a job it hides from the
+ * caller: undefined, or left out of the list), never widen them.
+ */
+export interface JobSource {
+  /** The fragment whose jobs these are: their `fragment`. */
+  fragment: string;
+  /** Its jobs the caller may see (the index then keeps those its rules let them see). */
+  list(options?: CallerOptions): Promise<Omit<JobInfo, "fragment">[]>;
+  /** A job, its log after stamp `since` (0: all of it): undefined for one it does not hold. */
+  get(
+    id: string,
+    options?: CallerOptions & { since?: number },
+  ): Promise<Omit<JobDetail, "fragment"> | undefined>;
+  /** Cancels a job the index let the caller cancel; the job as it stands after. */
+  cancel(id: string, options?: CallerOptions): Promise<Omit<JobInfo, "fragment">>;
+  /** Hears its jobs' changes (an `ended` once per job), for the index's listeners. */
+  onChange?(
+    listener: (event: { job: Omit<JobInfo, "fragment">; ended?: boolean }) => void,
+  ): () => void;
+}
+
+/** A source's job as the index names it: `<fragment>:<id>` (a Workflow job's id is a UUID). */
+export const sourceJobId = (fragment: string, id: string) => `${fragment}:${id}`;
 
 /** What a fragment's server half starts a job with: its title and its Workflow's params. */
 export interface JobStart<P = unknown> {

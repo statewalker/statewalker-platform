@@ -1,0 +1,144 @@
+// A fragment's own jobs in the Jobs commands and views (statewalker/statewalker-root#885;
+// core.kernel's `JobSource`), on the test application (app.ts) with the source stand-in
+// (source-stand-in.ts): its tasks listed beside the Workflows' jobs, newest first, each named by
+// its fragment; read and cancelled by their starter and admins only (404 for the others), an
+// agent's task marked with it and cancelled by it alone (403 for another); a member's Jobs list
+// going stale as a task changes, and its starter notified when it ends.
+
+import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
+import { afterEach, expect, test } from "vitest";
+import {
+  CancelJob,
+  GetJob,
+  type JobDetail,
+  type JobInfo,
+  jobsView,
+  ListJobs,
+  OpenJob,
+  ShowJobs,
+} from "../src/api.js";
+import { start } from "./app.js";
+import { AddTask, FinishTask, SOURCE } from "./source-stand-in.js";
+import { StartWork } from "./stand-in.js";
+
+// biome-ignore lint/suspicious/noExplicitAny: a view's model is any JSON
+type Json = any;
+
+let app: Awaited<ReturnType<typeof start>> | undefined;
+afterEach(async () => {
+  await app?.h.close();
+  app = undefined;
+});
+
+async function sourcesApp() {
+  app = await start();
+  const { ok } = app;
+  const list = async (token: string) => (await ok<{ jobs: JobInfo[] }>(token, ListJobs)).jobs;
+  const add = async (token: string, title: string) =>
+    (await ok<{ job: string }>(token, AddTask, { title })).job;
+  const get = (token: string, job: string, since?: number) =>
+    ok<JobDetail>(token, GetJob, since === undefined ? { job } : { job, since });
+  return { ...app, list, add, get };
+}
+
+test("a fragment's own jobs are listed beside the Workflows', seen by their starter and admins", async () => {
+  const { alice, bob, carol, ok, run, list, add, get } = await sourcesApp();
+  const work = (await ok<{ job: string }>(bob, StartWork, { title: "Bob's export", steps: 1 })).job;
+  const task = await add(bob, "Bob's task");
+  expect(task).toBe(`${SOURCE}:t1`);
+
+  const bobs = await list(bob);
+  // newest first: the task, then the Workflow's job
+  expect(bobs.map((j) => j.id)).toEqual([task, work]);
+  expect(bobs[0]).toMatchObject({
+    id: task,
+    fragment: SOURCE,
+    workflow: "task",
+    title: "Bob's task",
+    starter: "bob",
+    status: "running",
+  });
+  expect(bobs[0]?.agent).toBeUndefined();
+  expect((await list(alice)).map((j) => j.id)).toContain(task);
+  expect((await list(carol)).map((j) => j.id)).not.toContain(task);
+
+  expect(await get(bob, task)).toMatchObject({
+    id: task,
+    log: [{ stamp: 1, text: "started by bob" }],
+    stamp: 1,
+  });
+  await ok(bob, FinishTask, { task: "t1" });
+  // a reader catches up from the stamp it read
+  expect((await get(bob, task, 1)).log.map((l) => l.text)).toEqual(["done"]);
+  expect((await get(alice, task)).status).toBe("complete");
+  // not carol's: missing for her
+  expect((await run(carol, GetJob, { job: task })).status).toBe(404);
+  expect((await run(carol, CancelJob, { job: task })).status).toBe(404);
+  // an ended job stays as it ended
+  expect(await ok<JobInfo>(bob, CancelJob, { job: task })).toMatchObject({ status: "complete" });
+}, 60_000);
+
+test("a fragment's job is cancelled by its starter or an admin; an agent cancels only its own", async () => {
+  const { alice, bob, agent, other, ok, run, list, add, get } = await sourcesApp();
+  const bobs = await add(bob, "Bob's");
+  const admin = await add(bob, "Bob's, for alice to stop");
+  const its = await add(agent, "The assistant's");
+  const alices = await add(alice, "Alice's own");
+
+  expect((await list(agent)).find((j) => j.id === its)).toMatchObject({
+    starter: "alice",
+    agent: "assistant",
+  });
+  // an agent sees its user's jobs, not bob's
+  expect((await run(agent, GetJob, { job: bobs })).status).toBe(404);
+  // not its user's own job, not another agent's
+  expect((await run(agent, CancelJob, { job: alices })).status).toBe(403);
+  expect((await run(other, CancelJob, { job: its })).status).toBe(403);
+  expect(await ok<JobInfo>(agent, CancelJob, { job: its })).toMatchObject({
+    id: its,
+    status: "cancelled",
+  });
+
+  expect(await ok<JobInfo>(bob, CancelJob, { job: bobs })).toMatchObject({ status: "cancelled" });
+  expect(await ok<JobInfo>(alice, CancelJob, { job: admin })).toMatchObject({
+    status: "cancelled",
+  });
+  expect((await get(bob, admin)).log.map((l) => l.text)).toEqual(["started by bob", "cancelled"]);
+}, 60_000);
+
+test("a member's Jobs list goes stale as their task changes; its starter is told when it ends", async () => {
+  const { alice, bob, ok, connect, add } = await sourcesApp();
+  const b = new Subscriber("bob", await connect(bob));
+  const a = new Subscriber("alice", await connect(alice));
+  await ok(alice, ShowWorkbench);
+  const notes = (tab: Subscriber, user: string) =>
+    ((tab.model(dialogsView(user)) as Json)?.notifications ?? []) as Json[];
+
+  const { surfaceId } = await ok<{ surfaceId: string }>(bob, ShowJobs);
+  expect(surfaceId).toBe(jobsView("bob"));
+  await b.until(() => Array.isArray(b.model(surfaceId)?.jobs));
+  // as its panel does: a stale list reads again
+  const changed = async (act: () => Promise<unknown>) => {
+    const stale = b.model(surfaceId).stale ?? 0;
+    const out = await act();
+    await b.until(() => (b.model(surfaceId).stale ?? 0) > stale);
+    expect(await b.act(surfaceId, "refresh")).toEqual({ ok: true });
+    return out;
+  };
+  const task = (await changed(() => add(bob, "Bob's task"))) as string;
+  await b.until(() => b.model(surfaceId).jobs.some((j: Json) => j.id === task));
+
+  await changed(() => ok(bob, FinishTask, { task: "t1" }));
+  await b.until(
+    () => b.model(surfaceId).jobs.find((j: Json) => j.id === task)?.status === "complete",
+  );
+
+  await b.until(() => notes(b, "bob").length === 1);
+  expect(notes(b, "bob")[0]).toMatchObject({
+    level: "success",
+    actions: [{ command: OpenJob.id, args: { job: task } }],
+  });
+  expect(notes(b, "bob")[0].message).toContain("Bob's task");
+  expect(notes(a, "alice")).toEqual([]);
+}, 60_000);

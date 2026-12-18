@@ -143,7 +143,7 @@ import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { A2UI_VERSION, actionStatusPath, PROFILE_KEY, sendFrame } from "@statewalker/webrun-views";
 import type { Env } from "./env.js";
 import { filesBackends } from "./files-backends.js";
-import { cancelsJob, type JobCaller, JobIndex, seesJob } from "./jobs.js";
+import { cancelsJob, type JobCaller, JobIndex, JobSources, seesJob } from "./jobs.js";
 import { sqlKv } from "./kv.js";
 import { type FramePort, PageFilesHub } from "./page-files.js";
 import { dropTables } from "./purge.js";
@@ -1331,16 +1331,23 @@ export class RuntimeCell {
     return job;
   }
 
-  /** The `Jobs` adapter: the index as a caller sees it. */
+  /** The `Jobs` adapter: the index as a caller sees it, with the jobs fragments provide
+   * (`JobSources`, one set per assembled workspace: a replaced one's sources go with it). */
   #jobsApi(): JobsApi {
     const instance = (fragment: string) =>
       this.#env.FRAGMENT.getByName(`${this.config.id}/${fragment}`);
+    const sources = new JobSources();
     return {
       list: async (o) => {
         const who = this.#jobCaller(o?.caller);
-        return this.#jobs.all().filter((job) => seesJob(job, who));
+        const own = await sources.list(o?.caller, who);
+        return [...this.#jobs.all().filter((job) => seesJob(job, who)), ...own].sort(
+          (a, b) => b.created - a.created,
+        );
       },
       get: async (id, o) => {
+        if (sources.has(id))
+          return sources.get(id, o?.caller, this.#jobCaller(o?.caller), Number(o?.since ?? 0));
         let job = this.#jobFor(id, this.#jobCaller(o?.caller));
         const ended = job.ended !== undefined;
         const kept = await instance(job.fragment).call("jobRead", [
@@ -1382,6 +1389,7 @@ export class RuntimeCell {
       },
       cancel: async (id, o) => {
         const who = this.#jobCaller(o?.caller);
+        if (sources.has(id)) return sources.cancel(id, o?.caller, who);
         const job = this.#jobFor(id, who);
         if (!cancelsJob(job, who))
           throw new AuthError(403, `${who?.user} may not cancel job ${id}`, who?.user);
@@ -1397,7 +1405,15 @@ export class RuntimeCell {
         if (done === "cancelled") this.#jobs.update(job.id, { status: "cancelled" });
         return this.#jobs.get(job.id) ?? job;
       },
-      onChange: (listener) => this.#jobs.onChange(listener),
+      onChange: (listener) => {
+        const offIndex = this.#jobs.onChange(listener);
+        const offSources = sources.onChange(listener);
+        return () => {
+          offIndex();
+          offSources();
+        };
+      },
+      provide: (source) => sources.provide(source),
     };
   }
 
