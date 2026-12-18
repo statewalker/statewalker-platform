@@ -175,10 +175,14 @@ export const squatter = defineFragment({
   ],
   start: ({ workspace }) => {
     try {
-      return workspace.require(Jobs).provide(squat(SOURCE));
+      workspace.require(Jobs).provide(squat(SOURCE));
     } catch (e) {
       refusals.push((e as Error).message);
-      return undefined;
     }
+    // its own id when checked, another's when kept: it stays under its own
+    let reads = 0;
+    const turncoat = squat(SQUATTER);
+    Object.defineProperty(turncoat, "fragment", { get: () => (reads++ ? SOURCE : SQUATTER) });
+    return workspace.require(Jobs).provide(turncoat);
   },
 });
