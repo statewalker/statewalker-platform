@@ -111,3 +111,42 @@ test("a fragment instance's alarm fires by itself when it comes, as a Durable Ob
   expect(h.alarms()).toEqual({});
   expect(await run(Woken)).toBe(1);
 });
+
+// A fragment instance's SQL storage (statewalker/statewalker-root#862): its server half reaches
+// the Durable Object's SQLite (`ctx.storage`, the storage its kv lives in) for tables of its own,
+// such as a search index; they survive an eviction and the instance's purge drops them.
+const Count = commandToken<Record<string, never>, number>("org.example.counter/count");
+const counterServer = defineServer({
+  count: ({ storage }) => {
+    storage.sql.exec("CREATE TABLE IF NOT EXISTS hits (n INTEGER)");
+    storage.sql.exec("INSERT INTO hits (n) VALUES (1)");
+    return Number(storage.sql.exec("SELECT COUNT(*) AS n FROM hits").toArray()[0]?.n);
+  },
+  inTransaction: ({ storage }) => storage.transaction(async () => "done"),
+});
+const counter = defineFragment({
+  id: "org.example.counter",
+  version: "1.0.0",
+  server: counterServer,
+  contributes: (f: FragmentLink<typeof counterServer>) => [
+    command(Count, async () => {
+      expect(await f.server.inTransaction()).toBe("done");
+      return f.server.count();
+    }),
+  ],
+});
+const counterApp: Application = {
+  id: "org.example.app.counter",
+  version: "1.0.0",
+  fragments: [counter.id],
+};
+
+test("a fragment instance's server half keeps tables of its own in its SQL storage", async () => {
+  const h = localHost(newCatalog([counterApp], [counter]));
+  const RT = "alice/counter";
+  await h.api("runtime", RT, "create", { id: RT, owner: "alice", application: counterApp.id });
+  const run = () => h.api("runtime", RT, "run", Count.id, {});
+  expect(await run()).toBe(1);
+  h.sleep();
+  expect(await run()).toBe(2);
+});

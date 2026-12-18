@@ -80,9 +80,23 @@ export interface DefaultPathRule {
   agent?: true;
 }
 
+/** The instance's SQLite storage (its Durable Object's `ctx.storage` on every host: workerd and
+ * Cloudflare natively, CellB on sqlite-wasm, the Node host on node:sqlite): `exec` runs one
+ * statement, `transaction` runs a closure atomically (DO SQLite refuses `BEGIN`). The shape
+ * `@statewalker/db-sqlite-do`'s `newDoSqliteDb` takes. */
+export interface SqlStorage {
+  sql: { exec(query: string, ...bindings: unknown[]): { toArray(): Record<string, unknown>[] } };
+  transaction<T>(closure: () => Promise<T>): Promise<T>;
+}
+
 /** What a server method gets first: the instance's own storage and the host's files backends. */
 export interface ServerContext {
   kv: Kv;
+  /** The SQLite storage `kv` lives in, for tables of the fragment's own (a search index,
+   * statewalker/statewalker-root#862). Its tables are the instance's: they survive its sleep, and
+   * its purge drops them with its kv. The `kv` table and those of `sqlite` files storages are
+   * not the fragment's to touch. */
+  storage: SqlStorage;
   /** The app runtime that called. */
   appRuntime: string;
   /** Who the call is for. */

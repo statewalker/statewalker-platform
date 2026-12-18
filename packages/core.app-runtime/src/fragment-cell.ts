@@ -1,5 +1,6 @@
 // PROTOTYPE: the fragment instance: one per (app runtime, fragment), hosting the fragment's
-// `server` methods. Their context: `kv` (its own storage), `appRuntime` (who called), `files(spec)`
+// `server` methods. Their context: `kv` (its own storage), `storage` (the SQLite it lives in, for
+// tables of the fragment's own), `appRuntime` (who called), `files(spec)`
 // (a FilesApi from the host's backends, files-backends.ts; opened once per spec while the
 // instance is awake; a failed open is retried on the next call, a refused grant may come later).
 // `alarm` (the instance's one alarm, `ctx.alarm`) is the host's timer: when it comes, the host calls
@@ -73,6 +74,7 @@ export class FragmentCell {
     const alarms = this.#alarms;
     const ctx: ServerContext = {
       kv: this.kv,
+      storage: this.#storage,
       appRuntime,
       envelope: { ...envelope, appRuntime },
       access: {
