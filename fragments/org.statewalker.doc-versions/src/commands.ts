@@ -18,7 +18,7 @@ import {
   SaveVersion,
   type Version,
 } from "./api.js";
-import { follow, ownWrite } from "./auto.js";
+import { follow, ownWrite, ownWriteDropped } from "./auto.js";
 import { blobId, partDiff } from "./diff.js";
 import {
   assertWhole,
@@ -251,8 +251,15 @@ export const commands = (f: Link) => {
         // the present state is saved first, and the restored one written only while the file is
         // still what was saved: a write from outside in between (it takes no lock) is saved too,
         // never overwritten unsaved (#379). A file that keeps changing is left as it is.
+        // the version to restore, read once: a retry's save of the present state may prune it
+        const target = await withStore(storage, doc, false, async (s) => {
+          const n = await numberOf(s, doc, id);
+          const parts = await readVersion(s as Store, id);
+          assertWhole(doc, Object.keys(parts));
+          return { n, parts };
+        });
         for (let attempt = 0; attempt < RESTORE_ATTEMPTS; attempt++) {
-          const done = await restoreOnce(storage, doc, id, author, keep);
+          const done = await restoreOnce(storage, doc, target, author, keep);
           if (done) return done;
         }
         throw new Error(
@@ -270,12 +277,13 @@ const RESTORE_ATTEMPTS = 3;
 const sameBytes = (a: Uint8Array | undefined, b: Uint8Array | undefined) =>
   a === b || (!!a && !!b && a.length === b.length && a.every((x, i) => x === b[i]));
 
-/** One restore of version `id`: the present state saved, then the restored one written, unless
- * the file changed since it was read (then undefined: nothing written, start again). */
+/** One restore of version `target` (its number and parts): the present state saved, then the
+ * restored one written, unless the file changed since it was read (then undefined: nothing
+ * written, start again). */
 async function restoreOnce(
   storage: FilesApi,
   doc: Doc,
-  id: string,
+  { n, parts }: { n: number; parts: Parts },
   author: Author,
   keep: number,
 ): Promise<{ before: string; id: string } | undefined> {
@@ -291,20 +299,21 @@ async function restoreOnce(
       })
     : undefined;
   return withStore(storage, doc, false, async (s) => {
-    const n = await numberOf(s, doc, id);
     const store = s as Store;
-    const parts = await readVersion(store, id);
-    assertWhole(doc, Object.keys(parts));
     if (now) assertWhole(doc, Object.keys(now));
     const before = now
       ? await saveVersion(store, now, `Before restoring version ${n}`, author, { keep })
       : { id: (await store.head()) as string };
     const bytes = await doc.format.reconstruct(parts);
+    // the change stream reports this write: the fragment's own, no version of its own. Marked
+    // first, so that nothing is awaited between the check below and the write
+    await ownWrite(doc.workspace, doc.uri, bytes);
     // the file is still what was saved: else start again (compare and write, as close as the
     // files layer allows)
-    if (!sameBytes(await tryReadFile(files, path), present)) return undefined;
-    // the change stream reports this write: the fragment's own, no version of its own
-    await ownWrite(doc.workspace, doc.uri, bytes);
+    if (!sameBytes(await tryReadFile(files, path), present)) {
+      ownWriteDropped(doc.workspace, doc.uri);
+      return undefined;
+    }
     await doc.resource.require(FileContent).write(bytes);
     const restored = await saveVersion(store, parts, `Restored version ${n}`, author, { keep });
     return { before: before.id, id: restored.id };
