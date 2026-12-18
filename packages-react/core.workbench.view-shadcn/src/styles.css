@@ -600,13 +600,16 @@
   button,
   [data-slot="dropdown-menu-item"],
   [data-slot="dropdown-menu-sub-trigger"],
+  [data-slot="menubar-item"],
+  [data-slot="menubar-sub-trigger"],
   [data-slot="select-trigger"] {
     min-height: 44px;
   }
   button {
     min-width: 44px;
   }
-  [data-slot="dropdown-menu-shortcut"] {
+  [data-slot="dropdown-menu-shortcut"],
+  [data-slot="menubar-shortcut"] {
     display: none;
   }
   [role="treeitem"],

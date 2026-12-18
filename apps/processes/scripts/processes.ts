@@ -493,8 +493,8 @@ export async function processesPageChecks(browser: Browser, origin: string, shot
 
     // the debugger's panels, from View › Debugger: Steps started paused, a step into (#786)
     await page
-      .getByRole("navigation", { name: "Menu bar" })
-      .getByRole("button", { name: "View" })
+      .getByRole("menubar", { name: "Menu bar" })
+      .getByRole("menuitem", { name: "View" })
       .click();
     await page.getByRole("menuitem", { name: "Debugger" }).click();
     await panel("fsm-targets-dave")
