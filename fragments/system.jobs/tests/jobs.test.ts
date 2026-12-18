@@ -174,3 +174,35 @@ test("a job's run acts as its starter: their access, their agent", async () => {
   });
   void ok;
 }, 60_000);
+
+// What reaches the runtime's job index from a fragment (on Cloudflare, a fragment Worker's binding
+// back) names a job only: the runtime reads who started it, its title and where it stands from the
+// fragment's own instance, and refuses a fragment it does not run. A forged start or report
+// changes nothing (gate pass 1 of statewalker/statewalker-platform#445, H2).
+test("a forged start or report from a fragment changes no job", async () => {
+  const { h, alice, bob, list, work, status, get } = await jobsApp();
+  const internal = (method: string, ...args: unknown[]) =>
+    h.api("runtime", "alice/jobs", method, ...args);
+  // a job its fragment's instance never started; a fragment the runtime does not run
+  await expect(internal("jobStarted", "test.jobs-work", "forged")).rejects.toThrow();
+  await expect(internal("jobStarted", "org.example.nope", "forged")).rejects.toThrow();
+  // the old shape, a whole record, is refused too
+  await expect(
+    internal("jobStarted", {
+      id: "forged",
+      fragment: "test.jobs-work",
+      workflow: "work",
+      title: "x",
+      starter: "bob",
+    }),
+  ).rejects.toThrow();
+  expect(await list(bob)).toEqual([]);
+
+  // a real job: a report claiming it errored does not make it so
+  const job = await work(alice, { title: "Real", gate: true });
+  await until(async () => (await status(alice, job)) === "waiting");
+  await internal("jobUpdate", job, { status: "errored", error: "forged" });
+  const read = await get(alice, job);
+  expect(read.status).toBe("waiting");
+  expect(read.error).toBeUndefined();
+}, 60_000);

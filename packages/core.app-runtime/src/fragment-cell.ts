@@ -30,7 +30,7 @@ import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import type { FilesApi } from "@statewalker/webrun-files";
 import type { Env } from "./env.js";
 import { openFiles, watchFiles } from "./files-backends.js";
-import { type JobRecord, type JobReport, JobStore, progressOf } from "./jobs.js";
+import { type JobRecord, type JobReport, JobStore } from "./jobs.js";
 import { sqlKv } from "./kv.js";
 import { dropTables } from "./purge.js";
 import type { AlarmPort } from "./runtime-cell.js";
@@ -165,22 +165,20 @@ export class FragmentCell {
           : undefined;
         const workflow = this.#workflow(appRuntime, fragmentId, name, true, caller);
         const id = crypto.randomUUID();
+        // the job's own record: what the index reads, never what a caller of the index says
+        this.#jobs.open(id, {
+          workflow: name,
+          title: String(title ?? ""),
+          starter: envelope.principal ?? "",
+          ...(envelope.agent !== undefined ? { agent: envelope.agent } : {}),
+        });
         const index = this.#runtimes?.getByName(appRuntime);
-        await index?.call("jobStarted", [
-          {
-            id,
-            fragment: fragmentId,
-            workflow: name,
-            title: String(title ?? ""),
-            starter: envelope.principal ?? "",
-            ...(envelope.agent !== undefined ? { agent: envelope.agent } : {}),
-          },
-        ]);
+        await index?.call("jobStarted", [fragmentId, id]);
         try {
           await workflow.create({ id, params });
         } catch (e) {
-          const error = String((e as Error)?.message ?? e);
-          await index?.call("jobUpdate", [id, { status: "errored", error }]).catch(() => {});
+          this.#jobs.report(id, { status: "errored", error: String((e as Error)?.message ?? e) });
+          await index?.call("jobUpdate", [id]).catch(() => {});
           throw e;
         }
         return id;
@@ -197,19 +195,11 @@ export class FragmentCell {
     report: JobReport,
   ): Promise<{ cancelled: boolean }> {
     const cancelled = this.#jobs.report(id, report);
-    const progress = progressOf(report.progress);
-    if (report.status || progress || report.log !== undefined)
+    // the index reads the job back from this instance (jobRead): the report names it only
+    if (report.status || report.progress || report.log !== undefined)
       await this.#runtimes
         ?.getByName(appRuntime)
-        .call("jobUpdate", [
-          id,
-          {
-            ...(report.status ? { status: report.status } : {}),
-            ...(progress ? { progress } : {}),
-            ...(report.error !== undefined ? { error: report.error } : {}),
-            ...(report.log !== undefined ? { logged: true } : {}),
-          },
-        ])
+        .call("jobUpdate", [id])
         .catch((e) => console.error(`Job ${id}: its index was not told:`, e));
     return { cancelled };
   }
@@ -251,6 +241,7 @@ export class FragmentCell {
     if (["complete", "errored", "terminated"].includes(status)) return "ended";
     if (status === "running" && !waiting) return "cancelling";
     await instance.terminate();
+    this.#jobs.report(id, { status: "cancelled" });
     return "cancelled";
   }
 

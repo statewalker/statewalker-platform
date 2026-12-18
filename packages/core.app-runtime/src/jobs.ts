@@ -50,6 +50,11 @@ export interface JobPatch {
 
 /** A job as its fragment's instance has it: its progress, its log after a stamp, its result. */
 export interface JobRecord {
+  /** Who started it and what it is, as its instance recorded at the start (`JobStore.open`);
+   * absent for an id the instance never started: the runtime refuses it. */
+  job?: Pick<NewJob, "workflow" | "title" | "starter" | "agent">;
+  /** Where its run last said it stands. */
+  status?: JobStatus;
   progress?: JobProgress;
   log: JobLogLine[];
   stamp: number;
@@ -85,7 +90,7 @@ export class JobStore {
     this.#sql.exec(
       `CREATE TABLE IF NOT EXISTS _job (id TEXT PRIMARY KEY, done REAL, total REAL,
         cancelled INTEGER NOT NULL DEFAULT 0, stamp INTEGER NOT NULL DEFAULT 0, output TEXT,
-        error TEXT)`,
+        error TEXT, workflow TEXT, title TEXT, starter TEXT, agent TEXT, status TEXT)`,
     );
     this.#sql.exec(
       `CREATE TABLE IF NOT EXISTS _job_log (id TEXT NOT NULL, stamp INTEGER NOT NULL,
@@ -100,9 +105,24 @@ export class JobStore {
     return this.#sql.exec("SELECT * FROM _job WHERE id = ?", id).toArray()[0] ?? {};
   }
 
+  /** Records a job this instance starts: who started it and what it is, what the app runtime's
+   * index reads (never what a caller of the index says). */
+  open(id: string, job: Pick<NewJob, "workflow" | "title" | "starter" | "agent">): void {
+    this.#row(id);
+    this.#sql.exec(
+      "UPDATE _job SET workflow = ?, title = ?, starter = ?, agent = ?, status = 'queued' WHERE id = ?",
+      String(job.workflow),
+      String(job.title ?? ""),
+      String(job.starter ?? ""),
+      job.agent ? String(job.agent) : null,
+      id,
+    );
+  }
+
   /** Keeps what a run reports; whether a cancel was recorded. */
   report(id: string, r: JobReport): boolean {
     const row = this.#row(id);
+    if (r.status) this.#sql.exec("UPDATE _job SET status = ? WHERE id = ?", r.status, id);
     const progress = progressOf(r.progress);
     if (progress)
       this.#sql.exec(
@@ -138,7 +158,9 @@ export class JobStore {
 
   /** The job, its log after stamp `since`. */
   read(id: string, since = 0): JobRecord {
-    const row = this.#row(id);
+    this.#init();
+    // read only: an id never started leaves no row behind
+    const row = this.#sql.exec("SELECT * FROM _job WHERE id = ?", String(id)).toArray()[0] ?? {};
     const log = this.#sql
       .exec(
         "SELECT stamp, at, text FROM _job_log WHERE id = ? AND stamp > ? ORDER BY stamp",
@@ -151,6 +173,17 @@ export class JobStore {
     const total = num(row.total);
     const output = json(row.output);
     return {
+      ...(row.workflow
+        ? {
+            job: {
+              workflow: String(row.workflow),
+              title: String(row.title ?? ""),
+              starter: String(row.starter ?? ""),
+              ...(row.agent ? { agent: String(row.agent) } : {}),
+            },
+          }
+        : {}),
+      ...(row.status ? { status: String(row.status) as JobStatus } : {}),
       ...(done !== undefined
         ? { progress: { done, ...(total !== undefined ? { total } : {}) } }
         : {}),
