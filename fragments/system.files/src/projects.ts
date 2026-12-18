@@ -26,7 +26,7 @@ import {
   type ProjectsApi,
   ProjectsOf,
 } from "./api.js";
-import { kindOf, locate } from "./ops.js";
+import { type Acting, kindOf, locate } from "./ops.js";
 import type { Link } from "./server.js";
 
 /** A project found on a mount: its folder's path under the mount's root ("" for the root). */
@@ -296,7 +296,7 @@ export const projects = (f: Link, describe?: Describe, suggest?: SuggestNatures)
 };
 
 /** The natures detected in a folder, to suggest (natures.ts). */
-export type SuggestNatures = (workspace: Workspace, folder: string) => Promise<string[]>;
+export type SuggestNatures = (at: Acting, folder: string) => Promise<string[]>;
 
 async function openAsProject(
   scope: CommandScope,
@@ -308,16 +308,28 @@ async function openAsProject(
   const uri = await folderOf(workspace, args.uri);
   const folder = locate(scope, uri);
   if ((await kindOf(folder)) !== "directory") throw new Error(`${uri} is not a folder`);
+  // projects do not nest, whoever asks: checked over every project, named only when the caller
+  // sees it (a hidden path is absent, never named: the access ADR)
   const holder = await finder.of(uri);
-  if (holder?.uri === uri) throw new Error(`${uri} is already a project`);
-  if (holder) throw new Error(`${uri} is inside the project ${holder.uri}`);
+  if (holder) {
+    const seen = caller ? await finder.of(uri, { caller }) : holder;
+    if (seen?.uri === uri) throw new Error(`${uri} is already a project`);
+    throw new Error(
+      seen ? `${uri} is inside the project ${seen.uri}` : `${uri} cannot be a project here`,
+    );
+  }
   const inner = await finder.list({ under: uri });
-  if (inner.length) throw new Error(`${uri} holds the project ${inner[0]?.uri}`);
+  if (inner.length) {
+    const seen = caller ? await finder.list({ under: uri, caller }) : inner;
+    throw new Error(
+      seen[0] ? `${uri} holds the project ${seen[0].uri}` : `${uri} cannot be a project here`,
+    );
+  }
   const manifestUri = `${folder.uri}/${MANIFEST}`;
   workspace.require(Access).assert(manifestUri, "write", { caller });
   let { name, natures } = args;
   if (name === undefined) {
-    const suggested = natures ?? (await suggest?.(workspace, uri)) ?? [];
+    const suggested = natures ?? (await suggest?.(scope, uri)) ?? [];
     const answer = await workspace.require(Workbench).ask({
       title: "Open as Project",
       message: `${uri} becomes a project: its configuration goes to ${MANIFEST}.`,

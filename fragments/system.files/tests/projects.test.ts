@@ -161,3 +161,30 @@ test("open as project writes the folder's manifest; never inside a project, neve
     run(OpenAsProject, { uri: "resource://notes/other", name: "Other" }, vic),
   ).rejects.toThrow();
 });
+
+test("open as project never names what the caller cannot see", async () => {
+  const { h, run, api } = await testRuntime();
+  await api("share", "bob", "editor");
+  await api("setRules", [
+    { path: "resource://notes/top/secret-plan", mode: "hidden", user: "bob" },
+  ]);
+  const bob = await h.login("bob");
+  await run(WriteFile, manifest("resource://notes/top/secret-plan", { name: "Plan" }));
+  await run(WriteFile, { uri: "resource://notes/top/readme.md", text: "top" });
+  const res = await h.fetch(
+    new Request("http://local/api/runtime/run", {
+      method: "POST",
+      headers: { authorization: `Bearer ${bob}` },
+      body: JSON.stringify({
+        name: "alice/files",
+        args: [OpenAsProject.id, { uri: "resource://notes/top", name: "T" }],
+      }),
+    }),
+  );
+  expect(res.status).not.toBe(200);
+  expect(await res.text()).not.toContain("secret-plan");
+  // still refused: projects do not nest, whoever asks
+  await expect(run(OpenAsProject, { uri: "resource://notes/top", name: "T" })).rejects.toThrow(
+    /holds the project resource:\/\/notes\/top\/secret-plan/,
+  );
+});
