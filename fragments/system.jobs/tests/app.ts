@@ -1,6 +1,7 @@
 // The jobs fragment's test application (statewalker/statewalker-root#880): this fragment, what it
 // requires (system.l10n; system.workbench, whose notifications tell a starter their job ended) and
-// a stand-in whose long work runs as jobs (stand-in.ts), in the Node host (CellB in process, its
+// a stand-in whose long work runs as jobs (stand-in.ts) and one whose own tasks are jobs it provides
+// (source-stand-in.ts), in the Node host (CellB in process, its
 // Workflows on workerd's engine), driven through the runtime's command API at the edge, as a page
 // or an agent calls it. alice owns the runtime (an admin); bob and carol are editors.
 
@@ -10,16 +11,17 @@ import { type Application, newCatalog } from "@statewalker/core.kernel";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import jobs from "../src/index.js";
+import { sourceStandIn } from "./source-stand-in.js";
 import { standIn } from "./stand-in.js";
 
 export const jobsTestApp: Application = {
   id: "system.jobs.tests",
   version: "1.0.0",
   title: "Jobs (tests)",
-  fragments: [l10n.id, workbench.id, jobs.id, standIn.id],
+  fragments: [l10n.id, workbench.id, jobs.id, standIn.id, sourceStandIn.id],
 };
 
-export const FRAGMENTS = [l10n, workbench, jobs, standIn];
+export const FRAGMENTS = [l10n, workbench, jobs, standIn, sourceStandIn];
 
 export const RT = "alice/jobs";
 

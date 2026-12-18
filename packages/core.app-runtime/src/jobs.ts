@@ -10,16 +10,24 @@
 //   jobRun     a Workflow run started as a job (`env.job`): it reports to its fragment's instance
 //              (which keeps it, and tells the index), polls a recorded cancel while a step runs (its
 //              abort signal), starts no step once cancelled, and reports how the run ended.
+//
+// And the fragments' own jobs (`JobSources`, statewalker/statewalker-root#885): a fragment whose
+// jobs are not its Workflows (an FSM process run) provides them to the `Jobs` adapter as a
+// `JobSource`; the adapter lists, reads and cancels them beside the index's, by the same rules.
 
+import { AuthError } from "@statewalker/core.access";
 import {
   JobCancelled,
+  type JobDetail,
   type JobEvent,
   type JobHandle,
   type JobInfo,
   type JobLogLine,
   type JobProgress,
+  type JobSource,
   type JobStatus,
   jobEnded,
+  sourceJobId,
   type WorkflowStep,
   type WorkflowStepConfig,
 } from "@statewalker/core.kernel";
@@ -352,6 +360,123 @@ export const cancelsJob = (job: JobInfo, who: JobCaller | undefined) =>
   (who.agent !== undefined
     ? job.starter === who.user && job.agent === who.agent
     : job.starter === who.user || who.level === "admin");
+
+// ---- the fragments' own jobs -------------------------------------------------------------------
+
+/** The jobs fragments provide (`JobSource`) beside the index's, for the `Jobs` adapter: each job
+ * named `<fragment>:<id>`, seen and cancelled by the index's rules (`seesJob`, `cancelsJob`) on
+ * the starter and agent its source answers, after the source's own (it acts for the caller too).
+ * A source that fails to list is logged and left out: the other jobs are still listed. */
+export class JobSources {
+  #sources = new Map<string, JobSource>();
+  #listeners = new Set<(event: JobEvent) => void>();
+
+  /** Adds `source` (one per fragment: a later one replaces it); returns what removes it. */
+  provide(source: JobSource): () => void {
+    const fragment = String(source.fragment);
+    if (!fragment || fragment.includes(":"))
+      throw new RangeError(`Not a fragment's id: ${JSON.stringify(fragment)}`);
+    this.#sources.set(fragment, source);
+    const off =
+      source.onChange?.((event) => {
+        if (this.#sources.get(fragment) !== source) return;
+        this.#emit({
+          job: this.#info(fragment, event.job),
+          ...(event.ended ? { ended: true } : {}),
+        });
+      }) ?? (() => {});
+    return () => {
+      off();
+      if (this.#sources.get(fragment) === source) this.#sources.delete(fragment);
+    };
+  }
+
+  #info<J extends Omit<JobInfo, "fragment">>(fragment: string, job: J): J & JobInfo {
+    return { ...job, id: sourceJobId(fragment, String(job.id)), fragment };
+  }
+
+  /** The source of `id` and its own id there; undefined for an id no source names. */
+  #route(id: string) {
+    const at = String(id).indexOf(":");
+    if (at < 0) return undefined;
+    const fragment = id.slice(0, at);
+    const source = this.#sources.get(fragment);
+    return source ? { fragment, source, own: id.slice(at + 1) } : undefined;
+  }
+
+  /** Whether `id` names a source's job (a source provided now). */
+  has(id: string): boolean {
+    return this.#route(id) !== undefined;
+  }
+
+  /** Every source's jobs `who` sees. */
+  async list(caller: string | undefined, who: JobCaller | undefined): Promise<JobInfo[]> {
+    const lists = await Promise.all(
+      [...this.#sources].map(async ([fragment, source]) => {
+        try {
+          return (await source.list(caller ? { caller } : {}))
+            .map((job) => this.#info(fragment, job))
+            .filter((job) => seesJob(job, who));
+        } catch (e) {
+          console.error(`${fragment}: its jobs were not listed:`, e);
+          return [];
+        }
+      }),
+    );
+    return lists.flat();
+  }
+
+  /** A source's job `who` sees, its log after `since`; a 404 for one they do not see. */
+  async get(
+    id: string,
+    caller: string | undefined,
+    who: JobCaller | undefined,
+    since = 0,
+  ): Promise<JobDetail> {
+    const route = this.#route(id);
+    const got = route
+      ? await route.source.get(route.own, { ...(caller ? { caller } : {}), since })
+      : undefined;
+    const job = got && route ? this.#info(route.fragment, got) : undefined;
+    if (!job || !seesJob(job, who)) throw new AuthError(404, `No job ${id}`, who?.user);
+    return job;
+  }
+
+  /** Cancels a source's job: a 404 for one `who` does not see, a 403 for one they may not cancel;
+   * one that ended stays as it ended. */
+  async cancel(
+    id: string,
+    caller: string | undefined,
+    who: JobCaller | undefined,
+  ): Promise<JobInfo> {
+    const job = await this.get(id, caller, who, Number.MAX_SAFE_INTEGER);
+    if (!cancelsJob(job, who))
+      throw new AuthError(403, `${who?.user} may not cancel job ${id}`, who?.user);
+    const { log: _, stamp: __, output: ___, ...info } = job;
+    if (info.ended !== undefined || jobEnded(info.status)) return info;
+    const route = this.#route(id);
+    if (!route) throw new AuthError(404, `No job ${id}`, who?.user);
+    return this.#info(
+      route.fragment,
+      await route.source.cancel(route.own, caller ? { caller } : {}),
+    );
+  }
+
+  /** Hears the sources' jobs' changes; returns what stops it. */
+  onChange(listener: (event: JobEvent) => void): () => void {
+    this.#listeners.add(listener);
+    return () => void this.#listeners.delete(listener);
+  }
+
+  #emit(event: JobEvent) {
+    for (const listener of [...this.#listeners])
+      try {
+        listener(event);
+      } catch (e) {
+        console.error("A job's listener failed:", e);
+      }
+  }
+}
 
 // ---- a run started as a job ----------------------------------------------------------------------
 
