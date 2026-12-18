@@ -250,3 +250,24 @@ test("a run acts as its starter now: removed, out of their team, or an agent nar
   const hers = await work(alice, { title: "Hers", who: "w/drafts" });
   expect((await ended(hers)).output).toMatchObject({ principal: "alice", access: "admin" });
 }, 90_000);
+
+// statewalker-platform#450: a read that finds the job ended has what its run reported before it
+// ended. The engine's status is asked first, then the instance's record: a run reports its end
+// before it returns, so an engine that says complete means the record holds the last log line
+// and the output. Read as fast as possible while quick steps run, every read that says complete
+// has all of them.
+test("a read that finds a job complete has its whole log and its output", async () => {
+  const { alice, get, work } = await jobsApp();
+  for (let round = 0; round < 3; round++) {
+    const job = await work(alice, { title: "Quick", steps: 6 });
+    for (const end = Date.now() + 20_000; Date.now() < end; ) {
+      const read = await get(alice, job);
+      if (read.status !== "complete") continue;
+      expect(read.log.map((l) => l.text)).toEqual(
+        Array.from({ length: 6 }, (_, i) => `step ${i + 1} of 6`),
+      );
+      expect(read.output).toBeDefined();
+      break;
+    }
+  }
+}, 60_000);

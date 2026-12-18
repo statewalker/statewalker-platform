@@ -52,7 +52,7 @@ test("in French, an export job's title and log are French", async () => {
   let detail: JobDetail | undefined;
   for (const end = Date.now() + 30_000; Date.now() < end; ) {
     detail = await app.run(GetJob, { job });
-    if (detail?.output !== undefined) break;
+    if (detail?.status === "complete") break;
     await new Promise((r) => setTimeout(r, 50));
   }
   expect(detail?.title).toBe("Exporter 1 notes");

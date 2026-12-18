@@ -54,8 +54,7 @@ export async function exportJobScenario({
   const { job: id } = await run(ExportSlowly, { batch: 1, delay_ms: 1500 });
   await until(id, (j) => (j.progress?.done ?? 0) >= 1);
   if (host !== "cloudflare") await restart();
-  // complete, and its run's last report read (statewalker-platform#450)
-  const done = await until(id, (j) => j.status === "complete" && j.output !== undefined);
+  const done = await until(id, (j) => j.status === "complete");
   assert.deepEqual(texts(done), [
     "Notes 1 to 1 of 3",
     "Notes 2 to 2 of 3",
