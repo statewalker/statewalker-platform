@@ -16,6 +16,7 @@ import {
 import { commands, menus } from "./commands.js";
 import { debuggerViews } from "./debugger.js";
 import { startJobs } from "./jobs.js";
+import { startAgents } from "./model.js";
 import { startRequests } from "./requests.js";
 import { server } from "./server.js";
 import { views } from "./views.js";
@@ -26,8 +27,10 @@ export default defineFragment({
   title: "Processes",
   requires: [L10n, Views],
   // the library set its app runtime runs: "apps" (statewalker-fsm's apps' processes and the
-  // fragment's own) or "examples" (fsm.process's examples), set by the application
-  settings: { library: "apps" },
+  // fragment's own) or "examples" (fsm.process's examples), set by the application; and the
+  // adapter its agent states run on: "scripted" (their bundles' stand-ins) or "model" (the
+  // application's model provider through the runtime half, agents.ts and model.ts)
+  settings: { library: "apps", agents: "scripted" },
   server,
   client: {
     source: "../client/client.tsx",
@@ -40,9 +43,10 @@ export default defineFragment({
   },
   contributes: (f) => [...views(f), ...debuggerViews(f), ...commands(f), ...menus()],
   // its runs in the runtime's Jobs views (jobs.ts), where the runtime has a job index; its runs'
-  // open requests as their addressees' views, announced by a notification (requests.ts)
+  // open requests as their addressees' views, announced by a notification (requests.ts); its
+  // agents' steps answered with the application's model provider (model.ts)
   start: (scope, f) => {
-    const stops = [startJobs(scope, f), startRequests(scope, f)];
+    const stops = [startJobs(scope, f), startRequests(scope, f), startAgents(scope, f)];
     return () => {
       for (const stop of stops) stop?.();
     };

@@ -45,6 +45,7 @@ import {
   webrunVcs,
 } from "@statewalker/fsm.process";
 import { alarmClock, durableObjectRunLock } from "@statewalker/fsm.process/durable-object";
+import { defaultAdapter, modelAdapter } from "./agents.js";
 import { ID } from "./api.js";
 import { LIBRARIES } from "./library/index.js";
 import type { ModuleExports } from "./library/types.js";
@@ -230,6 +231,11 @@ async function makeHost(ctx: ServerContext): Promise<EngineHost> {
     },
     hasRole: () => false,
   };
+  const adapters = {
+    scripted: scriptedAdapter({ loader }),
+    recorded: recordedAdapter(recordedCalls(history)),
+    model: modelAdapter(ctx, async (run) => (await ownerOf(run))?.id),
+  };
   const engine = createEngine({
     runStore: store,
     clock,
@@ -237,14 +243,13 @@ async function makeHost(ctx: ServerContext): Promise<EngineHost> {
     policy,
     extensions: [history.extension, views.extension],
     // agent states play their bundle's scripted stand-ins (the examples' agents), as
-    // statewalker-fsm's apps run them; `recorded` replays the calls of the run an alternative
-    // branched from (Restart from here, a registered run's scenarios)
+    // statewalker-fsm's apps run them, or the application's model provider through the runtime
+    // half (`model`, agents.ts), as the application's setting `agents` picks (`application`);
+    // `recorded` replays the calls of the run an alternative branched from (Restart from here, a
+    // registered run's scenarios)
     agents: createAgents({
-      adapters: {
-        scripted: scriptedAdapter({ loader }),
-        recorded: recordedAdapter(recordedCalls(history)),
-      },
-      default: "scripted",
+      adapters: { ...adapters, application: defaultAdapter(kv, adapters) },
+      default: "application",
     }),
   });
   const hosted = await hostEngine({

@@ -32,6 +32,7 @@ import {
   startForm,
   webrunVcs,
 } from "@statewalker/fsm.process";
+import { type AgentStepAnswer, answerStep, useAgents } from "./agents.js";
 import type { LibraryProcess } from "./api.js";
 import {
   addressedTo,
@@ -280,6 +281,12 @@ export const server = defineServer({
   /** Runs the library set `set` (the app runtime's `library` setting, told once per workspace by
    * link.ts). */
   useLibrary: (ctx, set: string) => useLibrary(ctx, set),
+  /** Runs the agent states nothing binds on `name` (the app runtime's `agents` setting, told once
+   * per workspace by link.ts): `scripted` or `model` (agents.ts). */
+  useAgents: (ctx, name: string) => useAgents(ctx, name),
+  /** The runtime half's answer to an agent's step (agents.ts, model.ts): true when a call was
+   * waiting for it. */
+  agentStep: (ctx, id: string, answer: AgentStepAnswer) => answerStep(ctx, id, answer),
   processes: async (ctx, who: Principal) => {
     const host = await engineOf(ctx);
     return library(host.as(who), host.library);

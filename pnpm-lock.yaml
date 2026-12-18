@@ -2465,6 +2465,9 @@ importers:
       '@statewalker/core.workbench.view-shadcn':
         specifier: workspace:^
         version: link:../../packages-react/core.workbench.view-shadcn
+      '@statewalker/fragment.model-proxy':
+        specifier: workspace:^
+        version: link:../org.statewalker.model-proxy
       '@statewalker/fsm.process':
         specifier: file:../../vendor/statewalker-fsm/fsm.process-0.0.0-cbb5e06.tgz
         version: file:vendor/statewalker-fsm/fsm.process-0.0.0-cbb5e06.tgz
