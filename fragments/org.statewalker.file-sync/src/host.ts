@@ -1,43 +1,24 @@
 // The host's place on an HTTPeers mesh (statewalker/statewalker-root#861): what a host's entry
-// gives the file-sync fragment, as files backends are registered by a host's entry. The host serves
-// its edge to the mesh with system.peers' `servePlatform` and reaches other peers with its
-// `peersFetch`; `joinMesh` hands the fragment this peer's id and that fetch.
+// gives the file-sync fragment. It is @statewalker/core.edge-peers' host mesh (kept per realm, so a
+// Worker bundle sees the mesh its host's script joined, statewalker-platform#369): the host serves
+// its edge to the mesh with system.peers' `servePlatform` (a Worker host: `workerEdge`), reaches
+// other peers with `peersFetch`, and hands this peer's id and that fetch to `joinMesh`.
 
+import {
+  hostMesh as currentMesh,
+  joinHostMesh,
+  meshOverPeersFetch,
+} from "@statewalker/core.edge-peers";
 import type { MeshLink } from "./api.js";
 
-let current: MeshLink | undefined;
-
 /** Puts this host on a mesh; returns the function that takes it off. */
-export function joinMesh(link: MeshLink): () => void {
-  current = link;
-  return () => {
-    if (current === link) current = undefined;
-  };
-}
+export const joinMesh = (link: MeshLink): (() => void) => joinHostMesh(link);
 
 /** The mesh this host joined, if any. */
-export const hostMesh = (): MeshLink | undefined => current;
+export const hostMesh = (): MeshLink | undefined => currentMesh();
 
 /** A `MeshLink` over system.peers' `peersFetch` (`/peers/<peer>/…` reaches that peer's edge). */
-export function peersMeshLink(
+export const peersMeshLink = (
   self: string,
   peersFetch: (request: Request) => Promise<Response>,
-): MeshLink {
-  return {
-    self,
-    fetch: async (peer, request) => {
-      const url = new URL(request.url);
-      const body =
-        request.method === "GET" || request.method === "HEAD"
-          ? undefined
-          : await request.arrayBuffer();
-      return peersFetch(
-        new Request(`http://local/peers/${encodeURIComponent(peer)}${url.pathname}${url.search}`, {
-          method: request.method,
-          headers: request.headers,
-          ...(body ? { body } : {}),
-        }),
-      );
-    },
-  };
-}
+): MeshLink => meshOverPeersFetch(self, peersFetch);

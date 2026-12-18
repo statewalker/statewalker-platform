@@ -1569,6 +1569,9 @@ importers:
       '@statewalker/core.access':
         specifier: workspace:^
         version: link:../../packages/core.access
+      '@statewalker/core.edge-peers':
+        specifier: workspace:^
+        version: link:../../packages/core.edge-peers
       '@statewalker/core.kernel':
         specifier: workspace:^
         version: link:../../packages/core.kernel

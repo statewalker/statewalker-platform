@@ -8,6 +8,7 @@ It is not in the core: an optional transport, the library of the `system.peers` 
 
 - `servePlatform({ link, issuer, edge })`: serves `edge(request, peer)` to the peers on `link` whose mesh (`issuer`, the hub's peer id) admits them; it resolves to a function that stops serving.
 - `platformDispatch({ issuer, edge })`: the same membership check and edge as a `FetchHandler`, for any transport; `peerCallFetch({ call, membership })`: `peersFetch` over any transport's `call(peerId, request)`.
+- The host's mesh (statewalker-platform#369): `joinHostMesh({ self, fetch })`, `hostMesh()` and `meshOverPeersFetch(self, peersFetch)`. It is one per realm, kept on `globalThis` under a registered symbol, so a Worker bundle that CellB imports into the host's realm (a tab's worker) sees the mesh its host's script joined; fragments read it (org.statewalker.file-sync's `GitMesh`).
 - `./libp2p` (statewalker-platform#369): `servePlatformOnNode({ node, issuer, edge })` serves the platform on a libp2p node (httpeers-libp2p's `servePeer`, relayed peers too); its `call` reaches other peers through `peerCallFetch`. A host that runs a node (a tab's worker over a relay, a Node process over TCP) is on the mesh with it.
 - `peersFetch({ link, membership })`: a fetch for this peer, where `/peers/<peerId>/<path>` is a call to that peer carrying `membership` (this peer's mesh token); any other path is a 404.
 
@@ -23,4 +24,4 @@ A host calls `servePlatform({ link, issuer, edge: (request, peer) => edge(reques
 
 ## Test
 
-`tests/libp2p.test.ts`: two libp2p nodes over TCP, a member reaching the edge as the peer libp2p proved, a stranger refused. `tests/peers.test.ts`: a member reaches the edge as its proven peer, a stranger does not, other paths are 404. The whole path runs in `apps/files/tests/peers.test.ts`. `pnpm test`.
+`tests/host-mesh.test.ts`: the mesh joined and left, one per realm. `tests/libp2p.test.ts`: two libp2p nodes over TCP, a member reaching the edge as the peer libp2p proved, a stranger refused. `tests/peers.test.ts`: a member reaches the edge as its proven peer, a stranger does not, other paths are 404. The whole path runs in `apps/files/tests/peers.test.ts`. `pnpm test`.
