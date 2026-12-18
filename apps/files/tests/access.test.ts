@@ -297,12 +297,14 @@ test("a shared view never shows a connection what its principal may not read", a
   const json = JSON.stringify(tab.surfaces().map((id) => [id, tab.model(id)]));
   expect(json).not.toContain("private");
   expect(tab.surfaces()).not.toContain(`editor:${PLAN}`);
-  // an action naming a hidden URI is not run for her
+  // an action naming a hidden URI is not run for her: it is refused, as a command is (404,
+  // naming nothing), within the request (#365)
   const clicked = await Promise.race([
     tab.act("explorer", "click", { uri: PLAN }),
-    new Promise((r) => setTimeout(() => r("dropped"), 300)),
+    new Promise((r) => setTimeout(() => r("no answer"), 2000)),
   ]);
-  expect(clicked).not.toEqual({ ok: true });
+  expect(clicked).toEqual({ ok: false, error: "Not found" });
+  expect(JSON.stringify(tab.model("explorer"))).not.toContain("private");
   h.sleep();
 });
 

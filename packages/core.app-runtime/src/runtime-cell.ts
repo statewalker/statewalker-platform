@@ -138,6 +138,7 @@ import {
 } from "@statewalker/core.kernel";
 import type { ViewRef } from "@statewalker/core.kernel/views";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
+import { A2UI_VERSION, actionStatusPath, PROFILE_KEY, sendFrame } from "@statewalker/webrun-views";
 import type { Env } from "./env.js";
 import { filesBackends } from "./files-backends.js";
 import { sqlKv } from "./kv.js";
@@ -264,6 +265,49 @@ function mountsAndProjects(o: {
     mounts: o.mounts || old.length ? [...(o.mounts ?? []), ...split.mounts] : ["notes"],
     projects: [...split.projects, ...declared],
   };
+}
+
+/** Answers a client frame the runtime does not serve (it names what its user may not read) with
+ * the refusal a command gets, "Not found" (404, the same for hidden and missing), so the client
+ * that waits on it is answered: an action's outcome (its status on the surface, and the response
+ * to its actionId), or a write's response (#365). Other frames are dropped. */
+function refuseFrame(port: Port, data: unknown) {
+  let frame: unknown = data;
+  try {
+    if (typeof data === "string") frame = JSON.parse(data);
+  } catch {
+    return;
+  }
+  const f = frame as {
+    action?: { surfaceId?: unknown; name?: unknown; metadata?: { extensions?: unknown } };
+    callAgentFunction?: { functionCallId?: unknown };
+  };
+  const error = { code: "not-found", message: "Not found" };
+  const send = (out: Parameters<typeof sendFrame>[1]) => sendFrame(port, out);
+  if (f.action) {
+    const { surfaceId, name, metadata } = f.action;
+    const ext = (metadata?.extensions ?? {}) as Record<string, { actionId?: unknown } | undefined>;
+    const actionId = ext[PROFILE_KEY]?.actionId;
+    if (typeof surfaceId === "string" && typeof name === "string")
+      send({
+        version: A2UI_VERSION,
+        updateDataModel: {
+          surfaceId,
+          path: actionStatusPath(name),
+          value: {
+            status: "failed",
+            error: `${error.code}: ${error.message}`,
+            actionId: typeof actionId === "string" ? actionId : "",
+          },
+        },
+      });
+    if (typeof actionId === "string" && actionId)
+      send({ version: A2UI_VERSION, agentFunctionResponse: { functionCallId: actionId, error } });
+  } else if (typeof f.callAgentFunction?.functionCallId === "string")
+    send({
+      version: A2UI_VERSION,
+      agentFunctionResponse: { functionCallId: f.callAgentFunction.functionCallId, error },
+    });
 }
 
 /** The fields that hold secrets: only `vault:` references may be there. */
@@ -795,8 +839,9 @@ export class RuntimeCell {
     let deliver: ((e: { data: unknown }) => void) | undefined;
     const token = as?.token;
     port.addEventListener("message", (e) => {
-      // a frame naming what its user may not read (an action on a hidden file) is not served
-      if (token && !this.#mayReceive(token, e.data)) return;
+      // a frame naming what its user may not read (an action on a hidden file) is not served:
+      // it is refused as a command is, naming nothing (#365)
+      if (token && !this.#mayReceive(token, e.data)) return refuseFrame(port, e.data);
       if (deliver) deliver(e);
       else queued.push(e);
     });
