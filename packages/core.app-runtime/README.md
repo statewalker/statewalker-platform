@@ -1,25 +1,54 @@
 # @statewalker/core.app-runtime
 
-The app runtime: the runtime, fragment-instance and profile cells (Durable Objects on every host), the RPC each cell kind answers, and the runtime's view hub on `@statewalker/webrun-views`. The hosts (workerd, Node in process, CellB in a tab) construct the cells; this package holds no host code.
+The app runtime that every host runs: the runtime, fragment-instance and profile cells (Durable Objects on every host), the RPC each kind of cell answers, and the runtime's view hub on `@statewalker/webrun-views`. A host constructs the cells and gives them storage; this package holds no host code.
 
 ## Provides
 
-- `.`: the cells `RuntimeCell`, `FragmentCell`, `ProfileCell` and their `Env` (`CellNamespace`, `CellStub`); a fragment instance's `alarm()` is its host's alarm, set through `ctx.alarm` (`AlarmPort`). The runtime's public methods include, besides the JSON API, `httpCommand` and `httpRoute` (a command over HTTP), `forward` (a request to a server half's `fetch`) and `openapi` (its OpenAPI document, filtered by the authorizer to what the caller may call), all reached through `entry`. Its internal `instanceEvent` delivers a fragment instance's `ctx.emit` to the fragment's listeners (`f.on`); its `proposeInstall` records the fragments proposed to the owner (`describe().proposals`) until `install` or a `block` consent clears them.
+- `.`: the cells `RuntimeCell`, `FragmentCell`, `ProfileCell` and their `Env` (`CellNamespace`, `CellStub`). A fragment instance's `alarm()` is its host's alarm, set through `ctx.alarm` (`AlarmPort`).
+- The runtime's public methods include, besides the JSON API, `httpCommand` and `httpRoute` (a command over HTTP), `forward` (a request to a server half's `fetch`) and `openapi` (its OpenAPI document, filtered by the authorizer to what the caller may call), all reached through `entry`. Its internal `instanceEvent` delivers a fragment instance's `ctx.emit` to the fragment's listeners (`f.on`); its `proposeInstall` records the fragments proposed to the owner (`describe().proposals`) until `install` or a `block` consent clears them.
 - `.`: the RPC: `dispatch`, `METHODS`, `isKind`, `isPublic`, `runtimePrefix` and `runtimeRoute` (a runtime's one prefix, `/runtimes/<user>/<name>/`), `apiPath`, `contentPath`, `connectionPath`, `connectionOf` (`<prefix>/ws/<kind>`, or the old `/ws/<kind>/<runtime>`).
-- `.`: the view hub `RuntimeViews`, the files backends' registry (`registerFilesBackend`, `filesBackends`, `openFiles`) and their watchers' (`registerFilesWatcher`, `filesWatchers`, `watchFiles`: what a fragment instance's `ctx.watch` uses), `PageFilesHub`, `sqlKv`, `dropTables`.
-- `./page`: the page's end of its storage connection: `servePageFiles`, `socketPort`, `runtimePrefix`, `apiPath`, `contentPath`, `connectionPath`, `VaultResponder`.
+- `.`: the view hub `RuntimeViews`; the registry of files backends, which open a Mount's storage (`registerFilesBackend`, `filesBackends`, `openFiles`; the built-in `sqlite` backend keeps files in the cell's own database), and of their watchers (`registerFilesWatcher`, `filesWatchers`, `watchFiles`: what a fragment instance's `ctx.watch` uses); `PageFilesHub` (storages only the page holds), `sqlKv`, `dropTables`.
+- `./page`: the page's end of its storage connection, without the cells: `servePageFiles`, `socketPort`, `runtimePrefix`, `apiPath`, `contentPath`, `connectionPath`, `VaultResponder`.
 - `./testing`: `Subscriber`, a test client of the view hub.
 
 ## Requires
 
-- `@statewalker/core.kernel` (the model; `./a2ui`, surfaces), `@statewalker/core.access` (the authorizer).
-- `@statewalker/db-sqlite-do` (Durable Object SQL storage), `@statewalker/webrun-files`, `webrun-files-rpc` and `webrun-files-sqlite` (projects' files), `@statewalker/webrun-views` (the view hub).
-- A host that gives each cell a Durable Object storage: `@statewalker/core.host.node`, `@statewalker/core.host.workerd`, or CellB.
+- `@statewalker/core.kernel` (the model, `./a2ui` surfaces) and `@statewalker/core.access` (the authorizer).
+- `@statewalker/db-sqlite-do` (Durable Object SQL storage), `@statewalker/webrun-files`, `webrun-files-rpc` and `webrun-files-sqlite` (mounts' files), `@statewalker/webrun-views` (the view hub).
+- A host that gives each cell a Durable Object storage: `@statewalker/core.host.node`, `@statewalker/core.host.workerd`, `@statewalker/core.host.browser`, or CellB.
 
 ## Use
 
-A host constructs the cells and answers their calls with `dispatch`; a host's backends register with `registerFilesBackend("<name>", (spec) => filesApi)`. The page imports `@statewalker/core.app-runtime/page` for its storage connection.
+```ts
+import { registerFilesBackend, runtimePrefix } from "@statewalker/core.app-runtime";
+import { NodeFilesApi } from "@statewalker/webrun-files-node";
+
+// a Mount declared as { backend: "node", root: "/abs/dir" } opens this
+registerFilesBackend("node", ({ root }) => {
+  if (!root) throw new Error('The "node" backend needs a root directory');
+  return new NodeFilesApi({ rootDir: root });
+});
+
+runtimePrefix("alice/files"); // "/runtimes/alice/files"
+```
+
+This is how `@statewalker/core.host.node` adds its backend. A host constructs the cells and answers their calls with `dispatch`; the page imports `@statewalker/core.app-runtime/page` for its storage connection.
 
 ## Test
 
-`tests/views.test.ts` (the view hub: surfaces, writes across connections, snapshot and restore), `tests/connection.test.ts` (connection paths), `tests/entries.test.ts` (what each entry exports). The cells run end to end in every application's tests (apps/files' and apps/notes' most). `pnpm test`.
+Node only, `pnpm test`:
+
+- `tests/views.test.ts`: the view hub. One object is one surface on every connection; a write from one connection reaches the others; the app's values are read-only to subscribers; reconnects resume known surfaces; snapshot and restore; waking does not overwrite a newer write; a member's view reaches only that member's connections, and an action from a client id with mixed tokens is refused.
+- `tests/connection.test.ts`: a runtime's prefix, its connection paths and the page's paths.
+- `tests/entries.test.ts`: the test client is only in `./testing`, and the main entry does not re-export the kernel's tool names.
+
+The cells run end to end in every application's tests (apps/files' and apps/notes' most).
+
+## Layer
+
+<!-- layer:begin (pnpm run docs) -->
+**Runtime**, layer 2 of 8: the app runtime's cells (Durable Objects), their RPC and the view hub.
+
+- Builds on: [`core.access`](../core.access), [`core.kernel`](../core.kernel).
+- Used by: [`core.edge`](../core.edge), [`core.host.browser`](../core.host.browser), [`core.host.node`](../core.host.node), [`core.host.workerd`](../core.host.workerd), [`core.page.browser`](../core.page.browser), [`devkit.app-shell.node`](../devkit.app-shell.node), [`system.s3`](../../fragments/system.s3), [`apps/assistant`](../../apps/assistant), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes), [`apps/peershare`](../../apps/peershare), [`apps/processes`](../../apps/processes), [`apps/template`](../../apps/template).
+<!-- layer:end -->

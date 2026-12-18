@@ -1,31 +1,62 @@
 # @statewalker/core.host.node
 
-The in-process host on Node: the app runtime's cells in one process, over stand-ins for Durable Object storage (node:sqlite), for fast runs, development servers and tests (`localHost(catalog)`); and `./backends`, the Node files backend.
+Runs an app runtime inside one Node process, for development servers, quick runs and tests: the runtime's cells over stand-ins for Durable Object storage (node:sqlite), answered through the platform's edge. It also gives the `node` files backend, which mounts a directory of the machine, and `testApplication`, which a fragment's own tests run it in.
 
 ## Provides
 
-- `.`: `localHost(catalog, { debug, storage, env, bindings })`: the cells with the Worker's env shape (`RUNTIME` / `FRAGMENT` / `PROFILE` namespaces, every call cloned as RPC does); `fetch(request)` (the edge), `login(user)` (a token from the development issuer), `connect(runtime)` (a subscriber connection to a runtime's view hub over a MessageChannel), `api` (a Durable Object called directly, for tests), `sleep()` (drops every live cell, keeps the storages), `alarms()` and `runAlarms()` (the alarms of runtimes and of fragment instances, `ctx.alarm`). `bindings` are the host bindings it gives the fragments that declare them (core.kernel `HostBindings`): none by default, as the in-process host has no Worker Loader of its own. Storages are in memory by default; `storage` keeps them elsewhere (in files, with `@statewalker/devkit.app-shell.node`'s `fileDoStorages`).
-- `./testing`: `testApplication(fragments, { owner, settings, offered })`, a fragment's test application (statewalker-platform#338): a minimal application of the given fragments (the one under test and what it requires) in an app runtime of this host, driven through the edge as its owner (`call`, `run`) or another user it is shared with (`callAs`, `runAs`), with `connect(user)` (a member's subscriber connection) and `sleep()`. A fragment's own tests use it to test it through its commands.
-- `./backends`: importing it registers the `node` files backend, a project in a directory of the machine (`{ backend: "node", root: "/abs/dir" }`), and its watcher: `fs.watch` over the directory, recursive, reporting the paths changed outside the runtime in batches (`WATCH_BATCH_MS`). The host itself registers no fragment.
+- `.`: `localHost(catalog, { debug, storage, env, bindings })`, the cells with the Worker's env shape (`RUNTIME` / `FRAGMENT` / `PROFILE` namespaces, every call cloned as RPC does). It returns:
+  - `fetch(request, peer?)`: the edge; `login(user)`: a token from the development issuer.
+  - `connect(runtime, kind?)`: a connection to a runtime's view hub (or its `storage` or `events` connection) over a MessageChannel, unchecked; `connectWith(token, runtime, kind?)`: the same, with the token checked and admitted as the edge would.
+  - `api(kind, name, method, ...args)`: a Durable Object called directly, for tests; `env`.
+  - `sleep()`: drops every live cell and keeps the storages; `alarms()` and `runAlarms(now?)`: the alarms of runtimes and of fragment instances (`ctx.alarm`).
+  - `bindings`: the host bindings it gives the fragments that declare them (core.kernel `HostBindings`); none by default, as the in-process host has no Worker Loader of its own.
+  - Storages are in memory by default; `storage` keeps them elsewhere (in files, with `@statewalker/devkit.app-shell.node`'s `fileDoStorages`).
+- `./testing`: `testApplication(fragments, { owner, settings, offered })`, a fragment's test application: a minimal application of the given fragments (the one under test and what it requires) in an app runtime of this host, driven through the edge as its owner (`call`, `run`) or as another user it is shared with (`callAs`, `runAs`), with `connect(user)` (a member's subscriber connection) and `sleep()`.
+- `./backends`: importing it registers the `node` files backend, a Mount in a directory of the machine (`{ backend: "node", root: "/abs/dir" }`), and its watcher: `fs.watch` over the directory, recursive, reporting the paths changed outside the runtime in batches (`WATCH_BATCH_MS`). The host itself registers no fragment's backend.
 
 ## Requires
 
 - `@statewalker/core.app-runtime` (the cells), `@statewalker/core.edge` (its `fetch`), `@statewalker/core.kernel` (`Catalog`), `@statewalker/core.access` and `@statewalker/webrun-biscuit` (the gateway's keys).
-- `@statewalker/db-sqlite-do` (its `fake`: node:sqlite with Durable Objects' limits), `@statewalker/webrun-files-node` (the `node` backend).
+- `@statewalker/db-sqlite-do` (its fake: node:sqlite with Durable Objects' limits) and `@statewalker/webrun-files-node` (the `node` backend).
 - Node with `node:sqlite`.
 
 ## Use
 
 ```ts
-import "@statewalker/core.host.node/backends";
-import { localHost } from "@statewalker/core.host.node";
+import { command, commandToken, defineFragment } from "@statewalker/core.kernel";
+import { testApplication } from "@statewalker/core.host.node/testing";
 
-const host = localHost(catalog, { debug: true });
-const response = await host.fetch(new Request("http://local/api/runtime/…"));
+const Echo = commandToken<{ text: string }, string>("org.example.echo/echo");
+const echo = defineFragment({
+  id: "org.example.echo",
+  version: "1.0.0",
+  contributes: () => [command(Echo, async (_scope, { text }) => `echo: ${text}`)],
+});
+
+const app = await testApplication([echo]);
+await app.run(Echo, { text: "hi" }); // "echo: hi"
 ```
 
-An application's `src/hosts/entry-node.ts` and its tests start it this way.
+An application's `src/hosts/entry-node.ts` and its tests start the host itself with `localHost(catalog)` after importing `@statewalker/core.host.node/backends`.
 
 ## Test
 
-`tests/agent-exposure.test.ts` (statewalker/statewalker-platform#363): an agent's token runs only the commands exposed to agents, at the entry and in process (a tool running another command), while its user runs them all. `tests/local-host.test.ts`: a runtime is created and runs a command through the edge, `sleep` keeps its state; `./backends` registers the node backend. `tests/instance-events.test.ts`: an instance's `ctx.emit` reaches `f.on`; a file written outside a `node` storage is reported by its watcher; a backend with no watcher answers undefined; `proposeInstall` records proposals until the owner installs or blocks them. `tests/member.test.ts` (statewalker/statewalker-root#787): `RuntimeApi.member` gives a member's level as the access list holds it now (changed, taken back, through a team the member's latest token named) and `Access.ofMember` their path rules, for URIs of any scheme. Most of the applications' tests run on this host. `pnpm test`.
+Node, `pnpm test`; most of the applications' tests run on this host too.
+
+- `tests/local-host.test.ts`: a runtime is created and runs a command through the edge, and `sleep` keeps its state; `./backends` registers only the node backend; a fragment instance's alarm wakes it after an eviction and fires by itself; a server half keeps tables of its own in its own SQL storage.
+- `tests/testing.test.ts`: a test application runs only the fragments it is given, through their commands, and keeps its data across a sleep.
+- `tests/instance-events.test.ts`: an instance's `ctx.emit` reaches `f.on`; a file written outside a `node` storage is reported by its watcher; a backend with no watcher answers undefined; `proposeInstall` records proposals until the owner installs or blocks them.
+- `tests/agent-exposure.test.ts`, `tests/agent-rules.test.ts`: an agent's token runs only the commands exposed to agents, at the entry and in process; a fragment's default hides `.git` from agents, the owner's rule for agents grants it, and an agent never administers the runtime.
+- `tests/member.test.ts`: `RuntimeApi.member` gives a member's level as the access list holds it now (changed, taken back, or through a team the member's latest token named), and `Access.ofMember` gives their path rules, for URIs of any scheme.
+- `tests/in-process-runs.test.ts`: a command run in process for a caller passes the entry's checks: the caller's level, the URIs it names, its reply redacted, a narrowed token's checks, a peer's grant one hop in.
+- `tests/mounts-config.test.ts`, `tests/mount-settings.test.ts`: a runtime's mounts and declared projects, a mount's settings, a moved mount, and the format-1 shapes that still read.
+- `tests/settings-renamed.test.ts`, `tests/revoked-pruned.test.ts`, `tests/host-index-backfill.test.ts`: a renamed setting keeps its values; revoked ids of expired tokens are pruned; a runtime made before the profile index lists itself when it wakes.
+
+## Layer
+
+<!-- layer:begin (pnpm run docs) -->
+**Hosts**, layer 4 of 8: where the runtime runs: Node in process, workerd, Cloudflare and CellB, the browser.
+
+- Builds on: [`core.access`](../core.access), [`core.app-runtime`](../core.app-runtime), [`core.edge`](../core.edge), [`core.kernel`](../core.kernel).
+- Used by: [`devkit.app-shell.node`](../devkit.app-shell.node), [`apps/assistant`](../../apps/assistant), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes), [`apps/peershare`](../../apps/peershare), [`apps/processes`](../../apps/processes), [`apps/sandbox`](../../apps/sandbox), [`apps/template`](../../apps/template).
+<!-- layer:end -->
