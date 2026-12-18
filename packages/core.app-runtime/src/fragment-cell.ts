@@ -19,7 +19,7 @@ import {
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import type { FilesApi } from "@statewalker/webrun-files";
 import type { Env } from "./env.js";
-import { openFiles } from "./files-backends.js";
+import { openFiles, watchFiles } from "./files-backends.js";
 import { sqlKv } from "./kv.js";
 import { dropTables } from "./purge.js";
 import type { AlarmPort } from "./runtime-cell.js";
@@ -84,6 +84,14 @@ export class FragmentCell {
             : Object.fromEntries(uris.map((u) => [u, "admin" as const])),
       },
       files: (spec) => this.#open(spec),
+      // to the app runtime that called, as its internal `instanceEvent`; lost when it is gone
+      emit: (event) => {
+        void runtimes
+          ?.getByName(appRuntime)
+          .call("instanceEvent", [fragmentId, event])
+          .catch((e) => console.error(`${fragmentId}: an event to ${appRuntime} failed:`, e));
+      },
+      watch: async (spec, onChange) => watchFiles(spec, await this.#open(spec), onChange),
       alarm: {
         set: (at) => alarms?.set(at),
         delete: () => alarms?.delete(),

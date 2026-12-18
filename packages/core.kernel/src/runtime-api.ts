@@ -133,6 +133,21 @@ export interface RuntimeApi {
    * view connection id holding different tokens) or for a token that does not hold, and a 403
    * for a user who is not a member. Never falls back to the owner. */
   principal(options?: CallerOptions): Principal;
+  /** Asks the owner to install fragments this runtime lacks (a project's nature or manifest wants
+   * them, ADR projects-natures-builders-and-history 10): each is recorded as a proposal, with its
+   * reason, until the owner installs it (`install`) or blocks it (`consent`). Nothing is installed
+   * here. Ids the catalog does not have, those installed and those blocked are skipped; returns
+   * the ids proposed now. */
+  proposeInstall(ids: string[], options?: CallerOptions & { reason?: string }): Promise<string[]>;
+}
+
+/** A fragment someone asked the owner to install (`RuntimeApi.proposeInstall`): why, by whom
+ * (the caller's user; none for the runtime's own work), and when (ms). */
+export interface InstallProposal {
+  id: string;
+  reasons: string[];
+  by?: string;
+  at: number;
 }
 
 /** A caller as a runtime knows it: the token's user, the teams it names, and its level on the
