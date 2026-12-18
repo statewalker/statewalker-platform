@@ -1,0 +1,149 @@
+// The git fragment's public contract (statewalker/statewalker-root#858, the projects ADR's
+// decision 13): a project's history in its own `.git`, read and written as git's own layout on
+// webrun-vcs, so the git CLI and GitHub keep working with it. Every command names its project;
+// what it reads or writes in `.git` is the caller's to reach there (path rules: agents see no
+// `.git` unless the owner grants it).
+
+import { commandToken, type JsonSchema } from "@statewalker/core.kernel";
+
+export const ID = "org.statewalker.git";
+
+/** A path's state in the working tree against HEAD and the index, as `git status` says it. */
+export type FileState =
+  | "added"
+  | "changed"
+  | "modified"
+  | "removed"
+  | "missing"
+  | "untracked"
+  | "conflicting";
+
+export interface StatusEntry {
+  /** The path in the project, without a leading slash ("src/a.ts"). */
+  path: string;
+  state: FileState;
+}
+
+export interface Status {
+  /** The current branch's short name; absent when HEAD is detached. */
+  branch?: string;
+  /** HEAD's commit; absent before the first commit. */
+  head?: string;
+  clean: boolean;
+  entries: StatusEntry[];
+}
+
+export interface CommitInfo {
+  id: string;
+  message: string;
+  author: string;
+  email: string;
+  /** The author's time (ms). */
+  at: number;
+  parents: string[];
+}
+
+export interface Branches {
+  current?: string;
+  branches: string[];
+}
+
+const object = (properties: Record<string, JsonSchema>, required: string[] = []): JsonSchema => ({
+  type: "object",
+  properties,
+  required,
+  additionalProperties: false,
+});
+const project: JsonSchema = { type: "string", description: "The project's name" };
+const path: JsonSchema = { type: "string", description: "A path in the project (src/a.ts)" };
+const paths: JsonSchema = { type: "array", items: path, description: "Paths in the project" };
+const name: JsonSchema = { type: "string", description: "A branch's short name (main)" };
+const tools = { expose: ["agent", "mcp"] as const };
+
+/** Makes the project a repository (`git init`), or reopens the one it is. */
+export const Init = commandToken<{ project: string; branch?: string }, { created: boolean }>(
+  `${ID}/init`,
+  { ...tools, input: object({ project, branch: name }, ["project"]) },
+);
+export const GetStatus = commandToken<{ project: string }, Status>(`${ID}/status`, {
+  access: "read",
+  ...tools,
+  input: object({ project }, ["project"]),
+});
+/** The working tree's changes against the index (`staged`: the index's against HEAD), as unified
+ * diff text; `path` narrows it to one file. */
+export const Diff = commandToken<
+  { project: string; path?: string; staged?: boolean },
+  { text: string }
+>(`${ID}/diff`, {
+  access: "read",
+  ...tools,
+  input: object({ project, path, staged: { type: "boolean" } }, ["project"]),
+});
+/** Records the changes: with `paths`, those paths; without, every change (`git add -A`). */
+export const Commit = commandToken<
+  { project: string; message: string; paths?: string[]; author?: string; email?: string },
+  { id: string }
+>(`${ID}/commit`, {
+  ...tools,
+  input: object(
+    {
+      project,
+      message: { type: "string", description: "The commit message" },
+      paths,
+      author: { type: "string", description: "The author's name (the caller's by default)" },
+      email: { type: "string", description: "The author's email" },
+    },
+    ["project", "message"],
+  ),
+});
+export const Log = commandToken<
+  { project: string; max?: number; path?: string },
+  { commits: CommitInfo[] }
+>(`${ID}/log`, {
+  access: "read",
+  ...tools,
+  input: object({ project, max: { type: "number" }, path }, ["project"]),
+});
+export const ListBranches = commandToken<{ project: string }, Branches>(`${ID}/branches`, {
+  access: "read",
+  ...tools,
+  input: object({ project }, ["project"]),
+});
+export const CreateBranch = commandToken<
+  { project: string; name: string; from?: string },
+  { name: string }
+>(`${ID}/branch-create`, {
+  ...tools,
+  input: object({ project, name, from: { type: "string", description: "A commit or branch" } }, [
+    "project",
+    "name",
+  ]),
+});
+export const DeleteBranch = commandToken<
+  { project: string; name: string; force?: boolean },
+  { name: string }
+>(`${ID}/branch-delete`, {
+  ...tools,
+  input: object({ project, name, force: { type: "boolean" } }, ["project", "name"]),
+});
+/** Checks a branch out (`git switch`); `create` makes it first, from HEAD. */
+export const Switch = commandToken<
+  { project: string; name: string; create?: boolean },
+  { branch: string }
+>(`${ID}/switch`, {
+  ...tools,
+  input: object({ project, name, create: { type: "boolean" } }, ["project", "name"]),
+});
+/** Puts paths back (`git restore`): from the index, or from `source` (a commit or branch);
+ * `staged` restores the index instead of the working tree. */
+export const Restore = commandToken<
+  { project: string; paths: string[]; source?: string; staged?: boolean },
+  { paths: string[] }
+>(`${ID}/restore`, {
+  ...tools,
+  input: object({ project, paths, source: { type: "string" }, staged: { type: "boolean" } }, [
+    "project",
+    "paths",
+  ]),
+});
