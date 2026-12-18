@@ -3,7 +3,7 @@
 // repository of the fragment's instance; versions listed, compared part by part and reconstructed,
 // as commands for people, agents (MCP) and the JSON API.
 
-import { defineFragment, provide } from "@statewalker/core.kernel";
+import { defineFragment, provide, setting, settingsGroup } from "@statewalker/core.kernel";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { DocumentFormat, ID } from "./api.js";
 import { commands } from "./commands.js";
@@ -31,5 +31,13 @@ export default defineFragment({
         create: () => format,
       }),
     ),
+    settingsGroup({ id: "doc-versions", title: "Versioned documents", order: 55 }),
+    setting<Settings>({
+      key: "auto",
+      group: "doc-versions",
+      title: "A version on every change",
+      description: "A document with versions gets a new one whenever its file changes",
+      type: "boolean",
+    }),
   ],
 });

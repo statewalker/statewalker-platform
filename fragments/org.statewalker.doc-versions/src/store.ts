@@ -134,6 +134,9 @@ export interface Author {
   email: string;
 }
 
+/** Who saves the versions the change stream takes (the runtime's own work). */
+export const AUTO: Author = { name: "auto", email: "auto@users.noreply.statewalker" };
+
 /** Records the parts as a new version, unless they are the newest version's already (`taken`
  * false, its id). */
 export async function saveVersion(

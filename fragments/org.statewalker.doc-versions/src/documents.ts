@@ -15,6 +15,7 @@ import { type FilesApi, tryReadFile } from "@statewalker/webrun-files";
 import { type FilesRpc, newFilesRpcClient } from "@statewalker/webrun-files-rpc";
 import { DocumentFormat, type DocumentFormatApi, type Parts } from "./api.js";
 import type { Link } from "./server.js";
+import { openStore, type Store } from "./store.js";
 
 export interface Doc {
   uri: string;
@@ -92,4 +93,21 @@ export function assertWhole(doc: Doc, paths: Iterable<string>) {
   for (const path of paths)
     if (!doc.visible(path))
       throw new AuthError(403, `A version of ${doc.name} holds parts you may not read`);
+}
+
+/** Runs `fn` on the document's repository (made when `create`), one operation at a time. */
+export function withStore<T>(
+  storage: FilesApi,
+  doc: Doc,
+  create: boolean,
+  fn: (store: Store | undefined) => Promise<T>,
+): Promise<T> {
+  return serial(doc.workspace, doc.uri, async () => {
+    const store = await openStore(storage, doc.uri, create);
+    try {
+      return await fn(store);
+    } finally {
+      await store?.close();
+    }
+  });
 }
