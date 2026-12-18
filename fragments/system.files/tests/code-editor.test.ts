@@ -3,6 +3,7 @@
 // without being reported back as typing.
 
 import { expect, test } from "vitest";
+import { EditorView } from "@codemirror/view";
 import { createCodeEditor, languageOf } from "../src/code-editor.js";
 
 test("a file's language: its extension wins, then its type, then plain text", () => {
@@ -27,5 +28,27 @@ test("text from elsewhere is applied, not reported; typing is reported", () => {
   expect(typed).toEqual([]);
   editor.view.dispatch({ changes: { from: 0, insert: "> " } });
   expect(typed).toEqual(["> one two"]);
+  editor.dispose();
+});
+
+test("an editing fragment adds its own extensions (completions, problems, hover)", () => {
+  const parent = document.createElement("div");
+  document.body.append(parent);
+  const seen: string[] = [];
+  const editor = createCodeEditor(
+    parent,
+    "a",
+    languageOf("a.ts"),
+    { onChange: () => undefined },
+    {
+      extensions: [
+        EditorView.updateListener.of((u) => {
+          if (u.docChanged) seen.push(u.state.doc.toString());
+        }),
+      ],
+    },
+  );
+  editor.view.dispatch({ changes: { from: 1, insert: "b" } });
+  expect(seen).toEqual(["ab"]);
   editor.dispose();
 });
