@@ -19,8 +19,8 @@ import { type ClientRenderer, draftText } from "@statewalker/core.kernel/client"
 import { OpenResource } from "@statewalker/system.files/api";
 import { createCodeEditor, languageOf } from "@statewalker/system.files/code-editor";
 import {
-  Completions,
   type Completion,
+  Completions,
   type Definition,
   DefinitionAt,
   type Diagnostic,

@@ -5,13 +5,7 @@
 
 import { ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { afterEach, expect, test } from "vitest";
-import {
-  Completions,
-  DefinitionAt,
-  Diagnostics,
-  QuickInfoAt,
-  Symbols,
-} from "../src/api.js";
+import { Completions, DefinitionAt, Diagnostics, QuickInfoAt, Symbols } from "../src/api.js";
 import { useTypeScriptLibs } from "../src/libs.js";
 import { nodeLibs } from "../src/node.js";
 import { type Json, start } from "./app.js";

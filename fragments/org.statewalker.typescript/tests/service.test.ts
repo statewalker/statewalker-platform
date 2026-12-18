@@ -31,7 +31,9 @@ export class Greeter {
 }
 `;
 
-async function project(files: Record<string, string> = { "src/main.ts": MAIN, "src/greet.ts": GREET }) {
+async function project(
+  files: Record<string, string> = { "src/main.ts": MAIN, "src/greet.ts": GREET },
+) {
   const p = createTypeScriptProject(await loadLibs(nodeLibs));
   p.setFiles(new Map(Object.entries(files)));
   return p;
@@ -71,14 +73,19 @@ test("a syntax error is a diagnostic too", async () => {
 });
 
 test("a package's module it cannot see is not an error; a missing file of the project is", async () => {
-  const p = await project({ "a.ts": 'import { h } from "preact";\nimport { x } from "./nothing";\n' });
+  const p = await project({
+    "a.ts": 'import { h } from "preact";\nimport { x } from "./nothing";\n',
+  });
   const codes = p.diagnostics("a.ts").map((d) => [d.code, d.line]);
   expect(codes).toEqual([[2307, 2]]);
 });
 
 test("completions after a dot: the members of the type, where the word starts", async () => {
   const text = `${MAIN}const g = new Greeter();\ng.he`;
-  const p = await project({ "src/main.ts": text.replace("greet, type", "greet, Greeter, type"), "src/greet.ts": GREET });
+  const p = await project({
+    "src/main.ts": text.replace("greet, type", "greet, Greeter, type"),
+    "src/greet.ts": GREET,
+  });
   const source = p.file("src/main.ts") ?? "";
   const { from, entries } = p.completions("src/main.ts", source.length);
   expect(from).toBe(source.length - 2);
@@ -114,7 +121,7 @@ test("a file's text changes: the service follows it", async () => {
 });
 
 test("the project's tsconfig.json sets the compiler options it names", async () => {
-  const loose = 'export function f(a) { return a; }\n';
+  const loose = "export function f(a) { return a; }\n";
   const strict = await project({ "a.ts": loose });
   expect(strict.diagnostics("a.ts").map((d) => d.code)).toEqual([7006]);
   const relaxed = await project({
@@ -126,7 +133,7 @@ test("the project's tsconfig.json sets the compiler options it names", async () 
 
 test("JSX in a .tsx file", async () => {
   const p = await project({
-    "app.tsx": "export const App = () => <div className=\"x\">hi</div>;\n",
+    "app.tsx": 'export const App = () => <div className="x">hi</div>;\n',
   });
   // no React types: JSX elements are `any` through the default JSX namespace absence, reported once
   expect(p.symbols("app.tsx").map((s) => s.name)).toEqual(["App"]);

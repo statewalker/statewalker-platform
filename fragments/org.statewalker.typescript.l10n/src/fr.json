@@ -1,0 +1,5 @@
+{
+  "editor.save": "Enregistrer",
+  "editor.saved": "{uri} enregistré",
+  "error.no-libs": "Les bibliothèques de TypeScript ne sont pas installées sur cet hôte : il n'y a pas de service de langage"
+}
