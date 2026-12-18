@@ -1,0 +1,152 @@
+// Jobs through their commands (statewalker/statewalker-root#880), on the test application (app.ts)
+// in the Node host: a job started by a fragment's command answers its id at once and is listed as
+// its starter's; its progress and log follow it, a reader catches up from its last stamp, after
+// the host slept too; a waiting job cancelled ends at once, a running step gets its abort signal
+// and no step starts after it; a failed step errors the job. A job and its log are seen by their
+// starter and admins only; an agent's job is marked with it, and an agent cancels only its own.
+
+import { afterEach, expect, test } from "vitest";
+import { CancelJob, GetJob, type JobDetail, type JobInfo, ListJobs } from "../src/api.js";
+import { start, until } from "./app.js";
+import { Go, StartWork } from "./stand-in.js";
+
+let app: Awaited<ReturnType<typeof start>> | undefined;
+afterEach(async () => {
+  await app?.h.close();
+  app = undefined;
+});
+
+async function jobsApp() {
+  app = await start();
+  const { ok } = app;
+  const get = (token: string, job: string, since?: number) =>
+    ok<JobDetail>(token, GetJob, since === undefined ? { job } : { job, since });
+  const list = async (token: string) => (await ok<{ jobs: JobInfo[] }>(token, ListJobs)).jobs;
+  const work = async (token: string, args: object) =>
+    (await ok<{ job: string }>(token, StartWork, { steps: 2, ...args })).job;
+  const status = async (token: string, job: string) => (await get(token, job)).status;
+  return { ...app, get, list, work, status };
+}
+
+test("a job starts at once, its progress and log follow it, a reader catches up from a stamp", async () => {
+  const { alice, ok, get, list, work, status } = await jobsApp();
+  const job = await work(alice, { title: "Export notes", steps: 3, gate: true });
+  expect(job).toMatch(/^[0-9a-f-]{36}$/);
+  const [listed] = await list(alice);
+  expect(listed).toMatchObject({
+    id: job,
+    fragment: "test.jobs-work",
+    workflow: "work",
+    title: "Export notes",
+    starter: "alice",
+  });
+  expect(listed?.agent).toBeUndefined();
+  expect(["queued", "running", "waiting"]).toContain(listed?.status);
+  await until(async () => (await status(alice, job)) === "waiting");
+
+  await ok(alice, Go, { job });
+  await until(async () => (await get(alice, job)).progress?.done === 1);
+  const first = await get(alice, job);
+  expect(first.log.map((l) => l.text)).toEqual(["step 1 of 3"]);
+  expect(first.progress).toEqual({ done: 1, total: 3 });
+
+  await ok(alice, Go, { job });
+  await until(async () => (await get(alice, job)).progress?.done === 2);
+  // only what came after the stamp read
+  const next = await get(alice, job, first.stamp);
+  expect(next.log.map((l) => l.text)).toEqual(["step 2 of 3"]);
+  expect(next.stamp).toBeGreaterThan(first.stamp);
+
+  await ok(alice, Go, { job });
+  await until(async () => (await status(alice, job)) === "complete");
+  const done = await get(alice, job);
+  expect(done).toMatchObject({
+    status: "complete",
+    progress: { done: 3, total: 3 },
+    output: { steps: 3 },
+  });
+  expect(done.ended).toBeGreaterThan(0);
+  expect(done.log.map((l) => l.text)).toEqual(["step 1 of 3", "step 2 of 3", "step 3 of 3"]);
+}, 60_000);
+
+test("after the host slept, the job goes on and its log is caught up from the start", async () => {
+  const { h, alice, ok, get, work, status } = await jobsApp();
+  const job = await work(alice, { title: "Re-index", gate: true });
+  await until(async () => (await status(alice, job)) === "waiting");
+  await ok(alice, Go, { job });
+  await until(async () => (await get(alice, job)).log.length === 1);
+  await h.sleep();
+  expect((await get(alice, job)).log.map((l) => l.text)).toEqual(["step 1 of 2"]);
+  await ok(alice, Go, { job });
+  await until(async () => (await status(alice, job)) === "complete");
+  expect((await get(alice, job, 1)).log.map((l) => l.text)).toEqual(["step 2 of 2"]);
+}, 60_000);
+
+test("a waiting job cancelled ends at once", async () => {
+  const { alice, ok, get, list, work, status } = await jobsApp();
+  const job = await work(alice, { title: "Wait", gate: true });
+  await until(async () => (await status(alice, job)) === "waiting");
+  const cancelled = await ok<JobInfo>(alice, CancelJob, { job });
+  expect(cancelled.status).toBe("cancelled");
+  expect((await list(alice))[0]?.status).toBe("cancelled");
+  // a gate opened after changes nothing: no step ran
+  await ok(alice, Go, { job });
+  await new Promise((r) => setTimeout(r, 500));
+  expect(await get(alice, job)).toMatchObject({ status: "cancelled", log: [] });
+}, 60_000);
+
+test("a running step gets its abort signal, and no step starts after it", async () => {
+  const { alice, ok, get, work, status } = await jobsApp();
+  const job = await work(alice, { title: "Long", long: true });
+  await until(async () => (await get(alice, job)).log.length === 1);
+  const cancelling = await ok<JobInfo>(alice, CancelJob, { job });
+  expect(cancelling.status).toBe("running");
+  expect(cancelling.cancelling).toBe(true);
+  await until(async () => (await status(alice, job)) === "cancelled");
+  // the step stopped early (not after its 20 s), and step 2 never started
+  expect((await get(alice, job)).log.map((l) => l.text)).toEqual(["step 1 of 2", "step 1 stopped"]);
+  // cancelling an ended job leaves it as it ended
+  expect((await ok<JobInfo>(alice, CancelJob, { job })).status).toBe("cancelled");
+}, 60_000);
+
+test("a failed step errors the job, with its error", async () => {
+  const { alice, get, work, status } = await jobsApp();
+  const job = await work(alice, { title: "Doomed", fail: true });
+  await until(async () => (await status(alice, job)) === "errored");
+  expect((await get(alice, job)).error).toMatch(/the disk is full/);
+}, 60_000);
+
+test("a job and its log are seen and cancelled by their starter and admins only", async () => {
+  const { alice, bob, carol, run, ok, list, work, status } = await jobsApp();
+  const bobs = await work(bob, { title: "Bob's", gate: true });
+  const alices = await work(alice, { title: "Alice's", gate: true });
+  await until(async () => (await status(alice, bobs)) === "waiting");
+  // bob sees his own; alice, the owner, sees both; carol sees none
+  expect((await list(bob)).map((j) => j.id)).toEqual([bobs]);
+  expect((await list(alice)).map((j) => j.id).sort()).toEqual([alices, bobs].sort());
+  expect(await list(carol)).toEqual([]);
+  expect((await run(carol, GetJob, { job: bobs })).status).toBe(404);
+  expect((await run(bob, GetJob, { job: alices })).status).toBe(404);
+  expect((await run(carol, CancelJob, { job: bobs })).status).toBe(404);
+  expect((await run(bob, CancelJob, { job: alices })).status).toBe(404);
+  expect(await status(bob, bobs)).toBe("waiting");
+  // an admin cancels another member's job
+  expect((await ok<JobInfo>(alice, CancelJob, { job: bobs })).status).toBe("cancelled");
+}, 60_000);
+
+test("an agent's job is marked with it; an agent sees its user's jobs and cancels only its own", async () => {
+  const { alice, agent, other, run, ok, list, work, status } = await jobsApp();
+  const mine = await work(alice, { title: "Alice's", gate: true });
+  const its = await work(agent, { title: "The assistant's", gate: true });
+  await until(async () => (await status(alice, its)) === "waiting");
+  const listed = await list(agent);
+  expect(listed.find((j) => j.id === its)).toMatchObject({ starter: "alice", agent: "assistant" });
+  expect(listed.map((j) => j.id)).toContain(mine);
+  // not its user's own job, not another agent's
+  expect((await run(agent, CancelJob, { job: mine })).status).toBe(403);
+  expect((await run(other, CancelJob, { job: its })).status).toBe(403);
+  expect(await status(alice, mine)).toBe("waiting");
+  expect((await ok<JobInfo>(agent, CancelJob, { job: its })).status).toBe("cancelled");
+  // its user cancels her own
+  expect((await ok<JobInfo>(alice, CancelJob, { job: mine })).status).toBe("cancelled");
+}, 60_000);
