@@ -5,6 +5,7 @@
 import { Delete, MoveTo, ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
 import { GetBlock, Reindex, Search, Status } from "../src/api.js";
+import { LIMITS } from "../src/indexing.js";
 import { type Json, RT, start } from "./app.js";
 
 async function seeded() {
@@ -246,4 +247,25 @@ test("the index's tables are the search instance's own, beside its kv and never 
   // another fragment's instance holds none of them
   const files = (await h.api("fragment", `${RT}/system.files`, "dump")) as Record<string, unknown>;
   expect(Object.keys(files).filter((t) => t.startsWith("idx_") || t.startsWith("__"))).toEqual([]);
+});
+
+test("a scan cut off at the file cap drops only what is gone, never what it did not reach", async () => {
+  const { ok, alice } = await seeded();
+  LIMITS.files = 1;
+  try {
+    // a full scan reaches one file of guide/; src/ is indexed apart
+    await ok(alice, Reindex, {});
+    await ok(alice, Reindex, { under: "resource://notes/src" });
+    const found = async () => uris((await ok(alice, Search, { query: "rayleighScatter" })).results);
+    expect(await found()).toEqual(["resource://notes/src/main.ts"]);
+    // a full scan again, cut off as before: what it did not reach stays in the index
+    expect((await ok(alice, Reindex, {})).indexes[0]).toMatchObject({ removed: 0 });
+    expect(await found()).toEqual(["resource://notes/src/main.ts"]);
+    // a file gone still leaves it
+    await ok(alice, Delete, { uri: "resource://notes/src/main.ts", confirm: false });
+    await ok(alice, Reindex, {});
+    expect(await found()).toEqual([]);
+  } finally {
+    LIMITS.files = 5000;
+  }
 });

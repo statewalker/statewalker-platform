@@ -19,7 +19,8 @@ import { at, type Link, type StoredDoc } from "./server.js";
 
 /** The largest file indexed, and the most files an index holds. */
 const MAX_SIZE = 2 * 1024 * 1024;
-const MAX_FILES = 5000;
+/** The most files a scan lists (a test lowers it). */
+export const LIMITS = { files: 5000 };
 /** An index used after its last scan is this old (ms) is scanned again: what changed outside the
  * runtime with no watcher reporting it. */
 export const RESCAN_MS = 60_000;
@@ -85,23 +86,31 @@ interface ScopeFile {
 }
 
 /** A project's indexable files at or under `prefix` (a file's path or a folder's), recursively,
- * dot folders, node_modules and nested projects skipped. */
-async function filesOf(scope: ProjectScope, prefix: string): Promise<ScopeFile[]> {
+ * dot folders, node_modules and nested projects skipped; `truncated` when the walk stopped at the
+ * file cap (`LIMITS.files`), so files it did not reach are not known to be gone. */
+async function filesOf(
+  scope: ProjectScope,
+  prefix: string,
+): Promise<{ files: ScopeFile[]; truncated: boolean }> {
   const base = scope.folder ? `/${scope.folder}` : "";
   const start = prefix ? `${base}/${prefix}` : base || "/";
   const stats = await scope.files.stats(start);
-  if (!stats) return [];
+  if (!stats) return { files: [], truncated: false };
   const found: ScopeFile[] = [];
+  let truncated = false;
   const own = (path: string) =>
     !scope.nested.some((n) => path === n || path.startsWith(`${n}/`)) && indexable(path);
   if (stats.kind === "file") {
     if (own(prefix) && (stats.size ?? 0) <= MAX_SIZE)
       found.push({ path: prefix, mtime: stats.lastModified ?? 0, size: stats.size ?? 0 });
-    return found;
+    return { files: found, truncated };
   }
   const walk = async (dir: string) => {
     for await (const e of scope.files.list(dir)) {
-      if (found.length >= MAX_FILES) return;
+      if (found.length >= LIMITS.files) {
+        truncated = true;
+        return;
+      }
       const full = e.path.startsWith("/") ? e.path : `/${e.path}`;
       const path = full.slice(base.length + 1);
       const name = path.split("/").pop() ?? "";
@@ -112,7 +121,7 @@ async function filesOf(scope: ProjectScope, prefix: string): Promise<ScopeFile[]
     }
   };
   await walk(start);
-  return found.sort((a, b) => a.path.localeCompare(b.path));
+  return { files: found.sort((a, b) => a.path.localeCompare(b.path)), truncated };
 }
 
 /** What a sync did, with the paths it saw and touched (in the project), so that what is reported
@@ -130,7 +139,7 @@ export async function sync(
 ): Promise<Synced> {
   // the runtime's own work: the index is not the caller's
   const { server } = f;
-  const [files, stored] = await Promise.all([
+  const [{ files, truncated }, stored] = await Promise.all([
     filesOf(scope, prefix),
     server.docs({ project: scope.project, prefix }),
   ]);
@@ -176,7 +185,10 @@ export async function sync(
       report.paths.added.push(file.path);
     }
   }
-  const gone = [...known.keys()];
+  // a walk cut off at the cap did not see every file: only those whose file is gone leave
+  const gone: string[] = [];
+  for (const path of known.keys())
+    if (!truncated || !(await scope.files.stats(`${base}/${path}`))) gone.push(path);
   report.removed = gone.length;
   report.paths.removed = gone;
   await server.apply(scope.project, put, gone);
