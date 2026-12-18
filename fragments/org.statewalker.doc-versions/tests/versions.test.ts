@@ -5,7 +5,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { unzipSync } from "fflate";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import {
   CompareVersions,
   DownloadVersion,
@@ -18,6 +18,7 @@ import {
   SaveVersion,
   type Version,
 } from "../src/api.js";
+import { OOXML } from "../src/formats.js";
 import { disk, folder, get, onDisk, put, start } from "./app.js";
 import { docx, fromBase64, odt, partsOf, textOfDocx } from "./fixtures.js";
 
@@ -137,6 +138,34 @@ describe("versions", () => {
     ]);
     await ok(alice, RestoreVersion, { uri: DOC, id: restored.before });
     expect(textOfDocx(get(dir, "report.docx"))).toBe("Ruined");
+  });
+
+  test("an outside write during a restore is saved as a version, never overwritten unsaved (#379)", async () => {
+    const { dir, save, list, ok, alice } = await withDocument();
+    const a = await save("v1");
+    put(dir, "report.docx", docx("Ruined"));
+    // an outside write lands after restore read the file, before it writes the restored one
+    const reconstruct = OOXML.reconstruct;
+    const spy = vi.spyOn(OOXML, "reconstruct").mockImplementationOnce(async (parts) => {
+      put(dir, "report.docx", docx("Outside"));
+      return reconstruct(parts);
+    });
+    try {
+      await ok(alice, RestoreVersion, { uri: DOC, id: a.id });
+    } finally {
+      spy.mockRestore();
+    }
+    expect(textOfDocx(get(dir, "report.docx"))).toBe("Hello\nWorld");
+    // the outside write is one of the versions: a restore of it brings it back
+    const texts: string[] = [];
+    for (const v of await list()) {
+      const { base64 } = await ok<{ base64: string }>(alice, DownloadVersion, {
+        uri: DOC,
+        id: v.id,
+      });
+      texts.push(textOfDocx(fromBase64(base64)));
+    }
+    expect(texts).toContain("Outside");
   });
 
   test("an .odt has versions too", async () => {
