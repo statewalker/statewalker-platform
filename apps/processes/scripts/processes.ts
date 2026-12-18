@@ -1,9 +1,10 @@
 // The processes application on every host (statewalker-root#792): statewalker-fsm's explorer
-// end-to-end tests on the fragment's engine (statewalker-root#785), as step 18 of the scenario
-// (scripts/scenario.ts, through each host's edge and view hub) and, in the browser host, as
-// step 28: the page driven by clicks (`processesPageChecks`). Each check names the test of
-// statewalker-fsm's apps/fsm-process-explorer/test/e2e.test.ts it ports (the debugger's
-// "cancels a live run" too); test/processes-app.test.ts holds them in process.
+// end-to-end tests on the fragment's engine (statewalker-root#785), through each host's edge and
+// view hub (`processesSteps`, scripts/run.ts <host>; step 18 of apps/platform-model's scenario
+// until statewalker-platform#338) and, in the browser host, the page driven by clicks
+// (`processesPageChecks`). Each check names the test of statewalker-fsm's
+// apps/fsm-process-explorer/test/e2e.test.ts it ports (the debugger's "cancels a live run" too);
+// tests/processes-app.test.ts holds them in process.
 
 import assert from "node:assert/strict";
 import { gunzipSync, inflateRawSync } from "node:zlib";
@@ -32,7 +33,7 @@ const RUNS = "fsm-runs-alice";
 
 type Rt = (name: string, method: string, ...args: unknown[]) => Promise<Json>;
 
-/** Step 18: the explorer's tests on this host, as alice (the runtime's owner); with the edge, a
+/** The explorer's tests on this host, as alice (the runtime's owner); with the edge, a
  * writer and a reader too. `restart` puts every object to sleep, as the host restarts. */
 export async function processesSteps({
   rt,
@@ -360,10 +361,10 @@ export async function processesSteps({
   }
 }
 
-/** Step 28: the processes application's page on the browser host, driven by clicks (the
+/** The processes application's page on the browser host, driven by clicks (the
  * explorer's tests as a person runs them). `origin` serves the page; the tab runs CellB. */
 export async function processesPageChecks(browser: Browser, origin: string, shots: string) {
-  console.log("\n28. The processes application in the page, driven by clicks (#792)");
+  console.log("\nThe processes application in the page, driven by clicks (#792)");
   const page = await (await browser.newContext()).newPage();
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));

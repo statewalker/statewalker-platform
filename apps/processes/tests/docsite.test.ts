@@ -11,8 +11,8 @@ import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { localHost } from "@statewalker/core.host.node";
 import { ImportRun, ListRuns, OpenDebugger, OpenRun } from "@statewalker/fragment.fsm-process/api";
 import { expect, test } from "vitest";
-import { catalog } from "../apps/catalog.ts";
-import { processExamplesApp } from "../apps/processes.ts";
+import { processExamplesApp } from "../application.ts";
+import { catalog } from "../catalog.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;

@@ -114,17 +114,8 @@ Node, CellB in a browser tab, and the Cloudflare deployment under `wrangler dev`
     answers 404. The rest is tested in process (`test/access.test.ts`): roles and teams, path rules
     for the runtime and per project, the files commands walking a caller's guarded storage, an
     instance's `access/check`, the safety net over replies and view frames, consent per runtime.
-18. **The processes application** (statewalker/statewalker-root#792, [scripts/processes.ts](scripts/processes.ts)):
-    statewalker-fsm's explorer tests on the fragment's engine (statewalker-fsm's, #785), in
-    `alice/processes`: the library, a Start form refusing an empty required parameter, a run
-    started; its request approved; another declined with a reason; one terminated, one cancelled;
-    the runs kept across a new connection; a run left running by a restart, then answered; a run
-    that sleeps through a restart, woken by its instance's alarm; Expense's questions, a file
-    refused then one uploaded, its summary read, approved; Pair's sub-processes; the debugger's
-    panels (#786): Steps started paused from its definition, stepped, stopped at a breakpoint with
-    a watch and a console query, then run to its end; with an edge, a writer may not terminate and
-    a reader may not start; then the examples application's Triage, its agent's question
-    answered. Below, "The processes application", says what is ported and what is not.
+
+The processes application's part (step 18 until statewalker-platform#338) is apps/processes'.
 
 In the browser run, the Files application's page is then driven by clicks, with an agent
 connected to the same runtime (steps 16–22):
@@ -149,61 +140,8 @@ connected to the same runtime (steps 16–22):
 
 The sandbox's and PeerShare's scenarios are apps/sandbox's and apps/peershare's (statewalker-platform#338).
 
-Then (step 28) the processes application's page (`?app=org.statewalker.app.processes`) by
-clicks: the library in the left column, an empty title refused in the Start form, a run started,
-its request approved in the run's view and the runs list following, another declined with a
-reason, Terminate behind its AlertDialog, and the runs kept across a reload; then Expense by
-clicks (its questions, a receipt uploaded, the summary previewed, approved) and the debugger from
-View › Debugger (Steps started paused, Step into, the Data panel following).
-
 Screenshots go to `data/browser.png`, `data/browser-phone.png`, `data/browser-pdf.png`,
-`data/files-*.png`, `data/processes.png` and `data/processes-debugger.png`.
-
-## The processes application
-
-`processesApp` (`apps/processes.ts`, `org.statewalker.app.processes`) is statewalker-fsm's
-`apps/fsm-process-explorer` and `apps/fsm-process-debugger` as one application on the platform
-(statewalker/statewalker-root#792; one application, decided on #645 Q2): the workbench and the
-fragment [org.statewalker.fsm-process](../../fragments/org.statewalker.fsm-process).
-The fragment runs statewalker-fsm's engine (#785), and the debugger's panels are workbench views
-(#786). `processExamplesApp` (`org.statewalker.app.process-examples`) is the same application on
-the fragment's `examples` library set: fsm.process's example processes, their agents played by
-their scripted stand-ins, and DocSite's registered run, imported with `import-run`.
-
-Ported, on the fragment's engine and statewalker-fsm's apps' processes (and the fragment's own
-`review` and `greet`), each test named after the one it ports: in process in
-[test/processes-app.test.ts](test/processes-app.test.ts), on every host as step 18, and in the
-browser's page by clicks as step 28.
-
-| statewalker-fsm test | Here |
-|---|---|
-| explorer: lists the library and starts a process from a form generated from its parameter schema | ported (a required parameter refused) |
-| explorer: answers requests of every kind: questions, files, approval, with a file preview | ported (Expense: its questions, a file refused then one uploaded, the summary previewed, approved; its files downloaded as a zip and a tar.gz archive) |
-| explorer: downloads an ended run's files once its views are gone (a restart) | ported (the zip archive, after every object slept) |
-| explorer: declines a request with a reason | ported (review and Expense) |
-| explorer: shows a run's sub-processes, each with its own request to answer | ported (Pair) |
-| explorer: shows a run in the graph view, its active state highlighted | ported as the run's model: its chart and the token's path (the page lists the active states; no graph is drawn) |
-| explorer: terminates a run | ported (an owner's act; Terminate behind an AlertDialog) |
-| explorer: keeps its runs across a reload | ported |
-| explorer: resumes the runs left running by a restart, so their requests can be answered | ported (every object put to sleep) |
-| explorer: keeps no git reflog in its run repositories; skips a run another tab advances (Web Locks) | out of scope: the browser page's own engine on OPFS (statewalker-fsm's libraries); here the engine is the fragment instance's, one per app runtime, its lock the instance |
-| debugger: opens a definition without a run, its chart and no history; Start paused opens the run paused | ported |
-| debugger: drives Run control at the live edge, and moves the cursor behind it | ported |
-| debugger: goes live again from behind the edge, and runs the run to its end | ported |
-| debugger: stops at a breakpoint, shows watches, and evaluates the console | ported |
-| debugger: answers a run's request from the debugger, and the run goes on | ported (the request answered on the run's view) |
-| debugger: downloads an instance's files as they were at a history entry | ported (the zip archive at each history entry) |
-| debugger: reopens a run left waiting after its engine restarted, and the run goes on | ported |
-| debugger: restarts from the cursor: the alternative run opens, live | ported |
-| debugger: cancels a live run; terminates a live run | ported |
-| debugger: opens finished runs read-only, after a reload too; moves the cursor of a finished run with the commands, after a reload too | ported |
-| debugger: shows a run's sub-processes in the run tree, and the picked one's data | ported (Trio) |
-| debugger: groups a run's many sub-processes in the run tree and the timeline | ported (Crowd) |
-| debugger: places each panel in a tab of its own, all following the picked state | ported (each panel a workbench view) |
-| debugger: builds every control from the shared components (three tests) | out of scope: they test statewalker-fsm's own renderer; the fragment's panels are its own, on the shadcn kit (`tests/client.test.tsx`) |
-| explorer and debugger: `examples.test.ts` (each example runs to its end, answered in the Requests panel) | ported in [test/process-examples.test.ts](test/process-examples.test.ts), on the examples application (the fragment's `examples` set; agents played by their scripted stand-ins); Triage on every host too |
-| debugger: `docsite.test.ts` (DocSite's registered run: a breakpoint on a section's Draft, failed sections parked and retried, the publish approval, back on the timeline and restart) | ported in [test/docsite.test.ts](test/docsite.test.ts) (the registered run imported with `import-run`), in process; its "zooms the timeline, and no two labels on a row overlap" tests statewalker-fsm's own timeline renderer, not ported |
-
+and `data/files-*.png`.
 
 ## How to run it
 
@@ -224,8 +162,6 @@ node scripts/run.ts serve browser 8080   # the page for a person: http://127.0.0
                                          # (all of it in the tab; ?runtime=… picks another runtime)
 node scripts/run.ts serve node 8080      # the same page on the Node host: http://127.0.0.1:8080/
                                          # (kept in data/serve-node: a restart keeps users and mounts)
-                                         # ?runtime=alice/processes&app=org.statewalker.app.processes:
-                                         # the processes application (the FSM process explorer)
 
 node scripts/build.ts cloudflare   # only the Cloudflare deployment, in cloudflare/ (below)
 

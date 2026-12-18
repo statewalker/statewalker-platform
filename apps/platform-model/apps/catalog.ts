@@ -1,11 +1,10 @@
 // PROTOTYPE: what this host can run: the applications and every fragment, bundled with the Worker.
 // The applications move to folders of their own, apps/<name> (statewalker-platform#338): the
 // assistant is apps/assistant, the chat apps/chat,
-// PeerShare apps/peershare, the sandbox apps/sandbox.
+// PeerShare apps/peershare, the sandbox apps/sandbox, the processes
+// apps/processes.
 
 import { newCatalog } from "@statewalker/core.kernel";
-import fsmProcess from "@statewalker/fragment.fsm-process";
-import fsmProcessTexts from "@statewalker/fragment.fsm-process.l10n";
 import image from "@statewalker/fragment.image";
 import imageTexts from "@statewalker/fragment.image.l10n";
 import javascript from "@statewalker/fragment.javascript";
@@ -29,7 +28,6 @@ import workbench from "@statewalker/system.workbench";
 import workbenchTexts from "@statewalker/system.workbench.l10n";
 import { filesApp } from "./files.ts";
 import { notesApp } from "./notes.ts";
-import { processExamplesApp, processesApp } from "./processes.ts";
 
 /** The languages, one translation sidecar per fragment: a runtime loads those of its fragments. */
 const sidecars = [
@@ -41,11 +39,10 @@ const sidecars = [
   l10nTexts,
   s3Texts,
   workbenchTexts,
-  fsmProcessTexts,
 ];
 
 export const catalog = newCatalog(
-  [notesApp, filesApp, processesApp, processExamplesApp],
+  [notesApp, filesApp],
   [
     files,
     l10n,
@@ -58,7 +55,6 @@ export const catalog = newCatalog(
     pdf,
     s3,
     peers,
-    fsmProcess,
     notes,
     notesExport,
     ...sidecars,

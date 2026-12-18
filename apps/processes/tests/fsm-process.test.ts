@@ -19,14 +19,16 @@ import {
 } from "@statewalker/fragment.fsm-process/api";
 import { SetSetting } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
-import { catalog } from "../apps/catalog.ts";
+import { processesApp } from "../application.ts";
+import { catalog } from "../catalog.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;
-const FSM = "org.statewalker.fsm-process";
 
-/** A host with `owner`'s runtime `RT` of the notes application plus the fragment, and calls of
- * the edge's API under a token. */
+/** A host with `owner`'s runtime `RT` of the processes application (the workbench and the
+ * fragment), and calls of the edge's API under a token. Moved from apps/platform-model, where the
+ * runtime was the notes application with the fragment added (statewalker-platform#338); adding a
+ * fragment to a running application is the notes application's scenario's. */
 async function setup(RT: string, owner: string) {
   const h = localHost(catalog, { debug: true });
   const call = async (token: string, method: string, ...args: unknown[]) => {
@@ -43,8 +45,7 @@ async function setup(RT: string, owner: string) {
   const created = await call(token, "create", {
     id: RT,
     owner,
-    application: "org.statewalker.app.notes",
-    overlay: { add: [FSM] },
+    application: processesApp.id,
   });
   expect(created.status).toBe(200);
   return { h, call, token };
@@ -183,8 +184,7 @@ test("members by level: a reader sees, a writer starts and cancels only its own 
   const created = await call(alice, "create", {
     id: RT,
     owner: "alice",
-    application: "org.statewalker.app.notes",
-    overlay: { add: [FSM] },
+    application: processesApp.id,
   });
   expect(created.status).toBe(200);
   expect((await call(alice, "share", "bob", "write")).status).toBe(200);

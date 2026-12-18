@@ -104,6 +104,12 @@ jobs:
         include:
           - { app: peershare, host: browser }
           - { app: sandbox, host: browser }
+          - { app: processes, host: node }
+          - { app: processes, host: workerd }
+          - { app: processes, host: cellb }
+          - { app: processes, host: bun }
+          - { app: processes, host: browser }
+          - { app: processes, host: cloudflare }
     defaults:
       run:
         working-directory: apps/${{ matrix.app }}

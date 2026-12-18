@@ -1,12 +1,12 @@
 // The platform model's cross-host scenario: `node scripts/run.ts node|workerd|cloudflare|cellb|bun|browser`,
 // on @statewalker/devkit.app-shell.node's hosts (`runOnHost`: how each host starts, sleeps and is
 // reached; statewalker-platform#338). Every host runs scripts/scenario.ts; the browser host then
-// drives the page by clicks (the files app, phones, attach, apps/files' data and the processes
-// application).
+// drives the page by clicks (the files app, phones, attach and apps/files' data).
 //
 // `node scripts/run.ts serve <node|cellb|browser> [port]` serves the page (web/) for a person:
 // node and cellb answer /api on this server; `browser` serves only files, the tab runs CellB.
-// PeerShare and the sandbox are apps/peershare and apps/sandbox (statewalker-platform#338).
+// PeerShare, the sandbox and the processes are apps/peershare, apps/sandbox and apps/processes
+// (statewalker-platform#338).
 
 import { createRequire } from "node:module";
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
@@ -89,7 +89,6 @@ const runBrowser = () =>
 
 async function pageChecks(connect: HostRun["connect"], { browser, page, open }: HostPage) {
   const { phoneChecks } = await import("./phone.ts");
-  const { processesPageChecks } = await import("./processes.ts");
   console.log(
     "\n16. The files app in the page, driven by clicks, and an agent on the same runtime",
   );
@@ -598,7 +597,6 @@ async function pageChecks(connect: HostRun["connect"], { browser, page, open }: 
   await phoneChecks(browser, "http://127.0.0.1:8798", `${root}data/`);
   await attachChecks(browser);
   await filesAppDataChecks(browser);
-  await processesPageChecks(browser, "http://127.0.0.1:8798", `${root}data/`);
   console.log(
     "   screenshots: data/browser.png, data/browser-phone.png, data/browser-pdf.png\n\nOK: the page works",
   );

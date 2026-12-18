@@ -19,8 +19,8 @@ import {
 } from "@statewalker/fragment.fsm-process/api";
 import { answerScriptPlayer, decodeAnswerScript } from "@statewalker/fsm.process";
 import { describe, expect, test } from "vitest";
-import { catalog } from "../apps/catalog.ts";
-import { processExamplesApp } from "../apps/processes.ts";
+import { processExamplesApp } from "../application.ts";
+import { catalog } from "../catalog.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;
