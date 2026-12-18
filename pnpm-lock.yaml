@@ -3011,6 +3011,9 @@ importers:
       '@statewalker/fragment.notes':
         specifier: workspace:^
         version: link:../org.statewalker.notes
+      '@statewalker/system.jobs':
+        specifier: workspace:^
+        version: link:../system.jobs
       '@statewalker/system.l10n':
         specifier: workspace:^
         version: link:../system.l10n
