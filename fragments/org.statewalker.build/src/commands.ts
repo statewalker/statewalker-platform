@@ -89,7 +89,18 @@ export const commands = () => [
         : await visibleProjects(scope);
       const all = await b.projects();
       const own = projects.map((p) => all.find((a) => a.uri === p.uri) ?? p);
-      return { builds: (await b.load(b.entriesOf(own))).map((e) => ({ ...e.info })) };
+      // its counts as the caller reads the problems: one about a file hidden from them is not
+      // counted (#373: a count alone would tell them that file exists)
+      return {
+        builds: (await b.load(b.entriesOf(own))).map((e) => {
+          const seen = b.problemsFor([e], scope);
+          return {
+            ...e.info,
+            problems: seen.length,
+            errors: seen.filter((p) => p.severity === "error").length,
+          };
+        }),
+      };
     },
     "Build: Status",
   ),

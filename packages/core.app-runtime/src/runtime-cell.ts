@@ -1731,7 +1731,14 @@ export class RuntimeCell {
     const before = config.rules ?? [];
     config.rules = clean;
     this.kv.put("config", config);
-    this.#rulesChanged([...before, ...clean]);
+    // only the rules that changed: one kept as it was changes nothing
+    const key = (r: PathRule) => JSON.stringify(r);
+    const was = new Set(before.map(key));
+    const now = new Set(clean.map(key));
+    this.#rulesChanged([
+      ...before.filter((r) => !now.has(key(r))),
+      ...clean.filter((r) => !was.has(key(r))),
+    ]);
     return clean;
   }
 
@@ -1748,10 +1755,19 @@ export class RuntimeCell {
       const base = resourceOf(r.path);
       const at = base.indexOf("*");
       const folder = (at < 0 ? base : base.slice(0, base.lastIndexOf("/", at))).replace(/\/+$/, "");
-      if (!folder.includes("://")) continue;
-      uris.add(folder);
+      // a glob from the mount on (`resource://*/…`) may name any project
+      const all = !folder.includes("://") || /^[\w+.-]+:\/\/$/.test(`${folder}/`);
+      if (!all) uris.add(folder);
+      // the projects under it, and the one holding it: a rule on a project's output folder
+      // is no change of its sources, which the root reports
       for (const p of ws.projects())
-        if (p.root.startsWith(`${folder}/`) || p.root === folder) uris.add(p.root);
+        if (
+          all ||
+          p.root === folder ||
+          p.root.startsWith(`${folder}/`) ||
+          folder.startsWith(`${p.root}/`)
+        )
+          uris.add(p.root);
     }
     for (const uri of uris) ws.changed(uri);
   }
