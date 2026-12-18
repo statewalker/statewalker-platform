@@ -28,7 +28,8 @@ Its page opens on the explorer, with a new runtime's first files in it.
 - [at start](tests/screenshots/1-start.png): the explorer, a new runtime's first files;
 - [in use](tests/screenshots/2-in-use.png): a note in the Markdown editor, its properties beside;
 - [an image](tests/screenshots/3-image.png) in its viewer;
-- [at phone width](tests/screenshots/4-phone.png).
+- [at phone width](tests/screenshots/4-phone.png);
+- [rich text](tests/screenshots/5-rich-text.png): a note in the Portable Text editor, its toolbar the kit's Toolbar.
 
 Every view is a view object of the runtime. The explorer is drawn from A2UI with the page's tree;
 the editors and viewers are drawn by their fragments' client halves (CodeMirror, the image, the
