@@ -50,7 +50,17 @@ import {
 } from "@statewalker/core.page.browser";
 import { DIALOGS_VIEW_PREFIX, ShowWorkbench } from "@statewalker/system.workbench/api";
 import type { PointMenuEntry } from "@statewalker/ui.view.shadcn";
-import { Badge, Button, cn, fileIconName, Icon, setAssetBase } from "@statewalker/ui.view.shadcn";
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+  Badge,
+  Button,
+  cn,
+  fileIconName,
+  Icon,
+  setAssetBase,
+} from "@statewalker/ui.view.shadcn";
 import { ClientStub, type Port } from "@statewalker/webrun-views";
 import {
   type SurfaceMirror,
@@ -678,6 +688,29 @@ export interface PageStart {
 
 /** Starts the page: connects to its app runtime (creating it, seeded, when it does not exist),
  * serves this browser's storages to it, and draws every surface its view hub sends. */
+/** Why the page did not start, drawn in place of the workbench (it never drew: `boot` draws last). */
+function Failure({ error }: { error: unknown }) {
+  const t = useT();
+  // the host's failure arrives as its stack: its first line, without the error's name
+  const message = String((error as Error)?.message ?? error)
+    .split("\n")[0]
+    ?.replace(/^\w*Error: /, "");
+  return (
+    <div className="flex h-dvh items-start justify-center p-6">
+      <Alert variant="destructive" className="max-w-xl">
+        <Icon name="alert" />
+        <AlertTitle>{t("failure.title", "The application did not start")}</AlertTitle>
+        <AlertDescription>{message}</AlertDescription>
+      </Alert>
+    </div>
+  );
+}
+
+function showFailure(error: unknown) {
+  const root = document.getElementById("root") as HTMLElement;
+  if (!root.hasChildNodes()) createRoot(root).render(<Failure error={error} />);
+}
+
 export function startPage({
   base,
   runtime,
@@ -704,7 +737,12 @@ export function startPage({
       },
       send: (id: number, data: string) => bridged[id]?.postMessage(data),
       handles: folderHandles,
-      booted: BOOT ? boot(onCreate, afterStart) : Promise.resolve(),
+      booted: BOOT
+        ? boot(onCreate, afterStart).catch((e) => {
+            showFailure(e);
+            throw e;
+          })
+        : Promise.resolve(),
     },
   });
 }
