@@ -1839,6 +1839,12 @@ importers:
       '@codemirror/view':
         specifier: 'catalog:'
         version: 6.43.15
+      '@statewalker/core.app-runtime':
+        specifier: workspace:^
+        version: link:../../packages/core.app-runtime
+      '@statewalker/core.host.node':
+        specifier: workspace:^
+        version: link:../../packages/core.host.node
       '@testing-library/react':
         specifier: 'catalog:'
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -1885,6 +1891,15 @@ importers:
         specifier: workspace:^
         version: link:../system.l10n
     devDependencies:
+      '@statewalker/core.app-runtime':
+        specifier: workspace:^
+        version: link:../../packages/core.app-runtime
+      '@statewalker/core.host.node':
+        specifier: workspace:^
+        version: link:../../packages/core.host.node
+      '@statewalker/system.workbench':
+        specifier: workspace:^
+        version: link:../system.workbench
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.4
