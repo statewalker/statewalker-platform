@@ -1,4 +1,4 @@
-// `node:assert/strict` for this site's tab, the two functions the template's scenario uses
+// `node:assert/strict` for this site's tab, the functions the template's scenario uses
 // (apps/template/scripts/scenario.ts): site.json `aliases` gives it to the scenario in place of
 // Node's, so the scenario the CI runs on every host runs in the page unchanged.
 
@@ -22,6 +22,13 @@ function deepEqual(actual: unknown, expected: unknown, message?: string): void {
     );
 }
 
+function equal(actual: unknown, expected: unknown, message?: string): void {
+  if (!Object.is(actual, expected))
+    throw new Error(
+      message ?? `Expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`,
+    );
+}
+
 async function rejects(promise: Promise<unknown>, error: RegExp, message?: string) {
   try {
     await promise;
@@ -33,6 +40,6 @@ async function rejects(promise: Promise<unknown>, error: RegExp, message?: strin
   throw new Error(message ?? `Expected a rejection matching ${error}`);
 }
 
-const assert = { deepEqual, rejects };
+const assert = { deepEqual, equal, rejects };
 export default assert;
-export { deepEqual, rejects };
+export { deepEqual, equal, rejects };
