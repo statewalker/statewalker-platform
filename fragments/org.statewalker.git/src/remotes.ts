@@ -70,11 +70,18 @@ async function checkedRemote(git: Git, name: string): Promise<void> {
   for (const url of [...config.urls, ...config.pushUrls]) assertRemoteUrl(url);
 }
 
-/** A token (a `vault:` one filled from the owner's vault), as transport credentials. */
+/** A token as transport credentials. A `vault:<key>` one is the owner's vault's secret, which the
+ * vault hands to whoever asks: only the owner themselves (not their agent) may name one, else any
+ * member could send the owner's secrets to a server of theirs (gate of #344). */
 async function credentialsOf(scope: CommandScope, token?: string) {
   if (!token) return undefined;
-  const value = isVaultRef(token) ? await scope.workspace.require(Vault).fill(token) : token;
-  return { token: String(value) };
+  if (!isVaultRef(token)) return { token };
+  if (scope.caller) {
+    const who = scope.runtime.principal({ caller: scope.caller });
+    if (who.level !== "admin" || who.agent !== undefined)
+      throw new AuthError(403, "Only the runtime's owner names a vault secret as a token");
+  }
+  return { token: String(await scope.workspace.require(Vault).fill(token)) };
 }
 
 async function currentBranch(git: Git): Promise<string> {

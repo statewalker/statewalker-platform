@@ -99,12 +99,14 @@ export function resourceOf(uri: string): string {
 
 const escapeRegExp = (s: string) => s.replace(/[.+^${}()|[\]\\]/g, "\\$&");
 
-/** A pattern's test of one URI: a glob matches the URI or one of its ancestors; a plain URI
- * matches itself and what is under it (boundary-aware: `…/priv` is not `…/private`). */
-function matcher(pattern: string): (uri: string) => boolean {
+/** Where a pattern matches a URI (a glob: the URI or one of its ancestors; a plain URI: itself
+ * and what is under it, boundary-aware: `…/priv` is not `…/private`): the length of the shortest of the URI and its ancestors it
+ * matches (the folder the rule names, for that URI), -1 where it does not match. */
+function matchedAt(pattern: string): (uri: string) => number {
   const base = resourceOf(pattern);
   if (!base.includes("*"))
-    return (uri) => uri === base || uri.startsWith(base.endsWith("/") ? base : `${base}/`);
+    return (uri) =>
+      uri === base || uri.startsWith(base.endsWith("/") ? base : `${base}/`) ? base.length : -1;
   const re = new RegExp(
     `^${base
       .split("**")
@@ -112,9 +114,12 @@ function matcher(pattern: string): (uri: string) => boolean {
       .join(".*")}$`,
   );
   return (uri) => {
-    for (let at = uri.length; at > 0; at = uri.lastIndexOf("/", at - 1))
-      if (re.test(uri.slice(0, at))) return true;
-    return false;
+    const start = uri.indexOf("://") + 3;
+    for (let at = uri.indexOf("/", start); ; at = uri.indexOf("/", at + 1)) {
+      const end = at < 0 ? uri.length : at;
+      if (re.test(uri.slice(0, end))) return end;
+      if (at < 0) return -1;
+    }
   };
 }
 
@@ -122,13 +127,14 @@ interface Compiled {
   length: number;
   mode: PathMode;
   test: (uri: string) => boolean;
+  /** Where it matches a URI (`matchedAt`). */
+  at: (uri: string) => number;
 }
 
-const compiled = (r: PathRule): Compiled => ({
-  length: resourceOf(r.path).length,
-  mode: r.mode,
-  test: matcher(r.path),
-});
+const compiled = (r: PathRule): Compiled => {
+  const at = matchedAt(r.path);
+  return { length: resourceOf(r.path).length, mode: r.mode, test: (uri) => at(uri) >= 0, at };
+};
 
 const compile = (rules: readonly PathRule[]): Compiled[] =>
   rules
@@ -147,8 +153,10 @@ const compile = (rules: readonly PathRule[]): Compiled[] =>
  * 2. for an agent (`subject.agent`), the owner's rules again with those for agents, the most
  *    specific winning, and never above layer 1: an agent never gets more than its user;
  * 3. every default rule that names the subject and matches lowers it further, unless an owner's
- *    rule of the same audience (for agents, or not) matches too: the owner's rules come first, and
- *    their grant to agents lifts a default for agents. A default never raises anything.
+ *    rule of the same audience (for agents, or not) names what the default names there, or
+ *    something under it: the owner's grant to agents (`resource://p/.git`) lifts a default for
+ *    agents; a broader rule (`resource://p`), even one that narrows, does not. A default never
+ *    raises anything.
  */
 export function pathAccess(
   rules: readonly PathRule[],
@@ -175,8 +183,13 @@ export function pathAccess(
       if (a) access = lower(access, a.mode);
     }
     for (const d of fallback) {
-      if (!d.test(resource)) continue;
-      if (first(d.agent ? ownAgent : user, resource)) continue;
+      const at = d.at(resource);
+      if (at < 0) continue;
+      // lifted only by an owner's rule of the same audience that names what the default names,
+      // or something under it (`resource://p/.git` lifts `**/.git` there): a broader rule, even
+      // one that narrows (`resource://p` read-only for agents), leaves the default in place
+      const own = (d.agent ? ownAgent : user).find((r) => r.at(resource) >= at);
+      if (own) continue;
       access = lower(access, d.mode);
     }
     return access;

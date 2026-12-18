@@ -214,9 +214,10 @@ export const checkpointCommands = (f: Link) => {
     provide(AgentRunHooks, {
       level: "workspace",
       create: (workspace: Workspace) => ({
-        async before(run: { text: string }) {
+        async before(run: { text: string; user?: string }) {
           if ((await f.setting(workspace, "checkpoints")) === false) return;
-          const message = `Before the agent: ${run.text.replace(/\s+/g, " ").trim().slice(0, 72)}`;
+          // the prompt stays out: every member who reads the checkpoints sees their messages
+          const message = run.user ? `Before an agent run of ${run.user}` : "Before an agent run";
           // every mount: its whole storage, whatever projects it holds
           for (const mount of workspace.projects())
             await takeCheckpoint(storage, projectOf({ workspace }, mount.name), message);

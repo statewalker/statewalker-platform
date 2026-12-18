@@ -110,3 +110,21 @@ test("a remote on the host's own files is refused, however it was named", async 
   expect((await run(alice, Push, { project: "p", remote: "local" })).status).toBe(403);
   expect((await run(alice, Pull, { project: "p", remote: "local" })).status).toBe(403);
 });
+
+test("a vault secret is the owner's to name as a token: an editor's or an agent's is refused (gate)", async () => {
+  const { dir } = await served();
+  const { h, alice, bob, agent, ok, run } = await start([onDisk(dir)]);
+  await ok(alice, AddRemote, { project: "p", name: "x", url: "https://example.invalid/r.git" });
+  const leak = { project: "p", remote: "x", token: "vault:org.statewalker.model-proxy/api-key" };
+  const byBob = await run(bob, Push, leak);
+  expect(byBob.status).toBe(403);
+  expect(byBob.error).toMatch(/owner names a vault secret/);
+  expect((await run(bob, Pull, leak)).status).toBe(403);
+  // the owner's own agent, even granted `.git`, names no vault secret
+  await h.api("runtime", "alice/git", "setRules", [
+    { path: "resource://p/.git", mode: "write", agent: true },
+  ]);
+  const byAgent = await run(agent, Push, leak);
+  expect(byAgent.status).toBe(403);
+  expect(byAgent.error).toMatch(/owner names a vault secret/);
+});

@@ -107,6 +107,23 @@ describe("a fragment's default rules", () => {
     expect(at([broad], aliceAgent, `${GIT}/HEAD`, [hideGit])).toBe("hidden");
   });
 
+  test("a broader owner's rule for agents, even one that narrows, leaves the default (gate #344)", () => {
+    const readOnly: PathRule = { path: "resource://p", mode: "read", agent: true };
+    expect(at([readOnly], aliceAgent, `${GIT}/config`, [hideGit])).toBe("hidden");
+    expect(at([readOnly], aliceAgent, "resource://p/a.txt", [hideGit])).toBe("read");
+    const everywhere: PathRule = { path: "resource://**", mode: "write", agent: true };
+    expect(at([everywhere], aliceAgent, `${GIT}/HEAD`, [hideGit])).toBe("hidden");
+    // a grant under the defaulted folder lifts it there only
+    const config: PathRule = { path: `${GIT}/config`, mode: "read", agent: true };
+    expect(at([config], aliceAgent, `${GIT}/config`, [hideGit])).toBe("read");
+    expect(at([config], aliceAgent, `${GIT}/HEAD`, [hideGit])).toBe("hidden");
+    // a glob grant naming the same folder lifts it too
+    const globGrant: PathRule = { path: "resource://*/.git", mode: "read", agent: true };
+    expect(at([globGrant], aliceAgent, `${GIT}/HEAD`, [hideGit])).toBe("read");
+    expect(at([globGrant], aliceAgent, "resource://notes/.git/HEAD", [hideGit])).toBe("read");
+    expect(at([globGrant], aliceAgent, "resource://notes/sub/.git/HEAD", [hideGit])).toBe("hidden");
+  });
+
   test("a grant never gives the agent more than its user", () => {
     const rules = rulesOf(
       { path: GIT, mode: "read", user: "alice" },
