@@ -30,9 +30,7 @@
               "add": [],
               "exclude": []
             },
-            "mounts": [
-              "notes"
-            ],
+            "mounts": ["notes"],
             "projects": []
           }
         }
@@ -87,10 +85,7 @@
       "path": "/runtimes/alice/template/api/run",
       "body": {
         "name": "alice/template",
-        "args": [
-          "org.statewalker.hello/greetings",
-          {}
-        ]
+        "args": ["org.statewalker.hello/greetings", {}]
       },
       "answer": {
         "status": 200,
@@ -240,9 +235,7 @@
                       "description": "The last log stamp read: only the lines after it"
                     }
                   },
-                  "required": [
-                    "job"
-                  ],
+                  "required": ["job"],
                   "additionalProperties": false
                 }
               },
@@ -258,9 +251,7 @@
                       "description": "The job's id, as the command that started it gave it"
                     }
                   },
-                  "required": [
-                    "job"
-                  ],
+                  "required": ["job"],
                   "additionalProperties": false
                 }
               },
@@ -276,9 +267,7 @@
                       "description": "Who to greet (1 to 100 characters)"
                     }
                   },
-                  "required": [
-                    "name"
-                  ],
+                  "required": ["name"],
                   "additionalProperties": false
                 }
               },
@@ -308,10 +297,7 @@
                       "description": "How long to wait first (1 to 3600 seconds)"
                     }
                   },
-                  "required": [
-                    "name",
-                    "seconds"
-                  ],
+                  "required": ["name", "seconds"],
                   "additionalProperties": false
                 }
               },
@@ -327,9 +313,7 @@
                       "description": "The job's id, as greet-later gave it"
                     }
                   },
-                  "required": [
-                    "job"
-                  ],
+                  "required": ["job"],
                   "additionalProperties": false
                 }
               }
@@ -379,10 +363,7 @@
       "path": "/runtimes/alice/template/api/run",
       "body": {
         "name": "alice/template",
-        "args": [
-          "org.statewalker.hello/show",
-          {}
-        ]
+        "args": ["org.statewalker.hello/show", {}]
       },
       "answer": {
         "status": 200,
