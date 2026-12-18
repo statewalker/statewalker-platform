@@ -69,8 +69,9 @@ export const attenuate = (token: string, code: string, params?: Datalog["params"
     .toBase64();
 
 /** `token` narrowed for an agent acting for its user (statewalker/statewalker-root#858): one more
- * block with the fact `agent(<name>)`. The block adds no check, so the agent may run what its user
- * may; path rules for agents (`PathRule.agent`) and the fragments' defaults for agents then hold
+ * block with the fact `agent(<name>)`. The agent may run what its user may among the commands
+ * exposed to agents (`expose: ["agent"]`, statewalker/statewalker-platform#363: `authorized`
+ * refuses the others); path rules for agents (`PathRule.agent`) and the fragments' defaults for agents then hold
  * for it. No later block takes the fact away, so a token narrowed from it stays an agent's. */
 export const asAgent = (token: string, name: string): string =>
   attenuate(token, "agent({name});", { name });
@@ -235,9 +236,17 @@ export function authorized(
   const { user, teams, agent, verified } = verifyToken(token, publicKey, now);
   if (facts.revoked?.length && verified.isRevoked(new Set(facts.revoked)))
     throw new AuthError(401, "The token was revoked");
+  const c = facts.command;
+  // an agent runs only what is exposed to agents (statewalker/statewalker-platform#363): what its
+  // user may run otherwise is a person's, through a page, never a tool's
+  if (agent !== undefined && c && facts.operation === "run" && !c.expose.includes("agent"))
+    throw new AuthError(
+      403,
+      `${user}'s agent may not run ${c.id}: it is not exposed to agents`,
+      user,
+    );
   const code = new Datalog().add`runtime(${facts.runtime}); owner(${facts.owner});`
     .add`operation(${facts.operation}); needs(${facts.needs}); time(${new Date(now)});`;
-  const c = facts.command;
   if (c) {
     code.add`command(${c.id}); class(${c.id}, ${c.access});`;
     for (const e of c.expose) code.add`exposed(${c.id}, ${e});`;

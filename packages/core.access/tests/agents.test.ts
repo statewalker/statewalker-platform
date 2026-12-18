@@ -10,6 +10,7 @@ import {
   type Access,
   asAgent,
   attenuate,
+  authorized,
   hex,
   issueToken,
   type PathRule,
@@ -140,5 +141,24 @@ describe("a fragment's default rules", () => {
       { path: GIT, mode: "write", agent: true },
     );
     expect(at(rules, aliceAgent, `${GIT}/HEAD`, [hideGit])).toBe("read");
+  });
+});
+
+describe("an agent's commands (statewalker/statewalker-platform#363)", () => {
+  const facts = (expose: string[]) => ({
+    runtime: "alice/w",
+    owner: "alice",
+    operation: "run",
+    needs: "read" as const,
+    rights: {},
+    command: { id: "x/cmd", access: "read" as const, expose },
+  });
+  test("an agent runs only what is exposed to agents; its user runs anything", () => {
+    const token = issueToken(SECRET, "alice");
+    const agent = asAgent(token, "assistant");
+    expect(authorized(agent, PUBLIC, facts(["agent"])).agent).toBe("assistant");
+    expect(() => authorized(agent, PUBLIC, facts([]))).toThrow(/not exposed to agents/);
+    expect(() => authorized(agent, PUBLIC, facts(["mcp"]))).toThrow(/not exposed to agents/);
+    expect(authorized(token, PUBLIC, facts([])).user).toBe("alice");
   });
 });
