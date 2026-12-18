@@ -485,6 +485,7 @@ export class RuntimeCell {
     };
     this.#commit(config);
     await this.#index(owner, true);
+    this.kv.put("indexed", true);
     return config;
   }
 
@@ -708,6 +709,20 @@ export class RuntimeCell {
   /** Reads the user's mounts once a wake (before anything uses the workspace). */
   async #ready(): Promise<void> {
     if (!this.#mounts) await this.#refreshMounts();
+    if (!this.#indexChecked) await this.#backfillIndex();
+  }
+
+  #indexChecked = false;
+
+  /** A runtime made before its users' profiles indexed it (#315) is missing from host.json: once,
+   * on its first wake, it lists itself in its owner's and its members' profiles (#316). */
+  async #backfillIndex() {
+    this.#indexChecked = true;
+    const config = this.kv.get<RuntimeConfig>("config");
+    if (!config || this.kv.get("indexed")) return;
+    for (const who of [config.owner, ...Object.keys(config.access ?? {})])
+      await this.#index(who, true);
+    this.kv.put("indexed", true);
   }
 
   /** The projects declared: the configuration's, then (removed after the next release,
@@ -1257,6 +1272,7 @@ export class RuntimeCell {
       if (fragments.has(fragmentId))
         await this.#link(id, fragmentId)("import", [data, { mounts: config.mounts }]);
     await this.#index(owner, true);
+    this.kv.put("indexed", true);
     return config;
   }
 
