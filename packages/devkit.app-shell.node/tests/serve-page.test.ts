@@ -209,3 +209,54 @@ test("a host the page names is served from its own folder, at its root (a sessio
   expect((await get(`127.0.0.1:${port}`, "/")).body).toContain("<title>page</title>");
   expect((await get(`ps-ABC!.localhost:${port}`, "/")).body).toContain("<title>page</title>");
 });
+
+test("an application's hosting needs: COOP and COEP on the page, COEP and CORP on its frames", async () => {
+  const root = mkdtempSync(join(tmpdir(), "serve-page-"));
+  const shell = mkdtempSync(join(tmpdir(), "serve-shell-"));
+  mkdirSync(join(root, "web"), { recursive: true });
+  writeFileSync(join(root, "web/index.html"), "<!doctype html><title>t</title>");
+  writeFileSync(join(shell, "index.html"), "<!doctype html><title>shell</title>");
+  const serve = async (hosting?: { crossOriginIsolated?: boolean }) => {
+    const server = await servePage({
+      root,
+      port: 0,
+      fetch: async () => Response.json({ ok: true }),
+      hosts: [{ match: /^ps-[a-z0-9-]+\.localhost$/, root: shell }],
+      ...(hosting ? { hosting } : {}),
+    });
+    closing.push(server);
+    return (server.address() as AddressInfo).port;
+  };
+  const isolated = await serve({ crossOriginIsolated: true });
+  for (const path of ["/", "/api/runtime/run"]) {
+    const res = await fetch(`http://127.0.0.1:${isolated}${path}`);
+    expect(res.headers.get("cross-origin-opener-policy"), path).toBe("same-origin");
+    expect(res.headers.get("cross-origin-embedder-policy"), path).toBe("require-corp");
+  }
+  // a session origin the page frames (ps-<name>.localhost): its own COEP, and CORP for the page
+  const frame = await get(isolated, "ps-preview.localhost", "/");
+  expect(frame.headers["cross-origin-embedder-policy"]).toBe("require-corp");
+  expect(frame.headers["cross-origin-resource-policy"]).toBe("cross-origin");
+  const plain = await serve();
+  const res = await fetch(`http://127.0.0.1:${plain}/`);
+  expect(res.headers.get("cross-origin-opener-policy")).toBeNull();
+  expect(
+    (await get(plain, "ps-preview.localhost", "/")).headers["cross-origin-embedder-policy"],
+  ).toBeUndefined();
+});
+
+/** A GET with its own Host header (fetch does not let one set it). */
+function get(port: number, host: string, path: string) {
+  return new Promise<{ status: number; headers: Record<string, string | string[] | undefined> }>(
+    (resolve, reject) => {
+      import("node:http").then(({ request }) =>
+        request({ port, host: "127.0.0.1", path, headers: { host } }, (res) => {
+          res.resume();
+          res.on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers }));
+        })
+          .on("error", reject)
+          .end(),
+      );
+    },
+  );
+}

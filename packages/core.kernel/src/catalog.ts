@@ -30,6 +30,18 @@ export interface Application {
   /** Its initial layout: the views its page opens when it starts, in this order. A view whose
    * fragment the runtime does not run (removed, or excluded by an overlay) is skipped. */
   layout?: LayoutView[];
+  /** What every host serving its page must give it (statewalker/statewalker-root#859). */
+  hosting?: Hosting;
+}
+
+/** An application's hosting needs (the projects ADR's decision 14): what a host serving its page
+ * adds, whichever host it is (the Node page server, a deployment's static hosting). */
+export interface Hosting {
+  /** The page is cross-origin isolated (COOP `same-origin`, COEP `require-corp`): it may share
+   * WASM memory (`SharedArrayBuffer`), as Astro's compiler does. Every resource it loads from
+   * another origin must then allow it (CORS or CORP), and every frame it embeds (a session
+   * origin) must send COEP and CORP itself (`hostingHeaders(hosting, "frame")`). */
+  crossOriginIsolated?: boolean;
 }
 
 /** A named set of fragments and features, added or excluded in one step. */
@@ -89,3 +101,30 @@ export const applicationOf = (
 ): Application | undefined =>
   (ref.version && catalog.releases.get(`${ref.id}@${ref.version}`)) ||
   catalog.applications.get(ref.id);
+
+/** What a host serves for every application of its catalog: the union of their needs. */
+export function hostingOf(catalog: Catalog): Hosting {
+  const hosting: Hosting = {};
+  for (const app of catalog.releases.values())
+    if (app.hosting?.crossOriginIsolated) hosting.crossOriginIsolated = true;
+  return hosting;
+}
+
+/** The response headers that meet `hosting`'s needs: on the page (`page`, its documents and
+ * everything its origin serves), or on a document another origin serves for the page to frame
+ * (`frame`: a session origin, its shell and what its ServiceWorker answers). */
+export function hostingHeaders(
+  hosting: Hosting,
+  on: "page" | "frame" = "page",
+): Record<string, string> {
+  if (!hosting.crossOriginIsolated) return {};
+  return on === "page"
+    ? {
+        "cross-origin-opener-policy": "same-origin",
+        "cross-origin-embedder-policy": "require-corp",
+      }
+    : {
+        "cross-origin-embedder-policy": "require-corp",
+        "cross-origin-resource-policy": "cross-origin",
+      };
+}
