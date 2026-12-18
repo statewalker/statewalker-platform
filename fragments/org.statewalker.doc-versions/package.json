@@ -69,6 +69,7 @@
     "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/core.host.workerd": "workspace:^",
+    "@statewalker/db-sqlite-do": "catalog:",
     "@statewalker/webrun-biscuit": "catalog:platform",
     "@statewalker/webrun-files-mem": "catalog:",
     "@testing-library/react": "catalog:",

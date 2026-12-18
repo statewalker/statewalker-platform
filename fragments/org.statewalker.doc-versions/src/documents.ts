@@ -1,0 +1,95 @@
+// A document as the commands reach it for their caller (statewalker/statewalker-root#863): its
+// resource, its format (the resource's `DocumentFormat`, by its MIME type or extension), and the
+// caller's access. Everything is decided at the document's URI (read to list, compare and
+// download; write to save and restore), so a hidden document is a 404 that names nothing, and a
+// part at `<document URI>/<part path>`, so a path rule can hide a part (word/media/**): hidden
+// parts are left out of what a command reports, and a version holding one is never rebuilt for
+// that caller. Without a caller (the runtime's own work), everything.
+//
+// One operation at a time per document: they share its repository.
+
+import { AuthError } from "@statewalker/core.access";
+import { Access, type CommandScope, type Resource, type Workspace } from "@statewalker/core.kernel";
+import { FileContent } from "@statewalker/system.files/api";
+import { type FilesApi, tryReadFile } from "@statewalker/webrun-files";
+import { type FilesRpc, newFilesRpcClient } from "@statewalker/webrun-files-rpc";
+import { DocumentFormat, type DocumentFormatApi, type Parts } from "./api.js";
+import type { Link } from "./server.js";
+
+export interface Doc {
+  uri: string;
+  /** Its file's name ("report.docx"). */
+  name: string;
+  resource: Resource;
+  format: DocumentFormatApi;
+  workspace: Workspace;
+  /** Whether the caller sees a part. */
+  visible(path: string): boolean;
+}
+
+/** The instance's storage as a FilesApi in the runtime (each call goes to the instance). */
+export function storageOf(f: Link): FilesApi {
+  const rpc = new Proxy({} as FilesRpc, {
+    get:
+      (_, method) =>
+      (...args: unknown[]) =>
+        f.server.rpc(method as keyof FilesRpc, args),
+  });
+  return newFilesRpcClient({ rpc });
+}
+
+const queues = new WeakMap<Workspace, Map<string, Promise<unknown>>>();
+
+/** Runs `fn` after every earlier operation on the document `uri` has settled. */
+export function serial<T>(workspace: Workspace, uri: string, fn: () => Promise<T>): Promise<T> {
+  const byDoc = queues.get(workspace) ?? new Map<string, Promise<unknown>>();
+  queues.set(workspace, byDoc);
+  const before = byDoc.get(uri) ?? Promise.resolve();
+  const run = before.then(fn, fn);
+  byDoc.set(
+    uri,
+    run.catch(() => {}),
+  );
+  return run;
+}
+
+export const nameOf = (uri: string) => uri.slice(uri.lastIndexOf("/") + 1);
+
+/** The document `uri` for the scope's caller, who must `need` it there; an Error when no format
+ * takes it. */
+export function documentOf(scope: CommandScope, uri: unknown, need: "read" | "write"): Doc {
+  if (typeof uri !== "string" || !/^resource:\/\/[^/]+\/./.test(uri))
+    throw new Error("A document's URI is needed (resource://<project>/<path>)");
+  const { workspace, caller } = scope;
+  // first the caller's access: a hidden document is a 404 whatever else is true of it
+  if (caller) workspace.require(Access).assert(uri, need, { caller });
+  const resource = workspace.resource(uri);
+  const name = nameOf(uri);
+  const format = resource.get(DocumentFormat);
+  if (!format) throw new Error(`No document format takes ${name}`);
+  const access = caller ? workspace.require(Access).of({ caller }) : undefined;
+  return {
+    uri,
+    name,
+    resource,
+    format,
+    workspace,
+    visible: (path) => access?.(`${uri}/${path}`) !== "hidden",
+  };
+}
+
+/** The document's parts as its file holds them now (read from its storage, not the resource's
+ * cached content: a change from outside may not have reached the change stream yet). */
+export async function currentParts(doc: Doc): Promise<Parts> {
+  const { files, path } = doc.resource.require(FileContent);
+  const bytes = await tryReadFile(files, path);
+  if (!bytes) throw new Error(`No file ${doc.uri}`);
+  return doc.format.decompose(bytes);
+}
+
+/** Refuses (403) a version holding a part the caller may not see; names none of them. */
+export function assertWhole(doc: Doc, paths: Iterable<string>) {
+  for (const path of paths)
+    if (!doc.visible(path))
+      throw new AuthError(403, `A version of ${doc.name} holds parts you may not read`);
+}

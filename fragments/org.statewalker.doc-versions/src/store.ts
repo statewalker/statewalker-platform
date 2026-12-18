@@ -1,0 +1,186 @@
+// The versions of a document (statewalker/statewalker-root#863): a bare repository per document in
+// the fragment's instance storage, written as git's own layout (webrun-vcs' vcs-store-files), its
+// git directory named by the document's URI. A version is a commit whose tree is the document's
+// parts at their paths (real subtrees), so a part unchanged between versions is one blob, and a
+// part a version no longer has is gone from its tree. Nothing has a working tree: blobs, trees and
+// commits are written and read directly, and one branch, `versions`, is the history.
+//
+// It never touches a project's files or its `.git`: the parts are derived state (the projects
+// ADR's decision 4), and the user's `.git` keeps tracking the document as one file.
+
+import { type Commit, FileMode, type History } from "@statewalker/vcs-core";
+import { createGitFilesBackend } from "@statewalker/vcs-store-files";
+import type { FilesApi } from "@statewalker/webrun-files";
+import type { PartChange, PartInfo, Parts } from "./api.js";
+
+export const BRANCH = "refs/heads/versions";
+
+/** A part as a tree holds it. */
+export interface Stored {
+  id: string;
+  size: number;
+}
+
+/** The git directory of a document's repository in the storage. */
+export const gitDirOf = (uri: string) => `/${encodeURIComponent(uri)}`;
+
+export interface Store {
+  history: History;
+  /** The newest version's id; undefined before the first. */
+  head(): Promise<string | undefined>;
+  close(): Promise<void>;
+}
+
+/** Whether `uri` has versions in `storage`. */
+export const hasVersions = (storage: FilesApi, uri: string) =>
+  storage.exists(`${gitDirOf(uri)}/HEAD`);
+
+/** The document's repository, made when `create` and missing; undefined when missing. */
+export async function openStore(
+  storage: FilesApi,
+  uri: string,
+  create = false,
+): Promise<Store | undefined> {
+  const gitDir = gitDirOf(uri);
+  const exists = await storage.exists(`${gitDir}/HEAD`);
+  if (!exists && !create) return undefined;
+  const { history } = await createGitFilesBackend({
+    files: storage,
+    gitDir,
+    create: !exists,
+    defaultBranch: "versions",
+  });
+  await history.initialize();
+  return {
+    history,
+    head: async () => (await history.refs.resolve(BRANCH))?.objectId,
+    close: () => history.close(),
+  };
+}
+
+/** Writes the parts as a tree (subtrees for folders); its id. */
+async function storeTree(history: History, parts: Parts): Promise<string> {
+  const files = new Map<string, Uint8Array>();
+  const folders = new Map<string, Parts>();
+  for (const [path, bytes] of Object.entries(parts)) {
+    const at = path.indexOf("/");
+    if (at < 0) files.set(path, bytes);
+    else {
+      const name = path.slice(0, at);
+      const sub = folders.get(name) ?? {};
+      folders.set(name, sub);
+      sub[path.slice(at + 1)] = bytes;
+    }
+  }
+  const entries = [];
+  for (const [name, bytes] of files)
+    entries.push({
+      mode: FileMode.REGULAR_FILE,
+      name,
+      id: await history.blobs.store([bytes], bytes.length),
+    });
+  for (const [name, sub] of folders)
+    entries.push({ mode: FileMode.TREE, name, id: await storeTree(history, sub) });
+  return history.trees.store(entries);
+}
+
+/** Every part of a tree, by path. */
+export async function partsOfTree(
+  history: History,
+  tree: string,
+  prefix = "",
+  out = new Map<string, Stored>(),
+): Promise<Map<string, Stored>> {
+  const entries = await history.trees.load(tree);
+  if (!entries) return out;
+  for await (const e of entries) {
+    const path = `${prefix}${e.name}`;
+    if (e.mode === FileMode.TREE) await partsOfTree(history, e.id, `${path}/`, out);
+    else out.set(path, { id: e.id, size: await history.blobs.size(e.id) });
+  }
+  return out;
+}
+
+/** A version's parts (path, size, blob id), by path. */
+export async function partsOfVersion(store: Store, id: string): Promise<Map<string, Stored>> {
+  const tree = await store.history.commits.getTree(id);
+  if (!tree) throw new Error(`No version "${id}"`);
+  return partsOfTree(store.history, tree);
+}
+
+export async function bytesOf(store: Store, blob: string): Promise<Uint8Array> {
+  const content = await store.history.blobs.load(blob);
+  const chunks: Uint8Array[] = [];
+  if (content) for await (const c of content) chunks.push(c);
+  const out = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
+  let at = 0;
+  for (const c of chunks) {
+    out.set(c, at);
+    at += c.length;
+  }
+  return out;
+}
+
+/** A version's parts with their bytes. */
+export async function readVersion(store: Store, id: string): Promise<Parts> {
+  const out: Parts = {};
+  for (const [path, part] of await partsOfVersion(store, id))
+    out[path] = await bytesOf(store, part.id);
+  return out;
+}
+
+export interface Author {
+  name: string;
+  email: string;
+}
+
+/** Records the parts as a new version, unless they are the newest version's already (`taken`
+ * false, its id). */
+export async function saveVersion(
+  store: Store,
+  parts: Parts,
+  message: string,
+  author: Author,
+  now = Date.now(),
+): Promise<{ id: string; taken: boolean }> {
+  const { history } = store;
+  const tree = await storeTree(history, parts);
+  const head = await store.head();
+  if (head && (await history.commits.getTree(head)) === tree) return { id: head, taken: false };
+  const who = { ...author, timestamp: Math.floor(now / 1000), tzOffset: "+0000" };
+  const commit: Commit = {
+    tree,
+    parents: head ? [head] : [],
+    author: who,
+    committer: who,
+    message: `${message.trim() || "Saved"}\n`,
+  };
+  const id = await history.commits.store(commit);
+  await history.refs.set(BRANCH, id);
+  return { id, taken: true };
+}
+
+/** Every version's id, the newest first. */
+export async function versionIds(store: Store): Promise<string[]> {
+  const head = await store.head();
+  if (!head) return [];
+  const ids: string[] = [];
+  for await (const id of store.history.commits.walkAncestry(head)) ids.push(id);
+  return ids;
+}
+
+/** How two sets of parts differ, by path. */
+export function compareParts(
+  older: Map<string, Pick<PartInfo, "id" | "size">>,
+  newer: Map<string, Pick<PartInfo, "id" | "size">>,
+): PartChange[] {
+  const out: PartChange[] = [];
+  for (const [path, a] of older) {
+    const b = newer.get(path);
+    if (!b) out.push({ path, change: "removed", before: a.size });
+    else if (b.id !== a.id) out.push({ path, change: "modified", before: a.size, after: b.size });
+  }
+  for (const [path, b] of newer)
+    if (!older.has(path)) out.push({ path, change: "added", after: b.size });
+  return out.sort((x, y) => (x.path < y.path ? -1 : x.path > y.path ? 1 : 0));
+}
