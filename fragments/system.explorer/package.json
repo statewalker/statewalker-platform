@@ -60,6 +60,8 @@
     "@statewalker/webrun-views-react": "catalog:"
   },
   "devDependencies": {
+    "@statewalker/core.app-runtime": "workspace:^",
+    "@statewalker/core.host.node": "workspace:^",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
