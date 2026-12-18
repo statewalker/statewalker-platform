@@ -48,8 +48,18 @@ export default function demoStyles({
   publicDir,
 }: GenerateContext): GenerateResult {
   const site = createRequire(join(siteDir, "package.json"));
-  const tailwind = dirname(site.resolve("tailwindcss/package.json"));
-  const cli = join(dirname(site.resolve("@tailwindcss/cli/package.json")), "dist/index.mjs");
+  const find = (name: string) => {
+    try {
+      return dirname(site.resolve(`${name}/package.json`));
+    } catch {
+      // the kit installs site/package.json only when site/node_modules is missing
+      throw new Error(
+        `demos.css: ${name} is not installed: run \`npm install --prefix site\` first`,
+      );
+    }
+  };
+  const tailwind = find("tailwindcss");
+  const cli = join(find("@tailwindcss/cli"), "dist/index.mjs");
   const viewsReact = realpathSync(
     join(
       repoRoot,

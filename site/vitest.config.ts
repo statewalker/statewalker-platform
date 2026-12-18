@@ -17,6 +17,8 @@ const node: Record<string, string> = {
 
 export default defineConfig({
   root: site,
+  // not in site/node_modules: the kit installs site/package.json only when that folder is missing
+  cacheDir: resolve(site, ".cache/vitest"),
   resolve: {
     alias: Object.entries({ ...aliases, ...node }).map(([find, to]) => ({
       find: new RegExp(`^${find.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}$`),
