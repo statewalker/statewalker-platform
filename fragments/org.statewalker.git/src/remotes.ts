@@ -156,7 +156,12 @@ export const remoteCommands = () => [
         await checkedRemote(git, String(remote));
         const name = branch ? String(branch) : await currentBranch(git);
         const before = await git.workingCopy.getHead();
-        const pull = git.pull().setRemote(String(remote)).setRemoteBranchName(name);
+        // fetch and merge: diverged branches are merged (git's `--no-rebase`), never refused
+        const pull = git
+          .pull()
+          .setRemote(String(remote))
+          .setRemoteBranchName(name)
+          .setRebase(false);
         const credentials = await credentialsOf(scope, token);
         if (credentials) pull.setCredentials(credentials);
         const result = await pull.call();
