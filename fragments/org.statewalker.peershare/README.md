@@ -76,4 +76,4 @@ The PeerShare application (`apps/platform-model/apps/peershare.ts`) includes it.
 
 `tests/session.test.ts`: where sessions live, the shell's rules, the WebSocket shim. `tests/proxy.test.ts`: the local proxy's settings and check. `tests/page.test.ts`: the Sharer page and the Guest page on a real mesh, a Service's session answered through the local proxy. `tests/client.test.tsx` (jsdom): the components, their actions, and a page opened on an Invite.
 
-The commands and the views run on a runtime in `apps/platform-model/test/peershare.test.ts`. Run them with `pnpm test`.
+`tests/app.test.ts` runs the commands and the views on its own test application (the fragment, system.l10n and system.workbench; `@statewalker/core.host.node/testing`), signed in through the edge: each member's Sharer kept across a sleep, refusals, no agent tool, the Sharer and Guest views. Its language, with its sidecar, and the whole mesh in Chromium run in `apps/peershare`. Run them with `pnpm test`.
