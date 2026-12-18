@@ -4301,6 +4301,12 @@ importers:
         specifier: workspace:^
         version: link:../system.l10n
     devDependencies:
+      '@statewalker/core.app-runtime':
+        specifier: workspace:^
+        version: link:../../packages/core.app-runtime
+      '@statewalker/core.host.node':
+        specifier: workspace:^
+        version: link:../../packages/core.host.node
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.4

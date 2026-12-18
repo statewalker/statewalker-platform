@@ -17,8 +17,9 @@ export const ACTIVITYBAR = `${ID}/activitybar`;
 
 /** The workbench's view object: menus, the current dialog, notifications. One per workspace. */
 export const WORKBENCH_VIEW = "workbench";
-/** A member's dialogs (those `answeredBy` them): one view object per member, its `params.user`
- * that member, so the runtime serves it to their connections alone (statewalker-platform#328). */
+/** A member's own workbench view: their dialogs (those `answeredBy` them) and their notifications
+ * (those sent to them alone), one view object per member, its `params.user` that member, so the
+ * runtime serves it to their connections alone (statewalker-platform#328, #415). */
 export const DIALOGS_VIEW_PREFIX = "workbench-dialogs-";
 export const dialogsView = (user: string) => `${DIALOGS_VIEW_PREFIX}${encodeURIComponent(user)}`;
 /** The settings dialog's view object: open while the dialog shows. */
@@ -68,11 +69,32 @@ export interface NotificationAction {
   args?: Record<string, unknown>;
 }
 
+/** A member the workbench is sending a notification of their own (`notify` with a function):
+ * their user, and whether they may see a URI, under every token their connections hold (the
+ * narrowest wins: a page signed in with a narrowed token sees no more than it may). */
+export interface Member {
+  user: string;
+  sees(uri: string): boolean;
+}
+
+/** A notification's text for one member, or undefined: nothing for them. */
+export type MemberText = (member: Member) => string | undefined;
+
+export interface NotifyOptions {
+  actions?: NotificationAction[];
+  /** Only this member: their own pages show it, nobody else's. */
+  user?: string;
+}
+
 export interface WorkbenchApi {
   /** Shows a dialog to every connection; the first answer wins. Dialogs queue. */
   ask(dialog: DialogSpec): Promise<DialogAnswer>;
-  /** A notification every connection shows (the last 20 are kept), with its buttons. */
-  notify(level: Level, message: string, options?: { actions?: NotificationAction[] }): void;
+  /** A notification, with its buttons. A text: every connection shows it (the last 20 are
+   * kept), a notice of the runtime's; with `user`, that member's own pages alone. A function:
+   * per member, each member served now (or `user` alone) gets the text it gives them, on their
+   * own pages alone, and nothing where it gives undefined: a notice about what some members may
+   * not see (statewalker-platform#415). Each member keeps their last 20. */
+  notify(level: Level, message: string | MemberText, options?: NotifyOptions): void;
   /** Brings a view to the front on every connection's page (an editor opened again). */
   focus(surfaceId: string): void;
   /** The view a page shows in front, as the page last reported it (its `activate` action). */

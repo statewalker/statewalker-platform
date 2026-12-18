@@ -1,6 +1,7 @@
 // The workbench's state in the app runtime, one per workspace (the `Workbench` adapter): the
 // dialogs waiting for an answer (a queue per audience: one shows at a time), the last
-// notifications, and the view last brought to the front. The workbench view object (views.ts),
+// notifications (the runtime's, to everyone, and each member's own, #415), and the view last
+// brought to the front. The workbench view object (views.ts),
 // which every connection subscribes to, shows them, so a dialog a command asks shows in every tab
 // and an agent may answer it; a dialog `answeredBy` one member shows instead in that member's own
 // dialogs view, which the runtime serves to them alone (statewalker-platform#328). A command that asks waits
@@ -12,14 +13,17 @@
 // timeouts; pending dialogs live in memory (a runtime put to sleep forgets them).
 
 import type { Workspace } from "@statewalker/core.kernel";
-import { Views } from "@statewalker/core.kernel";
+import { Access, Views } from "@statewalker/core.kernel";
 import {
   type DialogAnswer,
   type DialogSpec,
   dialogsView,
   ID,
   type Level,
+  type Member,
+  type MemberText,
   type NotificationAction,
+  type NotifyOptions,
   WORKBENCH_VIEW,
   type WorkbenchApi,
 } from "./api.js";
@@ -48,6 +52,8 @@ export class WorkbenchState implements WorkbenchApi {
   #dialogs: Dialog[] = [];
   #next = 0;
   notifications: Notification[] = [];
+  /** Each member's own notifications (`notify` to them), shown in their dialogs view alone. */
+  #mine = new Map<string, Notification[]>();
   /** The view last brought to the front, and a count the page tells one request from the next by. */
   focused: { id: string; n: number } | null = null;
   active: string | null = null;
@@ -82,13 +88,66 @@ export class WorkbenchState implements WorkbenchApi {
     });
   }
 
-  notify(level: Level, message: string, options?: { actions?: NotificationAction[] }): void {
+  notify(level: Level, message: string | MemberText, options?: NotifyOptions): void {
     const actions = options?.actions?.length ? { actions: options.actions } : {};
-    this.notifications = [
-      ...this.notifications,
-      { id: `note-${++this.#next}`, level, message, at: Date.now(), ...actions },
-    ].slice(-KEEP);
-    this.#show();
+    const note = (text: string): Notification => ({
+      id: `note-${++this.#next}`,
+      level,
+      message: text,
+      at: Date.now(),
+      ...actions,
+    });
+    const user = options?.user || undefined;
+    if (typeof message === "string" && !user) {
+      this.notifications = [...this.notifications, note(message)].slice(-KEEP);
+      this.#show();
+      return;
+    }
+    const to = (member: string, text: string) => {
+      this.#mine.set(member, [...(this.#mine.get(member) ?? []), note(text)].slice(-KEEP));
+      this.#show(member);
+    };
+    if (typeof message === "string") {
+      to(user as string, message);
+      return;
+    }
+    for (const member of this.#members(user)) {
+      let text: string | undefined;
+      try {
+        text = message(member);
+      } catch (e) {
+        console.error(`${ID}: a notification's text failed for ${member.user}:`, e);
+      }
+      if (typeof text === "string" && text) to(member.user, text);
+    }
+  }
+
+  /** The members served now (or `only`), each seeing what every token of theirs sees: a member
+   * with no token, or one that no longer holds, sees nothing. */
+  #members(only?: string): Member[] {
+    const ws = this.#workspace;
+    const served = ws.require(Views).members?.() ?? [];
+    const access = ws.registry.has(Access.id) ? ws.require(Access) : undefined;
+    return served
+      .filter((m) => only === undefined || m.user === only)
+      .map(({ user, callers }) => {
+        const of = callers.map((caller) => {
+          try {
+            return access ? access.of({ caller }) : () => "admin" as const;
+          } catch {
+            return () => "hidden" as const;
+          }
+        });
+        return {
+          user,
+          sees: (uri: string) => of.length > 0 && of.every((at) => at(uri) !== "hidden"),
+        };
+      });
+  }
+
+  /** A member's own notifications (their dialogs view shows them). */
+  notificationsOf(user: string): Notification[] {
+    return this.#mine.get(user) ?? [];
   }
 
   focus(surfaceId: string): void {
@@ -129,7 +188,17 @@ export class WorkbenchState implements WorkbenchApi {
     this.#show(only);
   }
 
-  dismiss(id: string): void {
-    this.notifications = this.notifications.filter((n) => n.id !== id);
+  /** Closes a notification: with `user`, one of that member's own (no one else's). */
+  dismiss(id: string, user?: string): void {
+    if (user === undefined) {
+      this.notifications = this.notifications.filter((n) => n.id !== id);
+      return;
+    }
+    const mine = this.#mine.get(user);
+    if (mine)
+      this.#mine.set(
+        user,
+        mine.filter((n) => n.id !== id),
+      );
   }
 }

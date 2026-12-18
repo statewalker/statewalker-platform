@@ -14,8 +14,9 @@
 //            `Workbench`, core.workbench.view-shadcn/src/components.tsx), not as a panel. Its
 //            dialog is one anyone connected answers: a dialog `answeredBy` a member shows in
 //   dialogs (one per member, `params.user`: served to that member alone, #328)  data: dialog (the
-//            oldest waiting for them); actions: answer {id, choice, values}. The page draws it as
-//            a modal (`WorkbenchDialog`), not as a panel.
+//            oldest waiting for them), notifications (their own, #415); actions: answer {id,
+//            choice, values}, run {command, args}, dismiss {id}. The page draws it as a modal
+//            (`WorkbenchDialog`) and toasts, not as a panel.
 //   settings (open while the settings dialog shows)  data: groups (the settings groups as a tree,
 //            parents first, each with its parent), settings (every registered setting: its group,
 //            schema, value, where the value came from, and its value in each scope), pages (items
@@ -136,14 +137,30 @@ export const views = () => [
 
   viewType({
     type: DIALOGS_TYPE,
-    data: ["dialog"],
+    data: ["dialog", "notifications"],
     async load(object, { workspace }) {
       const user = object.params.user;
-      object.data.dialog =
-        typeof user === "string" && user ? stateOf(workspace).current(user) : null;
+      const state = stateOf(workspace);
+      const member = typeof user === "string" && user ? user : undefined;
+      object.data.dialog = member ? state.current(member) : null;
+      object.data.notifications = member ? state.notificationsOf(member) : [];
     },
     components: () => [{ id: "root", component: "WorkbenchDialog" }],
-    actions: { answer },
+    actions: {
+      answer,
+      // a notification's button: its command, run as whoever clicks it (the member)
+      async run({ input, scope }) {
+        const state = stateOf(scope.workspace);
+        void scope.runtime
+          .run(commandToken<object, unknown>(String(input.command)), (input.args ?? {}) as object)
+          .catch((e) => state.notify("error", message(e)));
+      },
+      async dismiss({ input, scope, object }) {
+        const user = object.params.user;
+        if (typeof user === "string" && user)
+          stateOf(scope.workspace).dismiss(String(input.id), user);
+      },
+    },
   }),
 
   viewType({

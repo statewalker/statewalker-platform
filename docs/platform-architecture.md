@@ -313,7 +313,9 @@ The workbench chrome follows the same rules, so a fragment adds to it without to
   choices })`. It shows on every connection, and any connection answers it. The command waits for
   the answer, so every value a command would ask for is also an argument (`name`, `confirm`,
   `onClash`), and a caller with no page never has to answer;
-- **a notification** is `workbench.notify(level, message)`. A command run from a menu that fails
+- **a notification** is `workbench.notify(level, message)`, on every connection; `{ user }` sends it
+  to one member's pages alone, and a function for `message` gives each member their own text (or
+  none), what they may see (statewalker-platform#415). A command run from a menu that fails
   becomes an error notification;
 - **a setting is a contribution in a group**, `setting({ key: "showHidden", group:
   "files.explorer", title, type })`, its default in the fragment's `settings` (a key without one
