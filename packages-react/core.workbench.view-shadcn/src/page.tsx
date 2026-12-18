@@ -394,7 +394,7 @@ function Stack({ mirror, client }: { mirror: SurfaceMirror; client: ClientStub }
           >
             {(() => {
               const short = pageSurfaces.info(id)?.shortTitle;
-              return short ? t(...short) : titleOf(id, t);
+              return short ? t(...short) : titleOf(id, t, client);
             })()}
           </Button>
         ))}

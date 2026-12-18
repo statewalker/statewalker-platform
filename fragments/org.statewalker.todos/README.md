@@ -9,6 +9,7 @@ The fragment `org.statewalker.todos`: the user's todo list, kept in its instance
 - The menu item View › Todos.
 - An `AgentContext` (`@statewalker/fragment.assistant/api`): the Todos view tells an agent that asks its items.
 - A server half (`server.ts`, one per app runtime): the list, which survives its sleep.
+- A client half (`./client`, `src/client.ts`, statewalker-platform#342): names the Todos view's tab in the platform's page by the view's title, with the `list` icon.
 - Texts: English inline.
 
 ## Requires
