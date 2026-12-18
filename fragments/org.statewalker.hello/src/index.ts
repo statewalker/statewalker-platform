@@ -14,6 +14,8 @@ const defaults: Settings = { greeting: "Hello" };
 export default defineFragment({
   id: ID,
   version: "1.0.0",
+  // its view's tab in the platform's page (src/client.ts, statewalker-platform#342)
+  client: { source: "client.ts", components: [] },
   title: "Hello",
   settings: defaults,
   requires: [L10n, Views],

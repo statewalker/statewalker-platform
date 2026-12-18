@@ -10,6 +10,7 @@ server half that counts greetings in the fragment's instance.
 pnpm --filter "@statewalker/template.app^..." run build   # the packages it uses, from the root
 cd apps/template
 pnpm serve            # the app runtime in this process (node); `pnpm serve browser`: CellB in the tab
+pnpm node             # its part of the cross-host scenario on a host: node, workerd, cloudflare, cellb, bun, browser
 pnpm test
 ```
 
@@ -28,15 +29,19 @@ pnpm test
    language sidecars, and in the application's `fragments`.
 4. **Show it** in `web/main.tsx`: `startPage` from `@statewalker/core.workbench.view-shadcn`
    connects to the app runtime (creating it when new: `onCreate`), draws every surface it sends,
-   opens the views of the application's `layout` (here: the Hello view; statewalker-platform#340)
-   and runs `afterStart`. `web/styles.css` is the page's Tailwind
-   and shadcn tokens; `web/cellb-host.ts` runs the Worker in the tab for the `browser` host,
+   shows the application's brand in its header, opens the views of the application's `layout`
+   (here: the Hello view; statewalker-platform#340). `web/styles.css`
+   imports the platform's page styles (`@statewalker/core.workbench.view-shadcn/styles.css`) and
+   names the fragments whose classes it uses; `web/cellb-host.ts` runs the Worker in the tab for the `browser` host,
    one call to `@statewalker/core.host.browser/worker`'s `serveBrowserHost({ name })` (rename the
    name with the app, or two apps on one origin share their objects).
 5. **Build, serve and test it**: `pnpm run build` (`scripts/build.ts`, on
-   `@statewalker/devkit.app-shell.node`), `pnpm serve [node|browser] [port]`
-   (`scripts/serve.ts`), and `tests/hello.test.ts`, which runs the application in an app runtime
-   of the in-process host (`@statewalker/core.host.node`).
+   `@statewalker/devkit.app-shell.node`); `pnpm serve [node|cellb|browser] [port]` and
+   `node scripts/run.ts <host>` (`scripts/run.ts`, on `@statewalker/devkit.app-shell.node/hosts`:
+   its part of the cross-host scenario, `scripts/scenario.ts`, on node, workerd, cloudflare,
+   cellb, bun or browser; give the application's entries to the CI's `apps` matrix); and
+   `tests/hello.test.ts`, which runs the application in an app runtime of the in-process host
+   (`@statewalker/core.host.node`).
 
 ## Layout
 
@@ -46,12 +51,28 @@ catalog.ts              what its hosts can run: the application, its fragments, 
 src/hosts/entry-*.ts    the Worker per host: workerd (and Cloudflare), CellB on Node, CellB in a tab
 wrangler.jsonc          the Worker's Durable Objects, as CellB on Node and wrangler read them
 web/                    the page: index.html, main.tsx, styles.css, cellb-host.ts
-scripts/build.ts        workerd/ and web/build/
-scripts/serve.ts        the page for a person, on the node or browser host
-tests/hello.test.ts     the application on the in-process host
+scripts/build.ts        workerd/ and web/build/; the application as devkit's hosts run it
+scripts/run.ts          `<host>`: its part of the scenario; `serve [node|cellb|browser] [port]`: its page
+scripts/scenario.ts     what every host must do for it
+tests/                  the application on the in-process host
 ```
 
+## Its views
+
+Its page opens on the view of its layout (`layout` in `application.ts`,
+statewalker-platform#340): the Hello view, which `node scripts/run.ts browser` checks before the
+scenario. `node scripts/run.ts screenshots` takes it on the browser host at deviceScaleFactor 2:
+[at start](tests/screenshots/1-start.png), [in use](tests/screenshots/2-in-use.png) (a name
+greeted, the count) and [at phone width](tests/screenshots/3-phone.png). The view is the runtime's
+view object, drawn from A2UI; its tab's title and icon come from the fragment's client half
+(`src/client.ts` of `org.statewalker.hello`), all a fragment of A2UI views needs on the page.
+
 ## What the tests show
+
+`node scripts/run.ts <host>` (the CI jobs `template (<host>)`): greet answers with the greeting
+setting and counts, a blank name is refused, the count survives the host's sleep (a restart), and
+the Hello view greets the name typed in it on a subscriber connection; `tests/scenario.test.ts`
+runs it in process.
 
 `tests/build.test.ts`: the build makes the Worker for each host and the page. `tests/hello.test.ts`: greet answers with the greeting setting and counts, a refused name says
 why, and the count survives the runtime's sleep; the Hello view greets the name typed in it and
