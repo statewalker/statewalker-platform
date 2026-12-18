@@ -380,6 +380,9 @@ export class RuntimeCell {
   /** Path rules compiled per subject (the rules and the subject are the key). */
   #compiled = new Map<string, (uri: string) => ResourceAccess>();
   /** Callers' tokens verified lately: their user and teams, until `until` (then verified again). */
+  /** The peer the entry proved for a token lately (HTTPeers): what that token runs in process is
+   * authorized with it as the entry authorized it (a grant narrowed to a peer, #345). */
+  #peerOf = new Map<string, string>();
   #verified = new Map<string, { user: string; teams: string[]; agent?: string; until: number }>();
   #runtime: RuntimeApi = {
     addProject: async (declaration, o) => void (await this.addProject(declaration, o?.caller)),
@@ -1375,6 +1378,10 @@ export class RuntimeCell {
           command: { id, access: command?.access ?? "write", expose: command?.expose ?? [] },
           peer,
         });
+        if (peer) {
+          if (this.#peerOf.size > 200) this.#peerOf.clear();
+          this.#peerOf.set(token, peer);
+        }
       } else {
         const needs = NEEDS[method];
         if (!needs) throw new Error(`No method "${method}" on a runtime's API`);
@@ -2190,8 +2197,10 @@ export class RuntimeCell {
       run: async (command, args, { caller }, go) => {
         if (!caller) return go();
         const level = command.access ?? "write";
+        const peer = this.#peerOf.get(caller);
         const who = this.#authorize(caller, this.config.id, "run", level, {
           command: { id: command.id, access: level, expose: command.expose ?? [] },
+          ...(peer ? { peer } : {}),
         });
         const at = this.#accessFor(who);
         if (!at) return go();

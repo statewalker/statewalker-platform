@@ -11,6 +11,8 @@ import {
   commandToken,
   defineFragment,
   newCatalog,
+  Peers,
+  provide,
 } from "@statewalker/core.kernel";
 import { expect, test } from "vitest";
 import "../src/backends.js";
@@ -36,6 +38,8 @@ const inner = defineFragment({
       return count ? { count: (value as { list: string[] }).list.length } : value;
     }),
     command(Write, async () => "written"),
+    // every peer of the mesh may reach the runtime (system.peers' `*`)
+    provide(Peers, { level: "workspace", create: () => ({ admits: async () => true }) }),
     command(Echo, async (_scope, { uri, give }) => ({
       ...(uri ? { uri } : {}),
       list: give ? ["resource://p/secret/b", "resource://p/open"] : [],
@@ -54,13 +58,20 @@ async function setUp() {
   await h.api("runtime", RT, "setRules", [
     { path: "resource://p/secret", mode: "hidden", user: "bob" },
   ]);
-  const via = async (token: string, id: string, args: object = {}, count = false) => {
+  const via = async (
+    token: string,
+    id: string,
+    args: object = {},
+    count = false,
+    peer?: string,
+  ) => {
     const res = await h.fetch(
-      new Request("http://local/api/runtime/run", {
+      new Request("http://local/runtimes/alice/inner/api/run", {
         method: "POST",
         headers: { authorization: `Bearer ${token}` },
         body: JSON.stringify({ name: RT, args: [Via.id, { id, args, count }] }),
       }),
+      peer,
     );
     return { status: res.status, ...((await res.json()) as { value?: unknown; error?: string }) };
   };
@@ -92,4 +103,16 @@ test("a narrowed token's own checks hold for what it runs in process", async () 
   const reader = attenuate(alice, 'check if operation("run"), command($c), class($c, "read");');
   expect((await via(reader, Echo.id, {})).status).toBe(200);
   expect((await via(reader, Write.id)).status).toBe(403);
+});
+
+test("a peer's grant holds one hop in: the peer the entry proved goes with the call (gate)", async () => {
+  const { alice, via } = await setUp();
+  const grant = attenuate(alice, 'check if peer("bob-machine");');
+  expect(await via(grant, Echo.id, {}, false, "bob-machine")).toMatchObject({
+    status: 200,
+    value: { list: [] },
+  });
+  // the same grant from any other peer, or from no peer, is refused
+  expect((await via(grant, Echo.id, {}, false, "mallory")).status).toBe(403);
+  expect((await via(grant, Echo.id, {})).status).toBe(403);
 });
