@@ -1,0 +1,303 @@
+// Projects in the one composite file system (statewalker-root#857, ADR
+// projects-natures-builders-and-history 2-7): a project is a folder holding
+// `.project/manifest.json`, wherever its mount attached the storage. Each mount is scanned when
+// first asked, breadth by breadth down to `system.files/project-depth` levels, never inside a
+// project (they do not nest), never into dot folders or node_modules; the result is cached per
+// mount and dropped when a change touches a `.project` folder or anything outside the projects
+// found (a new folder may hold one). A mount's declaration may declare projects (`projects:
+// [{ path, ... }]`), which exist without a manifest and whose fields win over it. What a caller
+// gets is filtered by their path rules: a project whose folder they cannot see is absent, a
+// manifest they cannot read is left out. Nothing in a manifest is read as access.
+
+import type { CommandScope, Project, Workspace } from "@statewalker/core.kernel";
+import { Access, command, menu, provide } from "@statewalker/core.kernel";
+import { Workbench } from "@statewalker/system.workbench/api";
+import { tryReadText, writeText } from "@statewalker/webrun-files";
+import {
+  type DeclaredProject,
+  FileSelection,
+  MANIFEST,
+  OpenAsProject,
+  ProjectFiles,
+  type ProjectInfo,
+  type ProjectManifest,
+  ProjectOf,
+  Projects,
+  type ProjectsApi,
+  ProjectsOf,
+} from "./api.js";
+import { kindOf, locate } from "./ops.js";
+import type { Link } from "./server.js";
+
+/** A project found on a mount: its folder's path under the mount's root ("" for the root). */
+export interface Found {
+  path: string;
+  declared?: DeclaredProject;
+  manifest?: ProjectManifest;
+}
+
+const trim = (path: string) => path.replace(/^\/+|\/+$/g, "");
+const SKIPPED = new Set(["node_modules"]);
+
+/** The manifest at a folder, parsed; `{}` for one that is not a JSON object; undefined: none. */
+async function readManifest(
+  files: ProjectFiles["files"],
+  path: string,
+): Promise<ProjectManifest | undefined> {
+  const text = await tryReadText(files, `${path ? `/${path}` : ""}/${MANIFEST}`).catch(
+    () => undefined,
+  );
+  if (text === undefined) return undefined;
+  try {
+    const value = JSON.parse(text) as unknown;
+    return value && typeof value === "object" && !Array.isArray(value)
+      ? (value as ProjectManifest)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+/** The natures a declaration's or manifest's `natures` turns on (`true`) and off (`false`). */
+export function switches(natures: ProjectManifest["natures"]): Map<string, boolean> {
+  if (Array.isArray(natures)) return new Map(natures.map((n) => [String(n), true]));
+  if (natures && typeof natures === "object")
+    return new Map(Object.entries(natures).map(([n, on]) => [n, on === true]));
+  return new Map();
+}
+
+/** What turns a found project into a caller's `ProjectInfo` beyond its fields: natures and the
+ * fragments they miss (natures.ts). */
+export type Describe = (
+  project: Project,
+  found: Found,
+  fields: ProjectManifest,
+) => Promise<{ natures: string[]; missing: string[] }>;
+
+const plain: Describe = async (_project, _found, fields) => ({
+  natures: [...switches(fields.natures)].filter(([, on]) => on).map(([n]) => n),
+  missing: [],
+});
+
+export class Finder implements ProjectsApi {
+  #ws: Workspace;
+  #f: Link;
+  #describe: Describe;
+  #scans = new Map<string, Promise<Found[]>>();
+  #done = new Map<string, Found[]>();
+
+  constructor(ws: Workspace, f: Link, describe: Describe = plain) {
+    this.#ws = ws;
+    this.#f = f;
+    this.#describe = describe;
+    // every change, the runtime's and the outside's, passes here before its batch goes out
+    ws.onChange((uri) => this.#changed(uri));
+  }
+
+  #changed(uri: string) {
+    let mount: Project;
+    let path: string;
+    try {
+      const resource = this.#ws.resource(uri);
+      mount = resource.project;
+      path = resource.path;
+    } catch {
+      return;
+    }
+    const found = this.#done.get(mount.name);
+    const inside =
+      found?.some((p) => (p.path === "" ? path !== "" : path.startsWith(`${p.path}/`))) ?? false;
+    if (!found || !inside || path.split("/").includes(".project")) {
+      this.#scans.delete(mount.name);
+      this.#done.delete(mount.name);
+    }
+  }
+
+  /** The projects of a mount (cached). */
+  found(mount: Project): Promise<Found[]> {
+    let scan = this.#scans.get(mount.name);
+    if (!scan) {
+      scan = this.#scan(mount);
+      this.#scans.set(mount.name, scan);
+      scan.then(
+        (found) => {
+          if (this.#scans.get(mount.name) === scan) this.#done.set(mount.name, found);
+        },
+        () => this.#scans.get(mount.name) === scan && this.#scans.delete(mount.name),
+      );
+    }
+    return scan;
+  }
+
+  async #scan(mount: Project): Promise<Found[]> {
+    const { files } = mount.require(ProjectFiles);
+    const depth = Number(await this.#f.setting(mount, "project-depth"));
+    const declared = ((mount.options.projects as DeclaredProject[] | undefined) ?? []).map((d) => ({
+      ...d,
+      path: trim(d.path ?? ""),
+    }));
+    const out: Found[] = [];
+    const take = async (path: string) => {
+      const decl = declared.find((d) => d.path === path);
+      const manifest = await readManifest(files, path);
+      if (!decl && manifest === undefined) return false;
+      out.push({ path, ...(decl ? { declared: decl } : {}), ...(manifest ? { manifest } : {}) });
+      return true;
+    };
+    let level: string[] = [""];
+    for (let at = 0; level.length; at++) {
+      const next: string[] = [];
+      for (const path of level) {
+        if (await take(path)) continue;
+        if (at >= depth) continue;
+        for await (const e of files.list(path ? `/${path}` : "/")) {
+          const name = e.path.split("/").pop() ?? "";
+          if (e.kind !== "directory" || name.startsWith(".") || SKIPPED.has(name)) continue;
+          next.push(path ? `${path}/${name}` : name);
+        }
+      }
+      level = next.sort();
+    }
+    // a declaration below the depth stays; one inside a project found does not nest in it
+    for (const d of declared)
+      if (!out.some((p) => p.path === d.path || p.path === "" || d.path.startsWith(`${p.path}/`)))
+        await take(d.path);
+    return out;
+  }
+
+  async #info(mount: Project, found: Found, caller?: string): Promise<ProjectInfo | undefined> {
+    const uri = found.path ? `${mount.root}/${found.path}` : mount.root;
+    const access = caller ? this.#ws.require(Access).of({ caller }) : undefined;
+    if (access && access(uri) === "hidden") return undefined;
+    const readable = !access || access(`${uri}/${MANIFEST}`) !== "hidden";
+    const manifest = readable ? found.manifest : undefined;
+    const { path: _, ...declared } = found.declared ?? { path: "" };
+    const fields: ProjectManifest = { ...manifest, ...declared };
+    const settings = { ...(manifest?.settings ?? {}), ...(declared.settings ?? {}) };
+    const name =
+      (typeof fields.name === "string" && fields.name) ||
+      (found.path ? (found.path.split("/").pop() ?? "") : mount.title);
+    return {
+      uri,
+      name,
+      declared: !!found.declared,
+      ...(manifest ? { manifest } : {}),
+      ...(await this.#describe(mount, found, fields)),
+      settings,
+    };
+  }
+
+  async list(options: { caller?: string; under?: string } = {}): Promise<ProjectInfo[]> {
+    const under = options.under?.replace(/\/+$/, "");
+    const out: ProjectInfo[] = [];
+    for (const mount of this.#ws.projects()) {
+      let found: Found[];
+      try {
+        found = await this.found(mount);
+      } catch (e) {
+        console.warn(`system.files: projects of ${mount.root} not found:`, e);
+        continue;
+      }
+      for (const p of found) {
+        const info = await this.#info(mount, p, options.caller);
+        if (info && (!under || info.uri === under || info.uri.startsWith(`${under}/`)))
+          out.push(info);
+      }
+    }
+    return out.sort((a, b) => a.uri.localeCompare(b.uri));
+  }
+
+  async of(uri: string, options: { caller?: string } = {}) {
+    const resource = this.#ws.resource(uri.replace(/\/+$/, ""));
+    const mount = resource.project;
+    const path = resource.path;
+    const holder = (await this.found(mount)).find(
+      (p) => p.path === "" || p.path === path || path.startsWith(`${p.path}/`),
+    );
+    return holder ? this.#info(mount, holder, options.caller) : undefined;
+  }
+}
+
+/** The folder a command acts on: its `uri`, else the selection's first. */
+async function folderOf(workspace: Workspace, uri: string | undefined) {
+  const picked = uri ?? (await workspace.get(FileSelection)?.selection())?.[0];
+  if (!picked) throw new Error("Open as project: no folder");
+  return picked.replace(/\/+$/, "");
+}
+
+export const projects = (f: Link, describe?: Describe, suggest?: SuggestNatures) => {
+  let finder: Finder | undefined;
+  const finderOf = (ws: Workspace) => {
+    finder ??= new Finder(ws, f, describe);
+    return finder;
+  };
+  return [
+    provide(ProjectsOf, { level: "workspace", create: (ws) => finderOf(ws) }),
+    command(Projects, async ({ workspace, caller }, { under }) => ({
+      projects: await finderOf(workspace).list({ caller, under }),
+    })),
+    command(ProjectOf, async ({ workspace, caller }, { uri }) => {
+      workspace.require(Access).assert(uri, "read", { caller });
+      const project = await finderOf(workspace).of(uri, { caller });
+      return project ? { project } : {};
+    }),
+    command(OpenAsProject, (scope, args) =>
+      openAsProject(scope, args, finderOf(scope.workspace), suggest),
+    ),
+    menu(OpenAsProject, {
+      menu: "system.explorer/context",
+      title: "Open as Project…",
+      group: "6",
+      when: ["directory", "mount"],
+    }),
+  ];
+};
+
+/** The natures detected in a folder, to suggest (natures.ts). */
+export type SuggestNatures = (workspace: Workspace, folder: string) => Promise<string[]>;
+
+async function openAsProject(
+  scope: CommandScope,
+  args: { uri?: string; name?: string; natures?: string[] },
+  finder: Finder,
+  suggest?: SuggestNatures,
+): Promise<{ project: ProjectInfo } | { cancelled: true }> {
+  const { workspace, caller } = scope;
+  const uri = await folderOf(workspace, args.uri);
+  const folder = locate(scope, uri);
+  if ((await kindOf(folder)) !== "directory") throw new Error(`${uri} is not a folder`);
+  const holder = await finder.of(uri);
+  if (holder?.uri === uri) throw new Error(`${uri} is already a project`);
+  if (holder) throw new Error(`${uri} is inside the project ${holder.uri}`);
+  const inner = await finder.list({ under: uri });
+  if (inner.length) throw new Error(`${uri} holds the project ${inner[0]?.uri}`);
+  const manifestUri = `${folder.uri}/${MANIFEST}`;
+  workspace.require(Access).assert(manifestUri, "write", { caller });
+  let { name, natures } = args;
+  if (name === undefined) {
+    const suggested = natures ?? (await suggest?.(workspace, uri)) ?? [];
+    const answer = await workspace.require(Workbench).ask({
+      title: "Open as Project",
+      message: `${uri} becomes a project: its configuration goes to ${MANIFEST}.`,
+      inputs: [
+        { name: "name", label: "Name", value: folder.name },
+        ...suggested.map((n) => ({
+          name: `nature:${n}`,
+          label: n,
+          type: "checkbox" as const,
+          value: true,
+        })),
+      ],
+    });
+    if (answer.choice === "cancel") return { cancelled: true };
+    name = String(answer.values.name ?? "").trim() || folder.name;
+    natures = suggested.filter((n) => answer.values[`nature:${n}`] !== false);
+  }
+  const manifest: ProjectManifest = { name, ...(natures?.length ? { natures } : {}) };
+  const target = locate(scope, manifestUri);
+  await writeText(target.files, target.path, `${JSON.stringify(manifest, null, 2)}\n`);
+  target.resource.changed();
+  const project = await finder.of(uri, { caller });
+  if (!project) throw new Error(`${uri}: the project was written but is not seen`);
+  return { project };
+}

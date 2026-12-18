@@ -27,6 +27,7 @@ import { changes } from "./changes.js";
 import { commands } from "./commands.js";
 import { editorChoices } from "./editors.js";
 import { operations } from "./operations.js";
+import { projects } from "./projects.js";
 import { server } from "./server.js";
 import { views } from "./views.js";
 
@@ -37,6 +38,8 @@ const defaults = {
   /** How often an open storage is polled for outside changes (ms): scanned where the host has no
    * watcher. */
   "scan-interval": 2000,
+  /** How deep below a mount's root projects are looked for (levels of folders). */
+  "project-depth": 4,
 };
 const own = setting<typeof defaults>;
 
@@ -87,6 +90,7 @@ export default defineFragment({
   contributes: (f) => [
     ...adapters(f),
     ...changes(f),
+    ...projects(f),
     ...views(),
     ...commands(),
     ...operations(),

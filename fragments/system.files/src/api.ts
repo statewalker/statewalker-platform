@@ -351,3 +351,88 @@ export const WatchFiles = commandToken<
   access: "read",
   input: object({ uri, open: { type: "boolean" } }, ["uri"]),
 });
+
+// ---- projects (statewalker-root#857, ADR projects-natures-builders-and-history 2-7, 9-10) -----
+
+/** Where a folder's project configuration is, under the folder. */
+export const MANIFEST = ".project/manifest.json";
+
+/** What `.project/manifest.json` holds: configuration a person writes, never access (path rules
+ * and roles stay in the runtime configuration). Unknown fields are kept and ignored. */
+export interface ProjectManifest {
+  name?: string;
+  /** Natures turned on (a list), or on and off (`{ "<nature>": true | false }`) over the
+   * detectors. */
+  natures?: string[] | Record<string, boolean>;
+  /** Fragments the project asks for: proposed to the owner when the application lacks them. */
+  fragments?: string[];
+  /** Its builders and their output folder (read by the builder fragments). */
+  builders?: unknown[];
+  output?: string;
+  /** Project-scope settings, "<fragment-id>/<key>" -> value: the narrowest scope. */
+  settings?: Record<string, unknown>;
+  [field: string]: unknown;
+}
+
+/** A project the runtime configuration declares on a mount (its declaration's `projects`), for
+ * a storage that cannot hold `.project/`: `path` under the mount's root ("" for the root). Its
+ * fields win over the folder's manifest. */
+export interface DeclaredProject extends ProjectManifest {
+  path: string;
+}
+
+/** A project as one caller sees it. */
+export interface ProjectInfo {
+  /** Its folder's resource URI. */
+  uri: string;
+  /** The declaration's or the manifest's name, else the folder's. */
+  name: string;
+  /** The runtime configuration declares it. */
+  declared: boolean;
+  /** The manifest as read; absent when there is none or the caller may not read it. */
+  manifest?: ProjectManifest;
+  /** Its natures: those detected, turned on or off by the declaration and the manifest. */
+  natures: string[];
+  /** Fragments its natures or manifest ask for that this runtime does not have. */
+  missing: string[];
+  /** Its project-scope settings (the declaration's over the manifest's). */
+  settings: Record<string, unknown>;
+}
+
+/** The projects of the workspace, found lazily per mount and cached (the change stream keeps the
+ * cache current). With a `caller`, only what they see. */
+export interface ProjectsApi {
+  list(options?: { caller?: string; under?: string }): Promise<ProjectInfo[]>;
+  /** The project holding `uri` (the folder itself, or one above it). */
+  of(uri: string, options?: { caller?: string }): Promise<ProjectInfo | undefined>;
+}
+export const ProjectsOf = adapterToken<ProjectsApi>(`${ID}/projects`);
+
+/** Every project the caller sees (under `under`, a folder, when given). */
+export const Projects = commandToken<{ under?: string }, { projects: ProjectInfo[] }>(
+  `${ID}/projects`,
+  {
+    access: "read",
+    expose: ["agent", "mcp"],
+    input: object({ under: { type: "string", description: "Only projects under this folder" } }),
+  },
+);
+/** The project holding a resource, if any. */
+export const ProjectOf = commandToken<{ uri: string }, { project?: ProjectInfo }>(
+  `${ID}/project-of`,
+  { access: "read", expose: ["agent", "mcp"], input: object({ uri }, ["uri"]) },
+);
+/** "Open as project…": writes the folder's `.project/manifest.json` (its `name`, asked when
+ * absent, and its `natures`, the detected ones suggested). Refused inside a project or for a
+ * folder that holds one. */
+export const OpenAsProject = commandToken<
+  { uri?: string; name?: string; natures?: string[] },
+  { project: ProjectInfo } | { cancelled: true }
+>(`${ID}/open-as-project`, {
+  expose: ["agent", "mcp"],
+  input: object({
+    uri: { type: "string", description: "The folder (resource://<project>/<path>)" },
+    name: { type: "string", description: "The project's name; asked in a dialog when absent" },
+    natures: { type: "array", items: { type: "string" } },
+  }),
+});
