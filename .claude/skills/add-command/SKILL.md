@@ -23,13 +23,13 @@ A **command** is the one way anything acts on a fragment: a view's button, a men
    });
    ```
 
-   - `access`: `"read"` (viewers may run it), `"write"` (the default: editors and the owner), `"admin"` (the owner).
+   - `access`: `"read"` (viewers may run it), `"write"` (the default: editors and the owner), `"admin"` (the owner). It is the caller's level in the runtime, not ownership of the data: a viewer changes even their own list only through a `read` command. Keep `write` unless viewers should.
    - `expose`: `["agent", "mcp"]` when agents and MCP may call it; leave it out for what only a person does (`ClearTodos`). An agent's token runs nothing else.
    - `input`: a JSON Schema, needed for an exposed command (it is the tool's schema). It has no string lengths: check those in the handler.
 
    Done when the token names its argument and result types and its access.
 
-2. **Red.** In `tests/app.test.ts` (the test application: [TESTING.md](../create-fragment/TESTING.md)), drive it with `app.run(Token, args)`: its result; each refusal (`await expect(app.run(Token, bad)).rejects.toThrow(/…/)`); for a `write` command, a viewer refused (`call("share", "bob", "viewer")`, then `runAs("bob", …)` rejects); for an exposed one, its tool name in `call("tools")`, and for an unexposed one its absence. Done when the test fails with `No command "<id>"`.
+2. **Red.** In `tests/app.test.ts` (the test application: [TESTING.md](../create-fragment/TESTING.md)), drive it with `app.run(Token, args)`: its result; each refusal (`await expect(app.run(Token, bad)).rejects.toThrow(/…/)`); for a `write` command, a viewer refused (`call("share", "bob", "viewer")`, then `runAs("bob", …)` rejects); for an exposed one, its tool name in `call("tools")`, and for an unexposed one its absence. Done when each assertion fails on the missing behaviour: `No command "<id>"` for a run, an empty list for the tools, never an import or a typo.
 
 3. **Handle it** in `src/commands.ts`, in `commands(f)`, which `contributes` spreads:
 
