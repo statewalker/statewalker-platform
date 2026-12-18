@@ -101,6 +101,19 @@ a tsconfig of its own, in a temporary folder: the package's, narrowed to `src/`.
 types `pnpm run build` wrote, so build the core packages before `dev` or `check`, and again after
 changing one; the workflow's `setup` does that.
 
+## For agents: llms.txt
+
+Every build writes `/llms.txt` and `/llms-full.txt` ([llmstxt.org](https://llmstxt.org)), so an
+agent reads the site without its HTML. `llms.txt` is the site's description, then one link per
+page in the sidebar's order, each with the page's summary: a concept page's `agentSummary` front
+matter (short and factual, in the glossary's terms: what an agent needs from the page without
+opening it), else its `description`. Then the "Agents" section `site.json` `llms` adds: the agent
+skills in `.claude/skills/`, the commands reference (`CommandToken`, every fragment's Provides) and
+the A2UI view reference. `llms-full.txt` holds every page's Markdown. A module page is its README,
+which has no front matter: once the kit takes a page's first paragraph as its summary (proposed
+for statewalker/statewalker-root#896), its lead is its summary, which the README template asks
+for anyway. `sw-site check` fails when either file is missing or a link in `llms.txt` is broken.
+
 ## Design
 
 `design/index.ts` is a Starlight plugin: the kit's `baseDesign` (Tailwind v4, the shadcn/ui
