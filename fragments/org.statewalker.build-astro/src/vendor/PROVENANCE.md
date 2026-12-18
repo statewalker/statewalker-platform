@@ -25,6 +25,10 @@ The edits are these:
 5. `loader.ts` imports the builder Worker's source from `../../generated/loaded-builder.js`, which
    `scripts/build-loaded-builder.mjs` writes (cellb.dev's `virtual:astro-builder-source`, from its
    `packages/platform/scripts/build.mjs`).
+6. `loaded-builder.ts` runs its builds one at a time (they set the realm's globals, and Workers
+   loaded with the same code are one Worker), and takes packages from the project's
+   `node_modules` first, then the npm registry, or (`x-astro-npm: false`) from `node_modules`
+   only; `loader.ts` sends that header from its `npm` option.
 
-Behaviour is unchanged. To update, copy the same files from a newer commit of cellb.dev and apply
+Behaviour is otherwise unchanged. To update, copy the same files from a newer commit of cellb.dev and apply
 the edits again.
