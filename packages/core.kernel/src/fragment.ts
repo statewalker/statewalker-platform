@@ -589,6 +589,11 @@ export interface Fragment<
   bindings?: BindingDeclarations;
   server?: S;
   contributes?: (f: FragmentLink<S, St>) => Contribution[];
+  /** Runs when an app runtime has assembled its workspace (each wake, each change of its
+   * fragments), as the runtime's own work: what its runtime half hears from then on (the
+   * runtime's job changes, statewalker/statewalker-root#880). Returns what stops it, called when
+   * that workspace is replaced. */
+  start?: (scope: CommandScope, f: FragmentLink<S, St>) => (() => void) | undefined;
   /** The page side: a module (built from the fragment's folder) and the components it defines.
    * `entries`: other modules of the page side, name -> source (as `source`), built beside it and
    * served at `fragments/<id>/<name>.js`: a page an iframe loads (a sandbox's runtime). */
@@ -663,6 +668,8 @@ export const defineFragment = <
  * command id leaves the registry as it was.
  * @param link reaches the fragment's instance: (method, args, caller?) => result; with a caller,
  * the host sets the envelope for the principal it verifies
+ * @returns the fragment's `start`, bound to its scope and link: the host calls it once the
+ * workspace is assembled
  */
 export function contribute(
   registry: Registry,
@@ -671,7 +678,7 @@ export function contribute(
   scope: CommandScope,
   /** Where the instance's events reach the fragment's listeners (`f.on`); none: never. */
   listen: (listener: (event: unknown) => void) => () => void = () => () => {},
-): void {
+): (() => (() => void) | undefined) | undefined {
   const remote = (caller?: string) =>
     new Proxy({} as Remote<ServerMethods>, {
       get:
@@ -750,6 +757,8 @@ export function contribute(
         run: (args, caller) => c.run(withCaller(scope, caller), args),
       });
   }
+  const start = fragment.start;
+  return start ? () => start(scope, f) : undefined;
 }
 
 /** The resource views several fragments may provide by design (ADR resource-views, 2, and

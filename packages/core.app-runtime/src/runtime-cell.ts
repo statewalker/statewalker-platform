@@ -110,6 +110,8 @@ import {
   contribute,
   type FilesSpec,
   isVaultRef,
+  Jobs,
+  type JobsApi,
   type Kv,
   type MountDeclaration,
   matchHttpPath,
@@ -141,6 +143,14 @@ import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { A2UI_VERSION, actionStatusPath, PROFILE_KEY, sendFrame } from "@statewalker/webrun-views";
 import type { Env } from "./env.js";
 import { filesBackends } from "./files-backends.js";
+import {
+  cancelsJob,
+  type JobCaller,
+  JobIndex,
+  type JobPatch,
+  type NewJob,
+  seesJob,
+} from "./jobs.js";
 import { sqlKv } from "./kv.js";
 import { type FramePort, PageFilesHub } from "./page-files.js";
 import { dropTables } from "./purge.js";
@@ -373,7 +383,14 @@ const notFound = (name: string) => ({ status: 404 as const, error: `No app runti
 class BadRequest extends Error {}
 
 /** The tokens every app runtime provides itself (#runtimeAdapters). */
-const RUNTIME_PROVIDED = new Set([Settings.id, Views.id, PageFiles.id, Vault.id, Access.id]);
+const RUNTIME_PROVIDED = new Set([
+  Settings.id,
+  Views.id,
+  PageFiles.id,
+  Vault.id,
+  Access.id,
+  Jobs.id,
+]);
 
 /** An owner's consent to a fragment in one app runtime (system.security's Allow / Ask / Block).
  * Ask, the default, asks the owner: installing it is the answer, and records Allow. */
@@ -467,6 +484,9 @@ interface Active {
   workspace: Workspace;
   /** fragment id -> its runtime half's listeners of its instance's events (`f.on`) */
   listeners: Map<string, Set<(event: unknown) => void>>;
+  /** Its fragments' `start`s, run once it is the runtime's (`#activate`), and what stops them. */
+  starts: (() => (() => void) | undefined)[];
+  stops: (() => void)[];
 }
 
 /** The profile setting that holds the user's mounts. */
@@ -483,6 +503,8 @@ export class RuntimeCell {
   kv: Kv;
   readonly wakes: number;
   #storage: DoSqlStorage;
+  /** The job index (jobs.ts), in this cell's storage. */
+  #jobIndex: JobIndex | undefined;
   #alarms: AlarmPort | undefined;
   /** fragment id -> calls to its instance since this wake */
   readonly links: Record<string, number> = {};
@@ -683,8 +705,22 @@ export class RuntimeCell {
   }
 
   get #ws(): Workspace {
-    this.#active ??= this.#assemble(this.config);
+    if (!this.#active) {
+      this.#active = this.#assemble(this.config);
+      this.#activate(this.#active);
+    }
     return this.#active.workspace;
+  }
+
+  /** Runs the fragments' `start`s of the workspace that is now the runtime's. */
+  #activate(active: Active) {
+    for (const start of active.starts)
+      try {
+        const stop = start();
+        if (stop) active.stops.push(stop);
+      } catch (e) {
+        console.error("A fragment's start failed:", e);
+      }
   }
 
   /** The registry and workspace a configuration gives; throws if its fragments do not fit. */
@@ -710,28 +746,39 @@ export class RuntimeCell {
       set.add(listener);
       return () => void set.delete(listener);
     };
-    for (const fragment of fragments)
-      contribute(
+    const starts: Active["starts"] = [];
+    for (const fragment of fragments) {
+      const start = contribute(
         registry,
         fragment,
         this.#link(config.id, fragment.id),
         { workspace, runtime },
         listen(fragment.id),
       );
+      if (start) starts.push(start);
+    }
     checkRequires(registry, fragments);
     workspace.onChange((uri) => {
       if (this.#active?.workspace !== workspace) return;
       void this.#hub?.then((hub) => hub.resourceChanged(uri));
       for (const send of this.#events.keys()) send({ type: "resource-changed", uri });
     });
-    return { registry, workspace, listeners };
+    return { registry, workspace, listeners, starts, stops: [] };
   }
 
   /** Assemble, then save: a configuration that does not fit is never stored. */
   #commit(config: RuntimeConfig): void {
     const active = this.#assemble(config);
     this.kv.put("config", config);
+    const before = this.#active;
     this.#active = active;
+    for (const stop of before?.stops ?? [])
+      try {
+        stop();
+      } catch (e) {
+        console.error("A fragment's stop failed:", e);
+      }
+    this.#activate(active);
     // objects of a removed fragment's types go; the others reload, as the fragments' menus,
     // settings and texts (a language's sidecar) may have changed
     void this.#hub?.then(async (hub) => {
@@ -1221,6 +1268,108 @@ export class RuntimeCell {
       }
   }
 
+  // ---- jobs (statewalker/statewalker-root#880; jobs.ts) ------------------------------------------
+
+  get #jobs(): JobIndex {
+    this.#jobIndex ??= new JobIndex(this.#storage.sql);
+    return this.#jobIndex;
+  }
+
+  /** A fragment's instance started a job (`ctx.jobs`): it joins the index, queued. */
+  async jobStarted(job: NewJob) {
+    await this.#ready();
+    this.#ws; // assembled: the index's listeners (system.jobs) hear it
+    this.#jobs.record(job);
+  }
+
+  /** A job's run reported through its fragment's instance: its status line changes. */
+  async jobUpdate(id: string, patch: JobPatch) {
+    await this.#ready();
+    this.#ws;
+    this.#jobs.update(id, patch);
+  }
+
+  /** Who acts on a job: undefined for the runtime's own work. */
+  #jobCaller(caller: string | undefined): JobCaller | undefined {
+    return caller ? this.principal(caller) : undefined;
+  }
+
+  /** A job the caller sees, or a 404 as for a missing one. */
+  #jobFor(id: string, who: JobCaller | undefined) {
+    const job = this.#jobs.get(String(id));
+    if (!job || !seesJob(job, who)) throw new AuthError(404, `No job ${id}`, who?.user);
+    return job;
+  }
+
+  /** The `Jobs` adapter: the index as a caller sees it. */
+  #jobsApi(): JobsApi {
+    const instance = (fragment: string) =>
+      this.#env.FRAGMENT.getByName(`${this.config.id}/${fragment}`);
+    return {
+      list: async (o) => {
+        const who = this.#jobCaller(o?.caller);
+        return this.#jobs.all().filter((job) => seesJob(job, who));
+      },
+      get: async (id, o) => {
+        let job = this.#jobFor(id, this.#jobCaller(o?.caller));
+        const ended = job.ended !== undefined;
+        const kept = await instance(job.fragment).call("jobRead", [
+          this.config.id,
+          job.fragment,
+          job.workflow,
+          job.id,
+          Number(o?.since ?? 0),
+          !ended,
+        ]);
+        // an instance the engine ended without its run telling (terminated elsewhere, a run that
+        // failed to report): the index catches up
+        const engine = kept.engine?.status;
+        if (!ended && engine && ["complete", "errored", "terminated"].includes(engine)) {
+          const error = kept.engine?.error;
+          job =
+            this.#jobs.update(job.id, {
+              status:
+                engine === "terminated"
+                  ? "cancelled"
+                  : engine === "complete"
+                    ? "complete"
+                    : "errored",
+              ...(engine === "errored" && error
+                ? { error: typeof error === "string" ? error : error.message }
+                : {}),
+            }) ?? job;
+        }
+        const { engine: _, cancelled: __, error, ...record } = kept;
+        return {
+          ...job,
+          ...((job.error ?? error) ? { error: job.error ?? error } : {}),
+          log: record.log,
+          stamp: record.stamp,
+          ...(job.status === "complete" && record.output !== undefined
+            ? { output: record.output }
+            : {}),
+        };
+      },
+      cancel: async (id, o) => {
+        const who = this.#jobCaller(o?.caller);
+        const job = this.#jobFor(id, who);
+        if (!cancelsJob(job, who))
+          throw new AuthError(403, `${who?.user} may not cancel job ${id}`, who?.user);
+        if (job.ended !== undefined) return job;
+        this.#jobs.update(job.id, { cancelling: true });
+        const done = await instance(job.fragment).call("jobCancel", [
+          this.config.id,
+          job.fragment,
+          job.workflow,
+          job.id,
+        ]);
+        if (done === "cancelled") this.#jobs.update(job.id, { status: "cancelled" });
+        return this.#jobs.get(job.id) ?? job;
+      },
+      onChange: (listener) => this.#jobs.onChange(listener),
+    };
+  }
+
   /** The newer application version the host offers, if any. */
   #upgrade(config: RuntimeConfig) {
     const newest = this.#catalog.applications.get(config.application.id);
@@ -1273,6 +1422,7 @@ export class RuntimeCell {
       await this.#index(who, false);
     dropTables(this.#storage);
     this.kv = sqlKv(this.#storage.sql);
+    this.#jobIndex = undefined;
     this.#active = undefined;
     this.#hub = undefined;
     this.#hubObject = undefined;
@@ -2509,5 +2659,9 @@ export class RuntimeCell {
       },
     };
     registry.add({ id: Access.id, level: "workspace", source: "runtime", create: () => access });
+
+    // The job index (statewalker/statewalker-root#880): the jobs a caller sees, follows, cancels.
+    const jobs = this.#jobsApi();
+    registry.add({ id: Jobs.id, level: "workspace", source: "runtime", create: () => jobs });
   }
 }
