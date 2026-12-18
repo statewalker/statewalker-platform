@@ -22,7 +22,7 @@ source at the commit `.github/workflows/site.yml` names in `kit-ref`, the same w
 
 ```sh
 git clone https://github.com/statewalker/statewalker-knowledge ../statewalker-knowledge
-git -C ../statewalker-knowledge checkout c8d9238713674c47269a90f191a66bb8c717cdef
+git -C ../statewalker-knowledge checkout a79b4802b2899320a01b7b1091f7f7f4b7c77bc0
 (cd ../statewalker-knowledge && pnpm install --frozen-lockfile \
   && pnpm --filter "@statewalker/site-astro..." run build)
 SW_SITE="node ../statewalker-knowledge/packages/site-astro/dist/cli.mjs"
