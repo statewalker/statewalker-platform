@@ -25,10 +25,10 @@ AI agent or an MCP client calls the same command, under the same access check.
 ## The fragments write the feature, the platform does the rest
 
 <div class="swp-cards">
-<div class="swp-card"><p class="swp-card-title">Composed at run time</p><p>An application is a catalog of fragments. Each one contributes commands, views, settings and menus to a registry, and finds the others through typed tokens, not imports.</p></div>
+<div class="swp-card"><p class="swp-card-title">Composed at run time</p><p>An application is a list of fragments. Each one contributes commands, views, settings and menus to a registry, and finds the others through typed tokens, not imports.</p></div>
 <div class="swp-card"><p class="swp-card-title">People and agents, one surface</p><p>A command exposed to agents is a tool in the assistant and on the runtime's MCP server. Agents get no more access than the user they act for.</p></div>
 <div class="swp-card"><p class="swp-card-title">Durable Objects underneath</p><p>The runtime, each fragment's instance and each profile are Durable Objects: storage, RPC and alarms come with them, on every host.</p></div>
-<div class="swp-card"><p class="swp-card-title">Runs everywhere</p><p>The same Worker runs in Node, in workerd, on Cloudflare, and on CellB in a browser tab or on Bun. Each application's tests run on all of them.</p></div>
+<div class="swp-card"><p class="swp-card-title">Runs everywhere</p><p>The same Worker runs in Node, in workerd, on Cloudflare, and on CellB on Node, on Bun or in a browser tab. Each application's scenario runs on the hosts it targets.</p></div>
 </div>
 
 <p class="swp-eyebrow">Read on</p>
