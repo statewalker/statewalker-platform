@@ -1,0 +1,261 @@
+{
+  "host": "workerd",
+  "exchanges": [
+    {
+      "label": "Create alice's runtime of the template",
+      "method": "POST",
+      "path": "/runtimes/alice/template/api/create",
+      "body": {
+        "name": "alice/template",
+        "args": [
+          {
+            "id": "alice/template",
+            "owner": "alice",
+            "application": "org.statewalker.app.template"
+          }
+        ]
+      },
+      "answer": {
+        "status": 200,
+        "json": {
+          "value": {
+            "formatVersion": 2,
+            "id": "alice/template",
+            "owner": "alice",
+            "application": {
+              "id": "org.statewalker.app.template",
+              "version": "1.0.0"
+            },
+            "overlay": {
+              "add": [],
+              "exclude": []
+            },
+            "mounts": ["notes"],
+            "projects": []
+          }
+        }
+      }
+    },
+    {
+      "label": "Greet Ada",
+      "method": "POST",
+      "path": "/runtimes/alice/template/api/run",
+      "body": {
+        "name": "alice/template",
+        "args": [
+          "org.statewalker.hello/greet",
+          {
+            "name": "Ada"
+          }
+        ]
+      },
+      "answer": {
+        "status": 200,
+        "json": {
+          "value": {
+            "message": "Hello, Ada!",
+            "count": 1
+          }
+        }
+      }
+    },
+    {
+      "label": "Greet a blank name",
+      "method": "POST",
+      "path": "/runtimes/alice/template/api/run",
+      "body": {
+        "name": "alice/template",
+        "args": [
+          "org.statewalker.hello/greet",
+          {
+            "name": " "
+          }
+        ]
+      },
+      "answer": {
+        "status": 500,
+        "json": {
+          "error": "A name of 1 to 100 characters"
+        }
+      }
+    },
+    {
+      "label": "How many greetings",
+      "method": "POST",
+      "path": "/runtimes/alice/template/api/run",
+      "body": {
+        "name": "alice/template",
+        "args": ["org.statewalker.hello/greetings", {}]
+      },
+      "answer": {
+        "status": 200,
+        "json": {
+          "value": {
+            "count": 1,
+            "last": "Ada"
+          }
+        }
+      }
+    },
+    {
+      "label": "The commands it answers",
+      "method": "POST",
+      "path": "/runtimes/alice/template/api/commands",
+      "body": {
+        "name": "alice/template",
+        "args": []
+      },
+      "answer": {
+        "status": 200,
+        "json": {
+          "value": [
+            {
+              "id": "system.workbench/show",
+              "source": "system.workbench",
+              "title": "Show the workbench"
+            },
+            {
+              "id": "system.workbench/settings",
+              "source": "system.workbench",
+              "title": "Settings"
+            },
+            {
+              "id": "system.workbench/set-setting",
+              "source": "system.workbench",
+              "title": "Set a setting"
+            },
+            {
+              "id": "system.workbench/notify",
+              "source": "system.workbench",
+              "title": "Notify"
+            },
+            {
+              "id": "system.workbench/toggle-theme",
+              "source": "system.workbench",
+              "title": "Toggle dark mode"
+            },
+            {
+              "id": "system.workbench/set-language",
+              "source": "system.workbench",
+              "title": "Set the display language"
+            },
+            {
+              "id": "org.statewalker.hello/greet",
+              "source": "org.statewalker.hello",
+              "title": "Greet"
+            },
+            {
+              "id": "org.statewalker.hello/greetings",
+              "source": "org.statewalker.hello",
+              "title": "Greetings"
+            },
+            {
+              "id": "org.statewalker.hello/show",
+              "source": "org.statewalker.hello",
+              "title": "Hello"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "label": "An agent lists the tools (MCP)",
+      "method": "POST",
+      "path": "/runtimes/alice/template/mcp",
+      "body": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/list"
+      },
+      "answer": {
+        "status": 200,
+        "json": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "result": {
+            "tools": [
+              {
+                "name": "org_statewalker_hello__greet",
+                "title": "Greet",
+                "description": "Greet",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "Who to greet (1 to 100 characters)"
+                    }
+                  },
+                  "required": ["name"],
+                  "additionalProperties": false
+                }
+              },
+              {
+                "name": "org_statewalker_hello__greetings",
+                "title": "Greetings",
+                "description": "Greetings",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "label": "An agent greets Grace (MCP)",
+      "method": "POST",
+      "path": "/runtimes/alice/template/mcp",
+      "body": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": {
+          "name": "org_statewalker_hello__greet",
+          "arguments": {
+            "name": "Grace"
+          }
+        }
+      },
+      "answer": {
+        "status": 200,
+        "json": {
+          "jsonrpc": "2.0",
+          "id": 2,
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"message\":\"Hello, Grace!\",\"count\":2}"
+              }
+            ],
+            "structuredContent": {
+              "message": "Hello, Grace!",
+              "count": 2
+            }
+          }
+        }
+      }
+    },
+    {
+      "label": "Open the Hello view",
+      "method": "POST",
+      "path": "/runtimes/alice/template/api/run",
+      "body": {
+        "name": "alice/template",
+        "args": ["org.statewalker.hello/show", {}]
+      },
+      "answer": {
+        "status": 200,
+        "json": {
+          "value": {
+            "surfaceId": "hello"
+          }
+        }
+      }
+    }
+  ]
+}
