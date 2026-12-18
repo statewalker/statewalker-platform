@@ -1,26 +1,85 @@
 # @statewalker/fragment.todos
 
-The fragment `org.statewalker.todos`: the user's todo list, kept in its instance. A Todos view adds and clears; agents (and MCP) list and add, never clear (the assistant application, statewalker-root#847).
+The user's todo list: a Todos view where they add items and clear the list, and commands that let agents and MCP list and add todos but never clear them. The list lives in the fragment's own instance and is offered to the assistant as context.
 
 ## Provides
 
-- Commands, `org.statewalker.todos/<local>`: `list` (`{ items }`, an agent's read) and `add` (`{ text }`, 1 to 200 characters, an agent's write), both exposed to agents and MCP; `clear` (no exposure: the user's only); `show` (the Todos view).
-- The view object `todos` (one per runtime), of the view type `org.statewalker.todos/todos`: a text field, Add, the list, Clear.
-- The menu item View › Todos.
-- An `AgentContext` (`@statewalker/fragment.assistant/api`): the Todos view tells an agent that asks its items.
-- A server half (`server.ts`, one per app runtime): the list, which survives its sleep.
-- A client half (`./client`, `src/client.ts`, statewalker-platform#342): names the Todos view's tab in the platform's page by the view's title, with the `list` icon.
+<!-- provides:begin (pnpm run docs) -->
+**Commands** (`org.statewalker.todos/<name>`)
+
+| Command | Title | Access | Exposed to |
+| --- | --- | --- | --- |
+| `list` | List Todos | read | agent, mcp |
+| `add` | Add Todo | write | agent, mcp |
+| `clear` | Clear Todos | write |  |
+| `show` | Todos | read |  |
+
+**View types**
+
+`org.statewalker.todos/todos`
+
+**Menu items and keys**
+
+- View: Todos (`show`)
+
+**Adapters and resource views**
+
+| Adapter | On | For | View |
+| --- | --- | --- | --- |
+| `org.statewalker.assistant/context` | workspace | any |  |
+
+**Halves**
+
+- Server half (its fragment instance): `list`, `add`, `clear`.
+- Client half (`client.ts`): no components of its own.
+
+**Requires**
+
+`system.l10n/api` (adapter), `runtime/views` (adapter)
+<!-- provides:end -->
+
+- `list` answers `{ items }`, oldest first. `add` (`{ text }`) adds the text trimmed and answers the list; a blank todo or one over 200 characters is refused, saying why. Both are agents' and MCP's tools.
+- `clear` empties the list and is the user's only: it is not exposed, so no agent gets it. `show` opens the Todos view.
+- The view object `todos` (one per runtime): a text field, Add, the list and Clear. It follows an add from any caller.
+- An `AgentContext` (`@statewalker/fragment.assistant/api`): when an agent asks, the Todos view tells it the items ("The user's todo list").
+- The server half keeps the list in the fragment's instance, so it survives the runtime's sleep.
+- The client half names the Todos view's tab in the page by the view's title, with the `list` icon.
 - Texts: English inline.
 
 ## Requires
 
-- `@statewalker/system.l10n` (`L10n`) and the runtime's `Views`: the tokens in its `requires`.
-- `@statewalker/core.kernel` (with `./a2ui`), `@statewalker/fragment.assistant/api` (the context point).
+- `@statewalker/system.l10n` (`L10n`) and the runtime's `Views`.
+- `@statewalker/core.kernel` (with `./a2ui`), and `@statewalker/fragment.assistant/api` for the context point (the assistant itself need not be installed).
 
 ## Use
 
-The assistant application (`apps/assistant/application.ts`) includes it; an agent calls `org_statewalker_todos__add`.
+```ts
+import { testApplication } from "@statewalker/core.host.node/testing";
+import l10n from "@statewalker/system.l10n";
+import todos from "@statewalker/fragment.todos";
+import { AddTodo, ClearTodos, ListTodos } from "@statewalker/fragment.todos/api";
+
+const app = await testApplication([l10n, todos]);
+await app.run(AddTodo, { text: "milk" }); // { items: ["milk"] }
+await app.run(AddTodo, { text: " bread " }); // { items: ["milk", "bread"] }
+await app.run(ListTodos); // { items: ["milk", "bread"] }
+await app.run(ClearTodos); // { items: [] }
+```
+
+An application includes it by listing `org.statewalker.todos` in its `Application.fragments`, as the assistant application (`apps/assistant/application.ts`) does; an agent then calls the tool `org_statewalker_todos__add`.
 
 ## Test
 
-`tests/contract.test.ts`: the fragment and its api; which commands agents get. `tests/app.test.ts`, on its own test application (the fragment and system.l10n): add, list, clear across a sleep; refusals; agents' list and add only; the Todos view. The todos run in `apps/assistant/tests/assistant.test.ts`. `pnpm test`.
+- `tests/contract.test.ts`: the fragment's id is its api's `ID`; its commands are under it, and agents get `list` and `add`, not `clear`.
+- `tests/app.test.ts`, on its own test application (`system.l10n` and the fragment, Node): todos are added trimmed, listed oldest first, kept across a sleep and cleared; a blank or too long todo is refused; agents list and add, never clear; the Todos view adds the text typed, follows another caller's add, and clears.
+- `tests/client.test.ts`: the client half names the view's tab.
+- The todos also run in `apps/assistant/tests/assistant.test.ts`.
+
+## Layer
+
+<!-- layer:begin (pnpm run docs) -->
+**Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
+
+- Builds on: [`core.kernel`](../../packages/core.kernel), [`org.statewalker.assistant`](../org.statewalker.assistant), [`system.l10n`](../system.l10n).
+- Used by: [`apps/assistant`](../../apps/assistant).
+<!-- layer:end -->

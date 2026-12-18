@@ -1,30 +1,85 @@
 # @statewalker/system.s3
 
-The S3 core fragment (id `system.s3`): S3 buckets (under an optional prefix) mounted as projects' files, the dialog that adds one, and the "s3" files backend (`./backend`) an application's host entries import.
+S3 buckets as storage: a user adds a bucket of AWS, MinIO, RustFS or R2 (under an optional folder) as a Mount, and every files command works on it as on any other storage. It gives the page to add, test, edit and remove these connections, and the `s3` files backend that an application's hosts import.
 
 ## Provides
 
-- Commands, `system.s3/<local>`: `add-connection`, `edit-connection`, `remove-connection`, `test-connection`, `list-connections`, `show-storages`. A connection is the project `s3-<id>`, whose storage is `{ backend: "s3", s3: S3Connection }`; its secret key is never answered back.
-- The view object `storages` (`STORAGES_VIEW`), of the view type `system.s3/storages`: a page to add, test, edit and remove connections.
-- Menus: File › Add S3 Storage…, View › S3 Storages, `+ S3` in the explorer's toolbar, S3 Storages… in Settings.
-- Client half `src/client.ts`: what the storages page's tab says (its title and icon).
-- `./backend`: importing it registers the `s3` files backend (`@statewalker/webrun-files-s3` over `@aws-sdk/client-s3`, for AWS, MinIO, RustFS, R2); also `describeS3Error` and `installDomParser`.
+<!-- provides:begin (pnpm run docs) -->
+**Commands** (`system.s3/<name>`)
+
+| Command | Title | Access | Exposed to |
+| --- | --- | --- | --- |
+| `add-connection` | Add S3 Storage… | write |  |
+| `edit-connection` | Edit S3 Storage… | write |  |
+| `remove-connection` | Remove S3 Storage | write |  |
+| `test-connection` | Test S3 Connection | write |  |
+| `list-connections` | S3 storages | write |  |
+| `show-storages` | S3 Storages | write |  |
+
+**View types**
+
+`system.s3/storages`
+
+**Menu items and keys**
+
+- File: Add S3 Storage… (`add-connection`)
+- View: S3 Storages (`show-storages`)
+- `system.explorer/title`: + S3 (`add-connection`)
+- the settings dialog: S3 Storages… (`show-storages`)
+
+**Halves**
+
+- Client half (`client.ts`): no components of its own.
+
+**Requires**
+
+`system.files/project` (adapter), `runtime/views` (adapter), `system.workbench/api` (adapter), `system.l10n/api` (adapter)
+<!-- provides:end -->
+
+- A connection is the Mount `s3-<id>`, the user's own (kept in their profile, so every runtime of theirs mounts it), whose storage is `{ backend: "s3", s3: S3Connection }`. Its secret key is kept in the user's vault (the spec holds a `vault:` reference), never answered back, and never shown again in a dialog ("leave empty to keep").
+- `AddConnection` mounts a bucket, asking for its fields in a dialog unless all are given, then lists it once and answers the connection with its `status`; `EditConnection` changes one, and needs the secret key again when the endpoint, bucket, folder or key id change; `RemoveConnection` unmounts it; `TestConnection` lists the bucket once with the stored key; `ListConnections` answers every connection without its secret.
+- The view object `storages` (`STORAGES_VIEW`): a page to add, test, edit and remove connections. Its menu items are in File, View, the explorer's toolbar (`+ S3`) and Settings.
+- The client half names the storages page's tab (its title and icon).
+- `./backend`: importing it registers the `s3` files backend (`@statewalker/webrun-files-s3` over `@aws-sdk/client-s3`); also `describeS3Error` and `installDomParser` (a DOMParser for a Worker, which the AWS SDK's browser XML parser needs).
 
 ## Requires
 
-- `@statewalker/system.files` (`ProjectFiles`, the mounts), `@statewalker/system.explorer` (`TITLE_MENU`), `@statewalker/system.workbench`, `@statewalker/system.l10n`.
+- `@statewalker/system.files` (`ProjectFiles`, the Mounts), `@statewalker/system.workbench` (`Workbench`, its dialogs and notes), `@statewalker/system.l10n` (`L10n`); the runtime's `Views` and `Vault`. From `@statewalker/system.explorer` it takes only `TITLE_MENU`.
 - `@statewalker/core.kernel` (with `./a2ui`), `@statewalker/core.app-runtime` (`registerFilesBackend`, for `./backend`).
 - `@statewalker/webrun-files-s3`, `@aws-sdk/client-s3`.
-- The tokens in its `requires`: `ProjectFiles`, `Views`, `Workbench`, `L10n`.
 
 ## Use
 
-An application lists the fragment in its catalog and enables the backend on every host in its `src/hosts/backends.ts`:
-
 ```ts
 import "@statewalker/system.s3/backend";
+import { testApplication } from "@statewalker/core.host.node/testing";
+import files from "@statewalker/system.files";
+import l10n from "@statewalker/system.l10n";
+import s3 from "@statewalker/system.s3";
+import { ListConnections, ShowStorages } from "@statewalker/system.s3/api";
+import workbench from "@statewalker/system.workbench";
+
+const app = await testApplication([l10n, workbench, files, s3]);
+await app.run(ShowStorages); // { surfaceId: "storages" }
+await app.run(ListConnections); // { connections: [] }
 ```
+
+Adding a connection stores its key in the user's vault, which the page unlocks; in a test application without a page, `AddConnection` throws. An application includes the fragment by listing `system.s3` in `Application.fragments`, and enables the backend on every host in its `src/hosts/backends.ts` with `import "@statewalker/system.s3/backend"` (as `apps/files` does).
 
 ## Test
 
-`tests/contract.test.ts` (the fragment and its api), `tests/s3.test.ts` (`./backend` registers `s3`, a spec without a connection is refused, S3 errors in one line) and `tests/dom-parser.test.ts`. Mounting runs in `apps/files/tests/user-mounts.test.ts`. `pnpm test`.
+- `tests/contract.test.ts`: the fragment and its api, its commands under its id, its client half in the package.
+- `tests/s3.test.ts`: importing `./backend` registers `s3`; a spec without a connection is refused with the reason; an S3 error reads as one line; the DOMParser stand-in reads a listing S3 answers.
+- `tests/dom-parser.test.ts`: the AWS SDK's browser XML parser, over the DOMParser stand-in, reads S3's answers as its Node parser does, and reports bad XML.
+- `tests/files-app-data.test.ts`: the data the old `apps/files` left in a browser carried over on the page's first start: the Browser Storage's files into a storage mounted as `browser`, its settings to the platform's keys, each S3 connection added again (its secret key asked again), each part marked once done.
+
+Mounting a bucket runs in `apps/files/tests/user-mounts.test.ts`. All on Node: `pnpm test`.
+
+## Layer
+
+<!-- layer:begin (pnpm run docs) -->
+**Core fragments**, layer 6 of 8: the fragments every application runs: files, explorer, workbench, languages, S3, peers.
+
+- Builds on: [`core.app-runtime`](../../packages/core.app-runtime), [`core.kernel`](../../packages/core.kernel), [`system.explorer`](../system.explorer), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Used by: [`apps/files`](../../apps/files).
+<!-- layer:end -->

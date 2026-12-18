@@ -1,22 +1,89 @@
 # @statewalker/fragment.preview
 
-The fragment `org.statewalker.preview`: a project's build output served on a session origin of its own, reusing PeerShare's session shell, and framed in a member's preview view that reloads when a build writes it (statewalker/statewalker-root#859, the projects ADR's decisions 11 and 14).
+Shows a Project's build output live in the workbench: a Preview view frames the built site on a session origin of its own and reloads it whenever a build writes new output. Each member sees only what they may read of the output folder.
 
 ## Provides
 
-- The preview view: `show` (`{ project? }`, a project's name or folder URI, the first the caller sees by default) opens the caller's (`previewView(user)`, with `params.user`, type `org.statewalker.preview/preview`), with no project named and none the caller sees yet, opened empty ("No project to preview."; its Refresh shows the first once one exists, statewalker-platform#395), so an application's layout always has it; refused (404) for a project named and not seen, and to a caller who may not read its output folder, and (403) to an agent, which has no page; filled as them: the projects they see, the shown project's output folder (`outputFolder`, the build fragment's rule), whether it holds anything they read (`built`), and its session's name (`sessionName(user, project)`, `pv-<hash>`, stable). When the change stream touches the output folder, its `version` moves on and the panel reloads the frame. Its actions (`refresh`, `project`, `build`) run as the member. Menu: View › Preview.
-- A client half (`client/client.tsx`): the component `PreviewPanel` (a project picker, Reload, Build, Open in a new tab, drawn with the shadcn kit: Select, Button, Badge, Alert) around a frame of the session origin. The origin is PeerShare's session shell (`@statewalker/fragment.peershare/session`): on the loopback `ps-<name>.localhost` on the page's port, elsewhere the deployment's template. The page frames its relay and answers every request of it with `serveOutput` (`client/serve.ts`): the path read from the output folder through the content route as the page's member (what they may not read is a 404), typed by its extension, `/` and folders their `index.html`, a name with no extension a page, nothing outside the folder. On a cross-origin isolated page (the application's `hosting.crossOriginIsolated`) every answer carries COEP and CORP and the frame is allowed `cross-origin-isolated`, so the previewed page is isolated too (Astro's shared WASM memory). A page with no session origin says nothing can be previewed: the page's own origin is never a fallback.
-- Its texts are the view's `labels` (`src/texts.ts`), translated by the sidecar `org.statewalker.preview.l10n` (de, fr, ru), as is its menu.
+<!-- provides:begin (pnpm run docs) -->
+**Commands** (`org.statewalker.preview/<name>`)
+
+| Command | Title | Access | Exposed to |
+| --- | --- | --- | --- |
+| `show` | Preview | read |  |
+
+**View types**
+
+`org.statewalker.preview/preview`
+
+**Menu items and keys**
+
+- View: Preview (`show`)
+
+**Halves**
+
+- Client half (`../client/client.tsx`): the components `PreviewPanel`.
+
+**Requires**
+
+`system.l10n/api` (adapter), `system.files/project` (adapter), `runtime/views` (adapter)
+<!-- provides:end -->
+
+- `show` (`{ project? }`, a Project's name or folder URI; by default the first Project the caller sees) opens the caller's own preview view, `previewView(user)` (`preview-<user>`, with `params.user`). It is filled as them: the Projects they see, the shown Project's output folder (`output`, the build fragment's `outputFolder`), whether it holds anything they may read (`built`), and its session's name (`sessionName(user, project)`, `pv-<hash>`, stable per member and Project).
+- With no Project named and none the caller sees yet, the view opens empty ("No project to preview.") and its Refresh shows the first Project once one exists, so an application's layout can always include it.
+- `show` is refused with 404 for a Project named that the caller does not see, and for a caller who may not read its output folder; with 403 for an agent, which has no page to frame it.
+- When `ProjectChanges` touches the output folder, the view's `version` moves on and the panel reloads the frame. The view's actions (`refresh`, `project` to show another, `build` to run the Project's build) run as the member.
+- The client half (`client/client.tsx`): `PreviewPanel`, a Project picker, Reload, Build and Open in a new tab (the shadcn kit's Select, Button, Badge and Alert) around a frame of the session origin.
+- The session origin is PeerShare's session shell (`@statewalker/fragment.peershare/session`): on the loopback `ps-<name>.localhost` on the page's port, elsewhere the deployment's template. The page frames its relay and answers each request with `serveOutput` (`client/serve.ts`): the path read from the output folder through the content route as the page's member (what they may not read is a 404), typed by its extension, `/` and folders as their `index.html`, a name with no extension as a page, and nothing outside the folder.
+- On a cross-origin isolated page (the application's `hosting.crossOriginIsolated`), every answer carries COEP and CORP and the frame is allowed `cross-origin-isolated`, so the previewed page is isolated too (for Astro's shared WASM memory). A page with no session origin says nothing can be previewed: the page's own origin is never a fallback.
+- Its texts are the view's `labels` (`src/texts.ts`), translated with its menu by the sidecar `org.statewalker.preview.l10n` (de, fr, ru).
 
 ## Requires
 
-- `@statewalker/system.files` (`ProjectFiles`, `ProjectChanges`, `StatFile`), `@statewalker/core.kernel` (`Projects`), `@statewalker/system.l10n` (`L10n`), the runtime's `Views`: the tokens in its `requires`. `@statewalker/fragment.build/api` (`outputFolder`, `Build`).
-- For the client half: `@statewalker/fragment.peershare/session` (the session shell; the page's host serves it on the session origins, as for PeerShare), `@statewalker/core.workbench.view-shadcn`, `@statewalker/ui.view.shadcn`, React.
+- `@statewalker/system.files` (`ProjectFiles`, `ProjectChanges`, `StatFile`), `@statewalker/system.l10n` (`L10n`), the runtime's `Views`, and `@statewalker/core.kernel`'s Projects.
+- `@statewalker/fragment.build/api` (`outputFolder`, `Build`): an application runs it with `org.statewalker.build` and at least one builder.
+- For the client half: `@statewalker/fragment.peershare/session` (the session shell, which the page's host serves on the session origins, as for PeerShare), `@statewalker/core.workbench.view-shadcn`, `@statewalker/ui.view.shadcn` and React.
 
 ## Use
 
-An application lists it with `org.statewalker.build` and its builders, and serves PeerShare's session shell on its session origins (`servePage`'s `hosts`). It declares `hosting: { crossOriginIsolated: true }` when what it previews needs shared memory.
+```ts
+import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { testApplication } from "@statewalker/core.host.node/testing";
+import build from "@statewalker/fragment.build";
+import { Build } from "@statewalker/fragment.build/api";
+import modules from "@statewalker/fragment.build-modules";
+import preview from "@statewalker/fragment.preview";
+import { ShowPreview } from "@statewalker/fragment.preview/api";
+import files from "@statewalker/system.files";
+import { WriteFile } from "@statewalker/system.files/api";
+import l10n from "@statewalker/system.l10n";
+import workbench from "@statewalker/system.workbench";
+
+const app = await testApplication([l10n, workbench, files, build, modules, preview], { owner: "alice" });
+await app.run(WriteFile, { uri: "resource://notes/web/.project/manifest.json", text: '{ "name": "web" }' });
+await app.run(WriteFile, { uri: "resource://notes/web/index.html", text: "<h1>Hi</h1>\n" });
+await app.run(Build, { project: "web" }); // { builds: [{ state: "ok", output: "resource://notes/web/build", … }] }
+const tab = new Subscriber("tab", await app.connect());
+const { surfaceId } = await app.run(ShowPreview); // "preview-alice"
+await tab.until(() => tab.model(surfaceId)?.session);
+// tab.model(surfaceId): { name: "web", output: "resource://notes/web/build", built: true, session: "pv-…", … }
+```
+
+An application includes it by listing `org.statewalker.preview` in its `Application.fragments`, with `org.statewalker.build` and its builders, and serves PeerShare's session shell on its session origins (`servePage`'s `hosts`). It declares `hosting: { crossOriginIsolated: true }` when what it previews needs shared memory.
 
 ## Test
 
-`tests/app.ts` is the fragment's test application (host-free catalog in `tests/app-catalog.ts`, cross-origin isolated): this fragment, `org.statewalker.build-modules` run by `org.statewalker.build`, and what they require. `tests/preview.test.ts`: the view with no project yet, then Refresh once one exists; a member's preview, theirs alone, its session stable; editing a file builds it again and the preview's version moves on, the session's answer then the new output (the acceptance criterion); answers as the member reads, only from the output folder, COEP and CORP when isolated; its actions as the member; refused to a viewer the output folder is hidden from (and the session's reads with it), and to an agent. `tests/client.test.tsx` (jsdom): the panel frames a stand-in session whose handler serves the output; Reload; no session origins; nothing built. `tests/contract.test.ts`, `tests/l10n.test.ts`. Hosts: `tests/workerd.test.ts` under `workerd serve`, the session's answers through the content route as a member; `tests/browser.test.ts` in a headless Chromium: a page served cross-origin isolated by the devkit's `servePage` frames PeerShare's real session shell on `ps-pv-test.localhost`, which serves the output, runs its module isolated, and shows a rebuilt file after a reload. `pnpm test`.
+- `tests/app-catalog.ts` and `tests/app.ts`: the fragment's test application, cross-origin isolated: this fragment, `org.statewalker.build-modules` run by `org.statewalker.build`, and what they require, with alice the owner, bob an editor and carol a viewer.
+- `tests/preview.test.ts` (Node): a member's preview is theirs alone, of a Project they see, its session stable; editing a file builds it again and the preview's version moves on, the session then answering with the new output; the session answers as the member reads, only from the output folder, with COEP and CORP when isolated; the view's actions run as the member; it is refused to a member the output folder is hidden from, and to an agent; with no Project yet it opens saying so, and shows one after Refresh.
+- `tests/client.test.tsx` (jsdom): the panel frames a stand-in session whose handler serves the output; Reload; a page with no session origins; nothing built yet.
+- `tests/contract.test.ts`: its id and commands, and a session's name is a stable DNS label. `tests/l10n.test.ts`: its texts with the sidecar.
+- `tests/workerd.test.ts` (under `workerd serve`): a member's preview, the session's answers through the content route as they read it.
+- `tests/browser.test.ts` (headless Chromium): a page served cross-origin isolated by the devkit's `servePage` frames PeerShare's real session shell on `ps-pv-test.localhost`, which serves the output, runs its module isolated, and shows a rebuilt file after a reload.
+
+## Layer
+
+<!-- layer:begin (pnpm run docs) -->
+**Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
+
+- Builds on: [`core.access`](../../packages/core.access), [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.peershare`](../org.statewalker.peershare), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`ui.view.shadcn`](../../packages-react/ui.view.shadcn).
+- Used by: [`apps/code-studio`](../../apps/code-studio).
+<!-- layer:end -->
