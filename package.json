@@ -27,7 +27,8 @@
     "format:check": "biome format .",
     "changeset": "changeset",
     "test:repo": "vitest run --config tests/vitest.config.ts",
-    "map": "node scripts/repo-map.mjs"
+    "map": "node scripts/repo-map.mjs",
+    "docs": "tsx --conditions=source scripts/module-docs.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "catalog:",

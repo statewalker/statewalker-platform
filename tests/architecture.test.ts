@@ -1,6 +1,6 @@
 // The platform's one structure (statewalker/statewalker-root#836, ADR minimal-core): every core
 // package, every fragment and every translation sidecar of the platform model follows one layout,
-// one set of package.json fields and scripts, one README template, and the core stays a fixed list
+// one set of package.json fields and scripts, one README title, and the core stays a fixed list
 // (a subset of the `core` family) that depends on nothing but the core and lower layers. The layouts are in statewalker-root
 // subjects/platform/research/platform-review.md §3.
 //
@@ -117,8 +117,6 @@ const SCRIPTS: Record<Kind, string[]> = {
   fragment: ["build", "dev", "test", "test:watch", "typecheck", "clean", "lint", "format"],
   sidecar: ["build", "dev", "typecheck", "clean", "lint", "format"],
 };
-
-const SECTIONS = ["Provides", "Requires", "Use", "Test"];
 
 /** The violations of one rule by one module; empty when it holds. */
 const CHECKS: Record<Rule, (m: Module) => string[]> = {
@@ -239,15 +237,10 @@ const CHECKS: Record<Rule, (m: Module) => string[]> = {
     const firstText = lines.slice(1).find((l) => l.trim() !== "");
     if (!firstText || firstText.startsWith("#")) errors.push("no sentence under the title");
     const headings = lines.filter((l) => l.startsWith("## ")).map((l) => l.slice(3).trim());
-    if (m.kind === "sidecar") {
-      if (headings.length > 0) errors.push("a sidecar's README is its title and one line");
-      return errors;
-    }
-    const order = SECTIONS.map((s) => headings.indexOf(s));
-    for (const [i, s] of SECTIONS.entries()) if (order[i] === -1) errors.push(`no "## ${s}"`);
-    const present = order.filter((i) => i !== -1);
-    if (present.some((v, i) => i > 0 && v < (present[i - 1] ?? 0)))
-      errors.push("sections out of order");
+    // a sidecar's README is its title and one line; every other module's sections, their order
+    // and their generated parts are tests/module-docs.test.ts's (docs/module-readme.md)
+    if (m.kind === "sidecar" && headings.length > 0)
+      errors.push("a sidecar's README is its title and one line");
     return errors;
   },
   "core-list"(m) {
