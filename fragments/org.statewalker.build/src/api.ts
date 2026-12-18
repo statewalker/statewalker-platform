@@ -15,13 +15,29 @@ export const ID = "org.statewalker.build";
 /** The output folder when the manifest names none, under the project's folder. */
 export const DEFAULT_OUTPUT = "build";
 
-/** A project's output folder, relative to it: its manifest's `output`, never outside it, else
- * `DEFAULT_OUTPUT`. What builders write and a previewer serves. */
-export function outputFolder(project: { manifest?: { output?: unknown } }): string {
-  const raw = typeof project.manifest?.output === "string" ? project.manifest.output : "";
-  const parts = raw.split("/").filter((s) => s && s !== ".");
-  if (parts.some((s) => s === "..") || !parts.length) return DEFAULT_OUTPUT;
+/** A path the manifest names, refused unless it stays inside the project (statewalker/
+ * statewalker-root#859): no URI (another mount), no absolute path, no `..`, no backslash, and no
+ * dot segment (`.project/`, `.git`, what the sources leave out). Answers it relative to the
+ * project ("dist/www"); an Error naming `what` otherwise. */
+export function insideProject(raw: unknown, what: string): string {
+  const text = String(raw ?? "");
+  const refuse = (why: string) =>
+    new Error(`The manifest's ${what} "${text}" ${why}: it must be a folder inside the project`);
+  if (/^[a-z][a-z0-9+.-]*:/i.test(text)) throw refuse("is a URI");
+  if (text.startsWith("/") || text.includes("\\")) throw refuse("is not a relative path");
+  const parts = text.split("/").filter((s) => s && s !== ".");
+  if (parts.some((s) => s === "..")) throw refuse("leaves the project");
+  if (parts.some((s) => s.startsWith("."))) throw refuse("is in a hidden folder (.project, .git)");
+  if (!parts.length) throw refuse("names the project itself");
   return parts.join("/");
+}
+
+/** A project's output folder, relative to it: its manifest's `output` (`insideProject`), else
+ * `DEFAULT_OUTPUT`. What builders write and a previewer serves; throws for one that escapes. */
+export function outputFolder(project: { manifest?: { output?: unknown } }): string {
+  const raw = project.manifest?.output;
+  if (raw === undefined || raw === null || raw === "") return DEFAULT_OUTPUT;
+  return insideProject(raw, "output folder");
 }
 
 /** The collection of the files a builder's engine reads: one row per file of the project, keyed
@@ -46,10 +62,12 @@ export interface Problem {
   message: string;
 }
 
-/** A problem as a caller reads it: with its project. */
+/** A problem as a caller reads it: with its project, and the URI it is about (the file's, else
+ * the project's), so the runtime's reply redaction drops it for a caller who may not read that. */
 export interface ProjectProblem extends Problem {
   /** The project's folder URI. */
   project: string;
+  uri: string;
 }
 
 /** Where a build of one project by one builder stands. */

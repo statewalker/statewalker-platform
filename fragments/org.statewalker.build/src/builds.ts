@@ -70,6 +70,15 @@ export function configOf(project: ProjectData, id: string): Record<string, unkno
 /** The output folder, relative to the project (the api's `outputFolder`). */
 export const outputOf = (project: ProjectData): string => outputFolder(project);
 
+/** The output folder's URI, or undefined while the manifest names one outside the project. */
+const outputUriOf = (project: ProjectData): string | undefined => {
+  try {
+    return `${project.uri}/${outputFolder(project)}`;
+  } catch {
+    return undefined;
+  }
+};
+
 /** Wraps a FilesApi to hear the paths written and removed through it. */
 function recording(files: FilesApi, heard: (path: string) => void): FilesApi {
   const writes = new Set(["write", "remove", "mkdir", "createExclusive"]);
@@ -162,7 +171,7 @@ export class Builds {
               state: "idle",
               problems: 0,
               errors: 0,
-              output: `${project.uri}/${outputOf(project)}`,
+              output: outputUriOf(project) ?? "",
             },
           };
           this.#entries.set(key, entry);
@@ -170,7 +179,7 @@ export class Builds {
           entry.project = project;
           entry.spec = spec;
           entry.info.name = project.name;
-          entry.info.output = `${project.uri}/${outputOf(project)}`;
+          entry.info.output = outputUriOf(project) ?? "";
         }
         out.push(entry);
       }
@@ -198,10 +207,10 @@ export class Builds {
         .sort((a, b) => b.uri.length - a.uri.length)[0];
       if (!project) continue;
       const path = uri.slice(project.uri.length + 1);
-      const out = outputOf(project);
-      // its own output (written by a build) is no source; `.project/` is its configuration,
-      // which the project's data (manifest) carries
-      if (path === out || path.startsWith(`${out}/`)) continue;
+      // its own output (written by a build) is no source: a build never builds again on the
+      // echo of what it wrote. `.project/` is its configuration, which the manifest carries.
+      const out = outputUriOf(project);
+      if (out && (uri === out || uri.startsWith(`${out}/`))) continue;
       let t = touched.get(project.uri);
       if (!t) {
         t = { project, paths: new Set() };
@@ -267,6 +276,7 @@ export class Builds {
       entry.info = { ...entry.info, state: "idle", problems: 0, errors: 0, executed: 0 };
       delete entry.info.at;
       delete entry.info.error;
+      if (!entry.info.output) continue; // an output folder outside the project: nothing of ours
       const { files, path } = this.#filesOf(entry.project);
       const out = `/${[path, outputOf(entry.project)].filter(Boolean).join("/")}`;
       if (await files.exists(out)) {
@@ -288,7 +298,11 @@ export class Builds {
     return entries.flatMap((e) =>
       e.problems
         .filter((p) => access(p.path ? `${e.project.uri}/${p.path}` : e.project.uri) !== "hidden")
-        .map((p) => ({ ...p, project: e.project.uri })),
+        .map((p) => ({
+          ...p,
+          project: e.project.uri,
+          uri: p.path ? `${e.project.uri}/${p.path}` : e.project.uri,
+        })),
     );
   }
 
@@ -401,6 +415,16 @@ export class Builds {
     } catch (e) {
       entry.info.error = failure(e);
       entry.info.state = "failed";
+      // a run that could not start is the project's problem, at its manifest when it is about it
+      entry.problems = [
+        {
+          builder: entry.spec.id,
+          path: /manifest/.test(entry.info.error) ? ".project/manifest.json" : "",
+          severity: "error",
+          message: entry.info.error,
+        },
+      ];
+      this.#count(entry);
       // the engine may be half-open: opened again on the next run
       entry.engine = undefined;
       entry.version = undefined;

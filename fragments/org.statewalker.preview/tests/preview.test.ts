@@ -146,3 +146,27 @@ test("the view's actions run as its member: another project, a build", async () 
   const r = await serveOutput(reader(app, app.alice), "resource://w/other/build", get("/"));
   expect(await r.text()).toBe("<p>other</p>\n");
 });
+
+test("the preview is refused to a member who may not read the output folder, and to an agent", async () => {
+  const app = await project();
+  await app.ok(app.alice, Build, { project: "web" });
+  // carol, a viewer the output folder is hidden from: no preview, and nothing through the route
+  await app.h.api("runtime", RT, "share", "carol", "viewer");
+  const carol = await app.h.login("carol");
+  await app.h.api("runtime", RT, "setRules", [
+    { path: `${WEB}/build`, mode: "hidden", user: "carol" },
+  ]);
+  expect((await app.run(carol, ShowPreview, { project: "web" })).status).toBe(404);
+  expect((await serveOutput(reader(app, carol), `${WEB}/build`, get("/"))).status).toBe(404);
+  // a viewer who may read it gets it, read-only
+  await app.h.api("runtime", RT, "setRules", []);
+  expect((await app.run(carol, ShowPreview, { project: "web" })).status).toBe(200);
+  // an agent acting for alice: the preview is no tool of agents, whatever alice may do
+  expect((await app.run(app.agent, ShowPreview, { project: "web" })).status).toBe(403);
+  // and the output under a rule for agents is hidden from its reads too
+  await app.h.api("runtime", RT, "setRules", [
+    { path: `${WEB}/build`, mode: "hidden", agent: true },
+  ]);
+  expect((await serveOutput(reader(app, app.agent), `${WEB}/build`, get("/"))).status).toBe(404);
+  expect((await serveOutput(reader(app, app.alice), `${WEB}/build`, get("/"))).status).toBe(200);
+});

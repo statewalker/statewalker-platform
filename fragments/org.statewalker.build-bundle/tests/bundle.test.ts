@@ -156,3 +156,31 @@ test("a Worker project has the nature: built with the defaults, no builder named
   expect(await answer(await text(app, `${SITE}/build/worker.js`), "w")).toBe("HELLO, W!");
   expect(RT).toBe("alice/bundle");
 });
+
+test("an entry or a bundle path outside the project is refused: nothing read, nothing written", async () => {
+  const app = await project();
+  await app.write(app.alice, "resource://w/secret.ts", "export const answer = () => 'leaked';\n");
+  const cases: [object, RegExp][] = [
+    [{ entry: "../secret.ts" }, /bundle entry/],
+    [{ entry: "/etc/passwd" }, /bundle entry/],
+    [{ entry: "resource://w/secret.ts" }, /bundle entry/],
+    [{ entry: ".project/manifest.json" }, /bundle entry/],
+    [{ entry: "src/worker.ts", out: "../escaped.js" }, /bundle output/],
+    [{ entry: "src/worker.ts", out: ".git/hooks/x.js" }, /bundle output/],
+  ];
+  for (const [config, why] of cases) {
+    await app.write(
+      app.alice,
+      `${SITE}/.project/manifest.json`,
+      JSON.stringify({ name: "api", builders: [{ id: ID, ...config }] }),
+    );
+    const { builds } = await app.ok<{ builds: BuildInfo[] }>(app.alice, Build, { project: "api" });
+    expect(builds[0]?.state, JSON.stringify(config)).toBe("failed");
+    expect(builds[0]?.error, JSON.stringify(config)).toMatch(why);
+    expect((await problems(app))[0]?.path).toBe(".project/manifest.json");
+  }
+  for (const uri of [`${SITE}/build`, "resource://w/escaped.js", `${SITE}/.git`]) {
+    const { exists } = await app.ok<{ exists: boolean }>(app.alice, StatFile, { uri });
+    expect(exists, uri).toBe(false);
+  }
+});

@@ -2,6 +2,7 @@
 // project's build output served on a session origin of its own, reusing PeerShare's session
 // shell, in a member's preview view that reloads when a build writes the output.
 
+import { AuthError } from "@statewalker/core.access";
 import { type CommandScope, command, defineFragment, menu, Views } from "@statewalker/core.kernel";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
@@ -22,9 +23,12 @@ export default defineFragment({
   contributes: () => [
     command(
       ShowPreview,
-      async (scope, { project }) => ({
-        surfaceId: await showPreview(scope, whose(scope), project),
-      }),
+      async (scope, { project }) => {
+        // a page's view: an agent acting for its user has no page, and gets no session origin
+        if (scope.caller && scope.runtime.principal({ caller: scope.caller }).agent)
+          throw new AuthError(403, "The preview is not for agents");
+        return { surfaceId: await showPreview(scope, whose(scope), project) };
+      },
       "Preview",
     ),
     menu(ShowPreview, { menu: "view", title: "Preview", group: "5", icon: "play" }),

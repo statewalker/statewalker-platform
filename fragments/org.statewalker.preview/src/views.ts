@@ -7,6 +7,7 @@
 
 import { AuthError } from "@statewalker/core.access";
 import {
+  Access,
   type CommandScope,
   type ProjectData,
   Projects,
@@ -52,6 +53,10 @@ export async function dataOf(
   project: ProjectData,
 ): Promise<Record<string, unknown>> {
   const output = `${project.uri}/${outputFolder(project)}`;
+  // the preview is the output folder's: a caller who may not read it is refused (404 where it is
+  // hidden from them), whatever they see of the project
+  if (scope.caller)
+    scope.workspace.require(Access).assert(output, "read", { caller: scope.caller });
   const projects = (await visible(scope)).map((p) => ({ uri: p.uri, name: p.name }));
   const stat = await scope.runtime
     .run(StatFile, { uri: output })
