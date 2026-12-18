@@ -8,7 +8,7 @@ import {
   defineServer,
   type FragmentLink,
   fromBase64,
-  type ProjectDeclaration,
+  type MountDeclaration,
   toBase64,
 } from "@statewalker/core.kernel";
 import { type FilesApi, readFile } from "@statewalker/webrun-files";
@@ -35,12 +35,12 @@ export interface OutsideChange {
 const watched = new WeakMap<FilesApi, { stop?: () => void; scan?: ReturnType<typeof scanner> }>();
 
 /** The storage a project keeps in this instance, if it does (as adapters.ts `storageOf`). */
-const ownStorage = (project: string | ProjectDeclaration): FilesSpec | undefined => {
+const ownStorage = (project: string | MountDeclaration): FilesSpec | undefined => {
   const p = typeof project === "string" ? { name: project } : project;
   const spec = (p.files as FilesSpec | undefined) ?? { backend: "sqlite", root: p.name };
   return spec.backend === "sqlite" ? spec : undefined;
 };
-const nameOf = (project: string | ProjectDeclaration) =>
+const nameOf = (project: string | MountDeclaration) =>
   typeof project === "string" ? project : project.name;
 
 /** project name -> path -> base64 bytes */
@@ -79,7 +79,7 @@ export const server = defineServer({
     watched.get(fs)?.stop?.();
     watched.delete(fs);
   },
-  export: async ({ files }, o: { projects: (string | ProjectDeclaration)[] }) => {
+  export: async ({ files }, o: { projects: (string | MountDeclaration)[] }) => {
     const out: FilesExport = {};
     for (const project of o.projects) {
       const spec = ownStorage(project);
@@ -92,11 +92,7 @@ export const server = defineServer({
     }
     return out;
   },
-  import: async (
-    { files },
-    data: FilesExport,
-    o: { projects: (string | ProjectDeclaration)[] },
-  ) => {
+  import: async ({ files }, data: FilesExport, o: { projects: (string | MountDeclaration)[] }) => {
     for (const project of o.projects) {
       const spec = ownStorage(project);
       const entries = data?.[nameOf(project)];

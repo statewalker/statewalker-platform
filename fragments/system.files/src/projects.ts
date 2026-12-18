@@ -9,7 +9,7 @@
 // gets is filtered by their path rules: a project whose folder they cannot see is absent, a
 // manifest they cannot read is left out. Nothing in a manifest is read as access.
 
-import type { CommandScope, Project, SettingsApi, Workspace } from "@statewalker/core.kernel";
+import type { CommandScope, Mount, SettingsApi, Workspace } from "@statewalker/core.kernel";
 import { Access, command, menu, provide, Settings } from "@statewalker/core.kernel";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { tryReadText, writeText } from "@statewalker/webrun-files";
@@ -69,7 +69,7 @@ export function switches(natures: ProjectManifest["natures"]): Map<string, boole
 /** What turns a found project into a caller's `ProjectInfo` beyond its fields: natures and the
  * fragments they miss (natures.ts). */
 export type Describe = (
-  project: Project,
+  project: Mount,
   found: Found,
   fields: ProjectManifest,
   /** Who it is for: natures are detected over what they see. */
@@ -97,11 +97,11 @@ export class Finder implements ProjectsApi {
   }
 
   #changed(uri: string) {
-    let mount: Project;
+    let mount: Mount;
     let path: string;
     try {
       const resource = this.#ws.resource(uri);
-      mount = resource.project;
+      mount = resource.mount;
       path = resource.path;
     } catch {
       return;
@@ -116,7 +116,7 @@ export class Finder implements ProjectsApi {
   }
 
   /** The projects of a mount (cached). */
-  found(mount: Project): Promise<Found[]> {
+  found(mount: Mount): Promise<Found[]> {
     let scan = this.#scans.get(mount.name);
     if (!scan) {
       scan = this.#scan(mount);
@@ -131,7 +131,7 @@ export class Finder implements ProjectsApi {
     return scan;
   }
 
-  async #scan(mount: Project): Promise<Found[]> {
+  async #scan(mount: Mount): Promise<Found[]> {
     const { files } = mount.require(ProjectFiles);
     const depth = Number(await this.#f.setting(mount, "project-depth"));
     const declared = ((mount.options.projects as DeclaredProject[] | undefined) ?? []).map((d) => ({
@@ -167,7 +167,7 @@ export class Finder implements ProjectsApi {
     return out;
   }
 
-  async #info(mount: Project, found: Found, caller?: string): Promise<ProjectInfo | undefined> {
+  async #info(mount: Mount, found: Found, caller?: string): Promise<ProjectInfo | undefined> {
     const uri = found.path ? `${mount.root}/${found.path}` : mount.root;
     const access = caller ? this.#ws.require(Access).of({ caller }) : undefined;
     if (access && access(uri) === "hidden") return undefined;
@@ -192,7 +192,7 @@ export class Finder implements ProjectsApi {
   async list(options: { caller?: string; under?: string } = {}): Promise<ProjectInfo[]> {
     const under = options.under?.replace(/\/+$/, "");
     const out: ProjectInfo[] = [];
-    for (const mount of this.#ws.projects()) {
+    for (const mount of this.#ws.mounts()) {
       let found: Found[];
       try {
         found = await this.found(mount);
@@ -211,7 +211,7 @@ export class Finder implements ProjectsApi {
 
   async of(uri: string, options: { caller?: string } = {}) {
     const resource = this.#ws.resource(uri.replace(/\/+$/, ""));
-    const mount = resource.project;
+    const mount = resource.mount;
     const path = resource.path;
     const holder = (await this.found(mount)).find(
       (p) => p.path === "" || p.path === path || path.startsWith(`${p.path}/`),
@@ -248,7 +248,7 @@ export const projects = (f: Link, describe?: Describe, suggest?: SuggestNatures)
     provide(Settings, {
       level: "resource",
       create: (resource) => {
-        const outer = () => resource.project.require(Settings);
+        const outer = () => resource.mount.require(Settings);
         const own = async (key: string) => {
           // a storage that cannot be scanned now (a page's, not connected) has no project scope
           const project = await finderOf(resource.workspace)

@@ -109,11 +109,11 @@ import {
   type FilesSpec,
   isVaultRef,
   type Kv,
+  type MountDeclaration,
   matchHttpPath,
   PageFiles,
   Peers,
   type Principal,
-  type ProjectDeclaration,
   providedIds,
   Registry,
   ResourceView,
@@ -157,7 +157,7 @@ export interface RuntimeConfig {
   owner: string;
   application: { id: string; version: string };
   overlay: { add: string[]; exclude: string[] };
-  projects: (string | ProjectDeclaration)[];
+  projects: (string | MountDeclaration)[];
   /** Who else may use it, and how (the owner holds "admin"): users and teams, by level (owner
    * "admin", editor "write", viewer "read"); the authorizer's `right` facts. */
   access?: Record<string, Level>;
@@ -176,7 +176,7 @@ export interface RuntimeExport {
   formatVersion: number;
   application: { id: string; version: string };
   overlay: { add: string[]; exclude: string[] };
-  projects: (string | ProjectDeclaration)[];
+  projects: (string | MountDeclaration)[];
   settings: {
     workspace: Record<string, unknown>;
     project: Record<string, Record<string, unknown>>;
@@ -334,7 +334,7 @@ export interface CreateOptions {
   owner: string;
   application: string;
   overlay?: { add?: string[]; exclude?: string[] };
-  projects?: (string | ProjectDeclaration)[];
+  projects?: (string | MountDeclaration)[];
 }
 
 interface Active {
@@ -347,11 +347,11 @@ interface Active {
 /** The profile setting that holds the user's mounts. */
 export const USER_MOUNTS = "runtime/mounts";
 
-const nameOf = (p: string | ProjectDeclaration) => (typeof p === "string" ? p : p.name);
+const nameOf = (p: string | MountDeclaration) => (typeof p === "string" ? p : p.name);
 
 /** A project on a storage outside this runtime: the user's. A runtime's own database storage
  * (sqlite, the default) holds this runtime's files only, so it stays in its configuration. */
-const isUserMount = (p: string | ProjectDeclaration): p is ProjectDeclaration =>
+const isUserMount = (p: string | MountDeclaration): p is MountDeclaration =>
   typeof p !== "string" && !!p.files && (p.files as { backend?: string }).backend !== "sqlite";
 
 export class RuntimeCell {
@@ -369,7 +369,7 @@ export class RuntimeCell {
    * `Views` (a view's load may use it while the hub restores that very view). */
   #hubObject: RuntimeViews | undefined;
   /** The user's mounts as last read from their profile; undefined until the first read. */
-  #mounts: ProjectDeclaration[] | undefined;
+  #mounts: MountDeclaration[] | undefined;
   /** Secrets unsealed for this runtime, by vault key: in memory only, gone at sleep. */
   #secrets = new Map<string, Promise<unknown>>();
   /** The attached clients' events connections (`serveEvents`): each one's sender, and who it is
@@ -385,10 +385,13 @@ export class RuntimeCell {
   #peerOf = new Map<string, string>();
   #verified = new Map<string, { user: string; teams: string[]; agent?: string; until: number }>();
   #runtime: RuntimeApi = {
-    addProject: async (declaration, o) => void (await this.addProject(declaration, o?.caller)),
-    removeProject: async (name, o) => void (await this.removeProject(name, o?.caller)),
-    updateProject: async (name, patch, o) =>
-      void (await this.updateProject(name, patch, o?.caller)),
+    addMount: async (declaration, o) => void (await this.addMount(declaration, o?.caller)),
+    removeMount: async (name, o) => void (await this.removeMount(name, o?.caller)),
+    updateMount: async (name, patch, o) => void (await this.updateMount(name, patch, o?.caller)),
+    // one release (statewalker-root#857)
+    addProject: async (declaration, o) => void (await this.addMount(declaration, o?.caller)),
+    removeProject: async (name, o) => void (await this.removeMount(name, o?.caller)),
+    updateProject: async (name, patch, o) => void (await this.updateMount(name, patch, o?.caller)),
     run: async (command, args) => (await this.run(command.id, args)) as never,
     backends: filesBackends,
     principal: (o) => this.principal(o?.caller),
@@ -608,7 +611,7 @@ export class RuntimeCell {
 
   /** The user's mounts this runtime shows: not one whose name or mount point its own projects
    * have (its own win). */
-  #userMounts(config: RuntimeConfig = this.config): ProjectDeclaration[] {
+  #userMounts(config: RuntimeConfig = this.config): MountDeclaration[] {
     const own = config.projects.map((p) => (typeof p === "string" ? { name: p } : p));
     const names = new Set(own.map((p) => p.name));
     const points = new Set(own.map((p) => p.mountPoint ?? p.name));
@@ -618,16 +621,15 @@ export class RuntimeCell {
   }
 
   /** Every project: its own, then the user's. */
-  #projects(): (string | ProjectDeclaration)[] {
+  #projects(): (string | MountDeclaration)[] {
     return [...this.config.projects, ...this.#userMounts()];
   }
 
-  async #readMounts(): Promise<ProjectDeclaration[]> {
-    return ((await this.#profile().call("getSetting", [USER_MOUNTS])) ??
-      []) as ProjectDeclaration[];
+  async #readMounts(): Promise<MountDeclaration[]> {
+    return ((await this.#profile().call("getSetting", [USER_MOUNTS])) ?? []) as MountDeclaration[];
   }
 
-  async #writeMounts(mounts: ProjectDeclaration[]): Promise<void> {
+  async #writeMounts(mounts: MountDeclaration[]): Promise<void> {
     await this.#profile().call("setSetting", [USER_MOUNTS, mounts.length ? mounts : null]);
     this.#mounts = mounts;
   }
@@ -647,13 +649,13 @@ export class RuntimeCell {
     const ws = this.#active.workspace;
     const own = new Set(this.config.projects.map(nameOf));
     const wanted = new Map(this.#userMounts().map((m) => [m.name, m]));
-    for (const p of ws.projects())
-      if (!own.has(p.name) && !wanted.has(p.name)) ws.removeProject(p.name);
+    for (const p of ws.mounts())
+      if (!own.has(p.name) && !wanted.has(p.name)) ws.removeMount(p.name);
     for (const m of wanted.values()) {
-      const current = ws.projects().find((p) => p.name === m.name);
+      const current = ws.mounts().find((p) => p.name === m.name);
       if (current && JSON.stringify(current.options) === JSON.stringify(m)) continue;
-      if (current) ws.removeProject(m.name);
-      ws.addProject(m);
+      if (current) ws.removeMount(m.name);
+      ws.addMount(m);
     }
     void this.#hub?.then(async (hub) => {
       for (const id of await hub.list()) void hub.reload(id);
@@ -856,7 +858,7 @@ export class RuntimeCell {
     await this.#ready();
     return snapshotOf(this.#ws.registry, {
       id: this.config.id,
-      projects: this.#projects(),
+      mounts: this.#projects(),
       clients: this.clientModules(),
     });
   }
@@ -1201,7 +1203,7 @@ export class RuntimeCell {
       throw new AuthError(403, `Only an owner changes the mounts of ${this.config.id}`, user);
   }
 
-  async addProject(declaration: string | ProjectDeclaration, caller?: string) {
+  async addMount(declaration: string | MountDeclaration, caller?: string) {
     await this.#ready();
     this.#mountChange(caller);
     const name = nameOf(declaration);
@@ -1216,20 +1218,16 @@ export class RuntimeCell {
         this.kv.put("config", config);
       }
     }
-    this.#ws.addProject(declaration);
+    this.#ws.addMount(declaration);
     return this.#projects();
   }
 
-  async updateProject(
-    name: string,
-    patch: { title?: string; mountPoint?: string },
-    caller?: string,
-  ) {
+  async updateMount(name: string, patch: { title?: string; mountPoint?: string }, caller?: string) {
     await this.#ready();
     this.#mountChange(caller);
     if (this.#userMounts().some((m) => m.name === name)) this.#profileWrite(caller);
-    const before = this.#ws.projects().find((p) => p.name === name)?.root;
-    const project = this.#ws.updateProject(name, patch);
+    const before = this.#ws.mounts().find((p) => p.name === name)?.root;
+    const project = this.#ws.updateMount(name, patch);
     // the runtime's rules name URIs: they follow the project to its new mount point
     const after = project.root;
     if (before && before !== after) {
@@ -1255,7 +1253,7 @@ export class RuntimeCell {
     return this.#projects();
   }
 
-  async removeProject(name: string, caller?: string) {
+  async removeMount(name: string, caller?: string) {
     await this.#ready();
     this.#mountChange(caller);
     if (this.#userMounts().some((m) => m.name === name)) {
@@ -1267,7 +1265,7 @@ export class RuntimeCell {
       config.projects = config.projects.filter((p) => nameOf(p) !== name);
       this.kv.put("config", config);
     }
-    this.#ws.removeProject(name);
+    this.#ws.removeMount(name);
     return this.#projects();
   }
 
@@ -2079,7 +2077,7 @@ export class RuntimeCell {
     });
     registry.add({
       id: Settings.id,
-      level: "project",
+      level: "mount",
       source: "runtime",
       create: (handle) => {
         const name = (handle as unknown as { name: string }).name;

@@ -49,7 +49,7 @@ import type {
   ViewToken,
 } from "./tokens.js";
 import type { ViewType } from "./views.js";
-import type { Project, Resource, Workspace } from "./workspace.js";
+import type { Mount, Project, Resource, Workspace } from "./workspace.js";
 
 // ---- the server half ----------------------------------------------------------------------------
 
@@ -187,7 +187,7 @@ export interface CommandScope {
 }
 
 /** `scope` acting for `caller`: commands it runs through `runtime.run` act for the same caller,
- * and its project changes (`runtime.addProject`, …) carry it to the owner's profile. */
+ * and its mount changes (`runtime.addMount`, …) carry it to the owner's profile. */
 export function withCaller(scope: CommandScope, caller: string | undefined): CommandScope {
   if (!caller) return scope;
   const run: RuntimeApi["run"] = async (command, args) => {
@@ -206,9 +206,12 @@ export function withCaller(scope: CommandScope, caller: string | undefined): Com
     runtime: {
       ...runtime,
       run,
-      addProject: (declaration) => runtime.addProject(declaration, { caller }),
-      updateProject: (name, patch) => runtime.updateProject(name, patch, { caller }),
-      removeProject: (name) => runtime.removeProject(name, { caller }),
+      addMount: (declaration) => runtime.addMount(declaration, { caller }),
+      updateMount: (name, patch) => runtime.updateMount(name, patch, { caller }),
+      removeMount: (name) => runtime.removeMount(name, { caller }),
+      addProject: (declaration) => runtime.addMount(declaration, { caller }),
+      updateProject: (name, patch) => runtime.updateMount(name, patch, { caller }),
+      removeProject: (name) => runtime.removeMount(name, { caller }),
       principal: () => runtime.principal({ caller }),
       proposeInstall: (ids, o) => runtime.proposeInstall(ids, { ...o, caller }),
     },
@@ -217,9 +220,11 @@ export function withCaller(scope: CommandScope, caller: string | undefined): Com
 
 export type HandleOf<L extends Level> = L extends "workspace"
   ? Workspace
-  : L extends "project"
-    ? Project
-    : Resource;
+  : L extends "mount"
+    ? Mount
+    : L extends "project"
+      ? Project
+      : Resource;
 
 export interface AdapterContribution {
   kind: "adapter";

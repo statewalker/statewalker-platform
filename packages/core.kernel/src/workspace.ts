@@ -9,7 +9,7 @@
 //   - version-keyed caches: statewalker-root#702 (prior art)
 //
 // Simplified: no FilesApi in the workspace (files are an adapter like any other, contributed by the
-// files fragment); a project is a declaration `{ name, ...options }` whose options the workspace does
+// files fragment); a mount is a declaration `{ name, ...options }` whose options the workspace does
 // not read (the files fragment reads `files`, its storage); one memo per (resource, key) keyed by
 // version.
 
@@ -17,8 +17,10 @@ import { Adaptable } from "./adaptable.js";
 import type { Registry } from "./registry.js";
 import type { View, ViewContext, ViewToken } from "./tokens.js";
 
-/** A project as the runtime configuration stores it. Fragments read their own options. */
-export interface ProjectDeclaration {
+/** A mount as the runtime configuration stores it: where a storage attaches to the one composite
+ * file system (ADR projects-natures-builders-and-history 2). Fragments read their own options
+ * (the files fragment reads `files`, its storage). */
+export interface MountDeclaration {
   /** Its identity: storage tables, settings and fragment data are kept by it; never changes. */
   name: string;
   /** The name a person sees (the mount's); the `name` when absent. */
@@ -27,6 +29,44 @@ export interface ProjectDeclaration {
    * segments ("notes", "cloud/team"); the `name` when absent. */
   mountPoint?: string;
   [option: string]: unknown;
+}
+
+/** @deprecated The mount's declaration: `MountDeclaration` (one release, statewalker-root#857). */
+export type ProjectDeclaration = MountDeclaration;
+
+/** What `.project/manifest.json` holds: configuration a person writes, never access. */
+export interface ProjectManifest {
+  name?: string;
+  /** Natures turned on (a list), or on and off (`{ "<nature>": true | false }`). */
+  natures?: string[] | Record<string, boolean>;
+  /** Fragments the project asks for (proposed to the owner when missing). */
+  fragments?: string[];
+  builders?: unknown[];
+  output?: string;
+  /** Project-scope settings, "<fragment-id>/<key>" -> value: the narrowest scope. */
+  settings?: Record<string, unknown>;
+  [field: string]: unknown;
+}
+
+/** A project the runtime configuration declares (its `projects`), for a storage that cannot hold
+ * `.project/`: `path` is its folder's resource URI. Its fields win over the folder's manifest. */
+export interface DeclaredProject extends ProjectManifest {
+  path: string;
+}
+
+/** A project as found (or declared): plain data, what `Project` holds and what the `Projects`
+ * adapter answers a caller (then only what they see). */
+export interface ProjectData {
+  /** Its folder's resource URI. */
+  uri: string;
+  /** The declaration's or the manifest's name, else the folder's (unique in a workspace). */
+  name: string;
+  declared: boolean;
+  manifest?: ProjectManifest;
+  natures: string[];
+  /** Fragments its natures or manifest ask for that the runtime does not have. */
+  missing: string[];
+  settings: Record<string, unknown>;
 }
 
 /** A mount point as stored ("cloud/team"): no slashes around; the first segment is a URI host
@@ -82,47 +122,113 @@ export function mimeOfName(name: string): string {
 
 export type ParsedUri =
   | { kind: "workspace"; id: string }
+  | { kind: "mount"; mount: string }
   | { kind: "project"; project: string }
-  | { kind: "resource"; project: string; path: string }
-  | { kind: "view"; project: string; path: string; view: string; params: Record<string, string> };
+  | { kind: "resource"; host: string; path: string }
+  | { kind: "view"; host: string; path: string; view: string; params: Record<string, string> };
 
 /**
- * workspace://alice/notes · project://notes · resource://notes/docs/a.md ·
+ * workspace://alice/notes · mount://notes · project://site · resource://notes/docs/a.md ·
  * resource+html://notes/docs/a.md?w=320
  */
 export function parseUri(uri: string): ParsedUri {
   const url = new URL(uri);
   const [scheme, view] = url.protocol.slice(0, -1).split("+");
   if (scheme === "workspace") return { kind: "workspace", id: `${url.hostname}${url.pathname}` };
-  if (scheme === "project") return { kind: "project", project: url.hostname };
+  if (scheme === "mount") return { kind: "mount", mount: url.hostname };
+  if (scheme === "project") return { kind: "project", project: decodeURIComponent(url.hostname) };
   if (scheme === "resource") {
     // A name may hold spaces ("a copy.md"): the URL parser escapes them, the path keeps them.
     const path = decodeURIComponent(url.pathname.slice(1));
     return view
       ? {
           kind: "view",
-          project: url.hostname,
+          host: url.hostname,
           path,
           view,
           params: Object.fromEntries(url.searchParams),
         }
-      : { kind: "resource", project: url.hostname, path };
+      : { kind: "resource", host: url.hostname, path };
   }
   throw new Error(`Unknown URI scheme: ${uri}`);
 }
 
 export class Workspace extends Adaptable {
   readonly id: string;
-  #projects = new Map<string, Project>();
+  #mounts = new Map<string, Mount>();
   #versions = new Map<string, number>();
   #listeners = new Set<(uri: string) => void>();
 
-  constructor(o: { id: string; registry: Registry; projects: (string | ProjectDeclaration)[] }) {
+  constructor(o: {
+    id: string;
+    registry: Registry;
+    mounts?: (string | MountDeclaration)[];
+    /** @deprecated `mounts` (one release, statewalker-root#857). */
+    projects?: (string | MountDeclaration)[];
+  }) {
     super("workspace", `workspace://${o.id}`, undefined, o.registry);
     this.id = o.id;
-    for (const p of o.projects) this.addProject(p);
+    for (const p of o.mounts ?? o.projects ?? []) this.addMount(p);
   }
 
+  mounts(): Mount[] {
+    return [...this.#mounts.values()];
+  }
+
+  mount(name: string): Mount {
+    const p = this.#mounts.get(name);
+    if (!p) throw new Error(`No mount "${name}" in ${this.uri}`);
+    return p;
+  }
+
+  addMount(declaration: string | MountDeclaration): Mount {
+    const options = typeof declaration === "string" ? { name: declaration } : declaration;
+    let mount = this.#mounts.get(options.name);
+    if (!mount) {
+      mount = new Mount(this, options);
+      this.#mounts.set(options.name, mount);
+    }
+    return mount;
+  }
+
+  /** A mount's title or mount point changed: a new Mount object for it (its resources,
+   * their URIs and adapters, are made again). Refuses a mount point another mount has. */
+  updateMount(name: string, patch: { title?: string; mountPoint?: string }): Mount {
+    const old = this.mount(name);
+    const options = { ...old.options, ...patch };
+    const next = new Mount(this, options);
+    for (const p of this.#mounts.values())
+      if (p.name !== name && p.mountPoint === next.mountPoint)
+        throw new Error(`"${next.mountPoint}" is the mount point of ${p.title}`);
+    this.#mounts.set(name, next);
+    return next;
+  }
+
+  removeMount(name: string): void {
+    this.#mounts.delete(name);
+  }
+
+  /** The mount at the longest mount point that `host/path` starts with, as a Unix
+   * mount table does ("cloud/team/a.md" is in "cloud/team" before "cloud"), and the path in it. */
+  mounted(host: string, path: string): { mount: Mount; path: string } {
+    const full = path ? `${host}/${path}` : host;
+    let best: Mount | undefined;
+    for (const p of this.#mounts.values()) {
+      const at = p.mountPoint;
+      if ((full === at || full.startsWith(`${at}/`)) && at.length > (best?.mountPoint.length ?? -1))
+        best = p;
+    }
+    if (!best) throw new Error(`Nothing is mounted at "${full}" in ${this.uri}`);
+    return { mount: best, path: full.slice(best.mountPoint.length + 1) };
+  }
+
+  // ---- projects: folders with a manifest, or declared (ADR projects-natures-builders-and-history
+  // 3, 6). The files fragment finds them and keeps this list current (`setProjects`); this is the
+  // runtime's own view, unfiltered: what a caller sees comes from the `Projects` adapter.
+
+  #projects = new Map<string, Project>();
+
+  /** The projects found so far (each mount is scanned when first asked). */
   projects(): Project[] {
     return [...this.#projects.values()];
   }
@@ -133,53 +239,47 @@ export class Workspace extends Adaptable {
     return p;
   }
 
-  addProject(declaration: string | ProjectDeclaration): Project {
-    const options = typeof declaration === "string" ? { name: declaration } : declaration;
-    let project = this.#projects.get(options.name);
-    if (!project) {
-      project = new Project(this, options);
-      this.#projects.set(options.name, project);
-    }
-    return project;
-  }
-
-  /** A project's title or mount point changed: a new Project object for it (its resources,
-   * their URIs and adapters, are made again). Refuses a mount point another project has. */
-  updateProject(name: string, patch: { title?: string; mountPoint?: string }): Project {
-    const old = this.project(name);
-    const options = { ...old.options, ...patch };
-    const next = new Project(this, options);
+  /** The project holding `uri` (its folder or anything under it), among those found. */
+  projectOf(uri: string): Project | undefined {
+    const at = uri.replace(/\/+$/, "");
     for (const p of this.#projects.values())
-      if (p.name !== name && p.mountPoint === next.mountPoint)
-        throw new Error(`"${next.mountPoint}" is the mount point of ${p.title}`);
-    this.#projects.set(name, next);
-    return next;
+      if (at === p.root || at.startsWith(`${p.root}/`)) return p;
+    return undefined;
   }
 
-  removeProject(name: string): void {
-    this.#projects.delete(name);
-  }
-
-  /** The project mounted at the longest mount point that `host/path` starts with, as a Unix
-   * mount table does ("cloud/team/a.md" is in "cloud/team" before "cloud"), and the path in it. */
-  mounted(host: string, path: string): { project: Project; path: string } {
-    const full = path ? `${host}/${path}` : host;
-    let best: Project | undefined;
-    for (const p of this.#projects.values()) {
-      const at = p.mountPoint;
-      if ((full === at || full.startsWith(`${at}/`)) && at.length > (best?.mountPoint.length ?? -1))
-        best = p;
+  /** Replaces the projects found on mounts `of` (all when omitted) by `found`. A Project keeps its
+   * object while its folder stays (its adapters' caches with it); names stay unique ("site-2"). */
+  setProjects(found: ProjectData[], of?: string[]): void {
+    const replaced = (p: Project) =>
+      !of ||
+      of.some((m) => p.root === this.mount(m).root || p.root.startsWith(`${this.mount(m).root}/`));
+    const byRoot = new Map([...this.#projects.values()].map((p) => [p.root, p]));
+    const kept = [...this.#projects.values()].filter((p) => !replaced(p));
+    const next = new Map(kept.map((p) => [p.name, p]));
+    for (const data of found) {
+      let name = data.name || "project";
+      for (let i = 2; next.has(name); i++) name = `${data.name}-${i}`;
+      const old = byRoot.get(data.uri);
+      const project =
+        old && old.name === name ? old.update(data) : new Project(this, { ...data, name });
+      next.set(name, project);
     }
-    if (!best) throw new Error(`Nothing is mounted at "${full}" in ${this.uri}`);
-    return { project: best, path: full.slice(best.mountPoint.length + 1) };
+    this.#projects = next;
   }
 
   resolve(uri: string): Adaptable | ResourceView<unknown> {
     const u = parseUri(uri);
     if (u.kind === "workspace") return this;
-    if (u.kind === "project") return this.project(u.project);
-    const { project, path } = this.mounted(u.project, u.path);
-    const resource = project.resource(path);
+    if (u.kind === "mount") return this.mount(u.mount);
+    if (u.kind === "project") {
+      const project = this.#projects.get(u.project);
+      if (project) return project;
+      // one release: project://<name> named a mount (statewalker-root#857)
+      if (this.#mounts.has(u.project)) return this.mount(u.project);
+      throw new Error(`No project "${u.project}" in ${this.uri}`);
+    }
+    const { mount, path } = this.mounted(u.host, u.path);
+    const resource = mount.resource(path);
     return u.kind === "view" ? resource.view(u.view, u.params) : resource;
   }
 
@@ -206,10 +306,10 @@ export class Workspace extends Adaptable {
   }
 }
 
-export class Project extends Adaptable {
+export class Mount extends Adaptable {
   readonly workspace: Workspace;
   readonly name: string;
-  readonly options: ProjectDeclaration;
+  readonly options: MountDeclaration;
   #resources = new Map<string, Resource>();
 
   /** Where its files are (`resource://<mountPoint>/…`). */
@@ -217,8 +317,8 @@ export class Project extends Adaptable {
   /** Its name for a person. */
   readonly title: string;
 
-  constructor(workspace: Workspace, options: ProjectDeclaration) {
-    super("project", `project://${options.name}`, workspace, workspace.registry);
+  constructor(workspace: Workspace, options: MountDeclaration) {
+    super("mount", `mount://${options.name}`, workspace, workspace.registry);
     this.workspace = workspace;
     this.name = options.name;
     this.options = options;
@@ -246,8 +346,59 @@ export class Project extends Adaptable {
   }
 }
 
+/** A project (ADR projects-natures-builders-and-history 3): a folder holding
+ * `.project/manifest.json`, or one the runtime configuration declares, wherever its mount
+ * attached the storage. Its adapters are at the level "project"; its files are resources under
+ * `root`. */
+export class Project extends Adaptable {
+  readonly workspace: Workspace;
+  readonly name: string;
+  #data: ProjectData;
+
+  constructor(workspace: Workspace, data: ProjectData) {
+    super("project", `project://${encodeURIComponent(data.name)}`, workspace, workspace.registry);
+    this.workspace = workspace;
+    this.name = data.name;
+    this.#data = data;
+  }
+
+  /** Its folder's resource URI. */
+  get root(): string {
+    return this.#data.uri;
+  }
+  get declared(): boolean {
+    return this.#data.declared;
+  }
+  get manifest(): ProjectManifest | undefined {
+    return this.#data.manifest;
+  }
+  get natures(): readonly string[] {
+    return this.#data.natures;
+  }
+  get missing(): readonly string[] {
+    return this.#data.missing;
+  }
+  get settings(): Readonly<Record<string, unknown>> {
+    return this.#data.settings;
+  }
+  /** Its folder. */
+  get folder(): Resource {
+    return this.workspace.resource(this.root);
+  }
+  data(): ProjectData {
+    return { ...this.#data, name: this.name };
+  }
+
+  /** New data for the same folder (a manifest changed). */
+  update(data: ProjectData): this {
+    this.#data = { ...data, name: this.name };
+    return this;
+  }
+}
+
 export class Resource extends Adaptable {
-  readonly project: Project;
+  /** The mount its storage attaches at. */
+  readonly mount: Mount;
   readonly workspace: Workspace;
   readonly path: string;
   override readonly mime: string;
@@ -255,16 +406,21 @@ export class Resource extends Adaptable {
   #views = new Map<string, { version: number; revision: number; value: Promise<unknown> }>();
   #waits = new Map<string, Map<string, number>>();
 
-  constructor(project: Project, path: string) {
-    super("resource", `${project.root}/${path}`, project, project.registry);
-    this.project = project;
-    this.workspace = project.workspace;
+  constructor(mount: Mount, path: string) {
+    super("resource", `${mount.root}/${path}`, mount, mount.registry);
+    this.mount = mount;
+    this.workspace = mount.workspace;
     this.path = path;
     this.mime = mimeOfName(path);
   }
 
   get version(): number {
     return this.workspace.version(this.uri);
+  }
+
+  /** The project holding it, among those found (`Workspace.projectOf`). */
+  get project(): Project | undefined {
+    return this.workspace.projectOf(this.uri);
   }
 
   changed(): void {
@@ -348,7 +504,7 @@ export class ResourceView<R> {
     this.name = name;
     this.params = params;
     const query = new URLSearchParams(params).toString();
-    this.uri = `resource+${name}://${resource.project.mountPoint}/${resource.path}${query ? `?${query}` : ""}`;
+    this.uri = `resource+${name}://${resource.mount.mountPoint}/${resource.path}${query ? `?${query}` : ""}`;
   }
 
   open(): Promise<R> {

@@ -92,12 +92,12 @@ async function runtime() {
   return { h, alice };
 }
 
-test("attach: the snapshot names the projects, commands and client halves", async () => {
+test("attach: the snapshot names the mounts, commands and client halves", async () => {
   const { h, alice } = await runtime();
   const { call } = edgeLink(h, alice);
   const snapshot = (await call("attach")) as AttachSnapshot;
   expect(snapshot.id).toBe(RT);
-  expect(snapshot.projects).toContain("notes");
+  expect(snapshot.mounts).toContain("notes");
   expect(snapshot.commands).toContainEqual(
     expect.objectContaining({ id: OutlineOf.id, source: MARKDOWN, access: "read" }),
   );

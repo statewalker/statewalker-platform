@@ -6,7 +6,9 @@
 import type { Registry } from "./registry.js";
 import type { AdapterToken } from "./tokens.js";
 
-export type Level = "workspace" | "project" | "resource";
+/** A handle's level: a mount's resources have it as their parent; a project hangs off the
+ * workspace (its files are resources of their mount). */
+export type Level = "workspace" | "mount" | "project" | "resource";
 
 export class Adaptable {
   readonly level: Level;

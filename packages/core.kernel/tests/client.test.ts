@@ -42,7 +42,7 @@ function fakeRuntime(files: Record<string, string>) {
 
 const snapshot = (): AttachSnapshot => ({
   id: "alice/notes",
-  projects: ["notes"],
+  mounts: ["notes"],
   providers: [],
   commands: [{ id: CountWords.id, source: "x.words", access: "read" }],
   clients: [],
@@ -82,7 +82,7 @@ describe("snapshotOf", () => {
       expose: [],
       run: async () => 0,
     });
-    const s = snapshotOf(registry, { id: "alice/notes", projects: ["notes"], clients: [] });
+    const s = snapshotOf(registry, { id: "alice/notes", mounts: ["notes"], clients: [] });
     expect(s.providers).toEqual([
       { id: Words.id, level: "resource", source: "x.words", mime: ["text/markdown"] },
     ]);

@@ -15,7 +15,7 @@ import { Registry } from "../src/registry.js";
 import { adapterToken, type View, type ViewContext, viewToken } from "../src/tokens.js";
 import { type Resource, Workspace } from "../src/workspace.js";
 
-const workspace = () => new Workspace({ id: "t/w", registry: new Registry(), projects: ["p"] });
+const workspace = () => new Workspace({ id: "t/w", registry: new Registry(), mounts: ["p"] });
 
 const Text = viewToken<string>("text");
 const Upper = viewToken<string>("upper");
@@ -53,7 +53,7 @@ const add = (ws: Workspace, source: string, c: ReturnType<typeof provide>) =>
 describe("views: providers", () => {
   test("the best provider that does not decline answers; a declining one passes", async () => {
     const ws = workspace();
-    const r = ws.project("p").resource("a.txt");
+    const r = ws.mount("p").resource("a.txt");
     const T = adapterToken<View<string>>("t/upper");
     add(
       ws,
@@ -94,8 +94,8 @@ describe("views: providers", () => {
         create: () => ({ open: async () => "" }),
       }),
     );
-    expect(ws.project("p").resource("a.txt").views()).toEqual(["text", "upper"]);
-    expect(ws.project("p").resource("a.png").views()).toEqual(["upper"]);
+    expect(ws.mount("p").resource("a.txt").views()).toEqual(["text", "upper"]);
+    expect(ws.mount("p").resource("a.png").views()).toEqual(["upper"]);
   });
 });
 
@@ -128,7 +128,7 @@ describe("views: chains", () => {
     const ws = workspace();
     const { write } = files(ws);
     chain(ws);
-    const r = ws.project("p").resource("a.txt");
+    const r = ws.mount("p").resource("a.txt");
     write(r, "hi");
     expect(await r.view(Exclaimed, { n: "3" }).open()).toBe("HI!!!");
     expect(
@@ -158,7 +158,7 @@ describe("views: chains", () => {
         create: () => ({ open: (_p, ctx) => ctx.open(A) }),
       }),
     );
-    await expect(ws.project("p").resource("a.txt").view(A).open()).rejects.toThrow(
+    await expect(ws.mount("p").resource("a.txt").view(A).open()).rejects.toThrow(
       "View cycle on resource://p/a.txt: a -> b -> a",
     );
   });
@@ -167,7 +167,7 @@ describe("views: chains", () => {
     const ws = workspace();
     const { write } = files(ws);
     chain(ws);
-    const r = ws.project("p").resource("a.txt");
+    const r = ws.mount("p").resource("a.txt");
     write(r, "hi");
     expect(await r.view(Exclaimed).open()).toBe("HI!");
     add(
@@ -204,7 +204,7 @@ describe("views: caching and invalidation", () => {
         }),
       }),
     );
-    const r = ws.project("p").resource("a.txt");
+    const r = ws.mount("p").resource("a.txt");
     write(r, "one");
     const [a, b] = await Promise.all([r.view(Upper).open(), r.view(Upper).open()]); // shared in flight
     expect([a, b, await r.view(Upper).open()]).toEqual(["ONE", "ONE", "ONE"]);
@@ -230,7 +230,7 @@ describe("views: caching and invalidation", () => {
         create: () => ({ open: async () => `${theme}:${++n}` }),
       }),
     );
-    const r = ws.project("p").resource("a.md");
+    const r = ws.mount("p").resource("a.md");
     expect(await r.view("html").open()).toBe("light:1");
     theme = "dark"; // a setting, not the file
     expect(await r.view("html").open()).toBe("dark:2");
@@ -239,7 +239,7 @@ describe("views: caching and invalidation", () => {
   test("installing or removing a provider invalidates cached results", async () => {
     const ws = workspace();
     const { write } = files(ws);
-    const r = ws.project("p").resource("a.txt");
+    const r = ws.mount("p").resource("a.txt");
     write(r, "hi");
     expect(await r.view(Text).open()).toBe("hi");
     const remove = add(
@@ -276,7 +276,7 @@ describe("views: caching and invalidation", () => {
         }),
       }),
     );
-    const r = ws.project("p").resource("a.txt");
+    const r = ws.mount("p").resource("a.txt");
     await expect(r.view(Upper).open()).rejects.toThrow("storage away");
     fail = false;
     expect(await r.view(Upper).open()).toBe("ok");
@@ -305,7 +305,7 @@ describe("views: caching and invalidation", () => {
         }),
       }),
     );
-    const r = ws.project("p").resource("a.txt");
+    const r = ws.mount("p").resource("a.txt");
     write(r, "old");
     const first = r.view(Upper).open();
     await new Promise((x) => setTimeout(x, 0));
@@ -333,7 +333,7 @@ describe("views: editors pick views", () => {
     );
     const editors = (path: string) =>
       ws
-        .project("p")
+        .mount("p")
         .resource(path)
         .list()
         .filter((p) => p.view === "editor")
@@ -376,7 +376,7 @@ describe("views: editors pick views", () => {
         create: () => ({ open: (_p, ctx) => open(ctx) }),
       }),
     );
-    expect(await ws.project("p").resource("x").view("plus").open()).toBe(42);
+    expect(await ws.mount("p").resource("x").view("plus").open()).toBe(42);
   });
 });
 
@@ -384,7 +384,7 @@ test("a view's URI names the project's mount point, so it resolves back to the v
   const ws = new Workspace({
     id: "t/w",
     registry: new Registry(),
-    projects: [{ name: "p1", mountPoint: "cloud/team" }],
+    mounts: [{ name: "p1", mountPoint: "cloud/team" }],
   });
   ws.registry.add({
     ...provide(adapterToken<View<string>>("t/upper"), {
@@ -438,7 +438,7 @@ test("cached views that form a cycle fail when opened at once from both ends, ne
     }),
     source: "x",
   });
-  const r = ws.project("p").resource("a.txt");
+  const r = ws.mount("p").resource("a.txt");
   const settled = await Promise.race([
     Promise.allSettled([r.view(A).open(), r.view(B).open()]),
     new Promise((resolve) => setTimeout(() => resolve("hung"), 500)),

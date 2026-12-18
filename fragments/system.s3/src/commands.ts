@@ -10,7 +10,7 @@
 // (add, edit, remove, test, list; the id from the name; a changed endpoint, bucket, prefix or key
 // id asks for the secret again).
 
-import type { Project, Workspace } from "@statewalker/core.kernel";
+import type { Mount, Workspace } from "@statewalker/core.kernel";
 import { command, isVaultRef, Vault, Views } from "@statewalker/core.kernel";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n, type Translate } from "@statewalker/system.l10n/api";
@@ -40,13 +40,13 @@ const KEY_FIELDS = ["endpoint", "bucket", "prefix", "accessKeyId"] as const;
 /** Where a storage's secret key is in the user's vault. */
 const secretKey = (project: string) => `${S3}/${project}.secret-access-key`;
 
-const specOf = (project: Project) =>
+const specOf = (project: Mount) =>
   (project.options.files as { backend?: string; s3?: S3Connection } | undefined) ?? {};
 
 const s3Projects = (workspace: Workspace) =>
-  workspace.projects().filter((p) => p.name.startsWith(PREFIX) && specOf(p).backend === "s3");
+  workspace.mounts().filter((p) => p.name.startsWith(PREFIX) && specOf(p).backend === "s3");
 
-export const infoOf = (project: Project): S3ConnectionInfo => {
+export const infoOf = (project: Mount): S3ConnectionInfo => {
   const s3 = specOf(project).s3 as S3Connection;
   return {
     id: project.name.slice(PREFIX.length),
@@ -68,7 +68,7 @@ function projectOf(workspace: Workspace, id: string) {
 }
 
 /** One listing of the bucket (under the prefix), with the stored key. */
-export async function test(project: Project) {
+export async function test(project: Mount) {
   try {
     for await (const _ of project.require(ProjectFiles).files.list("/")) break;
     return { ok: true as const };
@@ -181,7 +181,7 @@ export const commands = () => [
         ? given
         : await ask(workspace, t("add.title", "Add S3 Storage"), given, false);
       if (!c) return { cancelled: true as const };
-      const taken = new Set(workspace.projects().map((p) => p.name));
+      const taken = new Set(workspace.mounts().map((p) => p.name));
       let id = c.id ?? slug(c.title || c.bucket || "");
       if (!ID.test(id)) throw new Error(`Not a storage id: "${id}"`);
       if (!c.id)
@@ -192,7 +192,7 @@ export const commands = () => [
       s3.secretAccessKey = await workspace
         .require(Vault)
         .put(secretKey(`${PREFIX}${id}`), s3.secretAccessKey, { caller });
-      await runtime.addProject({
+      await runtime.addMount({
         name: `${PREFIX}${id}`,
         title: c.title || s3.bucket,
         files: { backend: "s3", s3 },
@@ -246,8 +246,8 @@ export const commands = () => [
         s3.secretAccessKey = await workspace
           .require(Vault)
           .put(secretKey(project.name), s3.secretAccessKey, { caller });
-      await runtime.removeProject(project.name);
-      await runtime.addProject({
+      await runtime.removeMount(project.name);
+      await runtime.addMount({
         name: project.name,
         title: c.title || s3.bucket,
         files: { backend: "s3", s3 },
@@ -290,7 +290,7 @@ export const commands = () => [
       const views = workspace.require(Views);
       for (const v of await views.list())
         if (v.startsWith(`editor:${project.root}/`)) views.close(v);
-      await runtime.removeProject(project.name);
+      await runtime.removeMount(project.name);
       await workspace.require(Vault).remove(secretKey(project.name), { caller });
       await refresh(workspace);
       return { removed: true };
