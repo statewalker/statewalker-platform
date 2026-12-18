@@ -113,6 +113,16 @@ describe("a fragment's default rules", () => {
     expect(at([readOnly], aliceAgent, "resource://p/a.txt", [hideGit])).toBe("read");
     const everywhere: PathRule = { path: "resource://**", mode: "write", agent: true };
     expect(at([everywhere], aliceAgent, `${GIT}/HEAD`, [hideGit])).toBe("hidden");
+    // globs ending in a wildcard name nothing: they leave the default (gate #344, pass 2)
+    for (const path of ["resource://p/**", "resource://p/*", "resource://**/*", "resource://*/**"])
+      expect(at([{ path, mode: "write", agent: true }], aliceAgent, `${GIT}/HEAD`, [hideGit])).toBe(
+        "hidden",
+      );
+    expect(
+      at([{ path: "resource://p/**", mode: "read", agent: true }], aliceAgent, "resource://p/a", [
+        hideGit,
+      ]),
+    ).toBe("read");
     // a grant under the defaulted folder lifts it there only
     const config: PathRule = { path: `${GIT}/config`, mode: "read", agent: true };
     expect(at([config], aliceAgent, `${GIT}/config`, [hideGit])).toBe("read");

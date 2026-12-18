@@ -129,11 +129,21 @@ interface Compiled {
   test: (uri: string) => boolean;
   /** Where it matches a URI (`matchedAt`). */
   at: (uri: string) => number;
+  /** Its last segment names something (not only `*` or `**`): only such a rule lifts a default. */
+  names: boolean;
 }
 
 const compiled = (r: PathRule): Compiled => {
   const at = matchedAt(r.path);
-  return { length: resourceOf(r.path).length, mode: r.mode, test: (uri) => at(uri) >= 0, at };
+  const base = resourceOf(r.path).replace(/\/+$/, "");
+  const last = base.slice(base.lastIndexOf("/") + 1);
+  return {
+    length: base.length,
+    mode: r.mode,
+    test: (uri) => at(uri) >= 0,
+    at,
+    names: /[^*]/.test(last),
+  };
 };
 
 const compile = (rules: readonly PathRule[]): Compiled[] =>
@@ -188,7 +198,9 @@ export function pathAccess(
       // lifted only by an owner's rule of the same audience that names what the default names,
       // or something under it (`resource://p/.git` lifts `**/.git` there): a broader rule, even
       // one that narrows (`resource://p` read-only for agents), leaves the default in place
-      const own = (d.agent ? ownAgent : user).find((r) => r.at(resource) >= at);
+      // (a glob whose last segment is only a wildcard, `resource://p/**`, covers what `resource://p`
+      // does and names nothing: it lifts no default either)
+      const own = (d.agent ? ownAgent : user).find((r) => r.names && r.at(resource) >= at);
       if (own) continue;
       access = lower(access, d.mode);
     }
