@@ -1,0 +1,50 @@
+---
+name: run-on-hosts
+description: Run a StateWalker platform application or fragment on every host (Node, workerd, CellB on Node and Bun, CellB in the browser, Cloudflare under wrangler) and take its screenshots. Use when checking that an app or fragment works on a host, serving its page, or capturing its views.
+---
+
+# Run on the hosts
+
+The platform is **isomorphic**: one application's Worker runs on every **host**, and the same scenario must pass on each. The hosts (`@statewalker/devkit.app-shell.node/hosts`, `HOSTS`):
+
+| Host | What runs |
+|---|---|
+| `node` | the app runtime in this process (`core.host.node`, `node:sqlite`) |
+| `workerd` | the Worker under `workerd serve`, Durable Objects on disk |
+| `cellb` / `bun` | CellB, the Worker in Node / in Bun |
+| `browser` | CellB in a headless Chromium's tab, every call through the page |
+| `cloudflare` | the cloud configuration: one Worker per fragment with a server half, under `wrangler dev` in local mode |
+
+An application runs its part of the cross-host scenario (`scripts/scenario.ts`) through `scripts/run.ts`; a fragment whose server half uses something a host may lack (SQLite tables, WebAssembly, a parser) also has host tests of its own (section "A fragment's own host tests").
+
+## Steps
+
+1. **Build what it uses**, from the root: `pnpm --filter "@statewalker/<name>.app^..." run build`. Done when it exits 0. Rebuild after changing a fragment: the hosts bundle the packages' `dist/`.
+
+2. **Run its scenario on each host**, in `apps/<name>`:
+
+   ```sh
+   node scripts/run.ts node
+   node scripts/run.ts workerd
+   node scripts/run.ts browser
+   node scripts/run.ts cellb        # and bun, cloudflare
+   ```
+
+   Each prints the scenario's steps and ends `OK: every step passed`. The browser run first checks that the page opens on the view of the application's `layout` (in `scripts/run.ts`: its tab named by the client half, one of its buttons): when a fragment's view is the layout, name its tab and button there. `(no S3 … the S3 step is skipped)` is expected without a local S3. Done when every host the application lists in CI ends `OK`.
+
+3. **Screenshots.** `node scripts/run.ts screenshots` takes `pageScreenshots(app, shots)` on the browser host at deviceScaleFactor 2 into `tests/screenshots/<name>.png`; each shot is `{ name, act: (page) => …, viewport? }` with Playwright's `page`: one at start, one in use (typed and clicked through the view), one at phone width (`{ width: 390, height: 800 }`). Done when the files are written and you have looked at each one: the view's labels, data and buttons show, nothing is cut off.
+
+4. **Serve it for a person.** `node scripts/run.ts serve node 8080` (the runtime in this process, kept in `data/serve-node`) or `serve browser` (only the files; the tab runs the runtime). Open `http://127.0.0.1:8080/`.
+
+## Chromium
+
+The browser host and screenshots launch `$CHROME` when set, else Chrome, else Playwright's own Chromium (`launchChromium` in `packages/devkit.app-shell.node/src/hosts/run.ts`). Where none launches, set `CHROME` to a Chromium binary.
+
+## A fragment's own host tests
+
+Models (statewalker-platform#344): `fragments/org.statewalker.search/tests/workerd.test.ts` and `browser.test.ts`, with `tests/hosts/entry-workerd.ts` and `entry-browser.ts`.
+
+- **workerd**: `tests/hosts/entry-workerd.ts` is the fragment's test application on `runtimeWorker(newCatalog([app], fragments))` (`@statewalker/core.host.workerd/worker`); the test bundles it with Rolldown (`platform: "browser"`, conditions `source, browser, import, module, default`), writes a `config.capnp`, starts `workerd serve`, signs in at `/auth/dev-login` and runs commands at `/runtimes/<user>/<name>/api/run`.
+- **browser**: `tests/hosts/entry-browser.ts` runs the fragment's server half in a `FragmentCell` (`@statewalker/core.app-runtime`) over sqlite-wasm, as CellB's browser host keeps an instance, and leaves its answer on `globalThis`; the test bundles it, opens it in Chromium (`playwright-core`) and checks the answer.
+
+The fragment then has `workerd`, `rolldown`, `playwright-core`, `@statewalker/core.host.workerd`, `@statewalker/core.access`, `@statewalker/webrun-biscuit` and `@sqlite.org/sqlite-wasm` as `devDependencies`, as search has them. Done when both tests pass with `pnpm --filter @statewalker/fragment.<name> test`.
