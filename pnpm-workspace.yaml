@@ -66,6 +66,10 @@ catalog:
   # the TypeScript fragment's editor: completions, diagnostics and hover (statewalker-root#860)
   "@codemirror/autocomplete": ^6.20.4
   "@codemirror/lint": ^6.9.8
+  # the TypeScript fragment's language service only, pinned exactly: TypeScript's JavaScript API, whose
+  # last line is 6.x. `typescript` above (7.x, every package's tsc) is the native compiler, which
+  # has no language service to import; it is not this entry and stays as it is.
+  typescript-js: npm:typescript@6.0.3
   "@lezer/highlight": ^1.2.5
   "@portabletext/editor": ^8.3.0
   "@portabletext/markdown": ^2.9.7

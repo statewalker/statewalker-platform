@@ -309,6 +309,9 @@ catalogs:
     typescript:
       specifier: ^7.0.2
       version: 7.0.2
+    typescript-js:
+      specifier: npm:typescript@6.0.3
+      version: 6.0.3
     vitest:
       specifier: ^5.0.3
       version: 5.0.3
@@ -2858,7 +2861,7 @@ importers:
         specifier: 'catalog:'
         version: 0.12.1
       typescript-js:
-        specifier: npm:typescript@6.0.3
+        specifier: 'catalog:'
         version: typescript@6.0.3
     devDependencies:
       '@statewalker/core.app-runtime':
