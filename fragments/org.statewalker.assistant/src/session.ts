@@ -5,15 +5,26 @@
 // only as the policy says for its access level: allow runs it, ask shows the user a dialog (Allow
 // or Deny; with no page to ask, it is denied), block refuses it.
 
+import { asAgent } from "@statewalker/core.access";
 import {
   type CommandScope,
   commandToken,
   Settings as SettingsApi,
   validate,
+  withCaller,
 } from "@statewalker/core.kernel";
 import { ModelProxy, type StepAnswer } from "@statewalker/fragment.model-proxy/api";
 import { Workbench } from "@statewalker/system.workbench/api";
-import { AgentPlugin, type AgentPluginApi, type Decision, ID, type SessionEvent } from "./api.js";
+import {
+  AGENT,
+  AgentPlugin,
+  type AgentPluginApi,
+  type AgentRunHook,
+  AgentRunHooks,
+  type Decision,
+  ID,
+  type SessionEvent,
+} from "./api.js";
 import type { Settings } from "./server.js";
 
 const DEFAULTS: Settings = {
@@ -95,12 +106,23 @@ async function callTool(scope: CommandScope, id: string, args: unknown): Promise
     { role: "tool", text: `${id} ${JSON.stringify(args)}`, at: Date.now() },
   ];
   try {
-    const result = await scope.runtime.run(commandToken<object, unknown>(id), args as object);
+    // as the user's agent: the caller's token narrowed for it, so path rules for agents hold (the
+    // runtime's own turn, with no caller, has none to narrow)
+    const agent = withCaller(scope, scope.caller && asAgent(scope.caller, AGENT));
+    const result = await agent.runtime.run(commandToken<object, unknown>(id), args as object);
     events.push(say(`${id} answered: ${JSON.stringify(result)}`));
   } catch (e) {
     events.push(say(`${id} failed: ${String((e as Error).message ?? e)}`));
   }
   return events;
+}
+
+/** Every `AgentRunHooks` of the runtime's fragments, in order, before a run's first tool call. */
+async function beforeRun(scope: CommandScope, text: string) {
+  const ws = scope.workspace;
+  const user = turnsUser(scope);
+  for (const p of ws.registry.match(ws, AgentRunHooks.id))
+    await (p.create(ws) as AgentRunHook).before(scope, { text, ...(user ? { user } : {}) });
 }
 
 /** The model proxy, when the application has one and the user set it (A5). */
@@ -170,7 +192,15 @@ export async function turn(
     answer = step;
   }
   if (answer.text) events.push(say(answer.text));
-  for (const call of answer.toolCalls ?? [])
+  const calls = answer.toolCalls ?? [];
+  if (calls.length) {
+    try {
+      await beforeRun(scope, text);
+    } catch (e) {
+      return [...events, say(`The run did not start: ${String((e as Error).message ?? e)}`)];
+    }
+  }
+  for (const call of calls)
     events.push(...(await callTool(scope, String(call.name), call.args ?? {})));
   return events;
 }
