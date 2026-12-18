@@ -24,7 +24,7 @@ import {
   RuntimeCell,
 } from "@statewalker/core.app-runtime";
 import { edge } from "@statewalker/core.edge";
-import type { Catalog } from "@statewalker/core.kernel";
+import type { Catalog, HostBindings } from "@statewalker/core.kernel";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { newFakeDoStorage } from "@statewalker/db-sqlite-do/fake";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
@@ -53,6 +53,7 @@ export function localHost(
     debug = false,
     storage = () => newFakeDoStorage(),
     env: extra = {},
+    bindings = {},
   }: {
     debug?: boolean;
     /** Each object's storage, by "<kind>:<name>": in memory by default; `serve node` keeps them
@@ -60,6 +61,9 @@ export function localHost(
     storage?: (key: string) => DoSqlStorage;
     /** More of the Worker's variables (RUNTIME_REMOVAL_DAYS). */
     env?: Record<string, string>;
+    /** The host's bindings, given to the fragments that declare them (statewalker-platform#413):
+     * none by default, as the in-process host has no Worker Loader of its own. */
+    bindings?: HostBindings;
   } = {},
 ) {
   const disks = new Map<string, DoSqlStorage>();
@@ -127,7 +131,7 @@ export function localHost(
     fragment: namespace(
       "fragment",
       (storage, name) =>
-        new FragmentCell(storage, catalog, env.RUNTIME, alarmsOf("fragment", name)),
+        new FragmentCell(storage, catalog, env.RUNTIME, alarmsOf("fragment", name), bindings),
     ),
     profile: namespace("profile", (storage) => new ProfileCell(storage)),
   };

@@ -89,8 +89,77 @@ export interface SqlStorage {
   transaction<T>(closure: () => Promise<T>): Promise<T>;
 }
 
+// ---- host bindings ------------------------------------------------------------------------------
+//
+// What a fragment's server half asks of its host beyond the context every instance gets
+// (statewalker-platform#413): the fragment declares it in `bindings`, and its server methods reach
+// it in `ServerContext` under the same name. A host that has it gives it to the fragments that
+// declare it, and to no other; a host that does not leaves it undefined, and the fragment says
+// what it cannot do there. The Cloudflare deployment binds it only on the Worker of a fragment
+// that declares it (core.host.workerd `cloudflareConfig`).
+//
+//   bindings: { loader: true }                     -> ctx.loader         (a Worker Loader)
+//   bindings: { workflows: [{ name, class }] }     -> ctx.workflows.<name> (statewalker-root#843,
+//                                                     being specified: not here yet)
+
+/** One module of a loaded Worker (workerd's `WorkerCode.modules`): ES module source, or an entry
+ * of another kind (`{ wasm: bytes }`, `{ text }`, `{ json }`, `{ cjs }`). */
+export type WorkerModule =
+  | string
+  | { js?: string; cjs?: string; text?: string; json?: unknown; wasm?: BufferSource };
+
+/** The code of a Worker a Worker Loader loads (workerd's `WorkerCode`). `env` is all it reaches of
+ * its loader: nothing when absent. `globalOutbound: null` takes its network away. */
+export interface WorkerCode {
+  compatibilityDate?: string;
+  compatibilityFlags?: string[];
+  mainModule: string;
+  modules: Record<string, WorkerModule>;
+  env?: Record<string, unknown>;
+  globalOutbound?: unknown;
+}
+
+/** A Worker Loader (workerd's `worker_loaders`, Cloudflare's Worker Loader, CellB's): Workers
+ * loaded from code at run time, each in an isolate of its own, cached by id (`code` runs only
+ * when `id` is not loaded yet). */
+export interface WorkerLoader {
+  get(
+    id: string,
+    code: () => WorkerCode | Promise<WorkerCode>,
+  ): {
+    getEntrypoint(name?: string): {
+      fetch(input: string | Request, init?: RequestInit): Promise<Response>;
+    };
+  };
+}
+
+/** The host bindings a fragment declares (`Fragment.bindings`). */
+export interface BindingDeclarations {
+  /** A Worker Loader, as `ctx.loader`. */
+  loader?: true;
+}
+
+/** What a host has of the bindings fragments may declare, by name. */
+export interface HostBindings {
+  loader?: WorkerLoader;
+}
+
+/** The host's bindings that `fragment` declares, by name: what its server methods' context holds
+ * of them. A host's cell spreads this into each call's `ServerContext`. */
+export function bindingsOf(
+  fragment: { bindings?: BindingDeclarations } | undefined,
+  host: HostBindings | undefined,
+): HostBindings {
+  const out: HostBindings = {};
+  if (fragment?.bindings?.loader && host?.loader) out.loader = host.loader;
+  return out;
+}
+
 /** What a server method gets first: the instance's own storage and the host's files backends. */
 export interface ServerContext {
+  /** The host's Worker Loader, when the fragment declares `bindings: { loader: true }` and the
+   * host has one (workerd's and Cloudflare's `worker_loaders`, CellB's); undefined otherwise. */
+  loader?: WorkerLoader;
   kv: Kv;
   /** The SQLite storage `kv` lives in, for tables of the fragment's own (a search index,
    * statewalker/statewalker-root#862). Its tables are the instance's: they survive its sleep, and
@@ -485,6 +554,9 @@ export interface Fragment<
   rules?: readonly DefaultPathRule[];
   /** Adapters, commands and views of other fragments (or the runtime) this one needs, by token. */
   requires?: readonly Token[];
+  /** The host bindings its server half uses, each reached in its `ServerContext` under the same
+   * name (`{ loader: true }`: `ctx.loader`), where the host has it. */
+  bindings?: BindingDeclarations;
   server?: S;
   contributes?: (f: FragmentLink<S, St>) => Contribution[];
   /** The page side: a module (built from the fragment's folder) and the components it defines.

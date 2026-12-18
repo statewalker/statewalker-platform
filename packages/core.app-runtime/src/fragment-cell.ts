@@ -5,14 +5,18 @@
 // instance is awake; a failed open is retried on the next call, a refused grant may come later).
 // `alarm` (the instance's one alarm, `ctx.alarm`) is the host's timer: when it comes, the host calls
 // the cell's `alarm()`, which runs the fragment's server method `alarm` for the app runtime that
-// last called it (statewalker-root#785). `purge` deletes everything it stores: its app runtime's
-// removal window has closed.
+// last called it (statewalker-root#785). The host's bindings (`bindings`: a Worker Loader) reach
+// the server methods of the fragments that declare them (core.kernel `bindingsOf`,
+// statewalker-platform#413). `purge` deletes everything it stores: its app runtime's removal
+// window has closed.
 
 import {
   ALARM,
+  bindingsOf,
   type Catalog,
   type Envelope,
   type FilesSpec,
+  type HostBindings,
   type Kv,
   type ResourceAccess,
   type ServerContext,
@@ -36,20 +40,24 @@ export class FragmentCell {
   #files = new Map<string, Promise<FilesApi>>();
   #runtimes: Env["RUNTIME"] | undefined;
   #alarms: AlarmPort | undefined;
+  #bindings: HostBindings;
 
   /** `runtimes`: the app runtimes' namespace, for the batched `access/check` (none: every check
    * answers as the runtime's own work would). `alarms`: the host's timer for this instance (none:
-   * `ctx.alarm` does nothing). */
+   * `ctx.alarm` does nothing). `bindings`: the host's bindings, given to the fragments that
+   * declare them (none: every declared binding is undefined). */
   constructor(
     storage: DoSqlStorage,
     catalog: Catalog,
     runtimes?: Env["RUNTIME"],
     alarms?: AlarmPort,
+    bindings: HostBindings = {},
   ) {
     this.#storage = storage;
     this.#catalog = catalog;
     this.#runtimes = runtimes;
     this.#alarms = alarms;
+    this.#bindings = bindings;
     this.kv = sqlKv(storage.sql);
     this.wakes = (this.kv.get<number>("_wakes") ?? 0) + 1;
     this.kv.put("_wakes", this.wakes);
@@ -64,7 +72,8 @@ export class FragmentCell {
     args: unknown[],
     envelope: Envelope = { appRuntime },
   ) {
-    const fn = this.#catalog.fragments.get(fragmentId)?.server?.[method];
+    const fragment = this.#catalog.fragments.get(fragmentId);
+    const fn = fragment?.server?.[method];
     if (typeof fn !== "function")
       throw new Error(`"${fragmentId}" has no server method "${method}"`);
     const self = this.kv.get<{ appRuntime: string; fragmentId: string }>(SELF);
@@ -73,6 +82,7 @@ export class FragmentCell {
     const runtimes = this.#runtimes;
     const alarms = this.#alarms;
     const ctx: ServerContext = {
+      ...bindingsOf(fragment, this.#bindings),
       kv: this.kv,
       storage: this.#storage,
       appRuntime,
