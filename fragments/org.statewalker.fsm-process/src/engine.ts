@@ -135,6 +135,9 @@ export interface EngineHost {
   files: RunFiles;
   /** The engine API as this principal, their level granted for the call. */
   as(who: Principal): ActorApi;
+  /** This principal as an actor for one call, its level granted to it alone (#336): what the
+   * engine's own calls that take an actor (an upload, an archive) are given. */
+  actor(who: Principal): Actor;
   /** Resolves once `run` rests (it ended, or waits for a person, a timer or its data) and its
    * history is written (at most 10 s): what an act on it changed is there to read. */
   settle(run: string): Promise<void>;
@@ -207,7 +210,9 @@ async function makeHost(ctx: ServerContext): Promise<EngineHost> {
     library,
     importLoader((hash) => readBundleFiles(files, hash)),
   );
-  const levels = new Map<string, Level>();
+  // each call's level, on the actor object that call binds (#336): a concurrent call of the same
+  // user at another level (a stale panel) never changes it; an actor no call bound has none
+  const levels = new WeakMap<Actor, Level>();
   let api: EngineApi | undefined;
   const ownerOf = async (run: string) => (await api?.run(HOST, run))?.owner;
   const policy: AccessPolicy = {
@@ -215,7 +220,7 @@ async function makeHost(ctx: ServerContext): Promise<EngineHost> {
       if (actor.kind === HOST.kind && actor.id === HOST.id) return true;
       if (actor.kind !== "person") return false;
       const owner = act === "run.cancel" && target.run ? await ownerOf(target.run) : undefined;
-      return grants(levels.get(actor.id), act, actor.id, owner?.id);
+      return grants(levels.get(actor), act, actor.id, owner?.id);
     },
     hasRole: () => false,
   };
@@ -266,9 +271,15 @@ async function makeHost(ctx: ServerContext): Promise<EngineHost> {
     engine,
     history,
     files,
+    actor(who) {
+      const actor = actorOf(who);
+      levels.set(actor, who.level as Level);
+      return actor;
+    },
     as(who) {
-      levels.set(who.user, who.level as Level);
-      return bindActor(hosted.api, actorOf(who));
+      const actor = actorOf(who);
+      levels.set(actor, who.level as Level);
+      return bindActor(hosted.api, actor);
     },
     settle,
     async wake() {

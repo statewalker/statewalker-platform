@@ -326,7 +326,7 @@ export const server = defineServer({
       (async function* () {
         yield bytes;
       })(),
-      { kind: "person", id: who.user },
+      host.actor(who),
     );
   },
   /** An instance's files (its `data/` and `inputs/`) as one archive of `format`, the engine makes
@@ -341,10 +341,9 @@ export const server = defineServer({
     at?: string,
   ): Promise<{ name: string; type: string; data: string }> => {
     const host = await engineOf(ctx);
-    host.as(who);
     const uri = formatRunFolderUri({ scope: instance, path: "", ...(at ? { at } : {}) });
     const opened = await host.history.openArchive(run, uri, {
-      actor: { kind: "person", id: who.user },
+      actor: host.actor(who),
       format,
     });
     const chunks: Uint8Array[] = [];
