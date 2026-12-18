@@ -1310,21 +1310,12 @@ export class RuntimeCell {
     if (this.#userMounts().some((m) => m.name === name)) this.#profileWrite(caller);
     const before = this.#ws.mounts().find((p) => p.name === name)?.root;
     const project = this.#ws.updateMount(name, patch);
-    // the runtime's rules name URIs: they follow the project to its new mount point
+    // the runtime's rules name URIs, and the projects declared on it are folders: both follow it
+    // to its new mount point; not those of a mount nested under it (the longest mount point holds
+    // a path, as `Workspace.mounted` resolves it, #351)
     const after = project.root;
     if (before && before !== after) {
       const config = this.config;
-      if (config.rules?.length) {
-        config.rules = config.rules.map((r) => {
-          const path = resourceOf(r.path);
-          return path === before || path.startsWith(`${before}/`)
-            ? { ...r, path: `${after}${path.slice(before.length)}` }
-            : r;
-        });
-        this.kv.put("config", config);
-      }
-      // the projects declared on it follow it too; not those of a mount nested under it (the
-      // longest mount point holds a path, as `Workspace.mounted` resolves it)
       const nested = this.#ws
         .mounts()
         .filter((m) => m.name !== name && m.root.startsWith(`${before}/`))
@@ -1334,6 +1325,13 @@ export class RuntimeCell {
         !nested.some((root) => path === root || path.startsWith(`${root}/`))
           ? `${after}${path.slice(before.length)}`
           : path;
+      if (config.rules?.length) {
+        config.rules = config.rules.map((r) => {
+          const path = resourceOf(r.path);
+          return moved(path) !== path ? { ...r, path: moved(path) } : r;
+        });
+        this.kv.put("config", config);
+      }
       if (config.projects?.some((p) => moved(p.path) !== p.path)) {
         config.projects = config.projects.map((p) => ({ ...p, path: moved(p.path) }));
         this.kv.put("config", config);
