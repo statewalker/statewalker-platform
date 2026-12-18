@@ -56,7 +56,8 @@ test("a member's preview: theirs alone, of a project they see, its session origi
   // the model's fields come frame by frame: wait for all of them
   await bobTab.until(() => {
     const m = bobTab.model(surfaceId) as Json;
-    return m?.session !== undefined && m.projects !== undefined && m.built !== undefined;
+    // declared fields come as null until they are filled
+    return !!m?.session && Array.isArray(m.projects) && typeof m.built === "boolean";
   });
   const m = bobTab.model(surfaceId) as Json;
   expect(m).toEqual(
