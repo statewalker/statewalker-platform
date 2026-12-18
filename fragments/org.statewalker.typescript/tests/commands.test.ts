@@ -26,6 +26,12 @@ export function greet(name: string): string {
 }
 `;
 
+/** A module hidden from bob: a literal type, a doc comment and an interface he must not learn. */
+const secret = `/** The vault's key, k-42. */
+export const key: "k-42" = "k-42";
+export interface Vault { pin: number }
+`;
+
 afterEach(() => useTypeScriptLibs(nodeLibs));
 
 async function project() {
@@ -33,7 +39,7 @@ async function project() {
   await s.ok(s.alice, WriteFile, { uri: MANIFEST, text: '{ "name": "web" }' });
   await s.ok(s.alice, WriteFile, { uri: MAIN, text: main });
   await s.ok(s.alice, WriteFile, { uri: GREET, text: greet });
-  await s.ok(s.alice, WriteFile, { uri: SECRET, text: 'export const key = "k-42";\n' });
+  await s.ok(s.alice, WriteFile, { uri: SECRET, text: secret });
   return s;
 }
 
@@ -91,8 +97,27 @@ test("a member a file is hidden from: not in their project, never named, its own
   // bob's project has no secret.ts: its import is a missing module for him
   const { diagnostics } = await ok(bob, Diagnostics, { uri: MAIN });
   expect(diagnostics.map((d: Json) => [d.code, d.line])).toEqual([[2307, 2]]);
-  const { definitions } = await ok(bob, DefinitionAt, { uri: MAIN, line: 4, column: 30 });
-  expect(JSON.stringify(definitions)).not.toMatch(/secret/);
+  expect(JSON.stringify(diagnostics)).not.toMatch(/k-42|Vault|pin/);
+  // its import, used in main.ts: nothing of its type, its documentation or its file
+  const used = main.indexOf("+ key") + 2;
+  const { info } = await ok(bob, QuickInfoAt, { uri: MAIN, offset: used });
+  expect(info.text).toBe("import key");
+  expect(JSON.stringify(info)).not.toMatch(/k-42|vault/i);
+  const { definitions } = await ok(bob, DefinitionAt, { uri: MAIN, offset: used });
+  expect(JSON.stringify(definitions)).not.toMatch(/secret|k-42/);
+  // nor what it exports, as completions of the import
+  const probe = `import { } from "./secret";\n${main}`;
+  const listed = await ok(bob, Completions, { uri: MAIN, text: probe, offset: 9 });
+  expect(listed.entries.map((e: Json) => e.name)).not.toContain("Vault");
+  expect(JSON.stringify(listed)).not.toMatch(/k-42|Vault/);
+  // alice, who sees it, gets all of it: the test asks the right questions
+  const hers = await ok(alice, QuickInfoAt, { uri: MAIN, offset: used });
+  expect(hers.info.text).toMatch(/"k-42"/);
+  expect(
+    (await ok(alice, Completions, { uri: MAIN, text: probe, offset: 9 })).entries.map(
+      (e: Json) => e.name,
+    ),
+  ).toContain("Vault");
   // the hidden file itself: refused exactly as a file that is not there, its text never shown
   const NONE = "resource://notes/web/src/nothere.ts";
   for (const command of [Symbols, Diagnostics, QuickInfoAt, DefinitionAt, Completions]) {
@@ -110,6 +135,7 @@ test("an agent never exceeds its user: path rules for agents hold", async () => 
   const { ok, run, agent, rules } = await project();
   expect((await ok(agent, Symbols, { uri: SECRET })).symbols.map((s: Json) => s.name)).toEqual([
     "key",
+    "Vault",
   ]);
   await rules([{ path: SECRET, mode: "hidden", agent: true }]);
   expect((await run(agent, Symbols, { uri: SECRET })).status).toBe(404);

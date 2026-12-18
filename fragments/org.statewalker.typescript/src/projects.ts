@@ -12,7 +12,22 @@ import { L10n } from "@statewalker/system.l10n/api";
 import { tryReadText } from "@statewalker/webrun-files";
 import { ID } from "./api.js";
 import { hostLibs, loadLibs, typeScriptLibs } from "./libs.js";
-import { compilerOptionsOf, createTypeScriptProject, type TypeScriptProject } from "./service.js";
+import { hideNode } from "./not-node.js";
+import type { TypeScriptProject } from "./service.js";
+
+/** TypeScript itself (9 MB of JavaScript): evaluated on the first request, never at start, and
+ * told it is not on Node while it evaluates (./not-node.ts). */
+let loading: Promise<typeof import("./service.js")> | undefined;
+const typescript = () => {
+  if (!loading) {
+    const restore = hideNode();
+    loading = import("./service.js").finally(restore);
+    loading.catch(() => {
+      loading = undefined;
+    });
+  }
+  return loading;
+};
 
 /** The files the service reads: code, and the project's tsconfig.json. */
 const READ = /\.(?:[cm]?tsx?|[cm]?jsx?)$|(?:^|\/)tsconfig\.json$/;
@@ -103,7 +118,7 @@ async function librariesFor(workspace: Workspace, tsconfig: string | undefined) 
     );
   }
   const libs = await base;
-  const options = compilerOptionsOf(tsconfig);
+  const options = (await typescript()).compilerOptionsOf(tsconfig);
   const wanted = (options.lib ?? [])
     .map((l) => l.split("/").pop() ?? l)
     .filter((l) => !libs.has(l));
@@ -135,15 +150,14 @@ export async function serviceFor(
   const snapshot = await snapshotOf(workspace, root);
   const may = caller ? access.of({ caller }) : undefined;
   const visible = new Map<string, string>();
-  for (const [p, t] of snapshot.files)
-    if (!may || may(`${root}/${p}`) !== "hidden") visible.set(p, t);
+  for (const [p, t] of snapshot.files) if (may?.(`${root}/${p}`) !== "hidden") visible.set(p, t);
 
   const state = stateOf(workspace);
   const key = `${whoOf(scope)}\n${root}\n${visible.get("tsconfig.json") ?? ""}`;
   let made = state.services.get(key);
   if (!made) {
-    made = librariesFor(workspace, visible.get("tsconfig.json")).then((libs) =>
-      createTypeScriptProject(libs),
+    made = librariesFor(workspace, visible.get("tsconfig.json")).then(async (libs) =>
+      (await typescript()).createTypeScriptProject(libs),
     );
     made.catch(() => state.services.delete(key));
     state.services.set(key, made);

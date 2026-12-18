@@ -69,18 +69,22 @@
     "@statewalker/system.files": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
     "@statewalker/webrun-files": "catalog:",
-    "typescript-js": "catalog:"
+    "typescript-js": "npm:typescript@6.0.3"
   },
   "devDependencies": {
     "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
+    "@statewalker/core.host.workerd": "workspace:^",
     "@statewalker/system.workbench": "workspace:^",
+    "@statewalker/webrun-biscuit": "catalog:platform",
     "@types/node": "catalog:",
     "jsdom": "catalog:",
     "rimraf": "catalog:",
+    "rolldown": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "workerd": "catalog:"
   },
   "sideEffects": false
 }
