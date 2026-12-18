@@ -26,6 +26,13 @@ on:
       - "packages-react/*/src/**"
       # The concept pages show the template application's files and run its scenario in the tab.
       - "apps/template/**"
+      # What the setup's builds and `tsc -p site` read: the cells import the built modules
+      # (site.json `aliases`), and the site's tsconfig extends the base.
+      - "tsconfig.base.json"
+      - "packages/*/tsdown.config.ts"
+      - "fragments/*/package.json"
+      - "fragments/*/tsdown.config.ts"
+      - "packages-react/*/package.json"
       - "fragments/README.md"
       - "apps/*/README.md"
       - "apps/README.md"

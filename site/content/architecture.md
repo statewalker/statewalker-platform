@@ -110,7 +110,7 @@ hosts.
 ## A plugin design that scales
 
 This is the shape of the plugin platforms people know, such as Visual Studio Code and Eclipse:
-a small core, features as plugins, contributions to shared extension points, and contracts
+a small core, features as plugins, contributions that other plugins list and use, and contracts
 between plugins as typed interfaces. What changes is underneath. A plugin's state lives in a
 Durable Object of its own, per user and application. So the platform scales by object, as Durable
 Objects do, and the same plugin runs wherever the objects can run.

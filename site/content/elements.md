@@ -38,7 +38,8 @@ inline; other languages are a **sidecar**, a fragment of translations only, name
 
 A command token names a command and types it: its arguments, its result, and who may reach it.
 
-- `access`: what a caller needs, `"read"` or (by default) `"write"` (not to be confused with an adapter's level, below).
+- `access`: what a caller needs, `"read"`, `"write"` (the default) or `"admin"` (not to be confused
+  with an adapter's level, below).
 - `expose`: who else may call it. `"agent"` lets an agent's narrowed token run it, `"mcp"` makes
   it a tool on the runtime's MCP server, `"http"` serves it at `commands/<id>`.
 - `input`: a JSON Schema of its arguments, checked for tools and HTTP calls, and shown to agents.
@@ -138,8 +139,8 @@ display(html`<table>
 </table>`);
 ```
 
-When several fragments provide one token, the token is an **extension point**: a fragment can
-list every provider. The notes fragment's view lists every `NoteActions` provider as a button;
+Several fragments may provide one token, and a fragment can list every provider with
+`registry.match` (what other platforms call an extension point; here it is just contributions). The notes fragment's view lists every `NoteActions` provider as a button;
 `org.statewalker.notes-export` adds Export by providing one, and requires `Notes` to read them
 ([its source](https://github.com/statewalker/statewalker-platform/blob/main/fragments/org.statewalker.notes-export/src/index.ts)).
 
@@ -168,8 +169,8 @@ from one package, `@statewalker/ui.view.shadcn`. An application's page is one ca
 
 A fragment whose views are all A2UI needs no React. One that needs a component A2UI lacks, such
 as an editor, writes it in its `client/` folder with `ui.view.shadcn`, registers it in its client
-half, and places it in a view by name. Only `client/` folders and `packages-react/` may use React;
-a lint rule keeps it out of everything else.
+half, and places it in a view by name. In `packages/` and a fragment's `src/`, a lint rule refuses React: it
+belongs in a fragment's `client/` or in `packages-react/`.
 
 ## Which part do I write?
 
