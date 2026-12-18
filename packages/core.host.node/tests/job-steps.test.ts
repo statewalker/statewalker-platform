@@ -57,6 +57,14 @@ class Who extends WorkflowEntrypoint<{ uri: string }> {
   }
 }
 
+/** One step that hands out its handle. */
+class Leak extends WorkflowEntrypoint {
+  async run(_event: WorkflowEvent<unknown>, step: WorkflowStep) {
+    const runtime = this.env.runtime;
+    return runtime ? step.do("leak", NO_RETRY, () => runtime("leak")) : null;
+  }
+}
+
 class Plain extends WorkflowEntrypoint {
   async run() {
     return { runtime: typeof this.env.runtime };
@@ -67,6 +75,7 @@ const server = defineServer({
   start: async ({ jobs }, nap: string) => jobs?.start("twice", { title: "Twice", params: { nap } }),
   plain: async ({ workflows }) => (await workflows?.plain?.create())?.id,
   who: async ({ jobs }, uri: string) => jobs?.start("who", { title: "Who", params: { uri } }),
+  leak: async ({ jobs }) => jobs?.start("leak", { title: "Leak" }),
   go: async ({ workflows }, id: string) => {
     await (await workflows?.who?.get(id))?.sendEvent({ type: "go" });
     return null;
@@ -81,6 +90,7 @@ const t = {
   Status: commandToken<{ name: string; id: string }, Json>(`${ID}/status`),
   Who: commandToken<{ uri: string }, string>(`${ID}/who`, { access: "read" }),
   Go: commandToken<{ id: string }, null>(`${ID}/go`),
+  Leak: commandToken<Record<string, never>, string>(`${ID}/leak`, { access: "read" }),
 };
 
 const fragment = defineFragment({
@@ -92,6 +102,7 @@ const fragment = defineFragment({
       { name: "twice", class: Twice },
       { name: "plain", class: Plain },
       { name: "who", class: Who },
+      { name: "leak", class: Leak },
     ],
   },
   steps: {
@@ -100,6 +111,21 @@ const fragment = defineFragment({
       list.push({ name, starter: job.starter, workspace: workspace.id });
       seen.set(job.id, list);
       return `${name} in ${workspace.id}`;
+    },
+    /** Its handle (a step that gives it away: it must be dead once the step ends), and whether a
+     * command run for it is refused. */
+    leak: async ({ workspace, caller }) => {
+      let command: string;
+      try {
+        command = String(
+          await workspace
+            .require(Access)
+            .run?.(t.Status, { name: "who", id: "x" }, { caller }, async () => "ran"),
+        );
+      } catch (e) {
+        command = `refused: ${(e as Error).message}`;
+      }
+      return { caller: caller ?? null, command };
     },
     /** Who the step acts as, and what they may do at `resource://<uri>` (a path: a command naming
      * a URI hidden from its caller is refused at the entry). */
@@ -115,6 +141,7 @@ const fragment = defineFragment({
     command(t.Status, async (_s, { name, id }) => f.server.status(name, id)),
     command(t.Who, async (scope, { uri }) => (await f.for(scope.caller).server.who(uri)) ?? ""),
     command(t.Go, async (_s, { id }) => f.server.go(id)),
+    command(t.Leak, async (scope) => (await f.for(scope.caller).server.leak()) ?? ""),
   ],
 });
 
@@ -273,6 +300,32 @@ test("a starter no longer a member: the next step of their job is refused", asyn
     await rt.run(t.Go, { id: job });
     await until(async () => (await rt.status("who", job))?.status === "errored");
     expect(JSON.stringify((await rt.status("who", job)).error)).toMatch(/not a member/);
+  } finally {
+    await h.close();
+  }
+}, 60_000);
+
+test("a step's handle is no token: refused for a command in its step, and dead once it ends", async () => {
+  const h = localHost(catalog);
+  try {
+    const rt = on(h);
+    await rt.create();
+    await h.api("runtime", RT, "share", "bob", "editor");
+    const job = (await runAs(h, "bob", t.Leak.id, {})) as string;
+    await until(async () => (await rt.status("leak", job))?.status === "complete");
+    const { caller, command } = (await rt.status("leak", job)).output;
+    expect(caller).toMatch(/^job-step:/);
+    // a command run for it inside its step: refused (it is no token)
+    expect(command).toMatch(/^refused: /);
+    // presented to the edge after its step: refused as no token
+    const res = await h.fetch(
+      new Request("http://local/api/runtime/describe", {
+        method: "POST",
+        headers: { authorization: `Bearer ${caller}` },
+        body: JSON.stringify({ name: RT, args: [] }),
+      }),
+    );
+    expect(res.status).toBe(401);
   } finally {
     await h.close();
   }
