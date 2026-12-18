@@ -5,6 +5,8 @@
 // phone, kept per runtime and mode in localStorage. A saved arrangement comes back with only the
 // surfaces still open.
 
+import type { SurfaceGroup, SurfaceInfo } from "@statewalker/core.kernel/client";
+
 /** The device mode: a phone (the narrow stack, #635), a tablet (a touch screen wide enough to
  * dock), or a desktop. */
 export type DeviceMode = "desktop" | "tablet" | "phone";
@@ -97,4 +99,46 @@ export function stackFront({
   if (last) return last;
   if (ids.includes(active)) return active;
   return ids.includes(home) ? home : (ids[0] ?? home);
+}
+
+/** A panel on the dock, as `placeOf` reads it: its zone, and the main area's group it is in. */
+export interface PlacedPanel {
+  id: string;
+  zone: NonNullable<SurfaceInfo["zone"]>;
+  group?: string | undefined;
+}
+
+/** Where DockView adds a panel (`addPanel`'s `position`), from its zone, its group and the panels
+ * on the dock. The editors are the main views of no group. `side`: left of the editors (home,
+ * or the first), else below the last side view; `aside`: right of the editors (or home); a view
+ * of a group (statewalker-platform#356): within the group, else split off in its direction from
+ * the group it names or the editors; another main view: within the editors, else right of home. */
+export function placeOf(
+  id: string,
+  zone: NonNullable<SurfaceInfo["zone"]>,
+  group: SurfaceGroup | undefined,
+  panels: readonly PlacedPanel[],
+  homeId: string | undefined,
+): { referencePanel: string; direction: "left" | "right" | "below" | "within" } | undefined {
+  const editor = panels.find((p) => p.zone === "main" && !p.group);
+  const home = homeId ? panels.find((p) => p.id === homeId) : undefined;
+  if (zone === "side") {
+    const lastSide = panels.filter((p) => p.zone === "side").pop();
+    if (id === homeId || !lastSide)
+      return editor && { referencePanel: editor.id, direction: "left" };
+    return { referencePanel: lastSide.id, direction: "below" };
+  }
+  if (zone === "aside") {
+    const ref = editor ?? home;
+    return ref && { referencePanel: ref.id, direction: "right" };
+  }
+  if (group) {
+    const mate = panels.find((p) => p.group === group.id);
+    if (mate) return { referencePanel: mate.id, direction: "within" };
+    const from = group.from ? panels.find((p) => p.group === group.from) : undefined;
+    const ref = from ?? editor ?? home;
+    return ref && { referencePanel: ref.id, direction: from || editor ? group.direction : "right" };
+  }
+  if (editor) return { referencePanel: editor.id, direction: "within" };
+  return home && { referencePanel: home.id, direction: "right" };
 }

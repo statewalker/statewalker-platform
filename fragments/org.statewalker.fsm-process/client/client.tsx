@@ -6,7 +6,7 @@
 // The names are the engine's own components' (`EXPLORER_COMPONENTS`), which replace these once
 // the engine's renderer is on npm (#785).
 
-import type { ClientContext, ClientRenderer } from "@statewalker/core.kernel/client";
+import type { ClientContext, ClientRenderer, SurfaceGroup } from "@statewalker/core.kernel/client";
 import { runOn, useModel } from "@statewalker/core.workbench.view-shadcn";
 import {
   Alert,
@@ -45,6 +45,7 @@ import { useId, useState } from "react";
 import {
   type Can,
   DEBUGGER_PANELS,
+  type DebuggerPanel,
   DownloadFiles,
   EXPLORER_COMPONENTS,
   type LibraryProcess,
@@ -560,11 +561,16 @@ export function activate(renderer: ClientRenderer): void {
     title: titleOf("Debugger"),
     icon: "eye",
   });
-  renderer.surface?.({
-    match: (id) => id.startsWith(viewPrefixes.debug),
-    title: titleOf("Debugger"),
-    icon: "eye",
-  });
+  // the debugger's ten panels in four groups of the main area, not one overflowing tab strip
+  // (statewalker-platform#356): the run's control beside the editors with the timeline below it,
+  // the run tree and chart below the editors with the data beside them
+  for (const [panel, group] of Object.entries(DEBUGGER_GROUPS))
+    renderer.surface?.({
+      match: (id) => id.startsWith(viewPrefixes.debug) && id.endsWith(`-${panel}`),
+      title: titleOf("Debugger"),
+      icon: "eye",
+      group,
+    });
   renderer.surface?.({
     match: (id) => id.startsWith(viewPrefixes.library),
     title: titleOf("Processes"),
@@ -590,6 +596,24 @@ export function activate(renderer: ClientRenderer): void {
     icon: "play",
   });
 }
+
+const CONTROL: SurfaceGroup = { id: "fsm-debug-control", direction: "right" };
+const TIME: SurfaceGroup = { id: "fsm-debug-time", from: CONTROL.id, direction: "below" };
+const STATE: SurfaceGroup = { id: "fsm-debug-state", direction: "below" };
+const DATA: SurfaceGroup = { id: "fsm-debug-data", from: STATE.id, direction: "right" };
+/** Where each debugger panel opens. */
+const DEBUGGER_GROUPS: Record<DebuggerPanel, SurfaceGroup> = {
+  toolbar: CONTROL,
+  breakpoints: CONTROL,
+  held: CONTROL,
+  timeline: TIME,
+  history: TIME,
+  console: TIME,
+  tree: STATE,
+  chart: STATE,
+  data: DATA,
+  watches: DATA,
+};
 
 /** The page's context, once the client half started: what a download runs its command through. */
 let page: ClientContext | undefined;

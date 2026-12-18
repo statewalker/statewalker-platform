@@ -86,6 +86,14 @@ export type PageTranslate = (
   params?: Record<string, unknown>,
 ) => string;
 
+/** A group of the main area (`SurfaceInfo.group`). */
+export interface SurfaceGroup {
+  id: string;
+  /** The group it splits from; the editors' group when it is not open. */
+  from?: string;
+  direction: "right" | "below";
+}
+
 /** What a page knows of some surfaces (`match`: an id, or a test of ids). */
 export interface SurfaceInfo {
   match: string | ((surfaceId: string) => boolean);
@@ -104,6 +112,11 @@ export interface SurfaceInfo {
   zone?: "main" | "side" | "aside" | "settings";
   /** The column's width in pixels, for `side` and `aside`. */
   width?: number;
+  /** For a `main` view: a group of the main area it opens in, as a tab, beside the editors' group
+   * instead of among the editors. The group's first view splits off in `direction` from the group
+   * `from` names (if open) or the editors; the views of a fragment with many panels open in an
+   * arrangement this way (statewalker-platform#356). */
+  group?: SurfaceGroup;
   /** The page's home view: the phone's first tab, and closed only to hide (it comes back with a
    * fresh layout). */
   home?: boolean;
