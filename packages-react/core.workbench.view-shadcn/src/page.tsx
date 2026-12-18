@@ -595,6 +595,9 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
     halves.push({ id, contributes: half.contributes });
     if (half.start) starts.push(half.start);
   }
+  // the storages this browser holds, served to the runtime wherever it runs: before the view hub
+  // resumes the page's surfaces, so an Explorer restored there lists them instead of failing
+  await servePageStorages(RUNTIME);
   const attached = attachWorkspace(snapshot, link, halves);
   // what the runtime reports (another tab's write, an agent's): this page's memos recompute
   const changes: string[] = [];
@@ -623,8 +626,6 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
     client.connect(await connect(RUNTIME, () => setTimeout(() => void attach(), 1000)));
   };
   await attach();
-  // the storages this browser holds, served to the runtime wherever it runs
-  await servePageStorages(RUNTIME);
   // the application's initial layout (statewalker-platform#340): its views open, each in its dock
   // area, before the dock is drawn, so each lands where the layout puts it
   const laidOut = await openLayout(
