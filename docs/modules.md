@@ -6,8 +6,8 @@ the `package.json` dependencies and the `import`s of every module's sources, tes
 pages, not guessed. `tests/modules-doc.test.ts` checks that it names every module, and no module that does not exist. "(tests)" marks a user that imports it only in tests. Translation sidecars
 are counted apart (§5).
 
-The README of each module holds the detail (its Provides, Requires, Use and Test sections in one
-template, ADR minimal-core in statewalker-root); this page is the map between them. The design
+The README of each module holds the detail, in one template ([module-readme.md](module-readme.md):
+what it is for, Provides, Requires, Use, Test and Layer); this page is the map between them. The design
 analysis of these modules, and the changes it led to, is statewalker-root's
 `subjects/platform/research/platform-module-design.md` (statewalker/statewalker-root#851).
 
