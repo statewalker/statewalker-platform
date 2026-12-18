@@ -19,8 +19,8 @@ And, in TypeScript: can adapters and commands be typed end to end (tokens with t
 does one fragment export its contract to another? The answers are in
 [ARCHITECTURE.md](ARCHITECTURE.md).
 
-**This round** (NOTES.md §14): statewalker-platform's `apps/files` ported to the model, as the
-**Files** application (`apps/files.ts`):
+**An earlier round** (NOTES.md §14): statewalker-platform's `apps/files` ported to the model, as the
+**Files** application, now [apps/files](../files) (statewalker-platform#338):
 - the same files commands, run by menus, keys, buttons, the JSON API and agents alike;
 - menus, context menus, dialogs, notifications and a settings dialog (settings registered in
   groups, User and Workspace scopes, after Theia), from a workbench fragment;
@@ -98,7 +98,8 @@ Node, CellB in a browser tab, and the Cloudflare deployment under `wrangler dev`
       way; both reset to English and light.
     - **File panels.** A panel navigates, sorts and selects several, and Copy with no URI takes
       the panel's selection.
-The S3 step (15) is the files application's (apps/files, statewalker-platform#338).
+
+    (Step 15, S3, is the files application's: apps/files, statewalker-platform#338.)
 16. **MCP** (hosts with an edge): an agent's token, narrowed to read tools, lists and calls them.
 17. **Identity and access** (hosts with an edge; statewalker/statewalker-root#740): attaching
     without a valid token is refused; a token narrowed to agent reads cannot write, attach or
@@ -136,7 +137,6 @@ node scripts/run.ts serve node 8080      # the same page on the Node host: http:
 
 node scripts/build.ts cloudflare   # only the Cloudflare deployment, in cloudflare/ (below)
 
-docker run -d --name rustfs -p 9000:9000 rustfs/rustfs   # an S3 endpoint for step 15 and the page
 ```
 
 **The Cloudflare deployment** (statewalker/statewalker-root#742) is generated from the catalog,
@@ -155,13 +155,7 @@ process in local mode (no account, nothing deployed). A real deployment would ru
 cloudflare/<name>/wrangler.json` for each fragment Worker, then for the app runtime's Worker, with the
 gateway's keys set as its secrets (`wrangler secret put AUTH_PUBLIC_KEY`, `AUTH_SECRET_KEY`).
 
-Step 15 and the page's S3 screenshots need an S3 endpoint:
-- `S3_TEST_ENDPOINT`, by default `http://127.0.0.1:9000` (the RustFS above);
-- its keys, `S3_TEST_ACCESS_KEY` and `S3_TEST_SECRET_KEY` (RustFS's `rustfsadmin` by default).
-
-The runs create the bucket `platform-model` and allow any origin to call it (CORS: the tab's
-Worker calls S3 itself). Each run writes under its own prefix. Without an endpoint, step 15 is
-skipped and says so.
+The S3 step and its endpoint are apps/files' (its README).
 
 TypeScript throughout, run without a compile step: Node and Vitest strip the types, and
 `tsc --noEmit` only checks them. Bundles are built by Rolldown (`scripts/build.ts`, run by the
@@ -189,7 +183,7 @@ which is why esbuild stays in `devDependencies`.
 | `../../packages/core.kernel/src/` (`@statewalker/core.kernel`) | the model, host-free: `tokens.ts`, `registry.ts`, `adaptable.ts`, `workspace.ts` (handles, URIs, views, memo), `fragment.ts` (the format, `contribute`, `checkRequires`), `runtime-api.ts` (`Settings`, `Vault`), `catalog.ts` |
 | `../../packages/core.app-runtime/src/` (`@statewalker/core.app-runtime`) | the three Durable Object bodies: `runtime-cell.ts` (configuration, settings and vault adapters, the client surface), `fragment-cell.ts` (a fragment's instance), `profile-cell.ts` |
 | `../../packages/core.app-runtime/src/` (storage) | `kv.ts` (the JSON kv over DO SQLite), `files-backends.ts` (the backend registry and `sqlite`), `page-files.ts` / `page.ts` (the page's storages served to the runtime, its `./page` entry) |
-| `../../fragments/system.s3/src/backend.ts` (`@statewalker/system.s3/backend`) | the `s3` backend, enabled by `src/hosts/backends.ts` on every host, and a DOMParser for the SDK where there is none |
+| `../../fragments/system.s3/src/backend.ts` (`@statewalker/system.s3/backend`) | the `s3` backend, enabled by apps/files' `src/hosts/backends.ts` on every host, and a DOMParser for the SDK where there is none |
 | (package) | `@statewalker/core.access` (`packages/core.access`): session tokens (Biscuit), attenuation, the authorizer the app runtime runs (NOTES §21, §28) |
 | `../../packages/core.edge/src/` (`@statewalker/core.edge`) | `edge.ts` (the one edge every host answers through: sign-in, the token check, the runtime's public methods, the content route, the WebSocket upgrades, the debug routes with `DEBUG_API`), `mcp.ts` (the runtime's `mcp`-exposed commands as an MCP server at `/mcp/<user>/<name>`, NOTES §22) |
 | `../../packages/core.edge-peers/src/` (`@statewalker/core.edge-peers`) | `peers.ts` (the edge served to HTTPeers peers, `/peers/<peerId>/…` on the calling side, NOTES §23) |
@@ -202,14 +196,14 @@ which is why esbuild stays in `devDependencies`.
 | `../../packages/core.app-runtime/src/` (views) | `runtime-views.ts` (the fragments' view types on `@statewalker/webrun-views/declarative`'s hub, with what the runtime adds: callers' tokens, read-only users, connections, component ids, `socketPort`), `subscriber.ts` (a client stub for the scenario and tests) |
 | `../../packages/core.page.browser/src/` (`@statewalker/core.page.browser`) | the page's runtime without React: transports (`platform.ts`), page storages, page actions, and the vault's client half (WebCrypto, `vaultAgent`, `pageVault`) |
 | `../../fragments/<id>/src/` (`@statewalker/<id>`, `@statewalker/fragment.<name>`) | every fragment of the catalog, a package of the repository since statewalker-root#759 (S10), with its sidecars; `scripts/build.ts` `fragmentFolder(id)` finds its folder |
-| `apps/` | `files.ts` (the Files application: the page's default), `notes.ts`, `catalog.ts` (what the host runs) |
+| `apps/` | `notes.ts` (the Notes application: the page's default), `catalog.ts` (what the host runs) |
 | `../../fragments/system.files/` | the storage behind resources, and every operation on files: opening in the editors each fragment declares (`editors.ts`), create, rename, move, copy, delete, upload, download, mounts (`operations.ts`, `ops.ts`); the text editor |
 | `../../fragments/system.workbench/`, `explorer/`, `s3/`, `l10n/` | the menus, dialogs, notifications and settings dialog; the Explorer (a tree or a list, by keys), File Properties, file panels, which run the files commands on their selection (`FileSelection`); S3 storages; the display language and the texts in it |
 | `../../fragments/<id>.l10n/` | a fragment's translation sidecar, every language in one package (`system.explorer.l10n`): `src/<locale>.json` each, `src/index.ts` (`defineSidecar({ of, locales, assets })`), and `src/assets/<locale>/` files replacing the fragment's in that language |
 | `../../fragments/<name>/assets/` | a fragment's files (icons), declared in its `index.ts` (`assets`), served as `web/build/fragments/<id>/assets/` |
-| `web/` | the Files application's page: `main.tsx` (`startPage` with its runtime, application and first files), `styles.css` (Tailwind: the page package, the fragments, webrun-views-react), `index.html`, and `cellb-host.ts` (CellB in a Dedicated Worker) |
+| `web/` | the Notes application's page: `main.tsx` (`startPage` with its runtime, application and first files), `styles.css` (Tailwind: the page package, the fragments, webrun-views-react), `index.html`, and `cellb-host.ts` (CellB in a Dedicated Worker) |
 | `../../packages-react/core.workbench.view-shadcn/src/` (`@statewalker/core.workbench.view-shadcn`) | the platform's page: `page.tsx` (DockView, the phone stack, `startPage`), `components.tsx` (the registry: webrun-views-react's components and the platform's own types), `workbench.tsx`, `files-components.tsx`, `settings-dialog.tsx`, `vault.tsx`, `platform.ts` (the transports), `page-storages.ts` |
-| `scripts/` | the application's own: `build.ts` (its folder, catalog, fragment folders and vendored files on `appBuilder`), `run.ts` (its hosts), `scenario.ts` and `phone.ts` (what each host must do); the hosts themselves, the test S3, the CellB project and its server are `@statewalker/devkit.app-shell.node/hosts` |
+| `scripts/` | the application's own: `build.ts` (its folder, catalog, fragment folders and vendored files on `appBuilder`), `run.ts` (its hosts), `scenario.ts` (what each host must do); the hosts themselves, the test S3, the CellB project and its server are `@statewalker/devkit.app-shell.node/hosts` |
 | `../../packages/devkit.app-shell.node/src/` (`@statewalker/devkit.app-shell.node`) | `build.ts` (`appBuilder`: the Worker, the Cloudflare deployment, the page), `ws-server.ts` (a Node server's WebSocket upgrade and bridge), `file-do-storage.ts` (Durable Object storages in files) |
 | `test/` | Vitest suites; `token-types.ts` is checked by `tsc`, not run |
 
@@ -246,7 +240,7 @@ which is why esbuild stays in `devDependencies`.
 - A file far down a big folder that a test cannot find: the tree draws only the rows on the
   screen; scroll to it first.
 - A PNG that opens as text in a `…/notes` runtime: the notes app has no image fragment, so the
-  fallback editor wins. The Files app (`…/files`, the page's default) has it.
+  fallback editor wins. The Files app (apps/files) has it.
 - A blank page and `WebSocket connection to 'ws://…/ws/runtime/…' failed` in the console: the
   page was served without `?host=browser`. The dev server answers the JSON API but not the view
   hub's WebSocket; only the tab's own CellB relays it.

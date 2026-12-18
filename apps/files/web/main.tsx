@@ -38,11 +38,12 @@ startPage({
       opfs: opfs as unknown as DirectoryLike | undefined,
       run: (command, args) => rt("run", command.id, args),
       taken: async () => {
-        const { projects } = (await rt("describe")) as {
-          projects: (string | { name: string; mountPoint?: string })[];
+        // the mounts' names and mount points (statewalker-platform#348: `describe`'s `mounts`)
+        const { mounts } = (await rt("describe")) as {
+          mounts: (string | { name: string; mountPoint?: string })[];
         };
-        return projects.flatMap((p) =>
-          typeof p === "string" ? [p] : [p.name, p.mountPoint ?? p.name],
+        return mounts.flatMap((m) =>
+          typeof m === "string" ? [m] : [m.name, m.mountPoint ?? m.name],
         );
       },
     }).then(

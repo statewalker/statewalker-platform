@@ -1,6 +1,6 @@
 # apps
 
-**[platform-model](platform-model)** is the platform model's application: its catalog (`apps/`), its host entries and the backends they enable (`src/hosts/`), its page entry (`web/main.tsx`, `startPage` from `@statewalker/core.workbench.view-shadcn`), its runner and scenario (`scripts/`), built by `@statewalker/devkit.app-shell.node`. The old line's applications were moved onto it by statewalker/statewalker-root#763: files (#827), notes (`notesApp`, #831), assistant (#847) and sandbox (#848); none is left. The products follow (statewalker/statewalker-root#762 step 6).
+**[platform-model](platform-model)** is the platform model's application: its catalog (`apps/`), its host entries (`src/hosts/`), its page entry (`web/main.tsx`, `startPage` from `@statewalker/core.workbench.view-shadcn`), its runner and scenario (`scripts/`), built by `@statewalker/devkit.app-shell.node`. The old line's applications were moved onto it by statewalker/statewalker-root#763: files (#827), notes (`notesApp`, #831), assistant (#847) and sandbox (#848); none is left. The products follow (statewalker/statewalker-root#762 step 6).
 
 Each application is moving into a folder of its own (statewalker-platform#338), holding its definition, its run and deploy scripts and its own end-to-end tests:
 

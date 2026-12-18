@@ -1,6 +1,6 @@
 // The files application on its hosts (@statewalker/devkit.app-shell.node/hosts):
 //   `node scripts/run.ts node|workerd|cloudflare|cellb|bun|browser`  its part of the cross-host
-//            scenario (scripts/scenario.ts: an S3 bucket as a project, when S3_TEST_ENDPOINT or a
+//            scenario (scripts/scenario.ts: an S3 bucket mounted, when S3_TEST_ENDPOINT or a
 //            local RustFS answers); in the browser, first that its page opens on the view of its
 //            layout, the explorer (statewalker-platform#340), then its page driven by clicks
 //            (scripts/page.ts)

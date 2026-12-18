@@ -279,8 +279,8 @@ applications list `.` in their catalog. "Requires" names the fragments and runti
 | `system.workbench` | The workbench and settings view objects; dialogs and notifications through the `Workbench` adapter; theme and language picker; the status and activity bars. No client half: the page draws it. | `Workbench`, `WORKBENCH_VIEW`, `SETTINGS_VIEW`, `STATUSBAR`, `ACTIVITYBAR` (`./api`) | `system.l10n`; `Views`, `Settings` | `./api`: `core.workbench.view-shadcn`, `system.files`, `system.explorer`, `system.s3`, `org.statewalker.assistant`, `.notes`, `.sandbox`; `.`: both apps |
 | `system.files` | The storage behind resources (a `FilesApi` per project, served from its instance), every files command, the `Text` view and the fallback text editor (its client half); the project change stream (runtime writes, hosts' watchers, scans); projects found by `.project/manifest.json`, their natures (contributed by fragments as detectors) and their settings scope; `./code-editor` is CodeMirror for other client halves. | `ProjectFiles`, `FileContent`, `FileSelection`, `Text`, `OpenResource`, `ProjectChanges`, `Nature` (`./api`); the kernel's `Projects` adapter; `./code-editor` | `system.l10n`, `system.workbench`, `core.access`; `Settings`, `Views` | `./api`: `system.explorer`, `system.s3`, `org.statewalker.image`, `.javascript`, `.markdown`, `.pdf`, `.portable-text`; `./code-editor`: `org.statewalker.markdown`, `.notes`; `.`: `apps/platform-model` |
 | `system.explorer` | The projects' files as tree view objects, file panels, properties and the mounts table, with their menus and keys; its client half draws them. | `FileSelection` (an adapter of `system.files`), `TITLE_MENU` (`./api`) | `system.files`, `system.workbench`, `system.l10n`; client half: `core.workbench.view-shadcn`, `core.page.browser`, `core.host.browser`, `ui.view.shadcn` | `./api`: `system.s3`; `.`: `apps/platform-model` |
-| `system.peers` | Which peers of an HTTPeers mesh may reach a runtime: the `Peers` adapter from a list its own instance keeps (peer ids, or `*`), and the admin commands that change it; `./host` is the HTTPeers transport. | `Expose`, `Unexpose`, `ListPeers`, `ANY_PEER` (`./api`); `./host` | `core.edge-peers` | `./api` and `./host`: `apps/platform-model` (tests); `.`: `apps/platform-model` (catalog only) |
-| `system.s3` | S3 buckets mounted as projects' files: the connections, their page and dialog; `./backend` is the `s3` files backend; `./client`, its client half, also carries the old apps/files' data in a browser into the files application (`migrateFilesAppData`). | `./backend`, `./client` | `system.files`, `system.explorer`, `system.workbench`, `system.l10n`, `core.app-runtime` | `./backend`: `apps/platform-model`'s `src/hosts/backends.ts`; `.`: `apps/platform-model` |
+| `system.peers` | Which peers of an HTTPeers mesh may reach a runtime: the `Peers` adapter from a list its own instance keeps (peer ids, or `*`), and the admin commands that change it; `./host` is the HTTPeers transport. | `Expose`, `Unexpose`, `ListPeers`, `ANY_PEER` (`./api`); `./host` | `core.edge-peers` | `./api` and `./host`: `apps/files` (tests); `.`: `apps/files` (offered to add) |
+| `system.s3` | S3 buckets mounted as projects' files: the connections, their page and dialog; `./backend` is the `s3` files backend; `./client`, its client half, also carries the old apps/files' data in a browser into the files application (`migrateFilesAppData`). | `./backend`, `./client` | `system.files`, `system.explorer`, `system.workbench`, `system.l10n`, `core.app-runtime` | `./backend`: `apps/files`' `src/hosts/backends.ts`; `.`: `apps/files` |
 
 ### Our fragments (`org.statewalker.*`)
 
@@ -315,7 +315,7 @@ applications list `.` in their catalog. "Requires" names the fragments and runti
 the files, the assistant, the chat, PeerShare, the sandbox and the processes moved to `apps/files`, `apps/assistant`, `apps/chat`, `apps/peershare`, `apps/sandbox`, `apps/processes`), run by one scenario on five
 hosts (in process, workerd, CellB on Node and in a tab, Cloudflare under `wrangler dev`).
 
-**Entry points.** `src/hosts/entry-{node,workerd,browser}.ts` and `backends.ts` (its Worker on each
+**Entry points.** `src/hosts/entry-{node,workerd,browser}.ts` (its Worker on each
 host), `web/main.tsx` (the page, `startPage`), `web/cellb-host.ts` (`serveBrowserHost`, the
 browser host for `?host=browser`), `scripts/build.ts` (`appBuilder`), `scripts/run.ts` (a development server on
 each host), `scripts/scenario.ts`, and 11 test files that run the cells end to end.
@@ -360,7 +360,7 @@ the old app's data over) and its tests: most of the platform's end-to-end tests 
 **Entry points.** `src/hosts/entry-*.ts` and `backends.ts`, `web/main.tsx`, `scripts/build.ts`,
 `scripts/run.ts` (`<host>`: `scripts/scenario.ts`, the S3 step; in the browser `scripts/page.ts`
 and `scripts/phone.ts`, the page by clicks; `serve`), `tests/` (22 files).
-**Uses.** `core.kernel`, `core.access`, `core.app-runtime`, `core.edge`, the three hosts,
+**Uses.** `core.kernel`, `core.access`, `core.app-runtime`, the three hosts,
 `core.page.browser`, `core.workbench.view-shadcn`, `devkit.app-shell.node`, `system.files`,
 `system.explorer`, `system.s3`, `system.peers`, `system.l10n`, `system.workbench` (with their
 sidecars), `org.statewalker.markdown`, `.portable-text`, `.image`, `.javascript`, `.pdf`.

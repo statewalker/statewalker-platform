@@ -1,7 +1,7 @@
 // The platform model's cross-host scenario: `node scripts/run.ts node|workerd|cloudflare|cellb|bun|browser`,
 // on @statewalker/devkit.app-shell.node's hosts (`runOnHost`: how each host starts, sleeps and is
 // reached; statewalker-platform#338). Every host runs scripts/scenario.ts; the browser host then
-// drives the page by clicks (the files app, phones, attach and apps/files' data).
+// checks attach and the notes application's layout.
 //
 // `node scripts/run.ts serve <node|cellb|browser> [port]` serves the page (web/) for a person:
 // node and cellb answer /api on this server; `browser` serves only files, the tab runs CellB.
