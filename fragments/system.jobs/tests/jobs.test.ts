@@ -5,6 +5,7 @@
 // and no step starts after it; a failed step errors the job. A job and its log are seen by their
 // starter and admins only; an agent's job is marked with it, and an agent cancels only its own.
 
+import { issueToken } from "@statewalker/core.access";
 import { afterEach, expect, test } from "vitest";
 import { CancelJob, GetJob, type JobDetail, type JobInfo, ListJobs } from "../src/api.js";
 import { start, until } from "./app.js";
@@ -206,3 +207,46 @@ test("a forged start or report from a fragment changes no job", async () => {
   expect(read.status).toBe("waiting");
   expect(read.error).toBeUndefined();
 }, 60_000);
+
+// A run acts as its starter as they stand when it runs, not as they stood when it started (gate
+// pass 2 of statewalker/statewalker-platform#445): a starter taken off the runtime, or out of the
+// team that made them a member, leaves their waiting job nothing to act with; an agent's job is
+// narrowed by the rules for agents, as the agent is.
+test("a run acts as its starter now: removed, out of their team, or an agent narrowed", async () => {
+  const { h, alice, bob, agent, ok, get, work, status } = await jobsApp();
+  const RT = "alice/jobs";
+  const ended = async (job: string) => {
+    await until(async () => ["complete", "errored"].includes(await status(alice, job)));
+    return get(alice, job);
+  };
+  const go = (job: string) => ok(alice, Go, { job });
+
+  // bob, a member by his own grant, taken off while his job waits: it acts with nothing
+  const bobs = await work(bob, { title: "Bob's", who: "w/a", gate: true });
+  await until(async () => (await status(alice, bobs)) === "waiting");
+  await h.api("runtime", RT, "share", "bob", null);
+  await go(bobs);
+  expect((await ended(bobs)).status).toBe("errored");
+
+  // dan, a member through team eng, out of it (his latest token names no team) while it waits
+  const secret = (h.env as unknown as { AUTH_SECRET_KEY: string }).AUTH_SECRET_KEY;
+  await h.api("runtime", RT, "share", "eng", "editor");
+  const dan = issueToken(secret, "dan", { teams: ["eng"] });
+  const dans = await work(dan, { title: "Dan's", who: "w/a", gate: true });
+  await until(async () => (await status(alice, dans)) === "waiting");
+  expect(
+    (await work(issueToken(secret, "dan"), { title: "x" }).catch((e) => String(e))) as string,
+  ).toMatch(/403/);
+  await go(dans);
+  expect((await ended(dans)).status).toBe("errored");
+
+  // the rules for agents narrow an agent's job: a path hidden from agents is hidden from it, not
+  // from its user's own job
+  await h.api("runtime", RT, "setRules", [
+    { path: "resource://w/drafts", mode: "hidden", agent: true },
+  ]);
+  const its = await work(agent, { title: "Its", who: "w/drafts" });
+  expect((await ended(its)).output).toMatchObject({ agent: "assistant", access: "hidden" });
+  const hers = await work(alice, { title: "Hers", who: "w/drafts" });
+  expect((await ended(hers)).output).toMatchObject({ principal: "alice", access: "admin" });
+}, 90_000);

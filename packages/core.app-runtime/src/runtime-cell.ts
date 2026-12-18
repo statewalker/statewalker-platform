@@ -1675,6 +1675,16 @@ export class RuntimeCell {
         decision: "deny",
         reason: (e as Error).message,
       });
+      // a token that holds but is refused (a 403: not a member, or no longer through a team) is
+      // still the user's latest: its teams are what the runtime knows of them now, so a job of
+      // theirs that runs later counts no team they left (statewalker/statewalker-root#880)
+      if (e instanceof AuthError && e.status === 403 && user)
+        try {
+          const verified = verifyToken(token, this.#env.AUTH_PUBLIC_KEY);
+          if (verified.user === user) this.#sawTeams(user, verified.teams);
+        } catch {
+          // not verified: nothing learned
+        }
       throw e;
     }
   }
@@ -1975,9 +1985,11 @@ export class RuntimeCell {
    * may do at each URI. Without a principal (the runtime's own work), everything. */
   accessCheck(envelope: Envelope, uris: string[]): Record<string, ResourceAccess> {
     if (!envelope?.principal) return Object.fromEntries(uris.map((u) => [u, "admin"]));
+    // a call that names no teams (a job's run: its starter's user and agent only) counts the teams
+    // the user's latest token here named, as they stand now
     const subject = this.#subject(
       envelope.principal,
-      envelope.teams ?? [],
+      envelope.teams ?? this.#teamsOf(envelope.principal),
       this.config,
       envelope.agent,
     );

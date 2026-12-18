@@ -226,12 +226,11 @@ export const MAX_WORKFLOW_ID = MAX_ID - 34;
 /** The key of the envelope around an instance's params. */
 const ENVELOPE = "statewalker.workflow";
 
-/** Who a job runs for (`ctx.jobs`): its starter as the call that started it named them, so the
- * run's calls to its fragment act as them (statewalker/statewalker-root#880). */
+/** Who a job runs for (`ctx.jobs`): its starter's user and agent, so the run's calls to its
+ * fragment act as them (statewalker/statewalker-root#880). No teams or role: the runtime resolves
+ * them when the run calls, from what it knows of the user then. */
 export interface WorkflowCaller {
   principal: string;
-  teams?: string[];
-  role?: "owner" | "editor" | "viewer";
   agent?: string;
 }
 
