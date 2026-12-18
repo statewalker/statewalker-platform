@@ -161,3 +161,21 @@ test("a host that gave no libraries: the commands say the service is not there",
   expect(r.status).toBe(500);
   expect(r.error).toMatch(/TypeScript's libraries are not set up on this host/);
 }, 60_000);
+
+test("a tsconfig.json naming a target but no lib gets that target's libraries", async () => {
+  const { ok, alice } = await project();
+  await ok(alice, WriteFile, {
+    uri: "resource://notes/web/tsconfig.json",
+    text: '{ "compilerOptions": { "target": "ES2020" } }',
+  });
+  const uri = "resource://notes/web/src/list.ts";
+  await ok(alice, WriteFile, { uri, text: "export const a: number[] = [1].map((x) => x);\n" });
+  expect((await ok(alice, Diagnostics, { uri })).diagnostics).toEqual([]);
+  // and libraries it names, with the DOM's
+  await ok(alice, WriteFile, {
+    uri: "resource://notes/web/tsconfig.json",
+    text: '{ "compilerOptions": { "lib": ["ES2023", "DOM"] } }',
+  });
+  const text = "export const b = [3, 1].toSorted();\ndocument.title = String(b);\n";
+  expect((await ok(alice, Diagnostics, { uri, text })).diagnostics).toEqual([]);
+}, 60_000);
