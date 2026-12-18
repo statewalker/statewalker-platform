@@ -2,7 +2,7 @@
 //
 // Stored state (its "runtime configuration"), plain JSON in its kv:
 //   config = { id, owner, application: { id, version }, overlay: { add: [], exclude: [] },
-//              projects: [{ name, files?: { backend, root | handle } }] }   ("notes" = { name: "notes" })
+//              mounts: [{ name, files?: { backend, root | handle } }], projects: [{ path, … }] }
 //   settings/workspace/<fragment>/<key>, settings/mount/<name>/<fragment>/<key>
 // The projects here are the runtime's own: storages in this runtime (sqlite). Mounts of storages
 // outside it (S3, folders, a browser's) are the user's, in their profile's setting

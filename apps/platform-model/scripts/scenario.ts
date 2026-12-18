@@ -125,7 +125,7 @@ export async function scenario({
     owner: "alice",
     application: APP,
     overlay: { add: ["org.statewalker.image"] },
-    projects: ["notes", "photos"],
+    mounts: ["notes", "photos"],
   });
   for (const id of [A, B, R])
     show(
@@ -150,8 +150,8 @@ export async function scenario({
   assert.match(html.body, /<h1>Hello<\/h1>/);
   show("org.statewalker.markdown/outline", await rt(A, "call", README, Outline.id, "headings"));
   show(
-    "system.files/project of project://notes (a FilesApi over webrun-files-rpc)",
-    await rt(A, "call", "project://notes", ProjectFiles.id, "list"),
+    "system.files/project of mount://notes (a FilesApi over webrun-files-rpc)",
+    await rt(A, "call", "mount://notes", ProjectFiles.id, "list"),
   );
   show(
     "org.statewalker.markdown/recent (workspace level, kept by the markdown instance)",
@@ -167,14 +167,14 @@ export async function scenario({
   assert.equal(await rt(B, "call", README, CONTENT, "text"), undefined);
 
   step("4. Settings by scope: fragment < application < profile < workspace < project");
-  const where = async (name: string, uri = "project://notes") => rt(name, "setting", uri, THEME);
+  const where = async (name: string, uri = "mount://notes") => rt(name, "setting", uri, THEME);
   show("default", await where(A));
   assert.equal((await where(A)).from, "application");
   await api("profile", "alice", "setSetting", THEME, "alice-dark");
   show("alice's profile set", { [A]: await where(A), [R]: await where(R), [B]: await where(B) });
   await rt(A, "setSetting", `workspace://${A}`, THEME, "workspace-sepia");
   show(`${A} workspace set`, await where(A));
-  await rt(A, "setSetting", "project://notes", THEME, "project-contrast");
+  await rt(A, "setSetting", "mount://notes", THEME, "project-contrast");
   show(`${A} project set`, await where(A));
   show(`${A} other project still sees`, await rt(A, "setting", `workspace://${A}`, THEME));
   assert.match(
