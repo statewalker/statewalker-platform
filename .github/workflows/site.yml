@@ -1,0 +1,54 @@
+name: site
+
+# The platform's site in site/, platform.statewalker.com, built with the statewalker site kit,
+# @statewalker/site-astro from npm, through statewalker/statewalker-ci's reusable site.yml
+# (statewalker/statewalker-root#889): every pull request that touches it is built and checked
+# (`sw-site check`: every page in Chromium, links, accessibility, phone width) with a preview at
+# pr-<n>-platform.httpeers.net, and main is published to platform.statewalker.com with the
+# `site-publish` environment's SITES_S3_* key. Until that key is set (statewalker-root#890) the
+# publish step warns and skips; the build and its checks still run. See site/README.md.
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - "site/**"
+      # The Modules section renders these READMEs (site.json `files` and `sources`), and the API
+      # reference reads the core packages' sources and built types.
+      - "packages/*/src/**"
+      - "packages/*/package.json"
+      - "packages/*/tsconfig.json"
+      - "packages/*/README.md"
+      - "packages-react/*/README.md"
+      - "fragments/*/README.md"
+      - "fragments/README.md"
+      - "apps/*/README.md"
+      - "apps/README.md"
+      - "docs/modules.md"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - ".github/workflows/site.yml"
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+    paths: *paths
+  workflow_dispatch:
+
+concurrency:
+  group: site-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  site:
+    uses: statewalker/statewalker-ci/.github/workflows/site.yml@main
+    with:
+      domain: platform.statewalker.com
+      preview-name: platform
+      site-astro-version: "^0.3.0"
+      # The API reference reads the core packages' types, whose exports point at dist/.
+      setup: >-
+        pnpm --filter "@statewalker/core.kernel..." --filter "@statewalker/core.access..."
+        --filter "@statewalker/core.app-runtime..." --filter "@statewalker/core.edge..."
+        --filter "@statewalker/core.host.node..." --filter "@statewalker/core.host.workerd..."
+        --filter "@statewalker/core.host.browser..." --filter "@statewalker/core.page.browser..."
+        run build
+    secrets: inherit

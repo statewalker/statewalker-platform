@@ -134,6 +134,10 @@ Merging the version pull request publishes (`.github/workflows/ci.yml`, jobs `ve
 
 One-time set-up: npm's trusted publisher for each package names this repository, `ci.yml` and the `npm` environment (only `main`, no required reviewers); the `statewalker-release` GitHub App opens the version pull request, so its checks run. A package npm has never seen fails `publish` with a 404 until its first version is published by hand.
 
+### The site
+
+[site/](site) is platform.statewalker.com, built by the statewalker site kit (`sw-site`) and published by `.github/workflows/site.yml` (statewalker/statewalker-root#887). Its Modules section renders the READMEs of this repository in place, and its API reference reads the core packages' exports: [site/README.md](site/README.md).
+
 ### License
 
 MIT, see [LICENSE](LICENSE).
