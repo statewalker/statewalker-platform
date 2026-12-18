@@ -93,8 +93,9 @@ An application includes it by listing `system.explorer` in `Application.fragment
 - `tests/app.test.ts`, on its own test application (the fragment, `system.files`, `system.workbench`, `system.l10n`), through the edge: the tree shows the mounts and reveals a file selected with its folders open; a file's properties; a file panel on a folder; a drop that copies; a stranger refused.
 - `tests/contract.test.ts`: the fragment and its api, its commands under its id, its client half and assets in the package, Copy Path.
 - `tests/touch.test.ts`: the page's long press on a row (a held finger presses once, a moving finger scrolls, a mouse never presses).
+- `tests/files-tree.test.tsx` (jsdom): the tree is the kit's `Tree` in its `focus="tree"` mode, focused itself, each row a kit `TreeItem` with its level, expansion, selection and the cursor (`aria-current`); its keys go to the runtime and the focus stays on the tree.
 
-The explorer in a whole application runs in `apps/files/tests/explorer.test.ts` and `explorer-nav.test.ts`. All on Node: `pnpm test`.
+The explorer in a whole application runs in `apps/files/tests/explorer.test.ts` and `explorer-nav.test.ts`. On Node, the tree's test in jsdom: `pnpm test`.
 
 ## Layer
 

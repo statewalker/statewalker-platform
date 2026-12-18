@@ -12,8 +12,8 @@
 //                select several, double click or Enter to open, Backspace to go up, drag and drop
 //
 // Source: statewalker-platform packages/files.view.react (FilesTree, FilePanel), as apps/files
-// shows them. Simplified: no keyboard navigation
-// in the tree, no column resizing.
+// shows them. The tree is the kit's Tree (statewalker-platform#208) in its focus="tree" mode: the
+// runtime holds the whole tree, its keys and its rows' states. No column resizing.
 
 import { grantFolder, pageStorages, run } from "@statewalker/core.page.browser";
 import {
@@ -32,6 +32,7 @@ import {
   fileIconName,
   Icon,
   Input,
+  TreeItem as KitTreeItem,
   PointMenu,
   type PointMenuEntry,
   Select,
@@ -39,6 +40,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Tree,
 } from "@statewalker/ui.view.shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useRef, useState } from "react";
@@ -192,12 +194,11 @@ export function FilesTree(p: ComponentProps) {
           ))}
         </div>
       </div>
-      <div
+      <Tree
         ref={box}
-        role="tree"
-        tabIndex={0}
+        focus="tree"
+        selectionMode="multiple"
         aria-label={t("explorer.tree", "Files")}
-        aria-multiselectable
         data-total={total}
         data-mode={list ? "list" : "tree"}
         onKeyDown={onKeyDown}
@@ -232,7 +233,7 @@ export function FilesTree(p: ComponentProps) {
           <p className="py-1 text-xs text-muted-foreground">{str(model.labels?.empty)}</p>
         ) : null}
         {menu.element}
-      </div>
+      </Tree>
     </div>
   );
 }
@@ -381,10 +382,13 @@ function TreeItem({
     onMenu({ clientX: r.right - 8, clientY: r.bottom, preventDefault: () => {} }, uri, kind);
   };
   return (
-    // biome-ignore lint/a11y/useFocusableInteractive: the tree takes the focus and the keys
-    // biome-ignore lint/a11y/useKeyWithClickEvents: the tree's keys act on the cursor's row
-    <div
-      role="treeitem"
+    // the tree takes the focus and the keys; its keys act on the cursor's row
+    <KitTreeItem
+      value={uri}
+      level={depth + 1}
+      expandable={folder && !list}
+      expanded={row.expanded === true}
+      selected={selected}
       data-uri={uri}
       data-kind={kind}
       onClick={(e) => {
@@ -404,9 +408,6 @@ function TreeItem({
       {...(row.root || kind === "up" ? {} : dragProps(() => [uri]))}
       {...drop.props}
       aria-current={cursor || undefined}
-      aria-selected={selected}
-      aria-expanded={folder && !list ? row.expanded === true : undefined}
-      aria-level={depth + 1}
       title={row.detail ? `${str(row.name)} ${str(row.detail)}` : str(row.name)}
       className={cn(
         "group flex h-full w-full cursor-default select-none items-center gap-1 rounded-md pr-1 text-left text-sm",
@@ -461,7 +462,7 @@ function TreeItem({
           </button>
         )}
       </span>
-    </div>
+    </KitTreeItem>
   );
 }
 
