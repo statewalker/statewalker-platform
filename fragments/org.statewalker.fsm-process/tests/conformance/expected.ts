@@ -49,6 +49,18 @@ export const EXPECTED: readonly ExpectedFailure[] = [
       "head commit whose tree does not read back yet. It shows on a store whose calls yield (the " +
       "instance's `sqlite` storage); an in-memory store hides it.",
   },
+  {
+    scenarios: /^files: an upload over the request's limit is cut off and refused$/,
+    hosts: ["workerd"],
+    outcome: "fails",
+    error: /liar\.txt is longer than the 4 bytes declared/,
+    reason:
+      "The instance's `sqlite` storage (@statewalker/webrun-files-sqlite) compresses what it " +
+      "writes through the runtime's CompressionStream; on workerd, an error the written content " +
+      "throws crosses that native stream as a copy (its name, code and message, but no longer its " +
+      "class), so the engine's upload check (`instanceof FileTransferError`) sees another error " +
+      "than the refusal `size-mismatch` it threw.",
+  },
 ];
 
 /** The expected failure of `scenario` on `host`, if it is listed. */
