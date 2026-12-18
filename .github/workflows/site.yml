@@ -58,9 +58,9 @@ jobs:
       domain: platform.statewalker.com
       preview-name: platform
       # The kit from statewalker-knowledge's main, built from source at this commit, until a release
-      # carries llms.txt and llms-full.txt (statewalker-knowledge#118, #120, statewalker/statewalker-root#896;
+      # carries llms.txt and llms-full.txt (statewalker-knowledge#118, #120, #122, statewalker/statewalker-root#896;
       # releases are postponed). Then this goes back to `site-astro-version`.
-      kit-ref: c8d9238713674c47269a90f191a66bb8c717cdef
+      kit-ref: a79b4802b2899320a01b7b1091f7f7f4b7c77bc0
       # The API reference reads the core packages' types, and the concept pages' cells run the
       # template application's packages, whose exports point at dist/; then tsc checks the site's
       # own modules (site/lib) against those types, so every sample the pages run compiles.
