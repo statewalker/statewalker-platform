@@ -163,8 +163,8 @@ files, and waits for its answer as an event. What the index holds is still filte
 when someone searches.
 
 A step can also call the runtime half and have its answer at once: `this.env.runtime(name,
-...args)` runs the fragment's `steps[name]` on the app runtime's workspace, as its own work, told
-which job it serves, and a step a restart cut runs again. The [build fragment](/modules/fragments/org.statewalker.build/)
+...args)` runs the fragment's `steps[name]` on the app runtime's workspace, told which job it serves,
+with its starter's access (as long as they are a member), and a step a restart cut runs again. The [build fragment](/modules/fragments/org.statewalker.build/)
 runs every build that way, one step per build task: a build cut by a restart goes on from the
 last task it finished, shows in its starter's Jobs, and Clean cancels it.
 
