@@ -14,8 +14,9 @@ let current: LibLoader | undefined;
 let loaded: Promise<ReadonlyMap<string, string>> | undefined;
 
 /** Gives the language service its libraries; a host's entry calls it once, before the runtime
- * starts (`useTypeScriptLibs(nodeLibs)`, `useTypeScriptLibs(fetchLibs(url))`). */
-export function useTypeScriptLibs(loader: LibLoader): void {
+ * starts (`useTypeScriptLibs(nodeLibs)`, `useTypeScriptLibs(fetchLibs(url))`). None: the host
+ * has no language service. */
+export function useTypeScriptLibs(loader: LibLoader | undefined): void {
   current = loader;
   loaded = undefined;
 }

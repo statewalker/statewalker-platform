@@ -1,0 +1,143 @@
+// The TypeScript fragment through its commands, on its test application (tests/app.ts): a file's
+// symbols, diagnostics, completions, quick info and definitions, as the caller sees the project
+// holding it. The service reads only what the caller may read: a member a file is hidden from is
+// answered as if it were not there, and the refusal names nothing; an agent never exceeds its user.
+
+import { ReadFile, WriteFile } from "@statewalker/system.files/api";
+import { afterEach, expect, test } from "vitest";
+import {
+  Completions,
+  DefinitionAt,
+  Diagnostics,
+  QuickInfoAt,
+  Symbols,
+} from "../src/api.js";
+import { useTypeScriptLibs } from "../src/libs.js";
+import { nodeLibs } from "../src/node.js";
+import { type Json, start } from "./app.js";
+
+const MAIN = "resource://notes/web/src/main.ts";
+const GREET = "resource://notes/web/src/greet.ts";
+const SECRET = "resource://notes/web/src/secret.ts";
+const MANIFEST = "resource://notes/web/.project/manifest.json";
+
+const main = `import { greet } from "./greet";
+import { key } from "./secret";
+
+document.title = greet("Alice") + key;
+`;
+const greet = `/** A greeting. */
+export function greet(name: string): string {
+  return \`Hello, \${name}\`;
+}
+`;
+
+afterEach(() => useTypeScriptLibs(nodeLibs));
+
+async function project() {
+  const s = await start();
+  await s.ok(s.alice, WriteFile, { uri: MANIFEST, text: '{ "name": "web" }' });
+  await s.ok(s.alice, WriteFile, { uri: MAIN, text: main });
+  await s.ok(s.alice, WriteFile, { uri: GREET, text: greet });
+  await s.ok(s.alice, WriteFile, { uri: SECRET, text: 'export const key = "k-42";\n' });
+  return s;
+}
+
+test("a file's symbols, diagnostics, quick info and definition, for its owner", async () => {
+  const { ok, alice } = await project();
+  const { symbols } = await ok(alice, Symbols, { uri: GREET });
+  expect(symbols.map((s: Json) => [s.name, s.kind, s.line])).toEqual([["greet", "function", 2]]);
+  expect((await ok(alice, Diagnostics, { uri: MAIN })).diagnostics).toEqual([]);
+
+  const { info } = await ok(alice, QuickInfoAt, { uri: MAIN, line: 4, column: 18 });
+  expect(info.text).toMatch(/greet\(name: string\): string/);
+  expect(info.documentation).toBe("A greeting.");
+
+  const { definitions } = await ok(alice, DefinitionAt, { uri: MAIN, line: 4, column: 18 });
+  expect(definitions).toEqual([
+    expect.objectContaining({ uri: GREET, path: "src/greet.ts", line: 2, column: 17 }),
+  ]);
+}, 60_000);
+
+test("an editor's unsaved text is answered without being written; a write is followed", async () => {
+  const { ok, alice } = await project();
+  const broken = main.replace('greet("Alice")', "greet(42)");
+  const { diagnostics } = await ok(alice, Diagnostics, { uri: MAIN, text: broken });
+  expect(diagnostics.map((d: Json) => [d.code, d.line])).toEqual([[2345, 4]]);
+  expect((await ok(alice, ReadFile, { uri: MAIN })).text).toBe(main);
+  expect((await ok(alice, Diagnostics, { uri: MAIN })).diagnostics).toEqual([]);
+
+  // a write elsewhere in the project: the answers follow it
+  await ok(alice, WriteFile, { uri: GREET, text: greet.replace("name: string", "name: number") });
+  const after = await ok(alice, Diagnostics, { uri: MAIN });
+  expect(after.diagnostics.map((d: Json) => d.code)).toEqual([2345]);
+}, 60_000);
+
+test("completions at a position, where the word being typed starts", async () => {
+  const { ok, alice } = await project();
+  const text = `${main}document.tit`;
+  const { from, entries } = await ok(alice, Completions, { uri: MAIN, text, offset: text.length });
+  expect(from).toBe(text.length - 3);
+  expect(entries.map((e: Json) => e.name)).toContain("title");
+}, 60_000);
+
+test("the project is the folder with .project/manifest.json: files outside it are not in it", async () => {
+  const { ok, alice } = await project();
+  await ok(alice, WriteFile, { uri: "resource://notes/outside.ts", text: "export const o = 1;\n" });
+  const text = `${main}import { o } from "../../outside";\n`;
+  const { diagnostics } = await ok(alice, Diagnostics, { uri: MAIN, text });
+  expect(diagnostics.map((d: Json) => [d.code, d.line])).toEqual([[2307, 5]]);
+}, 60_000);
+
+test("a member a file is hidden from: not in their project, never named, its own answers refused", async () => {
+  const { ok, run, alice, bob, rules } = await project();
+  await rules([{ path: SECRET, mode: "hidden", user: "bob" }]);
+  // alice sees it
+  expect((await ok(alice, Diagnostics, { uri: MAIN })).diagnostics).toEqual([]);
+  // bob's project has no secret.ts: its import is a missing module for him
+  const { diagnostics } = await ok(bob, Diagnostics, { uri: MAIN });
+  expect(diagnostics.map((d: Json) => [d.code, d.line])).toEqual([[2307, 2]]);
+  const { definitions } = await ok(bob, DefinitionAt, { uri: MAIN, line: 4, column: 30 });
+  expect(JSON.stringify(definitions)).not.toMatch(/secret/);
+  // the hidden file itself: refused exactly as a file that is not there, its text never shown
+  const NONE = "resource://notes/web/src/nothere.ts";
+  for (const command of [Symbols, Diagnostics, QuickInfoAt, DefinitionAt, Completions]) {
+    const r = await run(bob, command, { uri: SECRET, offset: 0 });
+    const missing = await run(bob, command, { uri: NONE, offset: 0 });
+    expect([r.status, missing.status], command.id).toEqual([404, 404]);
+    expect(String(r.error).replace(SECRET, NONE)).toBe(String(missing.error));
+    expect(String(r.error)).not.toMatch(/k-42/);
+  }
+  // nor does an unsaved text of it reach anything
+  expect((await run(bob, Diagnostics, { uri: SECRET, text: "x" })).status).toBe(404);
+}, 60_000);
+
+test("an agent never exceeds its user: path rules for agents hold", async () => {
+  const { ok, run, agent, rules } = await project();
+  expect((await ok(agent, Symbols, { uri: SECRET })).symbols.map((s: Json) => s.name)).toEqual([
+    "key",
+  ]);
+  await rules([{ path: SECRET, mode: "hidden", agent: true }]);
+  expect((await run(agent, Symbols, { uri: SECRET })).status).toBe(404);
+  const { diagnostics } = await ok(agent, Diagnostics, { uri: MAIN });
+  expect(diagnostics.map((d: Json) => d.code)).toEqual([2307]);
+  // completions are an editor's, not an agent's tool
+  expect((await run(agent, Completions, { uri: MAIN, offset: 0 })).status).toBe(403);
+}, 60_000);
+
+test("a stranger is refused; a file that is not code has no symbols", async () => {
+  const { ok, run, alice, mallory } = await project();
+  expect((await run(mallory, Symbols, { uri: GREET })).status).toBeGreaterThanOrEqual(403);
+  await ok(alice, WriteFile, { uri: "resource://notes/web/README.md", text: "# Web\n" });
+  expect(await ok(alice, Symbols, { uri: "resource://notes/web/README.md" })).toEqual({
+    symbols: [],
+  });
+}, 60_000);
+
+test("a host that gave no libraries: the commands say the service is not there", async () => {
+  const { run, alice } = await project();
+  useTypeScriptLibs(undefined);
+  const r = await run(alice, Symbols, { uri: GREET });
+  expect(r.status).toBe(500);
+  expect(r.error).toMatch(/TypeScript's libraries are not set up on this host/);
+}, 60_000);
