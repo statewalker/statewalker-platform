@@ -4,7 +4,7 @@ Tokens and the authorizer of the platform: Biscuit session tokens minted at the 
 
 ## Provides
 
-- Tokens: `issueToken`, `attenuate`, `asAgent` (narrowed for an agent: `agent(<name>)` in a later block, which `verifyToken` reports as `agent`), `bearer` (from the `Authorization` header, else `?token=`), `verifyToken`, `revocationId`, `AuthError`.
+- Tokens: `issueToken`, `attenuate`, `asAgent` (narrowed for an agent: `agent(<name>)` in a later block, which `verifyToken` reports as `agent`; such a token runs only the commands exposed to agents, `expose` naming "agent": `authorized` refuses it any other with a 403, at the runtime's entry and in process alike, statewalker/statewalker-platform#363), `bearer` (from the `Authorization` header, else `?token=`), `verifyToken`, `revocationId`, `AuthError`.
 - Decisions: `authorize` (401 if the token is missing, forged, expired or revoked; 403 if refused) and `authorizeProfileWrite`.
 - Roles and teams: `levelOf`, `roleOf`, `memberLevel`. The access list names users and teams by role: owner (`admin`), editor (`write`), viewer (`read`).
 - Path rules: `PathRule` (a URI or a glob, `hidden` / `read` / `write`, for a user or team, a role, everyone, or agents only with `agent: true`), `pathAccess(rules, subject, defaults?)` (the owner's rules, then those for agents never above the user, then the fragments' defaults, which only narrow and which an owner's rule of the same audience naming the defaulted path or something under it sets aside), and `redact(value, visible)`, the safety net over what leaves the app runtime.

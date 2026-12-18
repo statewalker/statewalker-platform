@@ -162,8 +162,10 @@ describe("an agent run", () => {
   test("an agent sees neither .git nor the checkpoints, and cannot reach them through tools", async () => {
     const dir = project();
     const { agent, run, send } = await withAssistant(dir);
-    expect((await run(agent, ListCheckpoints, { project: "p" })).status).toBe(404);
-    expect((await run(agent, TakeCheckpoint, { project: "p" })).status).toBe(404);
+    // the checkpoints' commands are not exposed to agents: refused before their path is looked
+    // at (statewalker/statewalker-platform#363)
+    expect((await run(agent, ListCheckpoints, { project: "p" })).status).toBe(403);
+    expect((await run(agent, TakeCheckpoint, { project: "p" })).status).toBe(403);
     expect((await run(agent, GetStatus, { project: "p" })).status).toBe(404);
     const read = await run(agent, { id: "system.files/read" }, { uri: "resource://p/.git/HEAD" });
     expect(read.status).toBe(404);

@@ -19,10 +19,10 @@ import { localHost } from "../src/index.js";
 
 /** What the caller may do at `resource://<at>`: `at` is not a URI, so the runtime's entry does not
  * refuse a hidden one first (as it does for a URI named in a call), and the `Access` adapter
- * answers. */
+ * answers. An agent's tool: exposed to agents, which run nothing else (#363). */
 const At = commandToken<{ at: string; uri?: string }, { access: ResourceAccess; agent?: string }>(
   "org.example.guarded/at",
-  { access: "read" },
+  { access: "read", expose: ["agent"] },
 );
 const guarded = defineFragment({
   id: "org.example.guarded",
