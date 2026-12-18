@@ -326,3 +326,56 @@ test("an output folder holding files no build wrote is refused; Clean removes on
   expect(await text(app, `${SITE}/docs/contract.md`)).toBe("signed\n");
   expect(await exists(app, `${SITE}/docs/a.txt`)).toBe(false);
 });
+
+test("no file in the folder can claim it: a folder with others' files is refused, whatever it holds", async () => {
+  const app = await project();
+  await app.write(app.alice, `${SITE}/docs/secret.txt`, "the original\n");
+  await app.h.api("runtime", "alice/build", "setRules", [
+    { path: `${SITE}/docs/secret.txt`, mode: "hidden", user: "bob" },
+  ]);
+  // bob may write docs/: he plants what an old mark looked like, and a source of the same name
+  await app.write(app.bob, `${SITE}/docs/.statewalker-build`, "mine\n");
+  await app.write(app.bob, `${SITE}/secret.txt`, "gone\n");
+  await app.write(
+    app.bob,
+    `${SITE}/.project/manifest.json`,
+    JSON.stringify({ name: "site", builders: [UPPER], output: "docs" }),
+  );
+  // his own build is refused (he may not write all of docs/), and the owner's (or the stream's)
+  // refuses a folder holding files no build wrote
+  expect((await app.run(app.bob, Build, { project: "site" })).status).toBe(403);
+  const { builds } = await app.ok<{ builds: BuildInfo[] }>(app.alice, Build, { project: "site" });
+  expect(builds[0]?.error).toMatch(/holds files no build wrote/);
+  expect(await text(app, `${SITE}/docs/secret.txt`)).toBe("the original\n");
+});
+
+test("in the build's own folder, a build never overwrites or removes a file it did not write", async () => {
+  const app = await project();
+  await app.ok(app.alice, Build, { project: "site" });
+  // alice puts a file of her own in the output folder, hidden from bob
+  await app.write(app.alice, `${SITE}/build/q3.txt`, "alice's\n");
+  await app.h.api("runtime", "alice/build", "setRules", [
+    { path: `${SITE}/build/q3.txt`, mode: "hidden", user: "bob" },
+  ]);
+  // bob writes a source of that name: its output would overwrite hers; it is a problem instead
+  await app.write(app.bob, `${SITE}/q3.txt`, "bob's\n");
+  await until(async () => (await status(app))[0]?.state === "failed");
+  expect(await text(app, `${SITE}/build/q3.txt`)).toBe("alice's\n");
+  const { problems } = await app.ok<{ problems: ProjectProblem[] }>(app.alice, ListProblems, {
+    project: "site",
+  });
+  expect(problems).toEqual([
+    expect.objectContaining({ path: "q3.txt", message: expect.stringMatching(/no build wrote/) }),
+  ]);
+  // removing his source removes nothing of hers
+  await app.ok(app.bob, { id: "system.files/delete" }, { uri: `${SITE}/q3.txt`, confirm: false });
+  await until(async () => (await status(app))[0]?.state === "ok");
+  expect(await text(app, `${SITE}/build/q3.txt`)).toBe("alice's\n");
+  // bob's Clean is refused without naming her file; alice's removes only what builds wrote
+  const refused = await app.run(app.bob, CleanBuild, { project: "site" });
+  expect(refused.status).toBe(403);
+  expect(refused.error).not.toContain("q3");
+  await app.ok(app.alice, CleanBuild, { project: "site" });
+  expect(await exists(app, `${SITE}/build/a.txt`)).toBe(false);
+  expect(await text(app, `${SITE}/build/q3.txt`)).toBe("alice's\n");
+});
