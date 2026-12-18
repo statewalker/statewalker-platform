@@ -175,3 +175,24 @@ test("the preview is refused to a member who may not read the output folder, and
   expect((await serveOutput(reader(app, app.agent), `${WEB}/build`, get("/"))).status).toBe(404);
   expect((await serveOutput(reader(app, app.alice), `${WEB}/build`, get("/"))).status).toBe(200);
 });
+
+test("with no project yet, the preview opens saying so, and shows one once it exists (statewalker-platform#395)", async () => {
+  const app = await start(["w"]);
+  const tab = new Subscriber("alice", await app.h.connectWith(app.alice, RT));
+  // an application's layout opens it before any project exists: not a refusal
+  const { surfaceId } = await app.ok<{ surfaceId: string }>(app.alice, ShowPreview, {});
+  expect(surfaceId).toBe(previewView("alice"));
+  await tab.until(() => Array.isArray((tab.model(surfaceId) as Json)?.projects));
+  expect(tab.model(surfaceId)).toEqual(
+    expect.objectContaining({ projects: [], built: false, error: "" }),
+  );
+  // a project named and absent is still a 404
+  expect((await app.run(app.alice, ShowPreview, { project: "nope" })).status).toBe(404);
+  // once a project exists, Refresh shows it
+  await app.write(app.alice, `${WEB}/.project/manifest.json`, JSON.stringify({ name: "web" }));
+  expect((await tab.act(surfaceId, "refresh")).ok).toBe(true);
+  await tab.until(() => (tab.model(surfaceId) as Json)?.project === WEB);
+  expect(tab.model(surfaceId)).toEqual(
+    expect.objectContaining({ name: "web", projects: [{ uri: WEB, name: "web" }] }),
+  );
+});

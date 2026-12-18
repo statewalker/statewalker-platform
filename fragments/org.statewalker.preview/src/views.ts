@@ -97,11 +97,19 @@ function watch(workspace: Workspace, id: string, output: string) {
   views.set(id, output);
 }
 
-/** Opens (or brings back) the caller's preview, of `project`, filled as the caller. */
+/** Opens (or brings back) the caller's preview, of `project`, filled as the caller. With no
+ * project named and none the caller sees yet (an application's layout opens it first), the
+ * view opens saying so, and its Refresh shows the first one once it exists
+ * (statewalker-platform#395); a project named and not seen is a 404. */
 export async function showPreview(scope: CommandScope, user: string, name?: string) {
-  const project = await projectFor(scope, name);
   const views = scope.workspace.require(Views);
   const id = previewView(user);
+  if (!name && !(await visible(scope)).length) {
+    await views.open({ id, type: PREVIEW_TYPE, params: user ? { user } : {} });
+    await views.update(id, { project: "", name: "", projects: [], built: false, error: "" });
+    return id;
+  }
+  const project = await projectFor(scope, name);
   await views.open({ id, type: PREVIEW_TYPE, params: user ? { user } : {} });
   const data = await dataOf(scope, user, project);
   await views.update(id, data);
