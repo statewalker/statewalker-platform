@@ -23,7 +23,7 @@ This document describes the prototype, now `apps/platform-model` on statewalker-
 │            ── commands:  {id, source, title, run}                            │
 │                                                                              │
 │  workspace://w ───────── Adaptable, level "workspace"                        │
-│    └ project://notes ─── Adaptable, level "project",  options {files: …}     │
+│    └ mount://notes ───── Adaptable, level "mount",    options {files: …}     │
 │        └ resource://notes/a.md ─ Adaptable, level "resource", mime by ext    │
 │                                                                              │
 │  contribute(fragment) for each fragment, then checkRequires(...)             │
