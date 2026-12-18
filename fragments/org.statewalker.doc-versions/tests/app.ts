@@ -7,8 +7,6 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { asAgent } from "@statewalker/core.access";
-import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
-import { newFakeDoStorage } from "@statewalker/db-sqlite-do/fake";
 import "@statewalker/core.host.node/backends";
 import { localHost } from "@statewalker/core.host.node";
 import {
@@ -52,28 +50,22 @@ export const onDisk = (dir: string, name = "p"): MountDeclaration => ({
   files: { backend: "node", root: dir },
 });
 
-/** Durable Object storages a test keeps across hosts, as a host's disk keeps them. */
-export function disk(): (key: string) => DoSqlStorage {
-  const kept = new Map<string, DoSqlStorage>();
-  return (key) => {
-    const s = kept.get(key) ?? newFakeDoStorage();
-    kept.set(key, s);
-    return s;
-  };
-}
+/** A data directory for the host's Durable Objects, which a test keeps across hosts, as a host's
+ * disk keeps them. */
+export const disk = (): string => mkdtempSync(join(tmpdir(), "doc-versions-data-"));
 
 /** A runtime of the test application, owned by alice, with `mounts`; bob an editor, carol a
- * viewer. `extra`: fragments a test adds to the application; `storage`: the host's storages
- * (a test's `disk()` to keep them across hosts). */
+ * viewer. `extra`: fragments a test adds to the application; `data`: the host's data directory
+ * (a test's `disk()` to keep its objects across hosts). */
 export async function start(
   mounts: (string | MountDeclaration)[] = ["p"],
   extra: AnyFragment[] = [],
-  storage?: (key: string) => DoSqlStorage,
+  data?: string,
 ) {
   const app = { ...testApp, fragments: [...testApp.fragments, ...extra.map((f) => f.id)] };
   const h = localHost(
     extra.length ? newCatalog([app], [l10n, workbench, files, versions, ...extra]) : catalog,
-    storage ? { storage } : {},
+    data ? { data } : {},
   );
   const alice = await h.login("alice");
   const bob = await h.login("bob");
@@ -84,7 +76,7 @@ export async function start(
     .then(
       () => true,
       (e) => {
-        if (!storage) throw e;
+        if (!data) throw e;
         return false;
       },
     );

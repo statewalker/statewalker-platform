@@ -151,15 +151,16 @@ peer's fetch reaches another peer's platform. Not core: a feature library, the t
 
 ### core.host.node
 
-**Meaning.** The in-process host on Node: the app runtime's cells in one process over node:sqlite
-stand-ins for Durable Object storage, for development servers and tests.
+**Meaning.** The in-process host on Node: the app runtime's Durable Objects on CellB in one
+process (statewalker/statewalker-root#878), their storage in memory or in a data directory, for
+development servers and tests.
 
-**Provides.** `.`: `localHost(catalog, { debug, storage, env })` with `fetch`, `login`, `connect`,
-`connectWith`, `api`, `sleep`, `alarms`, `runAlarms`. `./backends`: registers the `node` files
+**Provides.** `.`: `localHost(catalog, { debug, data, env })` with `fetch`, `login`, `connect`,
+`connectWith`, `api`, `sleep`, `alarms`, `runAlarms`, `disk`, `close`. `./backends`: registers the `node` files
 backend and its watcher (`fs.watch`, recursive). `./testing`: `testApplication`, a fragment's test
 application (its fragments only, driven through the edge), which the fragments' own tests run on.
-**Requires.** `core.app-runtime`, `core.edge`, `core.kernel`, `core.access`; `db-sqlite-do`,
-`webrun-files-node`, `webrun-biscuit`.
+**Requires.** `core.app-runtime`, `core.edge`, `core.kernel`, `core.access`; `cellb`,
+`db-sqlite-do` (its types), `webrun-files-node`, `webrun-biscuit`.
 
 **Used by.** Every application: its `src/hosts/entry-node.ts` (`./backends`) and its tests
 (`localHost`); `devkit.app-shell.node` (`./hosts`: the node host and the page for a person).
@@ -250,19 +251,18 @@ every application (styles).
 
 **Meaning.** Tooling, never loaded at run time: builds an application (its Worker for workerd and
 CellB, its Cloudflare deployment, its page with the client halves and assets), serves its page in
-development, keeps Durable Object storages in files, and runs an application's cross-host scenario
+development, and runs an application's cross-host scenario
 on every host.
 
 **Provides.** `appBuilder` (`buildWorkerd`, `buildWeb`, `buildCloudflare`), `servePage` (its
 `hosts`: named hosts served from a folder of their own at their root, PeerShare's session
-origins on the loopback), `copyAssets`, `webInputs`, `acceptWebSocket`, `bridge`,
-`fileDoStorages`. `./hosts`: `runOnHost(app, host, scenario)` on `node`, `workerd`,
+origins on the loopback), `copyAssets`, `webInputs`, `acceptWebSocket`, `bridge`. `./hosts`: `runOnHost(app, host, scenario)` on `node`, `workerd`,
 `cloudflare` (`wrangler dev`), `cellb`, `bun` (its `cellb-server`) and `browser` (CellB in a
 headless Chromium), `serve` (the page for a person), `serveLocalPage`, `withChromium`,
 `cellbProject`, and the scenarios' kit (`viaFetch`, `devLogin`, `nodeMount`, `s3Target`,
 `minimalPdf`).
 **Requires.** `core.kernel`, `core.access`, `core.app-runtime`, `core.host.workerd`,
-`core.host.node`; `cellb`, `db-sqlite-do`, `rolldown`, `webrun-biscuit`, `playwright-core`,
+`core.host.node`; `cellb`, `rolldown`, `webrun-biscuit`, `playwright-core`,
 `@aws-sdk/client-s3`; Node.
 
 **Used by.** Every application's `scripts/` (build, run, its part of the scenario) and tests.

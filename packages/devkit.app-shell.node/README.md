@@ -12,7 +12,7 @@ The tooling that builds, serves and tests an application on Node: it bundles an 
 - `servePage({ root, port, fetch, connect, hosts, hosting })`: the application's `web/` on 127.0.0.1 (nothing outside it); a runtime's routes, the JSON API, login and discovery (`/runtimes/…`, `/api/…`, `/auth/…`, `/.well-known/…`) answered by the host's `fetch`; and the page's connections (`/runtimes/<user>/<name>/ws/<runtime|events|storage>`, or the old `/ws/<kind>/<name>`) bridged to the runtime's end that `connect` gives.
   - `hosts` serves named hosts from a folder of their own, at their root: a path is that folder's file, any other path its `index.html`. A fragment's session origins on the loopback are served this way: PeerShare's `ps-<name>.localhost` get its session shell.
   - `hosting` is the applications' hosting needs (`hostingOf(catalog)`): with `crossOriginIsolated`, everything the page's origin serves carries COOP `same-origin` and COEP `require-corp`, and the `hosts` (frames the page embeds) COEP and CORP `cross-origin`. `./hosts` passes the `HostApp`'s catalog's, so every host's page is isolated alike.
-- `copyAssets` (a fragment's declared asset files, a multi-locale sidecar's in a folder per locale; one missing or undeclared fails the build), `webInputs` (the page build's inputs), `acceptWebSocket` and `bridge` (a Node server's WebSocket upgrade, relayed to the runtime's end of a connection), `fileDoStorages(dir)` (one SQLite file per Durable Object key, for `localHost`'s `storage`).
+- `copyAssets` (a fragment's declared asset files, a multi-locale sidecar's in a folder per locale; one missing or undeclared fails the build), `webInputs` (the page build's inputs), `acceptWebSocket` and `bridge` (a Node server's WebSocket upgrade, relayed to the runtime's end of a connection).
 - `./hosts`: an application's cross-host scenario on every host (`HOSTS`). `runOnHost(app, host, scenario)` starts `node` (core.host.node in this process), `workerd` (a generated `config.capnp`), `cloudflare` (`wrangler dev` over `buildCloudflare`'s Workers, local mode), `cellb` (CellB on Node), `bun` (`cellb-server`, CellB in a Bun process) or `browser` (CellB in a headless Chromium's tab, the calls through the page's `window.pm`). It gives the scenario the host's JSON API, connections, sleep, extra storages, an S3 bucket and the edge (`HostRun`; in the browser, the page too), and stops the host.
   - `serve(app, kind, port)` serves the page for a person (node, cellb, browser); `serveLocalPage` serves it over an in-memory local host; `pageScreenshots(app, shots)` takes the page's screenshots on the browser host; `withChromium`, `launchChromium`, `cellbProject`, `authVars`.
   - The scenarios' kit: `viaFetch`, `devLogin`, `userOf`, `nodeMount`, `s3Target` (`S3_TEST_ENDPOINT`), `minimalPdf`.
@@ -21,7 +21,7 @@ The tooling that builds, serves and tests an application on Node: it bundles an 
 ## Requires
 
 - `@statewalker/core.kernel` (`Catalog`, fragments, `hostingHeaders`), `@statewalker/core.app-runtime` (connection paths and ports), `@statewalker/core.host.workerd` (`cloudflareConfig`).
-- `@statewalker/cellb` (its browser Worker bundling), `@statewalker/db-sqlite-do`, `rolldown`.
+- `@statewalker/cellb` (its browser Worker bundling), `rolldown`.
 - For `./hosts`: `@statewalker/core.host.node`, `@statewalker/core.access`, `@statewalker/webrun-biscuit` (the gateway's key pair), `playwright-core`, `@aws-sdk/client-s3`; the application's own `workerd` and `wrangler`, resolved from its folder.
 - Node with `node:sqlite`. Packages resolve from the application's `package.json`, not from here.
 
@@ -47,11 +47,11 @@ Its `scripts/run.ts` then calls `runOnHost(app, host, scenario)` with the part o
 
 Node, `pnpm test`:
 
-- `tests/build.test.ts`: a fragment's declared assets are copied, a missing or undeclared one fails the build, a multi-locale sidecar's come from its locale's folder; a Durable Object's storage in a file keeps its rows; the page's inputs hold each client half and the entries it declares.
+- `tests/build.test.ts`: a fragment's declared assets are copied, a missing or undeclared one fails the build, a multi-locale sidecar's come from its locale's folder; the page's inputs hold each client half and the entries it declares.
 - `tests/serve-page.test.ts`: `web/` is served with its types and nothing outside it; the JSON API, login, a runtime's prefix and discovery go to the host's `fetch` with every header; a `fetch` that throws is a 500; a connection at the runtime's prefix is bridged by `connect`, a malformed name refused; a named host is served from its own folder; the hosting headers on the page and its frames.
 - `tests/ws-server.test.ts`: a message sent in fragments arrives whole, once.
 
-The hosts themselves run in every application's CI jobs, and `apps/files/tests/serve-restart.test.ts` checks `fileDoStorages` across a restart.
+The hosts themselves run in every application's CI jobs, and `apps/files/tests/serve-restart.test.ts` checks `serve node`'s data directory across a restart.
 
 ## Layer
 

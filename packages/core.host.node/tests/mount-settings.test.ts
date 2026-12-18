@@ -5,7 +5,6 @@
 // reads as `settings.mount`.
 
 import { type Application, defineFragment, newCatalog } from "@statewalker/core.kernel";
-import { newFakeDoStorage } from "@statewalker/db-sqlite-do/fake";
 import { expect, test } from "vitest";
 import { localHost } from "../src/index.js";
 
@@ -16,18 +15,9 @@ const RT = "alice/rt";
 const KEY = "org.example.kept/mode";
 
 const setup = async () => {
-  const disks = new Map<string, ReturnType<typeof newFakeDoStorage>>();
-  const storage = (key: string) => {
-    let disk = disks.get(key);
-    if (!disk) {
-      disk = newFakeDoStorage();
-      disks.set(key, disk);
-    }
-    return disk;
-  };
-  const h = localHost(catalog, { storage });
+  const h = localHost(catalog);
   await h.api("runtime", RT, "create", { id: RT, owner: "alice", application: app.id });
-  return { h, disks, api: (m: string, ...a: unknown[]) => h.api("runtime", RT, m, ...a) };
+  return { h, api: (m: string, ...a: unknown[]) => h.api("runtime", RT, m, ...a) };
 };
 
 test("a mount's settings are the scope 'mount', below the workspace's in reach", async () => {
@@ -43,8 +33,8 @@ test("a mount's settings are the scope 'mount', below the workspace's in reach",
 });
 
 test("a format-1 runtime's project settings become its mounts' on wake; an old import reads", async () => {
-  const { h, disks, api } = await setup();
-  const disk = disks.get(`runtime:${RT}`);
+  const { h, api } = await setup();
+  const disk = h.disk(`runtime:${RT}`);
   const sql = disk?.sql;
   const row = sql?.exec("SELECT v FROM kv WHERE k = 'config'").toArray()[0];
   const { mounts, projects: _, ...config } = JSON.parse(String(row?.v));

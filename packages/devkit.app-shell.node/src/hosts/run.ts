@@ -25,7 +25,7 @@
 // `project.fetch` on Node, and in the browser the page's own connection, bridged to this process.
 
 import { type ChildProcess, spawn } from "node:child_process";
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
@@ -34,7 +34,6 @@ import { connectionPath, type Port, socketPort } from "@statewalker/core.app-run
 import { type Catalog, hostingOf } from "@statewalker/core.kernel";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import type { Browser, Page } from "playwright-core";
-import { fileDoStorages } from "../file-do-storage.js";
 import { type ServePageOptions, servePage as serveAppPage } from "../serve-page.js";
 import {
   type Api,
@@ -600,16 +599,10 @@ export async function serve(app: HostApp, kind = "node", port = 8080): Promise<S
     await inProcessBackends(app);
     const { localHost } = await import("@statewalker/core.host.node");
     mkdirSync(`${app.root}data`, { recursive: true });
-    // no debug routes: a person's page; every object kept in data/serve-node (a restart keeps the
-    // profiles, so the user's mounts and settings come back)
-    const h = localHost(app.catalog, { storage: fileDoStorages(`${app.root}data/serve-node`) });
-    // every runtime kept here wakes once: one made before #315 lists itself in its users'
-    // profiles, which host.json reads (#316)
-    for (const file of readdirSync(`${app.root}data/serve-node`)) {
-      const key = decodeURIComponent(file.replace(/\.sqlite$/, ""));
-      if (file.endsWith(".sqlite") && key.startsWith("runtime:"))
-        await h.api("runtime", key.slice("runtime:".length), "describe").catch(() => undefined);
-    }
+    // no debug routes: a person's page; every object kept in data/serve-node, CellB's storage of
+    // its Durable Objects (a restart keeps the profiles, so the user's mounts and settings come
+    // back, and the alarms)
+    const h = localHost(app.catalog, { data: `${app.root}data/serve-node` });
     handler = h.fetch;
     connect = async (name, kind, token) => {
       const port = (await h.connectWith(token, name, kind)) as MessagePort;

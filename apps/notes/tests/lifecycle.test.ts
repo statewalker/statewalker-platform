@@ -2,10 +2,11 @@
 // fragments added because another requires them, an application upgrade the owner accepts, the
 // removal window, and export / import. Everything through the in-process host (seam 1).
 
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { localHost } from "@statewalker/core.host.node";
 import { type Application, type Feature, newCatalog } from "@statewalker/core.kernel";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
-import { newFakeDoStorage } from "@statewalker/db-sqlite-do/fake";
 import { ID as IMAGE } from "@statewalker/fragment.image/api";
 import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
 import { AddNote, ListNotes, ID as NOTES } from "@statewalker/fragment.notes/api";
@@ -61,20 +62,17 @@ interface Described {
   removed?: { at: string; purgeAt: string };
 }
 
-/** Hosts over one set of disks: a second host is the same machine after a redeploy. */
+/** Hosts over one data directory: a second host is the same machine after a redeploy (the one
+ * before it stopped first). */
 function machine() {
-  const disks = new Map<string, DoSqlStorage>();
-  const storage = (key: string) => {
-    let disk = disks.get(key);
-    if (!disk) {
-      disk = newFakeDoStorage();
-      disks.set(key, disk);
-    }
-    return disk;
-  };
+  const data = mkdtempSync(`${tmpdir()}/notes-lifecycle-`);
+  let last: Host | undefined;
   return {
-    disks,
-    host: (catalog = v1, env?: Record<string, string>) => localHost(catalog, { storage, env }),
+    host: async (catalog = v1, env?: Record<string, string>) => {
+      await last?.close();
+      last = localHost(catalog, { data, ...(env ? { env } : {}) });
+      return last;
+    },
   };
 }
 
@@ -91,7 +89,7 @@ afterEach(() => {
 // ---- install and remove -------------------------------------------------------------------------
 
 test("an application's features bring their fragments", async () => {
-  const lab = on(machine().host(), "alice/lab");
+  const lab = on(await machine().host(), "alice/lab");
   await lab.api("create", { id: "alice/lab", owner: "alice", application: LAB });
   const d = await lab.describe();
   expect(d.formatVersion).toBe(2);
@@ -101,7 +99,7 @@ test("an application's features bring their fragments", async () => {
 });
 
 test("installing a feature adds its fragments; removing it drops only what nothing else includes", async () => {
-  const lab = on(machine().host(), "alice/lab");
+  const lab = on(await machine().host(), "alice/lab");
   await lab.api("create", { id: "alice/lab", owner: "alice", application: LAB });
   await lab.api("install", MEDIA);
   let d = await lab.describe();
@@ -131,7 +129,7 @@ test("installing a feature adds its fragments; removing it drops only what nothi
 });
 
 test("a fragment another one requires is added, and goes when nothing requires it", async () => {
-  const rt = on(machine().host(), "alice/bare");
+  const rt = on(await machine().host(), "alice/bare");
   await rt.api("create", { id: "alice/bare", owner: "alice", application: bare.id });
   expect((await rt.describe()).fragments).not.toContain(FILES);
 
@@ -152,7 +150,7 @@ test("a fragment another one requires is added, and goes when nothing requires i
 });
 
 test("a required fragment installed by the user stays when nothing requires it any more", async () => {
-  const rt = on(machine().host(), "alice/bare");
+  const rt = on(await machine().host(), "alice/bare");
   await rt.api("create", { id: "alice/bare", owner: "alice", application: bare.id });
   await rt.api("install", PDF);
   await rt.api("install", FILES);
@@ -161,7 +159,7 @@ test("a required fragment installed by the user stays when nothing requires it a
 });
 
 test("an unknown id is refused", async () => {
-  const rt = on(machine().host(), "alice/lab");
+  const rt = on(await machine().host(), "alice/lab");
   await rt.api("create", { id: "alice/lab", owner: "alice", application: LAB });
   await expect(rt.api("install", "org.example.nothing")).rejects.toThrow(
     'No fragment or feature "org.example.nothing"',
@@ -172,13 +170,13 @@ test("an unknown id is refused", async () => {
 
 test("a newer application is offered, never applied until accepted; accepting keeps the overlay", async () => {
   const m = machine();
-  const before = on(m.host(v1), "alice/lab");
+  const before = on(await m.host(v1), "alice/lab");
   await before.api("create", { id: "alice/lab", owner: "alice", application: LAB });
   await before.api("install", MARKDOWN); // already in: no change
   await before.api("remove", PDF); // excluded by the user
 
   // the host is redeployed with lab 1.1.0, which adds the media feature
-  const after = on(m.host(v2), "alice/lab");
+  const after = on(await m.host(v2), "alice/lab");
   let d = await after.describe();
   expect(d.application.version).toBe("1.0.0");
   expect(d.upgrade).toEqual({ from: "1.0.0", to: "1.1.0" });
@@ -194,9 +192,13 @@ test("a newer application is offered, never applied until accepted; accepting ke
   expect(d.overlay.exclude).toEqual([PDF]);
   // the new feature's setting defaults apply
   expect(
-    await m
-      .host(v2)
-      .api("runtime", "alice/lab", "setting", "workspace://alice/lab", `${MARKDOWN}/theme`),
+    await (await m.host(v2)).api(
+      "runtime",
+      "alice/lab",
+      "setting",
+      "workspace://alice/lab",
+      `${MARKDOWN}/theme`,
+    ),
   ).toEqual({
     value: "media-dark",
     from: "feature",
@@ -205,12 +207,12 @@ test("a newer application is offered, never applied until accepted; accepting ke
 
 test("an upgrade keeps a baseline feature the user excluded out", async () => {
   const m = machine();
-  await on(m.host(v1), "alice/lab").api("create", {
+  await on(await m.host(v1), "alice/lab").api("create", {
     id: "alice/lab",
     owner: "alice",
     application: LAB,
   });
-  const rt = on(m.host(v2), "alice/lab");
+  const rt = on(await m.host(v2), "alice/lab");
   await rt.api("remove", MEDIA); // not in 1.0.0 yet: excluded ahead of the upgrade
   await rt.api("upgrade");
   const d = await rt.describe();
@@ -219,7 +221,7 @@ test("an upgrade keeps a baseline feature the user excluded out", async () => {
 });
 
 test("upgrading at the newest version changes nothing", async () => {
-  const rt = on(machine().host(v2), "alice/lab");
+  const rt = on(await machine().host(v2), "alice/lab");
   await rt.api("create", { id: "alice/lab", owner: "alice", application: LAB });
   expect(await rt.api("upgrade")).toEqual({ from: "1.1.0", to: "1.1.0" });
 });
@@ -242,7 +244,7 @@ async function asUser(h: Host, user: string, name: string, method: string, ...ar
 test("only the owner removes an app runtime; it is not routable, and is restorable in its window", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-01T00:00:00Z"));
-  const h = machine().host();
+  const h = await machine().host();
   await asUser(h, "alice", "alice/notes", "create", {
     id: "alice/notes",
     owner: "alice",
@@ -276,7 +278,7 @@ test("after the window an alarm deletes the fragment instances and their storage
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-01T00:00:00Z"));
   const m = machine();
-  const h = m.host(v1, { RUNTIME_REMOVAL_DAYS: "7" }); // host policy: a shorter window
+  const h = await m.host(v1, { RUNTIME_REMOVAL_DAYS: "7" }); // host policy: a shorter window
   const rt = on(h, "alice/notes");
   await rt.api("create", { id: "alice/notes", owner: "alice", application: notesApp.id });
   await h.api(
@@ -297,7 +299,7 @@ test("after the window an alarm deletes the fragment instances and their storage
     "text",
   );
   const instance = `fragment:alice/notes/${FILES}`;
-  expect(m.disks.has(instance)).toBe(true);
+  expect(h.disk(instance) !== undefined).toBe(true);
   expect(await h.api("fragment", `alice/notes/${FILES}`, "stats")).toMatchObject({
     keys: expect.any(Array),
   });
@@ -309,13 +311,13 @@ test("after the window an alarm deletes the fragment instances and their storage
   // not due yet: nothing fires; an alarm fired early keeps the data and is set again
   await h.runAlarms(Date.parse("2026-12-05T00:00:00Z"));
   await h.api("runtime", "alice/notes", "alarm");
-  expect(tables(m.disks.get(instance))).not.toEqual([]);
+  expect(tables(h.disk(instance))).not.toEqual([]);
   expect(h.alarms()).toEqual({ "runtime:alice/notes": Date.parse(purgeAt) });
 
   vi.setSystemTime(new Date("2026-12-08T00:00:01Z"));
   await h.runAlarms();
-  expect(tables(m.disks.get(instance))).toEqual([]);
-  expect(tables(m.disks.get("runtime:alice/notes"))).toEqual([]); // as if never created
+  expect(tables(h.disk(instance))).toEqual([]);
+  expect(tables(h.disk("runtime:alice/notes"))).toEqual([]); // as if never created
   await expect(rt.describe()).rejects.toThrow("App runtime not created");
   await expect(rt.api("restoreRuntime")).rejects.toThrow("App runtime not created");
   // the id is free again
@@ -335,7 +337,9 @@ test("after the window an alarm deletes the fragment instances and their storage
 /** The tables of a Durable Object's storage that hold rows. */
 const tables = (disk: DoSqlStorage | undefined) =>
   disk?.sql
-    .exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+    .exec(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'",
+    )
     .toArray()
     .map((r) => String(r.name))
     .filter((t) => Number(disk.sql.exec(`SELECT count(*) AS n FROM "${t}"`).toArray()[0].n) > 0) ??
@@ -344,7 +348,7 @@ const tables = (disk: DoSqlStorage | undefined) =>
 // ---- export and import --------------------------------------------------------------------------
 
 test("an export holds the document and the data, no secret; an import under a new id reads it back", async () => {
-  const h = machine().host();
+  const h = await machine().host();
   const src = on(h, "alice/notes");
   await src.api("create", {
     id: "alice/notes",
@@ -444,7 +448,7 @@ test("an export holds the document and the data, no secret; an import under a ne
 });
 
 test("an export or import carrying a secret value is refused", async () => {
-  const h = machine().host();
+  const h = await machine().host();
   const rt = on(h, "alice/notes");
   await rt.api("create", { id: "alice/notes", owner: "alice", application: notesApp.id });
   const bundle = (await rt.api("exportRuntime")) as { settings: Record<string, unknown> };
@@ -467,7 +471,7 @@ test("an export or import carrying a secret value is refused", async () => {
 });
 
 test("a flat setting named like a secret is refused; a project named like one is not", async () => {
-  const h = machine().host();
+  const h = await machine().host();
   const rt = on(h, "alice/notes");
   await rt.api("create", {
     id: "alice/notes",
@@ -530,7 +534,7 @@ test("a flat setting named like a secret is refused; a project named like one is
 });
 
 test("an import refuses a newer format and an id that exists", async () => {
-  const h = machine().host();
+  const h = await machine().host();
   const rt = on(h, "alice/notes");
   await rt.api("create", { id: "alice/notes", owner: "alice", application: notesApp.id });
   const bundle = (await rt.api("exportRuntime")) as Record<string, unknown>;
@@ -548,13 +552,13 @@ test("an import refuses a newer format and an id that exists", async () => {
 
 test("a document stored before formatVersion migrates forward on wake", async () => {
   const m = machine();
-  const h = m.host();
+  const h = await m.host();
   await on(h, "alice/notes").api("create", {
     id: "alice/notes",
     owner: "alice",
     application: notesApp.id,
   });
-  const disk = m.disks.get("runtime:alice/notes") as DoSqlStorage;
+  const disk = h.disk("runtime:alice/notes") as DoSqlStorage;
   const row = disk.sql.exec("SELECT v FROM kv WHERE k = 'config'").toArray()[0];
   // as the prototype stored it: no formatVersion, the mounts under `projects`
   const { formatVersion: _, mounts, projects: __, ...old } = JSON.parse(String(row.v));
@@ -571,7 +575,7 @@ test("a document stored before formatVersion migrates forward on wake", async ()
 });
 
 test("a fragment removed keeps its instance's data; removed with its data, the data goes (T4)", async () => {
-  const rt = on(machine().host(), "alice/notes");
+  const rt = on(await machine().host(), "alice/notes");
   await rt.api("create", { id: "alice/notes", owner: "alice", application: notesApp.id });
   const notes = async () =>
     ((await rt.api("run", ListNotes.id, {})) as { notes: { text: string }[] }).notes.map(
@@ -593,7 +597,7 @@ test("a fragment removed keeps its instance's data; removed with its data, the d
 });
 
 test("removing with data purges only what was named: a fragment that leaves as no longer required keeps its data (gate of #282)", async () => {
-  const rt = on(machine().host(), "alice/bare");
+  const rt = on(await machine().host(), "alice/bare");
   await rt.api("create", { id: "alice/bare", owner: "alice", application: bare.id });
   await rt.api("install", PDF); // brings FILES, only required
   const DOC = "resource://notes/a.md";
@@ -605,7 +609,7 @@ test("removing with data purges only what was named: a fragment that leaves as n
 });
 
 test("a fragment removed without its data can have it deleted later; a purge is recorded as it succeeds", async () => {
-  const rt = on(machine().host(), "alice/notes");
+  const rt = on(await machine().host(), "alice/notes");
   await rt.api("create", { id: "alice/notes", owner: "alice", application: notesApp.id });
   await rt.api("run", AddNote.id, { text: "later" });
   await rt.api("remove", NOTES);
