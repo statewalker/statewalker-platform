@@ -1,7 +1,7 @@
 // The files fragment's public contract: what other fragments (and the page) may import from it.
 // Types and tokens only; no implementation (test/architecture.test.ts holds every fragment to it).
 
-import type { FilesSpec, JsonSchema } from "@statewalker/core.kernel";
+import type { FilesSpec, JsonSchema, ProjectData } from "@statewalker/core.kernel";
 import { adapterToken, commandToken, type Rendition, viewToken } from "@statewalker/core.kernel";
 import type { FilesApi } from "@statewalker/webrun-files";
 
@@ -357,59 +357,8 @@ export const WatchFiles = commandToken<
 /** Where a folder's project configuration is, under the folder. */
 export const MANIFEST = ".project/manifest.json";
 
-/** What `.project/manifest.json` holds: configuration a person writes, never access (path rules
- * and roles stay in the runtime configuration). Unknown fields are kept and ignored. */
-export interface ProjectManifest {
-  name?: string;
-  /** Natures turned on (a list), or on and off (`{ "<nature>": true | false }`) over the
-   * detectors. */
-  natures?: string[] | Record<string, boolean>;
-  /** Fragments the project asks for: proposed to the owner when the application lacks them. */
-  fragments?: string[];
-  /** Its builders and their output folder (read by the builder fragments). */
-  builders?: unknown[];
-  output?: string;
-  /** Project-scope settings, "<fragment-id>/<key>" -> value: the narrowest scope. */
-  settings?: Record<string, unknown>;
-  [field: string]: unknown;
-}
-
-/** A project the runtime configuration declares on a mount (its declaration's `projects`), for
- * a storage that cannot hold `.project/`: `path` under the mount's root ("" for the root). Its
- * fields win over the folder's manifest. */
-export interface DeclaredProject extends ProjectManifest {
-  path: string;
-}
-
-/** A project as one caller sees it. */
-export interface ProjectInfo {
-  /** Its folder's resource URI. */
-  uri: string;
-  /** The declaration's or the manifest's name, else the folder's. */
-  name: string;
-  /** The runtime configuration declares it. */
-  declared: boolean;
-  /** The manifest as read; absent when there is none or the caller may not read it. */
-  manifest?: ProjectManifest;
-  /** Its natures: those detected, turned on or off by the declaration and the manifest. */
-  natures: string[];
-  /** Fragments its natures or manifest ask for that this runtime does not have. */
-  missing: string[];
-  /** Its project-scope settings (the declaration's over the manifest's). */
-  settings: Record<string, unknown>;
-}
-
-/** The projects of the workspace, found lazily per mount and cached (the change stream keeps the
- * cache current). With a `caller`, only what they see. */
-export interface ProjectsApi {
-  list(options?: { caller?: string; under?: string }): Promise<ProjectInfo[]>;
-  /** The project holding `uri` (the folder itself, or one above it). */
-  of(uri: string, options?: { caller?: string }): Promise<ProjectInfo | undefined>;
-}
-export const ProjectsOf = adapterToken<ProjectsApi>(`${ID}/projects`);
-
 /** Every project the caller sees (under `under`, a folder, when given). */
-export const Projects = commandToken<{ under?: string }, { projects: ProjectInfo[] }>(
+export const Projects = commandToken<{ under?: string }, { projects: ProjectData[] }>(
   `${ID}/projects`,
   {
     access: "read",
@@ -418,7 +367,7 @@ export const Projects = commandToken<{ under?: string }, { projects: ProjectInfo
   },
 );
 /** The project holding a resource, if any. */
-export const ProjectOf = commandToken<{ uri: string }, { project?: ProjectInfo }>(
+export const ProjectOf = commandToken<{ uri: string }, { project?: ProjectData }>(
   `${ID}/project-of`,
   { access: "read", expose: ["agent", "mcp"], input: object({ uri }, ["uri"]) },
 );
@@ -427,7 +376,7 @@ export const ProjectOf = commandToken<{ uri: string }, { project?: ProjectInfo }
  * folder that holds one. */
 export const OpenAsProject = commandToken<
   { uri?: string; name?: string; natures?: string[] },
-  { project: ProjectInfo } | { cancelled: true }
+  { project: ProjectData } | { cancelled: true }
 >(`${ID}/open-as-project`, {
   expose: ["agent", "mcp"],
   input: object({

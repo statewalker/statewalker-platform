@@ -8,7 +8,15 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { OpenAsProject, ProjectOf, Projects, ReadFile, WatchFiles, WriteFile } from "../src/api.js";
+import {
+  Delete,
+  OpenAsProject,
+  ProjectOf,
+  Projects,
+  ReadFile,
+  WatchFiles,
+  WriteFile,
+} from "../src/api.js";
 import { tempDir, testRuntime, until } from "./app.js";
 
 const manifest = (uri: string, m: object) => ({
@@ -182,4 +190,24 @@ test("open as project never names what the caller cannot see", async () => {
   await expect(run(OpenAsProject, { uri: "resource://notes/top", name: "T" })).rejects.toThrow(
     /holds the project resource:\/\/notes\/top\/secret-plan/,
   );
+});
+
+test("the projects found are the workspace's: project://<name> resolves, and follows the files", async () => {
+  const { run, api } = await testRuntime();
+  await run(WriteFile, manifest("resource://notes/app", { name: "App" }));
+  await run(WriteFile, manifest("resource://notes/lib", { name: "App" }));
+  await run(Projects, {});
+  // names are unique in the workspace; each project is a handle of its own
+  await expect(api("adapters", "project://App")).resolves.toBeDefined();
+  await expect(api("adapters", "project://App-2")).resolves.toBeDefined();
+  await run(Delete, { uri: "resource://notes/lib", confirm: false });
+  await until(
+    () =>
+      api("adapters", "project://App-2").then(
+        () => true,
+        () => false,
+      ),
+    (exists) => !exists,
+  );
+  await expect(api("adapters", "project://App-2")).rejects.toThrow(/No project "App-2"/);
 });

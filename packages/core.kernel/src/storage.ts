@@ -23,3 +23,40 @@ export interface FilesSpec {
 
 /** A storage only a page holds (OPFS, a picked folder), served by the page over its connection. */
 export const isPageBackend = (backend: string) => backend.startsWith("page-");
+
+// ---- projects as configured and found (statewalker-root#857, ADR projects-natures-builders-and-history)
+
+/** What `.project/manifest.json` holds: configuration a person writes, never access. */
+export interface ProjectManifest {
+  name?: string;
+  /** Natures turned on (a list), or on and off (`{ "<nature>": true | false }`). */
+  natures?: string[] | Record<string, boolean>;
+  /** Fragments the project asks for (proposed to the owner when missing). */
+  fragments?: string[];
+  builders?: unknown[];
+  output?: string;
+  /** Project-scope settings, "<fragment-id>/<key>" -> value: the narrowest scope. */
+  settings?: Record<string, unknown>;
+  [field: string]: unknown;
+}
+
+/** A project the runtime configuration declares (its `projects`), for a storage that cannot hold
+ * `.project/`: `path` is its folder's resource URI. Its fields win over the folder's manifest. */
+export interface DeclaredProject extends ProjectManifest {
+  path: string;
+}
+
+/** A project as found (or declared): plain data, what `Project` holds and what the `Projects`
+ * adapter answers a caller (then only what they see). */
+export interface ProjectData {
+  /** Its folder's resource URI. */
+  uri: string;
+  /** The declaration's or the manifest's name, else the folder's (unique in a workspace). */
+  name: string;
+  declared: boolean;
+  manifest?: ProjectManifest;
+  natures: string[];
+  /** Fragments its natures or manifest ask for that the runtime does not have. */
+  missing: string[];
+  settings: Record<string, unknown>;
+}
