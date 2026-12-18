@@ -13,6 +13,7 @@ import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import {
   AnswerRequest,
   DownloadFiles,
+  ID as FSM,
   ListRuns,
   OpenDebugger,
   ShowProcesses,
@@ -20,6 +21,7 @@ import {
   StartRun,
   TerminateRun,
 } from "@statewalker/fragment.fsm-process/api";
+import { CancelJob, GetJob, ListJobs } from "@statewalker/system.jobs/api";
 import type { Browser } from "playwright-core";
 
 // biome-ignore lint/suspicious/noExplicitAny: the runtime's answers and the page's window, untyped
@@ -136,6 +138,21 @@ export async function processesSteps({
   const statuses = t.model(RUNS).runs.map((r: Json) => r.status);
   show("after a reload (a new connection)", statuses);
   assert.deepEqual(statuses, ["cancelled", "terminated", "completed", "completed"]);
+
+  // the runs are alice's jobs in the Jobs views (statewalker/statewalker-root#885), each with the
+  // status its run's view shows
+  const jobs = ((await run(ListJobs)).jobs as Json[]).filter((j) => j.fragment === FSM);
+  show(
+    "the runs as jobs",
+    jobs.map((j) => [j.title, j.status]),
+  );
+  assert.deepEqual(jobs.map((j) => j.status).sort(), [
+    "cancelled",
+    "cancelled",
+    "complete",
+    "complete",
+  ]);
+  assert.ok(jobs.every((j) => j.starter === "alice" && j.id === `${FSM}:${j.title.split(" ")[1]}`));
 
   // "resumes the runs left running by a restart, so their requests can be answered"
   const left = (await run(StartRun, { process: "review", params: { title: "Q5" } })).run;
@@ -356,6 +373,22 @@ export async function processesSteps({
     const carols = await post("carol", "run", StartRun.id, { process: "review", params: {} });
     assert.equal(carols.status, 403);
     show("a writer may not terminate, a reader may not start", [refused.status, carols.status]);
+    // bob's run is his job: not carol's to see; bob cancels it from the Jobs views, through the
+    // engine (statewalker/statewalker-root#885)
+    const job = `${FSM}:${bobs.value.run}`;
+    const listed = await post("bob", "run", ListJobs.id, {});
+    assert.ok(
+      listed.value.jobs.some((j: Json) => j.id === job && j.status === "running"),
+      JSON.stringify(listed),
+    );
+    assert.equal((await post("carol", "run", GetJob.id, { job })).status, 404);
+    const cancelled = await post("bob", "run", CancelJob.id, { job });
+    assert.equal(cancelled.value?.status, "cancelled", JSON.stringify(cancelled));
+    const after = ((await post("bob", "run", ListRuns.id, {})).value as Json[]).find(
+      (r) => r.run === bobs.value.run,
+    );
+    assert.equal(after?.status, "cancelled");
+    show("a writer's run cancelled from his Jobs list", [cancelled.value.status, after.status]);
     await post("alice", "share", "bob", null);
     await post("alice", "share", "carol", null);
   }
