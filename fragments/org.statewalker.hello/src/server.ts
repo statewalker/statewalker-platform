@@ -23,9 +23,11 @@ export const server = defineServer({
     kv.put("last", name);
     return count;
   },
-  /** Starts a greeting later (workflow.ts): its job's id. */
-  greetLater: async ({ workflows }, params: GreetLaterParams): Promise<string> =>
-    (await greetLater(workflows).create({ params })).id,
+  /** Starts a greeting later (workflow.ts) as a job of the caller's (`ctx.jobs`): its id. */
+  greetLater: async ({ jobs }, title: string, params: GreetLaterParams): Promise<string> => {
+    if (!jobs) throw new Error("This host runs no Workflows");
+    return jobs.start("greet-later", { title, params });
+  },
   /** A greeting job's status. */
   greetingJob: async ({ workflows }, job: string): Promise<GreetingJobStatus> => {
     const { status, output, error } = await (await greetLater(workflows).get(job)).status();
