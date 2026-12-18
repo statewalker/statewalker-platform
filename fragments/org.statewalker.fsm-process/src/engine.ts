@@ -61,9 +61,10 @@ export const HOST: Actor = { kind: "service", id: ID };
 export const actorOf = (who: Principal): Actor => ({ kind: "person", id: who.user });
 
 /**
- * What a level grants (ADR point 5): read reads; write also starts, answers and cancels its own
- * runs; admin does everything. No level, nothing. `owner` is the run's owner, when the act is on
- * a run.
+ * What a level grants (ADR point 5): read reads; write also starts, answers the requests addressed
+ * to it and cancels its own runs; admin does everything. No level, nothing. `owner` is the run's
+ * owner, when the act is on a run: a run's requests are addressed to its owner (#788), so only
+ * they, or an admin, answer them.
  */
 export function grants(level: Level | undefined, act: Act, actor: string, owner?: string): boolean {
   if (!level) return false;
@@ -71,10 +72,15 @@ export function grants(level: Level | undefined, act: Act, actor: string, owner?
   if (act === "run.read") return true;
   if (level === "read") return false;
   if (act === "process.start" || act.startsWith("process.start:")) return true;
-  if (act === "run.answer") return true;
+  if (act === "run.answer") return owner === actor;
   if (act === "run.cancel") return owner === actor;
   return false;
 }
+
+/** Whom a run's requests are addressed to: its owner. Only they, or an admin, see and answer
+ * them (#788); an agent acts as its user, never as more. */
+export const addressedTo = (who: { user: string; level: string }, owner: string) =>
+  who.level === "admin" || who.user === owner;
 
 /** The library sets an app runtime runs one of (the fragment's setting `library`). */
 export type LibrarySet = keyof typeof LIBRARIES;
@@ -216,7 +222,10 @@ async function makeHost(ctx: ServerContext): Promise<EngineHost> {
     async can(actor, act, target) {
       if (actor.kind === HOST.kind && actor.id === HOST.id) return true;
       if (actor.kind !== "person") return false;
-      const owner = act === "run.cancel" && target.run ? await ownerOf(target.run) : undefined;
+      const owner =
+        (act === "run.cancel" || act === "run.answer") && target.run
+          ? await ownerOf(target.run)
+          : undefined;
       return grants(levels.get(actor), act, actor.id, owner?.id);
     },
     hasRole: () => false,
