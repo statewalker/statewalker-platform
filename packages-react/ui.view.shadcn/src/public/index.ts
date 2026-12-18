@@ -155,6 +155,17 @@ export {
   TabsTrigger,
 } from "../internal/components/tabs.js";
 export { Textarea } from "../internal/components/textarea.js";
+export { Toggle, toggleVariants } from "../internal/components/toggle.js";
+export { ToggleGroup, ToggleGroupItem } from "../internal/components/toggle-group.js";
+export {
+  Toolbar,
+  ToolbarButton,
+  ToolbarGroup,
+  ToolbarSeparator,
+  ToolbarToggle,
+  ToolbarToggleGroup,
+  ToolbarToggleItem,
+} from "../internal/components/toolbar.js";
 export {
   Tooltip,
   TooltipContent,
