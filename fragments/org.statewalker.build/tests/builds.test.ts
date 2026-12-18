@@ -421,3 +421,18 @@ test("a full build after a build rebuilds over its own outputs", async () => {
   await app.ok(app.alice, CleanBuild, { project: "site" });
   expect(await exists(app, `${SITE}/build/a.txt`)).toBe(false);
 });
+
+test("Clean right after the output moved removes nothing of the new folder that no build wrote", async () => {
+  const app = await project();
+  await app.ok(app.alice, Build, { project: "site" });
+  expect(await text(app, `${SITE}/build/a.txt`)).toBe("ONE\n");
+  // bob's own file in docs/, then the output moves there, and Clean comes at once
+  await app.write(app.bob, `${SITE}/docs/a.txt`, "never built\n");
+  await app.write(
+    app.alice,
+    `${SITE}/.project/manifest.json`,
+    JSON.stringify({ name: "site", builders: [UPPER], output: "docs" }),
+  );
+  await app.ok(app.alice, CleanBuild, { project: "site" });
+  expect(await text(app, `${SITE}/docs/a.txt`)).toBe("never built\n");
+});

@@ -389,25 +389,22 @@ export class Builds {
   /** Removes what the entry's builder wrote in the output folder (and the folders it leaves
    * empty), and forgets its engine's state. Answers whether it removed anything. */
   async #wipe(entry: Entry): Promise<boolean> {
-    if (!entry.engine) {
-      let outputPath: string | undefined;
-      try {
-        outputPath = outputOf(entry.project);
-      } catch {
-        outputPath = undefined;
-      }
-      entry.outputs = outputPath
-        ? await this.#loadOutputs(entry, outputPath).catch(() => new Set<string>())
-        : new Set();
-    }
-    let removed = false;
-    let folder: string | undefined;
+    let outputPath: string | undefined;
     try {
-      const { path } = this.#filesOf(entry.project);
-      folder = `/${[path, outputOf(entry.project)].filter(Boolean).join("/")}`;
+      outputPath = outputOf(entry.project);
     } catch {
-      folder = undefined; // an output folder outside the project: nothing of ours there
+      outputPath = undefined; // an output folder outside the project: nothing of ours there
     }
+    // what was written belongs to the folder it was written in: the paths in memory are the open
+    // engine's folder's, which the manifest may have moved since; then the record decides (none
+    // in the new folder), never the paths of another folder
+    if (!outputPath) entry.outputs = new Set();
+    else if (!entry.engine || entry.target?.outputPath !== outputPath)
+      entry.outputs = await this.#loadOutputs(entry, outputPath).catch(() => new Set<string>());
+    let removed = false;
+    const folder = outputPath
+      ? `/${[this.#filesOf(entry.project).path, outputPath].filter(Boolean).join("/")}`
+      : undefined;
     if (folder) {
       const { files } = this.#filesOf(entry.project);
       const dirs = new Set<string>();
