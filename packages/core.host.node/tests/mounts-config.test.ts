@@ -135,3 +135,20 @@ test("a mount moved takes its declared projects along", async () => {
     { path: "resource://n2" },
   ]);
 });
+
+test("a mount moved leaves the projects of a mount nested under it alone", async () => {
+  const h = localHost(newCatalog([app], [none]));
+  await h.api("runtime", RT, "create", {
+    id: RT,
+    owner: "alice",
+    application: app.id,
+    mounts: [{ name: "cloud" }, { name: "team", mountPoint: "cloud/team" }],
+    projects: [{ path: "resource://cloud/team/site" }, { path: "resource://cloud/own" }],
+  });
+  await h.api("runtime", RT, "run", Move.id, { name: "cloud", mountPoint: "archive" });
+  const d = (await h.api("runtime", RT, "describe")) as { projects: unknown[] };
+  expect(d.projects).toEqual([
+    { path: "resource://cloud/team/site" },
+    { path: "resource://archive/own" },
+  ]);
+});
