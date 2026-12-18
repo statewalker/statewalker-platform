@@ -33,6 +33,7 @@ What it returns:
 | `runAs(user, token, args)` | runs a command as another user (a stranger is refused) |
 | `connect(user?)` | a connection to the runtime's view hub, for `new Subscriber("tab", port)` |
 | `sleep()` | every object sleeps; the next call wakes it from its storage |
+| `host`, `runtime` | the in-process host (`host.login(user)` gives a user's token, `host.fetch` takes a request) and the runtime's name, for calls the helpers above do not make |
 
 `devDependencies` of the fragment: `@statewalker/core.host.node` and `@statewalker/core.app-runtime` (for `Subscriber`), as hello has them.
 
@@ -49,9 +50,23 @@ await tab.until(() => tab.model(surfaceId).items?.length === 1);
 
 A member's view (`params.user`) comes only on that member's connection: `await app.connect("bob")` after `call("share", "bob", "viewer")`. Another member's connection has `tab.model(surfaceId)` undefined.
 
-## When the fragment needs projects, or agents' tokens
+## An agent's call
 
-`testApplication` creates a runtime with no mounts and calls as plain users. A fragment that reads projects' files (it requires `system.files`), or that tests what an agent may do, keeps its own `tests/app.ts` on `localHost`, as `fragments/org.statewalker.git/tests/app.ts` does: an application of `l10n`, `workbench`, `files` and the fragment, a runtime created with `mounts` (`["p"]` is `resource://p/`), `alice` its owner, `bob` an editor, and `agent = asAgent(alice, "assistant")` (`@statewalker/core.access`), a token that runs only the commands exposed to agents. Files are written through `system.files/write` (`{ uri, text }`), path rules set through the runtime's `setRules`.
+`asAgent(token, "assistant")` (`@statewalker/core.access`, a devDependency) narrows a user's token for an agent: it runs only the commands exposed to agents, and anything else is refused with a 403. Through the edge, on the test application:
+
+```ts
+const agent = asAgent(await app.host.login("alice"), "assistant");
+const res = await app.host.fetch(new Request("http://local/api/runtime/run", {
+  method: "POST",
+  headers: { authorization: `Bearer ${agent}` },
+  body: JSON.stringify({ name: app.runtime, args: [RemoveTodo.id, { text: "milk" }] }),
+}));
+expect(res.status).toBe(403);
+```
+
+## When the fragment needs projects
+
+`testApplication` creates a runtime with no mounts. A fragment that reads projects' files (it requires `system.files`) keeps its own `tests/app.ts` on `localHost`, as `fragments/org.statewalker.git/tests/app.ts` does: an application of `l10n`, `workbench`, `files` and the fragment, a runtime created with `mounts` (`["p"]` is `resource://p/`), `alice` its owner, `bob` an editor. Files are written through `system.files/write` (`{ uri, text }`), path rules set through the runtime's `setRules`.
 
 ## Which test files
 

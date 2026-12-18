@@ -45,6 +45,8 @@ Either way the view object is what an agent, a test and the page read: design it
 
 4. **Describe it** in `src/views.ts` with `viewType({ type, fields, data, load, components, actions })`:
    - `load(object, scope)` runs as the runtime: set `labels` and `title` (translated, `t("view.<key>", "English")`), and the data. Data the fragment keeps per member: read it in `load` for `object.params.user` (`f.server.<method>(user)`, as the assistant's Chat view). Data derived from resources the member may or may not read: fill it as the member instead, in Show and in every action, through commands run with `scope.runtime.run` (as `fragments/org.statewalker.build/src/views.ts` does), and set only the labels in `load`.
+   - `fields` and `data` are one model: a field and a data key never share a name (a field `title` beside `data.title` shows the view's title in the form). Name fields for what is typed (`name`, `url`, `text`).
+   - In a `list`'s row template, a binding without `/` is the row's (`bind("url")`), one with `/` the view's (`bind("/labels/remove")`); a row's button passes its row in the action's context: `...act("row.remove", bind("/labels/remove"), "remove", { url: bind("url") })`, read as `input.url` (as `fragments/org.statewalker.notes/src/views.ts` does).
    - `actions.<name>({ object, input, scope })` run as the connection's member: call the fragment's commands with `scope.runtime.run(Token, args)`, never the server half directly; catch a refusal into `object.data.status`.
    - After a command changes what an open view shows, the command refreshes it: `Views.reload(id)` (when `load` reads the data) or `Views.update(id, data)` with data read as that caller.
 
