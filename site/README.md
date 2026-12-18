@@ -1,0 +1,91 @@
+# platform.statewalker.com
+
+The StateWalker Platform's site, at **https://platform.statewalker.com**: `@statewalker/platform-site`,
+built by the statewalker site kit, [`@statewalker/site-astro`](https://www.npmjs.com/package/@statewalker/site-astro)
+(`sw-site`: Astro and Starlight with Observable cells), the same way as cellb.dev and
+vcs.statewalker.com. `site.json` says what the site holds (the sidebar, the repository's Markdown
+it renders as pages, the generators); `content/` holds the pages written for the site, `design/`
+its look, `lib/` its own code. The site is planned in statewalker/statewalker-root#887 (the map)
+and #889 (this skeleton).
+
+```sh
+pnpm install                                                # at the repository root
+pnpm --filter "@statewalker/core.kernel..." run build       # each core package the API reference reads (see below)
+npx -p @statewalker/site-astro@^0.3.0 sw-site dev site      # serve with live reload
+npx -p @statewalker/site-astro@^0.3.0 sw-site check site    # build, then open every page in Chromium
+```
+
+The site is not a workspace package: the kit installs `site/package.json` (the fonts) itself
+when `site/node_modules` is missing. `check` builds into `site/dist/`, opens every page in
+Chromium and fails on a cell error, a console error, a broken link or `#anchor`, an
+accessibility finding (axe, light and dark) or a page wider than a phone. Chromium comes from
+Playwright: `npx playwright install chromium` once per machine.
+
+## What is where
+
+```
+site.json              title, sidebar, `files` and `sources` (the repository's Markdown), generators
+content/index.md       home (a landing page: the hero comes from its front matter)
+content/*.md           Why, Architecture, Runs everywhere, Elements, Compared, Build a fragment, Demos
+design/                the site's look, a Starlight plugin over the kit's base design (below)
+lib/modules.ts         the Modules sidebar, read from the repository's folders
+lib/api.ts             the core packages' API reference
+```
+
+### Modules: the READMEs, rendered in place
+
+The Modules section is the repository's own Markdown, never copied into the site, so a README and
+its page never drift:
+
+| Page | From |
+| --- | --- |
+| `/modules/` | `docs/modules.md` |
+| `/modules/core/<folder>/` | `packages/<folder>/README.md`, `packages-react/<folder>/README.md` |
+| `/modules/fragments/` and `/modules/fragments/<folder>/` | `fragments/README.md`, `fragments/<folder>/README.md` (translation sidecars too) |
+| `/modules/apps/` and `/modules/apps/<folder>/` | `apps/README.md`, `apps/<folder>/README.md` |
+
+A new package, fragment or application gets its page and its sidebar entry without an edit here:
+`sources` renders every `*/README.md` of those folders, and `lib/modules.ts` lists them. Relative
+links between rendered files go to their pages; links to anything else go to GitHub.
+
+### The API reference
+
+`lib/api.ts` writes `/api/<package>/`: each core package's README, then one page per exported
+class, interface, type, function and variable, read by TypeDoc from the package's `exports`. It
+is the kit's `apiReference()` with one change. TypeDoc maps `exports` (which point at `dist/`)
+back to the sources through a tsconfig's `rootDir` and `outDir`, which the platform's packages do
+not set, since they type-check `src/` and `tests/` together. So the generator gives each package
+a tsconfig of its own, in a temporary folder: the package's, narrowed to `src/`. TypeDoc reads the
+types `pnpm run build` wrote, so build the core packages before `dev` or `check`, and again after
+changing one; the workflow's `setup` does that.
+
+## Design
+
+`design/index.ts` is a Starlight plugin: the kit's `baseDesign` (Tailwind v4, the shadcn/ui
+token contract, the light and dark themes) with this site's tokens (`design/tokens.css`: an
+indigo, hue about 265, with a teal secondary), Inter and JetBrains Mono, dark code blocks, the
+platform's mark and a top bar with the main links (`components/SiteTitle.astro`), a grid hero
+with a gradient headline (`components/Hero.astro`) and a footer in columns
+(`components/Footer.astro`), on the frame of vcs.statewalker.com's design. The words the chrome
+shows are in `design/config.ts`. `design/theme.css` holds the component styles and the classes
+the content's HTML uses (`swp-cards`, `swp-card`, `swp-eyebrow`, `swp-layers`). The design reads
+no content. Edit `:root` and `.dark` in `tokens.css` to re-skin.
+
+## Writing
+
+The site is for people: plain, concrete prose that shows before it explains, a small real
+example or a live demo rather than an abstract diagram, short paragraphs, the glossary's terms
+(statewalker-root `GLOSSARY.md` and the platform's ADRs). Show the code that exists: a static
+fence with `src="<path in the repository>"` shows that file, and a missing file fails the build.
+The pages describe `main`; install instructions wait for the first release.
+
+## Publishing
+
+`.github/workflows/site.yml` calls statewalker/statewalker-ci's reusable `site.yml`. Every pull
+request that touches the site, or the READMEs and sources it renders, is built and checked, with
+a preview at `pr-<n>-platform.httpeers.net`; `main` is published to the httpeers static-site host
+under `platform.statewalker.com`, with the `site-publish` environment's `SITES_S3_*` key. That
+key must be allowed to write the `platform.statewalker.com/` prefix of the `sites` bucket, and
+nothing else; the name needs a DNS record and a Caddy block on the httpeers server, as
+vcs.statewalker.com's do. Both are the human's steps (statewalker/statewalker-root#890). Until
+the key is set, the publish job warns and skips; the build and its checks still run.
