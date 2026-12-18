@@ -65,6 +65,10 @@
   },
   "devDependencies": {
     "@statewalker/core.access": "workspace:^",
+    "@statewalker/core.host.node": "workspace:^",
+    "@statewalker/fragment.notes": "workspace:^",
+    "@statewalker/system.files": "workspace:^",
+    "@statewalker/system.l10n": "workspace:^",
     "@statewalker/webrun-biscuit": "catalog:platform",
     "@testing-library/react": "catalog:",
     "@types/node": "catalog:",

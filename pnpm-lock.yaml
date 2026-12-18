@@ -1919,6 +1919,18 @@ importers:
       '@statewalker/core.access':
         specifier: workspace:^
         version: link:../../packages/core.access
+      '@statewalker/core.host.node':
+        specifier: workspace:^
+        version: link:../../packages/core.host.node
+      '@statewalker/fragment.notes':
+        specifier: workspace:^
+        version: link:../org.statewalker.notes
+      '@statewalker/system.files':
+        specifier: workspace:^
+        version: link:../system.files
+      '@statewalker/system.l10n':
+        specifier: workspace:^
+        version: link:../system.l10n
       '@statewalker/webrun-biscuit':
         specifier: catalog:platform
         version: 0.3.1
