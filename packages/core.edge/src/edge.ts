@@ -178,6 +178,10 @@ const queryOf = (url: URL) => {
 /** Response headers a server half may not set on the platform's origin. */
 const PRIVATE_REPLY_HEADERS = new Set(["set-cookie", "set-cookie2"]);
 
+/** Statuses whose response has no body (the Fetch standard's null body statuses, those a
+ * Response can carry). */
+const NULL_BODY = new Set([204, 205, 304]);
+
 /** What a server half answers a forwarded request with (core.kernel's `ForwardedResponse`). */
 interface Forwarded {
   status?: number;
@@ -218,10 +222,11 @@ async function forward(
         ([k]) => !PRIVATE_REPLY_HEADERS.has(k.toLowerCase()),
       ),
     );
-    return new Response((out.body ?? null) as BodyInit | null, {
-      status: out.status ?? 200,
-      headers,
-    });
+    const status = out.status ?? 200;
+    // a status that carries no body (204, 205, 304): a body sent with it is dropped, never a 500
+    // (#317)
+    const body = NULL_BODY.has(status) ? null : ((out.body ?? null) as BodyInit | null);
+    return new Response(body, { status, headers });
   } catch (e) {
     return failed(e);
   }
