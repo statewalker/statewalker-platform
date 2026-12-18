@@ -134,6 +134,21 @@ test("an edit of a page builds the site again; a page that does not compile is a
   expect(await render(await text(app, `${SITE}/build/server/entry.mjs`), "/")).toContain("Edited");
 }, 180_000);
 
+test("a page added builds the site again, with its route; so does a file added to public", async () => {
+  const app = await project();
+  await app.ok(app.alice, Build, { project: "site" });
+  await app.write(app.alice, `${SITE}/src/pages/new.astro`, "<p>Brand new</p>\n");
+  await until(
+    async () =>
+      (await render(await text(app, `${SITE}/build/server/entry.mjs`), "/new")).includes(
+        "Brand new",
+      ),
+    60_000,
+  );
+  await app.write(app.alice, `${SITE}/public/extra.txt`, "extra\n");
+  await until(async () => await exists(app, `${SITE}/build/client/extra.txt`), 60_000);
+}, 180_000);
+
 test("a project with no astro.config is no Astro site", async () => {
   const app = await start(["w"]);
   await app.write(app.alice, `${SITE}/.project/manifest.json`, JSON.stringify({ name: "site" }));

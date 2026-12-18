@@ -32,6 +32,10 @@ import { projectPeers } from "./vendor/platform-core/peers.js";
 
 const DEF = "astro";
 const OUTPUTS = "sites";
+/** The project's files, one row each whose value never changes: listed, it changes when a file
+ * is added or removed, not when one is edited. */
+const PRESENT = "present";
+const PRESENT_DEF = "astro-files";
 
 /** The project's files as the build reads them, every path asked for heard (read or not). */
 function reading(files: FilesApi, heard: Set<string>): FilesApi {
@@ -118,8 +122,17 @@ export function pipeline(target: BuildTarget): BuilderDef[] {
   const config = target.config as AstroConfig;
   return [
     {
+      id: PRESENT_DEF,
+      inputs: [SOURCES],
+      outputs: [PRESENT],
+      run(ctx) {
+        ctx.emit(PRESENT, ctx.key, true);
+      },
+    },
+    {
       id: DEF,
       inputs: [SOURCES],
+      reads: [PRESENT],
       outputs: [OUTPUTS, PROBLEMS],
       async run(ctx) {
         // the config is the site's task; which file it is, a dependency of every task
@@ -181,7 +194,10 @@ export function pipeline(target: BuildTarget): BuilderDef[] {
         } catch (e) {
           reportProblems(ctx, DEF, problemsOf(e, site));
         } finally {
-          // what the build read (or looked for) is what this task depends on
+          // what the build read (or looked for) is what this task depends on; and, as it finds
+          // pages, components and public files by listing folders, which files there are: a file
+          // added or removed builds the site again
+          await ctx.list(PRESENT);
           for (const p of heard)
             if (p && !p.startsWith("node_modules/") && !p.startsWith("app/"))
               await ctx.get(SOURCES, p);
