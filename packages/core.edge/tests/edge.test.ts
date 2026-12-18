@@ -44,6 +44,40 @@ test("an unknown route is a 404", async () => {
   expect((await edge(post("/nowhere", {}), env)).status).toBe(404);
 });
 
+test("a fragment instance has no route of its own: only under a runtime's prefix (statewalker/statewalker-root#736)", async () => {
+  const { env, calls, token } = setup();
+  const reached: string[] = [];
+  const fragments = {
+    getByName: (name: string) => {
+      reached.push(name);
+      return { call: async () => ({}), fetch: async () => new Response("ok") };
+    },
+  };
+  const old = { ...env, FRAGMENT: fragments } as unknown as Env;
+  for (const path of [
+    "/fragments/org.x/list",
+    "/fragment/org.x/list",
+    "/org.x/list",
+    "/ws/fragment/org.x",
+    "/api/fragment/list",
+  ])
+    for (const method of ["GET", "POST"]) {
+      const request = new Request(`http://local${path}`, {
+        method,
+        headers: { authorization: `Bearer ${token}` },
+        ...(method === "GET" ? {} : { body: "{}" }),
+      });
+      expect((await edge(request, old)).status, `${method} ${path}`).toBe(404);
+    }
+  expect([reached, calls]).toEqual([[], []]);
+  // under the prefix: the runtime's `forward`, never the instance itself
+  await edge(get("/runtimes/alice/notes/fragments/org.x/list", token), old);
+  expect(calls.map((c) => [c.name, c.method, c.args[2]])).toEqual([
+    ["alice/notes", "entry", "forward"],
+  ]);
+  expect(reached).toEqual([]);
+});
+
 test("the API needs a token of this platform", async () => {
   const { env, calls } = setup();
   expect((await edge(post("/api/runtime/run", { name: "a/b" }), env)).status).toBe(401);
