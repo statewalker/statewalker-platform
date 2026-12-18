@@ -15,10 +15,12 @@ import {
 } from "@statewalker/core.kernel";
 import type { Note } from "@statewalker/fragment.notes/api";
 import type { Export, ExportJobOutput, ExportJobParams } from "./api.js";
+import { fill, TEXTS } from "./texts.js";
 
 export class ExportFlow extends WorkflowEntrypoint<ExportJobParams> {
   async run(event: WorkflowEvent<ExportJobParams>, step: WorkflowStep): Promise<ExportJobOutput> {
     const { notes, batch, delayMs, version } = event.payload;
+    const texts = event.payload.texts ?? { batch: TEXTS["job.batch"], done: TEXTS["job.done"] };
     const total = notes.length;
     const exported: Note[] = [];
     for (let from = 0; from < total; from += batch) {
@@ -27,7 +29,7 @@ export class ExportFlow extends WorkflowEntrypoint<ExportJobParams> {
       const part = (await step.do(`batch-${from}`, async () => {
         const job = this.env.job;
         if (job?.signal.aborted) throw new JobCancelled(job.id);
-        await job?.log(`Notes ${from + 1} to ${to} of ${total}`);
+        await job?.log(fill(texts.batch, { from: from + 1, to, total }));
         await job?.progress({ done: to, total });
         return notes.slice(from, to);
       })) as Note[];
@@ -35,7 +37,7 @@ export class ExportFlow extends WorkflowEntrypoint<ExportJobParams> {
     }
     const made = (await step.do("keep", async () => {
       const kept = (await this.env.server("add", exported, version, this.env.job?.id)) as Export;
-      await this.env.job?.log(`Exported ${exported.length} notes`);
+      await this.env.job?.log(fill(texts.done, { count: exported.length }));
       if (!total) await this.env.job?.progress({ done: 0, total: 0 });
       return kept;
     })) as Export;

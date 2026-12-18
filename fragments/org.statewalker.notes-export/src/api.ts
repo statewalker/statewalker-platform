@@ -41,12 +41,14 @@ export const MAX_BATCH = 100;
 export const MAX_DELAY_MS = 60_000;
 
 /** What an export job's Workflow ("export") is given: the notes as they were when it started,
- * the batch size, the pause between batches, the version that makes it. */
+ * the batch size, the pause between batches, the version that makes it, and its log's texts in
+ * the interface language (`{from}`, `{to}`, `{total}`; `{count}`). */
 export interface ExportJobParams {
   notes: Note[];
   batch: number;
   delayMs: number;
   version: string;
+  texts?: { batch: string; done: string };
 }
 
 /** What an export job answers once complete: the export it made. */
