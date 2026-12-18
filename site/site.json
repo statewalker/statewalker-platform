@@ -1,0 +1,88 @@
+{
+  "title": "StateWalker Platform",
+  "description": "Applications composed at run time from fragments that work together, built for people and AI agents, on Durable Objects: the same code in a browser tab, on a server, in a mesh of peers and in the cloud.",
+  "url": "https://platform.statewalker.com",
+  "repo": "statewalker/statewalker-platform",
+  "nav": [
+    {
+      "page": "",
+      "label": "Home"
+    },
+    {
+      "label": "The platform",
+      "items": [
+        {
+          "page": "why",
+          "label": "Why"
+        },
+        {
+          "page": "architecture",
+          "label": "Architecture"
+        },
+        {
+          "page": "runs-everywhere",
+          "label": "Runs everywhere"
+        },
+        {
+          "page": "elements",
+          "label": "Elements"
+        },
+        {
+          "page": "compared",
+          "label": "Compared"
+        }
+      ]
+    },
+    {
+      "label": "Modules",
+      "items": [
+        {
+          "page": "modules",
+          "label": "Overview"
+        },
+        {
+          "generated": "modules"
+        },
+        {
+          "generated": "api"
+        }
+      ]
+    },
+    {
+      "page": "build-a-fragment",
+      "label": "Build a fragment"
+    },
+    {
+      "page": "demos",
+      "label": "Demos"
+    }
+  ],
+  "files": {
+    "docs/modules.md": "modules",
+    "fragments/README.md": "modules/fragments",
+    "apps/README.md": "modules/apps"
+  },
+  "sources": [
+    {
+      "base": "packages",
+      "pattern": "*/README.md",
+      "prefix": "modules/core"
+    },
+    {
+      "base": "packages-react",
+      "pattern": "*/README.md",
+      "prefix": "modules/core"
+    },
+    {
+      "base": "fragments",
+      "pattern": "*/README.md",
+      "prefix": "modules/fragments"
+    },
+    {
+      "base": "apps",
+      "pattern": "*/README.md",
+      "prefix": "modules/apps"
+    }
+  ],
+  "generators": ["lib/modules.ts", "lib/api.ts"]
+}
