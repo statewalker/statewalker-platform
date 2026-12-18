@@ -1,23 +1,24 @@
 # @statewalker/core.host.node
 
-Runs an app runtime inside one Node process, for development servers, quick runs and tests: the runtime's cells over stand-ins for Durable Object storage (node:sqlite), answered through the platform's edge. It also gives the `node` files backend, which mounts a directory of the machine, and `testApplication`, which a fragment's own tests run it in.
+Runs an app runtime inside one Node process, for development servers, quick runs and tests: the runtime's Durable Objects on CellB in this process (statewalker/statewalker-root#878), their storage in memory or in a data directory, alarms kept across a restart, answered through the platform's edge. It also gives the `node` files backend, which mounts a directory of the machine, and `testApplication`, which a fragment's own tests run it in.
 
 ## Provides
 
-- `.`: `localHost(catalog, { debug, storage, env, bindings })`, the cells with the Worker's env shape (`RUNTIME` / `FRAGMENT` / `PROFILE` namespaces, every call cloned as RPC does). It returns:
+- `.`: `localHost(catalog, { debug, data, env, bindings })`: the app runtime's three Durable Object classes (`AppRuntimeDO`, `FragmentDO`, `ProfileDO`, over the cells of `@statewalker/core.app-runtime`) run by CellB in this process (`createCellRuntime`, unbundled), with the Worker's env (`RUNTIME` / `FRAGMENT` / `PROFILE` namespaces, every call CellB's RPC). It returns:
   - `fetch(request, peer?)`: the edge; `login(user)`: a token from the development issuer.
   - `connect(runtime, kind?)`: a connection to a runtime's view hub (or its `storage` or `events` connection) over a MessageChannel, unchecked; `connectWith(token, runtime, kind?)`: the same, with the token checked and admitted as the edge would.
   - `api(kind, name, method, ...args)`: a Durable Object called directly, for tests; `env`.
-  - `sleep()`: drops every live cell and keeps the storages; `alarms()` and `runAlarms(now?)`: the alarms of runtimes and of fragment instances (`ctx.alarm`).
+  - `sleep()`: every idle object evicted as workerd evicts it (its writes committed, its instance dropped; the next call wakes it from storage); `alarms()` and `runAlarms(now?)`: the alarms of runtimes and of fragment instances (`ctx.alarm`), which CellB also fires by itself when they come.
+  - `disk("<kind>:<name>")`: an object's SQL storage, for tests that look under the cells; `close()`: the host stops, its data directory stays.
   - `bindings`: the host bindings it gives the fragments that declare them (core.kernel `HostBindings`); none by default, as the in-process host has no Worker Loader of its own.
-  - Storages are in memory by default; `storage` keeps them elsewhere (in files, with `@statewalker/devkit.app-shell.node`'s `fileDoStorages`).
+  - Each object's storage is CellB's `ctx.storage` (node:sqlite): in memory by default, or with `data` one file per object in that directory, so a host started again over it has every profile, mount, runtime and instance, and fires their alarms.
 - `./testing`: `testApplication(fragments, { owner, settings, offered })`, a fragment's test application: a minimal application of the given fragments (the one under test and what it requires) in an app runtime of this host, driven through the edge as its owner (`call`, `run`) or as another user it is shared with (`callAs`, `runAs`), with `connect(user)` (a member's subscriber connection) and `sleep()`.
 - `./backends`: importing it registers the `node` files backend, a Mount in a directory of the machine (`{ backend: "node", root: "/abs/dir" }`), and its watcher: `fs.watch` over the directory, recursive, reporting the paths changed outside the runtime in batches (`WATCH_BATCH_MS`). The host itself registers no fragment's backend.
 
 ## Requires
 
 - `@statewalker/core.app-runtime` (the cells), `@statewalker/core.edge` (its `fetch`), `@statewalker/core.kernel` (`Catalog`), `@statewalker/core.access` and `@statewalker/webrun-biscuit` (the gateway's keys).
-- `@statewalker/db-sqlite-do` (its fake: node:sqlite with Durable Objects' limits) and `@statewalker/webrun-files-node` (the `node` backend).
+- `@statewalker/cellb` (the Durable Objects' runtime and its node:sqlite storage), `@statewalker/db-sqlite-do` (the storage's type) and `@statewalker/webrun-files-node` (the `node` backend).
 - Node with `node:sqlite`.
 
 ## Use
@@ -43,7 +44,7 @@ An application's `src/hosts/entry-node.ts` and its tests start the host itself w
 
 Node, `pnpm test`; most of the applications' tests run on this host too.
 
-- `tests/local-host.test.ts`: a runtime is created and runs a command through the edge, and `sleep` keeps its state; `./backends` registers only the node backend; a fragment instance's alarm wakes it after an eviction and fires by itself; a server half keeps tables of its own in its own SQL storage.
+- `tests/local-host.test.ts`: a runtime is created and runs a command through the edge, and `sleep` keeps its state; `./backends` registers only the node backend; a fragment instance's alarm wakes it after an eviction, fires by itself, and, set before a restart of the host over its data directory, fires after it (statewalker/statewalker-root#878); a server half keeps tables of its own in its own SQL storage.
 - `tests/testing.test.ts`: a test application runs only the fragments it is given, through their commands, and keeps its data across a sleep.
 - `tests/instance-events.test.ts`: an instance's `ctx.emit` reaches `f.on`; a file written outside a `node` storage is reported by its watcher; a backend with no watcher answers undefined; `proposeInstall` records proposals until the owner installs or blocks them.
 - `tests/agent-exposure.test.ts`, `tests/agent-rules.test.ts`: an agent's token runs only the commands exposed to agents, at the entry and in process; a fragment's default hides `.git` from agents, the owner's rule for agents grants it, and an agent never administers the runtime.

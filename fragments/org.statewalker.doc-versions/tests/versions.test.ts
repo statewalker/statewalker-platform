@@ -204,14 +204,15 @@ describe("versions", () => {
 test("versions persist: another host on the same storage lists them", async () => {
   const dir = folder();
   put(dir, "report.docx", docx("Hello"));
-  const storage = disk();
-  const first = await start([onDisk(dir)], [], storage);
+  const data = disk();
+  const first = await start([onDisk(dir)], [], data);
   const kept = await first.ok<{ id: string }>(first.alice, SaveVersion, {
     uri: DOC,
     message: "kept",
   });
   // a new host process, its Durable Objects' storages on the same disk
-  const second = await start([onDisk(dir)], [], storage);
+  await first.h.close();
+  const second = await start([onDisk(dir)], [], data);
   const { versions } = await second.ok<{ versions: Version[] }>(second.alice, ListVersions, {
     uri: DOC,
   });

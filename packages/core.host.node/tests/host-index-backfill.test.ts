@@ -2,7 +2,6 @@
 // created before that index existed is not in it: it lists itself once it wakes (#316).
 
 import { type Application, defineFragment, newCatalog } from "@statewalker/core.kernel";
-import { newFakeDoStorage } from "@statewalker/db-sqlite-do/fake";
 import { expect, test } from "vitest";
 import { localHost } from "../src/index.js";
 
@@ -11,22 +10,13 @@ const app: Application = { id: "org.example.app.f", version: "1.0.0", fragments:
 const RT = "alice/old";
 
 test("a runtime missing from its users' index (made before #315) lists itself when it wakes", async () => {
-  const disks = new Map<string, ReturnType<typeof newFakeDoStorage>>();
-  const storage = (key: string) => {
-    let disk = disks.get(key);
-    if (!disk) {
-      disk = newFakeDoStorage();
-      disks.set(key, disk);
-    }
-    return disk;
-  };
-  const h = localHost(newCatalog([app], [f]), { storage });
+  const h = localHost(newCatalog([app], [f]));
   await h.api("runtime", RT, "create", { id: RT, owner: "alice", application: app.id });
   await h.api("runtime", RT, "share", "bob", "viewer");
   // as it was before #315: no profile lists it, and the runtime never indexed itself
   await h.api("profile", "alice", "unlistRuntime", RT);
   await h.api("profile", "bob", "unlistRuntime", RT);
-  disks.get(`runtime:${RT}`)?.sql.exec("DELETE FROM kv WHERE k = 'indexed'");
+  h.disk(`runtime:${RT}`)?.sql.exec("DELETE FROM kv WHERE k = 'indexed'");
   h.sleep();
   const reachable = async (user: string) => {
     const token = await h.login(user);

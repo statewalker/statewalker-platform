@@ -5,7 +5,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { expect, test } from "vitest";
-import { copyAssets, fileDoStorages, webInputs } from "../src/index.js";
+import { copyAssets, webInputs } from "../src/index.js";
 
 const fragment = (assets?: string[]) => ({ id: "org.example.f", assets }) as never;
 
@@ -30,16 +30,6 @@ test("a multi-locale sidecar's assets are copied from their locale's folder", ()
   copyAssets(from, fragment(["de/a.svg"]), to);
   expect(readFileSync(`${to}/de/a.svg`, "utf8")).toBe("<svg de/>");
   expect(() => copyAssets(from, fragment([]), to)).toThrow(/not declared de\/a\.svg/);
-});
-
-test("a Durable Object's storage in a file keeps its rows when opened again", () => {
-  const dir = mkdtempSync(`${tmpdir()}/do-`);
-  mkdirSync(dir, { recursive: true });
-  const first = fileDoStorages(dir)("runtime:alice/files");
-  first.sql.exec("CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT)");
-  first.sql.exec("INSERT INTO kv VALUES (?, ?)", "a", "1");
-  const again = fileDoStorages(dir)("runtime:alice/files");
-  expect(again.sql.exec("SELECT v FROM kv WHERE k = ?", "a").toArray()).toEqual([{ v: "1" }]);
 });
 
 test("the page's inputs: each client half, and the entries it declares beside it", () => {
