@@ -85,11 +85,34 @@ export async function fileSyncScenario(browser: Browser, data: string, shots?: s
     await a.getByText("This device: peer-alice").first().waitFor();
     await field(a, "Folder (resource://…)").fill("resource://notes/trip");
     await field(a, "Peer id").fill("peer-bob");
+    // Mode is a choice of two, Write picked (#371)
+    const mode = a.getByRole("radiogroup", { name: "Mode" }).first();
+    if ((await mode.getByRole("radio").count()) !== 2)
+      throw new Error("Mode is not a choice of two");
+    await mode.getByRole("radio", { name: /^Write/ }).check();
     await press(a, "Share");
     const made = a.getByText(/^httpeers:\/\/peer-alice\//).first();
     await made.waitFor();
     const link = (await made.textContent())?.trim() ?? "";
     console.log("   the link shows once on her view");
+    // the link wraps inside its panel and copies with one press; the outcome sits by the share
+    // form, not under the join form (#370, #371)
+    const [box, panel] = await Promise.all([
+      made.boundingBox(),
+      a.locator("[data-panel]").filter({ has: made }).first().boundingBox(),
+    ]);
+    if (!box || !panel || box.x + box.width > panel.x + panel.width + 1)
+      throw new Error("the share link runs past its panel");
+    await a.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await a.getByRole("button", { name: "Copy Share link" }).click();
+    await a.getByRole("button", { name: "Copied" }).waitFor();
+    if ((await a.evaluate(() => navigator.clipboard.readText())) !== link)
+      throw new Error("Copy did not put the link on the clipboard");
+    const outcome = a.getByText("resource://notes/trip → peer-bob", { exact: true }).first();
+    const join = await field(a, "Share link").boundingBox();
+    const at = await outcome.boundingBox();
+    if (!at || !join || at.y > join.y) throw new Error("the Share's outcome is not by its form");
+    console.log("   Mode a choice, the link wrapped with a Copy button, the outcome by the share");
     await a.screenshot({ path: `${data}/file-sync-alice-shared.png` });
     if (shots) await a.screenshot({ path: `${shots}/2-alice-shared.png` });
 

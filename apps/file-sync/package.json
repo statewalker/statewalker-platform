@@ -25,6 +25,7 @@
     "@statewalker/core.workbench.view-shadcn": "workspace:^",
     "@statewalker/devkit.app-shell.node": "workspace:^",
     "@statewalker/fragment.file-sync": "workspace:^",
+    "@statewalker/fragment.file-sync.l10n": "workspace:^",
     "@statewalker/fragment.git": "workspace:^",
     "@statewalker/fragment.git.l10n": "workspace:^",
     "@statewalker/fragment.peershare": "workspace:^",

@@ -35,6 +35,7 @@
     "@statewalker/fragment.chat": "workspace:^",
     "@statewalker/fragment.chat.l10n": "workspace:^",
     "@statewalker/fragment.file-sync": "workspace:^",
+    "@statewalker/fragment.file-sync.l10n": "workspace:^",
     "@statewalker/fragment.git": "workspace:^",
     "@statewalker/fragment.git.l10n": "workspace:^",
     "@statewalker/fragment.markdown": "workspace:^",

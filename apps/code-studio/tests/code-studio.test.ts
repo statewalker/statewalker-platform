@@ -57,6 +57,7 @@ test("the code studio: explorer and editors, builders and the previewer, chats, 
       "org.statewalker.git",
       "org.statewalker.search",
       "org.statewalker.peershare",
+      "org.statewalker.file-sync",
     ].includes(id);
     expect(catalog.fragments.has(sidecar), sidecar).toBe(exists);
   }
