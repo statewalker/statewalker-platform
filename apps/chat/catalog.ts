@@ -12,6 +12,8 @@ import markdown from "@statewalker/fragment.markdown";
 import markdownTexts from "@statewalker/fragment.markdown.l10n";
 import modelProxy from "@statewalker/fragment.model-proxy";
 import pdf from "@statewalker/fragment.pdf";
+import search from "@statewalker/fragment.search";
+import searchTexts from "@statewalker/fragment.search.l10n";
 import wiki from "@statewalker/fragment.wiki";
 import wikiTexts from "@statewalker/fragment.wiki.l10n";
 import explorer from "@statewalker/system.explorer";
@@ -33,6 +35,7 @@ export const catalog = newCatalog(
     markdown,
     modelProxy,
     pdf,
+    search,
     wiki,
     explorer,
     files,
@@ -41,6 +44,7 @@ export const catalog = newCatalog(
     chatTexts,
     imageTexts,
     markdownTexts,
+    searchTexts,
     wikiTexts,
     explorerTexts,
     filesTexts,

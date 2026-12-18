@@ -5,6 +5,7 @@
 // client half draws it; its actions run the wiki's commands, and a failure shows as `status`.
 
 import { viewType } from "@statewalker/core.kernel";
+import { GetBlock } from "@statewalker/fragment.search/api";
 import { OpenResource } from "@statewalker/system.files/api";
 import {
   type Answer,
@@ -103,10 +104,13 @@ export const views = (f: Link) => [
         const found = citationsOf(object.data).find((c) => c.cite === input.cite);
         if (!found) return;
         // as the caller: a section they may not read is not shown
-        const section = await f
-          .for(scope.caller)
-          .server.section(found.wiki, found.path, found.section);
-        object.data.source = section ?? null;
+        const { block } = await scope.runtime.run(GetBlock, {
+          uri: found.uri,
+          key: found.section,
+        });
+        object.data.source = block
+          ? { ...found, startLine: block.startLine, endLine: block.endLine, text: block.text }
+          : null;
       },
       async save({ object, scope }) {
         const answer = object.data.answer as Answer | null;

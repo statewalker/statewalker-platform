@@ -1,28 +1,19 @@
-// How a wiki indexes itself (wiki.core's scan, without its LLM stages): its files are read through
-// its project's FilesApi (the files fragment's `ProjectFiles`) as the runtime, so the index is the
-// same whoever used it last; what each caller may read is decided at search (`access.check`). A
-// file whose mtime and size are unchanged is not read again, one whose text hashes the same is not
-// split again, and a file gone leaves the index. Each wiki is a top-level folder of a project.
+// The wikis (wiki.core's scan, without its LLM stages): each top-level folder of a project is a
+// wiki. Its index is the search fragment's (statewalker/statewalker-root#862): one index per
+// project, fed by the change stream, filtered per caller; a wiki is searched, counted and indexed
+// again as the files under its folder.
 
-import type { Workspace } from "@statewalker/core.kernel";
+import type { CommandScope, Workspace } from "@statewalker/core.kernel";
+import { Reindex, Status } from "@statewalker/fragment.search/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
-import { type FilesApi, readText } from "@statewalker/webrun-files";
 import type { IndexReport } from "./api.js";
-import { hashOf, indexable, sectionsOf } from "./index-core.js";
-import type { Link } from "./server.js";
-
-/** The largest file indexed, and the most files a wiki indexes. */
-const MAX_SIZE = 2 * 1024 * 1024;
-const MAX_FILES = 2000;
 
 export interface WikiRef {
   /** `<project>/<folder>`. */
   id: string;
+  /** Its folder: `resource://<project>/<folder>`. */
   uri: string;
   title: string;
-  files: FilesApi;
-  /** Its folder in its project's FilesApi: "/<folder>". */
-  folder: string;
 }
 
 const isDot = (name: string) => name.startsWith(".");
@@ -40,8 +31,6 @@ export async function wikisOf(workspace: Workspace): Promise<WikiRef[]> {
           id: `${root.replace(/^resource:\/\//, "")}/${e.name}`,
           uri: `${root}/${e.name}`,
           title: e.name,
-          files,
-          folder: `/${e.name}`,
         });
   }
   return found.sort((a, b) => a.id.localeCompare(b.id));
@@ -57,65 +46,31 @@ export async function pick(workspace: Workspace, wiki?: string): Promise<WikiRef
   return found;
 }
 
-interface WikiFile {
-  /** In the wiki: "faq/sky.txt". */
-  path: string;
-  mtime: number;
-  size: number;
-}
-
-/** A wiki's indexable files, recursively, dot folders skipped. */
-async function filesOf(wiki: WikiRef): Promise<WikiFile[]> {
-  const found: WikiFile[] = [];
-  const prefix = `${wiki.folder}/`;
-  for await (const e of wiki.files.list(wiki.folder, { recursive: true })) {
-    if (e.kind !== "file" || found.length >= MAX_FILES) continue;
-    const full = e.path.startsWith("/") ? e.path : `/${e.path}`;
-    if (!full.startsWith(prefix)) continue;
-    const path = full.slice(prefix.length);
-    if (indexable(path) && e.size <= MAX_SIZE)
-      found.push({ path, mtime: e.lastModified, size: e.size });
-  }
-  return found.sort((a, b) => a.path.localeCompare(b.path));
-}
-
-/** Brings one wiki's index up to date with its files. */
-export async function refresh(f: Link, wiki: WikiRef, force = false): Promise<IndexReport> {
-  // the runtime's own work: the index is not the caller's
-  const server = f.server;
-  const [files, stored] = await Promise.all([filesOf(wiki), server.docs(wiki.id)]);
-  const known = new Map(stored.map((d) => [d.path, d]));
-  const report: IndexReport = {
+/** Brings a wiki's part of the search index up to date with its files, as the caller. */
+export async function refresh(
+  scope: CommandScope,
+  wiki: WikiRef,
+  force = false,
+): Promise<IndexReport> {
+  const { indexes } = await scope.runtime.run(Reindex, { under: wiki.uri, force });
+  const sum = (key: "documents" | "added" | "updated" | "removed") =>
+    indexes.reduce((n, r) => n + r[key], 0);
+  return {
     id: wiki.id,
-    documents: files.length,
-    added: 0,
-    updated: 0,
-    removed: 0,
+    documents: sum("documents"),
+    added: sum("added"),
+    updated: sum("updated"),
+    removed: sum("removed"),
   };
-  for (const file of files) {
-    const before = known.get(file.path);
-    known.delete(file.path);
-    if (!force && before && before.mtime === file.mtime && before.size === file.size) continue;
-    const text = await readText(wiki.files, `${wiki.folder}/${file.path}`);
-    const hash = hashOf(text);
-    if (!force && before?.hash === hash) {
-      // touched, not changed: its new mtime only
-      await server.touch(wiki.id, file.path, file.mtime, file.size);
-      continue;
-    }
-    await server.put(wiki.id, {
-      path: file.path,
-      hash,
-      mtime: file.mtime,
-      size: file.size,
-      sections: sectionsOf(file.path, text),
-    });
-    if (before) report.updated++;
-    else report.added++;
-  }
-  const gone = [...known.keys()];
-  if (gone.length) await server.remove(wiki.id, gone);
-  report.removed = gone.length;
-  await server.scanned(wiki.id, Date.now());
-  return report;
+}
+
+/** What the search index holds of a wiki, as the caller sees it. */
+export async function statsOf(scope: CommandScope, wiki: WikiRef) {
+  const { indexes } = await scope.runtime.run(Status, { under: wiki.uri });
+  const indexed = indexes[0]?.indexed;
+  return {
+    documents: indexes.reduce((n, i) => n + i.documents, 0),
+    sections: indexes.reduce((n, i) => n + i.blocks, 0),
+    ...(indexed ? { indexed } : {}),
+  };
 }

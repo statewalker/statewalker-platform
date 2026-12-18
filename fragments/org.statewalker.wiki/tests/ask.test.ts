@@ -11,6 +11,7 @@ import assistant from "@statewalker/fragment.assistant";
 import chat from "@statewalker/fragment.chat";
 import modelProxy from "@statewalker/fragment.model-proxy";
 import { SetProviderKey } from "@statewalker/fragment.model-proxy/api";
+import search from "@statewalker/fragment.search";
 import files from "@statewalker/system.files";
 import { WriteFile } from "@statewalker/system.files/api";
 import l10n from "@statewalker/system.l10n";
@@ -30,7 +31,7 @@ import wiki from "../src/index.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;
-const fragments = () => [l10n, workbench, files, modelProxy, assistant, chat, wiki];
+const fragments = () => [l10n, workbench, files, search, modelProxy, assistant, chat, wiki];
 const KEY = "not-a-real-provider-key";
 const ENDPOINT = "org.statewalker.model-proxy/endpoint";
 

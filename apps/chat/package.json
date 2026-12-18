@@ -34,6 +34,8 @@
     "@statewalker/fragment.markdown.l10n": "workspace:^",
     "@statewalker/fragment.model-proxy": "workspace:^",
     "@statewalker/fragment.pdf": "workspace:^",
+    "@statewalker/fragment.search": "workspace:^",
+    "@statewalker/fragment.search.l10n": "workspace:^",
     "@statewalker/fragment.wiki": "workspace:^",
     "@statewalker/fragment.wiki.l10n": "workspace:^",
     "@statewalker/system.explorer": "workspace:^",
