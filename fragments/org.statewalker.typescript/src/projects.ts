@@ -118,10 +118,9 @@ async function librariesFor(workspace: Workspace, tsconfig: string | undefined) 
     );
   }
   const libs = await base;
-  const options = (await typescript()).compilerOptionsOf(tsconfig);
-  const wanted = (options.lib ?? [])
-    .map((l) => l.split("/").pop() ?? l)
-    .filter((l) => !libs.has(l));
+  const service = await typescript();
+  // the libraries the options name, else the target's default (`libsOf`), beyond those loaded
+  const wanted = service.libsOf(service.compilerOptionsOf(tsconfig)).filter((l) => !libs.has(l));
   if (!wanted.length) return libs;
   const more = await loadLibs(loader, wanted);
   return new Map([...libs, ...more]);

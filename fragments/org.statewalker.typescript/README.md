@@ -64,7 +64,8 @@ An application lists the fragment in its catalog, and its host's entry gives the
   - a member a file is hidden from, through an import. Its type, documentation, exports and file appear in no diagnostic, quick info, definition or completion. The owner gets them all, which shows the probes ask the right questions. A direct request for the file is refused exactly as a missing file is;
   - an agent's path rules, and completions not offered to an agent;
   - a stranger;
-  - a host without libraries.
+  - a host without libraries;
+  - a `tsconfig.json` with a target and no `lib` (that target's libraries), and with a `lib`.
 - `tests/editor.test.ts`: the editor on a test application (`core.host.node/testing`'s `testApplication`). A TypeScript file opens in it and saves; JavaScript and JSX open in it while JSON keeps the text editor; a member who may only read cannot save.
 - `tests/client.test.ts` (jsdom): completions, problems, hover and definitions through a fake runtime; failures as nothing; the component's draft and Mod-S.
 - `tests/workerd.test.ts`: the test application bundled as a Worker (Rolldown, minified), its gzipped size within Cloudflare's limit, and under `workerd serve` with the libraries fetched from the loopback. It covers symbols, diagnostics and definitions, a member's hidden file, and an agent.
