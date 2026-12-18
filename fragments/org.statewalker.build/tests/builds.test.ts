@@ -505,6 +505,8 @@ async function kept() {
   ]);
   await app.write(app.bob, `${SITE}/q3.txt`, "bob's\n");
   await until(async () => (await problems(app, app.alice)).length > 0);
+  // the build settled (its record saved): Build waits for the run under way
+  await app.ok(app.alice, Build, { project: "site" });
   return app;
 }
 
