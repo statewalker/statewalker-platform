@@ -32,7 +32,8 @@ export const EXPECTED: readonly ExpectedFailure[] = [
     outcome: "fails",
     error: /no isolating loader/,
     reason:
-      "The fragment's server half runs process code without a step budget (statewalker-fsm#115): " +
+      "The fragment's server half runs process code without a step budget (statewalker-fsm#115, " +
+      "statewalker-platform#447): " +
       "it gives no isolating loader (`ScenarioHost.budgetLoader`). Neither do the hosts: workerd's " +
       "open-source server and CellB enforce no Worker's CPU limits, and a browser measures no CPU " +
       "time.",
@@ -55,7 +56,7 @@ export const EXPECTED: readonly ExpectedFailure[] = [
     outcome: "fails",
     error: /liar\.txt is longer than the 4 bytes declared/,
     reason:
-      "The instance's `sqlite` storage (@statewalker/webrun-files-sqlite) compresses what it " +
+      "The instance's `sqlite` storage (@statewalker/webrun-files-sqlite, webrun-files#84) compresses what it " +
       "writes through the runtime's CompressionStream; on workerd, an error the written content " +
       "throws crosses that native stream as a copy (its name, code and message, but no longer its " +
       "class), so the engine's upload check (`instanceof FileTransferError`) sees another error " +
