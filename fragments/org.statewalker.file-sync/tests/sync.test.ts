@@ -1,0 +1,153 @@
+// Two peers share a folder and see each other's changes (statewalker/statewalker-root#861's
+// acceptance), through the commands, over HTTPeers: Alice shares a project folder with Bob's
+// machine; Bob joins it into a folder of his own runtime; each one's changes reach the other by
+// Bob's sync (commit, pull with a merge, push), and a change both made to one line is a conflict
+// left for a person, never overwritten. Who may sync what: only the share's peer, only with its
+// grant, only what its mode allows, and nothing once the share ends.
+
+import { afterEach, expect, test } from "vitest";
+import { Join, ListSync, ServeRead, ShareProject, Sync, Unshare } from "../src/api.js";
+import { type Machine, mesh } from "./app.js";
+
+const SHARED = "resource://notes/shared";
+const JOINED = "resource://notes/from-alice";
+let stop: (() => Promise<void>) | undefined;
+afterEach(async () => {
+  await stop?.();
+  stop = undefined;
+});
+
+async function shared(mode: "read" | "write" = "write") {
+  const m = await mesh();
+  stop = m.stop;
+  const { alice } = m;
+  await alice.write(`${SHARED}/.project/manifest.json`, JSON.stringify({ name: "Shared" }));
+  await alice.write(`${SHARED}/a.md`, "# A\n\none\n");
+  const { share, link } = (await alice.run(ShareProject, {
+    project: SHARED,
+    peer: "peer-bob",
+    mode,
+  })) as { share: { id: string }; link: string };
+  return { ...m, share, link };
+}
+
+const sync = (who: Machine, project = JOINED) => who.run(Sync, { project });
+
+test("Bob joins Alice's folder, and each sees the other's changes", async () => {
+  const { alice, bob, link } = await shared();
+  expect(link).toMatch(/^httpeers:\/\/peer-alice\/alice\/test\/[a-z0-9]+#.+/);
+  const joined = await bob.run(Join, { link, project: JOINED });
+  expect(joined).toMatchObject({ pulled: true, conflicts: [] });
+  expect(await bob.read(`${JOINED}/a.md`)).toBe("# A\n\none\n");
+  expect(await bob.read(`${JOINED}/.project/manifest.json`)).toContain("Shared");
+
+  // Bob's change reaches Alice's folder
+  await bob.write(`${JOINED}/b.md`, "from bob\n");
+  const pushed = await sync(bob);
+  expect(pushed).toMatchObject({ committed: true, pushed: true, conflicts: [] });
+  expect(await alice.read(`${SHARED}/b.md`)).toBe("from bob\n");
+
+  // Alice's change reaches Bob's on his next sync
+  await alice.write(`${SHARED}/a.md`, "# A\n\none, by alice\n");
+  await sync(bob);
+  expect(await bob.read(`${JOINED}/a.md`)).toBe("# A\n\none, by alice\n");
+
+  // both change different files at once: the sync merges them, on both sides
+  await alice.write(`${SHARED}/c.md`, "alice's c\n");
+  await bob.write(`${JOINED}/d.md`, "bob's d\n");
+  expect(await sync(bob)).toMatchObject({ pulled: true, pushed: true, conflicts: [] });
+  expect(await bob.read(`${JOINED}/c.md`)).toBe("alice's c\n");
+  expect(await alice.read(`${SHARED}/d.md`)).toBe("bob's d\n");
+
+  // the list says what is shared and joined, never the grant
+  const listA = (await alice.run(ListSync)) as Record<string, unknown>;
+  expect(listA).toMatchObject({
+    self: "peer-alice",
+    shares: [{ project: SHARED, peer: "peer-bob" }],
+  });
+  const listB = (await bob.run(ListSync)) as Record<string, unknown>;
+  expect(listB).toMatchObject({ joined: [{ project: JOINED, peer: "peer-alice" }] });
+  expect(JSON.stringify(listB)).not.toContain(link.split("#")[1]);
+});
+
+test("a line both changed is a conflict left for a person: nothing is overwritten or pushed", async () => {
+  const { alice, bob, link } = await shared();
+  await bob.run(Join, { link, project: JOINED });
+  await alice.write(`${SHARED}/a.md`, "# A\n\nalice's line\n");
+  await bob.write(`${JOINED}/a.md`, "# A\n\nbob's line\n");
+  const r = (await sync(bob)) as { conflicts: string[]; pushed: boolean };
+  expect(r.conflicts).toEqual(["a.md"]);
+  expect(r.pushed).toBe(false);
+  const text = await bob.read(`${JOINED}/a.md`);
+  expect(text).toContain("alice's line");
+  expect(text).toContain("bob's line");
+  expect(await alice.read(`${SHARED}/a.md`)).toBe("# A\n\nalice's line\n");
+  // Bob resolves it; his next sync pushes the resolution
+  await bob.write(`${JOINED}/a.md`, "# A\n\nboth lines\n");
+  expect(await sync(bob)).toMatchObject({ pushed: true, conflicts: [] });
+  expect(await alice.read(`${SHARED}/a.md`)).toBe("# A\n\nboth lines\n");
+});
+
+test("a read share pulls, and refuses a push", async () => {
+  const { alice, bob, link } = await shared("read");
+  await bob.run(Join, { link, project: JOINED });
+  expect(await bob.read(`${JOINED}/a.md`)).toBe("# A\n\none\n");
+  await bob.write(`${JOINED}/b.md`, "from bob\n");
+  await expect(sync(bob)).rejects.toThrow(/push/i);
+  await expect(alice.read(`${SHARED}/b.md`)).rejects.toThrow();
+});
+
+test("only the share's peer, with its grant: not another member of the mesh, not without it", async () => {
+  const { bob, carol, link, links } = await shared();
+  // Carol got Bob's link: her machine is not the one the grant names
+  await expect(carol.run(Join, { link, project: JOINED })).rejects.toThrow();
+  // Bob's grant runs nothing else on Alice's runtime
+  const [url, grant] = link.split("#") as [string, string];
+  const path = new URL(url.replace(/^httpeers:/, "http:")).pathname;
+  const [, user, name, share] = path.split("/");
+  const call = (command: string, args: object) =>
+    links["peer-bob"]?.fetch(
+      "peer-alice",
+      new Request(`http://local/runtimes/${user}/${name}/api/run`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${grant}` },
+        body: JSON.stringify({ args: [command, args] }),
+      }),
+    );
+  expect((await call("system.files/list", { uri: "resource://notes" }))?.status).toBe(403);
+  const refs = await call(ServeRead.id, {
+    share,
+    method: "GET",
+    path: "/info/refs",
+    query: { service: "git-upload-pack" },
+  });
+  expect(refs?.status).toBe(200);
+  // another share's id with this grant: none
+  const other = await call(ServeRead.id, {
+    share: "nope",
+    method: "GET",
+    path: "/info/refs",
+    query: { service: "git-upload-pack" },
+  });
+  expect(other?.status).toBe(404);
+  await bob.run(Join, { link, project: JOINED });
+});
+
+test("an ended share answers nothing", async () => {
+  const { alice, bob, link, share } = await shared();
+  await bob.run(Join, { link, project: JOINED });
+  await alice.run(Unshare, { id: share.id });
+  await bob.write(`${JOINED}/b.md`, "late\n");
+  await expect(sync(bob)).rejects.toThrow();
+  await expect(alice.read(`${SHARED}/b.md`)).rejects.toThrow();
+});
+
+test("only the owner shares; no command but the list is an agent's", async () => {
+  const { alice } = await shared();
+  await alice.call("share", "dave", "editor");
+  await expect(
+    alice.runAs("dave", ShareProject, { project: SHARED, peer: "peer-dave" }),
+  ).rejects.toThrow();
+  const tools = ((await alice.call("tools")) as { name: string }[]).map((t) => t.name);
+  expect(tools.filter((t) => t.includes("file-sync"))).toEqual(["org_statewalker_file-sync__list"]);
+});

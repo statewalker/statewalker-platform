@@ -1,0 +1,25 @@
+// The Sync view's texts, in English: the keys the L10n adapter translates.
+
+export const TEXTS: Record<string, string> = {
+  title: "File sync",
+  self: "This device:",
+  offline: "This device is on no mesh: nothing can be shared or joined.",
+  shares: "Shared with peers",
+  "shares.none": "Nothing shared yet.",
+  joined: "Joined from peers",
+  "joined.none": "Nothing joined yet.",
+  project: "Folder (resource://…)",
+  peer: "Peer id",
+  mode: "Mode (read or write)",
+  "mode.read": "pulls only",
+  "mode.write": "pulls and pushes",
+  share: "Share",
+  unshare: "Unshare",
+  link: "Share link",
+  folder: "Into folder (resource://…)",
+  join: "Join",
+  sync: "Sync",
+  leave: "Leave",
+  synced: "In sync.",
+  conflicts: "Conflicts to resolve:",
+};
