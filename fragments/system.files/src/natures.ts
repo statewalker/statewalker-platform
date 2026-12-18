@@ -8,7 +8,7 @@
 // lacks them, are the project's `missing`, which the commands propose to the owner
 // (`RuntimeApi.proposeInstall`): nothing is installed here.
 
-import type { Project, Workspace } from "@statewalker/core.kernel";
+import type { CommandScope, Project, Workspace } from "@statewalker/core.kernel";
 import { Access, command } from "@statewalker/core.kernel";
 import type { FilesApi } from "@statewalker/webrun-files";
 import {
@@ -87,19 +87,35 @@ const detect = (ws: Workspace, files: ProjectListing) =>
 const ownerOf = (nature: string) => nature.split("/")[0] ?? nature;
 
 export const natures = () => {
-  /** project URI -> its detection, for a change version and a registry revision */
-  const detected = new Map<string, { version: number; revision: number; ids: string[] }>();
+  type Detection = { version: number; revision: number; ids: string[] };
+  /** project URI -> its detection over all its files (the runtime's own view), for a change
+   * version and a registry revision */
+  const detected = new Map<string, Detection>();
+  /** per caller's compiled rules (the runtime keeps one per subject): their own detections, over
+   * what they see (a hidden file shows no nature) */
+  const callers = new WeakMap<(uri: string) => unknown, Map<string, Detection>>();
 
-  const describe: Describe = async (mount: Project, found, fields) => {
+  const describe: Describe = async (mount: Project, found, fields, caller) => {
     const ws = mount.workspace;
     const uri = found.path ? `${mount.root}/${found.path}` : mount.root;
     const version = ws.require(ProjectChanges).version(uri);
     const revision = ws.registry.revision;
-    let hit = detected.get(uri);
+    let cache = detected;
+    if (caller) {
+      const rules = ws.require(Access).of({ caller });
+      cache = callers.get(rules) ?? new Map();
+      callers.set(rules, cache);
+    }
+    let hit = cache.get(uri);
     if (!hit || hit.version !== version || hit.revision !== revision) {
-      const files = await listing(mount.require(ProjectFiles).files, `/${found.path}`);
-      hit = { version, revision, ids: detect(ws, files) };
-      detected.set(uri, hit);
+      const files = caller
+        ? (() => {
+            const at = locate({ workspace: ws, caller } as CommandScope, uri);
+            return listing(at.files, at.path);
+          })()
+        : listing(mount.require(ProjectFiles).files, `/${found.path}`);
+      hit = { version, revision, ids: detect(ws, await files) };
+      cache.set(uri, hit);
     }
     const on = switches(fields.natures);
     const ids = [
