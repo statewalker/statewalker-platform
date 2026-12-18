@@ -138,11 +138,10 @@ catalogs:
     "react": ">=18"
     "react-dom": ">=18"
   # The platform's versions where they differ from the default catalog (statewalker-root#759):
-  # CellB 0.26, webrun-biscuit 0.3 and Biome 2.6 (its suppressions name 2.6 rules) are what it runs
-  # on; the default entries serve the rest of the repository.
+  # CellB 0.26 and webrun-biscuit 0.3 are what it runs on; the default entries serve the rest of
+  # the repository.
   # Each moves to the default catalog once nothing needs the older line.
   platform:
-    "@biomejs/biome": 2.6.11
     "@statewalker/cellb": 0.26.0
     "@statewalker/webrun-biscuit": ^0.3.1
     "@types/node": ^24.19.5
