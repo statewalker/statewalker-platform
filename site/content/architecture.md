@@ -138,8 +138,10 @@ Everything else is a fragment ([Modules](/modules/)).
 
 Some work outlives a request: a build, an import, an agent's long task. The platform has decided
 how these run: as Workflows, Cloudflare's durable steps, started by a fragment and listed by the
-runtime (statewalker-root ADR `2026-12-18-jobs-as-workflows`). That is not built on `main` yet.
-Today the one fragment with long work, the build system, runs its builds in the app runtime, one
-at a time per builder and project, and moves to Workflows when they land.
+runtime (statewalker-root ADR `2026-12-18-jobs-as-workflows`). Part of it is on `main`: workerd's
+and Cloudflare's configurations run a Worker's Workflows (`core.host.workerd`), and a fragment can
+declare host bindings its server half needs, such as a Worker Loader. A fragment's own
+`ctx.workflows` is not there yet. Until it is, the one fragment with long work, the build system,
+runs its builds in the app runtime, one at a time per builder and project.
 
 Next: [where it runs](/runs-everywhere/).
