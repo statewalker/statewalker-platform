@@ -9,7 +9,7 @@ import { runOn, useModel } from "@statewalker/core.workbench.view-shadcn";
 import { Badge, Button, Checkbox, Input, Label, Textarea } from "@statewalker/ui.view.shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useRef, useState } from "react";
-import { ID, type OfferedCommand, SANDBOX_VIEW, ShowSandbox } from "../src/api.js";
+import { ID, type OfferedCommand, SANDBOX_VIEW } from "../src/api.js";
 import { EMPTY_GRANT, type SandboxGrant as Grant } from "../src/grant.js";
 import { createSandboxBroker, type SandboxBroker } from "./broker.js";
 import { openSandboxFrame, type SandboxFrame } from "./frame.js";
@@ -213,8 +213,8 @@ export function activate(renderer: ClientRenderer): void {
   });
 }
 
-/** Keeps what the page gives (its `narrow`), and opens the sandbox view. */
+/** Keeps what the page gives (its `narrow`). The sandbox view opens by the application's layout
+ * (statewalker-platform#340). */
 export async function start(context: ClientContext): Promise<void> {
   page = context;
-  await context.run(ShowSandbox.id, {});
 }

@@ -4,8 +4,8 @@
 // session origin of its own. The files and the explorer stay beside it, as in every application.
 
 import type { Application } from "@statewalker/core.kernel";
-import { ID as PEERSHARE } from "@statewalker/fragment.peershare/api";
-import { ID as EXPLORER } from "@statewalker/system.explorer/api";
+import { ID as PEERSHARE, ShowSharer } from "@statewalker/fragment.peershare/api";
+import { ID as EXPLORER, ShowExplorer } from "@statewalker/system.explorer/api";
 import { ID as FILES } from "@statewalker/system.files/api";
 import { ID as L10N } from "@statewalker/system.l10n/api";
 import { ID as WORKBENCH } from "@statewalker/system.workbench/api";
@@ -17,4 +17,6 @@ export const peershareApp: Application = {
   fragments: [FILES, L10N, WORKBENCH, EXPLORER, PEERSHARE],
   branding: { title: "PeerShare", accent: "#4f46e5" },
   settings: {},
+  // its initial layout: the views its page opens, in order (statewalker-platform#340)
+  layout: [{ command: ShowExplorer.id }, { command: ShowSharer.id }],
 };

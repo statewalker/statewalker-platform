@@ -26,6 +26,7 @@ import {
   attachWorkspace,
   type ClientHalf,
   isRuntimeEvent,
+  type LayoutView,
   type RuntimeLink,
 } from "@statewalker/core.kernel";
 import type { ClientModule } from "@statewalker/core.kernel/client";
@@ -99,7 +100,7 @@ const notPanel = (id: string) =>
   id === SETTINGS ||
   id.startsWith(DIALOGS_VIEW_PREFIX) ||
   pageSurfaces.info(id)?.zone === "settings";
-const zoneOf = (id: string) => pageSurfaces.info(id)?.zone ?? "main";
+const zoneOf = (id: string) => pageSurfaces.zone(id);
 const MirrorCtx = createContext<SurfaceMirror | undefined>(undefined);
 
 /** The surface in front on this page (the status bar's items follow it), as the dock or the
@@ -553,6 +554,22 @@ function Shell({ client, registry }: AppProps) {
   );
 }
 
+/** Opens an application's layout: runs each view's command, in order, and places the surface it
+ * shows. A view of a fragment the runtime does not run is skipped; one that fails is reported and
+ * skipped, so the page still starts. */
+async function openLayout(layout: LayoutView[], fragments: string[]): Promise<void> {
+  for (const view of layout) {
+    const fragment = view.command.slice(0, view.command.lastIndexOf("/"));
+    if (!fragments.includes(fragment)) continue;
+    try {
+      const shown = (await rt("run", view.command, view.args ?? {})) as { surfaceId?: string };
+      if (view.zone && shown?.surfaceId) pageSurfaces.place(shown.surfaceId, view.zone);
+    } catch (error) {
+      console.error(`the layout's ${view.command} did not open:`, error);
+    }
+  }
+}
+
 async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["afterStart"]) {
   const start = (): PageStart => ({
     rt,
@@ -560,7 +577,11 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
     hasOpfs: !!pageStorages.opfs,
     application: APPLICATION,
   });
-  type Described = { branding?: { title?: string; accent?: string } };
+  type Described = {
+    branding?: { title?: string; accent?: string };
+    layout?: LayoutView[];
+    fragments?: string[];
+  };
   let described: Described;
   try {
     described = (await rt("describe")) as Described;
@@ -619,11 +640,14 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
   await attach();
   // the storages this browser holds, served to the runtime wherever it runs
   await servePageStorages(RUNTIME);
+  // the application's initial layout (statewalker-platform#340): its views open, each in its dock
+  // area, before the dock is drawn, so each lands where the layout puts it
+  await openLayout(described.layout ?? [], described.fragments ?? []);
   createRoot(document.getElementById("root") as HTMLElement).render(
     <App client={client} registry={page.registry} />,
   );
   await run(ShowWorkbench, {});
-  // what the client halves do once the page runs (the explorer opens itself)
+  // what the client halves do once the page runs (a Guest's Invite opens its view)
   for (const begin of starts) await begin({ run: link.run, content, narrow });
   // what the application does once the page runs (apps/files' data carried over, for one)
   await afterStart?.(start());

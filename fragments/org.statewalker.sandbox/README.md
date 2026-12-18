@@ -38,7 +38,7 @@ A refused call rejects with an error whose `code` says why: `forbidden` (outside
 
 ## Use
 
-The sandbox application (`apps/platform-model/apps/sandbox.ts`) includes it, with the notes fragment whose commands it offers. The page opens the sandbox view when it starts; `window.statewalkerSandbox` holds the broker and the frame for the console (another origin's script cannot reach it).
+The sandbox application (`apps/platform-model/apps/sandbox.ts`) includes it, with the notes fragment whose commands it offers. Its layout opens the sandbox view when the page starts (`layout`, statewalker-platform#340); `window.statewalkerSandbox` holds the broker and the frame for the console (another origin's script cannot reach it).
 
 Not covered yet:
 - **The folder and the network are the broker's to enforce.** The runtime's authorizer sees no resource for a command it runs, so the narrowed token names commands only; the folder and the origins are checked by the broker.

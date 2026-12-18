@@ -52,8 +52,6 @@ import {
   type RunInfo,
   type RunInstance,
   type RunListEntry,
-  ShowProcesses,
-  ShowRuns,
   TARGETS_COMPONENT,
   viewPrefixes,
 } from "../src/api.js";
@@ -614,10 +612,8 @@ export async function download(run: string, instance: string, format: "zip" | "t
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-/** The member's Runs and Processes open once the page runs: the runs first, so the library's
- * side column opens left of them. */
+/** Keeps what the page gives. Which views open is the application's layout
+ * (statewalker-platform#340): the processes application opens the Runs, then the library. */
 export async function start(context: ClientContext): Promise<void> {
   page = context;
-  await context.run(ShowRuns.id, {});
-  await context.run(ShowProcesses.id, {});
 }

@@ -3,7 +3,7 @@
 // change the id, the title, the brand and the fragments.
 
 import type { Application } from "@statewalker/core.kernel";
-import { ID as HELLO } from "@statewalker/fragment.hello/api";
+import { ID as HELLO, ShowHello } from "@statewalker/fragment.hello/api";
 import { ID as L10N } from "@statewalker/system.l10n/api";
 import { ID as WORKBENCH } from "@statewalker/system.workbench/api";
 
@@ -14,4 +14,6 @@ export const templateApp: Application = {
   fragments: [L10N, WORKBENCH, HELLO],
   branding: { title: "Template", accent: "#0f766e" },
   settings: {},
+  // its initial layout: the views its page opens, in order (statewalker-platform#340)
+  layout: [{ command: ShowHello.id }],
 };

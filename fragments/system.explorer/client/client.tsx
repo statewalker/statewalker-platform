@@ -5,16 +5,9 @@
 // storage, grant access again), and opening the explorer once the page runs.
 
 import { folderHandles } from "@statewalker/core.host.browser";
-import type { ClientContext, ClientRenderer } from "@statewalker/core.kernel/client";
+import type { ClientRenderer } from "@statewalker/core.kernel/client";
 import { pageStorages, run } from "@statewalker/core.page.browser";
-import {
-  EXPLORER_VIEW,
-  isExplorerId,
-  MOUNTS_VIEW,
-  PROPERTIES_VIEW,
-  Refresh,
-  ShowExplorer,
-} from "../src/api.js";
+import { EXPLORER_VIEW, isExplorerId, MOUNTS_VIEW, PROPERTIES_VIEW, Refresh } from "../src/api.js";
 import { FilePanel, FilesTree, MountsTable } from "./files-components.js";
 import { mountBrowserStorage, mountLocalFolder } from "./page-storages.js";
 
@@ -86,9 +79,4 @@ export function activate(renderer: ClientRenderer): void {
       },
     },
   ]);
-}
-
-/** The explorer opens once the page runs. */
-export async function start(_context: ClientContext): Promise<void> {
-  await run(ShowExplorer, {});
 }

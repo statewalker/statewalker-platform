@@ -6,7 +6,7 @@
 // #786.
 
 import type { Application } from "@statewalker/core.kernel";
-import { ID as FSM_PROCESS } from "@statewalker/fragment.fsm-process/api";
+import { ID as FSM_PROCESS, ShowProcesses, ShowRuns } from "@statewalker/fragment.fsm-process/api";
 import { ID as L10N } from "@statewalker/system.l10n/api";
 import { ID as WORKBENCH } from "@statewalker/system.workbench/api";
 
@@ -17,6 +17,8 @@ export const processesApp: Application = {
   fragments: [L10N, WORKBENCH, FSM_PROCESS],
   branding: { title: "Processes", accent: "#b45309" },
   settings: {},
+  // its initial layout: the views its page opens, in order (statewalker-platform#340)
+  layout: [{ command: ShowRuns.id }, { command: ShowProcesses.id }],
 };
 
 /** fsm.process's example processes as an application (statewalker-root#792): the processes
@@ -30,4 +32,6 @@ export const processExamplesApp: Application = {
   fragments: [L10N, WORKBENCH, FSM_PROCESS],
   branding: { title: "Process examples", accent: "#b45309" },
   settings: { [`${FSM_PROCESS}/library`]: "examples" },
+  // its initial layout: the views its page opens, in order (statewalker-platform#340)
+  layout: [{ command: ShowRuns.id }, { command: ShowProcesses.id }],
 };

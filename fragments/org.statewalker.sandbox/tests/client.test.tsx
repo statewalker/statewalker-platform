@@ -10,7 +10,7 @@ import { ClientStub } from "@statewalker/webrun-views";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { activate, SandboxGrant, SandboxScript, start } from "../client/client.js";
-import { SANDBOX_VIEW, ShowSandbox } from "../src/api.js";
+import { SANDBOX_VIEW } from "../src/api.js";
 import fragment from "../src/index.js";
 
 afterEach(cleanup);
@@ -102,8 +102,8 @@ it("opens no sandbox on a page that cannot narrow its token", async () => {
   expect(document.querySelector("iframe")).toBeNull();
 });
 
-it("start keeps the page's context and opens the sandbox view", async () => {
+it("start keeps the page's context and opens nothing: the application's layout does (#340)", async () => {
   const run = vi.fn(async () => ({}));
   await start({ run, content: {} as never, narrow: vi.fn() });
-  expect(run).toHaveBeenCalledWith(ShowSandbox.id, {});
+  expect(run).not.toHaveBeenCalled();
 });

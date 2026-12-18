@@ -1958,6 +1958,8 @@ export class RuntimeCell {
       ...config,
       // the application's brand, as its page shows it (statewalker-platform#333)
       branding: { title: app.title ?? app.id, ...app.branding },
+      // the views its page opens when it starts (statewalker-platform#340)
+      layout: app.layout ?? [],
       projects: this.#projects(),
       fragments: this.fragmentIds(config),
       features: resolved.features,
