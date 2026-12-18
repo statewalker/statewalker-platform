@@ -150,3 +150,19 @@ test("a plain .htm page is copied and removed as itself; a notebook whose page i
   await until(async () => (await status(app))?.state === "ok");
   expect(await text(app, `${NB}/build/page.html`)).toBe("<p>plain html</p>\n");
 });
+
+test("when the file that owns a page goes, the next one's page stays", async () => {
+  const app = await project();
+  await app.write(app.alice, `${NB}/x.md`, "# From md\n");
+  await app.write(app.alice, `${NB}/x.markdown`, "# From markdown\n");
+  await app.ok(app.alice, Build, { project: "nb" });
+  expect(await text(app, `${NB}/build/x.html`)).toContain("From md");
+  await app.ok(app.alice, { id: "system.files/delete" }, { uri: `${NB}/x.md`, confirm: false });
+  await until(
+    async () =>
+      (await exists(app, `${NB}/build/x.html`)) &&
+      (await text(app, `${NB}/build/x.html`)).includes("From markdown"),
+  );
+  await until(async () => (await status(app))?.state === "ok");
+  expect(await text(app, `${NB}/build/x.html`)).toContain("From markdown");
+});

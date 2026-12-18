@@ -75,6 +75,19 @@ function problemOf(path: string, e: unknown): Problem {
 
 export function pipeline(target: BuildTarget): BuilderDef[] {
   const config = target.config as NotebooksConfig;
+  /** Whether a file other than `source` writes the page `out` (a `.htm` only when it is a
+   * Notebook Kit document: a plain one is copied as itself). */
+  const claimedByAnother = async (out: string, source: string) => {
+    if (!/\.html$/i.test(out)) return false;
+    for (const other of claimants(out)) {
+      if (other === source || !(await target.files.exists(`/${other}`))) continue;
+      if (!/\.htm$/i.test(other)) return true;
+      const chunks: Uint8Array[] = [];
+      for await (const c of target.files.read(`/${other}`)) chunks.push(c);
+      if (isKit(other, new TextDecoder().decode(concat(chunks)))) return true;
+    }
+    return false;
+  };
   const cdn = config.cdn ?? DEFAULT_CDN;
   const runtimeUrl = config.runtime ?? DEFAULT_RUNTIME;
   const stylesUrl = config.styles ?? DEFAULT_STYLES;
@@ -147,12 +160,17 @@ export function pipeline(target: BuildTarget): BuilderDef[] {
           reportProblems(ctx, DEF, [problemOf(path, e)]);
         }
       },
-      async dispose(_key, outputs) {
+      async dispose(key, outputs) {
         // the files this source wrote, as its rows name them (a plain `.htm` is copied as itself,
         // a Notebook Kit `.htm` is rendered to `.html`: only the row knows which)
-        for (const o of outputs)
-          if (o.collection === OUTPUTS)
-            await target.output.remove(`/${rowOut(o.key)}`).catch(() => false);
+        // a page that another file claims is that file's now (it may have written it already,
+        // as tasks run in key order): it stays
+        for (const o of outputs) {
+          if (o.collection !== OUTPUTS) continue;
+          const out = rowOut(o.key);
+          if (await claimedByAnother(out, key)) continue;
+          await target.output.remove(`/${out}`).catch(() => false);
+        }
       },
     },
   ];
