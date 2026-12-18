@@ -10,6 +10,7 @@ and #889 (this skeleton).
 
 ```sh
 pnpm install                                                # at the repository root
+npm install --prefix site --no-audit --no-fund               # the site's own packages (the demos' Tailwind)
 pnpm --filter "@statewalker/template.app^..." run build    # what the pages' cells run (and each core package, see below)
 pnpm exec tsc -p site                                       # the site's own modules, against those packages' types
 $SW_SITE dev site                                           # serve with live reload
