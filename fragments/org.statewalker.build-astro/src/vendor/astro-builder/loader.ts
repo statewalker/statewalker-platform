@@ -67,6 +67,8 @@ export async function astroInLoader(opts: {
   /** Fetch for the npm registry (the package store), for the WebAssembly the isolate needs. */
   registryFetch: typeof fetch;
   spec?: AstroSpec;
+  /** Packages from the npm registry too, after the project's node_modules (default true). */
+  npm?: boolean;
   log?: (m: string) => void;
 }): Promise<{ files: Map<string, Uint8Array>; routes: number; ms: number }> {
   const spec = opts.spec ?? {};
@@ -106,7 +108,7 @@ export async function astroInLoader(opts: {
     if (e.kind === "file") input.push([e.path, await readFile(opts.files, e.path)]);
   const res = await worker.getEntrypoint().fetch("http://astro-builder/", {
     method: "POST",
-    headers: { "x-astro-spec": JSON.stringify(spec) },
+    headers: { "x-astro-spec": JSON.stringify(spec), "x-astro-npm": String(opts.npm !== false) },
     body: zip(input) as BodyInit,
   });
   if (!res.ok) throw new Error(`the Astro build failed in its isolate: ${await res.text()}`);

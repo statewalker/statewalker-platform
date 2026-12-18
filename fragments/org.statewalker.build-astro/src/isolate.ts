@@ -49,6 +49,7 @@ export const isolateServer = defineServer({
         esbuild: (await esbuild()) as never,
         packages: await projectPeers(store, files),
         registryFetch: (input, init) => fetch(input, init),
+        npm,
       });
       return { ok: true, files: zip(built.files), routes: built.routes };
     } catch (e) {

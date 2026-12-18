@@ -7,12 +7,13 @@
  *
  *   modules: builder.js (this file, bundled by scripts/build.mjs), config.js (the bundled
  *            astro.config.mjs), esbuild.wasm, astro.wasm (Astro's compiler)
- *   POST /   body: the project as a ZIP; header x-astro-spec: the AstroSpec
+ *   POST /   body: the project as a ZIP; header x-astro-spec: the AstroSpec; header x-astro-npm:
+ *            "false" for the project's node_modules only (default: them, then the npm registry)
  *            → the output (wrangler.json, server/entry.mjs, client/…) as a ZIP, with the build's
  *              log in /.astro-log.json
  */
 
-import { npmPackages } from "@statewalker/webrun-bundler";
+import { chainPackages, nodeModulesPackages, npmPackages } from "@statewalker/webrun-bundler";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { npmRegistrySource } from "@statewalker/webrun-modules";
 import * as esbuild from "esbuild-wasm/esm/browser.js";
@@ -26,44 +27,58 @@ import esbuildWasm from "./esbuild.wasm";
 import { type AstroSpec, buildAstroProject } from "./project.js";
 
 let ready: Promise<AstroTransform> | undefined;
+/** The builds this Worker runs, one at a time: each sets the realm's globals (the fs shim's
+ * files, the working directory), and Workers loaded with the same code are one Worker. */
+let queue: Promise<unknown> = Promise.resolve();
 
 export default {
-  async fetch(request: Request): Promise<Response> {
-    try {
-      ready ??= (async () => {
-        (globalThis as { self?: unknown }).self ??= globalThis;
-        await esbuild.initialize({ wasmModule: esbuildWasm, worker: false });
-        return loadAstroCompiler(astroWasm);
-      })();
-      const transform = await ready;
-      const spec = JSON.parse(request.headers.get("x-astro-spec") ?? "{}") as AstroSpec;
-      const files = new MemFilesApi();
-      for (const [p, b] of await unzip(new Uint8Array(await request.arrayBuffer())))
-        await files.write(p, [b]);
-      const log: string[] = [];
-      const packages = await projectPeers(
-        npmPackages({ source: npmRegistrySource() as never }),
-        files,
-      );
-      const out = await buildAstroProject({
-        files,
-        esbuild,
-        transform,
-        packages,
-        spec,
-        log: (m) => log.push(m),
-        // @ts-expect-error: a module of the loaded Worker, not a file of this package
-        configModule: () => import("./config.js"),
-      });
-      out.files.set(
-        "/.astro-log.json",
-        new TextEncoder().encode(JSON.stringify({ log, routes: out.routes, ms: out.ms })),
-      );
-      return new Response(zip([...out.files]) as BodyInit, {
-        headers: { "content-type": "application/zip" },
-      });
-    } catch (e) {
-      return new Response(String((e as Error)?.stack ?? e), { status: 500 });
-    }
+  fetch(request: Request): Promise<Response> {
+    const run = queue.then(() => build(request));
+    queue = run.catch(() => undefined);
+    return run;
   },
 };
+
+async function build(request: Request): Promise<Response> {
+  try {
+    ready ??= (async () => {
+      (globalThis as { self?: unknown }).self ??= globalThis;
+      await esbuild.initialize({ wasmModule: esbuildWasm, worker: false });
+      return loadAstroCompiler(astroWasm);
+    })();
+    const transform = await ready;
+    const spec = JSON.parse(request.headers.get("x-astro-spec") ?? "{}") as AstroSpec;
+    const files = new MemFilesApi();
+    for (const [p, b] of await unzip(new Uint8Array(await request.arrayBuffer())))
+      await files.write(p, [b]);
+    const log: string[] = [];
+    const packages = await projectPeers(
+      request.headers.get("x-astro-npm") === "false"
+        ? nodeModulesPackages()
+        : chainPackages(
+            nodeModulesPackages(),
+            npmPackages({ source: npmRegistrySource() as never }),
+          ),
+      files,
+    );
+    const out = await buildAstroProject({
+      files,
+      esbuild,
+      transform,
+      packages,
+      spec,
+      log: (m) => log.push(m),
+      // @ts-expect-error: a module of the loaded Worker, not a file of this package
+      configModule: () => import("./config.js"),
+    });
+    out.files.set(
+      "/.astro-log.json",
+      new TextEncoder().encode(JSON.stringify({ log, routes: out.routes, ms: out.ms })),
+    );
+    return new Response(zip([...out.files]) as BodyInit, {
+      headers: { "content-type": "application/zip" },
+    });
+  } catch (e) {
+    return new Response(String((e as Error)?.stack ?? e), { status: 500 });
+  }
+}

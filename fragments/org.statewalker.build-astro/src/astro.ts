@@ -209,9 +209,12 @@ export function pipeline(target: BuildTarget, isolate?: AstroIsolate): BuilderDe
               : chainPackages(nodeModulesPackages(), npmPackages());
           let built: { files: Map<string, Uint8Array>; routes: number };
           if (isolate && isolated) {
-            const project = await projectZip(
-              files,
-              await ignoreOf(target.files, target.outputPath),
+            // the project's node_modules too: its packages come from them first
+            const ignored = await ignoreOf(target.files, target.outputPath);
+            const project = await projectZip(files, (p) =>
+              p.split("/").includes("node_modules")
+                ? p.split("/").some((s) => s.startsWith("."))
+                : ignored(p),
             );
             const answer = await isolate.build(project, config.npm !== false);
             if (!answer.ok) throw answer.error;

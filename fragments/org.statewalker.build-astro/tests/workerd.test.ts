@@ -110,6 +110,50 @@ describe("with a Worker Loader", () => {
     expect(await site.text("build/client/robots.txt")).toBe("User-agent: *\n");
   }, 300_000);
 
+  /** A minimal site in `name`'s runtime whose page says `title`. */
+  async function site(name: string, title: string) {
+    const s = await runtime(w, name);
+    await s.write(
+      "package.json",
+      JSON.stringify({ name: "site", type: "module", dependencies: { astro: "7.5.2" } }),
+    );
+    await s.write(
+      "astro.config.mjs",
+      'import { defineConfig } from "astro/config";\nexport default defineConfig({});\n',
+    );
+    await s.write("src/pages/index.astro", `<h1>${title}</h1>\n`);
+    return s;
+  }
+
+  test("the project's own node_modules reach the build in the loaded Worker", async () => {
+    const s = await site("alice/local", "unused");
+    await s.write(
+      "node_modules/site-title/package.json",
+      JSON.stringify({ name: "site-title", version: "1.0.0", type: "module", main: "index.js" }),
+    );
+    await s.write("node_modules/site-title/index.js", 'export default "From node_modules";\n');
+    await s.write(
+      "src/pages/index.astro",
+      '---\nimport title from "site-title";\n---\n<h1>{title}</h1>\n',
+    );
+    await s.build();
+    expect(await s.problems()).toEqual([]);
+    expect(await render(await s.text("build/server/entry.mjs"), "/")).toBe(
+      "200 <!DOCTYPE html><h1>From node_modules</h1>",
+    );
+  }, 300_000);
+
+  test("two runtimes building the same config at once each get their own site", async () => {
+    const [a, b] = await Promise.all([site("alice/one", "One"), site("alice/two", "Two")]);
+    await Promise.all([a.build(), b.build()]);
+    expect(await render(await a.text("build/server/entry.mjs"), "/")).toBe(
+      "200 <!DOCTYPE html><h1>One</h1>",
+    );
+    expect(await render(await b.text("build/server/entry.mjs"), "/")).toBe(
+      "200 <!DOCTYPE html><h1>Two</h1>",
+    );
+  }, 300_000);
+
   test("the project's code in the loaded Worker reaches none of the host's bindings or storage", async () => {
     const site = await runtime(w, "alice/probe");
     // the config reports what it can reach, as its build's error
