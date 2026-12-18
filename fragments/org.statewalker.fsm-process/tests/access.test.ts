@@ -121,6 +121,23 @@ test("a team's grant gives its members the team's level, in their calls and thei
   });
 }, 60_000);
 
+test("a team member's views still read as the team's after the runtime wakes", async () => {
+  const { app, tokenOf, runWith, tab } = await processesRuntime();
+  await app.call("share", "acme", "write");
+  const carol = tokenOf("carol", ["acme"]);
+  await runWith(carol, StartRun, { process: "review", params: { title: "A" } });
+  await runWith(carol, ShowRuns);
+  app.sleep();
+  // someone else wakes it first: carol's views are reopened before she calls again
+  await app.run(ListRuns);
+  const alice = await tab("alice");
+  await alice.until(() => true);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  const view = await tab("carol", carol);
+  await view.until(() => view.model("fsm-runs-carol")?.runs?.length === 1);
+  expect(view.model("fsm-runs-carol").status).toBe("");
+}, 60_000);
+
 test("each level gets the acts of the ADR's point 5", async () => {
   const { app, run, runAs } = await processesRuntime();
   await app.call("share", "wanda", "write");

@@ -445,9 +445,6 @@ export class RuntimeCell {
    * authorized with it as the entry authorized it (a grant narrowed to a peer, #345). */
   #peerOf = new Map<string, string>();
   #verified = new Map<string, { user: string; teams: string[]; agent?: string; until: number }>();
-  /** The teams each user's latest token verified here named (`member`): a member's level without
-   * their call counts their teams' grants. */
-  #teamsOf = new Map<string, string[]>();
   #runtime: RuntimeApi = {
     addMount: async (declaration, o) => void (await this.addMount(declaration, o?.caller)),
     removeMount: async (name, o) => void (await this.removeMount(name, o?.caller)),
@@ -1595,14 +1592,23 @@ export class RuntimeCell {
   /** A member's user and level now, without their call (`RuntimeApi.member`): the teams their
    * latest token here named. A 403 for one who is not a member. */
   member(user: string): Principal {
-    const { level, teams } = this.#subject(user, this.#teamsOf.get(user) ?? []);
+    const { level, teams } = this.#subject(user, this.#teamsOf(user));
     return { user, teams: [...(teams ?? [])], level };
   }
 
-  /** Keeps the teams `user`'s latest verified token named (`member`). */
+  /** The teams `user`'s latest token verified here named (`member`), kept with the runtime so
+   * they count after it wakes, before the member calls again. */
+  #teamsOf(user: string): string[] {
+    return this.kv.get<string[]>(`teams/${user}`) ?? [];
+  }
+
+  /** Keeps the teams `user`'s latest verified token named (`member`); written only when they
+   * change. */
   #sawTeams(user: string, teams: readonly string[]) {
-    if (this.#teamsOf.size > 1000 && !this.#teamsOf.has(user)) this.#teamsOf.clear();
-    this.#teamsOf.set(user, [...teams]);
+    const known = this.#teamsOf(user);
+    if (known.length === teams.length && known.every((t, i) => t === teams[i])) return;
+    if (teams.length) this.kv.put(`teams/${user}`, [...teams]);
+    else this.kv.delete(`teams/${user}`);
   }
 
   // ---- identity and access (statewalker/statewalker-root#740) ------------------------------
@@ -2395,7 +2401,7 @@ export class RuntimeCell {
     const access: AccessApi = {
       of: ({ caller }) => this.#callerAccess(caller),
       ofMember: (user) => {
-        const subject = this.#subject(user, this.#teamsOf.get(user) ?? []);
+        const subject = this.#subject(user, this.#teamsOf(user));
         return this.#accessOf(subject) ?? this.#levelOnly(subject);
       },
       assert: (uri, need, { caller }) => {
