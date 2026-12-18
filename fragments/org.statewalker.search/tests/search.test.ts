@@ -2,10 +2,10 @@
 // commands as every caller runs them: one index per project, fed by the change stream, kept in the
 // instance across the runtime's sleep, and filtered per caller, agents included.
 
-import { Delete, MoveTo, WriteFile } from "@statewalker/system.files/api";
+import { Delete, MoveTo, ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
 import { GetBlock, Reindex, Search, Status } from "../src/api.js";
-import { type Json, start } from "./app.js";
+import { type Json, RT, start } from "./app.js";
 
 async function seeded() {
   const app = await start();
@@ -179,4 +179,71 @@ test("search and status are agents' and MCP's reads; reindex is not exposed", as
 test("an empty query is refused", async () => {
   const { run, alice } = await seeded();
   expect((await run(alice, Search, { query: "  " })).error).toMatch(/nothing to look for/i);
+});
+
+test("reindex is refused to agents (and offered to no agent or MCP client); it counts only what its caller sees", async () => {
+  const { ok, run, owner, alice, bob, agent, write } = await seeded();
+  await write("resource://notes/secret/plan.md", "# Plan\nHidden plan.");
+  await owner("setRules", [{ path: "resource://notes/secret", mode: "hidden", role: "viewer" }]);
+  // an agent's token: refused, whatever it names
+  const refused = await run(agent, Reindex, {});
+  expect(refused.status).toBe(403);
+  expect(refused.value).toBeUndefined();
+  expect((await run(agent, Reindex, { under: "resource://notes/guide" })).status).toBe(403);
+  // no tool for it: agents and MCP clients only reach exposed commands
+  const tools = ((await owner("tools")) as { name: string }[]).map((t) => t.name);
+  expect(tools.filter((t) => t.includes("reindex"))).toEqual([]);
+  // bob, a viewer, indexes; what he is told counts nothing hidden from him
+  const mine = await ok(bob, Reindex, {});
+  expect(mine.indexes[0]).toMatchObject({ project: "resource://notes", documents: 3, added: 3 });
+  expect((await ok(bob, Status, {})).indexes[0]).toMatchObject({ documents: 3 });
+  // the index holds the hidden file all the same: alice counts it
+  expect((await ok(alice, Status, {})).indexes[0]).toMatchObject({ documents: 4 });
+  // a hidden folder is nothing to index for him
+  expect((await run(bob, Reindex, { under: "resource://notes/secret" })).status).not.toBe(200);
+});
+
+test("snippets pass the reply's redaction: a caller reads in them only what they may read", async () => {
+  const { ok, owner, bob, write } = await seeded();
+  await write("resource://notes/secret/plan.md", "# Plan\nThe launch code is swordfish.");
+  await write(
+    "resource://notes/guide/launch.md",
+    "# Launch\nThe launch is described in resource://notes/secret/plan.md and nowhere else.",
+  );
+  await owner("setRules", [{ path: "resource://notes/secret", mode: "hidden", role: "viewer" }]);
+  const reply = await ok(bob, Search, { query: "launch swordfish", text: true });
+  expect(uris(reply.results)).toEqual(["resource://notes/guide/launch.md"]);
+  // the hidden document's text is nowhere in the reply
+  expect(JSON.stringify(reply)).not.toContain("swordfish");
+  // a snippet and a text are the visible document's own words, as bob reads it
+  const read = await ok(bob, ReadFile, { uri: "resource://notes/guide/launch.md" });
+  const words = (s: string) => s.replace(/[…\s]+/g, " ").trim();
+  for (const hit of reply.results) {
+    expect(words(read.text)).toContain(words(hit.snippet).replace(/^Launch /, ""));
+    expect(read.text).toContain(hit.text);
+  }
+  // the block's text is the reply's too: as bob reads it
+  const block = await ok(bob, GetBlock, { uri: "resource://notes/guide/launch.md" });
+  expect(read.text).toContain(block.block.text);
+});
+
+test("the index's tables are the search instance's own, beside its kv and never colliding with it", async () => {
+  const { h, ok, alice } = await seeded();
+  await ok(alice, Search, { query: "rayleigh" });
+  const dump = (await h.api("fragment", `${RT}/org.statewalker.search`, "dump")) as Record<
+    string,
+    unknown[]
+  >;
+  const tables = Object.keys(dump);
+  expect(tables).toContain("kv");
+  // indexer-sqlite's tables: its manifest, and each index's prefixed `idx_` (indexes `i<n>`)
+  expect(
+    tables.filter((t) => t !== "kv" && t !== "__indexer_manifest" && !t.startsWith("idx_i")),
+  ).toEqual([]);
+  expect(tables.some((t) => t.endsWith("_text_fts"))).toBe(true);
+  // the kv works beside them: the documents are listed there
+  expect(dump.kv?.some((row) => String((row as unknown[])[0]).startsWith("doc/"))).toBe(true);
+  // another fragment's instance holds none of them
+  const files = (await h.api("fragment", `${RT}/system.files`, "dump")) as Record<string, unknown>;
+  expect(Object.keys(files).filter((t) => t.startsWith("idx_") || t.startsWith("__"))).toEqual([]);
 });

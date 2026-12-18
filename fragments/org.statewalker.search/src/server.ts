@@ -144,17 +144,22 @@ export const server = defineServer({
     if (name) await (await indexerOf(ctx)).deleteIndex(name);
     ctx.kv.delete(`index/${project}`);
   },
-  status: ({ kv }, scopes: Scope[]): IndexStatus[] =>
-    scopes.map((scope) => {
-      const docs = docsOf(kv, scope);
+  /** The indexes as the caller sees them: only the documents they may read are counted. */
+  status: async ({ kv, access }, scopes: Scope[]): Promise<IndexStatus[]> => {
+    const docs = scopes.map((scope) => ({ scope, docs: docsOf(kv, scope) }));
+    const uris = docs.flatMap(({ scope, docs }) => docs.map((d) => uriOf(scope.project, d.path)));
+    const allowed = await access.check(uris);
+    return docs.map(({ scope, docs }) => {
+      const seen = docs.filter((d) => allowed[uriOf(scope.project, d.path)] !== "hidden");
       const indexed = kv.get<number>(`scanned/${scope.project}`);
       return {
         project: scope.project,
-        documents: docs.length,
-        blocks: docs.reduce((n, d) => n + d.blocks.length, 0),
+        documents: seen.length,
+        blocks: seen.reduce((n, d) => n + d.blocks.length, 0),
         ...(indexed ? { indexed } : {}),
       };
-    }),
+    });
+  },
   /** Which of `uris` the caller may read. */
   visible: async ({ access }, uris: string[]): Promise<string[]> => {
     const allowed = await access.check(uris);
