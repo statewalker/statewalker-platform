@@ -81,7 +81,7 @@ import {
   type Role,
   redact,
   resourceOf,
-  revocationId,
+  revocationOf,
   roleOf,
   type Subject,
   urisIn,
@@ -174,6 +174,9 @@ export interface RuntimeConfig {
   consent?: Record<string, Consent>;
   /** Revoked tokens' ids (a grant to a peer, an agent's token): `revoke`. */
   revoked?: string[];
+  /** When each revoked id's token expires (ms since the epoch): past it, the id is dropped
+   * (#304). Ids revoked before this was kept have none, and stay. */
+  revokedUntil?: Record<string, number>;
   /** Set by `removeRuntime`: hidden since `at`, deleted at `purgeAt` unless restored. */
   removed?: { at: string; purgeAt: string };
 }
@@ -1748,7 +1751,15 @@ export class RuntimeCell {
   /** Revokes `token` (a grant, an agent's token) and every token narrowed from it. */
   revoke(token: string) {
     const config = this.config;
-    config.revoked = [...(config.revoked ?? []), revocationId(token, this.#env.AUTH_PUBLIC_KEY)];
+    const { id, expires } = revocationOf(token, this.#env.AUTH_PUBLIC_KEY);
+    // the ids of tokens expired since are dead: no request can carry them any more
+    const now = Date.now();
+    const until: Record<string, number> = { ...config.revokedUntil, [id]: expires };
+    const live = (r: string) => !(r in until) || (until[r] as number) > now;
+    config.revoked = [...(config.revoked ?? []).filter((r) => r !== id && live(r)), id];
+    config.revokedUntil = Object.fromEntries(
+      config.revoked.filter((r) => r in until).map((r) => [r, until[r] as number]),
+    );
     this.kv.put("config", config);
     this.#verified.clear();
     this.#recheckEvents();

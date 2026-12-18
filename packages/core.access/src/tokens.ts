@@ -82,6 +82,15 @@ export function revocationId(token: string, publicKey: string): string {
   return ids[ids.length - 1] as string;
 }
 
+/** `revocationId`, with the time (ms since the epoch) the token expires: its first block's
+ * expiry, which no token narrowed from it outlives. Once past it, the id revokes nothing. */
+export function revocationOf(token: string, publicKey: string): { id: string; expires: number } {
+  const { verified } = verifyToken(token, publicKey);
+  const ids = verified.revocationIds;
+  const expires = read(verified, "e($e) <- expires($e)");
+  return { id: ids[ids.length - 1] as string, expires: Number(expires) * 1000 };
+}
+
 const read = (verified: VerifiedBiscuit, rule: string): unknown => {
   const term = verified.evaluate("allow if true;").query(rule)[0]?.terms[0];
   return term && "v" in term ? term.v : undefined;
