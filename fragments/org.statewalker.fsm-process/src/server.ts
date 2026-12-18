@@ -10,6 +10,7 @@ import {
   type ActorApi,
   type AnswerWrite,
   applyDebuggerEffect,
+  bindActor,
   type DebuggerModels,
   type DebuggerPanel,
   type DebuggerRead,
@@ -44,6 +45,10 @@ import {
 } from "./engine.js";
 import { LIBRARIES } from "./library/index.js";
 
+/** The event the instance sends its app runtime (`ctx.emit`) when its runs moved by themselves
+ * (a timer): the runtime half reads them again. */
+export const RUNS_MOVED = { type: "runs-moved" } as const;
+
 /** A run as the Jobs views list it (jobs.ts). */
 export type RunJob = {
   run: string;
@@ -57,6 +62,24 @@ export type RunJob = {
 
 /** A run's log as a job's: its history entries, numbered from 1, and the last one's number. */
 export type JobLog = { log: { stamp: number; at: number; text: string }[]; stamp: number };
+
+/** An open request of a live run, as the runtime half opens its view and tells its addressee
+ * (requests.ts): its run, the run's process and owner (the addressee), and the request. */
+export type AddressedRequest = {
+  run: string;
+  process: string;
+  owner: string;
+  instance: string;
+  key: string;
+  visit: number;
+  kind: string;
+  message: string;
+};
+
+/** The open requests already told to their addressees, in the instance's kv: each told once,
+ * whenever the runtime half first hears of it (an act, or this instance's alarm). */
+const TOLD = "requests-told";
+const toldKey = (q: AddressedRequest) => `${q.run}/${q.instance}/${q.key}/${q.visit}`;
 
 /** Where the agent that started a run is kept, in the instance's kv. */
 const agentKey = (run: string) => `job-agent/${run}`;
@@ -310,6 +333,35 @@ export const server = defineServer({
       })),
       stamp: entries.length,
     };
+  },
+  /** Every open request of the live runs (the runtime's own work: the runtime half opens each as
+   * its addressee's view, requests.ts), and those not told yet (`fresh`), now marked told. */
+  requests: async (ctx): Promise<{ open: AddressedRequest[]; fresh: AddressedRequest[] }> => {
+    const host = await engineOf(ctx);
+    const api = bindActor(host.api, HOST);
+    const open: AddressedRequest[] = [];
+    for (const r of await host.api.runs(HOST)) {
+      if (!r.live) continue;
+      for (const q of await openRequests(api, r.run).catch(() => []))
+        open.push({
+          run: r.run,
+          process: r.process,
+          owner: r.owner.id,
+          instance: q.instance,
+          key: q.key,
+          visit: q.visit,
+          kind: q.kind,
+          message: q.message,
+        });
+    }
+    const told = new Set(ctx.kv.get<string[]>(TOLD) ?? []);
+    const fresh = open.filter((q) => !told.has(toldKey(q)));
+    // kept for the open ones alone: an answered request is not told again
+    ctx.kv.put(
+      TOLD,
+      open.map((q) => toldKey(q)),
+    );
+    return { open, fresh };
   },
   /** The process `run` is of (undefined: no such run): the runtime half names a run by it for
    * the runtime's path rules (members.ts). */
@@ -571,8 +623,13 @@ export const server = defineServer({
     if (effect.started) await host.settle(effect.started);
     return { started: effect.started ?? null };
   },
-  /** The instance's alarm (`ctx.alarm`): a sleeping run's timer came due. */
-  alarm: async (ctx) => (await engineOf(ctx)).wake(),
+  /** The instance's alarm (`ctx.alarm`): a sleeping run's timer came due. What it moved (a run
+   * ended, a request opened) is told to the app runtime, which nobody may be calling now: its
+   * runtime half reads the runs again (requests.ts, jobs.ts; statewalker-platform#454). */
+  alarm: async (ctx) => {
+    await (await engineOf(ctx)).wake();
+    ctx.emit(RUNS_MOVED);
+  },
 });
 
 export type Link = FragmentLink<typeof server>;

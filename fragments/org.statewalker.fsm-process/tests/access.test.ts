@@ -267,11 +267,15 @@ test("one member's views never reach another member's connection", async () => {
   const { surfaceId: library } = await runAs("alice", ShowProcesses);
   await bob.until(() => bob.model(runView)?.run);
   await alice.until(() => alice.model(library)?.processes?.length);
+  // bob's run asks him: its request's view is his (#788)
+  const asked = `fsm-request-bob-${bobs.run}-root-approved`;
+  await bob.until(() => bob.model(asked)?.request);
   // alice's connection got her library, none of bob's views; bob's none of hers
   const bobsViews = bob.surfaces().filter((s) => s.startsWith("fsm-"));
   const alicesViews = alice.surfaces().filter((s) => s.startsWith("fsm-"));
-  expect(bobsViews.sort()).toEqual([runView, runs].sort());
+  expect(bobsViews.sort()).toEqual([runView, runs, asked].sort());
   expect(alicesViews).toEqual([library]);
   expect(alice.model(runs)).toBeUndefined();
   expect(alice.model(runView)).toBeUndefined();
+  expect(alice.model(asked)).toBeUndefined();
 }, 60_000);

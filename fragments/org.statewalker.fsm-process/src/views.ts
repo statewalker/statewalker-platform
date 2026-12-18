@@ -40,6 +40,7 @@ import { addressedTo, grants, type Level, PARAMETERS } from "./engine.js";
 import { runsChanged } from "./jobs.js";
 import { serverOf } from "./link.js";
 import { at, callerOf, type Member, memberOf, onRun, toStart, visibleRuns } from "./members.js";
+import { requestsChanged } from "./requests.js";
 import type { Link } from "./server.js";
 
 /** A user id as a part of a view id. */
@@ -139,10 +140,11 @@ export async function openFor(
 }
 
 /** After a run changed: every open view of this fragment but `except` reads again (an action's
- * own view reloads by itself after the action), and the runtime's job index hears what moved
- * (jobs.ts). */
+ * own view reloads by itself after the action), the runtime's job index hears what moved
+ * (jobs.ts), and the open requests' views and notifications follow (requests.ts). */
 export async function refresh(workspace: Workspace, except?: string) {
   void runsChanged(workspace);
+  void requestsChanged(workspace);
   const views = workspace.require(Views);
   for (const id of await views.list())
     if (id.startsWith("fsm-") && id !== except)

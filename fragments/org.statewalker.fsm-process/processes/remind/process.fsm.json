@@ -1,0 +1,50 @@
+{
+  "key": "remind",
+  "description": "Sleep a while, then ask for an approval.",
+  "outcome": "Approved, rejected or declined.",
+  "transitions": [
+    ["", "*", "Sleep"],
+    ["Sleep", "woke", "Approve"],
+    ["Approve", "approve", ""],
+    ["Approve", "reject", ""],
+    ["Approve", "declined", ""]
+  ],
+  "states": [
+    {
+      "key": "Sleep",
+      "description": "Sleep a second: its timer wakes the run.",
+      "outcome": "Woke.",
+      "after": {
+        "1s": "woke"
+      },
+      "events": {
+        "woke": "Woke."
+      }
+    },
+    {
+      "key": "Approve",
+      "description": "Approve it.",
+      "outcome": "Decided.",
+      "events": {
+        "approve": "Approved.",
+        "reject": "Rejected.",
+        "declined": "Declined."
+      },
+      "asks": {
+        "approved": {
+          "kind": "approval",
+          "message": "Still approve this?"
+        }
+      },
+      "outputs": {
+        "variables": [
+          {
+            "name": "decision",
+            "description": "approve or reject, as answered.",
+            "required": false
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -166,11 +166,27 @@ test("a member's Jobs list goes stale as their run moves on; its starter is told
   await b.until(
     () => b.model(surfaceId).jobs.find((j: Json) => j.id === job(r))?.status === "complete",
   );
-  await b.until(() => notes(b, "bob").length === 1);
-  expect(notes(b, "bob")[0]).toMatchObject({
+  // (beside the notification of the run's request, #788)
+  const ended = () => notes(b, "bob").filter((n) => n.level === "success");
+  await b.until(() => ended().length === 1);
+  expect(ended()[0]).toMatchObject({
     level: "success",
     actions: [{ command: OpenJob.id, args: { job: job(r) } }],
   });
-  expect(notes(b, "bob")[0].message).toContain(`review ${r}`);
+  expect(ended()[0].message).toContain(`review ${r}`);
   expect(notes(a, "alice")).toEqual([]);
+}, 60_000);
+
+test("a run that ends on its timer, while nobody acts on the runtime, tells its starter (statewalker-platform#454)", async () => {
+  const { bob, ok, connect, job } = await jobsApp();
+  const b = new Subscriber("bob", await connect(bob));
+  await ok(bob, ShowWorkbench);
+  const notes = () => ((b.model(dialogsView("bob")) as Json)?.notifications ?? []) as Json[];
+  const { run: r } = await ok<Json>(bob, StartRun, { process: "nap" });
+  // a second later its timer ends it: nobody calls the runtime meanwhile
+  await b.until(() => notes().length === 1, 15_000);
+  expect(notes()[0]).toMatchObject({
+    level: "success",
+    actions: [{ command: OpenJob.id, args: { job: job(r) } }],
+  });
 }, 60_000);
