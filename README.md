@@ -117,7 +117,7 @@ Each package's `exports` point at `dist/` (JavaScript plus `.d.ts`, built by tsd
 | --- | --- |
 | `pnpm run build` | `pnpm -r run build` (tsdown) |
 | `pnpm run test` | `pnpm -r run test` (vitest) |
-| `pnpm run typecheck` | `pnpm -r run typecheck` (`tsc --noEmit`) |
+| `pnpm run typecheck` | `pnpm -r run typecheck` (`tsc --noEmit`), then `tsc -p tests` and `tsc -p site` (the site's modules and tests) |
 | `pnpm run docs` | the module READMEs' generated parts (`scripts/module-docs.ts`) |
 | `pnpm run lint` / `lint:check` | `biome check --write .` / `biome check .` |
 | `pnpm run format` / `format:check` | `biome format --write .` / `biome format .` |
