@@ -97,6 +97,11 @@ test("a team's grant counts, by the teams the member's latest token named", asyn
   // the team's grant raised: carol's with it
   await h.api("runtime", RT, "share", "acme", "admin");
   expect((await memberOf("carol")).value).toMatchObject({ principal: { level: "admin" } });
+  // kept with the runtime: after a sleep, before carol calls again, her teams still count
+  h.sleep();
+  expect((await memberOf("carol")).value).toMatchObject({
+    principal: { teams: ["acme"], level: "admin" },
+  });
 });
 
 test("a member's path rules, for URIs of any scheme a fragment names", async () => {
