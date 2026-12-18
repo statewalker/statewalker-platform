@@ -9,7 +9,7 @@ The fragment `org.statewalker.build-astro` is a builder of Astro sites for `org.
     - `wrangler.json`, with `main` → `server/entry.mjs` and `assets` → `client`;
     - `server/entry.mjs`, one Worker module holding Astro's App, its routes and pages;
     - `client/`, which holds `public/` and the client bundles.
-  - **When it rebuilds**: the site's task is its config's. It reads the project through a FilesApi that hears every path the build asks for, so editing a page or a component builds the site again, and editing a file the build never read does not.
+  - **When it rebuilds**: the site's task is its config's. It reads the project through a FilesApi that hears every path the build asks for, so editing a page or a component builds the site again, and editing a file the build never read does not; adding or removing a file builds it again (the build finds pages, components and public files by listing folders).
   - **How it replaces a site**: a new site is written before the files the last build wrote and this one did not are removed, so the old site serves meanwhile.
   - **When the build fails**: a failure, such as esbuild's error at its file and line, is a problem, and the last good site stays.
 - **Configuration**, from the manifest's entry for it (`AstroConfig`): `npm`, packages from the npm registry after the project's `node_modules` (default true: Astro itself is a package).
@@ -39,6 +39,7 @@ An application lists it with `org.statewalker.build`; a host whose projects' wri
 - `tests/astro.test.ts` (Node):
   - an Astro project built into Astro's Cloudflare output, its Worker rendering its pages and `public/` copied;
   - an edit building the site again;
+  - a page or a public file added building it again;
   - without the host's trust, one problem and no project code run;
   - a page that does not compile as a problem, with the last good site kept;
   - a project with no `astro.config` not built.
