@@ -16,15 +16,21 @@ pnpm test
 
 ## Start an application in five steps
 
-1. **Copy this folder** to `apps/<name>/` and rename the package in `package.json`
-   (`@statewalker/<name>.app`). `pnpm install` from the repository root links it.
+1. **Copy this folder** to `apps/<name>/` and rename it everywhere it says `template`: the package
+   in `package.json` (`@statewalker/<name>.app`), the hosts' name in `scripts/build.ts` (its
+   Workers' and Durable Objects' names), `wrangler.jsonc`'s `name`, the runtime its scenario
+   creates (`scripts/scenario.ts`) and the browser host's name (`web/cellb-host.ts`, step 4).
+   `pnpm install` from the repository root links it.
 2. **Name and brand it** in `application.ts`: its `id`, `title`, `branding`, its initial
    `layout` (the views its page opens and their dock areas), the fragments it
    runs (`fragments`) and application-level setting defaults (`settings`).
 3. **Write its fragments** as packages in the repository's `fragments/`, as
    [`org.statewalker.hello`](../../fragments/org.statewalker.hello) is: `src/api.ts` (`ID` and
    every key built from it), `src/index.ts` (`defineFragment`), one file per role (views,
-   commands, server), its README in the platform's template, `tests/`. The repository's
+   commands, server), `src/client.ts`, its client half, naming its views' tabs (`client` in
+   `defineFragment`, a `./client` export; statewalker-platform#342), its README in the platform's
+   template, `tests/` (its commands on a test application of its own, `tests/app.test.ts`). Add
+   each to `web/styles.css`'s `@source` list. The repository's
    architecture test checks the layout and the keys. List each in `catalog.ts`, with its
    language sidecars, and in the application's `fragments`.
 4. **Show it** in `web/main.tsx`: `startPage` from `@statewalker/core.workbench.view-shadcn`
@@ -41,7 +47,8 @@ pnpm test
    its part of the cross-host scenario, `scripts/scenario.ts`, on node, workerd, cloudflare,
    cellb, bun or browser; give the application's entries to the CI's `apps` matrix); and
    `tests/hello.test.ts`, which runs the application in an app runtime of the in-process host
-   (`@statewalker/core.host.node`).
+   (`@statewalker/core.host.node`); `node scripts/run.ts screenshots`, its views into
+   `tests/screenshots/`.
 
 ## Layout
 
