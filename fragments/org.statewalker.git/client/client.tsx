@@ -43,7 +43,7 @@ import {
   Textarea,
 } from "@statewalker/ui.view.shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   type Branches,
   type Checkpoint,
@@ -67,6 +67,8 @@ interface Model {
   selected?: string;
   diff?: string;
   error?: string;
+  /** The change stream's batch that last touched the project: the panel reads it again. */
+  stale?: number;
 }
 
 const short = (id: string) => id.slice(0, 7);
@@ -82,6 +84,10 @@ export function GitPanel({ client, surfaceId }: ComponentProps) {
   const [branch, setBranch] = useState("");
   const [restoring, setRestoring] = useState<string | undefined>();
   const entries = m.status?.entries ?? [];
+  // the project's files changed (the runtime marks the view stale): read it again, as this member
+  useEffect(() => {
+    if (m.stale) runOn(client, surfaceId, "refresh", {});
+  }, [m.stale, client, surfaceId]);
 
   return (
     <div className="flex h-full flex-col gap-3 p-3">

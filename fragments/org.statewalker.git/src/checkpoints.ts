@@ -10,15 +10,8 @@
 // checkpoint (the working tree is the checkpoint's again, files made since removed), then commits
 // that state on top of the one just taken: the history stays linear and every checkpoint in it.
 
-import {
-  type CommandScope,
-  command,
-  type Project,
-  provide,
-  type Workspace,
-} from "@statewalker/core.kernel";
+import { type CommandScope, command, provide, type Workspace } from "@statewalker/core.kernel";
 import { AgentRunHooks } from "@statewalker/fragment.assistant/api";
-import { ProjectFiles } from "@statewalker/system.files/api";
 import { Git, type Git as GitApi, ResetMode } from "@statewalker/vcs-commands";
 import type { FilesApi } from "@statewalker/webrun-files";
 import { CompositeFilesApi } from "@statewalker/webrun-files-composite";
@@ -30,7 +23,14 @@ import {
   RestoreCheckpoint,
   TakeCheckpoint,
 } from "./api.js";
-import { accessOf, openRepository, projectOf, serial, withProjectTree } from "./repo.js";
+import {
+  accessOf,
+  type GitProject,
+  openRepository,
+  projectOf,
+  serial,
+  withProjectTree,
+} from "./repo.js";
 import type { Link } from "./server.js";
 
 /** Where the hidden repository's git directory shows in the composite (not in the project). */
@@ -52,16 +52,16 @@ export function storageOf(f: Link): FilesApi {
 }
 
 /** The project's files with the hidden repository's git directory mounted beside them. */
-function compositeOf(storage: FilesApi, project: Project): FilesApi {
-  const files = project.require(ProjectFiles).files;
-  return new CompositeFilesApi(files).mount(
+function compositeOf(storage: FilesApi, project: GitProject): FilesApi {
+  // one hidden repository per project folder, by its URI
+  return new CompositeFilesApi(project.files).mount(
     `/${CHECKPOINTS_DIR}`,
     storage,
-    `/${encodeURIComponent(project.name)}`,
+    `/${encodeURIComponent(project.root)}`,
   );
 }
 
-async function open(storage: FilesApi, project: Project): Promise<GitApi> {
+async function open(storage: FilesApi, project: GitProject): Promise<GitApi> {
   const files = compositeOf(storage, project);
   if (!(await files.exists(`/${CHECKPOINTS_DIR}/HEAD`))) {
     const made = await Git.init()
@@ -102,10 +102,10 @@ async function commitAll(git: GitApi, message: string): Promise<{ id: string; ta
   return { id: c.id, taken: true };
 }
 
-const key = (project: Project) => project.name;
+const key = (project: GitProject) => project.root;
 
 /** Takes a checkpoint of `project` (the runtime's own work: it reads every file). */
-export function takeCheckpoint(storage: FilesApi, project: Project, message: string) {
+export function takeCheckpoint(storage: FilesApi, project: GitProject, message: string) {
   return serial(project.workspace, key(project), async () => {
     const git = await open(storage, project);
     try {
@@ -117,7 +117,7 @@ export function takeCheckpoint(storage: FilesApi, project: Project, message: str
 }
 
 /** The project's checkpoints, the newest first. */
-export function listCheckpoints(storage: FilesApi, project: Project, max = 50) {
+export function listCheckpoints(storage: FilesApi, project: GitProject, max = 50) {
   return serial(project.workspace, key(project), async (): Promise<Checkpoint[]> => {
     const files = compositeOf(storage, project);
     if (!(await files.exists(`/${CHECKPOINTS_DIR}/HEAD`))) return [];
@@ -136,7 +136,7 @@ export function listCheckpoints(storage: FilesApi, project: Project, max = 50) {
 
 /** Puts the project's files back as checkpoint `id` holds them; answers the checkpoint taken of
  * the state before, and the paths that changed. */
-export function restoreCheckpoint(storage: FilesApi, project: Project, id: string) {
+export function restoreCheckpoint(storage: FilesApi, project: GitProject, id: string) {
   return serial(project.workspace, key(project), async () => {
     const git = await open(storage, project);
     try {
@@ -167,12 +167,12 @@ export function restoreCheckpoint(storage: FilesApi, project: Project, id: strin
   });
 }
 
-function changedIn(workspace: Workspace, project: Project, paths: string[]) {
+function changedIn(workspace: Workspace, project: GitProject, paths: string[]) {
   for (const path of paths) workspace.changed(`${project.root}/${path.replace(/^\/+/, "")}`);
 }
 
 /** The caller's access to `project`'s checkpoints: at `<project>/<CHECKPOINTS>`. */
-function assertCheckpoints(scope: CommandScope, project: Project, need: "read" | "write") {
+function assertCheckpoints(scope: CommandScope, project: GitProject, need: "read" | "write") {
   accessOf(scope, project).assert(CHECKPOINTS, need);
 }
 
@@ -217,8 +217,9 @@ export const checkpointCommands = (f: Link) => {
         async before(run: { text: string }) {
           if ((await f.setting(workspace, "checkpoints")) === false) return;
           const message = `Before the agent: ${run.text.replace(/\s+/g, " ").trim().slice(0, 72)}`;
-          for (const project of workspace.projects())
-            await takeCheckpoint(storage, project, message);
+          // every mount: its whole storage, whatever projects it holds
+          for (const mount of workspace.projects())
+            await takeCheckpoint(storage, projectOf({ workspace }, mount.name), message);
         },
       }),
     }),

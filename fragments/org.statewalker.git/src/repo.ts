@@ -18,13 +18,32 @@ import { ProjectFiles } from "@statewalker/system.files/api";
 import { Git, type GitOptions } from "@statewalker/vcs-commands";
 import { createGitFilesBackend, openGitLinkedWorktrees } from "@statewalker/vcs-store-files";
 import type { FilesApi } from "@statewalker/webrun-files";
+import { CompositeFilesApi } from "@statewalker/webrun-files-composite";
 
 export const GIT_DIR = ".git";
+
+/**
+ * A project as the git fragment works on it (statewalker-root#857's projects): a mount, named by
+ * its name (`notes`), or a project's folder inside a mount, named by its URI
+ * (`resource://work/apps/site`: a folder with `.project/manifest.json`, or any folder). Its `.git`
+ * is at its folder's root.
+ */
+export interface GitProject {
+  /** What the caller named it: a mount's name or the folder's URI. */
+  name: string;
+  /** Its folder's URI (`resource://<mount>[/<path>]`). */
+  root: string;
+  /** Its folder's files, `/` its folder. */
+  files: FilesApi;
+  workspace: Workspace;
+  /** The mount it is in. */
+  mount: Project;
+}
 
 export interface Repo {
   git: Git;
   files: FilesApi;
-  project: Project;
+  project: GitProject;
   /** Whether the caller sees a path of the project ("src/a.ts"). */
   visible(path: string): boolean;
 }
@@ -48,15 +67,37 @@ export function serial<T>(workspace: Workspace, project: string, fn: () => Promi
   return run;
 }
 
-/** The project a command names; an Error for an unknown one. */
-export function projectOf(scope: CommandScope, name: string): Project {
+/** The project a command names, a mount's name or a folder's URI; an Error for an unknown one. */
+export function projectOf(at: { workspace: Workspace }, name: string): GitProject {
   if (typeof name !== "string" || !name) throw new Error("A project's name is needed");
-  return scope.workspace.project(name);
+  const { workspace } = at;
+  if (!/^resource:\/\//.test(name)) {
+    const mount = workspace.project(name);
+    return {
+      name,
+      root: mount.root,
+      files: mount.require(ProjectFiles).files,
+      workspace,
+      mount,
+    };
+  }
+  const resource = workspace.resource(name.replace(/\/+$/, ""));
+  const mount = resource.project;
+  const files = mount.require(ProjectFiles).files;
+  return resource.path
+    ? {
+        name,
+        root: resource.uri,
+        files: new CompositeFilesApi(files, `/${resource.path}`),
+        workspace,
+        mount,
+      }
+    : { name, root: mount.root, files, workspace, mount };
 }
 
 /** The caller's access over the project: a predicate of what they see, and a check that the
  * repository's `.git` is theirs to `need`. Without a caller (the runtime's own work), all. */
-export function accessOf(scope: CommandScope, project: Project) {
+export function accessOf(scope: CommandScope, project: GitProject) {
   const caller = scope.caller;
   const access = caller ? scope.workspace.require(Access).of({ caller }) : undefined;
   const uriOf = (path: string) => (path ? `${project.root}/${path}` : project.root);
@@ -80,7 +121,7 @@ export function accessOf(scope: CommandScope, project: Project) {
 /** Refuses (403) while the project holds an entry outside `.git` the caller may not write. */
 async function assertWholeWritable(
   files: FilesApi,
-  project: Project,
+  project: GitProject,
   writable: (path: string) => boolean,
 ) {
   if (!writable("")) throw new AuthError(403, `You may not change ${project.name}`);
@@ -93,9 +134,8 @@ async function assertWholeWritable(
 }
 
 /** Refuses (403) unless every entry of the project outside `.git` is the caller's to write. */
-export async function withProjectTree(scope: CommandScope, project: Project) {
-  const { files } = project.require(ProjectFiles);
-  await assertWholeWritable(files, project, accessOf(scope, project).writable);
+export async function withProjectTree(scope: CommandScope, project: GitProject) {
+  await assertWholeWritable(project.files, project, accessOf(scope, project).writable);
 }
 
 /** Opens the repository the project's `.git` holds, as git's own layout. */
@@ -133,10 +173,10 @@ export async function withRepo<T>(
   options: GitOptions = {},
 ): Promise<T> {
   const project = projectOf(scope, name);
-  const { files } = project.require(ProjectFiles);
+  const { files } = project;
   const access = accessOf(scope, project);
   access.assertGit(need === "read" ? "read" : "write");
-  return serial(scope.workspace, project.name, async () => {
+  return serial(scope.workspace, project.root, async () => {
     if (need === "tree") await assertWholeWritable(files, project, access.writable);
     const git = await openRepository(files, project.name, options);
     try {
@@ -154,9 +194,9 @@ export async function initRepository(
   branch = "main",
 ): Promise<{ created: boolean }> {
   const project = projectOf(scope, name);
-  const { files } = project.require(ProjectFiles);
+  const { files } = project;
   accessOf(scope, project).assertGit("write");
-  return serial(scope.workspace, project.name, async () => {
+  return serial(scope.workspace, project.root, async () => {
     if (await files.exists(`/${GIT_DIR}/HEAD`)) return { created: false };
     const result = await Git.init()
       .setFilesApi(files)
