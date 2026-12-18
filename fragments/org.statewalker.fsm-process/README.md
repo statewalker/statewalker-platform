@@ -88,7 +88,7 @@ An application includes it by listing `org.statewalker.fsm-process` in `Applicat
 - `tests/access.test.ts`, through the commands: a member's views read with their level now, a team's grant in calls and views, the acts of each level, path rules naming a process or a run, and one member's views never on another's connection.
 - `tests/library.test.ts`: `src/library/<set>/` is the build of its sources.
 - `tests/contract.test.ts`: the fragment and its api, its client half; the debugger's contract is the engine's.
-- `tests/client.test.tsx` (jsdom): the client half and the debugger's panels.
+- `tests/client.test.tsx` (jsdom): the client half and the debugger's panels; Run control is the kit's `Toolbar` (one tab stop, the arrow keys) and the run tree its `Tree` (instances and groups as treeitems, a click or Enter picks an instance, a group asks the runtime to expand or collapse).
 
 The explorer's views, ownership, levels and languages on the processes application run in `apps/processes/tests/fsm-process.test.ts`, and its end-to-end tests in `apps/processes/tests/processes-app.test.ts`. `pnpm test`.
 
