@@ -43,7 +43,9 @@ export async function showSync(
 }
 
 export const views = (f: Link, mesh: () => MeshLink | undefined) => {
-  /** Runs an action as the member; its outcome (or refusal) is the status line. */
+  /** Runs an action as the member; its outcome (or refusal) is the status line beside the action
+   * that made it (#371): the shares' (`shareStatus`, `shareError`) or the joins' (`status`,
+   * `error`). */
   const acting =
     (
       fn: (
@@ -51,20 +53,25 @@ export const views = (f: Link, mesh: () => MeshLink | undefined) => {
         fields: Record<string, unknown>,
         input: Record<string, unknown>,
       ) => Promise<string>,
+      line: "share" | "join" = "join",
     ) =>
     async ({ object, input, scope }: ActionContext) => {
+      const [status, error] =
+        line === "share" ? ["shareStatus", "shareError"] : ["status", "error"];
       try {
-        object.data.status = await fn(
+        object.data[status] = await fn(
           scope,
           object.fields as Record<string, unknown>,
           (input ?? {}) as Record<string, unknown>,
         );
-        object.data.error = "";
+        object.data[error] = "";
       } catch (e) {
-        object.data.error = failure(e);
+        object.data[error] = failure(e);
       }
     };
   const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+  /** The Mode picker's value: a list of one (A2UI's ChoicePicker), or a string as an API gives. */
+  const modeOf = (v: unknown) => (str(Array.isArray(v) ? v[0] : v) === "read" ? "read" : "write");
   return [
     viewType({
       type: SYNC_TYPE,
@@ -78,6 +85,8 @@ export const views = (f: Link, mesh: () => MeshLink | undefined) => {
         "noShares",
         "noJoined",
         "made",
+        "shareStatus",
+        "shareError",
         "status",
         "error",
       ],
@@ -99,11 +108,13 @@ export const views = (f: Link, mesh: () => MeshLink | undefined) => {
         object.data.noShares = shares.length ? "" : labels["shares.none"];
         object.data.noJoined = joined.length ? "" : labels["joined.none"];
         object.data.made ??= "";
+        object.data.shareStatus ??= "";
+        object.data.shareError ??= "";
         object.data.status ??= "";
         object.data.error ??= "";
         object.fields.project ??= "";
         object.fields.peer ??= "";
-        object.fields.mode ??= "write";
+        object.fields.mode ??= ["write"];
         object.fields.link ??= "";
         object.fields.folder ??= "";
       },
@@ -115,6 +126,8 @@ export const views = (f: Link, mesh: () => MeshLink | undefined) => {
           "noShares",
           "shares",
           "shareForm",
+          "shareStatus",
+          "shareError",
           "made",
           "joinedTitle",
           "noJoined",
@@ -134,9 +147,23 @@ export const views = (f: Link, mesh: () => MeshLink | undefined) => {
         row("shareForm", ["project", "peer", "mode", "doShare"]),
         field("project", bind("/labels/project"), bind("/project")),
         field("peer", bind("/labels/peer"), bind("/peer")),
-        field("mode", bind("/labels/mode"), bind("/mode")),
+        // Mode, a choice of two (#371)
+        {
+          id: "mode",
+          component: "ChoicePicker",
+          label: bind("/labels/mode"),
+          variant: "mutuallyExclusive",
+          options: [
+            { label: bind("/labels/mode.option.read"), value: "read" },
+            { label: bind("/labels/mode.option.write"), value: "write" },
+          ],
+          value: bind("/mode"),
+        },
         ...act("doShare", bind("/labels/share"), "share", {}, "default"),
-        text("made", bind("/made"), "caption"),
+        text("shareStatus", bind("/shareStatus"), "caption"),
+        text("shareError", bind("/shareError"), "caption"),
+        // the link made, shown once, with a Copy button (#370, #371)
+        { id: "made", component: "CopyText", text: bind("/made"), label: bind("/labels/link") },
         text("joinedTitle", bind("/labels/joined"), "h5"),
         text("noJoined", bind("/noJoined"), "caption"),
         list("joined", "joinedRow", "/joined"),
@@ -154,7 +181,7 @@ export const views = (f: Link, mesh: () => MeshLink | undefined) => {
       actions: {
         share: async (ctx) => {
           await acting(async (scope, fields) => {
-            const mode = str(fields.mode) === "read" ? "read" : "write";
+            const mode = modeOf(fields.mode);
             const made = await scope.runtime.run(ShareProject, {
               project: str(fields.project),
               peer: str(fields.peer),
@@ -164,12 +191,12 @@ export const views = (f: Link, mesh: () => MeshLink | undefined) => {
             ctx.object.fields.project = "";
             ctx.object.fields.peer = "";
             return `${made.share.project} → ${made.share.peer}`;
-          })(ctx);
+          }, "share")(ctx);
         },
         unshare: acting(async (scope, _fields, input) => {
           await scope.runtime.run(Unshare, { id: str(input.id) });
           return "";
-        }),
+        }, "share"),
         join: async (ctx) => {
           await acting(async (scope, fields) => {
             const r = await scope.runtime.run(Join, {

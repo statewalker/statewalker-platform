@@ -6,6 +6,7 @@
 
 import { type AnyFragment, newCatalog } from "@statewalker/core.kernel";
 import fileSync from "@statewalker/fragment.file-sync";
+import fileSyncTexts from "@statewalker/fragment.file-sync.l10n";
 import git from "@statewalker/fragment.git";
 import gitTexts from "@statewalker/fragment.git.l10n";
 import peershare from "@statewalker/fragment.peershare";
@@ -33,6 +34,7 @@ export const catalogWith = (sync: AnyFragment) =>
       files,
       l10n,
       workbench,
+      fileSyncTexts,
       gitTexts,
       peershareTexts,
       explorerTexts,

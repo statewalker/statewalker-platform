@@ -12,6 +12,7 @@ import buildModulesTexts from "@statewalker/fragment.build-modules.l10n";
 import chat from "@statewalker/fragment.chat";
 import chatTexts from "@statewalker/fragment.chat.l10n";
 import fileSync from "@statewalker/fragment.file-sync";
+import fileSyncTexts from "@statewalker/fragment.file-sync.l10n";
 import git from "@statewalker/fragment.git";
 import gitTexts from "@statewalker/fragment.git.l10n";
 import markdown from "@statewalker/fragment.markdown";
@@ -68,6 +69,7 @@ export const catalog = newCatalog(
     buildModulesTexts,
     previewTexts,
     chatTexts,
+    fileSyncTexts,
     gitTexts,
     searchTexts,
     peershareTexts,

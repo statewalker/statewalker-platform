@@ -7,6 +7,9 @@ import { afterEach, expect, test } from "vitest";
 import { ShowSync, syncView } from "../src/api.js";
 import { mesh } from "./app.js";
 
+// biome-ignore lint/suspicious/noExplicitAny: components and models are any JSON
+type Json = any;
+
 let stop: (() => Promise<void>) | undefined;
 afterEach(async () => {
   await stop?.();
@@ -28,6 +31,7 @@ test("Alice shares from her view, Bob joins and syncs from his", async () => {
   expect(tabA.model(a).noShares).toBe("Nothing shared yet.");
   await tabA.write(a, "/project", "resource://notes/shared");
   await tabA.write(a, "/peer", "peer-bob");
+  await tabA.write(a, "/mode", ["write"]); // the Mode picker's value: a list of one
   await tabA.act(a, "share");
   await tabA.until(() => tabA.model(a).shares?.length === 1);
   const link = String(tabA.model(a).made);
@@ -35,6 +39,8 @@ test("Alice shares from her view, Bob joins and syncs from his", async () => {
   expect(tabA.model(a).shares[0].line).toBe(
     "resource://notes/shared → peer-bob (pulls and pushes)",
   );
+  expect(tabA.model(a).shareStatus).toBe("resource://notes/shared → peer-bob");
+  expect(tabA.model(a).status).toBe("");
   expect(JSON.stringify(tabA.model(a).shares)).not.toContain(link.split("#")[1]);
 
   const tabB = new Subscriber("tab-b", await bob.connect());
@@ -52,6 +58,23 @@ test("Alice shares from her view, Bob joins and syncs from his", async () => {
   expect(await alice.read("resource://notes/shared/a.md")).toBe("two\n");
 });
 
+test("the view's parts (#371): Mode a choice of two, the link a value to copy, each outcome by its form", async () => {
+  const m = await mesh();
+  stop = m.stop;
+  const tab = new Subscriber("tab-a", await m.alice.connect());
+  const { surfaceId } = (await m.alice.run(ShowSync)) as { surfaceId: string };
+  await tab.until(() => tab.model(surfaceId)?.labels);
+  const components = tab.components(surfaceId) as Json[];
+  const byId = (id: string) => components.find((c) => c.id === id);
+  expect(byId("mode")).toMatchObject({ component: "ChoicePicker", variant: "mutuallyExclusive" });
+  expect(byId("mode").options.map((o: Json) => o.value)).toEqual(["read", "write"]);
+  expect(tab.model(surfaceId).mode).toEqual(["write"]);
+  expect(byId("made")).toMatchObject({ component: "CopyText" });
+  const root = byId("root").children as string[];
+  expect(root.indexOf("shareStatus")).toBe(root.indexOf("shareForm") + 1);
+  expect(root.indexOf("status")).toBe(root.indexOf("joinForm") + 1);
+});
+
 test("an editor's Share is refused, and the view says why; each member has their own view", async () => {
   const m = await mesh();
   stop = m.stop;
@@ -64,8 +87,9 @@ test("an editor's Share is refused, and the view says why; each member has their
   await tab.write(surfaceId, "/project", "resource://notes");
   await tab.write(surfaceId, "/peer", "peer-bob");
   await tab.act(surfaceId, "share");
-  await tab.until(() => tab.model(surfaceId).error);
-  expect(tab.model(surfaceId).error).toMatch(/may not|admin/i);
+  await tab.until(() => tab.model(surfaceId).shareError);
+  expect(tab.model(surfaceId).shareError).toMatch(/may not|admin/i);
+  expect(tab.model(surfaceId).error).toBe("");
   // Alice's own view is not served to Dave
   await alice.run(ShowSync);
   expect(tab.surfaces()).not.toContain(syncView("alice"));
