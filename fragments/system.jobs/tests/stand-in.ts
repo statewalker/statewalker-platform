@@ -33,7 +33,13 @@ export class Work extends WorkflowEntrypoint<WorkParams> {
   async run(event: WorkflowEvent<WorkParams>, step: WorkflowStep) {
     const { steps, gate, long, fail, who } = event.payload;
     const job = this.env.job;
-    if (who) return step.do("who", async () => this.env.server("whoami", `resource://${who}`));
+    if (who) {
+      // with `gate`, it asks only once the gate opens: who it runs for then
+      if (gate) await step.waitForEvent("gate-who", { type: "go", timeout: "1 hour" });
+      return step.do("who", { retries: { limit: 0, delay: 0 } }, async () =>
+        this.env.server("whoami", `resource://${who}`),
+      );
+    }
     for (let i = 0; i < steps; i++) {
       if (gate) await step.waitForEvent(`gate-${i}`, { type: "go", timeout: "1 hour" });
       await step.do(`step-${i}`, { retries: { limit: 0, delay: 0 } }, async () => {

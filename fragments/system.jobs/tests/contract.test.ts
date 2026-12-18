@@ -6,6 +6,7 @@ import {
   CancelJob,
   GetJob,
   ID,
+  isJobView,
   JOB_VIEW_PREFIX,
   JOBS_VIEW_PREFIX,
   jobsView,
@@ -34,4 +35,12 @@ test("each member's views have ids of their own: no two users share one", () => 
     expect(jobsView(u).startsWith(JOB_VIEW_PREFIX)).toBe(false);
     expect(jobView(u, "j1").startsWith(JOB_VIEW_PREFIX)).toBe(true);
   }
+});
+
+test("a job's views are told by their job, whoever's they are", () => {
+  expect(isJobView(jobView("alice", "j1"), "j1")).toBe(true);
+  expect(isJobView(jobView("a:b", "j1"), "j1")).toBe(true);
+  expect(isJobView(jobView("alice", "j1"), "j2")).toBe(false);
+  expect(isJobView(jobView("alice", "xj1"), "j1")).toBe(false);
+  expect(isJobView(jobsView("alice"), "j1")).toBe(false);
 });

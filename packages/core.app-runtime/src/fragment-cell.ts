@@ -153,13 +153,12 @@ export class FragmentCell {
   #serverJobs(appRuntime: string, fragmentId: string, envelope: Envelope): ServerJobs {
     return {
       start: async (name, { title, params }) => {
-        // the run acts as its starter: their principal, teams, role and agent (none for the
-        // runtime's own work)
+        // the run acts as its starter: their principal and agent, never their teams or role as
+        // they stood now (the runtime resolves those when the run calls: a starter out of a team
+        // since leaves the run nothing of it)
         const caller: WorkflowCaller | undefined = envelope.principal
           ? {
               principal: envelope.principal,
-              ...(envelope.teams ? { teams: envelope.teams } : {}),
-              ...(envelope.role ? { role: envelope.role } : {}),
               ...(envelope.agent !== undefined ? { agent: envelope.agent } : {}),
             }
           : undefined;
