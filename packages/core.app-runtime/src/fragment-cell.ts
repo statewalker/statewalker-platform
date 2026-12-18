@@ -215,18 +215,21 @@ export class FragmentCell {
   }
 
   /** Records a cancel of job `id`; a job that waits (queued, sleeping, for an event, paused) is
-   * terminated at once: "cancelled". A running one learns it at its next report: "cancelling". */
+   * terminated at once: "cancelled". A running one learns it at its next report: "cancelling".
+   * `waiting`: its run reported it waits (the index's status), for an engine that reports a
+   * sleeping instance as running (Miniflare's, under `wrangler dev`). */
   async jobCancel(
     appRuntime: string,
     fragmentId: string,
     workflow: string,
     id: string,
+    waiting = false,
   ): Promise<"cancelled" | "cancelling" | "ended"> {
     this.#jobs.cancel(id);
     const instance = await this.#workflow(appRuntime, fragmentId, workflow).get(id);
     const { status } = await instance.status();
     if (["complete", "errored", "terminated"].includes(status)) return "ended";
-    if (status === "running") return "cancelling";
+    if (status === "running" && !waiting) return "cancelling";
     await instance.terminate();
     return "cancelled";
   }

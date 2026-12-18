@@ -82,12 +82,16 @@ export function fragmentWorker(fragment: AnyFragment): FragmentWorker {
     }
   }
 
+  const PINNED = ["invoke", "jobReport", "jobRead", "jobCancel"];
   class FragmentEntrypoint extends WorkerEntrypoint<FragmentEnv> implements FragmentService {
     async call(name: string, method: string, args: unknown[] = []) {
       const runtime = runtimeOf(name, fragment.id);
       if (!runtime) throw new Error(`"${name}" is not an instance of "${fragment.id}"`);
-      const sent =
-        method === "invoke" ? [runtime, fragment.id, ...(args as unknown[]).slice(2)] : args;
+      // the methods whose first arguments name the instance's runtime and fragment: those the
+      // binding's name says, never the caller's (a job's: statewalker/statewalker-root#880)
+      const sent = PINNED.includes(method)
+        ? [runtime, fragment.id, ...(args as unknown[]).slice(2)]
+        : args;
       // biome-ignore lint/suspicious/noExplicitAny: the method arrives as a string; the instance checks it
       return this.env.INSTANCE.getByName(name).call(method as any, sent as any);
     }
