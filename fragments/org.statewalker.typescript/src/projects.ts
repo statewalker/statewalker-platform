@@ -5,15 +5,12 @@
 // so a hidden file is neither in their program nor named in an answer. One service per caller and
 // project, the last few kept.
 
-import {
-  Access,
-  type CommandScope,
-  Projects,
-  type Workspace,
-} from "@statewalker/core.kernel";
 import { AuthError } from "@statewalker/core.access";
+import { Access, type CommandScope, Projects, type Workspace } from "@statewalker/core.kernel";
 import { FileContent, ProjectChanges, ProjectFiles } from "@statewalker/system.files/api";
+import { L10n } from "@statewalker/system.l10n/api";
 import { tryReadText } from "@statewalker/webrun-files";
+import { ID } from "./api.js";
 import { hostLibs, loadLibs, typeScriptLibs } from "./libs.js";
 import { compilerOptionsOf, createTypeScriptProject, type TypeScriptProject } from "./service.js";
 
@@ -93,14 +90,23 @@ async function snapshotOf(workspace: Workspace, root: string): Promise<Snapshot>
 }
 
 /** The libraries a project's options name, beyond those every service starts from. */
-async function librariesFor(tsconfig: string | undefined) {
+async function librariesFor(workspace: Workspace, tsconfig: string | undefined) {
   const base = hostLibs();
   const loader = typeScriptLibs();
-  if (!base || !loader)
-    throw new Error("TypeScript's libraries are not set up on this host: no language service");
+  if (!base || !loader) {
+    const t = await workspace.require(L10n).translator(ID);
+    throw new Error(
+      t(
+        "error.no-libs",
+        "TypeScript's libraries are not set up on this host: there is no language service",
+      ),
+    );
+  }
   const libs = await base;
   const options = compilerOptionsOf(tsconfig);
-  const wanted = (options.lib ?? []).map((l) => l.split("/").pop() ?? l).filter((l) => !libs.has(l));
+  const wanted = (options.lib ?? [])
+    .map((l) => l.split("/").pop() ?? l)
+    .filter((l) => !libs.has(l));
   if (!wanted.length) return libs;
   const more = await loadLibs(loader, wanted);
   return new Map([...libs, ...more]);
@@ -136,7 +142,9 @@ export async function serviceFor(
   const key = `${whoOf(scope)}\n${root}\n${visible.get("tsconfig.json") ?? ""}`;
   let made = state.services.get(key);
   if (!made) {
-    made = librariesFor(visible.get("tsconfig.json")).then((libs) => createTypeScriptProject(libs));
+    made = librariesFor(workspace, visible.get("tsconfig.json")).then((libs) =>
+      createTypeScriptProject(libs),
+    );
     made.catch(() => state.services.delete(key));
     state.services.set(key, made);
     // the oldest go first

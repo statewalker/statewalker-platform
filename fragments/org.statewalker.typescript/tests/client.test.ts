@@ -17,7 +17,13 @@ import {
   lintSource,
   type Run,
 } from "../client/client.js";
-import { Completions, DefinitionAt, Diagnostics, QuickInfoAt, TYPESCRIPT_EDITOR } from "../src/api.js";
+import {
+  Completions,
+  DefinitionAt,
+  Diagnostics,
+  QuickInfoAt,
+  TYPESCRIPT_EDITOR,
+} from "../src/api.js";
 
 const URI = "resource://notes/web/src/main.ts";
 
@@ -93,20 +99,30 @@ test("problems: the runtime's diagnostics, kept inside the text as it is now", a
 test("hover: the type and the documentation of what the pointer is over", async () => {
   const { run } = runtime({
     [QuickInfoAt.id]: {
-      info: { from: 0, to: 5, line: 1, column: 1, text: "function greet(): string", documentation: "Says hi." },
+      info: {
+        from: 0,
+        to: 5,
+        line: 1,
+        column: 1,
+        text: "function greet(): string",
+        documentation: "Says hi.",
+      },
     },
   });
   const view = viewOf("greet();");
   const tooltip = await hoverSource(run, URI)(view, 2);
   expect(tooltip).toMatchObject({ pos: 0, end: 5 });
-  const { dom } = tooltip?.create(view) as { dom: HTMLElement };
+  if (!tooltip) throw new Error("no tooltip");
+  const { dom } = tooltip.create(view) as { dom: HTMLElement };
   expect(dom.textContent).toBe("function greet(): stringSays hi.");
   view.destroy();
 });
 
 test("go to definition: in this file the cursor moves; in another, that file opens", async () => {
   const here = runtime({
-    [DefinitionAt.id]: { definitions: [{ name: "a", kind: "const", uri: URI, offset: 6, line: 1, column: 7 }] },
+    [DefinitionAt.id]: {
+      definitions: [{ name: "a", kind: "const", uri: URI, offset: 6, line: 1, column: 7 }],
+    },
   });
   const view = viewOf("const a = 1;\na;");
   await goToDefinition(here.run, URI, view, 14);
@@ -114,14 +130,20 @@ test("go to definition: in this file the cursor moves; in another, that file ope
 
   const other = "resource://notes/web/src/greet.ts";
   const there = runtime({
-    [DefinitionAt.id]: { definitions: [{ name: "greet", kind: "function", uri: other, offset: 0, line: 1, column: 1 }] },
+    [DefinitionAt.id]: {
+      definitions: [{ name: "greet", kind: "function", uri: other, offset: 0, line: 1, column: 1 }],
+    },
     [OpenResource.id]: { surfaceId: `editor:${other}` },
   });
   await goToDefinition(there.run, URI, view, 14);
   expect(there.calls.at(-1)).toEqual([OpenResource.id, { uri: other }]);
   // a library's declaration goes nowhere
   const lib = runtime({
-    [DefinitionAt.id]: { definitions: [{ name: "document", kind: "var", lib: "lib.dom.d.ts", offset: 0, line: 1, column: 1 }] },
+    [DefinitionAt.id]: {
+      definitions: [
+        { name: "document", kind: "var", lib: "lib.dom.d.ts", offset: 0, line: 1, column: 1 },
+      ],
+    },
   });
   expect(await goToDefinition(lib.run, URI, view, 0)).toBeUndefined();
   expect(lib.calls).toHaveLength(1);
