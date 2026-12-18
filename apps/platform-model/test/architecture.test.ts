@@ -284,7 +284,6 @@ test("scripts/ holds only the application's runner, scenario and build paths", (
   expect(readdirSync(join(root, "scripts")).sort()).toEqual([
     "build.ts",
     "phone.ts",
-    "processes.ts",
     "run.ts",
     "scenario.ts",
   ]);

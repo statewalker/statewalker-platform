@@ -77,7 +77,6 @@ import {
   THEME_SETTING,
   ToggleTheme,
 } from "@statewalker/system.workbench/api";
-import { processesSteps } from "./processes.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON, checked by the asserts
 type Json = any;
@@ -961,9 +960,6 @@ export async function scenario({
   await rt(S, "restoreRuntime");
   assert.equal((await rt(S, "describe")).removed, undefined);
   show("restored", (await rt(S, "describe")).id);
-
-  step("18. The processes application: the FSM process explorer's tests (statewalker-root#792)");
-  await processesSteps({ rt, connect, restart, edge, show });
 
   log("\nOK: every step passed");
 }

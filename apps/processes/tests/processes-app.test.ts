@@ -17,8 +17,8 @@ import {
 } from "@statewalker/fragment.fsm-process/api";
 import { WORKBENCH_VIEW } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
-import { catalog } from "../apps/catalog.ts";
-import { processesApp } from "../apps/processes.ts";
+import { processesApp } from "../application.ts";
+import { catalog } from "../catalog.ts";
 import { archiveFiles } from "../scripts/processes.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
