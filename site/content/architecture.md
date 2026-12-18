@@ -1,7 +1,7 @@
 ---
 title: Architecture
 description: "How the StateWalker Platform is built on Durable Objects: the app runtime, one instance per fragment, the profile, their RPC and their storage, and what the platform does so that fragments hold only their feature's logic."
-agentSummary: "The platform is built on Durable Objects: named objects, one live copy per name, each with its own SQLite storage, reached by RPC, asleep when idle and woken by the next call. That gives isolation, persistence and RPC. Every application runs on three classes: the app runtime (`<user>/<name>`, the hub: it loads the fragments, keeps their contributions in one registry and authorizes and runs every command), one fragment instance per fragment with a server half (its own storage, called only by its app runtime), and the profile (user settings, runtimes, vault). The edge is the one HTTP entry; it checks the caller's access token, a Biscuit capability its holder can narrow (an agent's is narrowed to its user's rights). Fragments never call each other's objects: they meet in the app runtime through typed tokens, ids of commands, adapters and views (a second meaning of token, unrelated to access). This is the plugin design of Visual Studio Code and Eclipse (small core, contributions, typed contracts) on objects that scale one by one. The platform does the heavy lifting (hosting, routing, storage, access, settings, languages, views, the page); a fragment holds only its feature's logic. Long-running work is decided to run as Workflows, partly on main."
+agentSummary: "The platform is built on Durable Objects: named objects, one live copy per name, each with its own SQLite storage, reached by RPC, asleep when idle and woken by the next call. That gives isolation, persistence and RPC. Every application runs on three classes: the app runtime (`<user>/<name>`, the hub: it loads the fragments, keeps their contributions in one registry and authorizes and runs every command), one fragment instance per fragment with a server half (its own storage, called only by its app runtime), and the profile (user settings, runtimes, vault). The edge is the one HTTP entry; it checks the caller's access token, a Biscuit capability its holder can narrow (an agent's is narrowed to its user's rights). Fragments never call each other's objects: they meet in the app runtime through typed tokens, ids of commands, adapters and views (a second meaning of token, unrelated to access). This is the plugin design of Visual Studio Code and Eclipse (small core, contributions, typed contracts) on objects that scale one by one. The platform does the heavy lifting (hosting, routing, storage, access, settings, languages, views, the page); a fragment holds only its feature's logic. Long-running work runs as jobs: Workflows a fragment starts through `ctx.jobs`, listed, followed and cancelled per member."
 ---
 
 The platform is built on **Durable Objects**, the model Cloudflare introduced for Workers. A
@@ -137,12 +137,20 @@ Everything else is a fragment ([Modules](/modules/)).
 
 ## Long-running work
 
-Some work outlives a request: a build, an import, an agent's long task. The platform has decided
-how these run: as Workflows, Cloudflare's durable steps, started by a fragment and listed by the
-runtime (statewalker-root ADR `2026-12-18-jobs-as-workflows`). Part of it is on `main`: workerd's
-and Cloudflare's configurations run a Worker's Workflows (`core.host.workerd`), and a fragment can
-declare host bindings its server half needs, such as a Worker Loader. A fragment's own
-`ctx.workflows` is not there yet. Until it is, the one fragment with long work, the build system,
-runs its builds in the app runtime, one at a time per builder and project.
+Some work outlives a request: a build, an import, an agent's long task. It runs as a job: a
+Workflow, Cloudflare's durable steps, that a fragment declares and starts through the platform
+(statewalker-root ADR `2026-12-18-jobs-as-workflows`). Each completed step's result is stored, so a
+job resumes from its last step after the host restarts; workerd's Workflows engine runs it on
+workerd, on CellB (Node, Bun, a browser tab) and in the Node test host, and Cloudflare runs the
+same code on its own.
+
+A fragment's server half starts one with `ctx.jobs.start(name, { title, params })` and gets its id
+at once. The app runtime keeps the job index (who started it, an agent's mark, its status), and
+the job reports its progress and log lines from inside a step (`this.env.job`), kept in the
+fragment's own instance. The [jobs fragment](/modules/fragments/system.jobs/) gives people, agents
+and MCP their commands and views: each member sees the jobs they started (an admin all of them),
+follows their progress and log, cancels them (a waiting job at once, a running step through its
+abort signal), and is notified when one ends. The template's
+[greeting later](/modules/fragments/org.statewalker.hello/) is the smallest example.
 
 Next: [where it runs](/runs-everywhere/).

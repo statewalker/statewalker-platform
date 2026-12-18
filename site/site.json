@@ -114,7 +114,10 @@
     "@statewalker/system.l10n": "../fragments/system.l10n/dist/index.js",
     "@statewalker/system.l10n.l10n": "../fragments/system.l10n.l10n/dist/index.js",
     "@statewalker/system.workbench": "../fragments/system.workbench/dist/index.js",
-    "@statewalker/system.workbench.l10n": "../fragments/system.workbench.l10n/dist/index.js"
+    "@statewalker/system.workbench.l10n": "../fragments/system.workbench.l10n/dist/index.js",
+    "@statewalker/system.jobs": "../fragments/system.jobs/dist/index.js",
+    "@statewalker/system.jobs/api": "../fragments/system.jobs/dist/api.js",
+    "@statewalker/system.jobs.l10n": "../fragments/system.jobs.l10n/dist/index.js"
   },
   "llms": {
     "sections": [
