@@ -55,3 +55,14 @@ test("two connections to the view hub follow one view object", async () => {
   await a.until(() => a.model(surfaceId)?.message === "Hello, Grace!");
   await host.close();
 });
+
+// The page "Runs everywhere" runs the template's scenario in the reader's tab with the site's own
+// `assert` (lib/assert.ts, site.json's alias for node:assert/strict, as this test's config has it):
+// the scenario passes there unchanged, every assertion it makes being one the site gives.
+test("the template's scenario passes on the tab host, with the site's assert", async () => {
+  const { templateScenario } = await import("../../apps/template/scripts/scenario.ts");
+  const host = await startTabHost();
+  const lines: string[] = [];
+  await templateScenario(host, (line) => lines.push(line.trim()));
+  expect(lines.at(-1)).toMatch(/Ann/);
+}, 120_000);
