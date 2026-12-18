@@ -153,6 +153,11 @@ catalog:
   # Notebook Kit notebooks to pages), linkedom as their DOM on every host.
   "@statewalker/notebook-build": ^0.6.0
   "linkedom": ^0.18.15
+  # The Astro builder (statewalker/statewalker-root#859): cellb.dev's astro-builder, vendored, runs
+  # Astro's compiler-rs as WebAssembly (wasm32-wasi, a shared memory) through napi-rs' runtime.
+  "@napi-rs/wasm-runtime": 1.2.7
+  "@emnapi/core": 1.11.3
+  "@emnapi/runtime": 1.11.3
 # Peer ranges of the React packages in packages-react/.
 catalogs:
   peers:
