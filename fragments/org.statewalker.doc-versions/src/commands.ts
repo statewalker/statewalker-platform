@@ -5,7 +5,6 @@
 import { AuthError } from "@statewalker/core.access";
 import { Access, type CommandScope, command, toBase64 } from "@statewalker/core.kernel";
 import { FileContent } from "@statewalker/system.files/api";
-import type { FilesApi } from "@statewalker/webrun-files";
 import {
   CompareVersions,
   DownloadVersion,
@@ -18,14 +17,22 @@ import {
   SaveVersion,
   type Version,
 } from "./api.js";
+import { follow } from "./auto.js";
 import { blobId, partDiff } from "./diff.js";
-import { assertWhole, currentParts, type Doc, documentOf, serial, storageOf } from "./documents.js";
+import {
+  assertWhole,
+  currentParts,
+  type Doc,
+  documentOf as docFor,
+  storageOf,
+  withStore,
+} from "./documents.js";
 import type { Link } from "./server.js";
 import {
+  AUTO,
   type Author,
   bytesOf,
   compareParts,
-  openStore,
   partsOfVersion,
   readVersion,
   type Store,
@@ -41,25 +48,9 @@ const MAX_VERSIONS = 1000;
  * `auto` (the change stream). */
 export function authorOf(scope: CommandScope): Author {
   const user = scope.caller ? scope.runtime.principal({ caller: scope.caller }).user : undefined;
-  const name = user || "auto";
+  if (!user) return AUTO;
+  const name = user;
   return { name, email: `${name}@users.noreply.statewalker` };
-}
-
-/** Runs `fn` on the document's repository (made when `create`), one operation at a time. */
-export function withStore<T>(
-  storage: FilesApi,
-  doc: Doc,
-  create: boolean,
-  fn: (store: Store | undefined) => Promise<T>,
-): Promise<T> {
-  return serial(doc.workspace, doc.uri, async () => {
-    const store = await openStore(storage, doc.uri, create);
-    try {
-      return await fn(store);
-    } finally {
-      await store?.close();
-    }
-  });
 }
 
 /** The parts of a set the caller sees, as `PartInfo`s by path. */
@@ -100,6 +91,11 @@ const versionName = (name: string, n: number) => {
 
 export const commands = (f: Link) => {
   const storage = storageOf(f);
+  /** The document for the caller; from now on the workspace's change stream is followed. */
+  const documentOf = (scope: CommandScope, uri: unknown, need: "read" | "write") => {
+    follow(scope.workspace, f, storage);
+    return docFor(scope, uri, need);
+  };
   return [
     command(
       SaveVersion,
