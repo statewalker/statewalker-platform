@@ -39,6 +39,46 @@ export const CountGreetings = commandToken<Record<string, never>, Greetings>(`${
   input: { type: "object", properties: {}, additionalProperties: false },
 });
 
+/** The longest wait of a greeting later, in seconds. */
+export const MAX_WAIT = 3600;
+
+/** A greeting job's status, as its Workflow's instance has it, with its greeting once done. */
+export interface GreetingJobStatus {
+  status: string;
+  output?: { message: string; count: number };
+  error?: unknown;
+}
+
+/** Greets `name` later, as a job (statewalker/statewalker-root#879): the fragment's Workflow
+ * "greet-later" waits `seconds`, then greets once. Answers with the job's id at once. */
+export const GreetLater = commandToken<{ name: string; seconds: number }, { job: string }>(
+  `${ID}/greet-later`,
+  {
+    expose: ["agent", "mcp"],
+    input: {
+      type: "object",
+      properties: {
+        name,
+        seconds: { type: "number", description: "How long to wait first (1 to 3600 seconds)" },
+      },
+      required: ["name", "seconds"],
+      additionalProperties: false,
+    },
+  },
+);
+
+/** A greeting job's status: its Workflow instance's, and its greeting once complete. */
+export const GreetingJob = commandToken<{ job: string }, GreetingJobStatus>(`${ID}/greeting-job`, {
+  access: "read",
+  expose: ["agent", "mcp"],
+  input: {
+    type: "object",
+    properties: { job: { type: "string", description: "The job's id, as greet-later gave it" } },
+    required: ["job"],
+    additionalProperties: false,
+  },
+});
+
 /** Opens the Hello view. */
 export const ShowHello = commandToken<Record<string, never>, { surfaceId: string }>(`${ID}/show`, {
   access: "read",

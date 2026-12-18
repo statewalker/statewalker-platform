@@ -1,6 +1,6 @@
 # @statewalker/fragment.hello
 
-A starting point for a new fragment: a Hello view that greets the name typed into it, a `greet` command that people, agents and MCP can run, a greeting setting, and a server half that counts the greetings. Copy this folder to start your own fragment.
+A starting point for a new fragment: a Hello view that greets the name typed into it, a `greet` command that people, agents and MCP can run, a greeting setting, a server half that counts the greetings, and a greeting later as a job, the fragment's own Workflow. Copy this folder to start your own fragment.
 
 ## Provides
 
@@ -11,6 +11,8 @@ A starting point for a new fragment: a Hello view that greets the name typed int
 | --- | --- | --- | --- |
 | `greet` | Greet | write | agent, mcp |
 | `greetings` | Greetings | read | agent, mcp |
+| `greet-later` | Greet later | write | agent, mcp |
+| `greeting-job` | Greeting job | read | agent, mcp |
 | `show` | Hello | read |  |
 
 **View types**
@@ -29,8 +31,9 @@ A starting point for a new fragment: a Hello view that greets the name typed int
 
 **Halves**
 
-- Server half (its fragment instance): `greetings`, `greet`.
+- Server half (its fragment instance): `greetings`, `greet`, `greetLater`, `greetingJob`.
 - Client half (`client.ts`): no components of its own.
+- Host bindings (its server half's context): `ctx.workflows`.
 
 **Requires**
 
@@ -39,7 +42,8 @@ A starting point for a new fragment: a Hello view that greets the name typed int
 
 - `greet` (`{ name }`) answers `{ message, count }`: the greeting setting ("Hello" by default), the name trimmed, and the number of greetings so far. A name must be 1 to 100 characters, checked by the command, since the kernel's schema has no lengths.
 - `greetings` answers `{ count, last }`: the count and the last name greeted.
-- `greet` and `greetings` are agents' and MCP's tools; `show` (the Hello view) is not. A user with no rights in the runtime is refused.
+- `greet-later` (`{ name, seconds }`) answers `{ job }` at once: a job, the fragment's Workflow `greet-later` (`src/workflow.ts`, statewalker/statewalker-root#879), waits `seconds` (1 to 3600) and then greets once, in a step, through the server half. A host that restarts while the job waits runs it on from its last completed step: the greeting is counted once. `greeting-job` (`{ job }`) answers its status (`queued`, `running`, `waiting`, `complete`…) and, once complete, its `{ message, count }`. The Workflow is Cloudflare's API (`WorkflowEntrypoint`, `run(event, step)`), declared in the fragment's `bindings.workflows` and started through `ctx.workflows["greet-later"]`; a host without Workflows refuses it.
+- `greet`, `greetings`, `greet-later` and `greeting-job` are agents' and MCP's tools; `show` (the Hello view) is not. A user with no rights in the runtime is refused.
 - The view object `hello` (one per runtime): a name field, Greet, the greeting and the count. It reloads when `greet` runs from any caller.
 - The server half keeps the count and the last name in the fragment's instance, so they survive the runtime's sleep.
 - The client half names the Hello view's tab by the view's title, with the `info` icon.
@@ -72,10 +76,10 @@ An application includes it by listing `org.statewalker.hello` in its `Applicatio
 
 ## Test
 
-- `tests/contract.test.ts`: the fragment's id is its api's `ID`, its commands are under it, and `greet` and `greetings` are exposed to agents and MCP.
-- `tests/app.test.ts`, on its own test application (`system.l10n`, `system.workbench` and the fragment, Node): `greet` follows the greeting setting, checks the name's length and counts; the count survives a sleep; the Hello view greets the name typed in it and shows the count; agents and MCP reach `greet` and `greetings` but not `show`; a stranger is refused.
+- `tests/contract.test.ts`: the fragment's id is its api's `ID`, its commands are under it, and `greet`, `greetings`, `greet-later` and `greeting-job` are exposed to agents and MCP; it declares its Workflow `greet-later`.
+- `tests/app.test.ts`, on its own test application (`system.l10n`, `system.workbench` and the fragment, Node): `greet` follows the greeting setting, checks the name's length and counts; the count survives a sleep; the Hello view greets the name typed in it and shows the count; agents and MCP reach `greet` and `greetings` but not `show`; a stranger is refused; `greet-later` starts a job that waits, then greets once, its status followed to its greeting, and a name or a wait out of range is refused.
 - `tests/client.test.ts`: the client half names the view's tab by its title, with its icon.
-- In the template application, `apps/template/tests/hello.test.ts` and its scenario run it on every host.
+- In the template application, `apps/template/tests/hello.test.ts` and its scenario run it on every host, the job across a restart of the host while it waits.
 
 ## Layer
 

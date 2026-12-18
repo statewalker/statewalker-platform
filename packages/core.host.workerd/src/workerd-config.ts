@@ -65,6 +65,17 @@ export const catalogWorkflows = (catalog: Catalog): WorkflowDeclaration[] =>
     className: w.className,
   }));
 
+/** The catalog's Workflows as a wrangler configuration's `workflows` declares them, for CellB on
+ * Node, on Bun and in a browser, which run the app runtime's Worker from one. */
+export const wranglerWorkflows = (
+  catalog: Catalog,
+): { binding: string; name: string; class_name: string }[] =>
+  catalogWorkflows(catalog).map((w) => ({
+    binding: w.binding,
+    name: w.name,
+    class_name: w.className,
+  }));
+
 /** The app runtime Worker's Durable Objects (worker.ts). */
 export const RUNTIME_DURABLE_OBJECTS: DurableObjectDeclaration[] = [
   { binding: "RUNTIME", className: "AppRuntimeDO" },

@@ -66,8 +66,11 @@ The `tests/` files run on Node in the `ci` job. `node scripts/run.ts <host>` (th
 `template (node)`, `template (workerd)`, `template (cellb)`, `template (bun)`,
 `template (browser)` and `template (cloudflare)`) runs [scripts/scenario.ts](scripts/scenario.ts):
 greet answers with the greeting setting and counts, a blank name is refused, the count survives
-the host's sleep (a restart), and the Hello view greets the name typed in it on a subscriber
-connection. In the browser it first checks that its page opens on the Hello view.
+the host's sleep (a restart), the Hello view greets the name typed in it on a subscriber
+connection, and a greeting later runs as a job, the hello fragment's Workflow, which a restart of
+the host while it waits does not stop and which greets once (statewalker/statewalker-root#879;
+under `wrangler dev`, whose Workflows engine does not resume an instance after a restart, without
+the restart). In the browser it first checks that its page opens on the Hello view.
 
 ## Layer
 

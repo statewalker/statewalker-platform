@@ -31,7 +31,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { hex } from "@statewalker/core.access";
 import { connectionPath, type Port, socketPort } from "@statewalker/core.app-runtime";
-import { catalogWorkflows, workerdConfig } from "@statewalker/core.host.workerd";
+import { catalogWorkflows, workerdConfig, wranglerWorkflows } from "@statewalker/core.host.workerd";
 import { type Catalog, hostingOf } from "@statewalker/core.kernel";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import type { Browser, Page } from "playwright-core";
@@ -120,9 +120,14 @@ export const authVars = (): Record<string, string> => {
 /** A CellB project folder for an application's Worker: its wrangler.jsonc with `vars` added (the
  * auth key pair always), `main` the Worker `buildWorkerd` bundles for CellB
  * (workerd/worker-node.js), by its absolute path, so the folder may be anywhere (CellB reads the
- * config from the folder). The key pair is written once: every process that loads the folder
- * signs and checks tokens with it. */
-export function cellbProject(root: string, folder: string, vars: Record<string, string> = {}) {
+ * config from the folder), and `catalog`'s Workflows (statewalker/statewalker-root#879). The key
+ * pair is written once: every process that loads the folder signs and checks tokens with it. */
+export function cellbProject(
+  root: string,
+  folder: string,
+  vars: Record<string, string> = {},
+  catalog?: Catalog,
+) {
   mkdirSync(folder, { recursive: true });
   const config = JSON.parse(
     readFileSync(`${root}wrangler.jsonc`, "utf8").replace(/^\s*\/\/.*$/gm, ""),
@@ -133,6 +138,9 @@ export function cellbProject(root: string, folder: string, vars: Record<string, 
       ...config,
       main: `${root}workerd/worker-node.js`,
       vars: { ...config.vars, ...authVars(), ...vars },
+      ...(catalog && wranglerWorkflows(catalog).length
+        ? { workflows: wranglerWorkflows(catalog) }
+        : {}),
     }),
   );
   return folder;
@@ -194,7 +202,9 @@ async function runNode(app: HostApp, scenario: Scenario) {
       edge: { fetch: h.fetch, login },
     });
   } finally {
-    h.sleep(); // closes the connections, which would keep this process alive
+    // stops the host: its connections and CellB's timers (alarms, a Workflow's wait) would keep
+    // this process alive
+    await h.close();
   }
 }
 
@@ -373,7 +383,12 @@ async function runCloudflare(app: HostApp, scenario: Scenario) {
 async function runBun(app: HostApp, scenario: Scenario) {
   await app.buildWorkerd();
   const data = freshData(app.root, "bun");
-  const folder = cellbProject(app.root, `${app.root}data/bun-project`, { DEBUG_API: "1" });
+  const folder = cellbProject(
+    app.root,
+    `${app.root}data/bun-project`,
+    { DEBUG_API: "1" },
+    app.catalog,
+  );
   await runServer(
     scenario,
     "bun",
@@ -404,7 +419,12 @@ async function runCellb(app: HostApp, scenario: Scenario) {
   const mounts = [nodeMount(`${app.root}data/cellb-folder`)];
   // wrangler.jsonc with the debug routes on (DEBUG_API, for the scenario's inspection), the same
   // Worker: a project folder of its own, since CellB reads the config from the folder
-  const folder = cellbProject(app.root, `${app.root}data/cellb-project`, { DEBUG_API: "1" });
+  const folder = cellbProject(
+    app.root,
+    `${app.root}data/cellb-project`,
+    { DEBUG_API: "1" },
+    app.catalog,
+  );
   let project = await loadProject(folder, { data });
   const sockets: { close(): void }[] = []; // open sockets keep the process alive
   if (project.unsupported.length) console.log("cellb unsupported:", project.unsupported);
@@ -602,7 +622,7 @@ export async function serve(app: HostApp, kind = "node", port = 8080): Promise<S
     await app.buildWorkerd();
     mkdirSync(`${app.root}data/serve-cellb`, { recursive: true });
     const project = await loadProject(
-      cellbProject(app.root, `${app.root}data/serve-cellb-project`),
+      cellbProject(app.root, `${app.root}data/serve-cellb-project`, {}, app.catalog),
       { data: `${app.root}data/serve-cellb` },
     );
     const fetcher: Fetcher = (req) => project.fetch(req);
