@@ -6,27 +6,11 @@
 import { asAgent } from "@statewalker/core.access";
 import "@statewalker/core.host.node/backends";
 import { localHost } from "@statewalker/core.host.node";
-import {
-  type AnyFragment,
-  type Application,
-  type MountDeclaration,
-  newCatalog,
-} from "@statewalker/core.kernel";
-import build from "@statewalker/fragment.build";
-import files from "@statewalker/system.files";
+import { type AnyFragment, type MountDeclaration, newCatalog } from "@statewalker/core.kernel";
 import { WriteFile } from "@statewalker/system.files/api";
-import l10n from "@statewalker/system.l10n";
-import workbench from "@statewalker/system.workbench";
-import modules from "../src/index.js";
+import { FRAGMENTS, modulesTestApp } from "./app-catalog.js";
 
-export const modulesTestApp: Application = {
-  id: "org.statewalker.build-modules.tests",
-  version: "1.0.0",
-  title: "Client modules (tests)",
-  fragments: [l10n.id, workbench.id, files.id, build.id, modules.id],
-};
-
-export const FRAGMENTS: AnyFragment[] = [l10n, workbench, files, build, modules];
+export { FRAGMENTS, modulesTestApp };
 export const RT = "alice/modules";
 
 export interface Reply<T> {

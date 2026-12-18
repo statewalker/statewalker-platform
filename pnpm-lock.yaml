@@ -1525,6 +1525,9 @@ importers:
       '@statewalker/webrun-biscuit':
         specifier: catalog:platform
         version: 0.3.1
+      '@statewalker/webrun-files-composite':
+        specifier: 'catalog:'
+        version: 0.12.1
       '@statewalker/webrun-files-mem':
         specifier: 'catalog:'
         version: 0.12.1
@@ -1620,6 +1623,9 @@ importers:
       '@statewalker/webrun-biscuit':
         specifier: catalog:platform
         version: 0.3.1
+      '@statewalker/webrun-files-composite':
+        specifier: 'catalog:'
+        version: 0.12.1
       '@statewalker/webrun-files-mem':
         specifier: 'catalog:'
         version: 0.12.1
@@ -2934,6 +2940,9 @@ importers:
       '@statewalker/core.host.workerd':
         specifier: workspace:^
         version: link:../../packages/core.host.workerd
+      '@statewalker/devkit.app-shell.node':
+        specifier: workspace:^
+        version: link:../../packages/devkit.app-shell.node
       '@statewalker/fragment.build-modules':
         specifier: workspace:^
         version: link:../org.statewalker.build-modules

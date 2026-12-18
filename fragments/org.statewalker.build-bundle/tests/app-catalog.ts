@@ -1,0 +1,20 @@
+// The server bundle builder's test application as a catalog's parts, host-free
+// (statewalker/statewalker-root#859): this fragment and what it requires (org.statewalker.build,
+// which runs it; system.files for the projects; system.l10n, system.workbench). The Node host
+// runs it (`tests/app.ts`), and workerd (`tests/hosts/entry-workerd.ts`).
+
+import type { AnyFragment, Application } from "@statewalker/core.kernel";
+import build from "@statewalker/fragment.build";
+import files from "@statewalker/system.files";
+import l10n from "@statewalker/system.l10n";
+import workbench from "@statewalker/system.workbench";
+import bundler from "../src/index.js";
+
+export const bundleTestApp: Application = {
+  id: "org.statewalker.build-bundle.tests",
+  version: "1.0.0",
+  title: "Server bundle (tests)",
+  fragments: [l10n.id, workbench.id, files.id, build.id, bundler.id],
+};
+
+export const FRAGMENTS: AnyFragment[] = [l10n, workbench, files, build, bundler];

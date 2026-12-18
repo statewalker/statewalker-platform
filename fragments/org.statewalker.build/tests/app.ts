@@ -7,28 +7,11 @@
 import { asAgent } from "@statewalker/core.access";
 import "@statewalker/core.host.node/backends";
 import { localHost } from "@statewalker/core.host.node";
-import {
-  type AnyFragment,
-  type Application,
-  type MountDeclaration,
-  newCatalog,
-} from "@statewalker/core.kernel";
-import files from "@statewalker/system.files";
+import { type AnyFragment, type MountDeclaration, newCatalog } from "@statewalker/core.kernel";
 import { WriteFile } from "@statewalker/system.files/api";
-import l10n from "@statewalker/system.l10n";
-import workbench from "@statewalker/system.workbench";
-import build from "../src/index.js";
-import upper from "./stand-in.js";
+import { buildTestApp, FRAGMENTS } from "./app-catalog.js";
 
-export const buildTestApp: Application = {
-  id: "org.statewalker.build.tests",
-  version: "1.0.0",
-  title: "Build (tests)",
-  fragments: [l10n.id, workbench.id, files.id, build.id, upper.id],
-  hosting: { crossOriginIsolated: true },
-};
-
-export const FRAGMENTS: AnyFragment[] = [l10n, workbench, files, build, upper];
+export { buildTestApp, FRAGMENTS };
 export const RT = "alice/build";
 
 export interface Reply<T> {
