@@ -43,5 +43,9 @@
   "runs.title": "Läufe",
   "start.required": "{name} (erforderlich)",
   "start.start": "Starten",
-  "start.title": "{process} starten"
+  "start.title": "{process} starten",
+  "run.request": "Anfrage öffnen",
+  "request.title": "{process} {run}: {key}",
+  "request.open": "Lauf öffnen",
+  "request.closed": "Diese Anfrage ist nicht mehr offen."
 }

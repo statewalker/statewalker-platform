@@ -14,6 +14,7 @@ import {
   ListProcesses,
   ListRuns,
   OpenDebugger,
+  OpenRequestView,
   OpenRun,
   RUN_TYPE,
   RUNS_TYPE,
@@ -28,7 +29,7 @@ import { debugIds, openDebugger, targetFrom } from "./debugger.js";
 import { serverOf } from "./link.js";
 import { callerOf, onRun, toStart, visibleRuns } from "./members.js";
 import type { Link, RunFixture } from "./server.js";
-import { openFor, refresh, startable, viewIds } from "./views.js";
+import { openFor, openRequest, refresh, startable, viewIds } from "./views.js";
 
 /** The caller at `run`: their level there; missing where a rule hides it. */
 const onRunOf = (f: Link, scope: Parameters<typeof callerOf>[0], run: string) =>
@@ -52,6 +53,11 @@ export const commands = (f: Link) => [
       return { surfaceId: await openFor(scope, RUN_TYPE, (u) => viewIds.run(u, run), { run }) };
     },
     "Open Run",
+  ),
+  command(
+    OpenRequestView,
+    async (scope, ref) => ({ surfaceId: await openRequest(f, scope, ref) }),
+    "Open Request",
   ),
   command(
     ShowDebugger,

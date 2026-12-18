@@ -15,7 +15,7 @@ import {
   type Workspace,
 } from "@statewalker/core.kernel";
 import { act, bind, column, field, row, text } from "@statewalker/core.kernel/a2ui";
-import type { View } from "@statewalker/core.kernel/views";
+import type { ActionContext, View } from "@statewalker/core.kernel/views";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
@@ -27,6 +27,8 @@ import {
   type LibraryProcess,
   viewPrefixes as P,
   processUri,
+  REQUEST_COMPONENT,
+  REQUEST_TYPE,
   RUN_TYPE,
   RUNS_TYPE,
   type RunInfo,
@@ -34,7 +36,7 @@ import {
   START_TYPE,
 } from "./api.js";
 import { openDebugger } from "./debugger.js";
-import { grants, type Level, PARAMETERS } from "./engine.js";
+import { addressedTo, grants, type Level, PARAMETERS } from "./engine.js";
 import { runsChanged } from "./jobs.js";
 import { serverOf } from "./link.js";
 import { at, callerOf, type Member, memberOf, onRun, toStart, visibleRuns } from "./members.js";
@@ -48,7 +50,34 @@ export const viewIds = {
   start: (user: string, process: string) => `${P.start}${part(user)}-${part(process)}`,
   runs: (user: string) => `${P.runs}${part(user)}`,
   run: (user: string, run: string) => `${P.run}${part(user)}-${part(run)}`,
+  request: (user: string, run: string, instance: string, key: string) =>
+    `${P.request}${part(user)}-${part(run)}-${part(instance)}-${part(key)}`,
 };
+
+/** A request as a view's params name it: its run, its key and its instance. */
+export type RequestRef = { run: string; key: string; instance: string };
+
+/** Opens the request `ref` as a view of the caller's (#788): theirs when they see it (the run's
+ * owner, or an admin); refused as missing for anyone else, or once it is answered. */
+export async function openRequest(
+  f: Link,
+  scope: CommandScope,
+  ref: { run: string; key: string; instance?: string },
+) {
+  const who = await onRun(f, scope.workspace, callerOf(scope), ref.run);
+  const model = await (await serverOf(f, scope.workspace)).run(who, ref.run);
+  const request = model.requests.find(
+    (q) => q.key === ref.key && (ref.instance === undefined || q.instance === ref.instance),
+  );
+  if (!request) throw new RangeError(`No request ${ref.key}`);
+  const params: RequestRef = { run: ref.run, key: request.key, instance: request.instance };
+  return openFor(
+    scope,
+    REQUEST_TYPE,
+    (u) => viewIds.request(u, params.run, params.instance, params.key),
+    params,
+  );
+}
 
 /** What `member` may do on `run`, by the engine's policy for their level there. */
 const canOn = (member: Member, run: RunInfo): Can => {
@@ -122,15 +151,130 @@ export async function refresh(workspace: Workspace, except?: string) {
       });
 }
 
-/** Runs `act` and shows a refusal in the view's status instead of failing the action. */
+/** Runs `act` and shows a refusal in the view's status instead of failing the action; whether
+ * it did its work. */
 const guarded = async (object: View, act: () => Promise<unknown>) => {
   try {
     await act();
     object.data.status = "";
+    return true;
   } catch (e) {
     object.data.status = e instanceof Error ? e.message : String(e);
+    return false;
   }
 };
+
+/** The labels of a request's form, on the run's view and on the request's own. */
+const requestLabels = (t: Awaited<ReturnType<typeof textsOf>>) => ({
+  approve: t("run.approve", "Approve"),
+  reject: t("run.reject", "Reject"),
+  submit: t("run.submit", "Submit"),
+  reason: t("run.reason", "Reason"),
+  decline: t("run.decline", "Decline"),
+  upload: t("run.upload", "Upload"),
+  done: t("run.done", "done"),
+});
+
+/** The open request `key` of the view's run as `who` sees it (of `instance`, when named). */
+const requestOf = async (
+  f: Link,
+  scope: CommandScope,
+  object: View,
+  who: Principal,
+  key: string,
+  instance?: string,
+) =>
+  (await (await serverOf(f, scope.workspace)).run(who, object.params.run)).requests.find(
+    (q) => q.key === key && (instance === undefined || q.instance === instance),
+  );
+
+/** Stages a file for a files request (`input`: its key, the file's name, type and bytes in
+ * base64); the answer names the files staged. A file the request does not accept is refused
+ * before anything is kept. The run's view and a request's own share it. */
+const upload =
+  (f: Link) =>
+  ({ object, input, scope }: ActionContext) =>
+    guarded(object, async () => {
+      const who = await onRun(f, scope.workspace, callerOf(scope), String(object.params.run));
+      const key = String(input.key);
+      const instance = typeof input.instance === "string" ? input.instance : undefined;
+      const file = {
+        name: String(input.name),
+        type: String(input.type ?? ""),
+        data: String(input.data ?? ""),
+      };
+      const staged = await (await serverOf(f, scope.workspace)).upload(
+        who,
+        object.params.run,
+        key,
+        file,
+        instance,
+      );
+      // kept under the instance whose request it was staged for (the server found it)
+      const at = stagedKey(
+        instance ?? (await requestOf(f, scope, object, who, key))?.instance ?? "root",
+        key,
+      );
+      const uploads = (object.data.uploads ?? {}) as Record<string, unknown[]>;
+      object.data.uploads = { ...uploads, [at]: [...(uploads[at] ?? []), staged] };
+    });
+
+/** Answers a request (`input`: its key, instance and value; a files request without a value
+ * answers with the files staged for it). */
+const answer =
+  (f: Link) =>
+  ({ object, input, scope }: ActionContext) =>
+    guarded(object, async () => {
+      const who = await onRun(f, scope.workspace, callerOf(scope), String(object.params.run));
+      const key = String(input.key);
+      const instance = typeof input.instance === "string" ? input.instance : undefined;
+      // a files request answered without a value: the files staged for it
+      const at = stagedKey(
+        instance ?? (await requestOf(f, scope, object, who, key))?.instance ?? "root",
+        key,
+      );
+      const staged = ((object.data.uploads ?? {}) as Record<string, unknown[]>)[at];
+      const value = input.value === undefined && staged ? { files: staged } : input.value;
+      await (await serverOf(f, scope.workspace)).answer(
+        who,
+        object.params.run,
+        key,
+        value,
+        instance,
+      );
+      await refresh(scope.workspace, object.id);
+    });
+
+/** Declines a request with a reason (`input`: its key, instance and reason). */
+const decline =
+  (f: Link) =>
+  ({ object, input, scope }: ActionContext) =>
+    guarded(object, async () => {
+      const who = await onRun(f, scope.workspace, callerOf(scope), String(object.params.run));
+      const reason = String(input.reason ?? "");
+      const instance = typeof input.instance === "string" ? input.instance : undefined;
+      await (await serverOf(f, scope.workspace)).decline(
+        who,
+        object.params.run,
+        String(input.key),
+        reason,
+        instance,
+      );
+      await refresh(scope.workspace, object.id);
+    });
+
+/** A request view's action: on its own request (its params), whatever the input names. */
+const onItsRequest = (context: ActionContext): ActionContext => ({
+  ...context,
+  input: {
+    ...context.input,
+    key: context.object.params.key,
+    instance: context.object.params.instance,
+  },
+});
+
+/** Closes a request's view once its request is answered or declined: nothing is left there. */
+const closeAnswered = (scope: CommandScope, id: string) => scope.workspace.require(Views).close(id);
 
 export const views = (f: Link) => [
   viewType({
@@ -258,6 +402,16 @@ export const views = (f: Link) => [
           await openFor(scope, RUN_TYPE, (u) => viewIds.run(u, input.run), { run: input.run });
         });
       },
+      /** Opens a run's request as a view of the caller's. */
+      async [A.request]({ object, input, scope }) {
+        await guarded(object, () =>
+          openRequest(f, scope, {
+            run: String(input.run),
+            key: String(input.key),
+            ...(typeof input.instance === "string" ? { instance: input.instance } : {}),
+          }),
+        );
+      },
     },
   }),
   viewType({
@@ -284,19 +438,14 @@ export const views = (f: Link) => [
       object.data.labels = {
         states: t("run.states", "Active states"),
         requests: t("run.requests", "Requests"),
-        approve: t("run.approve", "Approve"),
-        reject: t("run.reject", "Reject"),
-        submit: t("run.submit", "Submit"),
-        reason: t("run.reason", "Reason"),
-        decline: t("run.decline", "Decline"),
+        ...requestLabels(t),
+        request: t("run.request", "Open the request"),
         cancel: t("run.cancel", "Cancel the run"),
         terminate: t("run.terminate", "Terminate the run"),
         confirm: t("run.confirm", "Terminate this run? It ends at once, wherever it is."),
         keep: t("run.keep", "Keep it running"),
         debug: t("run.debug", "Debug"),
-        upload: t("run.upload", "Upload"),
         download: t("run.download", "Download files"),
-        done: t("run.done", "done"),
         shown: t("run.shown", "Files"),
         open: t("run.open", "Open"),
       };
@@ -366,37 +515,7 @@ export const views = (f: Link) => [
       async [A.debug]({ object, scope }) {
         await guarded(object, () => openDebugger(f, scope, { run: String(object.params.run) }));
       },
-      /** Stages a file for a files request (`input`: its key, the file's name, type and bytes in
-       * base64); the answer names the files staged. A file the request does not accept is
-       * refused before anything is kept. */
-      async [A.upload]({ object, input, scope }) {
-        /** The first open request `key` of the run (an input naming no instance). */
-        const requestOf = async (who: Principal, key: string) =>
-          (await (await serverOf(f, scope.workspace)).run(who, object.params.run)).requests.find(
-            (q) => q.key === key,
-          );
-        await guarded(object, async () => {
-          const who = await onRun(f, scope.workspace, callerOf(scope), String(object.params.run));
-          const key = String(input.key);
-          const instance = typeof input.instance === "string" ? input.instance : undefined;
-          const file = {
-            name: String(input.name),
-            type: String(input.type ?? ""),
-            data: String(input.data ?? ""),
-          };
-          const staged = await (await serverOf(f, scope.workspace)).upload(
-            who,
-            object.params.run,
-            key,
-            file,
-            instance,
-          );
-          // kept under the instance whose request it was staged for (the server found it)
-          const at = stagedKey(instance ?? (await requestOf(who, key))?.instance ?? "root", key);
-          const uploads = (object.data.uploads ?? {}) as Record<string, unknown[]>;
-          object.data.uploads = { ...uploads, [at]: [...(uploads[at] ?? []), staged] };
-        });
-      },
+      [A.upload]: async (context) => void (await upload(f)(context)),
       /** Reads an instance's file into the view's preview (`input`: the instance, the path, and
        * `at`, a history entry's stamp, for the file as it was then). */
       async [A.read]({ object, input, scope }) {
@@ -416,42 +535,75 @@ export const views = (f: Link) => [
           object.data.preview = { instance, path, text: text ?? null, ...(at ? { at } : {}) };
         });
       },
-      async [A.answer]({ object, input, scope }) {
-        const requestOf = async (who: Principal, key: string) =>
-          (await (await serverOf(f, scope.workspace)).run(who, object.params.run)).requests.find(
-            (q) => q.key === key,
-          );
-        await guarded(object, async () => {
-          const who = await onRun(f, scope.workspace, callerOf(scope), String(object.params.run));
-          const key = String(input.key);
-          const instance = typeof input.instance === "string" ? input.instance : undefined;
-          // a files request answered without a value: the files staged for it
-          const at = stagedKey(instance ?? (await requestOf(who, key))?.instance ?? "root", key);
-          const staged = ((object.data.uploads ?? {}) as Record<string, unknown[]>)[at];
-          const value = input.value === undefined && staged ? { files: staged } : input.value;
-          await (await serverOf(f, scope.workspace)).answer(
-            who,
-            object.params.run,
-            key,
-            value,
-            instance,
-          );
-          await refresh(scope.workspace, object.id);
-        });
+      [A.answer]: async (context) => void (await answer(f)(context)),
+      [A.decline]: async (context) => void (await decline(f)(context)),
+      /** Opens one of the run's requests as a view of the caller's. */
+      async [A.request]({ object, input, scope }) {
+        await guarded(object, () =>
+          openRequest(f, scope, {
+            run: String(object.params.run),
+            key: String(input.key),
+            ...(typeof input.instance === "string" ? { instance: input.instance } : {}),
+          }),
+        );
       },
-      async [A.decline]({ object, input, scope }) {
+    },
+  }),
+  viewType({
+    type: REQUEST_TYPE,
+    data: ["title", "labels", "run", "request", "can", "uploads", "status", "refused"],
+    async load(object, scope) {
+      const { workspace } = scope;
+      const t = await textsOf(workspace);
+      const { run, key, instance } = object.params as RequestRef;
+      object.data.status ??= "";
+      object.data.title = t("request.title", "{process} {run}: {key}", { process: "", run, key });
+      object.data.labels = {
+        ...requestLabels(t),
+        open: t("request.open", "Open the run"),
+        closed: t("request.closed", "This request is no longer open."),
+      };
+      await loadAs(
+        object,
+        scope,
+        { run: null, request: null, can: { answer: false }, uploads: {} },
+        async (member) => {
+          const who = await onRun(f, workspace, member, run);
+          const model = await (await serverOf(f, workspace)).run(who, run);
+          // the request is its run owner's, or an admin's, to see (#788)
+          if (!addressedTo(who, model.run.owner.id)) throw new RangeError(`No request ${key}`);
+          const request =
+            model.requests.find((q) => q.key === key && q.instance === instance) ?? null;
+          object.data.title = t("request.title", "{process} {run}: {key}", {
+            process: model.run.process,
+            run,
+            key,
+          });
+          object.data.run = model.run;
+          object.data.request = request;
+          object.data.can = { answer: !!request && canOn(member, model.run).answer };
+          const at = stagedKey(instance, key);
+          const staged = ((object.data.uploads ?? {}) as Record<string, unknown[]>)[at];
+          object.data.uploads = request && staged ? { [at]: staged } : {};
+        },
+      );
+    },
+    components: () => [{ id: "root", component: REQUEST_COMPONENT }],
+    actions: {
+      [A.upload]: async (context) => void (await upload(f)(onItsRequest(context))),
+      async [A.answer](context) {
+        if (await answer(f)(onItsRequest(context))) closeAnswered(context.scope, context.object.id);
+      },
+      async [A.decline](context) {
+        if (await decline(f)(onItsRequest(context)))
+          closeAnswered(context.scope, context.object.id);
+      },
+      /** Opens the request's run, for the caller. */
+      async [A.open]({ object, scope }) {
         await guarded(object, async () => {
-          const who = await onRun(f, scope.workspace, callerOf(scope), String(object.params.run));
-          const reason = String(input.reason ?? "");
-          const instance = typeof input.instance === "string" ? input.instance : undefined;
-          await (await serverOf(f, scope.workspace)).decline(
-            who,
-            object.params.run,
-            String(input.key),
-            reason,
-            instance,
-          );
-          await refresh(scope.workspace, object.id);
+          const run = String(object.params.run);
+          await onRun(f, scope.workspace, callerOf(scope), run);
+          await openFor(scope, RUN_TYPE, (u) => viewIds.run(u, run), { run });
         });
       },
     },
