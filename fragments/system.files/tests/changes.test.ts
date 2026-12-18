@@ -22,7 +22,7 @@ test("a write inside the runtime is reported at once, in one batch", async () =>
 test("a file written outside a watched node storage arrives from fs.watch", async () => {
   const root = tempDir();
   const { run } = await testRuntime({
-    projects: [{ name: "disk", files: { backend: "node", root } }],
+    mounts: [{ name: "disk", files: { backend: "node", root } }],
   });
   expect(await run(WatchFiles, { uri: "resource://disk" })).toEqual({ watching: "watcher" });
   const { seq } = await run(Changes, {});
@@ -42,7 +42,7 @@ test("a storage with no watcher is scanned by size and mtime while watched, not 
   const root = tempDir();
   writeFileSync(join(root, "old.md"), "old");
   const { run } = await testRuntime({
-    projects: [{ name: "bucket", files: { backend: "unwatched", root } }],
+    mounts: [{ name: "bucket", files: { backend: "unwatched", root } }],
   });
   expect(await run(WatchFiles, { uri: "resource://bucket" })).toEqual({ watching: "scan" });
   const { seq } = await run(Changes, {});

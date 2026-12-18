@@ -30,7 +30,7 @@ function host() {
   const create = (id: string, owner: string) =>
     h.api("runtime", id, "create", { id, owner, application: APP });
   const projects = async (rt: string) =>
-    ((await h.api("runtime", rt, "describe")) as Json).projects.map((p: Json) =>
+    ((await h.api("runtime", rt, "describe")) as Json).mounts.map((p: Json) =>
       typeof p === "string" ? p : p.name,
     );
   /** A page of `rt` holding the user's vault, its password `password`. */
@@ -66,7 +66,7 @@ test("a mount is the user's: every runtime of theirs has it, another user's has 
   // moved in one runtime, unmounted in another: each of alice's runtimes reads it on its wake
   await run("alice/b", EditMount, { name: "shared", mountPoint: "browser" });
   h.sleep();
-  const a = ((await h.api("runtime", "alice/a", "describe")) as Json).projects;
+  const a = ((await h.api("runtime", "alice/a", "describe")) as Json).mounts;
   expect(a.find((p: Json) => p.name === "shared")).toMatchObject({ mountPoint: "browser" });
   await run("alice/a", Unmount, { name: "shared", confirm: false });
   expect(await h.api("profile", "alice", "getSetting", USER_MOUNTS)).toBeUndefined();

@@ -91,6 +91,7 @@ import type {
   Adaptable,
   Application,
   Catalog,
+  DeclaredProject,
   Envelope,
   Feature,
   ForwardedRequest,
@@ -111,6 +112,7 @@ import {
   type Kv,
   type MountDeclaration,
   matchHttpPath,
+  mountPointOf,
   PageFiles,
   Peers,
   type Principal,
@@ -146,7 +148,7 @@ import { type Port, RuntimeViews } from "./runtime-views.js";
 type ViewSnapshot = ReturnType<RuntimeViews["snapshot"]>;
 
 /** The runtime configuration's format; an older document migrates forward on wake. */
-export const FORMAT_VERSION = 1;
+export const FORMAT_VERSION = 2;
 
 /** How long a removed app runtime can be restored, unless the host's policy is shorter. */
 export const REMOVAL_DAYS = 30;
@@ -157,7 +159,11 @@ export interface RuntimeConfig {
   owner: string;
   application: { id: string; version: string };
   overlay: { add: string[]; exclude: string[] };
-  projects: (string | MountDeclaration)[];
+  /** Where storages attach (ADR projects-natures-builders-and-history 2): this runtime's own. */
+  mounts: (string | MountDeclaration)[];
+  /** Projects declared by their folders' URIs, for storages that cannot hold `.project/`: they
+   * win over a manifest (ADR 6). */
+  projects?: DeclaredProject[];
   /** Who else may use it, and how (the owner holds "admin"): users and teams, by level (owner
    * "admin", editor "write", viewer "read"); the authorizer's `right` facts. */
   access?: Record<string, Level>;
@@ -176,7 +182,8 @@ export interface RuntimeExport {
   formatVersion: number;
   application: { id: string; version: string };
   overlay: { add: string[]; exclude: string[] };
-  projects: (string | MountDeclaration)[];
+  mounts: (string | MountDeclaration)[];
+  projects?: DeclaredProject[];
   settings: {
     workspace: Record<string, unknown>;
     project: Record<string, Record<string, unknown>>;
@@ -206,8 +213,50 @@ function migrate<T extends { formatVersion?: number }>(doc: T, what: string): T 
   const version = doc.formatVersion ?? 0;
   if (version > FORMAT_VERSION)
     throw new Error(`${what}: format ${version}, newer than this platform's ${FORMAT_VERSION}`);
+  if (version === FORMAT_VERSION) return doc;
   // 0 -> 1: documents written before formatVersion (the prototype's) have the same shape
-  return version === FORMAT_VERSION ? doc : { ...doc, formatVersion: FORMAT_VERSION };
+  // 1 -> 2 (statewalker-root#857): `projects` were the mounts; a mount's own `projects`
+  // declarations become the document's, by their folders' URIs
+  const old = doc as T & { mounts?: unknown; projects?: (string | MountDeclaration)[] };
+  if (Array.isArray(old.mounts)) return { ...doc, formatVersion: FORMAT_VERSION }; // shaped already
+  return { ...doc, ...splitMounts(old.projects ?? []), formatVersion: FORMAT_VERSION };
+}
+
+/** The old shape (format 1, and `create`'s `projects` for one release): mount declarations,
+ * each with its own projects under its root, as mounts and top-level declared projects. */
+function splitMounts(old: (string | MountDeclaration)[]): {
+  mounts: (string | MountDeclaration)[];
+  projects: DeclaredProject[];
+} {
+  const projects: DeclaredProject[] = [];
+  const mounts = old.map((m) => {
+    if (typeof m === "string" || !Array.isArray(m.projects)) return m;
+    const { projects: declared, ...mount } = m;
+    const root = `resource://${mountPointOf(m.mountPoint ?? m.name)}`;
+    for (const d of declared as DeclaredProject[]) {
+      const path = String(d.path ?? "").replace(/^\/+|\/+$/g, "");
+      projects.push({ ...d, path: path ? `${root}/${path}` : root });
+    }
+    return mount as MountDeclaration;
+  });
+  return { mounts, projects };
+}
+
+/** `create`'s and an import's mounts and projects: `projects` entries with no `path` are mounts
+ * (the old shape, one release). */
+function mountsAndProjects(o: {
+  mounts?: (string | MountDeclaration)[];
+  projects?: (string | MountDeclaration | DeclaredProject)[];
+}): { mounts: (string | MountDeclaration)[]; projects: DeclaredProject[] } {
+  const isDeclared = (p: unknown): p is DeclaredProject =>
+    typeof p === "object" && p !== null && typeof (p as { path?: unknown }).path === "string";
+  const declared = (o.projects ?? []).filter(isDeclared);
+  const old = (o.projects ?? []).filter((p) => !isDeclared(p)) as (string | MountDeclaration)[];
+  const split = splitMounts(old);
+  return {
+    mounts: o.mounts || old.length ? [...(o.mounts ?? []), ...split.mounts] : ["notes"],
+    projects: [...split.projects, ...declared],
+  };
 }
 
 /** The fields that hold secrets: only `vault:` references may be there. */
@@ -334,7 +383,10 @@ export interface CreateOptions {
   owner: string;
   application: string;
   overlay?: { add?: string[]; exclude?: string[] };
-  projects?: (string | MountDeclaration)[];
+  /** Its mounts ("notes" when neither these nor old-shape `projects` are given). */
+  mounts?: (string | MountDeclaration)[];
+  /** Its declared projects. One release: entries with no `path` are mounts (the old shape). */
+  projects?: (string | MountDeclaration | DeclaredProject)[];
 }
 
 interface Active {
@@ -410,7 +462,7 @@ export class RuntimeCell {
 
   // ---- lifecycle --------------------------------------------------------------------------
 
-  async create({ id, owner, application, overlay = {}, projects = ["notes"] }: CreateOptions) {
+  async create({ id, owner, application, overlay = {}, ...where }: CreateOptions) {
     if (this.kv.get("config")) throw new Error(`App runtime ${id} exists`);
     const app = this.#catalog.applications.get(application);
     if (!app) throw new Error(`No application "${application}"`);
@@ -420,7 +472,7 @@ export class RuntimeCell {
       owner,
       application: { id: app.id, version: app.version },
       overlay: { add: overlay.add ?? [], exclude: overlay.exclude ?? [] },
-      projects,
+      ...mountsAndProjects(where),
     };
     this.#commit(config);
     await this.#index(owner, true);
@@ -557,7 +609,8 @@ export class RuntimeCell {
     const workspace = new Workspace({
       id: config.id,
       registry,
-      projects: [...config.projects, ...this.#userMounts(config)],
+      mounts: [...config.mounts, ...this.#userMounts(config)],
+      declared: config.projects ?? [],
     });
     this.#runtimeAdapters(registry, config);
     const runtime = this.#runtime;
@@ -612,7 +665,7 @@ export class RuntimeCell {
   /** The user's mounts this runtime shows: not one whose name or mount point its own projects
    * have (its own win). */
   #userMounts(config: RuntimeConfig = this.config): MountDeclaration[] {
-    const own = config.projects.map((p) => (typeof p === "string" ? { name: p } : p));
+    const own = config.mounts.map((p) => (typeof p === "string" ? { name: p } : p));
     const names = new Set(own.map((p) => p.name));
     const points = new Set(own.map((p) => p.mountPoint ?? p.name));
     return (this.#mounts ?? []).filter(
@@ -621,8 +674,8 @@ export class RuntimeCell {
   }
 
   /** Every project: its own, then the user's. */
-  #projects(): (string | MountDeclaration)[] {
-    return [...this.config.projects, ...this.#userMounts()];
+  #allMounts(): (string | MountDeclaration)[] {
+    return [...this.config.mounts, ...this.#userMounts()];
   }
 
   async #readMounts(): Promise<MountDeclaration[]> {
@@ -647,7 +700,7 @@ export class RuntimeCell {
     this.#mounts = mounts;
     if (!this.#active || before === JSON.stringify(mounts)) return; // assembled with them later
     const ws = this.#active.workspace;
-    const own = new Set(this.config.projects.map(nameOf));
+    const own = new Set(this.config.mounts.map(nameOf));
     const wanted = new Map(this.#userMounts().map((m) => [m.name, m]));
     for (const p of ws.mounts())
       if (!own.has(p.name) && !wanted.has(p.name)) ws.removeMount(p.name);
@@ -858,7 +911,7 @@ export class RuntimeCell {
     await this.#ready();
     return snapshotOf(this.#ws.registry, {
       id: this.config.id,
-      mounts: this.#projects(),
+      mounts: this.#allMounts(),
       clients: this.clientModules(),
     });
   }
@@ -1139,13 +1192,14 @@ export class RuntimeCell {
       formatVersion: FORMAT_VERSION,
       application: config.application,
       overlay: config.overlay,
-      projects: config.projects,
+      mounts: config.mounts,
+      projects: config.projects ?? [],
       settings: { workspace, project },
     };
     if (options.data) {
       doc.data = {};
       for (const id of this.#withServer(config, "export"))
-        doc.data[id] = await this.#link(config.id, id)("export", [{ projects: config.projects }]);
+        doc.data[id] = await this.#link(config.id, id)("export", [{ mounts: config.mounts }]);
     }
     assertDocumentHasNoSecrets(doc);
     return doc;
@@ -1162,7 +1216,8 @@ export class RuntimeCell {
       owner,
       application: doc.application,
       overlay: { add: [...doc.overlay.add], exclude: [...doc.overlay.exclude] },
-      projects: doc.projects,
+      mounts: doc.mounts,
+      projects: doc.projects ?? [],
     };
     this.#commit(config);
     for (const [key, value] of Object.entries(doc.settings?.workspace ?? {}))
@@ -1173,7 +1228,7 @@ export class RuntimeCell {
     const fragments = new Set(this.#withServer(config, "import"));
     for (const [fragmentId, data] of Object.entries(doc.data ?? {}))
       if (fragments.has(fragmentId))
-        await this.#link(id, fragmentId)("import", [data, { projects: config.projects }]);
+        await this.#link(id, fragmentId)("import", [data, { mounts: config.mounts }]);
     await this.#index(owner, true);
     return config;
   }
@@ -1213,13 +1268,13 @@ export class RuntimeCell {
       if (!mounts.some((m) => m.name === name)) await this.#writeMounts([...mounts, declaration]);
     } else {
       const config = this.config;
-      if (!config.projects.some((p) => nameOf(p) === name)) {
-        config.projects.push(declaration);
+      if (!config.mounts.some((p) => nameOf(p) === name)) {
+        config.mounts.push(declaration);
         this.kv.put("config", config);
       }
     }
     this.#ws.addMount(declaration);
-    return this.#projects();
+    return this.#allMounts();
   }
 
   async updateMount(name: string, patch: { title?: string; mountPoint?: string }, caller?: string) {
@@ -1247,10 +1302,10 @@ export class RuntimeCell {
       await this.#writeMounts(mounts.map((m) => (m.name === name ? project.options : m)));
     } else {
       const config = this.config;
-      config.projects = config.projects.map((p) => (nameOf(p) === name ? project.options : p));
+      config.mounts = config.mounts.map((p) => (nameOf(p) === name ? project.options : p));
       this.kv.put("config", config);
     }
-    return this.#projects();
+    return this.#allMounts();
   }
 
   async removeMount(name: string, caller?: string) {
@@ -1262,11 +1317,11 @@ export class RuntimeCell {
       await this.#writeMounts(mounts.filter((m) => m.name !== name));
     } else {
       const config = this.config;
-      config.projects = config.projects.filter((p) => nameOf(p) !== name);
+      config.mounts = config.mounts.filter((p) => nameOf(p) !== name);
       this.kv.put("config", config);
     }
     this.#ws.removeMount(name);
-    return this.#projects();
+    return this.#allMounts();
   }
 
   // ---- the entry points: a token, the authorizer, an audit line ---------------------------
@@ -1478,10 +1533,10 @@ export class RuntimeCell {
 
   /** Every path rule: the runtime's, then each project's, its paths under its root. */
   #rules(config: RuntimeConfig = this.config): PathRule[] {
-    const projects = [...config.projects, ...this.#userMounts(config)];
+    const mounts = [...config.mounts, ...this.#userMounts(config)];
     return [
       ...(config.rules ?? []),
-      ...projects.flatMap((p) =>
+      ...mounts.flatMap((p) =>
         typeof p === "string"
           ? []
           : ((p.rules as PathRule[] | undefined) ?? []).map((r) => ({
@@ -1997,7 +2052,8 @@ export class RuntimeCell {
       branding: { title: app.title ?? app.id, ...app.branding },
       // the views its page opens when it starts (statewalker-platform#340)
       layout: app.layout ?? [],
-      projects: this.#projects(),
+      mounts: this.#allMounts(),
+      projects: config.projects ?? [],
       fragments: this.fragmentIds(config),
       features: resolved.features,
       required: Object.fromEntries(resolved.required),

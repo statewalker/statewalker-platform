@@ -12,6 +12,7 @@ import {
   type AnyFragment,
   type Application,
   type CommandToken,
+  type DeclaredProject,
   type MountDeclaration,
   newCatalog,
 } from "@statewalker/core.kernel";
@@ -31,7 +32,9 @@ export const tempDir = (prefix = "files-") => mkdtempSync(join(tmpdir(), prefix)
 
 export async function testRuntime(
   o: {
-    projects?: (string | MountDeclaration)[];
+    mounts?: (string | MountDeclaration)[];
+    /** Projects the runtime configuration declares. */
+    projects?: DeclaredProject[];
     settings?: Record<string, unknown>;
     /** Fragments the application includes, besides system.files. */
     fragments?: AnyFragment[];
@@ -54,7 +57,8 @@ export async function testRuntime(
     id: RT,
     owner: "alice",
     application: app.id,
-    projects: o.projects ?? ["notes"],
+    mounts: o.mounts ?? ["notes"],
+    projects: o.projects ?? [],
   });
   const run = <A, R>(token: CommandToken<A, R>, args: A, caller?: string) =>
     h.api("runtime", RT, "run", token.id, args, caller) as Promise<R>;

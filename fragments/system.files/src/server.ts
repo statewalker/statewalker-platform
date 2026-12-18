@@ -1,7 +1,7 @@
 // The files fragment's server half (its instance): the project's FilesApi, served as the
 // webrun-files-rpc protocol. One protocol call per server call; streams (reads and writes in
 // chunks) live in this instance's memory between calls, one RPC server per open FilesApi.
-// `export` and `import` carry the files of the projects this instance stores (the `sqlite`
+// `export` and `import` carry the files of the mounts this instance stores (the `sqlite`
 // storages) in an app runtime's export bundle, as base64 by path (statewalker-root#741).
 
 import {
@@ -79,9 +79,9 @@ export const server = defineServer({
     watched.get(fs)?.stop?.();
     watched.delete(fs);
   },
-  export: async ({ files }, o: { projects: (string | MountDeclaration)[] }) => {
+  export: async ({ files }, o: { mounts: (string | MountDeclaration)[] }) => {
     const out: FilesExport = {};
-    for (const project of o.projects) {
+    for (const project of o.mounts) {
       const spec = ownStorage(project);
       if (!spec) continue;
       const fs = await files(spec);
@@ -92,8 +92,8 @@ export const server = defineServer({
     }
     return out;
   },
-  import: async ({ files }, data: FilesExport, o: { projects: (string | MountDeclaration)[] }) => {
-    for (const project of o.projects) {
+  import: async ({ files }, data: FilesExport, o: { mounts: (string | MountDeclaration)[] }) => {
+    for (const project of o.mounts) {
       const spec = ownStorage(project);
       const entries = data?.[nameOf(project)];
       if (!spec || !entries) continue;

@@ -17,12 +17,12 @@ async function freeMountName(name: string): Promise<string> {
       .replace(/[^a-z0-9-]+/g, "-")
       .replace(/^-+|-+$/g, "")
       .slice(0, 36) || "folder";
-  const { projects } = (await rt("describe")) as {
-    projects: (string | { name: string; mountPoint?: string })[];
+  const { mounts } = (await rt("describe")) as {
+    mounts: (string | { name: string; mountPoint?: string })[];
   };
   // free as an id and as a mount point (the default one)
   const taken = new Set(
-    projects.flatMap((p) => (typeof p === "string" ? [p] : [p.name, p.mountPoint ?? p.name])),
+    mounts.flatMap((p) => (typeof p === "string" ? [p] : [p.name, p.mountPoint ?? p.name])),
   );
   let free = base;
   for (let n = 2; taken.has(free); n++) free = `${base}-${n}`;

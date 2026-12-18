@@ -32,8 +32,8 @@ test("a server started again on its folder has the user's mounts and the runtime
   first.sleep();
 
   const again = localHost(catalog, { storage: fileDoStorages(dir) });
-  const { projects } = (await again.api("runtime", RT, "describe")) as Json;
-  const photos = projects.find((p: Json) => p.name === "photos");
+  const { mounts } = (await again.api("runtime", RT, "describe")) as Json;
+  const photos = mounts.find((p: Json) => p.name === "photos");
   expect(photos).toMatchObject({ title: "Photos" });
   expect(JSON.stringify(photos)).toContain(handle);
   expect(
