@@ -364,7 +364,11 @@ test("in the build's own folder, a build never overwrites or removes a file it d
   const problemsOf = async (token: string) =>
     (await app.ok<{ problems: ProjectProblem[] }>(token, ListProblems, { project: "site" }))
       .problems;
-  await until(async () => (await problemsOf(app.alice)).length > 0);
+  // the rule set above starts a build of its own (#367), and bob's write another: the warning
+  // may come from the first while the second still runs, so wait for both to be done
+  await until(
+    async () => (await problemsOf(app.alice)).length > 0 && (await status(app))[0]?.state === "ok",
+  );
   expect((await status(app, app.bob))[0]).toMatchObject({ state: "ok", problems: 0, errors: 0 });
   expect((await status(app))[0]).toMatchObject({ problems: 1, errors: 0 });
   expect(await text(app, `${SITE}/build/q3.txt`)).toBe("alice's\n");
