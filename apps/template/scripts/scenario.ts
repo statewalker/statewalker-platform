@@ -3,7 +3,9 @@
 // the greeting setting and counts; the count survives a sleep (on the hosts in a process of their
 // own, a restart); the Hello view greets the name typed in it on a subscriber connection; a
 // greeting later is a job, the fragment's Workflow, which a restart while it waits does not stop
-// and which greets once (statewalker/statewalker-root#879).
+// and which greets once (statewalker/statewalker-root#879); system.jobs lists that job as alice's,
+// with its log and progress, a reader catching up from a stamp; a job that waits is cancelled at
+// once; a job that ends tells its starter, on her own pages (statewalker/statewalker-root#880).
 
 import assert from "node:assert/strict";
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
@@ -15,7 +17,17 @@ import {
   GreetLater,
   ShowHello,
 } from "@statewalker/fragment.hello/api";
-import { SetSetting } from "@statewalker/system.workbench/api";
+import {
+  CancelJob,
+  GetJob,
+  type JobDetail,
+  type JobInfo,
+  jobsView,
+  ListJobs,
+  OpenJob,
+  ShowJobs,
+} from "@statewalker/system.jobs/api";
+import { dialogsView, SetSetting, ShowWorkbench } from "@statewalker/system.workbench/api";
 import { templateApp } from "../application.ts";
 
 const RT = "alice/template";
@@ -74,4 +86,47 @@ export async function templateScenario(
       ? "   the job greeted Lin once (4 greetings; no restart under wrangler dev)"
       : "   the job greeted Lin once after the restart (4 greetings)",
   );
+
+  log("\n5. The job is alice's in system.jobs: its log and progress, caught up from a stamp");
+  const { jobs } = (await run(ListJobs)) as { jobs: JobInfo[] };
+  assert.equal(jobs.length, 1);
+  assert.equal(jobs[0]?.id, job);
+  assert.equal(jobs[0]?.title, "Greet Lin");
+  assert.equal(jobs[0]?.starter, "alice");
+  assert.equal(jobs[0]?.status, "complete");
+  const detail = (await run(GetJob, { job })) as JobDetail;
+  assert.deepEqual(
+    detail.log.map((l) => l.text),
+    ["Greeting Lin"],
+  );
+  assert.deepEqual(detail.progress, { done: 1, total: 1 });
+  assert.deepEqual(detail.output, { message: "Hi, Lin!", count: 4 });
+  assert.deepEqual(((await run(GetJob, { job, since: detail.stamp })) as JobDetail).log, []);
+  log("   Greet Lin: complete, 1 of 1, its log line read once");
+
+  log("\n6. A job that waits is cancelled at once, and greets nobody");
+  const waiting = ((await run(GreetLater, { name: "Max", seconds: 600 })) as { job: string }).job;
+  for (const end = Date.now() + 30_000; Date.now() < end; ) {
+    if (((await run(GetJob, { job: waiting })) as JobDetail).status === "waiting") break;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  assert.equal(((await run(CancelJob, { job: waiting })) as JobInfo).status, "cancelled");
+  assert.equal(((await run(GetJob, { job: waiting })) as JobDetail).status, "cancelled");
+  assert.deepEqual(await run(CountGreetings), { count: 4, last: "Lin" });
+  log("   Greet Max: cancelled while it waited");
+
+  log("\n7. The Jobs views on alice's page; a job that ends tells her");
+  // a page connected again (the restart of step 4 closed the first)
+  tab.reconnect(await connect(RT));
+  await run(ShowWorkbench);
+  const list = ((await run(ShowJobs)) as { surfaceId: string }).surfaceId;
+  assert.equal(list, jobsView("alice"));
+  await tab.until(() => tab.model(list)?.jobs?.length === 2);
+  const quick = ((await run(GreetLater, { name: "Ann", seconds: 1 })) as { job: string }).job;
+  const notes = () =>
+    (tab.model(dialogsView("alice"))?.notifications ?? []) as { message: string }[];
+  await tab.until(() => notes().some((n) => n.message.includes("Greet Ann")), 60_000);
+  const view = ((await run(OpenJob, { job: quick })) as { surfaceId: string }).surfaceId;
+  await tab.until(() => tab.model(view)?.job?.status === "complete");
+  log("   her Jobs list, the job's view, and “Job “Greet Ann” is done”");
 }
