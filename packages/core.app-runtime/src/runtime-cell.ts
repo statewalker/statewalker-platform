@@ -1728,9 +1728,32 @@ export class RuntimeCell {
       };
     });
     const config = this.config;
+    const before = config.rules ?? [];
     config.rules = clean;
     this.kv.put("config", config);
+    this.#rulesChanged([...before, ...clean]);
     return clean;
+  }
+
+  /** Path rules that changed name these paths: what was derived from them (a build's output)
+   * may now show it to people it is hidden from. They go into the change stream as changed, and
+   * so does the root of every project under them, so that whoever derives from them (the build
+   * fragment) looks again (#367). */
+  #rulesChanged(rules: readonly PathRule[]) {
+    const ws = this.#active?.workspace;
+    if (!ws) return; // asleep: nothing derives from them until it wakes and builds anew
+    const uris = new Set<string>();
+    for (const r of rules) {
+      // a glob's folder: what comes before its first `*`
+      const base = resourceOf(r.path);
+      const at = base.indexOf("*");
+      const folder = (at < 0 ? base : base.slice(0, base.lastIndexOf("/", at))).replace(/\/+$/, "");
+      if (!folder.includes("://")) continue;
+      uris.add(folder);
+      for (const p of ws.projects())
+        if (p.root.startsWith(`${folder}/`) || p.root === folder) uris.add(p.root);
+    }
+    for (const uri of uris) ws.changed(uri);
   }
 
   /** The owner's consent to a fragment in this runtime only; Block also removes it if installed
