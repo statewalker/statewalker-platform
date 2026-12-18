@@ -169,7 +169,7 @@ export class Finder implements ProjectsApi {
     const uri = found.path ? `${mount.root}/${found.path}` : mount.root;
     const access = caller ? this.#ws.require(Access).of({ caller }) : undefined;
     if (access && access(uri) === "hidden") return undefined;
-    const readable = !access || access(`${uri}/${MANIFEST}`) !== "hidden";
+    const readable = access?.(`${uri}/${MANIFEST}`) !== "hidden";
     const manifest = readable ? found.manifest : undefined;
     const { path: _, ...declared } = found.declared ?? { path: "" };
     const fields: ProjectManifest = { ...manifest, ...declared };

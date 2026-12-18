@@ -58,6 +58,9 @@ function instance(d = disk()) {
     envelope: { appRuntime: "alice/processes" },
     access: { check: async (uris) => Object.fromEntries(uris.map((u) => [u, "admin" as const])) },
     files: async () => d.files,
+    // no events and no watcher: this instance stands alone
+    emit: () => {},
+    watch: async () => undefined,
     // the host's alarm, as a Durable Object's: when it comes, the instance awake over the storage,
     // or a new one, runs the server's `alarm`
     alarm: {
