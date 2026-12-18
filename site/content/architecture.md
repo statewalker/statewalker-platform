@@ -153,4 +153,11 @@ follows their progress and log, cancels them (a waiting job at once, a running s
 abort signal), and is notified when one ends. The template's
 [greeting later](/modules/fragments/org.statewalker.hello/) is the smallest example.
 
+A job can also be the runtime's own work, started by no member: the
+[wiki](/modules/fragments/org.statewalker.wiki/) re-indexes a wiki in the background when its pages
+change. Its runtime half hears the change stream (`Fragment.start`) and starts the job without a
+caller, so only admins see it; each step asks the runtime half, which alone reaches the projects'
+files, and waits for its answer as an event. What the index holds is still filtered per caller
+when someone searches.
+
 Next: [where it runs](/runs-everywhere/).
