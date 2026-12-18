@@ -40,7 +40,29 @@ async function composition(page: Page) {
   await view.waitFor({ state: "detached", timeout: 10_000 });
 }
 
+/** Commands (Elements): todos' add run as the reader, then called by the agent over MCP; both show
+ * in the todos view, and a command not exposed to agents cannot be asked. */
+async function commands(page: Page) {
+  await ready(page, "commands");
+  const demo = page.locator('[data-demo="commands"]');
+  const answer = demo.locator("[data-answer]");
+  await demo.locator('[data-command="org.statewalker.todos/add"]').click();
+  await demo.getByLabel("Arguments (JSON)").fill('{"text":"Write the docs"}');
+  await demo.getByRole("button", { name: "Run", exact: true }).click();
+  await answer.getByText('"Write the docs"').waitFor({ timeout: 10_000 });
+  await demo.getByLabel("Arguments (JSON)").fill('{"text":"Review it"}');
+  await demo.getByRole("button", { name: "Ask the agent", exact: true }).click();
+  await answer.getByText("Review it").waitFor({ timeout: 10_000 });
+  await demo.locator("[data-view]").getByText("Review it").first().waitFor({ timeout: 10_000 });
+  await demo.locator('[data-command="org.statewalker.tally/increment"]').click();
+  if (await demo.getByRole("button", { name: "Ask the agent", exact: true }).isEnabled())
+    throw new Error("tally's increment is not exposed to agents, yet the agent may be asked");
+}
+
 export default async function check({ page, path }: CheckContext) {
   if (path === "/why/") await composition(page);
-  if (path === "/elements/") await views(page);
+  if (path === "/elements/") {
+    await commands(page);
+    await views(page);
+  }
 }

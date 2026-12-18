@@ -52,6 +52,18 @@ A runtime belongs to its owner, who can share it with members, each with a role.
 member may run any command their role allows through the JSON API (`api/run`); an exposure adds a door, never more access. The runtime describes every door a
 caller may use in its OpenAPI document, filtered by that caller's token.
 
+Below, the template application runs with tally and todos, on CellB in this tab. The palette lists
+every command its fragments contribute, grouped by fragment, as the runtime lists them. Pick one
+and run it as yourself, or ask the agent: it calls the same command as an MCP tool, and only the
+commands exposed to agents are tools. The views underneath belong to the same runtime, so what a
+command does shows there too.
+
+```js cell
+import { commands } from "@site/lib/demos/commands.tsx";
+
+display(await commands());
+```
+
 ## Workspaces, mounts, projects and resources
 
 Each app runtime has one **workspace**, `workspace://<user>/<name>`. Under it:
