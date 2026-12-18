@@ -7,6 +7,7 @@
   "builds.rebuild": "Tout recompiler",
   "builds.state": "État",
   "builds.title": "Compilations",
+  "job.title": "Compiler {project} ({builder})",
   "menus.system.workbench/statusbar.org.statewalker.build/show": "Problèmes",
   "menus.view.org.statewalker.build/show": "Problèmes",
   "notify.failed": "{builder} : la compilation a échoué",

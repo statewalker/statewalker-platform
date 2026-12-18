@@ -34,9 +34,9 @@ export async function start(
   };
   const catalog = newCatalog([app], [...FRAGMENTS, ...extra]);
   let h = localHost(catalog, data ? { data } : {});
-  const alice = await h.login("alice");
-  const bob = await h.login("bob");
-  const carol = await h.login("carol");
+  let alice = await h.login("alice");
+  let bob = await h.login("bob");
+  let carol = await h.login("carol");
   await h.api("runtime", RT, "create", { id: RT, owner: "alice", application: app.id, mounts });
   await h.api("runtime", RT, "share", "bob", "editor");
   await h.api("runtime", RT, "share", "carol", "viewer");
@@ -45,6 +45,10 @@ export async function start(
     if (!data) throw new Error("A restart needs the host's data on disk");
     await h.close();
     h = localHost(catalog, { data });
+    // a new host signs with new keys: everyone signs in again
+    alice = await h.login("alice");
+    bob = await h.login("bob");
+    carol = await h.login("carol");
   };
   const call = async <T>(token: string, method: string, args: unknown[]): Promise<Reply<T>> => {
     const res = await h.fetch(
@@ -71,10 +75,18 @@ export async function start(
       return h;
     },
     restart,
-    alice,
-    bob,
-    carol,
-    agent: asAgent(alice, "assistant"),
+    get alice() {
+      return alice;
+    },
+    get bob() {
+      return bob;
+    },
+    get carol() {
+      return carol;
+    },
+    get agent() {
+      return asAgent(alice, "assistant");
+    },
     call,
     run,
     ok,

@@ -2,14 +2,19 @@
 // build system builder fragments contribute to. Builds run on webrun-builder, incrementally and
 // resumably, triggered by the project change stream; each builder's state is in its own
 // instance; output goes to the manifest's output folder; problems show in the Problems view,
-// progress through notifications and status.
+// progress through notifications and status. Each build runs as a job (statewalker/statewalker-
+// root#882), one step per task, so it survives a host restart and shows in the Jobs views.
 
-import { defineFragment, Views } from "@statewalker/core.kernel";
+import { defineFragment, Jobs, Views } from "@statewalker/core.kernel";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { ID, PROBLEMS_PANEL } from "./api.js";
+import { buildsOf } from "./builds.js";
 import { commands, menus } from "./commands.js";
+import { server } from "./server.js";
 import { views } from "./views.js";
+import type { BuildParams } from "./workflow.js";
+import { BuildFlow } from "./workflow.js";
 
 export default defineFragment({
   id: ID,
@@ -18,5 +23,22 @@ export default defineFragment({
   requires: [L10n, ProjectFiles, Views],
   // its client half: the Problems view's panel (client/client.tsx)
   client: { source: "../client/client.tsx", components: [PROBLEMS_PANEL] },
-  contributes: () => [...commands(), ...menus(), ...views()],
+  // a build is a job (statewalker/statewalker-root#882): its Workflow, started by its server half,
+  // its steps run here, in the runtime (builds.ts)
+  server,
+  bindings: { workflows: [{ name: "build", class: BuildFlow }] },
+  steps: {
+    begin: ({ workspace, job }, params: BuildParams) => buildsOf(workspace).begin(job.id, params),
+    task: ({ workspace, job }, params: BuildParams) => buildsOf(workspace).task(job.id, params),
+    finish: ({ workspace, job }, params: BuildParams) => buildsOf(workspace).finish(job.id, params),
+  },
+  contributes: (f) => [...commands(f), ...menus(), ...views()],
+  // the builds hear how their jobs end (a cancel, an error), and start theirs through f
+  start: ({ workspace }, f) => {
+    const builds = buildsOf(workspace, f);
+    if (!workspace.registry.has(Jobs.id)) return undefined;
+    return workspace.require(Jobs).onChange(({ job, ended }) => {
+      if (ended && job.fragment === ID) builds.jobEnded(job);
+    });
+  },
 });
