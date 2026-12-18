@@ -208,7 +208,7 @@ which is why esbuild stays in `devDependencies`.
   does not run here.
 - `workerd did not start`: something else holds port 8799.
 - A panel that stays empty: web_core refused its surface. `pm.mirror.errors` in the page's console
-  says why, for example `Component id 'x.y' must be a valid UAX #31 identifier` (NOTES.md §13).
+  says why, for example `Component id 'x.y' must be a valid UAX #31 identifier` ([platform-notes.md](../../docs/platform-notes.md) §13).
 - A run that prints its last step and never exits: a WebSocket or MessagePort is still open.
   workerd waits for sockets to drain before it stops, and Node stays alive for them; the runner
   closes its connections before each restart and at the end.

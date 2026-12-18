@@ -12,17 +12,18 @@ const ROOT = resolve(import.meta.dirname, "..");
 const APPS = join(ROOT, "apps");
 const FRAGMENTS = join(ROOT, "fragments");
 
-/** What a build or a run leaves in an application's folder (its .gitignore). */
-const GENERATED = new Set(["node_modules", "data", "workerd", "cloudflare", "build"]);
+/** What a build or a run leaves in an application's folder (its .gitignore), from its root. */
+const GENERATED = new Set(["data", "workerd", "cloudflare", "web/build"]);
 
 const apps = readdirSync(APPS).filter((d) => existsSync(join(APPS, d, "package.json")));
 
-/** The files of a folder, recursively, but what a build or a run leaves. */
+/** The files of a folder, recursively, but what a build or a run leaves in its root (and
+ * node_modules anywhere). */
 function filesOf(dir: string, base = dir): string[] {
   if (!existsSync(dir)) return [];
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
-    if (GENERATED.has(e.name)) return [];
     const path = join(dir, e.name);
+    if (e.name === "node_modules" || GENERATED.has(relative(base, path))) return [];
     return e.isDirectory() ? filesOf(path, base) : [relative(base, path)];
   });
 }
@@ -223,8 +224,7 @@ describe("the import rules between fragments", () => {
       for (const m of readFileSync(file, "utf8").matchAll(
         /^(?:import|export) (type )?[^"]*?from "([^"]+)"/gms,
       ))
-        if (!m[1] && !allowed.test(m[2] ?? "") && !(m[2] ?? "").startsWith("."))
-          offences.push(`${relative(ROOT, file)} -> ${m[2]}`);
+        if (!m[1] && !allowed.test(m[2] ?? "")) offences.push(`${relative(ROOT, file)} -> ${m[2]}`);
     expect(offences).toEqual([]);
   });
 

@@ -14,7 +14,7 @@ test("the scenario, in process", async () => {
   const h = localHost(catalog, { debug: true });
   const login = devLogin(h.fetch);
   const api = viaFetch(h.fetch, login); // through the edge, as on the Worker hosts
-  const dir = mkdtempSync(`${tmpdir()}/platform-model-`);
+  const dir = mkdtempSync(`${tmpdir()}/notes-`);
   await scenario({
     api,
     // signed in as the runtime's user, as on the other hosts: a connection's actions act for it
