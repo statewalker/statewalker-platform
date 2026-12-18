@@ -75,6 +75,7 @@ import {
 } from "react";
 import { createRoot } from "react-dom/client";
 import { pageRegistry } from "./components.js";
+import { openLayout } from "./layout.js";
 import { type DeviceMode, deviceMode, layouts, pruneLayout, stackFront } from "./layouts.js";
 import { pageItems, pageSurfaces } from "./surfaces.js";
 import { VaultDialog } from "./vault.js";
@@ -554,22 +555,6 @@ function Shell({ client, registry }: AppProps) {
   );
 }
 
-/** Opens an application's layout: runs each view's command, in order, and places the surface it
- * shows. A view of a fragment the runtime does not run is skipped; one that fails is reported and
- * skipped, so the page still starts. */
-async function openLayout(layout: LayoutView[], fragments: string[]): Promise<void> {
-  for (const view of layout) {
-    const fragment = view.command.slice(0, view.command.lastIndexOf("/"));
-    if (!fragments.includes(fragment)) continue;
-    try {
-      const shown = (await rt("run", view.command, view.args ?? {})) as { surfaceId?: string };
-      if (view.zone && shown?.surfaceId) pageSurfaces.place(shown.surfaceId, view.zone);
-    } catch (error) {
-      console.error(`the layout's ${view.command} did not open:`, error);
-    }
-  }
-}
-
 async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["afterStart"]) {
   const start = (): PageStart => ({
     rt,
@@ -642,13 +627,20 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
   await servePageStorages(RUNTIME);
   // the application's initial layout (statewalker-platform#340): its views open, each in its dock
   // area, before the dock is drawn, so each lands where the layout puts it
-  await openLayout(described.layout ?? [], described.fragments ?? []);
+  await openLayout(
+    described.layout ?? [],
+    described.fragments ?? [],
+    (command, args) => rt("run", command, args),
+    (surfaceId, zone) => pageSurfaces.place(surfaceId, zone),
+  );
+  // what the client halves do once the page runs (a Guest's Invite opens its view, in front of
+  // the layout's): before the dock is drawn, so a half holds the page's context (the sandbox's
+  // `narrow`) before any of its views mounts
+  for (const begin of starts) await begin({ run: link.run, content, narrow });
   createRoot(document.getElementById("root") as HTMLElement).render(
     <App client={client} registry={page.registry} />,
   );
   await run(ShowWorkbench, {});
-  // what the client halves do once the page runs (a Guest's Invite opens its view)
-  for (const begin of starts) await begin({ run: link.run, content, narrow });
   // what the application does once the page runs (apps/files' data carried over, for one)
   await afterStart?.(start());
 }

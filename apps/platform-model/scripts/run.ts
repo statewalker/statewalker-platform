@@ -632,6 +632,7 @@ async function pageChecks(connect: HostRun["connect"], { browser, page, open }: 
   console.log("\n23. On phones: iPhone 14 portrait and landscape, Pixel 7, with touch (#635)");
   await phoneChecks(browser, "http://127.0.0.1:8798", `${root}data/`);
   await attachChecks(browser);
+  await layoutChecks(browser, "http://127.0.0.1:8798");
   await filesAppDataChecks(browser);
   await sandboxChecks(browser, serveSandbox);
   const { peershareChecks } = await import("./peershare.ts");
@@ -702,6 +703,66 @@ async function filesAppDataChecks(
   } finally {
     await context.close();
     server.close();
+  }
+}
+
+/** Each application opens on its own views (statewalker-platform#340): its page, on the browser
+ * host, shows the panels its layout declares, in the areas it names (the assistant's todos and
+ * tally aside, right of its chat), and a sandbox frame opens (its client half held the page's
+ * context before its view was drawn). */
+async function layoutChecks(
+  browser: Awaited<ReturnType<typeof import("playwright-core")["chromium"]["launch"]>>,
+  origin: string,
+) {
+  console.log("\n26. Each application opens on the views of its layout (#340)");
+  const expected: Record<string, string[]> = {
+    chat: ["Explorer", "Wiki", "Chats"],
+    peershare: ["Explorer", "PeerShare"],
+    assistant: ["assistant-chat-layout", "tally", "todos"],
+    notes: ["Explorer", "Notes"],
+  };
+  for (const [name, tabs] of Object.entries(expected)) {
+    const context = await browser.newContext();
+    try {
+      const page = await context.newPage();
+      page.on("pageerror", (e) => console.log("page error:", e.message));
+      await page.goto(
+        `${origin}/?host=browser&runtime=layout/${name}&app=org.statewalker.app.${name}`,
+      );
+      await page.evaluate(() => (window as Json).pm.booted);
+      for (const title of tabs) await page.locator(".dv-tab", { hasText: title }).first().waitFor();
+      const shown = (await page.locator(".dv-tab").allTextContents()).map((t) => t.trim());
+      console.log(`   ${name}: ${shown.join(", ")}`);
+      if (name === "assistant") {
+        // the layout puts the todos and the tally aside: right of the chat
+        const x = async (title: string) =>
+          (await page.locator(".dv-tab", { hasText: title }).first().boundingBox())?.x ?? 0;
+        if (
+          !(
+            (await x("todos")) > (await x("assistant-chat")) &&
+            (await x("tally")) > (await x("assistant-chat"))
+          )
+        )
+          throw new Error("the assistant's todos and tally are not aside");
+      }
+    } finally {
+      await context.close();
+    }
+  }
+  const context = await browser.newContext();
+  try {
+    const page = await context.newPage();
+    await page.goto(
+      `${origin}/?host=browser&runtime=layout/sandbox&app=org.statewalker.app.sandbox`,
+    );
+    await page.evaluate(() => (window as Json).pm.booted);
+    await page.locator(".dv-tab", { hasText: "Sandbox" }).first().waitFor();
+    await page.locator("iframe[title=Sandbox]").waitFor({ state: "attached", timeout: 30_000 });
+    // the frame's own origin, reported once it runs
+    await page.getByTestId("sandbox-origin").waitFor({ timeout: 30_000 });
+    console.log("   sandbox: its view opened by the layout, its frame open");
+  } finally {
+    await context.close();
   }
 }
 
