@@ -1,0 +1,230 @@
+// The wiki on its own test application (statewalker-platform#338): the fragment, the files whose
+// projects' top-level folders are its wikis, the assistant and the chat whose sessions it joins
+// (an agent plugin), and what they require (system.l10n, system.workbench, the model proxy).
+// Tested through its commands, as every caller runs them, signed in through the edge (its
+// language, with its sidecar: apps/chat's tests).
+
+import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { testApplication } from "@statewalker/core.host.node/testing";
+import assistant from "@statewalker/fragment.assistant";
+import { Send } from "@statewalker/fragment.assistant/api";
+import chat from "@statewalker/fragment.chat";
+import { NewSession, SendMessage } from "@statewalker/fragment.chat/api";
+import modelProxy from "@statewalker/fragment.model-proxy";
+import files from "@statewalker/system.files";
+import { Delete, WriteFile } from "@statewalker/system.files/api";
+import l10n from "@statewalker/system.l10n";
+import workbench from "@statewalker/system.workbench";
+import { ShowWorkbench } from "@statewalker/system.workbench/api";
+import { expect, test } from "vitest";
+import {
+  Ask,
+  DeleteSnapshot,
+  GetSnapshot,
+  ListSnapshots,
+  ListWikis,
+  Reindex,
+  SaveAnswer,
+  SearchWiki,
+  ShowWiki,
+  wikiView,
+} from "../src/api.js";
+import wiki from "../src/index.js";
+
+// biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
+type Json = any;
+const fragments = () => [l10n, workbench, files, modelProxy, assistant, chat, wiki];
+
+async function wikiRuntime() {
+  const app = await testApplication(fragments());
+  const run = app.run as (command: { id: string }, args?: object) => Promise<Json>;
+  await run(WriteFile, {
+    uri: "resource://notes/guide/setup.md",
+    text: "# Install\nRun the installer, then restart.\n\n# Vector index\nThe vector index persists embeddings to disk.\n",
+  });
+  await run(WriteFile, {
+    uri: "resource://notes/guide/faq/sky.txt",
+    text: "Why is the sky blue?\n\nBecause of Rayleigh scattering.",
+  });
+  await run(WriteFile, { uri: "resource://notes/guide/.project/secret.md", text: "# Rayleigh" });
+  await run(WriteFile, { uri: "resource://notes/guide/photo.pdf", text: "Rayleigh" });
+  await run(WriteFile, {
+    uri: "resource://notes/recipes/bread.md",
+    text: "# Bread\nFlour, water.",
+  });
+  await run(WriteFile, { uri: "resource://notes/top.md", text: "# Rayleigh at the top" });
+  return { app, run };
+}
+
+test("every top-level folder of a project is a wiki; dot folders and files at the top are not", async () => {
+  const { run } = await wikiRuntime();
+  const { wikis } = await run(ListWikis);
+  expect(wikis.map((w: Json) => w.id)).toEqual(["notes/guide", "notes/recipes"]);
+  expect(wikis[0]).toMatchObject({ uri: "resource://notes/guide", title: "guide" });
+});
+
+test("a search indexes the wiki first: sections of its Markdown and text files, cited", async () => {
+  const { run } = await wikiRuntime();
+  const { results } = await run(SearchWiki, { query: "vector index", wiki: "notes/guide" });
+  expect(results[0]).toMatchObject({
+    wiki: "notes/guide",
+    uri: "resource://notes/guide/setup.md",
+    path: "setup.md",
+    section: "vector-index",
+    title: "Vector index",
+    cite: "[[/setup.md#vector-index]]",
+    startLine: 4,
+  });
+  expect(results[0].snippet).toContain("persists embeddings");
+  // nested files count; dot folders, other files and files outside the wiki do not
+  const rayleigh = await run(SearchWiki, { query: "rayleigh" });
+  expect(rayleigh.results.map((r: Json) => r.uri)).toEqual(["resource://notes/guide/faq/sky.txt"]);
+  // every wiki without `wiki`; none matching, nothing
+  expect((await run(SearchWiki, { query: "flour" })).results[0].wiki).toBe("notes/recipes");
+  expect((await run(SearchWiki, { query: "kubernetes" })).results).toEqual([]);
+  await expect(run(SearchWiki, { query: "x", wiki: "notes/none" })).rejects.toThrow(/no wiki/i);
+});
+
+test("the index follows the files: a change re-indexes that file, a deletion drops it", async () => {
+  const { app, run } = await wikiRuntime();
+  const first = await run(Reindex, { wiki: "notes/guide" });
+  expect(first.wikis[0]).toMatchObject({ id: "notes/guide", documents: 2, added: 2 });
+  // nothing changed: nothing read again
+  expect((await run(Reindex, { wiki: "notes/guide" })).wikis[0]).toMatchObject({
+    added: 0,
+    updated: 0,
+    removed: 0,
+  });
+  await run(WriteFile, {
+    uri: "resource://notes/guide/setup.md",
+    text: "# Install\nUse the package manager.\n",
+  });
+  await run(Delete, { uri: "resource://notes/guide/faq/sky.txt", confirm: false });
+  app.sleep(); // the index is kept in the fragment's instance
+  const { results } = await run(SearchWiki, { query: "package manager" });
+  expect(results[0]).toMatchObject({ path: "setup.md", section: "install" });
+  expect((await run(SearchWiki, { query: "vector" })).results).toEqual([]);
+  expect((await run(SearchWiki, { query: "rayleigh" })).results).toEqual([]);
+  const { wikis } = await run(ListWikis);
+  expect(wikis.find((w: Json) => w.id === "notes/guide")).toMatchObject({ documents: 1 });
+});
+
+test("search is an agent's and MCP's read; the agent is told to use it", async () => {
+  const { app, run } = await wikiRuntime();
+  const tools = ((await app.call("tools")) as { name: string }[]).map((t) => t.name);
+  expect(tools).toEqual(
+    expect.arrayContaining(["org_statewalker_wiki__search", "org_statewalker_wiki__wikis"]),
+  );
+  expect(tools).not.toContain("org_statewalker_wiki__reindex");
+  // a chat session's agent calls it (a read: the policy allows it)
+  const { id } = await run(NewSession);
+  const { events } = await run(SendMessage, {
+    id,
+    text: 'call org.statewalker.wiki/search {"query":"rayleigh"}',
+  });
+  expect(events.at(-1).text).toContain("[[/faq/sky.txt#p");
+  // the plugin's instructions join every session
+  expect((await run(Send, { text: "plugins" })).events.at(-1).text).toContain(
+    "org.statewalker.wiki",
+  );
+});
+
+test("a search answers only what the caller may read: hidden documents and wikis are not there", async () => {
+  const app = await testApplication(fragments(), { owner: "alice" });
+  const alice = "alice";
+  const bob = "bob";
+  const call = (user: string, method: string, ...args: unknown[]) =>
+    app.callAs(user, method, ...args);
+  const run = (user: string, command: { id: string }, args: object = {}) =>
+    app.runAs(user, command, args);
+  await run(alice, WriteFile, {
+    uri: "resource://notes/guide/open.md",
+    text: "# Plan\nOpen plan.",
+  });
+  await run(alice, WriteFile, {
+    uri: "resource://notes/guide/private/plan.md",
+    text: "# Plan\nSecret plan.",
+  });
+  await run(alice, WriteFile, { uri: "resource://notes/secret/plan.md", text: "# Plan\nHidden." });
+  await call(alice, "share", "bob", "viewer");
+  await call(alice, "setRules", [
+    { path: "resource://notes/guide/private", mode: "hidden", role: "viewer" },
+    { path: "resource://notes/secret", mode: "hidden", role: "viewer" },
+  ]);
+  // alice indexes and finds all three
+  expect((await run(alice, SearchWiki, { query: "plan" })).results).toHaveLength(3);
+  // bob, a viewer, finds only the open one, and the hidden folder is no wiki to him
+  const seen = await run(bob, SearchWiki, { query: "plan" });
+  expect(seen.results.map((r: Json) => r.uri)).toEqual(["resource://notes/guide/open.md"]);
+  expect((await run(bob, ListWikis)).wikis.map((w: Json) => w.id)).toEqual(["notes/guide"]);
+  await expect(run(bob, SearchWiki, { query: "plan", wiki: "notes/secret" })).rejects.toThrow(
+    /no wiki/i,
+  );
+  // his search did not shrink the index: alice still finds all three
+  expect((await run(alice, SearchWiki, { query: "plan" })).results).toHaveLength(3);
+  // what alice saved is hers: bob neither lists it nor reads it
+  const answer = await run(alice, Ask, { question: "secret plan" });
+  expect(answer.text).toContain("Secret plan");
+  const saved = await run(alice, SaveAnswer, { answer });
+  expect((await run(alice, ListSnapshots)).snapshots).toHaveLength(1);
+  expect((await run(bob, ListSnapshots)).snapshots).toEqual([]);
+  await expect(run(bob, GetSnapshot, { id: saved.id })).rejects.toThrow(/no snapshot/i);
+  // carol, an editor, may delete her own only
+  const carol = "carol";
+  await call(alice, "share", "carol", "editor");
+  await expect(run(carol, DeleteSnapshot, { id: saved.id })).rejects.toThrow(/no snapshot/i);
+  // her own answer, saved before a rule hid what it cites, no longer shows that part
+  await run(alice, WriteFile, {
+    uri: "resource://notes/guide/later.md",
+    text: "# Later\nLater plan.",
+  });
+  const hers = await run(carol, Ask, { question: "later plan" });
+  expect(hers.citations[0].uri).toBe("resource://notes/guide/later.md");
+  const kept = await run(carol, SaveAnswer, { answer: hers });
+  expect((await run(carol, GetSnapshot, { id: kept.id })).answers).toHaveLength(1);
+  await call(alice, "setRules", [
+    { path: "resource://notes/guide/private", mode: "hidden", role: "viewer" },
+    { path: "resource://notes/secret", mode: "hidden", role: "viewer" },
+    { path: "resource://notes/guide/later.md", mode: "hidden", role: "editor" },
+  ]);
+  expect((await run(carol, GetSnapshot, { id: kept.id })).answers).toEqual([]);
+});
+
+test("the wiki viewer asks, shows the answer's citations and their sections, saves, and opens a source", async () => {
+  const { app, run } = await wikiRuntime();
+  const tab = new Subscriber("tab", await app.connect());
+  const { surfaceId } = await run(ShowWiki);
+  expect(surfaceId).toBe(wikiView("test")); // the member's own viewer
+  await tab.until(() => tab.model(surfaceId)?.labels);
+  expect(tab.model(surfaceId).wikis.map((w: Json) => w.id)).toEqual([
+    "notes/guide",
+    "notes/recipes",
+  ]);
+  await tab.act(surfaceId, "ask", { question: "vector index", wiki: "notes/guide" });
+  await tab.until(() => tab.model(surfaceId).answer?.citations?.length > 0);
+  const answer = tab.model(surfaceId).answer;
+  expect(answer.citations[0].cite).toBe("[[/setup.md#vector-index]]");
+  // a citation shows its section
+  await tab.act(surfaceId, "cite", { cite: answer.citations[0].cite });
+  await tab.until(() => tab.model(surfaceId).source?.title === "Vector index");
+  expect(tab.model(surfaceId).source).toMatchObject({
+    uri: "resource://notes/guide/setup.md",
+    startLine: 4,
+  });
+  expect(tab.model(surfaceId).source.text).toContain("persists embeddings");
+  // saved: the list shows it, and it opens
+  await tab.act(surfaceId, "save");
+  await tab.until(() => tab.model(surfaceId).snapshots?.length === 1);
+  await tab.act(surfaceId, "open-snapshot", { id: tab.model(surfaceId).snapshots[0].id });
+  await tab.until(() => tab.model(surfaceId).snapshot?.answers?.length === 1);
+  // the source opens in its editor
+  await run(ShowWorkbench);
+  await tab.act(surfaceId, "open-source", { uri: "resource://notes/guide/setup.md" });
+  await tab.until(
+    () => tab.model("workbench")?.focus?.id === "editor:resource://notes/guide/setup.md",
+  );
+  // a failure shows why
+  await tab.act(surfaceId, "ask", { question: " " });
+  await tab.until(() => /nothing/i.test(tab.model(surfaceId).status ?? ""));
+  app.sleep();
+});
