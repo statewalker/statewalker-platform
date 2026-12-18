@@ -4,10 +4,10 @@ Tokens and the authorizer of the platform: Biscuit session tokens minted at the 
 
 ## Provides
 
-- Tokens: `issueToken`, `attenuate`, `bearer` (from the `Authorization` header, else `?token=`), `verifyToken`, `revocationId`, `AuthError`.
+- Tokens: `issueToken`, `attenuate`, `asAgent` (narrowed for an agent: `agent(<name>)` in a later block, which `verifyToken` reports as `agent`), `bearer` (from the `Authorization` header, else `?token=`), `verifyToken`, `revocationId`, `AuthError`.
 - Decisions: `authorize` (401 if the token is missing, forged, expired or revoked; 403 if refused) and `authorizeProfileWrite`.
 - Roles and teams: `levelOf`, `roleOf`, `memberLevel`. The access list names users and teams by role: owner (`admin`), editor (`write`), viewer (`read`).
-- Path rules: `PathRule` (a URI or a glob, `hidden` / `read` / `write`, for a user or team, a role, or everyone), `pathAccess(rules, subject)`, and `redact(value, visible)`, the safety net over what leaves the app runtime.
+- Path rules: `PathRule` (a URI or a glob, `hidden` / `read` / `write`, for a user or team, a role, everyone, or agents only with `agent: true`), `pathAccess(rules, subject, defaults?)` (the owner's rules, then those for agents never above the user, then the fragments' defaults, which only narrow and which an owner's rule of the same audience sets aside), and `redact(value, visible)`, the safety net over what leaves the app runtime.
 
 A session token says who its user is and when it expires. Its holder can narrow it with more blocks (an agent's token, a peer's grant); a later block adds checks but never rights, because the authorizer trusts only the first block and its own facts. A token's first block may name its user's teams; a team claimed in a later block counts for nothing. Path rules narrow a level under a path, never widen it; the most specific rule naming the principal wins. Every value goes into the Datalog as a parameter, never into its text.
 

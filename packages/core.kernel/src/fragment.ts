@@ -63,6 +63,21 @@ export interface Envelope {
   /** The caller's teams, as their token names them. */
   teams?: string[];
   role?: "owner" | "editor" | "viewer";
+  /** The agent acting for the principal, when its token was narrowed for one
+   * (statewalker/statewalker-root#858): path rules for agents hold for it. */
+  agent?: string;
+}
+
+/** A fragment's default path rule (statewalker/statewalker-root#858): `path` a resource URI or a
+ * glob over URIs, as an owner's rule (core.access `PathRule`). A runtime holds the defaults of its
+ * fragments under its owner's rules: they only narrow, and an owner's rule of the same audience
+ * (for agents, or not) that matches sets them aside. */
+export interface DefaultPathRule {
+  path: string;
+  mode: "hidden" | "read" | "write";
+  role?: "owner" | "editor" | "viewer";
+  /** For agents only (a caller whose token was narrowed for an agent). */
+  agent?: true;
 }
 
 /** What a server method gets first: the instance's own storage and the host's files backends. */
@@ -439,6 +454,8 @@ export interface Fragment<
    */
   assets?: readonly string[];
   settings?: St;
+  /** Default path rules while it is installed: they only narrow (`DefaultPathRule`). */
+  rules?: readonly DefaultPathRule[];
   /** Adapters, commands and views of other fragments (or the runtime) this one needs, by token. */
   requires?: readonly Token[];
   server?: S;

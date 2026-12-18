@@ -156,6 +156,8 @@ export interface Principal {
   user: string;
   teams?: string[];
   level: CommandAccess;
+  /** The agent acting for the user, when the caller's token was narrowed for one. */
+  agent?: string;
 }
 
 /** What a principal may do at a URI: `hidden`, or a level (path rules narrow the level). */

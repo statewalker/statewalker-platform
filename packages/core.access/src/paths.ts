@@ -51,6 +51,10 @@ export interface PathRule {
   user?: string;
   /** The role it applies to. */
   role?: Role;
+  /** Applies to agents only: a caller whose token was narrowed for an agent (`asAgent`). Such a
+   * rule narrows an agent below its user, and the owner's lifts a fragment's default rule for
+   * agents (`pathAccess`); it never gives an agent more than its user may do. */
+  agent?: true;
 }
 
 /** Whom a rule is checked for: the user, the teams their token names, their level here. */
@@ -58,6 +62,8 @@ export interface Subject {
   user: string;
   teams?: readonly string[];
   level: Level;
+  /** The agent acting for the user, when the token was narrowed for one (`asAgent`). */
+  agent?: string;
 }
 
 /** What a principal may do at a URI: `hidden`, or a level. */
@@ -112,22 +118,68 @@ function matcher(pattern: string): (uri: string) => boolean {
   };
 }
 
-/** The rules compiled for one subject: what it may do at a URI (a view URI is its resource's). */
-export function pathAccess(rules: readonly PathRule[], subject: Subject): (uri: string) => Access {
-  const role = roleOf(subject.level);
-  const mine = rules
-    .filter(
-      (r) =>
-        (r.user === undefined || r.user === subject.user || !!subject.teams?.includes(r.user)) &&
-        (r.role === undefined || r.role === role),
-    )
-    .map((r) => ({ length: resourceOf(r.path).length, mode: r.mode, test: matcher(r.path) }))
+interface Compiled {
+  length: number;
+  mode: PathMode;
+  test: (uri: string) => boolean;
+}
+
+const compiled = (r: PathRule): Compiled => ({
+  length: resourceOf(r.path).length,
+  mode: r.mode,
+  test: matcher(r.path),
+});
+
+const compile = (rules: readonly PathRule[]): Compiled[] =>
+  rules
+    .map(compiled)
     // the most specific first; at equal length the most restrictive
     .sort((a, b) => b.length - a.length || RANK[a.mode] - RANK[b.mode]);
+
+/**
+ * The rules compiled for one subject: what it may do at a URI (a view URI is its resource's).
+ *
+ * `rules` are the owner's (the runtime's and its projects'); `defaults` are the fragments'
+ * (statewalker/statewalker-root#858: the git fragment hides `.git` from agents). Three layers, each
+ * only lowering the one before:
+ * 1. the user's access: the owner's rules that name them (not those for agents), the most specific
+ *    winning, never above their level;
+ * 2. for an agent (`subject.agent`), the owner's rules again with those for agents, the most
+ *    specific winning, and never above layer 1: an agent never gets more than its user;
+ * 3. every default rule that names the subject and matches lowers it further, unless an owner's
+ *    rule of the same audience (for agents, or not) matches too: the owner's rules come first, and
+ *    their grant to agents lifts a default for agents. A default never raises anything.
+ */
+export function pathAccess(
+  rules: readonly PathRule[],
+  subject: Subject,
+  defaults: readonly PathRule[] = [],
+): (uri: string) => Access {
+  const role = roleOf(subject.level);
+  const names = (r: PathRule) =>
+    (r.user === undefined || r.user === subject.user || !!subject.teams?.includes(r.user)) &&
+    (r.role === undefined || r.role === role) &&
+    (!r.agent || !!subject.agent);
+  const mine = rules.filter(names);
+  const user = compile(mine.filter((r) => !r.agent));
+  const agent = subject.agent ? compile(mine) : undefined;
+  const ownAgent = compile(mine.filter((r) => r.agent));
+  const fallback = defaults.filter(names).map((r) => ({ ...compiled(r), agent: !!r.agent }));
+  const first = (list: Compiled[], uri: string) => list.find((r) => r.test(uri));
   return (uri) => {
     const resource = resourceOf(uri);
-    const rule = mine.find((r) => r.test(resource));
-    return rule ? lower(subject.level, rule.mode) : subject.level;
+    const u = first(user, resource);
+    let access: Access = u ? lower(subject.level, u.mode) : subject.level;
+    if (agent) {
+      const a = first(agent, resource);
+      if (a) access = lower(access, a.mode);
+    }
+    for (const d of fallback) {
+      if (!d.test(resource)) continue;
+      if (first(d.agent ? ownAgent : user, resource)) continue;
+      access = lower(access, d.mode);
+    }
+    return access;
   };
 }
 
