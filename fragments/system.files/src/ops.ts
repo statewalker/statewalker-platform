@@ -42,6 +42,10 @@ export type Acting = Workspace | CommandScope;
 
 export const workspaceOf = (at: Acting): Workspace => (at instanceof Workspace ? at : at.workspace);
 
+/** Per guarded FilesApi: what throws the runtime's 403 when its caller may not remove a path,
+ * checked before a move across projects writes anything (#249). */
+const removable = new WeakMap<FilesApi, (path: string) => Promise<void>>();
+
 /** Per compiled rules (one per caller, cached by the runtime), per FilesApi: the guarded one. */
 const guardedFiles = new WeakMap<(uri: string) => ResourceAccess, WeakMap<FilesApi, FilesApi>>();
 
@@ -105,7 +109,7 @@ function folderSafe(
   const refuse = (path: string) => {
     throw new AuthError(403, `${path} holds entries you may not change`);
   };
-  return new Proxy(guarded, {
+  const proxy = new Proxy(guarded, {
     get(target, key, receiver) {
       if (key === "copy")
         return async (from: string, to: string) => {
@@ -126,6 +130,17 @@ function folderSafe(
       return Reflect.get(target, key, receiver);
     },
   });
+  removable.set(proxy, async (path) => {
+    if (!at(path).writable) throw new AuthError(403, `You may not change ${path}`);
+    if ((await isFolder(path)) && (await holdsLocked(path))) refuse(path);
+  });
+  return proxy;
+}
+
+/** Throws the runtime's 403 when `l`'s caller may not remove it: it, or an entry under it, is
+ * one they may not write. Nothing to check without a caller. */
+async function assertRemovable(l: Located) {
+  await removable.get(l.files)?.(l.path);
 }
 
 /** A resource URI's project, FilesApi and path. A trailing slash is dropped. Given a command's
@@ -247,6 +262,8 @@ export async function transfer(
       throw new Error(
         t("error.intoItself", "Cannot put {name} inside itself", { name: from.name }),
       );
+    // across projects a move is a copy, then a remove: refused before the copy writes anything
+    if (move && !sameProject) await assertRemovable(from);
     let name = from.name;
     if (parentUri(from.uri) === folder.uri) {
       if (move) continue;
