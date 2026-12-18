@@ -76,8 +76,9 @@ Node, Bun, and a browser). This is the template's:
 Press **Run** to run that file, unchanged, on a seventh host: this tab. The host below is
 the platform's three Durable Object classes and its edge on CellB, in this page, each object with
 its own SQLite database (SQLite compiled to WebAssembly, in memory): the in-process Node host,
-with sqlite-wasm in place of `node:sqlite`. The `assert` the scenario imports is the site's own
-small one in place of Node's.
+with sqlite-wasm in place of `node:sqlite`, and workerd's Workflows engine for the job the
+scenario's last step runs. The `assert` the scenario imports is the site's own small one in place
+of Node's.
 
 ```js cell run
 import { startTabHost } from "@site/lib/tab-host.ts";
