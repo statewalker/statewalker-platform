@@ -11,6 +11,8 @@
 
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { catalogWorkflows } from "@statewalker/core.host.workerd";
+import { newCatalog } from "@statewalker/core.kernel";
 import {
   Build,
   type BuildInfo,
@@ -20,7 +22,11 @@ import {
 import { ReadFile, StatFile, WriteFile } from "@statewalker/system.files/api";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { ID } from "../src/api.js";
+import { astroTestApp, FRAGMENTS } from "./app-catalog.js";
 import { startWorkerd, type Workerd } from "./hosts/workerd.js";
+
+/** The catalog's Workflows, as the hosts' Workers export them. */
+const workflows = catalogWorkflows(newCatalog([astroTestApp], FRAGMENTS));
 
 const require = createRequire(import.meta.url);
 const RT = "alice/astro";
@@ -78,7 +84,8 @@ describe("with a Worker Loader", () => {
       join(import.meta.dirname, "hosts", "entry-workerd-loader.ts"),
       "astro-loader",
       wasm,
-      { loader: true },
+      // the catalog's Workflows on workerd's engine: builds are jobs (statewalker/statewalker-root#882)
+      { loader: true, workflows },
     );
   }, 120_000);
   afterAll(() => w?.stop());
@@ -200,7 +207,14 @@ throw new Error("PROBE " + JSON.stringify(seen) + " END");
 describe("without a Worker Loader", () => {
   let w: Workerd;
   beforeAll(async () => {
-    w = await startWorkerd(join(import.meta.dirname, "hosts", "entry-workerd.ts"), "astro");
+    w = await startWorkerd(
+      join(import.meta.dirname, "hosts", "entry-workerd.ts"),
+      "astro",
+      {},
+      {
+        workflows,
+      },
+    );
   }, 120_000);
   afterAll(() => w?.stop());
 
