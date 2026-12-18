@@ -176,6 +176,14 @@ export const remoteCommands = () => [
               [e.oldPath, e.newPath].filter((p): p is string => !!p && p !== "/dev/null"),
             ),
           );
+        } else if (!before && head) {
+          // the first pull into a new repository: every file it brought is news
+          const paths: string[] = [];
+          for await (const e of repo.files.list("/", { recursive: true })) {
+            const path = e.path.replace(/^\/+/, "");
+            if (e.kind === "file" && path !== ".git" && !path.startsWith(".git/")) paths.push(path);
+          }
+          changed(repo, paths);
         }
         return { ...(head ? { head } : {}), status };
       }),

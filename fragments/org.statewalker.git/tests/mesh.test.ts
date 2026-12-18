@@ -12,8 +12,9 @@ import { createRepositoryFacade, createTransportRefStore } from "@statewalker/vc
 import { gitRules, meshGitHandler, servePeerConnection } from "@statewalker/vcs-transport-httpeers";
 import { fetchOverDuplex } from "@statewalker/webrun-http-streams";
 import { expect, test } from "vitest";
-import { AddRemote, Commit, GitMesh, Pull, Push } from "../src/api.js";
-import { start } from "./app.js";
+import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { AddRemote, Commit, GitMesh, Init, Pull, Push, ShowHistory } from "../src/api.js";
+import { RT, start } from "./app.js";
 import { folder, git, put } from "./cli.js";
 
 /** Peer B: an in-memory repository served to the mesh; peer A (the runtime) calls it with a
@@ -143,4 +144,25 @@ test("a pull whose branches diverged merges them (fetch and merge, git's --no-re
   expect(readFileSync(join(dir, "c.txt"), "utf8")).toBe("from b\n");
   expect(git(dir, "rev-list", "--parents", "-n", "1", "HEAD").trim().split(" ")).toHaveLength(3);
   git(dir, "fsck", "--strict");
+});
+
+test("a first pull into a new repository is on the change stream: its files are news", async () => {
+  const b = await peerB(["admin"]);
+  const dir = project();
+  const empty = folder();
+  const { h, alice, ok } = await start(
+    [onDisk(dir), { name: "q", files: { backend: "node", root: empty } }],
+    [b.mesh],
+  );
+  await ok(alice, AddRemote, { project: "p", name: "peer", url: REMOTE });
+  await ok(alice, Push, { project: "p", remote: "peer" });
+  await ok(alice, Init, { project: "q" });
+  await ok(alice, AddRemote, { project: "q", name: "peer", url: REMOTE });
+  const tab = new Subscriber("alice", await h.connectWith(alice, RT));
+  const { surfaceId } = await ok<{ surfaceId: string }>(alice, ShowHistory, { project: "q" });
+  await tab.until(() => (tab.model(surfaceId) as { labels?: unknown })?.labels);
+  expect((tab.model(surfaceId) as { stale?: number }).stale).toBeFalsy();
+  await ok(alice, Pull, { project: "q", remote: "peer" });
+  expect(readFileSync(join(empty, "a.txt"), "utf8")).toBe("one\n");
+  await tab.until(() => Number((tab.model(surfaceId) as { stale?: number })?.stale) > 0);
 });
