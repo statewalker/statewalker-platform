@@ -4,7 +4,7 @@
     "noEmit": true,
     "allowImportingTsExtensions": true,
     "lib": ["ES2022", "ESNext.Disposable", "DOM", "DOM.Iterable"],
-    "types": [],
+    "types": ["node"],
     "skipLibCheck": true,
     // The site is not a workspace package: its cells name the platform's packages through
     // site.json `aliases`, and these paths give tsc the same modules (their built types).
@@ -14,10 +14,19 @@
       "@statewalker/core.app-runtime": ["../packages/core.app-runtime/dist/index.d.ts"],
       "@statewalker/core.app-runtime/testing": ["../packages/core.app-runtime/dist/testing.d.ts"],
       "@statewalker/core.edge": ["../packages/core.edge/dist/index.d.ts"],
+      "@statewalker/cellb": [
+        "../packages/core.host.node/node_modules/@statewalker/cellb/dist/index.d.ts"
+      ],
+      "@sqlite.org/sqlite-wasm": [
+        "../packages/core.host.browser/node_modules/@sqlite.org/sqlite-wasm/dist/index.d.mts"
+      ],
+      "@statewalker/fragment.hello/api": ["../fragments/org.statewalker.hello/dist/api.d.ts"],
       "@statewalker/webrun-biscuit": [
         "../packages/core.access/node_modules/@statewalker/webrun-biscuit/dist/index.d.ts"
       ]
     }
   },
-  "include": ["lib/two-fragments.ts", "lib/tab-host.ts", "lib/assert.ts"]
+  "include": ["lib/**/*.ts", "lib/**/*.tsx", "tests/*.ts", "vitest.config.ts"],
+  // the generators and the check hook run under the kit, which is not installed here
+  "exclude": ["lib/api.ts", "lib/modules.ts", "lib/check.ts", "lib/demo-styles.ts"]
 }

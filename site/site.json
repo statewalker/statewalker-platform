@@ -84,7 +84,10 @@
       "prefix": "modules/apps"
     }
   ],
-  "generators": ["lib/modules.ts", "lib/api.ts"],
+  "generators": [
+    "lib/modules.ts",
+    "lib/api.ts"
+  ],
   "aliases": {
     "@statewalker/core.kernel": "../packages/core.kernel/dist/index.js",
     "@statewalker/core.access": "../packages/core.access/dist/index.js",
@@ -93,7 +96,9 @@
     "@statewalker/core.edge": "../packages/core.edge/dist/index.js",
     "@statewalker/webrun-biscuit": "../packages/core.access/node_modules/@statewalker/webrun-biscuit/dist/index.js",
     "node:assert/strict": "lib/assert.ts",
-    "@statewalker/fragment.hello/api": "../fragments/org.statewalker.hello/dist/api.js"
+    "@statewalker/fragment.hello/api": "../fragments/org.statewalker.hello/dist/api.js",
+    "@statewalker/cellb": "../packages/core.host.node/node_modules/@statewalker/cellb/dist/index.js",
+    "@sqlite.org/sqlite-wasm": "../packages/core.host.browser/node_modules/@sqlite.org/sqlite-wasm/dist/index.mjs"
   },
   "llms": {
     "sections": [
