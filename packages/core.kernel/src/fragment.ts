@@ -49,6 +49,12 @@ import type {
   ViewToken,
 } from "./tokens.js";
 import type { ViewType } from "./views.js";
+import {
+  scopedWorkflow,
+  type Workflow,
+  type WorkflowDeclaration,
+  workflowBindingOf,
+} from "./workflows.js";
 import type { Mount, Project, Resource, Workspace } from "./workspace.js";
 
 // ---- the server half ----------------------------------------------------------------------------
@@ -99,8 +105,9 @@ export interface SqlStorage {
 // that declares it (core.host.workerd `cloudflareConfig`).
 //
 //   bindings: { loader: true }                     -> ctx.loader         (a Worker Loader)
-//   bindings: { workflows: [{ name, class }] }     -> ctx.workflows.<name> (statewalker-root#843,
-//                                                     being specified: not here yet)
+//   bindings: { workflows: [{ name, class }] }     -> ctx.workflows.<name> (a Workflow per class,
+//                                                     its instances scoped to the app runtime;
+//                                                     workflows.ts, statewalker-root#879)
 
 /** One module of a loaded Worker (workerd's `WorkerCode.modules`): ES module source, or an entry
  * of another kind (`{ wasm: bytes }`, `{ text }`, `{ json }`, `{ cjs }`). */
@@ -137,21 +144,35 @@ export interface WorkerLoader {
 export interface BindingDeclarations {
   /** A Worker Loader, as `ctx.loader`. */
   loader?: true;
+  /** Workflows, each `{ name, class }` (a `WorkflowEntrypoint` exported from the server module),
+   * as `ctx.workflows.<name>` (workflows.ts). */
+  workflows?: readonly WorkflowDeclaration[];
 }
 
 /** What a host has of the bindings fragments may declare, by name. */
 export interface HostBindings {
   loader?: WorkerLoader;
+  /** The catalog's Workflows, by their binding (`workflowBindingOf`). */
+  workflows?: Readonly<Record<string, Workflow>>;
 }
 
 /** The host's bindings that `fragment` declares, by name: what its server methods' context holds
- * of them. A host's cell spreads this into each call's `ServerContext`. */
+ * of them when app runtime `appRuntime` calls. A host's cell spreads this into each call's
+ * `ServerContext`. */
 export function bindingsOf(
-  fragment: { bindings?: BindingDeclarations } | undefined,
+  fragment: { id?: string; bindings?: BindingDeclarations } | undefined,
   host: HostBindings | undefined,
-): HostBindings {
-  const out: HostBindings = {};
+  appRuntime?: string,
+): Pick<ServerContext, "loader" | "workflows"> {
+  const out: Pick<ServerContext, "loader" | "workflows"> = {};
   if (fragment?.bindings?.loader && host?.loader) out.loader = host.loader;
+  const workflows: Record<string, Workflow> = {};
+  if (fragment?.id && appRuntime !== undefined)
+    for (const w of fragment.bindings?.workflows ?? []) {
+      const binding = host?.workflows?.[workflowBindingOf(fragment.id, w.name)];
+      if (binding) workflows[w.name] = scopedWorkflow(binding, appRuntime, fragment.id, w.name);
+    }
+  if (Object.keys(workflows).length) out.workflows = workflows;
   return out;
 }
 
@@ -160,6 +181,10 @@ export interface ServerContext {
   /** The host's Worker Loader, when the fragment declares `bindings: { loader: true }` and the
    * host has one (workerd's and Cloudflare's `worker_loaders`, CellB's); undefined otherwise. */
   loader?: WorkerLoader;
+  /** The fragment's Workflows, by the names it declares (`bindings.workflows`), each with
+   * Cloudflare's instance API, its instance ids this app runtime's own; undefined where the host
+   * runs none. */
+  workflows?: Readonly<Record<string, Workflow>>;
   kv: Kv;
   /** The SQLite storage `kv` lives in, for tables of the fragment's own (a search index,
    * statewalker/statewalker-root#862). Its tables are the instance's: they survive its sleep, and

@@ -82,7 +82,7 @@ export class FragmentCell {
     const runtimes = this.#runtimes;
     const alarms = this.#alarms;
     const ctx: ServerContext = {
-      ...bindingsOf(fragment, this.#bindings),
+      ...bindingsOf(fragment, this.#bindings, appRuntime),
       kv: this.kv,
       storage: this.#storage,
       appRuntime,

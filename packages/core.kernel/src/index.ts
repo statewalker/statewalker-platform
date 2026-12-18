@@ -14,4 +14,5 @@ export * from "./runtime-api.js";
 export * from "./storage.js";
 export * from "./tokens.js";
 export * from "./uris.js";
+export * from "./workflows.js";
 export * from "./workspace.js";
