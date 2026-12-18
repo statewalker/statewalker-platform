@@ -1,5 +1,5 @@
 // The files application's part of the cross-host scenario (statewalker-platform#338; step 15 of
-// apps/platform-model's scenario before): an S3 bucket mounted as a project, its key sealed in the
+// apps/platform-model's scenario before): an S3 bucket mounted, its key sealed in the
 // user's vault by a page holding it, and every files command on it; after a sleep the runtime
 // holds no key until a page unseals it again; the user's other runtime has the bucket, another
 // user's has not. Skipped when no S3 endpoint answers (devkit's `s3Target`: S3_TEST_ENDPOINT).
@@ -54,7 +54,7 @@ export async function filesScenario(
     log("\n(no S3 endpoint: the files application's S3 step is skipped)");
     return;
   }
-  log("\nS3: a bucket mounted as a project; every files command works on it");
+  log("\nS3: a bucket mounted; every files command works on it");
   // alice's runtime of the files application, her other one, and bob's
   const F = "alice/files";
   const O = "alice/files-2";
@@ -99,8 +99,8 @@ export async function filesScenario(
   show("added", added);
   assert.deepEqual([added.project, added.status], ["s3-team-bucket", { ok: true }]);
   assert.equal(added.secretAccessKey, undefined);
-  const described = ((await rt(F, "describe")) as Json).projects.find(
-    (p: Json) => p.name === "s3-team-bucket",
+  const described = ((await rt(F, "describe")) as Json).mounts.find(
+    (m: Json) => m.name === "s3-team-bucket",
   );
   // the key's place holds a reference to the vault (RustFS's key ID and key can be equal)
   assert.match(described.files.s3.secretAccessKey, /^vault:/);
@@ -156,8 +156,8 @@ export async function filesScenario(
   await vaultPage();
   // and her other runtime, woken, has the bucket too; bob's has not
   const names = async (id: string) =>
-    ((await rt(id, "describe")) as Json).projects.map((p: Json) =>
-      typeof p === "string" ? p : p.name,
+    ((await rt(id, "describe")) as Json).mounts.map((m: Json) =>
+      typeof m === "string" ? m : m.name,
     );
   assert.ok((await names(O)).includes("s3-team-bucket"));
   assert.ok(!(await names(B)).includes("s3-team-bucket"));

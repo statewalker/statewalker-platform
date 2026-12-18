@@ -63,9 +63,9 @@ PDF and rich-text viewers). Two gaps are filed:
 
 **S3** (when an endpoint answers, see below), in an `alice/files` runtime, its key sealed in
 alice's vault by a page holding her password:
-  - an S3 storage added by command and mounted as the project `s3-team-bucket`; no answer
+  - an S3 storage added by command and mounted as `s3-team-bucket`; no answer
     carries its secret key;
-  - write, read, new folder, `copy-to` from another project (a file and a folder), `move-to`
+  - write, read, new folder, `copy-to` from another mount (a file and a folder), `move-to`
     out, rename, duplicate, delete, each checked in the bucket itself;
   - a bucket file opens in the Markdown editor;
   - a wrong key is reported; changing the bucket without the key is refused;
