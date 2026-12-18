@@ -90,6 +90,22 @@ lines.push("", "The scenario passed in this tab.");
 display(html`<pre>${lines.join("\n")}</pre>`);
 ```
 
+## The same answers, on workerd and in this tab
+
+The scenario checks what a host must do. This compares answers byte for byte. The left column is a
+run of the template application on workerd, recorded by
+[`site/scripts/record-workerd.ts`](https://github.com/statewalker/statewalker-platform/blob/main/site/scripts/record-workerd.ts):
+eight requests through workerd's edge, the JSON API and MCP among them, and every answer as it
+came back. Press **Run in this tab** to send the same requests to the same code on CellB, here.
+A test runs the same comparison on every pull request that touches the site, so a change that
+moves an answer is seen.
+
+```js cell
+import { isomorphism } from "@site/lib/demos/isomorphism.tsx";
+
+display(await isomorphism());
+```
+
 The host, in full:
 
 ```ts src="site/lib/tab-host.ts"

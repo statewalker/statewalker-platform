@@ -59,8 +59,30 @@ async function commands(page: Page) {
     throw new Error("tally's increment is not exposed to agents, yet the agent may be asked");
 }
 
+/** Isomorphism (Runs everywhere): the recorded workerd run replayed in the tab, every answer the
+ * same. */
+async function isomorphism(page: Page) {
+  await ready(page, "isomorphism");
+  const demo = page.locator('[data-demo="isomorphism"]');
+  await demo.getByRole("button", { name: "Run in this tab", exact: true }).click();
+  const state = demo.locator("[data-state]");
+  await page.waitForFunction(
+    () => {
+      const s = document
+        .querySelector('[data-demo="isomorphism"] [data-state]')
+        ?.getAttribute("data-state");
+      return s === "same" || s === "differs";
+    },
+    undefined,
+    { timeout: 20_000 },
+  );
+  if ((await state.getAttribute("data-state")) !== "same")
+    throw new Error("the tab's answers differ from the recorded workerd run");
+}
+
 export default async function check({ page, path }: CheckContext) {
   if (path === "/why/") await composition(page);
+  if (path === "/runs-everywhere/") await isomorphism(page);
   if (path === "/elements/") {
     await commands(page);
     await views(page);
