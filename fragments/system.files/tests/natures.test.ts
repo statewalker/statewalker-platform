@@ -154,3 +154,15 @@ test("a project's natures are detected over what its caller sees", async () => {
   // the owner's detection is not changed by bob's
   expect((await run(Projects, {})).projects[0]?.natures).toEqual(["org.example.web"]);
 });
+
+test("a caller's detection is kept too, in a runtime with no path rules", async () => {
+  const { h, run, request } = await setup();
+  const alice = await h.login("alice");
+  await run(WriteFile, manifest("resource://notes/site", {}));
+  await run(WriteFile, { uri: "resource://notes/site/package.json", text: "{}" });
+  await request(Projects, {}, alice);
+  const before = detections;
+  await request(Projects, {}, alice);
+  await request(ProjectOf, { uri: "resource://notes/site" }, alice);
+  expect(detections).toBe(before);
+});
