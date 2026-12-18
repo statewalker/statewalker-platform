@@ -7,6 +7,7 @@ import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { ID } from "./api.js";
 import { commands } from "./commands.js";
+import { remoteCommands } from "./remotes.js";
 
 export default defineFragment({
   id: ID,
@@ -16,5 +17,5 @@ export default defineFragment({
   // Agents see no `.git` unless the owner grants it with a rule for agents (the access ADR as
   // amended by #858): a default only narrows, under the owner's rules.
   rules: [{ path: "resource://**/.git", mode: "hidden", agent: true }],
-  contributes: () => [...commands()],
+  contributes: () => [...commands(), ...remoteCommands()],
 });

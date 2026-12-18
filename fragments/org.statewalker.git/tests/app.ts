@@ -6,7 +6,12 @@
 import { asAgent } from "@statewalker/core.access";
 import "@statewalker/core.host.node/backends";
 import { localHost } from "@statewalker/core.host.node";
-import { type Application, newCatalog, type ProjectDeclaration } from "@statewalker/core.kernel";
+import {
+  type AnyFragment,
+  type Application,
+  newCatalog,
+  type ProjectDeclaration,
+} from "@statewalker/core.kernel";
 import files from "@statewalker/system.files";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
@@ -29,15 +34,22 @@ export interface Reply<T> {
   error?: string;
 }
 
-/** A runtime of the test application, owned by alice, with `projects`; `bob` an editor. */
-export async function start(projects: (string | ProjectDeclaration)[] = ["p"]) {
-  const h = localHost(catalog);
+/** A runtime of the test application, owned by alice, with `projects`; `bob` an editor. `extra`:
+ * fragments a test adds to the application (a stand-in for another part of the platform). */
+export async function start(
+  projects: (string | ProjectDeclaration)[] = ["p"],
+  extra: AnyFragment[] = [],
+) {
+  const app = { ...gitTestApp, fragments: [...gitTestApp.fragments, ...extra.map((f) => f.id)] };
+  const h = localHost(
+    extra.length ? newCatalog([app], [l10n, workbench, files, git, ...extra]) : catalog,
+  );
   const alice = await h.login("alice");
   const bob = await h.login("bob");
   await h.api("runtime", RT, "create", {
     id: RT,
     owner: "alice",
-    application: gitTestApp.id,
+    application: app.id,
     projects,
   });
   await h.api("runtime", RT, "share", "bob", "editor");

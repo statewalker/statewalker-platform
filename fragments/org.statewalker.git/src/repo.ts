@@ -15,7 +15,7 @@
 import { AuthError } from "@statewalker/core.access";
 import { Access, type CommandScope, type Project, type Workspace } from "@statewalker/core.kernel";
 import { ProjectFiles } from "@statewalker/system.files/api";
-import { Git } from "@statewalker/vcs-commands";
+import { Git, type GitOptions } from "@statewalker/vcs-commands";
 import { createGitFilesBackend, openGitLinkedWorktrees } from "@statewalker/vcs-store-files";
 import type { FilesApi } from "@statewalker/webrun-files";
 
@@ -88,13 +88,17 @@ async function assertWholeWritable(
 }
 
 /** Opens the repository the project's `.git` holds, as git's own layout. */
-export async function openRepository(files: FilesApi, name = "the project"): Promise<Git> {
+export async function openRepository(
+  files: FilesApi,
+  name = "the project",
+  options: GitOptions = {},
+): Promise<Git> {
   if (!(await files.exists(`/${GIT_DIR}/HEAD`)))
     throw new Error(`${name} is not a repository (git init)`);
   const { history } = await createGitFilesBackend({ files, gitDir: GIT_DIR });
   await history.initialize();
   const worktrees = await openGitLinkedWorktrees({ files, gitDir: GIT_DIR, history });
-  return Git.fromWorkingCopy(await worktrees.openCurrent());
+  return Git.fromWorkingCopy(await worktrees.openCurrent(), options);
 }
 
 /**
@@ -107,6 +111,7 @@ export async function withRepo<T>(
   name: string,
   need: "read" | "write" | "tree",
   fn: (repo: Repo) => Promise<T>,
+  options: GitOptions = {},
 ): Promise<T> {
   const project = projectOf(scope, name);
   const { files } = project.require(ProjectFiles);
@@ -114,7 +119,7 @@ export async function withRepo<T>(
   access.assertGit(need === "read" ? "read" : "write");
   return serial(scope.workspace, project.name, async () => {
     if (need === "tree") await assertWholeWritable(files, project, access.writable);
-    const git = await openRepository(files, project.name);
+    const git = await openRepository(files, project.name, options);
     try {
       return await fn({ git, files, project, visible: access.visible });
     } finally {
