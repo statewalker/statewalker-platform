@@ -1,0 +1,173 @@
+// Builds on the test application (statewalker/statewalker-root#859): a project whose manifest
+// names a builder is built into its output folder; editing a file builds again what it touches
+// and nothing else; problems come and go with the sources; the state is the builder instance's,
+// so a build resumes after the runtime sleeps; what each caller reads is what they see.
+
+import { ReadFile, StatFile } from "@statewalker/system.files/api";
+import { beforeEach, expect, test } from "vitest";
+import {
+  Build,
+  type BuildInfo,
+  BuildStatus,
+  CleanBuild,
+  ListProblems,
+  type ProjectProblem,
+} from "../src/api.js";
+import { start, until } from "./app.js";
+import { runs, UPPER } from "./stand-in.js";
+
+const SITE = "resource://w/site";
+
+beforeEach(() => runs.clear());
+
+async function project(manifest: object = { name: "site", builders: [UPPER] }) {
+  const app = await start(["w"]);
+  const { alice, write } = app;
+  await write(alice, `${SITE}/.project/manifest.json`, JSON.stringify(manifest));
+  await write(alice, `${SITE}/a.txt`, "one\n");
+  await write(alice, `${SITE}/b.txt`, "two\n");
+  await write(alice, "resource://w/outside.txt", "not the site's\n");
+  return app;
+}
+
+type App = Awaited<ReturnType<typeof project>>;
+
+const text = async (app: App, uri: string) =>
+  (await app.ok<{ text: string }>(app.alice, ReadFile, { uri })).text;
+const exists = async (app: App, uri: string) =>
+  (await app.ok<{ exists: boolean }>(app.alice, StatFile, { uri })).exists;
+const status = async (app: App, token = app.alice) =>
+  (await app.ok<{ builds: BuildInfo[] }>(token, BuildStatus, { project: "site" })).builds;
+
+test("a project whose manifest names a builder is built into its output folder", async () => {
+  const app = await project();
+  const { builds } = await app.ok<{ builds: BuildInfo[] }>(app.alice, Build, { project: "site" });
+  expect(builds).toEqual([
+    expect.objectContaining({
+      project: SITE,
+      name: "site",
+      builder: UPPER,
+      title: "Upper case",
+      state: "ok",
+      problems: 0,
+      output: `${SITE}/build`,
+    }),
+  ]);
+  expect(await text(app, `${SITE}/build/a.txt`)).toBe("ONE\n");
+  expect(await text(app, `${SITE}/build/b.txt`)).toBe("TWO\n");
+  // only the project's files: nothing outside it, nor its configuration
+  expect(await exists(app, `${SITE}/build/outside.txt`)).toBe(false);
+  expect(await exists(app, `${SITE}/build/.project`)).toBe(false);
+  // the project is named by its URI too
+  const again = await app.ok<{ builds: BuildInfo[] }>(app.alice, Build, { project: SITE });
+  expect(again.builds[0]?.state).toBe("ok");
+});
+
+test("editing a file builds it again, and nothing else; its output follows", async () => {
+  const app = await project();
+  await app.ok(app.alice, Build, { project: "site" });
+  expect(Object.fromEntries(runs)).toEqual({ "a.txt": 1, "b.txt": 1 });
+  const before = (await status(app))[0]?.at ?? 0;
+
+  // the change stream builds it: no command asks
+  await app.write(app.alice, `${SITE}/a.txt`, "one, edited\n");
+  await until(async () => (await text(app, `${SITE}/build/a.txt`)) === "ONE, EDITED\n");
+  await until(async () => ((await status(app))[0]?.at ?? 0) > before);
+  expect(Object.fromEntries(runs)).toEqual({ "a.txt": 2, "b.txt": 1 });
+
+  // a new file is built, a removed one's output goes
+  await app.write(app.alice, `${SITE}/c.txt`, "three\n");
+  await until(async () => (await exists(app, `${SITE}/build/c.txt`)) === true);
+  await app.ok(app.alice, { id: "system.files/delete" }, { uri: `${SITE}/b.txt`, confirm: false });
+  await until(async () => (await exists(app, `${SITE}/build/b.txt`)) === false);
+  expect(runs.get("b.txt")).toBe(1);
+  // writing the output builds nothing
+  expect(Object.fromEntries(runs)).toEqual({ "a.txt": 2, "b.txt": 1, "c.txt": 1 });
+});
+
+test("problems come with a source and go when it is fixed", async () => {
+  const app = await project();
+  await app.ok(app.alice, Build, { project: "site" });
+  await app.write(app.alice, `${SITE}/a.txt`, "fine\nan ERROR here\n");
+  await until(async () => (await status(app))[0]?.state === "failed");
+  const [info] = await status(app);
+  expect(info).toEqual(expect.objectContaining({ problems: 1, errors: 1 }));
+  const { problems } = await app.ok<{ problems: ProjectProblem[] }>(app.alice, ListProblems, {});
+  expect(problems).toEqual([
+    {
+      project: SITE,
+      builder: UPPER,
+      path: "a.txt",
+      line: 2,
+      column: 4,
+      severity: "error",
+      message: "an ERROR",
+    },
+  ]);
+  await app.write(app.alice, `${SITE}/a.txt`, "fixed\n");
+  await until(async () => (await status(app))[0]?.state === "ok");
+  expect(
+    (await app.ok<{ problems: ProjectProblem[] }>(app.alice, ListProblems, {})).problems,
+  ).toEqual([]);
+  expect(await text(app, `${SITE}/build/a.txt`)).toBe("FIXED\n");
+});
+
+test("the manifest's output folder; a nature turns a builder on; clean forgets", async () => {
+  const app = await project({ name: "site", natures: [UPPER], output: "out/www" });
+  const { builds } = await app.ok<{ builds: BuildInfo[] }>(app.alice, Build, { project: "site" });
+  expect(builds[0]?.output).toBe(`${SITE}/out/www`);
+  expect(await text(app, `${SITE}/out/www/a.txt`)).toBe("ONE\n");
+  const { cleaned } = await app.ok<{ cleaned: string[] }>(app.alice, CleanBuild, {
+    project: "site",
+  });
+  expect(cleaned).toEqual([`${SITE}/out/www`]);
+  expect(await exists(app, `${SITE}/out/www`)).toBe(false);
+  expect((await status(app))[0]?.state).toBe("idle");
+  // the next build is full again
+  await app.ok(app.alice, Build, { project: "site" });
+  expect(Object.fromEntries(runs)).toEqual({ "a.txt": 2, "b.txt": 2 });
+});
+
+test("the state is the builder instance's: after the runtime sleeps, the build resumes", async () => {
+  const app = await project();
+  await app.ok(app.alice, Build, { project: "site" });
+  await app.write(app.alice, `${SITE}/a.txt`, "an ERROR\n");
+  await until(async () => (await status(app))[0]?.state === "failed");
+  await app.h.sleep();
+  // the problems are read back from the instance, with no build
+  expect((await status(app))[0]).toEqual(expect.objectContaining({ problems: 1, errors: 1 }));
+  // a build after the wake runs only what changed meanwhile: nothing
+  await app.ok(app.alice, Build, { project: "site" });
+  expect(Object.fromEntries(runs)).toEqual({ "a.txt": 2, "b.txt": 1 });
+  // and `full` runs everything again
+  await app.ok(app.alice, Build, { project: "site", full: true });
+  expect(Object.fromEntries(runs)).toEqual({ "a.txt": 3, "b.txt": 2 });
+});
+
+test("each caller reads what they see; building needs write access", async () => {
+  const app = await project();
+  await app.write(app.alice, `${SITE}/secret/s.txt`, "an ERROR\n");
+  await app.write(app.alice, `${SITE}/a.txt`, "an ERROR\n");
+  await app.h.api("runtime", "alice/build", "setRules", [
+    { path: `${SITE}/secret`, mode: "hidden", user: "bob" },
+  ]);
+  await app.ok(app.alice, Build, { project: "site" });
+  const of = async (token: string) =>
+    (
+      await app.ok<{ problems: ProjectProblem[] }>(token, ListProblems, { project: "site" })
+    ).problems
+      .map((p) => p.path)
+      .sort();
+  expect(await of(app.alice)).toEqual(["a.txt", "secret/s.txt"]);
+  expect(await of(app.bob)).toEqual(["a.txt"]);
+  expect(await of(app.carol)).toEqual(["a.txt", "secret/s.txt"]);
+  // a viewer reads the status, and may not build
+  expect((await status(app, app.carol))[0]?.state).toBe("failed");
+  expect((await app.run(app.carol, Build, { project: "site" })).status).toBe(403);
+  // a project the caller does not see is no project for them
+  await app.h.api("runtime", "alice/build", "setRules", [
+    { path: SITE, mode: "hidden", user: "bob" },
+  ]);
+  expect((await app.run(app.bob, Build, { project: "site" })).status).toBe(404);
+  expect((await app.ok<{ builds: BuildInfo[] }>(app.bob, BuildStatus, {})).builds).toEqual([]);
+});

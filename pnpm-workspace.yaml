@@ -142,6 +142,13 @@ catalog:
   "playwright-core": 1.63.0
   "rolldown": ^1.5.0
   "workerd": 1.20261210.1
+  # The builders (statewalker/statewalker-root#859): webrun-builder's incremental engine, the server
+  # bundle on webrun-bundler and esbuild-wasm (no native binary: it runs on every host), the
+  # client modules on webrun-modules' transform.
+  "@statewalker/webrun-builder": ^0.5.1
+  "@statewalker/webrun-bundler": ^0.4.2
+  "@statewalker/webrun-modules": ^0.5.2
+  "esbuild-wasm": ^0.28.2
 # Peer ranges of the React packages in packages-react/.
 catalogs:
   peers:
