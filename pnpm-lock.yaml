@@ -1616,15 +1616,24 @@ importers:
         specifier: 'catalog:'
         version: 0.5.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
+      '@sqlite.org/sqlite-wasm':
+        specifier: 'catalog:'
+        version: 3.54.1-build1
       '@statewalker/core.app-runtime':
         specifier: workspace:^
         version: link:../../packages/core.app-runtime
+      '@statewalker/core.host.browser':
+        specifier: workspace:^
+        version: link:../../packages/core.host.browser
       '@statewalker/core.host.node':
         specifier: workspace:^
         version: link:../../packages/core.host.node
       '@statewalker/core.host.workerd':
         specifier: workspace:^
         version: link:../../packages/core.host.workerd
+      '@statewalker/devkit.app-shell.node':
+        specifier: workspace:^
+        version: link:../../packages/devkit.app-shell.node
       '@statewalker/system.jobs':
         specifier: workspace:^
         version: link:../system.jobs
@@ -1637,6 +1646,9 @@ importers:
       '@statewalker/webrun-files-node':
         specifier: 'catalog:'
         version: 0.12.1
+      '@tailwindcss/cli':
+        specifier: 'catalog:'
+        version: 4.3.5
       '@testing-library/react':
         specifier: 'catalog:'
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -1667,6 +1679,9 @@ importers:
       rolldown:
         specifier: 'catalog:'
         version: 1.5.0
+      tailwindcss:
+        specifier: 'catalog:'
+        version: 4.3.5
       tsdown:
         specifier: 'catalog:'
         version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)

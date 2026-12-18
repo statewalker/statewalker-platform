@@ -5,15 +5,22 @@
 // long first: a build long enough to restart the host or clean in the middle of.
 
 import { defineFragment, provide } from "@statewalker/core.kernel";
-import type { BuilderDef } from "@statewalker/webrun-builder";
-import { Builder, type BuildTarget, PROBLEMS, type Problem, SOURCES } from "../src/api.js";
+// the package's own name (its sources under vitest, its dist/ on the hosts' runs, tests/on-hosts)
+import {
+  Builder,
+  type BuildTarget,
+  PROBLEMS,
+  type Problem,
+  SOURCES,
+} from "@statewalker/fragment.build/api";
 import {
   instanceStorage,
   readText,
   reportProblems,
   stateServer,
   writeBytes,
-} from "../src/builder.js";
+} from "@statewalker/fragment.build/builder";
+import type { BuilderDef } from "@statewalker/webrun-builder";
 
 export const UPPER = "org.statewalker.build.upper";
 
