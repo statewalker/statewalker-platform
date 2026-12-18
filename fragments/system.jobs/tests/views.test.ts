@@ -62,7 +62,9 @@ test("a job's view shows its progress and log, catches up from its stamp, and ca
   await until(async () => (await get(alice, job)).log.length === 1);
   const { surfaceId } = await ok<{ surfaceId: string }>(alice, OpenJob, { job });
   expect(surfaceId).toBe(jobView("alice", job));
-  await a.until(() => a.model(surfaceId)?.job?.log?.length === 1);
+  await a.until(
+    () => a.model(surfaceId)?.job?.log?.length === 1 && a.model(surfaceId).title === "Re-index",
+  );
   expect(a.model(surfaceId)).toMatchObject({
     title: "Re-index",
     job: { id: job, progress: { done: 1, total: 2 }, stamp: 1 },
