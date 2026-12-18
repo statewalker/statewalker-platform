@@ -2,7 +2,7 @@
 // per member of the runtime (statewalker-platform#324) on a fake model, its tools the commands exposed to agents, its calls under the
 // user's policy. Only ask-user is exposed to agents: no agent drives a session.
 
-import { adapterToken, type CommandScope, commandToken } from "@statewalker/core.kernel";
+import { adapterToken, commandToken } from "@statewalker/core.kernel";
 
 export const ID = "org.statewalker.assistant";
 
@@ -99,11 +99,12 @@ export interface AgentPluginApi {
 export const AgentPlugin = adapterToken<AgentPluginApi>(`${ID}/plugin`);
 
 /** An agent's run (statewalker/statewalker-root#858): a turn that calls tools. Every hook provided
- * on the workspace runs once, in order, before the turn's first tool call, with the turn's scope
- * (the user's caller) and its text: the git fragment takes a checkpoint there. A hook that throws
- * stops the turn's calls; the turn says why. */
+ * on the workspace (its provider's `create` gets the workspace) runs once, in order, before the
+ * turn's first tool call, with the turn's text and user (none for the runtime's own turn): the git
+ * fragment takes a checkpoint there. A hook that throws stops the turn's calls; the turn says
+ * why. */
 export interface AgentRunHook {
-  before(scope: CommandScope, run: { text: string; user?: string }): Promise<void>;
+  before(run: { text: string; user?: string }): Promise<void>;
 }
 export const AgentRunHooks = adapterToken<AgentRunHook>(`${ID}/run-hook`);
 
