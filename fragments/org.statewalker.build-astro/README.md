@@ -13,6 +13,7 @@ The fragment `org.statewalker.build-astro` is a builder of Astro sites for `org.
   - **How it replaces a site**: a new site is written before the files the last build wrote and this one did not are removed, so the old site serves meanwhile.
   - **When the build fails**: a failure, such as esbuild's error at its file and line, is a problem, and the last good site stays.
 - **Configuration**, from the manifest's entry for it (`AstroConfig`): `npm`, packages from the npm registry after the project's `node_modules` (default true: Astro itself is a package).
+- **Whose authority** (`./trust`): the build runs the project's `astro.config.*`, its integrations' hooks and their Vite plugins in the realm that builds, with that realm's authority (on Node, the runtime's process: its files, environment and builtins; in a page, the building member's). So it builds only on a host whose entry calls `trustProjectCode()`, saying every writer of its projects is trusted with that; elsewhere the build is one problem at the config, and nothing runs. An isolate that holds only the project's files is #413. Builds run one at a time, and each restores the globals it set (the working directory, the project's files for the `fs` shim).
 - **Where it runs**: the build bundles and evaluates Astro's config (a `data:` import), and Astro's compiler (compiler-rs as wasm32-wasi WebAssembly, fetched from the registry) needs a shared WebAssembly memory.
   - Node and CellB allow both.
   - So does a browser page, as long as it is cross-origin isolated. This is the application's `hosting.crossOriginIsolated`, which every host serves. Firefox and Safari share no memory otherwise; Chromium does.
@@ -29,7 +30,7 @@ The fragment `org.statewalker.build-astro` is a builder of Astro sites for `org.
 
 ## Use
 
-An application lists it with `org.statewalker.build`, declares `hosting: { crossOriginIsolated: true }` so that browser pages can build, and adds `org.statewalker.preview` to see the client side. A project holds an `astro.config.*`, or names the builder in its manifest's `builders`.
+An application lists it with `org.statewalker.build`; a host whose projects' writers are all trusted calls `trustProjectCode()` (`@statewalker/fragment.build-astro/trust`) in its entry; the application declares `hosting: { crossOriginIsolated: true }` so that browser pages can build, and adds `org.statewalker.preview` to see the client side. A project holds an `astro.config.*`, or names the builder in its manifest's `builders`.
 
 ## Test
 
@@ -38,6 +39,7 @@ An application lists it with `org.statewalker.build`, declares `hosting: { cross
 - `tests/astro.test.ts` (Node):
   - an Astro project built into Astro's Cloudflare output, its Worker rendering its pages and `public/` copied;
   - an edit building the site again;
+  - without the host's trust, one problem and no project code run;
   - a page that does not compile as a problem, with the last good site kept;
   - a project with no `astro.config` not built.
 - `tests/contract.test.ts` and `tests/l10n.test.ts`.

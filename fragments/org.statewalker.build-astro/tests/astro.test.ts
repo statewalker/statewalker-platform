@@ -13,8 +13,9 @@ import {
   type ProjectProblem,
 } from "@statewalker/fragment.build/api";
 import { ReadFile, StatFile } from "@statewalker/system.files/api";
-import { expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test } from "vitest";
 import { ID } from "../src/api.js";
+import { trustProjectCode } from "../src/trust.js";
 import { start, until } from "./app.js";
 
 const SITE = "resource://w/site";
@@ -42,6 +43,11 @@ async function project() {
   await write(alice, `${SITE}/public/robots.txt`, "User-agent: *\n");
   return app;
 }
+
+// This host (the test's own) trusts its projects' writers with its authority; one test takes
+// that back.
+beforeEach(() => trustProjectCode(true));
+afterEach(() => trustProjectCode(false));
 
 type App = Awaited<ReturnType<typeof project>>;
 
@@ -77,7 +83,36 @@ test("an Astro project (its nature) is built into Astro's Cloudflare output, who
   expect(await render(worker, "/")).toBe("200 <!DOCTYPE html><h1>Hi from Astro</h1>");
   expect(await render(worker, "/about")).toContain("<p>About</p>");
   expect(await text(app, `${SITE}/build/client/robots.txt`)).toBe("User-agent: *\n");
+  // the build leaves the host as it found it: its working directory, no project files in memory
+  expect(process.cwd()).toBe(cwd);
+  expect((globalThis as Record<string, unknown>).__astroVfs).toBeUndefined();
 }, 120_000);
+
+const cwd = process.cwd();
+
+test("a host that does not trust its projects' writers runs no project code: one problem, nothing written", async () => {
+  trustProjectCode(false);
+  const app = await project();
+  // the config would run with the host's authority
+  await app.write(
+    app.alice,
+    `${SITE}/astro.config.mjs`,
+    "globalThis.__ran = true;\nexport default {};\n",
+  );
+  const { builds } = await app.ok<{ builds: BuildInfo[] }>(app.alice, Build, { project: "site" });
+  expect(builds[0]).toEqual(expect.objectContaining({ builder: ID, state: "failed" }));
+  const { problems } = await app.ok<{ problems: ProjectProblem[] }>(app.alice, ListProblems, {});
+  expect(problems).toEqual([
+    expect.objectContaining({
+      project: SITE,
+      builder: ID,
+      path: "astro.config.mjs",
+      message: expect.stringContaining("trustProjectCode"),
+    }),
+  ]);
+  expect((globalThis as Record<string, unknown>).__ran).toBeUndefined();
+  expect(await exists(app, `${SITE}/build/server`)).toBe(false);
+}, 60_000);
 
 test("an edit of a page builds the site again; a page that does not compile is a problem", async () => {
   const app = await project();

@@ -9,6 +9,10 @@ import { CompositeFilesApi } from "@statewalker/webrun-files-composite";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { ID } from "../../src/api.js";
 import { pipeline } from "../../src/astro.js";
+import { trustProjectCode } from "../../src/trust.js";
+
+// this host's operator trusts its projects' writers with its authority (src/trust.ts)
+trustProjectCode();
 
 useEsbuild(esbuildFrom({ wasmURL: new URL("/esbuild.wasm", location.href) }));
 

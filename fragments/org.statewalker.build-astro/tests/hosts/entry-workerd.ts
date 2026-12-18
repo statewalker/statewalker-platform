@@ -4,7 +4,11 @@
 
 import { runtimeWorker } from "@statewalker/core.host.workerd/worker";
 import { newCatalog } from "@statewalker/core.kernel";
+import { trustProjectCode } from "../../src/trust.js";
 import { astroTestApp, FRAGMENTS } from "../app-catalog.js";
+
+// this host's operator trusts its projects' writers with its authority (src/trust.ts)
+trustProjectCode();
 
 const worker = runtimeWorker(newCatalog([astroTestApp], FRAGMENTS));
 export const { AppRuntimeDO, FragmentDO, ProfileDO } = worker;
