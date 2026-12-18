@@ -1,6 +1,7 @@
-// The sandbox view: one object per runtime. Its grant panel (the client half's SandboxGrant) shows
-// the grant, "none" for each empty part, and the commands a sandbox may be offered, unchecked until
-// granted; its script panel (SandboxScript) runs a script in the sandbox's iframe, under the grant.
+// The sandbox view: one object per runtime, drawn by the client half's SandboxWorkspace. Its grant
+// panel (SandboxGrant) shows the grant, "none" for each empty part, and the commands a sandbox may
+// be offered, unchecked until granted; its script panel (SandboxScript) runs a script in the
+// sandbox's iframe, under the grant; its guide says what the sandbox is and fills both with examples.
 
 import { viewType } from "@statewalker/core.kernel";
 import { bind, column, text } from "@statewalker/core.kernel/a2ui";
@@ -21,11 +22,10 @@ export const views = (f: Link) => [
       object.data.status ??= "";
     },
     components: () => [
-      column("root", ["title", "grant", "script", "status"]),
+      column("root", ["title", "workspace", "status"]),
       text("title", bind("/title"), "h4"),
-      // the client half's components: the grant panel and the script
-      { id: "grant", component: "SandboxGrant" },
-      { id: "script", component: "SandboxScript" },
+      // the client half's component: the grant panel and the script, the guide beside them
+      { id: "workspace", component: "SandboxWorkspace" },
       text("status", bind("/status"), "caption"),
     ],
     actions: {
