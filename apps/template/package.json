@@ -12,10 +12,15 @@
     "lint": "biome check --write --unsafe .",
     "lint:check": "biome check .",
     "build": "node scripts/build.ts",
-    "serve": "node scripts/serve.ts"
+    "serve": "node scripts/run.ts serve",
+    "node": "node scripts/run.ts node",
+    "workerd": "node scripts/run.ts workerd",
+    "cloudflare": "node scripts/run.ts cloudflare",
+    "cellb": "node scripts/run.ts cellb",
+    "bun": "node scripts/run.ts bun",
+    "browser": "node scripts/run.ts browser"
   },
   "dependencies": {
-    "@statewalker/core.access": "workspace:^",
     "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/core.host.browser": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
@@ -27,22 +32,20 @@
     "@statewalker/system.l10n": "workspace:^",
     "@statewalker/system.l10n.l10n": "workspace:^",
     "@statewalker/system.workbench": "workspace:^",
-    "@statewalker/system.workbench.l10n": "workspace:^",
-    "@statewalker/ui.view.shadcn": "workspace:^",
-    "react": "catalog:",
-    "react-dom": "catalog:"
+    "@statewalker/system.workbench.l10n": "workspace:^"
   },
   "devDependencies": {
     "@biomejs/biome": "catalog:platform",
     "@sqlite.org/sqlite-wasm": "catalog:",
-    "@statewalker/cellb": "catalog:platform",
     "@tailwindcss/cli": "catalog:",
     "@types/node": "catalog:platform",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
-    "dockview-react": "catalog:",
+    "playwright-core": "catalog:",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "workerd": "catalog:",
+    "wrangler": "catalog:"
   }
 }

@@ -90,8 +90,8 @@ jobs:
   # configuration of fragments with its hosts and its tests) runs its part of the cross-host
   # scenario on each host it supports: `node scripts/run.ts <host>` in its folder, on
   # @statewalker/devkit.app-shell.node/hosts. The `ci` job builds, typechecks and tests every
-  # application with every package; an application without a host part (chat, assistant,
-  # template) has no entry here.
+  # application with every package; an application without a host part (chat, assistant) has
+  # no entry here.
   apps:
     name: ${{ matrix.app }} (${{ matrix.host }})
     runs-on: ubuntu-latest
@@ -116,6 +116,12 @@ jobs:
           - { app: files, host: bun }
           - { app: files, host: browser }
           - { app: files, host: cloudflare }
+          - { app: template, host: node }
+          - { app: template, host: workerd }
+          - { app: template, host: cellb }
+          - { app: template, host: bun }
+          - { app: template, host: browser }
+          - { app: template, host: cloudflare }
     defaults:
       run:
         working-directory: apps/${{ matrix.app }}
