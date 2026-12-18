@@ -4670,6 +4670,9 @@ importers:
       '@statewalker/webrun-biscuit':
         specifier: catalog:platform
         version: 0.3.1
+      '@statewalker/webrun-files-mem':
+        specifier: 'catalog:'
+        version: 0.12.1
       '@statewalker/webrun-files-node':
         specifier: 'catalog:'
         version: 0.12.1

@@ -9,6 +9,7 @@ The app runtime that every host runs: the runtime, fragment-instance and profile
 - `.`: the RPC: `dispatch`, `METHODS`, `isKind`, `isPublic`, `runtimePrefix` and `runtimeRoute` (a runtime's one prefix, `/runtimes/<user>/<name>/`), `apiPath`, `contentPath`, `connectionPath`, `connectionOf` (`<prefix>/ws/<kind>`, or the old `/ws/<kind>/<runtime>`).
 - `.`: the view hub `RuntimeViews`; the registry of files backends, which open a Mount's storage (`registerFilesBackend`, `filesBackends`, `openFiles`; the built-in `sqlite` backend keeps files in the cell's own database), and of their watchers (`registerFilesWatcher`, `filesWatchers`, `watchFiles`: what a fragment instance's `ctx.watch` uses); `PageFilesHub` (storages only the page holds), `sqlKv`, `dropTables`.
 - `./page`: the page's end of its storage connection, without the cells: `servePageFiles`, `socketPort`, `runtimePrefix`, `apiPath`, `contentPath`, `connectionPath`, `VaultResponder`.
+- `.`: fragments' Workflows (statewalker/statewalker-root#879): `runFragmentWorkflow(catalog, fragments, ctx, event, step)`, the run of `FRAGMENT_WORKFLOW` (`FragmentWorkflow`), the one entrypoint class every host's Worker exports for the catalog's Workflows: it opens the event's envelope (whose instance it is) and runs the class its fragment declares, with a `WorkflowEnv` (its app runtime, and its fragment's own server methods on that runtime's instance).
 - `./testing`: `Subscriber`, a test client of the view hub.
 
 ## Requires
