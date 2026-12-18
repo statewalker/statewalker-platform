@@ -43,5 +43,9 @@
   "runs.title": "Запуски",
   "start.required": "{name} (обязательно)",
   "start.start": "Запустить",
-  "start.title": "Запустить {process}"
+  "start.title": "Запустить {process}",
+  "run.request": "Открыть запрос",
+  "request.title": "{process} {run}: {key}",
+  "request.open": "Открыть запуск",
+  "request.closed": "Этот запрос больше не открыт."
 }

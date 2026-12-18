@@ -6,7 +6,13 @@
 
 import { defineFragment, Views } from "@statewalker/core.kernel";
 import { L10n } from "@statewalker/system.l10n/api";
-import { DEBUGGER_PANELS, EXPLORER_COMPONENTS, ID, TARGETS_COMPONENT } from "./api.js";
+import {
+  DEBUGGER_PANELS,
+  EXPLORER_COMPONENTS,
+  ID,
+  REQUEST_COMPONENT,
+  TARGETS_COMPONENT,
+} from "./api.js";
 import { commands, menus } from "./commands.js";
 import { debuggerViews } from "./debugger.js";
 import { startJobs } from "./jobs.js";
@@ -26,6 +32,7 @@ export default defineFragment({
     source: "../client/client.tsx",
     components: [
       ...Object.values(EXPLORER_COMPONENTS),
+      REQUEST_COMPONENT,
       TARGETS_COMPONENT,
       ...Object.values(DEBUGGER_PANELS).map((p) => p.component),
     ],
