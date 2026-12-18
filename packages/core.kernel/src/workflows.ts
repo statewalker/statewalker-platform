@@ -12,8 +12,8 @@
 // Scope. A host has one Workflow per (fragment, name): `workflowNameOf` names it, `workflowBindingOf`
 // binds it, so no fragment reaches another fragment's. Its instances are shared by the app runtimes
 // of the host, so `ctx.workflows` scopes their ids to the app runtime that calls: the host's id is
-// `<the runtime's scope><the fragment's id>`, the scope an encoding of the runtime's name that no
-// other name has and that never occurs inside another's, and the fragment sees its own id only.
+// `<the runtime's scope><the fragment's id>`, the scope a fixed-length hash of the runtime's name
+// (`workflowScopeOf`), and the fragment sees its own id only.
 // The params travel inside an envelope that says whose instance it is (`openWorkflowEvent`), so the
 // host's entrypoint class for the Workflow checks it runs its own fragment's instances only.
 //
@@ -194,53 +194,59 @@ export function workflowsOf(catalog: Catalog): CatalogWorkflow[] {
   return out;
 }
 
-/** The scope of an app runtime's instance ids: its name, every character outside [A-Za-z0-9-] as
- * "_" and two hex digits per UTF-8 byte, after "r" and before "_-", which no scope holds inside. */
-export function workflowScopeOf(appRuntime: string): string {
-  let out = "r";
-  for (const byte of new TextEncoder().encode(appRuntime)) {
-    const c = String.fromCharCode(byte);
-    out += /[A-Za-z0-9-]/.test(c) ? c : `_${byte.toString(16).padStart(2, "0")}`;
+/** The longest instance id workerd and Cloudflare take. */
+const MAX_ID = 100;
+
+const scopes = new Map<string, Promise<string>>();
+
+/** The scope of an app runtime's instance ids: "r", the first 128 bits of the SHA-256 of its name
+ * in hex, and "-": the same length for every runtime (34 characters), so the ids a fragment gives
+ * keep 66 of the host's 100, and two runtimes never share one but by a collision of SHA-256. */
+export function workflowScopeOf(appRuntime: string): Promise<string> {
+  let scope = scopes.get(appRuntime);
+  if (!scope) {
+    scope = crypto.subtle.digest("SHA-256", new TextEncoder().encode(appRuntime)).then((hash) => {
+      const hex = [...new Uint8Array(hash).slice(0, 16)]
+        .map((b) => b.toString(16).padStart(2, "0"))
+        .join("");
+      return `r${hex}-`;
+    });
+    scopes.set(appRuntime, scope);
   }
-  return `${out}_-`;
+  return scope;
 }
 
-/** The app runtime a scoped id belongs to, and the id the fragment sees; undefined if not one. */
-function unscope(id: string): { appRuntime: string; id: string } | undefined {
-  const at = id.indexOf("_-");
-  if (!id.startsWith("r") || at < 0) return undefined;
-  const bytes: number[] = [];
-  const scope = id.slice(1, at);
-  for (let i = 0; i < scope.length; i++) {
-    if (scope[i] === "_") {
-      bytes.push(Number.parseInt(scope.slice(i + 1, i + 3), 16));
-      i += 2;
-    } else bytes.push(scope.charCodeAt(i));
-  }
-  return { appRuntime: new TextDecoder().decode(new Uint8Array(bytes)), id: id.slice(at + 2) };
-}
+/** The longest id a fragment may give an instance: what the scope leaves of the host's 100. */
+export const MAX_WORKFLOW_ID = MAX_ID - 34;
 
 /** The key of the envelope around an instance's params. */
 const ENVELOPE = "statewalker.workflow";
 
 interface Envelope {
-  [ENVELOPE]: { fragment: string; workflow: string };
+  [ENVELOPE]: { fragment: string; workflow: string; appRuntime: string };
   payload: unknown;
 }
 
 /** A Workflow's event as its fragment's class sees it: the params out of their envelope, the id
- * without its scope; with whose instance it is. Undefined for an event no `ctx.workflows` made. */
-export function openWorkflowEvent<P = unknown>(
+ * without its scope; with whose instance it is, the app runtime the envelope names checked against
+ * the id's scope. Undefined for an event no `ctx.workflows` made. */
+export async function openWorkflowEvent<P = unknown>(
   event: WorkflowEvent<unknown>,
-): { fragment: string; workflow: string; appRuntime: string; event: WorkflowEvent<P> } | undefined {
+): Promise<
+  { fragment: string; workflow: string; appRuntime: string; event: WorkflowEvent<P> } | undefined
+> {
   const sealed = event.payload as Partial<Envelope> | undefined;
   const who = sealed?.[ENVELOPE];
-  const scoped = unscope(event.instanceId);
-  if (!who || !scoped) return undefined;
+  if (!who || typeof who.appRuntime !== "string") return undefined;
+  const scope = await workflowScopeOf(who.appRuntime);
+  if (!event.instanceId.startsWith(scope)) return undefined;
   return {
     ...who,
-    appRuntime: scoped.appRuntime,
-    event: { ...event, payload: sealed.payload as P, instanceId: scoped.id },
+    event: {
+      ...event,
+      payload: sealed.payload as P,
+      instanceId: event.instanceId.slice(scope.length),
+    },
   };
 }
 
@@ -253,13 +259,19 @@ export function scopedWorkflow(
   workflow: string,
 ): Workflow {
   const scope = workflowScopeOf(appRuntime);
-  const checked = (id: string) => {
-    if (!ID.test(id)) throw new Error(`(instance.invalid_id) Instance ID "${id}" is invalid`);
-    return `${scope}${id}`;
+  const checked = async (id: string) => {
+    if (!ID.test(id) || id.length > MAX_WORKFLOW_ID)
+      throw new Error(
+        `(instance.invalid_id) Instance ID "${id}" is invalid: letters, digits, "-" and "_", at most ${MAX_WORKFLOW_ID}`,
+      );
+    return `${await scope}${id}`;
   };
-  const seal = (o: WorkflowCreateOptions = {}): WorkflowCreateOptions => ({
-    id: checked(o.id ?? crypto.randomUUID()),
-    params: { [ENVELOPE]: { fragment, workflow }, payload: o.params } satisfies Envelope,
+  const seal = async (o: WorkflowCreateOptions = {}): Promise<WorkflowCreateOptions> => ({
+    id: await checked(o.id ?? crypto.randomUUID()),
+    params: {
+      [ENVELOPE]: { fragment, workflow, appRuntime },
+      payload: o.params,
+    } satisfies Envelope,
   });
   /** The host's instance, its id as the fragment knows it. */
   const own = (instance: WorkflowInstance, id: string): WorkflowInstance => ({
@@ -271,19 +283,21 @@ export function scopedWorkflow(
     restart: () => instance.restart(),
     sendEvent: (event) => instance.sendEvent(event),
   });
-  const idOf = (o: WorkflowCreateOptions) => (o.id ?? "").slice(scope.length);
+  const idOf = async (o: WorkflowCreateOptions) => (o.id ?? "").slice((await scope).length);
   return {
     async create(options) {
-      const sealed = seal(options);
-      return own(await binding.create(sealed), idOf(sealed));
+      const sealed = await seal(options);
+      return own(await binding.create(sealed), await idOf(sealed));
     },
     async createBatch(batch) {
-      const sealed = batch.map(seal);
+      const sealed = await Promise.all(batch.map(seal));
       const made = await binding.createBatch(sealed);
-      return made.map((instance, i) => own(instance, idOf(sealed[i] ?? {})));
+      return Promise.all(
+        made.map(async (instance, i) => own(instance, await idOf(sealed[i] ?? {}))),
+      );
     },
     async get(id) {
-      return own(await binding.get(checked(id)), id);
+      return own(await binding.get(await checked(id)), id);
     },
   };
 }

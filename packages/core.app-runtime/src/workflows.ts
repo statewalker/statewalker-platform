@@ -27,7 +27,7 @@ export async function runFragmentWorkflow(
   step: WorkflowStep,
   expected?: { fragment: string; name: string },
 ): Promise<unknown> {
-  const opened = openWorkflowEvent(event);
+  const opened = await openWorkflowEvent(event);
   if (!opened) throw new Error(`Instance ${event.instanceId} is not a fragment's Workflow`);
   const { fragment, workflow, appRuntime } = opened;
   if (expected && (expected.fragment !== fragment || expected.name !== workflow))
