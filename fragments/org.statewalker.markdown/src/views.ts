@@ -29,20 +29,16 @@ import { FileContent } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { outline } from "./adapters.js";
 import { Html, ID as MARKDOWN, MARKDOWN_EDITOR, RecentNotes } from "./api.js";
+import { createRenderer } from "./render.js";
 import type { Link } from "./server.js";
 
 const EDITOR = `${MARKDOWN}/editor`;
 const HtmlView = adapterToken<View<Rendition>>(`${MARKDOWN}/html`);
 const EditorView = adapterToken<View<ViewRef>>(EDITOR);
 
-const toHtml = (md: string) =>
-  md
-    .split(/\n{2,}/)
-    .map((block) => {
-      const [, hashes, text] = block.match(/^(#{1,6})\s+(.*)$/) ?? [];
-      return hashes ? `<h${hashes.length}>${text}</h${hashes.length}>` : `<p>${block.trim()}</p>`;
-    })
-    .join("");
+/** A note as HTML: CommonMark and GFM (headings, lists, code, quotes, tables) by the preview's own
+ * renderer, raw HTML shown as text and only safe link targets kept (statewalker-platform#358). */
+const toHtml = (md: string, uri: string) => createRenderer(uri)(md);
 
 export const views = (f: Link) => [
   provide(HtmlView, {
@@ -53,7 +49,7 @@ export const views = (f: Link) => [
       open: async () => {
         const theme = await f.setting(resource.mount, "theme");
         const html = await resource.memo(`${MARKDOWN}/html`, async () =>
-          toHtml((await resource.require(FileContent).text()) ?? ""),
+          toHtml((await resource.require(FileContent).text()) ?? "", resource.uri),
         );
         return { mime: "text/html", body: `<article class="theme-${theme}">${html}</article>` };
       },
