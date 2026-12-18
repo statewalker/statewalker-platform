@@ -21,4 +21,4 @@ The assistant application (`apps/platform-model/apps/assistant.ts`) includes it.
 
 ## Test
 
-`tests/contract.test.ts`: the fragment and its api. The tally runs in `apps/platform-model/test/assistant.test.ts`. `pnpm test`.
+`tests/contract.test.ts`: the fragment and its api. `tests/app.test.ts`, on its own test application (the fragment and system.l10n): increment, count across a sleep and reset through its commands; the view's +1; no agent tool. The tally runs in `apps/platform-model/test/assistant.test.ts`. `pnpm test`.

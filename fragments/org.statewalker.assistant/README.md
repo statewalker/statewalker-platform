@@ -25,4 +25,4 @@ The assistant application (`apps/platform-model/apps/assistant.ts`) includes it.
 
 ## Test
 
-`tests/contract.test.ts`: the fragment and its api, no agent exposure. Sessions, tools, the policy, `turn` and the Chat view run in `apps/platform-model/test/assistant.test.ts`. `pnpm test`.
+`tests/contract.test.ts`: the fragment and its api, no agent exposure. `tests/app.test.ts`, on its own test application (the fragment, system.l10n, system.workbench, the model proxy and a notebook fragment of the test, `@statewalker/core.host.node/testing`), through its commands: a session's tools are the agents' commands only; reads run, writes ask the member, who allows or denies; a blocked level never asks; the Chat view; ask-user; plugins; a turn another fragment keeps; get-context; each member's own session, view and approvals. `pnpm test`.

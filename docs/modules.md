@@ -155,7 +155,8 @@ stand-ins for Durable Object storage, for development servers and tests.
 
 **Provides.** `.`: `localHost(catalog, { debug, storage, env })` with `fetch`, `login`, `connect`,
 `connectWith`, `api`, `sleep`, `alarms`, `runAlarms`. `./backends`: registers the `node` files
-backend and its watcher (`fs.watch`, recursive).
+backend and its watcher (`fs.watch`, recursive). `./testing`: `testApplication`, a fragment's test
+application (its fragments only, driven through the edge), which the fragments' own tests run on.
 **Requires.** `core.app-runtime`, `core.edge`, `core.kernel`, `core.access`; `db-sqlite-do`,
 `webrun-files-node`, `webrun-biscuit`.
 
