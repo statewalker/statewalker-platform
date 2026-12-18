@@ -72,6 +72,7 @@
     "@libp2p/identify": "catalog:",
     "@statewalker/core.access": "workspace:^",
     "@statewalker/core.edge": "workspace:^",
+    "@statewalker/core.host.node": "workspace:^",
     "@statewalker/httpeers-access": "catalog:",
     "@statewalker/httpeers-bridge": "catalog:",
     "@statewalker/webrun-biscuit": "catalog:platform",
