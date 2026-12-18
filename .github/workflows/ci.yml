@@ -58,6 +58,9 @@ jobs:
           - { app: file-sync, host: browser }
           # two peers' pages in Chromium, each on its own Node host, on one HTTPeers mesh
           - { app: file-sync, host: node, chromium: true }
+          # a web app opened, edited, built, previewed, committed, pushed and edited by an agent
+          - { app: code-studio, host: node }
+          - { app: code-studio, host: browser }
           - { app: peershare, host: browser }
           - { app: sandbox, host: browser }
           - { app: processes, host: node }
