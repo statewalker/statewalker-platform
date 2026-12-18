@@ -1,0 +1,116 @@
+// The search fragment's server half in a browser page (tests/browser.test.ts bundles it): the
+// fragment instance (core.app-runtime's FragmentCell, as CellB's browser host runs it) over a
+// Durable Object's storage on sqlite-wasm, the SQLite every browser host's instance keeps. An
+// index is filled, searched for a caller (the runtime's `access/check` answered here: a member
+// who may not see `secret/`), and found again by a new instance over the same storage, as after
+// the runtime's sleep. Answers what it found.
+
+import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
+import { FragmentCell } from "@statewalker/core.app-runtime";
+import { newCatalog, type SqlStorage } from "@statewalker/core.kernel";
+import { blocksOf, hashOf } from "../../src/blocks.js";
+import search from "../../src/index.js";
+
+const RT = "alice/search";
+
+/** A Durable Object's `ctx.storage` over one sqlite-wasm database. */
+function doStorage(db: {
+  exec(o: {
+    sql: string;
+    bind?: unknown[];
+    rowMode: "object";
+    returnValue: "resultRows";
+  }): Record<string, unknown>[];
+}): SqlStorage {
+  return {
+    sql: {
+      exec: (sql, ...bind) => {
+        const rows = db.exec({
+          sql,
+          ...(bind.length ? { bind } : {}),
+          rowMode: "object",
+          returnValue: "resultRows",
+        });
+        return { toArray: () => rows };
+      },
+    },
+    transaction: async (closure) => {
+      db.exec({ sql: "SAVEPOINT tx", rowMode: "object", returnValue: "resultRows" });
+      try {
+        const out = await closure();
+        db.exec({ sql: "RELEASE tx", rowMode: "object", returnValue: "resultRows" });
+        return out;
+      } catch (e) {
+        db.exec({ sql: "ROLLBACK TO tx", rowMode: "object", returnValue: "resultRows" });
+        db.exec({ sql: "RELEASE tx", rowMode: "object", returnValue: "resultRows" });
+        throw e;
+      }
+    },
+  };
+}
+
+/** The runtime's `access/check` for bob: everything under `secret/` is hidden. */
+const runtimes = {
+  getByName: () => ({
+    call: async (_method: string, [envelope, uris]: [{ principal?: string }, string[]]) =>
+      Object.fromEntries(
+        uris.map((u) => [
+          u,
+          envelope.principal === "bob" && u.includes("/secret/") ? "hidden" : "read",
+        ]),
+      ),
+  }),
+};
+
+const doc = (path: string, text: string) => ({
+  path,
+  hash: hashOf(text),
+  blocks: blocksOf(path, text),
+});
+
+async function run() {
+  const sqlite3 = await sqlite3InitModule();
+  const db = new sqlite3.oo1.DB(":memory:", "c");
+  const storage = doStorage(db as never);
+  const catalog = newCatalog([], [search]);
+  const cell = () => new FragmentCell(storage as never, catalog, runtimes as never);
+  const instance = cell();
+  const call = (method: string, args: unknown[], principal?: string) =>
+    instance.invoke(RT, search.id, method, args, {
+      appRuntime: RT,
+      ...(principal ? { principal } : {}),
+    });
+  await call("apply", [
+    "resource://notes",
+    [
+      doc(
+        "guide/setup.md",
+        "# Install\nRun it.\n\n# Vector index\nThe vector index persists embeddings.",
+      ),
+      doc("secret/plan.md", "# Plan\nThe vector plan."),
+    ],
+    [],
+  ]);
+  const scopes = [{ project: "resource://notes", prefix: "" }];
+  const alice = await call("search", [scopes, "vector", { limit: 10 }], "alice");
+  const bob = await call("search", [scopes, "vector", { limit: 10 }], "bob");
+  // a new instance over the same storage (the runtime slept): the index is there
+  const again = await cell().invoke(
+    RT,
+    search.id,
+    "search",
+    [scopes, "embeddings", { limit: 10, text: true }],
+    {
+      appRuntime: RT,
+    },
+  );
+  const tables = storage.sql
+    .exec("SELECT name FROM sqlite_master WHERE type = 'table'")
+    .toArray()
+    .map((r) => String(r.name));
+  return { alice, bob, again, tables };
+}
+
+(globalThis as { searchResult?: Promise<unknown> }).searchResult = run().catch((e) => ({
+  error: String(e?.stack ?? e),
+}));
