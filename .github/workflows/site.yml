@@ -1,9 +1,10 @@
 name: site
 
 # The platform's site in site/, platform.statewalker.com, built with the statewalker site kit,
-# @statewalker/site-astro from npm, through statewalker/statewalker-ci's reusable site.yml
-# (statewalker/statewalker-root#889): every pull request that touches it is built and checked
-# (`sw-site check`: every page in Chromium, links, accessibility, phone width) with a preview at
+# @statewalker/site-astro (from statewalker-knowledge's main for now: `kit-ref` below), through
+# statewalker/statewalker-ci's reusable site.yml (statewalker/statewalker-root#889): every pull
+# request that touches it is built and checked (`sw-site check`: every page in Chromium, links,
+# accessibility, phone width, /llms.txt and /llms-full.txt) with a preview at
 # pr-<n>-platform.httpeers.net, and main is published to platform.statewalker.com with the
 # `site-publish` environment's SITES_S3_* key. Until that key is set (statewalker-root#890) the
 # publish step warns and skips; the build and its checks still run. See site/README.md.
@@ -56,7 +57,10 @@ jobs:
     with:
       domain: platform.statewalker.com
       preview-name: platform
-      site-astro-version: "^0.3.0"
+      # The kit from statewalker-knowledge's main, built from source at this commit, until a release
+      # carries llms.txt and llms-full.txt (statewalker-knowledge#118, statewalker/statewalker-root#896;
+      # releases are postponed). Then this goes back to `site-astro-version`.
+      kit-ref: 81c78cc672ff3fd0697b24eeddd84338a42e246a
       # The API reference reads the core packages' types, and the concept pages' cells run the
       # template application's packages, whose exports point at dist/; then tsc checks the site's
       # own modules (site/lib) against those types, so every sample the pages run compiles.
