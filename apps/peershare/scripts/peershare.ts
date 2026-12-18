@@ -78,6 +78,30 @@ const call = (tab: Page, runtime: string, command: string, args: object = {}) =>
     [runtime, command, args] as const,
   );
 
+/** Every Service row lays out the same way: its actions below its name, target and health, at the
+ * row's left, whether or not it has Make default (statewalker-platform#349). */
+async function servicesAligned(sharer: ReturnType<Page["getByTestId"]>) {
+  const rows = sharer.locator("li").filter({ has: sharer.page().getByTestId("service-health") });
+  await rows.nth(1).waitFor();
+  const boxes = [];
+  for (const row of await rows.all()) {
+    const [info, actions] = await Promise.all([
+      row.locator(":scope > div").nth(0).boundingBox(),
+      row.locator(":scope > div").nth(1).boundingBox(),
+    ]);
+    if (!info || !actions) throw new Error("a Service row is not drawn");
+    boxes.push({ info, actions });
+  }
+  for (const { info, actions } of boxes) {
+    expect(
+      "a Service's actions below its details",
+      actions.y,
+      actions.y >= info.y + info.height - 1,
+    );
+    expect("a Service's actions at its left", actions.x, Math.abs(actions.x - info.x) <= 1);
+  }
+}
+
 export async function peershareChecks(
   browser: Browser,
   shots: string,
@@ -140,6 +164,15 @@ export async function peershareChecks(
       .filter({ hasText: "Working" })
       .waitFor({ timeout: 30_000 });
     console.log("   Dirk shares from his Sharer view; his app works through his local proxy");
+    await call(dirk, "alice/peershare", `${PEERSHARE}/add-service`, {
+      name: "Admin",
+      kind: "bridged",
+      target: "http://localhost:9",
+    });
+    await servicesAligned(sharer);
+    console.log(
+      "   each Service's actions sit in one place, below its name, Make default or not (#349)",
+    );
     await sharer.getByRole("button", { name: "Invite a guest" }).click();
     const invite = (await sharer.getByTestId("invite-link").inputValue()) ?? "";
     expect(
