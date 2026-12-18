@@ -143,7 +143,7 @@ export const commands = () => [
   command(
     ShowHistory,
     async (scope, { project }) => {
-      const name = project ?? scope.workspace.projects()[0]?.name;
+      const name = project ?? scope.workspace.mounts()[0]?.name;
       if (!name) throw new Error("No project to show");
       projectOf(scope, name);
       return { surfaceId: await showHistory(scope, whose(scope), name) };

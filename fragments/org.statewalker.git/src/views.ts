@@ -5,8 +5,14 @@
 // commands (their access holds), by the Show command and by every action, which run with the
 // member's connection as caller. One component of the client half (`GitPanel`) draws it.
 
-import { type CommandScope, Views, viewType, type Workspace } from "@statewalker/core.kernel";
-import { ProjectChanges, ProjectsOf } from "@statewalker/system.files/api";
+import {
+  type CommandScope,
+  Projects,
+  Views,
+  viewType,
+  type Workspace,
+} from "@statewalker/core.kernel";
+import { ProjectChanges } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import {
   type Branches,
@@ -51,10 +57,10 @@ export async function labelsOf(workspace: Workspace): Promise<Record<string, str
  * caller sees inside one, by its URI. */
 async function projectsOf(scope: CommandScope): Promise<string[]> {
   const { workspace, caller } = scope;
-  const mounts = workspace.projects();
+  const mounts = workspace.mounts();
   const roots = new Set(mounts.map((m) => m.root));
-  const folders = workspace.registry.has(ProjectsOf.id)
-    ? (await workspace.require(ProjectsOf).list(caller ? { caller } : {}))
+  const folders = workspace.registry.has(Projects.id)
+    ? (await workspace.require(Projects).list(caller ? { caller } : {}))
         .map((p) => p.uri)
         .filter((uri) => !roots.has(uri))
     : [];
