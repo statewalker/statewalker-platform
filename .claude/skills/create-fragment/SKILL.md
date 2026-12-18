@@ -1,0 +1,48 @@
+---
+name: create-fragment
+description: Create a new fragment of the StateWalker platform in fragments/: its package, api.ts, server and client halves, l10n sidecar, README and test application, red then green. Use when adding a fragment or starting one from org.statewalker.hello.
+---
+
+# Create a fragment
+
+A **fragment** is one package in `fragments/<id>/`: a manifest (`defineFragment`), its contract (`src/api.ts`), its runtime half (commands, views, adapters), an optional server half (its own instance, a Durable Object on every host) and a client half for the page. An application is a list of fragments (`compose-app`).
+
+The model to copy is `fragments/org.statewalker.hello`: a view, commands for people, agents and MCP, a setting, a server half. `org.statewalker.todos` is the same shape without the setting. Neither has a sidecar; `fragments/org.statewalker.search.l10n` is the sidecar to copy. The layout, `package.json` fields, README sections and import rules are checked by `tests/architecture.test.ts` and `tests/apps.test.ts`: run them, they say what is missing.
+
+## Steps
+
+1. **Name it.** Id `org.statewalker.<name>` (kebab-case `<name>`), folder `fragments/<id>`, package `@statewalker/fragment.<name>`. `system.*` ids are the platform's own. Done when `ls fragments` shows the id free.
+
+2. **Copy hello.** `rsync -a --exclude node_modules --exclude dist fragments/org.statewalker.hello/ fragments/<id>/`. In `package.json` rename `name`, `description` (one sentence starting "The fragment `<id>`:", the repo map prints it), `homepage` and `repository.directory`. Set `ID` in `src/api.ts`. Then `pnpm install` at the root. Done when `pnpm --filter @statewalker/fragment.<name> test` runs.
+
+3. **Write the contract** in `src/api.ts`: `ID`, one command token per command (`add-command`), each view's id and type (`add-view`), the adapter tokens other fragments use (`add-adapter`), the data types they carry. Every key is `${ID}/<local>`. `api.ts` imports only `@statewalker/core.kernel`'s tokens, schema and storage types and other fragments' `/api`. Done when it names everything the fragment offers and nothing of hello is left in it.
+
+4. **Red.** Rewrite `tests/contract.test.ts` (the id is `api.ID`; every command under it; which ones `expose` agents) and `tests/app.test.ts`: every command driven through the fragment's own test application, as in [TESTING.md](TESTING.md). Delete hello's assertions. Run the tests. Done when they fail for the right reason (`No command "<id>/…"`, a wrong value), never on an import or a typo.
+
+5. **Green.** Write one file per role, as hello has them:
+   - `src/server.ts`: `defineServer({ method: (ctx, ...args) => … })`, state in `ctx.kv` (or `ctx.storage`, SQLite tables of its own); `export type Link = FragmentLink<typeof server, Settings>`.
+   - `src/commands.ts`: `commands(f: Link)` and `menus()` (`add-command`).
+   - `src/views.ts`: `views(f: Link)` (`add-view`).
+   - `src/client.ts` (or `client/client.tsx` for React components): `activate(renderer)` (`add-view`).
+   - `src/index.ts`: `export default defineFragment({ id: ID, version, title, client, requires, server, settings, contributes: (f) => [...] })`. `requires` lists the adapter tokens it needs (`L10n`, `Views`, …); `client` is `{ source: "client.ts", components: [] }` or `{ source: "../client/client.tsx", components: [<names>] }`.
+
+   Done when every test of step 4 passes, unchanged.
+
+6. **Languages.** Copy `fragments/org.statewalker.search.l10n` to `fragments/<id>.l10n`: package `@statewalker/fragment.<name>.l10n` depending on the fragment, `src/index.ts` is `defineSidecar({ of: ID, locales: { de, fr, ru } })`, and `de.json`, `fr.json`, `ru.json` hold the same keys: every `t("<key>", …)` the fragment asks, plus the keys the chrome derives from its contributions (`menus.<menu>.<command id>`, `settings.<key>.title`, `settings.<key>.description`, `settingsGroups.<group id>.title`). Copy `fragments/org.statewalker.search/tests/l10n.test.ts` into the fragment's `tests/`, pointing at the new sidecar and listing the derived keys it uses. `pnpm install`. Done when that test passes and `pnpm run test:repo` (its `l10n-complete` test) passes.
+
+7. **Document.** `README.md` in the platform's template: `# @statewalker/fragment.<name>`, a sentence, then `## Provides`, `## Requires`, `## Use`, `## Test` (hello's README is the model). Add a row to the fragments table of `docs/modules.md`. Run `pnpm run map` to update the root README's map. Done when `pnpm run test:repo` passes.
+
+8. **Check** from the root, every one green:
+   - `pnpm --filter @statewalker/fragment.<name> test`
+   - `pnpm --filter "@statewalker/fragment.<name>..." run build`, then `pnpm --filter @statewalker/fragment.<name> typecheck` (types of sibling packages come from their `dist/`)
+   - `pnpm run lint:check` and `pnpm run format:check` (`pnpm run lint` / `format` fix them)
+   - `pnpm run test:repo`
+
+Then put it in an application (`compose-app`) and run it on its hosts (`run-on-hosts`).
+
+## Rules every fragment keeps
+
+- **React only in `client/`.** `src/` runs in every host's Worker: no React, no DOM. A `client/` folder adds `"client"` to `files`, `"./client"` to `tsconfig.json`'s `include` and `"jsx": "react-jsx"` (as `fragments/org.statewalker.build` has).
+- **Per caller.** Results and events reach a caller filtered for them. A member's own data is kept and read under that member (`add-command`, step 3); data derived from resources is read through `f.for(scope.caller).server`, whose method drops what `ctx.access.check(uris)` calls `hidden`. An agent gets a command only through `expose`, and never more than its user.
+- **Texts.** English inline at each use, `t("<key>", "English {param}", { param })`, with `t` from `workspace.require(L10n).translator(ID)`; every other language only in the sidecar.
+- **Imports between fragments.** Another fragment's `/api` (or a library entry it exports); never its `src/` files. A relative import stays inside the package.
