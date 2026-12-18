@@ -7,7 +7,7 @@
 import { type CommandScope, type JobEvent, Jobs, Views } from "@statewalker/core.kernel";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
-import { ID, JOB_VIEW_PREFIX, JOBS_VIEW_PREFIX, jobView, OpenJob } from "./api.js";
+import { ID, isJobView, JOBS_VIEW_PREFIX, OpenJob } from "./api.js";
 import { ENDED } from "./texts.js";
 
 const LEVEL = { complete: "success", errored: "error", cancelled: "warning" } as const;
@@ -17,13 +17,9 @@ export function start({ workspace }: CommandScope): (() => void) | undefined {
   let stamp = 0;
   const stale = async ({ job }: JobEvent) => {
     const views = workspace.require(Views);
-    const suffix = jobView("", job.id).slice(JOB_VIEW_PREFIX.length);
     stamp = Math.max(stamp + 1, Date.now());
     for (const id of await views.list())
-      if (
-        id.startsWith(JOBS_VIEW_PREFIX) ||
-        (id.startsWith(JOB_VIEW_PREFIX) && id.endsWith(suffix))
-      )
+      if (id.startsWith(JOBS_VIEW_PREFIX) || isJobView(id, job.id))
         await views.update(id, { stale: stamp }).catch(() => {});
   };
   const notify = async ({ job }: JobEvent) => {
