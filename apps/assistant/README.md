@@ -40,9 +40,9 @@ with the todos and the tally aside.
 [at start](tests/screenshots/1-start.png), [in use](tests/screenshots/2-in-use.png) (two
 todos, the tally at 2, a turn listing the agent's tools) and [at phone width](tests/screenshots/3-phone.png).
 Every view is a surface of the runtime's view objects, drawn from A2UI by the platform's page.
-Two gaps are filed as statewalker/statewalker-platform#342: the tabs read the surfaces' ids with a
-file icon, since these fragments have no client half to name their surfaces, and on a phone the
-layout's last view comes to the front instead of its first.
+Each tab reads its view's title with an icon, given by the fragment's client half
+(`src/client.ts`), and on a phone the layout's first view, the chat, is in front
+(statewalker-platform#342).
 
 ## What the tests show
 

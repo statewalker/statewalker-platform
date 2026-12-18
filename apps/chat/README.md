@@ -40,9 +40,10 @@ explorer, the wiki and the chats.
 [at start](tests/screenshots/1-start.png), [in use](tests/screenshots/2-in-use.png) (a wiki of
 two files, a chat, the wiki's answer quoting and citing a section) and
 [at phone width](tests/screenshots/3-phone.png). Every view is a surface of the runtime's view
-objects, drawn from A2UI by the platform's page and the fragments' client halves. Three gaps are
-filed as statewalker/statewalker-platform#347: the Wiki view's list of wikis goes stale, re-opening
-an open chat doesn't bring it to the front, and on a phone the layout's last view comes to the front.
+objects, drawn from A2UI by the platform's page and the fragments' client halves. On a phone the
+layout's first view, the Files, is in front (statewalker-platform#342). Two gaps are filed as
+statewalker/statewalker-platform#347: the Wiki view's list of wikis goes stale, and re-opening an
+open chat doesn't bring it to the front.
 
 ## What the tests show
 

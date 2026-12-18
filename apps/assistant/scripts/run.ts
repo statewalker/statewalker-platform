@@ -1,6 +1,7 @@
 // The assistant application on its hosts (@statewalker/devkit.app-shell.node/hosts):
 //   `node scripts/run.ts browser`  its page on the browser host opens on its layout's views: the
-//            chat, with the todos and the tally aside, right of it (statewalker-platform#340)
+//            chat, with the todos and the tally aside, right of it (statewalker-platform#340), its
+//            tabs named by the views' titles; at phone width the chat is in front (#342)
 //   `node scripts/run.ts serve [node|cellb|browser] [port]`  its page for a person
 //   `node scripts/run.ts screenshots`  its views on the browser host, at deviceScaleFactor 2, into
 //            tests/screenshots/ (statewalker-platform#338)
@@ -19,12 +20,19 @@ else if (command === "browser") {
     console.log("\nThe assistant's page opens on the views of its layout (#340)");
     await host.open("runtime=alice/assistant");
     const tab = (title: string) => host.page.locator(".dv-tab", { hasText: title }).first();
-    for (const title of ["assistant-chat-alice", "todos", "tally"]) await tab(title).waitFor();
+    for (const title of ["Chat", "Todos", "Tally"]) await tab(title).waitFor();
     const x = async (title: string) => (await tab(title).boundingBox())?.x ?? 0;
-    const chat = await x("assistant-chat-alice");
-    if (!((await x("todos")) > chat && (await x("tally")) > chat))
+    const chat = await x("Chat");
+    if (!((await x("Todos")) > chat && (await x("Tally")) > chat))
       throw new Error("the todos and the tally are not aside, right of the chat");
-    console.log("   the chat, with the todos and the tally aside");
+    console.log("   the chat, with the todos and the tally aside, each tab named by its view");
+    // at phone width, one view at a time: the layout's first, the chat, in front
+    await host.page.setViewportSize({ width: 390, height: 800 });
+    const front = host.page.locator("nav[aria-label='Views'] button.bg-background");
+    await front.waitFor();
+    const shown = (await front.textContent())?.trim();
+    if (shown !== "Chat") throw new Error(`at phone width ${shown} is in front, not the chat`);
+    console.log("   at phone width, the chat in front");
   });
   console.log("\nOK: every step passed");
 } else if (command === "screenshots")

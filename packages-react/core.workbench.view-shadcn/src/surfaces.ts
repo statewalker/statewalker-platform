@@ -8,6 +8,8 @@ const surfaces: SurfaceInfo[] = [];
 const items = new Map<string, PageItem[]>();
 /** The dock areas the application's layout gives its views (statewalker-platform#340). */
 const placed = new Map<string, NonNullable<SurfaceInfo["zone"]>>();
+/** The surfaces the application's layout opened, in its order (the phone's first tab in front). */
+let laidOut: readonly string[] = [];
 
 export const pageSurfaces = {
   add(info: SurfaceInfo): void {
@@ -23,6 +25,11 @@ export const pageSurfaces = {
    * layout). */
   place(surfaceId: string, zone: NonNullable<SurfaceInfo["zone"]>): void {
     placed.set(surfaceId, zone);
+  },
+  /** Records the surfaces the application's layout opened, in its order. */
+  laidOut(ids?: readonly string[]): readonly string[] {
+    if (ids) laidOut = [...ids];
+    return laidOut;
   },
   /** Where a surface goes: the layout's area, else its client half's, else `main`. */
   zone(surfaceId: string): NonNullable<SurfaceInfo["zone"]> {
