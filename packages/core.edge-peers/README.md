@@ -1,27 +1,58 @@
 # @statewalker/core.edge-peers
 
-The platform across HTTPeers: a host serves the edge to the mesh's members (membership checked by httpeers-access, the proven peer passed to the edge), and a peer's fetch reaches another peer's platform.
-
-It is not in the core: an optional transport, the library of the `system.peers` fragment (statewalker/statewalker-root#834), whose `./host` re-exports it for the hosts. A runtime is there for a peer only when it has `system.peers` and its list admits that peer; over a peer only the HTTP routes under a runtime's prefix cross (`/peers/<peerId>/runtimes/<user>/<name>/…`), never the WebSockets (`@statewalker/core.edge`).
+Reaching an app runtime on another machine over HTTPeers: a host serves its edge to the members of its mesh, and a peer's fetch reaches another peer's runtimes at `/peers/<peerId>/runtimes/<user>/<name>/…`. It is the transport library behind the optional `system.peers` fragment.
 
 ## Provides
 
-- `servePlatform({ link, issuer, edge })`: serves `edge(request, peer)` to the peers on `link` whose mesh (`issuer`, the hub's peer id) admits them; it resolves to a function that stops serving.
-- `platformDispatch({ issuer, edge })`: the same membership check and edge as a `FetchHandler`, for any transport; `peerCallFetch({ call, membership })`: `peersFetch` over any transport's `call(peerId, request)`.
-- The host's mesh (statewalker-platform#369): `joinHostMesh({ self, fetch })`, `hostMesh()` and `meshOverPeersFetch(self, peersFetch)`. It is one per realm, kept on `globalThis` under a registered symbol, so a Worker bundle that CellB imports into the host's realm (a tab's worker) sees the mesh its host's script joined; fragments read it (org.statewalker.file-sync's `GitMesh`).
-- `./libp2p` (statewalker-platform#369): `servePlatformOnNode({ node, issuer, edge })` serves the platform on a libp2p node (httpeers-libp2p's `servePeer`, relayed peers too); its `call` reaches other peers through `peerCallFetch`. A host that runs a node (a tab's worker over a relay, a Node process over TCP) is on the mesh with it.
+- `servePlatform({ link, issuer, edge })`: serves `edge(request, peer)` to the peers on `link` whose mesh (`issuer`, the hub's peer id) admits them, with the peer the transport proved; it resolves to a function that stops serving.
 - `peersFetch({ link, membership })`: a fetch for this peer, where `/peers/<peerId>/<path>` is a call to that peer carrying `membership` (this peer's mesh token); any other path is a 404.
+- `platformDispatch({ issuer, edge })`: the same membership check and edge as a `FetchHandler`, for any transport; `peerCallFetch({ call, membership })`: `peersFetch` over any transport's `call(peerId, request)`.
+- The host's mesh: `joinHostMesh({ self, fetch })`, `hostMesh()` and `meshOverPeersFetch(self, peersFetch)`. There is one per realm, kept on `globalThis` under a registered symbol, so a Worker bundle that CellB imports into the host's realm (a tab's worker) sees the mesh its host's script joined. Fragments read it (org.statewalker.file-sync's `GitMesh`).
+- `./libp2p`: `servePlatformOnNode({ node, issuer, edge })` serves the platform on a libp2p node (httpeers-libp2p's `servePeer`, relayed peers too); its `call` reaches other peers through `peerCallFetch`. A host that runs a node (a tab's worker over a relay, a Node process over TCP) is on the mesh with it. It re-exports `peerCallFetch` and `platformDispatch`.
+
+A runtime is there for a peer only when it has `system.peers` and that fragment's list admits the peer. Over a peer only the HTTP routes under a runtime's prefix cross, never the WebSockets (`@statewalker/core.edge`).
 
 ## Requires
 
-- `@statewalker/httpeers-core` and `@statewalker/httpeers-bridge` (fetch over a peer link).
-- `@statewalker/httpeers-access` (the mesh's membership rules).
-- An edge to serve, `@statewalker/core.edge`'s `edge` in practice.
+- `@statewalker/httpeers-core` and `@statewalker/httpeers-bridge`: fetch over a peer link.
+- `@statewalker/httpeers-access`: the mesh's membership rules.
+- `@statewalker/httpeers-libp2p`: the libp2p transport of `./libp2p`.
+- An edge to serve: `@statewalker/core.edge`'s `edge` in practice (`system.peers/host`'s `workerEdge` for a Worker host).
 
 ## Use
 
-A host calls `servePlatform({ link, issuer, edge: (request, peer) => edge(request, env, peer) })` (from `@statewalker/system.peers/host`); another peer reaches an exposed runtime with `peersFetch({ link, membership })("/peers/<host>/runtimes/<user>/<name>/api/<method>")`.
+```ts
+import { peersFetch, servePlatform } from "@statewalker/core.edge-peers";
+
+// the host: its edge, for the mesh's members, with the peer they proved
+const stop = await servePlatform({
+  link: hostLink,
+  issuer: hub.mesh,
+  edge: (request, peer) => edge(request, env, peer),
+});
+
+// another peer, with its membership token
+const bob = peersFetch({ link: bobLink, membership });
+await bob(new Request("http://local/peers/host/runtimes/alice/files/api/run", { method: "POST", body }));
+```
+
+Hosts usually reach these through `@statewalker/system.peers/host`, which re-exports them.
 
 ## Test
 
-`tests/host-mesh.test.ts`: the mesh joined and left, one per realm. `tests/libp2p.test.ts`: two libp2p nodes over TCP, a member reaching the edge as the peer libp2p proved, a stranger refused. `tests/peers.test.ts`: a member reaches the edge as its proven peer, a stranger does not, other paths are 404. The whole path runs in `apps/files/tests/peers.test.ts`. `pnpm test`.
+Node only, `pnpm test`:
+
+- `tests/peers.test.ts`: over paired links, a member reaches the edge as its proven peer, a stranger is refused with a 401, other paths are 404.
+- `tests/libp2p.test.ts`: two libp2p nodes over TCP; a member reaches the edge as the peer libp2p proved, a stranger does not.
+- `tests/host-mesh.test.ts`: a host joins the mesh and leaves it, another copy of the module sees the same one, and leaving a mesh someone else joined since changes nothing.
+
+The whole path runs in `apps/files/tests/peers.test.ts`.
+
+## Layer
+
+<!-- layer:begin (pnpm run docs) -->
+**Edge**, layer 3 of 8: the one HTTP entry of every host: tokens, the JSON API, WebSockets, MCP, HTTPeers.
+
+- Builds on: nothing.
+- Used by: [`org.statewalker.file-sync`](../../fragments/org.statewalker.file-sync), [`system.peers`](../../fragments/system.peers).
+<!-- layer:end -->
