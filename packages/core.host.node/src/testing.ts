@@ -1,0 +1,75 @@
+// A fragment's test application (statewalker-platform#338): a minimal application of the given
+// fragments only (the fragment under test and those it requires), in an app runtime of the
+// in-process host, driven through the runtime's command API as every caller drives it: through
+// the edge, signed in as the runtime's owner (or another user it is shared with). A
+// fragment's own tests use it to test it through its commands, red/green, without any
+// application of apps/.
+
+import { type AnyFragment, type Application, newCatalog } from "@statewalker/core.kernel";
+import { localHost } from "./local-host.js";
+
+export interface TestApplicationOptions {
+  /** The runtime's owner (default `test`): the user the calls run as. */
+  owner?: string;
+  /** Application-level setting defaults, "<fragment-id>/<key>" -> value. */
+  settings?: Record<string, unknown>;
+  /** Fragments the catalog offers to add while the runtime runs, not in the application. */
+  offered?: AnyFragment[];
+}
+
+/** An app runtime of a minimal application of `fragments` (sidecars among them are loaded with
+ * their fragments, not listed in the application). */
+export async function testApplication(
+  fragments: AnyFragment[],
+  options: TestApplicationOptions = {},
+) {
+  const owner = options.owner ?? "test";
+  const application: Application = {
+    id: "test.application",
+    version: "0.0.0",
+    title: "Test application",
+    fragments: fragments.filter((f) => !f.sidecarOf).map((f) => f.id),
+    ...(options.settings ? { settings: options.settings } : {}),
+  };
+  const host = localHost(newCatalog([application], [...fragments, ...(options.offered ?? [])]), {
+    debug: true,
+  });
+  const runtime = `${owner}/test`;
+  /** A runtime method through the edge, as `user` (signed in by the development issuer). */
+  const callAs = async (user: string, method: string, ...args: unknown[]) => {
+    const token = await host.login(user);
+    const res = await host.fetch(
+      new Request(`http://local/api/runtime/${method}`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}` },
+        body: JSON.stringify({ name: runtime, args }),
+      }),
+    );
+    // biome-ignore lint/suspicious/noExplicitAny: answers are JSON
+    const body = (await res.json()) as { value?: any; error?: string };
+    if (res.status !== 200 || body.error) throw new Error(body.error ?? `HTTP ${res.status}`);
+    return body.value;
+  };
+  const call = (method: string, ...args: unknown[]) => callAs(owner, method, ...args);
+  await call("create", { id: runtime, owner, application: application.id });
+  const runAs = (user: string, command: { id: string } | string, args: object = {}) =>
+    callAs(user, "run", typeof command === "string" ? command : command.id, args);
+  return {
+    host,
+    runtime,
+    application,
+    /** A runtime method (`describe`, `install`, `tools`, `share`, …), as the owner. */
+    call,
+    /** A runtime method as another user (share the runtime with them first). */
+    callAs,
+    /** Runs a command, by its token or its id, as the owner. */
+    run: (command: { id: string } | string, args: object = {}) => runAs(owner, command, args),
+    /** Runs a command as another user. */
+    runAs,
+    /** A subscriber connection to the runtime's view hub (core.app-runtime/testing's Subscriber),
+     * as `user` (the owner by default): a member's own views and dialogs come on it. */
+    connect: async (user = owner) => host.connectWith(await host.login(user), runtime),
+    /** Every object goes to sleep; the next call wakes it from its storage. */
+    sleep: () => host.sleep(),
+  };
+}

@@ -22,4 +22,4 @@ The assistant application (`apps/platform-model/apps/assistant.ts`) includes it;
 
 ## Test
 
-`tests/contract.test.ts`: the fragment and its api; which commands agents get. The todos run in `apps/platform-model/test/assistant.test.ts`. `pnpm test`.
+`tests/contract.test.ts`: the fragment and its api; which commands agents get. `tests/app.test.ts`, on its own test application (the fragment and system.l10n): add, list, clear across a sleep; refusals; agents' list and add only; the Todos view. The todos run in `apps/platform-model/test/assistant.test.ts`. `pnpm test`.

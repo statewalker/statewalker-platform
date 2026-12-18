@@ -661,6 +661,12 @@ importers:
         specifier: workspace:^
         version: link:../system.workbench
     devDependencies:
+      '@statewalker/core.app-runtime':
+        specifier: workspace:^
+        version: link:../../packages/core.app-runtime
+      '@statewalker/core.host.node':
+        specifier: workspace:^
+        version: link:../../packages/core.host.node
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.4
@@ -1008,6 +1014,24 @@ importers:
         specifier: workspace:^
         version: link:../../packages/core.kernel
     devDependencies:
+      '@statewalker/core.app-runtime':
+        specifier: workspace:^
+        version: link:../../packages/core.app-runtime
+      '@statewalker/core.host.node':
+        specifier: workspace:^
+        version: link:../../packages/core.host.node
+      '@statewalker/core.page.browser':
+        specifier: workspace:^
+        version: link:../../packages/core.page.browser
+      '@statewalker/system.l10n':
+        specifier: workspace:^
+        version: link:../system.l10n
+      '@statewalker/system.workbench':
+        specifier: workspace:^
+        version: link:../system.workbench
+      '@statewalker/webrun-files-mem':
+        specifier: 'catalog:'
+        version: 0.12.1
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.4
@@ -1318,6 +1342,18 @@ importers:
         specifier: workspace:^
         version: link:../org.statewalker.assistant
     devDependencies:
+      '@statewalker/core.host.node':
+        specifier: workspace:^
+        version: link:../../packages/core.host.node
+      '@statewalker/fragment.model-proxy':
+        specifier: workspace:^
+        version: link:../org.statewalker.model-proxy
+      '@statewalker/system.l10n':
+        specifier: workspace:^
+        version: link:../system.l10n
+      '@statewalker/system.workbench':
+        specifier: workspace:^
+        version: link:../system.workbench
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.4
@@ -1465,6 +1501,12 @@ importers:
         specifier: workspace:^
         version: link:../system.l10n
     devDependencies:
+      '@statewalker/core.app-runtime':
+        specifier: workspace:^
+        version: link:../../packages/core.app-runtime
+      '@statewalker/core.host.node':
+        specifier: workspace:^
+        version: link:../../packages/core.host.node
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.4
@@ -1493,6 +1535,12 @@ importers:
         specifier: workspace:^
         version: link:../system.l10n
     devDependencies:
+      '@statewalker/core.app-runtime':
+        specifier: workspace:^
+        version: link:../../packages/core.app-runtime
+      '@statewalker/core.host.node':
+        specifier: workspace:^
+        version: link:../../packages/core.host.node
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.4

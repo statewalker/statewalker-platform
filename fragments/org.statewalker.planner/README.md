@@ -17,4 +17,4 @@ The assistant application (`apps/platform-model/apps/assistant.ts`) includes it.
 
 ## Test
 
-`tests/contract.test.ts`: the fragment contributes only its plugin. A session lists it in `apps/platform-model/test/assistant.test.ts`. `pnpm test`.
+`tests/contract.test.ts`: the fragment contributes only its plugin. `tests/app.test.ts`, on its own test application with the assistant: its instructions, skill and agent join a session and leave with the fragment; no command of its own. A session lists it in `apps/platform-model/test/assistant.test.ts`. `pnpm test`.
