@@ -30,6 +30,12 @@
       "types": "./dist/api.d.ts",
       "import": "./dist/api.js",
       "default": "./dist/api.js"
+    },
+    "./repo": {
+      "source": "./src/repo.ts",
+      "types": "./dist/repo.d.ts",
+      "import": "./dist/repo.js",
+      "default": "./dist/repo.js"
     }
   },
   "files": [
