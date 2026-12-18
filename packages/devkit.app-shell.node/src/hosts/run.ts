@@ -31,7 +31,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { hex } from "@statewalker/core.access";
 import { connectionPath, type Port, socketPort } from "@statewalker/core.app-runtime";
-import type { Catalog } from "@statewalker/core.kernel";
+import { type Catalog, hostingOf } from "@statewalker/core.kernel";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import type { Browser, Page } from "playwright-core";
 import { fileDoStorages } from "../file-do-storage.js";
@@ -464,6 +464,7 @@ export const servePage = (
   serveAppPage({
     root: app.root,
     port,
+    hosting: hostingOf(app.catalog),
     ...(app.hosts ? { hosts: app.hosts } : {}),
     ...(fetch ? { fetch } : {}),
     ...(connect ? { connect } : {}),

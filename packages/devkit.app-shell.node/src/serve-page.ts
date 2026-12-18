@@ -10,6 +10,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import { resolve, sep } from "node:path";
 import { connectionOf, type Port } from "@statewalker/core.app-runtime";
+import { type Hosting, hostingHeaders } from "@statewalker/core.kernel";
 import { acceptWebSocket, bridge } from "./ws-server.js";
 
 const TYPES: Record<string, string> = {
@@ -42,6 +43,9 @@ export interface ServePageOptions {
    * folder's `index.html`. A fragment's session origins on the loopback
    * (`ps-<name>.localhost`, its session shell) are these. */
   hosts?: readonly { match: RegExp; root: string }[];
+  /** The applications' hosting needs (`hostingOf(catalog)`): their headers on everything the
+   * page's origin serves, and the frame's on the `hosts` (statewalker/statewalker-root#859). */
+  hosting?: Hosting;
   /** The runtime's end of a page's connection under the caller's `token`, and how to close it. */
   connect?(
     name: string,
@@ -57,13 +61,20 @@ export async function servePage({
   fetch,
   connect,
   hosts = [],
+  hosting = {},
 }: ServePageOptions): Promise<Server> {
   const web = resolve(root, "web");
+  const pageHeaders = hostingHeaders(hosting);
+  const frameHeaders = hostingHeaders(hosting, "frame");
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://local");
     const hostname = (req.headers.host ?? "").replace(/:\d+$/, "").toLowerCase();
     const own = hosts.find((h) => h.match.test(hostname));
-    if (own) return serveFolder(resolve(own.root), url.pathname, res);
+    if (own) {
+      for (const [k, v] of Object.entries(frameHeaders)) res.setHeader(k, v);
+      return serveFolder(resolve(own.root), url.pathname, res);
+    }
+    for (const [k, v] of Object.entries(pageHeaders)) res.setHeader(k, v);
     if (ROUTED.some((p) => url.pathname.startsWith(p)) && fetch) {
       const chunks: Buffer[] = [];
       for await (const c of req) chunks.push(c as Buffer);
