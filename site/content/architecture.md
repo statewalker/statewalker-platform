@@ -162,6 +162,12 @@ caller, so only admins see it; each step asks the runtime half, which alone reac
 files, and waits for its answer as an event. What the index holds is still filtered per caller
 when someone searches.
 
+A step can also call the runtime half and have its answer at once: `this.env.runtime(name,
+...args)` runs the fragment's `steps[name]` on the app runtime's workspace, as its own work, told
+which job it serves, and a step a restart cut runs again. The [build fragment](/modules/fragments/org.statewalker.build/)
+runs every build that way, one step per build task: a build cut by a restart goes on from the
+last task it finished, shows in its starter's Jobs, and Clean cancels it.
+
 A fragment whose long work is its own rather than a Workflow lists it in the same views: the
 [FSM process fragment](/modules/fragments/org.statewalker.fsm-process/) provides its runs to the
 job index (`Jobs.provide`), so a member sees, follows and cancels their process runs there too,
