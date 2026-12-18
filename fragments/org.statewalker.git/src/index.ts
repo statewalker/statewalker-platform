@@ -2,14 +2,15 @@
 // project's history in its own `.git` on webrun-vcs, interoperable with the git CLI, as commands
 // for people, agents (MCP) and the JSON API.
 
-import { defineFragment, setting, settingsGroup } from "@statewalker/core.kernel";
+import { defineFragment, setting, settingsGroup, Views } from "@statewalker/core.kernel";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { CHECKPOINTS, ID } from "./api.js";
+import { CHECKPOINTS, GIT_PANEL, ID } from "./api.js";
 import { checkpointCommands } from "./checkpoints.js";
-import { commands } from "./commands.js";
+import { commands, menus } from "./commands.js";
 import { remoteCommands } from "./remotes.js";
 import { type Settings, server } from "./server.js";
+import { views } from "./views.js";
 
 const defaults: Settings = { checkpoints: true };
 
@@ -17,7 +18,7 @@ export default defineFragment({
   id: ID,
   version: "1.0.0",
   title: "Git",
-  requires: [L10n, ProjectFiles],
+  requires: [L10n, ProjectFiles, Views],
   // Agents see no `.git` unless the owner grants it with a rule for agents (the access ADR as
   // amended by #858): a default only narrows, under the owner's rules.
   // The same for the checkpoints, whose access is decided at `<project>/.statewalker-checkpoints`.
@@ -27,8 +28,12 @@ export default defineFragment({
   ],
   settings: defaults,
   server,
+  // its client half: the history view's panel (client/client.tsx)
+  client: { source: "../client/client.tsx", components: [GIT_PANEL] },
   contributes: (f) => [
     ...commands(),
+    ...menus(),
+    ...views(),
     ...remoteCommands(),
     ...checkpointCommands(f),
     settingsGroup({ id: "git", title: "Git", order: 50 }),

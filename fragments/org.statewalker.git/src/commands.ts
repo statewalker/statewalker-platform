@@ -3,7 +3,7 @@
 // `.git` must be theirs to reach, a change to the working tree needs the whole project writable,
 // and what they read is only what they see.
 
-import { type CommandScope, command } from "@statewalker/core.kernel";
+import { type CommandScope, command, menu } from "@statewalker/core.kernel";
 import type { Git } from "@statewalker/vcs-commands";
 import {
   type Branches,
@@ -18,11 +18,17 @@ import {
   ListBranches,
   Log,
   Restore,
+  ShowHistory,
   type Status,
   type StatusEntry,
   Switch,
 } from "./api.js";
-import { initRepository, type Repo, withRepo } from "./repo.js";
+import { initRepository, projectOf, type Repo, withRepo } from "./repo.js";
+import { showHistory } from "./views.js";
+
+/** The caller's user; none for the runtime's own work. */
+const whose = (scope: CommandScope) =>
+  scope.caller ? (scope.runtime.principal({ caller: scope.caller }).user ?? "") : "";
 
 const STATES: readonly FileState[] = [
   "conflicting",
@@ -135,6 +141,16 @@ async function changedBetween(git: Git, from?: string, to?: string): Promise<str
 
 export const commands = () => [
   command(
+    ShowHistory,
+    async (scope, { project }) => {
+      const name = project ?? scope.workspace.projects()[0]?.name;
+      if (!name) throw new Error("No project to show");
+      projectOf(scope, name);
+      return { surfaceId: await showHistory(scope, whose(scope), name) };
+    },
+    "Git",
+  ),
+  command(
     Init,
     async (scope, { project, branch }) => initRepository(scope, project, branch),
     "Git: Init",
@@ -239,4 +255,8 @@ export const commands = () => [
     },
     "Git: Restore",
   ),
+];
+
+export const menus = () => [
+  menu(ShowHistory, { menu: "view", title: "Git", group: "5", icon: "git-branch" }),
 ];

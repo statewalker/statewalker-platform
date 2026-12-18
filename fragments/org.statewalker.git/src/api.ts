@@ -243,3 +243,20 @@ export const RestoreCheckpoint = commandToken<
 >(`${ID}/checkpoint-restore`, {
   input: object({ project, id: { type: "string" } }, ["project", "id"]),
 });
+
+// ---- the history view: a member's (`params.user`), per project (`params.project`); its data
+// is filled as that member (their path rules), by the Show command and by each of its actions.
+
+/** The history view's component (the client half's). */
+export const GIT_PANEL = "GitPanel";
+export const HISTORY_TYPE = `${ID}/history`;
+/** A member's history view of a project; the runtime's own work has its own. */
+export const historyView = (user: string, project: string) =>
+  `git-${user ? `${encodeURIComponent(user)}-` : ""}${encodeURIComponent(project)}`;
+export const HISTORY_VIEW_PREFIX = "git-";
+
+/** Opens the caller's history view of a project (the first project by default). */
+export const ShowHistory = commandToken<{ project?: string }, { surfaceId: string }>(`${ID}/show`, {
+  access: "read",
+  input: object({ project }),
+});

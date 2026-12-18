@@ -76,9 +76,15 @@ async function open(storage: FilesApi, project: Project): Promise<GitApi> {
   return openRepository(files, project.name, {}, CHECKPOINTS_DIR);
 }
 
+/** Every change staged; a project with no file at all stages nothing (git's "pathspec '.' did
+ * not match"), and its checkpoint is empty. */
 async function stageAll(git: GitApi) {
-  await git.add().addFilepattern(".").call();
-  await git.add().addFilepattern(".").setUpdate(true).call();
+  try {
+    await git.add().addFilepattern(".").call();
+    await git.add().addFilepattern(".").setUpdate(true).call();
+  } catch (e) {
+    if (!/did not match any file/.test(String((e as Error)?.message ?? e))) throw e;
+  }
 }
 
 /** A new checkpoint of the project as it is now; the last one when nothing changed since. */
