@@ -98,6 +98,18 @@ export function copyAssets(from: string, fragment: AnyFragment, to: string): voi
   }
 }
 
+/** The binary `name` of the packages installed for `root` (ends with "/"): its own
+ * node_modules/.bin, else the nearest folder above it that has it, as a package manager finds a
+ * dependency (an application inside a package's folder, a fragment's test application, has none
+ * of its own). */
+export function binOf(root: string, name: string): string {
+  for (let dir = root.replace(/\/$/, ""); ; dir = dirname(dir)) {
+    const bin = `${dir}/node_modules/.bin/${name}`;
+    if (existsSync(bin)) return bin;
+    if (dirname(dir) === dir) return `${root}node_modules/.bin/${name}`;
+  }
+}
+
 /** The page's build inputs: the page (web/main.tsx), each fragment's client half
  * (`fragments/<id>`) and the other modules it declares (`client.entries`: `fragments/<id>/<name>`,
  * a page an iframe loads), in one build so they share chunks. */
@@ -245,7 +257,7 @@ ${(worker.workflows ?? []).map((w) => `  export const ${w.class_name} = shell.wo
     await page.close();
     // Tailwind v4 (with shadcn/ui's tokens and DockView's theme): web/styles.css -> app.css
     execFileSync(
-      `${root}node_modules/.bin/tailwindcss`,
+      binOf(root, "tailwindcss"),
       ["-i", `${root}web/styles.css`, "-o", `${out}/app.css`, "--minify"],
       { cwd: root, stdio: ["ignore", "ignore", "inherit"] },
     );

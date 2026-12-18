@@ -129,9 +129,7 @@ export function cellbProject(
   catalog?: Catalog,
 ) {
   mkdirSync(folder, { recursive: true });
-  const config = JSON.parse(
-    readFileSync(`${root}wrangler.jsonc`, "utf8").replace(/^\s*\/\/.*$/gm, ""),
-  );
+  const config = wranglerConfig(root);
   writeFileSync(
     `${folder}/wrangler.json`,
     JSON.stringify({
@@ -151,6 +149,12 @@ export const cellbServerScript = (): string =>
   fileURLToPath(
     new URL(`./cellb-server.${import.meta.url.endsWith(".ts") ? "ts" : "js"}`, import.meta.url),
   );
+
+/** The application's wrangler.jsonc (its line comments dropped). */
+const wranglerConfig = (
+  root: string,
+): { vars?: Record<string, string>; worker_loaders?: { binding: string }[] } =>
+  JSON.parse(readFileSync(`${root}wrangler.jsonc`, "utf8").replace(/^\s*\/\/.*$/gm, ""));
 
 /** A fresh data folder of the application. */
 const freshData = (root: string, name: string) => {
@@ -224,6 +228,8 @@ async function runWorkerd(app: HostApp, scenario: Scenario) {
     vars: { DEBUG_API: "1", ...authVars() },
     // the fragments' Workflows, on workerd's engine (statewalker/statewalker-root#879)
     workflows: catalogWorkflows(app.catalog),
+    // the Worker Loader its wrangler.jsonc binds, as CellB and Cloudflare give it
+    loader: wranglerConfig(app.root).worker_loaders?.some((l) => l.binding === "LOADER") ?? false,
   });
   for (const disk of disks) mkdirSync(disk, { recursive: true });
   writeFileSync(`${app.root}workerd/config.capnp`, capnp);

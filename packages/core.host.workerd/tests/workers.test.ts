@@ -4,7 +4,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { defineFragment, newCatalog, workflowBindingOf } from "@statewalker/core.kernel";
 import { expect, test } from "vitest";
-import { catalogWorkflows, cloudflareConfig, runtimeOf } from "../src/index.js";
+import { catalogWorkflows, cloudflareConfig, runtimeOf, workerdConfig } from "../src/index.js";
 import { fragmentWorker, runtimeWorker } from "../src/workers.js";
 
 const notes = defineFragment({ id: "org.example.notes", version: "1.0.0", contributes: () => [] });
@@ -180,4 +180,20 @@ test("on workerd, the catalog's Workflows run in the app runtime's Worker", () =
   const className = "FragmentWorkflow__org_example_export__export";
   expect(Object.keys(runtimeWorker(newCatalog([], [exporter])).workflows)).toEqual([className]);
   expect(Object.keys(fragmentWorker(exporter).workflows)).toEqual([className]);
+});
+
+test("the local workerd configuration binds a Worker Loader as LOADER only when asked, and serves it experimentally", () => {
+  const base = {
+    name: "app",
+    modules: [{ name: "worker.js" }],
+    compatibilityDate: "2026-11-01",
+    address: "127.0.0.1:8799",
+    data: "/tmp/data",
+  };
+  const plain = workerdConfig(base);
+  expect(plain.capnp).not.toContain("workerLoader");
+  expect(plain.args("c.capnp")).toEqual(["serve", "c.capnp"]);
+  const loading = workerdConfig({ ...base, loader: true });
+  expect(loading.capnp).toContain(`(name = "LOADER", workerLoader = ())`);
+  expect(loading.args("c.capnp")).toEqual(["serve", "c.capnp", "--experimental"]);
 });
