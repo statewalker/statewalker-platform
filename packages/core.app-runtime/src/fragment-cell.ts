@@ -42,8 +42,8 @@ export class FragmentCell {
   #alarms: AlarmPort | undefined;
   #bindings: HostBindings;
 
-  /** `runtimes`: the app runtimes' namespace, for the batched `access/check` (none: every check
-   * answers as the runtime's own work would). `alarms`: the host's timer for this instance (none:
+  /** `runtimes`: the app runtimes' namespace, for the batched `access/check` (none: a check for
+   * the runtime's own work allows everything, and one for a caller answers no access, #428). `alarms`: the host's timer for this instance (none:
    * `ctx.alarm` does nothing). `bindings`: the host's bindings, given to the fragments that
    * declare them (none: every declared binding is undefined). */
   constructor(
@@ -88,12 +88,16 @@ export class FragmentCell {
       appRuntime,
       envelope: { ...envelope, appRuntime },
       access: {
+        // for a caller, the runtime decides; with no runtime to ask, nothing is readable: never
+        // every URI granted (#428). The runtime's own work (no principal) may read everything.
         check: async (uris) =>
-          envelope.principal && runtimes
-            ? ((await runtimes
-                .getByName(appRuntime)
-                .call("accessCheck", [envelope, [...uris]])) as Record<string, ResourceAccess>)
-            : Object.fromEntries(uris.map((u) => [u, "admin" as const])),
+          !envelope.principal
+            ? Object.fromEntries(uris.map((u) => [u, "admin" as const]))
+            : runtimes
+              ? ((await runtimes
+                  .getByName(appRuntime)
+                  .call("accessCheck", [envelope, [...uris]])) as Record<string, ResourceAccess>)
+              : Object.fromEntries(uris.map((u) => [u, "hidden" as const])),
       },
       files: (spec) => this.#open(spec),
       // to the app runtime that called, as its internal `instanceEvent`; lost when it is gone

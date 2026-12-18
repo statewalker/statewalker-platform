@@ -61,6 +61,20 @@ export interface CloudflareOptions {
 /** The entrypoint class of a fragment Worker that the runtime's service bindings name. */
 export const FRAGMENT_ENTRYPOINT = "FragmentEntrypoint";
 
+/** The entrypoint class of the app runtime's Worker that each fragment Worker's binding back
+ * (RUNTIME_SERVICE) names: its instances' access checks and events reach the runtime (#428). */
+export const RUNTIME_ENTRYPOINT = "RuntimeEntrypoint";
+
+/** The app runtime methods a fragment Worker reaches over its binding back: those an instance
+ * calls on every host (fragment-cell.ts), and no other. */
+export const RUNTIME_SERVICE_METHODS: readonly string[] = ["accessCheck", "instanceEvent"];
+
+/** What the app runtime Worker's entrypoint answers a fragment Worker (worker.ts). */
+export interface RuntimeService {
+  /** Runs `method`, one of RUNTIME_SERVICE_METHODS, on the app runtime `name`. */
+  call(name: string, method: string, args: unknown[]): Promise<unknown>;
+}
+
 const WORKER_NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
 /** A fragment Worker's name: the prefix, then the fragment id with dots turned into hyphens. */
@@ -107,6 +121,10 @@ export function cloudflareConfig(catalog: Catalog, options: CloudflareOptions): 
         workers_dev: false,
         durable_objects: { bindings: [{ name: "INSTANCE", class_name: "FragmentDO" }] },
         migrations: [{ tag: "v1", new_sqlite_classes: ["FragmentDO"] }],
+        // back to the app runtime's Worker: the instances' access checks and events (#428)
+        services: [
+          { binding: "RUNTIME_SERVICE", service: named(prefix), entrypoint: RUNTIME_ENTRYPOINT },
+        ],
         ...(f.bindings?.loader ? { worker_loaders: [{ binding: "LOADER" }] } : {}),
       };
       return { id: f.id, binding, config };

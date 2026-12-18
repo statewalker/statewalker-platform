@@ -7,5 +7,5 @@ import { newCatalog } from "@statewalker/core.kernel";
 import { fragments, searchTestApp } from "../app-catalog.js";
 
 const worker = runtimeWorker(newCatalog([searchTestApp], fragments));
-export const { AppRuntimeDO, FragmentDO, ProfileDO } = worker;
+export const { AppRuntimeDO, FragmentDO, ProfileDO, RuntimeEntrypoint } = worker;
 export default worker.default;

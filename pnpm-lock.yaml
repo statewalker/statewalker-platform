@@ -4692,6 +4692,15 @@ importers:
         specifier: 'catalog:'
         version: 0.1.4
     devDependencies:
+      '@statewalker/fragment.markdown':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.markdown
+      '@statewalker/fragment.search':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.search
+      '@statewalker/fragment.wiki':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.wiki
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.4

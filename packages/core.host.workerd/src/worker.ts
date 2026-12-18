@@ -17,7 +17,7 @@
 // way, GET /ws/storage/<name> (`serveStorage`). The socket is a standard one (`accept()`), so the object
 // stays in memory while someone watches; hibernatable sockets are not tried here (docs/platform-notes.md §11).
 
-import { DurableObject } from "cloudflare:workers";
+import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import { bearer } from "@statewalker/core.access";
 import type { Env } from "@statewalker/core.app-runtime";
 import {
@@ -31,7 +31,7 @@ import {
 } from "@statewalker/core.app-runtime";
 import { edge } from "@statewalker/core.edge";
 import type { Catalog } from "@statewalker/core.kernel";
-import { cellEnv } from "./cloudflare.js";
+import { cellEnv, RUNTIME_SERVICE_METHODS, type RuntimeService } from "./cloudflare.js";
 
 declare const WebSocketPair: new () => { 0: WebSocket; 1: WebSocket & { accept(): void } };
 
@@ -107,11 +107,22 @@ export function runtimeWorker(catalog: Catalog): RuntimeWorker {
     cell = new ProfileCell(this.ctx.storage);
   }
 
+  /** What a fragment Worker's binding back (RUNTIME_SERVICE) reaches on Cloudflare: only the
+   * app runtime methods an instance calls on every host (#428). */
+  class RuntimeEntrypoint extends WorkerEntrypoint<Env> implements RuntimeService {
+    async call(name: string, method: string, args: unknown[] = []) {
+      if (!RUNTIME_SERVICE_METHODS.includes(method))
+        throw new Error(`"${method}" is not answered to a fragment's Worker`);
+      // biome-ignore lint/suspicious/noExplicitAny: one of the methods above, checked
+      return this.env.RUNTIME.getByName(name).call(method as any, args as any);
+    }
+  }
+
   const handler = {
     fetch: (request: Request, env: Env): Promise<Response> => edge(request, cellEnv(env)),
   };
 
-  return { AppRuntimeDO, FragmentDO, ProfileDO, default: handler };
+  return { AppRuntimeDO, FragmentDO, ProfileDO, RuntimeEntrypoint, default: handler };
 }
 
 /** A Durable Object class as workerd and wrangler construct it. */
@@ -122,5 +133,11 @@ export interface RuntimeWorker {
   AppRuntimeDO: DurableObjectClass;
   FragmentDO: DurableObjectClass;
   ProfileDO: DurableObjectClass;
+  /** The entrypoint a fragment Worker's binding back reaches on Cloudflare; an entry exports it
+   * under this name. */
+  RuntimeEntrypoint: new (
+    ctx: never,
+    env: never,
+  ) => { call(name: string, method: string, args: unknown[]): Promise<unknown> };
   default: { fetch(request: Request, env: Env): Promise<Response> };
 }

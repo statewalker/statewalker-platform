@@ -27,5 +27,5 @@ const worker = runtimeWorker(
     [l10n, workbench, files, typescript],
   ),
 );
-export const { AppRuntimeDO, FragmentDO, ProfileDO } = worker;
+export const { AppRuntimeDO, FragmentDO, ProfileDO, RuntimeEntrypoint } = worker;
 export default worker.default;

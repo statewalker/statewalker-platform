@@ -15,14 +15,30 @@ import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import type { CellNamespace } from "@statewalker/core.app-runtime";
 import { dispatch, FragmentCell, type MethodOf } from "@statewalker/core.app-runtime";
 import { type AnyFragment, newCatalog, type WorkerLoader } from "@statewalker/core.kernel";
-import { type FragmentService, runtimeOf } from "./cloudflare.js";
+import { type FragmentService, type RuntimeService, runtimeOf } from "./cloudflare.js";
 import type { DurableObjectClass } from "./worker.js";
 
 interface FragmentEnv {
   INSTANCE: CellNamespace<FragmentCell, MethodOf<"fragment">>;
   /** Its Worker Loader, bound when the fragment declares it (cloudflare.ts `cloudflareConfig`). */
   LOADER?: WorkerLoader;
+  /** The binding back to the app runtime's Worker (cloudflare.ts `cloudflareConfig`, #428). */
+  RUNTIME_SERVICE?: RuntimeService;
 }
+
+type Runtimes = NonNullable<ConstructorParameters<typeof FragmentCell>[2]>;
+
+/** The app runtimes as the instance asks them (its access checks, its events): over the binding
+ * back to the runtime's Worker; none without it, and the instance's checks then answer no
+ * access for a caller (fragment-cell.ts). */
+const runtimesOver = (service: RuntimeService | undefined): Runtimes | undefined =>
+  service && {
+    getByName: (name) =>
+      ({
+        call: (method: string, args: unknown[]) => service.call(name, method, args),
+        fetch: async () => new Response("Not found", { status: 404 }),
+      }) as unknown as ReturnType<Runtimes["getByName"]>,
+  };
 
 /** What `fragmentWorker` returns: the fragment's Durable Object and its named entrypoint. */
 export interface FragmentWorker {
@@ -37,7 +53,7 @@ export function fragmentWorker(fragment: AnyFragment): FragmentWorker {
     cell = new FragmentCell(
       this.ctx.storage,
       catalog,
-      undefined,
+      runtimesOver(this.env.RUNTIME_SERVICE),
       {
         set: (at) => void this.ctx.storage.setAlarm(at),
         delete: () => void this.ctx.storage.deleteAlarm(),

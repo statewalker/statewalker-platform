@@ -11,5 +11,5 @@ import { astroTestApp, FRAGMENTS } from "../app-catalog.js";
 trustProjectCode();
 
 const worker = runtimeWorker(newCatalog([astroTestApp], FRAGMENTS));
-export const { AppRuntimeDO, FragmentDO, ProfileDO } = worker;
+export const { AppRuntimeDO, FragmentDO, ProfileDO, RuntimeEntrypoint } = worker;
 export default worker.default;
