@@ -1524,7 +1524,20 @@ export class RuntimeCell {
   /** What the caller may do at a URI (their level wherever no rule applies). */
   #callerAccess(caller: string | undefined): (uri: string) => ResourceAccess {
     const subject = this.#callerSubject(caller);
-    return this.#accessOf(subject) ?? (() => subject.level);
+    return this.#accessOf(subject) ?? this.#levelOnly(subject);
+  }
+
+  /** With no rules, a subject's level everywhere: one function per subject, so what callers cache
+   * by it (system.files' guarded storages, its natures) is kept across calls. */
+  #levelOnly(subject: Subject): (uri: string) => ResourceAccess {
+    const key = JSON.stringify(["level", subject]);
+    let compiled = this.#compiled.get(key);
+    if (!compiled) {
+      if (this.#compiled.size > 200) this.#compiled.clear();
+      compiled = () => subject.level;
+      this.#compiled.set(key, compiled);
+    }
+    return compiled;
   }
 
   /** Throws unless `access` allows `need` at `uri`: hidden is a 404 (as missing), read-only a 403
