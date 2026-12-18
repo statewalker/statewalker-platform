@@ -8,6 +8,7 @@ The fragment `org.statewalker.tally`: a count its server half keeps, with a view
 - The view object `tally` (one per runtime), of the view type `org.statewalker.tally/tally`: the count, +1 and Reset.
 - The menu item View › Tally.
 - A server half (`server.ts`, one per app runtime): the count, which survives its sleep. On the old line its server half sent its own surface; on the platform every view is the runtime's, drawn from its data.
+- A client half (`./client`, `src/client.ts`, statewalker-platform#342): names the Tally view's tab in the platform's page by the view's title, with the `check` icon.
 - Texts: English inline.
 
 ## Requires

@@ -14,6 +14,7 @@ The fragment `org.statewalker.assistant`: agent sessions on a fake model, whose 
 - A Chat view per member, `chatView(user)` (`assistant-chat-<user>`, with `params.user`, so the runtime's view hub serves it to that member alone, statewalker-platform#324; `chat` for the runtime's own work, with no caller), of the view type `org.statewalker.assistant/chat`: the member's session's events, a message field, Send.
 - Menus: View › Chat, File › New Session.
 - A server half (`server.ts`): each member's session, its last 200 events, which survive the runtime's sleep. No member reaches another's.
+- A client half (`./client`, `src/client.ts`, statewalker-platform#342): names the Chat view's tabs (`chat` and each member's `assistant-chat-<user>`) in the platform's page by the view's title, with the `messages-square` icon.
 
 ## Requires
 
