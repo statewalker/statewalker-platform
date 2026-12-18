@@ -6,7 +6,7 @@
 // owns the runtime; carol, when a test shares it, reads it.
 
 import { testApplication } from "@statewalker/core.host.node/testing";
-import { type JobDetail, jobEnded } from "@statewalker/core.kernel";
+import { type AnyFragment, type JobDetail, jobEnded } from "@statewalker/core.kernel";
 import notes from "@statewalker/fragment.notes";
 import { AddNote } from "@statewalker/fragment.notes/api";
 import jobs from "@statewalker/system.jobs";
@@ -18,10 +18,23 @@ import notesExport from "../src/index.js";
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 export type Json = any;
 
-export const FRAGMENTS = [l10n, workbench, jobs, notes, notesExport];
+export const FRAGMENTS: AnyFragment[] = [l10n, workbench, jobs, notes, notesExport];
+
+type TestApplication = Awaited<ReturnType<typeof testApplication>>;
+
+/** What a test drives: the runtime, its commands as alice, her reads of a job. */
+export interface Started {
+  app: Pick<TestApplication, "call" | "runAs" | "sleep"> & {
+    connect: () => ReturnType<TestApplication["connect"]>;
+  };
+  run: (command: { id: string }, args?: object) => Promise<Json>;
+  job: (id: string, since?: number) => Promise<JobDetail>;
+  until: (id: string, check: (job: JobDetail) => boolean) => Promise<JobDetail>;
+  ended: (id: string) => Promise<JobDetail>;
+}
 
 /** A runtime of the test application, owned by alice, holding the notes `texts`. */
-export async function start(texts: string[] = []) {
+export async function start(texts: string[] = []): Promise<Started> {
   const app = await testApplication(FRAGMENTS, { owner: "alice" });
   const run = app.run as (command: { id: string }, args?: object) => Promise<Json>;
   for (const text of texts) await run(AddNote, { text });
@@ -37,7 +50,9 @@ export async function start(texts: string[] = []) {
     }
     throw new Error(`job ${id} never held ${check}: ${JSON.stringify(await job(id))}`);
   };
-  /** Waits until job `id` ends; the job then. */
-  const ended = (id: string) => until(id, (j) => jobEnded(j.status));
+  /** Waits until job `id` ends, and, once complete, its run's last report is read (its output):
+   * the index may hear its end from the Workflow engine first (statewalker-platform#450). */
+  const ended = (id: string) =>
+    until(id, (j) => jobEnded(j.status) && (j.status !== "complete" || j.output !== undefined));
   return { app, run, job, until, ended };
 }
