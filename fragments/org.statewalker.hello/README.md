@@ -9,6 +9,7 @@ The fragment `org.statewalker.hello`: the template's fragment, to copy. A Hello 
 - The settings group `org.statewalker.hello/hello` and the setting `org.statewalker.hello/greeting` ("Hello" by default).
 - The menu item View › Hello.
 - A server half (`server.ts`, one per app runtime): the count and the last name, which survive its sleep.
+- A client half (`./client`, `src/client.ts`, statewalker-platform#342): names the Hello view's tab by the view's title, with the `info` icon.
 - Texts: English inline. Languages are a sidecar package, `org.statewalker.hello.l10n`, as `org.statewalker.notes.l10n` is for notes.
 
 ## Requires
@@ -22,4 +23,4 @@ The template application (`apps/template`) includes it. To start a fragment, cop
 
 ## Test
 
-`tests/contract.test.ts`: the fragment and its api, commands under the fragment, what agents reach. The fragment runs in `apps/template/tests/hello.test.ts`. `pnpm test`.
+`tests/contract.test.ts`: the fragment and its api, commands under the fragment, what agents reach. `tests/app.test.ts`: its commands and its view on a test application of its own (greet and its setting, the count across a sleep, the Hello view, what agents and MCP reach, a stranger refused). `tests/client.test.ts`: its client half names the view's tab. In the template application: `apps/template/tests/hello.test.ts` and its scenario on every host. `pnpm test`.

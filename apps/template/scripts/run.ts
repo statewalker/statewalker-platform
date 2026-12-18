@@ -24,7 +24,11 @@ if ((HOSTS as readonly string[]).includes(command)) {
     if (run.page) {
       console.log("\nThe template's page opens on the view of its layout (#340)");
       await run.page.open("runtime=layout/template");
-      await run.page.page.locator(".dv-tab", { hasText: "Hello" }).first().waitFor();
+      await run.page.page
+        .locator(".dv-tab")
+        .filter({ hasText: /^Hello$/ })
+        .first()
+        .waitFor();
       await run.page.page.getByRole("button", { name: "Greet" }).waitFor();
       console.log("   the Hello view, its tab named by the fragment's client half");
     }

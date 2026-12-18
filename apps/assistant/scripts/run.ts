@@ -19,7 +19,12 @@ else if (command === "browser") {
     if (!host) throw new Error("no page");
     console.log("\nThe assistant's page opens on the views of its layout (#340)");
     await host.open("runtime=alice/assistant");
-    const tab = (title: string) => host.page.locator(".dv-tab", { hasText: title }).first();
+    // the exact title: a tab named by the surface's id ("assistant-chat-alice", "tally") would not match
+    const tab = (title: string) =>
+      host.page
+        .locator(".dv-tab")
+        .filter({ hasText: new RegExp(`^${title}$`) })
+        .first();
     for (const title of ["Chat", "Todos", "Tally"]) await tab(title).waitFor();
     const x = async (title: string) => (await tab(title).boundingBox())?.x ?? 0;
     const chat = await x("Chat");
