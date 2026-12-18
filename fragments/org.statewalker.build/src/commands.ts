@@ -94,10 +94,14 @@ export const commands = () => [
       return {
         builds: (await b.load(b.entriesOf(own))).map((e) => {
           const seen = b.problemsFor([e], scope);
+          const errors = seen.filter((p) => p.severity === "error").length;
           return {
             ...e.info,
+            // failed for a run that could not start (its error is the build's, shown to all),
+            // else only for errors the caller sees: a hidden file's error would show (#373)
+            state: e.info.state === "failed" && errors === 0 && !e.info.error ? "ok" : e.info.state,
             problems: seen.length,
-            errors: seen.filter((p) => p.severity === "error").length,
+            errors,
           };
         }),
       };
