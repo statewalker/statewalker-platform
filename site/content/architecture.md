@@ -151,7 +151,9 @@ fragment's own instance. The [jobs fragment](/modules/fragments/system.jobs/) gi
 and MCP their commands and views: each member sees the jobs they started (an admin all of them),
 follows their progress and log, cancels them (a waiting job at once, a running step through its
 abort signal), and is notified when one ends. The template's
-[greeting later](/modules/fragments/org.statewalker.hello/) is the smallest example.
+[greeting later](/modules/fragments/org.statewalker.hello/) is the smallest example. The
+[notes export](/modules/fragments/org.statewalker.notes-export/) is a fuller one: it exports the
+notes in batches, one step per batch, and a restart while it runs does not repeat a batch.
 
 A job can also be the runtime's own work, started by no member: the
 [wiki](/modules/fragments/org.statewalker.wiki/) re-indexes a wiki in the background when its pages

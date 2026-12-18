@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The fragment `org.statewalker.notes-export`: an Export action on the notes view (notes' actions point), every export kept in its own instance, an Exports view and commands for agents. Not in the notes application's baseline: installed while a runtime runs (statewalker-root#831, N4).",
+  "description": "The fragment `org.statewalker.notes-export`: an Export action on the notes view (notes' actions point), every export kept in its own instance, an Exports view and commands for agents; a long export runs as a job, a batch per step, followed and cancelled through system.jobs. Not in the notes application's baseline: installed while a runtime runs (statewalker-root#831, N4).",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },
