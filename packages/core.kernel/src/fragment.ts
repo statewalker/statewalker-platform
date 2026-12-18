@@ -25,6 +25,7 @@
 
 import type { FilesApi } from "@statewalker/webrun-files";
 import type { Adaptable, Level } from "./adaptable.js";
+import type { ServerJobs } from "./jobs.js";
 import type { JsonSchema } from "./json-schema.js";
 import {
   HTTP_METHODS,
@@ -185,6 +186,10 @@ export interface ServerContext {
    * Cloudflare's instance API, its instance ids this app runtime's own; undefined where the host
    * runs none. */
   workflows?: Readonly<Record<string, Workflow>>;
+  /** The fragment's Workflows started as the platform's jobs (jobs.ts): recorded in the app
+   * runtime's job index as the call's principal's (and agent's), followed and cancelled through
+   * the `Jobs` adapter; undefined where `workflows` is. */
+  jobs?: ServerJobs;
   kv: Kv;
   /** The SQLite storage `kv` lives in, for tables of the fragment's own (a search index,
    * statewalker/statewalker-root#862). Its tables are the instance's: they survive its sleep, and

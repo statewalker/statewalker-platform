@@ -21,6 +21,7 @@
 // the shape of `cloudflare:workers`' (ctx, env, run), so the same code could extend Cloudflare's.
 
 import type { Catalog } from "./catalog.js";
+import type { JobHandle } from "./jobs.js";
 
 /** A duration as Workflows take it: milliseconds, or "<n> <unit>" ("10 seconds", "1 hour"). */
 export type WorkflowDuration = number | `${number} ${string}`;
@@ -100,6 +101,9 @@ export interface Workflow<P = unknown> {
 export interface WorkflowEnv {
   appRuntime: string;
   server(method: string, ...args: unknown[]): Promise<unknown>;
+  /** The platform's job, when the instance was started as one (`ctx.jobs`, jobs.ts): its
+   * progress, log and cancel signal. Undefined for an instance `ctx.workflows` created. */
+  job?: JobHandle;
 }
 
 /** A fragment's Workflow: Cloudflare's `WorkflowEntrypoint` shape, its env the platform's. */
@@ -223,7 +227,8 @@ export const MAX_WORKFLOW_ID = MAX_ID - 34;
 const ENVELOPE = "statewalker.workflow";
 
 interface Envelope {
-  [ENVELOPE]: { fragment: string; workflow: string; appRuntime: string };
+  /** `job`: started as a job of the platform's (`ctx.jobs`). */
+  [ENVELOPE]: { fragment: string; workflow: string; appRuntime: string; job?: true };
   payload: unknown;
 }
 
@@ -233,7 +238,14 @@ interface Envelope {
 export async function openWorkflowEvent<P = unknown>(
   event: WorkflowEvent<unknown>,
 ): Promise<
-  { fragment: string; workflow: string; appRuntime: string; event: WorkflowEvent<P> } | undefined
+  | {
+      fragment: string;
+      workflow: string;
+      appRuntime: string;
+      job?: true;
+      event: WorkflowEvent<P>;
+    }
+  | undefined
 > {
   const sealed = event.payload as Partial<Envelope> | undefined;
   const who = sealed?.[ENVELOPE];
@@ -251,12 +263,14 @@ export async function openWorkflowEvent<P = unknown>(
 }
 
 /** Workflow `binding` as fragment `fragment` of app runtime `appRuntime` reaches its Workflow
- * `workflow`: ids scoped to the runtime, params sealed with whose they are. */
+ * `workflow`: ids scoped to the runtime, params sealed with whose they are; with `job`, the
+ * instances it creates are the platform's jobs (`ctx.jobs`: their run gets `env.job`). */
 export function scopedWorkflow(
   binding: Workflow,
   appRuntime: string,
   fragment: string,
   workflow: string,
+  options: { job?: boolean } = {},
 ): Workflow {
   const scope = workflowScopeOf(appRuntime);
   const checked = async (id: string) => {
@@ -269,7 +283,12 @@ export function scopedWorkflow(
   const seal = async (o: WorkflowCreateOptions = {}): Promise<WorkflowCreateOptions> => ({
     id: await checked(o.id ?? crypto.randomUUID()),
     params: {
-      [ENVELOPE]: { fragment, workflow, appRuntime },
+      [ENVELOPE]: {
+        fragment,
+        workflow,
+        appRuntime,
+        ...(options.job ? { job: true as const } : {}),
+      },
       payload: o.params,
     } satisfies Envelope,
   });
