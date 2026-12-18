@@ -8,10 +8,16 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { activate, ProcessLibrary, RunList, RunView, start } from "../client/client.js";
-import { BreakpointsPanel, DataPanel, HeldEventsPanel, RunToolbar } from "../client/debugger.js";
+import {
+  BreakpointsPanel,
+  DataPanel,
+  HeldEventsPanel,
+  RunToolbar,
+  RunTree,
+} from "../client/debugger.js";
 import {
   DEBUGGER_PANELS,
   EXPLORER_COMPONENTS,
@@ -474,4 +480,89 @@ it("RunView: each instance's files download as a zip or a tar.gz archive, throug
     instance: "root",
     format: "tar.gz",
   });
+});
+
+it("RunToolbar: its acts in the kit's Toolbar, one tab stop and the arrow keys between them", async () => {
+  const { props } = clientWith({ context: live, control: { status: "paused" }, status: "" });
+  render(<RunToolbar {...props} />);
+  const bar = screen.getByRole("toolbar", { name: "Run control" });
+  expect(bar.getAttribute("data-slot")).toBe("toolbar");
+  const buttons = within(bar).getAllByRole("button");
+  expect(buttons.map((b) => b.getAttribute("data-slot"))).toEqual(
+    buttons.map(() => "toolbar-button"),
+  );
+  act(() => bar.focus());
+  expect(document.activeElement).toBe(within(bar).getByRole("button", { name: "Continue" }));
+  fireEvent.keyDown(document.activeElement as Element, { key: "ArrowRight" });
+  await act(() => new Promise((done) => setTimeout(done, 0)));
+  expect(document.activeElement).toBe(within(bar).getByRole("button", { name: "Pause" }));
+});
+
+const runTree = (expanded: string[]) =>
+  clientWith({
+    context: live,
+    status: "",
+    expanded,
+    tree: {
+      process: "Order",
+      instance: "i1",
+      status: "running",
+      groups: [
+        {
+          key: "g1",
+          label: "Item ×2: 1 done",
+          members: [
+            { process: "Item", instance: "i2", status: "done" },
+            { process: "Item", instance: "i3", status: "running" },
+          ],
+        },
+      ],
+    },
+  });
+
+it("RunTree: the run's instances in the kit's Tree, a group expanded by the runtime", () => {
+  const closed = runTree([]);
+  render(<RunTree {...closed.props} />);
+  const tree = screen.getByRole("tree", { name: "Run tree" });
+  expect(tree.getAttribute("data-slot")).toBe("tree");
+  const items = () => within(tree).getAllByRole("treeitem");
+  const [root, group] = items() as [HTMLElement, HTMLElement];
+  expect(items()).toHaveLength(2);
+  expect(root.getAttribute("data-instance")).toBe("i1");
+  expect(root.getAttribute("aria-level")).toBe("1");
+  expect(root.getAttribute("aria-expanded")).toBe("true");
+  expect(group.getAttribute("data-group")).toBe("g1");
+  expect(group.getAttribute("aria-level")).toBe("2");
+  expect(group.getAttribute("aria-expanded")).toBe("false");
+  expect(root.textContent).toContain("Order i1");
+  // a click on the group asks the runtime to expand it; it stays closed until it does
+  fireEvent.click(group.querySelector("[data-slot=tree-item-content]") as Element);
+  expect(action(closed.run)).toEqual({ name: "expand", context: { group: "g1" } });
+  expect(group.getAttribute("aria-expanded")).toBe("false");
+  // Right on the group asks too; Enter on the root picks it
+  act(() => group.focus());
+  fireEvent.keyDown(group, { key: "ArrowRight" });
+  expect(action(closed.run, 1)).toEqual({ name: "expand", context: { group: "g1" } });
+  fireEvent.keyDown(group, { key: "ArrowUp" });
+  expect(document.activeElement).toBe(root);
+  fireEvent.keyDown(root, { key: "Enter" });
+  expect(action(closed.run, 2)).toEqual({ name: "pick", context: { instance: "i1" } });
+});
+
+it("RunTree: an expanded group's members, picked by a click; Left collapses the group", () => {
+  const open = runTree(["g1"]);
+  render(<RunTree {...open.props} />);
+  const items = screen.getAllByRole("treeitem");
+  expect(items.map((i) => i.getAttribute("data-instance") ?? i.getAttribute("data-group"))).toEqual(
+    ["i1", "g1", "i2", "i3"],
+  );
+  const [, group, member] = items as [HTMLElement, HTMLElement, HTMLElement];
+  expect(group.getAttribute("aria-expanded")).toBe("true");
+  expect(member.getAttribute("aria-level")).toBe("3");
+  expect(member.getAttribute("data-status")).toBe("done");
+  fireEvent.click(member.querySelector("[data-slot=tree-item-content]") as Element);
+  expect(action(open.run)).toEqual({ name: "pick", context: { instance: "i2" } });
+  act(() => group.focus());
+  fireEvent.keyDown(group, { key: "ArrowLeft" });
+  expect(action(open.run, 1)).toEqual({ name: "collapse", context: { group: "g1" } });
 });
