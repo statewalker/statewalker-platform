@@ -26,7 +26,11 @@ async function pageOf(browser: Browser, port: number, user: string, scale: numbe
   await page.goto(`http://127.0.0.1:${port}/?runtime=${user}/file-sync`);
   // biome-ignore lint/suspicious/noExplicitAny: the page's window
   await page.evaluate(() => (window as any).pm.booted);
-  await page.locator(".dv-tab", { hasText: "File sync" }).first().waitFor();
+  await page
+    .locator(".dv-tab")
+    .filter({ hasText: /^File sync$/ })
+    .first()
+    .waitFor();
   return page;
 }
 
