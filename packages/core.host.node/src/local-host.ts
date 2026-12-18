@@ -18,12 +18,14 @@
 import { mkdirSync } from "node:fs";
 import {
   type CellRuntime,
-  createCellRuntime,
+  createProjectRuntime,
   DurableObject,
   type DurableObjectStub,
+  loadProjectBindings,
   type OpenCellSql,
   runInDurableObject,
   type SyncSqlDriver,
+  type WranglerConfig,
 } from "@statewalker/cellb";
 import { nodeSqliteOpener } from "@statewalker/cellb/node";
 import { hex, verifyToken } from "@statewalker/core.access";
@@ -32,15 +34,25 @@ import {
   type AlarmPort,
   type ConnectionKind,
   dispatch,
+  FRAGMENT_WORKFLOW,
   FragmentCell,
   type Kind,
   ProfileCell,
   RuntimeCell,
+  runFragmentWorkflow,
 } from "@statewalker/core.app-runtime";
 import { edge } from "@statewalker/core.edge";
-import type { Catalog, HostBindings } from "@statewalker/core.kernel";
+import {
+  type Catalog,
+  type HostBindings,
+  type Workflow,
+  type WorkflowEvent,
+  type WorkflowStep,
+  workflowsOf,
+} from "@statewalker/core.kernel";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
+import { MemFilesApi } from "@statewalker/webrun-files-mem";
 
 export type { Kind };
 
@@ -204,7 +216,16 @@ export function localHost(
       catalog,
       this.env.RUNTIME,
       alarmsOf("fragment", this.ctx as unknown as Ctx),
-      bindings,
+      {
+        ...bindings,
+        // the catalog's Workflows, by binding (each fragment gets its own: core.kernel bindingsOf)
+        workflows: Object.fromEntries(
+          workflows.map((w) => [
+            w.binding,
+            (this.env as unknown as Record<string, unknown>)[w.binding],
+          ]),
+        ) as Record<string, Workflow>,
+      },
     );
   }
 
@@ -221,36 +242,77 @@ export function localHost(
     AUTH_DEV: "1",
     ...extra,
   };
-  let runtime: CellRuntime | undefined = createCellRuntime({
-    worker: {
-      default: { fetch: (request: Request, env: Env) => edge(request, env) },
-      AppRuntimeDO,
-      FragmentDO,
-      ProfileDO,
-    },
-    durableObjects: Object.fromEntries(
-      Object.values(BINDINGS).map(({ binding, className }) => [binding, { className }]),
-    ),
+  const workflows = workflowsOf(catalog);
+  /** The catalog's Workflows' entrypoint: each run is its fragment's declared class. */
+  class FragmentWorkflow {
+    constructor(
+      readonly ctx: unknown,
+      readonly env: Env,
+    ) {}
+    run(event: WorkflowEvent<unknown>, step: WorkflowStep) {
+      return runFragmentWorkflow(catalog, this.env.FRAGMENT, this.ctx, event, step);
+    }
+  }
+  // the Worker's configuration, as an application's wrangler.jsonc would hold it
+  const config: WranglerConfig = {
+    name: "local",
+    compatibility_date: "2026-11-01",
     vars,
-    openSql: sql.opener,
-    // the objects stay in memory until `sleep()`: a connection's hub lives in its object; and
-    // their databases stay open (in memory, a database closed is gone)
-    hibernateAfterMs: false,
-  });
-  const cells = () => {
-    if (!runtime) throw new Error("The host is closed");
-    return runtime;
+    durable_objects: {
+      bindings: Object.values(BINDINGS).map(({ binding, className }) => ({
+        name: binding,
+        class_name: className,
+      })),
+    },
+    workflows: workflows.map((w) => ({
+      binding: w.binding,
+      name: w.workflow,
+      class_name: FRAGMENT_WORKFLOW,
+    })),
   };
-  const env = cells().env as unknown as Env;
-  const stubOf = (kind: Kind, name: string) =>
-    (cells().env[BINDINGS[kind].binding] as { getByName(n: string): DurableObjectStub }).getByName(
-      name,
+  /** The runtime, once CellB has loaded what the configuration needs (its Workflows engine). */
+  let runtime: CellRuntime | undefined;
+  let closed = false;
+  const ready: Promise<CellRuntime> = loadProjectBindings(config).then((loaded) => {
+    if (closed) throw new Error("The host is closed");
+    const project = createProjectRuntime(
+      config,
+      {
+        default: { fetch: (request: Request, env: Env) => edge(request, env) },
+        AppRuntimeDO,
+        FragmentDO,
+        ProfileDO,
+        [FRAGMENT_WORKFLOW]: FragmentWorkflow,
+      },
+      {
+        openSql: sql.opener,
+        files: new MemFilesApi(),
+        bindings: loaded,
+        // the objects stay in memory until `sleep()`: a connection's hub lives in its object;
+        // and their databases stay open (in memory, a database closed is gone)
+        hibernateAfterMs: false,
+      },
     );
-  const call = (kind: Kind, name: string, method: string, args: unknown[]) =>
-    (stubOf(kind, name) as unknown as Stub).call(method, args);
+    if (project.unsupported.length)
+      throw new Error(`CellB does not run: ${project.unsupported.join("; ")}`);
+    runtime = project.runtime;
+    return runtime;
+  });
+  ready.catch(() => {}); // seen by every call that awaits it
+  const cells = async () => {
+    if (closed) throw new Error("The host is closed");
+    return ready;
+  };
+  const envOf = async () => (await cells()).env as unknown as Env;
+  const stubOf = async (kind: Kind, name: string) =>
+    (
+      (await cells()).env[BINDINGS[kind].binding] as { getByName(n: string): DurableObjectStub }
+    ).getByName(name);
+  const call = async (kind: Kind, name: string, method: string, args: unknown[]) =>
+    ((await stubOf(kind, name)) as unknown as Stub).call(method, args);
   /** A runtime's cell, in its object (woken if it sleeps). */
-  const cellOf = (name: string) =>
-    runInDurableObject(stubOf("runtime", name), (o: HostObject) => o.cell as RuntimeCell);
+  const cellOf = async (name: string) =>
+    runInDurableObject(await stubOf("runtime", name), (o: HostObject) => o.cell as RuntimeCell);
   const channels = new Set<MessageChannel>();
   const channel = () => {
     const c = new MessageChannel();
@@ -258,11 +320,16 @@ export function localHost(
     return c;
   };
   return {
-    env,
+    /** The Worker's env: its variables at once, its bindings once the runtime is up. */
+    get env(): Env {
+      return (runtime?.env ?? vars) as unknown as Env;
+    },
+    /** Settles once the runtime is up (every call waits for it by itself). */
+    ready: ready.then(() => undefined),
     api: (kind: Kind, name: string, method: string, ...args: unknown[]) =>
       call(kind, name, method, args),
     /** A request to the edge, as the Worker answers it (no WebSocket upgrades: `connect`). */
-    fetch: (request: Request, peer?: string) => edge(request, env, peer),
+    fetch: async (request: Request, peer?: string) => edge(request, await envOf(), peer),
     /** A session token from the development issuer (POST /auth/dev-login). */
     async login(user: string): Promise<string> {
       const res = await edge(
@@ -270,7 +337,7 @@ export function localHost(
           method: "POST",
           body: JSON.stringify({ user }),
         }),
-        env,
+        await envOf(),
       );
       return ((await res.json()) as { token: string }).token;
     },
@@ -292,7 +359,7 @@ export function localHost(
       name: string,
       kind: ConnectionKind = "runtime",
     ): Promise<Port> {
-      verifyToken(token, env.AUTH_PUBLIC_KEY);
+      verifyToken(token, vars.AUTH_PUBLIC_KEY);
       const cell = await cellOf(name);
       const admitted = cell.admit(token, name, kind);
       if ("status" in admitted)
@@ -312,13 +379,14 @@ export function localHost(
     async runAlarms(now = Date.now()) {
       const due = hostDb.exec("SELECT kind, name FROM alarms WHERE at <= ?", [now]).rows;
       for (const [kind, name] of due)
-        await (stubOf(kind as Kind, String(name)) as unknown as HostObject).fireAlarm();
+        await ((await stubOf(kind as Kind, String(name))) as unknown as HostObject).fireAlarm();
     },
     /** An object's SQL storage ("<kind>:<name>"), as its `ctx.storage.sql` holds it; undefined for
      * an object never woken on this host. For tests that look under the cells. */
     disk(key: string): DoSqlStorage | undefined {
       const [kind, ...rest] = key.split(":") as [Kind, ...string[]];
-      const ns = cells().env[BINDINGS[kind].binding] as { idFromName(n: string): object };
+      if (!runtime) return undefined;
+      const ns = runtime.env[BINDINGS[kind].binding] as { idFromName(n: string): object };
       const driver = sql.driver(`${BINDINGS[kind].className}/${ns.idFromName(rest.join(":"))}`);
       return driver && sqlOf(driver);
     },
@@ -331,19 +399,20 @@ export function localHost(
         c.port2.close();
       }
       channels.clear();
-      cells().hibernateIdle(0);
+      runtime?.hibernateIdle(0);
     },
     /** Stops the host: the objects go and every storage closes (kept in `data`, if given). */
     async close() {
-      if (!runtime) return;
+      if (closed) return;
+      closed = true;
       for (const c of channels) {
         c.port1.close();
         c.port2.close();
       }
       channels.clear();
-      const closing = runtime;
+      const closing = await ready.catch(() => undefined);
       runtime = undefined;
-      await closing.close();
+      await closing?.close();
       hostDb.close();
     },
   };
