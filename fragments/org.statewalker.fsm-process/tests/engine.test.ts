@@ -54,6 +54,15 @@ function instance(d = disk()) {
   };
   const ctx: ServerContext = {
     kv,
+    // the engine keeps nothing in SQL tables of its own
+    storage: {
+      sql: {
+        exec: () => {
+          throw new Error("no SQL storage in this test");
+        },
+      },
+      transaction: (closure) => closure(),
+    },
     appRuntime: "alice/processes",
     envelope: { appRuntime: "alice/processes" },
     access: { check: async (uris) => Object.fromEntries(uris.map((u) => [u, "admin" as const])) },
