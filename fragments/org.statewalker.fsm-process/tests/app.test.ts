@@ -82,14 +82,21 @@ test("a request answered, another declined with a reason", async () => {
     await run(AnswerRequest, { run: approved.run, key: "approved", value: true }),
   ).toMatchObject({ status: "completed" });
   const declined = await run(StartRun, { process: "review", params: { title: "B" } });
+  // a decline needs its reason: an empty one is refused and the run waits on
+  await expect(
+    run(DeclineRequest, { run: declined.run, key: "approved", reason: "" }),
+  ).rejects.toThrow(/reason/i);
+  const waiting = ((await run(ListRuns)) as Json[]).find((r) => r.run === declined.run);
+  expect(waiting.status).toBe("running");
+  expect(waiting.requests).toHaveLength(1);
   const after = await run(DeclineRequest, {
     run: declined.run,
     key: "approved",
     reason: "not this quarter",
   });
-  expect(after.run).toBe(declined.run);
+  expect(after).toMatchObject({ run: declined.run, status: "completed" });
   const listed = ((await run(ListRuns)) as Json[]).find((r) => r.run === declined.run);
-  expect(listed.requests ?? []).toEqual([]);
+  expect(listed.requests).toEqual([]);
 }, 60_000);
 
 test("members by level: a reader sees, a writer starts and cancels only its own, the owner terminates", async () => {
@@ -104,10 +111,10 @@ test("members by level: a reader sees, a writer starts and cancels only its own,
   expect(((await runAs("carol", ListRuns)) as Json[]).length).toBe(2);
   await expect(
     runAs("carol", StartRun, { process: "review", params: { title: "x" } }),
-  ).rejects.toThrow();
+  ).rejects.toThrow(/may not/);
   // bob cancels his own run, not alice's, and terminates none
-  await expect(runAs("bob", CancelRun, { run: mine.run })).rejects.toThrow();
-  await expect(runAs("bob", TerminateRun, { run: bobs.run })).rejects.toThrow();
+  await expect(runAs("bob", CancelRun, { run: mine.run })).rejects.toThrow(/may not/);
+  await expect(runAs("bob", TerminateRun, { run: bobs.run })).rejects.toThrow(/may not/);
   expect(await runAs("bob", CancelRun, { run: bobs.run })).toMatchObject({ status: "cancelled" });
   // the owner terminates
   expect(await run(TerminateRun, { run: mine.run })).toMatchObject({ status: "terminated" });
@@ -124,6 +131,6 @@ test("agents may list, start, answer, decline, cancel and terminate; the views a
   for (const c of [ShowProcesses, ShowRuns, OpenRun]) expect(c.expose ?? [], c.id).toEqual([]);
   const { app } = await processesRuntime();
   expect(await app.call("tools")).toEqual([]);
-  // and an agent's call is checked as its user's: terminate stays the owner's (admin)
+  // terminate is the owner's (admin) whoever calls it
   expect(TerminateRun.access).toBe("admin");
-});
+}, 60_000);
