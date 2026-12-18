@@ -86,8 +86,9 @@ test("a search indexes the wiki first: sections of its Markdown and text files, 
 
 test("the index follows the files: a change re-indexes that file, a deletion drops it", async () => {
   const { h, run } = await wikiRuntime();
+  // the writes started the wiki's background job too: either added them
   const first = await run(Reindex, { wiki: "notes/guide" });
-  expect(first.wikis[0]).toMatchObject({ id: "notes/guide", documents: 2, added: 2 });
+  expect(first.wikis[0]).toMatchObject({ id: "notes/guide", documents: 2, updated: 0 });
   // nothing changed: nothing read again
   expect((await run(Reindex, { wiki: "notes/guide" })).wikis[0]).toMatchObject({
     added: 0,
