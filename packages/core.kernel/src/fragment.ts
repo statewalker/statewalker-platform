@@ -335,6 +335,9 @@ export interface SettingSpec {
   choices?: readonly Choice[] | ((workspace: Workspace) => Promise<readonly Choice[]>);
   /** Lower first within its group; then by contribution order. */
   order?: number;
+  /** The keys it was stored under before a rename (local, like `key`): a scope with no value
+   * under `key` reads the first of them that has one, and the next write there moves it. */
+  was?: readonly string[];
 }
 
 export interface Choice {

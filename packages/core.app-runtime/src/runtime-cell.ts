@@ -2130,15 +2130,39 @@ export class RuntimeCell {
       const slash = key.indexOf("/");
       return catalog.fragments.get(key.slice(0, slash))?.settings?.[key.slice(slash + 1)];
     };
-    const setUser = (key: string, value: unknown) =>
-      profile().call("setSetting", [key, value]) as Promise<void>;
-    const put = (kvKey: string, value: unknown) =>
-      value == null ? kv.delete(kvKey) : kv.put(kvKey, value);
+    // A renamed setting's old keys (its spec's `was`, #291): a scope with no value under the key
+    // reads the first of them that has one; a write there moves the value to the key.
+    const keysOf = (key: string): [string, ...string[]] => {
+      const was = registry.settings().settings.find((s) => s.key === key)?.was;
+      if (!was?.length) return [key];
+      const id = key.slice(0, key.indexOf("/"));
+      return [key, ...was.map((w) => `${id}/${w}`)];
+    };
+    const firstOf = async (key: string, read: (key: string) => unknown) => {
+      for (const k of keysOf(key)) {
+        const value = await read(k);
+        if (value !== undefined) return value;
+      }
+      return undefined;
+    };
+    const getUser = (key: string) => firstOf(key, (k) => profile().call("getSetting", [k]));
+    const setUser = async (key: string, value: unknown) => {
+      const [own, ...old] = keysOf(key);
+      await profile().call("setSetting", [own, value]);
+      for (const k of old) await profile().call("setSetting", [k, null]);
+    };
+    const put = (prefix: string, key: string, value: unknown) => {
+      const [own, ...old] = keysOf(key);
+      if (value == null) kv.delete(`${prefix}${own}`);
+      else kv.put(`${prefix}${own}`, value);
+      for (const k of old) kv.delete(`${prefix}${k}`);
+    };
+    const get = (prefix: string, key: string) => firstOf(key, (k) => kv.get(`${prefix}${k}`));
     const workspaceSettings: SettingsApi = {
       async resolve(key) {
-        const own = kv.get(`settings/workspace/${key}`);
+        const own = await get("settings/workspace/", key);
         if (own !== undefined) return { value: own, from: "workspace" };
-        const fromProfile = await profile().call("getSetting", [key]);
+        const fromProfile = await getUser(key);
         if (fromProfile !== undefined) return { value: fromProfile, from: "profile" };
         if (app.settings?.[key] !== undefined)
           return { value: app.settings[key], from: "application" };
@@ -2154,15 +2178,15 @@ export class RuntimeCell {
           return setUser(key, value);
         }
         if (scope !== "workspace") throw new Error(`No ${scope} here: set it on a ${scope}`);
-        put(`settings/workspace/${key}`, value);
+        put("settings/workspace/", key, value);
       },
       async inspect(key) {
         return {
           default: fragmentDefault(key),
           application: app.settings?.[key],
           feature: features.find((f) => f.settings?.[key] !== undefined)?.settings?.[key],
-          user: await profile().call("getSetting", [key]),
-          workspace: kv.get(`settings/workspace/${key}`),
+          user: await getUser(key),
+          workspace: await get("settings/workspace/", key),
         };
       },
     };
@@ -2180,7 +2204,7 @@ export class RuntimeCell {
         const name = (handle as unknown as { name: string }).name;
         const settings: SettingsApi = {
           async resolve(key) {
-            const own = kv.get(`settings/mount/${name}/${key}`);
+            const own = await get(`settings/mount/${name}/`, key);
             return own !== undefined
               ? { value: own, from: "mount" }
               : workspaceSettings.resolve(key);
@@ -2189,13 +2213,13 @@ export class RuntimeCell {
           async set(key, value, scope = "mount", options) {
             // "project" on a mount: its own settings, as before; removed after the next release
             if (scope === "mount" || scope === "project")
-              put(`settings/mount/${name}/${key}`, value);
+              put(`settings/mount/${name}/`, key, value);
             else await workspaceSettings.set(key, value, scope, options);
           },
           async inspect(key) {
             return {
               ...(await workspaceSettings.inspect(key)),
-              mount: kv.get(`settings/mount/${name}/${key}`),
+              mount: await get(`settings/mount/${name}/`, key),
             };
           },
         };

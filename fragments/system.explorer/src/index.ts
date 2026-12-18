@@ -47,12 +47,19 @@ const settings = () => [
   }),
   own({
     key: "show-hidden",
+    was: ["showHidden"],
     group: "files.explorer",
     title: "Show hidden files",
     description: "Names that start with a dot",
     type: "boolean",
   }),
-  own({ key: "folders-first", group: "files.explorer", title: "Folders first", type: "boolean" }),
+  own({
+    key: "folders-first",
+    was: ["foldersFirst"],
+    group: "files.explorer",
+    title: "Folders first",
+    type: "boolean",
+  }),
 ];
 
 export default defineFragment({

@@ -29,6 +29,7 @@ const settings = () => [
   }),
   own({
     key: "copy-buttons",
+    was: ["copyButtons"],
     group: "notes",
     title: "Copy buttons",
     description: "A Copy button on each note",
