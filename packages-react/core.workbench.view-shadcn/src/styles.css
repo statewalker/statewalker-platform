@@ -610,6 +610,17 @@
   min-height: 16rem;
 }
 
+/* A text field in a view grows with its row up to a readable width, however wide the panel. */
+[data-surface] [data-slot="field"] {
+  max-width: 36rem;
+}
+
+/* The workbench's menu surface in the header: no gap for the surface's empty trailing parts
+   (refusal, transfers, preview), so the menubar lines up with the brand. */
+header > [data-surface] {
+  gap: 0;
+}
+
 /* Touch screens (statewalker/statewalker-root#635): every button and menu entry at least 44 px
    on each side, the menus without keyboard shortcuts (no keyboard to press them on), and no
    callout on a long press (the page's own context menu opens instead). Tree rows are positioned

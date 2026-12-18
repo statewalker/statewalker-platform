@@ -25,7 +25,7 @@ export const views = (f: Link) => [
     components: () => [
       column("root", ["title", "form", "message", "count"]),
       text("title", bind("/title"), "h4"),
-      row("form", ["name", "greet"]),
+      row("form", ["name", "greet"], { align: "end" }),
       field("name", bind("/labels/name"), bind("/name")),
       ...act("greet", bind("/labels/greet"), "greet", {}, "primary"),
       text("message", bind("/message")),
