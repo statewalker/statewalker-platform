@@ -197,6 +197,9 @@ test("travels back on the registered run's timeline, and restarts from there", a
   const second = d.panel("history").entries[1];
   await d.act("history", "seek", { stamp: second.stamp });
   await t.until(() => d.panel("toolbar").context.cursor !== undefined);
+  // the other panels reload after the action, each on its own (views.ts `refresh`): the data
+  // panel may still show the run before the seek when the toolbar has its cursor
+  await t.until(() => d.panel("data")?.instance?.path?.[0] === "DocSite");
   expect(d.panel("data").instance.path[0]).toBe("DocSite");
   // a new alternative: one more branch of the run's repository, its agents replaying
   const before = new Set(t.stub.surfaceIds());
