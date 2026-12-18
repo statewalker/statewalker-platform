@@ -54,6 +54,9 @@
     "@statewalker/db-sqlite-do": "catalog:"
   },
   "devDependencies": {
+    "@statewalker/fragment.markdown": "workspace:^",
+    "@statewalker/fragment.search": "workspace:^",
+    "@statewalker/fragment.wiki": "workspace:^",
     "@types/node": "catalog:",
     "rimraf": "catalog:",
     "tsdown": "catalog:",

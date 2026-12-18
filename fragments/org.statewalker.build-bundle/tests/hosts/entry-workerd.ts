@@ -13,5 +13,5 @@ import { bundleTestApp, FRAGMENTS } from "../app-catalog.js";
 useEsbuild(esbuildFrom({ wasmModule: wasmModule as WebAssembly.Module }));
 
 const worker = runtimeWorker(newCatalog([bundleTestApp], FRAGMENTS));
-export const { AppRuntimeDO, FragmentDO, ProfileDO } = worker;
+export const { AppRuntimeDO, FragmentDO, ProfileDO, RuntimeEntrypoint } = worker;
 export default worker.default;

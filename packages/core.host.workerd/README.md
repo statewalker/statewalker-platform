@@ -21,12 +21,12 @@ import { runtimeWorker } from "@statewalker/core.host.workerd/worker";
 import { catalog } from "../../apps/catalog.ts";
 
 const worker = runtimeWorker(catalog);
-export const { AppRuntimeDO, FragmentDO, ProfileDO } = worker;
+export const { AppRuntimeDO, FragmentDO, ProfileDO, RuntimeEntrypoint } = worker;
 export default worker.default;
 ```
 
-This is an application's `src/hosts/entry-workerd.ts`; its build calls `cloudflareConfig` for the Cloudflare deployment.
+This is an application's `src/hosts/entry-workerd.ts`; its build calls `cloudflareConfig` for the Cloudflare deployment. On Cloudflare each fragment Worker reaches its app runtime through a service binding back (`RUNTIME_SERVICE`, the `RuntimeEntrypoint` export). That binding answers only the instance's access checks and events, so `ctx.access.check` and `ctx.emit` behave as on the other hosts. A fragment instance with no runtime to ask answers no access for a caller, never all of it (#428).
 
 ## Test
 
-`tests/workers.test.ts`: the runtime Worker, a fragment's Worker, and the Cloudflare configurations from the catalog, over the stand-ins in `tests/cloudflare-workers.ts`. More in `apps/files/tests/cloudflare.test.ts`. `pnpm test`.
+`tests/workers.test.ts`: the runtime Worker, a fragment's Worker, and the Cloudflare configurations from the catalog; `tests/fragment-access.test.ts`: search, wiki and markdown on a fragment Worker, a caller's access checks and events over the binding back, fail closed without it; over the stand-ins in `tests/cloudflare-workers.ts`. More in `apps/files/tests/cloudflare.test.ts`. `pnpm test`.
