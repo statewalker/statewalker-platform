@@ -482,6 +482,9 @@ export class RuntimeCell {
     while (queue.length) {
       const id = queue.shift() as string;
       for (const token of catalog.fragments.get(id)?.requires ?? []) {
+        // the runtime's own (settings, views…): no fragment is required for it, even one that
+        // also provides it (system.files gives resources their projects' settings)
+        if (RUNTIME_PROVIDED.has(token.id)) continue;
         if (provided.has(token.id)) {
           const by = required.get(this.#providerAmong(token.id, required) ?? "");
           if (by && !by.includes(id)) by.push(id);

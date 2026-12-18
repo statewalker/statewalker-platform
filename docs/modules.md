@@ -109,7 +109,8 @@ registry. It holds no host code.
 **Provides.** `.`: `RuntimeCell`, `FragmentCell`, `ProfileCell`, `Env`; `dispatch`, `METHODS`,
 `isKind`, `isPublic`, `runtimePrefix`, `runtimeRoute`, `apiPath`, `contentPath`,
 `connectionPath`, `connectionOf`; `RuntimeViews`,
-`registerFilesBackend`, `filesBackends`, `openFiles`, `PageFilesHub`, `sqlKv`, `dropTables`.
+`registerFilesBackend`, `filesBackends`, `openFiles`, `registerFilesWatcher`, `filesWatchers`,
+`watchFiles`, `PageFilesHub`, `sqlKv`, `dropTables`.
 `./page`: the page's end of its storage connection (`servePageFiles`, `socketPort`,
 `VaultResponder`). `./testing`: `Subscriber`, a test client of the view hub.
 **Requires.** `core.kernel`, `core.access`; `db-sqlite-do`, `webrun-files`,
@@ -153,7 +154,7 @@ stand-ins for Durable Object storage, for development servers and tests.
 
 **Provides.** `.`: `localHost(catalog, { debug, storage, env })` with `fetch`, `login`, `connect`,
 `connectWith`, `api`, `sleep`, `alarms`, `runAlarms`. `./backends`: registers the `node` files
-backend.
+backend and its watcher (`fs.watch`, recursive).
 **Requires.** `core.app-runtime`, `core.edge`, `core.kernel`, `core.access`; `db-sqlite-do`,
 `webrun-files-node`, `webrun-biscuit`.
 
@@ -185,7 +186,7 @@ application starts it with one call.
 
 **Provides.** `./worker`: `serveBrowserHost({ name })` (its OPFS pool `<name>`, its files
 `<name>-files`; it answers the page's requests and relays its connections), `storageOf`. `.`:
-`folderHandles`. `./backends`: registers `opfs` and `local`.
+`folderHandles`. `./backends`: registers `opfs` and `local`, watched with `FileSystemObserver` where the browser has it.
 **Requires.** `core.app-runtime`, `core.access`, `webrun-files-browser`, `webrun-biscuit`; for
 `./worker` `cellb` and `@sqlite.org/sqlite-wasm`; a browser or Dedicated Worker.
 
@@ -265,7 +266,7 @@ applications list `.` in their catalog. "Requires" names the fragments and runti
 |---|---|---|---|---|
 | `system.l10n` | The runtime's language and the `L10n` adapter that translates every fragment's keys from the bundles fragments and sidecars contribute. | `L10n`, `LOCALE_SETTING`, `DEFAULT_LOCALE` (`./api`) | `Settings` | `./api`: `system.workbench`, `system.files`, `system.explorer`, `system.s3` and 9 `org.statewalker.*`; `.`: both apps |
 | `system.workbench` | The workbench and settings view objects; dialogs and notifications through the `Workbench` adapter; theme and language picker; the status and activity bars. No client half: the page draws it. | `Workbench`, `WORKBENCH_VIEW`, `SETTINGS_VIEW`, `STATUSBAR`, `ACTIVITYBAR` (`./api`) | `system.l10n`; `Views`, `Settings` | `./api`: `core.workbench.view-shadcn`, `system.files`, `system.explorer`, `system.s3`, `org.statewalker.assistant`, `.notes`, `.sandbox`; `.`: both apps |
-| `system.files` | The storage behind resources (a `FilesApi` per project, served from its instance), every files command, the `Text` view and the fallback text editor (its client half); `./code-editor` is CodeMirror for other client halves. | `ProjectFiles`, `FileContent`, `FileSelection`, `Text`, `OpenResource` (`./api`); `./code-editor` | `system.l10n`, `system.workbench`, `core.access`; `Settings`, `Views` | `./api`: `system.explorer`, `system.s3`, `org.statewalker.image`, `.javascript`, `.markdown`, `.pdf`, `.portable-text`; `./code-editor`: `org.statewalker.markdown`, `.notes`; `.`: `apps/platform-model` |
+| `system.files` | The storage behind resources (a `FilesApi` per project, served from its instance), every files command, the `Text` view and the fallback text editor (its client half); the project change stream (runtime writes, hosts' watchers, scans); projects found by `.project/manifest.json`, their natures (contributed by fragments as detectors) and their settings scope; `./code-editor` is CodeMirror for other client halves. | `ProjectFiles`, `FileContent`, `FileSelection`, `Text`, `OpenResource`, `ProjectChanges`, `ProjectsOf`, `Nature` (`./api`); `./code-editor` | `system.l10n`, `system.workbench`, `core.access`; `Settings`, `Views` | `./api`: `system.explorer`, `system.s3`, `org.statewalker.image`, `.javascript`, `.markdown`, `.pdf`, `.portable-text`; `./code-editor`: `org.statewalker.markdown`, `.notes`; `.`: `apps/platform-model` |
 | `system.explorer` | The projects' files as tree view objects, file panels, properties and the mounts table, with their menus and keys; its client half draws them. | `FileSelection` (an adapter of `system.files`), `TITLE_MENU` (`./api`) | `system.files`, `system.workbench`, `system.l10n`; client half: `core.workbench.view-shadcn`, `core.page.browser`, `core.host.browser`, `ui.view.shadcn` | `./api`: `system.s3`; `.`: `apps/platform-model` |
 | `system.peers` | Which peers of an HTTPeers mesh may reach a runtime: the `Peers` adapter from a list its own instance keeps (peer ids, or `*`), and the admin commands that change it; `./host` is the HTTPeers transport. | `Expose`, `Unexpose`, `ListPeers`, `ANY_PEER` (`./api`); `./host` | `core.edge-peers` | `./api` and `./host`: `apps/platform-model` (tests); `.`: `apps/platform-model` (catalog only) |
 | `system.s3` | S3 buckets mounted as projects' files: the connections, their page and dialog; `./backend` is the `s3` files backend. | `./backend` | `system.files`, `system.explorer`, `system.workbench`, `system.l10n`, `core.app-runtime` | `./backend`: `apps/platform-model`'s `src/hosts/backends.ts`; `.`: `apps/platform-model` |
