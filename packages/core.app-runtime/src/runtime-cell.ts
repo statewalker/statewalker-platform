@@ -270,8 +270,10 @@ function mountsAndProjects(o: {
 /** Answers a client frame the runtime does not serve (it names what its user may not read) with
  * the refusal a command gets, "Not found" (404, the same for hidden and missing), so the client
  * that waits on it is answered: an action's outcome (its status on the surface, and the response
- * to its actionId), or a write's response (#365). Other frames are dropped. */
-function refuseFrame(port: Port, data: unknown) {
+ * to its actionId), or a write's response (#365). A frame on a surface its user may not see is
+ * answered as one on a surface that is not there (`serve`'s "gone"), so a hidden surface and a
+ * missing one look the same. Other frames are dropped. */
+function refuseFrame(port: Port, data: unknown, visible: (uri: string) => boolean) {
   let frame: unknown = data;
   try {
     if (typeof data === "string") frame = JSON.parse(data);
@@ -280,14 +282,27 @@ function refuseFrame(port: Port, data: unknown) {
   }
   const f = frame as {
     action?: { surfaceId?: unknown; name?: unknown; metadata?: { extensions?: unknown } };
-    callAgentFunction?: { functionCallId?: unknown };
+    callAgentFunction?: { functionCallId?: unknown; surfaceId?: unknown };
   };
+  const hiddenSurface = (surfaceId: unknown) => urisIn(surfaceId).some((uri) => !visible(uri));
   const error = { code: "not-found", message: "Not found" };
   const send = (out: Parameters<typeof sendFrame>[1]) => sendFrame(port, out);
   if (f.action) {
     const { surfaceId, name, metadata } = f.action;
     const ext = (metadata?.extensions ?? {}) as Record<string, { actionId?: unknown } | undefined>;
     const actionId = ext[PROFILE_KEY]?.actionId;
+    if (hiddenSurface(surfaceId)) {
+      // as `serve` answers an action on a surface it does not show
+      if (typeof actionId === "string" && actionId)
+        send({
+          version: A2UI_VERSION,
+          agentFunctionResponse: {
+            functionCallId: actionId,
+            error: { code: "gone", message: `no action ${String(name)}` },
+          },
+        });
+      return;
+    }
     if (typeof surfaceId === "string" && typeof name === "string")
       send({
         version: A2UI_VERSION,
@@ -306,7 +321,12 @@ function refuseFrame(port: Port, data: unknown) {
   } else if (typeof f.callAgentFunction?.functionCallId === "string")
     send({
       version: A2UI_VERSION,
-      agentFunctionResponse: { functionCallId: f.callAgentFunction.functionCallId, error },
+      agentFunctionResponse: {
+        functionCallId: f.callAgentFunction.functionCallId,
+        error: hiddenSurface(f.callAgentFunction.surfaceId)
+          ? { code: "gone", message: "gone" }
+          : error,
+      },
     });
 }
 
@@ -841,7 +861,8 @@ export class RuntimeCell {
     port.addEventListener("message", (e) => {
       // a frame naming what its user may not read (an action on a hidden file) is not served:
       // it is refused as a command is, naming nothing (#365)
-      if (token && !this.#mayReceive(token, e.data)) return refuseFrame(port, e.data);
+      if (token && !this.#mayReceive(token, e.data))
+        return refuseFrame(port, e.data, this.#frameAccess(token) ?? (() => true));
       if (deliver) deliver(e);
       else queued.push(e);
     });
