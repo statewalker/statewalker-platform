@@ -105,7 +105,7 @@ describe("members", () => {
 
 describe("agents", () => {
   test("an agent reads what its user reads, and no more", async () => {
-    const { h, alice, bob, ok, run, a } = await twoVersions();
+    const { h, alice, bob, ok, run, a, b } = await twoVersions();
     const mine = asAgent(alice, "assistant");
     const { versions } = await ok<{ versions: Version[] }>(mine, ListVersions, { uri: DOC });
     expect(versions).toHaveLength(2);
@@ -120,6 +120,15 @@ describe("agents", () => {
     expect(parts.parts.map((p) => p.path)).not.toContain("word/media/image1.png");
     const hers = await ok<{ parts: PartInfo[] }>(alice, ListParts, { uri: DOC });
     expect(hers.parts.map((p) => p.path)).toContain("word/media/image1.png");
-    await ok(mine, DownloadVersion, { uri: DOC, id: a });
+    // it rebuilds the version without the picture, not the one with it
+    await ok(mine, ReconstructVersion, { uri: DOC, id: a, to: "resource://p/copy.docx" });
+    const refused = await run(mine, ReconstructVersion, {
+      uri: DOC,
+      id: b,
+      to: "resource://p/copy2.docx",
+    });
+    expect(refused.status).toBe(403);
+    // a page's download is no agent's tool (statewalker-platform#363)
+    expect((await run(mine, DownloadVersion, { uri: DOC, id: a })).status).toBe(403);
   });
 });
