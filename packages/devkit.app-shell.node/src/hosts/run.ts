@@ -31,6 +31,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { hex } from "@statewalker/core.access";
 import { connectionPath, type Port, socketPort } from "@statewalker/core.app-runtime";
+import { workerdConfig } from "@statewalker/core.host.workerd";
 import { type Catalog, hostingOf } from "@statewalker/core.kernel";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import type { Browser, Page } from "playwright-core";
@@ -200,37 +201,23 @@ async function runNode(app: HostApp, scenario: Scenario) {
 async function runWorkerd(app: HostApp, scenario: Scenario) {
   const data = freshData(app.root, "workerd");
   await app.buildWorkerd();
-  const modules = [`(name = "worker.js", esModule = embed "worker.js")`];
-  const ns = ["AppRuntimeDO", "FragmentDO", "ProfileDO"];
   mkdirSync(`${app.root}workerd`, { recursive: true });
-  writeFileSync(
-    `${app.root}workerd/config.capnp`,
-    `using Workerd = import "/workerd/workerd.capnp";
-const config :Workerd.Config = (
-  services = [ (name = "app", worker = .app), (name = "disk", disk = (path = "${data}", writable = true)),
-               # the S3 endpoint of the tests is on this machine: the default "internet" allows public only
-               (name = "internet", network = (allow = ["public", "private", "local"])) ],
-  sockets = [ (name = "http", address = "127.0.0.1:8799", http = (), service = "app") ],
-);
-const app :Workerd.Worker = (
-  modules = [ ${modules.join(",\n    ")} ],
-  compatibilityDate = "2026-11-01",
-  durableObjectNamespaces = [ ${ns.map((c) => `(className = "${c}", uniqueKey = "${app.name}-${c}", enableSql = true)`).join(", ")} ],
-  durableObjectStorage = (localDisk = "disk"),
-  bindings = [ (name = "RUNTIME", durableObjectNamespace = "AppRuntimeDO"),
-               (name = "FRAGMENT", durableObjectNamespace = "FragmentDO"),
-               (name = "PROFILE", durableObjectNamespace = "ProfileDO"),
-               # the scenario inspects the Durable Objects through the debug routes
-               (name = "DEBUG_API", text = "1"),
-               ${Object.entries(authVars())
-                 .map(([name, value]) => `(name = "${name}", text = "${value}")`)
-                 .join(",\n               ")} ],
-);
-`,
-  );
+  const { capnp, args, disks } = workerdConfig({
+    name: app.name,
+    modules: [{ name: "worker.js", esModule: "worker.js" }],
+    compatibilityDate: "2026-11-01",
+    address: "127.0.0.1:8799",
+    data,
+    // the S3 endpoint of the tests is on this machine: the default "internet" allows public only
+    network: ["public", "private", "local"],
+    // the scenario inspects the Durable Objects through the debug routes
+    vars: { DEBUG_API: "1", ...authVars() },
+  });
+  for (const disk of disks) mkdirSync(disk, { recursive: true });
+  writeFileSync(`${app.root}workerd/config.capnp`, capnp);
   // workerd is the application's dependency: resolved from its package.json
   const bin = createRequire(`${app.root}package.json`).resolve("workerd/bin/workerd");
-  await runServer(scenario, "workerd", 8799, bin, ["serve", `${app.root}workerd/config.capnp`]);
+  await runServer(scenario, "workerd", 8799, bin, args(`${app.root}workerd/config.capnp`));
 }
 
 /**

@@ -120,3 +120,39 @@ test("the Cloudflare configuration binds a Worker Loader only on the Worker of a
   expect(of(plain.id)?.worker_loaders).toBeUndefined();
   expect(config.runtime.worker_loaders).toBeUndefined();
 });
+
+// Workflows on Cloudflare (statewalker/statewalker-root#877): a Workflow runs where its class is
+// exported, a fragment's server module, so its fragment's Worker declares it; its name is
+// prefixed with that Worker's, as Workflow names are an account's.
+test("the Cloudflare configurations declare a fragment's Workflows in its Worker", () => {
+  const exporter = defineFragment({
+    id: "org.example.export",
+    version: "1.0.0",
+    server: { ping: () => "pong" },
+    contributes: () => [],
+  });
+  const config = cloudflareConfig(newCatalog([], [notes, exporter]), {
+    prefix: "pm",
+    compatibilityDate: "2026-11-01",
+    workflows: { [exporter.id]: [{ binding: "EXPORT", name: "export", className: "Export" }] },
+  });
+  expect(config.fragments.find((f) => f.id === exporter.id)?.config.workflows).toEqual([
+    { binding: "EXPORT", name: "pm-org-example-export-export", class_name: "Export" },
+  ]);
+  expect(config.runtime.workflows).toBeUndefined();
+  // a fragment with no Worker (no server half), or a name Cloudflare refuses, is an error
+  expect(() =>
+    cloudflareConfig(newCatalog([], [notes]), {
+      prefix: "pm",
+      compatibilityDate: "2026-11-01",
+      workflows: { [notes.id]: [{ binding: "X", name: "x", className: "X" }] },
+    }),
+  ).toThrow(/no Worker/);
+  expect(() =>
+    cloudflareConfig(newCatalog([], [exporter]), {
+      prefix: "pm",
+      compatibilityDate: "2026-11-01",
+      workflows: { [exporter.id]: [{ binding: "X", name: "a b", className: "X" }] },
+    }),
+  ).toThrow(/Workflow name/);
+});
