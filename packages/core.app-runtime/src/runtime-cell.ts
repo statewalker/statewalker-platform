@@ -2330,7 +2330,22 @@ export class RuntimeCell {
         update: async (id: string, fields: Record<string, unknown>) =>
           this.#hubNow().update(id, fields),
         connections: (user?: string) => this.#hubObject?.connectionsOf(user) ?? 0,
-        members: () => this.#hubObject?.members() ?? [],
+        // what each member may see, under every token their connections hold: the tokens stay
+        // here, never handed to a fragment (#415)
+        members: () =>
+          (this.#hubObject?.members() ?? []).map(({ user, callers }) => {
+            const of = callers.map((caller) => {
+              try {
+                return this.#callerAccess(caller);
+              } catch {
+                return () => "hidden" as const;
+              }
+            });
+            return {
+              user,
+              sees: (uri: string) => of.length > 0 && of.every((at) => at(uri) !== "hidden"),
+            };
+          }),
       }),
     });
 

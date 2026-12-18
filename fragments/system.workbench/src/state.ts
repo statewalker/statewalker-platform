@@ -13,7 +13,7 @@
 // timeouts; pending dialogs live in memory (a runtime put to sleep forgets them).
 
 import type { Workspace } from "@statewalker/core.kernel";
-import { Access, Views } from "@statewalker/core.kernel";
+import { Views } from "@statewalker/core.kernel";
 import {
   type DialogAnswer,
   type DialogSpec,
@@ -122,27 +122,11 @@ export class WorkbenchState implements WorkbenchApi {
     }
   }
 
-  /** The members served now (or `only`), each seeing what every token of theirs sees: a member
-   * with no token, or one that no longer holds, sees nothing. */
+  /** The members served now (or `only`), each seeing what every token of theirs sees (the
+   * runtime's view hub decides; their tokens stay there). */
   #members(only?: string): Member[] {
-    const ws = this.#workspace;
-    const served = ws.require(Views).members?.() ?? [];
-    const access = ws.registry.has(Access.id) ? ws.require(Access) : undefined;
-    return served
-      .filter((m) => only === undefined || m.user === only)
-      .map(({ user, callers }) => {
-        const of = callers.map((caller) => {
-          try {
-            return access ? access.of({ caller }) : () => "admin" as const;
-          } catch {
-            return () => "hidden" as const;
-          }
-        });
-        return {
-          user,
-          sees: (uri: string) => of.length > 0 && of.every((at) => at(uri) !== "hidden"),
-        };
-      });
+    const served = this.#workspace.require(Views).members?.() ?? [];
+    return served.filter((m) => only === undefined || m.user === only);
   }
 
   /** A member's own notifications (their dialogs view shows them). */

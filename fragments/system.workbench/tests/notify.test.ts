@@ -76,3 +76,13 @@ test("a member's notification: its button runs as them, closing it closes theirs
   // alice's own stays, and she cannot close bob's (his view is not hers to act on)
   expect(notes(alice, dialogsView("alice"))).toHaveLength(1);
 });
+
+test("a member's button that fails tells that member alone", async () => {
+  const { app, alice, bob, notes } = await members();
+  await app.run(NotifyTo, { message: "to bob", user: "bob" });
+  await bob.until(() => notes(bob, dialogsView("bob")).length === 1);
+  await bob.act(dialogsView("bob"), "run", { command: "test.notifier/missing" });
+  await bob.until(() => notes(bob, dialogsView("bob")).some((n) => n.level === "error"));
+  expect(notes(alice, WORKBENCH_VIEW)).toEqual([]);
+  expect(notes(bob, WORKBENCH_VIEW)).toEqual([]);
+});
