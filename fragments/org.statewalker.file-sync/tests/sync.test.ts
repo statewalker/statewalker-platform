@@ -5,6 +5,7 @@
 // left for a person, never overwritten. Who may sync what: only the share's peer, only with its
 // grant, only what its mode allows, and nothing once the share ends.
 
+import { GetStatus } from "@statewalker/fragment.git/api";
 import { afterEach, expect, test } from "vitest";
 import { Join, ListSync, ServeRead, ShareProject, Sync, Unshare } from "../src/api.js";
 import { type Machine, mesh } from "./app.js";
@@ -150,4 +151,54 @@ test("only the owner shares; no command but the list is an agent's", async () =>
   ).rejects.toThrow();
   const tools = ((await alice.call("tools")) as { name: string }[]).map((t) => t.name);
   expect(tools.filter((t) => t.includes("file-sync"))).toEqual(["org_statewalker_file-sync__list"]);
+});
+
+// A git pack carries whole trees and their history: per-path rules cannot hold inside one. So a
+// pull needs the whole project readable by the peer, and a push the whole project writable, and
+// the paths a push brings are checked again before any ref moves.
+
+const head = async (who: Machine, project: string) =>
+  ((await who.run(GetStatus, { project })) as { head?: string }).head;
+
+test("a folder that hides a path from the peer cannot be shared, nor pulled once a rule hides one", async () => {
+  const m = await mesh();
+  stop = m.stop;
+  const { alice, bob } = m;
+  await alice.write(`${SHARED}/a.md`, "a\n");
+  await alice.write(`${SHARED}/secret/key.txt`, "k\n");
+  await alice.call("setRules", [{ path: `${SHARED}/secret`, mode: "hidden" }]);
+  await expect(alice.run(ShareProject, { project: SHARED, peer: "peer-bob" })).rejects.toThrow(
+    /hides|may not read/,
+  );
+  // shared while nothing is hidden; a rule made later refuses the next pull
+  await alice.call("setRules", []);
+  const { link } = (await alice.run(ShareProject, { project: SHARED, peer: "peer-bob" })) as {
+    link: string;
+  };
+  await bob.run(Join, { link, project: JOINED });
+  await alice.write(`${SHARED}/secret/key.txt`, "k2\n");
+  await alice.call("setRules", [{ path: `${SHARED}/secret`, mode: "hidden" }]);
+  await expect(sync(bob)).rejects.toThrow();
+  expect(await bob.read(`${JOINED}/secret/key.txt`)).toBe("k\n");
+});
+
+test("a push needs the whole folder writable; a pushed path the peer may not write is rejected, refs unchanged", async () => {
+  const { alice, bob, link } = await shared();
+  await bob.run(Join, { link, project: JOINED });
+  const before = await head(alice, SHARED);
+  // a read-only path that holds a file: no push at all
+  await alice.write(`${SHARED}/fixed.md`, "fixed\n");
+  await sync(bob);
+  await alice.call("setRules", [{ path: `${SHARED}/fixed.md`, mode: "read" }]);
+  await bob.write(`${JOINED}/b.md`, "b\n");
+  await expect(sync(bob)).rejects.toThrow(/push/i);
+  await expect(alice.read(`${SHARED}/b.md`)).rejects.toThrow();
+  // a read-only path that holds nothing yet: the pushed tree's paths are checked before the refs
+  await alice.call("setRules", [{ path: `${SHARED}/locked`, mode: "read" }]);
+  const now = await head(alice, SHARED);
+  expect(now).not.toBe(before);
+  await bob.write(`${JOINED}/locked/x.md`, "x\n");
+  await expect(sync(bob)).rejects.toThrow(/push was refused: refs\/heads\/main rejected/);
+  expect(await head(alice, SHARED)).toBe(now);
+  await expect(alice.read(`${SHARED}/locked/x.md`)).rejects.toThrow();
 });

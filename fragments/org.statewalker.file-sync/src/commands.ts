@@ -36,7 +36,7 @@ import {
 } from "./api.js";
 import { randomId, sha256 } from "./bytes.js";
 import { parseRemote } from "./mesh.js";
-import { serve } from "./serve.js";
+import { assertWholeProject, serve } from "./serve.js";
 import type { Link, StoredJoin, StoredShare } from "./server.js";
 import { showSync } from "./views.js";
 
@@ -152,7 +152,8 @@ export const commands = (f: Link, mesh: () => MeshLink | undefined) => [
       if (scope.runtime.principal({ caller: scope.caller }).agent !== undefined)
         throw new AuthError(403, "An agent shares nothing");
       const name = String(project);
-      projectOf(scope, name);
+      // the grant is the caller's token narrowed: the whole folder must be theirs to send
+      await assertWholeProject(scope, projectOf(scope, name), mode);
       await scope.runtime.run(Init, { project: name });
       await scope.runtime.run(Expose, { peer: to });
       const allowed = mode === "write" ? [ServeRead.id, ServeWrite.id] : [ServeRead.id];
