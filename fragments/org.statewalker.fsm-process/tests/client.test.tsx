@@ -124,7 +124,7 @@ it("registers the explorer's components and places its surfaces", () => {
   expect(run[0].title("x", { title: "review r0001" })).toBe("review r0001");
   expect(of(`${viewPrefixes.start}alice-review`)).toHaveLength(1);
   const asked = of(`${viewPrefixes.request}alice-r0001-root-approved`);
-  expect(asked).toEqual([expect.objectContaining({ icon: "messages-square" })]);
+  expect(asked).toEqual([expect.objectContaining({ icon: "messages-square", zone: "aside" })]);
   expect(asked[0].title("x", { title: "review r0001: approved" })).toBe("review r0001: approved");
 });
 
@@ -599,7 +599,8 @@ it("RunList and RunView: a request opens as a view of its own (#788)", () => {
     can: { answer: true },
   });
   render(<RunView {...one.props} />);
-  fireEvent.click(screen.getByRole("button", { name: "Open the request: Approve this?" }));
+  const item = document.querySelector('[data-request="approved"]') as HTMLElement;
+  fireEvent.click(within(item).getByRole("button", { name: "Open the request" }));
   expect(action(one.run)).toMatchObject({
     name: "request",
     context: { key: "approved", instance: "root" },
@@ -616,7 +617,7 @@ it("RequestView: the request's form answers or declines it; its run opens; a clo
   });
   render(<RequestView {...props} />);
   expect(screen.getByText("Approve this?")).toBeTruthy();
-  expect(screen.getByTestId("run-status").textContent).toBe("running");
+  expect(screen.getByTestId("request-run-status").textContent).toBe("running");
   fireEvent.click(screen.getByRole("button", { name: "Approve" }));
   expect(action(run)).toMatchObject({
     name: "answer",

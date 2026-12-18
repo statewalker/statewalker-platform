@@ -309,13 +309,7 @@ function Request({
   return (
     <li data-request={key} className="flex flex-col gap-2 rounded-md border bg-card p-3 text-sm">
       {open && (
-        <Button
-          size="sm"
-          variant="ghost"
-          className="self-end"
-          aria-label={`${labels.request}: ${request.message}`}
-          onClick={open}
-        >
+        <Button size="sm" variant="ghost" className="self-end" onClick={open}>
           <Icon name="messages-square" plain />
           {labels.request}
         </Button>
@@ -598,7 +592,7 @@ export function RequestView(props: ComponentProps) {
             <div className="flex min-w-0 items-center gap-2">
               <CardTitle className="text-sm">{info.process}</CardTitle>
               <span className="font-mono text-xs text-muted-foreground">{info.run}</span>
-              <RunStatus status={info.status} testId="run-status" />
+              <RunStatus status={info.status} testId="request-run-status" />
             </div>
             <Button size="sm" variant="ghost" onClick={() => run("open")}>
               <Icon name="eye" plain />
@@ -676,6 +670,10 @@ export function activate(renderer: ClientRenderer): void {
     match: (id) => id.startsWith(viewPrefixes.request),
     title: titleOf("Request"),
     icon: "messages-square",
+    // the column right of the editors (#788): a request a run opens shows beside the run's view,
+    // never over it
+    zone: "aside",
+    width: 360,
   });
   renderer.surface?.({
     match: (id) => id.startsWith(viewPrefixes.start),

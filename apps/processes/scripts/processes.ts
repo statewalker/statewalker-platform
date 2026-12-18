@@ -16,12 +16,14 @@ import {
   ID as FSM,
   ListRuns,
   OpenDebugger,
+  OpenRequestView,
   ShowProcesses,
   ShowRuns,
   StartRun,
   TerminateRun,
 } from "@statewalker/fragment.fsm-process/api";
 import { CancelJob, GetJob, ListJobs } from "@statewalker/system.jobs/api";
+import { dialogsView, ShowWorkbench } from "@statewalker/system.workbench/api";
 import type { Browser } from "playwright-core";
 
 // biome-ignore lint/suspicious/noExplicitAny: the runtime's answers and the page's window, untyped
@@ -57,6 +59,7 @@ export async function processesSteps({
   const run = (command: { id: string }, args: object = {}) => rt(P, "run", command.id, args);
   const open = async () => {
     const t = new Subscriber("processes", await connect(P));
+    await run(ShowWorkbench);
     await run(ShowProcesses);
     await run(ShowRuns);
     await t.until(() => t.model(LIBRARY)?.processes && t.model(RUNS)?.runs);
@@ -75,6 +78,13 @@ export async function processesSteps({
     await t.until(() => t.model(view)?.run?.status === "running");
     return view;
   };
+  /** The view of a run's request, alice's (#788), and her notifications. */
+  const askedOf = (run: string) => `fsm-request-alice-${run}-root-approved`;
+  const notes = (t: Subscriber): Json[] => t.model(dialogsView("alice"))?.notifications ?? [];
+  const toldOf = (t: Subscriber, run: string) =>
+    notes(t).some(
+      (n) => n.actions?.[0]?.command === OpenRequestView.id && n.actions[0].args?.run === run,
+    );
 
   // "lists the library and starts a process from a form generated from its parameter schema"
   let t = await open();
@@ -96,6 +106,7 @@ export async function processesSteps({
       "Trio",
       "greet",
       "nap",
+      "remind",
       "review",
     ],
   );
@@ -112,10 +123,18 @@ export async function processesSteps({
   );
   assert.equal(t.model(RUNS).runs[0].requests[0].message, "Approve this?");
 
-  // "answers requests of every kind: questions, files, approval, …" (the review's: an approval)
-  await t.act(first, "answer", { key: "approved", value: true });
+  // its request opens as alice's view, announced to her (statewalker/statewalker-root#788)
+  const firstAsked = askedOf(t.model(first).run.run);
+  await t.until(() => t.model(firstAsked)?.request?.key === "approved");
+  await t.until(() => toldOf(t, t.model(first).run.run));
+  show("its request: a view of its own, announced", t.model(firstAsked).request.message);
+
+  // "answers requests of every kind: questions, files, approval, …" (the review's: an approval),
+  // in the request's own view: the run moves on, the view closes
+  assert.deepEqual(await t.act(firstAsked, "answer", { value: true }), { ok: true });
   await t.until(() => t.model(first).run.status === "completed");
-  show("approved", t.model(first).run.status);
+  await t.until(() => !t.stub.surfaceIds().includes(firstAsked));
+  show("approved in the request's view", t.model(first).run.status);
 
   // "declines a request with a reason"
   const second = await start(t, "Q1");
@@ -160,11 +179,15 @@ export async function processesSteps({
   await restart();
   t = await open();
   assert.equal(t.model(RUNS).runs.find((r: Json) => r.run === left)?.status, "running");
+  // a page connecting again, after the runtime slept, gets its open request's view back (#788)
+  await t.until(() => t.model(askedOf(left))?.request?.key === "approved");
+  show("its open request's view, back after a restart", askedOf(left));
   await t.act(RUNS, "open", { run: left });
   const view = `fsm-run-alice-${left}`;
   await t.until(() => t.model(view)?.requests?.length === 1);
   await t.act(view, "answer", { key: "approved", value: false });
   await t.until(() => t.model(view).run.status === "completed");
+  await t.until(() => !t.stub.surfaceIds().includes(askedOf(left)));
   show("a run left running by a restart, answered", t.model(view).run.status);
   t.stub.close();
 
@@ -182,8 +205,17 @@ export async function processesSteps({
   assert.equal(await napped(), "completed");
   show("a run that slept through a restart, woken", await napped());
 
-  // the rest of the explorer's tests, on statewalker-fsm's apps' processes (#786)
+  // a request a timer opens, while nobody acts on the runtime: its view opens and alice is told
+  // (#788; the instance's alarm tells the runtime, statewalker-platform#454)
   t = await open();
+  const reminding = (await run(StartRun, { process: "remind", params: {} })).run;
+  await t.until(() => t.model(askedOf(reminding))?.request?.key === "approved", 15_000);
+  await t.until(() => toldOf(t, reminding));
+  await t.act(askedOf(reminding), "answer", { value: true });
+  await t.until(() => !t.stub.surfaceIds().includes(askedOf(reminding)));
+  show("a request a timer opened: its view, announced, answered", askedOf(reminding));
+
+  // the rest of the explorer's tests, on statewalker-fsm's apps' processes (#786)
   // "answers requests of every kind: questions, files, approval, with a file preview"
   const EXPENSE = "fsm-start-alice-expense";
   await t.act(LIBRARY, "choose", { process: "Expense" });
@@ -373,6 +405,13 @@ export async function processesSteps({
     const carols = await post("carol", "run", StartRun.id, { process: "review", params: {} });
     assert.equal(carols.status, 403);
     show("a writer may not terminate, a reader may not start", [refused.status, carols.status]);
+    // bob's run asks him: not carol's request to open; alice, an admin, opens it (#788)
+    const ref = { run: bobs.value.run, key: "approved", instance: "root" };
+    assert.notEqual((await post("carol", "run", OpenRequestView.id, ref)).status, 200);
+    const opened = await post("alice", "run", OpenRequestView.id, ref);
+    assert.equal(opened.status, 200, JSON.stringify(opened));
+    assert.equal(opened.value.surfaceId, `fsm-request-alice-${bobs.value.run}-root-approved`);
+    show("bob's request: not carol's to open, alice's (an admin)", opened.value.surfaceId);
     // bob's run is his job: not carol's to see; bob cancels it from the Jobs views, through the
     // engine (statewalker/statewalker-root#885)
     const job = `${FSM}:${bobs.value.run}`;
@@ -420,10 +459,18 @@ export async function processesPageChecks(browser: Browser, origin: string, shot
         .locator(".dv-tab")
         .filter({ hasText: new RegExp(`^${title}$`) })
         .click();
-    const startReview = async (title: string) => {
+    /** Starts a review, the `n`th run; its request's view opens in front of the run's
+     * (#788), so the run's is brought to the front once both are there. */
+    const startReview = async (title: string, n: number) => {
       await library.getByRole("button", { name: "Start review" }).click();
       await start.getByLabel("title (required)").fill(title);
       await start.getByRole("button", { name: "Start", exact: true }).click();
+      const id = `r${String(n).padStart(4, "0")}`;
+      await page
+        .locator(".dv-tab")
+        .filter({ hasText: `review ${id}: approved` })
+        .waitFor();
+      await front(`review ${id}`);
     };
 
     // the header names the application the runtime runs, with its accent (statewalker-platform#333)
@@ -434,11 +481,11 @@ export async function processesPageChecks(browser: Browser, origin: string, shot
     console.log("   the header and the tab's title name the processes application");
 
     // "lists the library and starts a process from a form generated from its parameter schema"
-    await library.getByText("Asks for an approval").waitFor();
+    await library.getByText("Asks for an approval", { exact: true }).waitFor();
     await library.getByRole("button", { name: "Start review" }).click();
     await start.getByRole("button", { name: "Start", exact: true }).click();
     await start.getByText("review: title is required").waitFor();
-    await startReview("Q4 report");
+    await startReview("Q4 report", 1);
     await run(1).getByTestId("run-status").getByText("running").waitFor();
     await front("Runs");
     const row = (n: number) => runs.locator(`tr[data-run="r${String(n).padStart(4, "0")}"]`);
@@ -447,19 +494,25 @@ export async function processesPageChecks(browser: Browser, origin: string, shot
       "   an empty title refused; started from the Start form; the runs list shows its request",
     );
 
-    // "answers requests of every kind: …" (an approval)
+    // its request opens as a view of its own, announced by a notification, and is answered
+    // there (statewalker/statewalker-root#788); "answers requests of every kind: …" (an approval)
+    const asked = panel("fsm-request-dave-r0001-root-approved");
+    await page.getByText("review r0001 asks: Approve this?").first().waitFor();
+    await front("review r0001: approved");
+    await asked.getByText("Approve this?").waitFor();
+    await page.screenshot({ path: `${shots}processes-request.png` });
+    await asked.getByRole("button", { name: "Approve" }).click();
+    await asked.waitFor({ state: "detached" });
     await front("review r0001");
-    await run(1)
-      .getByRole("region", { name: "Requests" })
-      .getByRole("button", { name: "Approve" })
-      .click();
     await run(1).getByTestId("run-status").getByText("completed").waitFor();
     await front("Runs");
     await row(1).getByText("completed").waitFor();
-    console.log("   approved: the run and the runs list say completed");
+    console.log(
+      `   its request announced, opened as a view, approved there; the run and the runs list say completed (${shots}processes-request.png)`,
+    );
 
     // "declines a request with a reason"
-    await startReview("Q1");
+    await startReview("Q1", 2);
     const requests = run(2).getByRole("region", { name: "Requests" });
     await requests.getByLabel("Reason").fill("Not mine");
     await requests.getByRole("button", { name: "Decline" }).click();
@@ -467,7 +520,7 @@ export async function processesPageChecks(browser: Browser, origin: string, shot
     console.log("   declined with a reason");
 
     // "terminates a run": Terminate asks first, then the run ends and the button goes
-    await startReview("Q2");
+    await startReview("Q2", 3);
     await run(3).getByTestId("run-status").getByText("running").waitFor();
     await run(3).getByRole("region", { name: "Requests" }).waitFor();
     await page.screenshot({ path: `${shots}processes.png` });
@@ -501,7 +554,7 @@ export async function processesPageChecks(browser: Browser, origin: string, shot
       .setInputFiles({ name: "receipt.txt", mimeType: "text/plain", buffer: Buffer.from("Basel") });
     await requestsOf().getByRole("status").getByText("receipt.txt: done").waitFor();
     await requestsOf().getByRole("button", { name: "Submit" }).click();
-    await expense.getByRole("button", { name: "Open" }).click();
+    await expense.getByRole("button", { name: "Open", exact: true }).click();
     await page.getByRole("dialog").getByText("# Train to Basel").waitFor();
     await page.keyboard.press("Escape");
     await requestsOf().getByRole("button", { name: "Approve" }).click();
