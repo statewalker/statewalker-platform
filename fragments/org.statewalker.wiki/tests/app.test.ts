@@ -58,6 +58,12 @@ async function wikiRuntime() {
   return { app, run };
 }
 
+test("an application with the wiki but not the search fragment fails clearly", async () => {
+  await expect(
+    testApplication([l10n, workbench, files, modelProxy, assistant, chat, wiki]),
+  ).rejects.toThrow(/requires command "org\.statewalker\.search\/search"/);
+});
+
 test("every top-level folder of a project is a wiki; dot folders and files at the top are not", async () => {
   const { run } = await wikiRuntime();
   const { wikis } = await run(ListWikis);
