@@ -8,6 +8,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { StatFile } from "@statewalker/system.files/api";
+import jobsFragment from "@statewalker/system.jobs";
 import { GetJob, type JobDetail, type JobInfo, ListJobs } from "@statewalker/system.jobs/api";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { Build, type BuildInfo, BuildStatus, CleanBuild, ID } from "../src/api.js";
@@ -26,7 +27,8 @@ afterEach(async () => {
 
 /** A project of four sources, each task waiting `delay` ms. */
 async function site(delay = 0, data?: string) {
-  app = await start(["w"], [], data ? { data } : {});
+  // with system.jobs, where people follow jobs (it tells a starter when theirs ends)
+  app = await start(["w"], [jobsFragment], data ? { data } : {});
   const { alice, write } = app;
   const builders = [delay ? { id: UPPER, delay } : UPPER];
   await write(alice, `${SITE}/.project/manifest.json`, JSON.stringify({ name: "site", builders }));
@@ -47,6 +49,8 @@ test("a build is a job of its caller: in their Jobs, one step per task, its prog
   const a = await site();
   const { builds } = await a.ok<{ builds: BuildInfo[] }>(a.alice, Build, { project: "site" });
   expect(builds[0]).toMatchObject({ state: "ok", builder: UPPER });
+  // the Build is answered by the job's last step; the job ends right after
+  await until(async () => (await jobs(a))[0]?.status === "complete");
   const [listed] = await jobs(a);
   expect(listed).toMatchObject({
     fragment: ID,
@@ -93,7 +97,9 @@ test("a build interrupted by a host restart resumes from its last completed task
   const { builds } = await a.ok<{ builds: BuildInfo[] }>(a.alice, BuildStatus, {
     project: "site",
   });
-  expect(builds[0]).toMatchObject({ state: "ok", problems: 0 });
+  // read back from the builder's instance: no problems (its state, "idle" or "ok", is the wake's)
+  expect(builds[0]).toMatchObject({ problems: 0, errors: 0 });
+  expect(builds[0]?.state).not.toBe("failed");
 }, 90_000);
 
 test("Clean cancels the running build", async () => {

@@ -31,12 +31,14 @@ export const TEXTS = {
   "severity.warning": "Warning",
 } as const;
 
-/** The notifications' texts (the runtime's, in the workspace's language): `{builder}` the
- * builder's title, `{count}` the errors (one, other). */
+/** The notifications' and the jobs' texts (the runtime's, in the workspace's language):
+ * `{builder}` the builder's title, `{count}` the errors (one, other). */
 export const NOTICES = {
   "notify.failed": "{builder}: the build failed",
   "notify.failed.one": "{builder}: the build failed (1 error)",
   "notify.failed.other": "{builder}: the build failed ({count} errors)",
   "notify.ok": "{builder}: the build succeeded",
   "notify.problems": "Problems",
+  // a build's job, as the Jobs views list it: `{project}` its name, `{builder}` its title
+  "job.title": "Build {project} ({builder})",
 } as const;

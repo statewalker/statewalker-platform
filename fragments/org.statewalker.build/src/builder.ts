@@ -193,18 +193,22 @@ export async function syncSources(
 
 /** A builder's engine for one project: its state in `storage` under `folder` (FilesKV: a
  * snapshot and a commit log, resumable after a crash or the runtime's sleep). `version` is the
- * builder's code and the project's config: a new one runs every task again. */
+ * builder's code and the project's config: a new one runs every task again. `batchSize`: the
+ * tasks committed together (the engine's default, 64, when absent; a job's build commits each
+ * task alone, one step each). */
 export async function openEngine(
   storage: FilesApi,
   folder: string,
   builders: BuilderDef[],
   version: string,
+  { batchSize }: { batchSize?: number } = {},
 ): Promise<BuildEngine> {
   const store = await FilesKV.open(storage, folder);
   const engine = await createBuildEngine({
     builders,
     persistence: { kind: "custom", store },
     maxAttempts: 1,
+    ...(batchSize ? { batchSize } : {}),
   });
   const meta = `${folder}/meta.json`;
   const before = await readText(storage, meta);
