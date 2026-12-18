@@ -414,14 +414,14 @@ configuration of fragments with its hosts, its page and its tests.
 
 **Meaning.** The smallest application, to copy: `application.ts` (its id, brand and fragments:
 `system.l10n`, `system.workbench`, `org.statewalker.hello`), `catalog.ts`, the hosts' entries, its
-page, a build and a serve script, and a test on the in-process host.
+page, a build, its hosts' runner and scenario, and tests on the in-process host.
 
 **Entry points.** `src/hosts/entry-*.ts`, `web/main.tsx`, `web/cellb-host.ts` (one call to
-`serveBrowserHost`), `scripts/build.ts`,
-`scripts/serve.ts`, `tests/hello.test.ts`.
-**Uses.** `core.kernel`, `core.access`, `core.app-runtime`, the three hosts,
-`core.workbench.view-shadcn`, `ui.view.shadcn`, `devkit.app-shell.node`, `system.l10n`,
-`system.workbench` (with their sidecars), `org.statewalker.hello`.
+`serveBrowserHost`), `scripts/build.ts`, `scripts/run.ts` (`<host>`: `scripts/scenario.ts` on
+every host; `serve`), `tests/hello.test.ts`.
+**Uses.** `core.kernel`, `core.app-runtime`, the three hosts, `core.workbench.view-shadcn`,
+`devkit.app-shell.node`, `system.l10n`, `system.workbench` (with their sidecars),
+`org.statewalker.hello`.
 **Used by.** Nobody: copied to start an application.
 
 ## 5. Translation sidecars
