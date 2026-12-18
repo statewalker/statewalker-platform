@@ -4,7 +4,9 @@
 // `run(event, step)` is this. The event's params carry whose instance it is (core.kernel
 // `openWorkflowEvent`): it runs that fragment's declared class, with the params and the id the
 // fragment knows, and gives it the platform's `WorkflowEnv`: its app runtime, and its fragment's
-// own server methods on that runtime's instance, called as the runtime's own work.
+// own server methods on that runtime's instance, called as the runtime's own work. An instance
+// started as a job (`ctx.jobs`) runs through `jobRun` (jobs.ts): `env.job`, and steps that stop
+// once it is cancelled.
 
 import {
   type Catalog,
@@ -16,6 +18,7 @@ import {
   workflowsOf,
 } from "@statewalker/core.kernel";
 import type { Env } from "./env.js";
+import { type JobReport, jobRun } from "./jobs.js";
 
 /** Runs fragment Workflow `event`'s run: the class its fragment declares for it. `ctx` is the
  * host's entrypoint context; `fragments`, the host's namespace of fragment instances. */
@@ -38,18 +41,26 @@ export async function runFragmentWorkflow(
     .get(fragment)
     ?.bindings?.workflows?.find((w) => w.name === workflow);
   if (!declared) throw new Error(`"${fragment}" declares no Workflow "${workflow}"`);
+  const instance = fragments.getByName(`${appRuntime}/${fragment}`);
   const env: WorkflowEnv = {
     appRuntime,
     server: (method, ...args) =>
-      fragments
-        .getByName(`${appRuntime}/${fragment}`)
-        .call("invoke", [appRuntime, fragment, method, args] as never) as Promise<unknown>,
+      instance.call("invoke", [appRuntime, fragment, method, args] as never) as Promise<unknown>,
   };
   const Flow = declared.class as unknown as new (
     ctx: unknown,
     env: WorkflowEnv,
   ) => { run(event: WorkflowEvent<unknown>, step: WorkflowStep): Promise<unknown> };
-  return new Flow(ctx, env).run(opened.event, step);
+  if (!opened.job) return new Flow(ctx, env).run(opened.event, step);
+  // started as a job (ctx.jobs, statewalker/statewalker-root#880): its progress, log and cancel
+  const id = opened.event.instanceId;
+  const report = (r: JobReport) =>
+    instance.call("jobReport", [appRuntime, fragment, id, r] as never) as Promise<{
+      cancelled: boolean;
+    }>;
+  return jobRun(id, report, step, (job, steps) =>
+    new Flow(ctx, { ...env, job }).run(opened.event, steps),
+  );
 }
 
 /** A class a host's Worker can extend for its Workflows: `cloudflare:workers`' WorkflowEntrypoint
