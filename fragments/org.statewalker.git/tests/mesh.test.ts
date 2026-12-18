@@ -126,3 +126,21 @@ test("without a mesh, an httpeers remote is not reached", async () => {
   const r = await run(alice, Push, { project: "p", remote: "peer" });
   expect(r.status).not.toBe(200);
 });
+
+test("a pull whose branches diverged merges them (fetch and merge, git's --no-rebase)", async () => {
+  const b = await peerB(["admin"]);
+  const dir = project();
+  const { alice, ok } = await start([onDisk(dir)], [b.mesh]);
+  await ok(alice, AddRemote, { project: "p", name: "peer", url: REMOTE });
+  await ok(alice, Push, { project: "p", remote: "peer" });
+  const base = git(dir, "rev-parse", "HEAD").trim();
+  // both sides move on from the same commit: peer B adds c.txt, the project b.txt
+  await b.commitOnTop(base, { "a.txt": "one\n", "c.txt": "from b\n" });
+  put(dir, "b.txt", "b\n");
+  await ok(alice, Commit, { project: "p", message: "mine" });
+  await ok(alice, Pull, { project: "p", remote: "peer" });
+  expect(readFileSync(join(dir, "b.txt"), "utf8")).toBe("b\n");
+  expect(readFileSync(join(dir, "c.txt"), "utf8")).toBe("from b\n");
+  expect(git(dir, "rev-list", "--parents", "-n", "1", "HEAD").trim().split(" ")).toHaveLength(3);
+  git(dir, "fsck", "--strict");
+});
