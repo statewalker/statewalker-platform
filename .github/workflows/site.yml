@@ -63,12 +63,13 @@ jobs:
       kit-ref: a79b4802b2899320a01b7b1091f7f7f4b7c77bc0
       # The API reference reads the core packages' types, and the concept pages' cells run the
       # template application's packages, whose exports point at dist/; then tsc checks the site's
-      # own modules (site/lib) against those types, so every sample the pages run compiles.
+      # own modules (site/lib) against those types, so every sample the pages run compiles, and vitest
+      # runs the site's tests (site/tests) on them in Node.
       setup: >-
         pnpm --filter "@statewalker/template.app^..." --filter "@statewalker/core.kernel..."
         --filter "@statewalker/core.access..." --filter "@statewalker/core.app-runtime..."
         --filter "@statewalker/core.edge..." --filter "@statewalker/core.host.node..."
         --filter "@statewalker/core.host.workerd..." --filter "@statewalker/core.host.browser..."
         --filter "@statewalker/core.page.browser..." run build
-        && pnpm exec tsc -p site
+        && pnpm exec tsc -p site && pnpm exec vitest run --config site/vitest.config.ts
     secrets: inherit
