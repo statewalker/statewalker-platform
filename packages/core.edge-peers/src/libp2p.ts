@@ -17,13 +17,21 @@ export function servePlatformOnNode({
   issuer,
   edge,
   serveOnLimitedConnection = true,
+  callOnLimitedConnection = true,
 }: {
   node: Libp2pNode;
   issuer: string;
   edge: (request: Request, peer: string) => Promise<Response>;
   /** Serve peers that reach this node over a relay's limited connection (a tab behind NAT). */
   serveOnLimitedConnection?: boolean;
+  /** Call peers reached over a relay's limited connection (two tabs, each behind a relay). */
+  callOnLimitedConnection?: boolean;
 }): Promise<Peer> {
   const dispatch = platformDispatch({ issuer, edge });
-  return servePeer({ node, mounts: { match: () => dispatch }, serveOnLimitedConnection });
+  return servePeer({
+    node,
+    mounts: { match: () => dispatch },
+    serveOnLimitedConnection,
+    callOnLimitedConnection: () => callOnLimitedConnection,
+  });
 }
