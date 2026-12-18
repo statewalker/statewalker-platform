@@ -35,6 +35,11 @@ export async function ownWrite(workspace: Workspace, uri: string, bytes: Uint8Ar
   writes.set(uri, await blobId(bytes));
 }
 
+/** Takes back the mark of a write the fragment announced and then did not make. */
+export function ownWriteDropped(workspace: Workspace, uri: string) {
+  own.get(workspace)?.delete(uri);
+}
+
 const followed = new WeakSet<Workspace>();
 
 /** Follows the workspace's change stream, once. */
