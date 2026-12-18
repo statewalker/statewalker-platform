@@ -883,8 +883,8 @@ importers:
         version: link:../../fragments/system.workbench.l10n
     devDependencies:
       '@biomejs/biome':
-        specifier: catalog:platform
-        version: 2.6.11
+        specifier: 'catalog:'
+        version: 2.5.15
       '@sqlite.org/sqlite-wasm':
         specifier: 'catalog:'
         version: 3.54.1-build1

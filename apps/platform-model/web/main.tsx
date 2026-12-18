@@ -21,8 +21,7 @@ startPage({
   base: new URL(".", import.meta.url),
   runtime: "alice/files",
   application: filesApp.id,
-  // a new runtime's first files, when its application has files (the processes and assistant
-  // applications have none)
+  // a new runtime's first files, when its application has files
   async onCreate({ run, rt }) {
     const { fragments } = (await rt("describe")) as { fragments: string[] };
     if (!fragments.includes(FILES)) return;
