@@ -67,22 +67,32 @@ export function pruneLayout(layout: Json, open: readonly string[]): Json | undef
 }
 
 /** The phone's tab in front after the surfaces change from `seen` to `ids`: on the first ones
- * (`seen` empty), the tab `saved` in front if still open; else the last surface opened (not
- * home); else the one in front if still open; else home, else the first. */
+ * (`seen` empty), the tab `saved` in front if still open, else the last surface opened outside
+ * the application's `layout` (not home; a Guest's Invite), else the layout's first view
+ * (statewalker-platform#342); later, the last surface opened (not home); else the one in front
+ * if still open; else home, else the first. */
 export function stackFront({
   ids,
   seen,
   active,
   home,
   saved,
+  layout = [],
 }: {
   ids: readonly string[];
   seen: readonly string[];
   active: string;
   home: string;
   saved?: string | undefined;
+  /** The surfaces the application's layout opened, in its order. */
+  layout?: readonly string[];
 }): string {
   if (!seen.length && saved && ids.includes(saved)) return saved;
+  if (!seen.length && layout.length) {
+    const outside = ids.filter((id) => !layout.includes(id) && id !== home).at(-1);
+    const lead = layout.find((id) => ids.includes(id));
+    if (outside ?? lead) return (outside ?? lead) as string;
+  }
   const last = ids.filter((id) => !seen.includes(id) && id !== home).at(-1);
   if (last) return last;
   if (ids.includes(active)) return active;

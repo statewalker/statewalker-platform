@@ -78,3 +78,28 @@ it("the phone's first surfaces bring back the tab saved in front, not the last o
   );
   expect(stackFront({ ids, seen: ids, active: "notes", home: "explorer" })).toBe("notes");
 });
+
+it("the phone's first surfaces bring the layout's first view to the front (statewalker-platform#342)", () => {
+  // the assistant's layout: [chat, todos, tally]; nothing saved
+  const ids = ["chat", "todos", "tally"];
+  const first = { ids, seen: [], active: "", home: "", layout: ids };
+  expect(stackFront(first)).toBe("chat");
+  // a tab saved in front still wins
+  expect(stackFront({ ...first, saved: "tally" })).toBe("tally");
+  // a view opened outside the layout (a Guest's Invite) comes in front of the layout's
+  expect(stackFront({ ...first, ids: [...ids, "guest"] })).toBe("guest");
+  // the layout's first view not open (its fragment not run): its next one
+  expect(stackFront({ ...first, ids: ["todos", "tally"] })).toBe("todos");
+  // with a home: the layout's first view, home or not
+  expect(
+    stackFront({
+      ids: ["explorer", "wiki"],
+      seen: [],
+      active: "explorer",
+      home: "explorer",
+      layout: ["explorer", "wiki"],
+    }),
+  ).toBe("explorer");
+  // later changes are as before: a surface opened comes to the front
+  expect(stackFront({ ...first, ids: [...ids, "x"], seen: ids, active: "chat" })).toBe("x");
+});

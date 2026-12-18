@@ -310,14 +310,14 @@ applications list `.` in their catalog. "Requires" names the fragments and runti
 
 ### apps/platform-model
 
-**Meaning.** The platform's code base and its proof: seven applications on one catalog (Files,
-Notes, Sandbox, PeerShare, Processes; `apps/*.ts`; the assistant and the chat are `apps/assistant`, `apps/chat`), with every fragment above, run by one scenario on five
+**Meaning.** The platform's code base and its proof: the applications still on one catalog (Files,
+Notes, Sandbox, PeerShare, Processes; `apps/*.ts`; the assistant and the chat moved to `apps/assistant`, `apps/chat`), run by one scenario on five
 hosts (in process, workerd, CellB on Node and in a tab, Cloudflare under `wrangler dev`).
 
 **Entry points.** `src/hosts/entry-{node,workerd,browser}.ts` and `backends.ts` (its Worker on each
 host), `web/main.tsx` (the page, `startPage`), `web/cellb-host.ts` (`serveBrowserHost`, the
 browser host for `?host=browser`), `scripts/build.ts` (`appBuilder`), `scripts/run.ts` (a development server on
-each host), `scripts/scenario.ts`, and 43 test files that run the cells end to end.
+each host), `scripts/scenario.ts`, and 37 test files that run the cells end to end.
 The PeerShare application (`apps/peershare.ts`, sandclaw's PeerShare, #326) is the files and the
 explorer plus `org.statewalker.peershare`; `test/peershare.test.ts` runs its commands and views, and
 `scripts/peershare.ts` its whole scenario in Chromium (two members, a relay, a local proxy, a
@@ -325,7 +325,7 @@ Service in a session origin of its own).
 The processes application (`apps/processes.ts`, statewalker-fsm's explorer and debugger as one,
 statewalker-root#792) is the workbench and `org.statewalker.fsm-process`; `test/processes-app.test.ts`
 holds the explorer's and the debugger's end-to-end tests on the fragment's engine; the examples application (`processExamplesApp`, the fragment's `examples` set) runs fsm.process's examples (`test/process-examples.test.ts`) and DocSite's registered run (`test/docsite.test.ts`).
-**Uses.** Every module of this repository but `fragment.hello`.
+**Uses.** The fragments of its applications and the core; not those only `apps/assistant`, `apps/chat` or `apps/template` run.
 **Used by.** Nobody: an application. The products move into `apps/` beside it (#762 step 6).
 
 ### apps/assistant

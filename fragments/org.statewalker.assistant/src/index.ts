@@ -30,6 +30,8 @@ const policy = (level: "read" | "write" | "admin", title: string) =>
 export default defineFragment({
   id: ID,
   version: "1.0.0",
+  // its view's tab in the platform's page (src/client.ts, statewalker-platform#342)
+  client: { source: "client.ts", components: [] },
   title: "Assistant",
   settings: DEFAULTS,
   requires: [L10n, Views, Workbench],

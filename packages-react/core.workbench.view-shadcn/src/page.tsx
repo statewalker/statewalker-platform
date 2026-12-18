@@ -374,7 +374,7 @@ function Stack({ mirror, client }: { mirror: SurfaceMirror; client: ClientStub }
     const saved = first
       ? (layouts.load(RUNTIME, "phone") as { active?: string } | undefined)?.active
       : undefined;
-    setActive(stackFront({ ids, seen, active, home, saved }));
+    setActive(stackFront({ ids, seen, active, home, saved, layout: pageSurfaces.laidOut() }));
     if (first) restored.current = true;
     setSeen(ids);
   }, [ids, seen, active, home]);
@@ -627,12 +627,13 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
   await servePageStorages(RUNTIME);
   // the application's initial layout (statewalker-platform#340): its views open, each in its dock
   // area, before the dock is drawn, so each lands where the layout puts it
-  await openLayout(
+  const laidOut = await openLayout(
     described.layout ?? [],
     described.fragments ?? [],
     (command, args) => rt("run", command, args),
     (surfaceId, zone) => pageSurfaces.place(surfaceId, zone),
   );
+  pageSurfaces.laidOut(laidOut);
   // what the client halves do once the page runs (a Guest's Invite opens its view, in front of
   // the layout's): before the dock is drawn, so a half holds the page's context (the sandbox's
   // `narrow`) before any of its views mounts
