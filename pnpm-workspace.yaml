@@ -149,6 +149,10 @@ catalog:
   "@statewalker/webrun-bundler": ^0.4.2
   "@statewalker/webrun-modules": ^0.5.2
   "esbuild-wasm": ^0.28.2
+  # The notebooks builder (statewalker/statewalker-root#859): notebook-build's stages (Markdown and
+  # Notebook Kit notebooks to pages), linkedom as their DOM on every host.
+  "@statewalker/notebook-build": ^0.6.0
+  "linkedom": ^0.18.15
 # Peer ranges of the React packages in packages-react/.
 catalogs:
   peers:
