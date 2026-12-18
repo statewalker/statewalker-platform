@@ -5,15 +5,17 @@
 // A host gives it TypeScript's libraries (./libs.ts: `./node` on Node, `fetchLibs` in a page).
 
 import { defineFragment } from "@statewalker/core.kernel";
-import { ProjectChanges } from "@statewalker/system.files/api";
+import { FileContent, ProjectChanges } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { ID } from "./api.js";
+import { ID, TYPESCRIPT_EDITOR } from "./api.js";
 import { commands } from "./commands.js";
+import { views } from "./views.js";
 
 export default defineFragment({
   id: ID,
   version: "1.0.0",
   title: "TypeScript",
-  requires: [L10n, ProjectChanges],
-  contributes: () => [...commands()],
+  requires: [FileContent, L10n, ProjectChanges],
+  client: { source: "../client/client.ts", components: [TYPESCRIPT_EDITOR] },
+  contributes: () => [...commands(), ...views()],
 });
