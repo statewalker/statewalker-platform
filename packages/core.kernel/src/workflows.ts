@@ -226,9 +226,24 @@ export const MAX_WORKFLOW_ID = MAX_ID - 34;
 /** The key of the envelope around an instance's params. */
 const ENVELOPE = "statewalker.workflow";
 
+/** Who a job runs for (`ctx.jobs`): its starter as the call that started it named them, so the
+ * run's calls to its fragment act as them (statewalker/statewalker-root#880). */
+export interface WorkflowCaller {
+  principal: string;
+  teams?: string[];
+  role?: "owner" | "editor" | "viewer";
+  agent?: string;
+}
+
 interface Envelope {
-  /** `job`: started as a job of the platform's (`ctx.jobs`). */
-  [ENVELOPE]: { fragment: string; workflow: string; appRuntime: string; job?: true };
+  /** `job`: started as a job of the platform's (`ctx.jobs`); `caller`: who it runs for. */
+  [ENVELOPE]: {
+    fragment: string;
+    workflow: string;
+    appRuntime: string;
+    job?: true;
+    caller?: WorkflowCaller;
+  };
   payload: unknown;
 }
 
@@ -243,6 +258,7 @@ export async function openWorkflowEvent<P = unknown>(
       workflow: string;
       appRuntime: string;
       job?: true;
+      caller?: WorkflowCaller;
       event: WorkflowEvent<P>;
     }
   | undefined
@@ -264,13 +280,14 @@ export async function openWorkflowEvent<P = unknown>(
 
 /** Workflow `binding` as fragment `fragment` of app runtime `appRuntime` reaches its Workflow
  * `workflow`: ids scoped to the runtime, params sealed with whose they are; with `job`, the
- * instances it creates are the platform's jobs (`ctx.jobs`: their run gets `env.job`). */
+ * instances it creates are the platform's jobs (`ctx.jobs`: their run gets `env.job`), run for
+ * `caller` when given. */
 export function scopedWorkflow(
   binding: Workflow,
   appRuntime: string,
   fragment: string,
   workflow: string,
-  options: { job?: boolean } = {},
+  options: { job?: boolean; caller?: WorkflowCaller } = {},
 ): Workflow {
   const scope = workflowScopeOf(appRuntime);
   const checked = async (id: string) => {
@@ -288,6 +305,7 @@ export function scopedWorkflow(
         workflow,
         appRuntime,
         ...(options.job ? { job: true as const } : {}),
+        ...(options.caller ? { caller: options.caller } : {}),
       },
       payload: o.params,
     } satisfies Envelope,
