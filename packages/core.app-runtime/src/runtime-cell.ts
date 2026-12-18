@@ -2186,6 +2186,21 @@ export class RuntimeCell {
       assert: (uri, need, { caller }) => {
         if (caller) this.#check(this.#callerAccess(caller), uri, need);
       },
+      // a command run in process for a caller: the entry's checks for `run` (#345)
+      run: async (command, args, { caller }, go) => {
+        if (!caller) return go();
+        const level = command.access ?? "write";
+        const who = this.#authorize(caller, this.config.id, "run", level, {
+          command: { id: command.id, access: level, expose: command.expose ?? [] },
+        });
+        const at = this.#accessFor(who);
+        if (!at) return go();
+        for (const uri of urisIn(args)) this.#check(at, uri, "read", who.user);
+        const value = await go();
+        const out = redact(value, (uri) => at(uri) !== "hidden");
+        if (out === undefined && value !== undefined) throw new AuthError(404, "Not found");
+        return out as typeof value;
+      },
     };
     registry.add({ id: Access.id, level: "workspace", source: "runtime", create: () => access });
   }

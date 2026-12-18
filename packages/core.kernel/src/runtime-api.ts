@@ -176,6 +176,17 @@ export interface AccessApi {
    * For code that writes a resource's content itself (a save) rather than through a storage the
    * runtime guards. */
   assert(uri: string, need: "read" | "write", options: CallerOptions): void;
+  /** A command run in process for a caller (`withCaller`: a command running another, a view's
+   * action, an agent's tool call), checked as the runtime's entry checks a call
+   * (statewalker-platform#345): the caller's token authorized for the command (their level, a
+   * narrowed token's own checks: 401 or 403), every URI the arguments name readable (404), then
+   * `go`, its reply without what the caller may not read. Absent where no runtime checks. */
+  run?<R>(
+    command: { id: string; access?: CommandAccess; expose?: readonly string[] },
+    args: unknown,
+    options: CallerOptions,
+    go: () => Promise<R>,
+  ): Promise<R>;
 }
 
 export const Access = adapterToken<AccessApi>("runtime/access");
