@@ -187,6 +187,11 @@ export interface AccessApi {
    * For code that writes a resource's content itself (a save) rather than through a storage the
    * runtime guards. */
   assert(uri: string, need: "read" | "write", options: CallerOptions): void;
+  /** Whether whoever may read something under `to` may read `from` too, for every member and
+   * agent under the runtime's path rules (core.access `covers`, conservative): what the runtime's
+   * own work may copy from `from` into `to` (a build's output, statewalker/statewalker-root#859)
+   * without showing it to more people. Absent where no runtime checks: everything is covered. */
+  covers?(from: string, to: string): boolean;
   /** A command run in process for a caller (`withCaller`: a command running another, a view's
    * action, an agent's tool call), checked as the runtime's entry checks a call
    * (statewalker-platform#345): the caller's token authorized for the command (their level, a

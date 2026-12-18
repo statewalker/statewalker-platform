@@ -71,6 +71,7 @@ import {
   AuthError,
   authorized,
   authorizeProfileWrite,
+  covers,
   type Facts,
   type Level,
   levelOf,
@@ -2289,6 +2290,7 @@ export class RuntimeCell {
       assert: (uri, need, { caller }) => {
         if (caller) this.#check(this.#callerAccess(caller), uri, need);
       },
+      covers: (from, to) => covers(this.#rules(), this.#defaults(), from, to),
       // a command run in process for a caller: the entry's checks for `run` (#345)
       run: async (command, args, { caller }, go) => {
         if (!caller) return go();

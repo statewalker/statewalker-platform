@@ -12,8 +12,9 @@ import {
   type ProjectData,
   Projects,
 } from "@statewalker/core.kernel";
+import { ProjectFiles } from "@statewalker/system.files/api";
 import { STATUSBAR } from "@statewalker/system.workbench/api";
-import { Build, BuildStatus, CleanBuild, ListProblems, ShowProblems } from "./api.js";
+import { Build, BuildStatus, CleanBuild, ListProblems, outputFolder, ShowProblems } from "./api.js";
 import { buildsOf } from "./builds.js";
 import { showProblems } from "./views.js";
 
@@ -42,12 +43,34 @@ const assertWrite = (scope: CommandScope, uri: string) => {
   if (scope.caller) scope.workspace.require(Access).assert(uri, "write", { caller: scope.caller });
 };
 
+/** The caller may write the project's output folder (a build rewrites it), and, to clean it,
+ * every entry under it (Clean removes it whole): as moving a folder needs (system.files' ops). */
+async function assertOutput(scope: CommandScope, project: ProjectData, all: boolean) {
+  if (!scope.caller) return;
+  let folder: string;
+  try {
+    folder = outputFolder(project);
+  } catch {
+    return; // refused anyway: the build does not start, Clean has nothing of its own
+  }
+  const uri = `${project.uri}/${folder}`;
+  assertWrite(scope, uri);
+  if (!all) return;
+  const resource = scope.workspace.resource(project.uri);
+  const files = resource.mount.require(ProjectFiles).files;
+  const root = `/${[resource.path, folder].filter(Boolean).join("/")}`;
+  if (!(await files.exists(root))) return;
+  for await (const e of files.list(root, { recursive: true }))
+    assertWrite(scope, `${resource.mount.root}/${e.path.replace(/^\/+/, "")}`);
+}
+
 export const commands = () => [
   command(
     Build,
     async (scope, { project, builder, full }) => {
       const p = await projectNamed(scope, project);
       assertWrite(scope, p.uri);
+      await assertOutput(scope, p, false);
       const b = buildsOf(scope.workspace);
       return { builds: await b.build(b.entriesOf([p], builder), full === true) };
     },
@@ -86,6 +109,7 @@ export const commands = () => [
     async (scope, { project, builder }) => {
       const p = await projectNamed(scope, project);
       assertWrite(scope, p.uri);
+      await assertOutput(scope, p, true);
       const b = buildsOf(scope.workspace);
       return { cleaned: await b.clean(b.entriesOf([p], builder)) };
     },
