@@ -16,7 +16,7 @@
 // wikis, and nobody is notified when it ends. A host that runs no Workflows indexes the wikis here
 // directly, as the job would.
 
-import { type CommandScope, Jobs, type Workspace } from "@statewalker/core.kernel";
+import { type CommandScope, Jobs, jobEnded, type Workspace } from "@statewalker/core.kernel";
 import { ProjectChanges, ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { ID, type IndexReport } from "./api.js";
@@ -72,8 +72,21 @@ export function start(scope: CommandScope, f: Link): (() => void) | undefined {
   const ended = new Set<string>();
   let stopped = false;
 
+  /** Whether the running job has ended though no end was heard (its last report lost on its way
+   * to the index): the index reads it back from the job's instance. */
+  const endedUnheard = async (): Promise<boolean> => {
+    const id = running?.id;
+    if (!id || !workspace.registry.has(Jobs.id)) return false;
+    try {
+      return jobEnded((await workspace.require(Jobs).get(id)).status);
+    } catch {
+      return false;
+    }
+  };
   const next = async () => {
-    if (stopped || running || !marked.size) return;
+    if (stopped || !marked.size) return;
+    if (running && (await endedUnheard()) && running) running = undefined;
+    if (running) return;
     const wikis = [...marked].sort();
     marked.clear();
     const current: { id?: string } = {};
