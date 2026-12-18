@@ -20,9 +20,22 @@ import type { MeshLink } from "../src/api.js";
 import { peersMeshLink } from "../src/host.js";
 import { fileSync } from "../src/index.js";
 
-export type Machine = Awaited<ReturnType<typeof machine>>;
+// biome-ignore lint/suspicious/noExplicitAny: replies are any JSON
+type Json = any;
 
-async function machine(owner: string, mesh: () => MeshLink | undefined) {
+/** A machine's runtime, as the tests drive it. */
+export interface Machine {
+  owner: string;
+  host: ReturnType<typeof import("@statewalker/core.host.node").localHost>;
+  run(command: { id: string } | string, args?: object): Promise<Json>;
+  runAs(user: string, command: { id: string } | string, args?: object): Promise<Json>;
+  call(method: string, ...args: unknown[]): Promise<Json>;
+  connect(user?: string): Promise<Json>;
+  write(uri: string, text: string): Promise<Json>;
+  read(uri: string): Promise<string>;
+}
+
+async function machine(owner: string, mesh: () => MeshLink | undefined): Promise<Machine> {
   const app = await testApplication([l10n, workbench, files, peers, git, fileSync({ mesh })], {
     owner,
   });
@@ -33,7 +46,13 @@ async function machine(owner: string, mesh: () => MeshLink | undefined) {
 
 /** Alice's and Bob's machines on one mesh (`peer-alice`, `peer-bob`), and Carol's, a member of
  * the mesh too, who was given nothing. */
-export async function mesh() {
+export async function mesh(): Promise<{
+  alice: Machine;
+  bob: Machine;
+  carol: Machine;
+  links: Record<string, MeshLink | undefined>;
+  stop: () => Promise<void>;
+}> {
   const hub = await generateSigner();
   const ids = ["peer-alice", "peer-bob", "peer-carol"] as const;
   const links: Record<string, MeshLink | undefined> = {};

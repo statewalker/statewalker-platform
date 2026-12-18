@@ -21,6 +21,7 @@ import {
   createRepositoryFacade,
   createTransportRefStore,
 } from "@statewalker/vcs-transport";
+import type { FilesApi } from "@statewalker/webrun-files";
 import type { ServeRequest, ServeResponse } from "./api.js";
 import { fromBase64, sha256, toBase64 } from "./bytes.js";
 import type { Link } from "./server.js";
@@ -57,6 +58,16 @@ async function changedBetween(git: Git, from?: string, to?: string): Promise<str
   return entries.flatMap((e) =>
     [e.oldPath, e.newPath].filter((p): p is string => !!p && p !== "/dev/null"),
   );
+}
+
+/** The files of a project's folder, `.git` aside. */
+async function filesOf(files: FilesApi): Promise<string[]> {
+  const paths: string[] = [];
+  for await (const e of files.list("/", { recursive: true })) {
+    const path = e.path.replace(/^\/+/, "");
+    if (e.kind === "file" && path !== ".git" && !path.startsWith(".git/")) paths.push(path);
+  }
+  return paths;
 }
 
 export async function serve(
@@ -104,8 +115,11 @@ export async function serve(
         const after = await git.workingCopy.getHead();
         if (after && after !== before) {
           await git.reset().setMode(ResetMode.HARD).setRef(after).call();
-          for (const path of await changedBetween(git, before, after))
-            scope.workspace.changed(`${project.root}/${path}`);
+          // a first push into an empty folder: every file it brought is news
+          const paths = before
+            ? await changedBetween(git, before, after)
+            : await filesOf(project.files);
+          for (const path of paths) scope.workspace.changed(`${project.root}/${path}`);
         }
       }
       const out: Record<string, string> = {};
