@@ -127,6 +127,9 @@ catalog:
   "@statewalker/vcs-transport-httpeers": ^0.20.1
   "@statewalker/vcs-utils": ^0.15.0
   "@statewalker/vcs-working-tree": ^0.20.1
+  # Versioned documents (statewalker/statewalker-root#863): ZIP archives (.docx, .odt) taken apart
+  # into their parts and put back together, on every host (Node, workerd, the browser).
+  fflate: ^0.8.2
   # its tests: a mesh peer's smart HTTP over a webrun duplex
   "@statewalker/webrun-http-streams": ^0.8.2
   "playwright-core": 1.63.0
