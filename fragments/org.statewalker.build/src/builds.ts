@@ -27,8 +27,8 @@ import {
   type BuilderSpec,
   type BuildInfo,
   type BuildTarget,
-  DEFAULT_OUTPUT,
   ID,
+  outputFolder,
   PROBLEMS_VIEW_PREFIX,
   type Problem,
   ShowProblems,
@@ -67,13 +67,8 @@ export function configOf(project: ProjectData, id: string): Record<string, unkno
   return undefined;
 }
 
-/** The output folder, relative to the project: the manifest's `output`, never outside it. */
-export function outputOf(project: ProjectData): string {
-  const raw = typeof project.manifest?.output === "string" ? project.manifest.output : "";
-  const parts = raw.split("/").filter((s) => s && s !== ".");
-  if (parts.some((s) => s === "..") || !parts.length) return DEFAULT_OUTPUT;
-  return parts.join("/");
-}
+/** The output folder, relative to the project (the api's `outputFolder`). */
+export const outputOf = (project: ProjectData): string => outputFolder(project);
 
 /** Wraps a FilesApi to hear the paths written and removed through it. */
 function recording(files: FilesApi, heard: (path: string) => void): FilesApi {

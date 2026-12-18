@@ -43,6 +43,8 @@ The fragment `org.statewalker.peershare`: a member shares local HTTP services wi
   - Only the relay page may register, and only a parent page the shell accepts may hand it a port.
   - The WebSocket shim, put first in every HTML page a Service returns, hands the page's WebSockets to the Guest's page, which carries them over the mesh.
 
+- `./session` (`client/session.ts`, TypeScript for a client half's build): the session origins as other fragments reuse them (the previewer's, statewalker/statewalker-root#859): `sessionOrigins(page, template)`, `sessionTemplate()`, `openSession` and `APP_SERVICE_KEY` (a session origin answering every request with a handler of the page), `openServiceSession` (with the WebSocket shim).
+
 ### Where sessions live
 
 The session-origin isolation fits in the app runtime's page. The isolation is a property of each session origin, not of the page that drives it: the workbench page plays the role sandclaw's Guest page played, as the sandbox fragment's iframe on `sbx-<id>.localhost` does.

@@ -30,6 +30,11 @@
       "types": "./dist/api.d.ts",
       "import": "./dist/api.js",
       "default": "./dist/api.js"
+    },
+    "./session": {
+      "types": "./client/session.ts",
+      "source": "./client/session.ts",
+      "default": "./client/session.ts"
     }
   },
   "files": [
