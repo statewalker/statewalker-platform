@@ -53,6 +53,9 @@ export interface WorkerdConfigOptions {
   workflows?: WorkflowDeclaration[];
   /** Which addresses the Worker's outgoing requests may reach (default: public ones only). */
   network?: string[];
+  /** Whether the Worker has a Worker Loader, bound as `LOADER` (workerd's `workerLoader`): what
+   * the fragments that declare `bindings: { loader: true }` get as `ctx.loader`. */
+  loader?: boolean;
 }
 
 /** The catalog's Workflows as the app runtime's Worker runs them on workerd and CellB
@@ -114,7 +117,8 @@ export function checkWorkflows(workflows: WorkflowDeclaration[], taken: string[]
 
 /**
  * workerd's configuration for an application's Worker: `capnp`, the config file's text; `args`,
- * the `workerd` arguments that serve it from `file` (`--experimental` with Workflows); `disks`,
+ * the `workerd` arguments that serve it from `file` (`--experimental` with Workflows or a Worker
+ * Loader); `disks`,
  * the directories it stores in, which the caller creates.
  */
 export function workerdConfig(options: WorkerdConfigOptions): {
@@ -132,8 +136,13 @@ export function workerdConfig(options: WorkerdConfigOptions): {
     vars = {},
     workflows = [],
     network,
+    loader = false,
   } = options;
-  checkWorkflows(workflows, [...durableObjects.map((d) => d.binding), ...Object.keys(vars)]);
+  checkWorkflows(workflows, [
+    ...durableObjects.map((d) => d.binding),
+    ...Object.keys(vars),
+    ...(loader ? ["LOADER"] : []),
+  ]);
   const engine = `${name}-workflows`;
   const engineDisk = `${data}/workflows`;
   /** The Workflow API of `workflow`: the engine's WorkflowBinding, the Workflow in its props. */
@@ -165,6 +174,7 @@ export function workerdConfig(options: WorkerdConfigOptions): {
         `(name = ${text(w.binding)}, wrapped = (moduleName = "cloudflare-internal:workflows-api", innerBindings = [ (name = "fetcher", service = ${api(w.name)}) ]))`,
     ),
     ...Object.entries(vars).map(([k, v]) => `(name = ${text(k)}, text = ${text(v)})`),
+    ...(loader ? [`(name = "LOADER", workerLoader = ())`] : []),
   ];
   const app = [
     `modules = [ ${modules.map(module).join(", ")} ]`,
@@ -220,7 +230,7 @@ const app :Workerd.Worker = (
 ${workflows.length ? engineWorker : ""}`;
   return {
     capnp,
-    args: (file) => ["serve", file, ...(workflows.length ? ["--experimental"] : [])],
+    args: (file) => ["serve", file, ...(workflows.length || loader ? ["--experimental"] : [])],
     disks: [data, ...(workflows.length ? [engineDisk] : [])],
   };
 }
