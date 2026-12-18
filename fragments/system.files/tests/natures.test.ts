@@ -120,3 +120,19 @@ test("the natures a folder would have are offered for Open as project", async ()
     "org.example.web",
   ]);
 });
+
+test("the natures offered for a folder come from what the caller sees", async () => {
+  const { h, run, request, api } = await setup();
+  await api("share", "bob", "editor");
+  await api("setRules", [
+    { path: "resource://notes/app/package.json", mode: "hidden", user: "bob" },
+  ]);
+  const bob = await h.login("bob");
+  await run(WriteFile, { uri: "resource://notes/app/package.json", text: "{}" });
+  expect((await run(Natures, { uri: "resource://notes/app" })).detected).toEqual([
+    "org.example.web",
+  ]);
+  expect((await request(Natures, { uri: "resource://notes/app" }, bob)).value?.detected).toEqual(
+    [],
+  );
+});

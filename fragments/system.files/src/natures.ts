@@ -19,7 +19,7 @@ import {
   ProjectFiles,
   type ProjectListing,
 } from "./api.js";
-import { locate } from "./ops.js";
+import { locate, workspaceOf } from "./ops.js";
 import { type Describe, type SuggestNatures, switches } from "./projects.js";
 
 /** How deep a detector sees a project's files, and how many paths at most. */
@@ -121,17 +121,20 @@ export const natures = () => {
     return { natures: ids, missing };
   };
 
-  const suggest: SuggestNatures = async (ws, folder) => {
-    const at = locate(ws, folder);
-    return detect(ws, await listing(at.files, at.path));
+  // over the folder as the caller sees it (a scope's FilesApi is guarded for its caller): a
+  // hidden file shows no nature
+  const suggest: SuggestNatures = async (at, folder) => {
+    const located = locate(at, folder);
+    return detect(workspaceOf(at), await listing(located.files, located.path));
   };
 
   const contributions = [
-    command(Natures, async ({ workspace, caller }, { uri }) => {
+    command(Natures, async (scope, { uri }) => {
+      const { workspace, caller } = scope;
       const natures = specs(workspace).map(({ id, title, source }) => ({ id, title, source }));
       if (!uri) return { natures };
       workspace.require(Access).assert(uri, "read", { caller });
-      return { natures, detected: await suggest(workspace, uri) };
+      return { natures, detected: await suggest(scope, uri) };
     }),
   ];
   return { describe, suggest, contributions };
