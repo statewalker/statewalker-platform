@@ -182,7 +182,11 @@ test("with no project yet, the preview opens saying so, and shows one once it ex
   // an application's layout opens it before any project exists: not a refusal
   const { surfaceId } = await app.ok<{ surfaceId: string }>(app.alice, ShowPreview, {});
   expect(surfaceId).toBe(previewView("alice"));
-  await tab.until(() => Array.isArray((tab.model(surfaceId) as Json)?.projects));
+  // the model arrives in parts: wait for every field asserted (statewalker-platform#435)
+  await tab.until(() => {
+    const m = tab.model(surfaceId) as Json;
+    return Array.isArray(m?.projects) && m.built != null && m.error != null;
+  });
   expect(tab.model(surfaceId)).toEqual(
     expect.objectContaining({ projects: [], built: false, error: "" }),
   );
