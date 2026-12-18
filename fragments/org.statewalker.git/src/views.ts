@@ -6,6 +6,7 @@
 // member's connection as caller. One component of the client half (`GitPanel`) draws it.
 
 import { type CommandScope, Views, viewType, type Workspace } from "@statewalker/core.kernel";
+import { ProjectChanges, ProjectsOf } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import {
   type Branches,
@@ -33,6 +34,7 @@ import {
   Switch,
   TakeCheckpoint,
 } from "./api.js";
+import { projectOf } from "./repo.js";
 import { TEXTS } from "./texts.js";
 
 type ActionContext = Parameters<NonNullable<Parameters<typeof viewType>[0]["actions"]>[string]>[0];
@@ -45,6 +47,47 @@ export async function labelsOf(workspace: Workspace): Promise<Record<string, str
   return Object.fromEntries(Object.entries(TEXTS).map(([k, english]) => [k, t(k, english)]));
 }
 
+/** What the view offers to show: every mount by its name, and every project folder (#857) the
+ * caller sees inside one, by its URI. */
+async function projectsOf(scope: CommandScope): Promise<string[]> {
+  const { workspace, caller } = scope;
+  const mounts = workspace.projects();
+  const roots = new Set(mounts.map((m) => m.root));
+  const folders = workspace.registry.has(ProjectsOf.id)
+    ? (await workspace.require(ProjectsOf).list(caller ? { caller } : {}))
+        .map((p) => p.uri)
+        .filter((uri) => !roots.has(uri))
+    : [];
+  return [...mounts.map((m) => m.name), ...folders.sort()];
+}
+
+/** The history views open per workspace (id -> its project's folder URI), and the change
+ * stream's subscription that marks them stale. */
+const open = new WeakMap<Workspace, Map<string, string>>();
+
+/** A history view is stale once the change stream (#857) touches its project's files: its panel
+ * reads it again, as its member (the stream itself is read as the runtime, and only says when). */
+function watch(workspace: Workspace, id: string, root: string) {
+  let views = open.get(workspace);
+  if (!views) {
+    views = new Map();
+    open.set(workspace, views);
+    if (workspace.registry.has(ProjectChanges.id)) {
+      const known = views;
+      workspace.require(ProjectChanges).subscribe((batch) => {
+        for (const [view, at] of known) {
+          if (!batch.uris.some((u) => u === at || u.startsWith(`${at}/`))) continue;
+          workspace
+            .require(Views)
+            .update(view, { stale: batch.seq })
+            .catch(() => known.delete(view)); // closed meanwhile
+        }
+      });
+    }
+  }
+  views.set(id, root);
+}
+
 /** The view's data, read as the scope's caller: what their commands answer them. */
 export async function dataOf(
   scope: CommandScope,
@@ -52,7 +95,7 @@ export async function dataOf(
   selected = "",
 ): Promise<Record<string, unknown>> {
   const run = scope.runtime.run.bind(scope.runtime);
-  const projects = scope.workspace.projects().map((p) => p.name);
+  const projects = await projectsOf(scope);
   let status: Status | null = null;
   let error = "";
   try {
@@ -101,6 +144,7 @@ export async function showHistory(scope: CommandScope, user: string, project: st
   const id = historyView(user, project);
   await views.open({ id, type: HISTORY_TYPE, params: { ...(user ? { user } : {}), project } });
   await views.update(id, await dataOf(scope, project));
+  watch(scope.workspace, id, projectOf(scope, project).root);
   return id;
 }
 
@@ -147,6 +191,7 @@ export const views = () => {
         "selected",
         "diff",
         "error",
+        "stale",
       ],
       async load(object, { workspace }) {
         const labels = await labelsOf(workspace);
@@ -188,6 +233,7 @@ export const views = () => {
         project: async ({ object, input, scope }) => {
           const project = String((input as { name?: unknown })?.name ?? "");
           Object.assign(object.data, await dataOf(scope, project));
+          watch(scope.workspace, object.id, projectOf(scope, project).root);
         },
       },
     }),

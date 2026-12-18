@@ -92,3 +92,9 @@ test("a project with no repository: the panel offers to make one", () => {
   fireEvent.click(screen.getByText("Make it a repository"));
   expect(run).toHaveBeenLastCalledWith(ID, { name: "init", context: {} });
 });
+
+test("a stale view (its project's files changed) is read again", () => {
+  const { props, run } = clientWith({ ...model, stale: 7 });
+  render(<GitPanel {...props} />);
+  expect(run).toHaveBeenCalledWith(ID, { name: "refresh", context: {} });
+});

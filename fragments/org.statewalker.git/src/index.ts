@@ -2,8 +2,8 @@
 // project's history in its own `.git` on webrun-vcs, interoperable with the git CLI, as commands
 // for people, agents (MCP) and the JSON API.
 
-import { defineFragment, setting, settingsGroup, Views } from "@statewalker/core.kernel";
-import { ProjectFiles } from "@statewalker/system.files/api";
+import { defineFragment, provide, setting, settingsGroup, Views } from "@statewalker/core.kernel";
+import { Nature, ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { CHECKPOINTS, GIT_PANEL, ID } from "./api.js";
 import { checkpointCommands } from "./checkpoints.js";
@@ -36,6 +36,17 @@ export default defineFragment({
     ...views(),
     ...remoteCommands(),
     ...checkpointCommands(f),
+    // a nature (#857): a project whose folder holds `.git` is a git repository; a manifest naming
+    // it in a runtime without this fragment has the fragment proposed to the owner
+    provide(Nature, {
+      level: "workspace",
+      create: () => ({
+        id: ID,
+        title: "Git repository",
+        fragments: [ID],
+        detect: (project) => project.has(".git"),
+      }),
+    }),
     settingsGroup({ id: "git", title: "Git", order: 50 }),
     setting<Settings>({
       key: "checkpoints",
