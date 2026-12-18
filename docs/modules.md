@@ -211,7 +211,7 @@ the vault alone, WebCrypto only.
 fragment the page may name (ADR minimal-core, amendment).
 
 **Used by.** `.`: `core.workbench.view-shadcn`, `system.explorer` (client half). `./vault`:
-`apps/platform-model` (a script and tests).
+`apps/platform-model` (a script), `apps/files` (a script and tests).
 
 ### core.workbench.view-shadcn
 
@@ -289,11 +289,11 @@ applications list `.` in their catalog. "Requires" names the fragments and runti
 | `org.statewalker.hello` | The template's fragment, to copy: a view, a command for people, agents and MCP, a setting, a server half that counts. | — | `system.l10n`; `Views` | `apps/template` |
 | `org.statewalker.notes` | Quick notes kept in its instance, the notes view, commands for people, agents and MCP; its client half writes a note in CodeMirror. | `Notes`, `NoteActions` (`./api`) | `system.l10n`, `system.workbench`, `system.files/code-editor`, `core.workbench.view-shadcn`, `ui.view.shadcn` | `./api`: `org.statewalker.notes-export`; `.`: `apps/platform-model` (notes app), `apps/sandbox` |
 | `org.statewalker.notes-export` | An Export action on the notes view (the `NoteActions` point), exports kept in its instance, an Exports view. | — | `org.statewalker.notes`, `system.l10n` | `apps/platform-model` (catalog only, no application lists it) |
-| `org.statewalker.markdown` | Markdown resources: the `Html` view, `Outline`, recent notes, and the editor (CodeMirror beside a preview) as its client half. | `Outline`, `RecentNotes` (`./api`), `./client` | `system.files`, `system.l10n` | `apps/platform-model` (files and notes apps) |
-| `org.statewalker.portable-text` | A Markdown file edited as rich text (Portable Text), beside the Markdown editor. | — | `system.files`, `system.l10n`, `ui.view.shadcn` | `apps/platform-model` (files app) |
-| `org.statewalker.image` | Image resources: `MetaView`, `ThumbView` and a viewer. | `MetaView`, `ThumbView` (`./api`) | `system.files`, `system.l10n` | `apps/platform-model` (files app) |
-| `org.statewalker.javascript` | JavaScript and TypeScript sources as views: syntax tree, source without types, minified, an outline as Markdown. | the views (`./api`) | `system.files` | `apps/platform-model` (files app) |
-| `org.statewalker.pdf` | PDF resources in an EmbedPDF viewer, its client half. | — | `system.files` | `apps/platform-model` (files and notes apps) |
+| `org.statewalker.markdown` | Markdown resources: the `Html` view, `Outline`, recent notes, and the editor (CodeMirror beside a preview) as its client half. | `Outline`, `RecentNotes` (`./api`), `./client` | `system.files`, `system.l10n` | `apps/files`, `apps/platform-model` (notes app) |
+| `org.statewalker.portable-text` | A Markdown file edited as rich text (Portable Text), beside the Markdown editor. | — | `system.files`, `system.l10n`, `ui.view.shadcn` | `apps/files` |
+| `org.statewalker.image` | Image resources: `MetaView`, `ThumbView` and a viewer. | `MetaView`, `ThumbView` (`./api`) | `system.files`, `system.l10n` | `apps/files` |
+| `org.statewalker.javascript` | JavaScript and TypeScript sources as views: syntax tree, source without types, minified, an outline as Markdown. | the views (`./api`) | `system.files` | `apps/files` |
+| `org.statewalker.pdf` | PDF resources in an EmbedPDF viewer, its client half. | — | `system.files` | `apps/files`, `apps/platform-model` (notes app) |
 | `org.statewalker.assistant` | Agent sessions on a fake model, whose tools are the commands fragments expose to agents, under an Allow/Ask/Block policy; the Chat view; the `AgentRunHooks` (before an agent run's first tool call), the `AgentContext` and `AgentPlugin` points; `RunTurn`, a turn of a session another fragment keeps. | `AgentContext`, `AgentPlugin`, `RunTurn` (`./api`) | `system.workbench`, `system.l10n`, `org.statewalker.model-proxy` | `./api`: `org.statewalker.todos`, `.planner`, `.chat`; `.`: `apps/assistant`, `apps/chat` |
 | `org.statewalker.model-proxy` | The model provider of the assistant's sessions: its key in the user's vault, each step proxied to the provider's endpoint. | `ModelProxy` (`./api`) | `Vault` | `org.statewalker.assistant`, `.wiki`; `apps/assistant`, `apps/chat` |
 | `org.statewalker.planner` | An agent plugin only: instructions, a skill and an agent that join every assistant session. | — | `org.statewalker.assistant/api` | `apps/assistant` |
@@ -311,15 +311,15 @@ applications list `.` in their catalog. "Requires" names the fragments and runti
 
 ### apps/platform-model
 
-**Meaning.** The platform's code base and its proof: the applications still on one catalog (Files and
-Notes; `apps/*.ts`; the assistant, the chat, PeerShare, the sandbox and the processes moved to `apps/assistant`, `apps/chat`, `apps/peershare`, `apps/sandbox`, `apps/processes`), run by one scenario on five
+**Meaning.** The platform's code base and its proof: the notes application, the last one on its catalog (`apps/notes.ts`;
+the files, the assistant, the chat, PeerShare, the sandbox and the processes moved to `apps/files`, `apps/assistant`, `apps/chat`, `apps/peershare`, `apps/sandbox`, `apps/processes`), run by one scenario on five
 hosts (in process, workerd, CellB on Node and in a tab, Cloudflare under `wrangler dev`).
 
 **Entry points.** `src/hosts/entry-{node,workerd,browser}.ts` and `backends.ts` (its Worker on each
 host), `web/main.tsx` (the page, `startPage`), `web/cellb-host.ts` (`serveBrowserHost`, the
 browser host for `?host=browser`), `scripts/build.ts` (`appBuilder`), `scripts/run.ts` (a development server on
-each host), `scripts/scenario.ts`, and 31 test files that run the cells end to end.
-**Uses.** The fragments of its applications and the core; not those only `apps/assistant`, `apps/chat`, `apps/peershare`, `apps/processes`, `apps/sandbox` or `apps/template` run.
+each host), `scripts/scenario.ts`, and 11 test files that run the cells end to end.
+**Uses.** The fragments of its applications and the core; not those only `apps/assistant`, `apps/chat`, `apps/files`, `apps/peershare`, `apps/processes`, `apps/sandbox` or `apps/template` run.
 **Used by.** Nobody: an application. The products move into `apps/` beside it (#762 step 6).
 
 ### apps/assistant
@@ -348,6 +348,22 @@ its page and its tests.
 `devkit.app-shell.node`, `system.files`, `system.explorer`, `system.l10n`, `system.workbench`
 (with their sidecars), `org.statewalker.markdown`, `.image`, `.pdf`, `.assistant`,
 `.model-proxy`, `.chat`, `.wiki`.
+**Used by.** Nobody: an application.
+
+### apps/files
+
+**Meaning.** The files application (the old `apps/files` on the platform, statewalker-root#827):
+the explorer over every storage (S3 among them), the editors and the workbench, as a configuration
+of fragments with its hosts (S3 enabled beside each host's own backends), its page (which carries
+the old app's data over) and its tests: most of the platform's end-to-end tests run on it.
+
+**Entry points.** `src/hosts/entry-*.ts` and `backends.ts`, `web/main.tsx`, `scripts/build.ts`,
+`scripts/run.ts` (`<host>`: `scripts/scenario.ts`, the S3 step; in the browser `scripts/page.ts`
+and `scripts/phone.ts`, the page by clicks; `serve`), `tests/` (22 files).
+**Uses.** `core.kernel`, `core.access`, `core.app-runtime`, `core.edge`, the three hosts,
+`core.page.browser`, `core.workbench.view-shadcn`, `devkit.app-shell.node`, `system.files`,
+`system.explorer`, `system.s3`, `system.peers`, `system.l10n`, `system.workbench` (with their
+sidecars), `org.statewalker.markdown`, `.portable-text`, `.image`, `.javascript`, `.pdf`.
 **Used by.** Nobody: an application.
 
 ### apps/peershare

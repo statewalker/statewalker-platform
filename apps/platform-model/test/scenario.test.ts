@@ -3,12 +3,11 @@
 
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { devLogin, s3Target, userOf, viaFetch } from "@statewalker/devkit.app-shell.node/hosts";
+import { devLogin, userOf, viaFetch } from "@statewalker/devkit.app-shell.node/hosts";
 import { test } from "vitest";
 import { catalog } from "../apps/catalog.ts";
 import { scenario } from "../scripts/scenario.ts";
 import "@statewalker/core.host.node/backends";
-import "../src/hosts/backends.ts";
 import { localHost } from "@statewalker/core.host.node";
 
 test("the scenario, in process", async () => {
@@ -24,7 +23,6 @@ test("the scenario, in process", async () => {
     mounts: [
       { backend: "node", root: dir, onDisk: async (p) => readFileSync(`${dir}/${p}`, "utf8") },
     ],
-    s3: await s3Target("vitest"),
     log: () => {},
   });
   h.sleep();

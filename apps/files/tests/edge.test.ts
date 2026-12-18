@@ -6,7 +6,7 @@
 import { localHost } from "@statewalker/core.host.node";
 import { ReadFile } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
-import { catalog } from "../apps/catalog.ts";
+import { catalog } from "../catalog.ts";
 
 const RT = "alice/files";
 const APP = "org.statewalker.app.files";

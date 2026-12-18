@@ -11,7 +11,7 @@ import { EditMount, Mount, ReadFile, WriteFile } from "@statewalker/system.files
 import { readText } from "@statewalker/webrun-files";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { expect, test } from "vitest";
-import { catalog } from "../apps/catalog.ts";
+import { catalog } from "../catalog.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;

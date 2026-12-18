@@ -14,7 +14,7 @@ import {
 } from "@statewalker/core.kernel";
 import { datalog } from "@statewalker/webrun-biscuit";
 import { expect, test } from "vitest";
-import { catalog as base } from "../apps/catalog.ts";
+import { catalog as base } from "../catalog.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: an OpenAPI document is JSON
 type Json = any;
@@ -172,7 +172,7 @@ test("host.json lists the runtimes the caller's token may reach, each with its l
   await h.api("runtime", "carol/notes", "create", {
     id: "carol/notes",
     owner: "carol",
-    application: "org.statewalker.app.notes",
+    application: "org.statewalker.app.files",
   });
   const runtimesOf = async (token: string) => {
     const res = await h.fetch(

@@ -7,7 +7,7 @@ import { localHost } from "@statewalker/core.host.node";
 import { NewExplorer, Properties, ShowExplorer } from "@statewalker/system.explorer/api";
 import { Download, Upload, WriteFile } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
-import { catalog } from "../apps/catalog.ts";
+import { catalog } from "../catalog.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: a view object's data model is any JSON
 type Json = any;

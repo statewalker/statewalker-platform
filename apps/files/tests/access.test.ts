@@ -30,7 +30,7 @@ import {
   WriteFile,
 } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
-import { catalog as base } from "../apps/catalog.ts";
+import { catalog as base } from "../catalog.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;
@@ -316,22 +316,22 @@ test("consent is per app runtime: allowed in one, blocked in another", async () 
         await call(alice, "create", id, {
           id,
           owner: "alice",
-          application: "org.statewalker.app.notes",
+          application: FILES_APP,
         })
       ).status,
     ).toBe(200);
-  expect((await call(alice, "consent", notes, IMAGE, "allow")).status).toBe(200);
-  expect((await call(alice, "consent", research, IMAGE, "block")).status).toBe(200);
-  expect((await call(alice, "install", notes, IMAGE)).status).toBe(200);
-  const refused = await call(alice, "install", research, IMAGE);
+  expect((await call(alice, "consent", notes, LEAKY, "allow")).status).toBe(200);
+  expect((await call(alice, "consent", research, LEAKY, "block")).status).toBe(200);
+  expect((await call(alice, "install", notes, LEAKY)).status).toBe(200);
+  const refused = await call(alice, "install", research, LEAKY);
   expect(refused.status).toBe(403);
   expect(refused.error).toMatch(/blocked/);
-  expect((await call(alice, "describe", notes)).value.consent).toEqual({ [IMAGE]: "allow" });
-  expect((await call(alice, "describe", research)).value.consent).toEqual({ [IMAGE]: "block" });
-  expect((await call(alice, "describe", research)).value.fragments).not.toContain(IMAGE);
+  expect((await call(alice, "describe", notes)).value.consent).toEqual({ [LEAKY]: "allow" });
+  expect((await call(alice, "describe", research)).value.consent).toEqual({ [LEAKY]: "block" });
+  expect((await call(alice, "describe", research)).value.fragments).not.toContain(LEAKY);
   // blocking an installed fragment removes it; its data stays (fragment-lifecycle)
-  expect((await call(alice, "consent", notes, IMAGE, "block")).status).toBe(200);
-  expect((await call(alice, "describe", notes)).value.fragments).not.toContain(IMAGE);
+  expect((await call(alice, "consent", notes, LEAKY, "block")).status).toBe(200);
+  expect((await call(alice, "describe", notes)).value.fragments).not.toContain(LEAKY);
 });
 
 test("review #237: another spelling of a URI is the same resource to the rules", async () => {

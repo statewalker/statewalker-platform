@@ -1,0 +1,81 @@
+// The files application on its hosts (@statewalker/devkit.app-shell.node/hosts):
+//   `node scripts/run.ts node|workerd|cloudflare|cellb|bun|browser`  its part of the cross-host
+//            scenario (scripts/scenario.ts: an S3 bucket as a project, when S3_TEST_ENDPOINT or a
+//            local RustFS answers); in the browser, first that its page opens on the view of its
+//            layout, the explorer (statewalker-platform#340), then its page driven by clicks
+//            (scripts/page.ts)
+//   `node scripts/run.ts serve [node|cellb|browser] [port]`  its page for a person (the old
+//            apps/files' data carried over at its origin: `serve browser 4173`)
+//   `node scripts/run.ts screenshots`  its views on the browser host, at deviceScaleFactor 2, into
+//            tests/screenshots/ (statewalker-platform#338)
+
+import {
+  HOSTS,
+  type Host,
+  pageScreenshots,
+  runOnHost,
+  serve,
+} from "@statewalker/devkit.app-shell.node/hosts";
+import { app } from "./build.ts";
+import { filesScenario } from "./scenario.ts";
+
+// biome-ignore lint/suspicious/noExplicitAny: the page's window
+type Json = any;
+
+/** A real PNG, 4 × 2 red pixels. */
+const PNG =
+  "iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGP4z8AARwzIHABvqgf5gNwAKAAAAABJRU5ErkJggg==";
+
+const [command = "serve", kind = "node", port = "8080"] = process.argv.slice(2);
+if ((HOSTS as readonly string[]).includes(command)) {
+  await runOnHost(app, command as Host, async (run) => {
+    if (run.page) {
+      console.log("\nThe files application's page opens on the view of its layout (#340)");
+      await run.page.open("runtime=layout/files");
+      await run.page.page.locator(".dv-tab", { hasText: "Explorer" }).first().waitFor();
+      await run.page.page.getByRole("treeitem", { name: "welcome.md" }).first().waitFor();
+      console.log("   the explorer, the new runtime's first files in it");
+    }
+    await filesScenario(run);
+    if (run.page) {
+      const { filesPageChecks } = await import("./page.ts");
+      await filesPageChecks(run.connect, run.page);
+    }
+  });
+  console.log("\nOK: every step passed");
+} else if (command === "serve") await serve(app, kind, Number(port));
+else if (command === "screenshots") {
+  const call = (page: Json, id: string, args: object = {}) =>
+    page.evaluate(
+      ([id, args]: [string, object]) =>
+        (window as Json).pm.call("runtime", "alice/files", "run", id, args),
+      [id, args],
+    );
+  const tree = (page: Json) => page.getByRole("treeitem", { name: "welcome.md" }).first().waitFor();
+  await pageScreenshots(app, [
+    // its layout: the explorer, the new runtime's first files
+    { name: "1-start", act: tree },
+    // in use: a note in the Markdown editor, its properties beside
+    {
+      name: "2-in-use",
+      act: async (page) => {
+        await tree(page);
+        await call(page, "system.files/open", { uri: "resource://notes/welcome.md" });
+        await call(page, "system.explorer/properties", { uri: "resource://notes/welcome.md" });
+        await page.getByText("URI: resource://notes/welcome.md").waitFor();
+      },
+    },
+    // an image in its viewer
+    {
+      name: "3-image",
+      act: async (page) => {
+        await tree(page);
+        await call(page, "system.files/write", { uri: "resource://notes/pic.png", base64: PNG });
+        await call(page, "system.files/open", { uri: "resource://notes/pic.png" });
+        await page.getByText("PNG image, 4 × 2").waitFor();
+      },
+    },
+    // at phone width: one view at a time
+    { name: "4-phone", viewport: { width: 390, height: 800 }, act: tree },
+  ]);
+} else throw new Error(`Unknown command "${command}": ${HOSTS.join(", ")}, serve or screenshots`);

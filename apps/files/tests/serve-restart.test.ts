@@ -9,7 +9,7 @@ import { fileDoStorages } from "@statewalker/devkit.app-shell.node";
 import { viaFetch } from "@statewalker/devkit.app-shell.node/hosts";
 import { Mount, WriteFile } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
-import { catalog } from "../apps/catalog.ts";
+import { catalog } from "../catalog.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;

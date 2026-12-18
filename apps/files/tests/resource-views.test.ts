@@ -12,7 +12,7 @@ import { localHost } from "@statewalker/core.host.node";
 import { OpenResource, ViewsOf, WriteFile } from "@statewalker/system.files/api";
 import jpeg from "jpeg-js";
 import { expect, test } from "vitest";
-import { catalog } from "../apps/catalog.ts";
+import { catalog } from "../catalog.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;

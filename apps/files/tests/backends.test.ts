@@ -15,8 +15,8 @@ test("the in-process host has the node backend and the app's s3", () => {
 test("the runner gives the hosts the app's backends; the scenario test imports them", () => {
   // @statewalker/devkit.app-shell.node/hosts imports the host's own and then `backends` on every
   // in-process path (node, serve node)
-  const run = readFileSync(new URL("../scripts/run.ts", import.meta.url), "utf8");
-  expect(run).toContain('backends: () => import("../src/hosts/backends.ts")');
+  const build = readFileSync(new URL("../scripts/build.ts", import.meta.url), "utf8");
+  expect(build).toContain('backends: () => import("../src/hosts/backends.ts")');
   const scenario = readFileSync(new URL("./scenario.test.ts", import.meta.url), "utf8");
   expect(scenario).toContain('import "../src/hosts/backends.ts";');
 });

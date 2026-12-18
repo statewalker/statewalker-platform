@@ -13,7 +13,7 @@ import {
 } from "@statewalker/core.host.workerd";
 import { newCatalog } from "@statewalker/core.kernel";
 import { describe, expect, it } from "vitest";
-import { catalog } from "../apps/catalog.ts";
+import { catalog } from "../catalog.ts";
 
 const serverHalves = [...catalog.fragments.values()]
   .filter((f) => f.server)
