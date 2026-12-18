@@ -1,0 +1,25 @@
+// The sidecar system.jobs.l10n is complete (statewalker/statewalker-root#880): every text of the
+// client half, the starter's notifications and the menu, in French, German and Russian, each
+// keeping the English text's placeholders. Read from its files: the sidecar depends on this
+// fragment, not the other way round.
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, test } from "vitest";
+import { ENDED, TEXTS } from "../src/texts.js";
+
+const SIDECAR = join(import.meta.dirname, "..", "..", "system.jobs.l10n", "src");
+const ENGLISH: Record<string, string> = { ...TEXTS, ...ENDED };
+const KEYS = [...Object.keys(ENGLISH), "menus.view.system.jobs/show"].sort();
+
+test.each(["fr", "de", "ru"])("%s has every key, and only those", (locale) => {
+  const texts = JSON.parse(readFileSync(join(SIDECAR, `${locale}.json`), "utf8")) as Record<
+    string,
+    string
+  >;
+  expect(Object.keys(texts).sort()).toEqual(KEYS);
+  for (const [key, text] of Object.entries(texts)) {
+    expect(text.trim(), key).not.toBe("");
+    for (const name of ENGLISH[key]?.match(/\{\w+\}/g) ?? []) expect(text, key).toContain(name);
+  }
+});
