@@ -3,12 +3,14 @@
 // repository of the fragment's instance; versions listed, compared part by part and reconstructed,
 // as commands for people, agents (MCP) and the JSON API.
 
-import { defineFragment, provide, setting, settingsGroup } from "@statewalker/core.kernel";
+import { defineFragment, provide, setting, settingsGroup, Views } from "@statewalker/core.kernel";
 import { ProjectFiles } from "@statewalker/system.files/api";
-import { DocumentFormat, ID } from "./api.js";
+import { L10n } from "@statewalker/system.l10n/api";
+import { DocumentFormat, ID, VERSIONS_PANEL } from "./api.js";
 import { commands } from "./commands.js";
 import { FORMATS } from "./formats.js";
 import { type Settings, server } from "./server.js";
+import { views } from "./views.js";
 
 const defaults: Settings = { auto: true };
 
@@ -16,11 +18,14 @@ export default defineFragment({
   id: ID,
   version: "1.0.0",
   title: "Versioned documents",
-  requires: [ProjectFiles],
+  requires: [L10n, ProjectFiles, Views],
   settings: defaults,
   server,
+  // its client half: the versions view's panel (client/client.tsx)
+  client: { source: "../client/client.tsx", components: [VERSIONS_PANEL] },
   contributes: (f) => [
     ...commands(f),
+    ...views(),
     // the formats it ships, by MIME type or extension; another fragment adds one the same way
     ...FORMATS.map(({ format, mime, extensions }) =>
       provide(DocumentFormat, {

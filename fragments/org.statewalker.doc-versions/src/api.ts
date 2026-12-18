@@ -141,3 +141,20 @@ export const RestoreVersion = commandToken<
   ...tools,
   input: object({ uri, id: version }, ["uri", "id"]),
 });
+
+// ---- the versions view: a member's (`params.user`), per document (`params.uri`); its data is
+// filled as that member (their path rules), by the Show command and by each of its actions.
+
+/** The versions view's component (the client half's). */
+export const VERSIONS_PANEL = "DocVersionsPanel";
+export const VERSIONS_TYPE = `${ID}/versions`;
+export const VERSIONS_VIEW_PREFIX = "doc-versions-";
+/** A member's versions view of a document. */
+export const versionsView = (user: string, uri: string) =>
+  `${VERSIONS_VIEW_PREFIX}${user ? `${encodeURIComponent(user)}-` : ""}${encodeURIComponent(uri)}`;
+
+/** Opens the caller's versions view of a document (the selected file by default). */
+export const ShowVersions = commandToken<{ uri?: string }, { surfaceId: string }>(`${ID}/show`, {
+  access: "read",
+  input: object({ uri }),
+});
