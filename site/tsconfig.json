@@ -47,6 +47,11 @@
       "react-dom/client": [
         "../packages-react/core.workbench.view-shadcn/node_modules/@types/react-dom/client.d.ts"
       ],
+      "@statewalker/fragment.hello": ["../fragments/org.statewalker.hello/dist/index.d.ts"],
+      "@statewalker/system.l10n": ["../fragments/system.l10n/dist/index.d.ts"],
+      "@statewalker/system.l10n.l10n": ["../fragments/system.l10n.l10n/dist/index.d.ts"],
+      "@statewalker/system.workbench": ["../fragments/system.workbench/dist/index.d.ts"],
+      "@statewalker/system.workbench.l10n": ["../fragments/system.workbench.l10n/dist/index.d.ts"],
       "@statewalker/webrun-biscuit": [
         "../packages/core.access/node_modules/@statewalker/webrun-biscuit/dist/index.d.ts"
       ]
