@@ -12,7 +12,7 @@ import { scenarios } from "@statewalker/fsm.process/conformance";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { ListScenarios, RunScenario } from "./conformance/api.js";
 import { type BundlerServer, serveBundler } from "./conformance/bundler.js";
-import { expectedFailure } from "./conformance/expected.js";
+import { expectedFailure, judge } from "./conformance/expected.js";
 import conformance from "./conformance/fragment.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are JSON
@@ -48,13 +48,18 @@ for (const mode of ["plain", "replay"] as const) {
   for (const scenario of scenarios.filter((s) => mode === "plain" || s.replay)) {
     const expected = expectedFailure("node", scenario.name, mode);
     test(`${mode}: ${scenario.name}`, async () => {
-      const ran = run(RunScenario, {
+      const error = await run(RunScenario, {
         scenario: scenario.name,
         replay: mode === "replay",
         bundler: bundler.url,
-      });
-      if (expected) await expect(ran).rejects.toThrow(expected.error);
-      else await expect(ran).resolves.toMatchObject({ scenario: scenario.name });
+      }).then(
+        (ran) => {
+          expect(ran).toMatchObject({ scenario: scenario.name, replay: mode === "replay" });
+          return undefined;
+        },
+        (e) => String(e),
+      );
+      expect(judge(expected, error)).toEqual({ ok: true });
     }, 60_000);
   }
 }

@@ -31,7 +31,6 @@ import {
   filesRunStore,
   type History,
   hostEngine,
-  importLoader,
   type LoadedProcess,
   loadBundle,
   localTriggers,
@@ -49,6 +48,7 @@ import { alarmClock, durableObjectRunLock } from "@statewalker/fsm.process/durab
 import { ID } from "./api.js";
 import { LIBRARIES } from "./library/index.js";
 import type { ModuleExports } from "./library/types.js";
+import { instanceFiles, instanceLoader } from "./ports.js";
 
 export type { Actor };
 
@@ -193,10 +193,7 @@ export function engineOf(ctx: ServerContext): Promise<EngineHost> {
 
 async function makeHost(ctx: ServerContext): Promise<EngineHost> {
   const { kv } = ctx;
-  const files = (await ctx.files({
-    backend: "sqlite",
-    root: "fsm-process",
-  })) as unknown as RunFiles;
+  const files = await instanceFiles(ctx);
   const store = filesRunStore(files);
   const clock = alarmClock({
     setAlarm: async (at) => ctx.alarm.set(typeof at === "number" ? at : at.getTime()),
@@ -208,7 +205,7 @@ async function makeHost(ctx: ServerContext): Promise<EngineHost> {
   const library = isLibrarySet(set) ? set : "apps";
   const loader = libraryLoader(
     library,
-    importLoader((hash) => readBundleFiles(files, hash)),
+    instanceLoader(ctx, (hash) => readBundleFiles(files, hash)),
   );
   // each call's level, on the actor object that call binds (#336): a concurrent call of the same
   // user at another level (a stale panel) never changes it; an actor no call bound has none
