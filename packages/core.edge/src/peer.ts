@@ -2,8 +2,8 @@
 // the edge the peer HTTPeers proved as an argument (`edge(request, env, peer)`); a Worker's
 // `fetch(request, env)` has no such argument. So the host's mesh server attests the peer in the
 // request it hands its Worker: `x-statewalker-peer: <peer>;<expires ms>;<hmac>`, the HMAC-SHA256
-// of the peer, the expiry, the method and the path (with its query) under the gateway's secret
-// key (`AUTH_SECRET_KEY`), which only the host and its Worker hold. The edge takes the peer from
+// of its context (`statewalker-peer-attestation/v1`), the peer, the expiry, the method and the
+// path with its query under the gateway's secret key (`AUTH_SECRET_KEY`), which only the host and its Worker hold. The edge takes the peer from
 // a valid attestation only, strips the header from every request before anything else reads it,
 // and refuses (401) one it cannot verify: a request from outside cannot claim a peer.
 
@@ -27,9 +27,22 @@ async function hmac(secret: string, text: string): Promise<string> {
   return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** What an attestation signs starts with this: the gateway key also signs the platform's tokens,
+ * and nothing signed for another purpose may verify as an attestation, nor the reverse. */
+export const PEER_ATTESTATION_CONTEXT = "statewalker-peer-attestation/v1";
+
+/** The signed text: the context, the peer, the expiry, the method, and the URL's path with its
+ * query (a git `service=`, a command's arguments select behaviour by query). The origin is left
+ * out: a Worker host may address its Worker under another host name than the mesh server's. */
 const signed = (request: Request, peer: string, expires: number) => {
   const url = new URL(request.url);
-  return `${peer}\n${expires}\n${request.method.toUpperCase()}\n${url.pathname}${url.search}`;
+  return [
+    PEER_ATTESTATION_CONTEXT,
+    peer,
+    String(expires),
+    request.method.toUpperCase(),
+    `${url.pathname}${url.search}`,
+  ].join("\n");
 };
 
 /** `request` with `peer` attested for the Worker whose gateway key is `secret` (a host's mesh
