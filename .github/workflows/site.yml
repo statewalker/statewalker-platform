@@ -61,11 +61,12 @@ jobs:
       # carries llms.txt and llms-full.txt (statewalker-knowledge#118, #120, #122, statewalker/statewalker-root#896;
       # releases are postponed). Then this goes back to `site-astro-version`.
       kit-ref: a79b4802b2899320a01b7b1091f7f7f4b7c77bc0
-      # The site's own packages first (Tailwind for the demos' stylesheet, lib/demo-styles.ts): the kit
-      # installs them only into a site/node_modules that does not exist yet, so install them here. The API reference reads the core packages' types, and the concept pages' cells run the
+      # The site's own packages first (Tailwind for the demos' stylesheet, lib/demo-styles.ts): the
+      # kit installs them only into a site/node_modules that does not exist yet, so install them
+      # here. The API reference reads the core packages' types, and the pages' cells run the
       # template application's packages, whose exports point at dist/; then tsc checks the site's
-      # own modules (site/lib) against those types, so every sample the pages run compiles, and vitest
-      # runs the site's tests (site/tests) on them in Node.
+      # own modules (site/lib) against those types, so every sample the pages run compiles, and
+      # vitest runs the site's tests (site/tests) on them in Node.
       setup: >-
         npm install --prefix site --no-audit --no-fund
         && pnpm --filter "@statewalker/template.app^..." --filter "@statewalker/core.kernel..."
