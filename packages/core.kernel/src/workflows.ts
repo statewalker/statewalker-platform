@@ -15,7 +15,7 @@
 // `<the runtime's scope><the fragment's id>`, the scope an encoding of the runtime's name that no
 // other name has and that never occurs inside another's, and the fragment sees its own id only.
 // The params travel inside an envelope that says whose instance it is (`openWorkflowEvent`), so the
-// host's one entrypoint class (`FragmentWorkflow`) runs the right fragment's class for it.
+// host's entrypoint class for the Workflow checks it runs its own fragment's instances only.
 //
 // The kernel imports no Worker API: `WorkflowEntrypoint` here is the platform's base class, with
 // the shape of `cloudflare:workers`' (ctx, env, run), so the same code could extend Cloudflare's.
@@ -134,6 +134,8 @@ export interface CatalogWorkflow {
   workflow: string;
   /** Its binding in the host's Worker env. */
   binding: string;
+  /** The class the host's Worker exports for it (workerd runs one Workflow per class). */
+  className: string;
 }
 
 /** A Workflow's id or name: what workerd and Cloudflare take. */
@@ -162,6 +164,10 @@ export const workflowBindingOf = (id: string, name: string) =>
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, "_")}`;
 
+/** The class a host's Worker exports for fragment `id`'s Workflow `name`. */
+export const workflowClassOf = (id: string, name: string) =>
+  `FragmentWorkflow__${id.replace(/[^a-zA-Z0-9]/g, "_")}__${name.replace(/[^a-zA-Z0-9]/g, "_")}`;
+
 /** The Workflows the catalog's fragments declare, as hosts configure them. Throws on a name a
  * host does not take, or on two that would share a host name or binding. */
 export function workflowsOf(catalog: Catalog): CatalogWorkflow[] {
@@ -175,8 +181,9 @@ export function workflowsOf(catalog: Catalog): CatalogWorkflow[] {
         name: w.name,
         workflow: workflowNameOf(f.id, w.name),
         binding: workflowBindingOf(f.id, w.name),
+        className: workflowClassOf(f.id, w.name),
       };
-      for (const key of [`w:${entry.workflow}`, `b:${entry.binding}`]) {
+      for (const key of [`w:${entry.workflow}`, `b:${entry.binding}`, `c:${entry.className}`]) {
         const other = taken.get(key);
         if (other)
           throw new Error(`${other} and ${f.id}/${w.name} would share ${key.slice(2)} on a host`);

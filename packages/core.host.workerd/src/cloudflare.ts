@@ -27,7 +27,12 @@
 // runtime's Worker (`wrangler secret put`); an application's `node scripts/run.ts cloudflare` passes them as vars.
 
 import type { CellNamespace, FragmentCell, MethodOf } from "@statewalker/core.app-runtime";
-import type { Catalog } from "@statewalker/core.kernel";
+import {
+  type Catalog,
+  workflowBindingOf,
+  workflowClassOf,
+  workflowNameOf,
+} from "@statewalker/core.kernel";
 import { checkWorkflows, type WorkflowDeclaration } from "./workerd-config.js";
 
 /** What a fragment Worker's entrypoint answers over its service binding (fragment-worker.ts). */
@@ -64,10 +69,6 @@ export interface CloudflareOptions {
   compatibilityDate: string;
   /** The module file each configuration's `main` names (default "index.js"). */
   main?: string;
-  /** The Workflows of each fragment, by fragment id: its Worker, which exports their classes from
-   * the fragment's server module, declares them, each named after the Worker (a Workflow's name is
-   * the account's). */
-  workflows?: Record<string, WorkflowDeclaration[]>;
 }
 
 /** The entrypoint class of a fragment Worker that the runtime's service bindings name. */
@@ -107,7 +108,7 @@ export const fragmentBinding = (id: string) =>
 
 /** The configurations of the app runtime's Worker and of each fragment Worker, from the catalog. */
 export function cloudflareConfig(catalog: Catalog, options: CloudflareOptions): CloudflareConfig {
-  const { prefix, compatibilityDate, main = "index.js", workflows = {} } = options;
+  const { prefix, compatibilityDate, main = "index.js" } = options;
   const named = (name: string) => {
     if (!WORKER_NAME.test(name))
       throw new Error(`"${name}" is not a Worker name (lowercase letters, digits, hyphens, ≤ 63)`);
@@ -139,11 +140,16 @@ export function cloudflareConfig(catalog: Catalog, options: CloudflareOptions): 
         ],
         ...(f.bindings?.loader ? { worker_loaders: [{ binding: "LOADER" }] } : {}),
       };
-      const declared = workflows[f.id] ?? [];
+      // its Workflows (statewalker/statewalker-root#879), each named after the deployment, as a
+      // Workflow's name is the account's; its class of fragment-worker.ts `workflows` runs each
+      const declared: WorkflowDeclaration[] = (f.bindings?.workflows ?? []).map((w) => ({
+        binding: workflowBindingOf(f.id, w.name),
+        name: workflowNameOf(`${prefix}.${f.id}`, w.name),
+        className: workflowClassOf(f.id, w.name),
+      }));
       if (declared.length) {
-        const named = declared.map((w) => ({ ...w, name: `${name}-${w.name}` }));
-        checkWorkflows(named, ["INSTANCE", ...(f.bindings?.loader ? ["LOADER"] : [])]);
-        config.workflows = named.map((w) => ({
+        checkWorkflows(declared, ["INSTANCE", ...(f.bindings?.loader ? ["LOADER"] : [])]);
+        config.workflows = declared.map((w) => ({
           binding: w.binding,
           name: w.name,
           class_name: w.className,
@@ -151,9 +157,10 @@ export function cloudflareConfig(catalog: Catalog, options: CloudflareOptions): 
       }
       return { id: f.id, binding, config };
     });
-  for (const id of Object.keys(workflows))
-    if (workflows[id]?.length && !fragments.some((f) => f.id === id))
-      throw new Error(`The fragment "${id}" has no Worker (no server half) to run its Workflows`);
+  // a fragment's Workflows run in its Worker: one with no server half has none
+  for (const f of catalog.fragments.values())
+    if (f.bindings?.workflows?.length && !fragments.some((w) => w.id === f.id))
+      throw new Error(`The fragment "${f.id}" has no Worker (no server half) to run its Workflows`);
   const runtime: WranglerConfig = {
     name: named(prefix),
     main,

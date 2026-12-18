@@ -5,7 +5,7 @@ The tooling that builds, serves and tests an application on Node: it bundles an 
 ## Provides
 
 - `appBuilder({ root, catalog, fragmentFolder, vendor })`, with Rolldown, by an application's folder conventions (`src/hosts/entry-*.ts`, an optional `src/hosts/backends.ts`, `web/main.tsx`, `web/styles.css`, `web/cellb-host.ts`, `wrangler.jsonc`). It returns:
-  - `buildWorkerd()`: `workerd/worker.js` and `workerd/worker-node.js` (the Worker CellB on Node loads);
+  - `buildWorkerd()`: `workerd/worker.js` and `workerd/worker-node.js` (the Worker CellB on Node loads). When the catalog's fragments declare Workflows, each entry is bundled through a module generated beside it (`workerd/<entry>.generated.ts`) that also exports each Workflow's class under its name (statewalker/statewalker-root#879); the entry then exports `workflows` (`export const { …, workflows } = runtimeWorker(catalog)`);
   - `buildWeb()`: `web/build`: the page, the fragments' client halves (with the entries a half declares, `client.entries`: `fragments/<id>/<name>.js`, a page an iframe loads) and assets, CellB's worker host, the Worker for the browser, and the `vendor` files the page loads at run time;
   - `buildCloudflare(prefix)`: `cloudflare/`, the app runtime's Worker and one Worker per fragment with a server half, each with its `wrangler.json`;
   - `catalogFragments`.

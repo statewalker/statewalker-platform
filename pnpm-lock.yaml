@@ -4720,12 +4720,18 @@ importers:
       '@statewalker/fragment.wiki':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.wiki
+      '@statewalker/webrun-biscuit':
+        specifier: catalog:platform
+        version: 0.3.1
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.4
       rimraf:
         specifier: 'catalog:'
         version: 6.1.5
+      rolldown:
+        specifier: 'catalog:'
+        version: 1.5.0
       tsdown:
         specifier: 'catalog:'
         version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)

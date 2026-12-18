@@ -75,6 +75,7 @@ test("a fragment declares its Workflows; the catalog lists them with their host 
       name: "flow",
       workflow: workflowNameOf(flows.id, "flow"),
       binding: workflowBindingOf(flows.id, "flow"),
+      className: "FragmentWorkflow__org_example_flows__flow",
     },
   ]);
   // names workerd and Cloudflare take: letters, digits, "-" and "_", at most 64
