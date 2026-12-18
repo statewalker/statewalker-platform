@@ -9,9 +9,9 @@ hosts and its page fit together.
 <!-- provides:begin (pnpm run docs) -->
 **Application** `org.statewalker.app.template`, "Template", version 1.0.0.
 
-**Fragments:** [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`org.statewalker.hello`](../../fragments/org.statewalker.hello).
+**Fragments:** [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`system.jobs`](../../fragments/system.jobs), [`org.statewalker.hello`](../../fragments/org.statewalker.hello).
 
-**Opens on:** `org.statewalker.hello/show`.
+**Opens on:** `org.statewalker.hello/show`, `system.jobs/show` (aside).
 
 **Hosts:** `browser`, `node`, `workerd`.
 <!-- provides:end -->
@@ -21,10 +21,18 @@ It runs the platform's `system.l10n` and `system.workbench`, and one fragment of
 agents and MCP, a setting (the greeting) and a server half that counts greetings in the
 fragment's instance. Agents reach `greet` and `greetings` over MCP, not the view's `show`.
 
-Its page opens on the Hello view. `node scripts/run.ts screenshots` takes it on the browser host
-at deviceScaleFactor 2: [at start](tests/screenshots/1-start.png),
-[in use](tests/screenshots/2-in-use.png) (a name greeted, the count) and
-[at phone width](tests/screenshots/3-phone.png). The view is the runtime's view object, drawn from
+With [`system.jobs`](../../fragments/system.jobs), its Greet later runs as the member's job:
+listed in their Jobs list, followed (its log, its progress, its result) in the job's view,
+cancelled there, and the member notified when it ends.
+
+Its page opens on the Hello view, with the member's Jobs list beside it. `node scripts/run.ts
+screenshots` takes it on the browser host at deviceScaleFactor 2:
+[at start](tests/screenshots/1-start.png), [in use](tests/screenshots/2-in-use.png) (a name
+greeted, the count), [at phone width](tests/screenshots/3-phone.png), and the jobs:
+[the Jobs list](tests/screenshots/4-jobs.png) with a greeting waiting,
+[a job's view](tests/screenshots/5-job.png) (its progress, log and result, and the notification
+that it is done), and both [at phone width](tests/screenshots/6-jobs-phone.png)
+([the job](tests/screenshots/7-job-phone.png)). The view is the runtime's view object, drawn from
 A2UI; its tab's title and icon come from the fragment's client half (`src/client.ts` of
 `org.statewalker.hello`), all a fragment of A2UI views needs on the page.
 
@@ -70,14 +78,17 @@ the host's sleep (a restart), the Hello view greets the name typed in it on a su
 connection, and a greeting later runs as a job, the hello fragment's Workflow, which a restart of
 the host while it waits does not stop and which greets once (statewalker/statewalker-root#879;
 under `wrangler dev`, whose Workflows engine does not resume an instance after a restart, without
-the restart). In the browser it first checks that its page opens on the Hello view.
+the restart); system.jobs lists that job as the member's, its log and progress read and caught
+up from a stamp, a job that waits is cancelled at once, and a job that ends notifies its starter
+on her own page (statewalker/statewalker-root#880). In the browser it first checks that its page
+opens on the Hello view, with the Jobs list beside it.
 
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
 **Applications**, layer 8 of 8: configurations of fragments, each with its hosts, its page and its tests.
 
-- Builds on: [`core.app-runtime`](../../packages/core.app-runtime), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`devkit.app-shell.node`](../../packages/devkit.app-shell.node), [`org.statewalker.hello`](../../fragments/org.statewalker.hello), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench).
+- Builds on: [`core.app-runtime`](../../packages/core.app-runtime), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`devkit.app-shell.node`](../../packages/devkit.app-shell.node), [`org.statewalker.hello`](../../fragments/org.statewalker.hello), [`system.jobs`](../../fragments/system.jobs), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench).
 - Used by: nothing.
 <!-- layer:end -->
 

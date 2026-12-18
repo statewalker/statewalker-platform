@@ -1463,6 +1463,12 @@ importers:
       '@statewalker/fragment.hello':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.hello
+      '@statewalker/system.jobs':
+        specifier: workspace:^
+        version: link:../../fragments/system.jobs
+      '@statewalker/system.jobs.l10n':
+        specifier: workspace:^
+        version: link:../../fragments/system.jobs.l10n
       '@statewalker/system.l10n':
         specifier: workspace:^
         version: link:../../fragments/system.l10n
