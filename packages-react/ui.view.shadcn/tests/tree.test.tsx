@@ -282,3 +282,41 @@ it("leaves the keys and the focus to its owner when the tree itself takes the fo
   fireEvent.keyDown(tree, { key: "ArrowDown" });
   expect(document.activeElement).toBe(tree);
 });
+
+it("moves over a disabled item but never selects, activates or expands it", () => {
+  const calls: string[] = [];
+  render(
+    <Tree
+      aria-label="Disabled"
+      onActivate={(v) => calls.push(`activate ${v}`)}
+      onSelectedChange={(v) => calls.push(`select ${v}`)}
+      onExpandedChange={(v) => calls.push(`expand ${v}`)}
+    >
+      <TreeItem value="a" disabled>
+        <TreeItemContent>a</TreeItemContent>
+        <TreeGroup>
+          <TreeItem value="a/x">
+            <TreeItemContent>x</TreeItemContent>
+          </TreeItem>
+        </TreeGroup>
+      </TreeItem>
+      <TreeItem value="b">
+        <TreeItemContent>b</TreeItemContent>
+        <TreeGroup>
+          <TreeItem value="b/y">
+            <TreeItemContent>y</TreeItemContent>
+          </TreeItem>
+        </TreeGroup>
+      </TreeItem>
+    </Tree>,
+  );
+  act(() => item("a").focus());
+  for (const key of ["Enter", " ", "ArrowRight"]) press(key);
+  expect(calls).toEqual([]);
+  expect(item("a").getAttribute("aria-expanded")).toBe("false");
+  expect(item("a").getAttribute("aria-selected")).toBe("false");
+  press("*"); // the enabled sibling only
+  expect(calls).toEqual(["expand b"]);
+  press("ArrowDown"); // the focus still moves
+  expect(document.activeElement).toBe(item("b"));
+});

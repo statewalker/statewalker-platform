@@ -224,6 +224,9 @@ function Tree({
     const at = items.indexOf(item);
     const value = item.getAttribute("data-value") ?? "";
     const state = item.getAttribute("aria-expanded");
+    // a disabled item takes the focus, but is never selected, activated, expanded or collapsed
+    const disabled = (i: HTMLElement) => i.getAttribute("aria-disabled") === "true";
+    const off = disabled(item);
     const go = (to: HTMLElement | undefined) => to?.focus();
     switch (e.key) {
       case "ArrowDown":
@@ -239,6 +242,7 @@ function Tree({
         go(items[items.length - 1]);
         break;
       case "ArrowRight":
+        if (off) break;
         if (state === "false") api.setExpanded([value], true);
         else if (state === "true") {
           const child = items[at + 1];
@@ -246,20 +250,25 @@ function Tree({
         }
         break;
       case "ArrowLeft":
-        if (state === "true") api.setExpanded([value], false);
+        if (state === "true" && !off) api.setExpanded([value], false);
         else go(parentOf(item, el));
         break;
       case "Enter":
+        if (off) break;
         if (selectionMode === "single") api.select(value, "replace");
         api.activate(value);
         break;
       case " ":
+        if (off) break;
         api.select(value, selectionMode === "multiple" ? "toggle" : "replace");
         break;
       case "*": {
         const parent = parentOf(item, el);
         const siblings = items.filter(
-          (i) => parentOf(i, el) === parent && i.getAttribute("aria-expanded") === "false",
+          (i) =>
+            parentOf(i, el) === parent &&
+            i.getAttribute("aria-expanded") === "false" &&
+            !disabled(i),
         );
         api.setExpanded(
           siblings.map((i) => i.getAttribute("data-value") ?? ""),
