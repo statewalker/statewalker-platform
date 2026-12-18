@@ -1,13 +1,16 @@
 // A job's steps in the app runtime (statewalker/statewalker-root#882): a fragment's Workflow
 // started as a job reaches the fragment's runtime half through `this.env.runtime(method, ...)`,
-// the fragment's `steps`, run on the workspace the runtime has assembled, as the runtime's own
-// work, told which job and starter they serve; across a host restart mid-run too. A Workflow not
-// started as a job has no `env.runtime`, and the runtime refuses a step of a job it does not
-// hold, of another fragment, or that has ended.
+// the fragment's `steps`, run on the workspace the runtime has assembled, told which job and
+// starter they serve; across a host restart mid-run too. A member's job's steps act as them
+// (their access, their path rules), and once they are no longer a member the next step is
+// refused; a job of the runtime's own acts as the runtime. A Workflow not started as a job has no
+// `env.runtime`, and the runtime refuses a step of a job it does not hold, of another fragment,
+// or that has ended.
 
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import {
+  Access,
   type Application,
   command,
   commandToken,
@@ -42,6 +45,18 @@ class Twice extends WorkflowEntrypoint<{ nap: string }> {
   }
 }
 
+/** Who its steps act as, before and after an event "go". */
+class Who extends WorkflowEntrypoint<{ uri: string }> {
+  async run(event: WorkflowEvent<{ uri: string }>, step: WorkflowStep) {
+    const runtime = this.env.runtime;
+    if (!runtime) return null;
+    const before = await step.do("before", NO_RETRY, () => runtime("who", event.payload.uri));
+    await step.waitForEvent("go", { type: "go", timeout: "1 hour" });
+    const after = await step.do("after", NO_RETRY, () => runtime("who", event.payload.uri));
+    return { before, after };
+  }
+}
+
 class Plain extends WorkflowEntrypoint {
   async run() {
     return { runtime: typeof this.env.runtime };
@@ -51,6 +66,11 @@ class Plain extends WorkflowEntrypoint {
 const server = defineServer({
   start: async ({ jobs }, nap: string) => jobs?.start("twice", { title: "Twice", params: { nap } }),
   plain: async ({ workflows }) => (await workflows?.plain?.create())?.id,
+  who: async ({ jobs }, uri: string) => jobs?.start("who", { title: "Who", params: { uri } }),
+  go: async ({ workflows }, id: string) => {
+    await (await workflows?.who?.get(id))?.sendEvent({ type: "go" });
+    return null;
+  },
   status: async ({ workflows }, name: string, id: string) =>
     (await (await workflows?.[name]?.get(id))?.status()) ?? null,
 });
@@ -59,6 +79,8 @@ const t = {
   Start: commandToken<{ nap: string }, string>(`${ID}/start`, { access: "read" }),
   Plain: commandToken<Record<string, never>, string>(`${ID}/plain`),
   Status: commandToken<{ name: string; id: string }, Json>(`${ID}/status`),
+  Who: commandToken<{ uri: string }, string>(`${ID}/who`, { access: "read" }),
+  Go: commandToken<{ id: string }, null>(`${ID}/go`),
 };
 
 const fragment = defineFragment({
@@ -69,6 +91,7 @@ const fragment = defineFragment({
     workflows: [
       { name: "twice", class: Twice },
       { name: "plain", class: Plain },
+      { name: "who", class: Who },
     ],
   },
   steps: {
@@ -78,11 +101,20 @@ const fragment = defineFragment({
       seen.set(job.id, list);
       return `${name} in ${workspace.id}`;
     },
+    /** Who the step acts as, and what they may do at `resource://<uri>` (a path: a command naming
+     * a URI hidden from its caller is refused at the entry). */
+    who: ({ workspace, runtime, caller, job }, uri: string) => ({
+      starter: job.starter,
+      user: caller ? (runtime.principal({ caller }).user ?? null) : null,
+      access: caller ? workspace.require(Access).of({ caller })(`resource://${uri}`) : "runtime",
+    }),
   },
   contributes: (f: FragmentLink<typeof server>) => [
     command(t.Start, async (scope, { nap }) => (await f.for(scope.caller).server.start(nap)) ?? ""),
     command(t.Plain, async () => (await f.server.plain()) ?? ""),
     command(t.Status, async (_s, { name, id }) => f.server.status(name, id)),
+    command(t.Who, async (scope, { uri }) => (await f.for(scope.caller).server.who(uri)) ?? ""),
+    command(t.Go, async (_s, { id }) => f.server.go(id)),
   ],
 });
 
@@ -97,6 +129,7 @@ const on = (h: ReturnType<typeof localHost>) => {
     start: (nap: string) => run(t.Start, { nap }) as Promise<string>,
     plain: () => run(t.Plain, {}) as Promise<string>,
     status: (name: string, id: string) => run(t.Status, { name, id }) as Promise<Json>,
+    run: (c: { id: string }, args: object) => run(c, args) as Promise<Json>,
   };
 };
 
@@ -178,6 +211,68 @@ test("the runtime refuses a step of a job it does not hold, of another fragment,
         return /ended/.test(String(e));
       }
     });
+  } finally {
+    await h.close();
+  }
+}, 60_000);
+
+/** A command run through the edge as `user` (signed in by the development issuer). */
+async function runAs(h: ReturnType<typeof localHost>, user: string, id: string, args: object) {
+  const token = await h.login(user);
+  const res = await h.fetch(
+    new Request("http://local/api/runtime/run", {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}` },
+      body: JSON.stringify({ name: RT, args: [id, args] }),
+    }),
+  );
+  const body = (await res.json()) as { value?: Json; error?: string };
+  if (res.status !== 200) throw new Error(`${res.status} ${body.error}`);
+  return body.value;
+}
+
+test("a member's job's steps act as them: their path rules, their user", async () => {
+  const h = localHost(catalog);
+  try {
+    const rt = on(h);
+    await rt.create();
+    await h.api("runtime", RT, "share", "bob", "editor");
+    await h.api("runtime", RT, "setRules", [
+      { path: "resource://w/secret", mode: "hidden", user: "bob" },
+    ]);
+    const job = (await runAs(h, "bob", t.Who.id, { uri: "w/secret/a.txt" })) as string;
+    await until(async () => (await rt.status("who", job))?.status === "waiting");
+    await rt.run(t.Go, { id: job });
+    await until(async () => (await rt.status("who", job))?.status === "complete");
+    const bob = { starter: "bob", user: "bob", access: "hidden" };
+    expect((await rt.status("who", job)).output).toEqual({ before: bob, after: bob });
+    // a job of the runtime's own acts as the runtime
+    const own = (await rt.run(t.Who, { uri: "w/secret/a.txt" })) as string;
+    await until(async () => (await rt.status("who", own))?.status === "waiting");
+    await rt.run(t.Go, { id: own });
+    await until(async () => (await rt.status("who", own))?.status === "complete");
+    expect((await rt.status("who", own)).output.after).toEqual({
+      starter: "",
+      user: null,
+      access: "runtime",
+    });
+  } finally {
+    await h.close();
+  }
+}, 60_000);
+
+test("a starter no longer a member: the next step of their job is refused", async () => {
+  const h = localHost(catalog);
+  try {
+    const rt = on(h);
+    await rt.create();
+    await h.api("runtime", RT, "share", "bob", "editor");
+    const job = (await runAs(h, "bob", t.Who.id, { uri: "w/a.txt" })) as string;
+    await until(async () => (await rt.status("who", job))?.status === "waiting");
+    await h.api("runtime", RT, "share", "bob", null);
+    await rt.run(t.Go, { id: job });
+    await until(async () => (await rt.status("who", job))?.status === "errored");
+    expect(JSON.stringify((await rt.status("who", job)).error)).toMatch(/not a member/);
   } finally {
     await h.close();
   }

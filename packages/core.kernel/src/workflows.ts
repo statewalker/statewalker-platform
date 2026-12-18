@@ -105,7 +105,7 @@ export interface WorkflowEnv {
    * progress, log and cancel signal. Undefined for an instance `ctx.workflows` created. */
   job?: JobHandle;
   /** In a job's run (`ctx.jobs`): runs the fragment's runtime step `method` (`Fragment.steps`)
-   * in its app runtime, as the runtime's own work, and answers its result. Undefined for an
+   * in its app runtime, acting as the job's starter (`Fragment.steps`), and answers its result. Undefined for an
    * instance `ctx.workflows` created. Call it from inside a `step.do`, so a run that restarts does
    * not run a completed one again. */
   runtime?: (method: string, ...args: unknown[]) => Promise<unknown>;

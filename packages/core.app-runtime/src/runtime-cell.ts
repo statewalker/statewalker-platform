@@ -525,6 +525,9 @@ export class RuntimeCell {
    * authorized with it as the entry authorized it (a grant narrowed to a peer, #345). */
   #peerOf = new Map<string, string>();
   #verified = new Map<string, { user: string; teams: string[]; agent?: string; until: number }>();
+  /** The callers of the job steps running now (`jobStep`): an unguessable handle, held in memory
+   * while its step runs, for the job's starter (and agent). Never a token: the edge refuses it. */
+  #stepCallers = new Map<string, { user: string; agent?: string }>();
   #runtime: RuntimeApi = {
     addMount: async (declaration, o) => void (await this.addMount(declaration, o?.caller)),
     removeMount: async (name, o) => void (await this.removeMount(name, o?.caller)),
@@ -1329,8 +1332,10 @@ export class RuntimeCell {
 
   /** A step of job `id`'s run calls its fragment's runtime step `method` (`Fragment.steps`,
    * statewalker/statewalker-root#882), through that fragment's instance: run on the workspace
-   * assembled now, as the runtime's own work, told the job. Refused for a job the index does not
-   * hold, of another fragment, or that has ended, and for a step the fragment does not have. */
+   * assembled now, as its starter (the runtime itself for a job of its own), told the job. Refused for a job the index does not
+   * hold, of another fragment, or that has ended, and for a step the fragment does not have. A
+   * member's job runs as them: `scope.caller` is a handle of theirs for this step alone (a command
+   * run for it is refused: it holds no token), and a starter no longer a member is refused. */
   async jobStep(fragment: string, id: string, method: string, args: unknown[] = []) {
     await this.#ready();
     const workspace = this.#ws;
@@ -1342,14 +1347,31 @@ export class RuntimeCell {
     const fn = Object.hasOwn(steps ?? {}, String(method)) ? steps?.[String(method)] : undefined;
     if (typeof fn !== "function" || !this.fragmentIds().includes(fragment))
       throw new Error(`"${fragment}" has no runtime step "${String(method)}"`);
-    return await fn(
-      {
-        workspace,
-        runtime: this.#runtime,
-        job: { id: job.id, starter: job.starter, ...(job.agent ? { agent: job.agent } : {}) },
-      },
-      ...(Array.isArray(args) ? args : []),
-    );
+    // a job a member started acts as them (statewalker/statewalker-root#880, #882): the step's
+    // caller is their handle, so what it reads and writes is guarded as theirs (or as their
+    // agent's), their teams the latest the runtime knows; a starter no longer a member is refused
+    let caller: string | undefined;
+    if (job.starter) {
+      this.#subject(job.starter, this.#teamsOf(job.starter), this.config, job.agent);
+      caller = `job-step:${crypto.randomUUID()}`;
+      this.#stepCallers.set(caller, {
+        user: job.starter,
+        ...(job.agent !== undefined ? { agent: job.agent } : {}),
+      });
+    }
+    try {
+      return await fn(
+        {
+          workspace,
+          runtime: this.#runtime,
+          ...(caller ? { caller } : {}),
+          job: { id: job.id, starter: job.starter, ...(job.agent ? { agent: job.agent } : {}) },
+        },
+        ...(Array.isArray(args) ? args : []),
+      );
+    } finally {
+      if (caller) this.#stepCallers.delete(caller);
+    }
   }
 
   /** Who acts on a job: undefined for the runtime's own work. */
@@ -1990,6 +2012,10 @@ export class RuntimeCell {
   #callerSubject(caller: string | undefined): Subject {
     if (!caller) throw new AuthError(401, "No caller");
     const config = this.config;
+    // a job's runtime step acting for its starter (`jobStep`): a member as the runtime knows them
+    // now, refused (403) once they are not
+    const step = this.#stepCallers.get(caller);
+    if (step) return this.#subject(step.user, this.#teamsOf(step.user), config, step.agent);
     let known = this.#verified.get(caller);
     if (!known || known.until < Date.now()) {
       const { user, teams, agent, verified } = verifyToken(caller, this.#env.AUTH_PUBLIC_KEY);
