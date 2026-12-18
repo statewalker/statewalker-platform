@@ -37,6 +37,10 @@ jobs:
   # catalog) under `wrangler dev` in local mode: no account, nothing deployed (statewalker-root#742).
   # The `ci` job builds, typechecks, lints and tests every application with every package. An
   # application whose page needs no host of its own beyond the browser has only that entry.
+  # A fragment's own test application runs in the same matrix from its folder (`dir`), its
+  # packages built for `package`, by its `script`: the FSM process engine's conformance scenarios
+  # against the fsm-process fragment's server half on each host (statewalker-root#790,
+  # fragments/org.statewalker.fsm-process/tests/conformance/).
   apps:
     name: ${{ matrix.app }} (${{ matrix.host }})
     runs-on: ubuntu-latest
@@ -81,9 +85,14 @@ jobs:
           - { app: template, host: bun }
           - { app: template, host: browser }
           - { app: template, host: cloudflare }
+          - { app: fsm-process conformance, host: node, dir: fragments/org.statewalker.fsm-process, package: "@statewalker/fragment.fsm-process", script: tests/conformance/run.ts }
+          - { app: fsm-process conformance, host: workerd, dir: fragments/org.statewalker.fsm-process, package: "@statewalker/fragment.fsm-process", script: tests/conformance/run.ts }
+          - { app: fsm-process conformance, host: cellb, dir: fragments/org.statewalker.fsm-process, package: "@statewalker/fragment.fsm-process", script: tests/conformance/run.ts }
+          - { app: fsm-process conformance, host: bun, dir: fragments/org.statewalker.fsm-process, package: "@statewalker/fragment.fsm-process", script: tests/conformance/run.ts }
+          - { app: fsm-process conformance, host: browser, dir: fragments/org.statewalker.fsm-process, package: "@statewalker/fragment.fsm-process", script: tests/conformance/run.ts }
     defaults:
       run:
-        working-directory: apps/${{ matrix.app }}
+        working-directory: ${{ matrix.dir || format('apps/{0}', matrix.app) }}
     steps:
       - uses: actions/checkout@v7
 
@@ -99,7 +108,7 @@ jobs:
 
       # the workspace packages it imports run from their dist/
       - name: Build its packages
-        run: pnpm --filter "@statewalker/${{ matrix.app }}.app^..." run build
+        run: pnpm --filter "${{ matrix.package || format('@statewalker/{0}.app', matrix.app) }}^..." run build
 
       - name: Chromium
         if: matrix.host == 'browser' || matrix.chromium
@@ -113,7 +122,7 @@ jobs:
           bun-version: "1.4.4"
 
       - name: Host ${{ matrix.host }}
-        run: node scripts/run.ts ${{ matrix.host }}
+        run: node ${{ matrix.script || 'scripts/run.ts' }} ${{ matrix.host }}
 
   # The lockfile-only pull request that .github/workflows/statewalker-update.yml opens: merged
   # once every other check on it passes, after checking it changes pnpm-lock.yaml alone

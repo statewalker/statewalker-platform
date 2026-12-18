@@ -10,10 +10,10 @@
 import { testApplication } from "@statewalker/core.host.node/testing";
 import { scenarios } from "@statewalker/fsm.process/conformance";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { ListScenarios, RunScenario } from "./conformance/api.js";
-import { type BundlerServer, serveBundler } from "./conformance/bundler.js";
-import { expectedFailure, judge } from "./conformance/expected.js";
-import conformance from "./conformance/fragment.js";
+import { ListScenarios, RunScenario } from "./conformance/api.ts";
+import { type BundlerServer, serveBundler } from "./conformance/bundler.ts";
+import { expectedFailure, judge } from "./conformance/expected.ts";
+import conformance from "./conformance/fragment.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are JSON
 type Json = any;

@@ -15,8 +15,8 @@ import {
 } from "@statewalker/core.kernel";
 import { type Bundler, CI_SCALE, filesRunStore } from "@statewalker/fsm.process";
 import { runScenario, type ScenarioHost, scenarios } from "@statewalker/fsm.process/conformance";
-import { instanceFiles, instanceLoader } from "../../src/ports.js";
-import { ID, ListScenarios, RunScenario, type ScenarioRun } from "./api.js";
+import { instanceFiles, instanceLoader } from "../../src/ports.ts";
+import { ID, ListScenarios, RunScenario, type ScenarioRun } from "./api.ts";
 
 /** The test runner's bundler (bundler.ts `serveBundler`) at `url`. */
 export function httpBundler(url: string): Bundler {
