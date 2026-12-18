@@ -48,6 +48,7 @@
     "format": "biome format --write ."
   },
   "dependencies": {
+    "@statewalker/core.access": "workspace:^",
     "@statewalker/core.kernel": "workspace:^",
     "@statewalker/core.workbench.view-shadcn": "workspace:^",
     "@statewalker/fragment.assistant": "workspace:^",
@@ -63,12 +64,12 @@
     "@statewalker/vcs-utils": "catalog:",
     "@statewalker/vcs-working-tree": "catalog:",
     "@statewalker/webrun-files": "catalog:",
+    "@statewalker/webrun-files-composite": "catalog:",
     "@statewalker/webrun-files-rpc": "catalog:",
     "@statewalker/webrun-views": "catalog:",
     "@statewalker/webrun-views-react": "catalog:"
   },
   "devDependencies": {
-    "@statewalker/core.access": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/httpeers-access": "catalog:",
     "@statewalker/webrun-files-mem": "catalog:",

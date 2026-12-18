@@ -31,8 +31,9 @@ export interface Repo {
 
 const queues = new WeakMap<Workspace, Map<string, Promise<unknown>>>();
 
-/** Runs `fn` after every earlier operation on `project`'s repository has settled. */
-function serial<T>(workspace: Workspace, project: string, fn: () => Promise<T>): Promise<T> {
+/** Runs `fn` after every earlier operation on `project`'s repository (and its checkpoints, which
+ * write the same working tree) has settled. */
+export function serial<T>(workspace: Workspace, project: string, fn: () => Promise<T>): Promise<T> {
   let byProject = queues.get(workspace);
   if (!byProject) {
     byProject = new Map();
@@ -66,6 +67,10 @@ export function accessOf(scope: CommandScope, project: Project) {
       const at = access(uriOf(path));
       return at === "write" || at === "admin";
     },
+    /** Throws unless the caller may `need` at the project's `path` (404 hidden, 403 read-only). */
+    assert(path: string, need: "read" | "write") {
+      if (caller) scope.workspace.require(Access).assert(uriOf(path), need, { caller });
+    },
     assertGit(need: "read" | "write") {
       if (caller) scope.workspace.require(Access).assert(uriOf(GIT_DIR), need, { caller });
     },
@@ -87,17 +92,31 @@ async function assertWholeWritable(
   }
 }
 
+/** Refuses (403) unless every entry of the project outside `.git` is the caller's to write. */
+export async function withProjectTree(scope: CommandScope, project: Project) {
+  const { files } = project.require(ProjectFiles);
+  await assertWholeWritable(files, project, accessOf(scope, project).writable);
+}
+
 /** Opens the repository the project's `.git` holds, as git's own layout. */
 export async function openRepository(
   files: FilesApi,
   name = "the project",
   options: GitOptions = {},
+  gitDir = GIT_DIR,
 ): Promise<Git> {
-  if (!(await files.exists(`/${GIT_DIR}/HEAD`)))
+  if (!(await files.exists(`/${gitDir}/HEAD`)))
     throw new Error(`${name} is not a repository (git init)`);
-  const { history } = await createGitFilesBackend({ files, gitDir: GIT_DIR });
+  const { history } = await createGitFilesBackend({ files, gitDir });
   await history.initialize();
-  const worktrees = await openGitLinkedWorktrees({ files, gitDir: GIT_DIR, history });
+  // a git directory not named `.git` (the checkpoints') has the FilesApi's root as its working
+  // tree, as `core.worktree` would say
+  const worktrees = await openGitLinkedWorktrees({
+    files,
+    gitDir,
+    history,
+    ...(gitDir === GIT_DIR ? {} : { currentWorkTree: "/" }),
+  });
   return Git.fromWorkingCopy(await worktrees.openCurrent(), options);
 }
 

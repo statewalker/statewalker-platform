@@ -1,5 +1,5 @@
 // The fragment's contract as a package: its id is its api's ID, every command it names is under
-// that id, and its default rule hides `.git` from agents only.
+// that id, and its default rules hide `.git` and the checkpoints from agents only.
 
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
@@ -19,6 +19,9 @@ test("every command the api names is under the fragment's id", () => {
   for (const key of keys) expect(String(key).startsWith(`${api.ID}/`), String(key)).toBe(true);
 });
 
-test("its default rule hides .git from agents, and only from them", () => {
-  expect(fragment.rules).toEqual([{ path: "resource://**/.git", mode: "hidden", agent: true }]);
+test("its default rules hide .git and the checkpoints from agents, and only from them", () => {
+  expect(fragment.rules).toEqual([
+    { path: "resource://**/.git", mode: "hidden", agent: true },
+    { path: `resource://**/${api.CHECKPOINTS}`, mode: "hidden", agent: true },
+  ]);
 });
