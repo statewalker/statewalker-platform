@@ -13,15 +13,16 @@ import type {
   ClientRenderer,
   ComponentRender,
 } from "@statewalker/core.kernel/client";
-import { cn } from "@statewalker/ui.view.shadcn";
+import { Button, cn, Icon } from "@statewalker/ui.view.shadcn";
 import {
+  basicComponents,
   bindable,
   type ComponentProps,
   type ComponentSchema,
   createRegistry,
   useClientChanges,
 } from "@statewalker/webrun-views-react";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { SettingsDialog } from "./settings-dialog.js";
 import { pageItems, pageSurfaces } from "./surfaces.js";
 import { Toolbar, Workbench, WorkbenchDialog } from "./workbench.js";
@@ -47,6 +48,54 @@ function Heading({ props }: ComponentProps) {
   const Tag = `h${level + 1}` as "h2";
   const size = ["text-xl", "text-lg", "text-base", "text-sm"][level - 1];
   return <Tag className={cn("font-semibold tracking-tight", size)}>{str(props.text)}</Tag>;
+}
+
+/** A2UI's Text, webrun-views-react's own, in a box that lets a long unbroken value (a share link,
+ * a peer id) break anywhere: it wraps inside its panel instead of running past its edge
+ * (statewalker-platform#370). The box is `display: contents`, so the layout is the Text's. */
+const BasicText = basicComponents.Text as (p: ComponentProps) => ReturnType<typeof Heading>;
+function Text(p: ComponentProps) {
+  return (
+    <div className="contents [overflow-wrap:anywhere]">
+      <BasicText {...p} />
+    </div>
+  );
+}
+
+/** A value meant to be copied (a share link): the value, wrapping anywhere, and a Copy button
+ * that puts it on the clipboard and says so for a moment. */
+function CopyText({ props }: ComponentProps) {
+  const text = str(props.text);
+  const label = str(props.label);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(t);
+  }, [copied]);
+  if (!text) return null;
+  return (
+    <div className="flex min-w-0 items-start gap-2" data-slot="copy-text">
+      <code className="min-w-0 flex-1 rounded-md bg-muted px-2 py-1 font-mono text-xs [overflow-wrap:anywhere]">
+        {text}
+      </code>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        aria-label={copied ? "Copied" : `Copy ${label}`.trim()}
+        onClick={() =>
+          void navigator.clipboard?.writeText(text).then(
+            () => setCopied(true),
+            () => undefined,
+          )
+        }
+      >
+        <Icon name={copied ? "check" : "copy"} />
+        {copied ? "Copied" : "Copy"}
+      </Button>
+    </div>
+  );
 }
 
 /** A client half's DOM component as a React component of the registry: one per type, made once
@@ -101,6 +150,13 @@ export function pageRegistry(context: ClientContext): ClientRenderer & {
     Heading: {
       render: Heading,
       schema: schema("Heading", { text: def("DynamicString"), level: { type: "number" } }, [
+        "text",
+      ]),
+    },
+    Text: { render: Text },
+    CopyText: {
+      render: CopyText,
+      schema: schema("CopyText", { text: def("DynamicString"), label: def("DynamicString") }, [
         "text",
       ]),
     },
