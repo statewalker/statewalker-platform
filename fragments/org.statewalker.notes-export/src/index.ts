@@ -34,9 +34,14 @@ import {
   VERSION,
 } from "./api.js";
 import { type Link, server } from "./server.js";
+import { TEXTS, type TextKey } from "./texts.js";
 import { ExportFlow } from "./workflow.js";
 
-const textsOf = (workspace: Workspace) => workspace.require(L10n).translator(ID);
+/** The fragment's texts in the interface language: `t(key, values)`. */
+async function textsOf(workspace: Workspace) {
+  const t = await workspace.require(L10n).translator(ID);
+  return (key: TextKey, values?: Record<string, string | number>) => t(key, TEXTS[key], values);
+}
 
 /** The Exports view, if open, reads again. */
 async function reloadExports(workspace: Workspace) {
@@ -62,15 +67,20 @@ async function exportSlowly(
 ) {
   const t = await textsOf(scope.workspace);
   if (!Number.isInteger(batch) || batch < 1 || batch > MAX_BATCH)
-    throw new Error(t("error.batch", "A batch of 1 to {max} notes", { max: String(MAX_BATCH) }));
+    throw new Error(t("error.batch", { max: String(MAX_BATCH) }));
   if (!Number.isInteger(delay_ms) || delay_ms < 0 || delay_ms > MAX_DELAY_MS)
-    throw new Error(t("error.delay", "A pause of 0 to {max} ms", { max: String(MAX_DELAY_MS) }));
+    throw new Error(t("error.delay", { max: String(MAX_DELAY_MS) }));
   const notes = await scope.workspace.require(Notes).list();
-  const title = t("job.title", "Export {count} notes", { count: notes.length });
+  const title = t("job.title", { count: notes.length });
   // a job of the caller's: theirs to follow and cancel (system.jobs)
-  return f
-    .for(scope.caller)
-    .server.exportJob(title, { notes, batch, delayMs: delay_ms, version: VERSION });
+  return f.for(scope.caller).server.exportJob(title, {
+    notes,
+    batch,
+    delayMs: delay_ms,
+    version: VERSION,
+    // its log in the interface language
+    texts: { batch: t("job.batch"), done: t("job.done") },
+  });
 }
 
 export default defineFragment({
@@ -97,7 +107,7 @@ export default defineFragment({
         run: async (notes) => {
           await exportNotes(f, workspace, notes);
           const t = await textsOf(workspace);
-          return { message: t("exported", "Exported {count} notes", { count: notes.length }) };
+          return { message: t("exported", { count: notes.length }) };
         },
       }),
     }),
@@ -130,13 +140,13 @@ export default defineFragment({
       async load(object, { workspace }) {
         const t = await textsOf(workspace);
         const exports = await f.server.list();
-        object.data.title = t("view.title", "Exports");
-        object.data.exportNow = t("view.exportNow", "Export Now");
-        object.data.exportJob = t("view.exportJob", "Export as a job");
-        object.data.empty = exports.length ? "" : t("view.empty", "No exports yet");
+        object.data.title = t("view.title");
+        object.data.exportNow = t("view.exportNow");
+        object.data.exportJob = t("view.exportJob");
+        object.data.empty = exports.length ? "" : t("view.empty");
         object.data.exports = exports.map((e) => ({
           id: e.id,
-          summary: t("view.summary", "{count} notes, version {version}, {at}", {
+          summary: t("view.summary", {
             count: e.notes.length,
             version: e.version,
             at: new Date(e.at).toISOString(),
