@@ -47,6 +47,7 @@
     "format": "biome format --write ."
   },
   "dependencies": {
+    "@statewalker/core.access": "workspace:^",
     "@statewalker/core.kernel": "workspace:^",
     "@statewalker/fragment.model-proxy": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",

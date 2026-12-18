@@ -727,6 +727,9 @@ importers:
 
   fragments/org.statewalker.assistant:
     dependencies:
+      '@statewalker/core.access':
+        specifier: workspace:^
+        version: link:../../packages/core.access
       '@statewalker/core.kernel':
         specifier: workspace:^
         version: link:../../packages/core.kernel
