@@ -75,6 +75,8 @@
     "@libp2p/tcp": "catalog:",
     "@libp2p/webrtc": "catalog:",
     "@libp2p/websockets": "catalog:",
+    "@statewalker/core.app-runtime": "workspace:^",
+    "@statewalker/core.host.node": "workspace:^",
     "@testing-library/react": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
