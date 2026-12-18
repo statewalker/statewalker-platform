@@ -1,18 +1,82 @@
-# Template: start an application on the platform
+# Template
 
-The smallest application of the platform: an application definition with its brand, the
-fragments it runs (the platform's `system.l10n` and `system.workbench`, and one of its own,
-[`org.statewalker.hello`](../../fragments/org.statewalker.hello)), the Worker its hosts run, and
-its page. The hello fragment has a view, commands for people, agents and MCP, a setting and a
-server half that counts greetings in the fragment's instance.
+The smallest application of the platform, to copy when you start a new one. It greets a name
+typed in its Hello view, counts the greetings, and shows how an application, its fragments, its
+hosts and its page fit together.
+
+## Provides
+
+<!-- provides:begin (pnpm run docs) -->
+**Application** `org.statewalker.app.template`, "Template", version 1.0.0.
+
+**Fragments:** [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`org.statewalker.hello`](../../fragments/org.statewalker.hello).
+
+**Opens on:** `org.statewalker.hello/show`.
+
+**Hosts:** `browser`, `node`, `workerd`.
+<!-- provides:end -->
+
+It runs the platform's `system.l10n` and `system.workbench`, and one fragment of its own,
+[`org.statewalker.hello`](../../fragments/org.statewalker.hello): a view, commands for people,
+agents and MCP, a setting (the greeting) and a server half that counts greetings in the
+fragment's instance. Agents reach `greet` and `greetings` over MCP, not the view's `show`.
+
+Its page opens on the Hello view. `node scripts/run.ts screenshots` takes it on the browser host
+at deviceScaleFactor 2: [at start](tests/screenshots/1-start.png),
+[in use](tests/screenshots/2-in-use.png) (a name greeted, the count) and
+[at phone width](tests/screenshots/3-phone.png). The view is the runtime's view object, drawn from
+A2UI; its tab's title and icon come from the fragment's client half (`src/client.ts` of
+`org.statewalker.hello`), all a fragment of A2UI views needs on the page.
+
+## Requires
+
+- Node 24 and pnpm (through corepack: `corepack enable`).
+- The workspace packages it imports, built first: `pnpm --filter "@statewalker/template.app^..." run build`.
+- Per host of the scenario: workerd and wrangler come with its dependencies (`workerd`,
+  `cloudflare`: `wrangler dev` in local mode, nothing deployed); `bun` needs Bun on the `PATH`
+  (or `BUN=/path`); `browser` and `screenshots` need Chromium, the machine's Chrome or
+  Playwright's (`pnpm exec playwright-core install chromium`; `CHROME=/path` picks another).
+
+## Use
 
 ```sh
 pnpm --filter "@statewalker/template.app^..." run build   # the packages it uses, from the root
 cd apps/template
+pnpm build            # workerd/ and web/build/
 pnpm serve            # the app runtime in this process (node); `pnpm serve browser`: CellB in the tab
+pnpm test             # the application on the in-process host
 pnpm node             # its part of the cross-host scenario on a host: node, workerd, cloudflare, cellb, bun, browser
-pnpm test
+pnpm screenshots      # its views into tests/screenshots/
 ```
+
+`pnpm serve node` keeps its objects in `data/serve-node`, so a restart keeps them; `pnpm serve
+browser` serves only the files, and the tab runs the app runtime itself (`?host=browser`). Each
+host has a script of its own: `pnpm node`, `pnpm workerd`, `pnpm cloudflare`, `pnpm cellb`,
+`pnpm bun`, `pnpm browser`.
+
+## Test
+
+- `tests/hello.test.ts`: greet answers with the greeting setting and counts, a refused name says
+  why, and the count survives the runtime's sleep; the Hello view greets the name typed in it and
+  shows the count; agents reach `greet` and `greetings` over MCP, not the view's `show`.
+- `tests/scenario.test.ts`: its part of the cross-host scenario, in process.
+- `tests/build.test.ts`: the build makes the Worker for each host and the page.
+
+The `tests/` files run on Node in the `ci` job. `node scripts/run.ts <host>` (the CI jobs
+`template (node)`, `template (workerd)`, `template (cellb)`, `template (bun)`,
+`template (browser)` and `template (cloudflare)`) runs [scripts/scenario.ts](scripts/scenario.ts):
+greet answers with the greeting setting and counts, a blank name is refused, the count survives
+the host's sleep (a restart), and the Hello view greets the name typed in it on a subscriber
+connection. In the browser it first checks that its page opens on the Hello view.
+
+## Layer
+
+<!-- layer:begin (pnpm run docs) -->
+**Applications**, layer 8 of 8: configurations of fragments, each with its hosts, its page and its tests.
+
+- Builds on: [`core.app-runtime`](../../packages/core.app-runtime), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`devkit.app-shell.node`](../../packages/devkit.app-shell.node), [`org.statewalker.hello`](../../fragments/org.statewalker.hello), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench).
+- Used by: nothing.
+<!-- layer:end -->
 
 ## Start an application in five steps
 
@@ -28,8 +92,8 @@ pnpm test
    [`org.statewalker.hello`](../../fragments/org.statewalker.hello) is: `src/api.ts` (`ID` and
    every key built from it), `src/index.ts` (`defineFragment`), one file per role (views,
    commands, server), `src/client.ts`, its client half, naming its views' tabs (`client` in
-   `defineFragment`, a `./client` export; statewalker-platform#342), its README in the platform's
-   template, `tests/` (its commands on a test application of its own, `tests/app.test.ts`). Add
+   `defineFragment`, a `./client` export; statewalker-platform#342), its README in the platform's module
+   template ([docs/module-readme.md](../../docs/module-readme.md)), `tests/` (its commands on a test application of its own, `tests/app.test.ts`). Add
    each to `web/styles.css`'s `@source` list. The repository's
    architecture test checks the layout and the keys. List each in `catalog.ts`, with its
    language sidecars, and in the application's `fragments`.
@@ -48,7 +112,8 @@ pnpm test
    cellb, bun or browser; give the application's entries to the CI's `apps` matrix); and
    `tests/hello.test.ts`, which runs the application in an app runtime of the in-process host
    (`@statewalker/core.host.node`); `node scripts/run.ts screenshots`, its views into
-   `tests/screenshots/`.
+   `tests/screenshots/`. Its README follows [docs/module-readme.md](../../docs/module-readme.md):
+   `pnpm run docs` at the root fills its generated parts.
 
 ## Layout
 
@@ -63,27 +128,3 @@ scripts/run.ts          `<host>`: its part of the scenario; `serve [node|cellb|b
 scripts/scenario.ts     what every host must do for it
 tests/                  the application on the in-process host
 ```
-
-## Its views
-
-Its page opens on the view of its layout (`layout` in `application.ts`,
-statewalker-platform#340): the Hello view, which `node scripts/run.ts browser` checks before the
-scenario. `node scripts/run.ts screenshots` takes it on the browser host at deviceScaleFactor 2:
-[at start](tests/screenshots/1-start.png), [in use](tests/screenshots/2-in-use.png) (a name
-greeted, the count) and [at phone width](tests/screenshots/3-phone.png). The view is the runtime's
-view object, drawn from A2UI; its tab's title and icon come from the fragment's client half
-(`src/client.ts` of `org.statewalker.hello`), all a fragment of A2UI views needs on the page.
-
-## What the tests show
-
-`node scripts/run.ts <host>` (the CI jobs `template (<host>)`): greet answers with the greeting
-setting and counts, a blank name is refused, the count survives the host's sleep (a restart), and
-the Hello view greets the name typed in it on a subscriber connection; `tests/scenario.test.ts`
-runs it in process.
-
-`tests/build.test.ts`: the build makes the Worker for each host and the page. `tests/hello.test.ts`: greet answers with the greeting setting and counts, a refused name says
-why, and the count survives the runtime's sleep; the Hello view greets the name typed in it and
-shows the count; agents reach `greet` and `greetings` over MCP, not the view's `show`.
-
-It replaced the old line's template (`app-shell.*`, `application.json`, a `fragment.jsonc`
-fragment; statewalker/statewalker-root#763).
