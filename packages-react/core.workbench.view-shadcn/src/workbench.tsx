@@ -11,10 +11,16 @@
 import { runPageItem } from "@statewalker/core.page.browser";
 import {
   Button,
-  cn,
   Icon,
   Input,
   Label,
+  Menubar,
+  MenubarContent,
+  MenubarItem,
+  MenubarMenu,
+  MenubarSeparator,
+  MenubarShortcut,
+  MenubarTrigger,
   PointMenu,
   type PointMenuEntry,
   Toaster,
@@ -24,6 +30,7 @@ import type { ClientStub } from "@statewalker/webrun-views";
 import { type ComponentProps, useClientChanges } from "@statewalker/webrun-views-react";
 import {
   createContext,
+  Fragment,
   useContext,
   useEffect,
   useMemo,
@@ -226,41 +233,51 @@ const typing = (t: EventTarget | null) =>
 
 // ---- the workbench ---------------------------------------------------------------------------
 
-function MenuBar({ menus, run }: { menus: Json[]; run(item: MenuItem): void }) {
+/** The menu bar: shadcn's Menubar (statewalker-platform#289), one menu per bar menu, its triggers
+ * sharing keyboard navigation (arrows between menus), each menu's entries with their icons, key
+ * hints and group separators, then the page's own items for that menu. */
+export function MenuBar({ menus, run }: { menus: Json[]; run(item: MenuItem): void }) {
   const page = useContext(PageItems);
   const t = useT();
-  const [open, setOpen] = useState<{ id: string; x: number; y: number }>();
-  const shown = menus.find((m) => m.id === open?.id);
   return (
-    <nav className="flex items-center gap-0.5" aria-label={t("menu.bar", "Menu bar")}>
-      {menus.map((m) => (
-        <button
-          key={m.id}
-          type="button"
-          className={cn(
-            "rounded-sm px-2.5 py-1 text-sm font-medium outline-none hover:bg-accent focus-visible:bg-accent",
-            open?.id === m.id && "bg-accent",
-          )}
-          onClick={(e) => {
-            const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-            setOpen(open?.id === m.id ? undefined : { id: m.id, x: r.left, y: r.bottom + 4 });
-          }}
-        >
-          {m.title}
-        </button>
-      ))}
-      {open && shown ? (
-        <PointMenu
-          label={shown.title}
-          at={open}
-          items={[
-            ...entries(shown.items, run),
-            ...(page[shown.id] ?? []).map((e, i) => ({ ...e, separator: i === 0 })),
-          ]}
-          onClose={() => setOpen(undefined)}
-        />
-      ) : null}
-    </nav>
+    <Menubar
+      aria-label={t("menu.bar", "Menu bar")}
+      className="h-auto gap-0.5 border-0 bg-transparent p-0 shadow-none"
+    >
+      {menus.map((m) => {
+        const items: PointMenuEntry[] = [
+          ...entries(m.items ?? [], run),
+          ...(page[m.id] ?? []).map((e, i) => ({ ...e, separator: i === 0 })),
+        ];
+        const icons = items.some((x) => x.icon);
+        return (
+          <MenubarMenu key={m.id}>
+            <MenubarTrigger className="px-2.5 hover:bg-accent">{m.title}</MenubarTrigger>
+            <MenubarContent aria-label={m.title} className="z-[1000] min-w-48" collisionPadding={4}>
+              {items.map((item, i) => (
+                <Fragment key={`${item.label}-${i}`}>
+                  {item.separator && i > 0 ? <MenubarSeparator /> : null}
+                  <MenubarItem
+                    variant={item.destructive ? "destructive" : "default"}
+                    onSelect={() => item.onSelect()}
+                  >
+                    {icons ? (
+                      item.icon ? (
+                        <Icon name={item.icon} className="size-4 text-muted-foreground" />
+                      ) : (
+                        <span className="size-4" />
+                      )
+                    ) : null}
+                    <span className="flex-1">{item.label}</span>
+                    {item.hint ? <MenubarShortcut>{item.hint}</MenubarShortcut> : null}
+                  </MenubarItem>
+                </Fragment>
+              ))}
+            </MenubarContent>
+          </MenubarMenu>
+        );
+      })}
+    </Menubar>
   );
 }
 

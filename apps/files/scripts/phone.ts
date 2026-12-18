@@ -96,7 +96,9 @@ export async function phoneChecks(browser: Browser, base: string, data: string) 
       await shot("1-start");
 
       // targets: the menu bar, the explorer's toolbar, its rows, the tab strip
+      const bar = page.getByRole("menubar", { name: "Menu bar" });
       await touchSized(page.getByRole("button"), "buttons");
+      await touchSized(bar.getByRole("menuitem"), "the menu bar's menus");
       await touchSized(page.getByRole("treeitem"), "tree rows");
 
       // a long press selects the row and opens its menu; the file does not open
@@ -113,10 +115,10 @@ export async function phoneChecks(browser: Browser, base: string, data: string) 
       await menu.waitFor({ state: "detached" });
 
       // the menu bar's View menu: 44 px entries, no shortcuts (Settings has Ctrl+,)
-      await page.getByRole("button", { name: "View", exact: true }).tap();
+      await bar.getByRole("menuitem", { name: "View", exact: true }).tap();
       await menu.waitFor();
       await touchSized(menu.getByRole("menuitem"), "View menu entries");
-      const hints = page.locator('[data-slot="dropdown-menu-shortcut"]');
+      const hints = page.locator('[data-slot="menubar-shortcut"]');
       check((await hints.count()) > 0, "the View menu names no keys");
       for (const hint of await hints.all())
         check(!(await hint.isVisible()), "a shortcut shows on a touch screen");
@@ -157,7 +159,7 @@ export async function phoneChecks(browser: Browser, base: string, data: string) 
         await row("file", f).tap();
         await page.locator(".cm-content:visible").first().waitFor();
       }
-      await page.getByRole("button", { name: "View", exact: true }).tap();
+      await bar.getByRole("menuitem", { name: "View", exact: true }).tap();
       await page.getByRole("menuitem", { name: /File Properties/ }).tap();
       await files.tap();
       await page.locator('[role="treeitem"][data-kind="mount"]').first().waitFor();

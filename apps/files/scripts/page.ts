@@ -66,8 +66,8 @@ export async function filesPageChecks(
   const code = (surfaceId: string) => panel(surfaceId).locator(".cm-content").first();
   const menu = async (bar: string, item: string) => {
     await page
-      .getByRole("navigation", { name: "Menu bar" })
-      .getByRole("button", { name: bar })
+      .getByRole("menubar", { name: "Menu bar" })
+      .getByRole("menuitem", { name: bar })
       .click();
     await page.getByRole("menuitem", { name: item }).click();
   };
@@ -241,8 +241,8 @@ export async function filesPageChecks(
   // keeps it; dark mode the same way. Both reset at the end, for the steps after.
   await menu("View", "Display Language…");
   await dialog.getByRole("button", { name: "Français" }).click();
-  const bar = page.getByRole("navigation", { name: "Barre de menus" });
-  await bar.getByRole("button", { name: "Fichier" }).click();
+  const bar = page.getByRole("menubar", { name: "Barre de menus" });
+  await bar.getByRole("menuitem", { name: "Fichier" }).click();
   await page.getByRole("menuitem", { name: "Nouveau fichier…" }).waitFor();
   await shot("6-french-menu");
   // the French sidecar's asset, served beside the page as an SVG
@@ -253,7 +253,7 @@ export async function filesPageChecks(
   );
   if (badge !== "image/svg+xml true") throw new Error(`the French badge: ${badge}`);
   await page.keyboard.press("Escape");
-  await bar.getByRole("button", { name: "Affichage" }).click();
+  await bar.getByRole("menuitem", { name: "Affichage" }).click();
   await page.getByRole("menuitem", { name: "Langue d'affichage…" }).waitFor();
   await shot("6-french-view-menu"); // the language item's badge: the French sidecar's asset
   await page.getByRole("menuitem", { name: "Paramètres" }).click();
@@ -265,7 +265,7 @@ export async function filesPageChecks(
   await page.keyboard.press("Escape");
   await parametres.waitFor({ state: "detached" });
   await page.reload();
-  await bar.getByRole("button", { name: "Affichage" }).click();
+  await bar.getByRole("menuitem", { name: "Affichage" }).click();
   if ((await page.evaluate(() => document.documentElement.lang)) !== "fr")
     throw new Error("the reloaded page lost the language");
   await page.getByRole("menuitem", { name: "Basculer le mode sombre" }).click();
@@ -276,7 +276,7 @@ export async function filesPageChecks(
   await shot("6-french-dark");
   for (const key of ["system.l10n/locale", "system.workbench/theme"])
     await call("system.workbench/set-setting", { key, value: null, scope: "user" });
-  await page.getByRole("navigation", { name: "Menu bar" }).waitFor();
+  await page.getByRole("menubar", { name: "Menu bar" }).waitFor();
   await page.locator("html:not(.dark)").waitFor({ state: "attached" });
   const s3 = await s3Target("page");
   if (s3) {
