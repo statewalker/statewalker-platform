@@ -106,6 +106,9 @@ interface Entry {
   failure?: string;
   /** The tasks the running step ran ("<builder> <key>"). */
   ran: string[];
+  /** Who the running step acts as: its job's starter (a handle for that step alone), none for a
+   * job of the runtime's own. What it reads and writes is guarded as theirs. */
+  caller?: string;
 }
 
 /** One task per step: a host that restarts goes on from the last task done. */
@@ -188,12 +191,15 @@ function guarded(
   known: Set<string>,
   kept: Set<string>,
   heard: (path: string) => void,
+  /** Throws unless the build may change this path (its starter's write access). */
+  mayChange: (path: string) => void = () => {},
 ): FilesApi {
   const refuse = (p: string) =>
     new Error(`The output "${p}" exists and no build wrote it: it is left as it is`);
   /** The path to write, or undefined when a file no build wrote is there: it is kept. */
   const mayWrite = async (path: string) => {
     const p = norm(path);
+    mayChange(p);
     if (!known.has(p) && (await files.exists(`/${p}`))) {
       kept.add(p);
       return undefined;
@@ -203,6 +209,7 @@ function guarded(
   };
   const removeKnown = async (path: string) => {
     const p = norm(path);
+    mayChange(p);
     for (const k of [...kept]) if (k === p || k.startsWith(`${p}/`)) kept.delete(k);
     let removed = false;
     for (const k of [...known])
@@ -227,6 +234,7 @@ function guarded(
         };
       if (prop === "createExclusive")
         return async (path: string, content: unknown) => {
+          mayChange(norm(path));
           const done = await value.call(target, path, content);
           if (done) {
             known.add(norm(path));
@@ -251,6 +259,7 @@ function guarded(
         };
       if (prop === "mkdir")
         return (path: string) => {
+          mayChange(norm(path));
           heard(norm(path));
           return value.call(target, path);
         };
@@ -692,9 +701,23 @@ export class Builds {
   }
 
   /** The job's first step: the sources synced into the engine, the build running. */
-  async begin(job: string, params: BuildParams): Promise<Begun> {
+  async begin(job: string, params: BuildParams, caller?: string): Promise<Begun> {
     const entry = await this.#stepEntry(job, params);
     if (!entry) return { ok: false };
+    return this.#as(entry, caller, () => this.#begin(entry));
+  }
+
+  /** Runs a step of the entry's job as `caller` (its starter; none: the runtime's own). */
+  async #as<T>(entry: Entry, caller: string | undefined, step: () => Promise<T>): Promise<T> {
+    entry.caller = caller;
+    try {
+      return await step();
+    } finally {
+      if (entry.caller === caller) entry.caller = undefined;
+    }
+  }
+
+  async #begin(entry: Entry): Promise<Begun> {
     const run = entry.run as Run;
     await this.#localize(entry).catch(() => {});
     entry.info.state = "running";
@@ -746,9 +769,13 @@ export class Builds {
 
   /** One step of the job: the engine's next task (committed with its state), its output reported
    * to the change stream at once. Done when nothing is left, or the build failed. */
-  async task(job: string, params: BuildParams): Promise<TaskDone> {
+  async task(job: string, params: BuildParams, caller?: string): Promise<TaskDone> {
     const entry = await this.#stepEntry(job, params);
     if (!entry || entry.failure) return { done: true, tasks: [], count: 0, queued: 0 };
+    return this.#as(entry, caller, () => this.#task(entry));
+  }
+
+  async #task(entry: Entry): Promise<TaskDone> {
     if (entry.run) entry.run.synced = true;
     try {
       // opened again after the runtime slept or the host restarted: its state is the instance's
@@ -781,9 +808,13 @@ export class Builds {
   }
 
   /** The job's last step: the problems read, where the build stands, the members told. */
-  async finish(job: string, params: BuildParams): Promise<BuildInfo | null> {
+  async finish(job: string, params: BuildParams, caller?: string): Promise<BuildInfo | null> {
     const entry = await this.#stepEntry(job, params);
     if (!entry) return null;
+    return this.#as(entry, caller, () => this.#finish(entry));
+  }
+
+  async #finish(entry: Entry): Promise<BuildInfo> {
     const run = entry.run as Run;
     try {
       if (entry.failure) throw new Error(entry.failure);
@@ -828,18 +859,30 @@ export class Builds {
     const files = path ? new CompositeFilesApi(mountFiles, `/${path}`) : mountFiles;
     const written = new Set<string>();
     ({ outputs: entry.outputs, kept: entry.kept } = await this.#loadOutputs(entry, outputPath));
+    // a build's step acts as its job's starter (statewalker/statewalker-root#882): a source hidden
+    // from them is no source of theirs, and the output is written only where they may write (a
+    // step reads `entry.caller` as it runs; a job of the runtime's own has none)
+    const ws = this.#ws;
+    const access = ws.registry.has(Access.id) ? ws.require(Access) : undefined;
+    const outputUri = `${project.uri}/${outputPath}`;
+    const hiddenFromCaller = (p: string) =>
+      !!p &&
+      !!entry.caller &&
+      !!access &&
+      access.of({ caller: entry.caller })(`${project.uri}/${p}`) === "hidden";
     const output = guarded(
       new CompositeFilesApi(files, `/${outputPath}`),
       entry.outputs,
       entry.kept,
       (p) => written.add(p),
+      (p) => {
+        if (entry.caller)
+          access?.assert(p ? `${outputUri}/${p}` : outputUri, "write", { caller: entry.caller });
+      },
     );
-    // a build is the runtime's own work, and its output is read by whoever reads the output
-    // folder: a source whose path rules are narrower than the folder's is no source, and no
-    // builder reads it (its content would reach people it is hidden from)
-    const ws = this.#ws;
-    const access = ws.registry.has(Access.id) ? ws.require(Access) : undefined;
-    const outputUri = `${project.uri}/${outputPath}`;
+    // its output is read by whoever reads the output folder: a source whose path rules are
+    // narrower than the folder's is no source, and no builder reads it (its content would reach
+    // people it is hidden from)
     const narrower = (p: string) =>
       !!p && !!access?.covers && !access.covers(`${project.uri}/${p}`, outputUri);
     entry.narrower = narrower;
@@ -847,7 +890,7 @@ export class Builds {
     const target: BuildTarget = {
       project: { name: project.name, uri: project.uri },
       config,
-      files: hiding(files, narrower),
+      files: hiding(files, (p) => narrower(p) || hiddenFromCaller(p)),
       output,
       outputPath,
     };
@@ -872,7 +915,8 @@ export class Builds {
     const ignored = await ignoreOf(files, outputPath);
     entry.ignored = (p: string) => {
       if (ignored(p)) return true;
-      if (narrower(p)) {
+      // left out with a warning: one narrower than the output folder, or hidden from the starter
+      if (narrower(p) || hiddenFromCaller(p)) {
         entry.excluded.add(p);
         return true;
       }
@@ -906,8 +950,9 @@ export class Builds {
       builder: entry.spec.id,
       path,
       severity: "warning" as const,
-      message:
-        "Left out of the build: its path rules are narrower than the output folder's, so its output would show it to more people",
+      message: entry.narrower?.(path)
+        ? "Left out of the build: its path rules are narrower than the output folder's, so its output would show it to more people"
+        : "Left out of the build: it is hidden from the one who started the build",
     }));
   }
 

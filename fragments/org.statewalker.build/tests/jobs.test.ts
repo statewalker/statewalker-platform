@@ -2,7 +2,9 @@
 // build is a job of the fragment's Workflow "build", one step per build task, so it shows in the
 // Jobs views of its caller with its progress and log; a build the change stream starts is the
 // runtime's own job (admins see it, an editor does not); a build interrupted by a host restart
-// resumes from its last completed task by itself; Clean cancels the running build.
+// resumes from its last completed task by itself; Clean cancels the running build. A build's
+// steps act as its starter: once they are no longer a member its next step is refused, and once
+// they may only read, its tasks write nothing more.
 
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,7 +13,15 @@ import { StatFile } from "@statewalker/system.files/api";
 import jobsFragment from "@statewalker/system.jobs";
 import { GetJob, type JobDetail, type JobInfo, ListJobs } from "@statewalker/system.jobs/api";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { Build, type BuildInfo, BuildStatus, CleanBuild, ID } from "../src/api.js";
+import {
+  Build,
+  type BuildInfo,
+  BuildStatus,
+  CleanBuild,
+  ID,
+  ListProblems,
+  type ProjectProblem,
+} from "../src/api.js";
 import { start, until } from "./app.js";
 import { runs, UPPER } from "./stand-in.js";
 
@@ -41,7 +51,7 @@ type App = Awaited<ReturnType<typeof site>>;
 const jobs = async (a: App, token = a.alice) =>
   (await a.ok<{ jobs: JobInfo[] }>(token, ListJobs, {})).jobs.filter((j) => j.fragment === ID);
 const job = (a: App, id: string) => a.ok<JobDetail>(a.alice, GetJob, { job: id });
-const built = async (a: App, path: string) =>
+const builtAt = async (a: App, path: string) =>
   (await a.ok<{ exists: boolean }>(a.alice, StatFile, { uri: `${SITE}/build/${path}` })).exists;
 const total = () => [...runs.values()].reduce((n, r) => n + r, 0);
 
@@ -91,7 +101,7 @@ test("a build interrupted by a host restart resumes from its last completed task
   await a.restart();
   // nobody asks again: the job resumes by itself after the restart
   await until(async () => (await jobs(a))[0]?.status === "complete", 30_000);
-  for (const f of FILES) expect(await built(a, f)).toBe(true);
+  for (const f of FILES) expect(await builtAt(a, f)).toBe(true);
   // the tasks done before the restart did not run again (at most the one in flight did)
   expect(total()).toBeLessThanOrEqual(FILES.length + 1);
   const { builds } = await a.ok<{ builds: BuildInfo[] }>(a.alice, BuildStatus, {
@@ -115,5 +125,42 @@ test("Clean cancels the running build", async () => {
   expect(ran).toBeLessThan(FILES.length);
   await new Promise((r) => setTimeout(r, 1000));
   expect(total()).toBe(ran);
-  for (const f of FILES) expect(await built(a, f)).toBe(false);
+  for (const f of FILES) expect(await builtAt(a, f)).toBe(false);
+}, 60_000);
+
+test("a build's starter no longer a member: its next step is refused, the rest is not built", async () => {
+  const a = await site(400);
+  void a.run(a.bob, Build, { project: "site" }).catch(() => {});
+  await until(async () => ((await jobs(a))[0]?.progress?.done ?? 0) >= 1, 20_000);
+  await a.h.api("runtime", "alice/build", "share", "bob", null);
+  await until(async () => (await jobs(a))[0]?.status === "errored", 30_000);
+  const [ended] = await jobs(a);
+  expect(ended?.starter).toBe("bob");
+  expect(ended?.error).toMatch(/not a member/);
+  const ran = total();
+  expect(ran).toBeLessThan(FILES.length);
+  const built = await Promise.all(FILES.map((f) => builtAt(a, f)));
+  expect(built.filter(Boolean).length).toBeLessThan(FILES.length);
+  const { builds } = await a.ok<{ builds: BuildInfo[] }>(a.alice, BuildStatus, {
+    project: "site",
+  });
+  expect(builds[0]?.state).toBe("failed");
+}, 60_000);
+
+test("a build's steps write as its starter: once they may only read, its tasks write nothing more", async () => {
+  const a = await site(400);
+  void a.run(a.bob, Build, { project: "site" }).catch(() => {});
+  const bobs = async () => (await jobs(a)).find((j) => j.starter === "bob");
+  await until(async () => ((await bobs())?.progress?.done ?? 0) >= 1, 20_000);
+  await a.h.api("runtime", "alice/build", "share", "bob", "viewer");
+  await until(async () => (await bobs())?.status === "complete", 30_000);
+  // the tasks after it found the output folder read-only for bob: each a problem, unwritten
+  const built = await Promise.all(FILES.map((f) => builtAt(a, f)));
+  expect(built.filter(Boolean).length).toBeLessThan(FILES.length);
+  expect(built[0]).toBe(true);
+  const { problems } = await a.ok<{ problems: ProjectProblem[] }>(a.alice, ListProblems, {
+    project: "site",
+  });
+  expect(problems.filter((p) => p.severity === "error").length).toBeGreaterThan(0);
+  expect(problems.map((p) => p.message).join("\n")).toMatch(/may not write/);
 }, 60_000);
