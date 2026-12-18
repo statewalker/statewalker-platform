@@ -70,8 +70,10 @@
   "devDependencies": {
     "@statewalker/core.access": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
+    "@statewalker/httpeers-access": "catalog:",
     "@statewalker/webrun-files-mem": "catalog:",
     "@statewalker/webrun-files-node": "catalog:",
+    "@statewalker/webrun-http-streams": "catalog:",
     "@testing-library/react": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",

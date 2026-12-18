@@ -4,7 +4,7 @@
 // what it reads or writes in `.git` is the caller's to reach there (path rules: agents see no
 // `.git` unless the owner grants it).
 
-import { commandToken, type JsonSchema } from "@statewalker/core.kernel";
+import { adapterToken, commandToken, type JsonSchema } from "@statewalker/core.kernel";
 
 export const ID = "org.statewalker.git";
 
@@ -147,3 +147,61 @@ export const Restore = commandToken<
     "paths",
   ]),
 });
+
+// ---- remotes: push and pull over smart HTTP (`https://…`) and HTTPeers (`httpeers://<peer>/…`,
+// smart HTTP over the mesh, through the `GitMesh` adapter). A remote's URL is never a path or
+// `file://`: the host's own files are no remote.
+
+export interface Remote {
+  name: string;
+  url: string;
+}
+
+/** A credential: a token sent as git hosts take it, or `vault:<key>` (the owner's vault). */
+const token: JsonSchema = {
+  type: "string",
+  description: "A token for the remote (or vault:<key>)",
+};
+const remote: JsonSchema = { type: "string", description: "A remote's name (origin)" };
+
+export const ListRemotes = commandToken<{ project: string }, { remotes: Remote[] }>(
+  `${ID}/remotes`,
+  { access: "read", ...tools, input: object({ project }, ["project"]) },
+);
+export const AddRemote = commandToken<{ project: string; name: string; url: string }, Remote>(
+  `${ID}/remote-add`,
+  {
+    ...tools,
+    input: object({ project, name: remote, url: { type: "string" } }, ["project", "name", "url"]),
+  },
+);
+export const RemoveRemote = commandToken<{ project: string; name: string }, { name: string }>(
+  `${ID}/remote-remove`,
+  { ...tools, input: object({ project, name: remote }, ["project", "name"]) },
+);
+/** Pushes a branch (the current one by default) to the remote's branch of the same name. */
+export const Push = commandToken<
+  { project: string; remote?: string; branch?: string; force?: boolean; token?: string },
+  { updates: { ref: string; status: string }[] }
+>(`${ID}/push`, {
+  ...tools,
+  input: object({ project, remote, branch: name, force: { type: "boolean" }, token }, ["project"]),
+});
+/** Fetches the remote's branch (the current one's name by default) and merges it. */
+export const Pull = commandToken<
+  { project: string; remote?: string; branch?: string; token?: string },
+  { head?: string; status: string }
+>(`${ID}/pull`, {
+  ...tools,
+  input: object({ project, remote, branch: name, token }, ["project"]),
+});
+
+/** A mesh the runtime belongs to, for `httpeers://<peer>/<repo>` remotes: whatever joins the
+ * runtime to an HTTPeers mesh provides it on the workspace. `fetch` reaches a peer at
+ * `peerUrl(peer)`; `token` is this member's membership token, unless `fetch` adds it itself. */
+export interface GitMeshApi {
+  fetch(request: Request): Promise<Response>;
+  peerUrl(peer: string): string;
+  token?(): Promise<string>;
+}
+export const GitMesh = adapterToken<GitMeshApi>(`${ID}/mesh`);
