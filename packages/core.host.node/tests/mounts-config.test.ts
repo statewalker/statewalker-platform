@@ -152,3 +152,23 @@ test("a mount moved leaves the projects of a mount nested under it alone", async
     { path: "resource://archive/own" },
   ]);
 });
+
+test("a mount moved leaves the path rules of a mount nested under it alone (#351)", async () => {
+  const h = localHost(newCatalog([app], [none]));
+  await h.api("runtime", RT, "create", {
+    id: RT,
+    owner: "alice",
+    application: app.id,
+    mounts: [{ name: "cloud" }, { name: "team", mountPoint: "cloud/team" }],
+  });
+  await h.api("runtime", RT, "setRules", [
+    { path: "resource://cloud/team/private", mode: "hidden", user: "bob" },
+    { path: "resource://cloud/own", mode: "read", user: "bob" },
+  ]);
+  await h.api("runtime", RT, "run", Move.id, { name: "cloud", mountPoint: "archive" });
+  const d = (await h.api("runtime", RT, "describe")) as { rules: unknown[] };
+  expect(d.rules).toEqual([
+    { path: "resource://cloud/team/private", mode: "hidden", user: "bob" },
+    { path: "resource://archive/own", mode: "read", user: "bob" },
+  ]);
+});
