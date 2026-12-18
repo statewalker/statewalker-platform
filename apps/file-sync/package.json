@@ -18,7 +18,6 @@
     "node": "node scripts/run.ts node"
   },
   "dependencies": {
-    "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/core.host.browser": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/core.host.workerd": "workspace:^",
