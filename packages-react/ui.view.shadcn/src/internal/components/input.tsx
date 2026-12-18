@@ -6,6 +6,7 @@ export const Input = React.forwardRef<
   React.InputHTMLAttributes<HTMLInputElement>
 >(({ className, type, ...props }, ref) => (
   <input
+    data-slot="input"
     type={type}
     ref={ref}
     className={cn(
