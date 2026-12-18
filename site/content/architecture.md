@@ -162,4 +162,9 @@ caller, so only admins see it; each step asks the runtime half, which alone reac
 files, and waits for its answer as an event. What the index holds is still filtered per caller
 when someone searches.
 
+A fragment whose long work is its own rather than a Workflow lists it in the same views: the
+[FSM process fragment](/modules/fragments/org.statewalker.fsm-process/) provides its runs to the
+job index (`Jobs.provide`), so a member sees, follows and cancels their process runs there too,
+under the same rules.
+
 Next: [where it runs](/runs-everywhere/).
