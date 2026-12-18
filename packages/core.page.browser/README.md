@@ -4,7 +4,7 @@ The page's runtime without React: how a page reaches its app runtime on each hos
 
 ## Provides
 
-- `platform.ts`: the page's host (`?host=server` or `browser`), runtime and application (`configurePage`), `call` / `rt` / `run` over the runtime's JSON API, `content` (a resource's bytes), `connect` (the view hub's and the storages' sockets).
+- `platform.ts`: the page's host (`?host=server` or `browser`), runtime and application (`configurePage`), `call` / `rt` / `run` over the runtime's JSON API, `content` (a resource's bytes), `connect` (the view hub's and the storages' sockets). On the browser host its worker is `worker-url.ts`'s `workerUrl`: `cellb-host.js` beside the build, given `?debug=1`, and `?mesh=<file>.json` (the tab's mesh configuration beside the build, system.peers' `./browser`, statewalker-platform#369) only as a plain file name.
 - `narrow.ts`: `narrower`, and `platform.ts`'s `narrow(code, params)`: a link to the page's runtime under the page's session token narrowed by one more Biscuit block (core.access `attenuate`), whose `revoke()` revokes it on the runtime; the page gives it to client halves as `ClientContext.narrow` (a sandbox's broker runs its grant with it).
 - `storages.ts`: `servePageStorages` (OPFS directories and picked folders, served over `core.app-runtime/page`), `pageStorages` (what this browser can keep), `grantFolder`.
 - `page-actions.ts`: `runPageItem`, the page's part of a menu item that uploads or downloads files.
@@ -21,4 +21,4 @@ The renderer, `@statewalker/core.workbench.view-shadcn`, calls `servePageStorage
 
 ## Test
 
-`tests/vault.test.ts`: sealing, unsealing, a wrong password, the agent's prompts. `tests/narrow.test.ts`: a narrowed link's token passes the runtime's authorizer for the granted command only, and its revocation is sent under the page's own token. `tests/passkey.test.ts`: a passkey (a fake PRF) unlocks the vault and another does not; the agent offers it and remembers one when asked. `pnpm test`.
+`tests/worker-url.test.ts`: the worker URL passes `debug` on, and a mesh configuration only as a file beside the build. `tests/vault.test.ts`: sealing, unsealing, a wrong password, the agent's prompts. `tests/narrow.test.ts`: a narrowed link's token passes the runtime's authorizer for the granted command only, and its revocation is sent under the page's own token. `tests/passkey.test.ts`: a passkey (a fake PRF) unlocks the vault and another does not; the agent offers it and remembers one when asked. `pnpm test`.
