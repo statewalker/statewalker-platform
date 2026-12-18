@@ -227,8 +227,9 @@ export class Builds {
   #active = false;
   #version = 0;
   #listeners = new Set<() => void>();
-  /** The last transition notified per entry: a failure, then the recovery, nothing in between. */
-  #failed = new Set<string>();
+  /** The members told an entry's build failed (by entry): each is told of a failure, then of the
+   * recovery, nothing in between, as they see it (#415). */
+  #failed = new Map<string, Set<string>>();
 
   constructor(workspace: Workspace, runner: BuildRunner = localRunner()) {
     this.#ws = workspace;
@@ -741,44 +742,62 @@ export class Builds {
     written.clear();
   }
 
-  /** A notification when a build starts failing, and when it recovers, in the workspace's
-   * language: no project name in it (every connection shows it); its button opens the clicker's
-   * own Problems view. */
+  /** A notification to each member when the build starts failing for them, and when it
+   * recovers, in the workspace's language: no project name in it; its count is the errors they
+   * see, and a member who sees none of the failing files is told nothing, as `BuildStatus` counts
+   * for them (#373, #415). Its button opens the clicker's own Problems view. */
   #notify(entry: Entry) {
     const ws = this.#ws;
     if (!ws.registry.has(Workbench.id)) return;
-    const failed = entry.info.state === "failed";
-    if (failed === this.#failed.has(entry.key)) return;
-    if (failed) this.#failed.add(entry.key);
-    else this.#failed.delete(entry.key);
     const translator = ws.registry.has(L10n.id)
       ? ws.require(L10n).translator(ID)
       : Promise.resolve((_: string, english: string) => english);
+    const { project, problems, key } = entry;
+    const error = entry.info.error;
+    const builder = entry.info.title;
     translator
       .then((t) => {
-        const workbench = ws.require(Workbench);
-        const builder = entry.info.title;
-        const count = entry.info.errors;
-        if (!failed) workbench.notify("success", t("notify.ok", NOTICES["notify.ok"], { builder }));
-        else
-          workbench.notify(
-            "error",
-            count
-              ? t(
-                  "notify.failed",
-                  count === 1 ? NOTICES["notify.failed.one"] : NOTICES["notify.failed.other"],
-                  { builder, count },
-                )
-              : t("notify.failed", NOTICES["notify.failed"], { builder }),
-            {
-              actions: [
-                {
-                  label: t("notify.problems", NOTICES["notify.problems"]),
-                  command: ShowProblems.id,
-                },
-              ],
-            },
-          );
+        const told = this.#failed.get(key) ?? new Set<string>();
+        this.#failed.set(key, told);
+        const failedText = (count: number) =>
+          count
+            ? t(
+                "notify.failed",
+                count === 1 ? NOTICES["notify.failed.one"] : NOTICES["notify.failed.other"],
+                { builder, count },
+              )
+            : t("notify.failed", NOTICES["notify.failed"], { builder });
+        const okText = t("notify.ok", NOTICES["notify.ok"], { builder });
+        const failing = new Set<string>();
+        ws.require(Workbench).notify(
+          "error",
+          ({ user, sees }) => {
+            if (!sees(project.uri)) return undefined;
+            const errors = problems.filter(
+              (p) =>
+                p.severity === "error" && sees(p.path ? `${project.uri}/${p.path}` : project.uri),
+            ).length;
+            // failed for them: a run that could not start (the build's, shown to all), or
+            // errors they see
+            if (!error && !errors) return undefined;
+            failing.add(user);
+            if (told.has(user)) return undefined;
+            told.add(user);
+            return failedText(errors);
+          },
+          {
+            actions: [
+              { label: t("notify.problems", NOTICES["notify.problems"]), command: ShowProblems.id },
+            ],
+          },
+        );
+        // those told it failed, for whom it no longer does (one who no longer sees the project
+        // is told nothing more of it)
+        ws.require(Workbench).notify("success", ({ user, sees }) => {
+          if (!told.has(user) || failing.has(user)) return undefined;
+          told.delete(user);
+          return sees(project.uri) ? okText : undefined;
+        });
       })
       .catch((e) => console.error(`${ID}: a notification failed:`, e));
   }
