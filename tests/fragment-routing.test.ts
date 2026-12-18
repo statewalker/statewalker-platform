@@ -28,10 +28,11 @@ const sources = () =>
     .split("\0")
     .filter((path) => SOURCE.test(path) && !path.endsWith(".d.ts"));
 
-/** The argument of each `<receiver>.getByName(…)` call in `text`, with its receiver and line. */
-function getByNameCalls(text: string) {
-  const out: { receiver: string; arg: string; line: number }[] = [];
-  const re = /([\w$\]).?]*)\s*\.getByName\s*\(/g;
+/** Each `<receiver>.getByName(…)` and `<receiver>.idFromName(…)` call in `text`: its receiver,
+ * method, argument and line. */
+function namedCalls(text: string) {
+  const out: { receiver: string; method: string; arg: string; line: number }[] = [];
+  const re = /([\w$\]).?!]*)\s*\.(getByName|idFromName)\s*\(/g;
   for (let m = re.exec(text); m; m = re.exec(text)) {
     let depth = 1;
     let i = re.lastIndex;
@@ -39,8 +40,11 @@ function getByNameCalls(text: string) {
       if (text[i] === "(") depth++;
       else if (text[i] === ")") depth--;
     }
+    // a chain broken over lines (`runtimes\n  ?.getByName`): its receiver is before the break
+    const head = text.slice(Math.max(0, m.index - 200), m.index + (m[1] ?? "").length);
     out.push({
-      receiver: m[1] ?? "",
+      receiver: /[\w$\]).?!]*$/.exec(head.replace(/\s+(?=[?.])/g, ""))?.[0] ?? "",
+      method: m[2] ?? "",
       arg: text.slice(re.lastIndex, i - 1).trim(),
       line: text.slice(0, m.index).split("\n").length,
     });
@@ -60,6 +64,22 @@ function isBareId(arg: string): boolean {
  * a Workflow's `fragments`. */
 const FRAGMENT_NAMESPACE = /(^|\.)(FRAGMENT|INSTANCE|fragments)$/;
 
+/** The platform's namespaces (the app runtime's `RUNTIME`, `FRAGMENT` and `PROFILE`, a fragment
+ * Worker's `INSTANCE`, a Workflow's `fragments`, an instance's `runtimes`), or one picked by kind
+ * (`env[BINDINGS[kind]]`): a namespace of its own, a fragment's binding, is the old model. */
+const isPlatformNamespace = (file: string, receiver: string) =>
+  /[\])]$/.test(receiver) ||
+  BY_KIND[file] === receiver ||
+  /^(RUNTIME|FRAGMENT|PROFILE|INSTANCE|fragments|runtimes)$/.test(
+    (receiver.split(".").pop() ?? "").replace(/[?!]+$/, ""),
+  );
+
+/** A local holding a namespace picked by kind, by file. */
+const BY_KIND: Record<string, string> = {
+  // `disk(key)`: `runtime.env[BINDINGS[kind].binding]`, the object's SQL storage for tests
+  "packages/core.host.node/src/local-host.ts": "ns",
+};
+
 /** "<app runtime>/<fragment id>": a literal or a template with a "/" between two parts. */
 const isInstanceName = (arg: string) => /^(["'`]).+\/.+\1$/s.test(arg);
 
@@ -72,8 +92,19 @@ const CHECKED_NAMES: Record<string, string> = {
 };
 
 /** A path matched on a `fragments` segment outside the edge's runtime routes. */
-const FRAGMENTS_ROUTE =
-  /===\s*["'`]fragments["'`]|startsWith\(\s*["'`]\/fragments|\^\\?\/fragments|["'`]\/fragments\/\$\{/;
+const FRAGMENTS_ROUTE = new RegExp(
+  [
+    /==\s*["'`]fragments["'`]/, // root === "fragments", parts[0] == "fragments"
+    /case\s*["'`]fragments["'`]/, // a switch on the segment
+    /startsWith\(\s*["'`]\/fragments/,
+    /\^\\?\/fragments/, // a regular expression
+    /["'`]\/fragments\/\$\{/, // a template
+    /["'`]\/fragments\/["'`]\s*\+/, // a concatenation
+    /["'`]\/fragments\/:/, // a router's or URLPattern's pattern
+  ]
+    .map((r) => r.source)
+    .join("|"),
+);
 const ROUTE_OWNERS: Record<string, RegExp> = {
   // routeOf: `head === "fragments"` on the parts after a runtime's prefix (runtimeRoute)
   "packages/core.edge/src/edge.ts": /head === "fragments"/,
@@ -86,9 +117,10 @@ export function violations(file: string, text: string): string[] {
   const out: string[] = [];
   // a test's stubs and fixtures (a Durable Object of its own, keyed as it likes) are not routing
   if (/(^|\/)tests?\//.test(file) || /\.test\.tsx?$/.test(file)) return out;
-  for (const { receiver, arg, line } of getByNameCalls(text)) {
-    const at = `${file}:${line}: ${receiver}.getByName(${arg})`;
+  for (const { receiver, method, arg, line } of namedCalls(text)) {
+    const at = `${file}:${line}: ${receiver}.${method}(${arg})`;
     if (isBareId(arg)) out.push(`${at}: a fragment's own id`);
+    else if (!isPlatformNamespace(file, receiver)) out.push(`${at}: a namespace of its own`);
     else if (
       FRAGMENT_NAMESPACE.test(receiver) &&
       !isInstanceName(arg) &&
@@ -109,6 +141,15 @@ describe("a fragment instance is reached only through its app runtime (statewalk
     const planted = [
       'env.FRAGMENT.getByName("org.statewalker.notes")',
       "this.env.FRAGMENT.getByName(fragment.id)",
+      "env.FRAGMENT.get(env.FRAGMENT.idFromName(fragment.id))",
+      "env.NOTES.get(env.NOTES.idFromName(key))",
+      "env.NOTES.getByName(f)",
+      "env.NOTES.getByName(name)",
+      'case "fragments": return stub(env, rest[0]).fetch(request);',
+      'if (parts[0] == "fragments") return forwardTo(parts[1]);',
+      'app.all("/fragments/:id/*", handler);',
+      'new URLPattern({ pathname: "/fragments/:id/*" });',
+      'fetch("/fragments/" + id + "/list");',
       "env.NOTES.getByName(ID)",
       "ns.getByName(`${fragmentId}`)",
       "this.#env.FRAGMENT.getByName(runtimeName)",
@@ -128,7 +169,9 @@ describe("a fragment instance is reached only through its app runtime (statewalk
       "this.env.RUNTIME.getByName(name)",
       "this.#env.PROFILE.getByName(config.owner)",
       "env[BINDINGS[kind]].getByName(name)",
-      'ns.getByName("alice/notes/system.files")',
+      'env.FRAGMENT.getByName("alice/notes/system.files")',
+      "this.#runtimes?.getByName(appRuntime)",
+      "(await cells()).env[BINDINGS[kind].binding].getByName(name)",
       'input[`fragments/${fragment.id}`] = "x";',
     ];
     for (const line of kept) expect(violations("packages/x/src/x.ts", line), line).toEqual([]);
