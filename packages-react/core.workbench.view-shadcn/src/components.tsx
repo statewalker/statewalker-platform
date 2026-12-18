@@ -98,6 +98,18 @@ function CopyText({ props }: ComponentProps) {
   );
 }
 
+/** A2UI's Image, webrun-views-react's own (`max-w-full`), in a row box that keeps a Column from
+ * stretching it to its width: a small image shows at its natural size at the top left, a large one
+ * scales down to fit its panel (statewalker-platform#360). */
+const BasicImage = basicComponents.Image as (p: ComponentProps) => ReturnType<typeof Heading>;
+function Image(p: ComponentProps) {
+  return (
+    <div className="flex min-w-0 items-start" data-slot="image-box">
+      <BasicImage {...p} />
+    </div>
+  );
+}
+
 /** A client half's DOM component as a React component of the registry: one per type, made once
  * when the client half defines it (never during a render). The element is built once; a change
  * of a property updates it in place when it can, else builds it again. */
@@ -147,6 +159,7 @@ export function pageRegistry(context: ClientContext): ClientRenderer & {
   readonly registry: ReturnType<typeof createRegistry>;
 } {
   let registry = createRegistry({
+    Image: { render: Image },
     Heading: {
       render: Heading,
       schema: schema("Heading", { text: def("DynamicString"), level: { type: "number" } }, [
