@@ -111,11 +111,17 @@ export async function assertWholeProject(
 }
 
 /** The ref store receive-pack updates, which first checks every path a pushed commit changes
- * against what the caller may write: a path they may not write rejects the ref's update, so the
- * refs stay as they were (the pack's objects are unreachable garbage). */
+ * against what the caller may write, and that nothing was saved in the folder since it was
+ * committed: either rejects the ref's update, so the refs stay as they were (the pack's objects
+ * are unreachable garbage). */
 function guardedRefs(base: RefStore, git: Git, writable: (path: string) => boolean): RefStore {
   const check = async (from: string | null | undefined, to: string | null | undefined) => {
     if (!to) throw new AuthError(403, "A share's refs are not deleted by its peer");
+    // the folder was committed before the exchange; a save since (an editor's, a command's,
+    // which take no git lock) would be lost to the folder following the push: the push waits
+    // for the next sync instead
+    if (!(await git.status().call()).isClean())
+      throw new Error("The shared folder changed during the push: sync again");
     const paths = from
       ? await changedBetween(git, from, to)
       : (await git.diff().setNewTree(to).call()).flatMap((e) => (e.newPath ? [e.newPath] : []));
@@ -144,6 +150,34 @@ function guardedRefs(base: RefStore, git: Git, writable: (path: string) => boole
   });
 }
 
+/** The smart-HTTP requests a share answers, exactly as the handler routes them: the path is one
+ * of three, and the only query is `service` on `/info/refs`. The checks below decide on what the
+ * handler will run, so a crafted path (`/git-receive-pack?`, `…/..`) or query reaches nothing. */
+const ROUTES: Record<string, { method: string; services?: string[] }> = {
+  "/info/refs": { method: "GET", services: ["git-upload-pack", "git-receive-pack"] },
+  "/git-upload-pack": { method: "POST" },
+  "/git-receive-pack": { method: "POST" },
+};
+
+function routeOf(request: ServeRequest) {
+  const path = String(request.path ?? "");
+  const route = Object.hasOwn(ROUTES, path) ? ROUTES[path] : undefined;
+  const keys = Object.keys(request.query ?? {});
+  const service = request.query?.service;
+  const known =
+    route &&
+    String(request.method).toUpperCase() === route.method &&
+    (route.services
+      ? keys.length === 1 && keys[0] === "service" && route.services.includes(String(service))
+      : keys.length === 0);
+  if (!known) throw new AuthError(404, `Not a request a share answers: ${request.method} ${path}`);
+  return {
+    path,
+    service: route.services ? String(service) : undefined,
+    receives: path === "/git-receive-pack" || service === "git-receive-pack",
+  };
+}
+
 export async function serve(
   f: Link,
   scope: CommandScope,
@@ -151,8 +185,7 @@ export async function serve(
   write: boolean,
 ): Promise<ServeResponse> {
   const share = await shareFor(f, scope, request.share);
-  const receives =
-    request.path.endsWith("/git-receive-pack") || request.query?.service === "git-receive-pack";
+  const { path, service, receives } = routeOf(request);
   if (receives && (!write || share.mode !== "write"))
     throw new AuthError(403, "This share is read-only");
   const project = projectOf(scope, share.project);
@@ -177,12 +210,12 @@ export async function serve(
             : createTransportRefStore(history.refs),
         }),
       });
-      const query = new URLSearchParams(request.query ?? {}).toString();
+      const query = service ? `service=${service}` : "";
       const headers: Record<string, string> = {};
       for (const [k, v] of Object.entries(request.headers ?? {}))
         if (GIT_HEADERS.includes(k.toLowerCase())) headers[k] = String(v);
       const res = await handler(
-        new Request(`http://share/repo.git${request.path}${query ? `?${query}` : ""}`, {
+        new Request(`http://share/repo.git${path}${query ? `?${query}` : ""}`, {
           method: request.method,
           headers,
           ...(request.body ? { body: fromBase64(request.body) as BodyInit } : {}),

@@ -202,3 +202,45 @@ test("a push needs the whole folder writable; a pushed path the peer may not wri
   expect(await head(alice, SHARED)).toBe(now);
   await expect(alice.read(`${SHARED}/locked/x.md`)).rejects.toThrow();
 });
+
+test("a serve command routes only the three smart-HTTP requests it checks: a crafted path or query reaches nothing", async () => {
+  const { alice, bob, link, links } = await shared("read");
+  await bob.run(Join, { link, project: JOINED });
+  const before = await head(alice, SHARED);
+  const [url, grant] = link.split("#") as [string, string];
+  const [, user, name, share] = new URL(url.replace(/^httpeers:/, "http:")).pathname.split("/");
+  const serve = async (args: object) =>
+    (
+      await links["peer-bob"]?.fetch(
+        "peer-alice",
+        new Request(`http://local/runtimes/${user}/${name}/api/run`, {
+          method: "POST",
+          headers: { authorization: `Bearer ${grant}` },
+          body: JSON.stringify({ args: [ServeRead.id, { share, ...args }] }),
+        }),
+      )
+    )?.status;
+  // a path the handler would read as receive-pack, however it is spelled
+  for (const path of [
+    "/git-receive-pack?",
+    "/git-receive-pack/x/..",
+    "/info/refs?service=git-receive-pack",
+    "/./git-receive-pack",
+    "/git-upload-pack/../git-receive-pack",
+  ])
+    expect(await serve({ method: "POST", path }), path).not.toBe(200);
+  // receive-pack's refs through the read command, by its query
+  expect(
+    await serve({ method: "GET", path: "/info/refs", query: { service: "git-receive-pack" } }),
+  ).toBe(403);
+  // an info/refs without a service, or another query key, is no request it serves
+  expect(await serve({ method: "GET", path: "/info/refs" })).not.toBe(200);
+  expect(
+    await serve({
+      method: "GET",
+      path: "/info/refs",
+      query: { service: "git-upload-pack", x: "y" },
+    }),
+  ).not.toBe(200);
+  expect(await head(alice, SHARED)).toBe(before);
+});
