@@ -180,6 +180,9 @@ catalogs:
     '@statewalker/webrun-builder':
       specifier: ^0.5.1
       version: 0.5.1
+    '@statewalker/webrun-bundler':
+      specifier: ^0.4.2
+      version: 0.4.2
     '@statewalker/webrun-files':
       specifier: ^0.12.0
       version: 0.12.1
@@ -249,6 +252,9 @@ catalogs:
     dockview-react:
       specifier: ^8.4.0
       version: 8.9.1
+    esbuild-wasm:
+      specifier: ^0.28.2
+      version: 0.28.2
     fflate:
       specifier: ^0.8.2
       version: 0.8.4
@@ -1470,6 +1476,104 @@ importers:
       workerd:
         specifier: 'catalog:'
         version: 1.20261210.1
+
+  fragments/org.statewalker.build-bundle:
+    dependencies:
+      '@statewalker/core.kernel':
+        specifier: workspace:^
+        version: link:../../packages/core.kernel
+      '@statewalker/fragment.build':
+        specifier: workspace:^
+        version: link:../org.statewalker.build
+      '@statewalker/system.files':
+        specifier: workspace:^
+        version: link:../system.files
+      '@statewalker/webrun-builder':
+        specifier: 'catalog:'
+        version: 0.5.1
+      '@statewalker/webrun-bundler':
+        specifier: 'catalog:'
+        version: 0.4.2(esbuild-wasm@0.28.2)
+      '@statewalker/webrun-files':
+        specifier: 'catalog:'
+        version: 0.12.1
+      esbuild-wasm:
+        specifier: 'catalog:'
+        version: 0.28.2
+    devDependencies:
+      '@statewalker/core.access':
+        specifier: workspace:^
+        version: link:../../packages/core.access
+      '@statewalker/core.app-runtime':
+        specifier: workspace:^
+        version: link:../../packages/core.app-runtime
+      '@statewalker/core.host.node':
+        specifier: workspace:^
+        version: link:../../packages/core.host.node
+      '@statewalker/core.host.workerd':
+        specifier: workspace:^
+        version: link:../../packages/core.host.workerd
+      '@statewalker/system.l10n':
+        specifier: workspace:^
+        version: link:../system.l10n
+      '@statewalker/system.workbench':
+        specifier: workspace:^
+        version: link:../system.workbench
+      '@statewalker/webrun-biscuit':
+        specifier: catalog:platform
+        version: 0.3.1
+      '@statewalker/webrun-files-mem':
+        specifier: 'catalog:'
+        version: 0.12.1
+      '@statewalker/webrun-files-node':
+        specifier: 'catalog:'
+        version: 0.12.1
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.4
+      playwright-core:
+        specifier: 'catalog:'
+        version: 1.63.0
+      rimraf:
+        specifier: 'catalog:'
+        version: 6.1.5
+      rolldown:
+        specifier: 'catalog:'
+        version: 1.5.0
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.3(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      workerd:
+        specifier: 'catalog:'
+        version: 1.20261210.1
+
+  fragments/org.statewalker.build-bundle.l10n:
+    dependencies:
+      '@statewalker/core.kernel':
+        specifier: workspace:^
+        version: link:../../packages/core.kernel
+      '@statewalker/fragment.build-bundle':
+        specifier: workspace:^
+        version: link:../org.statewalker.build-bundle
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.4
+      rimraf:
+        specifier: 'catalog:'
+        version: 6.1.5
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
 
   fragments/org.statewalker.build.l10n:
     dependencies:
@@ -7431,6 +7535,11 @@ packages:
   '@statewalker/webrun-builder@0.5.1':
     resolution: {integrity: sha512-p2Yu2BkGR7+vYiMFw9JYusaQnZ1/fSSby1HxVqnV/u0Y54oB7Hkyxap4PDVRl3G62tzYTyCnx33j/JyoVWKhIQ==}
 
+  '@statewalker/webrun-bundler@0.4.2':
+    resolution: {integrity: sha512-2xPIpw9AFhQssb8hpdodqCiNGRk0WfcJLhUcIoj/GEqWbD12EYDpGP7+FvnDHdO52HD50tggufbzOJuiohBdGA==}
+    peerDependencies:
+      esbuild-wasm: ^0.28.0
+
   '@statewalker/webrun-content-store@0.3.0':
     resolution: {integrity: sha512-rcepRgn25atLduPkvmW8YtGsEWlt8/3/Trc+LtFexi4XS1CbtAIbvVmVW9aVqSLQLHwjPg2CwASWzfKwM3PkIA==}
 
@@ -7472,6 +7581,9 @@ packages:
 
   '@statewalker/webrun-modules@0.4.0':
     resolution: {integrity: sha512-F0h6bHGQwxXiXBayjeWzMddf+5C9VGHfW8sRZCKGLeZB4Q71Dv2Jg+GOzz9zmwCDrNoEVZFk3G4UlskHFpqY8Q==}
+
+  '@statewalker/webrun-modules@0.5.2':
+    resolution: {integrity: sha512-d9DDI5mbtJHkzSJMl1nm9olg9x0Y3ZGWgrp/XOVqgkbzarVaUZ6KLtv3NrgMwWT6wB3O/sBtXGcqiGAk2RtKJw==}
 
   '@statewalker/webrun-msgpack@0.16.0':
     resolution: {integrity: sha512-DmEfFHwfI4bwjNlGd1FiQNUL2nus6Ja0QG9FYbMsH7/rXa9PUTjFnClgIHf6DH0Qc/5DUjvJDtDB9Atf2TXu3g==}
@@ -8408,6 +8520,11 @@ packages:
   es-set-tostringtag@2.1.0:
     resolution: {integrity: sha512-j6vWzfrGVfyXxge+O0x5sh6cvxAog0a/4Rdd2K36zCMV5eJ+/+tOAngRO8cODMNWbVRdVlmGZQL2YS3yR8bIUA==}
     engines: {node: '>= 0.4'}
+
+  esbuild-wasm@0.28.2:
+    resolution: {integrity: sha512-GccVwhv3mmOUVQHCQm2Ox/rby8n/EqUwvZxE6Pjfikrq/lWw9g9WX/u9EykWnpot3Ko6j426DgQdea2xWKIAQA==}
+    engines: {node: '>=18'}
+    hasBin: true
 
   esbuild@0.28.2:
     resolution: {integrity: sha512-HKVLS8dvII+xoKW9kmqxbRKrnWEXfJJr/FZhhJmiqIB0e053QNYFqOBouTMO/k5sID4MvCiUCvv8b9M4h32wIA==}
@@ -11229,8 +11346,7 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  '@jspm/core@2.1.0':
-    optional: true
+  '@jspm/core@2.1.0': {}
 
   '@leichtgewicht/ip-codec@2.0.5': {}
 
@@ -13945,6 +14061,14 @@ snapshots:
     dependencies:
       '@statewalker/webrun-files': 0.12.1
 
+  '@statewalker/webrun-bundler@0.4.2(esbuild-wasm@0.28.2)':
+    dependencies:
+      '@statewalker/webrun-files': 0.12.1
+      '@statewalker/webrun-modules': 0.5.2
+      esbuild-wasm: 0.28.2
+      resolve.exports: 2.0.4
+      semver: 7.8.6
+
   '@statewalker/webrun-content-store@0.3.0':
     dependencies:
       '@statewalker/webrun-files': 0.12.1
@@ -14011,6 +14135,21 @@ snapshots:
       semver: 7.8.6
       sucrase: 3.35.1
     optional: true
+
+  '@statewalker/webrun-modules@0.5.2':
+    dependencies:
+      '@jspm/core': 2.1.0
+      '@statewalker/webrun-files': 0.12.1
+      '@statewalker/webrun-files-mem': 0.12.1
+      acorn: 8.19.2
+      acorn-globals: 7.0.1
+      cjs-module-lexer: 2.3.0
+      fflate: 0.8.4
+      lightningcss-wasm: 1.33.0
+      npm-package-arg: 14.0.0
+      resolve.exports: 2.0.4
+      semver: 7.8.6
+      sucrase: 3.35.1
 
   '@statewalker/webrun-msgpack@0.16.0':
     dependencies:
@@ -14480,12 +14619,10 @@ snapshots:
     dependencies:
       acorn: 8.19.2
       acorn-walk: 8.3.5
-    optional: true
 
   acorn-walk@8.3.5:
     dependencies:
       acorn: 8.19.2
-    optional: true
 
   acorn@8.19.2: {}
 
@@ -14508,8 +14645,7 @@ snapshots:
 
   ansi-styles@5.2.0: {}
 
-  any-promise@1.3.0:
-    optional: true
+  any-promise@1.3.0: {}
 
   any-signal@4.2.0: {}
 
@@ -14628,8 +14764,7 @@ snapshots:
 
   chalk@5.3.0: {}
 
-  cjs-module-lexer@2.3.0:
-    optional: true
+  cjs-module-lexer@2.3.0: {}
 
   class-variance-authority@0.7.1:
     dependencies:
@@ -14665,8 +14800,7 @@ snapshots:
     dependencies:
       delayed-stream: 1.0.0
 
-  commander@4.1.1:
-    optional: true
+  commander@4.1.1: {}
 
   compute-scroll-into-view@3.2.2: {}
 
@@ -14818,6 +14952,8 @@ snapshots:
       get-intrinsic: 1.3.0
       has-tostringtag: 1.0.2
       hasown: 2.0.4
+
+  esbuild-wasm@0.28.2: {}
 
   esbuild@0.28.2:
     optionalDependencies:
@@ -15041,7 +15177,6 @@ snapshots:
   hosted-git-info@10.1.1:
     dependencies:
       lru-cache: 11.6.0
-    optional: true
 
   html-encoding-sniffer@7.0.0(@noble/hashes@2.4.0):
     dependencies:
@@ -15348,8 +15483,7 @@ snapshots:
   lightningcss-linux-x64-musl@1.33.0:
     optional: true
 
-  lightningcss-wasm@1.33.0:
-    optional: true
+  lightningcss-wasm@1.33.0: {}
 
   lightningcss-win32-arm64-msvc@1.33.0:
     optional: true
@@ -15373,8 +15507,7 @@ snapshots:
       lightningcss-win32-arm64-msvc: 1.33.0
       lightningcss-win32-x64-msvc: 1.33.0
 
-  lines-and-columns@1.2.4:
-    optional: true
+  lines-and-columns@1.2.4: {}
 
   linkify-it@6.1.0:
     dependencies:
@@ -15501,7 +15634,6 @@ snapshots:
       any-promise: 1.3.0
       object-assign: 4.1.1
       thenify-all: 1.6.0
-    optional: true
 
   nanoid@3.3.20: {}
 
@@ -15539,7 +15671,6 @@ snapshots:
       proc-log: 7.0.0
       semver: 7.8.6
       validate-npm-package-name: 8.0.0
-    optional: true
 
   object-assign@4.1.1: {}
 
@@ -15626,8 +15757,7 @@ snapshots:
 
   picomatch@4.0.7: {}
 
-  pirates@4.0.7:
-    optional: true
+  pirates@4.0.7: {}
 
   pkce-challenge@5.0.2: {}
 
@@ -15649,8 +15779,7 @@ snapshots:
       ansi-styles: 5.2.0
       react-is: 17.0.2
 
-  proc-log@7.0.0:
-    optional: true
+  proc-log@7.0.0: {}
 
   progress-events@1.1.0: {}
 
@@ -15888,8 +16017,7 @@ snapshots:
 
   resolve-pkg-maps@1.0.0: {}
 
-  resolve.exports@2.0.4:
-    optional: true
+  resolve.exports@2.0.4: {}
 
   retimeable-signal@1.0.1: {}
 
@@ -16180,7 +16308,6 @@ snapshots:
       pirates: 4.0.7
       tinyglobby: 0.2.17
       ts-interface-checker: 0.1.13
-    optional: true
 
   supports-color@10.2.2: {}
 
@@ -16215,12 +16342,10 @@ snapshots:
   thenify-all@1.6.0:
     dependencies:
       thenify: 3.3.1
-    optional: true
 
   thenify@3.3.1:
     dependencies:
       any-promise: 1.3.0
-    optional: true
 
   tinybench@6.2.0: {}
 
@@ -16255,8 +16380,7 @@ snapshots:
     dependencies:
       utf8-byte-length: 1.0.5
 
-  ts-interface-checker@0.1.13:
-    optional: true
+  ts-interface-checker@0.1.13: {}
 
   tsdown@0.23.0(tsx@4.23.15)(typescript@7.0.2):
     dependencies:
@@ -16426,8 +16550,7 @@ snapshots:
 
   validate-color@2.2.4: {}
 
-  validate-npm-package-name@8.0.0:
-    optional: true
+  validate-npm-package-name@8.0.0: {}
 
   vary@1.1.2: {}
 

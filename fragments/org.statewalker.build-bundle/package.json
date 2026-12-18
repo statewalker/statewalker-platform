@@ -1,0 +1,84 @@
+{
+  "name": "@statewalker/fragment.build-bundle",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The fragment `org.statewalker.build-bundle`: a builder of server bundles (statewalker-root#859): a project's entry module bundled with its imports by webrun-bundler on esbuild-wasm into the manifest's output folder, rebuilt when a file it read changes, esbuild's errors as problems.",
+  "bugs": {
+    "url": "https://github.com/statewalker/statewalker-platform/issues"
+  },
+  "homepage": "https://github.com/statewalker/statewalker-platform/tree/main/fragments/org.statewalker.build-bundle#readme",
+  "author": {
+    "name": "Mikhail Kotelnikov",
+    "email": "mikhail.kotelnikov@gmail.com"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/statewalker/statewalker-platform.git",
+    "directory": "fragments/org.statewalker.build-bundle"
+  },
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./api": {
+      "source": "./src/api.ts",
+      "types": "./dist/api.d.ts",
+      "import": "./dist/api.js",
+      "default": "./dist/api.js"
+    },
+    "./esbuild": {
+      "source": "./src/esbuild.ts",
+      "types": "./dist/esbuild.d.ts",
+      "import": "./dist/esbuild.js",
+      "default": "./dist/esbuild.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "dev": "tsdown --watch",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "clean": "rimraf dist",
+    "lint": "biome check --write .",
+    "format": "biome format --write ."
+  },
+  "dependencies": {
+    "@statewalker/core.kernel": "workspace:^",
+    "@statewalker/fragment.build": "workspace:^",
+    "@statewalker/system.files": "workspace:^",
+    "@statewalker/webrun-builder": "catalog:",
+    "@statewalker/webrun-bundler": "catalog:",
+    "@statewalker/webrun-files": "catalog:",
+    "esbuild-wasm": "catalog:"
+  },
+  "devDependencies": {
+    "@statewalker/core.access": "workspace:^",
+    "@statewalker/core.app-runtime": "workspace:^",
+    "@statewalker/core.host.node": "workspace:^",
+    "@statewalker/core.host.workerd": "workspace:^",
+    "@statewalker/system.l10n": "workspace:^",
+    "@statewalker/system.workbench": "workspace:^",
+    "@statewalker/webrun-biscuit": "catalog:platform",
+    "@statewalker/webrun-files-mem": "catalog:",
+    "@statewalker/webrun-files-node": "catalog:",
+    "@types/node": "catalog:",
+    "playwright-core": "catalog:",
+    "rimraf": "catalog:",
+    "rolldown": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "workerd": "catalog:"
+  },
+  "sideEffects": false
+}
