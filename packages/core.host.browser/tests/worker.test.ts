@@ -136,7 +136,9 @@ test("onStart gets the Worker's fetch and its gateway key before the page is tol
     },
   });
   const vars = (started[0] as { config: { vars: Record<string, string> } }).config.vars;
-  expect(seen).toEqual([{ secret: vars.AUTH_SECRET_KEY, path: "/runtimes/a/b/api/run", posted: 0 }]);
+  expect(seen).toEqual([
+    { secret: vars.AUTH_SECRET_KEY, path: "/runtimes/a/b/api/run", posted: 0 },
+  ]);
   expect(posted).toEqual([{ ready: true }]);
 });
 
