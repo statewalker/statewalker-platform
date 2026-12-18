@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { expect, test } from "vitest";
 import {
   Delete,
+  EditMount,
   OpenAsProject,
   ProjectOf,
   Projects,
@@ -226,4 +227,21 @@ test("one release: a project declared on one of the user's mounts (their profile
   expect((await run(Projects, {})).projects.map((p) => [p.uri, p.name, p.declared])).toEqual([
     ["resource://disk/site", "Site", true],
   ]);
+});
+
+test("one release: a user's mount moved keeps the projects it declares itself", async () => {
+  const disk = tempDir();
+  const { h, run } = await testRuntime();
+  await h.api("profile", "alice", "setSetting", "runtime/mounts", [
+    {
+      name: "disk",
+      files: { backend: "node", root: disk },
+      projects: [{ path: "site", name: "Site" }],
+    },
+  ]);
+  h.sleep();
+  const alice = await h.login("alice");
+  expect((await run(Projects, {})).projects.map((p) => p.uri)).toEqual(["resource://disk/site"]);
+  await run(EditMount, { name: "disk", mountPoint: "d2" }, alice);
+  expect((await run(Projects, {})).projects.map((p) => p.uri)).toEqual(["resource://d2/site"]);
 });

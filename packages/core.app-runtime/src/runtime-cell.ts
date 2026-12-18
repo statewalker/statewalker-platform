@@ -1319,16 +1319,21 @@ export class RuntimeCell {
         });
         this.kv.put("config", config);
       }
-      // the projects declared on it follow it too
+      // the projects declared on it follow it too; not those of a mount nested under it (the
+      // longest mount point holds a path, as `Workspace.mounted` resolves it)
+      const nested = this.#ws
+        .mounts()
+        .filter((m) => m.name !== name && m.root.startsWith(`${before}/`))
+        .map((m) => m.root);
       const moved = (path: string) =>
-        path === before || path.startsWith(`${before}/`)
+        (path === before || path.startsWith(`${before}/`)) &&
+        !nested.some((root) => path === root || path.startsWith(`${root}/`))
           ? `${after}${path.slice(before.length)}`
           : path;
       if (config.projects?.some((p) => moved(p.path) !== p.path)) {
         config.projects = config.projects.map((p) => ({ ...p, path: moved(p.path) }));
         this.kv.put("config", config);
       }
-      this.#ws.setDeclaredProjects(this.#declared(config));
     }
     if (this.#userMounts().some((m) => m.name === name)) {
       const mounts = await this.#readMounts();
@@ -1338,6 +1343,8 @@ export class RuntimeCell {
       config.mounts = config.mounts.map((p) => (nameOf(p) === name ? project.options : p));
       this.kv.put("config", config);
     }
+    // after both writes: a user's mount's own declarations are read from its new options
+    this.#ws.setDeclaredProjects(this.#declared());
     return this.#allMounts();
   }
 
