@@ -35,6 +35,34 @@ export function registerFilesBackend(name: string, open: FilesBackend): void {
 
 export const filesBackends = (): string[] => [...backends.keys()];
 
+/** A host's watcher of a backend's storage (statewalker-root#857): calls `onChange` with the paths
+ * changed outside the runtime ("/docs/a.md"), batched; returns the function that stops it, or
+ * undefined where it cannot watch this storage (the caller then scans). */
+export type FilesWatcher = (
+  spec: FilesSpec,
+  files: FilesApi,
+  onChange: (paths: string[]) => void,
+) => (() => void) | undefined | Promise<(() => void) | undefined>;
+
+const watchers = new Map<string, FilesWatcher>();
+
+/** Registers the host's watcher of a backend's storages (a host entry, beside its backend). */
+export function registerFilesWatcher(backend: string, watch: FilesWatcher): void {
+  watchers.set(backend, watch);
+}
+
+/** The backends this host watches. */
+export const filesWatchers = (): string[] => [...watchers.keys()];
+
+/** Watches a storage with its backend's watcher; undefined when this host has none for it. */
+export async function watchFiles(
+  spec: FilesSpec,
+  files: FilesApi,
+  onChange: (paths: string[]) => void,
+): Promise<(() => void) | undefined> {
+  return (await watchers.get(spec.backend)?.(spec, files, onChange)) ?? undefined;
+}
+
 export async function openFiles(spec: FilesSpec, ctx: BackendContext): Promise<FilesApi> {
   const open = backends.get(spec.backend);
   if (!open)

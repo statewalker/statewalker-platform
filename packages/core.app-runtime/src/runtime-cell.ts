@@ -95,6 +95,7 @@ import type {
   Feature,
   ForwardedRequest,
   ForwardedResponse,
+  InstallProposal,
   ResourceAccess,
 } from "@statewalker/core.kernel";
 import {
@@ -339,6 +340,8 @@ export interface CreateOptions {
 interface Active {
   registry: Registry;
   workspace: Workspace;
+  /** fragment id -> its runtime half's listeners of its instance's events (`f.on`) */
+  listeners: Map<string, Set<(event: unknown) => void>>;
 }
 
 /** The profile setting that holds the user's mounts. */
@@ -386,6 +389,7 @@ export class RuntimeCell {
     run: async (command, args) => (await this.run(command.id, args)) as never,
     backends: filesBackends,
     principal: (o) => this.principal(o?.caller),
+    proposeInstall: async (ids, o) => this.proposeInstall(ids, o?.caller, o?.reason),
   };
 
   constructor(storage: DoSqlStorage, env: Env, catalog: Catalog, alarms?: AlarmPort) {
@@ -553,15 +557,28 @@ export class RuntimeCell {
       if (!fragment) throw new Error(`No fragment "${id}"`);
       return fragment;
     });
+    const listeners = new Map<string, Set<(event: unknown) => void>>();
+    const listen = (id: string) => (listener: (event: unknown) => void) => {
+      const set = listeners.get(id) ?? new Set();
+      listeners.set(id, set);
+      set.add(listener);
+      return () => void set.delete(listener);
+    };
     for (const fragment of fragments)
-      contribute(registry, fragment, this.#link(config.id, fragment.id), { workspace, runtime });
+      contribute(
+        registry,
+        fragment,
+        this.#link(config.id, fragment.id),
+        { workspace, runtime },
+        listen(fragment.id),
+      );
     checkRequires(registry, fragments);
     workspace.onChange((uri) => {
       if (this.#active?.workspace !== workspace) return;
       void this.#hub?.then((hub) => hub.resourceChanged(uri));
       for (const send of this.#events.keys()) send({ type: "resource-changed", uri });
     });
-    return { registry, workspace };
+    return { registry, workspace, listeners };
   }
 
   /** Assemble, then save: a configuration that does not fit is never stored. */
@@ -885,6 +902,7 @@ export class RuntimeCell {
 
   install(id: string) {
     this.#known(id);
+    this.#dropProposal(id);
     const config = structuredClone(this.config);
     if (config.consent?.[id] === "block")
       throw new AuthError(403, `"${id}" is blocked in ${config.id}`);
@@ -967,6 +985,66 @@ export class RuntimeCell {
     config.application = { id: newest.id, version: newest.version };
     this.#commit(config);
     return { from, to: newest.version };
+  }
+
+  // ---- proposals to install (ADR projects-natures-builders-and-history 10) -------------------
+
+  /** Records `ids` as proposed to the owner (`RuntimeApi.proposeInstall`): those the catalog has
+   * as fragments, not installed, not blocked. A pending proposal gains the reason. Installs
+   * nothing; returns the ids newly proposed. */
+  proposeInstall(ids: string[], caller?: string, reason?: string): string[] {
+    const config = this.config;
+    const present = new Set([...this.fragmentIds(config), ...this.sidecarIds(config)]);
+    const proposals = this.#proposals();
+    const by = caller ? this.#callerSubject(caller).user : undefined;
+    const added: string[] = [];
+    for (const id of new Set(ids)) {
+      const fragment = this.#catalog.fragments.get(id);
+      if (!fragment || fragment.sidecarOf || present.has(id) || config.consent?.[id] === "block")
+        continue;
+      const pending = proposals.find((p) => p.id === id);
+      if (pending) {
+        if (reason && !pending.reasons.includes(reason)) pending.reasons.push(reason);
+        continue;
+      }
+      proposals.push({
+        id,
+        reasons: reason ? [reason] : [],
+        ...(by ? { by } : {}),
+        at: Date.now(),
+      });
+      added.push(id);
+    }
+    this.kv.put("proposals", proposals);
+    return added;
+  }
+
+  #proposals(): InstallProposal[] {
+    return this.kv.get<InstallProposal[]>("proposals") ?? [];
+  }
+
+  #dropProposal(id: string) {
+    const proposals = this.#proposals();
+    if (proposals.some((p) => p.id === id))
+      this.kv.put(
+        "proposals",
+        proposals.filter((p) => p.id !== id),
+      );
+  }
+
+  // ---- instance events ----------------------------------------------------------------------
+
+  /** An event a fragment's instance sent (`ServerContext.emit`): to its runtime half's
+   * listeners (`f.on`), in the workspace assembled now. A listener that throws is logged. */
+  async instanceEvent(fragmentId: string, event: unknown) {
+    await this.#ready();
+    this.#ws; // assembled: its listeners registered
+    for (const listener of [...(this.#active?.listeners.get(fragmentId) ?? [])])
+      try {
+        listener(event);
+      } catch (e) {
+        console.error(`${fragmentId}: an instance event's listener failed:`, e);
+      }
   }
 
   /** The newer application version the host offers, if any. */
@@ -1498,6 +1576,7 @@ export class RuntimeCell {
     const config = this.config;
     config.consent = { ...config.consent, [fragmentId]: decision };
     this.kv.put("config", config);
+    if (decision === "block") this.#dropProposal(fragmentId);
     if (decision === "block" && this.fragmentIds(config).includes(fragmentId))
       await this.remove(fragmentId);
     return this.config.consent;
@@ -1866,6 +1945,7 @@ export class RuntimeCell {
       required: Object.fromEntries(resolved.required),
       ...(upgrade ? { upgrade } : {}),
       sidecars: this.sidecarIds(config),
+      proposals: this.#proposals(),
       backends: filesBackends(),
       wakes: this.wakes,
       links: this.links,

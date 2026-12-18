@@ -46,7 +46,7 @@ export const METHODS = {
       "readContent",
       "writeContent",
     ],
-    internal: ["alarm", "accessCheck"],
+    internal: ["alarm", "accessCheck", "instanceEvent"],
     debug: ["call", "open", "adapters", "setting", "setSetting", "views", "dump", "audit"],
   },
   fragment: {

@@ -4,9 +4,9 @@ The app runtime: the runtime, fragment-instance and profile cells (Durable Objec
 
 ## Provides
 
-- `.`: the cells `RuntimeCell`, `FragmentCell`, `ProfileCell` and their `Env` (`CellNamespace`, `CellStub`); a fragment instance's `alarm()` is its host's alarm, set through `ctx.alarm` (`AlarmPort`). The runtime's public methods include, besides the JSON API, `httpCommand` and `httpRoute` (a command over HTTP), `forward` (a request to a server half's `fetch`) and `openapi` (its OpenAPI document, filtered by the authorizer to what the caller may call), all reached through `entry`.
+- `.`: the cells `RuntimeCell`, `FragmentCell`, `ProfileCell` and their `Env` (`CellNamespace`, `CellStub`); a fragment instance's `alarm()` is its host's alarm, set through `ctx.alarm` (`AlarmPort`). The runtime's public methods include, besides the JSON API, `httpCommand` and `httpRoute` (a command over HTTP), `forward` (a request to a server half's `fetch`) and `openapi` (its OpenAPI document, filtered by the authorizer to what the caller may call), all reached through `entry`. Its internal `instanceEvent` delivers a fragment instance's `ctx.emit` to the fragment's listeners (`f.on`); its `proposeInstall` records the fragments proposed to the owner (`describe().proposals`) until `install` or a `block` consent clears them.
 - `.`: the RPC: `dispatch`, `METHODS`, `isKind`, `isPublic`, `runtimePrefix` and `runtimeRoute` (a runtime's one prefix, `/runtimes/<user>/<name>/`), `apiPath`, `contentPath`, `connectionPath`, `connectionOf` (`<prefix>/ws/<kind>`, or the old `/ws/<kind>/<runtime>`).
-- `.`: the view hub `RuntimeViews`, the files backends' registry (`registerFilesBackend`, `filesBackends`, `openFiles`), `PageFilesHub`, `sqlKv`, `dropTables`.
+- `.`: the view hub `RuntimeViews`, the files backends' registry (`registerFilesBackend`, `filesBackends`, `openFiles`) and their watchers' (`registerFilesWatcher`, `filesWatchers`, `watchFiles`: what a fragment instance's `ctx.watch` uses), `PageFilesHub`, `sqlKv`, `dropTables`.
 - `./page`: the page's end of its storage connection: `servePageFiles`, `socketPort`, `runtimePrefix`, `apiPath`, `contentPath`, `connectionPath`, `VaultResponder`.
 - `./testing`: `Subscriber`, a test client of the view hub.
 

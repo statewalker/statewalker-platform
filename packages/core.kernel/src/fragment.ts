@@ -83,6 +83,15 @@ export interface ServerContext {
    * (ms) comes, the host wakes the instance, evicted or not, and calls the fragment's server method
    * `alarm` (`ALARM`) as the runtime's own work. A later `set` replaces it; `delete` clears it. */
   alarm: { set(at: number): void; delete(): void };
+  /** Sends an event to the app runtime that called: the fragment's runtime half hears it through
+   * `f.on` (`FragmentLink`). For what the instance learns by itself, between calls (a watcher of
+   * its storage). Cloneable; delivered at most once, never to another runtime. */
+  emit(event: unknown): void;
+  /** Watches a storage the host opened (`files(spec)`) for changes made outside the runtime: the
+   * host's watcher for its backend (`fs.watch` on Node, `FileSystemObserver` in a browser) calls
+   * `onChange` with the changed paths ("/docs/a.md"), batched. Undefined when the host has no
+   * watcher for that backend (the caller then scans). Stops when the returned function runs. */
+  watch(spec: FilesSpec, onChange: (paths: string[]) => void): Promise<(() => void) | undefined>;
 }
 
 /** The server method a fragment instance's alarm calls (`ServerContext.alarm`). */
@@ -146,6 +155,9 @@ export interface FragmentLink<S = ServerMethods, St extends SettingValues = Sett
   for(caller: string | undefined): { server: Remote<S> };
   /** A setting of this fragment, through the scope chain (project > … > fragment default). */
   setting<K extends keyof St & string>(handle: Adaptable, key: K): Promise<St[K]>;
+  /** Hears the events the fragment's instance sends (`ServerContext.emit`) while this runtime is
+   * assembled; returns the function that stops it. */
+  on(listener: (event: unknown) => void): () => void;
 }
 
 /** What a command runs against. */
@@ -179,6 +191,7 @@ export function withCaller(scope: CommandScope, caller: string | undefined): Com
       updateProject: (name, patch) => runtime.updateProject(name, patch, { caller }),
       removeProject: (name) => runtime.removeProject(name, { caller }),
       principal: () => runtime.principal({ caller }),
+      proposeInstall: (ids, o) => runtime.proposeInstall(ids, { ...o, caller }),
     },
   };
 }
@@ -510,6 +523,8 @@ export function contribute(
   fragment: AnyFragment,
   link: (method: string, args: unknown[], caller?: string) => Promise<unknown>,
   scope: CommandScope,
+  /** Where the instance's events reach the fragment's listeners (`f.on`); none: never. */
+  listen: (listener: (event: unknown) => void) => () => void = () => () => {},
 ): void {
   const remote = (caller?: string) =>
     new Proxy({} as Remote<ServerMethods>, {
@@ -524,6 +539,7 @@ export function contribute(
     server,
     for: (caller) => ({ server: caller ? remote(caller) : server }),
     setting: (handle, key) => handle.require(Settings).get(`${fragment.id}/${key}`),
+    on: listen,
   };
   const contributions = fragment.contributes?.(f) ?? [];
   if (fragment.assets?.length) {
@@ -673,7 +689,13 @@ export function checkKeys(fragment: AnyFragment, contributions: Contribution[]):
 export function providedIds(fragment: AnyFragment): string[] {
   const unused = () => Promise.reject(new Error("providedIds: no instance"));
   const server = new Proxy({} as Remote<ServerMethods>, { get: () => unused });
-  const f: FragmentLink = { id: fragment.id, server, for: () => ({ server }), setting: unused };
+  const f: FragmentLink = {
+    id: fragment.id,
+    server,
+    for: () => ({ server }),
+    setting: unused,
+    on: () => () => {},
+  };
   return (fragment.contributes?.(f) ?? []).flatMap((c) =>
     c.kind === "adapter" || c.kind === "command" ? [c.id] : [],
   );

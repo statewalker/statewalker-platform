@@ -5,7 +5,7 @@ The in-process host on Node: the app runtime's cells in one process, over stand-
 ## Provides
 
 - `.`: `localHost(catalog, { debug, storage, env })`: the cells with the Worker's env shape (`RUNTIME` / `FRAGMENT` / `PROFILE` namespaces, every call cloned as RPC does); `fetch(request)` (the edge), `login(user)` (a token from the development issuer), `connect(runtime)` (a subscriber connection to a runtime's view hub over a MessageChannel), `api` (a Durable Object called directly, for tests), `sleep()` (drops every live cell, keeps the storages), `alarms()` and `runAlarms()` (the alarms of runtimes and of fragment instances, `ctx.alarm`). Storages are in memory by default; `storage` keeps them elsewhere (in files, with `@statewalker/devkit.app-shell.node`'s `fileDoStorages`).
-- `./backends`: importing it registers the `node` files backend, a project in a directory of the machine (`{ backend: "node", root: "/abs/dir" }`). The host itself registers no fragment.
+- `./backends`: importing it registers the `node` files backend, a project in a directory of the machine (`{ backend: "node", root: "/abs/dir" }`), and its watcher: `fs.watch` over the directory, recursive, reporting the paths changed outside the runtime in batches (`WATCH_BATCH_MS`). The host itself registers no fragment.
 
 ## Requires
 
@@ -27,4 +27,4 @@ An application's `src/hosts/entry-node.ts` and its tests start it this way.
 
 ## Test
 
-`tests/local-host.test.ts`: a runtime is created and runs a command through the edge, `sleep` keeps its state; `./backends` registers the node backend. Most of `apps/platform-model/test` runs on this host. `pnpm test`.
+`tests/local-host.test.ts`: a runtime is created and runs a command through the edge, `sleep` keeps its state; `./backends` registers the node backend. `tests/instance-events.test.ts`: an instance's `ctx.emit` reaches `f.on`; a file written outside a `node` storage is reported by its watcher; a backend with no watcher answers undefined; `proposeInstall` records proposals until the owner installs or blocks them. Most of `apps/platform-model/test` runs on this host. `pnpm test`.
