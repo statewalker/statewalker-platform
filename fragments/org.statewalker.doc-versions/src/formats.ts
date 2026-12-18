@@ -2,15 +2,21 @@
 // and ODF (.odt, .ods, .odp), both ZIP archives of XML parts and media, taken apart and put back
 // together with fflate (no Node API: it runs on every host). Rebuilt archives are deterministic
 // (a fixed time on every entry), so one version always rebuilds to the same bytes; ODF's
-// `mimetype` comes first and is stored, as its readers require. A part's name must be a plain
-// relative path (no `..`, no leading `/`, no empty segment); an archive with more than MAX_PARTS
-// parts or MAX_SIZE bytes unpacked is refused before it is unpacked.
+// `mimetype` comes first and is stored, as its readers require.
+//
+// An archive is untrusted: it is checked before anything of it is unpacked, against its own
+// directory (LIMITS: at most `parts` parts, `part` bytes each and `size` bytes in all, unpacked),
+// and again after, against the bytes it really unpacked to (a header that lies). A part's name
+// must be a plain relative path (no leading `/`, no `\`, no `.`, `..`, `.git` or empty segment),
+// and no two names may collide once normalised (Unicode NFC, and case-folded, as a case-insensitive
+// file system would) nor be a part and a folder of other parts at once. A refused archive is
+// refused whole, and the refusal names none of its parts.
 
 import { type Unzipped, unzipSync, type Zippable, zipSync } from "fflate";
 import type { DocumentFormatApi, Parts } from "./api.js";
 
-export const MAX_PARTS = 10_000;
-export const MAX_SIZE = 256 * 1024 * 1024;
+/** What an archive may hold (a test lowers them). */
+export const LIMITS = { parts: 10_000, part: 64 * 1024 * 1024, size: 256 * 1024 * 1024 };
 /** Every rebuilt entry's time (ZIP's epoch is 1980). */
 const MTIME = new Date(Date.UTC(1980, 0, 1));
 
@@ -18,28 +24,52 @@ const MTIME = new Date(Date.UTC(1980, 0, 1));
 export const safePart = (path: string) =>
   path !== "" &&
   !path.startsWith("/") &&
-  path.split("/").every((s) => s !== "" && s !== "." && s !== ".." && s !== ".git");
+  !path.includes("\\") &&
+  path.split("/").every((s) => s !== "" && s !== "." && s !== ".." && s.toLowerCase() !== ".git");
+
+/** A name as a case-insensitive, normalising file system would see it. */
+const folded = (path: string) => path.normalize("NFC").toLowerCase();
+
+class Refused extends Error {}
 
 function unzip(bytes: Uint8Array, title: string): Parts {
   let count = 0;
   let size = 0;
+  const seen = new Set<string>();
   let unzipped: Unzipped;
+  const tooLarge = () => new Refused(`The ${title} archive is too large`);
   try {
     unzipped = unzipSync(bytes, {
       filter: (f) => {
         if (f.name.endsWith("/")) return false; // a folder's own entry
         count += 1;
         size += f.originalSize;
-        if (count > MAX_PARTS || size > MAX_SIZE)
-          throw new RangeError(`The ${title} archive is too large`);
+        if (count > LIMITS.parts || size > LIMITS.size || f.originalSize > LIMITS.part)
+          throw tooLarge();
         if (!safePart(f.name))
-          throw new RangeError(`The ${title} archive names a part "${f.name}"`);
+          throw new Refused(`The ${title} archive holds a part whose name is not a plain path`);
+        const key = folded(f.name);
+        if (seen.has(key)) throw new Refused(`The ${title} archive holds two parts of one name`);
+        seen.add(key);
         return true;
       },
     });
   } catch (e) {
-    if (e instanceof RangeError) throw new Error(e.message);
+    if (e instanceof Refused) throw new Error(e.message);
     throw new Error(`This is not a ${title} archive`);
+  }
+  // what it really unpacked to, whatever its directory said
+  let total = 0;
+  for (const part of Object.values(unzipped)) {
+    total += part.length;
+    if (part.length > LIMITS.part || total > LIMITS.size) throw new Error(tooLarge().message);
+  }
+  // a part that is also a folder of other parts ("a" and "a/b")
+  for (const key of seen) {
+    const at = key.lastIndexOf("/");
+    for (let i = at; i > 0; i = key.lastIndexOf("/", i - 1))
+      if (seen.has(key.slice(0, i)))
+        throw new Error(`The ${title} archive holds a part that is also a folder`);
   }
   return unzipped;
 }
