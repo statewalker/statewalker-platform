@@ -50,6 +50,7 @@ import {
   runtimeRoute,
 } from "@statewalker/core.app-runtime";
 import { mcp } from "./mcp.js";
+import { attestedPeer } from "./peer.js";
 
 const BINDINGS: Record<Kind, "RUNTIME" | "FRAGMENT" | "PROFILE"> = {
   runtime: "RUNTIME",
@@ -415,7 +416,11 @@ async function hostOf(request: Request, env: Env, peer: string | undefined) {
  * the request itself; a request over plain HTTP has none. */
 export async function edge(request: Request, env: Env, peer?: string): Promise<Response> {
   try {
-    return await answer(request, env, peer);
+    // a peer a Worker host's mesh server attested (statewalker-platform#369): the header is
+    // stripped from every request, and one that does not hold is refused, never a peer
+    const attested = await attestedPeer(request, env.AUTH_SECRET_KEY);
+    if (attested.peer === false) return failed("The peer's attestation does not hold", 401);
+    return await answer(attested.request, env, peer ?? attested.peer);
   } catch (e) {
     // a malformed percent-encoding in the path: refused, never thrown out of a host's listener
     if (e instanceof URIError)
