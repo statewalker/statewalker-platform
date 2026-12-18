@@ -47,7 +47,8 @@ const runtimesOver = (service: RuntimeService | undefined): Runtimes | undefined
       }) as unknown as ReturnType<Runtimes["getByName"]>,
   };
 
-/** What `fragmentWorker` returns: the fragment's Durable Object and its named entrypoint. */
+/** What `fragmentWorker` returns: the fragment's Durable Object class (one instance per app
+ * runtime, named "<app runtime>/<fragment id>") and its named entrypoint. */
 export interface FragmentWorker {
   FragmentDO: DurableObjectClass;
   FragmentEntrypoint: new (ctx: never, env: never) => FragmentService;

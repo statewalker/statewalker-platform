@@ -2,10 +2,10 @@
 // bundled as a Worker (tests/hosts/entry-workerd.ts, by Rolldown as the platform's builds do: one
 // module, packages resolved as a browser does), served by `workerd serve` with Durable Objects on
 // disk, and driven over HTTP through the edge as on any host. A .docx in a project the runtime
-// stores (`sqlite`) gets versions in the fragment's own Durable Object, one of them by the change
-// stream; they are compared part by part and downloaded; and after workerd is stopped and started
-// again on the same disk they are all still there, and a version is restored. An agent kept from
-// the document by a rule gets a 404.
+// stores (`sqlite`) gets versions in the fragment's instance (its Durable Object in that
+// runtime), one of them by the change stream; they are compared part by part and downloaded; and
+// after workerd is stopped and started again on the same disk they are all still there, and a
+// version is restored. An agent kept from the document by a rule gets a 404.
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -140,7 +140,7 @@ async function ok<T>(token: string, command: { id: string }, args: object): Prom
   return r.value as T;
 }
 
-test("on workerd: versions in the fragment's Durable Object, compared, downloaded, kept across a restart", async () => {
+test("on workerd: versions in the fragment instance's Durable Object, compared, downloaded, kept across a restart", async () => {
   let alice = await login("alice");
   const created = await call(alice, "create", {
     id: RT,
