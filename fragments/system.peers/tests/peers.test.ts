@@ -56,6 +56,12 @@ test("a runtime admits no peer until one is exposed to; then that one, or any wi
   await expect(run(Expose, { peer: " " })).rejects.toThrow(/peer id/);
 });
 
-test("./host is the transport: core.edge-peers' servePlatform and peersFetch", () => {
-  expect(Object.keys(host).sort()).toEqual(["peersFetch", "servePlatform"]);
+test("./host is the transport: core.edge-peers' and the Worker hosts' attested edge", () => {
+  expect(Object.keys(host).sort()).toEqual([
+    "peerCallFetch",
+    "peersFetch",
+    "platformDispatch",
+    "servePlatform",
+    "workerEdge",
+  ]);
 });

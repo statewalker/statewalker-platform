@@ -53,10 +53,16 @@
     "format": "biome format --write ."
   },
   "dependencies": {
+    "@statewalker/core.edge": "workspace:^",
     "@statewalker/core.edge-peers": "workspace:^",
     "@statewalker/core.kernel": "workspace:^"
   },
   "devDependencies": {
+    "@statewalker/core.access": "workspace:^",
+    "@statewalker/core.edge": "workspace:^",
+    "@statewalker/httpeers-access": "catalog:",
+    "@statewalker/httpeers-bridge": "catalog:",
+    "@statewalker/webrun-biscuit": "catalog:platform",
     "@types/node": "catalog:",
     "rimraf": "catalog:",
     "tsdown": "catalog:",
