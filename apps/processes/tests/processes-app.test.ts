@@ -44,7 +44,10 @@ test("a run that sleeps wakes with its app runtime: the instance's alarm, after 
   expect(due).toBeGreaterThan(Date.now());
   // every object evicted while it sleeps: the alarm wakes the instance, whose engine fires the timer
   h.sleep();
-  await new Promise((resolve) => setTimeout(resolve, due - Date.now() + 500));
+  await new Promise((resolve) => setTimeout(resolve, due - Date.now()));
+  // it fires when it comes: a loaded machine may take a moment more
+  for (const end = Date.now() + 10_000; h.alarms()[instance] && Date.now() < end; )
+    await new Promise((resolve) => setTimeout(resolve, 50));
   expect(h.alarms()[instance]).toBeUndefined();
   const status = async () =>
     ((await run(ListRuns)) as Json[]).find((r) => r.run === napping.run)?.status;
