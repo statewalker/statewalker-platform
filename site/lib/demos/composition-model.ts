@@ -10,6 +10,8 @@ import tally from "@statewalker/fragment.tally";
 import { ShowTally } from "@statewalker/fragment.tally/api";
 import todos from "@statewalker/fragment.todos";
 import { ShowTodos } from "@statewalker/fragment.todos/api";
+import jobs from "@statewalker/system.jobs";
+import jobsTexts from "@statewalker/system.jobs.l10n";
 import l10n from "@statewalker/system.l10n";
 import l10nTexts from "@statewalker/system.l10n.l10n";
 import workbench from "@statewalker/system.workbench";
@@ -42,7 +44,7 @@ export interface CompositionState {
 export async function startComposition() {
   const catalog = newCatalog(
     [templateApp],
-    [l10n, workbench, hello, tally, todos, l10nTexts, workbenchTexts],
+    [l10n, workbench, jobs, hello, tally, todos, l10nTexts, workbenchTexts, jobsTexts],
   );
   const host = await startTabHost({ catalog });
   const runtime = "alice/template";

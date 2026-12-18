@@ -30,7 +30,9 @@
               "add": [],
               "exclude": []
             },
-            "mounts": ["notes"],
+            "mounts": [
+              "notes"
+            ],
             "projects": []
           }
         }
@@ -85,7 +87,10 @@
       "path": "/runtimes/alice/template/api/run",
       "body": {
         "name": "alice/template",
-        "args": ["org.statewalker.hello/greetings", {}]
+        "args": [
+          "org.statewalker.hello/greetings",
+          {}
+        ]
       },
       "answer": {
         "status": 200,
@@ -140,6 +145,31 @@
               "title": "Set the display language"
             },
             {
+              "id": "system.jobs/list",
+              "source": "system.jobs",
+              "title": "Jobs"
+            },
+            {
+              "id": "system.jobs/get",
+              "source": "system.jobs",
+              "title": "Job"
+            },
+            {
+              "id": "system.jobs/cancel",
+              "source": "system.jobs",
+              "title": "Cancel job"
+            },
+            {
+              "id": "system.jobs/show",
+              "source": "system.jobs",
+              "title": "Jobs"
+            },
+            {
+              "id": "system.jobs/open",
+              "source": "system.jobs",
+              "title": "Job"
+            },
+            {
               "id": "org.statewalker.hello/greet",
               "source": "org.statewalker.hello",
               "title": "Greet"
@@ -185,6 +215,56 @@
           "result": {
             "tools": [
               {
+                "name": "system_jobs__list",
+                "title": "Jobs",
+                "description": "Jobs",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                }
+              },
+              {
+                "name": "system_jobs__get",
+                "title": "Job",
+                "description": "Job",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "job": {
+                      "type": "string",
+                      "description": "The job's id, as the command that started it gave it"
+                    },
+                    "since": {
+                      "type": "number",
+                      "description": "The last log stamp read: only the lines after it"
+                    }
+                  },
+                  "required": [
+                    "job"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              {
+                "name": "system_jobs__cancel",
+                "title": "Cancel job",
+                "description": "Cancel job",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "job": {
+                      "type": "string",
+                      "description": "The job's id, as the command that started it gave it"
+                    }
+                  },
+                  "required": [
+                    "job"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              {
                 "name": "org_statewalker_hello__greet",
                 "title": "Greet",
                 "description": "Greet",
@@ -196,7 +276,9 @@
                       "description": "Who to greet (1 to 100 characters)"
                     }
                   },
-                  "required": ["name"],
+                  "required": [
+                    "name"
+                  ],
                   "additionalProperties": false
                 }
               },
@@ -226,7 +308,10 @@
                       "description": "How long to wait first (1 to 3600 seconds)"
                     }
                   },
-                  "required": ["name", "seconds"],
+                  "required": [
+                    "name",
+                    "seconds"
+                  ],
                   "additionalProperties": false
                 }
               },
@@ -242,7 +327,9 @@
                       "description": "The job's id, as greet-later gave it"
                     }
                   },
-                  "required": ["job"],
+                  "required": [
+                    "job"
+                  ],
                   "additionalProperties": false
                 }
               }
@@ -292,7 +379,10 @@
       "path": "/runtimes/alice/template/api/run",
       "body": {
         "name": "alice/template",
-        "args": ["org.statewalker.hello/show", {}]
+        "args": [
+          "org.statewalker.hello/show",
+          {}
+        ]
       },
       "answer": {
         "status": 200,

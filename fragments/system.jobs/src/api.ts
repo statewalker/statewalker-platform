@@ -4,7 +4,12 @@
 // member. Every command acts as its caller: they list and read the jobs they started (an admin
 // all of them), and cancel those; an agent sees its user's jobs and cancels only its own.
 
-import { commandToken, type JobDetail, type JobInfo } from "@statewalker/core.kernel";
+import {
+  commandToken,
+  type JobDetail,
+  type JobInfo,
+  type JsonSchema,
+} from "@statewalker/core.kernel";
 
 export type {
   JobDetail,
@@ -16,7 +21,10 @@ export type {
 
 export const ID = "system.jobs";
 
-const job = { type: "string", description: "The job's id, as the command that started it gave it" };
+const job: JsonSchema = {
+  type: "string",
+  description: "The job's id, as the command that started it gave it",
+};
 
 /** The jobs the caller sees, newest first. */
 export const ListJobs = commandToken<Record<string, never>, { jobs: JobInfo[] }>(`${ID}/list`, {
