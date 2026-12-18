@@ -36,7 +36,8 @@ export interface TaskDone {
   queued: number;
 }
 
-/** A step that did not finish (the host restarted under it) runs again: each is safe to run
+/** A step that did not finish (the host restarted under it: an unfinished attempt, on CellB
+ * statewalker/statewalker-platform#456) runs again: each is safe to run
  * again, as the engine commits every task with its state (a task that fails is the build's
  * problem, which the runtime answers; it never throws here). */
 const AGAIN: WorkflowStepConfig = {
