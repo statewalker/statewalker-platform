@@ -55,8 +55,13 @@ export default defineFragment({
         ),
       )
       .catch((e) => console.error(`${ID}: its jobs were not read:`, e));
-    return jobs.onChange(({ job, ended }) => {
+    const stop = jobs.onChange(({ job, ended }) => {
       if (ended && job.fragment === ID) builds.jobEnded(job);
     });
+    // a workspace replaced: its builds' waiters are answered (their jobs go on in the next one's)
+    return () => {
+      stop();
+      builds.release();
+    };
   },
 });

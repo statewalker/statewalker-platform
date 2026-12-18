@@ -22,17 +22,19 @@ export interface Reply<T> {
 
 /** A runtime of the test application, owned by alice, with `mounts`; `bob` an editor. `extra`:
  * fragments a test adds (a builder of its own). `data`: the host keeps its objects there, so
- * `restart` stops it and starts another over the same disk, as a host restarts (its jobs go on). */
+ * `restart` stops it and starts another over the same disk, as a host restarts (its jobs go on).
+ * `offered`: fragments the catalog has beside the application's, to install while it runs. */
 export async function start(
   mounts: (string | MountDeclaration)[] = ["w"],
   extra: AnyFragment[] = [],
-  { data }: { data?: string } = {},
+  { data, offered = [] }: { data?: string; offered?: AnyFragment[] } = {},
 ) {
   const app = {
     ...buildTestApp,
     fragments: [...buildTestApp.fragments, ...extra.map((f) => f.id)],
   };
-  const catalog = newCatalog([app], [...FRAGMENTS, ...extra]);
+  // `offered`: in the catalog, not in the application (installed while the runtime runs)
+  const catalog = newCatalog([app], [...FRAGMENTS, ...extra, ...offered]);
   let h = localHost(catalog, data ? { data } : {});
   let alice = await h.login("alice");
   let bob = await h.login("bob");
