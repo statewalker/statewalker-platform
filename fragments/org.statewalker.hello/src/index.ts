@@ -8,6 +8,7 @@ import { ID } from "./api.js";
 import { commands, menus } from "./commands.js";
 import { type Settings, server } from "./server.js";
 import { views } from "./views.js";
+import { GreetLaterFlow } from "./workflow.js";
 
 const defaults: Settings = { greeting: "Hello" };
 
@@ -20,6 +21,8 @@ export default defineFragment({
   settings: defaults,
   requires: [L10n, Views],
   server,
+  // its Workflow, a greeting later as a job (statewalker/statewalker-root#879): ctx.workflows
+  bindings: { workflows: [{ name: "greet-later", class: GreetLaterFlow }] },
   contributes: (f) => [
     ...views(f),
     ...commands(f),

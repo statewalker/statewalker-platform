@@ -11,7 +11,14 @@ import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { SetSetting } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
-import { CountGreetings, Greet, HELLO_VIEW, ShowHello } from "../src/api.js";
+import {
+  CountGreetings,
+  Greet,
+  GreetingJob,
+  GreetLater,
+  HELLO_VIEW,
+  ShowHello,
+} from "../src/api.js";
 import hello from "../src/index.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
@@ -56,4 +63,26 @@ test("agents and MCP reach greet and the count, not the view; a stranger is refu
   expect(tools).not.toContain("org_statewalker_hello__show");
   await expect(app.runAs("mallory", Greet, { name: "Eve" })).rejects.toThrow();
   expect(await app.run(CountGreetings)).toEqual({ count: 0, last: null });
+}, 60_000);
+
+// A greeting later, as a job (statewalker/statewalker-root#879): the fragment's Workflow
+// "greet-later" (src/workflow.ts) waits, then greets once in a step; the command answers with the
+// job's id at once, and the job's status follows it to its greeting.
+test("greet-later starts a job that waits, then greets once; its status follows it", async () => {
+  const { run } = await helloRuntime();
+  const { job } = await run(GreetLater, { name: "Lin", seconds: 1 });
+  expect(job).toMatch(/^[0-9a-f-]{36}$/);
+  expect(["queued", "running", "waiting"]).toContain((await run(GreetingJob, { job })).status);
+  for (const end = Date.now() + 20_000; Date.now() < end; ) {
+    if ((await run(GreetingJob, { job })).status === "complete") break;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  expect(await run(GreetingJob, { job })).toEqual({
+    status: "complete",
+    output: { message: "Hello, Lin!", count: 1 },
+  });
+  expect(await run(CountGreetings)).toEqual({ count: 1, last: "Lin" });
+  await expect(run(GreetLater, { name: " ", seconds: 1 })).rejects.toThrow(/1 to 100/);
+  await expect(run(GreetLater, { name: "Lin", seconds: 0 })).rejects.toThrow(/1 to 3600/);
+  await expect(run(GreetingJob, { job: "nobody" })).rejects.toThrow(/not_found/);
 }, 60_000);

@@ -18,5 +18,5 @@ test("the template's scenario, in process", async () => {
     },
     () => {},
   );
-  h.sleep();
-});
+  await h.close();
+}, 60_000);
