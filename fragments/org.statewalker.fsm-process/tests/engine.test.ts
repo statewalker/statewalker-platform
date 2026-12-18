@@ -156,6 +156,19 @@ test("terminate is an owner's (admin) act: a writer may not, even on its own run
   expect((await call("cancel", bob, run.run)).status).toBe("terminated");
 }, 30_000);
 
+test("a call's level is its own: another call of the same user, at another level, does not change it (#336)", async () => {
+  const { call } = instance();
+  const run = await call("start", bob, "review", { title: "Q4" });
+  // bob's stale panel reads as admin while bob, a writer now, terminates
+  const stale: Principal = { user: "bob", level: "admin" };
+  const [terminated] = await Promise.allSettled([
+    call("terminate", bob, run.run),
+    call("run", stale, run.run),
+  ]);
+  expect(terminated.status).toBe("rejected");
+  expect((await call("run", bob, run.run)).run).toMatchObject({ live: true });
+}, 30_000);
+
 test("a writer cancels their own run, not another's", async () => {
   const { call } = instance();
   const alices = await call("start", alice, "review", { title: "A" });
