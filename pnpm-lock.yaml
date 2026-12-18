@@ -1459,6 +1459,9 @@ importers:
       '@statewalker/vcs-store-files':
         specifier: 'catalog:'
         version: 0.20.1
+      '@statewalker/vcs-utils':
+        specifier: 'catalog:'
+        version: 0.15.0
       '@statewalker/webrun-files':
         specifier: 'catalog:'
         version: 0.12.1
