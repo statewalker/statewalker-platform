@@ -54,6 +54,7 @@ const settings = () => [
   }),
   own({
     key: "confirm-delete",
+    was: ["confirmDelete"],
     group: "files",
     title: "Confirm delete",
     description: "Ask before deleting",
@@ -61,6 +62,7 @@ const settings = () => [
   }),
   own({
     key: "markdown-editor",
+    was: ["markdownEditor"],
     group: "files.editors",
     title: "Markdown editor",
     description: "What a Markdown file opens in (Open With offers the others)",
