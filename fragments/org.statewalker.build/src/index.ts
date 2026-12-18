@@ -37,7 +37,21 @@ export default defineFragment({
   start: ({ workspace }, f) => {
     const builds = buildsOf(workspace, f);
     if (!workspace.registry.has(Jobs.id)) return undefined;
-    return workspace.require(Jobs).onChange(({ job, ended }) => {
+    const jobs = workspace.require(Jobs);
+    // its builds that have not ended, read once the runtime wakes: reading one asks its Workflow's
+    // engine where it stands, which wakes an engine that did not resume it after a host restart
+    // (CellB on Node), and catches the index up with one that ended meanwhile
+    void jobs
+      .list()
+      .then((all) =>
+        Promise.all(
+          all
+            .filter((j) => j.fragment === ID && j.ended === undefined)
+            .map((j) => jobs.get(j.id).catch(() => undefined)),
+        ),
+      )
+      .catch((e) => console.error(`${ID}: its jobs were not read:`, e));
+    return jobs.onChange(({ job, ended }) => {
       if (ended && job.fragment === ID) builds.jobEnded(job);
     });
   },
