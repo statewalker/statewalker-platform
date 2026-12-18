@@ -240,6 +240,8 @@ describe("the import rules between fragments", () => {
       ...exported("tokens.ts"),
       ...exported("json-schema.ts"),
       ...exported("storage.ts"),
+      // the jobs' data types (JobInfo, JobDetail, …: statewalker/statewalker-root#880)
+      ...exported("jobs.ts"),
     ]);
     expect(allowed.has("commandToken")).toBe(true);
     expect(apis.length).toBeGreaterThan(5);

@@ -284,6 +284,7 @@ applications list `.` in their catalog. "Requires" names the fragments and runti
 | `system.explorer` | The projects' files as tree view objects, file panels, properties and the mounts table, with their menus and keys; its client half draws them. | `FileSelection` (an adapter of `system.files`), `TITLE_MENU` (`./api`) | `system.files`, `system.workbench`, `system.l10n`; client half: `core.workbench.view-shadcn`, `core.page.browser`, `core.host.browser`, `ui.view.shadcn` | `./api`: `system.s3`; `.`: `apps/files`, `apps/notes`, `apps/chat`, `apps/peershare` |
 | `system.peers` | Which peers of an HTTPeers mesh may reach a runtime: the `Peers` adapter from a list its own instance keeps (peer ids, or `*`), and the admin commands that change it; `./host` is the HTTPeers transport. | `Expose`, `Unexpose`, `ListPeers`, `ANY_PEER` (`./api`); `./host` | `core.edge-peers` | `./api` and `./host`: `apps/files` (tests); `.`: `apps/files` (offered to add) |
 | `system.s3` | S3 buckets mounted as projects' files: the connections, their page and dialog; `./backend` is the `s3` files backend; `./client`, its client half, also carries the old apps/files' data in a browser into the files application (`migrateFilesAppData`). | `./backend`, `./client` | `system.files`, `system.explorer`, `system.workbench`, `system.l10n`, `core.app-runtime` | `./backend`: `apps/files`' `src/hosts/backends.ts`; `.`: `apps/files` |
+| `system.jobs` | The app runtime's jobs (fragments' Workflows started through `ctx.jobs`, indexed by the runtime's `Jobs` adapter) for people, agents and MCP: list, follow (progress, the log from a stamp, the result) and cancel, as the caller (the starter or an admin; an agent cancels only its own); a Jobs list and a job view per member, drawn by its client half with the shadcn kit; the starter notified when a job ends. | `ListJobs`, `GetJob`, `CancelJob`, `ShowJobs`, `OpenJob` (`./api`) | `system.l10n`, `system.workbench` (`Workbench`); `Jobs`, `Views`; client half: `core.workbench.view-shadcn`, `ui.view.shadcn` | `apps/template` |
 
 ### Our fragments (`org.statewalker.*`)
 
@@ -475,6 +476,7 @@ package per language). Each depends on `core.kernel` and its host fragment (for 
 |---|---|---|---|
 | `system.l10n` | `system.l10n.l10n` | de, fr, ru | every application |
 | `system.workbench` | `system.workbench.l10n` | de, fr, ru (and each language's badge) | every application |
+| `system.jobs` | `system.jobs.l10n` | de, fr, ru | `apps/template` |
 | `system.files` | `system.files.l10n` | de, fr, ru | `apps/files`, `apps/notes`, `apps/chat`, `apps/peershare`, `apps/sandbox` |
 | `system.explorer` | `system.explorer.l10n` | de, fr, ru | `apps/files`, `apps/notes`, `apps/chat`, `apps/peershare` |
 | `system.s3` | `system.s3.l10n` | de, fr, ru | `apps/files` |
