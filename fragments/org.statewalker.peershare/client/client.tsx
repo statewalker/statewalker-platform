@@ -292,7 +292,9 @@ function ServiceRow({
   const [confirm, setConfirm] = useState(false);
   const id = useId();
   return (
-    <li className="flex flex-wrap items-start justify-between gap-3 border-b py-2 last:border-b-0">
+    // one layout for every row (#349): its details, then its actions below them at the left,
+    // whether or not it has Make default
+    <li className="flex flex-col gap-2 border-b py-2 last:border-b-0">
       <div className="flex min-w-0 flex-col gap-1">
         <span className="flex items-center gap-2 font-medium">
           {service.name}
@@ -303,7 +305,7 @@ function ServiceRow({
         <span className="truncate text-xs text-muted-foreground">{service.target}</span>
         <Health health={health} labels={labels} />
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2" data-testid="service-actions">
         <Checkbox
           id={id}
           checked={service.enabled}
