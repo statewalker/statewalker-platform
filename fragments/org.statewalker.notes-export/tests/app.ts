@@ -50,9 +50,7 @@ export async function start(texts: string[] = []): Promise<Started> {
     }
     throw new Error(`job ${id} never held ${check}: ${JSON.stringify(await job(id))}`);
   };
-  /** Waits until job `id` ends, and, once complete, its run's last report is read (its output):
-   * the index may hear its end from the Workflow engine first (statewalker-platform#450). */
-  const ended = (id: string) =>
-    until(id, (j) => jobEnded(j.status) && (j.status !== "complete" || j.output !== undefined));
+  /** Waits until job `id` ends; the job then, with every report of its run. */
+  const ended = (id: string) => until(id, (j) => jobEnded(j.status));
   return { app, run, job, until, ended };
 }

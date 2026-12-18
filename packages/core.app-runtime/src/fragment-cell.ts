@@ -204,7 +204,9 @@ export class FragmentCell {
   }
 
   /** A job as kept here (its log after stamp `since`), with its instance's status from the engine
-   * when `engine` (none where the host runs no Workflows, or it has gone). */
+   * when `engine` (none where the host runs no Workflows, or it has gone). The engine is asked
+   * first and the record read after: a run reports its end before it returns, so an engine that
+   * says it ended means the record holds every report of its run (statewalker-platform#450). */
   async jobRead(
     appRuntime: string,
     fragmentId: string,
@@ -213,14 +215,16 @@ export class FragmentCell {
     since = 0,
     engine = false,
   ): Promise<JobRecord & { engine?: WorkflowInstanceStatus }> {
-    const record = this.#jobs.read(id, since);
-    if (!engine) return record;
+    if (!engine) return this.#jobs.read(id, since);
+    let status: WorkflowInstanceStatus | undefined;
     try {
       const instance = await this.#workflow(appRuntime, fragmentId, workflow).get(id);
-      return { ...record, engine: await instance.status() };
+      status = await instance.status();
     } catch {
-      return record;
+      // no engine here, or the instance has gone: the record alone
     }
+    const record = this.#jobs.read(id, since);
+    return status ? { ...record, engine: status } : record;
   }
 
   /** Records a cancel of job `id`; a job that waits (queued, sleeping, for an event, paused) is
