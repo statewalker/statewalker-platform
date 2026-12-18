@@ -5,7 +5,7 @@
 import { AuthError } from "@statewalker/core.access";
 import { Access, type CommandScope, command, toBase64 } from "@statewalker/core.kernel";
 import { FileContent } from "@statewalker/system.files/api";
-import { tryReadFile } from "@statewalker/webrun-files";
+import { type FilesApi, tryReadFile } from "@statewalker/webrun-files";
 import {
   CompareVersions,
   DownloadVersion,
@@ -246,39 +246,67 @@ export const commands = (f: Link) => {
       RestoreVersion,
       async (scope, { uri, id }) => {
         const doc = documentOf(scope, uri, "write");
-        // the present state is saved first; a file there that cannot be taken apart (damaged,
-        // too large) is refused, never overwritten: nothing would keep it
-        const { files, path } = doc.resource.require(FileContent);
-        const present = await tryReadFile(files, path);
-        const now = present
-          ? await doc.format.decompose(present).catch(() => {
-              throw new Error(
-                `${doc.name} as it is now cannot be taken apart, so it cannot be saved before a restore: keep a copy of it, then remove it, and restore`,
-              );
-            })
-          : undefined;
         const author = authorOf(scope);
         const keep = await keepOf(f, scope.workspace);
-        return withStore(storage, doc, false, async (s) => {
-          const n = await numberOf(s, doc, id);
-          const store = s as Store;
-          const parts = await readVersion(store, id);
-          assertWhole(doc, Object.keys(parts));
-          if (now) assertWhole(doc, Object.keys(now));
-          const before = now
-            ? await saveVersion(store, now, `Before restoring version ${n}`, author, { keep })
-            : { id: (await store.head()) as string };
-          const bytes = await doc.format.reconstruct(parts);
-          // the change stream reports this write: the fragment's own, no version of its own
-          await ownWrite(doc.workspace, doc.uri, bytes);
-          await doc.resource.require(FileContent).write(bytes);
-          const restored = await saveVersion(store, parts, `Restored version ${n}`, author, {
-            keep,
-          });
-          return { before: before.id, id: restored.id };
-        });
+        // the present state is saved first, and the restored one written only while the file is
+        // still what was saved: a write from outside in between (it takes no lock) is saved too,
+        // never overwritten unsaved (#379). A file that keeps changing is left as it is.
+        for (let attempt = 0; attempt < RESTORE_ATTEMPTS; attempt++) {
+          const done = await restoreOnce(storage, doc, id, author, keep);
+          if (done) return done;
+        }
+        throw new Error(
+          `${doc.name} kept changing while it was restored: it is left as it is, try again`,
+        );
       },
       "Versions: Restore",
     ),
   ];
 };
+
+/** How many times a restore starts again when the file changed under it. */
+const RESTORE_ATTEMPTS = 3;
+
+const sameBytes = (a: Uint8Array | undefined, b: Uint8Array | undefined) =>
+  a === b || (!!a && !!b && a.length === b.length && a.every((x, i) => x === b[i]));
+
+/** One restore of version `id`: the present state saved, then the restored one written, unless
+ * the file changed since it was read (then undefined: nothing written, start again). */
+async function restoreOnce(
+  storage: FilesApi,
+  doc: Doc,
+  id: string,
+  author: Author,
+  keep: number,
+): Promise<{ before: string; id: string } | undefined> {
+  // a file there that cannot be taken apart (damaged, too large) is refused, never overwritten:
+  // nothing would keep it
+  const { files, path } = doc.resource.require(FileContent);
+  const present = await tryReadFile(files, path);
+  const now = present
+    ? await doc.format.decompose(present).catch(() => {
+        throw new Error(
+          `${doc.name} as it is now cannot be taken apart, so it cannot be saved before a restore: keep a copy of it, then remove it, and restore`,
+        );
+      })
+    : undefined;
+  return withStore(storage, doc, false, async (s) => {
+    const n = await numberOf(s, doc, id);
+    const store = s as Store;
+    const parts = await readVersion(store, id);
+    assertWhole(doc, Object.keys(parts));
+    if (now) assertWhole(doc, Object.keys(now));
+    const before = now
+      ? await saveVersion(store, now, `Before restoring version ${n}`, author, { keep })
+      : { id: (await store.head()) as string };
+    const bytes = await doc.format.reconstruct(parts);
+    // the file is still what was saved: else start again (compare and write, as close as the
+    // files layer allows)
+    if (!sameBytes(await tryReadFile(files, path), present)) return undefined;
+    // the change stream reports this write: the fragment's own, no version of its own
+    await ownWrite(doc.workspace, doc.uri, bytes);
+    await doc.resource.require(FileContent).write(bytes);
+    const restored = await saveVersion(store, parts, `Restored version ${n}`, author, { keep });
+    return { before: before.id, id: restored.id };
+  });
+}
