@@ -15,7 +15,7 @@ import {
   toolName,
 } from "@statewalker/core.kernel";
 import { expect, test } from "vitest";
-import { catalog } from "../apps/catalog.ts";
+import { catalog } from "../catalog.ts";
 import { fragmentFolder } from "../scripts/build.ts";
 
 const run = async () => undefined;

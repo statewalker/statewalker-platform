@@ -8,7 +8,7 @@ import { ShowExplorer } from "@statewalker/system.explorer/api";
 import { Delete, ListFiles, ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import { expect, test } from "vitest";
-import { catalog } from "../apps/catalog.ts";
+import { catalog } from "../catalog.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;

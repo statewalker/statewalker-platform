@@ -10,7 +10,7 @@ import { command, commandToken, defineFragment, newCatalog } from "@statewalker/
 import { WriteFile } from "@statewalker/system.files/api";
 import { datalog } from "@statewalker/webrun-biscuit";
 import { expect, test } from "vitest";
-import { catalog as base } from "../apps/catalog.ts";
+import { catalog as base } from "../catalog.ts";
 
 const RT = "alice/files";
 const WEB = "org.statewalker.web";

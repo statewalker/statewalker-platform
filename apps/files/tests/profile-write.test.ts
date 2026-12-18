@@ -15,7 +15,7 @@ import { AddConnection, RemoveConnection } from "@statewalker/system.s3/api";
 import { SetSetting, ShowSettings, ToggleTheme } from "@statewalker/system.workbench/api";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { describe, expect, test } from "vitest";
-import { catalog } from "../apps/catalog.ts";
+import { catalog } from "../catalog.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;

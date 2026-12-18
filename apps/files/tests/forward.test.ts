@@ -16,7 +16,7 @@ import {
 } from "@statewalker/core.kernel";
 import { datalog } from "@statewalker/webrun-biscuit";
 import { expect, test } from "vitest";
-import { catalog as base } from "../apps/catalog.ts";
+import { catalog as base } from "../catalog.ts";
 
 const RT = "alice/files";
 const SITE = "org.statewalker.site";
