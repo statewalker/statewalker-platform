@@ -61,6 +61,8 @@ interface Entry {
   problems: Problem[];
   /** Sources left out because their path rules are narrower than the output folder's. */
   excluded: Set<string>;
+  /** Outputs left unbuilt because a file no build wrote is at their path (#373). */
+  kept: Set<string>;
   /** Whether a source's path rules are narrower than the output folder's. */
   narrower?: (path: string) => boolean;
   /** The project's own files, walked to sync the sources (the builders read them hidden). */
@@ -139,17 +141,30 @@ const norm = (path: string) => String(path).replace(/^\/+|\/+$/g, "");
 
 /** The output folder as a builder writes it: every path written heard, and a build never
  * overwrites or removes a file it did not write (`known`, kept in the builder's instance): a
- * member may have put one there that others may not read or write. */
-function guarded(files: FilesApi, known: Set<string>, heard: (path: string) => void): FilesApi {
+ * member may have put one there that others may not read or write. Such an output is left
+ * unbuilt (`kept`), never a failure of its source: a source's readers may not see that file, and
+ * a failed build would tell them it exists (#373). */
+function guarded(
+  files: FilesApi,
+  known: Set<string>,
+  kept: Set<string>,
+  heard: (path: string) => void,
+): FilesApi {
   const refuse = (p: string) =>
     new Error(`The output "${p}" exists and no build wrote it: it is left as it is`);
+  /** The path to write, or undefined when a file no build wrote is there: it is kept. */
   const mayWrite = async (path: string) => {
     const p = norm(path);
-    if (!known.has(p) && (await files.exists(`/${p}`))) throw refuse(p);
+    if (!known.has(p) && (await files.exists(`/${p}`))) {
+      kept.add(p);
+      return undefined;
+    }
+    kept.delete(p);
     return p;
   };
   const removeKnown = async (path: string) => {
     const p = norm(path);
+    for (const k of [...kept]) if (k === p || k.startsWith(`${p}/`)) kept.delete(k);
     let removed = false;
     for (const k of [...known])
       if (k === p || k.startsWith(`${p}/`)) {
@@ -166,6 +181,7 @@ function guarded(files: FilesApi, known: Set<string>, heard: (path: string) => v
       if (prop === "write")
         return async (path: string, content: unknown) => {
           const p = await mayWrite(path);
+          if (p === undefined) return;
           await value.call(target, path, content);
           known.add(p);
           heard(p);
@@ -184,6 +200,7 @@ function guarded(files: FilesApi, known: Set<string>, heard: (path: string) => v
         return async (from: string, to: string) => {
           if (prop === "move" && !known.has(norm(from))) throw refuse(norm(from));
           const p = await mayWrite(to);
+          if (p === undefined) return false;
           const done = await value.call(target, from, to);
           known.add(p);
           heard(p);
@@ -265,6 +282,7 @@ export class Builds {
             dirty: "all",
             problems: [],
             excluded: new Set(),
+            kept: new Set(),
             outputs: new Set(),
             info: {
               project: project.uri,
@@ -483,8 +501,11 @@ export class Builds {
     const files = path ? new CompositeFilesApi(mountFiles, `/${path}`) : mountFiles;
     const written = new Set<string>();
     entry.outputs = await this.#loadOutputs(entry, outputPath);
-    const output = guarded(new CompositeFilesApi(files, `/${outputPath}`), entry.outputs, (p) =>
-      written.add(p),
+    const output = guarded(
+      new CompositeFilesApi(files, `/${outputPath}`),
+      entry.outputs,
+      entry.kept,
+      (p) => written.add(p),
     );
     // a build is the runtime's own work, and its output is read by whoever reads the output
     // folder: a source whose path rules are narrower than the folder's is no source, and no
@@ -528,6 +549,18 @@ export class Builds {
   }
 
   #written = new Map<string, Set<string>>();
+
+  /** The outputs left unbuilt, as warnings about the file that is there: only those who may
+   * read it learn of it (the runtime drops the problem for others), never at the source (#373). */
+  #keptOut(entry: Entry): Problem[] {
+    const out = outputOf(entry.project);
+    return [...entry.kept].sort().map((p) => ({
+      builder: entry.spec.id,
+      path: `${out}/${p}`,
+      severity: "warning" as const,
+      message: "Left as it is: a file no build wrote is there, so it was not built over",
+    }));
+  }
 
   /** The sources left out for their path rules, as warnings (only those who read them see them). */
   #leftOut(entry: Entry): Problem[] {
@@ -666,7 +699,11 @@ export class Builds {
           this.#notifyViews();
         },
       });
-      entry.problems = [...(await problemsOf(engine, entry.spec.id)), ...this.#leftOut(entry)];
+      entry.problems = [
+        ...(await problemsOf(engine, entry.spec.id)),
+        ...this.#leftOut(entry),
+        ...this.#keptOut(entry),
+      ];
       this.#count(entry);
       entry.info.state = entry.info.errors ? "failed" : "ok";
     } catch (e) {
