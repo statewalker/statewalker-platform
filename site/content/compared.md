@@ -1,11 +1,199 @@
 ---
 title: Compared
-description: "The StateWalker Platform beside the plugin platforms people know: Visual Studio Code, Eclipse, Theia."
+description: "The StateWalker Platform beside the plugin platforms people know (Visual Studio Code, Eclipse, Theia, IntelliJ and others): what it takes from them, what it does differently because a fragment's instance is a Durable Object, and where they are ahead."
 ---
 
-Visual Studio Code, Eclipse and Theia showed how far an application goes when its features are
-plugins with contribution points. The platform takes the same concepts, commands, views,
-contributions, extension points, and builds them on Durable Objects, so they scale and run on
-every host.
+Visual Studio Code, Eclipse, Theia and IntelliJ showed how far an application can go when its
+features are plugins. The StateWalker Platform keeps their concepts: a unit of extension with an
+id, contributions, commands, views and a workspace of projects. What changes is the unit's
+instance. A fragment's server half runs in a **Durable Object**: an object with a name, its own
+SQLite storage, reached by RPC, asleep when idle. The rest of this page follows from that.
 
-This page is being written.
+The table compares the four platforms the platform owes most to. Each cell links to its source:
+the platform's documentation for the others, the code on `main` for this one.
+
+| | Visual Studio Code | Eclipse | Theia | IntelliJ | StateWalker Platform |
+| --- | --- | --- | --- | --- | --- |
+| **Unit** | extension, declared in `package.json` ([manifest](https://code.visualstudio.com/api/references/extension-manifest)) | plug-in, an OSGi bundle with `plugin.xml` ([architecture](https://help.eclipse.org/latest/topic/org.eclipse.platform.doc.isv/guide/arch.htm)) | extension (build time) or plugin (run time) ([extensions](https://theia-ide.org/docs/extensions/)) | plugin, declared in `plugin.xml` ([configuration](https://plugins.jetbrains.com/docs/intellij/plugin-configuration-file.html)) | fragment: one `defineFragment(…)` object, no manifest file ([`fragment.ts`](https://github.com/statewalker/statewalker-platform/blob/main/packages/core.kernel/src/fragment.ts)) |
+| **What it adds** | contribution points under `contributes` ([list](https://code.visualstudio.com/api/references/contribution-points)) | extensions to extension points, read from a registry ([registry](https://help.eclipse.org/latest/topic/org.eclipse.platform.doc.isv/guide/runtime_registry.htm)) | contributions bound in InversifyJS containers ([services](https://theia-ide.org/docs/services_and_contributions/)) | extensions to extension points, services, actions ([extensions](https://plugins.jetbrains.com/docs/intellij/plugin-extensions.html)) | commands, adapters, view types, settings, menus, registered when its app runtime wakes ([`fragment.ts`](https://github.com/statewalker/statewalker-platform/blob/main/packages/core.kernel/src/fragment.ts)) |
+| **How units reach each other** | commands, routed to the right host ([remote](https://code.visualstudio.com/api/advanced-topics/remote-extensions)) | Java calls, OSGi services, the registry ([OSGi life cycle](https://docs.osgi.org/specification/osgi.core/8.0.0/framework.lifecycle.html)) | injected services; RPC proxies to plugins ([plugin API](https://github.com/eclipse-theia/theia/blob/master/doc/Plugin-API.md)) | direct calls to services and extensions ([services](https://plugins.jetbrains.com/docs/intellij/plugin-services.html)) | typed tokens: a fragment `requires` what another provides, and the app runtime answers ([`tokens.ts`](https://github.com/statewalker/statewalker-platform/blob/main/packages/core.kernel/src/tokens.ts)) |
+| **Where plugin code runs** | one shared extension host per kind: local, web worker, remote ([host](https://code.visualstudio.com/api/advanced-topics/extension-host)) | the IDE's JVM ([OSGi life cycle](https://docs.osgi.org/specification/osgi.core/8.0.0/framework.lifecycle.html)) | frontend and backend; a plugin host process ([architecture](https://theia-ide.org/docs/architecture/)) | the IDE's JVM, a class loader per plugin ([class loaders](https://plugins.jetbrains.com/docs/intellij/plugin-class-loaders.html)) | contributions in the app runtime; the server half in one Durable Object per app runtime and fragment ([`fragment-cell.ts`](https://github.com/statewalker/statewalker-platform/blob/main/packages/core.app-runtime/src/fragment-cell.ts)) |
+| **Plugin state** | `globalState`, `workspaceState`, storage folders ([capabilities](https://code.visualstudio.com/api/extension-capabilities/common-capabilities)) | preference scopes, the workspace ([preferences](https://help.eclipse.org/latest/topic/org.eclipse.platform.doc.isv/guide/runtime_preferences.htm)) | VS Code's storage API for VS Code extensions ([VS Code extensions](https://theia-ide.org/docs/user_install_vscode_extensions/)) | `PersistentStateComponent`, XML files ([state](https://plugins.jetbrains.com/docs/intellij/persisting-state-of-components.html)) | the instance's own key-value store and SQL tables ([`fragment.ts`](https://github.com/statewalker/statewalker-platform/blob/main/packages/core.kernel/src/fragment.ts)) |
+| **Agents** | language model tools, a second API beside commands; MCP servers ([tools](https://code.visualstudio.com/api/extension-guides/ai/tools)) | none at the platform level in the documentation read | Theia AI: agents and tool functions with a JSON Schema ([Theia AI](https://theia-ide.org/docs/theia_ai/)) | a bundled MCP server; plugins add `McpToolset`s ([MCP server](https://www.jetbrains.com/help/idea/mcp-server.html)) | the commands themselves: a JSON Schema input and `agent`, `mcp`, `http` exposures ([`tokens.ts`](https://github.com/statewalker/statewalker-platform/blob/main/packages/core.kernel/src/tokens.ts)) |
+| **Client and server** | added later: `extensionKind` picks a side ([remote](https://code.visualstudio.com/api/advanced-topics/remote-extensions)) | desktop only ([RCP](https://help.eclipse.org/latest/topic/org.eclipse.platform.doc.isv/guide/rcp.htm)) | frontend and backend from the start ([architecture](https://theia-ide.org/docs/architecture/)) | added later: Split Mode modules ([Split Mode](https://plugins.jetbrains.com/docs/intellij/split-mode-and-remote-development.html)) | a client half and a server half in every fragment ([`fragment.ts`](https://github.com/statewalker/statewalker-platform/blob/main/packages/core.kernel/src/fragment.ts)) |
+| **Install without restart** | yes, by restarting extensions ([1.88](https://code.visualstudio.com/updates/v1_88)) | when the plug-in is written for it ([FAQ](https://github.com/eclipse-platform/eclipse.platform/blob/master/docs/FAQ/FAQ_How_do_I_make_my_plug-in_dynamic_aware.md)) | plugins yes, extensions are compiled in ([extensions](https://theia-ide.org/docs/extensions/)) | under conditions, else a restart ([dynamic plugins](https://plugins.jetbrains.com/docs/intellij/dynamic-plugins.html)) | yes, from the host's catalog; an app runtime reassembles on each change ([`runtime-cell.ts`](https://github.com/statewalker/statewalker-platform/blob/main/packages/core.app-runtime/src/runtime-cell.ts)) |
+
+## What the platform takes from them
+
+**A unit of extension with a reverse-domain id.** A fragment is what Eclipse calls a plug-in:
+`org.statewalker.markdown`, `system.files`. Every key it contributes starts with that id
+(`org.statewalker.hello/greet`), and the kernel refuses a fragment that contributes under another
+one ([Elements](/elements/)).
+
+**Contributions, registered with the host.** A fragment contributes commands, adapters, view
+types, settings and menus, as a VS Code extension contributes to `contributes`
+([contribution points](https://code.visualstudio.com/api/references/contribution-points)) and a
+Theia extension binds a `CommandContribution`
+([services and contributions](https://theia-ide.org/docs/services_and_contributions/)).
+
+**Typed tokens between units.** A fragment names the tokens it `requires`, and the app runtime
+answers with whichever fragment provides them. This is closest to JupyterLab, where a plugin lists
+`requires` and `provides` tokens and the application wires them
+([JupyterLab](https://jupyterlab.readthedocs.io/en/latest/extension/extension_dev.html)), and to
+Theia's dependency injection, where a service is an interface named by a symbol
+([services](https://theia-ide.org/docs/services_and_contributions/)). The platform has no
+schema-typed extension points like Eclipse's: a token is the contract.
+
+**Commands as the common seam.** VS Code routes a command to the extension that registered it,
+wherever that extension runs, its arguments sent as JSON
+([remote extensions](https://code.visualstudio.com/api/advanced-topics/remote-extensions)). On the
+platform too, a command is the one thing a button, a menu, a program and an agent all call.
+
+**A workspace of projects and resources.** Eclipse's resources plug-in gives plug-ins a workspace
+of projects, folders and files
+([resources](https://help.eclipse.org/latest/topic/org.eclipse.platform.doc.isv/guide/resInt.htm)),
+and its file system API names every file by a URI whose scheme picks the storage
+([EFS](https://help.eclipse.org/latest/topic/org.eclipse.platform.doc.isv/guide/resAdv_efs_api.htm)).
+The platform has a workspace per app runtime, projects, and resources at
+`resource://<mount point>/<path>`, where a mount is a directory, the browser's private file system,
+an S3 bucket or a SQLite database.
+
+**An application assembled from units.** An Eclipse RCP application is a set of plug-ins
+([RCP](https://help.eclipse.org/latest/topic/org.eclipse.platform.doc.isv/guide/rcp.htm)); a
+Backstage app assembles its plugins' extensions into one tree
+([Backstage frontend](https://backstage.io/docs/frontend-system/architecture/index)). A platform
+application is a list of fragments, as data, and each user's copy of it is an app runtime
+([Why](/why/)).
+
+## What a Durable Object changes
+
+**The instance has state and an address of its own.** Each fragment with a server half gets one
+Durable Object per app runtime, named `<user>/<name>/<fragment id>`. Its methods get the
+instance's key-value store, its SQL tables, an alarm and the host's file storages
+([`fragment-cell.ts`](https://github.com/statewalker/statewalker-platform/blob/main/packages/core.app-runtime/src/fragment-cell.ts)).
+The data survives sleep, restarts and moves, and the instance wakes on the next call or its alarm.
+In VS Code and IntelliJ, an extension is an object in memory that asks a storage API to save its
+state ([VS Code](https://code.visualstudio.com/api/extension-capabilities/common-capabilities),
+[IntelliJ](https://plugins.jetbrains.com/docs/intellij/persisting-state-of-components.html)).
+
+**Fragments meet in the app runtime, not by calling each other.** A fragment's instance is called
+by its own app runtime only. It never calls another fragment's instance, and fragments never hand
+each other references: they ask the workspace for a token, and the runtime answers
+([Architecture](/architecture/)). Backstage takes the same line on its backend, where plugins talk
+only over the wire, never through each other's code
+([Backstage backend](https://backstage.io/docs/backend-system/architecture/index)). In Theia the
+plugin host's side holds a handle to objects that live on the other side
+([plugin API](https://github.com/eclipse-theia/theia/blob/master/doc/Plugin-API.md)); the platform
+has no such handles, only cloned arguments and results.
+
+**Client and server from the first line.** VS Code tells each extension where to run with
+`extensionKind`
+([remote extensions](https://code.visualstudio.com/api/advanced-topics/remote-extensions)), and
+IntelliJ's Split Mode places a plugin's modules by their dependencies
+([Split Mode](https://plugins.jetbrains.com/docs/intellij/split-mode-and-remote-development.html)):
+both came after the plugins did. A fragment is written in halves from the start: its server half in
+its instance, its client half in the page, its contributions in the app runtime.
+
+**One command for people, programs and agents.** In VS Code an agent reaches a language model tool,
+declared and registered beside the extension's commands
+([tools](https://code.visualstudio.com/api/extension-guides/ai/tools)); in IntelliJ a plugin
+writes an `McpToolset` for MCP clients
+([MCP tools](https://www.jetbrains.com/help/mps/writing-mps-mcp-tools-plugin.html)). On the
+platform the command token carries a JSON Schema of its input and an `expose` list: `agent`,
+`mcp`, `http`
+([`tokens.ts`](https://github.com/statewalker/statewalker-platform/blob/main/packages/core.kernel/src/tokens.ts)).
+The app runtime serves the same command as an MCP tool, an HTTP route and an entry of its OpenAPI
+document, under one access check ([Why](/why/)).
+
+**Access checked where the data is.** VS Code's Workspace Trust guide warns that a command hidden in
+an untrusted workspace "can still be called", so an extension must check trust in its own code
+([Workspace Trust](https://code.visualstudio.com/api/extension-guides/workspace-trust)). The app
+runtime checks every call against the caller's role and path rules, filters every reply, and keeps
+the owner's consent for each fragment: allow, ask or block
+([`runtime-cell.ts`](https://github.com/statewalker/statewalker-platform/blob/main/packages/core.app-runtime/src/runtime-cell.ts)).
+
+**A view's state lives with the data.** Visual Studio's Remote UI binds controls drawn by the IDE to
+a view model in the extension's process
+([Remote UI](https://learn.microsoft.com/en-us/visualstudio/extensibility/visualstudio-extensibility/how-it-works/remote-ui?view=visualstudio)).
+The platform does the same across machines: a view object's state lives in the app runtime, and
+every connected page draws it as an A2UI surface, so two people, or a person and an agent, see the
+same view ([`runtime-views.ts`](https://github.com/statewalker/statewalker-platform/blob/main/packages/core.app-runtime/src/runtime-views.ts)).
+Remote UI warns that its asynchronous binding can race; the platform has the same problem with
+more writers.
+
+**The same fragment on every host.** VS Code runs extensions on the desktop, on a remote machine
+and in a browser's web worker
+([extension host](https://code.visualstudio.com/api/advanced-topics/extension-host)). The
+platform's application is one Worker that runs on Node, workerd, Cloudflare, CellB on Node and
+Bun, and in a browser tab ([Runs everywhere](/runs-everywhere/)).
+
+**Durable long-running work, in progress.** The platform has decided that long work (a build, an
+import, an agent's task) runs as Workflows, durable steps a fragment starts and the runtime lists
+(statewalker-root ADR `2026-12-18-jobs-as-workflows`). It is being built and is not on `main` yet.
+
+## Where the established platforms are ahead
+
+**Ecosystem.** VS Code has a Marketplace with malware scanning, verified publishers, signatures and
+a block list
+([runtime security](https://code.visualstudio.com/docs/configure/extensions/extension-runtime-security));
+Theia installs VS Code extensions from the Open VSX Registry
+([VS Code extensions](https://theia-ide.org/docs/user_install_vscode_extensions/)); JetBrains
+distributes plugins, paid ones included
+([dynamic plugins](https://plugins.jetbrains.com/docs/intellij/dynamic-plugins.html)); Office
+add-ins are published to Microsoft's marketplace
+([Office add-ins](https://learn.microsoft.com/en-us/office/dev/add-ins/overview/office-add-ins)).
+The platform has no catalogue of third-party fragments. A runtime installs fragments from its
+host's catalog, and that catalog is bundled with the application's Worker.
+
+**Declare first, load later.** VS Code reads an extension's contributions from its manifest and
+loads its code only on an activation event
+([activation events](https://code.visualstudio.com/api/references/activation-events)); Eclipse
+creates a contribution's class only when it is needed
+([plug-in architecture](https://eclipse.org/articles/Article-Plug-in-architecture/plugin_architecture.html)).
+The platform has no manifest to read: an app runtime runs every fragment's contributions each time
+it wakes. Its instances are lazy, its contributions are not.
+
+**Isolation.** Grafana runs each backend plugin as a subprocess, so a plugin "can't crash your
+Grafana process"
+([backend plugins](https://grafana.com/developers/plugin-tools/key-concepts/backend-plugins/));
+Figma splits a plugin into a sandbox and an iframe
+([how plugins run](https://developers.figma.com/docs/plugins/how-plugins-run/)). On the platform a
+fragment's storage is its own, but its contributions run in the app runtime beside every other
+fragment's, and outside Cloudflare its server half shares the Worker with the rest. This is no
+stronger than VS Code's extension host, which "has the same permissions as VS Code itself"
+([runtime security](https://code.visualstudio.com/docs/configure/extensions/extension-runtime-security)).
+
+**Tools and debugging.** Eclipse ships the Plug-in Development Environment
+([architecture](https://help.eclipse.org/latest/topic/org.eclipse.platform.doc.isv/guide/arch.htm));
+Visual Studio debugs an extension with F5
+([inside the SDK](https://learn.microsoft.com/en-us/visualstudio/extensibility/visualstudio.extensibility/inside-the-sdk/inside-the-sdk));
+LSP and DAP give editors and debuggers a common protocol
+([LSP](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/),
+[DAP](https://microsoft.github.io/debug-adapter-protocol/overview)). The platform's tools are a
+handful of agent skills and the `devkit` packages; nothing yet steps through a call from the page
+to an app runtime to a fragment instance on another host.
+
+**A settled API.** VS Code's contribution points, IntelliJ's extension points and Office.js have
+years of compatibility behind them. The platform's contracts are still being decided, one ADR at a
+time, and a fragment written today may need changes.
+
+**Documentation for authors.** Each of these platforms has a full guide for plugin authors. The
+platform has this site, its modules' READMEs and [Build a fragment](/build-a-fragment/).
+
+## Others worth knowing
+
+- **Visual Studio** runs new extensions in a process of their own, and keeps older features
+  in-process
+  ([extensibility](https://learn.microsoft.com/en-us/visualstudio/extensibility/visualstudio.extensibility/visualstudio-extensibility)).
+- **JupyterLab** loads prebuilt extensions without a rebuild, and a plugin with `autoStart: false`
+  activates only when another plugin requires its token
+  ([JupyterLab](https://jupyterlab.readthedocs.io/en/latest/extension/extension_dev.html)).
+- **Obsidian** frees everything a plugin registered when the plugin unloads, so cleanup follows
+  registration and is not written by hand
+  ([Component](https://docs.obsidian.md/Reference/TypeScript+API/Component)).
+- **Office add-ins** are web apps declared by a manifest, running sandboxed on Windows, Mac, iPad
+  and the web ([Office add-ins](https://learn.microsoft.com/en-us/office/dev/add-ins/overview/office-add-ins)).
+
+The research behind this page, with every source, is
+[`plugin-platforms-compared.md`](https://github.com/statewalker/statewalker-root/blob/main/subjects/platform/research/plugin-platforms-compared.md)
+in statewalker-root.
