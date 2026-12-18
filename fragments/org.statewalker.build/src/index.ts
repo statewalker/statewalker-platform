@@ -27,10 +27,14 @@ export default defineFragment({
   // its steps run here, in the runtime (builds.ts)
   server,
   bindings: { workflows: [{ name: "build", class: BuildFlow }] },
+  // each as the job's starter (`caller`: theirs for that step), none for the runtime's own
   steps: {
-    begin: ({ workspace, job }, params: BuildParams) => buildsOf(workspace).begin(job.id, params),
-    task: ({ workspace, job }, params: BuildParams) => buildsOf(workspace).task(job.id, params),
-    finish: ({ workspace, job }, params: BuildParams) => buildsOf(workspace).finish(job.id, params),
+    begin: ({ workspace, job, caller }, params: BuildParams) =>
+      buildsOf(workspace).begin(job.id, params, caller),
+    task: ({ workspace, job, caller }, params: BuildParams) =>
+      buildsOf(workspace).task(job.id, params, caller),
+    finish: ({ workspace, job, caller }, params: BuildParams) =>
+      buildsOf(workspace).finish(job.id, params, caller),
   },
   contributes: (f) => [...commands(f), ...menus(), ...views()],
   // the builds hear how their jobs end (a cancel, an error), and start theirs through f
