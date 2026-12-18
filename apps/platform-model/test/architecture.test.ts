@@ -281,10 +281,5 @@ test("web/ holds only the page's entry, stylesheet, HTML and CellB's worker", ()
 // scenario, the page checks (the phone's) and its
 // build's paths.
 test("scripts/ holds only the application's runner, scenario and build paths", () => {
-  expect(readdirSync(join(root, "scripts")).sort()).toEqual([
-    "build.ts",
-    "phone.ts",
-    "run.ts",
-    "scenario.ts",
-  ]);
+  expect(readdirSync(join(root, "scripts")).sort()).toEqual(["build.ts", "run.ts", "scenario.ts"]);
 });

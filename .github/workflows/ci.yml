@@ -110,6 +110,12 @@ jobs:
           - { app: processes, host: bun }
           - { app: processes, host: browser }
           - { app: processes, host: cloudflare }
+          - { app: files, host: node }
+          - { app: files, host: workerd }
+          - { app: files, host: cellb }
+          - { app: files, host: bun }
+          - { app: files, host: browser }
+          - { app: files, host: cloudflare }
     defaults:
       run:
         working-directory: apps/${{ matrix.app }}

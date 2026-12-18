@@ -13,7 +13,7 @@ import { EditMount, Mount, Unmount } from "@statewalker/system.files/api";
 import { AddConnection, RemoveConnection } from "@statewalker/system.s3/api";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { expect, test } from "vitest";
-import { catalog } from "../apps/catalog.ts";
+import { catalog } from "../catalog.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;

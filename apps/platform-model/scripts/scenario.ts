@@ -6,7 +6,6 @@
 import assert from "node:assert/strict";
 import { attenuate } from "@statewalker/core.access";
 import type { Port } from "@statewalker/core.app-runtime";
-import { servePageFiles } from "@statewalker/core.app-runtime/page";
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import type { CommandToken } from "@statewalker/core.kernel";
 import { isRuntimeEvent, Vault } from "@statewalker/core.kernel";
@@ -16,14 +15,12 @@ import {
   unlockVault,
   unseal,
   type VaultHeader,
-  vaultAgent,
 } from "@statewalker/core.page.browser/vault";
 import {
   type Api,
   type Fetcher,
   type Mounted,
   minimalPdf,
-  type S3Target,
 } from "@statewalker/devkit.app-shell.node/hosts";
 import { ID as IMAGE } from "@statewalker/fragment.image/api";
 import {
@@ -63,13 +60,6 @@ import {
 } from "@statewalker/system.files/api";
 import { LOCALE_SETTING } from "@statewalker/system.l10n/api";
 import {
-  AddConnection,
-  EditConnection,
-  ListConnections,
-  RemoveConnection,
-  TestConnection,
-} from "@statewalker/system.s3/api";
-import {
   SetLanguage,
   SetSetting,
   ShowSettings,
@@ -95,7 +85,6 @@ export async function scenario({
   connect,
   restart,
   mounts = [],
-  s3,
   edge,
   log = console.log,
 }: {
@@ -105,8 +94,6 @@ export async function scenario({
   connect: (runtime: string, kind?: "runtime" | "events" | "storage") => Promise<Port>;
   restart: () => Promise<unknown>;
   mounts?: Mounted[];
-  /** An S3 endpoint and a bucket the scenario may write under its own prefix (step 15). */
-  s3?: S3Target;
   /** The edge itself, for the MCP step (16): its requests, and a session token per user. */
   edge?: { fetch: Fetcher; login: (user: string) => Promise<string> };
   log?: (line: string) => void;
@@ -724,132 +711,6 @@ export async function scenario({
   await tab.until(
     () => barTitles(tab).join() === "File,Edit,View" && tab.model(WB).theme === "light",
   );
-
-  if (s3) {
-    step("15. S3: a bucket mounted as a project; every files command works on it");
-    // The files application (apps/files.ts): the notes app's fragments, images, and S3.
-    const F = "alice/files";
-    await rt(F, "create", { id: F, owner: "alice", application: "org.statewalker.app.files" });
-    const ftab = await client("files-tab", F);
-    await run(WriteFile, { uri: README, text: "# Hello\n" }, F);
-    await run(WriteFile, { uri: `${DOCS}/data.json`, text: '{"a":1}' }, F);
-    await run(ShowExplorer, {}, F);
-    const S3_ROOT = "resource://s3-team-bucket";
-    // The key goes to alice's vault, sealed by a page holding it (her password from step 7): here
-    // a client on the page's storage connection, as a page serves it.
-    const vaultPage = async () =>
-      servePageFiles(
-        (await connect(F, "storage")) as never,
-        async () => {
-          throw new Error("no storages here");
-        },
-        vaultAgent(async () => "correct horse"),
-      );
-    await vaultPage();
-    const added = await run(
-      AddConnection,
-      {
-        title: "Team bucket",
-        endpoint: s3.endpoint,
-        bucket: s3.bucket,
-        prefix: s3.prefix,
-        accessKeyId: s3.accessKeyId,
-        secretAccessKey: s3.secretAccessKey,
-      },
-      F,
-    );
-    show("added", added);
-    assert.deepEqual([added.project, added.status], ["s3-team-bucket", { ok: true }]);
-    assert.equal(added.secretAccessKey, undefined);
-    const described = ((await rt(F, "describe")) as Json).projects.find(
-      (p: Json) => p.name === "s3-team-bucket",
-    );
-    // the key's place holds a reference to the vault (RustFS's key ID and key can be equal)
-    assert.match(described.files.s3.secretAccessKey, /^vault:/);
-    assert.deepEqual(
-      (await run(ListConnections, {}, F)).connections.map((c: Json) => [c.id, c.secretAccessKey]),
-      [["team-bucket", undefined]],
-    );
-    await ftab.until(() => rowsOf(ftab).includes(S3_ROOT));
-    // the mount is alice's (her profile), its key a reference to her vault, and no stored byte
-    // holds the key
-    const stored = ((await api("profile", "alice", "getSetting", "runtime/mounts")) as Json[]).find(
-      (m) => m.name === "s3-team-bucket",
-    );
-    show("the mount in alice's profile", stored.files.s3);
-    assert.equal(
-      stored.files.s3.secretAccessKey,
-      "vault:system.s3/s3-team-bucket.secret-access-key",
-    );
-    assert.ok(
-      !JSON.stringify(
-        await api("profile", "alice", "vaultGet", stored.files.s3.secretAccessKey.slice(6)),
-      ).includes(s3.secretAccessKey),
-    );
-
-    await run(WriteFile, { uri: `${S3_ROOT}/hello.md`, text: "# Hello S3\n" }, F);
-    assert.equal(await s3.object(`${s3.prefix}/hello.md`), "# Hello S3\n");
-    assert.equal((await run(ReadFile, { uri: `${S3_ROOT}/hello.md` }, F)).text, "# Hello S3\n");
-    await run(NewFolder, { uri: S3_ROOT, name: "team" }, F);
-    await run(CopyTo, { from: [README, DOCS], to: `${S3_ROOT}/team` }, F);
-    assert.equal(await s3.object(`${s3.prefix}/team/docs/data.json`), '{"a":1}');
-    await run(MoveTo, { from: [`${S3_ROOT}/hello.md`], to: DOCS }, F);
-    assert.equal(await s3.object(`${s3.prefix}/hello.md`), undefined);
-    assert.equal((await run(ReadFile, { uri: `${DOCS}/hello.md` }, F)).text, "# Hello S3\n");
-    await run(Rename, { uri: `${S3_ROOT}/team/readme.md`, name: "welcome.md" }, F);
-    await run(Duplicate, { uri: `${S3_ROOT}/team/welcome.md` }, F);
-    await run(Delete, { uri: `${S3_ROOT}/team/docs`, confirm: false }, F);
-    const listed = await run(ListFiles, { uri: `${S3_ROOT}/team` }, F);
-    show(
-      "the bucket's team/ after copy-to, move-to, rename, duplicate, delete",
-      listed.entries.map((e: Json) => e.name),
-    );
-    assert.deepEqual(listed.entries.map((e: Json) => e.name).sort(), [
-      "welcome copy.md",
-      "welcome.md",
-    ]);
-    await run(OpenResource, { uri: `${S3_ROOT}/team/welcome.md` }, F);
-    await ftab.until(() => ftab.model(`editor:${S3_ROOT}/team/welcome.md`)?.outline);
-    show(
-      "an S3 file in the Markdown editor",
-      ftab.model(`editor:${S3_ROOT}/team/welcome.md`).outline,
-    );
-
-    // after a sleep the runtime holds no key: a page holding the vault unseals it again
-    await restart();
-    ftab.reconnect(await connect(F));
-    await vaultPage();
-    // and her other runtime, woken, has the bucket too; bob's has not
-    const names = async (id: string) =>
-      ((await rt(id, "describe")) as Json).projects.map((p: Json) =>
-        typeof p === "string" ? p : p.name,
-      );
-    assert.ok((await names(A)).includes("s3-team-bucket"));
-    assert.ok(!(await names(B)).includes("s3-team-bucket"));
-    assert.deepEqual(await run(TestConnection, { id: "team-bucket" }, F), { ok: true });
-    const broken = await run(
-      EditConnection,
-      { id: "team-bucket", ask: false, secretAccessKey: "wrong" },
-      F,
-    );
-    show("a wrong key", broken.status);
-    assert.equal(broken.status.ok, false);
-    await assert.rejects(
-      run(EditConnection, { id: "team-bucket", ask: false, bucket: "other" }, F),
-      /needs the secret key again/,
-    );
-    await run(
-      EditConnection,
-      { id: "team-bucket", ask: false, secretAccessKey: s3.secretAccessKey },
-      F,
-    );
-    assert.deepEqual(await run(TestConnection, { id: "team-bucket" }, F), { ok: true });
-    assert.deepEqual(await run(RemoveConnection, { id: "team-bucket", confirm: false }, F), {
-      removed: true,
-    });
-    await ftab.until(() => !rowsOf(ftab).includes(S3_ROOT));
-    show("removed: unmounted, the bucket kept", await s3.object(`${s3.prefix}/team/welcome.md`));
-  }
 
   if (edge) {
     step("16. MCP: an agent's token, narrowed to read tools, lists and calls them");

@@ -1,10 +1,9 @@
-// The Files application's page: the platform's page (@statewalker/core.workbench.view-shadcn) on
-// this build, its runtime `alice/files` of the Files application unless the address names
+// The Notes application's page: the platform's page (@statewalker/core.workbench.view-shadcn) on
+// this build, its runtime `alice/notes` of the Notes application unless the address names
 // another (`?runtime=`, `?app=`), seeded with a few files when new.
 import { startPage } from "@statewalker/core.workbench.view-shadcn";
 import { ID as FILES, WriteFile } from "@statewalker/system.files/api";
-import { type DirectoryLike, migrateFilesAppData } from "@statewalker/system.s3/client";
-import { filesApp } from "../apps/files.ts";
+import { notesApp } from "../apps/notes.ts";
 
 /** A new runtime's first files (apps/files seeds its browser storage alike). */
 const SEED: Record<string, string> = {
@@ -19,8 +18,8 @@ const SEED: Record<string, string> = {
 // this module runs as build/app.js: the build is beside it
 startPage({
   base: new URL(".", import.meta.url),
-  runtime: "alice/files",
-  application: filesApp.id,
+  runtime: "alice/notes",
+  application: notesApp.id,
   // a new runtime's first files, when its application has files (the processes and assistant
   // applications have none)
   async onCreate({ run, rt }) {
@@ -30,25 +29,4 @@ startPage({
   },
   // a file of the notes project says only its path in its tab
   homeProject: "notes",
-  // apps/files' data in this browser (served at its origin), carried over once (system.s3/client)
-  async afterStart({ rt, hasOpfs, application }) {
-    if (application !== filesApp.id) return;
-    const opfs = hasOpfs ? await navigator.storage.getDirectory() : undefined;
-    await migrateFilesAppData({
-      storage: localStorage,
-      opfs: opfs as unknown as DirectoryLike | undefined,
-      run: (command, args) => rt("run", command.id, args),
-      taken: async () => {
-        const { projects } = (await rt("describe")) as {
-          projects: (string | { name: string; mountPoint?: string })[];
-        };
-        return projects.flatMap((p) =>
-          typeof p === "string" ? [p] : [p.name, p.mountPoint ?? p.name],
-        );
-      },
-    }).then(
-      (report) => report && console.info("apps/files' data carried over:", report),
-      (error) => console.error("apps/files' data not carried over:", error),
-    );
-  },
 });

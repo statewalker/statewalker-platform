@@ -98,15 +98,7 @@ Node, CellB in a browser tab, and the Cloudflare deployment under `wrangler dev`
       way; both reset to English and light.
     - **File panels.** A panel navigates, sorts and selects several, and Copy with no URI takes
       the panel's selection.
-15. **S3** (when an endpoint answers, see "How to run it"), in an `alice/files` runtime of the
-    Files application:
-    - an S3 storage added by command and mounted as the project `s3-team-bucket`; no answer
-      carries its secret key;
-    - write, read, new folder, `copy-to` from another project (a file and a folder), `move-to`
-      out, rename, duplicate, delete, each checked in the bucket itself;
-    - a bucket file opens in the Markdown editor;
-    - a wrong key is reported; changing the bucket without the key is refused;
-    - test, then remove (the bucket is kept).
+The S3 step (15) is the files application's (apps/files, statewalker-platform#338).
 16. **MCP** (hosts with an edge): an agent's token, narrowed to read tools, lists and calls them.
 17. **Identity and access** (hosts with an edge; statewalker/statewalker-root#740): attaching
     without a valid token is refused; a token narrowed to agent reads cannot write, attach or
@@ -117,31 +109,10 @@ Node, CellB in a browser tab, and the Cloudflare deployment under `wrangler dev`
 
 The processes application's part (step 18 until statewalker-platform#338) is apps/processes'.
 
-In the browser run, the Files application's page is then driven by clicks, with an agent
-connected to the same runtime (steps 16–22):
-- open a note (the agent sees its editor), type, save; the agent types and the page shows it;
-- File > New File… answered in its dialog; the context menu's Rename…;
-- the Delete key's dialog, which the agent sees too; Ctrl+C's notification;
-- open a PDF: the page loads the PDF fragment's client half, and EmbedPDF draws the pages;
-- View > Display Language… picks French: menus, dialogs, the settings and the page follow; a
-  reload keeps it, and dark mode the same way (both stored in the user's profile);
-- the app in several states: tree and editor, a context menu, a dialog, image and File
-  Properties, a file panel, settings, French, the Add S3 Storage dialog, a mounted bucket, two at
-  phone width, dark mode.
-- a folder of 2000 files, scrolled to its end; a second explorer on `docs/`; a note in the
-  rich-text editor after the setting picks it; Browser Storage mounted and written to by the
-  runtime, then listed in Settings › Mounts.
-- the toolbar's icons load; clicking an open file shows its tab; Open With lists the editors by
-  name; upload from the toolbar and a folder's context menu, and Download.
-- typing in an editor writes the file with no Save; at phone width, the context menu's Properties
-  replaces the explorer on screen with welcome.md's properties.
-- the explorer by keys (Up, Shift+Down), F2 renaming in place, a row's "…" menu, the list mode
-  and a sibling folder from the breadcrumb; File Properties following the tab in front.
-
-The sandbox's and PeerShare's scenarios are apps/sandbox's and apps/peershare's (statewalker-platform#338).
-
-Screenshots go to `data/browser.png`, `data/browser-phone.png`, `data/browser-pdf.png`,
-and `data/files-*.png`.
+In the browser run, the notes application in two tabs of one server runtime then attaches: each
+page builds its own Workspace from the runtime's snapshot, and a write in one tab reaches the
+other's outline. The Files application's page by clicks, the sandbox's, PeerShare's and the
+processes' are apps/files', apps/sandbox's, apps/peershare's and apps/processes' (statewalker-platform#338).
 
 ## How to run it
 

@@ -306,8 +306,8 @@ applications list `.` in their catalog. "Requires" names the fragments and runti
 
 ### apps/platform-model
 
-**Meaning.** The platform's code base and its proof: seven applications on one catalog (Files and
-Notes; `apps/*.ts`; the assistant, the chat, PeerShare, the sandbox and the processes are `apps/assistant`, `apps/chat`, `apps/peershare`, `apps/sandbox`, `apps/processes`), with every fragment above, run by one scenario on five
+**Meaning.** The platform's code base and its proof: seven applications on one catalog (Notes;
+`apps/*.ts`; the files, the assistant, the chat, PeerShare, the sandbox and the processes are `apps/files`, `apps/assistant`, `apps/chat`, `apps/peershare`, `apps/sandbox`, `apps/processes`), with every fragment above, run by one scenario on five
 hosts (in process, workerd, CellB on Node and in a tab, Cloudflare under `wrangler dev`).
 
 **Entry points.** `src/hosts/entry-{node,workerd,browser}.ts` and `backends.ts` (its Worker on each
@@ -343,6 +343,22 @@ its page and its tests.
 `devkit.app-shell.node`, `system.files`, `system.explorer`, `system.l10n`, `system.workbench`
 (with their sidecars), `org.statewalker.markdown`, `.image`, `.pdf`, `.assistant`,
 `.model-proxy`, `.chat`, `.wiki`.
+**Used by.** Nobody: an application.
+
+### apps/files
+
+**Meaning.** The files application (the old `apps/files` on the platform, statewalker-root#827):
+the explorer over every storage (S3 among them), the editors and the workbench, as a configuration
+of fragments with its hosts (S3 enabled beside each host's own backends), its page (which carries
+the old app's data over) and its tests: most of the platform's end-to-end tests run on it.
+
+**Entry points.** `src/hosts/entry-*.ts` and `backends.ts`, `web/main.tsx`, `scripts/build.ts`,
+`scripts/run.ts` (`<host>`: `scripts/scenario.ts`, the S3 step; in the browser `scripts/page.ts`
+and `scripts/phone.ts`, the page by clicks; `serve`), `tests/` (22 files).
+**Uses.** `core.kernel`, `core.access`, `core.app-runtime`, `core.edge`, the three hosts,
+`core.page.browser`, `core.workbench.view-shadcn`, `devkit.app-shell.node`, `system.files`,
+`system.explorer`, `system.s3`, `system.peers`, `system.l10n`, `system.workbench` (with their
+sidecars), `org.statewalker.markdown`, `.portable-text`, `.image`, `.javascript`, `.pdf`.
 **Used by.** Nobody: an application.
 
 ### apps/peershare

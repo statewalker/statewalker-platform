@@ -10,10 +10,10 @@ import { describe, expect, it } from "vitest";
 const ROOT = resolve(import.meta.dirname, "..");
 const PARENTS = ["packages", "packages-react", "packages-attic", "fragments", "apps"];
 
-/** apps/files, replaced by apps/platform-model's filesApp, and the packages only it used
- * (statewalker-root#827). */
+/** The packages only the old apps/files used (statewalker-root#827). The old app itself was
+ * replaced by apps/platform-model's filesApp, which is apps/files again since every application has
+ * a folder of its own (statewalker-platform#338): a private app, never published. */
 const DELETED: Record<string, string> = {
-  "apps/files": "@statewalker/files.app",
   "packages/files.core": "@statewalker/files.core",
   "packages-react/files.view.react": "@statewalker/files.view.react",
   "packages-react/file-editor.view.react": "@statewalker/file-editor.view.react",

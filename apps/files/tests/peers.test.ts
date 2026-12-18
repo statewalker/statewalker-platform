@@ -16,7 +16,7 @@ import { peersFetch, servePlatform } from "@statewalker/system.peers/host";
 import { SetSetting } from "@statewalker/system.workbench/api";
 import { datalog } from "@statewalker/webrun-biscuit";
 import { expect, test } from "vitest";
-import { catalog } from "../apps/catalog.ts";
+import { catalog } from "../catalog.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;
