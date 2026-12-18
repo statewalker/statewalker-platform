@@ -10,7 +10,8 @@ and #889 (this skeleton).
 
 ```sh
 pnpm install                                                # at the repository root
-pnpm --filter "@statewalker/core.kernel..." run build       # each core package the API reference reads (see below)
+pnpm --filter "@statewalker/template.app^..." run build    # what the pages' cells run (and each core package, see below)
+pnpm exec tsc -p site                                       # the site's own modules, against those packages' types
 npx -p @statewalker/site-astro@^0.3.0 sw-site dev site      # serve with live reload
 npx -p @statewalker/site-astro@^0.3.0 sw-site check site    # build, then open every page in Chromium
 ```
@@ -26,11 +27,34 @@ Playwright: `npx playwright install chromium` once per machine.
 ```
 site.json              title, sidebar, `files` and `sources` (the repository's Markdown), generators
 content/index.md       home (a landing page: the hero comes from its front matter)
-content/*.md           Why, Architecture, Runs everywhere, Elements, Compared, Build a fragment, Demos
+content/*.md           Why, Architecture, Runs everywhere, Elements (the concept pages, statewalker-root#892),
+                       Compared, Build a fragment, Demos
 design/                the site's look, a Starlight plugin over the kit's base design (below)
 lib/modules.ts         the Modules sidebar, read from the repository's folders
 lib/api.ts             the core packages' API reference
+lib/two-fragments.ts   two fragments and the kernel's model alone (the Elements page runs it)
+lib/tab-host.ts        the template application's app runtime in the tab (Why, Architecture, Runs everywhere)
+lib/assert.ts          `node:assert/strict` for the tab, so the template's scenario runs unchanged
+tsconfig.json          tsc over lib/: the samples the pages run compile against main
 ```
+
+### Live examples: the platform in the reader's tab
+
+The concept pages run the platform's own code in the page. `lib/tab-host.ts` wires the three
+Durable Object classes of `core.app-runtime` and the edge of `core.edge` over the template
+application's catalog, the way `core.host.node`'s `localHost` does, with one stand-in: storage is
+a Map answering the cells' key-value table, so the page needs no WebAssembly. The Why page greets
+through the Hello view, the JSON API and MCP; Architecture lists the objects awake around a sleep;
+Runs everywhere runs `apps/template/scripts/scenario.ts`, the scenario CI runs on six hosts,
+unchanged; Elements assembles `lib/two-fragments.ts` with the kernel alone. `sw-site check` fails
+a page whose cell throws, so these are checked on every pull request.
+
+The site is not a workspace package, so its cells reach the platform's packages through
+`site.json` `aliases` (each package's built `dist/`, so every module is loaded once), and
+`tsconfig.json` `paths` gives tsc the same modules' types. Add a package to both when a cell
+needs it, and build it before `dev` or `check`. A page shows a sample only as a whole file
+(`src="…"`): a file of the repository, which its package's typecheck covers, or a module of
+`lib/`, which `tsc -p site` covers; the workflow's `setup` runs both.
 
 ### Modules: the READMEs, rendered in place
 

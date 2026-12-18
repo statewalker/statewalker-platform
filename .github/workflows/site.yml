@@ -24,6 +24,8 @@ on:
       # fragments' and the React packages' sources.
       - "fragments/*/src/**"
       - "packages-react/*/src/**"
+      # The concept pages show the template application's files and run its scenario in the tab.
+      - "apps/template/**"
       - "fragments/README.md"
       - "apps/*/README.md"
       - "apps/README.md"
@@ -48,11 +50,14 @@ jobs:
       domain: platform.statewalker.com
       preview-name: platform
       site-astro-version: "^0.3.0"
-      # The API reference reads the core packages' types, whose exports point at dist/.
+      # The API reference reads the core packages' types, and the concept pages' cells run the
+      # template application's packages, whose exports point at dist/; then tsc checks the site's
+      # own modules (site/lib) against those types, so every sample the pages run compiles.
       setup: >-
-        pnpm --filter "@statewalker/core.kernel..." --filter "@statewalker/core.access..."
-        --filter "@statewalker/core.app-runtime..." --filter "@statewalker/core.edge..."
-        --filter "@statewalker/core.host.node..." --filter "@statewalker/core.host.workerd..."
-        --filter "@statewalker/core.host.browser..." --filter "@statewalker/core.page.browser..."
-        run build
+        pnpm --filter "@statewalker/template.app^..." --filter "@statewalker/core.kernel..."
+        --filter "@statewalker/core.access..." --filter "@statewalker/core.app-runtime..."
+        --filter "@statewalker/core.edge..." --filter "@statewalker/core.host.node..."
+        --filter "@statewalker/core.host.workerd..." --filter "@statewalker/core.host.browser..."
+        --filter "@statewalker/core.page.browser..." run build
+        && pnpm exec tsc -p site
     secrets: inherit
