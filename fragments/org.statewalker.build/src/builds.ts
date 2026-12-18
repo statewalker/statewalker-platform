@@ -16,6 +16,7 @@
 // the next job, which starts when this one ends. The server half keeps which job runs each build,
 // so after a sleep or a host restart the runtime finds it again.
 
+import { AuthError } from "@statewalker/core.access";
 import {
   Access,
   type CommandScope,
@@ -70,6 +71,9 @@ interface Run {
   started?: Promise<string | undefined>;
   synced: boolean;
   done: Deferred;
+  /** Its job is a member's: its steps act as them, and with no step of theirs acting, what it
+   * reads is hidden and what it writes refused (fail closed). */
+  member?: boolean;
 }
 
 interface Entry {
@@ -106,9 +110,10 @@ interface Entry {
   failure?: string;
   /** The tasks the running step ran ("<builder> <key>"). */
   ran: string[];
-  /** Who the running step acts as: its job's starter (a handle for that step alone), none for a
-   * job of the runtime's own. What it reads and writes is guarded as theirs. */
-  caller?: string;
+  /** Who the running steps act as: their job's starter (a handle per step, the newest last; an
+   * attempt retried while the one before still runs has one of its own), none for a job of the
+   * runtime's own. What they read and write is guarded as theirs. */
+  callers: string[];
 }
 
 /** One task per step: a host that restarts goes on from the last task done. */
@@ -339,6 +344,7 @@ export class Builds {
             kept: new Set(),
             outputs: new Set(),
             ran: [],
+            callers: [],
             info: {
               project: project.uri,
               name: project.name,
@@ -709,11 +715,33 @@ export class Builds {
 
   /** Runs a step of the entry's job as `caller` (its starter; none: the runtime's own). */
   async #as<T>(entry: Entry, caller: string | undefined, step: () => Promise<T>): Promise<T> {
-    entry.caller = caller;
+    if (!caller) return step();
+    if (entry.run) entry.run.member = true;
+    entry.callers.push(caller);
     try {
       return await step();
     } finally {
-      if (entry.caller === caller) entry.caller = undefined;
+      entry.callers.splice(entry.callers.lastIndexOf(caller), 1);
+    }
+  }
+
+  /** Who the entry's build acts as now: the newest step's caller; none for a job of the
+   * runtime's own; refused (403) for a member's job with none of its steps acting. */
+  #callerOf(entry: Entry): string | undefined {
+    const caller = entry.callers[entry.callers.length - 1];
+    if (!caller && entry.run?.member)
+      throw new AuthError(403, "No step of the build's starter is running");
+    return caller;
+  }
+
+  /** The workspace is replaced (a fragment installed, removed or upgraded): its builds' waiters
+   * are answered with where they stand; their jobs go on, in the next workspace's builds. */
+  release(): void {
+    for (const entry of this.#entries.values()) {
+      const next = entry.next;
+      entry.next = undefined;
+      next?.done.resolve();
+      entry.run?.done.resolve();
     }
   }
 
@@ -861,23 +889,28 @@ export class Builds {
     ({ outputs: entry.outputs, kept: entry.kept } = await this.#loadOutputs(entry, outputPath));
     // a build's step acts as its job's starter (statewalker/statewalker-root#882): a source hidden
     // from them is no source of theirs, and the output is written only where they may write (a
-    // step reads `entry.caller` as it runs; a job of the runtime's own has none)
+    // step reads `entry.callers` as it runs; a job of the runtime's own has none)
     const ws = this.#ws;
     const access = ws.registry.has(Access.id) ? ws.require(Access) : undefined;
     const outputUri = `${project.uri}/${outputPath}`;
-    const hiddenFromCaller = (p: string) =>
-      !!p &&
-      !!entry.caller &&
-      !!access &&
-      access.of({ caller: entry.caller })(`${project.uri}/${p}`) === "hidden";
+    const hiddenFromCaller = (p: string) => {
+      if (!p || !access) return false;
+      let caller: string | undefined;
+      try {
+        caller = this.#callerOf(entry);
+      } catch {
+        return true; // a member's build with none of their steps acting reads nothing
+      }
+      return !!caller && access.of({ caller })(`${project.uri}/${p}`) === "hidden";
+    };
     const output = guarded(
       new CompositeFilesApi(files, `/${outputPath}`),
       entry.outputs,
       entry.kept,
       (p) => written.add(p),
       (p) => {
-        if (entry.caller)
-          access?.assert(p ? `${outputUri}/${p}` : outputUri, "write", { caller: entry.caller });
+        const caller = this.#callerOf(entry);
+        if (caller) access?.assert(p ? `${outputUri}/${p}` : outputUri, "write", { caller });
       },
     );
     // its output is read by whoever reads the output folder: a source whose path rules are

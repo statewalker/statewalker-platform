@@ -4,11 +4,13 @@
 // runtime's own job (admins see it, an editor does not); a build interrupted by a host restart
 // resumes from its last completed task by itself; Clean cancels the running build. A build's
 // steps act as its starter: once they are no longer a member its next step is refused, and once
-// they may only read, its tasks write nothing more.
+// they may only read, its tasks write nothing more. A Build waiting while the runtime's workspace
+// is replaced (a fragment installed) is answered, and its job goes on.
 
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { defineFragment } from "@statewalker/core.kernel";
 import { StatFile } from "@statewalker/system.files/api";
 import jobsFragment from "@statewalker/system.jobs";
 import { GetJob, type JobDetail, type JobInfo, ListJobs } from "@statewalker/system.jobs/api";
@@ -26,6 +28,8 @@ import { start, until } from "./app.js";
 import { runs, UPPER } from "./stand-in.js";
 
 const SITE = "resource://w/site";
+/** A fragment to install while a build runs: the runtime's workspace is replaced. */
+const extra = defineFragment({ id: "org.statewalker.build.tests-extra", version: "1.0.0" });
 const FILES = ["a.txt", "b.txt", "c.txt", "d.txt"];
 
 let app: Awaited<ReturnType<typeof start>> | undefined;
@@ -37,8 +41,9 @@ afterEach(async () => {
 
 /** A project of four sources, each task waiting `delay` ms. */
 async function site(delay = 0, data?: string) {
-  // with system.jobs, where people follow jobs (it tells a starter when theirs ends)
-  app = await start(["w"], [jobsFragment], data ? { data } : {});
+  // with system.jobs, where people follow jobs (it tells a starter when theirs ends), and a
+  // fragment offered to install while a build runs
+  app = await start(["w"], [jobsFragment], { ...(data ? { data } : {}), offered: [extra] });
   const { alice, write } = app;
   const builders = [delay ? { id: UPPER, delay } : UPPER];
   await write(alice, `${SITE}/.project/manifest.json`, JSON.stringify({ name: "site", builders }));
@@ -163,4 +168,14 @@ test("a build's steps write as its starter: once they may only read, its tasks w
   });
   expect(problems.filter((p) => p.severity === "error").length).toBeGreaterThan(0);
   expect(problems.map((p) => p.message).join("\n")).toMatch(/may not write/);
+}, 60_000);
+
+test("a Build waiting while the workspace is replaced is answered, and its job goes on", async () => {
+  const a = await site(400);
+  const building = a.run<{ builds: BuildInfo[] }>(a.alice, Build, { project: "site" });
+  await until(async () => ((await jobs(a))[0]?.progress?.done ?? 0) >= 1, 20_000);
+  await a.h.api("runtime", "alice/build", "install", extra.id);
+  expect((await building).status).toBe(200);
+  await until(async () => (await jobs(a))[0]?.status === "complete", 30_000);
+  for (const f of FILES) expect(await builtAt(a, f)).toBe(true);
 }, 60_000);
