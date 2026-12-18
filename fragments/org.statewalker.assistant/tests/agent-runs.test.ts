@@ -36,7 +36,7 @@ const probe = defineFragment({
     provide(AgentRunHooks, {
       level: "workspace",
       create: () => ({
-        async before(_scope, run) {
+        async before(run) {
           runs.push(run);
           if (refuse) throw new Error("no checkpoint");
         },

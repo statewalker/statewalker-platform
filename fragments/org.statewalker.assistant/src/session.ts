@@ -138,7 +138,7 @@ async function beforeRun(scope: CommandScope, text: string) {
   const ws = scope.workspace;
   const user = turnsUser(scope);
   for (const p of ws.registry.match(ws, AgentRunHooks.id))
-    await (p.create(ws) as AgentRunHook).before(scope, { text, ...(user ? { user } : {}) });
+    await (p.create(ws) as AgentRunHook).before({ text, ...(user ? { user } : {}) });
 }
 
 /** The model proxy, when the application has one and the user set it (A5). */

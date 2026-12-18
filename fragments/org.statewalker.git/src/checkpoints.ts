@@ -176,8 +176,6 @@ function assertCheckpoints(scope: CommandScope, project: Project, need: "read" |
   accessOf(scope, project).assert(CHECKPOINTS, need);
 }
 
-const runtimeOf = (scope: CommandScope): CommandScope => ({ ...scope, caller: undefined });
-
 export const checkpointCommands = (f: Link) => {
   const storage = storageOf(f);
   return [
@@ -216,10 +214,10 @@ export const checkpointCommands = (f: Link) => {
     provide(AgentRunHooks, {
       level: "workspace",
       create: (workspace: Workspace) => ({
-        async before(scope: CommandScope, run: { text: string }) {
+        async before(run: { text: string }) {
           if ((await f.setting(workspace, "checkpoints")) === false) return;
           const message = `Before the agent: ${run.text.replace(/\s+/g, " ").trim().slice(0, 72)}`;
-          for (const project of runtimeOf(scope).workspace.projects())
+          for (const project of workspace.projects())
             await takeCheckpoint(storage, project, message);
         },
       }),
