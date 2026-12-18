@@ -1,0 +1,11 @@
+// The Astro builder's test application as a Worker on workerd (tests/workerd.test.ts bundles it):
+// the same catalog as tests/app.ts, on @statewalker/core.host.workerd's runtime Worker. workerd
+// evaluates no code, which Astro's config needs: there the build says so.
+
+import { runtimeWorker } from "@statewalker/core.host.workerd/worker";
+import { newCatalog } from "@statewalker/core.kernel";
+import { astroTestApp, FRAGMENTS } from "../app-catalog.js";
+
+const worker = runtimeWorker(newCatalog([astroTestApp], FRAGMENTS));
+export const { AppRuntimeDO, FragmentDO, ProfileDO } = worker;
+export default worker.default;

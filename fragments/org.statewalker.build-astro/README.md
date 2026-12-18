@@ -1,0 +1,48 @@
+# @statewalker/fragment.build-astro
+
+The fragment `org.statewalker.build-astro` is a builder of Astro sites for `org.statewalker.build` (statewalker/statewalker-root#859, the projects ADR's decisions 11 and 14). It builds an Astro project from its sources into what Astro's Cloudflare build writes, using cellb.dev's astro-builder, vendored in `src/vendor/` (see its `PROVENANCE.md`; MIT).
+
+## Provides
+
+- A builder (`Builder`, id `org.statewalker.build-astro`, "Astro site"), its state in its own instance (`stateServer`).
+  - **What it writes** to the manifest's output folder:
+    - `wrangler.json`, with `main` → `server/entry.mjs` and `assets` → `client`;
+    - `server/entry.mjs`, one Worker module holding Astro's App, its routes and pages;
+    - `client/`, which holds `public/` and the client bundles.
+  - **When it rebuilds**: the site's task is its config's. It reads the project through a FilesApi that hears every path the build asks for, so editing a page or a component builds the site again, and editing a file the build never read does not.
+  - **How it replaces a site**: a new site is written before the files the last build wrote and this one did not are removed, so the old site serves meanwhile.
+  - **When the build fails**: a failure, such as esbuild's error at its file and line, is a problem, and the last good site stays.
+- **Configuration**, from the manifest's entry for it (`AstroConfig`): `npm`, packages from the npm registry after the project's `node_modules` (default true: Astro itself is a package).
+- **Where it runs**: the build bundles and evaluates Astro's config (a `data:` import), and Astro's compiler (compiler-rs as wasm32-wasi WebAssembly, fetched from the registry) needs a shared WebAssembly memory.
+  - Node and CellB allow both.
+  - So does a browser page, as long as it is cross-origin isolated. This is the application's `hosting.crossOriginIsolated`, which every host serves. Firefox and Safari share no memory otherwise; Chromium does.
+  - workerd and Cloudflare evaluate no code, and the platform's hosts give no Worker Loader. There the build fails with one problem at the config that says so, and writes nothing.
+  - esbuild comes from `@statewalker/fragment.build-bundle/esbuild` (`useEsbuild`), as the server bundle's does.
+- **A nature**, `org.statewalker.build-astro` ("Astro site"): an `astro.config.mjs`, `.js`, `.ts` or `.mts` at the project's root.
+- Its builder's title is translated by the sidecar `org.statewalker.build-astro.l10n` (de, fr, ru).
+
+## Requires
+
+- `@statewalker/fragment.build` (`Builder`, `Build`, `./builder`) and `@statewalker/system.files` (`Nature`): the tokens in its `requires`. `@statewalker/fragment.build-bundle/esbuild`.
+- `@statewalker/webrun-bundler`, `@statewalker/webrun-modules` (the registry), `@statewalker/webrun-files`, `@statewalker/webrun-files-mem`, `esbuild-wasm`, `@napi-rs/wasm-runtime`, `@emnapi/core`, `@emnapi/runtime`.
+- Network access to the npm registry while building (Astro's packages and its compiler).
+
+## Use
+
+An application lists it with `org.statewalker.build`, declares `hosting: { crossOriginIsolated: true }` so that browser pages can build, and adds `org.statewalker.preview` to see the client side. A project holds an `astro.config.*`, or names the builder in its manifest's `builders`.
+
+## Test
+
+`tests/app.ts` is the fragment's test application (its catalog, host-free, is in `tests/app-catalog.ts`).
+
+- `tests/astro.test.ts` (Node):
+  - an Astro project built into Astro's Cloudflare output, its Worker rendering its pages and `public/` copied;
+  - an edit building the site again;
+  - a page that does not compile as a problem, with the last good site kept;
+  - a project with no `astro.config` not built.
+- `tests/contract.test.ts` and `tests/l10n.test.ts`.
+- Hosts:
+  - `tests/workerd.test.ts`: under `workerd serve`, the one problem that says the host evaluates no code, and nothing written.
+  - `tests/browser.test.ts`: the acceptance, "Astro builds where the page is cross-origin isolated". A headless Chromium page served cross-origin isolated by the devkit's `servePage` builds a minimal site from its sources (packages from the registry), and its Worker module renders the page.
+
+`pnpm test`.
