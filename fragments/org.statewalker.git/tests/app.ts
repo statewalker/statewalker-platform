@@ -9,8 +9,8 @@ import { localHost } from "@statewalker/core.host.node";
 import {
   type AnyFragment,
   type Application,
+  type MountDeclaration,
   newCatalog,
-  type ProjectDeclaration,
 } from "@statewalker/core.kernel";
 import files from "@statewalker/system.files";
 import l10n from "@statewalker/system.l10n";
@@ -34,10 +34,10 @@ export interface Reply<T> {
   error?: string;
 }
 
-/** A runtime of the test application, owned by alice, with `projects`; `bob` an editor. `extra`:
+/** A runtime of the test application, owned by alice, with `mounts`; `bob` an editor. `extra`:
  * fragments a test adds to the application (a stand-in for another part of the platform). */
 export async function start(
-  projects: (string | ProjectDeclaration)[] = ["p"],
+  mounts: (string | MountDeclaration)[] = ["p"],
   extra: AnyFragment[] = [],
 ) {
   const app = { ...gitTestApp, fragments: [...gitTestApp.fragments, ...extra.map((f) => f.id)] };
@@ -50,7 +50,7 @@ export async function start(
     id: RT,
     owner: "alice",
     application: app.id,
-    projects,
+    mounts,
   });
   await h.api("runtime", RT, "share", "bob", "editor");
   const call = async <T>(token: string, method: string, args: unknown[]): Promise<Reply<T>> => {

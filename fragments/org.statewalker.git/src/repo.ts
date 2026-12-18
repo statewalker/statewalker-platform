@@ -13,7 +13,7 @@
 // One operation at a time per project: they share the index.
 
 import { AuthError } from "@statewalker/core.access";
-import { Access, type CommandScope, type Project, type Workspace } from "@statewalker/core.kernel";
+import { Access, type CommandScope, type Mount, type Workspace } from "@statewalker/core.kernel";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { Git, type GitOptions } from "@statewalker/vcs-commands";
 import { createGitFilesBackend, openGitLinkedWorktrees } from "@statewalker/vcs-store-files";
@@ -37,7 +37,7 @@ export interface GitProject {
   files: FilesApi;
   workspace: Workspace;
   /** The mount it is in. */
-  mount: Project;
+  mount: Mount;
 }
 
 export interface Repo {
@@ -72,7 +72,7 @@ export function projectOf(at: { workspace: Workspace }, name: string): GitProjec
   if (typeof name !== "string" || !name) throw new Error("A project's name is needed");
   const { workspace } = at;
   if (!/^resource:\/\//.test(name)) {
-    const mount = workspace.project(name);
+    const mount = workspace.mount(name);
     return {
       name,
       root: mount.root,
@@ -82,7 +82,7 @@ export function projectOf(at: { workspace: Workspace }, name: string): GitProjec
     };
   }
   const resource = workspace.resource(name.replace(/\/+$/, ""));
-  const mount = resource.project;
+  const mount = resource.mount;
   const files = mount.require(ProjectFiles).files;
   return resource.path
     ? {
