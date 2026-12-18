@@ -5,7 +5,8 @@
 // (`this.env.job`), `delayMs` apart (a sleep: a job that waits is cancelled at once). A last step
 // keeps the export in the fragment's instance (`this.env.server`), once for the job: a host that
 // restarts runs it again from its last completed step, so no batch runs twice and the export is
-// never kept twice. A cancel aborts the step that runs, and no other starts (`JobCancelled`).
+// never kept twice. A cancel aborts the step that runs, and no other starts (`JobCancelled`): a
+// job cancelled before it keeps its export keeps none.
 
 import {
   JobCancelled,
@@ -35,11 +36,14 @@ export class ExportFlow extends WorkflowEntrypoint<ExportJobParams> {
       })) as Note[];
       exported.push(...part);
     }
+    // the export kept last, after its reports: a cancel heard before it keeps nothing; one that
+    // comes while it is kept (the step's poll) is too late to undo it
     const made = (await step.do("keep", async () => {
-      const kept = (await this.env.server("add", exported, version, this.env.job?.id)) as Export;
-      await this.env.job?.log(fill(texts.done, { count: exported.length }));
-      if (!total) await this.env.job?.progress({ done: 0, total: 0 });
-      return kept;
+      const job = this.env.job;
+      await job?.log(fill(texts.done, { count: exported.length }));
+      if (!total) await job?.progress({ done: 0, total: 0 });
+      if (job?.signal.aborted) throw new JobCancelled(job.id);
+      return (await this.env.server("add", exported, version, job?.id)) as Export;
     })) as Export;
     return { id: made.id, count: made.notes.length, version: made.version };
   }
