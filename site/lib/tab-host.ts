@@ -3,13 +3,17 @@
 // FragmentDO, ProfileDO), held by CellB's runtime in this page (createCellRuntime), each with its
 // own SQLite database: sqlite-wasm, in memory. Requests go through the platform's one edge
 // (core.edge), as on every host. This is core.host.node's in-process host (localHost), with
-// sqlite-wasm in place of node:sqlite and without its files and alarms bookkeeping.
+// sqlite-wasm in place of node:sqlite and without its files and alarms bookkeeping. As there, the
+// Worker's configuration declares the catalog's Workflows (statewalker/statewalker-root#879),
+// which CellB runs on workerd's engine (createProjectRuntime), so a fragment's jobs run here too.
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import {
-  createCellRuntime,
+  createProjectRuntime,
   DurableObject,
   type DurableObjectStub,
+  loadProjectBindings,
   runInDurableObject,
+  type WranglerConfig,
   wasmMemoryOpener,
 } from "@statewalker/cellb";
 import { hex } from "@statewalker/core.access";
@@ -18,12 +22,15 @@ import {
   dispatch,
   type Env,
   FragmentCell,
+  fragmentWorkflowClasses,
   type Kind,
   ProfileCell,
   RuntimeCell,
+  workflowBindings,
 } from "@statewalker/core.app-runtime";
 import { edge } from "@statewalker/core.edge";
-import type { Catalog } from "@statewalker/core.kernel";
+import { type Catalog, workflowsOf } from "@statewalker/core.kernel";
+import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import { catalog as templateCatalog } from "../../apps/template/catalog.ts";
 
@@ -66,7 +73,9 @@ export async function startTabHost({ catalog = templateCatalog }: { catalog?: Ca
   }
   class FragmentDO extends Cell {
     kind = "fragment" as const;
-    cell = new FragmentCell(this.woke(), catalog, this.env.RUNTIME);
+    cell = new FragmentCell(this.woke(), catalog, this.env.RUNTIME, undefined, {
+      workflows: workflowBindings(catalog, this.env),
+    });
   }
   class ProfileDO extends Cell {
     kind = "profile" as const;
@@ -74,25 +83,58 @@ export async function startTabHost({ catalog = templateCatalog }: { catalog?: Ca
   }
 
   const keys = generateKeypair();
-  const runtime = createCellRuntime({
-    worker: {
-      default: { fetch: (request: Request, env: Env) => edge(request, env) },
-      AppRuntimeDO,
-      FragmentDO,
-      ProfileDO,
-    },
-    durableObjects: Object.fromEntries(
-      Object.values(BINDINGS).map(({ binding, className }) => [binding, { className }]),
-    ),
+  const workflows = workflowsOf(catalog);
+  // the Worker's configuration, as an application's wrangler.jsonc would hold it
+  const config: WranglerConfig = {
+    name: "tab",
+    compatibility_date: "2026-11-01",
     vars: {
       AUTH_PUBLIC_KEY: hex(keys.publicKey),
       AUTH_SECRET_KEY: hex(keys.secretKey),
       AUTH_DEV: "1", // the development issuer: sign in by name
     },
-    openSql: wasmMemoryOpener(await sqlite),
-    // the objects stay until `restart()`; their databases are in memory, so they stay open
-    hibernateAfterMs: false,
-  } as never);
+    durable_objects: {
+      bindings: Object.values(BINDINGS).map(({ binding, className }) => ({
+        name: binding,
+        class_name: className,
+      })),
+    },
+    workflows: workflows.map((w) => ({
+      binding: w.binding,
+      name: w.workflow,
+      class_name: w.className,
+    })),
+  };
+  const project = createProjectRuntime(
+    config,
+    {
+      default: { fetch: (request: Request, env: Env) => edge(request, env) },
+      AppRuntimeDO,
+      FragmentDO,
+      ProfileDO,
+      // one class per Workflow of the catalog, each running its fragment's class
+      ...fragmentWorkflowClasses(
+        catalog,
+        class {
+          constructor(
+            readonly ctx: unknown,
+            readonly env: Env,
+          ) {}
+        },
+        (env: Env) => env.FRAGMENT,
+      ),
+    } as never,
+    {
+      openSql: wasmMemoryOpener(await sqlite),
+      files: new MemFilesApi(),
+      bindings: await loadProjectBindings(config),
+      // the objects stay until `restart()`; their databases are in memory, so they stay open
+      hibernateAfterMs: false,
+    } as never,
+  );
+  if (project.unsupported.length)
+    throw new Error(`CellB does not run: ${project.unsupported.join("; ")}`);
+  const runtime = project.runtime;
   const env = runtime.env as unknown as Env;
   const stubOf = (kind: Kind, name: string) =>
     (
