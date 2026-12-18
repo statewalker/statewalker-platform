@@ -31,7 +31,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { hex } from "@statewalker/core.access";
 import { connectionPath, type Port, socketPort } from "@statewalker/core.app-runtime";
-import { workerdConfig } from "@statewalker/core.host.workerd";
+import { catalogWorkflows, workerdConfig } from "@statewalker/core.host.workerd";
 import { type Catalog, hostingOf } from "@statewalker/core.kernel";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import type { Browser, Page } from "playwright-core";
@@ -212,6 +212,8 @@ async function runWorkerd(app: HostApp, scenario: Scenario) {
     network: ["public", "private", "local"],
     // the scenario inspects the Durable Objects through the debug routes
     vars: { DEBUG_API: "1", ...authVars() },
+    // the fragments' Workflows, on workerd's engine (statewalker/statewalker-root#879)
+    workflows: catalogWorkflows(app.catalog),
   });
   for (const disk of disks) mkdirSync(disk, { recursive: true });
   writeFileSync(`${app.root}workerd/config.capnp`, capnp);

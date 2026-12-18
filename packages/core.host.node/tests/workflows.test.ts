@@ -5,84 +5,13 @@
 
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import {
-  type Application,
-  command,
-  commandToken,
-  defineFragment,
-  defineServer,
-  type FragmentLink,
-  newCatalog,
-  WorkflowEntrypoint,
-  type WorkflowEvent,
-  type WorkflowStep,
-} from "@statewalker/core.kernel";
+import { flowsFragment, flowsTokens } from "@statewalker/core.app-runtime/testing";
+import { type Application, newCatalog } from "@statewalker/core.kernel";
 import { expect, test } from "vitest";
 import { localHost } from "../src/index.js";
 
-/** A step, a sleep, a step, an event; each step counted in the fragment's own instance. */
-class Count extends WorkflowEntrypoint<{ nap: string }> {
-  async run(event: WorkflowEvent<{ nap: string }>, step: WorkflowStep) {
-    const one = await step.do("one", () => this.env.server("hit", event.instanceId, "one"));
-    await step.sleep("nap", event.payload.nap as "1 second");
-    const two = await step.do("two", () => this.env.server("hit", event.instanceId, "two"));
-    const go = await step.waitForEvent<string>("go", { type: "go", timeout: "1 hour" });
-    return { one, two, go: go.payload, runtime: this.env.appRuntime };
-  }
-}
-
 // biome-ignore lint/suspicious/noExplicitAny: JSON replies
 type Json = any;
-
-const tokens = (id: string) => ({
-  Start: commandToken<{ id: string; nap: string }, string>(`${id}/start`),
-  Status: commandToken<{ id: string }, Json>(`${id}/status`),
-  Send: commandToken<{ id: string; value: string }, null>(`${id}/send`),
-  Terminate: commandToken<{ id: string }, null>(`${id}/terminate`),
-  Counts: commandToken<{ id: string }, Record<string, number>>(`${id}/counts`),
-});
-
-/** A fragment with a Workflow "count", and commands that drive it through `ctx.workflows`. */
-function flowsFragment(id: string) {
-  const server = defineServer({
-    start: async (ctx, instance: string, nap: string) =>
-      (await ctx.workflows?.count?.create({ id: instance, params: { nap } }))?.id,
-    status: async (ctx, instance: string) =>
-      (await (await ctx.workflows?.count?.get(instance))?.status()) ?? null,
-    send: async (ctx, instance: string, value: string) => {
-      await (await ctx.workflows?.count?.get(instance))?.sendEvent({ type: "go", payload: value });
-      return null;
-    },
-    terminate: async (ctx, instance: string) => {
-      await (await ctx.workflows?.count?.get(instance))?.terminate();
-      return null;
-    },
-    hit: ({ kv }, instance: string, name: string) => {
-      const key = `hits/${instance}/${name}`;
-      const n = (kv.get<number>(key) ?? 0) + 1;
-      kv.put(key, n);
-      return n;
-    },
-    counts: ({ kv }, instance: string) => ({
-      one: kv.get<number>(`hits/${instance}/one`) ?? 0,
-      two: kv.get<number>(`hits/${instance}/two`) ?? 0,
-    }),
-  });
-  const t = tokens(id);
-  return defineFragment({
-    id,
-    version: "1.0.0",
-    bindings: { workflows: [{ name: "count", class: Count }] },
-    server,
-    contributes: (f: FragmentLink<typeof server>) => [
-      command(t.Start, async (_s, { id, nap }) => (await f.server.start(id, nap)) as string),
-      command(t.Status, async (_s, { id }) => f.server.status(id)),
-      command(t.Send, async (_s, { id, value }) => f.server.send(id, value)),
-      command(t.Terminate, async (_s, { id }) => f.server.terminate(id)),
-      command(t.Counts, async (_s, { id }) => f.server.counts(id)),
-    ],
-  });
-}
 
 const FLOWS = "org.example.flows";
 const OTHER = "org.example.other-flows";
@@ -96,7 +25,7 @@ const app: Application = {
 const catalog = newCatalog([app], [flows, other]);
 
 const on = (h: ReturnType<typeof localHost>, runtime: string, fragment = FLOWS) => {
-  const t = tokens(fragment);
+  const t = flowsTokens(fragment);
   const run = (c: { id: string }, args: object) => h.api("runtime", runtime, "run", c.id, args);
   return {
     create: () =>

@@ -18,6 +18,8 @@
 //
 // The engine is experimental in workerd: the config then needs `--experimental` (`args`).
 
+import { type Catalog, workflowsOf } from "@statewalker/core.kernel";
+
 /** A Workflow a Worker runs: its binding in the Worker's env, its name, and the class extending
  * `WorkflowEntrypoint` the Worker exports. */
 export interface WorkflowDeclaration {
@@ -52,6 +54,16 @@ export interface WorkerdConfigOptions {
   /** Which addresses the Worker's outgoing requests may reach (default: public ones only). */
   network?: string[];
 }
+
+/** The catalog's Workflows as the app runtime's Worker runs them on workerd and CellB
+ * (statewalker/statewalker-root#879): each named and bound as core.kernel `workflowsOf` says,
+ * each run by its own class of the Worker's `workflows` (worker.ts). */
+export const catalogWorkflows = (catalog: Catalog): WorkflowDeclaration[] =>
+  workflowsOf(catalog).map((w) => ({
+    binding: w.binding,
+    name: w.workflow,
+    className: w.className,
+  }));
 
 /** The app runtime Worker's Durable Objects (worker.ts). */
 export const RUNTIME_DURABLE_OBJECTS: DurableObjectDeclaration[] = [
@@ -169,9 +181,13 @@ export function workerdConfig(options: WorkerdConfigOptions): {
   const engineWorker = `
 const engine :Workerd.Worker = (
   modules = [ (name = "workflows.js", bundled = "/workerd/workflows.js") ],
-  compatibilityDate = ${text(compatibilityDate)},
-  # a step's NonRetryableError keeps its message, as on Cloudflare
-  compatibilityFlags = ["workflows_preserve_non_retryable_error_message"],
+  compatibilityDate = ${text(compatibilityDate)},${
+    compatibilityDate < "2026-05-14"
+      ? `
+  # a step's NonRetryableError keeps its message, as on Cloudflare (the default from 2026-05-14)
+  compatibilityFlags = ["workflows_preserve_non_retryable_error_message"],`
+      : ""
+  }
   durableObjectStorage = (localDisk = ${text(`${engine}-storage`)}),
   bindings = [ ${[
     ...workflows.map(

@@ -11,9 +11,16 @@
 // methods, whatever id the caller sent. The instance answers only the methods of the fragment kind
 // (core.app-runtime rpc.ts `dispatch`), as on every host.
 
-import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
+import { DurableObject, WorkerEntrypoint, WorkflowEntrypoint } from "cloudflare:workers";
 import type { CellNamespace } from "@statewalker/core.app-runtime";
-import { dispatch, FragmentCell, type MethodOf } from "@statewalker/core.app-runtime";
+import {
+  dispatch,
+  FragmentCell,
+  type FragmentWorkflowClass,
+  fragmentWorkflowClasses,
+  type MethodOf,
+  workflowBindings,
+} from "@statewalker/core.app-runtime";
 import { type AnyFragment, newCatalog, type WorkerLoader } from "@statewalker/core.kernel";
 import { type FragmentService, type RuntimeService, runtimeOf } from "./cloudflare.js";
 import type { DurableObjectClass } from "./worker.js";
@@ -44,6 +51,9 @@ const runtimesOver = (service: RuntimeService | undefined): Runtimes | undefined
 export interface FragmentWorker {
   FragmentDO: DurableObjectClass;
   FragmentEntrypoint: new (ctx: never, env: never) => FragmentService;
+  /** Its Workflows' entrypoint classes, by name (statewalker/statewalker-root#879): the generated
+   * entry exports each under its name. */
+  workflows: Record<string, FragmentWorkflowClass>;
 }
 
 export function fragmentWorker(fragment: AnyFragment): FragmentWorker {
@@ -58,7 +68,8 @@ export function fragmentWorker(fragment: AnyFragment): FragmentWorker {
         set: (at) => void this.ctx.storage.setAlarm(at),
         delete: () => void this.ctx.storage.deleteAlarm(),
       },
-      { loader: this.env.LOADER },
+      // its Worker Loader and Workflows, bound when the fragment declares them
+      { loader: this.env.LOADER, workflows: workflowBindings(catalog, this.env) },
     );
 
     call(method: string, args: unknown[] = []) {
@@ -87,5 +98,14 @@ export function fragmentWorker(fragment: AnyFragment): FragmentWorker {
     }
   }
 
-  return { FragmentDO, FragmentEntrypoint };
+  /** The fragment's Workflows' entrypoints (statewalker/statewalker-root#879), one class each,
+   * by the names its Worker's `workflows` give them: a run is the class the fragment declares,
+   * its server methods on this Worker's instances. */
+  const workflows = fragmentWorkflowClasses(
+    catalog,
+    WorkflowEntrypoint,
+    (env: FragmentEnv) => env.INSTANCE,
+  );
+
+  return { FragmentDO, FragmentEntrypoint, workflows };
 }

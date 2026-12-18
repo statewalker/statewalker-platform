@@ -34,22 +34,15 @@ import {
   type AlarmPort,
   type ConnectionKind,
   dispatch,
-  FRAGMENT_WORKFLOW,
   FragmentCell,
+  fragmentWorkflowClasses,
   type Kind,
   ProfileCell,
   RuntimeCell,
-  runFragmentWorkflow,
+  workflowBindings,
 } from "@statewalker/core.app-runtime";
 import { edge } from "@statewalker/core.edge";
-import {
-  type Catalog,
-  type HostBindings,
-  type Workflow,
-  type WorkflowEvent,
-  type WorkflowStep,
-  workflowsOf,
-} from "@statewalker/core.kernel";
+import { type Catalog, type HostBindings, workflowsOf } from "@statewalker/core.kernel";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
@@ -219,12 +212,7 @@ export function localHost(
       {
         ...bindings,
         // the catalog's Workflows, by binding (each fragment gets its own: core.kernel bindingsOf)
-        workflows: Object.fromEntries(
-          workflows.map((w) => [
-            w.binding,
-            (this.env as unknown as Record<string, unknown>)[w.binding],
-          ]),
-        ) as Record<string, Workflow>,
+        workflows: workflowBindings(catalog, this.env),
       },
     );
   }
@@ -243,16 +231,17 @@ export function localHost(
     ...extra,
   };
   const workflows = workflowsOf(catalog);
-  /** The catalog's Workflows' entrypoint: each run is its fragment's declared class. */
-  class FragmentWorkflow {
-    constructor(
-      readonly ctx: unknown,
-      readonly env: Env,
-    ) {}
-    run(event: WorkflowEvent<unknown>, step: WorkflowStep) {
-      return runFragmentWorkflow(catalog, this.env.FRAGMENT, this.ctx, event, step);
-    }
-  }
+  /** The catalog's Workflows' entrypoints, one class each: a run is its fragment's class. */
+  const workflowClasses = fragmentWorkflowClasses(
+    catalog,
+    class {
+      constructor(
+        readonly ctx: unknown,
+        readonly env: Env,
+      ) {}
+    },
+    (env: Env) => env.FRAGMENT,
+  );
   // the Worker's configuration, as an application's wrangler.jsonc would hold it
   const config: WranglerConfig = {
     name: "local",
@@ -267,7 +256,7 @@ export function localHost(
     workflows: workflows.map((w) => ({
       binding: w.binding,
       name: w.workflow,
-      class_name: FRAGMENT_WORKFLOW,
+      class_name: w.className,
     })),
   };
   /** The runtime, once CellB has loaded what the configuration needs (its Workflows engine). */
@@ -282,7 +271,7 @@ export function localHost(
         AppRuntimeDO,
         FragmentDO,
         ProfileDO,
-        [FRAGMENT_WORKFLOW]: FragmentWorkflow,
+        ...workflowClasses,
       },
       {
         openSql: sql.opener,

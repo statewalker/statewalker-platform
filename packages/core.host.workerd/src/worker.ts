@@ -17,17 +17,20 @@
 // way, GET /ws/storage/<name> (`serveStorage`). The socket is a standard one (`accept()`), so the object
 // stays in memory while someone watches; hibernatable sockets are not tried here (docs/platform-notes.md §11).
 
-import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
+import { DurableObject, WorkerEntrypoint, WorkflowEntrypoint } from "cloudflare:workers";
 import { bearer } from "@statewalker/core.access";
 import type { Env } from "@statewalker/core.app-runtime";
 import {
   connectionOf,
   dispatch,
   FragmentCell,
+  type FragmentWorkflowClass,
+  fragmentWorkflowClasses,
   type Kind,
   ProfileCell,
   RuntimeCell,
   socketPort,
+  workflowBindings,
 } from "@statewalker/core.app-runtime";
 import { edge } from "@statewalker/core.edge";
 import type { Catalog } from "@statewalker/core.kernel";
@@ -92,8 +95,9 @@ export function runtimeWorker(catalog: Catalog): RuntimeWorker {
         set: (at) => void this.ctx.storage.setAlarm(at),
         delete: () => void this.ctx.storage.deleteAlarm(),
       },
-      // the Worker's Worker Loader, for the fragments that declare it (statewalker-platform#413)
-      { loader: this.env.LOADER },
+      // the Worker's Worker Loader and Workflows, for the fragments that declare them
+      // (statewalker-platform#413, statewalker/statewalker-root#879)
+      { loader: this.env.LOADER, workflows: workflowBindings(catalog, this.env) },
     );
 
     /** The Durable Object's alarm: the instance's own (`ctx.alarm`, fragment-cell.ts). */
@@ -118,11 +122,27 @@ export function runtimeWorker(catalog: Catalog): RuntimeWorker {
     }
   }
 
+  /** The catalog's Workflows' entrypoints (statewalker/statewalker-root#879), one class each, by
+   * the names its Workflows configuration gives them (`catalogWorkflows`): a run is the class its
+   * fragment declares. */
+  const workflows = fragmentWorkflowClasses(
+    catalog,
+    WorkflowEntrypoint,
+    (env: Env) => cellEnv(env).FRAGMENT,
+  );
+
   const handler = {
     fetch: (request: Request, env: Env): Promise<Response> => edge(request, cellEnv(env)),
   };
 
-  return { AppRuntimeDO, FragmentDO, ProfileDO, RuntimeEntrypoint, default: handler };
+  return {
+    AppRuntimeDO,
+    FragmentDO,
+    ProfileDO,
+    RuntimeEntrypoint,
+    workflows,
+    default: handler,
+  };
 }
 
 /** A Durable Object class as workerd and wrangler construct it. */
@@ -139,5 +159,8 @@ export interface RuntimeWorker {
     ctx: never,
     env: never,
   ) => { call(name: string, method: string, args: unknown[]): Promise<unknown> };
+  /** The catalog's Workflows' entrypoint classes, by name (statewalker/statewalker-root#879): an
+   * entry exports each under its name (an application's build generates those exports). */
+  workflows: Record<string, FragmentWorkflowClass>;
   default: { fetch(request: Request, env: Env): Promise<Response> };
 }
