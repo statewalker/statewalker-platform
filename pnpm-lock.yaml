@@ -957,6 +957,9 @@ importers:
 
   fragments/org.statewalker.git:
     dependencies:
+      '@statewalker/core.access':
+        specifier: workspace:^
+        version: link:../../packages/core.access
       '@statewalker/core.kernel':
         specifier: workspace:^
         version: link:../../packages/core.kernel
@@ -1002,6 +1005,9 @@ importers:
       '@statewalker/webrun-files':
         specifier: 'catalog:'
         version: 0.12.1
+      '@statewalker/webrun-files-composite':
+        specifier: 'catalog:'
+        version: 0.12.1
       '@statewalker/webrun-files-rpc':
         specifier: 'catalog:'
         version: 0.3.1
@@ -1012,9 +1018,6 @@ importers:
         specifier: 'catalog:'
         version: 0.5.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
-      '@statewalker/core.access':
-        specifier: workspace:^
-        version: link:../../packages/core.access
       '@statewalker/core.host.node':
         specifier: workspace:^
         version: link:../../packages/core.host.node

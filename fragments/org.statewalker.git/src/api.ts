@@ -205,3 +205,41 @@ export interface GitMeshApi {
   token?(): Promise<string>;
 }
 export const GitMesh = adapterToken<GitMeshApi>(`${ID}/mesh`);
+
+// ---- checkpoints: snapshots of a project taken before an agent runs, in a hidden repository of
+// the fragment's instance (never the project's `.git`). Not exposed to agents; their access is
+// the caller's at `<project>/.statewalker-checkpoints` (no file there), which the fragment's
+// default rule hides from agents, as `.git`.
+
+export interface Checkpoint {
+  id: string;
+  message: string;
+  /** When it was taken (ms). */
+  at: number;
+}
+
+/** The URI checkpoints' access is decided at, in a project: `resource://<p>/<CHECKPOINTS>`. */
+export const CHECKPOINTS = ".statewalker-checkpoints";
+
+export const ListCheckpoints = commandToken<
+  { project: string; max?: number },
+  { checkpoints: Checkpoint[] }
+>(`${ID}/checkpoints`, {
+  access: "read",
+  input: object({ project, max: { type: "number" } }, ["project"]),
+});
+/** Takes a checkpoint now; `taken` false when nothing changed since the last one (its id). */
+export const TakeCheckpoint = commandToken<
+  { project: string; message?: string },
+  { id: string; taken: boolean }
+>(`${ID}/checkpoint`, {
+  input: object({ project, message: { type: "string" } }, ["project"]),
+});
+/** Puts the project's files back as a checkpoint holds them; `before` is the checkpoint taken of
+ * the state it replaced (restore it to undo). */
+export const RestoreCheckpoint = commandToken<
+  { project: string; id: string },
+  { before: string; paths: string[] }
+>(`${ID}/checkpoint-restore`, {
+  input: object({ project, id: { type: "string" } }, ["project", "id"]),
+});

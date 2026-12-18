@@ -2,12 +2,16 @@
 // project's history in its own `.git` on webrun-vcs, interoperable with the git CLI, as commands
 // for people, agents (MCP) and the JSON API.
 
-import { defineFragment } from "@statewalker/core.kernel";
+import { defineFragment, setting, settingsGroup } from "@statewalker/core.kernel";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { ID } from "./api.js";
+import { CHECKPOINTS, ID } from "./api.js";
+import { checkpointCommands } from "./checkpoints.js";
 import { commands } from "./commands.js";
 import { remoteCommands } from "./remotes.js";
+import { type Settings, server } from "./server.js";
+
+const defaults: Settings = { checkpoints: true };
 
 export default defineFragment({
   id: ID,
@@ -16,6 +20,24 @@ export default defineFragment({
   requires: [L10n, ProjectFiles],
   // Agents see no `.git` unless the owner grants it with a rule for agents (the access ADR as
   // amended by #858): a default only narrows, under the owner's rules.
-  rules: [{ path: "resource://**/.git", mode: "hidden", agent: true }],
-  contributes: () => [...commands(), ...remoteCommands()],
+  // The same for the checkpoints, whose access is decided at `<project>/.statewalker-checkpoints`.
+  rules: [
+    { path: "resource://**/.git", mode: "hidden", agent: true },
+    { path: `resource://**/${CHECKPOINTS}`, mode: "hidden", agent: true },
+  ],
+  settings: defaults,
+  server,
+  contributes: (f) => [
+    ...commands(),
+    ...remoteCommands(),
+    ...checkpointCommands(f),
+    settingsGroup({ id: "git", title: "Git", order: 50 }),
+    setting<Settings>({
+      key: "checkpoints",
+      group: "git",
+      title: "Checkpoints",
+      description: "A checkpoint of every project before an agent runs",
+      type: "boolean",
+    }),
+  ],
 });
