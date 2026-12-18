@@ -62,7 +62,8 @@
     "@statewalker/vcs-commands": "catalog:",
     "@statewalker/vcs-store-files": "catalog:",
     "@statewalker/vcs-transport": "catalog:",
-    "@statewalker/webrun-biscuit": "catalog:platform"
+    "@statewalker/webrun-biscuit": "catalog:platform",
+    "@statewalker/webrun-files": "catalog:"
   },
   "devDependencies": {
     "@statewalker/core.app-runtime": "workspace:^",

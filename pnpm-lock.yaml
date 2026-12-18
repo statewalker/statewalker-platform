@@ -1356,6 +1356,9 @@ importers:
       '@statewalker/webrun-biscuit':
         specifier: catalog:platform
         version: 0.3.1
+      '@statewalker/webrun-files':
+        specifier: 'catalog:'
+        version: 0.12.1
     devDependencies:
       '@statewalker/core.app-runtime':
         specifier: workspace:^
