@@ -62,21 +62,27 @@
     "@statewalker/webrun-views-react": "catalog:"
   },
   "devDependencies": {
+    "@sqlite.org/sqlite-wasm": "catalog:",
     "@statewalker/core.access": "workspace:^",
     "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
+    "@statewalker/core.host.workerd": "workspace:^",
     "@statewalker/system.workbench": "workspace:^",
+    "@statewalker/webrun-biscuit": "catalog:platform",
     "@testing-library/react": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "jsdom": "catalog:",
+    "playwright-core": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "rimraf": "catalog:",
+    "rolldown": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "workerd": "catalog:"
   },
   "peerDependencies": {
     "react": "catalog:peers",

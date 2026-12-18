@@ -1,31 +1,14 @@
-// The search fragment's test application (statewalker/statewalker-root#862): a minimal application
-// of this fragment and what it requires (system.files for the projects' storages and the change
-// stream, system.l10n, system.workbench which system.files requires), run in the Node host in one
-// process and driven through the runtime's command API at the edge, as a page or an agent calls
+// The search fragment's test application (statewalker/statewalker-root#862; tests/app-catalog.ts)
+// run in the Node host in one process and driven through the runtime's command API at the edge, as a page or an agent calls
 // it. `alice` owns the runtime (mount `notes`), `bob` is a viewer, `agent` is alice's token
 // narrowed for an agent.
 
 import { asAgent } from "@statewalker/core.access";
 import { localHost } from "@statewalker/core.host.node";
-import {
-  type AnyFragment,
-  type Application,
-  type MountDeclaration,
-  newCatalog,
-} from "@statewalker/core.kernel";
-import files from "@statewalker/system.files";
-import l10n from "@statewalker/system.l10n";
-import workbench from "@statewalker/system.workbench";
-import search from "../src/index.js";
+import { type MountDeclaration, newCatalog } from "@statewalker/core.kernel";
+import { fragments, searchTestApp } from "./app-catalog.js";
 
-export const searchTestApp: Application = {
-  id: "org.statewalker.search.tests",
-  version: "1.0.0",
-  title: "Search (tests)",
-  fragments: [l10n.id, workbench.id, files.id, search.id],
-};
-
-export const fragments: AnyFragment[] = [l10n, workbench, files, search];
+export { fragments, searchTestApp };
 export const catalog = newCatalog([searchTestApp], fragments);
 
 export const RT = "alice/search";
