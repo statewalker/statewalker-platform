@@ -38,19 +38,19 @@ scripts/run.ts          `browser`: its layout, then the scenario through the pag
 tests/                  the application and its scenario on the Node host; tests/screenshots/ its views
 ```
 
-Its page opens on its own views (`layout` in `application.ts`): the explorer, the preview, the Problems view, the Git view and the chats. The preview opens only once the caller sees a project, so the page starts with four tabs: `Explorer`, `Git: notes`, `Chats`, `Problems`.
+Its page opens on its own views (`layout` in `application.ts`), five tabs by their exact titles: `Explorer`, `Preview` (saying there is no project yet), `Git: notes`, `Chats` and `Problems`. The preview shows the first project once it exists.
 
 ## Its views
 
 `node scripts/run.ts screenshots` takes them at deviceScaleFactor 2 on the browser host:
 
-- [at start](tests/screenshots/1-start.png): the explorer, the Git view of the mount, the chats and the Problems view;
+- [at start](tests/screenshots/1-start.png): the explorer, the preview with no project yet, the Git view of the mount, the chats and the Problems view;
 - [in use](tests/screenshots/2-in-use.png): the web app written, built, committed and previewed, with `src/main.ts` open in the TypeScript editor;
 - [at phone width](tests/screenshots/3-phone.png).
 
 Each is drawn by its fragment's client half with the shadcn kit, or as A2UI by the platform's renderer. The editor is CodeMirror. Gaps seen there, each filed in statewalker-platform:
 
-- the preview is missing from the layout until a project exists (#395);
+- the preview was missing from the layout until a project existed: fixed here (#395);
 - the TypeScript editor's (and the text editor's) Save row is pushed below a panel's bottom edge (#396);
 - the Problems view's builds table is clipped in a narrow panel (#397).
 
