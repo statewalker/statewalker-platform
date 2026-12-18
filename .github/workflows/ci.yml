@@ -55,6 +55,9 @@ jobs:
           - { app: notes, host: bun }
           - { app: notes, host: browser }
           - { app: notes, host: cloudflare }
+          - { app: file-sync, host: browser }
+          # two peers' pages in Chromium, each on its own Node host, on one HTTPeers mesh
+          - { app: file-sync, host: node, chromium: true }
           - { app: peershare, host: browser }
           - { app: sandbox, host: browser }
           - { app: processes, host: node }
@@ -96,7 +99,7 @@ jobs:
         run: pnpm --filter "@statewalker/${{ matrix.app }}.app^..." run build
 
       - name: Chromium
-        if: matrix.host == 'browser'
+        if: matrix.host == 'browser' || matrix.chromium
         run: pnpm exec playwright-core install --with-deps chromium
 
       - name: Bun
