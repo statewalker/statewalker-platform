@@ -108,6 +108,11 @@ export {
   MenubarSubTrigger,
   MenubarTrigger,
 } from "../internal/components/menubar.js";
+export {
+  NativeSelect,
+  NativeSelectOptGroup,
+  NativeSelectOption,
+} from "../internal/components/native-select.js";
 export { PointMenu, type PointMenuEntry } from "../internal/components/point-menu.js";
 export {
   ResizableHandle,
