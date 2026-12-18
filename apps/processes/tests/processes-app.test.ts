@@ -24,12 +24,13 @@ import { archiveFiles } from "../scripts/processes.ts";
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;
 
-test("the processes application is the workbench and the FSM process fragment, translated", () => {
+test("the processes application is the workbench, the Jobs views and the FSM process fragment, translated", () => {
   expect(processesApp.id).toBe("org.statewalker.app.processes");
-  expect(processesApp.fragments).toEqual(["system.l10n", "system.workbench", FSM]);
+  expect(processesApp.fragments).toEqual(["system.l10n", "system.workbench", "system.jobs", FSM]);
   expect(catalog.applications.get(processesApp.id)).toBe(processesApp);
   for (const id of processesApp.fragments) expect(catalog.fragments.has(id), id).toBe(true);
   expect(catalog.fragments.has(`${FSM}.l10n`)).toBe(true);
+  expect(catalog.fragments.has("system.jobs.l10n")).toBe(true);
 });
 
 // ---- the real engine in the fragment's instance (statewalker-root#785) -------------------------

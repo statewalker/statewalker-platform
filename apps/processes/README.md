@@ -2,15 +2,16 @@
 
 Run and debug business processes built as state machines. Pick a process from the library, start
 it from a form, answer its requests (questions, files, approvals), and step through a run in the
-debugger with breakpoints, watches and a timeline. A second application, Process examples, opens
-the same views on a library of example processes.
+debugger with breakpoints, watches and a timeline. Each member's runs are also their jobs in the
+Jobs views, where they follow and cancel them. A second application, Process examples, opens the
+same views on a library of example processes.
 
 ## Provides
 
 <!-- provides:begin (pnpm run docs) -->
 **Application** `org.statewalker.app.processes`, "Processes", version 1.0.0.
 
-**Fragments:** [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`org.statewalker.fsm-process`](../../fragments/org.statewalker.fsm-process).
+**Fragments:** [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`system.jobs`](../../fragments/system.jobs), [`org.statewalker.fsm-process`](../../fragments/org.statewalker.fsm-process).
 
 **Opens on:** `org.statewalker.fsm-process/show-runs`, `org.statewalker.fsm-process/show-processes`.
 
@@ -82,7 +83,8 @@ The `tests/` files run on Node in the `ci` job. `node scripts/run.ts <host>` (th
 `processes (node)`, `processes (workerd)`, `processes (cellb)`, `processes (bun)`,
 `processes (browser)` and `processes (cloudflare)`) runs the explorer's and the debugger's tests
 ([scripts/processes.ts](scripts/processes.ts)) through the host's edge and view hub, as alice and
-with a writer and a reader, across a sleep. On the browser host it first checks that each
+with a writer and a reader, across a sleep, and the runs as jobs: listed with their runs'
+statuses, and a writer's run cancelled from his Jobs list (statewalker/statewalker-root#885). On the browser host it first checks that each
 application opens on its layout, then drives the page by clicks: the header naming the application
 with its accent, the library, an empty title refused in the Start form, a run started, its request
 approved in the run's view and the runs list following, another declined with a reason, Terminate
@@ -96,7 +98,7 @@ started paused, Step into, the Data panel following). Screenshots go to `data/pr
 <!-- layer:begin (pnpm run docs) -->
 **Applications**, layer 8 of 8: configurations of fragments, each with its hosts, its page and its tests.
 
-- Builds on: [`core.app-runtime`](../../packages/core.app-runtime), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`devkit.app-shell.node`](../../packages/devkit.app-shell.node), [`org.statewalker.fsm-process`](../../fragments/org.statewalker.fsm-process), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench).
+- Builds on: [`core.app-runtime`](../../packages/core.app-runtime), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`devkit.app-shell.node`](../../packages/devkit.app-shell.node), [`org.statewalker.fsm-process`](../../fragments/org.statewalker.fsm-process), [`system.jobs`](../../fragments/system.jobs), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench).
 - Used by: nothing.
 <!-- layer:end -->
 

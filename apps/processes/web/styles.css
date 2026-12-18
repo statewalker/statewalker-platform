@@ -8,6 +8,8 @@
 
 @source "../../../fragments/org.statewalker.fsm-process/src";
 @source "../../../fragments/org.statewalker.fsm-process/client";
+@source "../../../fragments/system.jobs/src";
+@source "../../../fragments/system.jobs/client";
 @source "../../../fragments/system.l10n/src";
 @source "../../../fragments/system.workbench/src";
 @source "../web";
