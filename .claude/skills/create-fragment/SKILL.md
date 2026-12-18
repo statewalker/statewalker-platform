@@ -44,6 +44,8 @@ Then put it in an application (`compose-app`) and run it on its hosts (`run-on-h
 
 ## Rules every fragment keeps
 
+- **Start only to listen.** `defineFragment({ …, start: (scope, f) => stop })` runs when an app runtime has assembled its workspace (each wake, each install, remove or upgrade, the old one stopped first), as the runtime's own work. Use it only when the runtime half must hear something before anyone calls it (system.jobs hears every job's end to notify its starter: `scope.workspace.require(Jobs).onChange(…)`), and return the function that unsubscribes. Everything a caller asks for is a command; everything another fragment asks for is a provided adapter, created when required.
+
 - **React only in `client/`.** `src/` runs in every host's Worker: no React, no DOM. A `client/` folder adds `"client"` to `files`, `"./client"` to `tsconfig.json`'s `include` and `"jsx": "react-jsx"` (as `fragments/org.statewalker.build` has).
 - **Per caller.** Results and events reach a caller filtered for them. A member's own data is kept and read under that member (`add-command`, step 3); data derived from resources is read through `f.for(scope.caller).server`, whose method drops what `ctx.access.check(uris)` calls `hidden`. An agent gets a command only through `expose`, and never more than its user.
 - **Texts.** English inline at each use, `t("<key>", "English {param}", { param })`, with `t` from `workspace.require(L10n).translator(ID)`; every other language only in the sidecar.
