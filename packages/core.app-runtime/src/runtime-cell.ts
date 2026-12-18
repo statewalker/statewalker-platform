@@ -143,14 +143,7 @@ import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { A2UI_VERSION, actionStatusPath, PROFILE_KEY, sendFrame } from "@statewalker/webrun-views";
 import type { Env } from "./env.js";
 import { filesBackends } from "./files-backends.js";
-import {
-  cancelsJob,
-  type JobCaller,
-  JobIndex,
-  type JobPatch,
-  type NewJob,
-  seesJob,
-} from "./jobs.js";
+import { cancelsJob, type JobCaller, JobIndex, seesJob } from "./jobs.js";
 import { sqlKv } from "./kv.js";
 import { type FramePort, PageFilesHub } from "./page-files.js";
 import { dropTables } from "./purge.js";
@@ -1280,18 +1273,50 @@ export class RuntimeCell {
     return this.#jobIndex;
   }
 
-  /** A fragment's instance started a job (`ctx.jobs`): it joins the index, queued. */
-  async jobStarted(job: NewJob) {
-    await this.#ready();
-    this.#ws; // assembled: the index's listeners (system.jobs) hear it
-    this.#jobs.record(job);
+  /** A job's own record, as its fragment's instance keeps it (`jobRead`, the inbound path a host
+   * pins to that instance): what the index takes, never what the caller of the index says. */
+  async #jobRecord(fragment: string, id: string) {
+    return this.#env.FRAGMENT.getByName(`${this.config.id}/${fragment}`).call("jobRead", [
+      this.config.id,
+      fragment,
+      "",
+      String(id),
+      Number.MAX_SAFE_INTEGER,
+      false,
+    ]);
   }
 
-  /** A job's run reported through its fragment's instance: its status line changes. */
-  async jobUpdate(id: string, patch: JobPatch) {
+  /** A fragment's instance started job `id` (`ctx.jobs`): it joins the index, queued, as that
+   * instance recorded it. Refused for a fragment this runtime does not run, a Workflow it does not
+   * declare, or an id its instance never started (on Cloudflare, a fragment Worker's binding back
+   * reaches this with any runtime's name: statewalker-platform#445, gate pass 1). */
+  async jobStarted(fragment: string, id: string) {
+    await this.#ready();
+    this.#ws; // assembled: the index's listeners (system.jobs) hear it
+    if (typeof fragment !== "string" || !this.fragmentIds().includes(fragment))
+      throw new Error(`No fragment "${String(fragment)}" runs jobs in ${this.config.id}`);
+    const { job } = await this.#jobRecord(fragment, id);
+    const declared = this.#catalog.fragments
+      .get(fragment)
+      ?.bindings?.workflows?.some((w) => w.name === job?.workflow);
+    if (!job || !declared) throw new Error(`"${fragment}" started no job ${String(id)}`);
+    this.#jobs.record({ id: String(id), fragment, ...job });
+  }
+
+  /** A job's run reported through its fragment's instance: the index reads where it stands back
+   * from that instance. An id the index does not hold is ignored. */
+  async jobUpdate(id: string) {
     await this.#ready();
     this.#ws;
-    this.#jobs.update(id, patch);
+    const known = this.#jobs.get(String(id));
+    if (!known) return;
+    const { status, progress, error } = await this.#jobRecord(known.fragment, known.id);
+    this.#jobs.update(known.id, {
+      ...(status ? { status } : {}),
+      ...(progress ? { progress } : {}),
+      ...(error !== undefined ? { error } : {}),
+      logged: true,
+    });
   }
 
   /** Who acts on a job: undefined for the runtime's own work. */
