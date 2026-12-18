@@ -1,11 +1,13 @@
 // The search fragment's commands: search and status for people, views, agents and MCP; reindex and
 // a block's text for the views and fragments built on it (the wiki); the search view's opener.
 
+import { AuthError } from "@statewalker/core.access";
 import { type CommandScope, command, menu, Views } from "@statewalker/core.kernel";
 import { L10n } from "@statewalker/system.l10n/api";
 import {
   GetBlock,
   ID,
+  type IndexReport,
   Reindex,
   SEARCH_TYPE,
   Search,
@@ -88,17 +90,33 @@ export const commands = (f: Link) => [
     Status,
     async (scope, { under }) => {
       const found = await scopesFor(f, scope, under);
-      return { indexes: await f.server.status(plain(found)) };
+      return { indexes: await f.for(scope.caller).server.status(plain(found)) };
     },
     "Search Indexes",
   ),
   command(
     Reindex,
     async (scope, { under, force }) => {
+      // indexing runs as the runtime: never for an agent, which gets search and status only
+      if (scope.caller && scope.runtime.principal().agent)
+        throw new AuthError(403, "Agents do not index: they search");
       const indexes = indexesOf(scope.workspace, f);
-      const reports = [];
-      for (const s of await scopesFor(f, scope, under))
-        reports.push(await indexes.reindex(s.scope, s.prefix, !!force));
+      const reports: IndexReport[] = [];
+      for (const s of await scopesFor(f, scope, under)) {
+        const { paths, ...synced } = await indexes.reindex(s.scope, s.prefix, !!force);
+        // counted as the caller sees them: a reindex reads nothing they may not
+        const all = [...paths.documents, ...paths.removed].map((p) => `${synced.project}/${p}`);
+        const seen = new Set(await f.for(scope.caller).server.visible(all));
+        const count = (list: string[]) =>
+          list.filter((p) => seen.has(`${synced.project}/${p}`)).length;
+        reports.push({
+          project: synced.project,
+          documents: count(paths.documents),
+          added: count(paths.added),
+          updated: count(paths.updated),
+          removed: count(paths.removed),
+        });
+      }
       return { indexes: reports };
     },
     "Index Again",

@@ -115,13 +115,19 @@ async function filesOf(scope: ProjectScope, prefix: string): Promise<ScopeFile[]
   return found.sort((a, b) => a.path.localeCompare(b.path));
 }
 
+/** What a sync did, with the paths it saw and touched (in the project), so that what is reported
+ * to a caller counts only what they may see. */
+export interface Synced extends IndexReport {
+  paths: { documents: string[]; added: string[]; updated: string[]; removed: string[] };
+}
+
 /** Brings a project's index up to date with its files at or under `prefix`. */
 export async function sync(
   f: Link,
   scope: ProjectScope,
   prefix = "",
   force = false,
-): Promise<IndexReport> {
+): Promise<Synced> {
   // the runtime's own work: the index is not the caller's
   const { server } = f;
   const [files, stored] = await Promise.all([
@@ -129,12 +135,13 @@ export async function sync(
     server.docs({ project: scope.project, prefix }),
   ]);
   const known = new Map(stored.map((d) => [d.path, d]));
-  const report: IndexReport = {
+  const report: Synced = {
     project: scope.project,
     documents: files.length,
     added: 0,
     updated: 0,
     removed: 0,
+    paths: { documents: files.map((f) => f.path), added: [], updated: [], removed: [] },
   };
   const put: StoredDoc[] = [];
   const base = scope.folder ? `/${scope.folder}` : "";
@@ -161,11 +168,17 @@ export async function sync(
       size: file.size,
       blocks: blocksOf(file.path, text),
     });
-    if (before) report.updated++;
-    else report.added++;
+    if (before) {
+      report.updated++;
+      report.paths.updated.push(file.path);
+    } else {
+      report.added++;
+      report.paths.added.push(file.path);
+    }
   }
   const gone = [...known.keys()];
   report.removed = gone.length;
+  report.paths.removed = gone;
   await server.apply(scope.project, put, gone);
   if (!prefix) await server.scanned(scope.project, Date.now());
   return report;
@@ -251,7 +264,7 @@ export class Indexes {
   }
 
   /** Brings an index up to date with the files at or under `prefix` (all: a scan). */
-  reindex(scope: ProjectScope, prefix = "", force = false): Promise<IndexReport> {
+  reindex(scope: ProjectScope, prefix = "", force = false): Promise<Synced> {
     return this.#serial(scope.project, async () => {
       const report = await sync(this.#f, scope, prefix, force);
       if (!prefix) this.#scanned.set(scope.project, Date.now());

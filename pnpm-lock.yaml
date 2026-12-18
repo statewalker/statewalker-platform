@@ -2143,6 +2143,9 @@ importers:
 
   fragments/org.statewalker.search:
     dependencies:
+      '@statewalker/core.access':
+        specifier: workspace:^
+        version: link:../../packages/core.access
       '@statewalker/core.kernel':
         specifier: workspace:^
         version: link:../../packages/core.kernel
@@ -2183,9 +2186,6 @@ importers:
       '@sqlite.org/sqlite-wasm':
         specifier: 'catalog:'
         version: 3.54.1-build1
-      '@statewalker/core.access':
-        specifier: workspace:^
-        version: link:../../packages/core.access
       '@statewalker/core.app-runtime':
         specifier: workspace:^
         version: link:../../packages/core.app-runtime
