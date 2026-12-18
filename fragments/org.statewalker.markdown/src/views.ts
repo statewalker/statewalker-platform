@@ -51,7 +51,7 @@ export const views = (f: Link) => [
     view: Html,
     create: (resource) => ({
       open: async () => {
-        const theme = await f.setting(resource.project, "theme");
+        const theme = await f.setting(resource.mount, "theme");
         const html = await resource.memo(`${MARKDOWN}/html`, async () =>
           toHtml((await resource.require(FileContent).text()) ?? ""),
         );

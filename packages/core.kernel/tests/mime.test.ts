@@ -6,7 +6,7 @@ import { Registry } from "../src/registry.js";
 import { type Resource, Workspace } from "../src/workspace.js";
 
 const mimeOf = (path: string) => {
-  const ws = new Workspace({ id: "t/w", registry: new Registry(), projects: ["p"] });
+  const ws = new Workspace({ id: "t/w", registry: new Registry(), mounts: ["p"] });
   return (ws.resolve(`resource://p/${path}`) as Resource).mime;
 };
 

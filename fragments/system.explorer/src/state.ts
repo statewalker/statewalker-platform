@@ -82,7 +82,7 @@ export class FilesState implements FileSelectionApi {
     if (!picked) {
       const view = await this.#workspace.require(Views).get(this.lastView);
       if (view?.type === PANEL_TYPE && view.fields.folder) return view.fields.folder;
-      const first = this.#workspace.projects()[0];
+      const first = this.#workspace.mounts()[0];
       if (!first) throw new Error("No project to create in");
       return first.root;
     }
@@ -101,7 +101,7 @@ export class FilesState implements FileSelectionApi {
       last && (!last.params.root || within(uri, last.params.root)) ? last.id : EXPLORER_VIEW;
     if (id === EXPLORER_VIEW) await showExplorer(workspace);
     const view = await views.get(id);
-    const root = view?.params.root ?? workspace.resource(uri).project.root;
+    const root = view?.params.root ?? workspace.resource(uri).mount.root;
     const expanded = new Set<string>(view?.fields.expanded ?? []);
     for (let up = parentUri(uri); up.length > root.length; up = parentUri(up)) expanded.add(up);
     const closed = (view?.fields.closed ?? []).filter((c: string) => c !== root);

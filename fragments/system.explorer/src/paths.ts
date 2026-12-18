@@ -21,11 +21,11 @@ export interface Located {
 export function locate(workspace: Workspace, uri: string): Located {
   const resource = workspace.resource(uri.replace(/\/+$/, ""));
   return {
-    uri: resource.path ? resource.uri : resource.project.root,
+    uri: resource.path ? resource.uri : resource.mount.root,
     resource,
-    files: resource.project.require(ProjectFiles).files,
+    files: resource.mount.require(ProjectFiles).files,
     path: `/${resource.path}`,
-    name: resource.path.split("/").pop() || resource.project.name,
+    name: resource.path.split("/").pop() || resource.mount.name,
   };
 }
 

@@ -8,7 +8,7 @@
 // lacks them, are the project's `missing`, which the commands propose to the owner
 // (`RuntimeApi.proposeInstall`): nothing is installed here.
 
-import type { CommandScope, Project, Workspace } from "@statewalker/core.kernel";
+import type { CommandScope, Mount, Workspace } from "@statewalker/core.kernel";
 import { Access, command } from "@statewalker/core.kernel";
 import type { FilesApi } from "@statewalker/webrun-files";
 import {
@@ -95,7 +95,7 @@ export const natures = () => {
    * what they see (a hidden file shows no nature) */
   const callers = new WeakMap<(uri: string) => unknown, Map<string, Detection>>();
 
-  const describe: Describe = async (mount: Project, found, fields, caller) => {
+  const describe: Describe = async (mount: Mount, found, fields, caller) => {
     const ws = mount.workspace;
     const uri = found.path ? `${mount.root}/${found.path}` : mount.root;
     const version = ws.require(ProjectChanges).version(uri);

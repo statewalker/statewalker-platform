@@ -4,11 +4,12 @@
 import type { FilesSpec } from "./storage.js";
 import { adapterToken, type CommandAccess, type CommandToken } from "./tokens.js";
 import type { View, ViewRef } from "./views.js";
-import type { ProjectDeclaration } from "./workspace.js";
+import type { MountDeclaration, ProjectData } from "./workspace.js";
 
 /** Where a setting may be set: the user's profile (every runtime of theirs), this runtime's
- * workspace, or one project. */
-export type SettingScope = "user" | "workspace" | "project";
+ * workspace, one mount, or one project (its manifest's `settings`, edited as a file, or its
+ * declaration's). */
+export type SettingScope = "user" | "workspace" | "mount" | "project";
 
 /** Who a write of the owner's profile is for: the caller's token (`CommandScope.caller`),
  * server-side only. Without it, such a write is refused. */
@@ -112,14 +113,24 @@ export const Views = adapterToken<ViewsApi>("runtime/views");
 
 /** The runtime's own methods a command may call (its `scope.runtime`). */
 export interface RuntimeApi {
-  /** Mounts a project. One on a storage outside this runtime (any backend but `sqlite`) is the
-   * user's: stored in their profile, it appears in every runtime of theirs, so adding, changing
-   * or removing it needs the owner's token, `caller` (a command's `scope.runtime` passes its own
-   * caller: `withCaller`). */
-  addProject(declaration: ProjectDeclaration, options?: CallerOptions): Promise<void>;
-  /** Takes a project out of the workspace (its files stay where they are). */
+  /** Mounts a storage. One outside this runtime (any backend but `sqlite`) is the user's: stored
+   * in their profile, it appears in every runtime of theirs, so adding, changing or removing it
+   * needs the owner's token, `caller` (a command's `scope.runtime` passes its own caller:
+   * `withCaller`). */
+  addMount(declaration: MountDeclaration, options?: CallerOptions): Promise<void>;
+  /** Takes a mount out of the workspace (its files stay where they are). */
+  removeMount(name: string, options?: CallerOptions): Promise<void>;
+  /** Renames a mount for people, or moves it (`resource://<mountPoint>/…`). */
+  updateMount(
+    name: string,
+    patch: { title?: string; mountPoint?: string },
+    options?: CallerOptions,
+  ): Promise<void>;
+  /** @deprecated `addMount` (one release, statewalker-root#857). */
+  addProject(declaration: MountDeclaration, options?: CallerOptions): Promise<void>;
+  /** @deprecated `removeMount`. */
   removeProject(name: string, options?: CallerOptions): Promise<void>;
-  /** Renames a project for people, or mounts it elsewhere (`resource://<mountPoint>/…`). */
+  /** @deprecated `updateMount`. */
   updateProject(
     name: string,
     patch: { title?: string; mountPoint?: string },
@@ -210,3 +221,13 @@ export interface PeersApi {
 }
 
 export const Peers = adapterToken<PeersApi>("runtime/peers");
+
+/** The workspace's projects as a caller sees them (ADR projects-natures-builders-and-history 3-5):
+ * found lazily per mount by the fragment that keeps the files (system.files), or declared. With a
+ * `caller`, only the projects whose folders they see, without a manifest they may not read. */
+export interface ProjectsApi {
+  list(options?: { caller?: string; under?: string }): Promise<ProjectData[]>;
+  /** The project holding `uri` (its folder, or one above it). */
+  of(uri: string, options?: { caller?: string }): Promise<ProjectData | undefined>;
+}
+export const Projects = adapterToken<ProjectsApi>("runtime/projects");

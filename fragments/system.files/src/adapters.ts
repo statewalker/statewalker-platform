@@ -4,7 +4,7 @@
 // A storage spec may name secrets as `vault:<key>` (an S3 key): the user's vault fills them in for
 // each call, so the stored spec never holds one.
 
-import type { Project } from "@statewalker/core.kernel";
+import type { Mount } from "@statewalker/core.kernel";
 import { Content, isPageBackend, PageFiles, provide, Vault } from "@statewalker/core.kernel";
 import { tryReadFile, tryReadText, writeText } from "@statewalker/webrun-files";
 import { type FilesRpc, newFilesRpcClient } from "@statewalker/webrun-files-rpc";
@@ -14,12 +14,12 @@ import type { Link } from "./server.js";
 const LIST_LIMIT = 500; // a project mounted on a big folder lists its first 500 files
 
 /** The storage a project declares; a project with none keeps its files in this instance. */
-export const storageOf = (project: Project): FilesSpec =>
+export const storageOf = (project: Mount): FilesSpec =>
   (project.options.files as FilesSpec | undefined) ?? { backend: "sqlite", root: project.name };
 
 export const adapters = (f: Link) => [
   provide(ProjectFiles, {
-    level: "project",
+    level: "mount",
     create: (project) => {
       const spec = storageOf(project);
       // a storage a page holds is called through the page; any other, through this
@@ -54,7 +54,7 @@ export const adapters = (f: Link) => [
   provide(FileContent, {
     level: "resource",
     create: (resource) => {
-      const { files } = resource.project.require(ProjectFiles);
+      const { files } = resource.mount.require(ProjectFiles);
       const path = `/${resource.path}`;
       const bytes = () => resource.memo(`${ID}/bytes`, () => tryReadFile(files, path));
       return {

@@ -6,7 +6,7 @@
 // change marks its resource changed too (its memos and views recompute), and one that only echoes
 // a write the runtime just made is dropped. Readers get only the URIs their caller sees.
 
-import type { Project, Workspace } from "@statewalker/core.kernel";
+import type { Mount, Workspace } from "@statewalker/core.kernel";
 import { Access, command, isPageBackend, provide, Vault } from "@statewalker/core.kernel";
 import { storageOf } from "./adapters.js";
 import {
@@ -34,7 +34,7 @@ function* ancestors(uri: string) {
     yield uri.slice(0, at);
 }
 
-const uriOf = (project: Project, path: string) =>
+const uriOf = (project: Mount, path: string) =>
   path === "/" || path === ""
     ? project.root
     : `${project.root}${path.startsWith("/") ? "" : "/"}${path}`;
@@ -101,11 +101,11 @@ class Stream implements ProjectChangesApi {
 
   /** Paths a storage reported from outside: each mount on it hears them. */
   outside(key: string, paths: string[]) {
-    for (const project of this.#ws.projects())
+    for (const project of this.#ws.mounts())
       if (JSON.stringify(storageOf(project)) === key) this.#outside(project, paths);
   }
 
-  #outside(project: Project, paths: string[]) {
+  #outside(project: Mount, paths: string[]) {
     const now = Date.now();
     for (const path of paths) {
       const uri = uriOf(project, path);
@@ -154,7 +154,7 @@ class Stream implements ProjectChangesApi {
   }
 
   async open(uri: string) {
-    const project = this.#ws.resource(uri).project;
+    const project = this.#ws.resource(uri).mount;
     let watch = this.#watches.get(project.name);
     if (!watch) {
       watch = this.#start(project);
@@ -178,7 +178,7 @@ class Stream implements ProjectChangesApi {
 
   /** Watches a mount's storage: a storage a page holds is scanned here, through the page; any
    * other is polled in the files instance, which watches it with the host's watcher or scans it. */
-  async #start(project: Project): Promise<Watch> {
+  async #start(project: Mount): Promise<Watch> {
     const spec = storageOf(project);
     const key = JSON.stringify(spec);
     const interval = Number(await this.#f.setting(project, "scan-interval")) || 2000;
@@ -238,7 +238,7 @@ export const changes = (f: Link) => {
     ),
     command(WatchFiles, async ({ workspace, caller }, { uri, open = true }) => {
       workspace.require(Access).assert(uri, "read", { caller });
-      const name = workspace.resource(uri).project.name;
+      const name = workspace.resource(uri).mount.name;
       if (!open) {
         for (const close of opened.get(name)?.splice(0) ?? []) close();
         return { watching: "none" as const };

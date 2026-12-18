@@ -12,8 +12,8 @@ import {
   type AnyFragment,
   type Application,
   type CommandToken,
+  type MountDeclaration,
   newCatalog,
-  type ProjectDeclaration,
 } from "@statewalker/core.kernel";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
@@ -31,7 +31,7 @@ export const tempDir = (prefix = "files-") => mkdtempSync(join(tmpdir(), prefix)
 
 export async function testRuntime(
   o: {
-    projects?: (string | ProjectDeclaration)[];
+    projects?: (string | MountDeclaration)[];
     settings?: Record<string, unknown>;
     /** Fragments the application includes, besides system.files. */
     fragments?: AnyFragment[];

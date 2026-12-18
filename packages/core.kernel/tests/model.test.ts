@@ -4,9 +4,9 @@ import { describe, expect, test } from "vitest";
 import type { Adaptable } from "../src/adaptable.js";
 import { Registry } from "../src/registry.js";
 import { adapterToken } from "../src/tokens.js";
-import { type Project, parseUri, Workspace } from "../src/workspace.js";
+import { type Mount, parseUri, Workspace } from "../src/workspace.js";
 
-const workspace = () => new Workspace({ id: "t/w", registry: new Registry(), projects: ["p"] });
+const workspace = () => new Workspace({ id: "t/w", registry: new Registry(), mounts: ["p"] });
 const at = (ws: Workspace, uri: string) => ws.resolve(uri) as Adaptable;
 
 const Render = adapterToken<string>("x/render");
@@ -60,9 +60,9 @@ describe("adapter lookup", () => {
     expect(r.get(Locale)).toBe("en");
     ws.registry.add({
       id: Locale.id,
-      level: "project",
+      level: "mount",
       source: "rt",
-      create: (p) => `fr for ${(p as Project).name}`,
+      create: (p) => `fr for ${(p as Mount).name}`,
     });
     expect(r.get(Locale), "the registry changed: the cached answer is dropped").toBe("fr for p");
   });
@@ -103,7 +103,7 @@ test("URI forms", () => {
   expect(parseUri("workspace://alice/notes")).toEqual({ kind: "workspace", id: "alice/notes" });
   expect(parseUri("resource+thumb://photos/a/b.png?w=64")).toEqual({
     kind: "view",
-    project: "photos",
+    host: "photos",
     path: "a/b.png",
     view: "thumb",
     params: { w: "64" },

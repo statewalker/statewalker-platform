@@ -28,7 +28,7 @@
 // file-panel.tsx, panel.ts, properties.tsx, selection.ts). Simplified: the explorer selects one
 // entry (a panel several); no keyboard navigation inside the tree.
 
-import type { CommandScope, Project, Workspace } from "@statewalker/core.kernel";
+import type { CommandScope, Mount as MountHandle, Workspace } from "@statewalker/core.kernel";
 import {
   type CommandToken,
   commandToken,
@@ -107,7 +107,7 @@ const ICONS: Record<string, string> = {
   "page-local": "laptop",
   "page-opfs": "app-window",
 };
-const projectUri = (p: Project) => p.root;
+const projectUri = (p: MountHandle) => p.root;
 
 /** "7 B", "1.2 KB", "3.4 MB", in the interface language ("1,2 Ko"). */
 export const formatSize = (t: Translate, n: number) =>
@@ -166,7 +166,7 @@ async function settingsOf(workspace: Workspace) {
 
 /** An explorer's roots: the folder it is rooted at, else every project's root. */
 const rootsOf = (workspace: Workspace, object: View): string[] =>
-  object.params.root ? [object.params.root] : workspace.projects().map(projectUri);
+  object.params.root ? [object.params.root] : workspace.mounts().map(projectUri);
 
 /** The whole tree: each root, then its open folders' entries (not yet marked selected). */
 async function treeRows(workspace: Workspace, object: View): Promise<Row[]> {
@@ -188,7 +188,7 @@ async function treeRows(workspace: Workspace, object: View): Promise<Row[]> {
       });
       continue;
     }
-    const project = at.resource.project;
+    const project = at.resource.mount;
     const isProject = at.path === "/";
     const storage = project.require(ProjectFiles);
     push({
@@ -293,7 +293,7 @@ async function listRows(workspace: Workspace, object: View): Promise<Row[]> {
     push({
       ...{ uri: `${folder}#error`, kind: "error", icon: "alert" },
       ...{ name: String((e as Error)?.message ?? e) },
-      ...grantOf(at.resource.project.require(ProjectFiles).spec),
+      ...grantOf(at.resource.mount.require(ProjectFiles).spec),
     });
   }
   return out;
@@ -321,8 +321,8 @@ async function crumbsOf(workspace: Workspace, object: View, base: string): Promi
   if (!base) return [];
   const { showHidden } = await settingsOf(workspace);
   const at = locate(workspace, base);
-  const project = at.resource.project;
-  const projects = workspace.projects().map((p) => ({ uri: p.root, label: p.title }));
+  const project = at.resource.mount;
+  const projects = workspace.mounts().map((p) => ({ uri: p.root, label: p.title }));
   // the chain of folders, from the top down
   const chain: string[] = [];
   for (let uri = base; ; uri = parentUri(uri)) {
@@ -354,7 +354,7 @@ async function cachedTree(workspace: Workspace, object: View): Promise<Row[]> {
   const key = JSON.stringify([
     state.generation,
     object.params.root,
-    workspace.projects().map((p) => p.name),
+    workspace.mounts().map((p) => p.name),
     object.fields.expanded,
     object.fields.closed,
     object.fields.mode,
@@ -640,7 +640,7 @@ export const views = () => [
     data: ["mounts", "backends", "labels"],
     async load(object, { workspace, runtime }) {
       const t = await workspace.require(L10n).translator(EXPLORER);
-      object.data.mounts = workspace.projects().map((p) => {
+      object.data.mounts = workspace.mounts().map((p) => {
         const { spec } = p.require(ProjectFiles);
         return {
           name: p.name,
@@ -732,7 +732,7 @@ export const views = () => [
         object.data.lines = [{ text: t("properties.gone", "{uri} is gone", { uri }) }];
         return;
       }
-      const storage = at.resource.project.require(ProjectFiles);
+      const storage = at.resource.mount.require(ProjectFiles);
       const kind =
         at.path === "/"
           ? t("kind.project", "project")
@@ -808,7 +808,7 @@ export const views = () => [
       let folder = locate(workspace, object.fields.folder);
       if ((await kindOf(folder).catch(() => undefined)) !== "directory") {
         // gone (deleted, moved): back to its project's root
-        folder = locate(workspace, folder.resource.project.root);
+        folder = locate(workspace, folder.resource.mount.root);
         object.fields.folder = folder.uri;
         object.fields.selection = [];
       }
@@ -875,7 +875,7 @@ export const views = () => [
         }),
       ];
       const segments = folder.resource.path ? folder.resource.path.split("/") : [];
-      const project = folder.resource.project;
+      const project = folder.resource.mount;
       object.data.crumbs = [
         { uri: project.root, label: project.title },
         ...segments.map((s, i) => ({

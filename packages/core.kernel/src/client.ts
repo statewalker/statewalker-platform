@@ -18,7 +18,7 @@ import type { Contribution } from "./fragment.js";
 import { type Provider, Registry } from "./registry.js";
 import { Content, type ContentApi } from "./runtime-api.js";
 import type { CommandAccess, CommandToken } from "./tokens.js";
-import { type ProjectDeclaration, Workspace } from "./workspace.js";
+import { type MountDeclaration, Workspace } from "./workspace.js";
 
 /** What the edge offers a client: the runtime's commands by id, and resources' bytes by URI. */
 export interface RuntimeLink {
@@ -45,7 +45,7 @@ export interface ClientModuleInfo {
 export interface AttachSnapshot {
   /** The runtime, "<user>/<name>". */
   id: string;
-  projects: (string | ProjectDeclaration)[];
+  mounts: (string | MountDeclaration)[];
   /** Every provider the runtime's registry holds (what its handles can offer there). */
   providers: ProviderInfo[];
   commands: { id: string; source: string; title?: string; access: CommandAccess }[];
@@ -62,16 +62,16 @@ export const isRuntimeEvent = (value: unknown): value is RuntimeEvent =>
   (value as RuntimeEvent).type === "resource-changed" &&
   typeof (value as RuntimeEvent).uri === "string";
 
-/** The runtime's side: its registry and projects as an `AttachSnapshot`. */
+/** The runtime's side: its registry and mounts as an `AttachSnapshot`. */
 export function snapshotOf(
   registry: Registry,
-  o: { id: string; projects: (string | ProjectDeclaration)[]; clients: ClientModuleInfo[] },
+  o: { id: string; mounts: (string | MountDeclaration)[]; clients: ClientModuleInfo[] },
 ): AttachSnapshot {
   const defined = <T extends object>(value: T): T =>
     Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T;
   return {
     id: o.id,
-    projects: o.projects,
+    mounts: o.mounts,
     providers: registry.providers().map(({ create: _, ...info }) => defined(info)),
     commands: registry
       .commands()
@@ -106,7 +106,7 @@ export interface AttachedWorkspace {
   reset(): void;
 }
 
-/** Builds the client's Workspace: the snapshot's projects; the runtime's `Content` over the content
+/** Builds the client's Workspace: the snapshot's mounts; the runtime's `Content` over the content
  * route; each client half's adapters. Throws on a half that contributes anything but adapters
  * (commands, views and menus live in the runtime). */
 export function attachWorkspace(
@@ -134,7 +134,7 @@ export function attachWorkspace(
     for (const c of contributions)
       if (c.kind === "adapter") registry.add({ ...c, source: half.id });
   }
-  const workspace = new Workspace({ id: snapshot.id, registry, projects: snapshot.projects });
+  const workspace = new Workspace({ id: snapshot.id, registry, mounts: snapshot.mounts });
   return {
     snapshot,
     registry,
@@ -143,8 +143,8 @@ export function attachWorkspace(
       if (event.type === "resource-changed") workspace.changed(event.uri);
     },
     reset() {
-      for (const project of workspace.projects())
-        for (const resource of project.resources()) workspace.changed(resource.uri);
+      for (const mount of workspace.mounts())
+        for (const resource of mount.resources()) workspace.changed(resource.uri);
     },
   };
 }

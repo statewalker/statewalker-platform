@@ -101,7 +101,7 @@ async function folderOf(workspace: Workspace, uri?: string): Promise<string> {
   if (!picked) {
     const folder = await selection?.folder();
     if (folder) return folder;
-    const first = workspace.projects()[0];
+    const first = workspace.mounts()[0];
     if (!first) throw new Error("No project to create in");
     return first.root;
   }
@@ -230,7 +230,7 @@ export const operations = () => [
             {
               name: "uri",
               label: t("openFile.uri", "URI"),
-              value: `${workspace.projects()[0]?.root ?? "resource://"}/`,
+              value: `${workspace.mounts()[0]?.root ?? "resource://"}/`,
             },
           ],
           choices: [
@@ -380,7 +380,7 @@ export const operations = () => [
         return { uri: moved };
       }
       const source = locate(scope, from);
-      if (source.resource.project !== target.resource.project) {
+      if (source.resource.mount !== target.resource.mount) {
         const [moved] = await transfer(scope, [from], parentUri(target.uri), true, "skip");
         if (!moved) throw new Error(`${from} was not moved`);
         return { uri: moved };
@@ -566,12 +566,11 @@ export const operations = () => [
       const { workspace, runtime } = scope;
       if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(name ?? ""))
         throw new Error(`Mount: a project name of a-z, 0-9 and "-", please (not "${name}")`);
-      if (workspace.projects().some((p) => p.name === name))
-        throw new Error(`"${name}" is mounted`);
+      if (workspace.mounts().some((p) => p.name === name)) throw new Error(`"${name}" is mounted`);
       const at = mountPointOf(mountPoint ?? name);
-      const taken = workspace.projects().find((p) => p.mountPoint === at);
+      const taken = workspace.mounts().find((p) => p.mountPoint === at);
       if (taken) throw new Error(`"${at}" is the mount point of ${taken.title}`);
-      await runtime.addProject({
+      await runtime.addMount({
         name,
         ...(title ? { title } : {}),
         ...(mountPoint ? { mountPoint: at } : {}),
@@ -583,7 +582,7 @@ export const operations = () => [
         },
       });
       await selectionOf(workspace)?.refresh();
-      return { projects: workspace.projects().map((p) => p.name) };
+      return { projects: workspace.mounts().map((p) => p.name) };
     },
     "Mount a project",
   ),
@@ -592,14 +591,14 @@ export const operations = () => [
     EditMount,
     async (scope, { name, title, mountPoint }) => {
       const { workspace, runtime } = scope;
-      const before = workspace.project(name);
+      const before = workspace.mount(name);
       const at = mountPoint === undefined ? before.mountPoint : mountPointOf(mountPoint);
       const from = before.root;
-      await runtime.updateProject(name, {
+      await runtime.updateMount(name, {
         ...(title === undefined ? {} : { title: title.trim() || name }),
         ...(mountPoint === undefined ? {} : { mountPoint: at }),
       });
-      const after = workspace.project(name);
+      const after = workspace.mount(name);
       if (after.root !== from) {
         await selectionOf(workspace)?.moved(from, after.root);
         await followEditors(workspace, from, after.root);
@@ -614,9 +613,8 @@ export const operations = () => [
     Unmount,
     async (scope, { name: given, uri, confirm = true }) => {
       const { workspace, runtime } = scope;
-      const name = given ?? (uri ? workspace.resource(uri).project.name : "");
-      if (!workspace.projects().some((p) => p.name === name))
-        throw new Error(`No project "${name}"`);
+      const name = given ?? (uri ? workspace.resource(uri).mount.name : "");
+      if (!workspace.mounts().some((p) => p.name === name)) throw new Error(`No project "${name}"`);
       if (confirm) {
         const t = await textsOf(workspace);
         const answer = await workspace.require(Workbench).ask({
@@ -630,15 +628,14 @@ export const operations = () => [
             { id: "cancel", label: t("dialog.cancel", "Cancel") },
           ],
         });
-        if (answer.choice !== "unmount")
-          return { projects: workspace.projects().map((p) => p.name) };
+        if (answer.choice !== "unmount") return { projects: workspace.mounts().map((p) => p.name) };
       }
-      const mounted = workspace.project(name).root;
+      const mounted = workspace.mount(name).root;
       await closeEditors(workspace, mounted);
-      await runtime.removeProject(name);
+      await runtime.removeMount(name);
       await selectionOf(workspace)?.removed([mounted]);
       await selectionOf(workspace)?.refresh();
-      return { projects: workspace.projects().map((p) => p.name) };
+      return { projects: workspace.mounts().map((p) => p.name) };
     },
     "Unmount",
   ),

@@ -23,7 +23,7 @@ const locate = (workspace: Workspace, uri: string) => {
   const resource = workspace.resource(uri);
   return {
     resource,
-    files: resource.project.require(ProjectFiles).files,
+    files: resource.mount.require(ProjectFiles).files,
     path: `/${resource.path}`,
   };
 };
@@ -81,7 +81,7 @@ export const commands = () => [
       return {
         uri,
         exists: true as const,
-        name: resource.path.split("/").pop() || resource.project.name,
+        name: resource.path.split("/").pop() || resource.mount.name,
         kind: stats.kind,
         ...(stats.kind === "file"
           ? { size: stats.size, mimeType: resource.mime, mtime: stats.lastModified }
@@ -97,14 +97,14 @@ export const commands = () => [
       if (!uri)
         return {
           entries: workspace
-            .projects()
+            .mounts()
             .map((p): Entry => ({ uri: p.root, name: p.title, kind: "directory" })),
         };
       const { resource, files, path } = locate(workspace, uri);
       const base = uri.replace(/\/$/, "");
       const entries: Entry[] = [];
       for await (const e of files.list(path)) {
-        const child = resource.project.resource(e.path.slice(1));
+        const child = resource.mount.resource(e.path.slice(1));
         entries.push({
           uri: `${base}/${e.name}`,
           name: e.name,

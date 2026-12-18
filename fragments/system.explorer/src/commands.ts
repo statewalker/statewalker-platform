@@ -108,7 +108,7 @@ export const commands = () => [
       if (!view) await showExplorer(workspace);
       await views.update(view?.id ?? EXPLORER_VIEW, {
         expanded: [],
-        closed: view?.params.root ? [view.params.root] : workspace.projects().map((p) => p.root),
+        closed: view?.params.root ? [view.params.root] : workspace.mounts().map((p) => p.root),
       });
       return { ok: true as const };
     },
@@ -153,7 +153,7 @@ export const commands = () => [
   command(
     NewPanel,
     async ({ workspace }, { uri }) => {
-      const folder = uri ? locate(workspace, uri).uri : (workspace.projects()[0]?.root ?? "");
+      const folder = uri ? locate(workspace, uri).uri : (workspace.mounts()[0]?.root ?? "");
       return { surfaceId: await openPanel(workspace, folder) };
     },
     "New File Panel",

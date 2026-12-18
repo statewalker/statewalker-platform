@@ -133,18 +133,18 @@ function folderSafe(
 export function locate(at: Acting, uri: string): Located {
   const workspace = workspaceOf(at);
   const resource = workspace.resource(uri.replace(/\/+$/, ""));
-  const files = resource.project.require(ProjectFiles).files;
+  const files = resource.mount.require(ProjectFiles).files;
   const caller = at instanceof Workspace ? undefined : at.caller;
   return {
-    uri: resource.path ? resource.uri : resource.project.root,
+    uri: resource.path ? resource.uri : resource.mount.root,
     resource,
     files: caller
-      ? guard(files, resource.project.root, workspace.require(Access).of({ caller }), (uri) =>
+      ? guard(files, resource.mount.root, workspace.require(Access).of({ caller }), (uri) =>
           workspace.require(Access).assert(uri, "write", { caller }),
         )
       : files,
     path: `/${resource.path}`,
-    name: resource.path.split("/").pop() || resource.project.name,
+    name: resource.path.split("/").pop() || resource.mount.name,
   };
 }
 
@@ -242,7 +242,7 @@ export async function transfer(
     if (isRoot(from)) throw new Error(`${from.uri} is a project's root`);
     const kind = await kindOf(from);
     if (!kind) throw new Error(`No ${from.uri}`);
-    const sameProject = from.resource.project === folder.resource.project;
+    const sameProject = from.resource.mount === folder.resource.mount;
     if (kind === "directory" && sameProject && `${folder.path}/`.startsWith(`${from.path}/`))
       throw new Error(
         t("error.intoItself", "Cannot put {name} inside itself", { name: from.name }),

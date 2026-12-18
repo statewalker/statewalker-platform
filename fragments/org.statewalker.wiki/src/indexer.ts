@@ -30,7 +30,7 @@ const isDot = (name: string) => name.startsWith(".");
 /** The wikis: every top-level folder of every project, but dot folders. */
 export async function wikisOf(workspace: Workspace): Promise<WikiRef[]> {
   const found: WikiRef[] = [];
-  for (const project of workspace.projects()) {
+  for (const project of workspace.mounts()) {
     const files = project.get(ProjectFiles)?.files;
     if (!files) continue;
     const root = project.root.replace(/\/+$/, "");
