@@ -279,12 +279,19 @@ export interface CodeEditor {
   dispose(): void;
 }
 
+/** What an editing fragment adds to the editor: its own CodeMirror extensions (a language
+ * service's completions, problems and hover), after the editor's own. */
+export interface CodeEditorOptions {
+  extensions?: readonly Extension[];
+}
+
 /** A CodeMirror editor in `parent` holding `text`, in `language`'s mode. */
 export function createCodeEditor(
   parent: HTMLElement,
   text: string,
   language: EditorLanguage,
   callbacks: { onChange(text: string): void; onSave?(): void; onCursor?(line: number): void },
+  options: CodeEditorOptions = {},
 ): CodeEditor {
   const listener = EditorView.updateListener.of((update) => {
     if (update.docChanged && !update.transactions.some((tr) => tr.annotation(remote)))
@@ -333,6 +340,7 @@ export function createCodeEditor(
         language.id === "markdown" ? EditorView.lineWrapping : [],
         theme,
         listener,
+        ...(options.extensions ?? []),
       ],
     }),
   });
