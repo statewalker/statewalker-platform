@@ -43,6 +43,11 @@ and the JSON Schema of its input. Every key is built from the id.
 and add, never clear. `access: "read"` lets a viewer run a command; the default is `write`, for
 editors and the owner.
 
+The copied files still use hello's tokens, so empty them before going on: `src/index.ts` becomes
+`defineFragment({ id: ID, version: "1.0.0", title: "Todos", requires: [L10n, Views], contributes: () => [] })`,
+`commands.ts`, `views.ts`, `server.ts` and `client.ts` lose hello's code, and hello's tests go
+(the next step writes yours). The package then loads, and does nothing yet.
+
 ## 3. Test it through its commands, first
 
 A fragment is tested the way everyone uses it: through its commands, on a small application of
@@ -120,7 +125,8 @@ checks that the three languages hold every key.
 The README is also the fragment's page on this site. It follows
 [the module template](https://github.com/statewalker/statewalker-platform/blob/main/docs/module-readme.md):
 a paragraph saying what the fragment is for, then Provides, Requires, Use (with an example), Test
-and Layer. `pnpm run docs` fills in the generated parts (the commands, views, settings, and which
+and Layer. Add its rows to [`docs/modules.md`](/modules/) (the fragments table, and the
+sidecars table for `<id>.l10n`): a test fails on a fragment it does not name. `pnpm run docs` fills in the generated parts (the commands, views, settings, and which
 modules it builds on) from the code, and `pnpm run map` updates the repository's map.
 
 ```sh
@@ -134,7 +140,8 @@ pnpm run test:repo
 
 An application is a list of fragments, in a folder of `apps/`. Copy
 [`apps/template`](/modules/apps/template/), list the fragment in `application.ts`, and open its
-view at start with `layout`:
+view at start with `layout`. Add it and its `.l10n` sidecar to `catalog.ts` and to the
+application's `package.json` dependencies (`"workspace:^"`), then `pnpm install`.
 
 ```ts src="apps/template/application.ts"
 ```
