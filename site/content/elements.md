@@ -1,11 +1,190 @@
 ---
 title: Elements
-description: "The platform's elements and how they talk to each other: core, fragments and commands; workspaces, projects and resources; client and server halves; HTTP and RPC; views and A2UI."
+description: "The parts of the StateWalker Platform and how they meet: core, fragments and commands; workspaces, mounts, projects and resources with their adapters; client and server halves; HTTP and RPC; tokens between fragments; view objects and A2UI; the shadcn/ui page."
 ---
 
-The core is a fixed list of packages; everything else is a fragment. A fragment contributes
-commands, views, settings and menus, and has up to two halves: a server half in its instance's
-Durable Object and a client half in the page.
+This page maps the parts of the platform, each with the code on `main` that shows it. At the end,
+a table says which part to write for a new feature.
 
-This page is being written ([statewalker-root#892](https://github.com/statewalker/statewalker-root/issues/892)).
-Until then, [the modules overview](/modules/) maps every package, fragment and application.
+| Part | What it is |
+| --- | --- |
+| **Core** | ten packages every application needs: the model, access, the app runtime, the edge, the hosts, the page |
+| **Fragment** | a feature: one object made with `defineFragment` |
+| **Application** | a list of fragments, as data; a **catalog** is what a host can run |
+| **Token** | a typed id: an adapter, a command or a view |
+| **Command** | a function behind a command token, run in the app runtime |
+| **Adapter** | an object a fragment provides for a token, at a level |
+| **Workspace, mount, project, resource** | the handles adapters attach to |
+| **Server half** | a fragment's methods in its own Durable Object, with its storage |
+| **Client half** | a fragment's module in the page: tab titles, icons, React components |
+| **View object** | a view's state in the runtime, drawn as an A2UI surface on every connection |
+
+## A fragment
+
+A fragment is one object. This is the hello fragment's: its id and version, its settings and
+their defaults, the tokens it requires, its server half, its client half, and what it
+contributes.
+
+```ts src="fragments/org.statewalker.hello/src/index.ts"
+```
+
+Every key a fragment contributes starts with its id: the command `org.statewalker.hello/greet`,
+the view type `org.statewalker.hello/hello`, the setting `org.statewalker.hello/greeting`. The
+kernel refuses a fragment that contributes under another id. A fragment's English texts are
+inline; other languages are a **sidecar**, a fragment of translations only, named
+`<id>.l10n`.
+
+## Commands
+
+A command token names a command and types it: its arguments, its result, and who may reach it.
+
+- `access`: the level a caller needs, `"read"` or (by default) `"write"`.
+- `expose`: who else may call it. `"agent"` lets an agent's narrowed token run it, `"mcp"` makes
+  it a tool on the runtime's MCP server, `"http"` serves it at `commands/<id>`.
+- `input`: a JSON Schema of its arguments, checked for tools and HTTP calls, and shown to agents.
+- `http`: a route of its own, `{ method, path }`, served under the runtime's prefix at
+  `http/<fragment id>/<path>`.
+
+Any member of a runtime may run any command their level allows through the JSON API
+(`api/run`); an exposure adds a door, never more access. The runtime describes every door a
+caller may use in its OpenAPI document, filtered by that caller's token.
+
+## Workspaces, mounts, projects and resources
+
+Each app runtime has one **workspace**, `workspace://<user>/<name>`. Under it:
+
+- a **mount** is where a storage attaches: a directory, the browser's OPFS, an S3 bucket, a
+  SQLite database. Its files are **resources**, `resource://<mount point>/<path>`, each with a
+  MIME type from its extension.
+- a **project** is a folder holding `.project/manifest.json`, or one the runtime's configuration
+  declares; it is addressed `project://<name>`, and a resource knows its project
+  (`resource.project`). The `system.files` fragment finds projects and answers the kernel's
+  `Projects` adapter; its `ProjectChanges` adapter is the stream of their files' changes.
+
+Fragments attach **adapters** to these handles. A provider says the level (`workspace`, `mount`,
+`project` or `resource`), optionally the MIME types, and how to create the adapter. The Markdown
+fragment, for one, provides an `Outline` at the resource level for `text/markdown`, whose
+`headings()` reads the file's headings
+([`fragments/org.statewalker.markdown/src/adapters.ts`](https://github.com/statewalker/statewalker-platform/blob/main/fragments/org.statewalker.markdown/src/adapters.ts)).
+The two fragments below show a provider in full.
+
+Any fragment can then ask `resource.get(Outline)`. Lookup tries the handle's providers by
+priority, then its parent's: a resource's parent is its mount, and a mount's is the workspace.
+
+## Server and client halves
+
+A fragment has up to two halves besides its contributions:
+
+- its **server half**, `defineServer({ method(ctx, ...args) })`, runs in the fragment's own
+  Durable Object, one per app runtime. `ctx` gives its storage (`kv`, SQL tables, `files(spec)`),
+  an access check for URIs, an alarm, and events to its runtime. Arguments and results are
+  cloned, as RPC requires. ([Architecture](/architecture/#three-kinds-of-object) shows hello's.)
+- its **client half** is a module the page loads from the runtime. It names its views' tabs, and
+  registers React components where a view needs more than A2UI's building blocks. Hello's is the
+  smallest there is:
+
+```ts src="fragments/org.statewalker.hello/src/client.ts"
+```
+
+The contributions themselves (commands, adapters, view types, settings, menus) run in the app
+runtime, not in either half.
+
+## HTTP and RPC
+
+From outside, everything is HTTP, through the edge, under `/runtimes/<user>/<name>/`: the JSON
+API (`api/<method>`), MCP (`mcp`), the OpenAPI document (`.well-known/openapi.json`), exposed
+commands, fragments' own routes, files' content, and WebSockets for live views. Inside, the three
+Durable Objects call each other by RPC, and only along fixed lines: the edge calls the runtime,
+the runtime calls instances and profiles, an instance calls its runtime back.
+
+## Between fragments
+
+Fragments never import each other's code, and never call each other's instances. A fragment
+publishes a **contract**, its `api.ts`: tokens and types, no implementation. Another fragment
+imports the contract, names the tokens it needs in `requires`, and asks the workspace. The app
+runtime answers with whichever fragment provides the token, and refuses to assemble when none
+does.
+
+Below is a complete pair, compiled against `main`. The greeter provides `Greeter`; the welcome
+fragment requires it, keeps a count in its server half, and offers a command. `assemble` does what
+the app runtime does on each wake, minus the Durable Objects: one registry, one workspace, every
+fragment's contributions, and the check of what each requires.
+
+```ts src="site/lib/two-fragments.ts"
+```
+
+It runs in this tab:
+
+```js cell
+import { assemble, greeter, Welcome, welcome } from "@site/lib/two-fragments.ts";
+
+const { runtime } = assemble([greeter, welcome]);
+const first = await runtime.run(Welcome, { name: "Ada" });
+const second = await runtime.run(Welcome, { name: "Bob" });
+let refused = "";
+try {
+  assemble([welcome]); // the welcome fragment alone
+} catch (error) {
+  refused = error.message;
+}
+display(html`<table>
+  <thead><tr><th>Run</th><th>Answer</th></tr></thead>
+  <tbody>
+    <tr><td><code>welcome</code> Ada</td><td><code>${JSON.stringify(first)}</code></td></tr>
+    <tr><td><code>welcome</code> Bob</td><td><code>${JSON.stringify(second)}</code></td></tr>
+    <tr><td>without the greeter</td><td>${refused}</td></tr>
+  </tbody>
+</table>`);
+```
+
+When several fragments provide one token, the token is an **extension point**: a fragment can
+list every provider. The notes fragment's view lists every `NoteActions` provider as a button;
+`org.statewalker.notes-export` adds Export by providing one, and requires `Notes` to read them
+([its source](https://github.com/statewalker/statewalker-platform/blob/main/fragments/org.statewalker.notes-export/src/index.ts)).
+
+## Views and A2UI
+
+A view's state lives in the app runtime, as a **view object**: its fields (what the user types),
+its data, and actions. Its fragment describes it once, as A2UI components, the declarative UI
+format agents and pages both read. Every connection to the runtime gets the same surface: two
+tabs, a phone, a test, an agent. A field typed in one shows in the others.
+
+```ts src="fragments/org.statewalker.hello/src/views.ts"
+```
+
+The [Why](/why/) page opens this view on a connection in your tab, types a name and presses
+Greet, with no page drawing it.
+
+## The page: shadcn/ui, Tailwind and React
+
+The platform's page, `@statewalker/core.workbench.view-shadcn`, draws every surface the runtime
+sends, in a workbench of docked panels (a stack on a phone), with the platform's menus, dialogs
+and notifications. It is built with React, Tailwind CSS v4 and shadcn/ui, whose components come
+from one package, `@statewalker/ui.view.shadcn`. An application's page is one call:
+
+```tsx src="apps/template/web/main.tsx"
+```
+
+A fragment whose views are all A2UI needs no React. One that needs a component A2UI lacks, such
+as an editor, writes it in its `client/` folder with `ui.view.shadcn`, registers it in its client
+half, and places it in a view by name. Only `client/` folders and `packages-react/` may use React;
+a lint rule keeps it out of everything else.
+
+## Which part do I write?
+
+| To add | Write |
+| --- | --- |
+| a feature | a fragment in `fragments/<id>/`, from [`org.statewalker.hello`](/modules/fragments/org.statewalker.hello/) |
+| its contract, for other fragments | `src/api.ts`: its `ID`, tokens and types |
+| an action for people, agents or HTTP | a command token (`expose`, `input`, `http`) and its `command(...)` |
+| a capability other fragments use | an adapter token and a `provide(...)` at its level |
+| a use of another fragment's feature | its token in `requires`, and `workspace.require(Token)` |
+| data kept per runtime | server half methods over `ctx.kv` or SQL tables |
+| something on screen | a view type (A2UI) and a command that opens it; a client half for its tab |
+| a component A2UI cannot draw | a React component in `client/`, on `ui.view.shadcn` |
+| texts in other languages | a `<id>.l10n` sidecar |
+| tests | a test application with `testApplication`, driven through commands |
+| an application that has it | its id in `application.ts`, the fragment in `catalog.ts` |
+
+You never write routing, sign-in, access checks, storage plumbing, settings storage or the view
+transport: they are the platform's.

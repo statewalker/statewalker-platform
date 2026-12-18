@@ -1,12 +1,145 @@
 ---
 title: Architecture
-description: "How the StateWalker Platform is built on Durable Objects: the runtime, fragment-instance and profile cells, their RPC and their storage."
+description: "How the StateWalker Platform is built on Durable Objects: the app runtime, one instance per fragment, the profile, their RPC and their storage, and what the platform does so that fragments hold only their feature's logic."
 ---
 
-The app runtime is three kinds of Durable Object: one runtime cell per application, one cell per
-fragment instance, one per profile. A fragment's server half lives in its instance's cell, keeps
-its data in that cell's storage, and is reached over RPC.
+The platform is built on **Durable Objects**, the model Cloudflare introduced for Workers. A
+Durable Object is an object with a name. Wherever it runs, there is one live copy per name. It
+handles one call at a time, keeps its own SQLite storage, and other code reaches it by name over
+RPC. It sleeps when idle and wakes on the next call, with its storage where it left it.
 
-This page is being written ([statewalker-root#892](https://github.com/statewalker/statewalker-root/issues/892)).
-Until then, [`core.app-runtime`](/modules/core/core.app-runtime/) and
-[`core.kernel`](/modules/core/core.kernel/) describe the pieces.
+That gives the platform three things at once: **isolation** (an object's storage is its own),
+**persistence** (storage survives sleep, restarts and moves) and **RPC** (calls between objects,
+whose arguments and results are cloned, never shared).
+
+## Three kinds of object
+
+Every application runs on three Durable Object classes, the same on every host:
+
+| Object | Named | One per | Holds |
+| --- | --- | --- | --- |
+| **App runtime** | `<user>/<name>`, e.g. `alice/template` | runtime: a user's copy of an application | its configuration (application, mounts, projects, access list, rules), its settings, the view hub's state |
+| **Fragment instance** | `<user>/<name>/<fragment id>` | fragment with a server half, per runtime | the fragment's own data: a key-value store and SQL tables |
+| **Profile** | the user's (or team's) name | user | user settings, the user's runtimes, the sealed vault |
+
+The app runtime is the hub. On each wake it loads the application's fragments, runs their
+contributions (commands, adapters, views, settings) into one registry, and serves every request:
+the page's, an agent's, another program's. A **fragment instance** is created the first time its
+fragment calls its server half, and only its own app runtime calls it.
+
+Here is the template application in this tab again. It greets twice, lists the objects awake,
+puts them all to sleep, and reads the count back.
+
+```js cell
+import { startTabHost } from "@site/lib/tab-host.ts";
+import { CountGreetings, Greet } from "@statewalker/fragment.hello/api";
+
+const host = await startTabHost();
+const RT = "alice/template";
+const run = (command, args = {}) => host.api("runtime", RT, "run", command.id, args);
+
+await host.api("runtime", RT, "create", {
+  id: RT,
+  owner: "alice",
+  application: "org.statewalker.app.template",
+});
+await run(Greet, { name: "Ada" });
+await run(Greet, { name: "Bob" });
+const before = host.awake();
+await host.restart(); // every object sleeps; only storage is left
+const asleep = host.awake();
+const after = await run(CountGreetings);
+const woken = host.awake();
+display(html`<table>
+  <thead><tr><th>Step</th><th>Objects awake</th></tr></thead>
+  <tbody>
+    <tr><td>after two greetings</td><td>${before.map((k) => html`<code>${k}</code><br>`)}</td></tr>
+    <tr><td>after the sleep</td><td>${asleep.length ? asleep.join(", ") : "none"}</td></tr>
+    <tr><td>after <code>greetings</code>: <code>${JSON.stringify(after)}</code></td><td>${woken.map((k) => html`<code>${k}</code><br>`)}</td></tr>
+  </tbody>
+</table>`);
+```
+
+The count survives because the hello fragment keeps it in its instance's storage. This is its
+whole server half:
+
+```ts src="fragments/org.statewalker.hello/src/server.ts"
+```
+
+The command that calls it runs in the app runtime. `f.server.greet(who)` is an RPC call to the
+fragment's instance; `f.setting(…)` and `Views` are the platform's, answered by the runtime itself:
+
+```ts src="fragments/org.statewalker.hello/src/commands.ts"
+```
+
+## Who calls whom
+
+- **The edge** is the one HTTP entry of every host (`@statewalker/core.edge`). It checks the
+  caller's token, then calls the app runtime's `entry` (requests) or `admit` (live connections).
+  Everything of a runtime is under `/runtimes/<user>/<name>/`: the JSON API, MCP, the OpenAPI
+  description, commands exposed over HTTP, a fragment's own routes, the content of files.
+- **The app runtime** authorizes each call, runs the command, and calls fragment instances
+  (`invoke`) and the profile (settings, vault). It filters every reply by what the caller may read.
+- **A fragment instance** calls only its app runtime, to check access to a URI or to emit an
+  event. It never calls another fragment's instance.
+- **The profile** calls nobody.
+
+Fragments meet in the app runtime, not between objects. A fragment that needs another's feature
+asks the workspace for a typed token, and the runtime answers with whatever fragment provides it
+([Elements](/elements/#between-fragments)). Each Durable Object answers one method,
+`call(method, args)`, and checks it against a fixed list of what the edge, other objects, or a
+debug run may call ([`rpc.ts`](https://github.com/statewalker/statewalker-platform/blob/main/packages/core.app-runtime/src/rpc.ts)).
+
+## What the platform does, so fragments don't
+
+| The platform | Where |
+| --- | --- |
+| Hosting: the same Worker on every host | `core.host.*`, `core.app-runtime` |
+| Routing: one prefix per runtime, the JSON API, MCP, OpenAPI, HTTP routes | `core.edge`, the app runtime |
+| Storage: each object's SQLite; files through mounts (a directory, OPFS, S3, SQLite) | `core.app-runtime`, `system.files`, `system.s3` |
+| Access: Biscuit tokens, roles, path rules, agents narrowed to their user | `core.access`, the app runtime |
+| Settings: project, mount, workspace, user, application, fragment default | the app runtime, the profile |
+| Languages: every text by key, translations in sidecar fragments | `system.l10n` |
+| Views: view objects, their A2UI surfaces, one hub per runtime | the app runtime, `core.kernel/a2ui` |
+| The page: workbench, docking, dialogs, notifications | `core.workbench.view-shadcn`, `system.workbench` |
+
+A fragment holds its feature: its contract (tokens), its commands and adapters, its view types,
+and its server half's data. The hello fragment is about 200 lines of source and runs on six
+hosts.
+
+## A plugin design that scales
+
+This is the shape of the plugin platforms people know, such as Visual Studio Code and Eclipse:
+a small core, features as plugins, contributions to shared extension points, and contracts
+between plugins as typed interfaces. What changes is underneath. A plugin's state lives in a
+Durable Object of its own, per user and application. So the platform scales by object, as Durable
+Objects do, and the same plugin runs wherever the objects can run.
+
+On Cloudflare, each fragment with a server half becomes a Worker of its own, which the runtime's
+Worker reaches through a service binding. On every other host, one Worker holds all three classes.
+
+## The packages
+
+The core is a fixed list: what every application needs and no fragment can provide.
+
+| Package | Is |
+| --- | --- |
+| [`core.kernel`](/modules/core/core.kernel/) | the model: fragments, tokens, the registry, the workspace, A2UI |
+| [`core.access`](/modules/core/core.access/) | Biscuit tokens and the authorizer |
+| [`core.app-runtime`](/modules/core/core.app-runtime/) | the three Durable Objects, their RPC, the view hub |
+| [`core.edge`](/modules/core/core.edge/) | the one HTTP entry: sign-in, the token check, MCP, WebSockets |
+| [`core.host.node`](/modules/core/core.host.node/), [`core.host.workerd`](/modules/core/core.host.workerd/), [`core.host.browser`](/modules/core/core.host.browser/) | one host seam per runtime |
+| [`core.page.browser`](/modules/core/core.page.browser/) | the page's runtime, without React |
+| [`core.workbench.view-shadcn`](/modules/core/core.workbench.view-shadcn/), [`ui.view.shadcn`](/modules/core/ui.view.shadcn/) | the page's renderer and its shadcn/ui kit |
+
+Everything else is a fragment ([Modules](/modules/)).
+
+## Long-running work
+
+Some work outlives a request: a build, an import, an agent's long task. The platform has decided
+how these run: as Workflows, Cloudflare's durable steps, started by a fragment and listed by the
+runtime (statewalker-root ADR `2026-12-18-jobs-as-workflows`). That is not built on `main` yet.
+Today the one fragment with long work, the build system, runs its builds in the app runtime, one
+at a time per builder and project, and moves to Workflows when they land.
+
+Next: [where it runs](/runs-everywhere/).
