@@ -7,7 +7,7 @@
 import { defineFragment, Views } from "@statewalker/core.kernel";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { ID } from "./api.js";
+import { ID, PROBLEMS_PANEL } from "./api.js";
 import { commands, menus } from "./commands.js";
 import { views } from "./views.js";
 
@@ -16,5 +16,7 @@ export default defineFragment({
   version: "1.0.0",
   title: "Build",
   requires: [L10n, ProjectFiles, Views],
+  // its client half: the Problems view's panel (client/client.tsx)
+  client: { source: "../client/client.tsx", components: [PROBLEMS_PANEL] },
   contributes: () => [...commands(), ...menus(), ...views()],
 });

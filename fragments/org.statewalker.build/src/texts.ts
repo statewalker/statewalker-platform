@@ -30,3 +30,13 @@ export const TEXTS = {
   "severity.error": "Error",
   "severity.warning": "Warning",
 } as const;
+
+/** The notifications' texts (the runtime's, in the workspace's language): `{builder}` the
+ * builder's title, `{count}` the errors (one, other). */
+export const NOTICES = {
+  "notify.failed": "{builder}: the build failed",
+  "notify.failed.one": "{builder}: the build failed (1 error)",
+  "notify.failed.other": "{builder}: the build failed ({count} errors)",
+  "notify.ok": "{builder}: the build succeeded",
+  "notify.problems": "Problems",
+} as const;
