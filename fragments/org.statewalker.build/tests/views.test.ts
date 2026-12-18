@@ -52,11 +52,11 @@ test("a member's Problems view: theirs alone, filled as them, stale as builds mo
       builder: UPPER,
       state: "failed",
       errors: 1,
-      problems: 2,
+      problems: 1,
     }),
   );
-  // the count is the build's (secret/ is left out: hidden from bob, a warning); the list is
-  // what bob may read
+  // the count, like the list, is what bob may read: secret/ is left out (a warning about a path
+  // hidden from him, not counted for him, #373)
   expect(paths(model)).toEqual(["a.txt"]);
   expect(model.problems[0]).toEqual(
     expect.objectContaining({ project: SITE, line: 1, column: 4, message: "an ERROR" }),

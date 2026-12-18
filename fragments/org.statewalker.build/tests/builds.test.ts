@@ -365,7 +365,8 @@ test("in the build's own folder, a build never overwrites or removes a file it d
     (await app.ok<{ problems: ProjectProblem[] }>(token, ListProblems, { project: "site" }))
       .problems;
   await until(async () => (await problemsOf(app.alice)).length > 0);
-  expect((await status(app, app.bob))[0]?.state).toBe("ok");
+  expect((await status(app, app.bob))[0]).toMatchObject({ state: "ok", problems: 0, errors: 0 });
+  expect((await status(app))[0]).toMatchObject({ problems: 1, errors: 0 });
   expect(await text(app, `${SITE}/build/q3.txt`)).toBe("alice's\n");
   expect(await problemsOf(app.alice)).toEqual([
     expect.objectContaining({
@@ -443,6 +444,23 @@ test("Clean right after the output moved removes nothing of the new folder that 
   );
   await app.ok(app.alice, CleanBuild, { project: "site" });
   expect(await text(app, `${SITE}/docs/a.txt`)).toBe("never built\n");
+});
+
+test("a glob rule from the mount on, set after a build, takes the narrowed output away too (#367)", async () => {
+  const app = await project();
+  await app.write(app.alice, `${SITE}/secret/x.txt`, "for alice only\n");
+  await app.ok(app.alice, Build, { project: "site" });
+  expect(await text(app, `${SITE}/build/secret/x.txt`)).toBe("FOR ALICE ONLY\n");
+  await app.h.api("runtime", "alice/build", "setRules", [
+    { path: "resource://*/site/secret/**", mode: "hidden", user: "bob" },
+  ]);
+  await until(
+    async () =>
+      !(await exists(app, `${SITE}/build/secret/x.txt`)) &&
+      (await exists(app, `${SITE}/build/a.txt`)),
+  );
+  await until(async () => (await status(app))[0]?.state === "ok");
+  expect(await exists(app, `${SITE}/build/secret/x.txt`)).toBe(false);
 });
 
 test("a rule set after a build takes the narrowed source's output away without another build (#367)", async () => {
