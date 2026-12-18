@@ -21,7 +21,7 @@ The fragment `org.statewalker.assistant`: agent sessions on a fake model, whose 
 
 ## Use
 
-The assistant application (`apps/platform-model/apps/assistant.ts`) includes it. A tool call runs as the user who sent the text, limited to agent-exposed commands and the policy. Agents outside the runtime keep reaching it over MCP with their own attenuated tokens.
+The assistant application (`apps/assistant/application.ts`) includes it. A tool call runs as the user who sent the text, limited to agent-exposed commands and the policy. Agents outside the runtime keep reaching it over MCP with their own attenuated tokens.
 
 ## Test
 
