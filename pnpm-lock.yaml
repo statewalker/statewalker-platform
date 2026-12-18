@@ -141,6 +141,15 @@ catalogs:
     '@statewalker/httpeers-share':
       specifier: ^0.10.2
       version: 0.10.2
+    '@statewalker/indexer-api':
+      specifier: ^0.1.5
+      version: 0.1.5
+    '@statewalker/indexer-fulltext':
+      specifier: ^0.1.6
+      version: 0.1.6
+    '@statewalker/indexer-sqlite':
+      specifier: ^0.4.0
+      version: 0.4.0
     '@statewalker/vcs-commands':
       specifier: ^0.23.1
       version: 0.23.1
@@ -2125,6 +2134,113 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.0.3(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
+  fragments/org.statewalker.search:
+    dependencies:
+      '@statewalker/core.kernel':
+        specifier: workspace:^
+        version: link:../../packages/core.kernel
+      '@statewalker/core.workbench.view-shadcn':
+        specifier: workspace:^
+        version: link:../../packages-react/core.workbench.view-shadcn
+      '@statewalker/db-sqlite-do':
+        specifier: 'catalog:'
+        version: 0.1.4
+      '@statewalker/indexer-api':
+        specifier: 'catalog:'
+        version: 0.1.5
+      '@statewalker/indexer-fulltext':
+        specifier: 'catalog:'
+        version: 0.1.6
+      '@statewalker/indexer-sqlite':
+        specifier: 'catalog:'
+        version: 0.4.0
+      '@statewalker/system.files':
+        specifier: workspace:^
+        version: link:../system.files
+      '@statewalker/system.l10n':
+        specifier: workspace:^
+        version: link:../system.l10n
+      '@statewalker/ui.view.shadcn':
+        specifier: workspace:^
+        version: link:../../packages-react/ui.view.shadcn
+      '@statewalker/webrun-files':
+        specifier: 'catalog:'
+        version: 0.12.1
+      '@statewalker/webrun-views':
+        specifier: 'catalog:'
+        version: 0.3.0
+      '@statewalker/webrun-views-react':
+        specifier: 'catalog:'
+        version: 0.5.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+    devDependencies:
+      '@statewalker/core.access':
+        specifier: workspace:^
+        version: link:../../packages/core.access
+      '@statewalker/core.app-runtime':
+        specifier: workspace:^
+        version: link:../../packages/core.app-runtime
+      '@statewalker/core.host.node':
+        specifier: workspace:^
+        version: link:../../packages/core.host.node
+      '@statewalker/system.workbench':
+        specifier: workspace:^
+        version: link:../system.workbench
+      '@testing-library/react':
+        specifier: 'catalog:'
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.4
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: 'catalog:'
+        version: 19.3.0(@types/react@19.3.0)
+      jsdom:
+        specifier: 'catalog:'
+        version: 31.0.1(@noble/hashes@2.4.0)
+      react:
+        specifier: 'catalog:'
+        version: 19.3.1
+      react-dom:
+        specifier: 'catalog:'
+        version: 19.3.1(react@19.3.1)
+      rimraf:
+        specifier: 'catalog:'
+        version: 6.1.5
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.3(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
+  fragments/org.statewalker.search.l10n:
+    dependencies:
+      '@statewalker/core.kernel':
+        specifier: workspace:^
+        version: link:../../packages/core.kernel
+      '@statewalker/fragment.search':
+        specifier: workspace:^
+        version: link:../org.statewalker.search
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.4
+      rimraf:
+        specifier: 'catalog:'
+        version: 6.1.5
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
 
   fragments/org.statewalker.tally:
     dependencies:
@@ -6424,6 +6540,9 @@ packages:
     resolution: {integrity: sha512-mYc6O3TRhziSfiJB/lW33Ei/5HiYnCHZ5XVZgZhPZH9AMpZB7ohQJSUAJRy60xIoxjNCTzLtlC/43VceQ4mU+Q==}
     engines: {node: '>=22.13'}
 
+  '@statewalker/db-sqlite-index@0.1.4':
+    resolution: {integrity: sha512-RX+Lg8rzZQZDXMGZLzv8jAGKVWxP1X+YRtMMPUt2a8mXoE2Ed5Wu8cf1ztWyfbPR5SrcM9PvzTi9GH4OXjhmdQ==}
+
   '@statewalker/db-sqlite@0.1.4':
     resolution: {integrity: sha512-Dao18BELfACyjXwlzHLzBSB7mJPGWwYb8xM2rFfTeYR5aVsn4nqie9zchKNhvSrVWspc3fWo9kbnY+MSt27n+A==}
 
@@ -6498,6 +6617,24 @@ packages:
 
   '@statewalker/httpeers-share@0.10.2':
     resolution: {integrity: sha512-/6erQSeStLblW6UB8l66b31QTODoxOiVPWR9HGOwP7kQucwoea/qGEcZ0lSSkDTc7I2db6gU0AIxIcuItVsSsw==}
+
+  '@statewalker/indexer-api@0.1.5':
+    resolution: {integrity: sha512-tHI2TUYhr9DssFC3C7EWLP4ZDk1NSoK5nEwM8XJJx+yIKZN5Rrp3KmwRvqO9dN9OimhfjE/hkj/Y3deEZvL7Uw==}
+
+  '@statewalker/indexer-core@0.4.0':
+    resolution: {integrity: sha512-aoacO9/wMGBCCQFA0ZHBxQVBCIRLOaHh50BWlWm9w5JhCvKiZLEvlWlLGLSJ5I0yuQvUxzFAspINScTO3zkcHw==}
+
+  '@statewalker/indexer-fulltext@0.1.6':
+    resolution: {integrity: sha512-zDLvig3WLax7QcMzHAVXpfqPFo+QrTo5SZLLwUk5BG4j/pRcGMURmRcF6seYPnzonyOq0ddof3MOnmFiIhCIbg==}
+
+  '@statewalker/indexer-ngram@0.2.0':
+    resolution: {integrity: sha512-ZoKbhaWZNqt4INvts2liM9dAx4WuxijU880AHTMVJzDJcmFHQU0X9+MiPWRjKDYX6jnm/OiENBHQNOwXn6oPlQ==}
+
+  '@statewalker/indexer-sqlite@0.4.0':
+    resolution: {integrity: sha512-5SKE5p4NunrUNjUTqS/LY6tFx5VonETOv9MJBqUBKhn80UjoVvRiPGcQNdK9pjqrTRyS6hU0uBvMlSf+lkkwNA==}
+
+  '@statewalker/indexer-vector@0.1.6':
+    resolution: {integrity: sha512-/ZLcaeF4XnaJXy/+gMS/pRDk7AENMYZpjUJctLXJqS7mUP9tHIKuoUHqspxiXBLCGBAnHNeoviAW5TfvwBCF4A==}
 
   '@statewalker/shared-baseclass@0.1.6':
     resolution: {integrity: sha512-fLyFEgrWwvteFzI+TZPOM/cOPoTXt+TDM3I773t4Lus4U+A2hi/SwecUUlx+ZW9+xByjdMjf+H9+ZQrRU+E0sQ==}
@@ -12810,6 +12947,11 @@ snapshots:
       '@statewalker/db-api': 0.1.7
       '@statewalker/db-sqlite': 0.1.4
 
+  '@statewalker/db-sqlite-index@0.1.4':
+    dependencies:
+      '@statewalker/db-api': 0.1.7
+      '@statewalker/db-sqlite': 0.1.4
+
   '@statewalker/db-sqlite@0.1.4':
     dependencies:
       '@statewalker/db-api': 0.1.7
@@ -12940,6 +13082,39 @@ snapshots:
       - libp2p
       - react-native-webrtc
       - utf-8-validate
+
+  '@statewalker/indexer-api@0.1.5': {}
+
+  '@statewalker/indexer-core@0.4.0':
+    dependencies:
+      '@statewalker/db-sqlite-index': 0.1.4
+      '@statewalker/indexer-api': 0.1.5
+      '@statewalker/indexer-fulltext': 0.1.6
+      '@statewalker/indexer-ngram': 0.2.0
+      '@statewalker/indexer-vector': 0.1.6
+
+  '@statewalker/indexer-fulltext@0.1.6':
+    dependencies:
+      '@statewalker/indexer-api': 0.1.5
+
+  '@statewalker/indexer-ngram@0.2.0':
+    dependencies:
+      '@statewalker/indexer-api': 0.1.5
+
+  '@statewalker/indexer-sqlite@0.4.0':
+    dependencies:
+      '@statewalker/db-api': 0.1.7
+      '@statewalker/db-sqlite': 0.1.4
+      '@statewalker/db-sqlite-index': 0.1.4
+      '@statewalker/indexer-api': 0.1.5
+      '@statewalker/indexer-core': 0.4.0
+      '@statewalker/indexer-fulltext': 0.1.6
+      '@statewalker/indexer-ngram': 0.2.0
+      '@statewalker/indexer-vector': 0.1.6
+
+  '@statewalker/indexer-vector@0.1.6':
+    dependencies:
+      '@statewalker/indexer-api': 0.1.5
 
   '@statewalker/shared-baseclass@0.1.6':
     dependencies:

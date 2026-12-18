@@ -1,0 +1,23 @@
+# @statewalker/fragment.search
+
+The fragment `org.statewalker.search`: full-text search of the projects' files on statewalker-search's indexer, one index per project, fed by the change stream and filtered per caller (statewalker-root#862; ADR projects-natures-builders-and-history, decision 12). The wiki keeps its index here. There is no symbol index: an editor gets symbols from its language service.
+
+## Provides
+
+- Commands, `org.statewalker.search/<local>`. `search` (`{ query, under?, limit?, extensions?, text? }`) returns the blocks that match best, everywhere the caller sees or under a folder, each with its document (`uri`, its `project`, its `path` in it), its `key`, `title`, line range, score and snippet (and its text with `text: true`). `status` (`{ under? }`) lists the indexes with what they hold. Both are exposed to agents and MCP as reads. `reindex` (`{ under?, force? }`) brings the indexes (or the files under a folder) up to date and reports what it added, updated and removed; `block` (`{ uri, key? }`) is a block with its text as the caller may read it. Neither is exposed.
+- The indexes. One per project, a folder with `.project/manifest.json` or a declared one (the kernel's `Projects`), and one per mount for its files outside its projects. A document is split into blocks: Markdown at its headings (`key` the heading's slug), any other text into chunks at blank lines (`p<n>`). Text files are indexed (prose, data and code), never in dot folders or `node_modules`, up to 2 MB a file and 5000 files an index. An index is scanned when first used while the runtime is awake and again a minute after its last scan: a file whose mtime and size are unchanged is not read, one whose text hashes the same is not split, a file gone leaves it. In between, the change stream (`ProjectChanges`) feeds it: what changed is indexed again in the background, and a search waits for it. Files are read through `system.files`' `ProjectFiles` as the runtime, so an index is the same whoever used it last.
+- A server half (`server.ts`) on `@statewalker/indexer-sqlite` (FTS5, BM25) in the instance's own SQLite storage (`ServerContext.storage`, its Durable Object's on every host: workerd and Cloudflare natively, CellB on sqlite-wasm, the Node host on node:sqlite), with each document's blocks in its kv. It survives the runtime's sleep with nothing to load, and the instance's purge drops it. Why SQLite: the one backend of statewalker-search that runs on the three hosts in the storage they already give an instance; DuckDB downloads extensions at start (refused in workerd and offline), PGlite is a large WASM with no Durable Object storage, and the in-memory backends reload a whole index on every wake.
+- Filtering. A search answers only what its caller may read: the instance checks the hits with `access.check` for the caller's envelope (the agent's too, so agents never get more than their user, nor what a rule hides from agents), reading the index deeper until it has enough visible hits, and the runtime drops a hidden URI again. A folder the caller may not see is nothing to search.
+- The search view. The view object `search-<user>` (type `org.statewalker.search/view`, one per member) is opened by `show` or View › Search. Its actions run `search` as the member who acts. Its client half (`client/client.tsx`, `SearchPanel`) draws it with `ui.view.shadcn` inside `webrun-views-react`'s tree: the query, the folder, and the blocks found, each opening its document in its editor (`system.files/open`).
+
+## Requires
+
+- `@statewalker/system.files` (`ProjectFiles`, `ProjectChanges`, `OpenResource`), `@statewalker/system.l10n` (`L10n`), `Views` and `Projects` from `@statewalker/core.kernel`; `@statewalker/indexer-sqlite`, `indexer-fulltext`, `indexer-api`, `@statewalker/db-sqlite-do`; client half: `@statewalker/core.workbench.view-shadcn` (`useModel`, `runOn`), `@statewalker/ui.view.shadcn`, `@statewalker/webrun-views-react`.
+
+## Use
+
+The wiki (`org.statewalker.wiki`) keeps its index here, so an application with the wiki lists this fragment too (`apps/chat`). Its texts in other languages are in the sidecar `org.statewalker.search.l10n`.
+
+## Test
+
+On its own test application (`tests/app.ts`: the fragment, system.files, system.l10n and system.workbench on the Node host), through its commands: blocks, projects, the change stream, the sleep and access for viewers, hidden folders and agents in `tests/search.test.ts`; the view in `tests/views.test.ts`. `tests/client.test.tsx`: the client half in jsdom. `tests/contract.test.ts`: the fragment and its api. `tests/l10n.test.ts`: the sidecar's keys. On the workerd and browser hosts: `tests/workerd.test.ts` and `tests/browser.test.ts`. Run them with `pnpm test`.
