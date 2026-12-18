@@ -1,6 +1,7 @@
 ---
 title: Compared
 description: "The StateWalker Platform beside the plugin platforms people know (Visual Studio Code, Eclipse, Theia, IntelliJ and others): what it takes from them, what it does differently because a fragment's instance is a Durable Object, and where they are ahead."
+agentSummary: "The platform beside Visual Studio Code, Eclipse, Theia and IntelliJ. It takes their concepts: a unit of extension with a reverse-domain id (a fragment), contributions registered with the host, typed tokens between units (closest to JupyterLab's requires/provides), commands as the common seam, a workspace of projects and resources, an application assembled from units. It differs because a fragment's server half is a Durable Object: one instance per app runtime with its own state and address, fragments meeting only in the app runtime, client and server halves apart in the format, one command for people, programs and agents, access checked where the data is, view state kept in the runtime, the same fragment on every host. The established platforms are ahead on ecosystem, declare-first lazy loading, isolation, tools and debugging, a settled API and documentation for authors."
 ---
 
 Visual Studio Code, Eclipse, Theia and IntelliJ showed how far an application can go when its

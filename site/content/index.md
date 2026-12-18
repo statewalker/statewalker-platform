@@ -1,6 +1,7 @@
 ---
 title: Applications composed from fragments, where the work already is
 description: "The StateWalker Platform composes applications at run time from fragments that work together, for people and AI agents alike, on Durable Objects: the same code in a browser tab, on a server, in a mesh of peers and in the cloud."
+agentSummary: "The StateWalker Platform composes applications at run time from fragments: small packages, each with its commands, views and storage, that share one app runtime. A command is written once and serves people (a view), programs (the JSON API) and AI agents (MCP). It runs on Durable Objects, the same code in a browser tab (CellB), on a server (Node, CellB or workerd), in an HTTPeers mesh of peers and in the cloud (Cloudflare or self-hosted workerd). Start with Why, Architecture, Runs everywhere and Elements."
 kind: landing
 tagline: "An application on the StateWalker Platform is a list of <strong>fragments</strong>: small features, each with its commands, its views and its storage. The platform loads them at run time, joins them, and runs them on Durable Objects, in a browser tab, on a server, in a mesh of peers or in the cloud."
 cta: { text: Why fragments, link: /why/ }
