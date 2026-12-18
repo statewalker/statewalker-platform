@@ -90,6 +90,20 @@ its `input` is the JSON Schema the tool shows them:
 ```ts src="fragments/org.statewalker.hello/src/api.ts"
 ```
 
+## Add a feature while it runs
+
+Below is the same template application in an app runtime of its own, on CellB in this tab, with two
+more fragments in its catalog that it does not start with. Add one: the runtime loads it, its
+commands join the ones it answers, and its view opens beside Hello's. Use it, then remove it: its
+commands and its view go, and the rest keeps running. The lists are what the runtime itself says
+it runs.
+
+```js cell
+import { composition } from "@site/lib/demos/composition.tsx";
+
+display(await composition());
+```
+
 ## Why this shape
 
 - **Composed at run time.** An application is data. A runtime can install a fragment it did not
