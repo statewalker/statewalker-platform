@@ -1,0 +1,114 @@
+// The Problems view and the builds' progress on the test application
+// (statewalker/statewalker-root#859): one view per member, `params.user` its audience, its data
+// read as that member (a problem of a file hidden from them is missing); a build moving on marks
+// it stale; its actions run as the member; a build that starts failing, and one that recovers,
+// is a notification on every page, naming no project.
+
+import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { ShowWorkbench, WORKBENCH_VIEW } from "@statewalker/system.workbench/api";
+import { expect, test } from "vitest";
+import { Build, problemsView, ShowProblems } from "../src/api.js";
+import { start, until } from "./app.js";
+import { UPPER } from "./stand-in.js";
+
+// biome-ignore lint/suspicious/noExplicitAny: a view's model is any JSON
+type Json = any;
+
+const SITE = "resource://w/site";
+
+async function project() {
+  const app = await start(["w"]);
+  await app.write(
+    app.alice,
+    `${SITE}/.project/manifest.json`,
+    JSON.stringify({ name: "site", builders: [UPPER] }),
+  );
+  await app.write(app.alice, `${SITE}/a.txt`, "an ERROR\n");
+  await app.write(app.alice, `${SITE}/secret/s.txt`, "an ERROR\n");
+  await app.h.api("runtime", "alice/build", "setRules", [
+    { path: `${SITE}/secret`, mode: "hidden", user: "bob" },
+  ]);
+  return app;
+}
+
+/** A model filled: its fields come frame by frame. */
+const filled = (m: Json) => m?.builds?.length === 1 && Array.isArray(m.problems);
+const paths = (m: Json) => (m?.problems ?? []).map((p: Json) => p.path).sort();
+
+test("a member's Problems view: theirs alone, filled as them, stale as builds move on", async () => {
+  const app = await project();
+  const aliceTab = new Subscriber("alice", await app.h.connectWith(app.alice, "alice/build"));
+  const bobTab = new Subscriber("bob", await app.h.connectWith(app.bob, "alice/build"));
+  await app.ok(app.alice, Build, { project: "site" });
+
+  const { surfaceId } = await app.ok<{ surfaceId: string }>(app.bob, ShowProblems, {});
+  expect(surfaceId).toBe(problemsView("bob"));
+  await bobTab.until(() => filled(bobTab.model(surfaceId)));
+  const model = bobTab.model(surfaceId) as Json;
+  expect(model.labels["view.title"]).toBe("Problems");
+  expect(model.builds[0]).toEqual(
+    expect.objectContaining({ name: "site", builder: UPPER, state: "failed", errors: 2 }),
+  );
+  // the count is the build's; the list is what bob may read
+  expect(paths(model)).toEqual(["a.txt"]);
+  expect(model.problems[0]).toEqual(
+    expect.objectContaining({ project: SITE, line: 1, column: 4, message: "an ERROR" }),
+  );
+  expect(aliceTab.model(surfaceId)).toBeUndefined();
+
+  const mine = await app.ok<{ surfaceId: string }>(app.alice, ShowProblems, {});
+  await aliceTab.until(() => paths(aliceTab.model(mine.surfaceId)).length === 2);
+
+  // a fix builds by itself; the view is marked stale, and its member reads it again
+  const stale = (bobTab.model(surfaceId) as Json).stale ?? 0;
+  await app.write(app.alice, `${SITE}/a.txt`, "fixed\n");
+  await bobTab.until(() => ((bobTab.model(surfaceId) as Json)?.stale ?? 0) > stale);
+  await until(async () => {
+    await bobTab.act(surfaceId, "refresh");
+    return paths(bobTab.model(surfaceId)).length === 0;
+  });
+});
+
+test("the view's actions run as its member: a viewer's build is refused, an owner's runs", async () => {
+  const app = await project();
+  const carolTab = new Subscriber("carol", await app.h.connectWith(app.carol, "alice/build"));
+  const { surfaceId } = await app.ok<{ surfaceId: string }>(app.carol, ShowProblems, {});
+  await carolTab.until(() => filled(carolTab.model(surfaceId)));
+  await carolTab.act(surfaceId, "build", { project: "site" });
+  // a viewer's view only reads: the hub refuses the action before it runs
+  await carolTab.until(
+    () => (carolTab.model(surfaceId) as Json)?.meta?.actions?.build?.status === "failed",
+  );
+  expect((carolTab.model(surfaceId) as Json).builds[0].state).toBe("idle");
+
+  const aliceTab = new Subscriber("alice", await app.h.connectWith(app.alice, "alice/build"));
+  const mine = await app.ok<{ surfaceId: string }>(app.alice, ShowProblems, {});
+  await aliceTab.act(mine.surfaceId, "build", { project: "site" });
+  await aliceTab.until(
+    () => (aliceTab.model(mine.surfaceId) as Json)?.builds?.[0]?.state === "failed",
+  );
+  expect((aliceTab.model(mine.surfaceId) as Json).error).toBe("");
+});
+
+test("a build that starts failing, and one that recovers, is a notification with no project in it", async () => {
+  const app = await project();
+  const tab = new Subscriber("alice", await app.h.connectWith(app.alice, "alice/build"));
+  await app.ok(app.alice, ShowWorkbench, {});
+  const notes = () => ((tab.model(WORKBENCH_VIEW) as Json)?.notifications ?? []) as Json[];
+  await app.ok(app.alice, Build, { project: "site" });
+  await tab.until(() => notes().some((n) => n.level === "error"));
+  const failed = notes().find((n) => n.level === "error");
+  expect(failed.message).toBe("Upper case: the build failed (2 errors)");
+  expect(failed.message).not.toContain("site");
+  expect(failed.actions).toEqual([{ label: "Problems", command: ShowProblems.id }]);
+  // another failing build says nothing again
+  await app.write(app.alice, `${SITE}/a.txt`, "still an ERROR\n");
+  await app.ok(app.alice, Build, { project: "site" });
+  expect(notes().filter((n) => n.level === "error")).toHaveLength(1);
+  await app.write(app.alice, `${SITE}/a.txt`, "fixed\n");
+  await app.write(app.alice, `${SITE}/secret/s.txt`, "fixed\n");
+  await tab.until(() => notes().some((n) => n.level === "success"));
+  expect(notes().find((n) => n.level === "success").message).toBe(
+    "Upper case: the build succeeded",
+  );
+});

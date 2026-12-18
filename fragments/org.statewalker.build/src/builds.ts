@@ -17,6 +17,7 @@ import {
   type Workspace,
 } from "@statewalker/core.kernel";
 import { ProjectChanges, ProjectFiles } from "@statewalker/system.files/api";
+import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import type { BuildEngine } from "@statewalker/webrun-builder";
 import type { FilesApi } from "@statewalker/webrun-files";
@@ -27,12 +28,14 @@ import {
   type BuildInfo,
   type BuildTarget,
   DEFAULT_OUTPUT,
+  ID,
   PROBLEMS_VIEW_PREFIX,
   type Problem,
   ShowProblems,
 } from "./api.js";
 import { ignoreOf, openEngine, problemsOf, runEngine, syncSources } from "./builder.js";
 import { type BuildRunner, localRunner } from "./runner.js";
+import { NOTICES } from "./texts.js";
 
 interface Entry {
   key: string;
@@ -413,27 +416,46 @@ export class Builds {
     written.clear();
   }
 
-  /** A notification when a build starts failing, and when it recovers: no project name in it
-   * (every connection shows it); its button opens the clicker's own Problems view. */
+  /** A notification when a build starts failing, and when it recovers, in the workspace's
+   * language: no project name in it (every connection shows it); its button opens the clicker's
+   * own Problems view. */
   #notify(entry: Entry) {
     const ws = this.#ws;
     if (!ws.registry.has(Workbench.id)) return;
     const failed = entry.info.state === "failed";
     if (failed === this.#failed.has(entry.key)) return;
-    const workbench = ws.require(Workbench);
-    const actions = [{ label: "Problems", command: ShowProblems.id }];
-    if (failed) {
-      this.#failed.add(entry.key);
-      const n = entry.info.errors;
-      workbench.notify(
-        "error",
-        `${entry.info.title}: the build failed${n ? ` (${n} ${n === 1 ? "error" : "errors"})` : ""}`,
-        { actions },
-      );
-    } else {
-      this.#failed.delete(entry.key);
-      workbench.notify("success", `${entry.info.title}: the build succeeded`);
-    }
+    if (failed) this.#failed.add(entry.key);
+    else this.#failed.delete(entry.key);
+    const translator = ws.registry.has(L10n.id)
+      ? ws.require(L10n).translator(ID)
+      : Promise.resolve((_: string, english: string) => english);
+    translator
+      .then((t) => {
+        const workbench = ws.require(Workbench);
+        const builder = entry.info.title;
+        const count = entry.info.errors;
+        if (!failed) workbench.notify("success", t("notify.ok", NOTICES["notify.ok"], { builder }));
+        else
+          workbench.notify(
+            "error",
+            count
+              ? t(
+                  "notify.failed",
+                  count === 1 ? NOTICES["notify.failed.one"] : NOTICES["notify.failed.other"],
+                  { builder, count },
+                )
+              : t("notify.failed", NOTICES["notify.failed"], { builder }),
+            {
+              actions: [
+                {
+                  label: t("notify.problems", NOTICES["notify.problems"]),
+                  command: ShowProblems.id,
+                },
+              ],
+            },
+          );
+      })
+      .catch((e) => console.error(`${ID}: a notification failed:`, e));
   }
 
   /** Marks the open Problems views stale (their panels read them again, as their members). */
