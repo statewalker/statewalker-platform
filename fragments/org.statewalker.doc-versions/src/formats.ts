@@ -6,7 +6,7 @@
 // relative path (no `..`, no leading `/`, no empty segment); an archive with more than MAX_PARTS
 // parts or MAX_SIZE bytes unpacked is refused before it is unpacked.
 
-import { type Unzipped, unzipSync, type ZipInputFile, zipSync } from "fflate";
+import { type Unzipped, unzipSync, type Zippable, zipSync } from "fflate";
 import type { DocumentFormatApi, Parts } from "./api.js";
 
 export const MAX_PARTS = 10_000;
@@ -32,7 +32,8 @@ function unzip(bytes: Uint8Array, title: string): Parts {
         size += f.originalSize;
         if (count > MAX_PARTS || size > MAX_SIZE)
           throw new RangeError(`The ${title} archive is too large`);
-        if (!safePart(f.name)) throw new RangeError(`The ${title} archive names a part "${f.name}"`);
+        if (!safePart(f.name))
+          throw new RangeError(`The ${title} archive names a part "${f.name}"`);
         return true;
       },
     });
@@ -46,12 +47,14 @@ function unzip(bytes: Uint8Array, title: string): Parts {
 function zip(parts: Parts, first: [string, number][] = []): Uint8Array {
   // fflate writes the entries in the object's order: the ones the format wants first, then the
   // rest by path
-  const ordered: Record<string, [Uint8Array, { level?: 0 | 6; mtime: Date }]> = {};
-  for (const [path, level] of first)
-    if (parts[path]) ordered[path] = [parts[path], { level: level as 0 | 6, mtime: MTIME }];
-  for (const path of Object.keys(parts).sort())
-    if (!(path in ordered)) ordered[path] = [parts[path] as Uint8Array, { mtime: MTIME }];
-  return zipSync(ordered as Record<string, ZipInputFile>);
+  const ordered: Zippable = {};
+  for (const [path, level] of first) {
+    const bytes = parts[path];
+    if (bytes) ordered[path] = [bytes, { level: level as 0 | 6, mtime: MTIME }];
+  }
+  for (const [path, bytes] of Object.entries(parts).sort(([a], [b]) => (a < b ? -1 : 1)))
+    if (!(path in ordered)) ordered[path] = [bytes, { mtime: MTIME }];
+  return zipSync(ordered);
 }
 
 export const OOXML: DocumentFormatApi = {

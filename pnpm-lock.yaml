@@ -1487,6 +1487,9 @@ importers:
       '@statewalker/core.host.workerd':
         specifier: workspace:^
         version: link:../../packages/core.host.workerd
+      '@statewalker/db-sqlite-do':
+        specifier: 'catalog:'
+        version: 0.1.4
       '@statewalker/webrun-biscuit':
         specifier: catalog:platform
         version: 0.3.1

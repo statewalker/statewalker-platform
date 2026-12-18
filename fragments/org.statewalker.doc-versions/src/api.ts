@@ -5,7 +5,7 @@
 // part and reconstructed. Every command names its document by URI; what it reads or writes is the
 // caller's to reach there.
 
-import { adapterToken } from "@statewalker/core.kernel";
+import { adapterToken, commandToken, type JsonSchema } from "@statewalker/core.kernel";
 
 export const ID = "org.statewalker.doc-versions";
 
@@ -57,3 +57,87 @@ export interface PartChange {
   /** Its size in the newer one (absent when removed). */
   after?: number;
 }
+
+const object = (properties: Record<string, JsonSchema>, required: string[] = []): JsonSchema => ({
+  type: "object",
+  properties,
+  required,
+  additionalProperties: false,
+});
+const uri: JsonSchema = {
+  type: "string",
+  description: "The document's URI (resource://<project>/<path>.docx)",
+};
+const version: JsonSchema = { type: "string", description: "A version's id" };
+const tools = { expose: ["agent", "mcp"] as const };
+
+/** Records the document as it is now as a new version; `taken` false when its parts are the
+ * newest version's already (its id). */
+export const SaveVersion = commandToken<
+  { uri: string; message?: string },
+  { id: string; taken: boolean; number: number }
+>(`${ID}/save`, {
+  ...tools,
+  input: object({ uri, message: { type: "string", description: "What changed" } }, ["uri"]),
+});
+/** The document's versions, the newest first; `changed`: the file differs from the newest. */
+export const ListVersions = commandToken<
+  { uri: string; max?: number },
+  { versions: Version[]; changed: boolean }
+>(`${ID}/versions`, {
+  access: "read",
+  ...tools,
+  input: object({ uri, max: { type: "number" } }, ["uri"]),
+});
+/** A version's parts (the file as it is now without `id`). */
+export const ListParts = commandToken<{ uri: string; id?: string }, { parts: PartInfo[] }>(
+  `${ID}/parts`,
+  { access: "read", ...tools, input: object({ uri, id: version }, ["uri"]) },
+);
+/** How two versions differ part by part (`to` absent: the file as it is now); `path` adds that
+ * part's change as unified diff text (an XML part a tag per line). */
+export const CompareVersions = commandToken<
+  { uri: string; from: string; to?: string; path?: string },
+  { changes: PartChange[]; diff?: string }
+>(`${ID}/compare`, {
+  access: "read",
+  ...tools,
+  input: object(
+    {
+      uri,
+      from: version,
+      to: version,
+      path: { type: "string", description: "A part's path (word/document.xml)" },
+    },
+    ["uri", "from"],
+  ),
+});
+/** Rebuilds a version as a document at `to` (beside the document by default); a file there is
+ * not overwritten. */
+export const ReconstructVersion = commandToken<
+  { uri: string; id: string; to?: string },
+  { uri: string }
+>(`${ID}/reconstruct`, {
+  ...tools,
+  input: object(
+    { uri, id: version, to: { type: "string", description: "Where to write it (a URI)" } },
+    ["uri", "id"],
+  ),
+});
+/** A version rebuilt as a document: its name and bytes (base64), which a page saves. */
+export const DownloadVersion = commandToken<
+  { uri: string; id: string },
+  { name: string; base64: string }
+>(`${ID}/download`, {
+  access: "read",
+  input: object({ uri, id: version }, ["uri", "id"]),
+});
+/** Puts the document back as a version holds it; `before` is the version saved of the state it
+ * replaced (restore it to undo). */
+export const RestoreVersion = commandToken<
+  { uri: string; id: string },
+  { before: string; id: string }
+>(`${ID}/restore`, {
+  ...tools,
+  input: object({ uri, id: version }, ["uri", "id"]),
+});
