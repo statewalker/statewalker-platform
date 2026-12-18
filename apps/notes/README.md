@@ -9,7 +9,7 @@ on notes runtimes, on every host the platform supports.
 <!-- provides:begin (pnpm run docs) -->
 **Application** `org.statewalker.app.notes`, "Notes", version 1.0.0.
 
-**Fragments:** [`system.files`](../../fragments/system.files), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`system.explorer`](../../fragments/system.explorer), [`org.statewalker.pdf`](../../fragments/org.statewalker.pdf), [`org.statewalker.notes`](../../fragments/org.statewalker.notes).
+**Fragments:** [`system.files`](../../fragments/system.files), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`system.jobs`](../../fragments/system.jobs), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`system.explorer`](../../fragments/system.explorer), [`org.statewalker.pdf`](../../fragments/org.statewalker.pdf), [`org.statewalker.notes`](../../fragments/org.statewalker.notes).
 
 **Opens on:** `system.explorer/show-explorer`, `org.statewalker.notes/show`.
 
@@ -22,7 +22,10 @@ Quick notes come from [`org.statewalker.notes`](../../fragments/org.statewalker.
 commands add, list and remove notes (agents and MCP too), and its view lists them, following the
 settings "Sort" and "Copy buttons", in the interface language. The image fragment and
 [`org.statewalker.notes-export`](../../fragments/org.statewalker.notes-export) are in its
-catalog, offered to add while it runs; notes-export adds an Export action to the notes view.
+catalog, offered to add while it runs; notes-export adds an Export action to the notes view, and
+exports the notes as a job (`export-slowly`, statewalker/statewalker-root#881), which
+[`system.jobs`](../../fragments/system.jobs) lists, follows and cancels for the member who started
+it.
 
 Its page opens on the explorer and the notes. `node scripts/run.ts screenshots` takes its views
 on the browser host at deviceScaleFactor 2: [at start](tests/screenshots/1-start.png),
@@ -137,6 +140,11 @@ Cloudflare deployment under `wrangler dev`; the CI jobs `notes (node)`, `notes (
     `access/check`, the safety net over replies and view frames, consent per runtime.
 17. **Export and import**: a runtime exported with its data and imported under a new id; removed
     (the host's alarm set), then restored.
+18. **The notes export as a job** (`scripts/scenario-export.ts`): notes-export installed, its
+    `export-slowly` exports three notes as alice's job, a batch per step, across a restart (none
+    under `wrangler dev`, statewalker-platform#442) with no batch run twice; system.jobs gives its
+    progress and log, a reader catching up from a stamp; a job that pauses is cancelled at once
+    and keeps no export.
 
 The scenario prints its own step numbers, which differ from this list's in places. In the
 browser run, its page first opens on the explorer and the notes; after the scenario, the notes
@@ -172,7 +180,7 @@ Its `tests/` run on Node in the `ci` job:
 <!-- layer:begin (pnpm run docs) -->
 **Applications**, layer 8 of 8: configurations of fragments, each with its hosts, its page and its tests.
 
-- Builds on: [`core.access`](../../packages/core.access), [`core.app-runtime`](../../packages/core.app-runtime), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.kernel`](../../packages/core.kernel), [`core.page.browser`](../../packages/core.page.browser), [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`devkit.app-shell.node`](../../packages/devkit.app-shell.node), [`org.statewalker.image`](../../fragments/org.statewalker.image), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.notes`](../../fragments/org.statewalker.notes), [`org.statewalker.notes-export`](../../fragments/org.statewalker.notes-export), [`org.statewalker.pdf`](../../fragments/org.statewalker.pdf), [`system.explorer`](../../fragments/system.explorer), [`system.files`](../../fragments/system.files), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench).
+- Builds on: [`core.access`](../../packages/core.access), [`core.app-runtime`](../../packages/core.app-runtime), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.kernel`](../../packages/core.kernel), [`core.page.browser`](../../packages/core.page.browser), [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`devkit.app-shell.node`](../../packages/devkit.app-shell.node), [`org.statewalker.image`](../../fragments/org.statewalker.image), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.notes`](../../fragments/org.statewalker.notes), [`org.statewalker.notes-export`](../../fragments/org.statewalker.notes-export), [`org.statewalker.pdf`](../../fragments/org.statewalker.pdf), [`system.explorer`](../../fragments/system.explorer), [`system.files`](../../fragments/system.files), [`system.jobs`](../../fragments/system.jobs), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench).
 - Used by: nothing.
 <!-- layer:end -->
 

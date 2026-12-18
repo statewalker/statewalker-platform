@@ -284,7 +284,7 @@ applications list `.` in their catalog. "Requires" names the fragments and runti
 | `system.explorer` | The projects' files as tree view objects, file panels, properties and the mounts table, with their menus and keys; its client half draws them. | `FileSelection` (an adapter of `system.files`), `TITLE_MENU` (`./api`) | `system.files`, `system.workbench`, `system.l10n`; client half: `core.workbench.view-shadcn`, `core.page.browser`, `core.host.browser`, `ui.view.shadcn` | `./api`: `system.s3`; `.`: `apps/files`, `apps/notes`, `apps/chat`, `apps/peershare` |
 | `system.peers` | Which peers of an HTTPeers mesh may reach a runtime: the `Peers` adapter from a list its own instance keeps (peer ids, or `*`), and the admin commands that change it; `./host` is the HTTPeers transport. | `Expose`, `Unexpose`, `ListPeers`, `ANY_PEER` (`./api`); `./host` | `core.edge-peers` | `./api` and `./host`: `apps/files` (tests); `.`: `apps/files` (offered to add) |
 | `system.s3` | S3 buckets mounted as projects' files: the connections, their page and dialog; `./backend` is the `s3` files backend; `./client`, its client half, also carries the old apps/files' data in a browser into the files application (`migrateFilesAppData`). | `./backend`, `./client` | `system.files`, `system.explorer`, `system.workbench`, `system.l10n`, `core.app-runtime` | `./backend`: `apps/files`' `src/hosts/backends.ts`; `.`: `apps/files` |
-| `system.jobs` | The app runtime's jobs (fragments' Workflows started through `ctx.jobs`, indexed by the runtime's `Jobs` adapter) for people, agents and MCP: list, follow (progress, the log from a stamp, the result) and cancel, as the caller (the starter or an admin; an agent cancels only its own); a Jobs list and a job view per member, drawn by its client half with the shadcn kit; the starter notified when a job ends. | `ListJobs`, `GetJob`, `CancelJob`, `ShowJobs`, `OpenJob` (`./api`) | `system.l10n`, `system.workbench` (`Workbench`); `Jobs`, `Views`; client half: `core.workbench.view-shadcn`, `ui.view.shadcn` | `apps/template` |
+| `system.jobs` | The app runtime's jobs (fragments' Workflows started through `ctx.jobs`, indexed by the runtime's `Jobs` adapter) for people, agents and MCP: list, follow (progress, the log from a stamp, the result) and cancel, as the caller (the starter or an admin; an agent cancels only its own); a Jobs list and a job view per member, drawn by its client half with the shadcn kit; the starter notified when a job ends. | `ListJobs`, `GetJob`, `CancelJob`, `ShowJobs`, `OpenJob` (`./api`) | `system.l10n`, `system.workbench` (`Workbench`); `Jobs`, `Views`; client half: `core.workbench.view-shadcn`, `ui.view.shadcn` | `./api`: `org.statewalker.notes-export`; `.`: `apps/template`, `apps/notes` |
 
 ### Our fragments (`org.statewalker.*`)
 
@@ -292,7 +292,7 @@ applications list `.` in their catalog. "Requires" names the fragments and runti
 |---|---|---|---|---|
 | `org.statewalker.hello` | The template's fragment, to copy: a view, a command for people, agents and MCP, a setting, a server half that counts. | — | `system.l10n`; `Views` | `apps/template` |
 | `org.statewalker.notes` | Quick notes kept in its instance, the notes view, commands for people, agents and MCP; its client half writes a note in CodeMirror. | `Notes`, `NoteActions` (`./api`) | `system.l10n`, `system.workbench`, `system.files/code-editor`, `core.workbench.view-shadcn`, `ui.view.shadcn` | `./api`: `org.statewalker.notes-export`; `.`: `apps/notes`, `apps/sandbox` |
-| `org.statewalker.notes-export` | An Export action on the notes view (the `NoteActions` point), exports kept in its instance, an Exports view. | — | `org.statewalker.notes`, `system.l10n` | `apps/notes` (offered to add, no application lists it) |
+| `org.statewalker.notes-export` | An Export action on the notes view (the `NoteActions` point), exports kept in its instance, an Exports view; `export-slowly` exports as a job of the caller's, a batch per step of its Workflow "export", followed and cancelled through `system.jobs` (statewalker-root#881). | — | `org.statewalker.notes`, `system.l10n`, `system.jobs` (`./api`: `OpenJob`); `Jobs`, `Views` | `apps/notes` (offered to add, no application lists it) |
 | `org.statewalker.markdown` | Markdown resources: the `Html` view, `Outline`, recent notes, and the editor (CodeMirror beside a preview) as its client half. | `Outline`, `RecentNotes` (`./api`), `./client` | `system.files`, `system.l10n` | `apps/files`, `apps/notes`, `apps/chat` |
 | `org.statewalker.portable-text` | A Markdown file edited as rich text (Portable Text), beside the Markdown editor. | — | `system.files`, `system.l10n`, `ui.view.shadcn` | `apps/files` |
 | `org.statewalker.image` | Image resources: `MetaView`, `ThumbView` and a viewer. | `MetaView`, `ThumbView` (`./api`) | `system.files`, `system.l10n` | `apps/files` |
@@ -330,7 +330,8 @@ its hosts, its page and its tests. Its part of the cross-host scenario is the pl
 notes runtimes: runtimes from one application (an overlay adding a fragment), views from other
 fragments, isolation, settings by scope, fragments installed and removed while it runs, the
 vault, laziness, sleep and wake, the UI as view objects, attach, the files commands, the host's
-storages, the workbench, MCP, identity and access, export and import. It was apps/platform-model,
+storages, the workbench, MCP, identity and access, export and import, and the notes export as a
+job (statewalker-root#881). It was apps/platform-model,
 the platform's code base begun as a prototype (statewalker-root ADR
 2026-12-14-prototype-is-the-platform), until every application got a folder of its own
 (statewalker-platform#338); its design notes are [platform-architecture.md](platform-architecture.md)
@@ -341,8 +342,8 @@ and [platform-notes.md](platform-notes.md).
 browser; `serve`), `tests/`.
 **Uses.** `core.kernel`, `core.access`, `core.app-runtime`, the three hosts, `core.page.browser`,
 `core.workbench.view-shadcn`, `devkit.app-shell.node`, `system.files`, `system.explorer`,
-`system.l10n`, `system.workbench` (with their sidecars), `org.statewalker.markdown`, `.pdf`,
-`.notes`; `.image` and `.notes-export` offered to add.
+`system.l10n`, `system.workbench`, `system.jobs` (with their sidecars), `org.statewalker.markdown`,
+`.pdf`, `.notes`; `.image` and `.notes-export` offered to add.
 **Used by.** Nobody: an application.
 
 ### apps/assistant
@@ -476,13 +477,14 @@ package per language). Each depends on `core.kernel` and its host fragment (for 
 |---|---|---|---|
 | `system.l10n` | `system.l10n.l10n` | de, fr, ru | every application |
 | `system.workbench` | `system.workbench.l10n` | de, fr, ru (and each language's badge) | every application |
-| `system.jobs` | `system.jobs.l10n` | de, fr, ru | `apps/template` |
+| `system.jobs` | `system.jobs.l10n` | de, fr, ru | `apps/template`, `apps/notes` |
 | `system.files` | `system.files.l10n` | de, fr, ru | `apps/files`, `apps/notes`, `apps/chat`, `apps/peershare`, `apps/sandbox` |
 | `system.explorer` | `system.explorer.l10n` | de, fr, ru | `apps/files`, `apps/notes`, `apps/chat`, `apps/peershare` |
 | `system.s3` | `system.s3.l10n` | de, fr, ru | `apps/files` |
 | `org.statewalker.markdown` | `org.statewalker.markdown.l10n` | de, fr, ru | `apps/files`, `apps/notes`, `apps/chat` |
 | `org.statewalker.image` | `org.statewalker.image.l10n` | de, fr, ru | `apps/files`, `apps/chat`, `apps/notes` (offered) |
 | `org.statewalker.notes` | `org.statewalker.notes.l10n` | fr | `apps/notes` |
+| `org.statewalker.notes-export` | `org.statewalker.notes-export.l10n` | de, fr, ru | `apps/notes` (offered) |
 | `org.statewalker.chat` | `org.statewalker.chat.l10n` | de, fr, ru | `apps/chat` |
 | `org.statewalker.git` | `org.statewalker.git.l10n` | de, fr, ru | `apps/file-sync` |
 | `org.statewalker.doc-versions` | `org.statewalker.doc-versions.l10n` | de, fr, ru | — (no application lists it yet) |
