@@ -3,7 +3,7 @@
 // Stored state (its "runtime configuration"), plain JSON in its kv:
 //   config = { id, owner, application: { id, version }, overlay: { add: [], exclude: [] },
 //              projects: [{ name, files?: { backend, root | handle } }] }   ("notes" = { name: "notes" })
-//   settings/workspace/<fragment>/<key>, settings/project/<name>/<fragment>/<key>
+//   settings/workspace/<fragment>/<key>, settings/mount/<name>/<fragment>/<key>
 // The projects here are the runtime's own: storages in this runtime (sqlite). Mounts of storages
 // outside it (S3, folders, a browser's) are the user's, in their profile's setting
 // `runtime/mounts`: every runtime of theirs mounts them, read at the first call after a wake and
@@ -186,7 +186,10 @@ export interface RuntimeExport {
   projects?: DeclaredProject[];
   settings: {
     workspace: Record<string, unknown>;
-    project: Record<string, Record<string, unknown>>;
+    /** By mount name. */
+    mount?: Record<string, Record<string, unknown>>;
+    /** @deprecated Format 1's name of `mount`, read on import (one release). */
+    project?: Record<string, Record<string, unknown>>;
   };
   /** fragment id -> what its instance's `export` gave */
   data?: Record<string, unknown>;
@@ -288,9 +291,9 @@ function assertField(name: string, value: unknown, at: string[]): void {
 function assertDocumentHasNoSecrets(doc: RuntimeExport): void {
   for (const [key, value] of Object.entries(doc.settings?.workspace ?? {}))
     assertField(key, value, ["settings", "workspace", key]);
-  for (const [project, values] of Object.entries(doc.settings?.project ?? {}))
+  for (const [mount, values] of Object.entries(doc.settings?.mount ?? doc.settings?.project ?? {}))
     for (const [key, value] of Object.entries(values ?? {}))
-      assertField(key, value, ["settings", "project", project, key]);
+      assertField(key, value, ["settings", "mount", mount, key]);
   assertNoSecrets(doc.projects, ["projects"]);
 }
 
@@ -491,7 +494,15 @@ export class RuntimeCell {
     const stored = this.kv.get<RuntimeConfig>("config");
     if (!stored) throw new Error("App runtime not created");
     const config = migrate(stored, `App runtime ${stored.id}`);
-    if (config !== stored) this.kv.put("config", config);
+    if (config !== stored) {
+      // format 1 kept a mount's settings as "project" settings (statewalker-root#857)
+      if ((stored.formatVersion ?? 0) < 2)
+        for (const [k, v] of this.kv.list("settings/project/")) {
+          this.kv.put(`settings/mount/${k.slice("settings/project/".length)}`, v);
+          this.kv.delete(k);
+        }
+      this.kv.put("config", config);
+    }
     return config;
   }
 
@@ -1179,14 +1190,14 @@ export class RuntimeCell {
   async exportRuntime(options: { data?: boolean } = {}): Promise<RuntimeExport> {
     const config = this.config;
     const workspace: Record<string, unknown> = {};
-    const project: Record<string, Record<string, unknown>> = {};
+    const mount: Record<string, Record<string, unknown>> = {};
     for (const [k, v] of this.kv.list("settings/workspace/"))
       workspace[k.slice("settings/workspace/".length)] = v;
-    for (const [k, v] of this.kv.list("settings/project/")) {
-      const rest = k.slice("settings/project/".length);
+    for (const [k, v] of this.kv.list("settings/mount/")) {
+      const rest = k.slice("settings/mount/".length);
       const slash = rest.indexOf("/");
       const name = rest.slice(0, slash);
-      project[name] = { ...project[name], [rest.slice(slash + 1)]: v };
+      mount[name] = { ...mount[name], [rest.slice(slash + 1)]: v };
     }
     const doc: RuntimeExport = {
       formatVersion: FORMAT_VERSION,
@@ -1194,7 +1205,7 @@ export class RuntimeCell {
       overlay: config.overlay,
       mounts: config.mounts,
       projects: config.projects ?? [],
-      settings: { workspace, project },
+      settings: { workspace, mount },
     };
     if (options.data) {
       doc.data = {};
@@ -1222,9 +1233,10 @@ export class RuntimeCell {
     this.#commit(config);
     for (const [key, value] of Object.entries(doc.settings?.workspace ?? {}))
       this.kv.put(`settings/workspace/${key}`, value);
-    for (const [name, values] of Object.entries(doc.settings?.project ?? {}))
+    // format 1 named a mount's settings `project` (one release)
+    for (const [name, values] of Object.entries(doc.settings?.mount ?? doc.settings?.project ?? {}))
       for (const [key, value] of Object.entries(values))
-        this.kv.put(`settings/project/${name}/${key}`, value);
+        this.kv.put(`settings/mount/${name}/${key}`, value);
     const fragments = new Set(this.#withServer(config, "import"));
     for (const [fragmentId, data] of Object.entries(doc.data ?? {}))
       if (fragments.has(fragmentId))
@@ -2083,7 +2095,7 @@ export class RuntimeCell {
     const app = resolved.application;
     const features = resolved.features.map((id) => catalog.features.get(id) as Feature);
 
-    // Settings, by precedence: project > workspace (this runtime) > user profile > application
+    // Settings, by precedence: (a project's, system.files) > mount > workspace (this runtime) > user profile > application
     // > its features (in the order they are included) > fragment default. Keys are "<fragment-id>/<key>". `resolve` tells where a value came from.
     const fragmentDefault = (key: string) => {
       const slash = key.indexOf("/");
@@ -2112,7 +2124,7 @@ export class RuntimeCell {
           profileWrite(options?.caller);
           return setUser(key, value);
         }
-        if (scope !== "workspace") throw new Error(`No ${scope} here: set it on a project`);
+        if (scope !== "workspace") throw new Error(`No ${scope} here: set it on a ${scope}`);
         put(`settings/workspace/${key}`, value);
       },
       async inspect(key) {
@@ -2139,20 +2151,22 @@ export class RuntimeCell {
         const name = (handle as unknown as { name: string }).name;
         const settings: SettingsApi = {
           async resolve(key) {
-            const own = kv.get(`settings/project/${name}/${key}`);
+            const own = kv.get(`settings/mount/${name}/${key}`);
             return own !== undefined
-              ? { value: own, from: "project" }
+              ? { value: own, from: "mount" }
               : workspaceSettings.resolve(key);
           },
           get: async (key) => (await settings.resolve(key)).value,
-          async set(key, value, scope = "project", options) {
-            if (scope === "project") put(`settings/project/${name}/${key}`, value);
+          async set(key, value, scope = "mount", options) {
+            // "project" on a mount: its own settings, as before (one release)
+            if (scope === "mount" || scope === "project")
+              put(`settings/mount/${name}/${key}`, value);
             else await workspaceSettings.set(key, value, scope, options);
           },
           async inspect(key) {
             return {
               ...(await workspaceSettings.inspect(key)),
-              project: kv.get(`settings/project/${name}/${key}`),
+              mount: kv.get(`settings/mount/${name}/${key}`),
             };
           },
         };
