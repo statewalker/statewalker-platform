@@ -29,6 +29,32 @@ else if (command === "browser") {
     for (const title of ["Explorer", "Wiki", "Chats"])
       await host.page.locator(".dv-tab", { hasText: title }).first().waitFor();
     console.log("   the explorer, the wiki and the chats");
+    const page = host.page;
+    // the Wiki view's wikis follow the files (#347): a folder written becomes a wiki in its list
+    await page.getByText("No wiki yet", { exact: false }).first().waitFor();
+    await runIn(page, "system.files/write", {
+      uri: "resource://notes/guide/sky.md",
+      text: "# Sky\nThe sky is blue because of Rayleigh scattering.\n",
+    });
+    await page.getByText("No wiki yet", { exact: false }).first().waitFor({ state: "detached" });
+    console.log("   a folder written: the Wiki view lists it, without a reopen (#347)");
+    // opening an open chat brings its tab to the front (#347)
+    const { id } = (await runIn(page, "org.statewalker.chat/new", { title: "Sky" })) as {
+      id: string;
+    };
+    const sky = page.locator(".dv-tab", { hasText: "Sky" }).first();
+    await page.locator(".dv-tab", { hasText: "Wiki" }).first().click();
+    await runIn(page, "org.statewalker.chat/open", { id });
+    await page.waitForFunction(
+      () =>
+        [...document.querySelectorAll(".dv-tab.dv-active-tab")].some((t) =>
+          t.textContent?.includes("Sky"),
+        ),
+      undefined,
+      { timeout: 10_000 },
+    );
+    await sky.waitFor();
+    console.log("   an open chat opened again comes to the front of its group (#347)");
   });
   console.log("\nOK: every step passed");
 } else if (command === "screenshots")
@@ -51,12 +77,12 @@ else if (command === "browser") {
           id: string;
         };
         await runIn(page, "org.statewalker.chat/send", { id, text: "plugins" });
-        // the new chat's view came to the front of the wiki's group: the wiki back in front
+        await runIn(page, "org.statewalker.chat/open", { id }); // in front of the wiki's group
+        // the wiki back in front: its list names the guide, its answer cites it
         await page.locator(".dv-tab", { hasText: "Wiki" }).first().click();
         await page.getByPlaceholder("Ask the wikis").fill("Why is the sky blue?");
         await page.getByRole("button", { name: "Ask", exact: true }).click();
         await page.waitForTimeout(1500);
-        await runIn(page, "org.statewalker.chat/open", { id });
       },
     },
     // at phone width: one view at a time

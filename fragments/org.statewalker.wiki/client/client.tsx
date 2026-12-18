@@ -28,7 +28,7 @@ import {
   TabsTrigger,
 } from "@statewalker/ui.view.shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { type FormEvent, Fragment, useState } from "react";
+import { type FormEvent, Fragment, useEffect, useState } from "react";
 import {
   type Answer,
   type Citation,
@@ -237,6 +237,11 @@ export function WikiViewer({ client, surfaceId }: ComponentProps) {
   const [question, setQuestion] = useState("");
   const [wiki, setWiki] = useState(ALL);
   const run: Run = (name, context = {}) => runOn(client, surfaceId, name, context);
+  // the files changed (the runtime marks the view stale): the wikis read again, as this member
+  const stale = model.stale as number | undefined;
+  useEffect(() => {
+    if (stale) runOn(client, surfaceId, "wikis", {});
+  }, [stale, client, surfaceId]);
   const ask = (e?: FormEvent) => {
     e?.preventDefault();
     if (!question.trim() || busy) return;

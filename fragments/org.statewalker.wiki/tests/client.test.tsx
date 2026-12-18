@@ -98,6 +98,12 @@ it("asks the question typed, in the wiki picked (all by default)", () => {
   expect(run).toHaveBeenLastCalledWith(WIKI_VIEW, { name: "reindex", context: {} });
 });
 
+it("reads the wikis again, as its member, when the runtime marks the view stale (#347)", () => {
+  const { props, run } = clientWith({ labels, wikis, snapshots: [], stale: 2 });
+  render(<WikiViewer {...props} />);
+  expect(run).toHaveBeenCalledWith(WIKI_VIEW, { name: "wikis", context: {} });
+});
+
 it("draws the answer with its citations as chips: a chip shows the section, a source opens", () => {
   const { props, run } = clientWith({ labels, wikis, snapshots: [], answer });
   render(<WikiViewer {...props} />);
