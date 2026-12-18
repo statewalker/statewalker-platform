@@ -12,14 +12,32 @@ and #889 (this skeleton).
 pnpm install                                                # at the repository root
 pnpm --filter "@statewalker/template.app^..." run build    # what the pages' cells run (and each core package, see below)
 pnpm exec tsc -p site                                       # the site's own modules, against those packages' types
-npx -p @statewalker/site-astro@^0.3.0 sw-site dev site      # serve with live reload
-npx -p @statewalker/site-astro@^0.3.0 sw-site check site    # build, then open every page in Chromium
+$SW_SITE dev site                                           # serve with live reload
+$SW_SITE check site                                         # build, then open every page in Chromium
 ```
+
+`SW_SITE` is the kit's command. Until a release of `@statewalker/site-astro` carries `llms.txt`
+(releases are postponed), the site runs the kit from statewalker-knowledge's main, built from
+source at the commit `.github/workflows/site.yml` names in `kit-ref`, the same way CI does:
+
+```sh
+git clone https://github.com/statewalker/statewalker-knowledge ../statewalker-knowledge
+git -C ../statewalker-knowledge checkout 81c78cc672ff3fd0697b24eeddd84338a42e246a
+(cd ../statewalker-knowledge && pnpm install --frozen-lockfile \
+  && pnpm --filter "@statewalker/site-astro..." run build)
+SW_SITE="node ../statewalker-knowledge/packages/site-astro/dist/cli.mjs"
+```
+
+The kit is built in its own workspace, so its `catalog:` and `workspace:` dependencies resolve
+there and nothing is vendored here. Once a release has it, `SW_SITE` is
+`npx -p @statewalker/site-astro@<version> sw-site` and the workflow's `kit-ref` goes back to
+`site-astro-version`.
 
 The site is not a workspace package: the kit installs `site/package.json` (the fonts) itself
 when `site/node_modules` is missing. `check` builds into `site/dist/`, opens every page in
 Chromium and fails on a cell error, a console error, a broken link or `#anchor`, an
-accessibility finding (axe, light and dark) or a page wider than a phone. Chromium comes from
+accessibility finding (axe, light and dark), a page wider than a phone, or a missing or broken
+`llms.txt` or `llms-full.txt`. Chromium comes from
 Playwright: `npx playwright install chromium` once per machine.
 
 ## What is where
