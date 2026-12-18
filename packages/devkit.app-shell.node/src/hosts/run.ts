@@ -627,3 +627,55 @@ export async function serve(app: HostApp, kind = "node", port = 8080): Promise<S
   console.log(`http://127.0.0.1:${port}/${kind === "browser" ? "?host=browser" : ""}`);
   return server;
 }
+
+/** A screenshot of an application's page: its name (the file), the page's address query (its
+ * runtime, its application), and what to do on the page before it is taken. */
+export interface PageShot {
+  name: string;
+  query?: string;
+  act?(page: Page): Promise<void>;
+  viewport?: { width: number; height: number };
+}
+
+/**
+ * Screenshots of an application's page on the browser host (CellB in the tab), at
+ * deviceScaleFactor 2, into `out` (by default the application's tests/screenshots/), one PNG per
+ * shot: a page per shot, booted, given a moment to draw, acted on, then taken
+ * (statewalker-platform#338: each application's views, looked at in its pull request).
+ */
+export async function pageScreenshots(
+  app: HostApp,
+  shots: PageShot[],
+  out = `${app.root}tests/screenshots`,
+): Promise<string[]> {
+  await app.buildWeb();
+  mkdirSync(out, { recursive: true });
+  const server = await servePage(app, 8790);
+  const origin = "http://127.0.0.1:8790";
+  const browser = await launchChromium();
+  const files: string[] = [];
+  try {
+    for (const shot of shots) {
+      const context = await browser.newContext({
+        deviceScaleFactor: 2,
+        viewport: shot.viewport ?? { width: 1280, height: 800 },
+      });
+      const page = await context.newPage();
+      page.on("pageerror", (e) => console.log(`${shot.name}: page error:`, e.message));
+      await page.goto(`${origin}/?host=browser${shot.query ? `&${shot.query}` : ""}`);
+      await page.evaluate(() => (window as Json).pm.booted);
+      await page.waitForTimeout(1000);
+      await shot.act?.(page);
+      await page.waitForTimeout(500);
+      const file = `${out}/${shot.name}.png`;
+      await page.screenshot({ path: file });
+      files.push(file);
+      console.log(`   ${file.slice(app.root.length)}`);
+      await context.close();
+    }
+  } finally {
+    await browser.close();
+    server.close();
+  }
+  return files;
+}
