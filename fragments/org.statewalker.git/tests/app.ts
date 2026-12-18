@@ -1,0 +1,65 @@
+// The git fragment's test application (statewalker/statewalker-root#858): a minimal application
+// of this fragment and what it requires (system.files for the projects' storages, system.l10n,
+// system.workbench which system.files requires), run in the Node host in one process and driven
+// through the runtime's command API at the edge, as a page or an agent calls it.
+
+import { asAgent } from "@statewalker/core.access";
+import "@statewalker/core.host.node/backends";
+import { localHost } from "@statewalker/core.host.node";
+import { type Application, newCatalog, type ProjectDeclaration } from "@statewalker/core.kernel";
+import files from "@statewalker/system.files";
+import l10n from "@statewalker/system.l10n";
+import workbench from "@statewalker/system.workbench";
+import git from "../src/index.js";
+
+export const gitTestApp: Application = {
+  id: "org.statewalker.git.tests",
+  version: "1.0.0",
+  title: "Git (tests)",
+  fragments: [l10n.id, workbench.id, files.id, git.id],
+};
+
+export const catalog = newCatalog([gitTestApp], [l10n, workbench, files, git]);
+
+export const RT = "alice/git";
+
+export interface Reply<T> {
+  status: number;
+  value?: T;
+  error?: string;
+}
+
+/** A runtime of the test application, owned by alice, with `projects`; `bob` an editor. */
+export async function start(projects: (string | ProjectDeclaration)[] = ["p"]) {
+  const h = localHost(catalog);
+  const alice = await h.login("alice");
+  const bob = await h.login("bob");
+  await h.api("runtime", RT, "create", {
+    id: RT,
+    owner: "alice",
+    application: gitTestApp.id,
+    projects,
+  });
+  await h.api("runtime", RT, "share", "bob", "editor");
+  const call = async <T>(token: string, method: string, args: unknown[]): Promise<Reply<T>> => {
+    const res = await h.fetch(
+      new Request(`http://local/api/runtime/${method}`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}` },
+        body: JSON.stringify({ name: RT, args }),
+      }),
+    );
+    const body = (await res.json()) as { value?: T; error?: string };
+    return { status: res.status, ...body };
+  };
+  /** Runs a command as `token`'s holder: its reply (status, value or error). */
+  const run = <T>(token: string, command: { id: string }, args: object) =>
+    call<T>(token, "run", [command.id, args]);
+  /** Runs a command as `token`'s holder; its value, or throws with the error. */
+  const ok = async <T>(token: string, command: { id: string }, args: object): Promise<T> => {
+    const r = await run<T>(token, command, args);
+    if (r.status !== 200) throw new Error(`${command.id}: ${r.status} ${r.error}`);
+    return r.value as T;
+  };
+  return { h, alice, bob, agent: asAgent(alice, "assistant"), call, run, ok };
+}

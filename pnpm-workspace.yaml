@@ -112,6 +112,17 @@ catalog:
   # vendor/statewalker-fsm/, packed at a commit of statewalker-fsm's main (its README). Once 0.1.0
   # is published this entry becomes ^0.1.0 and the override and the folder go.
   "@statewalker/fsm.process": 0.0.0
+  # The git fragment (statewalker/statewalker-root#858): webrun-vcs, a repository's `.git` over a
+  # FilesApi (read and written as git's own layout), its commands, smart HTTP and the HTTPeers
+  # transport (which brings its own httpeers-access ^0.1, apart from the mesh's ^0.2 above: only
+  # a token string crosses between them).
+  "@statewalker/vcs-commands": ^0.23.1
+  "@statewalker/vcs-core": ^0.19.1
+  "@statewalker/vcs-store-files": ^0.20.1
+  "@statewalker/vcs-transport": ^0.22.1
+  "@statewalker/vcs-transport-httpeers": ^0.20.1
+  "@statewalker/vcs-utils": ^0.15.0
+  "@statewalker/vcs-working-tree": ^0.20.1
   "playwright-core": 1.63.0
   "rolldown": ^1.5.0
   "workerd": 1.20261210.1
