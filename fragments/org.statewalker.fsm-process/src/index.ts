@@ -9,6 +9,7 @@ import { L10n } from "@statewalker/system.l10n/api";
 import { DEBUGGER_PANELS, EXPLORER_COMPONENTS, ID, TARGETS_COMPONENT } from "./api.js";
 import { commands, menus } from "./commands.js";
 import { debuggerViews } from "./debugger.js";
+import { startJobs } from "./jobs.js";
 import { server } from "./server.js";
 import { views } from "./views.js";
 
@@ -30,4 +31,6 @@ export default defineFragment({
     ],
   },
   contributes: (f) => [...views(f), ...debuggerViews(f), ...commands(f), ...menus()],
+  // its runs in the runtime's Jobs views (jobs.ts), where the runtime has a job index
+  start: startJobs,
 });

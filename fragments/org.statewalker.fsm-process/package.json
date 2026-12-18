@@ -65,6 +65,7 @@
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/core.host.workerd": "workspace:^",
     "@statewalker/devkit.app-shell.node": "workspace:^",
+    "@statewalker/system.jobs": "workspace:^",
     "@statewalker/webrun-files-mem": "catalog:",
     "@tailwindcss/cli": "catalog:",
     "@testing-library/react": "catalog:",

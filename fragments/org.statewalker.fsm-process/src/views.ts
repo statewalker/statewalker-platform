@@ -35,6 +35,7 @@ import {
 } from "./api.js";
 import { openDebugger } from "./debugger.js";
 import { grants, type Level, PARAMETERS } from "./engine.js";
+import { runsChanged } from "./jobs.js";
 import { serverOf } from "./link.js";
 import { at, callerOf, type Member, memberOf, onRun, toStart, visibleRuns } from "./members.js";
 import type { Link } from "./server.js";
@@ -109,8 +110,10 @@ export async function openFor(
 }
 
 /** After a run changed: every open view of this fragment but `except` reads again (an action's
- * own view reloads by itself after the action). */
+ * own view reloads by itself after the action), and the runtime's job index hears what moved
+ * (jobs.ts). */
 export async function refresh(workspace: Workspace, except?: string) {
+  void runsChanged(workspace);
   const views = workspace.require(Views);
   for (const id of await views.list())
     if (id.startsWith("fsm-") && id !== except)
