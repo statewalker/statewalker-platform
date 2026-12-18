@@ -165,10 +165,20 @@ export class Workspace extends Adaptable {
     mounts?: (string | MountDeclaration)[];
     /** @deprecated `mounts` (one release, statewalker-root#857). */
     projects?: (string | MountDeclaration)[];
+    /** The projects the runtime configuration declares (ADR 6). */
+    declared?: DeclaredProject[];
   }) {
     super("workspace", `workspace://${o.id}`, undefined, o.registry);
     this.id = o.id;
+    this.#declared = o.declared ?? [];
     for (const p of o.mounts ?? o.projects ?? []) this.addMount(p);
+  }
+
+  #declared: DeclaredProject[];
+
+  /** The projects the runtime configuration declares, by their folders' URIs. */
+  declaredProjects(): readonly DeclaredProject[] {
+    return this.#declared;
   }
 
   mounts(): Mount[] {

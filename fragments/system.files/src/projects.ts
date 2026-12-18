@@ -4,8 +4,9 @@
 // first asked, breadth by breadth down to `system.files/project-depth` levels, never inside a
 // project (they do not nest), never into dot folders or node_modules; the result is cached per
 // mount and dropped when a change touches a `.project` folder or anything outside the projects
-// found (a new folder may hold one). A mount's declaration may declare projects (`projects:
-// [{ path, ... }]`), which exist without a manifest and whose fields win over it. What a caller
+// found (a new folder may hold one). The runtime configuration may declare projects (`projects:
+// [{ path, ... }]`, by their folders' URIs), which exist without a manifest and whose fields win
+// over it. What a caller
 // gets is filtered by their path rules: a project whose folder they cannot see is absent, a
 // manifest they cannot read is left out. Nothing in a manifest is read as access.
 
@@ -134,10 +135,12 @@ export class Finder implements ProjectsApi {
   async #scan(mount: Mount): Promise<Found[]> {
     const { files } = mount.require(ProjectFiles);
     const depth = Number(await this.#f.setting(mount, "project-depth"));
-    const declared = ((mount.options.projects as DeclaredProject[] | undefined) ?? []).map((d) => ({
-      ...d,
-      path: trim(d.path ?? ""),
-    }));
+    // the runtime configuration's declarations of folders on this mount, by their paths in it
+    const declared = this.#ws.declaredProjects().flatMap((d) => {
+      const uri = String(d.path ?? "").replace(/\/+$/, "");
+      if (uri !== mount.root && !uri.startsWith(`${mount.root}/`)) return [];
+      return [{ ...d, path: trim(uri.slice(mount.root.length)) }];
+    });
     const out: Found[] = [];
     const take = async (path: string) => {
       const decl = declared.find((d) => d.path === path);

@@ -23,7 +23,7 @@ test("projects are found by their manifest across mounts, within the depth, neve
   mkdirSync(join(disk, "inner/.project"), { recursive: true });
   writeFileSync(join(disk, "inner/.project/manifest.json"), "{}");
   const { run } = await testRuntime({
-    projects: ["notes", { name: "disk", files: { backend: "node", root: disk } }],
+    mounts: ["notes", { name: "disk", files: { backend: "node", root: disk } }],
     settings: { "system.files/project-depth": 3 },
   });
   await run(WriteFile, manifest("resource://notes/app", { name: "App", natures: ["web"] }));
@@ -51,7 +51,7 @@ test("projects are found by their manifest across mounts, within the depth, neve
 test("the cache follows the change stream: a manifest written inside or outside appears", async () => {
   const disk = tempDir();
   const { run } = await testRuntime({
-    projects: ["notes", { name: "disk", files: { backend: "node", root: disk } }],
+    mounts: ["notes", { name: "disk", files: { backend: "node", root: disk } }],
   });
   expect((await run(Projects, {})).projects).toEqual([]);
   await run(WriteFile, manifest("resource://notes/lib", { name: "Lib" }));
@@ -72,13 +72,8 @@ test("the cache follows the change stream: a manifest written inside or outside 
 test("a declared project stays without a manifest, and its declaration wins over one", async () => {
   const { run } = await testRuntime({
     projects: [
-      {
-        name: "notes",
-        projects: [
-          { path: "shared", name: "Shared", natures: ["docs"] },
-          { path: "bare", settings: { "system.files/confirm-delete": false } },
-        ],
-      },
+      { path: "resource://notes/shared", name: "Shared", natures: ["docs"] },
+      { path: "resource://notes/bare", settings: { "system.files/confirm-delete": false } },
     ],
   });
   await run(WriteFile, manifest("resource://notes/shared", { name: "Mine", natures: ["web"] }));

@@ -15,9 +15,7 @@ const manifest = (uri: string, m: object) => ({
 
 test("the manifest's settings are the project scope, narrowest of all", async () => {
   const { run, api } = await testRuntime({
-    projects: [
-      { name: "notes", projects: [{ path: "declared", settings: { [KEY]: "declared" } }] },
-    ],
+    projects: [{ path: "resource://notes/declared", settings: { [KEY]: "declared" } }],
   });
   await run(WriteFile, manifest("resource://notes/app", { settings: { [KEY]: false } }));
   await run(WriteFile, manifest("resource://notes/declared", { settings: { [KEY]: "manifest" } }));
