@@ -17,13 +17,14 @@ import {
   SaveVersion,
   type Version,
 } from "./api.js";
-import { follow } from "./auto.js";
+import { follow, ownWrite } from "./auto.js";
 import { blobId, partDiff } from "./diff.js";
 import {
   assertWhole,
   currentParts,
   type Doc,
   documentOf as docFor,
+  keepOf,
   storageOf,
   withStore,
 } from "./documents.js";
@@ -38,7 +39,7 @@ import {
   type Store,
   type Stored,
   saveVersion,
-  versionIds,
+  versionsOf,
 } from "./store.js";
 
 /** The most versions listed. */
@@ -71,16 +72,30 @@ const listOf = (parts: Map<string, Stored>): PartInfo[] =>
 
 /** The version `id` of the document: its number (1 the first); an Error for an unknown one. */
 async function numberOf(store: Store | undefined, doc: Doc, id: string): Promise<number> {
-  const ids = store ? await versionIds(store) : [];
-  const at = ids.indexOf(String(id));
-  if (at < 0) throw new Error(`No version "${id}" of ${doc.name}`);
-  return ids.length - at;
+  const found = store && (await versionsOf(store)).find((v) => v.id === String(id));
+  if (!found) throw new Error(`No version "${id}" of ${doc.name}`);
+  return found.number;
 }
 
-/** Records the parts as a version; its id, whether it was taken, its number. */
-export async function save(store: Store, parts: Parts, message: string, author: Author) {
-  const r = await saveVersion(store, parts, message, author);
-  return { ...r, number: (await versionIds(store)).length };
+/** Where `reconstruct` writes: `to`, a path beside the document ("old/first.docx") or a URI in
+ * the document's own mount, never outside it (an absolute path, `..`, `\`, another mount);
+ * beside the document as "report (v3).docx" by default. */
+export function targetOf(doc: Doc, to: unknown, n: number): string {
+  const dir = doc.uri.slice(0, doc.uri.lastIndexOf("/"));
+  if (to === undefined || to === null || to === "") return `${dir}/${versionName(doc.name, n)}`;
+  const given = String(to);
+  const root = doc.resource.mount.root;
+  let uri: string;
+  if (given.startsWith("resource://")) uri = given;
+  else if (given.startsWith("/") || /^[a-z][a-z0-9+.-]*:/i.test(given))
+    throw new Error("A target is a path beside the document or a URI in its project");
+  else uri = `${dir}/${given}`;
+  if (!uri.startsWith(`${root}/`))
+    throw new Error("A version is reconstructed in the document's own project");
+  const path = uri.slice(root.length + 1);
+  if (path.includes("\\") || path.split("/").some((x) => x === "" || x === "." || x === ".."))
+    throw new Error("A target is a plain path (no `..`, `.`, `\\` or empty segment)");
+  return uri;
 }
 
 /** "report.docx" -> "report (v3).docx" */
@@ -102,8 +117,9 @@ export const commands = (f: Link) => {
       async (scope, { uri, message }) => {
         const doc = documentOf(scope, uri, "write");
         const parts = await currentParts(doc);
+        const keep = await keepOf(f, scope.workspace);
         return withStore(storage, doc, true, (store) =>
-          save(store as Store, parts, String(message ?? ""), authorOf(scope)),
+          saveVersion(store as Store, parts, String(message ?? ""), authorOf(scope), { keep }),
         );
       },
       "Versions: Save a Version",
@@ -116,20 +132,20 @@ export const commands = (f: Link) => {
         const now = await currentParts(doc).catch(() => undefined);
         return withStore(storage, doc, false, async (store) => {
           if (!store) return { versions: [] as Version[], changed: now !== undefined };
-          const ids = await versionIds(store);
+          const all = await versionsOf(store);
           const versions: Version[] = [];
-          for (const [i, id] of ids.slice(0, n).entries()) {
+          for (const { id, number } of all.slice(0, n)) {
             const c = await store.history.commits.load(id);
             if (!c) continue;
             versions.push({
               id,
-              number: ids.length - i,
+              number,
               message: c.message.trim(),
               author: c.author.name,
               at: c.author.timestamp * 1000,
             });
           }
-          const head = ids[0];
+          const head = all[0]?.id;
           const changed =
             !!now &&
             (!head ||
@@ -197,14 +213,14 @@ export const commands = (f: Link) => {
           assertWhole(doc, Object.keys(parts));
           return { parts, n };
         });
-        const target = to
-          ? String(to)
-          : `${doc.uri.slice(0, doc.uri.lastIndexOf("/"))}/${versionName(doc.name, n)}`;
+        const target = targetOf(doc, to, n);
         if (scope.caller)
           scope.workspace.require(Access).assert(target, "write", { caller: scope.caller });
         const content = scope.workspace.resource(target).require(FileContent);
         if (await content.exists()) throw new Error(`${target} exists`);
-        await content.write(await doc.format.reconstruct(parts));
+        const bytes = await doc.format.reconstruct(parts);
+        await ownWrite(scope.workspace, target, bytes);
+        await content.write(bytes);
         return { uri: target };
       },
       "Versions: Reconstruct",
@@ -231,6 +247,7 @@ export const commands = (f: Link) => {
         const doc = documentOf(scope, uri, "write");
         const now = await currentParts(doc).catch(() => undefined);
         const author = authorOf(scope);
+        const keep = await keepOf(f, scope.workspace);
         return withStore(storage, doc, false, async (s) => {
           const n = await numberOf(s, doc, id);
           const store = s as Store;
@@ -238,10 +255,15 @@ export const commands = (f: Link) => {
           assertWhole(doc, Object.keys(parts));
           if (now) assertWhole(doc, Object.keys(now));
           const before = now
-            ? await saveVersion(store, now, `Before restoring version ${n}`, author)
+            ? await saveVersion(store, now, `Before restoring version ${n}`, author, { keep })
             : { id: (await store.head()) as string };
-          await doc.resource.require(FileContent).write(await doc.format.reconstruct(parts));
-          const restored = await saveVersion(store, parts, `Restored version ${n}`, author);
+          const bytes = await doc.format.reconstruct(parts);
+          // the change stream reports this write: the fragment's own, no version of its own
+          await ownWrite(doc.workspace, doc.uri, bytes);
+          await doc.resource.require(FileContent).write(bytes);
+          const restored = await saveVersion(store, parts, `Restored version ${n}`, author, {
+            keep,
+          });
           return { before: before.id, id: restored.id };
         });
       },

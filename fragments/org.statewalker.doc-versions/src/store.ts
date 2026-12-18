@@ -3,17 +3,24 @@
 // git directory named by the document's URI. A version is a commit whose tree is the document's
 // parts at their paths (real subtrees), so a part unchanged between versions is one blob, and a
 // part a version no longer has is gone from its tree. Nothing has a working tree: blobs, trees and
-// commits are written and read directly, and one branch, `versions`, is the history.
+// commits are written and read directly.
+//
+// Each version is its own ref, `refs/versions/<number>` (the number zero-padded, 1 the first), and
+// its commit has no parent: a version dropped by the retention (`keep`) is a ref removed, after
+// which `prune` deletes what no other version holds, while every kept version keeps its id and its
+// number. `refs/heads/versions` (HEAD) points at the newest, for the git CLI.
 //
 // It never touches a project's files or its `.git`: the parts are derived state (the projects
 // ADR's decision 4), and the user's `.git` keeps tracking the document as one file.
 
 import { type Commit, FileMode, type History } from "@statewalker/vcs-core";
-import { createGitFilesBackend } from "@statewalker/vcs-store-files";
+import { createGitFilesBackend, prune } from "@statewalker/vcs-store-files";
 import type { FilesApi } from "@statewalker/webrun-files";
 import type { PartChange, PartInfo, Parts } from "./api.js";
 
 export const BRANCH = "refs/heads/versions";
+const VERSIONS = "refs/versions/";
+const refOf = (n: number) => `${VERSIONS}${String(n).padStart(8, "0")}`;
 
 /** A part as a tree holds it. */
 export interface Stored {
@@ -26,9 +33,17 @@ export const gitDirOf = (uri: string) => `/${encodeURIComponent(uri)}`;
 
 export interface Store {
   history: History;
+  storage: FilesApi;
+  gitDir: string;
   /** The newest version's id; undefined before the first. */
   head(): Promise<string | undefined>;
   close(): Promise<void>;
+}
+
+/** A version as its ref names it. */
+export interface Numbered {
+  id: string;
+  number: number;
 }
 
 /** Whether `uri` has versions in `storage`. */
@@ -53,6 +68,8 @@ export async function openStore(
   await history.initialize();
   return {
     history,
+    storage,
+    gitDir,
     head: async () => (await history.refs.resolve(BRANCH))?.objectId,
     close: () => history.close(),
   };
@@ -137,39 +154,66 @@ export interface Author {
 /** Who saves the versions the change stream takes (the runtime's own work). */
 export const AUTO: Author = { name: "auto", email: "auto@users.noreply.statewalker" };
 
+/** Every version, the newest first. */
+export async function versionsOf(store: Store): Promise<Numbered[]> {
+  const out: Numbered[] = [];
+  for await (const ref of store.history.refs.list(VERSIONS)) {
+    const number = Number(ref.name.slice(VERSIONS.length));
+    const id = "objectId" in ref ? ref.objectId : undefined;
+    if (id && Number.isInteger(number) && number > 0) out.push({ id, number });
+  }
+  return out.sort((a, b) => b.number - a.number);
+}
+
 /** Records the parts as a new version, unless they are the newest version's already (`taken`
- * false, its id). */
+ * false, its id); then drops the oldest versions beyond `keep` (0: keep all). */
 export async function saveVersion(
   store: Store,
   parts: Parts,
   message: string,
   author: Author,
-  now = Date.now(),
-): Promise<{ id: string; taken: boolean }> {
+  options: { now?: number; keep?: number } = {},
+): Promise<{ id: string; taken: boolean; number: number }> {
   const { history } = store;
   const tree = await storeTree(history, parts);
-  const head = await store.head();
-  if (head && (await history.commits.getTree(head)) === tree) return { id: head, taken: false };
-  const who = { ...author, timestamp: Math.floor(now / 1000), tzOffset: "+0000" };
+  const [newest] = await versionsOf(store);
+  if (newest && (await history.commits.getTree(newest.id)) === tree)
+    return { ...newest, taken: false };
+  const who = {
+    ...author,
+    timestamp: Math.floor((options.now ?? Date.now()) / 1000),
+    tzOffset: "+0000",
+  };
   const commit: Commit = {
     tree,
-    parents: head ? [head] : [],
+    parents: [],
     author: who,
     committer: who,
     message: `${message.trim() || "Saved"}\n`,
   };
   const id = await history.commits.store(commit);
+  const number = (newest?.number ?? 0) + 1;
+  await history.refs.set(refOf(number), id);
   await history.refs.set(BRANCH, id);
-  return { id, taken: true };
+  if (options.keep) await retain(store, options.keep);
+  return { id, number, taken: true };
 }
 
-/** Every version's id, the newest first. */
-export async function versionIds(store: Store): Promise<string[]> {
-  const head = await store.head();
-  if (!head) return [];
-  const ids: string[] = [];
-  for await (const id of store.history.commits.walkAncestry(head)) ids.push(id);
-  return ids;
+/** Drops every version but the newest `keep`, and what only they held. */
+export async function retain(store: Store, keep: number): Promise<number> {
+  const all = await versionsOf(store);
+  const dropped = all.slice(Math.max(1, keep));
+  if (!dropped.length) return 0;
+  for (const v of dropped) await store.history.refs.remove(refOf(v.number));
+  const later = Date.now() + 365 * 24 * 3600 * 1000;
+  await prune({
+    history: store.history,
+    files: store.storage,
+    gitDir: store.gitDir,
+    expire: later,
+    now: later,
+  });
+  return dropped.length;
 }
 
 /** How two sets of parts differ, by path. */

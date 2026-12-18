@@ -52,7 +52,7 @@ test("in a browser page: versions saved, compared and rebuilt; the git CLI agree
   );
   expect(errors).toEqual([]);
   expect(result.error).toBeUndefined();
-  expect(result.again).toEqual({ id: result.ids[1], taken: false });
+  expect(result.again).toEqual({ id: result.ids[1], number: 1, taken: false });
   expect(result.changes).toEqual([
     { path: "word/document.xml", change: "modified", before: 52, after: 58 },
     { path: "word/media/image1.png", change: "added", after: 4 },
@@ -66,12 +66,15 @@ test("in a browser page: versions saved, compared and rebuilt; the git CLI agree
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), Buffer.from(data, "base64"));
   }
-  expect(git(dir, "log", "--format=%H %s", "versions").trim().split("\n")).toEqual([
-    `${result.ids[0]} second`,
-    `${result.ids[1]} first`,
-  ]);
+  // a ref per version, `versions` (HEAD) the newest
+  expect(
+    git(dir, "for-each-ref", "--format=%(objectname) %(refname)", "refs/versions/")
+      .trim()
+      .split("\n"),
+  ).toEqual([`${result.ids[1]} refs/versions/00000001`, `${result.ids[0]} refs/versions/00000002`]);
+  expect(git(dir, "log", "--format=%H %s", "versions").trim()).toBe(`${result.ids[0]} second`);
   git(dir, "fsck", "--strict");
-  expect(git(dir, "show", "versions~1:word/document.xml")).toBe(
+  expect(git(dir, "show", "refs/versions/00000001:word/document.xml")).toBe(
     "<w:document><w:p><w:t>Hello</w:t></w:p></w:document>",
   );
   expect(git(dir, "ls-tree", "-r", "--name-only", "versions").trim().split("\n")).toEqual([

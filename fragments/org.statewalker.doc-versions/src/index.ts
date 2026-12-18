@@ -12,7 +12,10 @@ import { FORMATS } from "./formats.js";
 import { type Settings, server } from "./server.js";
 import { views } from "./views.js";
 
-const defaults: Settings = { auto: true };
+/** The choices of `keep`. */
+const KEEP = ["10", "50", "100", "500", "all"];
+
+const defaults: Settings = { auto: true, keep: "100" };
 
 export default defineFragment({
   id: ID,
@@ -42,6 +45,14 @@ export default defineFragment({
       title: "A version on every change",
       description: "A document with versions gets a new one whenever its file changes",
       type: "boolean",
+    }),
+    setting<Settings>({
+      key: "keep",
+      group: "doc-versions",
+      title: "Versions kept",
+      description: "How many versions of a document are kept; older ones are dropped",
+      type: "choice",
+      choices: KEEP.map((value) => ({ value, label: value === "all" ? "All" : value })),
     }),
   ],
 });

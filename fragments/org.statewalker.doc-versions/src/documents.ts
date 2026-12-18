@@ -111,3 +111,13 @@ export function withStore<T>(
     }
   });
 }
+
+const DEFAULT_KEEP = "100";
+
+/** How many versions a document keeps (the setting `keep`; 0: all). */
+export async function keepOf(f: Link, workspace: Workspace): Promise<number> {
+  const value = String((await f.setting(workspace, "keep")) ?? DEFAULT_KEEP);
+  if (value === "all") return 0;
+  const n = Number(value);
+  return Number.isInteger(n) && n > 0 ? n : Number(DEFAULT_KEEP);
+}

@@ -14,6 +14,9 @@ const KEYS = [
   "settingsGroups.doc-versions.title",
   "settings.auto.title",
   "settings.auto.description",
+  "settings.keep.title",
+  "settings.keep.description",
+  ...["10", "50", "100", "500", "all"].map((v) => `settings.keep.choices.${v}`),
 ].sort();
 
 test.each(["fr", "de", "ru"])("%s has every key, and only those", (locale) => {

@@ -1,16 +1,26 @@
 // Versions taken by the change stream (statewalker/statewalker-root#863): a document that has
-// versions gets a new one, by `auto`, whenever its file changes, unless the setting
-// `org.statewalker.doc-versions/auto` is off; a document with none is left alone, and a restore's
-// own write takes none of its own.
+// versions gets a new one, by `auto`, once a burst of changes to its file is over, unless the
+// setting `org.statewalker.doc-versions/auto` is off; a document with none is left alone; the
+// fragment's own writes (a restore, a reconstruct) take none, so nothing loops; and every document
+// keeps only the newest `keep` versions.
 
 import { SetSetting } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
-import { ListVersions, RestoreVersion, SaveVersion, type Version } from "../src/api.js";
+import {
+  ListVersions,
+  ReconstructVersion,
+  RestoreVersion,
+  SaveVersion,
+  type Version,
+} from "../src/api.js";
+import { TIMING } from "../src/auto.js";
 import { folder, onDisk, put, start } from "./app.js";
 import { base64, docx } from "./fixtures.js";
 
 const DOC = "resource://p/report.docx";
 const Upload = { id: "system.files/upload" };
+/** Long enough for a burst to be over and its version taken. */
+const settle = () => new Promise((r) => setTimeout(r, TIMING.debounce + 400));
 
 async function withDocument() {
   const dir = folder();
@@ -22,39 +32,44 @@ async function withDocument() {
   /** The runtime writes the document (a page's upload): the change stream reports it. */
   const upload = (name: string, text: string) =>
     t.ok(t.alice, Upload, { uri: "resource://p", files: [{ name, base64: base64(docx(text)) }] });
-  const until = async (fn: () => Promise<boolean>) => {
-    for (let i = 0; i < 100; i++) {
-      if (await fn()) return;
-      await new Promise((r) => setTimeout(r, 20));
-    }
-    throw new Error("timed out");
-  };
-  return { ...t, dir, versionsOf, upload, until };
+  return { ...t, dir, versionsOf, upload };
 }
 
-test("a document with versions gets one whenever it changes; one without, none", async () => {
-  const { ok, alice, versionsOf, upload, until } = await withDocument();
+test("a document with versions gets one once a burst of changes is over; one without, none", async () => {
+  const { ok, alice, versionsOf, upload } = await withDocument();
   await ok(alice, SaveVersion, { uri: DOC, message: "mine" });
-  await upload("report.docx", "two");
-  await until(async () => (await versionsOf()).length === 2);
-  expect((await versionsOf())[0]).toMatchObject({ number: 2, author: "auto", message: "Changed" });
+  // five writes in a burst: one version, of the last
+  for (const text of ["a", "b", "c", "d", "e"]) await upload("report.docx", text);
   await upload("other.docx", "changed");
-  await new Promise((r) => setTimeout(r, 200));
+  await settle();
+  const versions = await versionsOf();
+  expect(versions.map((v) => [v.number, v.author, v.message])).toEqual([
+    [2, "auto", "Changed"],
+    [1, "alice", "mine"],
+  ]);
   expect(await versionsOf("resource://p/other.docx")).toEqual([]);
 });
 
-test("a restore's write takes no version of its own", async () => {
-  const { ok, alice, versionsOf, upload, until } = await withDocument();
+test("the fragment's own writes take no version: a restore and a reconstruct do not loop", async () => {
+  const { ok, alice, versionsOf, upload } = await withDocument();
   const first = await ok<{ id: string }>(alice, SaveVersion, { uri: DOC });
   await upload("report.docx", "two");
-  await until(async () => (await versionsOf()).length === 2);
+  await settle();
+  expect(await versionsOf()).toHaveLength(2);
   await ok(alice, RestoreVersion, { uri: DOC, id: first.id });
-  await new Promise((r) => setTimeout(r, 200));
+  await settle();
+  await settle();
+  // the present state is the change stream's version already: no "Before" one
   expect((await versionsOf()).map((v) => v.message)).toEqual([
     "Restored version 1",
     "Changed",
     "Saved",
   ]);
+  // a reconstruct writes another file, which has no versions: none anywhere
+  const made = await ok<{ uri: string }>(alice, ReconstructVersion, { uri: DOC, id: first.id });
+  await settle();
+  expect(await versionsOf(made.uri)).toEqual([]);
+  expect(await versionsOf()).toHaveLength(3);
 });
 
 test("with the setting off, none", async () => {
@@ -62,6 +77,26 @@ test("with the setting off, none", async () => {
   await ok(alice, SetSetting, { key: "org.statewalker.doc-versions/auto", value: false });
   await ok(alice, SaveVersion, { uri: DOC });
   await upload("report.docx", "two");
-  await new Promise((r) => setTimeout(r, 200));
+  await settle();
   expect(await versionsOf()).toHaveLength(1);
+});
+
+test("a document keeps its newest `keep` versions; the older are gone, the kept keep their ids and numbers", async () => {
+  const { dir, ok, run, alice, versionsOf } = await withDocument();
+  await ok(alice, SetSetting, { key: "org.statewalker.doc-versions/keep", value: "10" });
+  const saved: { id: string; number: number }[] = [];
+  for (let i = 1; i <= 12; i++) {
+    put(dir, "report.docx", docx(`text ${i}`));
+    saved.push(await ok(alice, SaveVersion, { uri: DOC, message: `v${i}` }));
+  }
+  const versions = await versionsOf();
+  expect(versions.map((v) => v.number)).toEqual([12, 11, 10, 9, 8, 7, 6, 5, 4, 3]);
+  expect(versions.map((v) => v.id)).toEqual(
+    saved
+      .slice(2)
+      .reverse()
+      .map((s) => s.id),
+  );
+  const gone = await run(alice, RestoreVersion, { uri: DOC, id: saved[0]?.id });
+  expect(gone.error).toMatch(/No version/);
 });
