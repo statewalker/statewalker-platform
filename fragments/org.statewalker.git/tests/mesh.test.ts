@@ -5,6 +5,7 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { defineFragment, provide } from "@statewalker/core.kernel";
 import { generateSigner, mintToken } from "@statewalker/httpeers-access/issuer";
 import { createMemoryHistoryWithOperations } from "@statewalker/vcs-core";
@@ -12,7 +13,6 @@ import { createRepositoryFacade, createTransportRefStore } from "@statewalker/vc
 import { gitRules, meshGitHandler, servePeerConnection } from "@statewalker/vcs-transport-httpeers";
 import { fetchOverDuplex } from "@statewalker/webrun-http-streams";
 import { expect, test } from "vitest";
-import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { AddRemote, Commit, GitMesh, Init, Pull, Push, ShowHistory } from "../src/api.js";
 import { RT, start } from "./app.js";
 import { folder, git, put } from "./cli.js";
