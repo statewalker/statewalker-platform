@@ -60,6 +60,7 @@ An application includes it by listing `org.statewalker.portable-text` in its `Ap
 
 - `tests/contract.test.ts`: the fragment's id is its api's `ID`; its client half is in the package.
 - `tests/markdown.test.ts`: the Markdown round trip in the page: seeded files, what the toolbar makes, an empty document.
+- `tests/toolbar.test.tsx`, in jsdom with the editor: the toolbar is the kit's `Toolbar` named Formatting, its groups apart by separators, undo, redo and inserts as buttons, the marks, lists, quote and link as toggles (`aria-pressed`), one tab stop and the arrow keys between them.
 - `tests/app.test.ts`, on its own test application (`system.l10n`, `system.workbench`, `system.files` and the fragment, Node): a note opened in the rich-text editor shows its text and saves an edit to the file; a reader is refused the editor and the note stays as it was.
 - Choosing it as the editor also runs in `apps/files/tests/editors.test.ts`.
 
