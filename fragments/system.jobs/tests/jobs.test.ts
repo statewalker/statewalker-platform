@@ -150,3 +150,27 @@ test("an agent's job is marked with it; an agent sees its user's jobs and cancel
   // its user cancels her own
   expect((await ok<JobInfo>(alice, CancelJob, { job: mine })).status).toBe("cancelled");
 }, 60_000);
+
+test("a job's run acts as its starter: their access, their agent", async () => {
+  const { h, alice, bob, agent, ok, get, work, status } = await jobsApp();
+  const SECRET = "w/secret";
+  await h.api("runtime", "alice/jobs", "setRules", [
+    { path: `resource://${SECRET}`, mode: "hidden", user: "bob" },
+  ]);
+  const done = async (token: string, job: string) => {
+    await until(async () => ["complete", "errored"].includes(await status(token, job)));
+    return (await get(token, job)).output;
+  };
+  // bob's job runs as bob: the path hidden from him is hidden from it
+  expect(await done(bob, await work(bob, { title: "Bob's", who: SECRET }))).toEqual({
+    principal: "bob",
+    agent: null,
+    access: "hidden",
+  });
+  // alice's agent's job runs as alice, marked with her agent
+  expect(await done(alice, await work(agent, { title: "Its", who: SECRET }))).toMatchObject({
+    principal: "alice",
+    agent: "assistant",
+  });
+  void ok;
+}, 60_000);

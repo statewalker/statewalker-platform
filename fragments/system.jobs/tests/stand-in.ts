@@ -23,12 +23,17 @@ export interface WorkParams {
   gate?: boolean;
   long?: boolean;
   fail?: boolean;
+  /** A path ("w/secret"): the run asks its server half who it runs for, and their access at
+   * its URI (the path, not the URI: a command naming a URI hidden from its caller is refused at
+   * the runtime's entry). */
+  who?: string;
 }
 
 export class Work extends WorkflowEntrypoint<WorkParams> {
   async run(event: WorkflowEvent<WorkParams>, step: WorkflowStep) {
-    const { steps, gate, long, fail } = event.payload;
+    const { steps, gate, long, fail, who } = event.payload;
     const job = this.env.job;
+    if (who) return step.do("who", async () => this.env.server("whoami", `resource://${who}`));
     for (let i = 0; i < steps; i++) {
       if (gate) await step.waitForEvent(`gate-${i}`, { type: "go", timeout: "1 hour" });
       await step.do(`step-${i}`, { retries: { limit: 0, delay: 0 } }, async () => {
@@ -52,6 +57,12 @@ export class Work extends WorkflowEntrypoint<WorkParams> {
 }
 
 const server = defineServer({
+  /** Who a call runs for, and what they may do at `uri` (`ctx.access`). */
+  whoami: async ({ envelope, access }, uri: string) => ({
+    principal: envelope.principal ?? null,
+    agent: envelope.agent ?? null,
+    access: (await access.check([uri]))[uri],
+  }),
   start: async ({ jobs }, title: string, params: WorkParams) => {
     if (!jobs) throw new Error("This host runs no jobs");
     return jobs.start("work", { title, params });

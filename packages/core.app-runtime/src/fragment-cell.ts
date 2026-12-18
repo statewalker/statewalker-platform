@@ -22,6 +22,7 @@ import {
   type ServerContext,
   type ServerJobs,
   scopedWorkflow,
+  type WorkflowCaller,
   type WorkflowInstanceStatus,
   workflowBindingOf,
 } from "@statewalker/core.kernel";
@@ -130,12 +131,21 @@ export class FragmentCell {
   // ---- jobs (statewalker/statewalker-root#880; jobs.ts) ------------------------------------------
 
   /** The fragment's Workflow `name` of app runtime `appRuntime`, its instances jobs or not. */
-  #workflow(appRuntime: string, fragmentId: string, name: string, job = false) {
+  #workflow(
+    appRuntime: string,
+    fragmentId: string,
+    name: string,
+    job = false,
+    caller?: WorkflowCaller,
+  ) {
     const fragment = this.#catalog.fragments.get(fragmentId);
     const declared = fragment?.bindings?.workflows?.some((w) => w.name === name);
     const binding = this.#bindings.workflows?.[workflowBindingOf(fragmentId, name)];
     if (!declared || !binding) throw new Error(`"${fragmentId}" has no Workflow "${name}" here`);
-    return scopedWorkflow(binding, appRuntime, fragmentId, name, { job });
+    return scopedWorkflow(binding, appRuntime, fragmentId, name, {
+      job,
+      ...(caller ? { caller } : {}),
+    });
   }
 
   /** `ctx.jobs`: a Workflow started as a job of the envelope's principal (and agent), recorded in
@@ -143,7 +153,17 @@ export class FragmentCell {
   #serverJobs(appRuntime: string, fragmentId: string, envelope: Envelope): ServerJobs {
     return {
       start: async (name, { title, params }) => {
-        const workflow = this.#workflow(appRuntime, fragmentId, name, true);
+        // the run acts as its starter: their principal, teams, role and agent (none for the
+        // runtime's own work)
+        const caller: WorkflowCaller | undefined = envelope.principal
+          ? {
+              principal: envelope.principal,
+              ...(envelope.teams ? { teams: envelope.teams } : {}),
+              ...(envelope.role ? { role: envelope.role } : {}),
+              ...(envelope.agent !== undefined ? { agent: envelope.agent } : {}),
+            }
+          : undefined;
+        const workflow = this.#workflow(appRuntime, fragmentId, name, true, caller);
         const id = crypto.randomUUID();
         const index = this.#runtimes?.getByName(appRuntime);
         await index?.call("jobStarted", [

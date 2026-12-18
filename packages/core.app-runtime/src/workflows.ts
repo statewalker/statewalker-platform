@@ -42,10 +42,19 @@ export async function runFragmentWorkflow(
     ?.bindings?.workflows?.find((w) => w.name === workflow);
   if (!declared) throw new Error(`"${fragment}" declares no Workflow "${workflow}"`);
   const instance = fragments.getByName(`${appRuntime}/${fragment}`);
+  // a job's run acts as its starter (statewalker/statewalker-root#880): its calls carry the
+  // envelope the call that started it had, so the instance checks their access, not the runtime's
+  const envelope = opened.job && opened.caller ? { appRuntime, ...opened.caller } : undefined;
   const env: WorkflowEnv = {
     appRuntime,
     server: (method, ...args) =>
-      instance.call("invoke", [appRuntime, fragment, method, args] as never) as Promise<unknown>,
+      instance.call("invoke", [
+        appRuntime,
+        fragment,
+        method,
+        args,
+        ...(envelope ? [envelope] : []),
+      ] as never) as Promise<unknown>,
   };
   const Flow = declared.class as unknown as new (
     ctx: unknown,
