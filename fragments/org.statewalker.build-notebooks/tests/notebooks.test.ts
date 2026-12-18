@@ -124,3 +124,29 @@ test("an edit rebuilds that notebook alone; a cell that does not compile is its 
   );
   await until(async () => (await exists(app, `${NB}/build/sub/kit.html`)) === false);
 });
+
+test("a plain .htm page is copied and removed as itself; a notebook whose page is another file's is a problem", async () => {
+  const app = await project();
+  await app.write(app.alice, `${NB}/page.md`, "# From Markdown\n");
+  await app.write(app.alice, `${NB}/page.htm`, "<p>plain htm</p>\n");
+  await app.ok(app.alice, Build, { project: "nb" });
+  expect(await text(app, `${NB}/build/page.htm`)).toBe("<p>plain htm</p>\n");
+  expect(await text(app, `${NB}/build/page.html`)).toContain("From Markdown");
+  // removing the plain page removes its copy, not the notebook's page
+  await app.ok(app.alice, { id: "system.files/delete" }, { uri: `${NB}/page.htm`, confirm: false });
+  await until(async () => (await exists(app, `${NB}/build/page.htm`)) === false);
+  expect(await text(app, `${NB}/build/page.html`)).toContain("From Markdown");
+
+  // an `.html` of its own is its page: the notebook of the same name is a problem, and removing
+  // that notebook leaves the page
+  await app.write(app.alice, `${NB}/page.html`, "<p>plain html</p>\n");
+  await until(async () => (await text(app, `${NB}/build/page.html`)) === "<p>plain html</p>\n");
+  await until(async () => (await status(app))?.state === "failed");
+  const { problems } = await app.ok<{ problems: ProjectProblem[] }>(app.alice, ListProblems, {});
+  expect(problems).toEqual([
+    expect.objectContaining({ path: "page.md", message: expect.stringContaining("page.html") }),
+  ]);
+  await app.ok(app.alice, { id: "system.files/delete" }, { uri: `${NB}/page.md`, confirm: false });
+  await until(async () => (await status(app))?.state === "ok");
+  expect(await text(app, `${NB}/build/page.html`)).toBe("<p>plain html</p>\n");
+});

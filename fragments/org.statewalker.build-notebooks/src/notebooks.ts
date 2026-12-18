@@ -32,6 +32,24 @@ const isKit = (path: string, text: string) =>
 /** A notebook's page path: its own, with `.html`. */
 export const pagePath = (path: string) => path.replace(/\.(md|markdown|html?)$/i, ".html");
 
+/** The files whose output is `page` (an `.html`), in the order that decides whose it is: the
+ * `.html` itself (a page of its own or a Notebook Kit document), then the notebooks of its name. */
+const claimants = (page: string) => {
+  const base = page.replace(/\.html$/i, "");
+  return [`${base}.html`, `${base}.md`, `${base}.markdown`, `${base}.htm`];
+};
+
+/** An output row's key: the file it is written to, then its source (each row has one producer,
+ * and `dispose` removes the file each row names). */
+const rowKey = (out: string, source: string) => JSON.stringify([out, source]);
+const rowOut = (key: string): string => {
+  try {
+    const parsed = JSON.parse(key);
+    if (Array.isArray(parsed) && typeof parsed[0] === "string") return parsed[0];
+  } catch {}
+  return key;
+};
+
 /** A DOM for Notebook Kit's HTML, on every host. */
 function dom() {
   const { document, DOMParser } = parseHTML(
@@ -74,7 +92,23 @@ export function pipeline(target: BuildTarget): BuilderDef[] {
         const text = new TextDecoder().decode(bytes);
         if (!isMarkdown(path) && !isKit(path, text)) {
           await writeBytes(target.output, path, bytes);
-          ctx.emit(OUTPUTS, path, { out: path });
+          ctx.emit(OUTPUTS, rowKey(path, path), { out: path });
+          return;
+        }
+        // a page another file writes (an `.html` of its own, or a notebook before this one) is
+        // that file's: this notebook is a problem, and writes nothing
+        const out = pagePath(path);
+        for (const other of claimants(out)) {
+          if (other === path) break;
+          if ((await ctx.get(SOURCES, other)) === undefined) continue;
+          reportProblems(ctx, DEF, [
+            {
+              builder: ID,
+              path,
+              severity: "error",
+              message: `Its page ${out} is ${other}'s: rename one of them`,
+            },
+          ]);
           return;
         }
         try {
@@ -107,17 +141,18 @@ export function pipeline(target: BuildTarget): BuilderDef[] {
             ];
           });
           reportProblems(ctx, DEF, problems);
-          const out = pagePath(path);
           await writeBytes(target.output, out, renderPage(nb, cells, { runtimeUrl, stylesUrl }));
-          ctx.emit(OUTPUTS, path, { out });
+          ctx.emit(OUTPUTS, rowKey(out, path), { out });
         } catch (e) {
           reportProblems(ctx, DEF, [problemOf(path, e)]);
         }
       },
-      async dispose(key, outputs) {
-        if (!outputs.some((o) => o.collection === OUTPUTS)) return;
-        const out = isMarkdown(key) || /\.html?$/i.test(key) ? pagePath(key) : key;
-        await target.output.remove(`/${out}`).catch(() => false);
+      async dispose(_key, outputs) {
+        // the files this source wrote, as its rows name them (a plain `.htm` is copied as itself,
+        // a Notebook Kit `.htm` is rendered to `.html`: only the row knows which)
+        for (const o of outputs)
+          if (o.collection === OUTPUTS)
+            await target.output.remove(`/${rowOut(o.key)}`).catch(() => false);
       },
     },
   ];
