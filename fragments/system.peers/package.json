@@ -36,6 +36,12 @@
       "types": "./dist/host.d.ts",
       "import": "./dist/host.js",
       "default": "./dist/host.js"
+    },
+    "./browser": {
+      "source": "./src/browser.ts",
+      "types": "./dist/browser.d.ts",
+      "import": "./dist/browser.js",
+      "default": "./dist/browser.js"
     }
   },
   "files": [
@@ -53,17 +59,24 @@
     "format": "biome format --write ."
   },
   "dependencies": {
+    "@libp2p/circuit-relay-v2": "catalog:",
+    "@libp2p/websockets": "catalog:",
     "@statewalker/core.edge": "workspace:^",
     "@statewalker/core.edge-peers": "workspace:^",
-    "@statewalker/core.kernel": "workspace:^"
+    "@statewalker/core.kernel": "workspace:^",
+    "@statewalker/httpeers-libp2p": "catalog:"
   },
   "devDependencies": {
+    "@chainsafe/libp2p-noise": "catalog:",
+    "@chainsafe/libp2p-yamux": "catalog:",
+    "@libp2p/identify": "catalog:",
     "@statewalker/core.access": "workspace:^",
     "@statewalker/core.edge": "workspace:^",
     "@statewalker/httpeers-access": "catalog:",
     "@statewalker/httpeers-bridge": "catalog:",
     "@statewalker/webrun-biscuit": "catalog:platform",
     "@types/node": "catalog:",
+    "libp2p": "catalog:",
     "rimraf": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",

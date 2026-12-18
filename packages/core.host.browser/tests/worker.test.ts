@@ -122,3 +122,33 @@ test("a failure is posted, not thrown", async () => {
   await serveBrowserHost({ name: "Bad Name", base: "http://app/cellb-host.js", scope });
   expect(posted).toEqual([{ failed: expect.stringMatching(/a browser host's name/) }]);
 });
+
+test("onStart gets the Worker's fetch and its gateway key before the page is told it is ready (statewalker-platform#369)", async () => {
+  const { scope, posted } = fakeScope();
+  const seen: { secret: string; path: string; posted: number }[] = [];
+  await serveBrowserHost({
+    name: "app",
+    base: "http://app/cellb-host.js",
+    scope,
+    onStart: async (host) => {
+      const res = await host.fetch(new Request("http://browser/runtimes/a/b/api/run"));
+      seen.push({ secret: host.secret, path: (await res.json()).path, posted: posted.length });
+    },
+  });
+  const vars = (started[0] as { config: { vars: Record<string, string> } }).config.vars;
+  expect(seen).toEqual([{ secret: vars.AUTH_SECRET_KEY, path: "/runtimes/a/b/api/run", posted: 0 }]);
+  expect(posted).toEqual([{ ready: true }]);
+});
+
+test("a failing onStart is posted as the host's failure", async () => {
+  const { scope, posted } = fakeScope();
+  await serveBrowserHost({
+    name: "app",
+    base: "http://app/cellb-host.js",
+    scope,
+    onStart: async () => {
+      throw new Error("no relay");
+    },
+  });
+  expect(String((posted[0] as { failed?: string }).failed)).toContain("no relay");
+});
