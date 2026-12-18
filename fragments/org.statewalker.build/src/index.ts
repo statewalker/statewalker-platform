@@ -44,7 +44,7 @@ export default defineFragment({
     const jobs = workspace.require(Jobs);
     // its builds that have not ended, read once the runtime wakes: reading one asks its Workflow's
     // engine where it stands, which wakes an engine that did not resume it after a host restart
-    // (CellB on Node), and catches the index up with one that ended meanwhile
+    // (CellB on Node: statewalker/statewalker-platform#456), and catches the index up with one that ended meanwhile
     void jobs
       .list()
       .then((all) =>
