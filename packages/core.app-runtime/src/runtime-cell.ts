@@ -380,7 +380,7 @@ export class RuntimeCell {
   /** Path rules compiled per subject (the rules and the subject are the key). */
   #compiled = new Map<string, (uri: string) => ResourceAccess>();
   /** Callers' tokens verified lately: their user and teams, until `until` (then verified again). */
-  #verified = new Map<string, { user: string; teams: string[]; until: number }>();
+  #verified = new Map<string, { user: string; teams: string[]; agent?: string; until: number }>();
   #runtime: RuntimeApi = {
     addProject: async (declaration, o) => void (await this.addProject(declaration, o?.caller)),
     removeProject: async (name, o) => void (await this.removeProject(name, o?.caller)),
@@ -872,7 +872,12 @@ export class RuntimeCell {
       const envelope: Envelope = { appRuntime: runtimeId };
       if (caller) {
         const s = this.#callerSubject(caller);
-        Object.assign(envelope, { principal: s.user, teams: s.teams, role: roleOf(s.level) });
+        Object.assign(envelope, {
+          principal: s.user,
+          teams: s.teams,
+          role: roleOf(s.level),
+          ...(s.agent !== undefined ? { agent: s.agent } : {}),
+        });
       }
       return this.#env.FRAGMENT.getByName(`${runtimeId}/${fragmentId}`).call("invoke", [
         runtimeId,
@@ -1273,7 +1278,7 @@ export class RuntimeCell {
     operation: string,
     needs: Level,
     extra: { owner?: string; command?: Facts["command"]; resource?: string; peer?: string } = {},
-  ): { user: string; teams: string[] } {
+  ): { user: string; teams: string[]; agent?: string } {
     const config = this.kv.get<RuntimeConfig>("config");
     const line = {
       id: crypto.randomUUID(),
@@ -1330,7 +1335,7 @@ export class RuntimeCell {
       // a peer reaches only a runtime that admits it; any other is not there for it
       if (peer && !(await this.#admits(peer))) return notFound(name);
       const removed = this.kv.get<RuntimeConfig>("config")?.removed;
-      let who: { user: string; teams: string[] };
+      let who: { user: string; teams: string[]; agent?: string };
       if (method === "create" || method === "importRuntime") {
         const options = args[0] as CreateOptions;
         if (options?.id !== name) throw new Error(`${method}: the id is "${name}"`);
@@ -1381,6 +1386,10 @@ export class RuntimeCell {
           return removed
             ? notFound(name)
             : { status: 403, error: `Only the owner of ${name} may ${method}` };
+        // an agent never administers: it would widen its own access (path rules, sharing,
+        // consent, fragments; statewalker/statewalker-root#858)
+        if (who.agent !== undefined && needs === "admin")
+          return { status: 403, error: `An agent may not ${method} on ${name}` };
       }
       // the caller's path rules: a hidden URI named in the call is missing; a read-only one is
       // not written through the content route
@@ -1456,8 +1465,8 @@ export class RuntimeCell {
    * taken for the owner (a view action whose connection id holds different tokens is refused
    * before it runs: runtime-views.ts, `callerOf`). */
   principal(caller?: string): Principal {
-    const { user, teams, level } = this.#callerSubject(caller);
-    return { user, teams: [...(teams ?? [])], level };
+    const { user, teams, level, agent } = this.#callerSubject(caller);
+    return { user, teams: [...(teams ?? [])], level, ...(agent !== undefined ? { agent } : {}) };
   }
 
   // ---- identity and access (statewalker/statewalker-root#740) ------------------------------
@@ -1478,30 +1487,42 @@ export class RuntimeCell {
     ];
   }
 
-  /** A member's subject here: their user, teams and level; a 403 for anyone else. */
-  #subject(user: string, teams: readonly string[], config = this.config): Subject {
-    const level = memberLevel({ user, teams }, config.owner, config.access ?? {});
-    if (!level) throw new AuthError(403, `${user} is not a member of ${config.id}`, user);
-    return { user, teams: [...teams], level };
+  /** The default path rules of this runtime's fragments (`Fragment.rules`,
+   * statewalker/statewalker-root#858): under the owner's, only narrowing (core.access
+   * `pathAccess`). */
+  #defaults(config: RuntimeConfig = this.config): PathRule[] {
+    return this.fragmentIds(config).flatMap((id) =>
+      (this.#catalog.fragments.get(id)?.rules ?? []).map((r) => ({ ...r })),
+    );
   }
 
-  /** The subject's path rules, compiled once; undefined while no rule exists anywhere here. */
+  /** A member's subject here: their user, teams, level and the agent acting for them, if any; a
+   * 403 for anyone else. */
+  #subject(user: string, teams: readonly string[], config = this.config, agent?: string): Subject {
+    const level = memberLevel({ user, teams }, config.owner, config.access ?? {});
+    if (!level) throw new AuthError(403, `${user} is not a member of ${config.id}`, user);
+    return { user, teams: [...teams], level, ...(agent !== undefined ? { agent } : {}) };
+  }
+
+  /** The subject's path rules, compiled once; undefined while no rule (the owner's or a
+   * fragment's default) exists anywhere here. */
   #accessOf(subject: Subject): ((uri: string) => ResourceAccess) | undefined {
     const rules = this.#rules();
-    if (!rules.length) return undefined;
-    const key = JSON.stringify([rules, subject]);
+    const defaults = this.#defaults();
+    if (!rules.length && !defaults.length) return undefined;
+    const key = JSON.stringify([rules, defaults, subject]);
     let compiled = this.#compiled.get(key);
     if (!compiled) {
       if (this.#compiled.size > 200) this.#compiled.clear();
-      compiled = pathAccess(rules, subject);
+      compiled = pathAccess(rules, subject, defaults);
       this.#compiled.set(key, compiled);
     }
     return compiled;
   }
 
   /** What an authorized caller may do where: undefined while no rule exists anywhere here. */
-  #accessFor(who: { user: string; teams: string[] }) {
-    return this.#accessOf(this.#subject(who.user, who.teams));
+  #accessFor(who: { user: string; teams: string[]; agent?: string }) {
+    return this.#accessOf(this.#subject(who.user, who.teams, this.config, who.agent));
   }
 
   /** A caller's token as a member's subject: a 401 if it does not hold (or was revoked), a 403 for
@@ -1511,14 +1532,19 @@ export class RuntimeCell {
     const config = this.config;
     let known = this.#verified.get(caller);
     if (!known || known.until < Date.now()) {
-      const { user, teams, verified } = verifyToken(caller, this.#env.AUTH_PUBLIC_KEY);
+      const { user, teams, agent, verified } = verifyToken(caller, this.#env.AUTH_PUBLIC_KEY);
       if (config.revoked?.length && verified.isRevoked(new Set(config.revoked)))
         throw new AuthError(401, "The token was revoked");
       if (this.#verified.size > 200) this.#verified.clear();
-      known = { user, teams, until: Date.now() + 60_000 };
+      known = {
+        user,
+        teams,
+        ...(agent !== undefined ? { agent } : {}),
+        until: Date.now() + 60_000,
+      };
       this.#verified.set(caller, known);
     }
-    return this.#subject(known.user, known.teams, config);
+    return this.#subject(known.user, known.teams, config, known.agent);
   }
 
   /** What the caller may do at a URI (their level wherever no rule applies). */
@@ -1558,7 +1584,12 @@ export class RuntimeCell {
    * may do at each URI. Without a principal (the runtime's own work), everything. */
   accessCheck(envelope: Envelope, uris: string[]): Record<string, ResourceAccess> {
     if (!envelope?.principal) return Object.fromEntries(uris.map((u) => [u, "admin"]));
-    const subject = this.#subject(envelope.principal, envelope.teams ?? []);
+    const subject = this.#subject(
+      envelope.principal,
+      envelope.teams ?? [],
+      this.config,
+      envelope.agent,
+    );
     const access = this.#accessOf(subject);
     return Object.fromEntries(uris.map((u) => [u, access ? access(u) : subject.level]));
   }
@@ -1575,6 +1606,7 @@ export class RuntimeCell {
         mode: r.mode,
         ...(r.user !== undefined ? { user: String(r.user) } : {}),
         ...(r.role !== undefined ? { role: r.role } : {}),
+        ...(r.agent === true ? { agent: true as const } : {}),
       };
     });
     const config = this.config;

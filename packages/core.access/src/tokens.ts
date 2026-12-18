@@ -68,6 +68,13 @@ export const attenuate = (token: string, code: string, params?: Datalog["params"
     .attenuate(code, params ? { params } : undefined)
     .toBase64();
 
+/** `token` narrowed for an agent acting for its user (statewalker/statewalker-root#858): one more
+ * block with the fact `agent(<name>)`. The block adds no check, so the agent may run what its user
+ * may; path rules for agents (`PathRule.agent`) and the fragments' defaults for agents then hold
+ * for it. No later block takes the fact away, so a token narrowed from it stays an agent's. */
+export const asAgent = (token: string, name: string): string =>
+  attenuate(token, "agent({name});", { name });
+
 /** The id that revokes this token and every token narrowed from it: its last block's. */
 export function revocationId(token: string, publicKey: string): string {
   const ids = verifyToken(token, publicKey).verified.revocationIds;
@@ -87,13 +94,33 @@ const readAll = (verified: VerifiedBiscuit, rule: string): unknown[] =>
     .map((f) => f.terms[0])
     .flatMap((t) => (t && "v" in t ? [t.v] : []));
 
+/** The agent a token was narrowed for (`asAgent`): the first `agent(<name>)` fact of any block
+ * after the first. Read from the blocks themselves, since the authorizer trusts only the first: the
+ * mark only ever narrows (rules for agents), so a later block may add it and none removes it. */
+function agentOf(verified: VerifiedBiscuit): string | undefined {
+  for (const block of verified.token.blocks.slice(1))
+    for (const fact of block.facts) {
+      const { name, terms } = fact.predicate;
+      const term = terms[0];
+      if (
+        name === "agent" &&
+        terms.length === 1 &&
+        term &&
+        "v" in term &&
+        typeof term.v === "string"
+      )
+        return term.v;
+    }
+  return undefined;
+}
+
 /** The token's user and teams, once its signature holds and it has not expired; throws a 401
  * otherwise. A team named in a narrowing block counts for nothing. */
 export function verifyToken(
   token: string | undefined,
   publicKey: string,
   now = Date.now(),
-): { user: string; teams: string[]; verified: VerifiedBiscuit } {
+): { user: string; teams: string[]; agent?: string; verified: VerifiedBiscuit } {
   if (!token) throw new AuthError(401, "No token");
   let verified: VerifiedBiscuit;
   try {
@@ -110,7 +137,8 @@ export function verifyToken(
   const teams = readAll(verified, "t($t) <- team($t)").filter(
     (t): t is string => typeof t === "string",
   );
-  return { user, teams, verified };
+  const agent = agentOf(verified);
+  return { user, teams, ...(agent !== undefined ? { agent } : {}), verified };
 }
 
 /** The token of a request: `Authorization: Bearer …`, or `?token=` (a WebSocket's URL). */
@@ -203,8 +231,8 @@ export function authorized(
   publicKey: string,
   facts: Facts,
   now = Date.now(),
-): { user: string; teams: string[] } {
-  const { user, teams, verified } = verifyToken(token, publicKey, now);
+): { user: string; teams: string[]; agent?: string } {
+  const { user, teams, agent, verified } = verifyToken(token, publicKey, now);
   if (facts.revoked?.length && verified.isRevoked(new Set(facts.revoked)))
     throw new AuthError(401, "The token was revoked");
   const code = new Datalog().add`runtime(${facts.runtime}); owner(${facts.owner});`
@@ -224,5 +252,5 @@ export function authorized(
     const what = c ? `${facts.operation} ${c.id}` : facts.operation;
     throw new AuthError(403, `${user} may not ${what} on ${facts.runtime}`, user);
   }
-  return { user, teams };
+  return { user, teams, ...(agent !== undefined ? { agent } : {}) };
 }
