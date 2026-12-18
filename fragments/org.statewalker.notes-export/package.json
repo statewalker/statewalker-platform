@@ -49,6 +49,7 @@
   "dependencies": {
     "@statewalker/core.kernel": "workspace:^",
     "@statewalker/fragment.notes": "workspace:^",
+    "@statewalker/system.jobs": "workspace:^",
     "@statewalker/system.l10n": "workspace:^"
   },
   "devDependencies": {
