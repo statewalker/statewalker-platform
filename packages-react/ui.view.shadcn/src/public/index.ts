@@ -172,3 +172,12 @@ export {
   TooltipProvider,
   TooltipTrigger,
 } from "../internal/components/tooltip.js";
+export {
+  Tree,
+  TreeGroup,
+  TreeItem,
+  TreeItemContent,
+  TreeItemIndicator,
+  type TreeItemProps,
+  type TreeProps,
+} from "../internal/components/tree.js";
