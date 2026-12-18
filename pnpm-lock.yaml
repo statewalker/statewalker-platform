@@ -497,6 +497,12 @@ importers:
       '@statewalker/fragment.pdf':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.pdf
+      '@statewalker/fragment.search':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.search
+      '@statewalker/fragment.search.l10n':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.search.l10n
       '@statewalker/fragment.wiki':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.wiki
@@ -2321,6 +2327,9 @@ importers:
       '@statewalker/fragment.model-proxy':
         specifier: workspace:^
         version: link:../org.statewalker.model-proxy
+      '@statewalker/fragment.search':
+        specifier: workspace:^
+        version: link:../org.statewalker.search
       '@statewalker/system.files':
         specifier: workspace:^
         version: link:../system.files

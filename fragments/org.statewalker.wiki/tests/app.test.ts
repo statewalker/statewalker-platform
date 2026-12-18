@@ -11,6 +11,8 @@ import { Send } from "@statewalker/fragment.assistant/api";
 import chat from "@statewalker/fragment.chat";
 import { NewSession, SendMessage } from "@statewalker/fragment.chat/api";
 import modelProxy from "@statewalker/fragment.model-proxy";
+import search from "@statewalker/fragment.search";
+import { Search, Status } from "@statewalker/fragment.search/api";
 import files from "@statewalker/system.files";
 import { Delete, WriteFile } from "@statewalker/system.files/api";
 import l10n from "@statewalker/system.l10n";
@@ -33,7 +35,7 @@ import wiki from "../src/index.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;
-const fragments = () => [l10n, workbench, files, modelProxy, assistant, chat, wiki];
+const fragments = () => [l10n, workbench, files, search, modelProxy, assistant, chat, wiki];
 
 async function wikiRuntime() {
   const app = await testApplication(fragments());
@@ -107,6 +109,21 @@ test("the index follows the files: a change re-indexes that file, a deletion dro
   expect((await run(SearchWiki, { query: "rayleigh" })).results).toEqual([]);
   const { wikis } = await run(ListWikis);
   expect(wikis.find((w: Json) => w.id === "notes/guide")).toMatchObject({ documents: 1 });
+});
+
+test("the wiki's index is the search fragment's: what one indexed, the other finds", async () => {
+  const { run } = await wikiRuntime();
+  // the search fragment indexes the project: the wiki has nothing left to add
+  const found = await run(Search, { query: "rayleigh", under: "resource://notes/guide" });
+  expect(found.results.map((r: Json) => r.uri)).toEqual(["resource://notes/guide/faq/sky.txt"]);
+  expect((await run(Reindex, { wiki: "notes/guide" })).wikis[0]).toMatchObject({
+    documents: 2,
+    added: 0,
+    updated: 0,
+    removed: 0,
+  });
+  const { indexes } = await run(Status, { under: "resource://notes/guide" });
+  expect(indexes[0]).toMatchObject({ project: "resource://notes", documents: 2 });
 });
 
 test("search is an agent's and MCP's read; the agent is told to use it", async () => {

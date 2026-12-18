@@ -26,7 +26,7 @@ afterEach(() => {
   for (const s of servers.splice(0)) s.close();
 });
 
-test("the chat application is the files app's fragments but the editors, plus chat and wiki", () => {
+test("the chat application is the files app's fragments but the editors, plus chat, the wiki and its search", () => {
   expect(chatApp.id).toBe("org.statewalker.app.chat");
   expect(chatApp.fragments).toEqual([
     "system.files",
@@ -39,11 +39,16 @@ test("the chat application is the files app's fragments but the editors, plus ch
     "org.statewalker.assistant",
     "org.statewalker.model-proxy",
     "org.statewalker.chat",
+    "org.statewalker.search",
     "org.statewalker.wiki",
   ]);
   expect(catalog.applications.get(chatApp.id)).toBe(chatApp);
   for (const id of chatApp.fragments) expect(catalog.fragments.has(id), id).toBe(true);
-  for (const sidecar of ["org.statewalker.chat.l10n", "org.statewalker.wiki.l10n"])
+  for (const sidecar of [
+    "org.statewalker.chat.l10n",
+    "org.statewalker.search.l10n",
+    "org.statewalker.wiki.l10n",
+  ])
     expect(catalog.fragments.has(sidecar), sidecar).toBe(true);
 });
 

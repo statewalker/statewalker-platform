@@ -1,10 +1,11 @@
 // The wiki fragment (statewalker/statewalker-platform#313; sandclaw's wiki.core and wiki-viewer):
-// every top-level folder of a project is a wiki that indexes itself when used (the sections of its
-// Markdown and text files, incrementally, in the fragment's instance). Its search is a read for
+// every top-level folder of a project is a wiki, its sections the blocks of its Markdown and text
+// files in the search fragment's index (statewalker/statewalker-root#862). Its search is a read for
 // agents and MCP, and an agent plugin tells every assistant session to search before it reads.
 
 import { defineFragment, provide, Views } from "@statewalker/core.kernel";
 import { AgentPlugin } from "@statewalker/fragment.assistant/api";
+import { Search } from "@statewalker/fragment.search/api";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { ID } from "./api.js";
@@ -22,7 +23,8 @@ export default defineFragment({
   id: ID,
   version: "1.0.0",
   title: "Wiki",
-  requires: [L10n, ProjectFiles, Views],
+  // its index is the search fragment's (statewalker/statewalker-root#862)
+  requires: [L10n, ProjectFiles, Views, Search],
   server,
   client: { source: "../client/client.tsx", components: ["WikiViewer"] },
   contributes: (f) => [

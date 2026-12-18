@@ -18,7 +18,7 @@ import {
 } from "./api.js";
 import { ask } from "./ask.js";
 import { find, textsOf, whose, wikisFor } from "./find.js";
-import { refresh } from "./indexer.js";
+import { refresh, statsOf } from "./indexer.js";
 import type { Link } from "./server.js";
 
 /** The default and the largest number of sections a search answers. */
@@ -29,21 +29,10 @@ export const commands = (f: Link) => [
   command(
     ListWikis,
     async (scope) => {
-      const wikis = await wikisFor(f, scope);
-      const stats = await f.for(scope.caller).server.stats(wikis.map((w) => w.id));
-      return {
-        wikis: wikis.map((w, i) => {
-          const s = stats[i];
-          return {
-            id: w.id,
-            uri: w.uri,
-            title: w.title,
-            documents: s?.documents ?? 0,
-            sections: s?.sections ?? 0,
-            ...(s?.indexed ? { indexed: s.indexed } : {}),
-          };
-        }),
-      };
+      const wikis = [];
+      for (const w of await wikisFor(f, scope))
+        wikis.push({ id: w.id, uri: w.uri, title: w.title, ...(await statsOf(scope, w)) });
+      return { wikis };
     },
     "Wikis",
   ),
@@ -60,7 +49,8 @@ export const commands = (f: Link) => [
     Reindex,
     async (scope, { wiki, force }) => {
       const reports = [];
-      for (const w of await wikisFor(f, scope, wiki)) reports.push(await refresh(f, w, !!force));
+      for (const w of await wikisFor(f, scope, wiki))
+        reports.push(await refresh(scope, w, !!force));
       return { wikis: reports };
     },
     "Index the Wikis",

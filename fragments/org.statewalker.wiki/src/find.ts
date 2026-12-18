@@ -1,10 +1,13 @@
-// Finding sections: the wikis a caller may read, each brought up to date, then searched as them.
+// Finding sections: the wikis a caller may read, each searched under its folder through the search
+// fragment (statewalker/statewalker-root#862), which brings its index up to date first and answers
+// only what the caller may read.
 
 import type { CommandScope, Workspace } from "@statewalker/core.kernel";
+import { Search } from "@statewalker/fragment.search/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { ID, type SearchResult } from "./api.js";
-import { citation } from "./index-core.js";
-import { pick, refresh, type WikiRef } from "./indexer.js";
+import { citation, WIKI_EXTENSIONS } from "./index-core.js";
+import { pick, type WikiRef } from "./indexer.js";
 import type { Link } from "./server.js";
 
 export const textsOf = (workspace: Workspace) => workspace.require(L10n).translator(ID);
@@ -14,8 +17,7 @@ export const textsOf = (workspace: Workspace) => workspace.require(L10n).transla
 export const whose = (scope: CommandScope): string =>
   scope.caller ? (scope.runtime.principal().user ?? "") : "";
 
-/** The sections that match `query` best, in the wikis the caller may read (each brought up to
- * date first), with their text. */
+/** The sections that match `query` best, in the wikis the caller may read, with their text. */
 export async function find(
   f: Link,
   scope: CommandScope,
@@ -26,26 +28,35 @@ export async function find(
   const t = await textsOf(scope.workspace);
   const words = query.trim();
   if (!words) throw new Error(t("error.query", "Nothing to look for"));
-  const wikis = await wikisFor(f, scope, wiki);
-  for (const w of wikis) await refresh(f, w);
-  const hits = await f.for(scope.caller).server.search(
-    wikis.map((w) => w.id),
-    words,
-    limit,
-  );
-  return hits.map((h) => ({
-    wiki: h.wiki,
-    uri: h.uri,
-    path: h.path,
-    section: h.key,
-    title: h.title,
-    startLine: h.startLine,
-    endLine: h.endLine,
-    score: h.score,
-    snippet: h.snippet,
-    cite: citation(h.path, h.key),
-    text: h.text,
-  }));
+  const found: (SearchResult & { text: string })[] = [];
+  for (const w of await wikisFor(f, scope, wiki)) {
+    const { results } = await scope.runtime.run(Search, {
+      query: words,
+      under: w.uri,
+      limit,
+      extensions: WIKI_EXTENSIONS,
+      text: true,
+    });
+    for (const h of results) {
+      const path = h.uri.slice(w.uri.length + 1);
+      // never a document under a dot folder of the wiki (the search skips them too)
+      if (path.split("/").some((p) => p.startsWith("."))) continue;
+      found.push({
+        wiki: w.id,
+        uri: h.uri,
+        path,
+        section: h.key,
+        title: h.title,
+        startLine: h.startLine,
+        endLine: h.endLine,
+        score: h.score,
+        snippet: h.snippet,
+        cite: citation(path, h.key),
+        text: h.text ?? "",
+      });
+    }
+  }
+  return found.sort((a, b) => b.score - a.score || a.uri.localeCompare(b.uri)).slice(0, limit);
 }
 
 /** The wikis the caller may read (`wiki` alone when given): a hidden folder is no wiki to them. */

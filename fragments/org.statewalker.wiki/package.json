@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The fragment `org.statewalker.wiki`: every top-level folder of a project is a wiki, indexed by itself (sections of its Markdown and text files, incrementally), searched and asked with cited answers, its search an agent tool, and a wiki viewer drawn by its React client half (sandclaw's wiki.core and wiki-viewer, statewalker-platform#313).",
+  "description": "The fragment `org.statewalker.wiki`: every top-level folder of a project is a wiki, its sections (of its Markdown and text files) in the search fragment's index (statewalker-root#862), searched and asked with cited answers, its search an agent tool, and a wiki viewer drawn by its React client half (sandclaw's wiki.core and wiki-viewer, statewalker-platform#313).",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },
@@ -52,6 +52,7 @@
     "@statewalker/core.workbench.view-shadcn": "workspace:^",
     "@statewalker/fragment.assistant": "workspace:^",
     "@statewalker/fragment.model-proxy": "workspace:^",
+    "@statewalker/fragment.search": "workspace:^",
     "@statewalker/system.files": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
     "@statewalker/ui.view.shadcn": "workspace:^",
