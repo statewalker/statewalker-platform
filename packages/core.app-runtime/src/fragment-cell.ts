@@ -203,6 +203,24 @@ export class FragmentCell {
     return { cancelled };
   }
 
+  /** A job's run calls its fragment's runtime step `method` (`Fragment.steps`,
+   * statewalker/statewalker-root#882): passed to the app runtime, which runs it as its own work.
+   * Refused for a job this instance never started. */
+  async jobStep(
+    appRuntime: string,
+    fragmentId: string,
+    id: string,
+    method: string,
+    args: unknown[] = [],
+  ): Promise<unknown> {
+    if (!this.#jobs.read(id).job) throw new Error(`"${fragmentId}" started no job ${String(id)}`);
+    const runtimes = this.#runtimes;
+    if (!runtimes) throw new Error(`No app runtime runs the steps of job ${id}`);
+    return runtimes
+      .getByName(appRuntime)
+      .call("jobStep", [fragmentId, id, method, Array.isArray(args) ? args : []]);
+  }
+
   /** A job as kept here (its log after stamp `since`), with its instance's status from the engine
    * when `engine` (none where the host runs no Workflows, or it has gone). The engine is asked
    * first and the record read after: a run reports its end before it returns, so an engine that

@@ -104,6 +104,11 @@ export interface WorkflowEnv {
   /** The platform's job, when the instance was started as one (`ctx.jobs`, jobs.ts): its
    * progress, log and cancel signal. Undefined for an instance `ctx.workflows` created. */
   job?: JobHandle;
+  /** In a job's run (`ctx.jobs`): runs the fragment's runtime step `method` (`Fragment.steps`)
+   * in its app runtime, as the runtime's own work, and answers its result. Undefined for an
+   * instance `ctx.workflows` created. Call it from inside a `step.do`, so a run that restarts does
+   * not run a completed one again. */
+  runtime?: (method: string, ...args: unknown[]) => Promise<unknown>;
 }
 
 /** A fragment's Workflow: Cloudflare's `WorkflowEntrypoint` shape, its env the platform's. */
