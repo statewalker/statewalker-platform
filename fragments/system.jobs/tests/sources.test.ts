@@ -18,7 +18,7 @@ import {
   OpenJob,
   ShowJobs,
 } from "../src/api.js";
-import { start } from "./app.js";
+import { squatterTestApp, start } from "./app.js";
 import { AddTask, FinishTask, refusals, SOURCE, TryProvide } from "./source-stand-in.js";
 import { StartWork } from "./stand-in.js";
 
@@ -31,8 +31,8 @@ afterEach(async () => {
   app = undefined;
 });
 
-async function sourcesApp() {
-  app = await start();
+async function sourcesApp(application = undefined as typeof squatterTestApp | undefined) {
+  app = await start(application);
   const { ok } = app;
   const list = async (token: string) => (await ok<{ jobs: JobInfo[] }>(token, ListJobs)).jobs;
   const add = async (token: string, title: string) =>
@@ -144,12 +144,16 @@ test("a member's Jobs list goes stale as their task changes; its starter is told
 }, 60_000);
 
 test("a fragment provides its own jobs only, and only from its start", async () => {
-  const { alice, bob, ok, list, add } = await sourcesApp();
+  const { alice, bob, ok, list, add } = await sourcesApp(squatterTestApp);
   const task = await add(bob, "Bob's task");
   // the squatter's start claimed the source stand-in's jobs: refused, and none of its jobs listed
   expect(refusals.some((r) => /may provide its own jobs only/.test(r))).toBe(true);
   expect((await list(alice)).filter((j) => j.fragment === SOURCE).map((j) => j.id)).toEqual([task]);
-  expect((await list(alice)).some((j) => j.title === "Not mine")).toBe(false);
+  // the one it provided under its own id while it started, read once: listed under its own id
+  // (carol's), never under the source stand-in's
+  expect(
+    (await list(alice)).filter((j) => j.title === "Not mine").map((j) => [j.id, j.fragment]),
+  ).toEqual([["test.jobs-squatter:t1", "test.jobs-squatter"]]);
   // outside a start, even its own: refused
   expect((await ok<{ error: string }>(alice, TryProvide)).error).toMatch(
     /from a fragment's start only/,

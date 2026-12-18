@@ -106,11 +106,12 @@ export function startJobs(scope: CommandScope, f: Link): (() => void) | undefine
       for (const listener of [...listeners]) listener(event);
     }
   };
-  // one look at a time: two looks at once would tell a change twice
+  // one look at a time, each reading the runs when its turn comes: two looks at once, or one with
+  // runs read before an earlier look's, would tell a change twice
   let looking = Promise.resolve();
-  const look = (runs?: RunJob[]) => {
+  const look = () => {
     looking = looking
-      .then(async () => observe(runs ?? (await (await server()).jobRuns())))
+      .then(async () => observe(await (await server()).jobRuns()))
       .catch((e) => console.error(`${ID}: its runs' changes were not told:`, e));
     return looking;
   };
@@ -126,8 +127,7 @@ export function startJobs(scope: CommandScope, f: Link): (() => void) | undefine
       const member = memberFor(scope, o?.caller);
       const s = await server();
       const runs = await s.jobRuns(member?.who);
-      if (!member) await look(runs);
-      else void look();
+      void look();
       return runs.filter((r) => member?.at(runUri(r.process, r.run)) !== "hidden").map(runAsJob);
     },
     async get(run, o) {
@@ -145,6 +145,8 @@ export function startJobs(scope: CommandScope, f: Link): (() => void) | undefine
     },
     async cancel(run, o) {
       const who = await at(run, o?.caller);
+      // a caller the run is hidden from (or no such run) cancels nothing: never as an admin
+      if (o?.caller && !who) throw new RangeError(`No run ${run}`);
       const s = await server();
       // the fragment's own cancel: the engine's, as the caller (the runtime's own work: as an admin)
       const ended = await s.cancel(who ?? { user: "", level: "admin" }, run);

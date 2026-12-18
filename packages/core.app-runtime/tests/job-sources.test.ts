@@ -172,3 +172,16 @@ test("a source answering another job than the one asked answers nothing", async 
   await expect(sources.get("fsm:r1", "t", bob)).rejects.toMatchObject({ status: 404 });
   await expect(sources.cancel("fsm:r1", "t", bob)).rejects.toMatchObject({ status: 404 });
 });
+
+test("a source is kept under the owner the runtime names, whatever its fragment says later", async () => {
+  const sources = new JobSources();
+  const { source } = sourceOf("a", [job("r1", "bob")]);
+  let reads = 0;
+  Object.defineProperty(source, "fragment", { get: () => (reads++ ? "b" : "a") });
+  sources.provide(source, "a");
+  expect(sources.has("a:r1")).toBe(true);
+  expect(sources.has("b:r1")).toBe(false);
+  expect((await sources.list(undefined, undefined)).map((j) => [j.id, j.fragment])).toEqual([
+    ["a:r1", "a"],
+  ]);
+});

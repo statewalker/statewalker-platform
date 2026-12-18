@@ -371,9 +371,11 @@ export class JobSources {
   #sources = new Map<string, JobSource>();
   #listeners = new Set<(event: JobEvent) => void>();
 
-  /** Adds `source` (one per fragment: a later one replaces it); returns what removes it. */
-  provide(source: JobSource): () => void {
-    const fragment = String(source.fragment);
+  /** Adds `source` as fragment `owner`'s (one per fragment: a later one replaces it): the
+   * runtime names the owner (the fragment whose `start` runs), and the source's own `fragment`
+   * is read no more. Returns what removes it. */
+  provide(source: JobSource, owner: string = source.fragment): () => void {
+    const fragment = String(owner);
     if (!fragment || fragment.includes(":"))
       throw new RangeError(`Not a fragment's id: ${JSON.stringify(fragment)}`);
     this.#sources.set(fragment, source);

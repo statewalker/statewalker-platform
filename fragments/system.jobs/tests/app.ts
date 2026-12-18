@@ -18,10 +18,17 @@ export const jobsTestApp: Application = {
   id: "system.jobs.tests",
   version: "1.0.0",
   title: "Jobs (tests)",
-  fragments: [l10n.id, workbench.id, jobs.id, standIn.id, sourceStandIn.id, squatter.id],
+  fragments: [l10n.id, workbench.id, jobs.id, standIn.id, sourceStandIn.id],
 };
 
-export const FRAGMENTS = [l10n, workbench, jobs, standIn, sourceStandIn, squatter];
+export const FRAGMENTS = [l10n, workbench, jobs, standIn, sourceStandIn];
+
+/** The same with a fragment that tries to provide another's jobs (source-stand-in.ts). */
+export const squatterTestApp: Application = {
+  ...jobsTestApp,
+  id: "system.jobs.tests-squatter",
+  fragments: [...jobsTestApp.fragments, squatter.id],
+};
 
 export const RT = "alice/jobs";
 
@@ -31,12 +38,14 @@ export interface Reply<T> {
   error?: string;
 }
 
-export async function start() {
-  const h = localHost(newCatalog([jobsTestApp], FRAGMENTS), { debug: true });
+export async function start(application: Application = jobsTestApp) {
+  const h = localHost(newCatalog([jobsTestApp, squatterTestApp], [...FRAGMENTS, squatter]), {
+    debug: true,
+  });
   const alice = await h.login("alice");
   const bob = await h.login("bob");
   const carol = await h.login("carol");
-  await h.api("runtime", RT, "create", { id: RT, owner: "alice", application: jobsTestApp.id });
+  await h.api("runtime", RT, "create", { id: RT, owner: "alice", application: application.id });
   await h.api("runtime", RT, "share", "bob", "editor");
   await h.api("runtime", RT, "share", "carol", "editor");
   /** Runs a command as `token`'s holder: its reply (status, value or error). */

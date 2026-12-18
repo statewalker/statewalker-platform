@@ -1430,7 +1430,8 @@ export class RuntimeCell {
               ? `${starting} may provide its own jobs only, not ${String(source?.fragment)}'s`
               : "Jobs are provided from a fragment's start only",
           );
-        return sources.provide(source);
+        // under the fragment that starts, not what the source says again
+        return sources.provide(source, starting);
       },
     };
   }
