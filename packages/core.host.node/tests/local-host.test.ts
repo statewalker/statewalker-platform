@@ -135,18 +135,34 @@ const counter = defineFragment({
     }),
   ],
 });
+// a second fragment with a table of the same name: each instance has its own storage
+const Other = commandToken<Record<string, never>, number>("org.example.other/count");
+const other = defineFragment({
+  id: "org.example.other",
+  version: "1.0.0",
+  server: counterServer,
+  contributes: (f: FragmentLink<typeof counterServer>) => [
+    command(Other, async () => f.server.count()),
+  ],
+});
 const counterApp: Application = {
   id: "org.example.app.counter",
   version: "1.0.0",
-  fragments: [counter.id],
+  fragments: [counter.id, other.id],
 };
 
-test("a fragment instance's server half keeps tables of its own in its SQL storage", async () => {
-  const h = localHost(newCatalog([counterApp], [counter]));
+test("a fragment instance's server half keeps tables of its own in its own SQL storage", async () => {
+  const h = localHost(newCatalog([counterApp], [counter, other]));
   const RT = "alice/counter";
   await h.api("runtime", RT, "create", { id: RT, owner: "alice", application: counterApp.id });
   const run = () => h.api("runtime", RT, "run", Count.id, {});
   expect(await run()).toBe(1);
   h.sleep();
   expect(await run()).toBe(2);
+  // the other fragment's `hits` is its own instance's: it never sees the counter's rows
+  expect(await h.api("runtime", RT, "run", Other.id, {})).toBe(1);
+  expect(await run()).toBe(3);
+  // and its tables sit beside the instance's kv, which they leave as it was
+  const dump = (await h.api("fragment", `${RT}/${counter.id}`, "dump")) as Record<string, unknown>;
+  expect(Object.keys(dump).sort()).toEqual(["hits", "kv"]);
 });
