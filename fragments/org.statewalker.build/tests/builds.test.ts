@@ -379,3 +379,45 @@ test("in the build's own folder, a build never overwrites or removes a file it d
   expect(await exists(app, `${SITE}/build/a.txt`)).toBe(false);
   expect(await text(app, `${SITE}/build/q3.txt`)).toBe("alice's\n");
 });
+
+test("what a build wrote belongs to its output folder: moving the output away and back claims nothing", async () => {
+  const app = await project();
+  const manifest = (output: string) =>
+    app.write(
+      app.bob,
+      `${SITE}/.project/manifest.json`,
+      JSON.stringify({ name: "site", builders: [UPPER], output }),
+    );
+  // bob builds into an empty docs/, then back into build/, with a source q3.txt
+  await manifest("docs");
+  await app.ok(app.bob, Build, { project: "site" });
+  await manifest("build");
+  await app.write(app.bob, `${SITE}/q3.txt`, "bob's\n");
+  await app.ok(app.bob, Build, { project: "site" });
+  expect(await text(app, `${SITE}/build/q3.txt`)).toBe("BOB'S\n");
+  // alice puts a file of hers in docs/, hidden from bob
+  await app.write(app.alice, `${SITE}/docs/q3.txt`, "alice's private\n");
+  await app.h.api("runtime", "alice/build", "setRules", [
+    { path: `${SITE}/docs/q3.txt`, mode: "hidden", user: "bob" },
+  ]);
+  // bob moves the output to docs/ again: an edit builds through the stream, with no caller
+  await manifest("docs");
+  await app.write(app.bob, `${SITE}/a.txt`, "edited\n");
+  await until(async () => (await status(app))[0]?.state === "failed");
+  expect((await status(app))[0]?.error).toMatch(/holds files no build wrote/);
+  expect(await text(app, `${SITE}/docs/q3.txt`)).toBe("alice's private\n");
+});
+
+test("a full build after a build rebuilds over its own outputs", async () => {
+  const app = await project();
+  await app.ok(app.alice, Build, { project: "site" });
+  const { builds } = await app.ok<{ builds: BuildInfo[] }>(app.alice, Build, {
+    project: "site",
+    full: true,
+  });
+  expect(builds[0]?.state).toBe("ok");
+  expect(await text(app, `${SITE}/build/a.txt`)).toBe("ONE\n");
+  // and Clean still removes them
+  await app.ok(app.alice, CleanBuild, { project: "site" });
+  expect(await exists(app, `${SITE}/build/a.txt`)).toBe(false);
+});
