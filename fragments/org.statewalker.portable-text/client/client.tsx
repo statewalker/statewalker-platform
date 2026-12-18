@@ -64,7 +64,7 @@ function RichText({
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: Mod-S inside the editor saves
     <div
-      className="flex h-[calc(100dvh-13rem)] min-h-64 flex-col overflow-hidden rounded-md border bg-background"
+      className="sw-fill flex min-h-64 flex-col overflow-hidden rounded-md border bg-background"
       data-testid="portable-text-editor"
       onKeyDown={(e) => {
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {

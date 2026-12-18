@@ -9,10 +9,10 @@ import { fragmentFolder } from "../scripts/build.ts";
 const root = new URL("..", import.meta.url).pathname;
 
 test("the page's CSS has the classes of a packaged fragment's client half", () => {
-  // the files fragment's editor fills the viewport (its client half's own class); split here, or
-  // Tailwind's automatic detection would find it in this file
+  // the files fragment's editor is at least 16rem high (its client half's own class); split here,
+  // or Tailwind's automatic detection would find it in this file
   const client = readFileSync(`${fragmentFolder("system.files")}/client.ts`, "utf8");
-  expect(client).toContain(["h-[calc(100dvh", "12rem)]"].join("-"));
+  expect(client).toContain(["min", "h", "64"].join("-"));
   const css = execFileSync(
     `${root}node_modules/.bin/tailwindcss`,
     ["-i", `${root}web/styles.css`],
@@ -23,7 +23,7 @@ test("the page's CSS has the classes of a packaged fragment's client half", () =
       maxBuffer: 64 * 1024 * 1024,
     },
   );
-  expect(css).toContain("calc(100dvh - 12rem)");
+  expect(css).toContain(`.${["min", "h", "64"].join("-")} {`);
 });
 
 test("every folder the page's CSS scans exists", () => {

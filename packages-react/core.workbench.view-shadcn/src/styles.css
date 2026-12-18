@@ -592,6 +592,24 @@
   margin-top: 0.85em;
 }
 
+/* An element that fills its panel's remaining height (an editor, statewalker-platform#396): every
+   box between the panel and it becomes a flex column and the element takes the height its
+   siblings (the title above, the Save row and the status below) leave, at least 16rem. The boxes
+   between keep their content's least height (min-height: auto), so in a short panel the column
+   grows past it and the panel scrolls, the editor never drawn over the Save row. */
+[data-panel]:has(.sw-fill),
+[data-panel] :has(.sw-fill) {
+  display: flex;
+  flex-direction: column;
+}
+[data-panel] :has(.sw-fill),
+[data-panel] .sw-fill {
+  flex: 1 1 0;
+}
+[data-panel] .sw-fill {
+  min-height: 16rem;
+}
+
 /* Touch screens (statewalker/statewalker-root#635): every button and menu entry at least 44 px
    on each side, the menus without keyboard shortcuts (no keyboard to press them on), and no
    callout on a long press (the page's own context menu opens instead). Tree rows are positioned
