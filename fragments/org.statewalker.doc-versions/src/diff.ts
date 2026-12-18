@@ -6,6 +6,7 @@
 import { ChangeType, type DiffEntry, DiffFormatter } from "@statewalker/vcs-commands";
 import type { Blobs } from "@statewalker/vcs-core";
 import { FileMode } from "@statewalker/vcs-core";
+import { sha1 } from "@statewalker/vcs-utils/hash/sha1";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -20,13 +21,14 @@ export function forDiff(path: string, bytes: Uint8Array): Uint8Array {
   return enc.encode(`${text.replace(/>\s*</g, ">\n<").trimEnd()}\n`);
 }
 
-/** The git blob id of some bytes (`blob <size>\0…`, SHA-1). */
+/** The git blob id of some bytes (`blob <size>\0…`, SHA-1: WebCrypto's where there is one,
+ * else vcs-utils' own, as on a page that is no secure context). */
 export async function blobId(bytes: Uint8Array): Promise<string> {
   const head = enc.encode(`blob ${bytes.length}\0`);
   const all = new Uint8Array(head.length + bytes.length);
   all.set(head);
   all.set(bytes, head.length);
-  const hash = new Uint8Array(await crypto.subtle.digest("SHA-1", all));
+  const hash = await sha1(all);
   return [...hash].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
