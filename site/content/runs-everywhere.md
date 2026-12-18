@@ -10,7 +10,7 @@ Worker of its own, generated from the same code.)
 
 | Host | What runs it | Durable Object storage | Files a mount can use |
 | --- | --- | --- | --- |
-| **Node, in process** | `core.host.node`'s `localHost`: the three objects in one process, for tests and development | `node:sqlite` | SQLite, a directory |
+| **Node, in process** | `core.host.node`'s `localHost`: the three objects on CellB in one process, for tests and development | `node:sqlite` | SQLite, a directory |
 | **workerd** | `workerd serve`, the open-source Workers runtime, self-hosted | workerd's SQLite | SQLite |
 | **Cloudflare** | Cloudflare Workers; each fragment with a server half is a Worker of its own | Cloudflare's | SQLite |
 | **CellB on Node** and **on Bun** | [CellB](https://cellb.dev/), a Durable Objects runtime that runs Workers code in Node, Bun and browsers; here in a server process | CellB's SQLite | SQLite, a directory |
@@ -56,6 +56,9 @@ page:
 - **Which files backends exist**: a directory needs a file system, OPFS a browser. An
   application imports the backends its hosts offer, in its entry files.
 - **How objects sleep**: a process restarts, a page reloads, Cloudflare evicts.
+- **Host bindings**: a fragment that needs more than its instance's context declares it
+  (`bindings`, such as a Worker Loader); a host that has it gives it to that fragment only, and a
+  host that does not leaves it undefined, so the fragment says what it cannot do there.
 - **Cross-origin isolation**: an application that needs it (a fragment running a WebAssembly
   compiler with threads) says so once, `hosting.crossOriginIsolated`, and every host serving its
   page sends the headers.
@@ -70,7 +73,8 @@ Node, Bun, and a browser). This is the template's:
 ```
 
 Press **Run** to run that file, unchanged, on a seventh host: this tab. The host below is
-the platform's own app runtime and edge, wired the way the in-process Node host wires them. The
+the platform's own app runtime and edge, with a namespace per Durable Object class as every host
+has. The in-process Node host runs those classes on CellB; this tab calls the cells directly. The
 one stand-in is storage: a Map in place of SQLite, so that the page needs no WebAssembly. The
 `assert` the scenario imports is the site's own small one in place of Node's.
 

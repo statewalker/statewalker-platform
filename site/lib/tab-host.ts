@@ -1,7 +1,8 @@
 // The template application's app runtime, in this tab. These are the platform's own cells
-// (core.app-runtime) and its one edge (core.edge), the code every host runs, wired the way the
-// in-process Node host wires them (core.host.node's localHost): a namespace per Durable Object
-// class whose `getByName(name).call(method, args)` clones what crosses, as RPC does.
+// (core.app-runtime) and its one edge (core.edge), the code every host runs, with the Worker's env
+// every host gives them: a namespace per Durable Object class whose `getByName(name).call(method,
+// args)` clones what crosses, as RPC does. The hosts run the classes on CellB, workerd or
+// Cloudflare; this tab calls the cells directly.
 //
 // The one stand-in is storage. A Durable Object's SQLite is replaced by a Map that answers the five
 // statements of the cells' key-value table, so the page needs no WebAssembly. The real hosts use
