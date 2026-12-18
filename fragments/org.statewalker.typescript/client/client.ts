@@ -207,8 +207,7 @@ export function activate(renderer: ClientRenderer): void {
     TYPESCRIPT_EDITOR,
     ({ text, uri }: TypeScriptEditorProps, context) => {
       const element = document.createElement("div");
-      element.className =
-        "typescript-editor h-[calc(100dvh-12rem)] min-h-64 overflow-hidden rounded-md border";
+      element.className = "typescript-editor sw-fill min-h-64 overflow-hidden rounded-md border";
       const draft = draftText(context, "text", text ?? "", (t) => editor.setText(t));
       const run: Run = (command, args) => context.run(command, args);
       const editor = createCodeEditor(

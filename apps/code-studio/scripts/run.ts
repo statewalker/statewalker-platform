@@ -66,6 +66,38 @@ const runtimeOf = () => ({
   application: app.catalog.applications.keys().next().value,
 });
 
+/** The editor in the panel of `tab` fills the panel's height and its Save button sits inside the
+ * panel's bottom edge, at a window height of the browser's choosing (statewalker-platform#396). */
+async function inPanel(page: Page, tab: string, editor: string) {
+  await page.locator(".dv-tab").filter({ hasText: tab }).first().click();
+  const panel = page.locator("[data-panel]").filter({ has: page.locator(editor) });
+  const save = panel.getByRole("button", { name: "Save", exact: true });
+  await save.waitFor();
+  const [p, s, e] = await Promise.all([
+    panel.boundingBox(),
+    save.boundingBox(),
+    panel.locator(editor).boundingBox(),
+  ]);
+  if (!p || !s || !e) throw new Error("the editor's panel, Save or editor is not drawn");
+  if (s.y + s.height > p.y + p.height)
+    throw new Error(`Save below the panel's edge: ${s.y + s.height} > ${p.y + p.height}`);
+  if (p.y + p.height - (s.y + s.height) > 120)
+    throw new Error(`the editor leaves ${p.y + p.height - (s.y + s.height)} px under Save`);
+  // a short window: the editor keeps its least height and the panel scrolls, the editor never
+  // drawn over Save
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: size?.width ?? 1280, height: 380 });
+  await page.waitForTimeout(300);
+  const [short, below] = await Promise.all([
+    panel.locator(editor).boundingBox(),
+    save.boundingBox(),
+  ]);
+  if (size) await page.setViewportSize(size);
+  if (!short || !below) throw new Error("the editor or Save is not drawn in a short window");
+  if (short.y + short.height > below.y + 1)
+    throw new Error(`a short panel's editor covers Save: ${short.y + short.height} > ${below.y}`);
+}
+
 /** What a person sees: the editor's tab, the preview's frame showing the built page. */
 async function onThePage(page: Page, preview: string) {
   console.log("\nOn the page");
@@ -75,6 +107,8 @@ async function onThePage(page: Page, preview: string) {
     .first()
     .waitFor();
   console.log("   the TypeScript editor's tab, src/main.ts");
+  await inPanel(page, "main.ts", ".typescript-editor");
+  console.log("   its Save button and status inside the panel, the editor filling the rest (#396)");
   await page
     .locator(".dv-tab")
     .filter({ hasText: /Preview/ })

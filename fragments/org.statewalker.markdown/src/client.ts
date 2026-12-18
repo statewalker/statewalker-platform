@@ -112,7 +112,7 @@ export function activate(renderer: ClientRenderer): void {
       element.dataset.markdownEditor = "";
       const bar = el("div", "inline-flex w-fit rounded-md border bg-muted p-0.5");
       bar.setAttribute("role", "tablist");
-      const panes = el("div", "grid h-[calc(100dvh-15rem)] min-h-64 gap-3");
+      const panes = el("div", "sw-fill grid min-h-64 gap-3");
       const source = el("div", "min-w-0 overflow-hidden rounded-md border");
       const shown = preview(props.uri, context);
       panes.append(source, shown.element);
