@@ -1,29 +1,80 @@
 # Notes
 
-The old `apps/notes` on the platform (statewalker/statewalker-root#831): the files, the explorer,
-Markdown (with its preview) and PDF, and quick notes
-([`org.statewalker.notes`](../../fragments/org.statewalker.notes)); the image fragment and
-[`org.statewalker.notes-export`](../../fragments/org.statewalker.notes-export) are offered to add
-while it runs. Like every application it is a configuration of fragments (`application.ts`,
-`catalog.ts`), its hosts, its page and its tests.
+A notes application: browse files in the explorer, write Markdown with its preview, read PDFs,
+and keep quick notes in a list. Its cross-host scenario also runs the platform's whole model
+on notes runtimes, on every host the platform supports.
 
-This folder was `apps/platform-model`, the platform's code base begun as the prototype on branch
-`prototype/platform-model` (statewalker-root ADR
-`subjects/platform/adr/2026-12-14-prototype-is-the-platform.md` and its amendment), split into
-`packages/` and `fragments/` one module at a time (statewalker/statewalker-root#759), then into one
-folder per application (statewalker-platform#338, decided on statewalker/statewalker-root#706 Q4):
-files, notes, chat, assistant, sandbox, PeerShare, processes and the template. What stayed here is
-the notes application and its part of the cross-host scenario, which runs the platform's model on
-notes runtimes. The findings of the prototype rounds are
-[docs/platform-notes.md](../../docs/platform-notes.md) (the verdicts on the spike ticket
-statewalker/statewalker-root#747), and how fragments' contracts are typed is
-[docs/platform-architecture.md](../../docs/platform-architecture.md).
+## Provides
 
-## Its part of the scenario, on every host
+<!-- provides:begin (pnpm run docs) -->
+**Application** `org.statewalker.app.notes`, "Notes", version 1.0.0.
 
-Its part of the cross-host scenario ([scripts/scenario.ts](scripts/scenario.ts)) runs on every host (in
-process, workerd, CellB on Node, CellB on Bun, CellB in a browser tab, and the Cloudflare
-deployment under `wrangler dev`; the CI jobs `notes (<host>)`) and checks each step:
+**Fragments:** [`system.files`](../../fragments/system.files), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`system.explorer`](../../fragments/system.explorer), [`org.statewalker.pdf`](../../fragments/org.statewalker.pdf), [`org.statewalker.notes`](../../fragments/org.statewalker.notes).
+
+**Opens on:** `system.explorer/show-explorer`, `org.statewalker.notes/show`.
+
+**Setting defaults:** `org.statewalker.markdown/theme` `"notes-light"`.
+
+**Hosts:** `browser`, `node`, `workerd`.
+<!-- provides:end -->
+
+Quick notes come from [`org.statewalker.notes`](../../fragments/org.statewalker.notes): its
+commands add, list and remove notes (agents and MCP too), and its view lists them, following the
+settings "Sort" and "Copy buttons", in the interface language. The image fragment and
+[`org.statewalker.notes-export`](../../fragments/org.statewalker.notes-export) are in its
+catalog, offered to add while it runs; notes-export adds an Export action to the notes view.
+
+Its page opens on the explorer and the notes. `node scripts/run.ts screenshots` takes its views
+on the browser host at deviceScaleFactor 2: [at start](tests/screenshots/1-start.png),
+[in use](tests/screenshots/2-in-use.png) (two notes in the notes view) and
+[at phone width](tests/screenshots/3-phone.png). Every view is a view object of the runtime: the
+explorer drawn from A2UI with the page's tree, the notes and the Markdown editor by their
+fragments' client halves.
+
+## Requires
+
+- Node 24 (it runs the `.ts` scripts as they are) and pnpm (through corepack: `corepack enable`).
+- The workspace packages it imports, built first: `pnpm --filter "@statewalker/notes.app^..." run build`.
+- Per host of the scenario: workerd and wrangler come with its dependencies (`workerd`,
+  `cloudflare`: `wrangler dev` in local mode, nothing deployed); `bun` needs Bun on the `PATH`
+  (or `BUN=/path`); `browser` and `screenshots` need Chromium, the machine's Chrome or
+  Playwright's (`pnpm exec playwright-core install chromium`; `CHROME=/path` picks another).
+
+## Use
+
+```sh
+pnpm install                 # at the repository's root
+pnpm --filter "@statewalker/notes.app^..." run build   # the workspace packages it imports, once and after changing them
+cd apps/notes
+pnpm build                   # workerd/ and web/build/
+pnpm test                    # Vitest: adapter rules, runtime checks, the scenario in process
+pnpm run typecheck           # tsc, including tests/token-types.ts, which must fail where marked
+pnpm run lint:check          # Biome (`pnpm run lint` rewrites)
+node scripts/run.ts node     # the scenario, in process (`@statewalker/core.host.node`), a project in data/node-folder
+node scripts/run.ts workerd  # on workerd (src/hosts/entry-workerd.ts bundled by Rolldown), restart = process restart
+node scripts/run.ts cloudflare  # the Cloudflare deployment under `wrangler dev --local`, restart = process restart
+node scripts/run.ts cellb    # on CellB (loadProject over wrangler.jsonc), restart = close and reload
+node scripts/run.ts bun      # CellB on Bun (devkit's cellb-server in a Bun process), restart = process restart
+node scripts/run.ts browser  # CellB in a headless Chromium tab, restart = reload; then attach in two tabs
+node scripts/run.ts screenshots  # its views into tests/screenshots/
+
+node scripts/run.ts serve browser 8080   # the page for a person: http://127.0.0.1:8080/?host=browser
+                                         # (all of it in the tab; ?runtime=… picks another runtime)
+node scripts/run.ts serve node 8080      # the same page on the Node host: http://127.0.0.1:8080/
+                                         # (kept in data/serve-node: a restart keeps users and mounts)
+
+node scripts/build.ts cloudflare   # only the Cloudflare deployment, in cloudflare/ (below)
+```
+
+`pnpm serve`, `pnpm node`, `pnpm workerd`, `pnpm cloudflare`, `pnpm cellb`, `pnpm bun` and
+`pnpm browser` are the same commands. Every run starts from empty storage (`data/` is wiped).
+
+## Test
+
+Its part of the cross-host scenario ([scripts/scenario.ts](scripts/scenario.ts)) runs on every
+host (in process, workerd, CellB on Node, CellB on Bun, CellB in a browser tab, and the
+Cloudflare deployment under `wrangler dev`; the CI jobs `notes (node)`, `notes (workerd)`,
+`notes (cellb)`, `notes (bun)`, `notes (browser)` and `notes (cloudflare)`) and checks each step:
 
 1. Three app runtimes from one **application template**: `alice/notes`, `bob/notes`, and
    `alice/research` with an overlay that adds the image fragment.
@@ -33,7 +84,7 @@ deployment under `wrangler dev`; the CI jobs `notes (<host>)`) and checks each s
    reached from the runtime through `webrun-files-rpc`.
 3. Isolation: Bob's runtime of the same application has its own data.
 4. **Settings by scope**: fragment default < application < user profile < workspace (app
-   runtime) < project, each answer telling where it came from.
+   runtime) < Project, each answer telling where it came from.
 5. What a resource offers depends on its MIME type and on the runtime's fragments
    (`resource+thumb://…?w=256`, `resource+meta://…`).
 6. A fragment installed and removed while the runtime runs; its data stays.
@@ -47,7 +98,8 @@ deployment under `wrangler dev`; the CI jobs `notes (<host>)`) and checks each s
     - the tab types (a `setData` write): the agent sees the draft; the agent saves: the tab sees
       the outline;
     - a write through the JSON API reloads the open editor;
-    - `todo.txt` opens in the plain editor, a PNG in the image viewer, a PDF in the PDF viewer.
+    - `todo.txt` opens in the plain editor, a PNG in the image viewer, a PDF in the PDF viewer;
+    - attach: a client's snapshot, and the runtime's events on its own connection.
 11. **The files commands**, by URI:
     - new folder; new file (opened and revealed);
     - rename (its editor follows); move;
@@ -55,10 +107,10 @@ deployment under `wrangler dev`; the CI jobs `notes (<host>)`) and checks each s
     - `move-to` of a folder into itself, refused; delete (its editor closes);
     - write, read, stat, list; File Properties; editors-for; Open With.
 12. **Projects on the host's storages**: each FilesApi backend the host registered besides
-    `sqlite` (`node`, or `opfs` and `local`) gets a project mounted, a note created and saved.
+    `sqlite` (`node`, or `opfs` and `local`) gets a Project mounted, a note created and saved.
     The file is then read back the way the host sees it (`node:fs`, OPFS).
 13. Sleep again: a reconnecting client gets its surfaces back resumed, an unsaved draft included,
-    and the mounted projects and their notes.
+    and the mounted Projects and their notes.
 14. **The workbench**: the menu bar the fragments' menu items make (File, Edit, View, with keys).
     - **Dialogs.** The tab runs New File… from a menu, the dialog shows on every connection, and
       the agent answers it. Delete asks (Cancel keeps the file); a clash asks Replace / Keep Both /
@@ -77,50 +129,60 @@ deployment under `wrangler dev`; the CI jobs `notes (<host>)`) and checks each s
     - **File panels.** A panel navigates, sorts and selects several, and Copy with no URI takes
       the panel's selection.
 15. **MCP** (hosts with an edge): an agent's token, narrowed to read tools, lists and calls them.
-16. **Identity and access** (hosts with an edge; statewalker/statewalker-root#740): attaching
-    without a valid token is refused; a token narrowed to agent reads cannot write, attach or
-    share; a viewer does not see a path the owner's rules hide from viewers, and reading it
-    answers 404. The rest is tested in process (apps/files' `tests/access.test.ts`): roles and teams, path rules
-    for the runtime and per project, the files commands walking a caller's guarded storage, an
-    instance's `access/check`, the safety net over replies and view frames, consent per runtime.
+16. **Identity and access** (hosts with an edge): attaching without a valid token is refused; a
+    token narrowed to agent reads cannot write, attach or share; a viewer does not see a path the
+    owner's rules hide from viewers, and reading it answers 404. The rest is tested in process
+    (apps/files' `tests/access.test.ts`): roles and teams, path rules for the runtime and per
+    Project, the files commands walking a caller's guarded storage, an instance's
+    `access/check`, the safety net over replies and view frames, consent per runtime.
+17. **Export and import**: a runtime exported with its data and imported under a new id; removed
+    (the host's alarm set), then restored.
 
-In the browser run, the notes application in two tabs of one server runtime then attaches: each
-page builds its own Workspace from the runtime's snapshot, and a write in one tab reaches the
-other's outline. The S3 step (15) and the Files application's page by clicks are apps/files';
-the processes' step (18) is apps/processes'.
+The scenario prints its own step numbers, which differ from this list's in places. In the
+browser run, its page first opens on the explorer and the notes; after the scenario, the notes
+application in two tabs of one server runtime attaches: each page builds its own Workspace from
+the runtime's snapshot, and a write in one tab reaches the other's outline. The S3 step and the
+Files application's page by clicks are apps/files'.
 
-## Its views
+Its `tests/` run on Node in the `ci` job:
 
-Its page opens on the views of its layout (`layout` in `application.ts`, statewalker-platform#340):
-the explorer and the notes, which `node scripts/run.ts browser` checks before the scenario.
-`node scripts/run.ts screenshots` takes them on the browser host at deviceScaleFactor 2:
-[at start](tests/screenshots/1-start.png), [in use](tests/screenshots/2-in-use.png) (two notes in
-the notes view) and [at phone width](tests/screenshots/3-phone.png). Every view is a
-view object of the runtime: the explorer drawn from A2UI with the page's tree, the notes and the
-Markdown editor by their fragments' client halves.
+- `tests/scenario.test.ts`: the scenario on the in-process host, every call through the edge, a
+  Project in a temporary directory through the node backend.
+- `tests/attach.test.ts`: a client attaches through the edge, builds its Workspace from the
+  snapshot with the fragments' client halves, and another client's write reaches it as an event.
+- `tests/lifecycle.test.ts`: features and fragments installed and removed, fragments added
+  because another requires them, an upgrade the owner accepts, the removal window, export and
+  import.
+- `tests/runtime.test.ts`: a set of fragments that does not hold together is refused and not
+  stored.
+- `tests/notes.test.ts`: the notes fragment's commands, for agents and MCP too, and its view
+  following its settings in the interface language.
+- `tests/notes-export.test.ts`: notes-export installed while the runtime runs: its Export action,
+  its exports kept in its own instance and shown to agents; removed, its data stays for a
+  reinstall.
+- `tests/notes-icons.test.ts`: every icon the notes fragments name is one the page draws.
+- `tests/sidecars.test.ts`: a fragment's languages as a sidecar fragment, loaded with its
+  fragment and dropped when the overlay excludes it.
+- `tests/styles.test.ts`: the page's CSS has the classes the fragments' client halves use.
+- `tests/build.test.ts`: the build makes the Worker for each host and the page.
+- `tests/token-types.ts` is checked by `tsc`, not run.
 
-## How to run it
+## Layer
 
-```sh
-pnpm install                 # at the repository's root; Node 24 or later: it runs the .ts scripts as they are
-pnpm --filter "@statewalker/notes.app^..." run build   # the workspace packages it imports, once and after changing them
-pnpm test                    # Vitest: adapter rules, runtime checks, the scenario in process
-pnpm run typecheck           # tsc (TypeScript 7), including tests/token-types.ts, which must fail where marked
-pnpm run lint:check          # Biome (`pnpm run lint` rewrites)
-node scripts/run.ts node     # the scenario, in process (`@statewalker/core.host.node`), a project in data/node-folder
-node scripts/run.ts workerd  # on workerd (src/hosts/entry-workerd.ts bundled by Rolldown), restart = process restart
-node scripts/run.ts cloudflare  # the Cloudflare deployment under `wrangler dev --local`, restart = process restart
-node scripts/run.ts cellb    # on CellB (loadProject over wrangler.jsonc), restart = close and reload
-node scripts/run.ts bun      # CellB on Bun (devkit's cellb-server in a Bun process), restart = process restart
-node scripts/run.ts browser  # CellB in a headless Chromium tab, restart = reload; then attach in two tabs
+<!-- layer:begin (pnpm run docs) -->
+**Applications**, layer 8 of 8: configurations of fragments, each with its hosts, its page and its tests.
 
-node scripts/run.ts serve browser 8080   # the page for a person: http://127.0.0.1:8080/?host=browser
-                                         # (all of it in the tab; ?runtime=… picks another runtime)
-node scripts/run.ts serve node 8080      # the same page on the Node host: http://127.0.0.1:8080/
-                                         # (kept in data/serve-node: a restart keeps users and mounts)
+- Builds on: [`core.access`](../../packages/core.access), [`core.app-runtime`](../../packages/core.app-runtime), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.kernel`](../../packages/core.kernel), [`core.page.browser`](../../packages/core.page.browser), [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`devkit.app-shell.node`](../../packages/devkit.app-shell.node), [`org.statewalker.image`](../../fragments/org.statewalker.image), [`org.statewalker.markdown`](../../fragments/org.statewalker.markdown), [`org.statewalker.notes`](../../fragments/org.statewalker.notes), [`org.statewalker.notes-export`](../../fragments/org.statewalker.notes-export), [`org.statewalker.pdf`](../../fragments/org.statewalker.pdf), [`system.explorer`](../../fragments/system.explorer), [`system.files`](../../fragments/system.files), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench).
+- Used by: nothing.
+<!-- layer:end -->
 
-node scripts/build.ts cloudflare   # only the Cloudflare deployment, in cloudflare/ (below)
-```
+## Further reading
+
+The findings of the prototype rounds that this code base began as are
+[docs/platform-notes.md](../../docs/platform-notes.md), and how fragments' contracts are typed is
+[docs/platform-architecture.md](../../docs/platform-architecture.md).
+
+## The Cloudflare deployment and the bundles
 
 **The Cloudflare deployment** (statewalker/statewalker-root#742) is generated from the catalog,
 never written by hand ([core.host.workerd cloudflare.ts](../../packages/core.host.workerd/src/cloudflare.ts)):
@@ -138,8 +200,6 @@ never written by hand ([core.host.workerd cloudflare.ts](../../packages/core.hos
 process in local mode (no account, nothing deployed). A real deployment would run `wrangler deploy -c
 cloudflare/<name>/wrangler.json` for each fragment Worker, then for the app runtime's Worker, with the
 gateway's keys set as its secrets (`wrangler secret put AUTH_PUBLIC_KEY`, `AUTH_SECRET_KEY`).
-
-The S3 step and its endpoint are apps/files' (its README).
 
 TypeScript throughout, run without a compile step: Node and Vitest strip the types, and
 `tsc --noEmit` only checks them. Bundles are built by Rolldown (`scripts/build.ts`, run by the
