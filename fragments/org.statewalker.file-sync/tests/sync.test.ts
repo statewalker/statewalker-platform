@@ -233,6 +233,12 @@ test("a serve command routes only the three smart-HTTP requests it checks: a cra
   expect(
     await serve({ method: "GET", path: "/info/refs", query: { service: "git-receive-pack" } }),
   ).toBe(403);
+  // the service spelled as anything but a string is no service
+  for (const service of [["git-receive-pack"], { 0: "git-receive-pack" }, 1])
+    expect(
+      await serve({ method: "GET", path: "/info/refs", query: { service } }),
+      JSON.stringify(service),
+    ).not.toBe(200);
   // an info/refs without a service, or another query key, is no request it serves
   expect(await serve({ method: "GET", path: "/info/refs" })).not.toBe(200);
   expect(
