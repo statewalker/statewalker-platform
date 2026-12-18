@@ -2330,6 +2330,7 @@ export class RuntimeCell {
         update: async (id: string, fields: Record<string, unknown>) =>
           this.#hubNow().update(id, fields),
         connections: (user?: string) => this.#hubObject?.connectionsOf(user) ?? 0,
+        members: () => this.#hubObject?.members() ?? [],
       }),
     });
 
