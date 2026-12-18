@@ -1,0 +1,148 @@
+// The previewer on the test application (statewalker/statewalker-root#859): a member's preview
+// view of a project, filled as them; the session origin answers from the output folder as that
+// member reads it; editing a source builds it again and the preview's version moves on, so its
+// frame reloads with the new output: the acceptance criterion "editing a file rebuilds
+// incrementally, and the preview updates", end to end below the page.
+
+import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { Build } from "@statewalker/fragment.build/api";
+import { ReadFile } from "@statewalker/system.files/api";
+import { expect, test } from "vitest";
+import { serveOutput } from "../client/serve.js";
+import { previewView, ShowPreview, sessionName } from "../src/api.js";
+import { RT, start } from "./app.js";
+
+// biome-ignore lint/suspicious/noExplicitAny: a view's model is any JSON
+type Json = any;
+
+const WEB = "resource://w/web";
+
+async function project() {
+  const app = await start(["w"]);
+  const { alice, write } = app;
+  await write(alice, `${WEB}/.project/manifest.json`, JSON.stringify({ name: "web" }));
+  await write(
+    alice,
+    `${WEB}/index.html`,
+    '<!doctype html><script type="module" src="./src/main.js"></script>\n',
+  );
+  await write(alice, `${WEB}/src/main.ts`, 'export const v: string = "one";\n');
+  await write(alice, `${WEB}/secret/s.txt`, "secret\n");
+  await app.h.api("runtime", RT, "setRules", [
+    { path: `${WEB}/build/secret`, mode: "hidden", user: "bob" },
+  ]);
+  return app;
+}
+
+type App = Awaited<ReturnType<typeof project>>;
+
+/** The page's content route as `token`'s member: a file's bytes, undefined when missing. */
+const reader = (app: App, token: string) => async (uri: string) => {
+  const r = await app.run<{ base64: string }>(token, ReadFile, { uri, encoding: "base64" });
+  if (r.status === 404) return undefined;
+  if (r.status !== 200) throw Object.assign(new Error(r.error), { status: r.status });
+  return Uint8Array.from(Buffer.from(r.value?.base64 ?? "", "base64"));
+};
+
+const get = (path: string, method = "GET") =>
+  new Request(`http://ps-x.localhost${path}`, { method });
+
+test("a member's preview: theirs alone, of a project they see, its session origin stable", async () => {
+  const app = await project();
+  const bobTab = new Subscriber("bob", await app.h.connectWith(app.bob, RT));
+  const aliceTab = new Subscriber("alice", await app.h.connectWith(app.alice, RT));
+  const { surfaceId } = await app.ok<{ surfaceId: string }>(app.bob, ShowPreview, {});
+  expect(surfaceId).toBe(previewView("bob"));
+  await bobTab.until(() => (bobTab.model(surfaceId) as Json)?.session !== undefined);
+  const m = bobTab.model(surfaceId) as Json;
+  expect(m).toEqual(
+    expect.objectContaining({
+      project: WEB,
+      name: "web",
+      output: `${WEB}/build`,
+      built: false,
+      session: sessionName("bob", WEB),
+      projects: [{ uri: WEB, name: "web" }],
+    }),
+  );
+  expect(m.session).toMatch(/^pv-[a-z0-9]+$/);
+  expect(sessionName("alice", WEB)).not.toBe(m.session);
+  expect(aliceTab.model(surfaceId)).toBeUndefined();
+  expect((await app.run(app.bob, ShowPreview, { project: "nope" })).status).toBe(404);
+});
+
+test("editing a file rebuilds incrementally, and the preview updates", async () => {
+  const app = await project();
+  const tab = new Subscriber("bob", await app.h.connectWith(app.bob, RT));
+  const { surfaceId } = await app.ok<{ surfaceId: string }>(app.bob, ShowPreview, {
+    project: "web",
+  });
+  await app.ok(app.alice, Build, { project: "web" });
+  await tab.until(() => (tab.model(surfaceId) as Json)?.built === true);
+  const read = reader(app, app.bob);
+  const output = (tab.model(surfaceId) as Json).output;
+  const page = await serveOutput(read, output, get("/"));
+  expect(page.headers.get("content-type")).toBe("text/html; charset=utf-8");
+  expect(await page.text()).toContain("./src/main.js");
+  expect(await (await serveOutput(read, output, get("/src/main.js"))).text()).toContain('"one"');
+
+  const version = (tab.model(surfaceId) as Json).version ?? 0;
+  await app.write(app.alice, `${WEB}/src/main.ts`, 'export const v: string = "two";\n');
+  await tab.until(() => ((tab.model(surfaceId) as Json)?.version ?? 0) > version);
+  // the frame reloads: what it reads now is the new build
+  const main = await serveOutput(read, output, get("/src/main.js"));
+  expect(main.headers.get("content-type")).toBe("text/javascript; charset=utf-8");
+  expect(await main.text()).toContain('"two"');
+});
+
+test("the session origin answers as the member reads, only from the output folder", async () => {
+  const app = await project();
+  await app.ok(app.alice, Build, { project: "web" });
+  const output = `${WEB}/build`;
+  // bob may not read build/secret; alice may
+  expect((await serveOutput(reader(app, app.bob), output, get("/secret/s.txt"))).status).toBe(404);
+  expect(
+    await (await serveOutput(reader(app, app.alice), output, get("/secret/s.txt"))).text(),
+  ).toBe("secret\n");
+  const read = reader(app, app.bob);
+  for (const path of [
+    "/../.project/manifest.json",
+    "/%2e%2e/.project/manifest.json",
+    "/nothing.js",
+  ])
+    expect((await serveOutput(read, output, get(path))).status, path).toBe(404);
+  expect((await serveOutput(read, output, get("/", "POST"))).status).toBe(405);
+  // a page by its name; HEAD has no body
+  const head = await serveOutput(read, output, get("/index", "HEAD"));
+  expect(head.status).toBe(200);
+  expect(await head.text()).toBe("");
+  // a cross-origin isolated page's frame: COEP and CORP on what it loads
+  const isolated = await serveOutput(read, output, get("/"), true);
+  expect(isolated.headers.get("cross-origin-embedder-policy")).toBe("require-corp");
+  expect(isolated.headers.get("cross-origin-resource-policy")).toBe("cross-origin");
+  expect(
+    (await serveOutput(read, output, get("/"))).headers.get("cross-origin-embedder-policy"),
+  ).toBeNull();
+});
+
+test("the view's actions run as its member: another project, a build", async () => {
+  const app = await project();
+  await app.write(
+    app.alice,
+    "resource://w/other/.project/manifest.json",
+    JSON.stringify({ name: "other" }),
+  );
+  await app.write(app.alice, "resource://w/other/index.html", "<p>other</p>\n");
+  const tab = new Subscriber("alice", await app.h.connectWith(app.alice, RT));
+  const { surfaceId } = await app.ok<{ surfaceId: string }>(app.alice, ShowPreview, {
+    project: "web",
+  });
+  await tab.until(() => (tab.model(surfaceId) as Json)?.projects?.length === 2);
+  await tab.act(surfaceId, "project", { project: "resource://w/other" });
+  await tab.until(() => (tab.model(surfaceId) as Json)?.name === "other");
+  expect((tab.model(surfaceId) as Json).built).toBe(false);
+  await tab.act(surfaceId, "build");
+  await tab.until(() => (tab.model(surfaceId) as Json)?.built === true);
+  const r = await serveOutput(reader(app, app.alice), "resource://w/other/build", get("/"));
+  expect(await r.text()).toBe("<p>other</p>\n");
+});

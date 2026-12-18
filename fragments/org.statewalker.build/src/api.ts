@@ -15,6 +15,15 @@ export const ID = "org.statewalker.build";
 /** The output folder when the manifest names none, under the project's folder. */
 export const DEFAULT_OUTPUT = "build";
 
+/** A project's output folder, relative to it: its manifest's `output`, never outside it, else
+ * `DEFAULT_OUTPUT`. What builders write and a previewer serves. */
+export function outputFolder(project: { manifest?: { output?: unknown } }): string {
+  const raw = typeof project.manifest?.output === "string" ? project.manifest.output : "";
+  const parts = raw.split("/").filter((s) => s && s !== ".");
+  if (parts.some((s) => s === "..") || !parts.length) return DEFAULT_OUTPUT;
+  return parts.join("/");
+}
+
 /** The collection of the files a builder's engine reads: one row per file of the project, keyed
  * by its path in the project ("src/a.ts"), valued by its fingerprint (size and content hash). */
 export const SOURCES = "sources";

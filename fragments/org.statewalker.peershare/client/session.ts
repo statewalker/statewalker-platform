@@ -13,6 +13,11 @@
 import type { TunnelSocket } from "@statewalker/httpeers-share";
 import { APP_SERVICE_KEY, openSession, type Session } from "./shell/client.js";
 
+// The session origins are this fragment's to share (`@statewalker/fragment.peershare/session`):
+// another fragment's client half serves a page of its own on one (the previewer, statewalker/
+// statewalker-root#859), through the same shell.
+export { APP_SERVICE_KEY, openSession, type Session };
+
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
 /** The origin of the session `name`, for a page at `page`; undefined when none is configured. */

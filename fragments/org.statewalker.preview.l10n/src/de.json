@@ -1,0 +1,12 @@
+{
+  "menus.view.org.statewalker.preview/show": "Vorschau",
+  "view.build": "Bauen",
+  "view.isolated": "Cross-Origin-isoliert",
+  "view.nooutput": "Noch nichts gebaut: Bauen Sie das Projekt für die Vorschau.",
+  "view.noprojects": "Kein Projekt für die Vorschau.",
+  "view.nosessions": "Hier gibt es keinen Sitzungs-Ursprung: Der Host der Seite stellt keinen bereit, also ist keine Vorschau möglich.",
+  "view.open": "In neuem Tab öffnen",
+  "view.project": "Projekt",
+  "view.reload": "Neu laden",
+  "view.title": "Vorschau"
+}
