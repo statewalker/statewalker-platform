@@ -10,22 +10,33 @@
 // gets is filtered by their path rules: a project whose folder they cannot see is absent, a
 // manifest they cannot read is left out. Nothing in a manifest is read as access.
 
-import type { CommandScope, Mount, SettingsApi, Workspace } from "@statewalker/core.kernel";
-import { Access, command, menu, provide, Settings } from "@statewalker/core.kernel";
+import type {
+  CommandScope,
+  DeclaredProject,
+  Mount,
+  ProjectData,
+  ProjectManifest,
+  ProjectsApi,
+  SettingsApi,
+  Workspace,
+} from "@statewalker/core.kernel";
+import {
+  Access,
+  command,
+  Projects as KernelProjects,
+  menu,
+  provide,
+  Settings,
+} from "@statewalker/core.kernel";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { tryReadText, writeText } from "@statewalker/webrun-files";
 import {
-  type DeclaredProject,
   FileSelection,
   MANIFEST,
   OpenAsProject,
   ProjectFiles,
-  type ProjectInfo,
-  type ProjectManifest,
   ProjectOf,
   Projects,
-  type ProjectsApi,
-  ProjectsOf,
 } from "./api.js";
 import { type Acting, kindOf, locate } from "./ops.js";
 import type { Link } from "./server.js";
@@ -67,7 +78,7 @@ export function switches(natures: ProjectManifest["natures"]): Map<string, boole
   return new Map();
 }
 
-/** What turns a found project into a caller's `ProjectInfo` beyond its fields: natures and the
+/** What turns a found project into a caller's `ProjectData` beyond its fields: natures and the
  * fragments they miss (natures.ts). */
 export type Describe = (
   project: Mount,
@@ -111,8 +122,11 @@ export class Finder implements ProjectsApi {
     const inside =
       found?.some((p) => (p.path === "" ? path !== "" : path.startsWith(`${p.path}/`))) ?? false;
     if (!found || !inside || path.split("/").includes(".project")) {
+      const scanned = this.#done.has(mount.name);
       this.#scans.delete(mount.name);
       this.#done.delete(mount.name);
+      // a mount scanned before is scanned again, so the workspace's projects stay current
+      if (scanned) queueMicrotask(() => void this.found(mount).catch(() => {}));
     }
   }
 
@@ -120,16 +134,27 @@ export class Finder implements ProjectsApi {
   found(mount: Mount): Promise<Found[]> {
     let scan = this.#scans.get(mount.name);
     if (!scan) {
-      scan = this.#scan(mount);
+      const current: Promise<Found[]> = this.#scan(mount).then(async (found) => {
+        // only the newest scan of a mount is kept, and published to the workspace
+        if (this.#scans.get(mount.name) === current) {
+          this.#done.set(mount.name, found);
+          await this.#publish(mount, found);
+        }
+        return found;
+      });
+      scan = current;
       this.#scans.set(mount.name, scan);
-      scan.then(
-        (found) => {
-          if (this.#scans.get(mount.name) === scan) this.#done.set(mount.name, found);
-        },
-        () => this.#scans.get(mount.name) === scan && this.#scans.delete(mount.name),
-      );
+      scan.catch(() => this.#scans.get(mount.name) === current && this.#scans.delete(mount.name));
     }
     return scan;
+  }
+
+  /** The runtime's own view of a mount's projects, as the workspace's `Project` handles. */
+  async #publish(mount: Mount, found: Found[]) {
+    const data = (await Promise.all(found.map((p) => this.#info(mount, p)))).filter(
+      (d): d is ProjectData => !!d,
+    );
+    if (this.#done.get(mount.name) === found) this.#ws.setProjects(data, [mount.name]);
   }
 
   async #scan(mount: Mount): Promise<Found[]> {
@@ -170,7 +195,7 @@ export class Finder implements ProjectsApi {
     return out;
   }
 
-  async #info(mount: Mount, found: Found, caller?: string): Promise<ProjectInfo | undefined> {
+  async #info(mount: Mount, found: Found, caller?: string): Promise<ProjectData | undefined> {
     const uri = found.path ? `${mount.root}/${found.path}` : mount.root;
     const access = caller ? this.#ws.require(Access).of({ caller }) : undefined;
     if (access && access(uri) === "hidden") return undefined;
@@ -192,9 +217,9 @@ export class Finder implements ProjectsApi {
     };
   }
 
-  async list(options: { caller?: string; under?: string } = {}): Promise<ProjectInfo[]> {
+  async list(options: { caller?: string; under?: string } = {}): Promise<ProjectData[]> {
     const under = options.under?.replace(/\/+$/, "");
-    const out: ProjectInfo[] = [];
+    const out: ProjectData[] = [];
     for (const mount of this.#ws.mounts()) {
       let found: Found[];
       try {
@@ -224,7 +249,7 @@ export class Finder implements ProjectsApi {
 }
 
 /** Proposes to the owner the fragments the projects miss (ADR 10: nothing is installed here). */
-async function propose(runtime: CommandScope["runtime"], projects: ProjectInfo[]) {
+async function propose(runtime: CommandScope["runtime"], projects: ProjectData[]) {
   for (const p of projects)
     if (p.missing.length)
       await runtime.proposeInstall(p.missing, { reason: p.uri }).catch((e) => {
@@ -246,7 +271,7 @@ export const projects = (f: Link, describe?: Describe, suggest?: SuggestNatures)
     return finder;
   };
   return [
-    provide(ProjectsOf, { level: "workspace", create: (ws) => finderOf(ws) }),
+    provide(KernelProjects, { level: "workspace", create: (ws) => finderOf(ws) }),
     // the project scope (ADR 7): a resource's settings are its project's, over its mount's
     provide(Settings, {
       level: "resource",
@@ -308,7 +333,7 @@ async function openAsProject(
   args: { uri?: string; name?: string; natures?: string[] },
   finder: Finder,
   suggest?: SuggestNatures,
-): Promise<{ project: ProjectInfo } | { cancelled: true }> {
+): Promise<{ project: ProjectData } | { cancelled: true }> {
   const { workspace, caller } = scope;
   const uri = await folderOf(workspace, args.uri);
   const folder = locate(scope, uri);

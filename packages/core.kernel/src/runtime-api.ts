@@ -1,10 +1,10 @@
 // PROTOTYPE: what every app runtime provides to every fragment, as tokens (cells/runtime-cell.ts
 // registers the providers). Fragments import these, never the runtime itself.
 
-import type { FilesSpec } from "./storage.js";
+import type { FilesSpec, ProjectData } from "./storage.js";
 import { adapterToken, type CommandAccess, type CommandToken } from "./tokens.js";
 import type { View, ViewRef } from "./views.js";
-import type { MountDeclaration, ProjectData } from "./workspace.js";
+import type { MountDeclaration } from "./workspace.js";
 
 /** Where a setting may be set: the user's profile (every runtime of theirs), this runtime's
  * workspace, one mount, or one project (its manifest's `settings`, edited as a file, or its
