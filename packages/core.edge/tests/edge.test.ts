@@ -303,6 +303,27 @@ test("fragments/<id>/<path>: the request goes to the entry as data, never its to
   expect(new TextDecoder().decode(request.body as Uint8Array)).toBe("hello");
 });
 
+test("fragments/<id>: a null-body status (204, 205, 304) answered with a body drops the body (#317)", async () => {
+  const { env, token } = setup();
+  for (const status of [204, 205, 304]) {
+    const answering = {
+      ...env,
+      RUNTIME: {
+        getByName: () => ({
+          call: async () => ({
+            value: { status, headers: { etag: '"v1"' }, body: "ignored" },
+          }),
+          fetch: async () => new Response(null),
+        }),
+      },
+    } as unknown as typeof env;
+    const res = await edge(get("/runtimes/a/b/fragments/org.x/a.txt", token), answering);
+    expect(res.status).toBe(status);
+    expect(res.headers.get("etag")).toBe('"v1"');
+    expect(await res.text()).toBe("");
+  }
+});
+
 test("fragments/<id>: a GET has no body; a refusal keeps its status", async () => {
   const { env, calls, token } = setup();
   await edge(get("/runtimes/a/b/fragments/org.x", token), env);
