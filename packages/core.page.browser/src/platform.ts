@@ -21,6 +21,7 @@ import {
 } from "@statewalker/core.app-runtime";
 import type { CommandToken } from "@statewalker/core.kernel";
 import { narrower } from "./narrow.js";
+import { workerUrl } from "./worker-url.js";
 
 const params = new URLSearchParams(location.search);
 export const HOST = params.get("host") ?? "server";
@@ -47,8 +48,7 @@ type Send = (
 ) => Promise<Response>;
 
 function workerTransport() {
-  const url = new URL("./cellb-host.js", BASE);
-  if (params.get("debug") === "1") url.searchParams.set("debug", "1");
+  const url = workerUrl(BASE, params);
   const worker = new Worker(url, { type: "module" });
   const pending = new Map<number, (response: Response) => void>();
   let next = 0;
