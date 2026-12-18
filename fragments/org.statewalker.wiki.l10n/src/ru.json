@@ -4,6 +4,7 @@
   "error.query": "Нечего искать",
   "error.question": "Нечего спросить",
   "error.questions": "Отчёту нужен вопрос",
+  "job.reindex": "Индексация вики: {wikis}",
   "viewer.all": "Все вики",
   "viewer.answer": "Ответ",
   "viewer.answerKind": "Ответ",
