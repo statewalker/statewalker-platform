@@ -1,23 +1,70 @@
 # @statewalker/fragment.pdf
 
-The PDF fragment (id `org.statewalker.pdf`): opens `application/pdf` resources in a viewer, its client half, on EmbedPDF, which the page's build serves.
+Opens PDF files in a viewer in the page, with EmbedPDF's toolbar, thumbnails, search and zoom. The runtime only says which document to show; the page reads its bytes and draws it, and nothing is loaded from a CDN.
 
 ## Provides
 
-- An `Editor` for `application/pdf` (`.pdf`): the view type `org.statewalker.pdf/viewer`, a surface with a `PdfViewer` (`uri`, `name`).
-- Client half `src/client.ts`: `PdfViewer`, which reads the document's bytes through the runtime's content route and draws them with EmbedPDF (its toolbar, thumbnails, search and zoom). EmbedPDF is imported on the first PDF opened, from `build/vendor/embedpdf`; nothing comes from a CDN.
-- No commands, settings or server half.
+<!-- provides:begin (pnpm run docs) -->
+**View types**
+
+`org.statewalker.pdf/viewer`
+
+**Adapters and resource views**
+
+| Adapter | On | For | View |
+| --- | --- | --- | --- |
+| `org.statewalker.pdf/viewer` | resource | application/pdf, ..pdf | `editor` |
+
+**Halves**
+
+- Client half (`client.ts`): the components `PdfViewer`.
+
+**Requires**
+
+`system.files/content` (adapter)
+<!-- provides:end -->
+
+- The viewer is the `Editor` of `application/pdf` (`.pdf`) files: system.files' `OpenResource` opens it, titled by the file's path, with a `PdfViewer` component given the document's `uri` and `name`. A user who may not read the file opens nothing.
+- The client half (`src/client.ts`) defines `PdfViewer`: it reads the document's bytes through the runtime's content route and draws them with EmbedPDF. EmbedPDF (about 7 MB) is imported on the first PDF opened, from `build/vendor/embedpdf`, with its PDFium wasm next to it.
+- No commands, settings or server half. A runtime without this fragment opens a PDF in the plain text editor, like any unknown type.
 
 ## Requires
 
-- `@statewalker/system.files` (`FileContent`), `@statewalker/core.kernel` (with `./a2ui`).
-- The token in its `requires`: `FileContent`.
-- The page's build copies `@embedpdf/snippet` and its PDFium wasm to `build/vendor/embedpdf` (`@statewalker/devkit.app-shell.node`'s `vendor` option).
+- `@statewalker/system.files` (`FileContent`), and `@statewalker/core.kernel` (with `./a2ui`).
+- The application's page build copies `@embedpdf/snippet` and its PDFium wasm to `build/vendor/embedpdf`, through the `vendor` option of `@statewalker/devkit.app-shell.node`'s build (as `apps/notes/scripts/build.ts` does).
 
 ## Use
 
-An application lists it in its catalog and vendors EmbedPDF in its build. A runtime without it opens a PDF in the plain text editor, like any unknown type.
+```ts
+import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { testApplication } from "@statewalker/core.host.node/testing";
+import files from "@statewalker/system.files";
+import { OpenResource, WriteFile } from "@statewalker/system.files/api";
+import l10n from "@statewalker/system.l10n";
+import workbench from "@statewalker/system.workbench";
+import pdf from "@statewalker/fragment.pdf";
+
+const app = await testApplication([l10n, workbench, files, pdf], { owner: "alice" });
+await app.run(WriteFile, { uri: "resource://notes/docs/report.pdf", text: PDF }); // a PDF's text
+const tab = new Subscriber("tab", await app.connect());
+const { surfaceId } = await app.run(OpenResource, { uri: "resource://notes/docs/report.pdf" });
+await tab.until(() => tab.model(surfaceId)?.title); // "docs/report.pdf"
+tab.components(surfaceId); // […, { component: "PdfViewer", uri: "resource://notes/docs/report.pdf", name: "docs/report.pdf" }]
+```
+
+An application includes it by listing `org.statewalker.pdf` in its `Application.fragments`, as the notes, files and chat applications do, and vendors EmbedPDF in its build.
 
 ## Test
 
-`tests/contract.test.ts`: the fragment and its api, its client half and assets in the package. It is installed with the others in `apps/notes/tests/lifecycle.test.ts`. `pnpm test`.
+- `tests/contract.test.ts`: the fragment's id is its api's `ID`; its client half and assets are in the package.
+- `tests/app.test.ts`, on its own test application (`system.l10n`, `system.workbench`, `system.files` and the fragment, Node): a PDF opens in its viewer, titled by its path, its surface holding a `PdfViewer` for the document's URI; a stranger opens no PDF. The document itself is drawn in the page.
+- It is installed with the other fragments in `apps/notes/tests/lifecycle.test.ts`.
+
+## Layer
+
+<!-- layer:begin (pnpm run docs) -->
+**Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
+
+- Builds on: [`core.kernel`](../../packages/core.kernel), [`system.files`](../system.files).
+- Used by: [`apps/chat`](../../apps/chat), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes).
+<!-- layer:end -->

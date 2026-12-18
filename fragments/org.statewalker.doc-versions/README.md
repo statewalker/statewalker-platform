@@ -1,29 +1,125 @@
 # @statewalker/fragment.doc-versions
 
-The fragment `org.statewalker.doc-versions`: versioned documents, the history of a document's parts (statewalker/statewalker-root#863, the last step of the projects ADR's decision 15). A `.docx` or `.odt` is taken apart into the files of its ZIP archive; each version is a commit of those parts in a hidden repository of the fragment's instance; versions are listed, compared part by part and reconstructed, and they persist with the instance.
+Version history for office documents: save versions of a `.docx`, `.odt` or other ZIP-based document, list them, compare two versions part by part with a text diff, and rebuild or restore any of them. The versions are kept in the fragment's own hidden repository, never in the project's files or its `.git`.
 
 ## Provides
 
+<!-- provides:begin (pnpm run docs) -->
+**Commands** (`org.statewalker.doc-versions/<name>`)
+
+| Command | Title | Access | Exposed to |
+| --- | --- | --- | --- |
+| `save` | Versions: Save a Version | write | agent, mcp |
+| `versions` | Versions: List | read | agent, mcp |
+| `parts` | Versions: Parts | read | agent, mcp |
+| `compare` | Versions: Compare | read | agent, mcp |
+| `reconstruct` | Versions: Reconstruct | write | agent, mcp |
+| `download` | Versions: Download | read |  |
+| `restore` | Versions: Restore | write | agent, mcp |
+| `show` | Versions… | read |  |
+
+**View types**
+
+`org.statewalker.doc-versions/versions`
+
+**Menu items and keys**
+
+- `system.explorer/context`: Versions… (`show`)
+
+**Adapters and resource views**
+
+| Adapter | On | For | View |
+| --- | --- | --- | --- |
+| `org.statewalker.doc-versions/format` | resource | application/vnd.openxmlformats-officedocument.wordprocessingml.document, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.openxmlformats-officedocument.presentationml.presentation, ..docx, ..xlsx, ..pptx, ..docm, ..xlsm, ..pptm |  |
+| `org.statewalker.doc-versions/format` | resource | application/vnd.oasis.opendocument.text, application/vnd.oasis.opendocument.spreadsheet, application/vnd.oasis.opendocument.presentation, application/vnd.oasis.opendocument.graphics, ..odt, ..ods, ..odp, ..odg |  |
+
+**Settings**
+
+| Setting | Default | In the settings dialog |
+| --- | --- | --- |
+| `org.statewalker.doc-versions/auto` | `true` | A version on every change (boolean, group `doc-versions`) |
+| `org.statewalker.doc-versions/keep` | `"100"` | Versions kept (choice, group `doc-versions`) |
+
+**Halves**
+
+- Server half (its fragment instance): `rpc`.
+- Client half (`../client/client.tsx`): the components `DocVersionsPanel`.
+
+**Requires**
+
+`system.l10n/api` (adapter), `system.files/project` (adapter), `runtime/views` (adapter)
+<!-- provides:end -->
+
 - Formats: the adapter `DocumentFormat` (`./api`: `decompose(bytes) -> parts`, `reconstruct(parts) -> bytes`), provided at the resource level by MIME type or extension and picked by priority, so another fragment adds a format by providing it. Shipped: OOXML (`.docx`, `.xlsx`, `.pptx`, `.docm`, `.xlsm`, `.pptm`) and ODF (`.odt`, `.ods`, `.odp`, `.odg`), on fflate, which runs on every host. A rebuilt archive is deterministic (every entry's time fixed), ODF's `mimetype` first and stored, OOXML's `[Content_Types].xml` first.
 - Untrusted archives: a document is checked against its ZIP directory before anything is unpacked, and again against what it really unpacked to (`LIMITS`: at most 10,000 parts, 64 MB a part, 256 MB in all). A part's name must be a plain relative path (no leading `/`, no `\`, no `.`, `..`, `.git` or empty segment), no two names may collide once normalised (Unicode NFC and case-folded), and no part may also be a folder of other parts. A refused document is refused whole, records no version, and the refusal names none of its parts.
-- Versions: a bare repository per document in the instance's own `sqlite` storage (its server half serves it as webrun-files-rpc, as the git fragment's checkpoints are), its git directory named by the document's URI, written as git's own layout by webrun-vcs (`vcs-store-files`): the git CLI reads it. A version is a commit whose tree is the parts at their paths (real subtrees): a part unchanged between versions is one blob, and a part a version no longer has is gone from its tree. Each version is its own ref, `refs/versions/<number>` (1 the first), its commit without a parent, and `refs/heads/versions` (HEAD) is the newest. A document keeps its newest `keep` versions (the setting `org.statewalker.doc-versions/keep`: 10, 50, 100 by default, 500, or all): an older one's ref is removed and `prune` deletes what no kept version holds, while every kept version keeps its id and its number. Nothing goes into the project's files or its `.git`: the parts are derived state (the projects ADR's decision 4), and the user's `.git` keeps tracking the document as one file.
-- Commands, `org.statewalker.doc-versions/<local>`, each naming the document by `uri`, exposed to agents and MCP: `save` (`message`; `taken` false and the newest version's id when the parts did not change), `versions` (the newest first, numbered from 1, with their author and time; `changed`: the file differs from the newest), `parts` (a version's parts, or the file's as it is now: path, size, blob id), `compare` (`from`, `to` or the file as it is now: the parts added, removed and modified with their sizes; `path` adds that part's change as unified diff text, an XML part with a line break before each tag so a changed paragraph is one changed line), `reconstruct` (a version rebuilt as a document at `to`, by default beside it as `report (v3).docx`; `to` is a path beside the document or a URI in the document's own mount, never `..`, `.`, `\`, an empty segment, an absolute path or another mount; a file there is not overwritten), `restore` (the document back as a version holds it; it first saves the present state, `before`, so restoring that undoes it; the history stays linear). `download` (a version rebuilt, its name and base64) is for pages.
-- Versions from the change stream: a document that has versions gets a new one, by `auto` with the message "Changed", once a burst of changes `ProjectChanges` reports for its file is over (`TIMING.debounce`, 500 ms after the last), unless the setting `org.statewalker.doc-versions/auto` (group `doc-versions`, default on) is off. The fragment's own writes (a restore, a reconstruct) take none: each is noted with its bytes' hash before it is written, so nothing loops; nor does a change that leaves the parts as the newest version has them. The stream is followed from the first time the fragment is used in a workspace while its runtime is awake; a change made before that is what `versions` reports as `changed`.
-- Access, per caller: every command is decided at the document's URI (read for `versions`, `parts`, `compare`, `download`; write for `save`, `restore`; `reconstruct` reads the document and writes at `to`), so a hidden document answers 404 and names nothing, and a viewer's view actions that write are refused by the runtime. A part is decided at `<document URI>/<part path>`, so a path rule can hide one (`resource://p/report.docx/word/media`): hidden parts are left out of `parts`, `compare` and `changed`, their diff is a 404, and a version (or the present state) holding one is never rebuilt for that caller (`reconstruct`, `download`, `restore`: 403, naming no part). An agent gets its user's access narrowed by the rules for agents, never more: one that may only read a document neither saves nor restores it. A member who may read a document sees all of its kept versions, including what it held before they were given access to it: access is the document's now, not each version's then.
-- The versions view: `show` (`{ uri? }`, the explorer's selection by default; menu: the explorer's context menu, Versions…) opens the caller's view of a document, `versionsView(user, uri)` (`doc-versions-<user>-<uri>`, with `params.user`, so the runtime's view hub serves it to that member alone; `params.uri`), of the view type `org.statewalker.doc-versions/versions`. Its `load` runs as the runtime and sets only the labels: its data (the versions, `changed`, a comparison of two versions or of one and the file now, one part's diff) is read as the member through the commands, by `show` and by every action (`refresh`, `save`, `compare`, `part`, `reconstruct`, `restore`), which run with the acting connection's caller; a refusal shows as `error`. When the change stream touches its document, the view is marked `stale` and the panel reads it again as its member.
-- A client half (`client/client.tsx`): the component `DocVersionsPanel`, drawn with the shadcn kit (`@statewalker/ui.view.shadcn`: Table, Badge, Button, Input, Select, ScrollArea, Alert, AlertDialog to confirm a restore), and the versions views' tab. Its texts are the view's `labels` (`src/texts.ts`, English), translated by the sidecar `org.statewalker.doc-versions.l10n` (de, fr, ru), as are its menu item and settings.
-- No resource view of the parts: a view has no caller, so a rendition could not leave out a part hidden from the one who opens it. The decomposition is an adapter (the resource-views ADR, decision 1: rich in-process objects are adapters, not views).
+- Versions: a bare repository per document in the instance's own `sqlite` storage, its git directory named by the document's URI, written in git's own layout by webrun-vcs (the git CLI reads it). A version is a commit whose tree is the parts at their paths: a part unchanged between versions is one blob. Each version is its own ref, `refs/versions/<number>` (1 the first), its commit without a parent, and `refs/heads/versions` (HEAD) is the newest. A document keeps its newest `keep` versions (setting `org.statewalker.doc-versions/keep`); an older one's ref is removed and what no kept version holds is pruned, while every kept version keeps its id and number. The parts are derived state: the user's `.git` keeps tracking the document as one file.
+- The commands name the document by `uri`; all but `download` are exposed to agents and MCP:
+  - `save` (`message`) records the file as a new version; `taken` is false, with the newest version's id, when the parts did not change.
+  - `versions` lists them, the newest first, numbered from 1, with their author and time; `changed` says the file differs from the newest.
+  - `parts` lists a version's parts, or the file's as it is now (path, size, blob id).
+  - `compare` (`from`, `to` or the file as it is now) answers the parts added, removed and modified with their sizes; `path` adds that part's change as unified diff text, an XML part with a line break before each tag so a changed paragraph is one changed line.
+  - `reconstruct` rebuilds a version as a document at `to`, by default beside it as `report (v3).docx`; `to` is a path beside the document or a URI in its own Mount, never `..`, `.`, `\`, an empty segment, an absolute path or another Mount; a file there is not overwritten.
+  - `restore` puts the document back as a version holds it, first saving the present state as `before`, so restoring that undoes it; the history stays linear.
+  - `download` (a version rebuilt, its name and base64) is for pages.
+- Versions from `ProjectChanges`: a document that has versions gets a new one ("Changed") once a burst of changes to its file is over (500 ms after the last), unless the setting `org.statewalker.doc-versions/auto` is off. The fragment's own writes (a restore, a reconstruct) take none, so nothing loops; nor does a change that leaves the parts as the newest version has them. The stream is followed from the first time the fragment is used in a workspace while its runtime is awake; a change made before that is what `versions` reports as `changed`.
+- Access, per caller: every command is decided at the document's URI (read for `versions`, `parts`, `compare`, `download`; write for `save`, `restore`; `reconstruct` reads the document and writes at `to`), so a hidden document answers 404 and names nothing. A part is decided at `<document URI>/<part path>`, so a path rule can hide one (`resource://p/report.docx/word/media`): hidden parts are left out of `parts`, `compare` and `changed`, their diff is a 404, and a version holding one is never rebuilt for that caller (`reconstruct`, `download`, `restore`: 403, naming no part). An agent gets its user's access narrowed by the rules for agents, never more. A member who may read a document sees all of its kept versions, including those from before they were given access: access is the document's now, not each version's then.
+- The versions view: `show` (`{ uri? }`, the explorer's selection by default; Versions… in the explorer's context menu) opens the caller's own view of a document, `versionsView(user, uri)`, served to that member alone. Its data (the versions, `changed`, a comparison, one part's diff) is read as the member through the commands, by `show` and by every action (refresh, save, compare, part, reconstruct, restore); a refusal shows as `error`. When the change stream touches its document, the view is marked `stale` and the panel reads it again as its member.
+- The client half draws the panel (`DocVersionsPanel`, with the shadcn kit; a restore is confirmed first) and the views' tab. Its texts, menu item and settings are translated by the sidecar `org.statewalker.doc-versions.l10n` (de, fr, ru).
+- No resource view of the parts: a view has no caller, so a rendition could not leave out a part hidden from the one who opens it. The decomposition is an adapter.
 
 ## Requires
 
-- `@statewalker/system.files` (`ProjectFiles`, `FileContent`, `ProjectChanges`, `FileSelection`), `@statewalker/system.l10n` (`L10n`), the runtime's `Views`: the tokens in its `requires`.
-- For the client half: `@statewalker/core.workbench.view-shadcn` (`useModel`, `runOn`), `@statewalker/ui.view.shadcn`, React.
+- `@statewalker/system.files` (`ProjectFiles`, `FileContent`, `ProjectChanges`, `FileSelection`), `@statewalker/system.l10n` (`L10n`), the runtime's `Views`.
 - `@statewalker/core.kernel`, `@statewalker/core.access` (`AuthError`), `@statewalker/webrun-files-rpc`, webrun-vcs (`@statewalker/vcs-core`, `@statewalker/vcs-store-files`, `@statewalker/vcs-commands` for its `DiffFormatter`, `@statewalker/vcs-utils` for SHA-1 where WebCrypto is missing), `fflate`.
+- For the client half: `@statewalker/core.workbench.view-shadcn` (`useModel`, `runOn`), `@statewalker/ui.view.shadcn`, React.
 
 ## Use
 
-An application lists it beside `system.files`; a document's versions start with its first `save` (the view's Save a version, or `org_statewalker_doc_versions__save` for an agent). Another fragment adds a format with `provide(DocumentFormat, { level: "resource", extensions: [".epub"], create: () => format })`.
+```ts
+import { testApplication } from "@statewalker/core.host.node/testing";
+import versions from "@statewalker/fragment.doc-versions";
+import { CompareVersions, SaveVersion } from "@statewalker/fragment.doc-versions/api";
+import files from "@statewalker/system.files";
+import { WriteFile } from "@statewalker/system.files/api";
+import l10n from "@statewalker/system.l10n";
+import workbench from "@statewalker/system.workbench";
+import { strToU8, zipSync } from "fflate";
+
+const docx = (text: string) =>
+  Buffer.from(zipSync({ "[Content_Types].xml": strToU8("<Types/>"), "word/document.xml": strToU8(`<w:t>${text}</w:t>`) })).toString("base64");
+const app = await testApplication([l10n, workbench, files, versions]);
+const uri = "resource://notes/report.docx";
+await app.run(WriteFile, { uri, base64: docx("Hello") });
+const v1 = await app.run(SaveVersion, { uri, message: "First" }); // { id: "b1eb…", number: 1, taken: true }
+await app.run(WriteFile, { uri, base64: docx("Hello again") });
+await app.run(CompareVersions, { uri, from: v1.id });
+// { changes: [{ path: "word/document.xml", change: "modified", before: 16, after: 22 }] }
+```
+
+An application includes it by listing `org.statewalker.doc-versions` in `Application.fragments`, beside `system.files`. Another fragment adds a format with `provide(DocumentFormat, { level: "resource", extensions: [".epub"], create: () => format })`.
 
 ## Test
 
-`tests/app.ts` is the fragment's test application: this fragment and what it requires (`system.l10n`, `system.workbench`, `system.files`) in the Node host, driven through the runtime's command API at the edge as alice (the owner), bob (an editor), carol (a viewer) and their agents; its `disk()` keeps the Durable Objects' storages across hosts. `tests/formats.test.ts`: a .docx and an .odt in their parts and back, byte for byte, ODF's `mimetype` first and stored, a file that is no archive refused. `tests/zip-safety.test.ts`: zip bombs (too many parts, a part or the whole too large) and zip slip (an absolute path, `..`, `\`, `.git`, a name twice, names equal once case-folded or NFC-normalised, a part that is also a folder) refused naming no part; a refused document records no version. `tests/versions.test.ts`: versions saved (none when nothing changed), listed, their parts, compared part by part with one part's diff, against the file now, reconstructed beside the document, at a path and downloaded, restored and the restore undone; an .odt; refusals; the project's folder holding nothing of the versions; versions kept by a new host on the same storage; a reconstruct's target refused outside the document's project (`..`, absolute, `\`, another mount). `tests/access.test.ts`: a viewer reads and may not write, an editor restores, a hidden document a 404 for every command naming nothing, a hidden part left out and its versions never rebuilt, agents no more than their user (an agent that may only read neither saves nor restores). `tests/auto.test.ts`: one version for a burst of changes, none for a document without versions, none for the fragment's own restore and reconstruct (no loop), none with the setting off, and `keep`: the newest kept with their ids and numbers, the older gone. `tests/views.test.ts`: a member's view, theirs alone, filled as them (a hidden part missing), its actions as them, going stale when the document changes, a viewer's write actions refused. `tests/client.test.tsx` (jsdom): the client half registers the panel and the tab; the panel draws the versions, the comparison and the diff with the labels it is given, and its buttons run the view's actions (a restore asks first). Hosts: the tests above run in the Node host; `tests/workerd.test.ts` bundles the test application as a Worker (`tests/hosts/entry-workerd.ts`, Rolldown) and runs it under `workerd serve` with Durable Objects on disk, driven over HTTP: versions of a document in a project the runtime stores, one by the change stream, compared and downloaded, then workerd stopped and started again on the same disk, the versions still there and one restored, and an agent's 404. `tests/browser.test.ts` runs the versions' code (`tests/hosts/entry-browser.ts`) in a headless Chromium page over an in-memory FilesApi and hands its repository to the git CLI, which reads the same versions (`fsck --strict`). Chromium: `$CHROME`, else Chrome, else Playwright's own. `tests/l10n.test.ts`: the sidecar has every key in each language. `tests/contract.test.ts`: the fragment, its api and its formats. `pnpm test`.
+`tests/app.ts` is the fragment's test application: this fragment, `system.l10n`, `system.workbench` and `system.files` in the Node host, driven through the edge as alice (the owner), bob (an editor), carol (a viewer) and their agents; its `disk()` keeps the Durable Objects' storages across hosts.
+
+- `tests/formats.test.ts`: a .docx and an .odt in their parts and back, byte for byte, ODF's `mimetype` first and stored; a file that is no archive refused.
+- `tests/zip-safety.test.ts`: zip bombs (too many parts, a part or the whole too large) and zip slip (an absolute path, `..`, `\`, `.git`, a name twice, names equal once case-folded or NFC-normalised, a part that is also a folder) refused naming no part; a refused document records no version.
+- `tests/versions.test.ts`: versions saved (none when nothing changed), listed, their parts, compared part by part with one part's diff, against the file now, reconstructed beside the document, at a path and downloaded, restored and the restore undone; an .odt; refusals; versions kept by a new host on the same storage; a reconstruct's target refused outside the document's project; a restore over a file that cannot be taken apart refused.
+- `tests/access.test.ts`: a viewer reads and may not write, an editor restores, a hidden document a 404 for every command, a hidden part left out and its versions never rebuilt, agents no more than their user.
+- `tests/auto.test.ts`: one version for a burst of changes, none for a document without versions, none for the fragment's own restore and reconstruct, none with the setting off; `keep`: the newest kept with their ids and numbers, the older gone.
+- `tests/views.test.ts`: a member's view, theirs alone, filled as them (a hidden part missing), its actions as them, going stale when the document changes, a viewer's write actions refused.
+- `tests/client.test.tsx` (jsdom): the panel and the tab; the versions, the comparison and the diff drawn with the labels given; a restore asks first.
+- `tests/workerd.test.ts`: the test application bundled as a Worker under `workerd serve`, Durable Objects on disk: versions saved, one by the change stream, compared and downloaded, kept across a restart, one restored, and an agent's 404.
+- `tests/browser.test.ts`: the versions' code in a headless Chromium page over an in-memory FilesApi; the git CLI reads the same versions (`fsck --strict`). Chromium: `$CHROME`, else Chrome, else Playwright's own.
+- `tests/l10n.test.ts`: the sidecar has every key in each language. `tests/contract.test.ts`: the fragment, its api and its formats.
+
+`pnpm test`.
+
+## Layer
+
+<!-- layer:begin (pnpm run docs) -->
+**Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
+
+- Builds on: [`core.access`](../../packages/core.access), [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench), [`ui.view.shadcn`](../../packages-react/ui.view.shadcn).
+- Used by: nothing.
+<!-- layer:end -->

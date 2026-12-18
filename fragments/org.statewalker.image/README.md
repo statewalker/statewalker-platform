@@ -1,25 +1,70 @@
 # @statewalker/fragment.image
 
-The image fragment (id `org.statewalker.image`): views of image resources (the image itself, its size, a thumbnail), decoded with jpeg-js where no browser decodes them; no server half.
+Opens image files (PNG, JPEG, GIF and WebP) in a viewer that shows the image and its size, and gives each image two more views: its metadata as JSON and a smaller thumbnail. It has no commands and no server half: only views of a file.
 
 ## Provides
 
-- For `image/png`, `image/jpeg`, `image/gif` and `image/webp`:
-  - the view `MetaView` (`resource+meta://…`, the image's format, width and height as JSON);
-  - the view `ThumbView` (`resource+thumb://…?w=128`, a smaller image);
-  - an `Editor`, the view type `org.statewalker.image/viewer`, which shows the image.
-- No commands, settings, server half or client half: its viewer uses the page's basic components.
+<!-- provides:begin (pnpm run docs) -->
+**View types**
+
+`org.statewalker.image/viewer`
+
+**Adapters and resource views**
+
+| Adapter | On | For | View |
+| --- | --- | --- | --- |
+| `org.statewalker.image/meta` | resource | image/png, image/jpeg, image/gif, image/webp | `meta` |
+| `org.statewalker.image/thumbnail` | resource | image/png, image/jpeg, image/gif, image/webp | `thumb` |
+| `org.statewalker.image/viewer` | resource | image/png, image/jpeg, image/gif, image/webp | `editor` |
+
+**Requires**
+
+`system.files/content` (adapter), `system.l10n/api` (adapter)
+<!-- provides:end -->
+
+- `resource+meta://<project>/<path>` (the `MetaView` token in `/api`): `{ mime: "application/json", body: { format, width, height } }`. The width and height are read from a PNG's header; a JPEG, GIF or WebP gives its format with a size of 0.
+- `resource+thumb://<project>/<path>?w=128` (`ThumbView`): a PNG decoded, scaled to that width and encoded as a JPEG (`image/jpeg`). A JPEG, GIF or WebP is not decoded: its thumbnail is the text `"<FORMAT> image"`. The PNG decoder handles 8-bit, non-interlaced PNGs and refuses others by name.
+- The viewer (the view type `org.statewalker.image/viewer`, the resource's editor): the file's path as its title, "PNG image, 4 × 2", and the image itself as a `data:` URL. It is what system.files' `OpenResource` opens for an image.
+- Each view checks the caller's rights on the file through system.files: a stranger opens nothing.
+- No client half: the viewer uses the page's basic components.
 
 ## Requires
 
-- `@statewalker/system.files` (`FileContent`, the bytes), `@statewalker/system.l10n` (`L10n`).
-- `@statewalker/core.kernel` (with `./a2ui`), `jpeg-js` (decoding and the thumbnail's JPEG).
-- The tokens in its `requires`: `FileContent`, `L10n`.
+- `@statewalker/system.files` (`FileContent`, the file's bytes) and `@statewalker/system.l10n` (`L10n`, the viewer's texts).
+- `@statewalker/core.kernel` (with `./a2ui`), and `jpeg-js` to encode thumbnails. PNGs are inflated with the host's `DecompressionStream`, so it runs on every host.
 
 ## Use
 
-An application lists it in its catalog; an image then opens in its viewer, and `resource+thumb://<project>/<path>?w=128` gives a thumbnail.
+```ts
+import { testApplication } from "@statewalker/core.host.node/testing";
+import files from "@statewalker/system.files";
+import { OpenResource, WriteFile } from "@statewalker/system.files/api";
+import l10n from "@statewalker/system.l10n";
+import workbench from "@statewalker/system.workbench";
+import image from "@statewalker/fragment.image";
+
+// a 4 × 2 red PNG, base64
+const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGP4z8AARwzIHABvqgf5gNwAKAAAAABJRU5ErkJggg==";
+const app = await testApplication([l10n, workbench, files, image], { owner: "alice" });
+await app.run(WriteFile, { uri: "resource://notes/pic.png", base64: PNG });
+await app.host.api("runtime", app.runtime, "open", "resource+meta://notes/pic.png");
+// { mime: "application/json", body: { format: "PNG", width: 4, height: 2 } }
+await app.run(OpenResource, { uri: "resource://notes/pic.png" }); // { surfaceId } of its viewer
+```
+
+An application includes it by listing `org.statewalker.image` in its `Application.fragments`, as the files and chat applications do.
 
 ## Test
 
-`tests/contract.test.ts`: the fragment and its api, every command the api names under the fragment, its client half and assets in the package. The viewer and the thumbnail run in `apps/files/tests/editors.test.ts` and `runtime.test.ts`. `pnpm test`.
+- `tests/contract.test.ts`: the fragment's id is its api's `ID`; any client half and assets it declares are in the package.
+- `tests/app.test.ts`, on its own test application (`system.l10n`, `system.workbench`, `system.files` and the fragment, Node): a PNG's metadata and its JPEG thumbnail as renditions, and a text stand-in ("PNG 1024x768") described; an image opens in its viewer with its size and a `data:` URL; a stranger opens no image.
+- The viewer and the thumbnail also run in `apps/files/tests`.
+
+## Layer
+
+<!-- layer:begin (pnpm run docs) -->
+**Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
+
+- Builds on: [`core.kernel`](../../packages/core.kernel), [`system.files`](../system.files), [`system.l10n`](../system.l10n).
+- Used by: [`apps/chat`](../../apps/chat), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes).
+<!-- layer:end -->

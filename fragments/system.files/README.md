@@ -1,38 +1,144 @@
 # @statewalker/system.files
 
-The files core fragment (id `system.files`): the storage behind resources (a `FilesApi` per project), every files command (create, rename, copy, move, delete, upload), and the text editor as its client half; its `./code-editor` entry is CodeMirror for the editing fragments' client halves.
+The files of every application: reading and writing the storage behind each Mount, the file commands (create, rename, copy, move, delete, upload, download), Projects and their natures, the change stream `ProjectChanges`, and the text editor. Other fragments reach files only through it.
 
 ## Provides
 
-- Adapters (`system.files/api`): `ProjectFiles` (a project's `FilesApi`, each call travelling to the fragment's instance), `FileContent` (a resource's text and bytes; a write marks it changed), `FileSelection` (the point the explorer provides); it also provides the runtime's `Content` per resource. The view `Text` (`resource+text://…`).
-- Commands, `system.files/<local>`: `read`, `write`, `stat`, `list`, `mime-type`, `views-of` (exposed to agents and MCP); `open`, `open-with`, `open-file`, `editors-for`, `configure-default-editor`; `upload`, `download`, `new-file`, `new-folder`, `rename`, `move`, `delete`, `duplicate`; `copy`, `cut`, `paste`, `copy-to`, `move-to`, `copy-path`; `mount`, `edit-mount`, `unmount`; `save`; `changes` (exposed to agents and MCP), `watch`. Without a `uri`, a command acts on the `FileSelection`; an answer a dialog would ask can be passed as an argument.
-- The project change stream (`ProjectChanges`, `system.files/changes`): batches of resource URIs (`ChangeBatch`, origin `runtime` or `outside`). Writes inside the runtime feed it at once (one batch per microtask). Changes from outside arrive while a storage is open (`open(uri)`, or the command `system.files/watch`), from the host's watcher of its backend (`fs.watch` on Node, `FileSystemObserver` in a browser) through the instance's events, else from a scan by size and modification time every `system.files/scan-interval` ms (storages a page holds are scanned through the page). An outside change marks its resource changed; an echo of the runtime's own write is dropped. Each reader gets only the URIs its caller sees; `version(uri)` is the seq of the last batch under a folder.
-- Projects (the kernel's `Projects` adapter and `Project` handles; ADR projects-natures-builders-and-history 2-7): a folder holding `.project/manifest.json` (`MANIFEST`, the kernel's `ProjectManifest`: name, natures, fragments, builders, output, settings) anywhere in the composite file system. Each mount is scanned when first asked, down to `system.files/project-depth` levels, never inside a project, never into dot folders or `node_modules`; the result is cached, published to the workspace (`Workspace.setProjects`: `project://<name>`, `Resource.project`), and dropped and scanned again when a change touches a `.project` folder or anything outside the projects found. The runtime configuration may declare projects (its `projects: [{ path, ... }]`, by their folders' URIs, `Workspace.declaredProjects()`): they exist without a manifest, and their fields win over it. A caller gets only the projects whose folders they see, and no manifest they may not read; nothing in a manifest is read as access. Commands `projects`, `project-of` (exposed to agents and MCP) and `open-as-project` ("Open as Project…" on the explorer's folders: writes the manifest, asking the name; refused inside a project or over one).
-- Natures (`Nature`, `NatureSpec`, `ProjectListing`; ADR 9-10): fragments contribute them through the registry (`provide(Nature, { level: "workspace", create: () => ({ id, title, fragments, detect }) })`, the id its fragment's or `<fragment id>/<name>`); `detect` is synchronous over the project's files (three levels, 2000 paths), its result kept for the project's change version. The declaration and the manifest turn natures on (a list, or `true`) or off (`false`). The fragments a project's natures bring (an unknown nature's own fragment too) and its manifest's `fragments`, when the runtime lacks them, are its `missing`; the commands `projects` and `project-of` propose them to the owner (`RuntimeApi.proposeInstall`), never install them. The command `natures` lists the natures and, for a folder, those detected (what "Open as Project…" suggests).
-- Project settings (ADR 7): a resource-level `Settings` provider gives every resource in a project its manifest's `settings` (a declaration's win over them) as the `project` scope, narrowest of all; it falls back to the mount's scopes, and sets there (the manifest is edited as a file). A mount's root handle keeps the mount's scopes. Delete reads `confirm-delete` for its first target.
-- View types `system.files/text-editor` (the fallback `Editor`, drawn by `CodeEditor`) and `system.files/rendition-viewer` (a view URI, read-only).
-- Settings groups `files` and `files.editors`; settings `system.files/confirm-delete`, `system.files/markdown-editor`, `system.files/associations`, `system.files/scan-interval`, `system.files/project-depth`.
-- Client half `src/client.ts`: the `CodeEditor` DOM component on CodeMirror, bound to the view object's draft text; Mod-S runs `save`.
-- `./code-editor`: `createCodeEditor`, `languageOf`, `EditorLanguage`, `CodeEditor` (CodeMirror 6 with a syntax mode per language, each loaded on first use, and a theme from the shadcn tokens).
+<!-- provides:begin (pnpm run docs) -->
+**Commands** (`system.files/<name>`)
+
+| Command | Title | Access | Exposed to |
+| --- | --- | --- | --- |
+| `changes` |  | read | agent, mcp |
+| `watch` |  | read |  |
+| `projects` |  | read | agent, mcp |
+| `project-of` |  | read | agent, mcp |
+| `open-as-project` |  | write | agent, mcp |
+| `natures` |  | read | agent, mcp |
+| `save` | Save | write |  |
+| `read` | Read a file | read | agent, mcp |
+| `write` | Write a file | write | agent, mcp |
+| `stat` | What is at a URI | read | agent, mcp |
+| `list` | List a folder | read | agent, mcp |
+| `mime-type` | MIME type | read | agent, mcp |
+| `open` | Open | write |  |
+| `open-with` | Open With… | write |  |
+| `open-file` | Open File… | write |  |
+| `views-of` | Views of a file | read | agent, mcp |
+| `editors-for` | Editors for a file | read |  |
+| `configure-default-editor` | Configure Default Editor… | write |  |
+| `new-file` | New File… | write | agent, mcp |
+| `new-folder` | New Folder… | write | agent, mcp |
+| `rename` | Rename… | write | agent, mcp |
+| `move` | Move | write | agent, mcp |
+| `delete` | Delete | write | agent, mcp |
+| `duplicate` | Duplicate | write | agent, mcp |
+| `copy` | Copy | write |  |
+| `cut` | Cut | write |  |
+| `paste` | Paste | write |  |
+| `copy-to` | Copy to a folder | write | agent, mcp |
+| `move-to` | Move to a folder | write | agent, mcp |
+| `upload` | Upload Files… | write |  |
+| `download` | Download | read |  |
+| `copy-path` | Copy Path | write |  |
+| `mount` | Mount a project | write |  |
+| `edit-mount` | Edit Mount | write |  |
+| `unmount` | Unmount | write |  |
+
+**View types**
+
+`system.files/rendition-viewer`, `system.files/text-editor`
+
+**Menu items and keys**
+
+- `system.explorer/context`: Open as Project… (`open-as-project`)
+
+**Adapters and resource views**
+
+| Adapter | On | For | View |
+| --- | --- | --- | --- |
+| `system.files/project` | mount | any |  |
+| `system.files/content` | resource | any |  |
+| `runtime/content` | resource | any |  |
+| `system.files/changes` | workspace | any |  |
+| `runtime/projects` | workspace | any |  |
+| `runtime/settings` | resource | any |  |
+| `system.files/text` | resource | text/*, application/json | `text` |
+| `system.files/text-editor` | resource | any | `editor` |
+
+**Settings**
+
+| Setting | Default | In the settings dialog |
+| --- | --- | --- |
+| `system.files/confirm-delete` | `true` | Confirm delete (boolean, group `files`) |
+| `system.files/associations` | `""` | Editor associations (string, group `files.editors`) |
+| `system.files/markdown-editor` | `"org.statewalker.markdown/editor"` | Markdown editor (choice, group `files.editors`) |
+| `system.files/scan-interval` | `2000` | no |
+| `system.files/project-depth` | `4` | no |
+
+**Halves**
+
+- Server half (its fragment instance): `rpc`, `poll`, `unwatch`, `export`, `import`.
+- Client half (`client.ts`): the components `CodeEditor`.
+
+**Requires**
+
+`system.l10n/api` (adapter), `runtime/settings` (adapter), `runtime/views` (adapter), `system.workbench/api` (adapter)
+<!-- provides:end -->
+
+- Adapters (`@statewalker/system.files/api`): `ProjectFiles` (a Mount's `FilesApi`, each call travelling to the fragment's instance), `FileContent` (a resource's text and bytes; a write marks it changed), `FileSelection` (the point the explorer provides); it also provides the runtime's `Content` per resource, and the view `Text` (`resource+text://…`).
+- The file commands: without a `uri`, a command acts on the `FileSelection`; an answer a dialog would ask (a name, Copy or Move, what to do on a clash) can be passed as an argument. The reading and writing commands, the projects and the changes are exposed to agents and MCP.
+- The change stream `ProjectChanges`: batches of resource URIs (`ChangeBatch`, origin `runtime` or `outside`); the command `changes` reads them since a `seq`. Writes inside the runtime feed it at once (one batch per microtask). Changes from outside arrive while a storage is open (`open(uri)`, or the command `watch`), from the host's watcher of its backend (`fs.watch` on Node, `FileSystemObserver` in a browser), else from a scan by size and modification time every `system.files/scan-interval` ms (storages a page holds are scanned through the page). An echo of the runtime's own write is dropped. Each reader gets only the URIs its caller sees; `version(uri)` is the seq of the last batch under a folder.
+- Projects (the kernel's `Projects` adapter and `Project` handles): a folder holding `.project/manifest.json` (`MANIFEST`: name, natures, fragments, builders, output, settings) anywhere in the composite file system. Each Mount is scanned when first asked, down to `system.files/project-depth` levels, never inside a project, never into dot folders or `node_modules`; the result is cached, published to the workspace (`project://<name>`), and scanned again when a change touches a `.project` folder or anything outside the projects found. The runtime configuration may declare projects (`projects: [{ path, … }]`): they exist without a manifest, and their fields win over it. A caller gets only the projects whose folders they see, and no manifest they may not read; nothing in a manifest is read as access. `open-as-project` ("Open as Project…" on the explorer's folders) writes the manifest, asking the name; it is refused inside a project or over one.
+- Natures (`Nature`, `NatureSpec`, `ProjectListing`): fragments contribute them with `provide(Nature, { level: "workspace", create: () => ({ id, title, fragments, detect }) })`. `detect` is synchronous over the project's files (three levels, 2000 paths), its result kept for the project's change version. The declaration and the manifest turn natures on or off. The fragments a project's natures and manifest ask for, when the runtime lacks them, are its `missing`: `projects` and `project-of` propose them to the owner, never install them. `natures` lists the natures and, for a folder, those detected.
+- Project settings: every resource in a Project gets its manifest's `settings` (a declaration's win over them) as the `project` scope, narrowest of all. Delete reads `confirm-delete` for its first target.
+- View types: the fallback text editor (drawn by `CodeEditor`, Mod-S runs `save`) and the read-only rendition viewer.
+- `./code-editor`: `createCodeEditor`, `languageOf`, `EditorLanguage`, `CodeEditor` (CodeMirror 6 with a syntax mode per language, each loaded on first use, and a theme from the shadcn tokens), for the editing fragments' client halves.
 
 ## Requires
 
 - `@statewalker/core.kernel` (`./a2ui`: surfaces; `./client`: `draftText`), `@statewalker/core.access` (path access).
-- `@statewalker/system.l10n` (`L10n`) and `@statewalker/system.workbench` (`Workbench`, for its dialogs).
-- `@statewalker/webrun-files`, `webrun-files-composite`, `webrun-files-rpc` (the projects' storage, served from its instance); `@codemirror/*` and `@lezer/highlight` for the editor.
-- The tokens in its `requires`: `L10n`, `Settings`, `Views`, `Workbench`. The files backends come from the hosts (`node`, `opfs`, `local`) and from `system.s3`.
+- `@statewalker/system.l10n` (`L10n`) and `@statewalker/system.workbench` (`Workbench`, for its dialogs); the runtime's `Settings` and `Views`.
+- `@statewalker/webrun-files`, `webrun-files-composite`, `webrun-files-rpc` (the storage, served from its instance); `@codemirror/*` and `@lezer/highlight` for the editor.
+- The storage backends come from the hosts (`node`, `opfs`, `local`) and from `system.s3`.
 
 ## Use
 
 ```ts
-import { FileContent, WriteFile } from "@statewalker/system.files/api";
+import { testApplication } from "@statewalker/core.host.node/testing";
+import files from "@statewalker/system.files";
+import { Changes, ReadFile, WriteFile } from "@statewalker/system.files/api";
+import l10n from "@statewalker/system.l10n";
+import workbench from "@statewalker/system.workbench";
 
-const text = await workspace.resource(uri).require(FileContent).text();
-await run(WriteFile, { uri: "resource://notes/a.md", text: "# A" });
+const app = await testApplication([l10n, workbench, files]);
+const { seq } = await app.run(Changes, {});
+await app.run(WriteFile, { uri: "resource://notes/a.md", text: "# A" }); // { uri, size: 3 }
+await app.run(ReadFile, { uri: "resource://notes/a.md" }); // { text: "# A", mimeType: "text/markdown", … }
+await app.run(Changes, { since: seq }); // { batches: [{ origin: "runtime", uris: ["resource://notes/a.md"] }], … }
 ```
 
-Other fragments reach files only through `ProjectFiles` and `FileContent`. An editing fragment's client half imports `@statewalker/system.files/code-editor`.
+Every application includes it by listing `system.files` in `Application.fragments`. Inside a fragment, read a resource with `workspace.resource(uri).require(FileContent).text()`; an editing fragment's client half imports `@statewalker/system.files/code-editor`.
 
 ## Test
 
-`tests/app.ts` is the fragment's test application: system.files and what it requires on the in-process Node host, driven through the runtime's commands. `tests/changes.test.ts`: a runtime write reported at once; an outside write to a `node` storage from `fs.watch`; a storage without a watcher scanned while open and not after; each caller's changes filtered by their path rules. `tests/projects.test.ts`: projects across mounts within the depth, never nested; the cache following runtime and outside writes; declared projects; what a member sees, and that a manifest grants nothing (through the edge); open as project. `tests/natures.test.ts`: natures detected by two test fragments' detectors and their fragment proposed, not installed; a detection kept for the change version; the manifest turning natures on and off, an unknown nature's fragment proposed; the natures offered for a folder. `tests/settings.test.ts`: the manifest's and a declaration's settings as the project scope over the workspace's, read again after the manifest changes; Delete without a dialog in a project that turns confirmation off. `tests/files.test.ts` (the fragment and its api, commands under the fragment, client half and assets in the package) and `tests/code-editor.test.ts` (languages; remote text applied, typing reported). The operations run in apps/files' tests (`editors.test.ts`, `mounts.test.ts`, `resource-views.test.ts`, `access.test.ts`). `pnpm test`.
+`tests/app.ts` is the fragment's test application: `system.files` and what it requires on the in-process Node host, driven through the runtime's commands, as the owner or through the edge as a member.
+
+- `tests/changes.test.ts`: a runtime write reported at once; an outside write to a `node` storage from `fs.watch`; a storage without a watcher scanned while open and not after; each caller's changes filtered by their path rules.
+- `tests/projects.test.ts`: projects across Mounts within the depth, never nested; the cache following runtime and outside writes; declared projects; what a member sees, and that a manifest grants nothing; open as project.
+- `tests/natures.test.ts`: natures detected by two test fragments' detectors and their fragment proposed, not installed; a detection kept for the change version; the manifest turning natures on and off; the natures offered for a folder, from what the caller sees.
+- `tests/settings.test.ts`: the manifest's and a declaration's settings as the project scope; Delete without a dialog in a project that turns confirmation off.
+- `tests/move-refused.test.ts`: a folder holding an entry the caller may not write (hidden or read-only) is neither moved nor copied to another project.
+- `tests/files.test.ts`: the fragment and its api, commands under its id, its client half in the package.
+- `tests/code-editor.test.ts` (jsdom): a file's language; remote text applied, typing reported; an editing fragment's own extensions.
+
+The operations in a whole application run in `apps/files/tests` (`editors.test.ts`, `mounts.test.ts`, `resource-views.test.ts`, `access.test.ts`). All on Node: `pnpm test`.
+
+## Layer
+
+<!-- layer:begin (pnpm run docs) -->
+**Core fragments**, layer 6 of 8: the fragments every application runs: files, explorer, workbench, languages, S3, peers.
+
+- Builds on: [`core.access`](../../packages/core.access), [`core.kernel`](../../packages/core.kernel), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Used by: [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.build-astro`](../org.statewalker.build-astro), [`org.statewalker.build-bundle`](../org.statewalker.build-bundle), [`org.statewalker.build-modules`](../org.statewalker.build-modules), [`org.statewalker.build-notebooks`](../org.statewalker.build-notebooks), [`org.statewalker.doc-versions`](../org.statewalker.doc-versions), [`org.statewalker.file-sync`](../org.statewalker.file-sync), [`org.statewalker.git`](../org.statewalker.git), [`org.statewalker.image`](../org.statewalker.image), [`org.statewalker.javascript`](../org.statewalker.javascript), [`org.statewalker.markdown`](../org.statewalker.markdown), [`org.statewalker.notes`](../org.statewalker.notes), [`org.statewalker.pdf`](../org.statewalker.pdf), [`org.statewalker.portable-text`](../org.statewalker.portable-text), [`org.statewalker.preview`](../org.statewalker.preview), [`org.statewalker.search`](../org.statewalker.search), [`org.statewalker.typescript`](../org.statewalker.typescript), [`org.statewalker.wiki`](../org.statewalker.wiki), [`system.explorer`](../system.explorer), [`system.s3`](../system.s3), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes), [`apps/peershare`](../../apps/peershare), [`apps/sandbox`](../../apps/sandbox).
+<!-- layer:end -->

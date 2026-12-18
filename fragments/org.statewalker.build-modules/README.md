@@ -1,24 +1,77 @@
 # @statewalker/fragment.build-modules
 
-The fragment `org.statewalker.build-modules`: a builder of client modules for `org.statewalker.build` (statewalker/statewalker-root#859, the projects ADR's decision 11): each source of a web page transformed on its own into an ES module a browser loads.
+Builds a web page's sources into ES modules a browser loads, with no bundler: each TypeScript, TSX, JSX or JavaScript file is transformed on its own, and every other file is copied, path for path, into the project's output folder. It is a builder for `org.statewalker.build`, and it runs on every host.
 
 ## Provides
 
-- A builder (`Builder`, id `org.statewalker.build-modules`, "Client modules"), its state in its own instance (`stateServer`): one task per source, each reading only its own file, so an edit transforms that file alone. A TypeScript, TSX, JSX or JavaScript source goes through webrun-modules' ESM transform (sucrase, imports rewritten in place: a relative import of a `.ts` file points at its `.js`, a package at the CDN) to `<path>.js` in the output folder; any other file (HTML, CSS, images) is copied. A removed source's output goes.
+<!-- provides:begin (pnpm run docs) -->
+**Adapters and resource views**
+
+| Adapter | On | For | View |
+| --- | --- | --- | --- |
+| `org.statewalker.build/builder` | workspace | any |  |
+| `system.files/nature` | workspace | any |  |
+
+**Halves**
+
+- Server half (its fragment instance): `rpc`.
+
+**Requires**
+
+`system.files/nature` (adapter), `org.statewalker.build/build` (command)
+<!-- provides:end -->
+
+- A builder (`Builder`, id `org.statewalker.build-modules`, "Client modules"), its state in its own instance (`stateServer`): one task per source, each reading only its own file, so an edit transforms that file alone. A module (`MODULE_EXTENSIONS`) goes through webrun-modules' ESM transform (sucrase; imports rewritten in place: a relative import of a `.ts` file points at its `.js`, a package at the CDN) to its path with `.js` (`main.ts` → `main.js`); any other file (HTML, CSS, images) is copied. A removed source's output goes.
 - Configured by the manifest's entry for it (`ModulesConfig`): `cdn` (default `https://esm.sh/`; `false` leaves packages bare, for an import map), `production` (JSX for production; development by default).
-- A syntax error as the file's problem, at its line and column; its last good output stays.
-- A nature, `org.statewalker.build-modules` ("Web page"): `index.html` at the project's root.
-- Its builder's title translated by the sidecar `org.statewalker.build-modules.l10n` (de, fr, ru).
+- A syntax error is the file's problem, at its line and column; its last good output stays.
+- A nature, "Web page": `index.html` at the project's root. A project with it, or whose manifest's `builders` name this builder, is built by it.
+- Its builder's title is translated by the sidecar `org.statewalker.build-modules.l10n` (de, fr, ru).
 
 ## Requires
 
-- `@statewalker/fragment.build` (`Builder`, `Build`, `./builder`), `@statewalker/system.files` (`Nature`): the tokens in its `requires`.
+- `@statewalker/fragment.build` (`Builder`, `Build`, `./builder`), `@statewalker/system.files` (`Nature`).
 - `@statewalker/webrun-modules`, `@statewalker/webrun-builder`, `@statewalker/webrun-files`. No Node API: it runs on every host.
 
 ## Use
 
-An application lists it with `org.statewalker.build` (and `org.statewalker.preview` to see the page). A project names it in its manifest's `builders`, or holds an `index.html`.
+```ts
+import { testApplication } from "@statewalker/core.host.node/testing";
+import build from "@statewalker/fragment.build";
+import { Build } from "@statewalker/fragment.build/api";
+import modules from "@statewalker/fragment.build-modules";
+import files from "@statewalker/system.files";
+import { ReadFile, WriteFile } from "@statewalker/system.files/api";
+import l10n from "@statewalker/system.l10n";
+import workbench from "@statewalker/system.workbench";
+
+const app = await testApplication([l10n, workbench, files, build, modules]);
+const write = (path: string, text: string) => app.run(WriteFile, { uri: `resource://notes/site/${path}`, text });
+await write(".project/manifest.json", JSON.stringify({ name: "site" }));
+await write("index.html", '<script type="module" src="main.js"></script>');
+await write("main.ts", 'import { x } from "./lib.ts";\nconst n: number = x;\n');
+await write("lib.ts", "export const x = 1;\n");
+await app.run(Build, { project: "site" }); // { builds: [{ builder: "org.statewalker.build-modules", state: "ok", … }] }
+await app.run(ReadFile, { uri: "resource://notes/site/build/main.js" }); // { text: 'import { x } from "./lib.js";\nconst n = x;\n', … }
+```
+
+An application includes it by listing `org.statewalker.build-modules` in `Application.fragments`, with `org.statewalker.build` (and `org.statewalker.preview` to see the page).
 
 ## Test
 
-`tests/app.ts` is the fragment's test application (host-free catalog in `tests/app-catalog.ts`). `tests/modules.test.ts`: a web page's modules transformed path for path, other files copied; the config (bare packages, production JSX); an edit transforming that file alone, a syntax error as its problem, a removed file's output gone. `tests/contract.test.ts`, `tests/l10n.test.ts`. Hosts: `tests/workerd.test.ts` under `workerd serve`; `tests/browser.test.ts` in a headless Chromium page, which imports what it built. `pnpm test`.
+`tests/app.ts` is the fragment's test application (its catalog host-free in `tests/app-catalog.ts`).
+
+- `tests/modules.test.ts`: a web page has the nature, its modules transformed path for path, its other files copied; the config (bare packages, production JSX); an edit transforming that file alone, a syntax error as its problem, a removed file's output gone.
+- `tests/contract.test.ts`: the fragment contributes its builder and its nature, its state in its instance. `tests/l10n.test.ts`: the sidecar.
+- `tests/workerd.test.ts`: the same under `workerd serve`.
+- `tests/browser.test.ts`: in a headless Chromium page, which imports what it built.
+
+`pnpm test`.
+
+## Layer
+
+<!-- layer:begin (pnpm run docs) -->
+**Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
+
+- Builds on: [`core.kernel`](../../packages/core.kernel), [`org.statewalker.build`](../org.statewalker.build), [`system.files`](../system.files).
+- Used by: [`apps/code-studio`](../../apps/code-studio).
+<!-- layer:end -->

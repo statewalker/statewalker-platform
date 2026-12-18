@@ -1,23 +1,86 @@
 # @statewalker/fragment.search
 
-The fragment `org.statewalker.search`: full-text search of the projects' files on statewalker-search's indexer, one index per project, fed by the change stream and filtered per caller (statewalker-root#862; ADR projects-natures-builders-and-history, decision 12). The wiki keeps its index here. There is no symbol index: an editor gets symbols from its language service.
+Full-text search over the files of every Project and Mount a user can see: people search from a Search view, agents and MCP through commands, and each answer holds only what its caller may read. The indexes follow file changes on their own, and the wiki keeps its index here.
 
 ## Provides
 
-- Commands, `org.statewalker.search/<local>`. `search` (`{ query, under?, limit?, extensions?, text? }`) returns the blocks that match best, everywhere the caller sees or under a folder, each with its document (`uri`, its `project`, its `path` in it), its `key`, `title`, line range, score and snippet (and its text with `text: true`). `status` (`{ under? }`) lists the indexes with what they hold that the caller may read. Both are exposed to agents and MCP as reads. `reindex` (`{ under?, force? }`) brings the indexes (or the files under a folder) up to date and reports what it added, updated and removed, counting only what the caller may read; it is refused to agents (403), not only left unexposed, so it is never a way to read anything. `block` (`{ uri, key? }`) is a block with its text as the caller may read it. Neither is exposed.
-- The indexes. One per project, a folder with `.project/manifest.json` or a declared one (the kernel's `Projects`), and one per mount for its files outside its projects. A document is split into blocks: Markdown at its headings (`key` the heading's slug), any other text into chunks at blank lines (`p<n>`). Text files are indexed (prose, data and code), never in dot folders or `node_modules`, up to 2 MB a file and 5000 files a scan (a scan cut off there removes only the documents whose files are gone). An index is scanned when first used while the runtime is awake and again a minute after its last scan: a file whose mtime and size are unchanged is not read, one whose text hashes the same is not split, a file gone leaves it. In between, the change stream (`ProjectChanges`) feeds it: what changed is indexed again in the background, and a search waits for it. Files are read through `system.files`' `ProjectFiles` as the runtime, so an index is the same whoever used it last.
+<!-- provides:begin (pnpm run docs) -->
+**Commands** (`org.statewalker.search/<name>`)
+
+| Command | Title | Access | Exposed to |
+| --- | --- | --- | --- |
+| `search` | Search | read | agent, mcp |
+| `status` | Search Indexes | read | agent, mcp |
+| `reindex` | Index Again | read |  |
+| `block` |  | read |  |
+| `show` | Search | read |  |
+
+**View types**
+
+`org.statewalker.search/view`
+
+**Menu items and keys**
+
+- View: Search (`show`)
+
+**Halves**
+
+- Server half (its fragment instance): `docs`, `apply`, `touch`, `scanned`, `drop`, `status`, `visible`, `block`, `search`.
+- Client half (`../client/client.tsx`): the components `SearchPanel`.
+
+**Requires**
+
+`system.l10n/api` (adapter), `system.files/project` (adapter), `runtime/views` (adapter)
+<!-- provides:end -->
+
+- `search` (`{ query, under?, limit?, extensions?, text? }`) returns the blocks that match best, everywhere the caller sees or under a folder, each with its document (`uri`, its `project`, its `path` in it), its `key`, `title`, line range, score and snippet (and its text with `text: true`). `status` (`{ under? }`) lists the indexes with what they hold that the caller may read. Both are exposed to agents and MCP as reads. `reindex` (`{ under?, force? }`) brings the indexes (or the files under a folder) up to date and reports what it added, updated and removed, counting only what the caller may read; it is refused to agents (403), not only left unexposed, so it is never a way to read anything. `block` (`{ uri, key? }`) is a block with its text as the caller may read it. `reindex` and `block` are not exposed. There is no symbol index: an editor gets symbols from its language service.
+- The indexes. One per Project, a folder with `.project/manifest.json` or a declared one (the kernel's `Projects`), and one per Mount for its files outside its Projects. A document is split into blocks: Markdown at its headings (`key` the heading's slug), any other text into chunks at blank lines (`p<n>`). Text files are indexed (prose, data and code), never in dot folders or `node_modules`, up to 2 MB a file and 5000 files a scan (a scan cut off there removes only the documents whose files are gone). An index is scanned when first used while the runtime is awake and again a minute after its last scan: a file whose mtime and size are unchanged is not read, one whose text hashes the same is not split, a file gone leaves it. In between, the change stream (`ProjectChanges`) feeds it: what changed is indexed again in the background, and a search waits for it. Files are read through `system.files`' `ProjectFiles` as the runtime, so an index is the same whoever used it last.
 - A server half (`server.ts`) on `@statewalker/indexer-sqlite` (FTS5, BM25) in the instance's own SQLite storage (`ServerContext.storage`, its Durable Object's on every host: workerd and Cloudflare natively, CellB on sqlite-wasm, the Node host on node:sqlite), with each document's blocks in its kv. Its tables are the instance's own (no other instance reaches them): indexer-sqlite's `__indexer_manifest` and one `idx_i<n>_*` set per index, never the instance's `kv`. It survives the runtime's sleep with nothing to load, and the instance's purge drops it. Why SQLite: the one backend of statewalker-search that runs on the three hosts in the storage they already give an instance; DuckDB downloads extensions at start (refused in workerd and offline), PGlite is a large WASM with no Durable Object storage, and the in-memory backends reload a whole index on every wake.
 - Filtering. A search answers only what its caller may read: the instance checks the hits with `access.check` for the caller's envelope (the agent's too, so agents never get more than their user, nor what a rule hides from agents), reading the index deeper until it has enough visible hits, and the runtime drops a hidden URI again. A folder the caller may not see is nothing to search. Every reply (hits, snippets, texts) also passes the runtime's redaction, as any command's does, and a snippet is only the words of a document the caller may read.
-- The search view. The view object `search-<user>` (type `org.statewalker.search/view`, one per member) is opened by `show` or View › Search. Its actions run `search` as the member who acts. Its client half (`client/client.tsx`, `SearchPanel`) draws it with `ui.view.shadcn` inside `webrun-views-react`'s tree: the query, the folder, and the blocks found, each opening its document in its editor (`system.files/open`).
+- The search view. The view object `search-<user>` (one per member) is opened by `show`. Its actions run `search` as the member who acts. Its client half (`client/client.tsx`, `SearchPanel`) draws it with `ui.view.shadcn` inside `webrun-views-react`'s tree: the query, the folder, and the blocks found, each opening its document in its editor (`system.files/open`).
 
 ## Requires
 
-- `@statewalker/system.files` (`ProjectFiles`, `ProjectChanges`, `OpenResource`), `@statewalker/system.l10n` (`L10n`), `Views` and `Projects` from `@statewalker/core.kernel`; `@statewalker/indexer-sqlite`, `indexer-fulltext`, `indexer-api`, `@statewalker/db-sqlite-do`; client half: `@statewalker/core.workbench.view-shadcn` (`useModel`, `runOn`), `@statewalker/ui.view.shadcn`, `@statewalker/webrun-views-react`.
+- `@statewalker/system.files` (`ProjectFiles`, `ProjectChanges`, `OpenResource`), `@statewalker/system.l10n` (`L10n`), and `Views` and `Projects` from `@statewalker/core.kernel`.
+- `@statewalker/indexer-sqlite`, `indexer-fulltext`, `indexer-api` and `@statewalker/db-sqlite-do` for the index, in the instance's SQLite storage on every host.
+- For the client half: `@statewalker/core.workbench.view-shadcn` (`useModel`, `runOn`), `@statewalker/ui.view.shadcn` and `@statewalker/webrun-views-react`.
 
 ## Use
 
-The wiki (`org.statewalker.wiki`) keeps its index here, so an application with the wiki lists this fragment too (`apps/chat`). Its texts in other languages are in the sidecar `org.statewalker.search.l10n`.
+```ts
+import { testApplication } from "@statewalker/core.host.node/testing";
+import search from "@statewalker/fragment.search";
+import { Search, Status } from "@statewalker/fragment.search/api";
+import files from "@statewalker/system.files";
+import { WriteFile } from "@statewalker/system.files/api";
+import l10n from "@statewalker/system.l10n";
+import workbench from "@statewalker/system.workbench";
+
+const app = await testApplication([l10n, workbench, files, search], { owner: "alice" });
+await app.run(WriteFile, { uri: "resource://notes/guide/.project/manifest.json", text: '{ "name": "guide" }' });
+await app.run(WriteFile, { uri: "resource://notes/guide/setup.md", text: "# Setup\n\nInstall the vector index.\n" });
+await app.run(Search, { query: "vector index" });
+// { results: [{ uri: "resource://notes/guide/setup.md", project: "resource://notes/guide", path: "setup.md", key: "setup", title: "Setup", snippet: "Setup Install the vector index.", … }] }
+await app.run(Status); // { indexes: [{ project: "resource://notes", documents: 0, … }, { project: "resource://notes/guide", documents: 1, blocks: 1, … }] }
+```
+
+An application includes it by listing `org.statewalker.search` in its `Application.fragments`. The wiki (`org.statewalker.wiki`) keeps its index here, so an application with the wiki lists this fragment too (`apps/chat`). Its texts in other languages are in the sidecar `org.statewalker.search.l10n`.
 
 ## Test
 
-On its own test application (`tests/app.ts`: the fragment, system.files, system.l10n and system.workbench on the Node host), through its commands: blocks, projects, the change stream, the sleep, access for viewers, hidden folders and agents, reindex refused to agents, snippets under redaction and the instance's tables in `tests/search.test.ts`; the view in `tests/views.test.ts`. `tests/client.test.tsx`: the client half in jsdom. `tests/contract.test.ts`: the fragment and its api. `tests/l10n.test.ts`: the sidecar's keys. On the workerd and browser hosts: `tests/workerd.test.ts` and `tests/browser.test.ts`. Run them with `pnpm test`.
+- `tests/app-catalog.ts` and `tests/app.ts`: its test application (the fragment, `system.files`, `system.l10n` and `system.workbench` on the Node host), with alice the owner, bob a viewer and an agent acting for alice.
+- `tests/search.test.ts`: a search finds blocks with their lines and snippets; one index per Project; the indexes follow the change stream and are kept across a sleep; nothing the caller may not see is answered (viewers, hidden folders, agents); `search` and `status` are agents' reads and `reindex` is refused to agents and counts only what its caller sees; an empty query is refused; snippets pass the reply's redaction; the index's tables are the instance's own; a scan cut off at the file cap drops only what is gone.
+- `tests/views.test.ts`: the Search view searches as its member and opens a result.
+- `tests/blocks.test.ts`: Markdown split at its headings, text into paragraph chunks, which files are indexable, and the text hash.
+- `tests/client.test.tsx` (jsdom): `SearchPanel` searches what is typed, draws the blocks found and opens one, and says when nothing matches, while searching, and why it failed.
+- `tests/contract.test.ts`: its id and commands, agents get only reads. `tests/l10n.test.ts`: the sidecar has every key, and only those.
+- `tests/workerd.test.ts` (workerd) and `tests/browser.test.ts` (a browser page, sqlite-wasm): a Project indexed in the instance's SQLite, searched per caller, and kept.
+
+## Layer
+
+<!-- layer:begin (pnpm run docs) -->
+**Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
+
+- Builds on: [`core.access`](../../packages/core.access), [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`ui.view.shadcn`](../../packages-react/ui.view.shadcn).
+- Used by: [`org.statewalker.wiki`](../org.statewalker.wiki), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio).
+<!-- layer:end -->
