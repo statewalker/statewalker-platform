@@ -1,0 +1,438 @@
+/* What the base design (tokens.css → Starlight) does not give platform.statewalker.com: the fonts,
+   the headings and inline code of the old docs pages, the live cells' frame, and the classes the
+   content's HTML uses (the home page's cards, the packages' layer figure). */
+:root {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, monospace;
+  --sl-font: var(--font-sans);
+  --sl-font-mono: var(--font-mono);
+  --sl-content-width: 48rem;
+  --sl-text-body: 0.9375rem;
+  --sl-nav-height: 3.5rem;
+}
+/* Pages with live cells get a wider column, so a cell's code fits where the screen has room. */
+html:has(.sw-cell) {
+  --sl-content-width: 60rem;
+}
+/* No ligatures in code: `!==`, `===` and `=>` read as typed, not as ≢, ≡ and ⇒. */
+code,
+pre,
+kbd,
+.expressive-code {
+  font-variant-ligatures: none;
+  font-feature-settings:
+    "liga" 0,
+    "calt" 0;
+}
+header.header {
+  backdrop-filter: blur(8px);
+  background-color: color-mix(in oklch, var(--background) 85%, transparent);
+}
+::selection {
+  background: color-mix(in oklch, var(--primary) 30%, transparent);
+}
+
+.sl-markdown-content {
+  line-height: 1.75;
+}
+.sl-markdown-content h2,
+.sl-markdown-content .sl-heading-wrapper.level-h2 {
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid var(--border);
+}
+.sl-markdown-content .sl-heading-wrapper.level-h2 h2 {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.sl-markdown-content a {
+  text-underline-offset: 4px;
+  text-decoration-color: color-mix(in oklch, var(--primary) 40%, transparent);
+}
+.sl-markdown-content :not(pre) > code {
+  background: var(--muted);
+  border-radius: 0.375rem;
+  padding: 0.1em 0.35em;
+  font-size: 0.85em;
+  overflow-wrap: break-word;
+}
+.sl-markdown-content table {
+  font-size: 0.875rem;
+}
+.sl-markdown-content th {
+  background: var(--muted);
+}
+
+/* Inline cells, in the accent. (Block cells keep their own frame.) */
+.sw-cell--inline {
+  font-family: var(--sl-font-mono);
+  font-size: 0.9em;
+  color: var(--primary);
+}
+
+/* A small mono label above a section's heading. */
+.sl-markdown-content .swp-eyebrow {
+  font-family: var(--sl-font-mono);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--primary);
+  margin-top: 3rem;
+  margin-bottom: -0.75rem;
+}
+
+/* Cards in a grid (the home page's features, use cases and examples). */
+.sl-markdown-content .swp-cards {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+}
+.sl-markdown-content .swp-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--card-foreground);
+  padding: 1.25rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.sl-markdown-content .swp-card > * {
+  margin: 0;
+}
+.sl-markdown-content .swp-card p:not(.swp-card-title),
+.sl-markdown-content .swp-card--link > span:last-child {
+  color: var(--muted-foreground);
+  flex: 1;
+}
+.sl-markdown-content .swp-card-title {
+  font-weight: 600;
+  font-size: 0.9375rem;
+  color: var(--foreground);
+  margin-top: 0.5rem;
+}
+.sl-markdown-content .swp-card--link .swp-card-title {
+  margin-top: 0;
+}
+.sl-markdown-content .swp-card-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: calc(var(--radius) - 2px);
+  background: color-mix(in oklch, var(--primary) 10%, transparent);
+  color: var(--primary);
+}
+.sl-markdown-content .swp-card-icon--accent {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+.sl-markdown-content .swp-icon {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.sl-markdown-content .swp-card-link,
+.sl-markdown-content .swp-card-eyebrow {
+  font-family: var(--sl-font-mono);
+  font-size: 0.75rem;
+  color: var(--primary);
+}
+.sl-markdown-content .swp-card-link {
+  margin-top: 0.5rem;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.sl-markdown-content .swp-card--link {
+  text-decoration: none;
+  transition: border-color 0.15s;
+}
+.sl-markdown-content .swp-card--link:hover {
+  border-color: color-mix(in oklch, var(--primary) 50%, transparent);
+}
+.sl-markdown-content .swp-card--primary {
+  border-color: color-mix(in oklch, var(--primary) 40%, transparent);
+  background: color-mix(in oklch, var(--primary) 5%, var(--card));
+}
+
+/* The packages as layers (home and architecture). */
+.sl-markdown-content .swp-layers {
+  display: grid;
+  gap: 0.375rem;
+  margin: 1.5rem 0;
+}
+.sl-markdown-content .swp-layer {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+}
+@media (min-width: 40rem) {
+  .sl-markdown-content .swp-layer {
+    grid-template-columns: 7.5rem 1fr;
+  }
+}
+.sl-markdown-content .swp-layer-name {
+  display: flex;
+  align-items: center;
+  font-family: var(--sl-font-mono);
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--muted-foreground);
+}
+.sl-markdown-content .swp-layer-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0;
+}
+.sl-markdown-content .swp-layer-item {
+  /* Wide enough for the longest name (core.workbench.view-shadcn) on one line. */
+  flex: 1 1 12.5rem;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--card);
+  padding: 0.5rem 0.75rem;
+  color: var(--foreground);
+  text-decoration: none;
+  line-height: 1.35;
+  transition: border-color 0.15s;
+}
+.sl-markdown-content .swp-layer-item:hover {
+  border-color: color-mix(in oklch, var(--primary) 60%, transparent);
+}
+.sl-markdown-content .swp-layer-item--top {
+  border-color: color-mix(in oklch, var(--primary) 40%, transparent);
+  background: color-mix(in oklch, var(--primary) 10%, var(--card));
+}
+.sl-markdown-content .swp-layer-item > span {
+  display: block;
+}
+.sl-markdown-content .swp-layer-pkg {
+  font-family: var(--sl-font-mono);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+.sl-markdown-content .swp-layer-note {
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+.sl-markdown-content .swp-layer-uses {
+  margin-top: 0.25rem;
+  font-family: var(--sl-font-mono);
+  font-size: 0.6875rem;
+  /* Solid, not faded: the tinted cards need the full muted foreground for 4.5:1. */
+  color: var(--muted-foreground);
+}
+.sl-markdown-content .swp-layers figcaption {
+  padding-top: 0.5rem;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+}
+
+/* The chrome's components (components/*.astro). Their styles live here, under swp- classes: a
+   design component's own <style> block does not build under the published kit. */
+.swp-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-size: 1.05rem;
+  color: var(--foreground);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.swp-logo-v {
+  color: var(--primary);
+}
+
+.swp-title {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-width: 0;
+}
+.swp-badge {
+  font-family: var(--sl-font-mono);
+  font-size: 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.1rem 0.5rem;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+.swp-nav {
+  display: none;
+  gap: 1.25rem;
+  font-size: 0.875rem;
+  margin-left: 0.5rem;
+}
+.swp-nav a {
+  color: var(--muted-foreground);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.swp-nav a:hover,
+.swp-nav a[aria-current="page"] {
+  color: var(--foreground);
+}
+/* From 90rem the top bar holds every link beside the search box (at 80rem the last one ran under
+   it); below that, the home page repeats them under its hero (.swp-hero-nav). */
+@media (min-width: 90rem) {
+  .swp-nav {
+    display: flex;
+  }
+}
+@media (max-width: 40rem) {
+  .swp-badge {
+    display: none;
+  }
+}
+
+.swp-hero {
+  position: relative;
+  overflow: hidden;
+  border-bottom: 1px solid var(--border);
+  margin: -1rem calc(-1 * var(--sl-content-pad-x, 1.5rem)) 2rem;
+  padding: 4rem 1.5rem 3.5rem;
+}
+.swp-hero-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+  background-size: 32px 32px;
+  mask-image: radial-gradient(ellipse at top, black 30%, transparent 75%);
+}
+.swp-hero-inner {
+  position: relative;
+  max-width: 48rem;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  align-items: flex-start;
+}
+.swp-hero-pill {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid color-mix(in oklch, var(--primary) 30%, transparent);
+  background: color-mix(in oklch, var(--primary) 10%, transparent);
+  color: var(--primary);
+  border-radius: 999px;
+  padding: 0.2rem 0.75rem;
+  font-family: var(--sl-font-mono);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+.swp-hero-title {
+  font-size: clamp(2.25rem, 5vw, 3.25rem);
+  line-height: 1.1;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  color: var(--foreground);
+  margin: 0;
+  text-wrap: balance;
+}
+.swp-hero-gradient {
+  background-image: linear-gradient(100deg, var(--primary), var(--accent-2));
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+}
+.swp-hero-lead {
+  font-size: 1.125rem;
+  color: var(--muted-foreground);
+  max-width: 40rem;
+  margin: 0;
+  text-wrap: pretty;
+}
+.swp-hero .swp-hero-lead code {
+  font-family: var(--sl-font-mono);
+  font-size: 0.95em;
+}
+.swp-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.swp-hero-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  margin-top: 1.75rem;
+  font-size: 0.875rem;
+}
+.swp-hero-nav a {
+  color: var(--muted-foreground);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-color: var(--border);
+  padding: 0.25rem 0;
+}
+.swp-hero-nav a:hover {
+  color: var(--foreground);
+}
+@media (min-width: 90rem) {
+  .swp-hero-nav {
+    display: none;
+  }
+}
+
+.swp-footer {
+  display: grid;
+  gap: 2rem;
+  grid-template-columns: 1fr;
+  border-top: 1px solid var(--border);
+  margin-top: 3rem;
+  padding-top: 2.5rem;
+  font-size: 0.875rem;
+}
+@media (min-width: 50rem) {
+  .swp-footer {
+    grid-template-columns: 1.4fr repeat(3, auto);
+  }
+}
+.swp-footer-about p {
+  color: var(--muted-foreground);
+  max-width: 20rem;
+  margin-top: 0.75rem;
+}
+.swp-footer-title {
+  font-weight: 500;
+  color: var(--foreground);
+  margin-bottom: 0.5rem;
+}
+.swp-footer-col p,
+.swp-footer-col li {
+  color: var(--muted-foreground);
+}
+.swp-footer ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+.swp-footer a {
+  color: var(--muted-foreground);
+  text-decoration: none;
+}
+.swp-footer a:hover,
+.swp-footer a.swp-footer-strong {
+  color: var(--foreground);
+}
+/* A link inside the footer's sentence: underlined, so it reads as a link without its color. */
+.swp-footer a.swp-footer-strong {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}

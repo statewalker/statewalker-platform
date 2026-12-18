@@ -1,0 +1,29 @@
+---
+// Starlight's own footer (edit link, pagination), then the site's footer: the mark, a line
+// about the project, and its columns. The privacy link the site standard asks for, when the site
+// names one (site.json `privacy`), since this replaces the kit's footer.
+import Default from "@astrojs/starlight/components/Footer.astro";
+import { footer as columns } from "../config.ts";
+import Logo from "./Logo.astro";
+
+const privacy = process.env.SITE_PRIVACY;
+---
+<Default {...Astro.props}><slot /></Default>
+<div class="swp-footer">
+  <div class="swp-footer-about">
+    <Logo />
+    <p>
+      Applications composed at run time from fragments, on Durable Objects: in a browser tab,
+      on a server, in a mesh of peers and in the cloud.
+      Part of the <a href="https://github.com/statewalker" class="swp-footer-strong">statewalker</a> projects.
+    </p>
+    {privacy && <p><a href={privacy}>Privacy</a></p>}
+  </div>
+  {columns.map((c) => (
+    <div class="swp-footer-col">
+      <p class="swp-footer-title">{c.title}</p>
+      {c.text && <p>{c.text}</p>}
+      {c.links && <ul>{c.links.map((l) => <li><a href={l.link}>{l.label}</a></li>)}</ul>}
+    </div>
+  ))}
+</div>

@@ -54,6 +54,17 @@
   },
   "overrides": [
     {
+      "includes": ["site/design/**/*.astro"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noUnusedVariables": "off",
+            "noUnusedImports": "off"
+          }
+        }
+      }
+    },
+    {
       "includes": ["packages/**", "fragments/*/src/**"],
       "linter": {
         "rules": {
