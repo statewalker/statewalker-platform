@@ -1,0 +1,80 @@
+{
+  "name": "@statewalker/system.jobs",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The jobs core fragment (id `system.jobs`): the app runtime's jobs (fragments' Workflows started through `ctx.jobs`) for people, agents and MCP: list, follow (progress, the log from a stamp, the result) and cancel, each as its starter or an admin; a Jobs list and a job view per member, drawn by its React client half; the starter notified when a job ends.",
+  "bugs": {
+    "url": "https://github.com/statewalker/statewalker-platform/issues"
+  },
+  "homepage": "https://github.com/statewalker/statewalker-platform/tree/main/fragments/system.jobs#readme",
+  "author": {
+    "name": "Mikhail Kotelnikov",
+    "email": "mikhail.kotelnikov@gmail.com"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/statewalker/statewalker-platform.git",
+    "directory": "fragments/system.jobs"
+  },
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./api": {
+      "source": "./src/api.ts",
+      "types": "./dist/api.d.ts",
+      "import": "./dist/api.js",
+      "default": "./dist/api.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src",
+    "client"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "dev": "tsdown --watch",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "clean": "rimraf dist",
+    "lint": "biome check --write .",
+    "format": "biome format --write ."
+  },
+  "dependencies": {
+    "@statewalker/core.kernel": "workspace:^",
+    "@statewalker/core.workbench.view-shadcn": "workspace:^",
+    "@statewalker/system.l10n": "workspace:^",
+    "@statewalker/system.workbench": "workspace:^",
+    "@statewalker/ui.view.shadcn": "workspace:^",
+    "@statewalker/webrun-views-react": "catalog:"
+  },
+  "devDependencies": {
+    "@statewalker/core.access": "workspace:^",
+    "@statewalker/core.app-runtime": "workspace:^",
+    "@statewalker/core.host.node": "workspace:^",
+    "@statewalker/webrun-views": "catalog:",
+    "@testing-library/react": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "jsdom": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "rimraf": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "react": "catalog:peers",
+    "react-dom": "catalog:peers"
+  },
+  "sideEffects": false
+}
