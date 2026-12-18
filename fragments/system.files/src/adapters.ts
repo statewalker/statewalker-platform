@@ -14,7 +14,7 @@ import type { Link } from "./server.js";
 const LIST_LIMIT = 500; // a project mounted on a big folder lists its first 500 files
 
 /** The storage a project declares; a project with none keeps its files in this instance. */
-const storageOf = (project: Project): FilesSpec =>
+export const storageOf = (project: Project): FilesSpec =>
   (project.options.files as FilesSpec | undefined) ?? { backend: "sqlite", root: project.name };
 
 export const adapters = (f: Link) => [

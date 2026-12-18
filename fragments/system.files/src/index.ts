@@ -23,6 +23,7 @@ import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { adapters } from "./adapters.js";
 import { CODE_EDITOR, ID as FILES } from "./api.js";
+import { changes } from "./changes.js";
 import { commands } from "./commands.js";
 import { editorChoices } from "./editors.js";
 import { operations } from "./operations.js";
@@ -33,6 +34,9 @@ const defaults = {
   "confirm-delete": true,
   associations: "",
   "markdown-editor": "org.statewalker.markdown/editor",
+  /** How often an open storage is polled for outside changes (ms): scanned where the host has no
+   * watcher. */
+  "scan-interval": 2000,
 };
 const own = setting<typeof defaults>;
 
@@ -82,6 +86,7 @@ export default defineFragment({
   client: { source: "client.ts", components: [CODE_EDITOR] },
   contributes: (f) => [
     ...adapters(f),
+    ...changes(f),
     ...views(),
     ...commands(),
     ...operations(),

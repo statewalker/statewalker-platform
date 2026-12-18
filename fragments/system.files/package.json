@@ -73,6 +73,9 @@
     "@statewalker/webrun-files-rpc": "catalog:"
   },
   "devDependencies": {
+    "@statewalker/core.app-runtime": "workspace:^",
+    "@statewalker/core.host.node": "workspace:^",
+    "@statewalker/webrun-files-node": "catalog:",
     "@types/node": "catalog:",
     "jsdom": "catalog:",
     "rimraf": "catalog:",

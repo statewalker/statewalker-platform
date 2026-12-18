@@ -305,3 +305,49 @@ export const Unmount = commandToken<
   { name?: string; uri?: string; confirm?: boolean },
   { projects: string[] }
 >(`${ID}/unmount`);
+
+// ---- the project change stream (statewalker-root#857, ADR projects-natures-builders-and-history 8)
+
+/** One batch of changes: the resources it touched, in order of arrival. `runtime`: written inside
+ * the runtime (reported at once); `outside`: seen by the host's watcher or a scan. */
+export interface ChangeBatch {
+  seq: number;
+  origin: "runtime" | "outside";
+  uris: string[];
+}
+
+/** The workspace's change stream. Consumers re-read what changed through the porcelain, as their
+ * caller; a stream read for a caller holds only the URIs they see. */
+export interface ProjectChangesApi {
+  /** Hears each batch as it comes; returns the function that stops it. */
+  subscribe(listener: (batch: ChangeBatch) => void, options?: { caller?: string }): () => void;
+  /** The batches after `seq` still kept (the last 1000), and the newest seq. */
+  since(seq: number, options?: { caller?: string }): { seq: number; batches: ChangeBatch[] };
+  /** The seq of the last batch that touched `uri` or anything under it (0: none since the
+   * runtime woke): a version to key what is derived from a folder by. */
+  version(uri: string): number;
+  /** Watches the storage that holds `uri` for changes from outside until the returned function
+   * runs (counted: the last close stops it). How: the host's watcher, else a scan. */
+  open(uri: string): Promise<{ close(): void; watching: "watcher" | "scan" }>;
+}
+export const ProjectChanges = adapterToken<ProjectChangesApi>(`${ID}/changes`);
+
+/** The batches after `since` (all those kept when absent) and the newest seq, as the caller sees
+ * them. */
+export const Changes = commandToken<{ since?: number }, { seq: number; batches: ChangeBatch[] }>(
+  `${ID}/changes`,
+  {
+    access: "read",
+    expose: ["agent", "mcp"],
+    input: object({ since: { type: "number" } }),
+  },
+);
+/** Watches the storage of `uri` for outside changes (`open: false`: stops this runtime's watch);
+ * answers how. */
+export const WatchFiles = commandToken<
+  { uri: string; open?: boolean },
+  { watching: "watcher" | "scan" | "none" }
+>(`${ID}/watch`, {
+  access: "read",
+  input: object({ uri, open: { type: "boolean" } }, ["uri"]),
+});
