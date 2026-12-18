@@ -2,10 +2,10 @@
 // (statewalker/statewalker-root#859): one view per member, `params.user` its audience, its data
 // read as that member (a problem of a file hidden from them is missing); a build moving on marks
 // it stale; its actions run as the member; a build that starts failing, and one that recovers,
-// is a notification on every page, naming no project.
+// is a notification to each member, naming no project, counting the errors they see (#415).
 
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
-import { ShowWorkbench, WORKBENCH_VIEW } from "@statewalker/system.workbench/api";
+import { dialogsView, ShowWorkbench, WORKBENCH_VIEW } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
 import { Build, problemsView, ShowProblems } from "../src/api.js";
 import { start, until } from "./app.js";
@@ -97,11 +97,10 @@ test("the view's actions run as its member: a viewer's build is refused, an owne
   expect((aliceTab.model(mine.surfaceId) as Json).error).toBe("");
 });
 
-test("a build that starts failing, and one that recovers, is a notification with no project in it", async () => {
+test("a build that starts failing, and one that recovers, is a notification to its member, with no project in it", async () => {
   const app = await project();
   const tab = new Subscriber("alice", await app.h.connectWith(app.alice, "alice/build"));
-  await app.ok(app.alice, ShowWorkbench, {});
-  const notes = () => ((tab.model(WORKBENCH_VIEW) as Json)?.notifications ?? []) as Json[];
+  const notes = () => ((tab.model(dialogsView("alice")) as Json)?.notifications ?? []) as Json[];
   await app.ok(app.alice, Build, { project: "site" });
   await tab.until(() => notes().some((n) => n.level === "error"));
   const failed = notes().find((n) => n.level === "error");
@@ -118,4 +117,51 @@ test("a build that starts failing, and one that recovers, is a notification with
   expect(notes().find((n) => n.level === "success").message).toBe(
     "Upper case: the build succeeded",
   );
+});
+
+test("each member is notified of the errors they see: none of a file hidden from them (#415)", async () => {
+  const app = await project();
+  // the output folder in secret/, hidden from bob too: secret/s.txt is built (its output shows
+  // it to no one more), and fails
+  await app.write(
+    app.alice,
+    `${SITE}/.project/manifest.json`,
+    JSON.stringify({ name: "site", builders: [UPPER], output: "secret/build" }),
+  );
+  const aliceTab = new Subscriber("alice", await app.h.connectWith(app.alice, "alice/build"));
+  const bobTab = new Subscriber("bob", await app.h.connectWith(app.bob, "alice/build"));
+  await app.ok(app.alice, ShowWorkbench, {});
+  const notesOf = (tab: Subscriber, user: string) =>
+    ((tab.model(dialogsView(user)) as Json)?.notifications ?? []) as Json[];
+  const broadcast = () => ((aliceTab.model(WORKBENCH_VIEW) as Json)?.notifications ?? []) as Json[];
+  await app.ok(app.alice, Build, { project: "site" });
+  await aliceTab.until(() => notesOf(aliceTab, "alice").some((n) => n.level === "error"));
+  await bobTab.until(() => notesOf(bobTab, "bob").some((n) => n.level === "error"));
+  // alice reads both failing files, bob only a.txt: his count leaves secret/ out
+  expect(notesOf(aliceTab, "alice").map((n) => n.message)).toEqual([
+    "Upper case: the build failed (2 errors)",
+  ]);
+  expect(notesOf(bobTab, "bob").map((n) => n.message)).toEqual([
+    "Upper case: the build failed (1 error)",
+  ]);
+  // each member's notifications reach their own page alone; none goes to every page
+  expect(aliceTab.model(dialogsView("bob"))).toBeUndefined();
+  expect(bobTab.model(dialogsView("alice"))).toBeUndefined();
+  expect(broadcast()).toEqual([]);
+
+  // a.txt fixed: the build still fails, on a file bob cannot see; for him it recovered
+  await app.write(app.alice, `${SITE}/a.txt`, "fixed\n");
+  await bobTab.until(() => notesOf(bobTab, "bob").some((n) => n.level === "success"));
+  expect(notesOf(aliceTab, "alice").map((n) => n.level)).toEqual(["error"]);
+
+  // the hidden file fails again on its own: bob, who sees none of it, is told nothing
+  await app.write(app.alice, `${SITE}/secret/s.txt`, "fixed\n");
+  await aliceTab.until(() => notesOf(aliceTab, "alice").some((n) => n.level === "success"));
+  await app.write(app.alice, `${SITE}/secret/s.txt`, "an ERROR again\n");
+  await aliceTab.until(
+    () => notesOf(aliceTab, "alice").filter((n) => n.level === "error").length === 2,
+  );
+  expect(notesOf(aliceTab, "alice").at(-1).message).toBe("Upper case: the build failed (1 error)");
+  expect(notesOf(bobTab, "bob").map((n) => n.level)).toEqual(["error", "success"]);
+  expect(broadcast()).toEqual([]);
 });
