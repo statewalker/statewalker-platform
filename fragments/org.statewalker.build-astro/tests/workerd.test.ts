@@ -172,6 +172,10 @@ const seen = {
   workers,
   globals: ["RUNTIME", "FRAGMENT", "PROFILE", "LOADER", "AUTH_SECRET_KEY"].filter((k) => k in g),
   process: Object.keys(g.process?.env ?? {}),
+  // every string the realm holds as a global (a token or key would be one)
+  strings: Object.getOwnPropertyNames(g)
+    .filter((k) => typeof g[k] === "string")
+    .map((k) => k + "=" + g[k]),
 };
 throw new Error("PROBE " + JSON.stringify(seen) + " END");
 `,
@@ -183,7 +187,12 @@ throw new Error("PROBE " + JSON.stringify(seen) + " END");
     const seen = JSON.parse(/PROBE (.*) END/.exec(problem?.message ?? "")?.[1] ?? "null");
     // its Worker's env is empty: no Durable Object namespace (the host's storage), no Worker
     // Loader, no key; nor are they globals or process.env
-    expect(seen).toEqual({ workers: [], globals: [], process: [] });
+    expect(seen).toEqual(expect.objectContaining({ workers: [], globals: [], process: [] }));
+    // no credential of any kind: not the host's keys, no token
+    for (const s of seen.strings as string[]) {
+      for (const key of w.keys) expect(s).not.toContain(key);
+      expect(s).not.toMatch(/bearer|token|cookie|secret|^E[A-Za-z0-9_-]{40,}/i);
+    }
     expect(await site.exists("build/server/entry.mjs")).toBe(false);
   }, 300_000);
 });

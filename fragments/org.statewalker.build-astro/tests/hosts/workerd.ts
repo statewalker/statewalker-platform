@@ -27,6 +27,8 @@ const freePort = () =>
 
 export interface Workerd {
   base: string;
+  /** The gateway's keys the Worker holds (hex): what nothing it loads may see. */
+  keys: string[];
   login(user: string): Promise<string>;
   call<T>(
     token: string,
@@ -134,6 +136,7 @@ const app :Workerd.Worker = (
   await up();
   return {
     base,
+    keys: [hex(keys.publicKey), hex(keys.secretKey)],
     async login(user) {
       const res = await fetch(`${base}/auth/dev-login`, {
         method: "POST",
