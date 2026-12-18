@@ -1,0 +1,143 @@
+// A fragment instance is reached only through its app runtime (statewalker/statewalker-root#736,
+// #732): one Durable Object per pair of app runtime and fragment, named
+// "<app runtime>/<fragment id>", and HTTP reaches it only under the runtime's prefix,
+// /runtimes/<user>/<name>/fragments/<id>/<path>, through the runtime's `forward`. The old model,
+// one Durable Object per fragment addressed by the fragment's own id (`getByName(<id>)`, a
+// `/fragments/<id>/` route of its own), stays gone:
+//
+// - no package, fragment or application's code (its tests' stubs and fixtures aside) calls `getByName` with a bare fragment id, and a
+//   fragment-instance namespace (`FRAGMENT`, a fragment Worker's `INSTANCE`, a Workflow's
+//   `fragments`) is only ever asked for "<app runtime>/<fragment id>";
+// - no code but the edge matches a `fragments` path segment, and the edge only under a runtime's
+//   prefix (its own tests send the old routes and see a 404 that reaches no instance:
+//   packages/core.edge/tests/edge.test.ts).
+
+// biome-ignore-all lint/suspicious/noTemplateCurlyInString: the planted and kept examples are source text
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const ROOT = resolve(import.meta.dirname, "..");
+const PARENTS = ["packages", "packages-react", "fragments", "apps"];
+const SOURCE = /\.(ts|tsx|mts|js|mjs)$/;
+
+/** The sources git keeps (never a build's output) of the packages, fragments and applications. */
+const sources = () =>
+  execFileSync("git", ["ls-files", "-z", ...PARENTS], { cwd: ROOT, encoding: "utf8" })
+    .split("\0")
+    .filter((path) => SOURCE.test(path) && !path.endsWith(".d.ts"));
+
+/** The argument of each `<receiver>.getByName(…)` call in `text`, with its receiver and line. */
+function getByNameCalls(text: string) {
+  const out: { receiver: string; arg: string; line: number }[] = [];
+  const re = /([\w$\]).?]*)\s*\.getByName\s*\(/g;
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    let depth = 1;
+    let i = re.lastIndex;
+    for (; i < text.length && depth; i++) {
+      if (text[i] === "(") depth++;
+      else if (text[i] === ")") depth--;
+    }
+    out.push({
+      receiver: m[1] ?? "",
+      arg: text.slice(re.lastIndex, i - 1).trim(),
+      line: text.slice(0, m.index).split("\n").length,
+    });
+  }
+  return out;
+}
+
+/** An argument that is a fragment's own id: a string or a template with no "/", or a name that
+ * holds an id (`id`, `ID`, `fragmentId`, `fragment`, `f.id`, `MARKDOWN_ID`). */
+function isBareId(arg: string): boolean {
+  const literal = /^(["'`])(.*)\1$/s.exec(arg);
+  if (literal) return !(literal[2] ?? "").includes("/");
+  return /^[\w$.?!]*?(\bid|\bID|_ID|\bfragmentId|\bfragment|\bfragmentID)$/.test(arg);
+}
+
+/** A namespace of fragment instances: the runtime's `FRAGMENT`, a fragment Worker's `INSTANCE`,
+ * a Workflow's `fragments`. */
+const FRAGMENT_NAMESPACE = /(^|\.)(FRAGMENT|INSTANCE|fragments)$/;
+
+/** "<app runtime>/<fragment id>": a literal or a template with a "/" between two parts. */
+const isInstanceName = (arg: string) => /^(["'`]).+\/.+\1$/s.test(arg);
+
+/** Where a fragment-instance namespace takes a name it was given, and what checks it: an entry
+ * here names its guard, which its own tests cover. */
+const CHECKED_NAMES: Record<string, string> = {
+  // the fragment Worker's entrypoint: `runtimeOf(name, fragment.id)` refuses a name that is not
+  // "<app runtime>/<this fragment's id>" (tests/workers.test.ts, tests/fragment-access.test.ts)
+  "packages/core.host.workerd/src/fragment-worker.ts": "INSTANCE.getByName(name)",
+};
+
+/** A path matched on a `fragments` segment outside the edge's runtime routes. */
+const FRAGMENTS_ROUTE =
+  /===\s*["'`]fragments["'`]|startsWith\(\s*["'`]\/fragments|\^\\?\/fragments|["'`]\/fragments\/\$\{/;
+const ROUTE_OWNERS: Record<string, RegExp> = {
+  // routeOf: `head === "fragments"` on the parts after a runtime's prefix (runtimeRoute)
+  "packages/core.edge/src/edge.ts": /head === "fragments"/,
+  // the OpenAPI document's paths, relative to the runtime's prefix (its `servers`)
+  "packages/core.app-runtime/src/runtime-cell.ts": /`\/fragments\/\$\{id\}\/\{path\}`/,
+};
+
+/** Every way `text`, the source at `file`, routes to a fragment instance by its own id. */
+export function violations(file: string, text: string): string[] {
+  const out: string[] = [];
+  // a test's stubs and fixtures (a Durable Object of its own, keyed as it likes) are not routing
+  if (/(^|\/)tests?\//.test(file) || /\.test\.tsx?$/.test(file)) return out;
+  for (const { receiver, arg, line } of getByNameCalls(text)) {
+    const at = `${file}:${line}: ${receiver}.getByName(${arg})`;
+    if (isBareId(arg)) out.push(`${at}: a fragment's own id`);
+    else if (
+      FRAGMENT_NAMESPACE.test(receiver) &&
+      !isInstanceName(arg) &&
+      CHECKED_NAMES[file] !== `${receiver.split(".").pop()}.getByName(${arg})`
+    )
+      out.push(`${at}: a fragment instance not named "<app runtime>/<fragment id>"`);
+  }
+  text.split("\n").forEach((line, i) => {
+    if (/^\s*(\/\/|\*|\/\*)/.test(line) || !FRAGMENTS_ROUTE.test(line)) return;
+    if (ROUTE_OWNERS[file]?.test(line)) return;
+    out.push(`${file}:${i + 1}: a fragments route outside /runtimes/<user>/<name>/`);
+  });
+  return out;
+}
+
+describe("a fragment instance is reached only through its app runtime (statewalker-root#736)", () => {
+  it("finds the old model's routing when it is planted", () => {
+    const planted = [
+      'env.FRAGMENT.getByName("org.statewalker.notes")',
+      "this.env.FRAGMENT.getByName(fragment.id)",
+      "env.NOTES.getByName(ID)",
+      "ns.getByName(`${fragmentId}`)",
+      "this.#env.FRAGMENT.getByName(runtimeName)",
+      "fragments.getByName(id)",
+      'if (url.pathname.startsWith("/fragments/")) return fragmentStub(env, id).fetch(request);',
+      'if (root === "fragments") return forwardTo(kind);',
+      "const path = `/fragments/${id}/${rest}`;",
+    ];
+    for (const line of planted)
+      expect(violations("packages/x/src/x.ts", line), line).toHaveLength(1);
+  });
+
+  it("keeps what the platform does: instances named <app runtime>/<fragment id>", () => {
+    const kept = [
+      "this.#env.FRAGMENT.getByName(`${runtimeId}/${fragmentId}`)",
+      "fragments.getByName(`${appRuntime}/${fragment}`)",
+      "this.env.RUNTIME.getByName(name)",
+      "this.#env.PROFILE.getByName(config.owner)",
+      "env[BINDINGS[kind]].getByName(name)",
+      'ns.getByName("alice/notes/system.files")',
+      'input[`fragments/${fragment.id}`] = "x";',
+    ];
+    for (const line of kept) expect(violations("packages/x/src/x.ts", line), line).toEqual([]);
+  });
+
+  it("no package, fragment or application routes to a fragment instance by its own id", () => {
+    const found: string[] = [];
+    for (const path of sources())
+      found.push(...violations(path, readFileSync(join(ROOT, path), "utf8")));
+    expect(found).toEqual([]);
+  });
+});
