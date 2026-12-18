@@ -5,7 +5,7 @@
 // Settings/Secrets (clear-text JSON files: packages/workspace.core/src/public/types/
 // {settings,secrets}.ts), kernel-legacy.core AppRuntimeHost.profile.getSetting.
 //
-// Decision tested (NOTES.md §4): the profile lives on the server, but the vault is opaque to it.
+// Decision tested (docs/platform-notes.md §4): the profile lives on the server, but the vault is opaque to it.
 // It stores a header (salt, wrapped data key) and sealed values; the client unlocks
 // (core.page.browser). So nothing here can read a secret, before or after eviction.
 

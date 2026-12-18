@@ -1,5 +1,5 @@
 // The bundles of an application on the platform, with Rolldown (TypeScript in, ES modules out),
-// by the folder conventions of an application (apps/platform-model is one, statewalker-root#759):
+// by the folder conventions of an application (every folder of apps/, statewalker-platform#338):
 //   src/hosts/entry-workerd.ts, entry-node.ts, entry-browser.ts  its catalog on each host
 //   src/hosts/backends.ts (optional)                              the storage backends it enables
 //                                                                 beyond the hosts' own (S3)

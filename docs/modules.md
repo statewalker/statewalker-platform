@@ -14,9 +14,10 @@ analysis of these modules, and the changes it led to, is statewalker-root's
 ## 1. How the modules fit
 
 ```
-                apps/platform-model   apps/template          (applications: a catalog, hosts, a page)
+   apps/<name>: files, notes, chat, assistant, sandbox,      (applications: each a catalog of
+   peershare, processes, template                            fragments, its hosts, a page, tests)
                   │        │              │
-   devkit.app-shell.node   │ build, serve │                  (tooling, never loaded at run time)
+   devkit.app-shell.node   │ build, serve, the hosts' runs   (tooling, never loaded at run time)
                   │        │              │
   fragments ── system.files, system.explorer, system.s3, system.peers, org.statewalker.* (features)
                   │
@@ -78,12 +79,12 @@ package of their own until statewalker/statewalker-root#851.
 **Requires.** `webrun-files` (the `FilesApi` type), `webrun-views`.
 
 **Used by.** `.`: every other core package but `core.access`, `core.edge` and the edge-peers;
-every fragment and sidecar; both apps. `./views`: `core.app-runtime`, the fragments with views of
+every fragment and sidecar; every application. `./views`: `core.app-runtime`, the fragments with views of
 their own (`system.files`, `system.explorer`, `org.statewalker.fsm-process`, `.image`,
 `.markdown`, `.pdf`, `.portable-text`). `./a2ui` and `./client`: `core.app-runtime`,
 `core.page.browser`, `core.workbench.view-shadcn`; the fragments with views (`system.files`,
 `system.explorer`, `system.s3`, and every `org.statewalker.*` but `javascript`, `model-proxy` and
-`planner`); `apps/platform-model` (tests).
+`planner`); `apps/files` and `apps/notes` (tests).
 
 ### core.access
 
@@ -97,8 +98,7 @@ path rules.
 
 **Used by.** `core.edge` (the token check), `core.app-runtime` (the decision), `core.host.node`
 and `core.host.workerd` (the gateway's keys), `core.page.browser` (`attenuate` for a narrowed
-link), `system.files` (path access), `org.statewalker.sandbox` (tests), both apps (keys in their
-CellB worker host and tests).
+link), `system.files` (path access), `org.statewalker.sandbox` (tests), `apps/files` and `apps/sandbox` (tests).
 
 ### core.app-runtime
 
@@ -118,8 +118,9 @@ registry. It holds no host code.
 `webrun-files-rpc`, `webrun-files-sqlite`, `webrun-views`.
 
 **Used by.** `.`: `core.edge`, the three hosts, `core.page.browser`, `devkit.app-shell.node`,
-`system.s3` (`registerFilesBackend` in `./backend`), `apps/platform-model`. `./page`:
-`core.page.browser`, `apps/platform-model`. `./testing`: both apps' tests.
+`system.s3` (`registerFilesBackend` in `./backend`), every application. `./page`:
+`core.page.browser`, `apps/files` (its scenario). `./testing`: the applications' tests,
+`devkit.app-shell.node` (`./hosts`).
 
 ### core.edge
 
@@ -145,8 +146,8 @@ peer's fetch reaches another peer's platform. Not core: a feature library, the t
 **Provides.** `servePlatform({ link, issuer, edge })`, `peersFetch({ link, membership })`.
 **Requires.** `httpeers-core`, `httpeers-bridge`, `httpeers-access`; an edge function.
 
-**Used by.** `system.peers` (`./host`); through it, `apps/platform-model` (tests:
-`test/peers.test.ts`).
+**Used by.** `system.peers` (`./host`); through it, `apps/files` (tests:
+`tests/peers.test.ts`).
 
 ### core.host.node
 
@@ -160,8 +161,8 @@ application (its fragments only, driven through the edge), which the fragments' 
 **Requires.** `core.app-runtime`, `core.edge`, `core.kernel`, `core.access`; `db-sqlite-do`,
 `webrun-files-node`, `webrun-biscuit`.
 
-**Used by.** Both apps: their `src/hosts/entry-node.ts` (`./backends`), their serve scripts and
-their tests (`localHost`).
+**Used by.** Every application: its `src/hosts/entry-node.ts` (`./backends`) and its tests
+(`localHost`); `devkit.app-shell.node` (`./hosts`: the node host and the page for a person).
 
 ### core.host.workerd
 
@@ -175,9 +176,9 @@ Worker on Cloudflare, and the deployment's wrangler configurations generated fro
 **Requires.** `core.app-runtime`, `core.edge`, `core.kernel`, `core.access`; `db-sqlite-do`;
 `cloudflare:workers` for `./worker`.
 
-**Used by.** `./worker`: both apps' `src/hosts/entry-workerd.ts`, `devkit.app-shell.node` (the
+**Used by.** `./worker`: every application's `src/hosts/entry-workerd.ts`, `devkit.app-shell.node` (the
 fragment Workers it builds). `.`: `devkit.app-shell.node` (`cloudflareConfig`),
-`apps/platform-model` (tests).
+`apps/files` (tests).
 
 ### core.host.browser
 
@@ -192,9 +193,9 @@ application starts it with one call.
 **Requires.** `core.app-runtime`, `core.access`, `webrun-files-browser`, `webrun-biscuit`; for
 `./worker` `cellb` and `@sqlite.org/sqlite-wasm`; a browser or Dedicated Worker.
 
-**Used by.** `./worker`: both apps' `web/cellb-host.ts`. `.`: `core.page.browser`,
-`core.workbench.view-shadcn`, `system.explorer` (client half). `./backends`: both apps'
-`src/hosts/entry-browser.ts`.
+**Used by.** `./worker`: every application's `web/cellb-host.ts`. `.`: `core.page.browser`,
+`core.workbench.view-shadcn`, `system.explorer` (client half). `./backends`: every
+application's `src/hosts/entry-browser.ts`.
 
 ### core.page.browser
 
@@ -211,7 +212,7 @@ the vault alone, WebCrypto only.
 fragment the page may name (ADR minimal-core, amendment).
 
 **Used by.** `.`: `core.workbench.view-shadcn`, `system.explorer` (client half). `./vault`:
-`apps/platform-model` (a script), `apps/files` (a script and tests).
+`apps/files` (a script and tests), `apps/notes` (its scenario).
 
 ### core.workbench.view-shadcn
 
@@ -229,7 +230,7 @@ imports.
 `system.workbench` (the surfaces it draws), `ui.view.shadcn`, `webrun-views(-react)`,
 `dockview-react`, React.
 
-**Used by.** Both apps' `web/main.tsx` (`startPage`); the client halves of `system.explorer`,
+**Used by.** Every application's `web/main.tsx` (`startPage`) and `web/styles.css` (`./styles.css`); the client halves of `system.explorer`,
 `org.statewalker.notes`, `org.statewalker.sandbox` and `org.statewalker.fsm-process` (the
 hooks).
 
@@ -243,7 +244,7 @@ halves. Published (to be renamed `core.ui.view-shadcn` at its next release).
 
 **Used by.** `core.workbench.view-shadcn`; the client halves of `system.explorer`,
 `org.statewalker.notes`, `.portable-text`, `.sandbox`, `.fsm-process` (its `Table` and `Alert`), `.git` (its history panel);
-both apps (styles).
+every application (styles).
 
 ### devkit.app-shell.node
 
@@ -264,7 +265,7 @@ headless Chromium), `serve` (the page for a person), `serveLocalPage`, `withChro
 `core.host.node`; `cellb`, `db-sqlite-do`, `rolldown`, `webrun-biscuit`, `playwright-core`,
 `@aws-sdk/client-s3`; Node.
 
-**Used by.** Both apps' `scripts/` (build, serve, run) and `apps/platform-model`'s tests.
+**Used by.** Every application's `scripts/` (build, run, its part of the scenario) and tests.
 
 ## 3. Fragments (`fragments/`)
 
@@ -277,8 +278,8 @@ applications list `.` in their catalog. "Requires" names the fragments and runti
 |---|---|---|---|---|
 | `system.l10n` | The runtime's language and the `L10n` adapter that translates every fragment's keys from the bundles fragments and sidecars contribute. | `L10n`, `LOCALE_SETTING`, `DEFAULT_LOCALE` (`./api`) | `Settings` | `./api`: `system.workbench`, `system.files`, `system.explorer`, `system.s3` and 9 `org.statewalker.*`; `.`: both apps |
 | `system.workbench` | The workbench and settings view objects; dialogs and notifications through the `Workbench` adapter; theme and language picker; the status and activity bars. No client half: the page draws it. | `Workbench`, `WORKBENCH_VIEW`, `SETTINGS_VIEW`, `STATUSBAR`, `ACTIVITYBAR` (`./api`) | `system.l10n`; `Views`, `Settings` | `./api`: `core.workbench.view-shadcn`, `system.files`, `system.explorer`, `system.s3`, `org.statewalker.assistant`, `.notes`, `.sandbox`; `.`: both apps |
-| `system.files` | The storage behind resources (a `FilesApi` per project, served from its instance), every files command, the `Text` view and the fallback text editor (its client half); the project change stream (runtime writes, hosts' watchers, scans); projects found by `.project/manifest.json`, their natures (contributed by fragments as detectors) and their settings scope; `./code-editor` is CodeMirror for other client halves. | `ProjectFiles`, `FileContent`, `FileSelection`, `Text`, `OpenResource`, `ProjectChanges`, `Nature` (`./api`); the kernel's `Projects` adapter; `./code-editor` | `system.l10n`, `system.workbench`, `core.access`; `Settings`, `Views` | `./api`: `system.explorer`, `system.s3`, `org.statewalker.image`, `.javascript`, `.markdown`, `.pdf`, `.portable-text`; `./code-editor`: `org.statewalker.markdown`, `.notes`; `.`: `apps/platform-model` |
-| `system.explorer` | The projects' files as tree view objects, file panels, properties and the mounts table, with their menus and keys; its client half draws them. | `FileSelection` (an adapter of `system.files`), `TITLE_MENU` (`./api`) | `system.files`, `system.workbench`, `system.l10n`; client half: `core.workbench.view-shadcn`, `core.page.browser`, `core.host.browser`, `ui.view.shadcn` | `./api`: `system.s3`; `.`: `apps/platform-model` |
+| `system.files` | The storage behind resources (a `FilesApi` per project, served from its instance), every files command, the `Text` view and the fallback text editor (its client half); the project change stream (runtime writes, hosts' watchers, scans); projects found by `.project/manifest.json`, their natures (contributed by fragments as detectors) and their settings scope; `./code-editor` is CodeMirror for other client halves. | `ProjectFiles`, `FileContent`, `FileSelection`, `Text`, `OpenResource`, `ProjectChanges`, `Nature` (`./api`); the kernel's `Projects` adapter; `./code-editor` | `system.l10n`, `system.workbench`, `core.access`; `Settings`, `Views` | `./api`: `system.explorer`, `system.s3`, `org.statewalker.image`, `.javascript`, `.markdown`, `.pdf`, `.portable-text`; `./code-editor`: `org.statewalker.markdown`, `.notes`; `.`: `apps/files`, `apps/notes`, `apps/chat`, `apps/peershare`, `apps/sandbox` |
+| `system.explorer` | The projects' files as tree view objects, file panels, properties and the mounts table, with their menus and keys; its client half draws them. | `FileSelection` (an adapter of `system.files`), `TITLE_MENU` (`./api`) | `system.files`, `system.workbench`, `system.l10n`; client half: `core.workbench.view-shadcn`, `core.page.browser`, `core.host.browser`, `ui.view.shadcn` | `./api`: `system.s3`; `.`: `apps/files`, `apps/notes`, `apps/chat`, `apps/peershare` |
 | `system.peers` | Which peers of an HTTPeers mesh may reach a runtime: the `Peers` adapter from a list its own instance keeps (peer ids, or `*`), and the admin commands that change it; `./host` is the HTTPeers transport. | `Expose`, `Unexpose`, `ListPeers`, `ANY_PEER` (`./api`); `./host` | `core.edge-peers` | `./api` and `./host`: `apps/files` (tests); `.`: `apps/files` (offered to add) |
 | `system.s3` | S3 buckets mounted as projects' files: the connections, their page and dialog; `./backend` is the `s3` files backend; `./client`, its client half, also carries the old apps/files' data in a browser into the files application (`migrateFilesAppData`). | `./backend`, `./client` | `system.files`, `system.explorer`, `system.workbench`, `system.l10n`, `core.app-runtime` | `./backend`: `apps/files`' `src/hosts/backends.ts`; `.`: `apps/files` |
 
@@ -287,13 +288,13 @@ applications list `.` in their catalog. "Requires" names the fragments and runti
 | Fragment | Meaning | Provides (to other modules) | Requires | Used by |
 |---|---|---|---|---|
 | `org.statewalker.hello` | The template's fragment, to copy: a view, a command for people, agents and MCP, a setting, a server half that counts. | — | `system.l10n`; `Views` | `apps/template` |
-| `org.statewalker.notes` | Quick notes kept in its instance, the notes view, commands for people, agents and MCP; its client half writes a note in CodeMirror. | `Notes`, `NoteActions` (`./api`) | `system.l10n`, `system.workbench`, `system.files/code-editor`, `core.workbench.view-shadcn`, `ui.view.shadcn` | `./api`: `org.statewalker.notes-export`; `.`: `apps/platform-model` (notes app), `apps/sandbox` |
-| `org.statewalker.notes-export` | An Export action on the notes view (the `NoteActions` point), exports kept in its instance, an Exports view. | — | `org.statewalker.notes`, `system.l10n` | `apps/platform-model` (catalog only, no application lists it) |
-| `org.statewalker.markdown` | Markdown resources: the `Html` view, `Outline`, recent notes, and the editor (CodeMirror beside a preview) as its client half. | `Outline`, `RecentNotes` (`./api`), `./client` | `system.files`, `system.l10n` | `apps/files`, `apps/platform-model` (notes app) |
+| `org.statewalker.notes` | Quick notes kept in its instance, the notes view, commands for people, agents and MCP; its client half writes a note in CodeMirror. | `Notes`, `NoteActions` (`./api`) | `system.l10n`, `system.workbench`, `system.files/code-editor`, `core.workbench.view-shadcn`, `ui.view.shadcn` | `./api`: `org.statewalker.notes-export`; `.`: `apps/notes`, `apps/sandbox` |
+| `org.statewalker.notes-export` | An Export action on the notes view (the `NoteActions` point), exports kept in its instance, an Exports view. | — | `org.statewalker.notes`, `system.l10n` | `apps/notes` (offered to add, no application lists it) |
+| `org.statewalker.markdown` | Markdown resources: the `Html` view, `Outline`, recent notes, and the editor (CodeMirror beside a preview) as its client half. | `Outline`, `RecentNotes` (`./api`), `./client` | `system.files`, `system.l10n` | `apps/files`, `apps/notes`, `apps/chat` |
 | `org.statewalker.portable-text` | A Markdown file edited as rich text (Portable Text), beside the Markdown editor. | — | `system.files`, `system.l10n`, `ui.view.shadcn` | `apps/files` |
 | `org.statewalker.image` | Image resources: `MetaView`, `ThumbView` and a viewer. | `MetaView`, `ThumbView` (`./api`) | `system.files`, `system.l10n` | `apps/files` |
 | `org.statewalker.javascript` | JavaScript and TypeScript sources as views: syntax tree, source without types, minified, an outline as Markdown. | the views (`./api`) | `system.files` | `apps/files` |
-| `org.statewalker.pdf` | PDF resources in an EmbedPDF viewer, its client half. | — | `system.files` | `apps/files`, `apps/platform-model` (notes app) |
+| `org.statewalker.pdf` | PDF resources in an EmbedPDF viewer, its client half. | — | `system.files` | `apps/files`, `apps/notes`, `apps/chat` |
 | `org.statewalker.assistant` | Agent sessions on a fake model, whose tools are the commands fragments expose to agents, under an Allow/Ask/Block policy; the Chat view; the `AgentRunHooks` (before an agent run's first tool call), the `AgentContext` and `AgentPlugin` points; `RunTurn`, a turn of a session another fragment keeps. | `AgentContext`, `AgentPlugin`, `RunTurn` (`./api`) | `system.workbench`, `system.l10n`, `org.statewalker.model-proxy` | `./api`: `org.statewalker.todos`, `.planner`, `.chat`; `.`: `apps/assistant`, `apps/chat` |
 | `org.statewalker.model-proxy` | The model provider of the assistant's sessions: its key in the user's vault, each step proxied to the provider's endpoint. | `ModelProxy` (`./api`) | `Vault` | `org.statewalker.assistant`, `.wiki`; `apps/assistant`, `apps/chat` |
 | `org.statewalker.planner` | An agent plugin only: instructions, a skill and an agent that join every assistant session. | — | `org.statewalker.assistant/api` | `apps/assistant` |
@@ -309,18 +310,28 @@ applications list `.` in their catalog. "Requires" names the fragments and runti
 
 ## 4. Applications (`apps/`)
 
-### apps/platform-model
+### apps/notes
 
-**Meaning.** The platform's code base and its proof: the notes application, the last one on its catalog (`apps/notes.ts`;
-the files, the assistant, the chat, PeerShare, the sandbox and the processes moved to `apps/files`, `apps/assistant`, `apps/chat`, `apps/peershare`, `apps/sandbox`, `apps/processes`), run by one scenario on five
-hosts (in process, workerd, CellB on Node and in a tab, Cloudflare under `wrangler dev`).
+**Meaning.** The notes application (the old `apps/notes` on the platform, statewalker-root#831):
+the files, the explorer, Markdown and PDF, and quick notes, as a configuration of fragments with
+its hosts, its page and its tests. Its part of the cross-host scenario is the platform's model on
+notes runtimes: runtimes from one application (an overlay adding a fragment), views from other
+fragments, isolation, settings by scope, fragments installed and removed while it runs, the
+vault, laziness, sleep and wake, the UI as view objects, attach, the files commands, the host's
+storages, the workbench, MCP, identity and access, export and import. It was apps/platform-model,
+the platform's code base begun as a prototype (statewalker-root ADR
+2026-12-14-prototype-is-the-platform), until every application got a folder of its own
+(statewalker-platform#338); its design notes are [platform-architecture.md](platform-architecture.md)
+and [platform-notes.md](platform-notes.md).
 
-**Entry points.** `src/hosts/entry-{node,workerd,browser}.ts` (its Worker on each
-host), `web/main.tsx` (the page, `startPage`), `web/cellb-host.ts` (`serveBrowserHost`, the
-browser host for `?host=browser`), `scripts/build.ts` (`appBuilder`), `scripts/run.ts` (a development server on
-each host), `scripts/scenario.ts`, and 11 test files that run the cells end to end.
-**Uses.** The fragments of its applications and the core; not those only `apps/assistant`, `apps/chat`, `apps/files`, `apps/peershare`, `apps/processes`, `apps/sandbox` or `apps/template` run.
-**Used by.** Nobody: an application. The products move into `apps/` beside it (#762 step 6).
+**Entry points.** `src/hosts/entry-*.ts`, `web/main.tsx` (its first files), `scripts/build.ts`,
+`scripts/run.ts` (`<host>`: `scripts/scenario.ts` on every host, then attach in two tabs in the
+browser; `serve`), `tests/`.
+**Uses.** `core.kernel`, `core.access`, `core.app-runtime`, the three hosts, `core.page.browser`,
+`core.workbench.view-shadcn`, `devkit.app-shell.node`, `system.files`, `system.explorer`,
+`system.l10n`, `system.workbench` (with their sidecars), `org.statewalker.markdown`, `.pdf`,
+`.notes`; `.image` and `.notes-export` offered to add.
+**Used by.** Nobody: an application.
 
 ### apps/assistant
 
@@ -434,14 +445,14 @@ package per language). Each depends on `core.kernel` and its host fragment (for 
 
 | Host fragment | Sidecar | Languages | Used by |
 |---|---|---|---|
-| `system.l10n` | `system.l10n.l10n` | de, fr, ru | both apps |
-| `system.workbench` | `system.workbench.l10n` | de, fr, ru (and each language's badge) | both apps |
-| `system.files` | `system.files.l10n` | de, fr, ru | `apps/platform-model` |
-| `system.explorer` | `system.explorer.l10n` | de, fr, ru | `apps/platform-model` |
-| `system.s3` | `system.s3.l10n` | de, fr, ru | `apps/platform-model` |
-| `org.statewalker.markdown` | `org.statewalker.markdown.l10n` | de, fr, ru | `apps/platform-model` |
-| `org.statewalker.image` | `org.statewalker.image.l10n` | de, fr, ru | `apps/platform-model` |
-| `org.statewalker.notes` | `org.statewalker.notes.l10n` | fr | `apps/platform-model` |
+| `system.l10n` | `system.l10n.l10n` | de, fr, ru | every application |
+| `system.workbench` | `system.workbench.l10n` | de, fr, ru (and each language's badge) | every application |
+| `system.files` | `system.files.l10n` | de, fr, ru | `apps/files`, `apps/notes`, `apps/chat`, `apps/peershare`, `apps/sandbox` |
+| `system.explorer` | `system.explorer.l10n` | de, fr, ru | `apps/files`, `apps/notes`, `apps/chat`, `apps/peershare` |
+| `system.s3` | `system.s3.l10n` | de, fr, ru | `apps/files` |
+| `org.statewalker.markdown` | `org.statewalker.markdown.l10n` | de, fr, ru | `apps/files`, `apps/notes`, `apps/chat` |
+| `org.statewalker.image` | `org.statewalker.image.l10n` | de, fr, ru | `apps/files`, `apps/chat`, `apps/notes` (offered) |
+| `org.statewalker.notes` | `org.statewalker.notes.l10n` | fr | `apps/notes` |
 | `org.statewalker.chat` | `org.statewalker.chat.l10n` | de, fr, ru | `apps/chat` |
 | `org.statewalker.git` | `org.statewalker.git.l10n` | de, fr, ru | — (no application lists the git fragment yet) |
 | `org.statewalker.search` | `org.statewalker.search.l10n` | de, fr, ru | `apps/chat` |

@@ -1,5 +1,5 @@
 // Tokens and the authorizer, on their own: the edge and the app runtime use them through
-// apps/platform-model (its test/auth.test.ts drives them end to end).
+// the applications (apps/files's tests/auth.test.ts drives them end to end).
 
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import { describe, expect, test } from "vitest";

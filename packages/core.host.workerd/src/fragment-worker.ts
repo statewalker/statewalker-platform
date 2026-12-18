@@ -1,7 +1,7 @@
 // A fragment's own Worker on Cloudflare (statewalker/statewalker-root#742; cloudflare.ts):
 // its instances, one FragmentDO per (app runtime, fragment), and the entrypoint the app runtime's
 // Worker calls through its service binding. The build writes one entry module per fragment with a
-// server half (apps/platform-model scripts/build.ts `buildCloudflare`):
+// server half (an application's scripts/build.ts `buildCloudflare`):
 //
 //   import fragment from "…/fragments/<folder>/index.ts";
 //   export const { FragmentDO, FragmentEntrypoint } = fragmentWorker(fragment);

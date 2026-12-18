@@ -21,4 +21,4 @@ It is not in the notes application's baseline: a runtime installs it while runni
 
 ## Test
 
-`tests/contract.test.ts` checks its contributions; the install, export and removal run in `apps/platform-model/test/notes-export.test.ts`. `pnpm test`.
+`tests/contract.test.ts` checks its contributions; the install, export and removal run in `apps/notes/tests/notes-export.test.ts`. `pnpm test`.
