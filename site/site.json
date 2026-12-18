@@ -86,7 +86,8 @@
   ],
   "generators": [
     "lib/modules.ts",
-    "lib/api.ts"
+    "lib/api.ts",
+    "lib/demo-styles.ts"
   ],
   "aliases": {
     "@statewalker/core.kernel": "../packages/core.kernel/dist/index.js",
@@ -98,7 +99,20 @@
     "node:assert/strict": "lib/assert.ts",
     "@statewalker/fragment.hello/api": "../fragments/org.statewalker.hello/dist/api.js",
     "@statewalker/cellb": "../packages/core.host.node/node_modules/@statewalker/cellb/dist/index.js",
-    "@sqlite.org/sqlite-wasm": "../packages/core.host.browser/node_modules/@sqlite.org/sqlite-wasm/dist/index.mjs"
+    "@sqlite.org/sqlite-wasm": "../packages/core.host.browser/node_modules/@sqlite.org/sqlite-wasm/dist/index.mjs",
+    "react": "../packages-react/core.workbench.view-shadcn/node_modules/react/index.js",
+    "react/jsx-runtime": "../packages-react/core.workbench.view-shadcn/node_modules/react/jsx-runtime.js",
+    "react/jsx-dev-runtime": "../packages-react/core.workbench.view-shadcn/node_modules/react/jsx-dev-runtime.js",
+    "react-dom": "../packages-react/core.workbench.view-shadcn/node_modules/react-dom/index.js",
+    "react-dom/client": "../packages-react/core.workbench.view-shadcn/node_modules/react-dom/client.js",
+    "@statewalker/core.workbench.view-shadcn": "../packages-react/core.workbench.view-shadcn/dist/index.js",
+    "@statewalker/ui.view.shadcn": "../packages-react/core.workbench.view-shadcn/node_modules/@statewalker/ui.view.shadcn/dist/index.js",
+    "@statewalker/webrun-views": "../packages-react/core.workbench.view-shadcn/node_modules/@statewalker/webrun-views/dist/index.js",
+    "@statewalker/webrun-views-react": "../packages-react/core.workbench.view-shadcn/node_modules/@statewalker/webrun-views-react/dist/index.js",
+    "@statewalker/fragment.tally": "../fragments/org.statewalker.tally/dist/index.js",
+    "@statewalker/fragment.tally/api": "../fragments/org.statewalker.tally/dist/api.js",
+    "@statewalker/fragment.todos": "../fragments/org.statewalker.todos/dist/index.js",
+    "@statewalker/fragment.todos/api": "../fragments/org.statewalker.todos/dist/api.js"
   },
   "llms": {
     "sections": [
@@ -168,5 +182,6 @@
         ]
       }
     ]
-  }
+  },
+  "check": "lib/check.ts"
 }

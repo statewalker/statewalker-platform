@@ -70,6 +70,7 @@ jobs:
         --filter "@statewalker/core.access..." --filter "@statewalker/core.app-runtime..."
         --filter "@statewalker/core.edge..." --filter "@statewalker/core.host.node..."
         --filter "@statewalker/core.host.workerd..." --filter "@statewalker/core.host.browser..."
-        --filter "@statewalker/core.page.browser..." run build
+        --filter "@statewalker/core.page.browser..."
+        --filter "@statewalker/fragment.tally..." --filter "@statewalker/fragment.todos..." run build
         && pnpm exec tsc -p site && pnpm exec vitest run --config site/vitest.config.ts
     secrets: inherit
