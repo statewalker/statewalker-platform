@@ -24,4 +24,4 @@ An application lists it in its catalog; then `resource+ast://notes/geo.ts` (or a
 
 ## Test
 
-`tests/contract.test.ts` (the fragment and its api) and `tests/syntax.test.ts` (`minify`, `stripTypes`). The views run on a TypeScript file in `apps/platform-model/test/resource-views.test.ts`. `pnpm test`.
+`tests/contract.test.ts` (the fragment and its api) and `tests/syntax.test.ts` (`minify`, `stripTypes`). The views run on a TypeScript file in `apps/files/tests/resource-views.test.ts`. `pnpm test`.

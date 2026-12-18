@@ -21,4 +21,4 @@ A host calls `servePlatform({ link, issuer, edge: (request, peer) => edge(reques
 
 ## Test
 
-`tests/peers.test.ts`: a member reaches the edge as its proven peer, a stranger does not, other paths are 404. The whole path runs in `apps/platform-model/test/peers.test.ts`. `pnpm test`.
+`tests/peers.test.ts`: a member reaches the edge as its proven peer, a stranger does not, other paths are 404. The whole path runs in `apps/files/tests/peers.test.ts`. `pnpm test`.

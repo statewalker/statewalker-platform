@@ -19,4 +19,4 @@ A host passes its requests and its `Env` (the `RUNTIME`, `FRAGMENT` and `PROFILE
 
 ## Test
 
-`tests/edge.test.ts`: unknown routes, the token requirement, public and non-public methods, the dev and debug switches, no WebSocket across peers, MCP `tools/list`, every route under the prefix and the old aliases, `commands/<id>`, `http/<fragment>/<path>`, `fragments/<id>/<path>`, the openapi route and host.json; `tests/entry.test.ts`: the entry exports `edge` alone. More in `apps/platform-model/test/edge.test.ts`, `http.test.ts`, `forward.test.ts`, `discovery.test.ts` and `mcp.test.ts`. `pnpm test`.
+`tests/edge.test.ts`: unknown routes, the token requirement, public and non-public methods, the dev and debug switches, no WebSocket across peers, MCP `tools/list`, every route under the prefix and the old aliases, `commands/<id>`, `http/<fragment>/<path>`, `fragments/<id>/<path>`, the openapi route and host.json; `tests/entry.test.ts`: the entry exports `edge` alone. More in `apps/files/tests/edge.test.ts`, `http.test.ts`, `forward.test.ts`, `discovery.test.ts` and `mcp.test.ts`. `pnpm test`.

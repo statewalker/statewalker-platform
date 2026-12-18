@@ -1,0 +1,304 @@
+// Every application is its own folder under apps/, a configuration of fragments with its hosts and
+// its tests (statewalker-platform#338, decided on statewalker-root#706 Q4); no application keeps
+// code that belongs in a fragment or a package. Moved and generalised from apps/platform-model's
+// architecture and dependencies tests, with the import rules between fragments
+// (statewalker-root#759; ADR fragment-and-key-naming), now over every fragment of fragments/.
+
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { describe, expect, test } from "vitest";
+
+const ROOT = resolve(import.meta.dirname, "..");
+const APPS = join(ROOT, "apps");
+const FRAGMENTS = join(ROOT, "fragments");
+
+/** What a build or a run leaves in an application's folder (its .gitignore). */
+const GENERATED = new Set(["node_modules", "data", "workerd", "cloudflare", "build"]);
+
+const apps = readdirSync(APPS).filter((d) => existsSync(join(APPS, d, "package.json")));
+
+/** The files of a folder, recursively, but what a build or a run leaves. */
+function filesOf(dir: string, base = dir): string[] {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    if (GENERATED.has(e.name)) return [];
+    const path = join(dir, e.name);
+    return e.isDirectory() ? filesOf(path, base) : [relative(base, path)];
+  });
+}
+const sourcesOf = (dir: string) => filesOf(dir).filter((f) => /\.tsx?$/.test(f));
+
+/** A fragment's package name, by ADR fragment-and-key-naming (point 7). */
+const packageOf = (id: string) =>
+  id.startsWith("system.")
+    ? `@statewalker/${id}`
+    : `@statewalker/fragment.${id.replace(/^org\.statewalker\./, "")}`;
+
+const fragmentIds = readdirSync(FRAGMENTS).filter((d) =>
+  existsSync(join(FRAGMENTS, d, "package.json")),
+);
+const manifests = new Map(
+  fragmentIds.map((id) => [
+    id,
+    JSON.parse(readFileSync(join(FRAGMENTS, id, "package.json"), "utf8")) as {
+      name: string;
+      exports?: Record<string, unknown>;
+      dependencies?: Record<string, string>;
+    },
+  ]),
+);
+const idOfPackage = new Map(fragmentIds.map((id) => [manifests.get(id)?.name ?? "", id]));
+
+/** The subpaths a fragment package exports ("" for its root). */
+const exportsOf = (pkg: string) =>
+  Object.keys(manifests.get(idOfPackage.get(pkg) ?? "")?.exports ?? {}).map((k) => k.slice(1));
+
+/** Every import of a fragment package in `file`: the package and its subpath ("" for its root). */
+const fragmentImportsOf = (file: string) =>
+  [
+    ...readFileSync(file, "utf8").matchAll(
+      /(?:from |import\(?)\s*"(@statewalker\/[a-z0-9.-]+)(\/[^"]*)?"/g,
+    ),
+  ]
+    .filter((m) => idOfPackage.has(m[1] ?? ""))
+    .map((m) => ({ pkg: m[1] ?? "", sub: m[2] ?? "" }));
+
+/** A fragment's sources: its src/ and its client half's client/. */
+const fragmentSources = (id: string) =>
+  ["src", "client"].flatMap((d) =>
+    sourcesOf(join(FRAGMENTS, id, d)).map((f) => join(FRAGMENTS, id, d, f)),
+  );
+
+describe("every application is a folder of configuration, hosts and tests", () => {
+  test("the applications", () => {
+    expect(apps).toEqual(
+      expect.arrayContaining([
+        "assistant",
+        "chat",
+        "files",
+        "notes",
+        "peershare",
+        "processes",
+        "sandbox",
+        "template",
+      ]),
+    );
+    expect(apps).not.toContain("platform-model");
+  });
+
+  test.each(apps)("apps/%s holds only its definition, hosts, page, scripts and tests", (app) => {
+    const dir = join(APPS, app);
+    const allowed = [
+      // its definition: the applications, the catalog, the package and its tools' configuration
+      /^(application|catalog)\.ts$/,
+      /^(package\.json|tsconfig\.json|vitest\.config\.ts|wrangler\.jsonc|README\.md|\.gitignore)$/,
+      // the Worker per host, and the storage backends it enables
+      /^src\/hosts\/(entry-[a-z]+|backends)\.ts$/,
+      // the page: its entry, styles, HTML and CellB's worker host
+      /^web\/(index\.html|main\.tsx|styles\.css|cellb-host\.ts)$/,
+      // its build, its hosts' runner and its part of the scenario
+      /^scripts\/[a-z-]+\.ts$/,
+      // its tests
+      /^tests\/[a-z0-9-]+(\.test)?\.tsx?$/,
+      // its views' screenshots (statewalker-platform#338: `node scripts/run.ts screenshots`)
+      /^tests\/screenshots\/[a-z0-9-]+\.png$/,
+    ];
+    const offences = filesOf(dir).filter((f) => !allowed.some((re) => re.test(f)));
+    expect(offences).toEqual([]);
+    for (const f of ["application.ts", "catalog.ts", "scripts/build.ts", "scripts/run.ts"])
+      expect(existsSync(join(dir, f)), `apps/${app}/${f}`).toBe(true);
+  });
+
+  test.each(apps)("apps/%s's catalog names fragments of fragments/, by their package", (app) => {
+    const catalog = readFileSync(join(APPS, app, "catalog.ts"), "utf8");
+    const named = [...catalog.matchAll(/from "(@statewalker\/(?:fragment|system)\.[^"]+)"/g)].map(
+      (m) => m[1] ?? "",
+    );
+    expect(named.length).toBeGreaterThan(1);
+    expect(named.filter((pkg) => !idOfPackage.has(pkg))).toEqual([]);
+  });
+
+  test.each(apps)("apps/%s takes a fragment by its declared entries only", (app) => {
+    const dir = join(APPS, app);
+    const offences: string[] = [];
+    for (const f of sourcesOf(dir))
+      for (const { pkg, sub } of fragmentImportsOf(join(dir, f)))
+        if (!exportsOf(pkg).includes(sub)) offences.push(`${f} -> ${pkg}${sub}`);
+    expect(offences).toEqual([]);
+  });
+
+  test.each(apps)("apps/%s lists only what it uses", (app) => {
+    // its code, page, scripts and tests name each dependency, or it is a tool run by its binary
+    const TOOLS = new Set([
+      "@biomejs/biome",
+      "jsdom",
+      "@tailwindcss/cli",
+      "tailwindcss",
+      "@types/node",
+      "@types/react",
+      "@types/react-dom",
+      "@types/ws",
+      "typescript",
+      "vitest",
+      "workerd",
+      "wrangler",
+      "playwright-core",
+      // vendored for the page by scripts/build.ts
+      "@sqlite.org/sqlite-wasm",
+      "@embedpdf/snippet",
+    ]);
+    const dir = join(APPS, app);
+    const text = filesOf(dir)
+      .filter((f) => /\.(tsx?|css|html)$/.test(f))
+      .map((f) => readFileSync(join(dir, f), "utf8"))
+      .join("\n");
+    const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+    const unused = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).filter(
+      (name) =>
+        !TOOLS.has(name) &&
+        !new RegExp(`["'\`]${name.replace(/[.]/g, "\\.")}(/|["'\`])`).test(text),
+    );
+    expect(unused).toEqual([]);
+  });
+
+  test.each(apps)("every folder apps/%s's page styles scan exists", (app) => {
+    // Tailwind skips a missing `@source` silently, and the page loses that folder's classes (the
+    // gate of statewalker-platform#280)
+    const file = join(APPS, app, "web", "styles.css");
+    const css = readFileSync(file, "utf8");
+    expect(css).toContain('@import "@statewalker/core.workbench.view-shadcn/styles.css";');
+    const sources = [...css.matchAll(/^@source "([^"*]+)[^"]*";/gm)].map((m) => m[1] ?? "");
+    expect(sources.length).toBeGreaterThan(1);
+    expect(sources.filter((s) => !existsSync(resolve(dirname(file), s)))).toEqual([]);
+  });
+});
+
+describe("the import rules between fragments", () => {
+  test("every fragment is the package fragments/<id>, named by its id", () => {
+    const offences = fragmentIds
+      .filter((id) => !/\.l10n$/.test(id))
+      .filter((id) => manifests.get(id)?.name !== packageOf(id))
+      .map((id) => `${id}: package ${manifests.get(id)?.name}, not ${packageOf(id)}`);
+    expect(offences).toEqual([]);
+  });
+
+  test("a fragment imports another fragment's api or library entries only", () => {
+    const offences: string[] = [];
+    for (const id of fragmentIds)
+      for (const file of fragmentSources(id))
+        for (const { pkg, sub } of fragmentImportsOf(file))
+          if (
+            pkg !== manifests.get(id)?.name &&
+            (["", "/client"].includes(sub) || !exportsOf(pkg).includes(sub))
+          )
+            offences.push(`${relative(ROOT, file)} -> ${pkg}${sub}`);
+    expect(offences).toEqual([]);
+  });
+
+  test("a fragment's relative imports stay inside its own package", () => {
+    const offences: string[] = [];
+    for (const id of fragmentIds) {
+      const home = join(FRAGMENTS, id);
+      for (const file of fragmentSources(id))
+        for (const m of readFileSync(file, "utf8").matchAll(
+          /(?:from |import\(?)\s*"(\.{1,2}\/[^"]*)"/g,
+        )) {
+          const target = relative(home, resolve(dirname(file), m[1] ?? ""));
+          if (target.startsWith("..") || isAbsolute(target))
+            offences.push(`${relative(ROOT, file)} -> ${m[1]}`);
+        }
+    }
+    expect(offences).toEqual([]);
+  });
+
+  const apis = fragmentIds
+    .map((id) => join(FRAGMENTS, id, "src", "api.ts"))
+    .filter((f) => existsSync(f) && statSync(f).isFile());
+
+  test("an api.ts imports only the platform's types and tokens and other fragments' api", () => {
+    const allowed = /^@statewalker\/(core\.kernel|core\.a2ui|core\.runtime-storage)$|\/api$/;
+    const offences: string[] = [];
+    // any package for its types; for values, only the model and other fragments' api
+    for (const file of apis)
+      for (const m of readFileSync(file, "utf8").matchAll(
+        /^(?:import|export) (type )?[^"]*?from "([^"]+)"/gms,
+      ))
+        if (!m[1] && !allowed.test(m[2] ?? "") && !(m[2] ?? "").startsWith("."))
+          offences.push(`${relative(ROOT, file)} -> ${m[2]}`);
+    expect(offences).toEqual([]);
+  });
+
+  test("an api.ts takes only tokens, schema and storage types from @statewalker/core.kernel", () => {
+    const kernel = join(ROOT, "packages", "core.kernel", "src");
+    const exported = (file: string) =>
+      [
+        ...readFileSync(join(kernel, file), "utf8").matchAll(
+          /^export (?:declare )?(?:const|function|interface|type|class|enum) ([A-Za-z0-9_]+)/gm,
+        ),
+      ].map((m) => m[1] ?? "");
+    const allowed = new Set([
+      ...exported("tokens.ts"),
+      ...exported("json-schema.ts"),
+      ...exported("storage.ts"),
+    ]);
+    expect(allowed.has("commandToken")).toBe(true);
+    expect(apis.length).toBeGreaterThan(5);
+    const offences = apis.flatMap((file) =>
+      [
+        ...readFileSync(file, "utf8").matchAll(
+          /^(?:import|export) (?:type )?\{([^}]*)\} from "@statewalker\/core\.kernel(\/[^"]*)?"/gms,
+        ),
+      ]
+        .flatMap((m) =>
+          m[2]
+            ? [`@statewalker/core.kernel${m[2]}`]
+            : (m[1] ?? "")
+                .split(",")
+                .map(
+                  (n) =>
+                    n
+                      .trim()
+                      .replace(/^type /, "")
+                      .split(/\s+as\s+/)[0] ?? "",
+                )
+                .filter(Boolean),
+        )
+        .filter((name) => !allowed.has(name))
+        .map((name) => `${relative(ROOT, file)} -> ${name}`),
+    );
+    expect(offences).toEqual([]);
+  });
+
+  test("an api.ts never imports the app runtime", () => {
+    const offences = apis.flatMap((file) =>
+      [
+        ...readFileSync(file, "utf8").matchAll(
+          /^(?:import|export) [^"]*?from "@statewalker\/core\.app-runtime[^"]*"/gms,
+        ),
+      ].map((m) => `${relative(ROOT, file)}: ${m[0]}`),
+    );
+    expect(offences).toEqual([]);
+  });
+
+  test("fragments' dependencies on each other form no cycle", () => {
+    const edges = new Map<string, Set<string>>();
+    for (const [, pkg] of manifests)
+      edges.set(
+        pkg.name,
+        new Set(Object.keys(pkg.dependencies ?? {}).filter((d) => idOfPackage.has(d))),
+      );
+    const reach = (from: string, to: string, seen = new Set<string>()): boolean => {
+      for (const n of edges.get(from) ?? []) {
+        if (n === to) return true;
+        if (seen.has(n)) continue;
+        seen.add(n);
+        if (reach(n, to, seen)) return true;
+      }
+      return false;
+    };
+    const cycles: string[] = [];
+    for (const [a, outs] of edges)
+      for (const b of outs) if (reach(b, a)) cycles.push(`${a} <-> ${b}`);
+    expect(cycles).toEqual([]);
+  });
+});

@@ -24,74 +24,19 @@ jobs:
       api-diff: true
 
   # The old apps' seam 2 and server-half jobs went with them: notes, template, assistant and sandbox
-  # run on the platform (statewalker-root#831, #845, #847, #848; the sandbox's iframe in the
-  # `sandbox (browser)` job of `apps`), whose app runtimes run on every host in the
-  # `platform-model` jobs below (statewalker-root#738).
-
-  # apps/platform-model, the platform's code base begun as a prototype (statewalker-root ADR
-  # 2026-12-14-prototype-is-the-platform, statewalker/statewalker-root#747), in the pnpm workspace
-  # while its modules move to packages/ and fragments/ (#759): the `ci` job builds, typechecks and
-  # tests it with every package. Here: its own Biome configuration (`biome check .`, never its
-  # `lint` script, which rewrites), then each host running the same steps: Node, workerd, CellB on
-  # Node, CellB on Bun (a Bun process serving the Worker over HTTP, a process restart as the sleep;
-  # statewalker/statewalker-root#738), CellB in a headless Chromium (a page reload as the sleep),
-  # and the Cloudflare deployment (the app runtime's Worker with service bindings to one Worker per
-  # fragment, generated from the catalog) under `wrangler dev` in local mode: no account, nothing
-  # deployed (statewalker/statewalker-root#742).
-  platform-model:
-    name: platform-model (${{ matrix.host }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        host: [node, workerd, cellb, bun, browser, cloudflare]
-    defaults:
-      run:
-        working-directory: apps/platform-model
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: pnpm/action-setup@v6
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "24"
-          cache: pnpm
-
-      - name: Install
-        run: pnpm install --frozen-lockfile
-
-      # the workspace packages it imports (`@statewalker/core.access`, ...) run from their dist/
-      - name: Build its packages
-        run: pnpm --filter "@statewalker/platform-model.app^..." run build
-
-      - name: Lint
-        if: matrix.host == 'node'
-        run: pnpm run lint:check
-
-      - name: Chromium
-        if: matrix.host == 'browser'
-        run: pnpm exec playwright-core install --with-deps chromium
-
-      - name: Bun
-        if: matrix.host == 'bun'
-        uses: oven-sh/setup-bun@v2
-        with:
-          # the Bun the job was checked against; Dependabot does not move it
-          bun-version: "1.4.4"
-
-      - name: Host ${{ matrix.host }}
-        run: node scripts/run.ts ${{ matrix.host }}
+  # run on the platform (statewalker-root#831, #845, #847, #848). apps/platform-model, where they
+  # first ran, is one folder per application since statewalker-platform#338: the `apps` job below.
 
   # Each application in apps/ (statewalker-platform#338: one folder per application, a
   # configuration of fragments with its hosts and its tests) runs its part of the cross-host
   # scenario on each host it supports: `node scripts/run.ts <host>` in its folder, on
-  # @statewalker/devkit.app-shell.node/hosts. The `ci` job builds, typechecks and tests every
-  # application with every package. An application whose page needs no host of its own beyond
-  # the browser has only that entry.
+  # @statewalker/devkit.app-shell.node/hosts: Node, workerd, CellB on Node, CellB on Bun (a Bun
+  # process serving the Worker over HTTP, a process restart as the sleep; statewalker-root#738),
+  # CellB in a headless Chromium (a page reload as the sleep), and the Cloudflare deployment (the
+  # app runtime's Worker with service bindings to one Worker per fragment, generated from the
+  # catalog) under `wrangler dev` in local mode: no account, nothing deployed (statewalker-root#742).
+  # The `ci` job builds, typechecks, lints and tests every application with every package. An
+  # application whose page needs no host of its own beyond the browser has only that entry.
   apps:
     name: ${{ matrix.app }} (${{ matrix.host }})
     runs-on: ubuntu-latest
@@ -104,6 +49,12 @@ jobs:
         include:
           - { app: assistant, host: browser }
           - { app: chat, host: browser }
+          - { app: notes, host: node }
+          - { app: notes, host: workerd }
+          - { app: notes, host: cellb }
+          - { app: notes, host: bun }
+          - { app: notes, host: browser }
+          - { app: notes, host: cloudflare }
           - { app: peershare, host: browser }
           - { app: sandbox, host: browser }
           - { app: processes, host: node }
@@ -195,7 +146,7 @@ jobs:
   # breaking line), then opens or updates the "chore: version packages" pull request. Never
   # publishes.
   version:
-    needs: [ci, platform-model, apps]
+    needs: [ci, apps]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     concurrency:

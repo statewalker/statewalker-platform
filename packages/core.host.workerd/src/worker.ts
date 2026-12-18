@@ -4,7 +4,7 @@
 // fragment's own Worker, reached through a service binding (cloudflare.ts `cellEnv`,
 // fragment-worker.ts).
 //
-// Simplified against kernel-legacy.core (apps/platform-model NOTES.md §3): one Worker holds every class ("stub" placement of
+// Simplified against kernel-legacy.core (docs/platform-notes.md §3): one Worker holds every class ("stub" placement of
 // do-active-runtime); one generic FragmentDO hosts every fragment's server half, named
 // "<app runtime>/<fragment id>"; one RPC method per class, `call(method, args)`, answering only the
 // methods its kind lists (core.app-runtime rpc.ts). Requests go through the edge (@statewalker/core.edge):
@@ -15,7 +15,7 @@
 // forwarded to that runtime's Durable Object, which accepts the socket and serves its hub over it
 // (core.app-runtime runtime-cell.ts `serve`). A page serves the storages it holds to the runtime the same
 // way, GET /ws/storage/<name> (`serveStorage`). The socket is a standard one (`accept()`), so the object
-// stays in memory while someone watches; hibernatable sockets are not tried here (apps/platform-model NOTES.md §11).
+// stays in memory while someone watches; hibernatable sockets are not tried here (docs/platform-notes.md §11).
 
 import { DurableObject } from "cloudflare:workers";
 import { bearer } from "@statewalker/core.access";

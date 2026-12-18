@@ -1,6 +1,6 @@
 // The Cloudflare deployment (statewalker/statewalker-root#742, spec #732 user story 43): the app
 // runtime's Worker plus one Worker per fragment server half, joined by service bindings. Host-free:
-// the generator the build runs (apps/platform-model scripts/build.ts `buildCloudflare`) and the runtime's side of the
+// the generator the build runs (an application's scripts/build.ts `buildCloudflare`) and the runtime's side of the
 // bindings (worker.ts `cellEnv`); the fragment's side is fragment-worker.ts.
 //
 //   the app runtime's Worker   <prefix>              worker.ts: the edge, AppRuntimeDO and
@@ -16,7 +16,7 @@
 // The configurations are generated from the catalog, never written by hand: the fragments with a
 // server half get a Worker, the others run only in the app runtime's process. The gateway's keys
 // (AUTH_PUBLIC_KEY, AUTH_SECRET_KEY) are not in them: a deployment sets them as secrets of the app
-// runtime's Worker (`wrangler secret put`); `node apps/platform-model/scripts/run.ts cloudflare` passes them as vars.
+// runtime's Worker (`wrangler secret put`); an application's `node scripts/run.ts cloudflare` passes them as vars.
 
 import type { CellNamespace, FragmentCell, MethodOf } from "@statewalker/core.app-runtime";
 import type { Catalog } from "@statewalker/core.kernel";
@@ -33,7 +33,7 @@ export interface WranglerConfig {
   main: string;
   compatibility_date: string;
   compatibility_flags?: string[];
-  /** The bundle is ours (apps/platform-model scripts/build.ts): wrangler uploads it as it is. */
+  /** The bundle is ours (an application's scripts/build.ts): wrangler uploads it as it is. */
   no_bundle: true;
   workers_dev?: boolean;
   durable_objects: { bindings: { name: string; class_name: string }[] };

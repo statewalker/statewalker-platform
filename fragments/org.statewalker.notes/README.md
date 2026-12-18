@@ -21,8 +21,8 @@ The fragment `org.statewalker.notes`: quick notes kept in the fragment's own ins
 
 ## Use
 
-The notes application (`apps/platform-model/apps/notes.ts`) includes it. Another fragment adds an action with `provide(NoteActions, { … })`, as `@statewalker/fragment.notes-export` does; agents call `org_statewalker_notes__add`.
+The notes application (`apps/notes/application.ts`) includes it. Another fragment adds an action with `provide(NoteActions, { … })`, as `@statewalker/fragment.notes-export` does; agents call `org_statewalker_notes__add`.
 
 ## Test
 
-`tests/contract.test.ts`: the fragment and its api, commands under the fragment, New Note keeps `apps/notes'` key, `Ctrl+Alt+N`. `tests/client.test.tsx` (jsdom): the client half registers `NoteEditor` and the tab, and the editor adds what is written. The notes run in `apps/platform-model/test/notes.test.ts`. `pnpm test`.
+`tests/contract.test.ts`: the fragment and its api, commands under the fragment, New Note keeps `apps/notes'` key, `Ctrl+Alt+N`. `tests/client.test.tsx` (jsdom): the client half registers `NoteEditor` and the tab, and the editor adds what is written. The notes run in `apps/notes/tests/notes.test.ts`. `pnpm test`.

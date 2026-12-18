@@ -9,7 +9,7 @@
 // client half's `CodeEditor`) and its save command.
 //
 // Replaces (for the prototype): files.core FilesApi + mount table, workspace.core's ContentRead/
-// ContentWrite/Text adapters and files:* commands; apps/files fragments/files' storages (NOTES.md §2).
+// ContentWrite/Text adapters and files:* commands; apps/files fragments/files' storages (docs/platform-notes.md §2).
 
 import {
   defineFragment,

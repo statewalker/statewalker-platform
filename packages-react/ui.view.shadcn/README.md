@@ -12,7 +12,7 @@ It owns no slots and no commands.
 ## Requires
 
 - Peer dependencies `react` and `react-dom` (`>=18`); `radix-ui` and the `@radix-ui/react-*` packages, `class-variance-authority`, `clsx`, `tailwind-merge`, `lucide-react`, `cmdk`, `sonner`.
-- A host stylesheet on Tailwind v4 that defines the theme variables (`--primary`, `--muted-foreground`, `--border`, …), as `apps/platform-model/web/styles.css` does.
+- A host stylesheet on Tailwind v4 that defines the theme variables (`--primary`, `--muted-foreground`, `--border`, …), as `packages-react/core.workbench.view-shadcn/src/styles.css` does.
 
 ## Use
 
@@ -119,7 +119,7 @@ drops conflicting utilities so the last one wins.
 
 Components use semantic tokens (`bg-primary`, `text-muted-foreground`,
 `border`, `ring`). Their values are CSS variables the host defines (as
-`apps/platform-model/web/styles.css` does), not here. Without them the
+`packages-react/core.workbench.view-shadcn/src/styles.css` does), not here. Without them the
 components render, but with no colors, borders or focus rings.
 
 ### Classes missing from the host CSS

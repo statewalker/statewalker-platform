@@ -28,4 +28,4 @@ The host serves its edge over HTTPeers with `servePlatform` from `@statewalker/s
 
 ## Test
 
-`tests/peers.test.ts`: the adapter admits no peer until one is exposed to, then that one or any with `*`; the commands; `./host` is the transport. The whole path runs in `apps/platform-model/test/peers.test.ts`. `pnpm test`.
+`tests/peers.test.ts`: the adapter admits no peer until one is exposed to, then that one or any with `*`; the commands; `./host` is the transport. The whole path runs in `apps/files/tests/peers.test.ts`. `pnpm test`.

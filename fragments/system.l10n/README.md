@@ -28,4 +28,4 @@ A fragment lists `L10n` in its `requires` and translates its texts with its own 
 
 ## Test
 
-`tests/l10n.test.ts`: the fragment and its api, sidecars (multi-locale, regional), assets in a language (a single-locale sidecar's, a multi-locale sidecar's per locale), locales. `apps/platform-model/test/l10n-complete.test.ts` and `sidecars.test.ts` check the bundles across fragments. `pnpm test`.
+`tests/l10n.test.ts`: the fragment and its api, sidecars (multi-locale, regional), assets in a language (a single-locale sidecar's, a multi-locale sidecar's per locale), locales. The repository's `tests/l10n-complete.test.ts` and apps/notes' `tests/sidecars.test.ts` check the bundles across fragments. `pnpm test`.

@@ -1,8 +1,8 @@
 // PROTOTYPE: what a Node host adds: a project stored in a directory of the machine
 // (`{ backend: "node", root: "/abs/dir" }`), and its watcher: `fs.watch` over the directory,
 // recursive, reporting what changed outside the runtime in batches (statewalker-root#857).
-// Imported by entry-node.ts (CellB on Node) and by the in-process host (apps/platform-model
-// scripts/run.ts node, the tests).
+// Imported by entry-node.ts (CellB on Node) and by the in-process host (an application's
+// `scripts/run.ts node`, the tests).
 
 import { watch } from "node:fs";
 import { sep } from "node:path";

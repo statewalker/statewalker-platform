@@ -27,4 +27,4 @@ An application keeps its own `scripts/build.ts`: `appBuilder({ root, catalog, fr
 
 ## Test
 
-`tests/build.test.ts` (a fragment's bundle, the page's inputs with client entries, a Durable Object storage in a file), `tests/serve-page.test.ts` (the page's files, nothing outside `web/`, the API through `fetch`) and `tests/ws-server.test.ts` (a message sent in fragments arrives whole, once). Also `apps/platform-model/test/serve-restart.test.ts`. `pnpm test`.
+`tests/build.test.ts` (a fragment's bundle, the page's inputs with client entries, a Durable Object storage in a file), `tests/serve-page.test.ts` (the page's files, nothing outside `web/`, the API through `fetch`) and `tests/ws-server.test.ts` (a message sent in fragments arrives whole, once). Also `apps/files/tests/serve-restart.test.ts`. `pnpm test`.

@@ -313,9 +313,6 @@ catalogs:
       specifier: ^8.22.0
       version: 8.23.1
   platform:
-    '@biomejs/biome':
-      specifier: 2.6.11
-      version: 2.6.11
     '@statewalker/cellb':
       specifier: 0.26.0
       version: 0.26.0
@@ -716,6 +713,130 @@ importers:
         specifier: 'catalog:'
         version: 4.173.1(@types/node@24.19.5)(vitest@5.0.3(@types/node@24.19.5)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
 
+  apps/notes:
+    dependencies:
+      '@statewalker/core.access':
+        specifier: workspace:^
+        version: link:../../packages/core.access
+      '@statewalker/core.app-runtime':
+        specifier: workspace:^
+        version: link:../../packages/core.app-runtime
+      '@statewalker/core.host.browser':
+        specifier: workspace:^
+        version: link:../../packages/core.host.browser
+      '@statewalker/core.host.node':
+        specifier: workspace:^
+        version: link:../../packages/core.host.node
+      '@statewalker/core.host.workerd':
+        specifier: workspace:^
+        version: link:../../packages/core.host.workerd
+      '@statewalker/core.kernel':
+        specifier: workspace:^
+        version: link:../../packages/core.kernel
+      '@statewalker/core.page.browser':
+        specifier: workspace:^
+        version: link:../../packages/core.page.browser
+      '@statewalker/core.workbench.view-shadcn':
+        specifier: workspace:^
+        version: link:../../packages-react/core.workbench.view-shadcn
+      '@statewalker/devkit.app-shell.node':
+        specifier: workspace:^
+        version: link:../../packages/devkit.app-shell.node
+      '@statewalker/fragment.image':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.image
+      '@statewalker/fragment.image.l10n':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.image.l10n
+      '@statewalker/fragment.markdown':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.markdown
+      '@statewalker/fragment.markdown.l10n':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.markdown.l10n
+      '@statewalker/fragment.notes':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.notes
+      '@statewalker/fragment.notes-export':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.notes-export
+      '@statewalker/fragment.notes.l10n':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.notes.l10n
+      '@statewalker/fragment.pdf':
+        specifier: workspace:^
+        version: link:../../fragments/org.statewalker.pdf
+      '@statewalker/system.explorer':
+        specifier: workspace:^
+        version: link:../../fragments/system.explorer
+      '@statewalker/system.explorer.l10n':
+        specifier: workspace:^
+        version: link:../../fragments/system.explorer.l10n
+      '@statewalker/system.files':
+        specifier: workspace:^
+        version: link:../../fragments/system.files
+      '@statewalker/system.files.l10n':
+        specifier: workspace:^
+        version: link:../../fragments/system.files.l10n
+      '@statewalker/system.l10n':
+        specifier: workspace:^
+        version: link:../../fragments/system.l10n
+      '@statewalker/system.l10n.l10n':
+        specifier: workspace:^
+        version: link:../../fragments/system.l10n.l10n
+      '@statewalker/system.workbench':
+        specifier: workspace:^
+        version: link:../../fragments/system.workbench
+      '@statewalker/system.workbench.l10n':
+        specifier: workspace:^
+        version: link:../../fragments/system.workbench.l10n
+    devDependencies:
+      '@biomejs/biome':
+        specifier: 'catalog:'
+        version: 2.5.15
+      '@embedpdf/snippet':
+        specifier: 'catalog:'
+        version: 2.15.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(svelte@5.60.0)(vue@3.5.47(typescript@7.0.2))
+      '@sqlite.org/sqlite-wasm':
+        specifier: 'catalog:'
+        version: 3.54.1-build1
+      '@statewalker/db-sqlite-do':
+        specifier: 'catalog:'
+        version: 0.1.4
+      '@tailwindcss/cli':
+        specifier: 'catalog:'
+        version: 4.3.5
+      '@types/node':
+        specifier: catalog:platform
+        version: 24.19.5
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: 'catalog:'
+        version: 19.3.0(@types/react@19.3.0)
+      jsdom:
+        specifier: 'catalog:'
+        version: 31.0.1(@noble/hashes@2.4.0)
+      playwright-core:
+        specifier: 'catalog:'
+        version: 1.63.0
+      tailwindcss:
+        specifier: 'catalog:'
+        version: 4.3.5
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.3(@types/node@24.19.5)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      workerd:
+        specifier: 'catalog:'
+        version: 1.20261210.1
+      wrangler:
+        specifier: 'catalog:'
+        version: 4.173.1(@types/node@24.19.5)(vitest@5.0.3(@types/node@24.19.5)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
+
   apps/peershare:
     dependencies:
       '@statewalker/core.app-runtime':
@@ -830,133 +951,6 @@ importers:
       ws:
         specifier: 'catalog:'
         version: 8.23.1
-
-  apps/platform-model:
-    dependencies:
-      '@statewalker/core.access':
-        specifier: workspace:^
-        version: link:../../packages/core.access
-      '@statewalker/core.app-runtime':
-        specifier: workspace:^
-        version: link:../../packages/core.app-runtime
-      '@statewalker/core.edge':
-        specifier: workspace:^
-        version: link:../../packages/core.edge
-      '@statewalker/core.host.browser':
-        specifier: workspace:^
-        version: link:../../packages/core.host.browser
-      '@statewalker/core.host.node':
-        specifier: workspace:^
-        version: link:../../packages/core.host.node
-      '@statewalker/core.host.workerd':
-        specifier: workspace:^
-        version: link:../../packages/core.host.workerd
-      '@statewalker/core.kernel':
-        specifier: workspace:^
-        version: link:../../packages/core.kernel
-      '@statewalker/core.page.browser':
-        specifier: workspace:^
-        version: link:../../packages/core.page.browser
-      '@statewalker/core.workbench.view-shadcn':
-        specifier: workspace:^
-        version: link:../../packages-react/core.workbench.view-shadcn
-      '@statewalker/devkit.app-shell.node':
-        specifier: workspace:^
-        version: link:../../packages/devkit.app-shell.node
-      '@statewalker/fragment.image':
-        specifier: workspace:^
-        version: link:../../fragments/org.statewalker.image
-      '@statewalker/fragment.image.l10n':
-        specifier: workspace:^
-        version: link:../../fragments/org.statewalker.image.l10n
-      '@statewalker/fragment.markdown':
-        specifier: workspace:^
-        version: link:../../fragments/org.statewalker.markdown
-      '@statewalker/fragment.markdown.l10n':
-        specifier: workspace:^
-        version: link:../../fragments/org.statewalker.markdown.l10n
-      '@statewalker/fragment.notes':
-        specifier: workspace:^
-        version: link:../../fragments/org.statewalker.notes
-      '@statewalker/fragment.notes-export':
-        specifier: workspace:^
-        version: link:../../fragments/org.statewalker.notes-export
-      '@statewalker/fragment.notes.l10n':
-        specifier: workspace:^
-        version: link:../../fragments/org.statewalker.notes.l10n
-      '@statewalker/fragment.pdf':
-        specifier: workspace:^
-        version: link:../../fragments/org.statewalker.pdf
-      '@statewalker/system.explorer':
-        specifier: workspace:^
-        version: link:../../fragments/system.explorer
-      '@statewalker/system.explorer.l10n':
-        specifier: workspace:^
-        version: link:../../fragments/system.explorer.l10n
-      '@statewalker/system.files':
-        specifier: workspace:^
-        version: link:../../fragments/system.files
-      '@statewalker/system.files.l10n':
-        specifier: workspace:^
-        version: link:../../fragments/system.files.l10n
-      '@statewalker/system.l10n':
-        specifier: workspace:^
-        version: link:../../fragments/system.l10n
-      '@statewalker/system.l10n.l10n':
-        specifier: workspace:^
-        version: link:../../fragments/system.l10n.l10n
-      '@statewalker/system.workbench':
-        specifier: workspace:^
-        version: link:../../fragments/system.workbench
-      '@statewalker/system.workbench.l10n':
-        specifier: workspace:^
-        version: link:../../fragments/system.workbench.l10n
-    devDependencies:
-      '@biomejs/biome':
-        specifier: catalog:platform
-        version: 2.6.11
-      '@embedpdf/snippet':
-        specifier: 'catalog:'
-        version: 2.15.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(svelte@5.60.0)(vue@3.5.47(typescript@7.0.2))
-      '@sqlite.org/sqlite-wasm':
-        specifier: 'catalog:'
-        version: 3.54.1-build1
-      '@statewalker/db-sqlite-do':
-        specifier: 'catalog:'
-        version: 0.1.4
-      '@tailwindcss/cli':
-        specifier: 'catalog:'
-        version: 4.3.5
-      '@types/node':
-        specifier: catalog:platform
-        version: 24.19.5
-      '@types/react':
-        specifier: 'catalog:'
-        version: 19.3.0
-      '@types/react-dom':
-        specifier: 'catalog:'
-        version: 19.3.0(@types/react@19.3.0)
-      jsdom:
-        specifier: 'catalog:'
-        version: 31.0.1(@noble/hashes@2.4.0)
-      playwright-core:
-        specifier: 'catalog:'
-        version: 1.63.0
-      tailwindcss:
-        specifier: 'catalog:'
-        version: 4.3.5
-      typescript:
-        specifier: 'catalog:'
-        version: 7.0.2
-      vitest:
-        specifier: 'catalog:'
-        version: 5.0.3(@types/node@24.19.5)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
-      workerd:
-        specifier: 'catalog:'
-        version: 1.20261210.1
-      wrangler:
-        specifier: 'catalog:'
-        version: 4.173.1(@types/node@24.19.5)(vitest@5.0.3(@types/node@24.19.5)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
 
   apps/processes:
     dependencies:
@@ -3578,31 +3572,8 @@ packages:
     engines: {node: '>=14.21.3'}
     hasBin: true
 
-  '@biomejs/biome@2.6.11':
-    resolution: {integrity: sha512-wq+B0OXvf8+cCQZmkkxA86PGQnzoDnfi5H3fKGMxVSR01eM9ujMHddkTbxGjt1uiUey/H7R6+7NJo7Z6HMY3uA==}
-    engines: {node: '>=14.21.3'}
-    hasBin: true
-
-  '@biomejs/cli-android-arm64@2.6.11':
-    resolution: {integrity: sha512-Mp37LwQa5Hsx3IllHPxMyLniQVJPeFHkQwdBcALlVdZwvuyCNEnHp/fo+Lr1rngQX61FAvnOPUilGdVvYiOWRg==}
-    engines: {node: '>=14.21.3'}
-    cpu: [arm64]
-    os: [android]
-
-  '@biomejs/cli-android-x64@2.6.11':
-    resolution: {integrity: sha512-pNHE2s9meCYIwWKnr0fHFk8ulX9VnViLSaU9xNORk/X9v1ix5EUm70OVok835gUpHQzsWpitRaq5+mul4J1Yew==}
-    engines: {node: '>=14.21.3'}
-    cpu: [x64]
-    os: [android]
-
   '@biomejs/cli-darwin-arm64@2.5.15':
     resolution: {integrity: sha512-BZVzFhJ/mUvTLMYbc9x6el0o2Uv5zP7bACYyhFb6fSc1giroXm7PL0a5KqMJ9F+/BnkYRjagD/ROSDVOZ6eapg==}
-    engines: {node: '>=14.21.3'}
-    cpu: [arm64]
-    os: [darwin]
-
-  '@biomejs/cli-darwin-arm64@2.6.11':
-    resolution: {integrity: sha512-KV5LzZDTg3ti8L8nWimjpZpPqBLAnJAH5bRJoBJV7NxIsXWqO1c9/eyI69xNwykuyquo1s/7I/6AY1FjY/BiuQ==}
     engines: {node: '>=14.21.3'}
     cpu: [arm64]
     os: [darwin]
@@ -3613,20 +3584,8 @@ packages:
     cpu: [x64]
     os: [darwin]
 
-  '@biomejs/cli-darwin-x64@2.6.11':
-    resolution: {integrity: sha512-Q0WT/oGzn8DOHqdR+mVwkoiFUSHJRYdArczwmJI8Jlegb3wKXGUBUyhggCsIrAaTEGwCd58K5lKiuWJPicyHEw==}
-    engines: {node: '>=14.21.3'}
-    cpu: [x64]
-    os: [darwin]
-
   '@biomejs/cli-linux-arm64-musl@2.5.15':
     resolution: {integrity: sha512-tGzZUTcJCV7tj5Adh/Gn6nR4MycqA3iohq2LEcrarAgRBkU0h0OKd2UzCRkOsOYOuUGaUJb4YmqRqyy2feGGSw==}
-    engines: {node: '>=14.21.3'}
-    cpu: [arm64]
-    os: [linux]
-
-  '@biomejs/cli-linux-arm64-musl@2.6.11':
-    resolution: {integrity: sha512-baKZkRaI7Rpg/5MD4lUtN9hHWA7Zyt76c87Tz8MdYzf4xCmfKMXMD6N0yeMUIbbP90CuRArveB9FhfUFJMV5Ag==}
     engines: {node: '>=14.21.3'}
     cpu: [arm64]
     os: [linux]
@@ -3637,20 +3596,8 @@ packages:
     cpu: [arm64]
     os: [linux]
 
-  '@biomejs/cli-linux-arm64@2.6.11':
-    resolution: {integrity: sha512-0h0khHq1AE5tKHYcDxAE215LAv81pb6ZIvvep6/lzt8oQQIW7VBJ0zdE+JtWUCvEQat+KlOewpdZ+zOgtGMojg==}
-    engines: {node: '>=14.21.3'}
-    cpu: [arm64]
-    os: [linux]
-
   '@biomejs/cli-linux-x64-musl@2.5.15':
     resolution: {integrity: sha512-IlxUcyxilVGPsE008x13pWdkTbU3nQpP2i9b5UrbOYj6goBkKsRX1XB7yJLcV+O1H9LBchIIm4adOaVLZBX0ZQ==}
-    engines: {node: '>=14.21.3'}
-    cpu: [x64]
-    os: [linux]
-
-  '@biomejs/cli-linux-x64-musl@2.6.11':
-    resolution: {integrity: sha512-bSmJtJWHhdKKpw8sxhPZgHLOeLlcAtC6uXsfUQ+8qLxHwE3zTHYBG766JAvMMkc+MxEa6I5wt9tT2oCWmHUbtA==}
     engines: {node: '>=14.21.3'}
     cpu: [x64]
     os: [linux]
@@ -3661,32 +3608,14 @@ packages:
     cpu: [x64]
     os: [linux]
 
-  '@biomejs/cli-linux-x64@2.6.11':
-    resolution: {integrity: sha512-iibg22h3K7L8/QyoKbw+aVR3t4Is/k/n0Ak2Bu+kxqlVhKvhrk10DZkvyAP6xxN7XJXtJi0fG2KPgG8bmsVwmw==}
-    engines: {node: '>=14.21.3'}
-    cpu: [x64]
-    os: [linux]
-
   '@biomejs/cli-win32-arm64@2.5.15':
     resolution: {integrity: sha512-2kPKzhNlm8C+Ru3GcO0Me2ODkCBLrVOUNuyi84RJyWDVKAA4+Kjj3jMjL938lF6BRfvltC4vB2nPY9SvN51Ovg==}
     engines: {node: '>=14.21.3'}
     cpu: [arm64]
     os: [win32]
 
-  '@biomejs/cli-win32-arm64@2.6.11':
-    resolution: {integrity: sha512-Ihg71B52msrK8ioEQFGtnlRl5h0UFqaJCyJ/sbfzm2WgKVyg9oLQjHvDkKIhy+2okRWhwpWxwi485PbhO5wh0g==}
-    engines: {node: '>=14.21.3'}
-    cpu: [arm64]
-    os: [win32]
-
   '@biomejs/cli-win32-x64@2.5.15':
     resolution: {integrity: sha512-yAzh4UqEImV6Hcy0zjUqNfJAsUhoD64FBQCdTG8Md/Z2wQeVP/ZmJ3XRYAs1g8J9fjTFyl2fCtc5FB5til47+g==}
-    engines: {node: '>=14.21.3'}
-    cpu: [x64]
-    os: [win32]
-
-  '@biomejs/cli-win32-x64@2.6.11':
-    resolution: {integrity: sha512-437Nx3EftvyX0c6HwOPmtehmgjLR5sROsNEilp7sb+6rUmYPTjItsC6AG+Cuhp/xbgi0deMQ9+lyo1CKvxwHJQ==}
     engines: {node: '>=14.21.3'}
     cpu: [x64]
     os: [win32]
@@ -9700,71 +9629,28 @@ snapshots:
       '@biomejs/cli-win32-arm64': 2.5.15
       '@biomejs/cli-win32-x64': 2.5.15
 
-  '@biomejs/biome@2.6.11':
-    optionalDependencies:
-      '@biomejs/cli-android-arm64': 2.6.11
-      '@biomejs/cli-android-x64': 2.6.11
-      '@biomejs/cli-darwin-arm64': 2.6.11
-      '@biomejs/cli-darwin-x64': 2.6.11
-      '@biomejs/cli-linux-arm64': 2.6.11
-      '@biomejs/cli-linux-arm64-musl': 2.6.11
-      '@biomejs/cli-linux-x64': 2.6.11
-      '@biomejs/cli-linux-x64-musl': 2.6.11
-      '@biomejs/cli-win32-arm64': 2.6.11
-      '@biomejs/cli-win32-x64': 2.6.11
-
-  '@biomejs/cli-android-arm64@2.6.11':
-    optional: true
-
-  '@biomejs/cli-android-x64@2.6.11':
-    optional: true
-
   '@biomejs/cli-darwin-arm64@2.5.15':
-    optional: true
-
-  '@biomejs/cli-darwin-arm64@2.6.11':
     optional: true
 
   '@biomejs/cli-darwin-x64@2.5.15':
     optional: true
 
-  '@biomejs/cli-darwin-x64@2.6.11':
-    optional: true
-
   '@biomejs/cli-linux-arm64-musl@2.5.15':
-    optional: true
-
-  '@biomejs/cli-linux-arm64-musl@2.6.11':
     optional: true
 
   '@biomejs/cli-linux-arm64@2.5.15':
     optional: true
 
-  '@biomejs/cli-linux-arm64@2.6.11':
-    optional: true
-
   '@biomejs/cli-linux-x64-musl@2.5.15':
-    optional: true
-
-  '@biomejs/cli-linux-x64-musl@2.6.11':
     optional: true
 
   '@biomejs/cli-linux-x64@2.5.15':
     optional: true
 
-  '@biomejs/cli-linux-x64@2.6.11':
-    optional: true
-
   '@biomejs/cli-win32-arm64@2.5.15':
     optional: true
 
-  '@biomejs/cli-win32-arm64@2.6.11':
-    optional: true
-
   '@biomejs/cli-win32-x64@2.5.15':
-    optional: true
-
-  '@biomejs/cli-win32-x64@2.6.11':
     optional: true
 
   '@cfworker/json-schema@4.1.8':

@@ -29,4 +29,4 @@ This is an application's `src/hosts/entry-workerd.ts`; its build calls `cloudfla
 
 ## Test
 
-`tests/workers.test.ts`: the runtime Worker, a fragment's Worker, and the Cloudflare configurations from the catalog, over the stand-ins in `tests/cloudflare-workers.ts`. More in `apps/platform-model/test/cloudflare.test.ts`. `pnpm test`.
+`tests/workers.test.ts`: the runtime Worker, a fragment's Worker, and the Cloudflare configurations from the catalog, over the stand-ins in `tests/cloudflare-workers.ts`. More in `apps/files/tests/cloudflare.test.ts`. `pnpm test`.

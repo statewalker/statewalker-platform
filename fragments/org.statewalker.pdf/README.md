@@ -20,4 +20,4 @@ An application lists it in its catalog and vendors EmbedPDF in its build. A runt
 
 ## Test
 
-`tests/contract.test.ts`: the fragment and its api, its client half and assets in the package. It is installed with the others in `apps/platform-model/test/lifecycle.test.ts`. `pnpm test`.
+`tests/contract.test.ts`: the fragment and its api, its client half and assets in the package. It is installed with the others in `apps/notes/tests/lifecycle.test.ts`. `pnpm test`.

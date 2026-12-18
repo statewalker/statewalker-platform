@@ -1,21 +1,39 @@
 # apps
 
-**[platform-model](platform-model)** is the platform model's application: its catalog (`apps/`), its host entries (`src/hosts/`), its page entry (`web/main.tsx`, `startPage` from `@statewalker/core.workbench.view-shadcn`), its runner and scenario (`scripts/`), built by `@statewalker/devkit.app-shell.node`. The old line's applications were moved onto it by statewalker/statewalker-root#763: files (#827), notes (`notesApp`, #831), assistant (#847) and sandbox (#848); none is left. The products follow (statewalker/statewalker-root#762 step 6).
+Every application is a predefined configuration of fragments, in a folder of its own
+(statewalker-platform#338, decided on statewalker/statewalker-root#706 Q4). Fragments are added and
+removed while an application runs, and they all share the workbench's menus, dock panels, dialogs,
+notifications and settings. A folder holds only:
 
-Each application is moving into a folder of its own (statewalker-platform#338), holding its definition, its run and deploy scripts and its own end-to-end tests:
+- the application's definition: `application.ts` (its fragments, brand, setting defaults and initial layout, statewalker-platform#340) and
+  `catalog.ts` (what its hosts can run: the application, its fragments and those it offers to add,
+  their language sidecars);
+- its hosts: `src/hosts/entry-*.ts` (the Worker for workerd and Cloudflare, CellB on Node, CellB in
+  a tab), `src/hosts/backends.ts` when it enables storage backends of its own, `wrangler.jsonc`;
+- its page: `web/` (`index.html`, `main.tsx` calling `startPage` from
+  `@statewalker/core.workbench.view-shadcn`, `styles.css` importing that package's styles, and
+  `cellb-host.ts`);
+- its scripts: `scripts/build.ts` (on `@statewalker/devkit.app-shell.node`'s `appBuilder`) and
+  `scripts/run.ts` (on `@statewalker/devkit.app-shell.node/hosts`: `node scripts/run.ts <host>`
+  runs its part of the cross-host scenario on node, workerd, cloudflare, cellb, bun or browser, and
+  `serve` its page for a person), with its part of the scenario beside them;
+- its tests (`tests/`) and its views' screenshots (`tests/screenshots/`, `node scripts/run.ts
+  screenshots`), and its part of the cross-host scenario, one CI job per host it supports
+  (the `apps` matrix of `.github/workflows/ci.yml`).
 
-- **[files](files)**: the files, the explorer and the viewers (Markdown, Rich Text, images, PDF, JavaScript), S3 storages, and the old apps/files' data carried over in a browser (statewalker/statewalker-root#827).
-- **[assistant](assistant)**: the assistant's chat with its tools, the todos and the tally (statewalker/statewalker-root#847).
-- **[chat](chat)**: sandclaw's chat-mini and wiki-viewer, the files, the explorer and the viewers with the fragments [`org.statewalker.chat`](../fragments/org.statewalker.chat) and [`org.statewalker.wiki`](../fragments/org.statewalker.wiki) (statewalker-platform#313).
-- **[peershare](peershare)**: sandclaw's PeerShare, the files and the explorer with the fragment [`org.statewalker.peershare`](../fragments/org.statewalker.peershare) (statewalker-platform#326).
-- **[processes](processes)**: statewalker-fsm's process explorer and debugger as one application, and fsm.process's examples, with the workbench and [`org.statewalker.fsm-process`](../fragments/org.statewalker.fsm-process) (statewalker/statewalker-root#792).
-- **[sandbox](sandbox)**: untrusted code in an iframe on a random origin, reaching the system only through a broker under a grant, with the fragment [`org.statewalker.sandbox`](../fragments/org.statewalker.sandbox) (statewalker/statewalker-root#848).
+Code that belongs in a fragment or a package lives there; the repository's `tests/apps.test.ts`
+checks every folder.
 
-**[template](template)** is the smallest application on the platform, laid out as platform-model is: an application definition, a catalog, host entries, a page and one fragment of its own (`org.statewalker.hello`). Copy it to start an application.
+| Application | What it is | Its part of the scenario |
+|---|---|---|
+| [files](files) | the old `apps/files`: the explorer over every storage (S3 among them), the editors, the workbench; most of the platform's end-to-end tests run on it | the S3 step on every host; the page by clicks, phones and the old app's data in the browser |
+| [notes](notes) | the old `apps/notes`: the files, Markdown and PDF, quick notes; formerly apps/platform-model, the platform's code base begun as a prototype | the platform's model on notes runtimes on every host; attach in two tabs |
+| [chat](chat) | sandclaw's chat-mini and wiki-viewer (#313) | its layout in the browser |
+| [assistant](assistant) | the old `apps/assistant`: todos, a tally, agent sessions, the model proxy (statewalker-root#847) | its layout in the browser, on a desk and a phone |
+| [sandbox](sandbox) | the old `apps/sandbox`: a script in a random-origin iframe behind a broker (statewalker-root#848) | the iframe and the broker in Chromium |
+| [peershare](peershare) | sandclaw's PeerShare (#326) | two members, a relay and a Service in a session origin, in Chromium |
+| [processes](processes) | statewalker-fsm's process explorer and debugger, and fsm.process's examples (statewalker-root#792) | the explorer's and debugger's tests on every host; the page by clicks |
+| [template](template) | the smallest application, to copy | greet, its count across a sleep and its view on every host |
 
-- files: replaced by [files](files), which carries the old app's data in a browser into it on its first start at the old app's origin (`node scripts/run.ts serve browser 4173`; statewalker/statewalker-root#827).
-- sandbox: replaced by [sandbox](sandbox) and the fragment [`org.statewalker.sandbox`](../fragments/org.statewalker.sandbox): untrusted code in an iframe on a random origin, in a CellB runtime of its own, reaching the system only through a broker under the page's token narrowed to a grant (one folder, selected commands, proxied network) that is shown on the page and empty by default (statewalker/statewalker-root#848).
-
-- [platform-model](platform-model): the platform's application, begun as a prototype (statewalker-root ADR `2026-12-14-prototype-is-the-platform`): one model of tokens, a registry and adaptable handles, fragments assembled into app runtimes as Durable Objects, storages per host, the UI sent as A2UI, one edge with Biscuit tokens, MCP and HTTPeers, on Node, workerd, CellB and CellB in Chromium. It keeps its own Biome configuration (the root lint skips it) and does not use the app shell; its modules move to `packages/` and `fragments/` one at a time.
-
-The demos are specified in statewalker/statewalker-root#215. Each README's "What the tests show" maps its test steps to the features they show, and its "Acceptance" section maps the spec's criterion for that demo to the tests that cover it and links what is not covered yet.
+The demos are specified in statewalker/statewalker-root#215. Each README's "What the tests show"
+maps its test steps to the features they show.

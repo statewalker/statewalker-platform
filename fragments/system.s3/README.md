@@ -27,4 +27,4 @@ import "@statewalker/system.s3/backend";
 
 ## Test
 
-`tests/contract.test.ts` (the fragment and its api), `tests/s3.test.ts` (`./backend` registers `s3`, a spec without a connection is refused, S3 errors in one line) and `tests/dom-parser.test.ts`. Mounting runs in `apps/platform-model/test/user-mounts.test.ts`. `pnpm test`.
+`tests/contract.test.ts` (the fragment and its api), `tests/s3.test.ts` (`./backend` registers `s3`, a spec without a connection is refused, S3 errors in one line) and `tests/dom-parser.test.ts`. Mounting runs in `apps/files/tests/user-mounts.test.ts`. `pnpm test`.

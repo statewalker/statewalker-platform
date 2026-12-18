@@ -20,4 +20,4 @@ An application lists it in its catalog; Open With then offers it for a Markdown 
 
 ## Test
 
-`tests/contract.test.ts` (the fragment and its api, its client half in the package) and `tests/markdown.test.ts` (the Markdown round trip: seeded files, what the toolbar makes, an empty document). Choosing it as the editor runs in `apps/platform-model/test/editors.test.ts`. `pnpm test`.
+`tests/contract.test.ts` (the fragment and its api, its client half in the package) and `tests/markdown.test.ts` (the Markdown round trip: seeded files, what the toolbar makes, an empty document). Choosing it as the editor runs in `apps/files/tests/editors.test.ts`. `pnpm test`.
