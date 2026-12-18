@@ -5,18 +5,19 @@ description: "The same application code in a browser tab (CellB), on a server (N
 
 An application on the platform is one Worker: the platform's three Durable Object classes and its
 edge, over the application's catalog of fragments. That Worker runs, unchanged, on every host
-the platform has:
+the platform has. (On Cloudflare the deployment splits it: each fragment with a server half gets a
+Worker of its own, generated from the same code.)
 
 | Host | What runs it | Durable Object storage | Files a mount can use |
 | --- | --- | --- | --- |
 | **Node, in process** | `core.host.node`'s `localHost`: the three objects in one process, for tests and development | `node:sqlite` | SQLite, a directory |
 | **workerd** | `workerd serve`, the open-source Workers runtime, self-hosted | workerd's SQLite | SQLite |
 | **Cloudflare** | Cloudflare Workers; each fragment with a server half is a Worker of its own | Cloudflare's | SQLite |
-| **CellB on Node** and **on Bun** | [CellB](https://cellb.dev/), an isomorphic Durable Objects runtime, in a server process | CellB's SQLite | SQLite, a directory |
+| **CellB on Node** and **on Bun** | [CellB](https://cellb.dev/), a Durable Objects runtime that runs Workers code in Node, Bun and browsers; here in a server process | CellB's SQLite | SQLite, a directory |
 | **A browser tab** | CellB in the page's Dedicated Worker (`core.host.browser`) | SQLite in WebAssembly, in the origin's private file system (OPFS) | SQLite, OPFS, a folder the user picks |
 
 Between peers there is no separate host: any of these hosts can serve its edge to the members of
-an [HTTPeers](https://github.com/statewalker/httpeers) mesh (`core.edge-peers`), and a runtime
+an [HTTPeers](https://github.com/statewalker/httpeers) mesh, a network of peers that reach each other's HTTP servers (`core.edge-peers`, a library outside the core), and a runtime
 admits the peers its `system.peers` fragment lists.
 
 ## One Worker, three entry files
@@ -45,7 +46,7 @@ page:
 - the three Durable Object classes and the methods each answers;
 - the edge: the URLs under `/runtimes/<user>/<name>/`, the JSON API, MCP, OpenAPI, sign-in and
   the token check;
-- access: the same Biscuit tokens, roles and path rules;
+- access: the same tokens (Biscuit, signed tokens their holders can narrow), roles and path rules;
 - the SQLite files backend, inside a fragment's own instance.
 
 **What differs:**

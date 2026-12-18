@@ -18,9 +18,9 @@ Every application runs on three Durable Object classes, the same on every host:
 
 | Object | Named | One per | Holds |
 | --- | --- | --- | --- |
-| **App runtime** | `<user>/<name>`, e.g. `alice/template` | runtime: a user's copy of an application | its configuration (application, mounts, projects, access list, rules), its settings, the view hub's state |
+| **App runtime** | `<user>/<name>`, e.g. `alice/template` | runtime: a user's copy of an application, which they can share with members | its configuration (application, mounts, projects, members, path rules), its settings, the open views' state |
 | **Fragment instance** | `<user>/<name>/<fragment id>` | fragment with a server half, per runtime | the fragment's own data: a key-value store and SQL tables |
-| **Profile** | the user's (or team's) name | user | user settings, the user's runtimes, the sealed vault |
+| **Profile** | the user's (or team's) name | user | user settings, the user's runtimes, the vault (secrets, sealed by the user's page) |
 
 The app runtime is the hub. On each wake it loads the application's fragments, runs their
 contributions (commands, adapters, views, settings) into one registry, and serves every request:
@@ -86,9 +86,9 @@ fragment's instance; `f.setting(…)` and `Views` are the platform's, answered b
 
 Fragments meet in the app runtime, not between objects. A fragment that needs another's feature
 asks the workspace for a typed token, and the runtime answers with whatever fragment provides it
-([Elements](/elements/#between-fragments)). Each Durable Object answers one method,
-`call(method, args)`, and checks it against a fixed list of what the edge, other objects, or a
-debug run may call ([`rpc.ts`](https://github.com/statewalker/statewalker-platform/blob/main/packages/core.app-runtime/src/rpc.ts)).
+([Elements](/elements/#between-fragments)). Every call between objects goes through one RPC method,
+`call(method, args)`, which checks the method against a fixed list of what the edge, other
+objects, or a debug run may call (the edge's are `entry` and `admit`) ([`rpc.ts`](https://github.com/statewalker/statewalker-platform/blob/main/packages/core.app-runtime/src/rpc.ts)).
 
 ## What the platform does, so fragments don't
 

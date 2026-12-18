@@ -11,7 +11,7 @@ a table says which part to write for a new feature.
 | **Core** | ten packages every application needs: the model, access, the app runtime, the edge, the hosts, the page |
 | **Fragment** | a feature: one object made with `defineFragment` |
 | **Application** | a list of fragments, as data; a **catalog** is what a host can run |
-| **Token** | a typed id: an adapter, a command or a view |
+| **Token** | a typed id: of an adapter, a command, or a resource view |
 | **Command** | a function behind a command token, run in the app runtime |
 | **Adapter** | an object a fragment provides for a token, at a level |
 | **Workspace, mount, project, resource** | the handles adapters attach to |
@@ -38,15 +38,16 @@ inline; other languages are a **sidecar**, a fragment of translations only, name
 
 A command token names a command and types it: its arguments, its result, and who may reach it.
 
-- `access`: the level a caller needs, `"read"` or (by default) `"write"`.
+- `access`: what a caller needs, `"read"` or (by default) `"write"` (not to be confused with an adapter's level, below).
 - `expose`: who else may call it. `"agent"` lets an agent's narrowed token run it, `"mcp"` makes
   it a tool on the runtime's MCP server, `"http"` serves it at `commands/<id>`.
 - `input`: a JSON Schema of its arguments, checked for tools and HTTP calls, and shown to agents.
 - `http`: a route of its own, `{ method, path }`, served under the runtime's prefix at
   `http/<fragment id>/<path>`.
 
-Any member of a runtime may run any command their level allows through the JSON API
-(`api/run`); an exposure adds a door, never more access. The runtime describes every door a
+A runtime belongs to its owner, who can share it with members, each with a role. A command's
+`scope` says who called (`scope.caller`), and a command it runs acts for the same caller. Any
+member may run any command their role allows through the JSON API (`api/run`); an exposure adds a door, never more access. The runtime describes every door a
 caller may use in its OpenAPI document, filtered by that caller's token.
 
 ## Workspaces, mounts, projects and resources
@@ -145,8 +146,8 @@ list every provider. The notes fragment's view lists every `NoteActions` provide
 ## Views and A2UI
 
 A view's state lives in the app runtime, as a **view object**: its fields (what the user types),
-its data, and actions. Its fragment describes it once, as A2UI components, the declarative UI
-format agents and pages both read. Every connection to the runtime gets the same surface: two
+its data, and actions. Its fragment describes it once, as A2UI components (text, rows, columns, fields, buttons, lists
+bound to its data), the declarative UI format agents and pages both read. Every connection to the runtime gets the same surface: two
 tabs, a phone, a test, an agent. A field typed in one shows in the others.
 
 ```ts src="fragments/org.statewalker.hello/src/views.ts"
