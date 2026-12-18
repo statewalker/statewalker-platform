@@ -14,12 +14,19 @@
 
 import { AuthError } from "@statewalker/core.access";
 import type { CommandScope } from "@statewalker/core.kernel";
-import { accessOf, openRepository, projectOf, serial } from "@statewalker/fragment.git/repo";
+import {
+  accessOf,
+  type GitProject,
+  openRepository,
+  projectOf,
+  serial,
+} from "@statewalker/fragment.git/repo";
 import { type Git, ResetMode } from "@statewalker/vcs-commands";
 import {
   createFetchHandler,
   createRepositoryFacade,
   createTransportRefStore,
+  type RefStore,
 } from "@statewalker/vcs-transport";
 import type { FilesApi } from "@statewalker/webrun-files";
 import type { ServeRequest, ServeResponse } from "./api.js";
@@ -70,6 +77,73 @@ async function filesOf(files: FilesApi): Promise<string[]> {
   return paths;
 }
 
+/**
+ * Throws unless the caller may take the whole project through a pack (a pack carries whole
+ * trees, and their history: per-path rules cannot hold inside one): `read`, every entry
+ * visible, none hidden (`.git` aside, which git never puts in a tree); `write`, every entry
+ * writable too. Checked when sharing (as the owner, whose token the grant narrows) and at every
+ * exchange (as the grant), since rules change.
+ */
+export async function assertWholeProject(
+  scope: CommandScope,
+  project: GitProject,
+  need: "read" | "write",
+): Promise<void> {
+  const access = accessOf(scope, project);
+  /** Why `path` may not travel in a pack, if it may not. */
+  const why = (path: string) => {
+    const at = path || "itself";
+    if (!access.visible(path))
+      return `${project.name} hides ${at} from its peer: a share sends the whole folder`;
+    if (need === "write" && !access.writable(path))
+      return `${project.name} holds ${at}, which its peer may not write: no push`;
+    return undefined;
+  };
+  const paths = [""];
+  for await (const e of project.files.list("/", { recursive: true })) {
+    const path = e.path.replace(/^\/+/, "");
+    if (path !== ".git" && !path.startsWith(".git/")) paths.push(path);
+  }
+  for (const path of paths) {
+    const reason = why(path);
+    if (reason) throw new AuthError(403, reason);
+  }
+}
+
+/** The ref store receive-pack updates, which first checks every path a pushed commit changes
+ * against what the caller may write: a path they may not write rejects the ref's update, so the
+ * refs stay as they were (the pack's objects are unreachable garbage). */
+function guardedRefs(base: RefStore, git: Git, writable: (path: string) => boolean): RefStore {
+  const check = async (from: string | null | undefined, to: string | null | undefined) => {
+    if (!to) throw new AuthError(403, "A share's refs are not deleted by its peer");
+    const paths = from
+      ? await changedBetween(git, from, to)
+      : (await git.diff().setNewTree(to).call()).flatMap((e) => (e.newPath ? [e.newPath] : []));
+    for (const path of paths)
+      if (path === ".git" || path.startsWith(".git/") || !writable(path))
+        throw new AuthError(403, `The push changes ${path}, which this share may not write`);
+  };
+  return new Proxy(base, {
+    get(target, key) {
+      if (key === "update")
+        return async (name: string, oid: string) => {
+          await check(await target.get(name), oid);
+          return target.update(name, oid);
+        };
+      if (key === "batch" && target.batch)
+        return async (
+          commands: Parameters<NonNullable<RefStore["batch"]>>[0],
+          options?: object,
+        ) => {
+          for (const c of commands) await check(c.old ?? (await target.get(c.name)), c.new);
+          return target.batch?.(commands, options);
+        };
+      const value = Reflect.get(target, key);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+}
+
 export async function serve(
   f: Link,
   scope: CommandScope,
@@ -84,6 +158,7 @@ export async function serve(
   const project = projectOf(scope, share.project);
   accessOf(scope, project).assertGit(receives ? "write" : "read");
   return serial(scope.workspace, project.root, async () => {
+    await assertWholeProject(scope, project, receives ? "write" : "read");
     let git = await openRepository(project.files, project.name);
     try {
       await commitPending(git, `Changes in ${share.project}`);
@@ -93,7 +168,13 @@ export async function serve(
       const handler = createFetchHandler({
         resolveRepository: async () => ({
           repository: createRepositoryFacade({ history }),
-          refStore: createTransportRefStore(history.refs),
+          refStore: receives
+            ? guardedRefs(
+                createTransportRefStore(history.refs),
+                git,
+                accessOf(scope, project).writable,
+              )
+            : createTransportRefStore(history.refs),
         }),
       });
       const query = new URLSearchParams(request.query ?? {}).toString();
