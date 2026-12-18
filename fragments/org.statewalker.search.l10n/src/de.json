@@ -1,0 +1,14 @@
+{
+  "error.query": "Nichts zu suchen",
+  "error.under": "Dort gibt es nichts zu durchsuchen",
+  "menus.view.org.statewalker.search/show": "Suche",
+  "view.empty": "Geben Sie Wörter ein, um sie in den Dateien der Projekte zu finden.",
+  "view.lines": "Zeilen {start}–{end}",
+  "view.none": "Keine Treffer.",
+  "view.open": "Öffnen",
+  "view.query": "Die Projekte durchsuchen",
+  "view.search": "Suchen",
+  "view.searching": "Suche läuft…",
+  "view.title": "Suche",
+  "view.under": "In einem Ordner (resource://…), überall wenn leer"
+}

@@ -76,6 +76,10 @@ catalog:
   # entries above. playwright-core and workerd are pinned exactly: each fixes the binary it drives.
   "@embedpdf/snippet": ^2.15.1
   "@statewalker/db-sqlite-do": ^0.1.4
+  # the search fragment (statewalker-root#862): statewalker-search's indexer on SQLite (FTS5)
+  "@statewalker/indexer-api": ^0.1.5
+  "@statewalker/indexer-fulltext": ^0.1.6
+  "@statewalker/indexer-sqlite": ^0.4.0
   "@statewalker/httpeers-access": ^0.2.0
   "@statewalker/httpeers-bridge": ^0.5.0
   "@statewalker/httpeers-core": ^0.1.4
