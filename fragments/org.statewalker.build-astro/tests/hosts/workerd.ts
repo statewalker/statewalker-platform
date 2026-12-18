@@ -2,7 +2,8 @@
 // `entry` bundled by Rolldown as the platform's builds do (one module, packages resolved as a
 // browser does), served by `workerd serve` with Durable Objects on disk, and driven over HTTP
 // through the edge as on any host. `restart` stops the process and starts another over the same
-// disk: every object sleeps. `modules` are other modules of the Worker (a WASM module).
+// disk: every object sleeps. `wasm` are other modules of the Worker (a WASM module); `loader`
+// binds a Worker Loader as LOADER (statewalker-platform#413).
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -41,6 +42,7 @@ export async function startWorkerd(
   entry: string,
   name: string,
   wasm: Record<string, string> = {},
+  { loader = false }: { loader?: boolean } = {},
 ): Promise<Workerd> {
   const dir = mkdtempSync(join(tmpdir(), `${name}-workerd-`));
   const build = await rolldown({
@@ -69,7 +71,7 @@ export async function startWorkerd(
     `using Workerd = import "/workerd/workerd.capnp";
 const config :Workerd.Config = (
   services = [ (name = "app", worker = .app), (name = "disk", disk = (path = "${join(dir, "data")}", writable = true)),
-               (name = "internet", network = (allow = ["public", "private", "local"])) ],
+               (name = "internet", network = (allow = ["public", "private", "local"], tlsOptions = (trustBrowserCas = true))) ],
   sockets = [ (name = "http", address = "127.0.0.1:${port}", http = (), service = "app") ],
 );
 const app :Workerd.Worker = (
@@ -82,17 +84,31 @@ const app :Workerd.Worker = (
                (name = "PROFILE", durableObjectNamespace = "ProfileDO"),
                (name = "AUTH_PUBLIC_KEY", text = "${hex(keys.publicKey)}"),
                (name = "AUTH_SECRET_KEY", text = "${hex(keys.secretKey)}"),
-               (name = "AUTH_DEV", text = "1") ],
+               (name = "AUTH_DEV", text = "1")${
+                 loader
+                   ? `,
+               (name = "LOADER", workerLoader = ())`
+                   : ""
+               } ],
 );
 `,
   );
   const base = `http://127.0.0.1:${port}`;
   let proc: ChildProcess | undefined;
   const up = async () => {
-    proc = spawn(require.resolve("workerd/bin/workerd"), ["serve", join(dir, "config.capnp")], {
-      stdio: ["ignore", "ignore", "inherit"],
-      detached: true,
-    });
+    proc = spawn(
+      require.resolve("workerd/bin/workerd"),
+      [
+        "serve",
+        // workerd's Worker Loader is experimental
+        ...(loader ? ["--experimental"] : []),
+        join(dir, "config.capnp"),
+      ],
+      {
+        stdio: ["ignore", "ignore", "inherit"],
+        detached: true,
+      },
+    );
     for (let i = 0; i < 300; i++) {
       try {
         await fetch(`${base}/`);
