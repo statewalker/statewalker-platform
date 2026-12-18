@@ -82,7 +82,7 @@ export function fragmentWorker(fragment: AnyFragment): FragmentWorker {
     }
   }
 
-  const PINNED = ["invoke", "jobReport", "jobRead", "jobCancel"];
+  const PINNED = ["invoke", "jobReport", "jobRead", "jobCancel", "jobStep"];
   class FragmentEntrypoint extends WorkerEntrypoint<FragmentEnv> implements FragmentService {
     async call(name: string, method: string, args: unknown[] = []) {
       const runtime = runtimeOf(name, fragment.id);

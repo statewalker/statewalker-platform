@@ -5,8 +5,8 @@
 // `openWorkflowEvent`): it runs that fragment's declared class, with the params and the id the
 // fragment knows, and gives it the platform's `WorkflowEnv`: its app runtime, and its fragment's
 // own server methods on that runtime's instance, called as the runtime's own work. An instance
-// started as a job (`ctx.jobs`) runs through `jobRun` (jobs.ts): `env.job`, and steps that stop
-// once it is cancelled.
+// started as a job (`ctx.jobs`) runs through `jobRun` (jobs.ts): `env.job`, steps that stop
+// once it is cancelled, and `env.runtime`, the fragment's steps in its app runtime.
 
 import {
   type Catalog,
@@ -67,8 +67,12 @@ export async function runFragmentWorkflow(
     instance.call("jobReport", [appRuntime, fragment, id, r] as never) as Promise<{
       cancelled: boolean;
     }>;
+  // its steps in the app runtime (the fragment's `steps`, statewalker/statewalker-root#882),
+  // through its instance, which the host pins to this runtime and fragment
+  const runtime = (method: string, ...args: unknown[]) =>
+    instance.call("jobStep", [appRuntime, fragment, id, method, args] as never) as Promise<unknown>;
   return jobRun(id, report, step, (job, steps) =>
-    new Flow(ctx, { ...env, job }).run(opened.event, steps),
+    new Flow(ctx, { ...env, job, runtime }).run(opened.event, steps),
   );
 }
 

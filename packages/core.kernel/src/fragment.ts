@@ -288,6 +288,23 @@ export interface FragmentLink<S = ServerMethods, St extends SettingValues = Sett
   on(listener: (event: unknown) => void): () => void;
 }
 
+/** The job a runtime step serves (`Fragment.steps`): its id, and who started it ("" for the
+ * runtime's own work) and for which agent. */
+export interface StepJob {
+  id: string;
+  starter: string;
+  agent?: string;
+}
+
+/** What a runtime step runs against: the runtime's own scope, and its job. */
+export interface StepScope extends CommandScope {
+  job: StepJob;
+}
+
+/** A fragment's runtime steps (`Fragment.steps`): arguments and results must be cloneable. */
+// biome-ignore lint/suspicious/noExplicitAny: a step's own parameters are checked where it is written
+export type StepMethods = Record<string, (scope: StepScope, ...args: any[]) => unknown>;
+
 /** What a command runs against. */
 export interface CommandScope {
   workspace: Workspace;
@@ -594,6 +611,13 @@ export interface Fragment<
    * runtime's job changes, statewalker/statewalker-root#880). Returns what stops it, called when
    * that workspace is replaced. */
   start?: (scope: CommandScope, f: FragmentLink<S, St>) => (() => void) | undefined;
+  /** What its jobs' steps run in the app runtime, by name (statewalker/statewalker-root#882): a
+   * Workflow it started as a job (`ctx.jobs`) calls `this.env.runtime(name, ...args)` from a
+   * step, and the runtime runs `steps[name]` on the workspace it has assembled (waking it if it
+   * slept), as the runtime's own work (`scope.caller` is undefined), told the job it serves.
+   * For long work that needs the runtime half (projects, mounts, other fragments' adapters):
+   * each step one piece of it, so a run that restarts goes on from its last completed step. */
+  steps?: StepMethods;
   /** The page side: a module (built from the fragment's folder) and the components it defines.
    * `entries`: other modules of the page side, name -> source (as `source`), built beside it and
    * served at `fragments/<id>/<name>.js`: a page an iframe loads (a sandbox's runtime). */

@@ -1327,6 +1327,31 @@ export class RuntimeCell {
     });
   }
 
+  /** A step of job `id`'s run calls its fragment's runtime step `method` (`Fragment.steps`,
+   * statewalker/statewalker-root#882), through that fragment's instance: run on the workspace
+   * assembled now, as the runtime's own work, told the job. Refused for a job the index does not
+   * hold, of another fragment, or that has ended, and for a step the fragment does not have. */
+  async jobStep(fragment: string, id: string, method: string, args: unknown[] = []) {
+    await this.#ready();
+    const workspace = this.#ws;
+    const job = this.#jobs.get(String(id));
+    if (!job || job.fragment !== fragment)
+      throw new Error(`No job ${String(id)} of "${String(fragment)}" in ${this.config.id}`);
+    if (job.ended !== undefined) throw new Error(`Job ${job.id} has ended`);
+    const steps = this.#catalog.fragments.get(fragment)?.steps;
+    const fn = Object.hasOwn(steps ?? {}, String(method)) ? steps?.[String(method)] : undefined;
+    if (typeof fn !== "function" || !this.fragmentIds().includes(fragment))
+      throw new Error(`"${fragment}" has no runtime step "${String(method)}"`);
+    return await fn(
+      {
+        workspace,
+        runtime: this.#runtime,
+        job: { id: job.id, starter: job.starter, ...(job.agent ? { agent: job.agent } : {}) },
+      },
+      ...(Array.isArray(args) ? args : []),
+    );
+  }
+
   /** Who acts on a job: undefined for the runtime's own work. */
   #jobCaller(caller: string | undefined): JobCaller | undefined {
     return caller ? this.principal(caller) : undefined;

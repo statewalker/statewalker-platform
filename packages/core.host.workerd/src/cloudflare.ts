@@ -89,6 +89,7 @@ export const RUNTIME_SERVICE_METHODS: readonly string[] = [
   "instanceEvent",
   "jobStarted",
   "jobUpdate",
+  "jobStep",
 ];
 
 /** What the app runtime Worker's entrypoint answers a fragment Worker (worker.ts). */
