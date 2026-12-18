@@ -96,6 +96,20 @@ export type ParsedUri =
   | { kind: "resource"; host: string; path: string }
   | { kind: "view"; host: string; path: string; view: string; params: Record<string, string> };
 
+/** A decoded path without empty or `.` segments and with `..` resolved; throws for a climb above
+ * the root, which opens nothing. */
+function normalisePath(decoded: string, uri: string): string {
+  const segments: string[] = [];
+  for (const segment of decoded.split("/")) {
+    if (!segment || segment === ".") continue;
+    if (segment === "..") {
+      if (!segments.length) throw new Error(`Not a resource URI: ${uri}`);
+      segments.pop();
+    } else segments.push(segment);
+  }
+  return segments.join("/");
+}
+
 /**
  * workspace://alice/notes · mount://notes · project://site · resource://notes/docs/a.md ·
  * resource+html://notes/docs/a.md?w=320
@@ -108,7 +122,9 @@ export function parseUri(uri: string): ParsedUri {
   if (scheme === "project") return { kind: "project", project: decodeURIComponent(url.hostname) };
   if (scheme === "resource") {
     // A name may hold spaces ("a copy.md"): the URL parser escapes them, the path keeps them.
-    const path = decodeURIComponent(url.pathname.slice(1));
+    // The decoded path is normalised before it is routed to a mount, as core.access' `resourceOf`
+    // and the files layer name it (#241): empty and `.` segments dropped, `..` resolved.
+    const path = normalisePath(decodeURIComponent(url.pathname), uri);
     return view
       ? {
           kind: "view",

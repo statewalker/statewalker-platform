@@ -79,3 +79,26 @@ test("one release: a project never takes a mount's name, so project://<mount> st
   expect(ws.projects().map((p) => p.name)).toEqual(["notes-2"]);
   expect(ws.resolve("project://notes")).toBe(ws.mount("notes"));
 });
+
+test("a non-canonical resource URI is normalised before it is routed to a mount (#241)", () => {
+  // `team` is mounted inside `cloud`: its folder in cloud's own storage is shadowed, reached by no
+  // canonical URI, so neither `//` nor an encoded `..` may route there.
+  const ws = new Workspace({
+    id: "a/w",
+    registry: new Registry(),
+    mounts: ["cloud", { name: "team", mountPoint: "cloud/team" }],
+  });
+  for (const uri of [
+    "resource://cloud//team/s",
+    "resource://cloud/x%2F..%2Fteam%2Fs",
+    "resource://cloud/./team/s",
+  ]) {
+    expect(parseUri(uri)).toEqual({ kind: "resource", host: "cloud", path: "team/s" });
+    const r = ws.resource(uri);
+    expect(r.mount.name).toBe("team");
+    expect(r.uri).toBe("resource://cloud/team/s");
+  }
+  expect(parseUri("resource+html://cloud//a/./b.md?w=1")).toMatchObject({ path: "a/b.md" });
+  // a climb above the mount's root opens nothing
+  expect(() => parseUri("resource://cloud/a%2F..%2F..%2Fx")).toThrow();
+});
