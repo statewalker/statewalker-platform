@@ -6,11 +6,12 @@
 
 import type { AnyFragment, Application } from "@statewalker/core.kernel";
 import search from "@statewalker/fragment.search";
+// by its package name: node runs tests/hosts/ without a TypeScript resolver (its build, dist/)
+import wiki from "@statewalker/fragment.wiki";
 import files from "@statewalker/system.files";
 import jobs from "@statewalker/system.jobs";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
-import wiki from "../src/index.js";
 
 export const wikiTestApp: Application = {
   id: "org.statewalker.wiki.tests",

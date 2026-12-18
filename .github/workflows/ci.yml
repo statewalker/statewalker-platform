@@ -40,7 +40,9 @@ jobs:
   # A fragment's own test application runs in the same matrix from its folder (`dir`), its
   # packages built for `package`, by its `script`: the FSM process engine's conformance scenarios
   # against the fsm-process fragment's server half on each host (statewalker-root#790,
-  # fragments/org.statewalker.fsm-process/tests/conformance/).
+  # fragments/org.statewalker.fsm-process/tests/conformance/); the wiki's background re-index as a
+  # job (statewalker-root#883, fragments/org.statewalker.wiki/tests/hosts/), whose test application
+  # imports the fragment itself by its package: `self` builds it too.
   apps:
     name: ${{ matrix.app }} (${{ matrix.host }})
     runs-on: ubuntu-latest
@@ -90,6 +92,12 @@ jobs:
           - { app: fsm-process conformance, host: cellb, dir: fragments/org.statewalker.fsm-process, package: "@statewalker/fragment.fsm-process", script: tests/conformance/run.ts }
           - { app: fsm-process conformance, host: bun, dir: fragments/org.statewalker.fsm-process, package: "@statewalker/fragment.fsm-process", script: tests/conformance/run.ts }
           - { app: fsm-process conformance, host: browser, dir: fragments/org.statewalker.fsm-process, package: "@statewalker/fragment.fsm-process", script: tests/conformance/run.ts }
+          - { app: wiki re-index, host: node, dir: fragments/org.statewalker.wiki, package: "@statewalker/fragment.wiki", self: true, script: tests/hosts/run.ts }
+          - { app: wiki re-index, host: workerd, dir: fragments/org.statewalker.wiki, package: "@statewalker/fragment.wiki", self: true, script: tests/hosts/run.ts }
+          - { app: wiki re-index, host: cellb, dir: fragments/org.statewalker.wiki, package: "@statewalker/fragment.wiki", self: true, script: tests/hosts/run.ts }
+          - { app: wiki re-index, host: bun, dir: fragments/org.statewalker.wiki, package: "@statewalker/fragment.wiki", self: true, script: tests/hosts/run.ts }
+          - { app: wiki re-index, host: browser, dir: fragments/org.statewalker.wiki, package: "@statewalker/fragment.wiki", self: true, script: tests/hosts/run.ts }
+          - { app: wiki re-index, host: cloudflare, dir: fragments/org.statewalker.wiki, package: "@statewalker/fragment.wiki", self: true, script: tests/hosts/run.ts }
     defaults:
       run:
         working-directory: ${{ matrix.dir || format('apps/{0}', matrix.app) }}
@@ -108,7 +116,7 @@ jobs:
 
       # the workspace packages it imports run from their dist/
       - name: Build its packages
-        run: pnpm --filter "${{ matrix.package || format('@statewalker/{0}.app', matrix.app) }}^..." run build
+        run: pnpm --filter "${{ matrix.package || format('@statewalker/{0}.app', matrix.app) }}${{ matrix.self && '...' || '^...' }}" run build
 
       - name: Chromium
         if: matrix.host == 'browser' || matrix.chromium
