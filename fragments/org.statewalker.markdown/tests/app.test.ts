@@ -40,6 +40,17 @@ test("a note's outline and its HTML rendition follow its writes", async () => {
   expect(html).toMatch(/<h1[^>]*>Plan<\/h1>/);
   expect(html).toMatch(/<h2[^>]*>Steps<\/h2>/);
   expect(html).toMatch(/<p>Some text\.<\/p>/);
+  // lists, code fences and block quotes as HTML, raw HTML in a note as text (#358)
+  await run(WriteFile, {
+    uri: NOTE,
+    text: "# Plan\n\n- one\n- two\n\n1. first\n2. second\n\n> quoted\n\n```\nlet x = 1;\n```\n\n<b>raw</b>\n",
+  });
+  const blocks = await open(HTML);
+  expect(blocks).toMatch(/<ul>\s*<li>one<\/li>\s*<li>two<\/li>\s*<\/ul>/);
+  expect(blocks).toMatch(/<ol>\s*<li>first<\/li>\s*<li>second<\/li>\s*<\/ol>/);
+  expect(blocks).toMatch(/<blockquote>\s*<p>quoted<\/p>\s*<\/blockquote>/);
+  expect(blocks).toMatch(/<pre><code>let x = 1;\s*<\/code><\/pre>/);
+  expect(blocks).not.toContain("<b>raw</b>");
 
   await run(WriteFile, { uri: NOTE, text: "# Plan B\n" });
   expect(await run(OutlineOf, { uri: NOTE })).toEqual([{ level: 1, text: "Plan B" }]);
