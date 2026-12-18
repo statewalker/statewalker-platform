@@ -72,6 +72,8 @@ export type Describe = (
   project: Project,
   found: Found,
   fields: ProjectManifest,
+  /** Who it is for: natures are detected over what they see. */
+  caller?: string,
 ) => Promise<{ natures: string[]; missing: string[] }>;
 
 const plain: Describe = async (_project, _found, fields) => ({
@@ -182,7 +184,7 @@ export class Finder implements ProjectsApi {
       name,
       declared: !!found.declared,
       ...(manifest ? { manifest } : {}),
-      ...(await this.#describe(mount, found, fields)),
+      ...(await this.#describe(mount, found, fields, caller)),
       settings,
     };
   }

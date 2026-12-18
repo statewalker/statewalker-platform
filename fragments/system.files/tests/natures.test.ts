@@ -136,3 +136,21 @@ test("the natures offered for a folder come from what the caller sees", async ()
     [],
   );
 });
+
+test("a project's natures are detected over what its caller sees", async () => {
+  const { h, run, request, api } = await setup();
+  await api("share", "bob", "editor");
+  await api("setRules", [
+    { path: "resource://notes/app/package.json", mode: "hidden", user: "bob" },
+  ]);
+  const bob = await h.login("bob");
+  await run(WriteFile, manifest("resource://notes/app", { name: "A" }));
+  await run(WriteFile, { uri: "resource://notes/app/package.json", text: "{}" });
+  expect((await run(Projects, {})).projects[0]?.natures).toEqual(["org.example.web"]);
+  expect((await request(Projects, {}, bob)).value?.projects[0]?.natures).toEqual([]);
+  expect(
+    (await request(ProjectOf, { uri: "resource://notes/app" }, bob)).value?.project?.natures,
+  ).toEqual([]);
+  // the owner's detection is not changed by bob's
+  expect((await run(Projects, {})).projects[0]?.natures).toEqual(["org.example.web"]);
+});
