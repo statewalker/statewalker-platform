@@ -29,8 +29,9 @@ same views on a library of example processes.
 Both applications are the workbench, its language and the fragment
 [`org.statewalker.fsm-process`](../../fragments/org.statewalker.fsm-process), which runs
 statewalker-fsm's engine in its instance: the process library, the Start form, the runs and each
-run as workbench views opened per member, the engine's acts granted by their level, and the
-debugger's panels as workbench views. `processExamplesApp` (`org.statewalker.app.process-examples`)
+run as workbench views opened per member, each open request as a view of its addressee's
+announced by a notification, the engine's acts granted by their level, and the debugger's panels
+as workbench views. `processExamplesApp` (`org.statewalker.app.process-examples`)
 sets the fragment's `library` setting to `examples`: fsm.process's example processes (Expense,
 LeaveRequest, TeamPoll, Trip, Summarize, Triage, DocSite and the children they spawn), their agent
 states played by their scripted stand-ins; DocSite's registered run is imported with `import-run`.
@@ -41,7 +42,9 @@ Each application's page opens on the runs and the process library.
 [at start](tests/screenshots/1-start.png), [in use](tests/screenshots/2-in-use.png) (a review
 started from its form, its run's view with the request),
 [the debugger](tests/screenshots/3-debugger.png) (a running review's Run control) and
-[at phone width](tests/screenshots/4-phone.png). Every view is a view object of the runtime, drawn
+[at phone width](tests/screenshots/4-phone.png), and a run's request as a view of its own with
+its notification, [on a desk](tests/screenshots/5-request.png) and
+[on a phone](tests/screenshots/6-request-phone.png). Every view is a view object of the runtime, drawn
 from its data model by the fragment's client half with the shadcn kit (the Start form from A2UI's
 basic catalog). One gap is filed as statewalker/statewalker-platform#356: the debugger's ten
 panels open as tabs of one group, overflowing its tab strip.
