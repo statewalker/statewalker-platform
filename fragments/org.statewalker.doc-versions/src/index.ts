@@ -32,7 +32,6 @@ export default defineFragment({
         level: "resource",
         mime,
         extensions,
-        title: format.title,
         create: () => format,
       }),
     ),
