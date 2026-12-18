@@ -1367,6 +1367,7 @@ export class RuntimeCell {
           job.fragment,
           job.workflow,
           job.id,
+          job.status === "waiting" || job.status === "queued",
         ]);
         if (done === "cancelled") this.#jobs.update(job.id, { status: "cancelled" });
         return this.#jobs.get(job.id) ?? job;

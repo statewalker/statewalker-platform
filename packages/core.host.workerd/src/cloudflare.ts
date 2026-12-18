@@ -79,8 +79,14 @@ export const FRAGMENT_ENTRYPOINT = "FragmentEntrypoint";
 export const RUNTIME_ENTRYPOINT = "RuntimeEntrypoint";
 
 /** The app runtime methods a fragment Worker reaches over its binding back: those an instance
- * calls on every host (fragment-cell.ts), and no other. */
-export const RUNTIME_SERVICE_METHODS: readonly string[] = ["accessCheck", "instanceEvent"];
+ * calls on every host (fragment-cell.ts), and no other: its access checks, its events, and its
+ * jobs' start and reports to the runtime's job index (statewalker/statewalker-root#880). */
+export const RUNTIME_SERVICE_METHODS: readonly string[] = [
+  "accessCheck",
+  "instanceEvent",
+  "jobStarted",
+  "jobUpdate",
+];
 
 /** What the app runtime Worker's entrypoint answers a fragment Worker (worker.ts). */
 export interface RuntimeService {
