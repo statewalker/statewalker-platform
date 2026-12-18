@@ -20,6 +20,10 @@ on:
       - "packages/*/README.md"
       - "packages-react/*/README.md"
       - "fragments/*/README.md"
+      # Pages show code from main with `src=` fences (a missing file fails the build), from the
+      # fragments' and the React packages' sources.
+      - "fragments/*/src/**"
+      - "packages-react/*/src/**"
       - "fragments/README.md"
       - "apps/*/README.md"
       - "apps/README.md"
