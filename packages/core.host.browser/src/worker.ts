@@ -43,6 +43,12 @@ export interface BrowserHostOptions {
   attempts?: number;
   /** The worker's scope; `self` by default. */
   scope?: WorkerScope;
+  /**
+   * Runs once the Worker answers, before the page is told it is ready: given the Worker's fetch
+   * and its gateway key (`AUTH_SECRET_KEY`), what this tab adds around it, such as a mesh
+   * (`./mesh`'s `joinBrowserMesh`, statewalker-platform#369). A failure is the host's.
+   */
+  onStart?(host: { fetch(request: Request): Promise<Response>; secret: string }): Promise<void>;
 }
 
 interface Socket {
@@ -167,6 +173,10 @@ export async function serveBrowserHost(options: BrowserHostOptions): Promise<voi
         [bytes],
       );
     };
+    await options.onStart?.({
+      fetch: async (request) => (await runtime.fetch(request)) as Response,
+      secret: hex(keys.secretKey),
+    });
     scope.postMessage({ ready: true });
   } catch (e) {
     scope.postMessage({ failed: String((e as Error)?.stack ?? e) });
