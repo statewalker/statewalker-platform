@@ -508,6 +508,29 @@ export async function processesPageChecks(browser: Browser, origin: string, shot
       .filter({ hasText: "live, paused" });
     await live.waitFor();
     await live.getByRole("button", { name: "Step into" }).click();
+    // the ten panels in an arrangement (#356): four groups of the main area, none holding more
+    // than three of the run's panels (the definition's debugger beside them, in the same
+    // groups), the run's control and its data in view together
+    const groups = await page.evaluate(() =>
+      [...document.querySelectorAll(".dv-groupview")]
+        .map(
+          (g) =>
+            [...g.querySelectorAll(".dv-tab")].filter((t) =>
+              / · Steps \S/.test(t.textContent ?? ""),
+            ).length,
+        )
+        .filter((n) => n > 0),
+    );
+    assert.equal(groups.length, 4, `the debugger's groups: ${groups}`);
+    assert.ok(Math.max(...groups) <= 3, `a group of more than three panels: ${groups}`);
+    await page
+      .getByRole("region", { name: /^(Data|Watches)$/ })
+      .first()
+      .waitFor();
+    assert.ok(await live.isVisible(), "the run control is hidden behind the data");
+    console.log(
+      `   the debugger's panels in four groups (${groups.join(", ")}), control and data in view`,
+    );
     // each panel is a tab of its own: the Data panel's to the front
     await page
       .locator(".dv-tab")

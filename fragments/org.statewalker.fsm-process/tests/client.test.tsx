@@ -279,6 +279,23 @@ it("registers a component per debugger panel, and places the debugger's views", 
     expect(component).toHaveBeenCalledWith(name, expect.any(Function));
   const infos = surface.mock.calls.map((c) => c[0]);
   expect(infos.filter((i) => i.match(`${viewPrefixes.debug}alice-run-r1-toolbar`))).toHaveLength(1);
+  // the ten panels in four groups of the main area, never one tab strip (#356): the run's control
+  // beside the editors, the timeline below it, the run tree and chart below the editors, the
+  // data beside them
+  const groupOf = (panel: string) =>
+    infos.find((i) => i.match(`${viewPrefixes.debug}alice-run-r1-${panel}`))?.group;
+  const groups = Object.keys(DEBUGGER_PANELS).map((p) => groupOf(p)?.id);
+  expect(groups.every(Boolean)).toBe(true);
+  expect(new Set(groups).size).toBe(4);
+  for (const id of new Set(groups)) expect(groups.filter((g) => g === id).length).toBeLessThan(4);
+  expect(groupOf("toolbar")).toMatchObject({ direction: "right" });
+  expect(groupOf("timeline")).toMatchObject({ from: groupOf("toolbar")?.id, direction: "below" });
+  expect(groupOf("tree")).toMatchObject({ direction: "below" });
+  expect(groupOf("data")).toMatchObject({ from: groupOf("tree")?.id, direction: "right" });
+  // a definition's debugger too
+  expect(infos.find((i) => i.match(`${viewPrefixes.debug}alice-def-greet-chart`))?.group).toEqual(
+    groupOf("chart"),
+  );
 });
 
 it("RunToolbar: live and paused, its acts run the contract's actions", () => {

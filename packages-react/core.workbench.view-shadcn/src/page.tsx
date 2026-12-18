@@ -76,7 +76,14 @@ import {
 import { createRoot } from "react-dom/client";
 import { pageRegistry } from "./components.js";
 import { openLayout } from "./layout.js";
-import { type DeviceMode, deviceMode, layouts, pruneLayout, stackFront } from "./layouts.js";
+import {
+  type DeviceMode,
+  deviceMode,
+  layouts,
+  placeOf,
+  pruneLayout,
+  stackFront,
+} from "./layouts.js";
 import { pageItems, pageSurfaces } from "./surfaces.js";
 import { VaultDialog } from "./vault.js";
 import {
@@ -268,26 +275,19 @@ function Dock({
     }
     for (const id of ids) {
       if (api.getPanel(id)) continue;
-      const editor = api.panels.find((p) => zoneOf(p.id) === "main");
       const homeId = pageSurfaces.home();
       const home = homeId ? api.getPanel(homeId) : undefined;
-      // another side view goes under the last one, in the side column
-      const lastSide = api.panels.filter((p) => zoneOf(p.id) === "side").pop();
       const zone = zoneOf(id);
       const info = pageSurfaces.info(id);
-      const position =
-        zone === "side"
-          ? info?.home || !lastSide
-            ? editor && { referencePanel: editor.id, direction: "left" as const }
-            : { referencePanel: lastSide.id, direction: "below" as const }
-          : zone === "aside"
-            ? (editor ?? home) && {
-                referencePanel: (editor ?? home)?.id as string,
-                direction: "right" as const,
-              }
-            : editor
-              ? { referencePanel: editor.id, direction: "within" as const }
-              : home && { referencePanel: home.id, direction: "right" as const };
+      const groupOf = (panel: string) =>
+        zoneOf(panel) === "main" ? pageSurfaces.info(panel)?.group?.id : undefined;
+      const placed = api.panels.map((p) => ({
+        id: p.id,
+        zone: zoneOf(p.id),
+        group: groupOf(p.id),
+      }));
+      const editor = placed.find((p) => p.zone === "main" && !p.group);
+      const position = placeOf(id, zone, zone === "main" ? info?.group : undefined, placed, homeId);
       api.addPanel({
         id,
         component: "surface",
