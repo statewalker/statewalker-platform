@@ -63,6 +63,12 @@ catalog:
   "@codemirror/lang-json": ^6.0.2
   "@codemirror/language": ^6.13.1
   "@codemirror/search": ^6.7.3
+  # the TypeScript fragment's editor: completions, diagnostics and hover (statewalker-root#860)
+  "@codemirror/autocomplete": ^6.20.4
+  "@codemirror/lint": ^6.9.8
+  # the TypeScript fragment's language service: TypeScript's JavaScript API (the last line that has
+  # one; `typescript` above is the native compiler, which has no language service to import)
+  typescript-js: npm:typescript@^6.0.3
   "@lezer/highlight": ^1.2.5
   "@portabletext/editor": ^8.3.0
   "@portabletext/markdown": ^2.9.7
