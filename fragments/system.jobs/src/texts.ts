@@ -1,0 +1,35 @@
+// The texts of the Jobs views (their `labels`, in the interface language) and of the starter's
+// notification, in English: every other language is in the sidecar (system.jobs.l10n).
+
+export const TEXTS: Record<string, string> = {
+  "view.title": "Jobs",
+  "view.refresh": "Refresh",
+  "view.empty": "No jobs yet.",
+  "jobs.title": "Title",
+  "jobs.status": "Status",
+  "jobs.progress": "Progress",
+  "jobs.started": "Started",
+  "jobs.starter": "Started by",
+  "jobs.open": "Open",
+  "jobs.cancel": "Cancel",
+  "jobs.agent": "by {agent}",
+  "job.log": "Log",
+  "job.nolog": "Nothing logged yet.",
+  "job.result": "Result",
+  "job.error": "Error",
+  "job.cancelling": "Cancelling…",
+  "status.queued": "Queued",
+  "status.running": "Running",
+  "status.waiting": "Waiting",
+  "status.complete": "Done",
+  "status.errored": "Failed",
+  "status.cancelled": "Cancelled",
+};
+
+/** The starter's notification when a job ends, by how it ended. */
+export const ENDED: Record<string, string> = {
+  "notify.complete": "Job “{title}” is done",
+  "notify.errored": "Job “{title}” failed: {error}",
+  "notify.cancelled": "Job “{title}” was cancelled",
+  "notify.open": "Open",
+};
