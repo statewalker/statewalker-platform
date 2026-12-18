@@ -5,6 +5,7 @@
 import { AuthError } from "@statewalker/core.access";
 import { Access, type CommandScope, command, toBase64 } from "@statewalker/core.kernel";
 import { FileContent } from "@statewalker/system.files/api";
+import { tryReadFile } from "@statewalker/webrun-files";
 import {
   CompareVersions,
   DownloadVersion,
@@ -245,7 +246,17 @@ export const commands = (f: Link) => {
       RestoreVersion,
       async (scope, { uri, id }) => {
         const doc = documentOf(scope, uri, "write");
-        const now = await currentParts(doc).catch(() => undefined);
+        // the present state is saved first; a file there that cannot be taken apart (damaged,
+        // too large) is refused, never overwritten: nothing would keep it
+        const { files, path } = doc.resource.require(FileContent);
+        const present = await tryReadFile(files, path);
+        const now = present
+          ? await doc.format.decompose(present).catch(() => {
+              throw new Error(
+                `${doc.name} as it is now cannot be taken apart, so it cannot be saved before a restore: keep a copy of it, then remove it, and restore`,
+              );
+            })
+          : undefined;
         const author = authorOf(scope);
         const keep = await keepOf(f, scope.workspace);
         return withStore(storage, doc, false, async (s) => {
