@@ -155,4 +155,12 @@ test("the Cloudflare configurations declare a fragment's Workflows in its Worker
       workflows: { [exporter.id]: [{ binding: "X", name: "a b", className: "X" }] },
     }),
   ).toThrow(/Workflow name/);
+  // nor one whose binding the Worker has already (its instances, its Worker Loader)
+  expect(() =>
+    cloudflareConfig(newCatalog([], [builder]), {
+      prefix: "pm",
+      compatibilityDate: "2026-11-01",
+      workflows: { [builder.id]: [{ binding: "LOADER", name: "x", className: "X" }] },
+    }),
+  ).toThrow(/binding "LOADER" is taken/);
 });

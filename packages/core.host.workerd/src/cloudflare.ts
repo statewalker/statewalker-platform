@@ -142,7 +142,7 @@ export function cloudflareConfig(catalog: Catalog, options: CloudflareOptions): 
       const declared = workflows[f.id] ?? [];
       if (declared.length) {
         const named = declared.map((w) => ({ ...w, name: `${name}-${w.name}` }));
-        checkWorkflows(named, ["INSTANCE"]);
+        checkWorkflows(named, ["INSTANCE", ...(f.bindings?.loader ? ["LOADER"] : [])]);
         config.workflows = named.map((w) => ({
           binding: w.binding,
           name: w.name,
