@@ -169,9 +169,11 @@ application (its fragments only, driven through the edge), which the fragments' 
 
 **Meaning.** The Worker hosts (workerd, CellB on Node and in the browser, Cloudflare): the app
 runtime's Worker with its three Durable Object classes and the edge as its fetch, one fragment's
-Worker on Cloudflare, and the deployment's wrangler configurations generated from the catalog.
+Worker on Cloudflare, the config `workerd serve` runs a Worker from (workerd's Workflows engine
+for its Workflows, statewalker/statewalker-root#877), and the deployment's wrangler configurations
+generated from the catalog (a fragment's Workflows in its Worker).
 
-**Provides.** `.`: `cloudflareConfig`, `fragmentsOverServices`, `fragmentBinding`, `workerNameOf`,
+**Provides.** `.`: `workerdConfig`, `checkWorkflows`, `RUNTIME_DURABLE_OBJECTS`, `cloudflareConfig`, `fragmentsOverServices`, `fragmentBinding`, `workerNameOf`,
 `runtimeOf`, `cellEnv`, `FRAGMENT_ENTRYPOINT`. `./worker`: `runtimeWorker(catalog)`,
 `fragmentWorker(fragment)`.
 **Requires.** `core.app-runtime`, `core.edge`, `core.kernel`, `core.access`; `db-sqlite-do`;

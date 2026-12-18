@@ -28,6 +28,7 @@
 
 import type { CellNamespace, FragmentCell, MethodOf } from "@statewalker/core.app-runtime";
 import type { Catalog } from "@statewalker/core.kernel";
+import { checkWorkflows, type WorkflowDeclaration } from "./workerd-config.js";
 
 /** What a fragment Worker's entrypoint answers over its service binding (fragment-worker.ts). */
 export interface FragmentService {
@@ -48,6 +49,8 @@ export interface WranglerConfig {
   migrations: { tag: string; new_sqlite_classes: string[] }[];
   services?: { binding: string; service: string; entrypoint: string }[];
   worker_loaders?: { binding: string }[];
+  /** The Workflows the Worker runs (statewalker/statewalker-root#877): Cloudflare's own engine. */
+  workflows?: { binding: string; name: string; class_name: string }[];
 }
 
 export interface CloudflareConfig {
@@ -61,6 +64,10 @@ export interface CloudflareOptions {
   compatibilityDate: string;
   /** The module file each configuration's `main` names (default "index.js"). */
   main?: string;
+  /** The Workflows of each fragment, by fragment id: its Worker, which exports their classes from
+   * the fragment's server module, declares them, each named after the Worker (a Workflow's name is
+   * the account's). */
+  workflows?: Record<string, WorkflowDeclaration[]>;
 }
 
 /** The entrypoint class of a fragment Worker that the runtime's service bindings name. */
@@ -100,7 +107,7 @@ export const fragmentBinding = (id: string) =>
 
 /** The configurations of the app runtime's Worker and of each fragment Worker, from the catalog. */
 export function cloudflareConfig(catalog: Catalog, options: CloudflareOptions): CloudflareConfig {
-  const { prefix, compatibilityDate, main = "index.js" } = options;
+  const { prefix, compatibilityDate, main = "index.js", workflows = {} } = options;
   const named = (name: string) => {
     if (!WORKER_NAME.test(name))
       throw new Error(`"${name}" is not a Worker name (lowercase letters, digits, hyphens, ≤ 63)`);
@@ -132,8 +139,21 @@ export function cloudflareConfig(catalog: Catalog, options: CloudflareOptions): 
         ],
         ...(f.bindings?.loader ? { worker_loaders: [{ binding: "LOADER" }] } : {}),
       };
+      const declared = workflows[f.id] ?? [];
+      if (declared.length) {
+        const named = declared.map((w) => ({ ...w, name: `${name}-${w.name}` }));
+        checkWorkflows(named, ["INSTANCE"]);
+        config.workflows = named.map((w) => ({
+          binding: w.binding,
+          name: w.name,
+          class_name: w.className,
+        }));
+      }
       return { id: f.id, binding, config };
     });
+  for (const id of Object.keys(workflows))
+    if (workflows[id]?.length && !fragments.some((f) => f.id === id))
+      throw new Error(`The fragment "${id}" has no Worker (no server half) to run its Workflows`);
   const runtime: WranglerConfig = {
     name: named(prefix),
     main,

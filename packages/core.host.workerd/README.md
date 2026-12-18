@@ -1,10 +1,14 @@
 # @statewalker/core.host.workerd
 
-Runs an application's app runtime as a Worker, on workerd, CellB or Cloudflare: the Worker with its three Durable Object classes and the platform's edge as its fetch, one fragment's own Worker for Cloudflare, and the deployment's wrangler configurations generated from the catalog.
+Runs an application's app runtime as a Worker, on workerd, CellB or Cloudflare: the Worker with its three Durable Object classes and the platform's edge as its fetch, one fragment's own Worker for Cloudflare, the config `workerd serve` runs a Worker from (with workerd's own Workflows engine for its Workflows), and the deployment's wrangler configurations generated from the catalog.
 
 ## Provides
 
-- `.`: `cloudflareConfig(catalog, { prefix, compatibilityDate, main? })`, the wrangler configurations of the app runtime's Worker and of each fragment's Worker (`CloudflareConfig`, `WranglerConfig`). With it: `fragmentsOverServices` and `cellEnv` (on Cloudflare, the runtime reaches a fragment's instances through the service binding of that fragment's Worker), `fragmentBinding`, `workerNameOf`, `runtimeOf`, `FRAGMENT_ENTRYPOINT` and `FragmentService`. A fragment that declares `bindings: { loader: true }` gets a Worker Loader (`worker_loaders` as `LOADER`) on its own Worker only. It imports no Worker API, so a build script on Node can use it.
+- `.`: `workerdConfig({ name, modules, compatibilityDate, address, data, durableObjects?, vars?, workflows?, network? })` (statewalker/statewalker-root#877): the `config.capnp` text `workerd serve` runs a Worker from (`capnp`), the arguments that serve it (`args(file)`) and the directories it stores in (`disks`). The devkit's workerd host writes its config with it. Each Workflow (`{ binding, name, className }`, a `WorkflowEntrypoint` class the Worker exports) runs on workerd's own engine, wired as `workerd serve` wires a wrangler `workflows` entry:
+  - the engine service on the bundled `/workerd/workflows.js`, with each Workflow's instance namespace, its disk (`<data>/workflows`) and `WORKFLOWS`;
+  - the Worker's `workflowsEngine`, and the Workflow's binding over `cloudflare-internal:workflows-api`;
+  - the engine is experimental, so `args` adds `--experimental`. `checkWorkflows` refuses a Workflow name workerd and Cloudflare do not take, and a name or binding given twice.
+- `.`: `cloudflareConfig(catalog, { prefix, compatibilityDate, main?, workflows? })`, the wrangler configurations of the app runtime's Worker and of each fragment's Worker (`CloudflareConfig`, `WranglerConfig`). `workflows`, by fragment id, are declared in that fragment's Worker (wrangler `workflows`, run on Cloudflare's Workflows), each named after the Worker, as a Workflow's name is the account's. With it: `fragmentsOverServices` and `cellEnv` (on Cloudflare, the runtime reaches a fragment's instances through the service binding of that fragment's Worker), `fragmentBinding`, `workerNameOf`, `runtimeOf`, `FRAGMENT_ENTRYPOINT` and `FragmentService`. A fragment that declares `bindings: { loader: true }` gets a Worker Loader (`worker_loaders` as `LOADER`) on its own Worker only. It imports no Worker API, so a build script on Node can use it.
 - `./worker`: `runtimeWorker(catalog)`, the app runtime's Worker: `AppRuntimeDO`, `FragmentDO`, `ProfileDO` (each a thin shell over a host-free cell), `RuntimeEntrypoint` and `default`, its fetch through the edge. `fragmentWorker(fragment)`: one fragment's Durable Object and its named entrypoint, which refuses an instance of another fragment.
 - On Cloudflare each fragment Worker reaches its app runtime through a service binding back (`RUNTIME_SERVICE`, the `RuntimeEntrypoint` export). That binding answers only the instance's access checks and events, so `ctx.access.check` and `ctx.emit` behave as on the other hosts. A fragment instance with no runtime to ask answers no access for a caller, never all of it.
 - Both Workers give the Worker's `LOADER` (a Worker Loader: workerd's and Cloudflare's `worker_loaders`, CellB's) to the server halves of the fragments that declare it, as `ctx.loader`. An application whose fragments declare it binds `LOADER` in its Worker's configuration (`worker_loaders` in wrangler.jsonc, `workerLoader` in a workerd config).
@@ -15,7 +19,7 @@ On workerd and CellB one Worker binds every class. On Cloudflare `FragmentDO` is
 
 - `@statewalker/core.app-runtime` (the cells), `@statewalker/core.edge` (the fetch), `@statewalker/core.kernel` (`Catalog`, fragments), `@statewalker/core.access`.
 - `@statewalker/db-sqlite-do`: the cells over Durable Object SQL storage.
-- workerd, CellB or Cloudflare Workers for `./worker` (`cloudflare:workers`); `.` runs anywhere.
+- workerd, CellB or Cloudflare Workers for `./worker` (`cloudflare:workers`); `.` runs anywhere. `workerd` (a dev dependency) for the Workflows test.
 
 ## Use
 
@@ -36,7 +40,8 @@ export default worker.default;
 
 Node, over the stand-ins for `cloudflare:workers` in `tests/cloudflare-workers.ts`, `pnpm test`:
 
-- `tests/workers.test.ts`: the runtime's Worker has its Durable Object classes and the edge as its fetch; a fragment's Worker refuses an instance of another fragment; the Cloudflare configurations come from the catalog.
+- `tests/workers.test.ts`: the runtime's Worker has its Durable Object classes and the edge as its fetch; a fragment's Worker refuses an instance of another fragment; the Cloudflare configurations come from the catalog, a fragment's Workflows declared in its own Worker.
+- `tests/workflows.test.ts` (statewalker/statewalker-root#877): a test Worker's Workflow (`tests/fixtures/workflow-worker.js`) under real `workerd serve` from `workerdConfig`: its steps, a sleep and an event; workerd stopped and started again during the sleep, the instance resumes from its last completed step, which does not run again.
 - `tests/fragment-access.test.ts`: search, wiki and markdown on a fragment Worker; a caller's access checks and events over the binding back, failing closed without it.
 
 More in `apps/files/tests/cloudflare.test.ts`, and on workerd in the applications' workerd jobs.
