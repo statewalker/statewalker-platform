@@ -33,7 +33,10 @@ export async function testRuntime(
   o: {
     projects?: (string | ProjectDeclaration)[];
     settings?: Record<string, unknown>;
+    /** Fragments the application includes, besides system.files. */
     fragments?: AnyFragment[];
+    /** Fragments only the catalog has (to install, or to propose). */
+    extra?: AnyFragment[];
   } = {},
 ) {
   const app: Application = {
@@ -42,7 +45,10 @@ export async function testRuntime(
     fragments: [files.id, ...(o.fragments ?? []).map((f) => f.id)],
     settings: { "system.files/scan-interval": 30, ...o.settings },
   };
-  const catalog = newCatalog([app], [files, l10n, workbench, ...(o.fragments ?? [])]);
+  const catalog = newCatalog(
+    [app],
+    [files, l10n, workbench, ...(o.fragments ?? []), ...(o.extra ?? [])],
+  );
   const h = localHost(catalog);
   await h.api("runtime", RT, "create", {
     id: RT,

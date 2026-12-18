@@ -570,6 +570,7 @@ export function contribute(
     if (c.kind === "setting" && !(c.key in (fragment.settings ?? {})))
       throw new Error(`Fragment "${fragment.id}": setting "${c.key}" has no default`);
   }
+  registry.addFragment(fragment.id);
   for (const c of contributions) {
     if (c.kind === "adapter") registry.add({ ...c, source: fragment.id });
     else if (c.kind === "menu") registry.addMenu({ ...c, source: fragment.id });

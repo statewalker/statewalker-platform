@@ -436,3 +436,32 @@ export const OpenAsProject = commandToken<
     natures: { type: "array", items: { type: "string" } },
   }),
 });
+
+/** A project's files as a nature's detector reads them: paths under its folder ("package.json",
+ * "src/main.ts"), a few levels deep and bounded, dot folders and node_modules named but not
+ * entered. */
+export interface ProjectListing {
+  readonly paths: readonly string[];
+  has(path: string): boolean;
+}
+
+/** A nature: what a project is, so which behaviour, fragments and builders apply. Its id is its
+ * fragment's id or "<fragment id>/<name>" (a project naming an unknown one has that fragment
+ * proposed). `detect` is cheap and synchronous, by convention over the files; its result is kept
+ * for the project's change version. */
+export interface NatureSpec {
+  id: string;
+  title?: string;
+  /** The fragments a project of this nature needs (proposed to the owner when missing). */
+  fragments?: readonly string[];
+  detect?: (project: ProjectListing) => boolean;
+}
+/** Contributed through the registry, at the workspace level:
+ * `provide(Nature, { level: "workspace", create: () => ({ id, detect }) })`. */
+export const Nature = adapterToken<NatureSpec>(`${ID}/nature`);
+
+/** The natures contributed here, and (given a folder `uri`) those its files show. */
+export const Natures = commandToken<
+  { uri?: string },
+  { natures: { id: string; title: string; source: string }[]; detected?: string[] }
+>(`${ID}/natures`, { access: "read", expose: ["agent", "mcp"], input: object({ uri }) });

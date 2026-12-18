@@ -26,6 +26,7 @@ import { CODE_EDITOR, ID as FILES } from "./api.js";
 import { changes } from "./changes.js";
 import { commands } from "./commands.js";
 import { editorChoices } from "./editors.js";
+import { natures } from "./natures.js";
 import { operations } from "./operations.js";
 import { projects } from "./projects.js";
 import { server } from "./server.js";
@@ -79,6 +80,12 @@ const settings = () => [
   }),
 ];
 
+/** Projects, with the natures their fragments contribute. */
+const withNatures = (f: Parameters<typeof projects>[0]) => {
+  const n = natures();
+  return [...projects(f, n.describe, n.suggest), ...n.contributions];
+};
+
 export default defineFragment({
   id: FILES,
   version: "1.0.0",
@@ -90,7 +97,7 @@ export default defineFragment({
   contributes: (f) => [
     ...adapters(f),
     ...changes(f),
-    ...projects(f),
+    ...withNatures(f),
     ...views(),
     ...commands(),
     ...operations(),
