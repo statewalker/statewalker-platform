@@ -1,6 +1,7 @@
 ---
 title: Runs everywhere
 description: "The same application code in a browser tab (CellB), on a server (Node, CellB or workerd), between peers of a mesh, and in the cloud (Cloudflare or self-hosted workerd): what differs per host, and what never does."
+agentSummary: "Isomorphism: an application is one Worker (the three Durable Object classes and the edge over the application's catalog) that runs unchanged on every host: in a browser tab (CellB in the page's Dedicated Worker, SQLite on OPFS), on a server (in-process Node for tests, CellB on Node or Bun, or workerd), in the cloud (Cloudflare, where each fragment with a server half becomes a Worker of its own, or self-hosted workerd), and in a mesh of peers (any host serves its edge to the members of an HTTPeers mesh; `system.peers` lists who may reach a runtime). The fragments' code, the objects' methods, the URLs, MCP, tokens and access are the same everywhere; only where storage lives, which files backends exist, how objects sleep and host bindings differ. Each application has one scenario that CI runs on every host it targets (six for the template), and the page runs it in the reader's tab."
 ---
 
 An application on the platform is one Worker: the platform's three Durable Object classes and its

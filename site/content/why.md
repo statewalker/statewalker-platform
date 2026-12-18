@@ -1,6 +1,7 @@
 ---
 title: Why
 description: "What the StateWalker Platform is for: rich applications composed at run time from fragments that work together, built for people and AI agents from the start."
+agentSummary: "The goal: rich applications composed at run time from fragments that work together, built for people and AI agents from the start. The shift is from applications to features: people and agents no longer carry their context from app to app; the fragments come to the context. An application is a list of fragments (data, not code) loaded into one app runtime, where all of them share the same workspace, projects, files and access rules; adding a feature is adding a fragment. A command is written once and reached by a person through a view, by a program through the JSON API and by an agent through MCP, with one access check; an agent acting for a user gets no more access than that user."
 ---
 
 A person working on a project today opens one application per task: an editor, a notes app, a

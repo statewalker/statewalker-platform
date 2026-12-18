@@ -1,6 +1,7 @@
 ---
 title: Architecture
 description: "How the StateWalker Platform is built on Durable Objects: the app runtime, one instance per fragment, the profile, their RPC and their storage, and what the platform does so that fragments hold only their feature's logic."
+agentSummary: "The platform is built on Durable Objects: named objects, one live copy per name, each with its own SQLite storage, reached by RPC, asleep when idle and woken by the next call. That gives isolation, persistence and RPC. Every application runs on three classes: the app runtime (`<user>/<name>`, the hub: it loads the fragments, keeps their contributions in one registry and authorizes and runs every command), one fragment instance per fragment with a server half (its own storage, called only by its app runtime), and the profile (user settings, runtimes, vault). The edge is the one HTTP entry; it checks the caller's Biscuit token, a capability its holder can narrow (an agent's token is narrowed to its user's rights). Fragments never call each other's objects: they meet in the app runtime through typed tokens. This is the plugin design of Visual Studio Code and Eclipse (small core, contributions, typed contracts) on objects that scale one by one. The platform does the heavy lifting (hosting, routing, storage, access, settings, languages, views, the page); a fragment holds only its feature's logic. Long-running work is decided to run as Workflows, partly on main."
 ---
 
 The platform is built on **Durable Objects**, the model Cloudflare introduced for Workers. A

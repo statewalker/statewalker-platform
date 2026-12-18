@@ -1,6 +1,7 @@
 ---
 title: Build a fragment
 description: "From a copied folder to a fragment with commands, a view and its translations, tested through its commands and running in an application on every host."
+agentSummary: "The steps to build a fragment, on org.statewalker.todos: copy the template's fragment org.statewalker.hello, write its contract (src/api.ts: id and tokens), test it through its commands first, keep its state in its server half, write the commands, describe its view (A2UI), put it together with defineFragment, translate it (a <id>.l10n sidecar), document it (the README template, pnpm run docs), add it to an application, run it on every host. Each step is also an agent skill in .claude/skills/ (create-fragment, add-command, add-view, add-adapter, compose-app, run-on-hosts)."
 ---
 
 A fragment is one package in `fragments/<id>/`. This page builds one the way the platform's own
