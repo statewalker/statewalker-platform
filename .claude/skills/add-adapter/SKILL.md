@@ -7,10 +7,11 @@ description: Add an adapter to a StateWalker platform fragment: a typed service 
 
 An **adapter** is what a handle offers under an **adapter token**: `workspace.require(L10n)`, `mount.require(ProjectFiles)`, `resource.require(FileContent)`. A fragment **provides** one for a level (`workspace`, `mount`, `project`, `resource`), optionally only for some resources (by MIME type or extension), and another fragment that `requires` the token uses it without knowing who provides it. The words: a **Mount** is where a storage attaches (`resource://<mountPoint>/…`); a **Project** is a folder with `.project/manifest.json` or a declared one (`project://<name>`, `Resource.project`, the kernel's `Projects` adapter); `ProjectChanges` (`@statewalker/system.files/api`) is the change stream of the projects' files.
 
-Two branches. Pick one:
+Three branches. Pick one:
 
 - **A service or a capability** on a handle: steps A.
 - **A storage backend** (a new kind of storage a mount can attach, like S3): steps B.
+- **Entries of an adapter another provides** (the runtime's `Jobs`: a fragment's own jobs in the Jobs views): steps C.
 
 ## A. A service on a handle
 
@@ -52,3 +53,25 @@ Models: `fragments/system.s3/src/backend.ts` (its `./backend` entry), `packages/
    It returns a `FilesApi` (`@statewalker/webrun-files`); `storage` is the files fragment's own SQLite. A backend that can see outside changes registers a watcher too (`registerFilesWatcher`). It runs in every host's Worker: only APIs workerd and a browser's Worker have. A bare import registers it, so `package.json` lists the module in `sideEffects` (`["./src/backend.ts", "./dist/backend.js"]`, as `system.s3` has it, in place of hello's `false`), or a bundle drops it. Done when step 2's test passes.
 
 4. **Enable it in an application**, as `apps/files` does (`tests/backends.test.ts` there checks each): its `src/hosts/backends.ts` imports `@statewalker/<fragment>/backend`; each `src/hosts/entry-*.ts` imports `./backends.ts` (the Worker hosts); `scripts/build.ts` gives its `HostApp` `backends: () => import("../src/hosts/backends.ts")` (the hosts in this process, `node` and `serve node`, never load an entry); and `tests/scenario.test.ts`, like every in-process test with such a mount, imports `../src/hosts/backends.ts`. Done when the application's hosts run a scenario step on such a mount (`run-on-hosts`).
+
+## C. Entries of an adapter another provides, from `start`
+
+Some adapters collect entries from many fragments: the runtime's `Jobs` lists each fragment's own jobs beside its Workflows' (`Jobs.provide(source)`, core.kernel's `JobSource`). Model: `fragments/org.statewalker.fsm-process/src/jobs.ts` (its runs as jobs); the smallest is `fragments/system.jobs/tests/source-stand-in.ts`.
+
+1. **Red.** A test through the collecting fragment's commands (for jobs, system.jobs' `ListJobs`, `GetJob`, `CancelJob`), on a test application with both fragments (`fragments/org.statewalker.fsm-process/tests/jobs/app.ts`). Done when it fails because your entries are missing.
+
+2. **Provide from the runtime half's `start`**, synchronously, and return what `provide` returns, so a replaced workspace drops it:
+
+   ```ts
+   start: (scope, f) =>
+     scope.workspace.registry.has(Jobs.id)
+       ? scope.workspace.require(Jobs).provide({ fragment: ID, list, get, cancel, onChange })
+       : undefined,
+   ```
+
+   The runtime accepts it only during your own `start` and only under your own id: a provide anywhere else throws. Leave the token out of `requires` when the fragment works without it. Done when step 1's test passes.
+
+3. **As the caller.** Every method gets `{ caller }`: resolve them as your commands do (`scope.runtime.principal({ caller })`, `Access.of({ caller })`) and narrow by your own rules (a path rule hiding an entry hides it); the collecting adapter then applies its own rules (for jobs: the starter and admins see, an agent cancels only its own) on what you answer. Never widen: answer the entry asked for and no other. Done when tests show another member, and another agent, refused.
+
+4. **Changes.** Tell `onChange` listeners where your own views refresh, and at each read (what moved since the last look; an `ended` once). Done when the collecting fragment's views go stale as your entry changes.
+
