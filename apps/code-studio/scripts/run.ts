@@ -19,7 +19,7 @@ import { codeStudioScenario, FILES, PROJECT, RT } from "./code-studio.ts";
 import { serveGit } from "./git-server.ts";
 
 /** The tabs of its layout, exactly. */
-export const LAYOUT = ["Explorer", "Git: notes", "Chats", "Problems"];
+export const LAYOUT = ["Explorer", "Preview", "Git: notes", "Chats", "Problems"];
 
 /** A bare repository the scenario pushes to, served over smart HTTP on the loopback. */
 async function remote() {
