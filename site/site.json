@@ -84,5 +84,15 @@
       "prefix": "modules/apps"
     }
   ],
-  "generators": ["lib/modules.ts", "lib/api.ts"]
+  "generators": ["lib/modules.ts", "lib/api.ts"],
+  "aliases": {
+    "@statewalker/core.kernel": "../packages/core.kernel/dist/index.js",
+    "@statewalker/core.access": "../packages/core.access/dist/index.js",
+    "@statewalker/core.app-runtime": "../packages/core.app-runtime/dist/index.js",
+    "@statewalker/core.app-runtime/testing": "../packages/core.app-runtime/dist/testing.js",
+    "@statewalker/core.edge": "../packages/core.edge/dist/index.js",
+    "@statewalker/webrun-biscuit": "../packages/core.access/node_modules/@statewalker/webrun-biscuit/dist/index.js",
+    "node:assert/strict": "lib/assert.ts",
+    "@statewalker/fragment.hello/api": "../fragments/org.statewalker.hello/dist/api.js"
+  }
 }

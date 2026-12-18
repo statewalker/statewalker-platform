@@ -2,8 +2,22 @@
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "lib": ["ES2022", "ESNext.Disposable", "DOM", "DOM.Iterable"],
-    "types": ["node"]
+    "types": [],
+    "skipLibCheck": true,
+    // The site is not a workspace package: its cells name the platform's packages through
+    // site.json `aliases`, and these paths give tsc the same modules (their built types).
+    "paths": {
+      "@statewalker/core.kernel": ["../packages/core.kernel/dist/index.d.ts"],
+      "@statewalker/core.access": ["../packages/core.access/dist/index.d.ts"],
+      "@statewalker/core.app-runtime": ["../packages/core.app-runtime/dist/index.d.ts"],
+      "@statewalker/core.app-runtime/testing": ["../packages/core.app-runtime/dist/testing.d.ts"],
+      "@statewalker/core.edge": ["../packages/core.edge/dist/index.d.ts"],
+      "@statewalker/webrun-biscuit": [
+        "../packages/core.access/node_modules/@statewalker/webrun-biscuit/dist/index.d.ts"
+      ]
+    }
   },
-  "include": ["lib"]
+  "include": ["lib/two-fragments.ts", "lib/tab-host.ts", "lib/assert.ts"]
 }
