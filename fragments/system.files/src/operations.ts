@@ -401,7 +401,11 @@ export const operations = () => [
     async (scope, { uri, uris, confirm }) => {
       const { workspace } = scope;
       const targets = await targetsOf(workspace, uri, uris);
-      const ask = confirm ?? (await workspace.require(Settings).get(CONFIRM_DELETE)) !== false;
+      // the first target's settings: a project's manifest may turn the confirmation off
+      const settings = targets[0]
+        ? workspace.resource(targets[0]).require(Settings)
+        : workspace.require(Settings);
+      const ask = confirm ?? (await settings.get(CONFIRM_DELETE)) !== false;
       const t = await textsOf(workspace);
       if (ask) {
         const answer = await workspace.require(Workbench).ask({

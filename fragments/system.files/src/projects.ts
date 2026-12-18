@@ -9,8 +9,8 @@
 // gets is filtered by their path rules: a project whose folder they cannot see is absent, a
 // manifest they cannot read is left out. Nothing in a manifest is read as access.
 
-import type { CommandScope, Project, Workspace } from "@statewalker/core.kernel";
-import { Access, command, menu, provide } from "@statewalker/core.kernel";
+import type { CommandScope, Project, SettingsApi, Workspace } from "@statewalker/core.kernel";
+import { Access, command, menu, provide, Settings } from "@statewalker/core.kernel";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { tryReadText, writeText } from "@statewalker/webrun-files";
 import {
@@ -242,6 +242,36 @@ export const projects = (f: Link, describe?: Describe, suggest?: SuggestNatures)
   };
   return [
     provide(ProjectsOf, { level: "workspace", create: (ws) => finderOf(ws) }),
+    // the project scope (ADR 7): a resource's settings are its project's, over its mount's
+    provide(Settings, {
+      level: "resource",
+      create: (resource) => {
+        const outer = () => resource.project.require(Settings);
+        const own = async (key: string) => {
+          // a storage that cannot be scanned now (a page's, not connected) has no project scope
+          const project = await finderOf(resource.workspace)
+            .of(resource.uri)
+            .catch(() => undefined);
+          return project && Object.hasOwn(project.settings, key)
+            ? { value: project.settings[key] }
+            : undefined;
+        };
+        const settings: SettingsApi = {
+          async resolve(key) {
+            const hit = await own(key);
+            return hit ? { value: hit.value, from: "project" } : outer().resolve(key);
+          },
+          get: async (key) => (await settings.resolve(key)).value,
+          // the manifest is a file a person edits: other scopes are set where they are
+          set: (key, value, scope, options) => outer().set(key, value, scope, options),
+          async inspect(key) {
+            const hit = await own(key);
+            return { ...(await outer().inspect(key)), ...(hit ? { project: hit.value } : {}) };
+          },
+        };
+        return settings;
+      },
+    }),
     command(Projects, async ({ workspace, caller, runtime }, { under }) => {
       const projects = await finderOf(workspace).list({ caller, under });
       await propose(runtime, projects);
