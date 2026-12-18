@@ -40,7 +40,9 @@ jobs:
   # A fragment's own test application runs in the same matrix from its folder (`dir`), its
   # packages built for `package`, by its `script`: the FSM process engine's conformance scenarios
   # against the fsm-process fragment's server half on each host (statewalker-root#790,
-  # fragments/org.statewalker.fsm-process/tests/conformance/); the wiki's background re-index as a
+  # fragments/org.statewalker.fsm-process/tests/conformance/), and its agent states on the model
+  # provider through the runtime half (statewalker-root#789, tests/agents/, `self`: its test
+  # application imports the fragment by its package); the wiki's background re-index as a
   # job (statewalker-root#883, fragments/org.statewalker.wiki/tests/hosts/), whose test application
   # imports the fragment itself by its package: `self` builds it too; a build interrupted by a
   # restart of each host resuming by itself (statewalker-root#882, fragments/org.statewalker.build/
@@ -94,6 +96,9 @@ jobs:
           - { app: fsm-process conformance, host: cellb, dir: fragments/org.statewalker.fsm-process, package: "@statewalker/fragment.fsm-process", script: tests/conformance/run.ts }
           - { app: fsm-process conformance, host: bun, dir: fragments/org.statewalker.fsm-process, package: "@statewalker/fragment.fsm-process", script: tests/conformance/run.ts }
           - { app: fsm-process conformance, host: browser, dir: fragments/org.statewalker.fsm-process, package: "@statewalker/fragment.fsm-process", script: tests/conformance/run.ts }
+          - { app: fsm-process agents, host: node, dir: fragments/org.statewalker.fsm-process, package: "@statewalker/fragment.fsm-process", self: true, script: tests/agents/run.ts }
+          - { app: fsm-process agents, host: workerd, dir: fragments/org.statewalker.fsm-process, package: "@statewalker/fragment.fsm-process", self: true, script: tests/agents/run.ts }
+          - { app: fsm-process agents, host: browser, dir: fragments/org.statewalker.fsm-process, package: "@statewalker/fragment.fsm-process", self: true, script: tests/agents/run.ts }
           - { app: wiki re-index, host: node, dir: fragments/org.statewalker.wiki, package: "@statewalker/fragment.wiki", self: true, script: tests/hosts/run.ts }
           - { app: wiki re-index, host: workerd, dir: fragments/org.statewalker.wiki, package: "@statewalker/fragment.wiki", self: true, script: tests/hosts/run.ts }
           - { app: wiki re-index, host: cellb, dir: fragments/org.statewalker.wiki, package: "@statewalker/fragment.wiki", self: true, script: tests/hosts/run.ts }
