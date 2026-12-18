@@ -24,6 +24,12 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./peer": {
+      "source": "./src/peer.ts",
+      "types": "./dist/peer.d.ts",
+      "import": "./dist/peer.js",
+      "default": "./dist/peer.js"
     }
   },
   "files": [
