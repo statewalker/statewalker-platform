@@ -40,7 +40,7 @@ sandbox, its frame open.
 
 `node scripts/run.ts screenshots` takes them on the browser host at deviceScaleFactor 2:
 [at start](tests/screenshots/1-start.png) (nothing granted), [in use](tests/screenshots/2-in-use.png)
-(List Notes granted) and [at phone width](tests/screenshots/3-phone.png). The sandbox view is the
+(List Notes granted, the script's answer listing a note) and [at phone width](tests/screenshots/3-phone.png). The sandbox view is the
 runtime's view object, drawn by the fragment's client half with the shadcn kit: the grant panel and
 the script, its frame's own origin shown. No gap was found.
 

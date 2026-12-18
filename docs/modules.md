@@ -375,7 +375,7 @@ configuration of fragments with its hosts, its page and its tests.
 
 **Entry points.** `src/hosts/entry-*.ts`, `web/main.tsx`, `scripts/build.ts`, `scripts/run.ts`
 (`browser`: `scripts/sandbox.ts`, its scenario in Chromium; `serve`), `tests/`.
-**Uses.** `core.kernel`, `core.access`, `core.app-runtime`, the three hosts,
+**Uses.** `core.kernel`, `core.access`, the three hosts,
 `core.workbench.view-shadcn`, `devkit.app-shell.node`, `system.files`, `system.l10n`,
 `system.workbench` (with their sidecars), `org.statewalker.notes`, `.sandbox`.
 **Used by.** Nobody: an application.

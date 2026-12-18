@@ -25,7 +25,7 @@ jobs:
 
   # The old apps' seam 2 and server-half jobs went with them: notes, template, assistant and sandbox
   # run on the platform (statewalker-root#831, #845, #847, #848; the sandbox's iframe in the
-  # `platform-model (browser)` job), whose app runtimes run on every host in the
+  # `sandbox (browser)` job of `apps`), whose app runtimes run on every host in the
   # `platform-model` jobs below (statewalker-root#738).
 
   # apps/platform-model, the platform's code base begun as a prototype (statewalker-root ADR
