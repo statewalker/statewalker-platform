@@ -7,6 +7,7 @@ import { expect, test } from "vitest";
 import {
   bindingsOf,
   defineFragment,
+  MAX_WORKFLOW_ID,
   newCatalog,
   openWorkflowEvent,
   type Workflow,
@@ -16,6 +17,7 @@ import {
   type WorkflowStep,
   workflowBindingOf,
   workflowNameOf,
+  workflowScopeOf,
   workflowsOf,
 } from "../src/index.js";
 
@@ -102,7 +104,7 @@ test("ctx.workflows has the fragment's own Workflows only, its instances scoped 
   const [stored] = [...instances];
   expect(stored?.[0]).not.toBe("job-1");
   expect(stored?.[0].endsWith("job-1")).toBe(true);
-  const event = openWorkflowEvent({
+  const event = await openWorkflowEvent({
     payload: stored?.[1].params,
     timestamp: new Date(),
     instanceId: stored?.[0] ?? "",
@@ -127,9 +129,39 @@ test("ctx.workflows has the fragment's own Workflows only, its instances scoped 
 
   // an id is checked as the host checks it; a fresh one when none is given
   await expect(alice.create({ id: "no spaces" })).rejects.toThrow(/invalid/);
+  await expect(alice.create({ id: "x".repeat(MAX_WORKFLOW_ID + 1) })).rejects.toThrow(/at most/);
+  expect((await alice.create({ id: "y".repeat(MAX_WORKFLOW_ID) })).id).toBe(
+    "y".repeat(MAX_WORKFLOW_ID),
+  );
   expect((await alice.create()).id).toMatch(/^[0-9a-f-]{36}$/);
   const batch = await alice.createBatch([{ id: "b-1" }, { id: "b-2" }]);
   expect(batch.map((i) => i.id)).toEqual(["b-1", "b-2"]);
+});
+
+test("any app runtime's name, however long, leaves the host's ids within its 100 characters", async () => {
+  const { binding, instances } = memoryWorkflow();
+  const host = { workflows: { [workflowBindingOf(flows.id, "flow")]: binding } };
+  const names = ["alice/Мой проект заметок", `bob/${"long".repeat(40)}`, "a/b", "a_b"];
+  const scopes = await Promise.all(names.map(workflowScopeOf));
+  expect(new Set(scopes.map((s) => s.length))).toEqual(new Set([34]));
+  expect(new Set(scopes).size).toBe(names.length);
+  for (const name of names) {
+    const flow = bindingsOf(flows, host, name).workflows?.flow;
+    if (!flow) throw new Error("no ctx.workflows.flow");
+    const made = await flow.create({ params: { n: 1 } }); // a fresh UUID
+    expect((await flow.get(made.id)).id).toBe(made.id);
+  }
+  for (const id of instances.keys()) expect(id.length).toBeLessThanOrEqual(100);
+  // an envelope naming another runtime than the id's scope opens as no one's
+  const [id, stored] = [...instances][0] ?? [];
+  const params = stored?.params as Record<string, Record<string, unknown>>;
+  const forged = {
+    ...params,
+    "statewalker.workflow": { ...params["statewalker.workflow"], appRuntime: "a/b" },
+  };
+  expect(
+    await openWorkflowEvent({ payload: forged, timestamp: new Date(), instanceId: id ?? "" }),
+  ).toBeUndefined();
 });
 
 test("a host without the binding gives no ctx.workflows", () => {
