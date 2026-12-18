@@ -148,7 +148,8 @@ per fragment server half ([Runs everywhere](/runs-everywhere/)).
 import, an agent's task) runs as Workflows, Cloudflare's model of durable steps, which a fragment starts and the runtime
 lists. The decision is recorded
 ([ADR](https://github.com/statewalker/statewalker-root/blob/main/subjects/platform/adr/2026-12-18-jobs-as-workflows.md));
-the work is in progress and not on `main` yet.
+the work is in progress: on `main`, the workerd and Cloudflare configurations can run Workflows,
+and no fragment starts one yet.
 
 ## Where the established platforms are ahead
 
