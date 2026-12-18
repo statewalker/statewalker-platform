@@ -22,7 +22,7 @@ source at the commit `.github/workflows/site.yml` names in `kit-ref`, the same w
 
 ```sh
 git clone https://github.com/statewalker/statewalker-knowledge ../statewalker-knowledge
-git -C ../statewalker-knowledge checkout 81c78cc672ff3fd0697b24eeddd84338a42e246a
+git -C ../statewalker-knowledge checkout c8d9238713674c47269a90f191a66bb8c717cdef
 (cd ../statewalker-knowledge && pnpm install --frozen-lockfile \
   && pnpm --filter "@statewalker/site-astro..." run build)
 SW_SITE="node ../statewalker-knowledge/packages/site-astro/dist/cli.mjs"
@@ -110,9 +110,8 @@ matter (short and factual, in the glossary's terms: what an agent needs from the
 opening it), else its `description`. Then the "Agents" section `site.json` `llms` adds: the agent
 skills in `.claude/skills/`, the commands reference (`CommandToken`, every fragment's Provides) and
 the A2UI view reference. `llms-full.txt` holds every page's Markdown. A module page is its README,
-which has no front matter: once the kit takes a page's first paragraph as its summary (proposed
-for statewalker/statewalker-root#896), its lead is its summary, which the README template asks
-for anyway. `sw-site check` fails when either file is missing or a link in `llms.txt` is broken.
+which has no front matter, so the kit takes its first paragraph after the title as its summary
+(statewalker-knowledge#120): the lead the README template asks for. `sw-site check` fails when either file is missing or a link in `llms.txt` is broken.
 
 ## Design
 
