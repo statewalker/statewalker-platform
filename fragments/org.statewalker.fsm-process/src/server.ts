@@ -33,6 +33,7 @@ import {
 } from "@statewalker/fsm.process";
 import type { LibraryProcess } from "./api.js";
 import {
+  addressedTo,
   type EngineHost,
   engineOf,
   grants,
@@ -228,15 +229,23 @@ async function checkFixture(fixture: RunFixture, exists: (id: string) => Promise
   };
 }
 
+/** The run's open requests `who` sees: all of them for its owner, the requests' addressee, or
+ * an admin; none for anyone else (#788). */
+async function requestsOf(api: ActorApi, who: Principal, run: string) {
+  if (!addressedTo(who, (await api.run(run)).owner.id)) return [];
+  return openRequests(api, run);
+}
+
 /** Answers the run's open request `key` with `write`, as the caller. */
 async function respond(
   api: ActorApi,
+  who: Principal,
   run: string,
   key: string,
   write: (kind: string) => AnswerWrite,
   of?: string,
 ): Promise<void> {
-  const request = (await openRequests(api, run)).find(
+  const request = (await requestsOf(api, who, run)).find(
     (q) => q.key === key && (of === undefined || q.instance === of),
   );
   if (!request) throw new RangeError(`No request ${key}`);
@@ -306,9 +315,12 @@ export const server = defineServer({
    * the runtime's path rules (members.ts). */
   processOf: async (ctx, run: string): Promise<string | undefined> =>
     (await (await engineOf(ctx)).api.run(HOST, run).catch(() => undefined))?.process,
+  /** The runs `who` reads, each with the open requests addressed to them (none of another
+   * member's, but for an admin). */
   runs: async (ctx, who: Principal) =>
-    (await readRuns((await engineOf(ctx)).as(who), { runsPage: Number.MAX_SAFE_INTEGER })).model
-      .runs,
+    (
+      await readRuns((await engineOf(ctx)).as(who), { runsPage: Number.MAX_SAFE_INTEGER })
+    ).model.runs.map((r) => (addressedTo(who, r.owner.id) ? r : { ...r, requests: [] })),
   /** One run as its view shows it: the engine's projection, each open request with what its form
    * needs (its answer's schema, a choice's options, a files request's limits), and the files its
    * states show (`ctx.show`), to preview. */
@@ -343,7 +355,9 @@ export const server = defineServer({
     );
     return {
       ...model,
-      requests: model.requests.map((q) => ({ ...q, ...forms.get(`${q.instance}/${q.key}`) })),
+      requests: addressedTo(who, model.run.owner.id)
+        ? model.requests.map((q) => ({ ...q, ...forms.get(`${q.instance}/${q.key}`) }))
+        : [],
       shown,
     };
   },
@@ -358,7 +372,7 @@ export const server = defineServer({
   ) => {
     const host = await engineOf(ctx);
     const api = host.as(who);
-    await respond(api, run, key, (kind) => accept(kind, value), instance);
+    await respond(api, who, run, key, (kind) => accept(kind, value), instance);
     await host.settle(run);
     return api.run(run);
   },
@@ -373,7 +387,14 @@ export const server = defineServer({
     const host = await engineOf(ctx);
     const api = host.as(who);
     if (!reason.trim()) throw new RangeError("A decline needs a reason");
-    await respond(api, run, key, () => ({ action: "decline", reason: reason.trim() }), instance);
+    await respond(
+      api,
+      who,
+      run,
+      key,
+      () => ({ action: "decline", reason: reason.trim() }),
+      instance,
+    );
     await host.settle(run);
     return api.run(run);
   },
@@ -390,7 +411,7 @@ export const server = defineServer({
   ) => {
     const host = await engineOf(ctx);
     const api = host.as(who);
-    const request = (await openRequests(api, run)).find(
+    const request = (await requestsOf(api, who, run)).find(
       (q) => q.key === key && (of === undefined || q.instance === of),
     );
     if (!request) throw new RangeError(`No request ${key}`);

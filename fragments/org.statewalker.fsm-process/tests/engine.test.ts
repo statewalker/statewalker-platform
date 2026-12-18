@@ -10,7 +10,7 @@ import { expect, test } from "vitest";
 import { grants } from "../src/engine.js";
 import { server } from "../src/server.js";
 
-test("levels map onto the engine's acts: read reads, write starts and cancels its own, admin all", () => {
+test("levels map onto the engine's acts: read reads, write starts, answers and cancels its own, admin all", () => {
   const level = { alice: "admin", bob: "write", carol: "read" } as const;
   const can = (who: string, act: Act, owner?: string) =>
     grants(level[who as keyof typeof level], act, who, owner);
@@ -19,6 +19,10 @@ test("levels map onto the engine's acts: read reads, write starts and cancels it
   expect(can("carol", "run.cancel", "bob")).toBe(false);
   expect(can("bob", "process.start")).toBe(true);
   expect(can("bob", "run.answer", "bob")).toBe(true);
+  // a request is addressed to its run's owner: another writer's is not bob's to answer (#788)
+  expect(can("bob", "run.answer", "alice")).toBe(false);
+  expect(can("carol", "run.answer", "carol")).toBe(false);
+  expect(can("alice", "run.answer", "bob")).toBe(true);
   expect(can("bob", "run.cancel", "bob")).toBe(true);
   expect(can("bob", "run.cancel", "alice")).toBe(false);
   expect(can("bob", "run.terminate", "bob")).toBe(false);
