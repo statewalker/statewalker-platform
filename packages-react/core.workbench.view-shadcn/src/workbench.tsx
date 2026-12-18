@@ -372,21 +372,16 @@ function DialogView({
   );
 }
 
-/** The workbench's notifications as shadcn's toasts (Sonner): each shown for 6 s once it arrives
- * on this page (the runtime keeps the last 20 for everyone; those already there are not shown
- * again), at most four at a time; closing one dismisses it for everyone. A notification's actions
- * are its buttons (Sonner's action and cancel: two at most), each running its command as a menu
- * item does. */
-export function Toasts({
-  notes,
-  run,
-  dismiss,
-}: {
-  notes: Json[];
-  run(item: { command: string; args: Json }): void;
-  dismiss(id: string): void;
-}) {
-  const t = useT();
+/** Notifications shown as shadcn's toasts (Sonner): each shown for 6 s once it arrives on this
+ * page (those already there are not shown again). A notification's actions are its buttons
+ * (Sonner's action and cancel: two at most), each running its command as a menu item does;
+ * closing one dismisses it. The toasts are drawn by the page's one `Toaster` (`Toasts`): a
+ * member's own notifications (their dialogs view, #415) join the workbench's there. */
+export function useToasts(
+  notes: Json[],
+  run: (item: { command: string; args: Json }) => void,
+  dismiss: (id: string) => void,
+) {
   const seen = useRef(new Set<string>(notes.map((n) => n.id)));
   useEffect(() => {
     for (const n of notes)
@@ -402,7 +397,7 @@ export function Toasts({
                 : toast.info;
         const [first, second] = ((n.actions ?? []) as Json[]).map((a) => ({
           label: String(a.label),
-          // Sonner closes the toast without its onDismiss: dismissed here, for everyone
+          // Sonner closes the toast without its onDismiss: dismissed here
           onClick: () => {
             run({ command: String(a.command), args: a.args ?? {} });
             dismiss(n.id);
@@ -417,6 +412,22 @@ export function Toasts({
         });
       }
   }, [notes, run, dismiss]);
+}
+
+/** The workbench's notifications as toasts (`useToasts`; the runtime keeps the last 20 for
+ * everyone, and closing one dismisses it for everyone), at most four at a time, and the page's
+ * one `Toaster`. */
+export function Toasts({
+  notes,
+  run,
+  dismiss,
+}: {
+  notes: Json[];
+  run(item: { command: string; args: Json }): void;
+  dismiss(id: string): void;
+}) {
+  const t = useT();
+  useToasts(notes, run, dismiss);
   return (
     <Toaster
       position="bottom-right"
@@ -532,9 +543,16 @@ export function Workbench({ client, surfaceId }: ComponentProps) {
 }
 
 /** A member's own dialogs view (an approval of their call, an agent's question in their turn):
- * the dialog on show, as the workbench draws its own; answered on this surface (#328). */
+ * the dialog on show, as the workbench draws its own; answered on this surface (#328). Their own
+ * notifications (#415) as toasts, beside the workbench's. */
 export function WorkbenchDialog({ client, surfaceId }: ComponentProps) {
-  const dialog = useModel(client, surfaceId).dialog;
+  const model = useModel(client, surfaceId);
+  const dialog = model.dialog;
+  useToasts(
+    model.notifications ?? [],
+    (item) => runOn(client, surfaceId, "run", item),
+    (id) => runOn(client, surfaceId, "dismiss", { id }),
+  );
   return dialog ? (
     <DialogView
       key={dialog.id}
