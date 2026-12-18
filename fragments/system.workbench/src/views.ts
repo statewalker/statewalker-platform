@@ -58,6 +58,10 @@ const stateOf = (workspace: Workspace) => workspace.require(Workbench) as Workbe
 
 const message = (e: unknown) => String((e as Error)?.message ?? e);
 
+/** The member a view is for (`params.user`), or undefined. */
+const memberOf = (object: { params: Record<string, unknown> }) =>
+  typeof object.params.user === "string" && object.params.user ? object.params.user : undefined;
+
 /** Answers a dialog as the action's caller (none: the runtime's own). */
 async function answer({ input, scope }: ActionContext) {
   const by = scope.caller ? scope.runtime.principal({ caller: scope.caller }).user : undefined;
@@ -148,12 +152,13 @@ export const views = () => [
     components: () => [{ id: "root", component: "WorkbenchDialog" }],
     actions: {
       answer,
-      // a notification's button: its command, run as whoever clicks it (the member)
-      async run({ input, scope }) {
+      // a notification's button: its command, run as whoever clicks it (the member); its
+      // failure is theirs alone
+      async run({ input, scope, object }) {
         const state = stateOf(scope.workspace);
         void scope.runtime
           .run(commandToken<object, unknown>(String(input.command)), (input.args ?? {}) as object)
-          .catch((e) => state.notify("error", message(e)));
+          .catch((e) => state.notify("error", message(e), { user: memberOf(object) }));
       },
       async dismiss({ input, scope, object }) {
         const user = object.params.user;
