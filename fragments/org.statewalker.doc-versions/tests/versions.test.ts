@@ -218,3 +218,16 @@ test("reconstruct writes only inside the document's project: `..`, absolute, `\\
   expect(textOfDocx(get(dir, "docs/old/first.docx"))).toBe("Hello");
   expect(textOfDocx(get(dir, "top.docx"))).toBe("Hello");
 });
+
+test("a restore over a file that cannot be taken apart is refused, and the file is kept", async () => {
+  const { dir, save, run, list, alice } = await withDocument();
+  const a = await save("v1");
+  // the present file: no archive (an oversize or damaged one is refused the same way)
+  const precious = new TextEncoder().encode("hours of work, not a zip");
+  put(dir, "report.docx", precious);
+  const r = await run(alice, RestoreVersion, { uri: DOC, id: a.id });
+  expect(r.status).toBe(500);
+  expect(r.error).toMatch(/cannot be taken apart/);
+  expect(get(dir, "report.docx")).toEqual(precious);
+  expect((await list()).map((v) => v.message)).toEqual(["v1"]);
+});
