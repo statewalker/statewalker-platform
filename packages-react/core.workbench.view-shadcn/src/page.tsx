@@ -75,6 +75,7 @@ import {
 } from "react";
 import { createRoot } from "react-dom/client";
 import { pageRegistry } from "./components.js";
+import { useDocumentLocale } from "./direction.js";
 import { openLayout } from "./layout.js";
 import {
   type DeviceMode,
@@ -475,7 +476,7 @@ function usePageItems(): Record<string, PointMenuEntry[]> {
 }
 
 /** The user's preferences, from the workbench object (the settings it reads): the texts and the
- * language for everything under it, the theme and `lang` on the document. */
+ * language for everything under it, the theme, and `lang` and `dir` on the document. */
 function Preferences({ client, children }: { client: ClientStub; children: React.ReactNode }) {
   const wb = useModel(client, WORKBENCH);
   const locale = String(wb.locale ?? "en");
@@ -484,9 +485,7 @@ function Preferences({ client, children }: { client: ClientStub; children: React
   useEffect(() => {
     document.documentElement.classList.toggle("dark", wb.theme === "dark");
   }, [wb.theme]);
-  useEffect(() => {
-    document.documentElement.lang = locale;
-  }, [locale]);
+  useDocumentLocale(locale);
   return <PageTexts.Provider value={value}>{children}</PageTexts.Provider>;
 }
 
