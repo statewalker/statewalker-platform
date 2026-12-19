@@ -45,5 +45,8 @@
   "clash.message": "{folder} enthält bereits „{name}“. Ersetzen, beide behalten oder {uri} überspringen?",
   "clash.replace": "Ersetzen",
   "clash.keep": "Beide behalten",
-  "clash.skip": "Überspringen"
+  "clash.skip": "Überspringen",
+  "editor.conflict": "Diese Datei wurde anderswo geändert, während Sie getippt haben. Ihre Fassung behalten oder die andere übernehmen?",
+  "editor.keepMine": "Meine behalten",
+  "editor.takeTheirs": "Andere übernehmen"
 }

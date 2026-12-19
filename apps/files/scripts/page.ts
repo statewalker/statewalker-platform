@@ -108,6 +108,46 @@ export async function filesPageChecks(
   );
   console.log("   the agent typed; the page's editor shows it");
 
+  // Typing not yet saved, and the same file written from elsewhere (statewalker-root#906): the
+  // typing stays, autosave stops, and the editor offers Keep mine and Take theirs.
+  const WELCOME_URI = "resource://notes/welcome.md";
+  const shows = (text: string) =>
+    page.waitForFunction(
+      ([id, t]) =>
+        document
+          .querySelector<HTMLElement>(`[data-panel="${id}"] .cm-content`)
+          ?.innerText.trim() === t,
+      [WELCOME, text.trim()] as const,
+    );
+  const onDisk = async () => (await call("system.files/read", { uri: WELCOME_URI })).text;
+  const conflictWith = async (mine: string, theirs: string) => {
+    await code(WELCOME).fill(mine);
+    // the typing reached the runtime, not yet saved (autosave waits for a pause of 500 ms)
+    await agent.until(() => agent.model(WELCOME).text === mine);
+    await call("system.files/write", { uri: WELCOME_URI, text: theirs });
+    await panel(WELCOME).getByRole("button", { name: "Take theirs" }).waitFor();
+  };
+  await conflictWith("# Mine\n", "# Theirs\n");
+  await page.waitForTimeout(1500); // longer than autosave's pause: it saved nothing
+  await shows("# Mine");
+  if ((await onDisk()) !== "# Theirs\n") throw new Error("autosave wrote over theirs");
+  await shot("conflict");
+  console.log("   typing kept over a write from elsewhere; autosave stopped; the conflict shown");
+  await panel(WELCOME).getByRole("button", { name: "Take theirs" }).click();
+  await shows("# Theirs");
+  await panel(WELCOME).getByRole("button", { name: "Take theirs" }).waitFor({ state: "detached" });
+  if ((await onDisk()) !== "# Theirs\n") throw new Error("Take theirs: not theirs on disk");
+  console.log("   Take theirs: the editor shows their text, the conflict is gone");
+  await conflictWith("# Mine again\n", "# Theirs again\n");
+  await panel(WELCOME).getByRole("button", { name: "Keep mine" }).click();
+  await panel(WELCOME).getByRole("button", { name: "Keep mine" }).waitFor({ state: "detached" });
+  for (let i = 0; (await onDisk()) !== "# Mine again\n"; i++) {
+    if (i > 50) throw new Error("Keep mine: the typing was not saved");
+    await page.waitForTimeout(100);
+  }
+  await shows("# Mine again");
+  console.log("   Keep mine: the typing saved over theirs, the conflict is gone");
+
   await tree.locator('[data-uri="resource://notes"]').click(); // the project's root: new entries go there
   await menu("File", "New File…");
   await dialog.getByLabel("Name").fill("ideas.md");
