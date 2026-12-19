@@ -80,12 +80,17 @@ function Message({ event, labels }: { event: SessionEvent; labels: Labels }) {
   );
 }
 
-/** A session: its events, oldest first, the newest in sight; a composer that runs `send`. */
+/** A session: its events, oldest first, the newest in sight, then the turn running now
+ * (`current`, its text growing as it streams); a composer that runs `send`. */
 export function ChatSession({ client, surfaceId }: ComponentProps) {
   const model = useModel(client, surfaceId);
   const labels = (model.labels ?? {}) as Labels;
   const events = (model.events ?? []) as SessionEvent[];
+  const current = (Array.isArray(model.current) ? model.current : []) as SessionEvent[];
   const busy = model.busy === true;
+  // the agent's text of the running turn, once it starts to come
+  const answering = current.some((e) => e.role !== "user" && e.text);
+  const streamed = current.map((e) => e.text).join("\n").length;
   const [text, setText] = useState("");
   const end = useRef<HTMLDivElement>(null);
   // scrolls to the newest when the events change
@@ -93,7 +98,7 @@ export function ChatSession({ client, surfaceId }: ComponentProps) {
     // a block, not an expression: Chromium's scrollIntoView answers a promise, which React would
     // take for the effect's cleanup
     end.current?.scrollIntoView?.({ block: "end" });
-  }, [events.length, busy]);
+  }, [events.length, busy, streamed]);
   const send = () => {
     if (busy || !text.trim()) return;
     runOn(client, surfaceId, "send", { text });
@@ -109,13 +114,16 @@ export function ChatSession({ client, surfaceId }: ComponentProps) {
     <div className="flex h-full min-h-64 flex-col gap-2">
       <ScrollArea className="min-h-0 flex-1 rounded-md border">
         <div className="flex flex-col gap-3 p-3">
-          {events.length === 0 && !busy && (
+          {events.length === 0 && !busy && current.length === 0 && (
             <p className="py-8 text-center text-sm text-muted-foreground">{labels.empty}</p>
           )}
           {events.map((event, i) => (
             <Message key={`${event.at}-${i}`} event={event} labels={labels} />
           ))}
-          {busy && (
+          {current.map((event, i) => (
+            <Message key={`current-${i}`} event={event} labels={labels} />
+          ))}
+          {busy && !answering && (
             <p className="animate-pulse self-start text-sm text-muted-foreground">
               {labels.thinking}
             </p>
