@@ -164,13 +164,15 @@ function fakeStep(scope: CommandScope, text: string): StepAnswer | { error: stri
  * a model streaming its tokens would. */
 const TYPING_MS = 20;
 
-/** The turn's progress, to the listeners of `stream` (`TurnStreams`); nothing without one. */
+/** The turn's progress, to the listeners of `stream` (`TurnStreams`) of the turn's own member;
+ * nothing without one (another member's key included). */
 export function progressOf(scope: CommandScope, stream?: string) {
   const ws = scope.workspace;
   if (!stream || !ws.registry.has(TurnStreams.id)) return undefined;
   const streams = ws.require(TurnStreams);
-  return streams.has(stream)
-    ? (events: SessionEvent[]) => streams.publish(stream, events)
+  const user = turnsUser(scope) ?? "";
+  return streams.has(stream, user)
+    ? (events: SessionEvent[]) => streams.publish(stream, user, events)
     : undefined;
 }
 
