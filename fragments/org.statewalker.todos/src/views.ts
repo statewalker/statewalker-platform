@@ -30,7 +30,7 @@ export const views = (f: Link) => [
     components: () => [
       column("root", ["title", "form", "empty", "rows", "actions", "status"]),
       text("title", bind("/title"), "h4"),
-      row("form", ["text", "add"]),
+      row("form", ["text", "add"], { align: "end" }),
       field("text", bind("/labels/text"), bind("/text")),
       ...act("add", bind("/labels/add"), "add", {}, "primary"),
       text("empty", bind("/empty"), "caption"),

@@ -22,7 +22,7 @@
 //            actions: scroll {start, count}
 //   properties (one per workspace)  the selection of the view last used: name, kind, storage,
 //            size, dates, MIME type, the editors that take it. actions: open, openWith {editor},
-//            copyPath, reveal
+//            reveal; Copy Path is a CopyButton, the page copying the URI in the click
 //   panel-<n>  a Midnight-Commander-style file panel: fields folder, sort, selection (several).
 //            data: breadcrumb, rows (`..` first). actions: navigate, open, select, sort, run, drop
 //
@@ -45,7 +45,6 @@ import {
 import { act, bind, column, row, text } from "@statewalker/core.kernel/a2ui";
 import { connectionViewId, type View } from "@statewalker/core.kernel/views";
 import {
-  CopyPath,
   EditMount,
   EditorsFor,
   type FilesSpec,
@@ -833,7 +832,13 @@ export const views = () => [
       text("line", bind("text"), "caption"),
       row("buttons", ["b.open", "b.copy", "b.reveal"]),
       ...act("b.open", bind("/labels/open"), "open", {}, "primary"),
-      ...act("b.copy", bind("/labels/copyPath"), "copyPath"),
+      // the page writes the clipboard in the click (a browser allows it only in a user gesture)
+      {
+        id: "b.copy",
+        component: "CopyButton",
+        text: bind("/uri"),
+        label: bind("/labels/copyPath"),
+      },
       ...act("b.reveal", bind("/labels/reveal"), "reveal"),
       { id: "editors", component: "Column", children: { componentId: "editor", path: "/editors" } },
       ...act("editor", bind("label"), "openWith", { editor: bind("id") }, "borderless"),
@@ -844,9 +849,6 @@ export const views = () => [
       },
       async openWith({ object, input, scope }) {
         detach(scope, OpenWith, { uri: object.data.uri, editor: String(input.editor) });
-      },
-      async copyPath({ object, scope }) {
-        detach(scope, CopyPath, { uri: object.data.uri });
       },
       async reveal({ object, scope }) {
         if (object.data.uri) detach(scope, Reveal, { uri: object.data.uri });

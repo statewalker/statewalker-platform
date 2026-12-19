@@ -206,8 +206,10 @@ test("a host the page names is served from its own folder, at its root (a sessio
   for (const path of ["/../secret.txt", "/%2e%2e/secret.txt"])
     expect((await get(session, path)).body, path).not.toBe("not served");
   // the page's own host, and any other, is the page
-  expect((await get(`127.0.0.1:${port}`, "/")).body).toContain("<title>page</title>");
-  expect((await get(`ps-ABC!.localhost:${port}`, "/")).body).toContain("<title>page</title>");
+  expect((await get(`127.0.0.1:${port}`, "/?host=browser")).body).toContain("<title>page</title>");
+  expect((await get(`ps-ABC!.localhost:${port}`, "/?host=browser")).body).toContain(
+    "<title>page</title>",
+  );
 });
 
 test("an application's hosting needs: COOP and COEP on the page, COEP and CORP on its frames", async () => {
@@ -260,3 +262,23 @@ function get(port: number, host: string, path: string) {
     },
   );
 }
+
+test("with no host fetch (the runtime in the tab), the page without ?host= goes to ?host=browser", async () => {
+  const root = mkdtempSync(join(tmpdir(), "serve-page-"));
+  mkdirSync(join(root, "web"), { recursive: true });
+  writeFileSync(join(root, "web/index.html"), "<!doctype html><title>t</title>");
+  const server = await servePage({ root, port: 0 });
+  closing.push(server);
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const bare = await fetch(`${base}/?runtime=alice/x`, { redirect: "manual" });
+  expect(bare.status).toBe(302);
+  expect(bare.headers.get("location")).toBe("/?runtime=alice%2Fx&host=browser");
+  // a host named, and the page's other files, are served as they are
+  expect((await fetch(`${base}/?host=browser`, { redirect: "manual" })).status).toBe(200);
+  expect((await fetch(`${base}/index.html?host=server`, { redirect: "manual" })).status).toBe(200);
+});
+
+test("with a host fetch, the page without ?host= is served as it is (the runtime on the server)", async () => {
+  const { base } = await app();
+  expect((await fetch(`${base}/`, { redirect: "manual" })).status).toBe(200);
+});

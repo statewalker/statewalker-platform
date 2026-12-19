@@ -6,7 +6,19 @@
 
 import type { ClientContext, ClientRenderer } from "@statewalker/core.kernel/client";
 import { runOn, useModel } from "@statewalker/core.workbench.view-shadcn";
-import { Badge, Button, Checkbox, Input, Label, Textarea } from "@statewalker/ui.view.shadcn";
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Checkbox,
+  Input,
+  Label,
+  Textarea,
+} from "@statewalker/ui.view.shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useRef, useState } from "react";
 import { ID, type OfferedCommand, SANDBOX_VIEW } from "../src/api.js";
@@ -33,6 +45,91 @@ type Model = { grant?: Grant; revision?: number; offered?: OfferedCommand[] };
 
 const words = (value: string) => value.split(/[\s,]+/).filter(Boolean);
 
+/** A guide's example: what it fills in the grant form and the script, and what Run answers. */
+interface Example {
+  title: string;
+  expect: string;
+  grant: { folder?: string; commands: string[]; network: string[] };
+  script: string;
+}
+
+const LIST = "org.statewalker.notes/list";
+const ADD = "org.statewalker.notes/add";
+const script = (body: string) =>
+  `export default {\n  async fetch(request, env) {\n${body}\n  },\n};\n`;
+
+/** The guide's examples, in the order that tells the story; `origin` is this page's. */
+const examples = (origin: string): Example[] => [
+  {
+    title: "Nothing granted",
+    expect: "Refused: the grant is empty, so even reading notes is not allowed.",
+    grant: { commands: [], network: [] },
+    script: EXAMPLE,
+  },
+  {
+    title: "Read your notes",
+    expect: "Allowed: your notes (add one with New Note in the status bar first).",
+    grant: { commands: [LIST], network: [] },
+    script: EXAMPLE,
+  },
+  {
+    title: "Write without permission",
+    expect: "Refused: only List Notes is granted, not Add Note.",
+    grant: { commands: [LIST], network: [] },
+    script: script(
+      `    const added = await env.BROKER.call("${ADD}", { text: "from the sandbox" });\n    return Response.json({ added });`,
+    ),
+  },
+  {
+    title: "Write with permission",
+    expect: "Allowed: the note is added; Read your notes shows it.",
+    grant: { commands: [LIST, ADD], network: [] },
+    script: script(
+      `    const added = await env.BROKER.call("${ADD}", { text: "from the sandbox" });\n    return Response.json({ added });`,
+    ),
+  },
+  {
+    title: "One folder",
+    expect: "hello.txt is written and read back; ../ (outside the folder) is refused.",
+    grant: { folder: "resource://notes/demo", commands: [], network: [] },
+    script: script(
+      [
+        `    await env.BROKER.writeFile("hello.txt", "written by the sandbox");`,
+        `    const read = await env.BROKER.readFile("hello.txt");`,
+        `    const outside = await env.BROKER.readFile("../welcome.md").catch((e) => e.message);`,
+        "    return Response.json({ read, outside });",
+      ].join("\n"),
+    ),
+  },
+  {
+    title: "No network",
+    expect: "Refused: no origin is granted, so the request never leaves.",
+    grant: { commands: [], network: [] },
+    script: script(
+      `    const res = await fetch("https://example.com/");\n    return Response.json({ status: res.status });`,
+    ),
+  },
+  {
+    title: "One origin",
+    expect: "Allowed: this page's own origin answers; every other origin stays refused.",
+    grant: { commands: [], network: [origin] },
+    script: script(
+      `    const res = await fetch("${origin}/");\n    return Response.json({ status: res.status });`,
+    ),
+  },
+];
+
+/** A picked example, to the grant form and the script of this page (they keep their own state). */
+const picked = new EventTarget();
+const pick = (example: Example) =>
+  picked.dispatchEvent(new CustomEvent<Example>("example", { detail: example }));
+/** Calls `fill` with each example picked from now on; returns the unsubscriber. */
+function onPick(fill: (example: Example) => void): () => void {
+  const listener = (e: Event) => fill((e as CustomEvent<Example>).detail);
+  picked.addEventListener("example", listener);
+  return () => picked.removeEventListener("example", listener);
+}
+
 /** The grant, and the form that changes it (the view's `grant` action). */
 export function SandboxGrant({ client, surfaceId }: ComponentProps) {
   const model = useModel(client, surfaceId) as Model;
@@ -47,6 +144,16 @@ export function SandboxGrant({ client, surfaceId }: ComponentProps) {
     setCommands([...grant.commands]);
     setNetwork(grant.network.join(" "));
   }, [model.revision]);
+  // an example from the guide fills the form; Apply stays the person's
+  useEffect(
+    () =>
+      onPick(({ grant: g }) => {
+        setFolder(g.folder ?? "");
+        setCommands([...g.commands]);
+        setNetwork(g.network.join(" "));
+      }),
+    [],
+  );
   const toggle = (id: string, on: boolean) =>
     setCommands((now) => (on ? [...new Set([...now, id])] : now.filter((c) => c !== id)));
   const apply = () =>
@@ -121,6 +228,8 @@ export function SandboxScript({ client, surfaceId }: ComponentProps) {
   const [code, setCode] = useState(EXAMPLE);
   const [answer, setAnswer] = useState("");
   const [running, setRunning] = useState(false);
+  // an example from the guide replaces the script; Run stays the person's
+  useEffect(() => onPick((example) => setCode(example.script)), []);
   useEffect(() => {
     const narrow = page?.narrow;
     if (!container.current) return;
@@ -202,9 +311,64 @@ export function SandboxScript({ client, surfaceId }: ComponentProps) {
   );
 }
 
+/** What the sandbox is, how to use it, and the examples that fill the forms. */
+function SandboxGuide() {
+  return (
+    <Card className="gap-4 py-4" aria-label="How it works">
+      <CardHeader className="px-4">
+        <CardTitle className="text-sm">How it works</CardTitle>
+        <CardDescription>
+          The sandbox runs untrusted code (a plugin, a script an agent wrote) in an iframe on a
+          random origin, with a runtime of its own. The code reaches your notes, files and the
+          network only through a broker, and only what the grant allows. Everything is off by
+          default.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3 px-4 text-sm">
+        <ol className="list-decimal space-y-1 pl-4">
+          <li>Pick an example: it fills the grant and the script.</li>
+          <li>
+            <strong>Apply</strong> the grant.
+          </li>
+          <li>
+            <strong>Run</strong> the script: its answer shows under it.
+          </li>
+        </ol>
+        <div className="flex flex-col gap-2">
+          {examples(window.location.origin).map((example, i) => (
+            <Button
+              key={example.title}
+              variant="outline"
+              className="h-auto flex-col items-start gap-0.5 whitespace-normal py-2 text-left"
+              onClick={() => pick(example)}
+            >
+              <span className="font-medium">
+                {i + 1}. {example.title}
+              </span>
+              <span className="font-normal text-muted-foreground text-xs">{example.expect}</span>
+            </Button>
+          ))}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** The grant and the script at the left, the guide at the right (below them when narrow). */
+export function SandboxWorkspace(props: ComponentProps) {
+  return (
+    <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
+      <div className="flex min-w-0 flex-col gap-3">
+        <SandboxGrant {...props} />
+        <SandboxScript {...props} />
+      </div>
+      <SandboxGuide />
+    </div>
+  );
+}
+
 export function activate(renderer: ClientRenderer): void {
-  renderer.component?.("SandboxGrant", SandboxGrant);
-  renderer.component?.("SandboxScript", SandboxScript);
+  renderer.component?.("SandboxWorkspace", SandboxWorkspace);
   renderer.surface?.({
     match: SANDBOX_VIEW,
     title: (_id, model) => String((model as { title?: string } | undefined)?.title ?? "Sandbox"),
