@@ -55,6 +55,13 @@ if ((HOSTS as readonly string[]).includes(command)) {
         .first()
         .waitFor();
       console.log("   and alice's Jobs list beside it (system.jobs)");
+      // its brand's page names no platform (statewalker/statewalker-root#917)
+      const shown = await run.page.page.evaluate(
+        () => `${document.title}\n${document.body.innerText}`,
+      );
+      if (/cellb|statewalker/i.test(shown))
+        throw new Error(`The page names the platform: ${shown.match(/.*(cellb|statewalker).*/i)}`);
+      console.log("   its page names no platform (#917)");
     }
     await templateScenario(run);
   });

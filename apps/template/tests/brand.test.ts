@@ -34,3 +34,22 @@ test("every file the brand names is in web/assets/", () => {
     expect(existsSync(new URL(`../web/${file}`, import.meta.url)), file).toBe(true);
   }
 });
+
+test("its MCP server is named after the application, not the platform (statewalker/statewalker-root#917)", async () => {
+  const h = localHost(catalog);
+  await h.api("runtime", RT, "create", { id: RT, owner: "test", application: templateApp.id });
+  const res = await h.fetch(
+    new Request(`http://local/runtimes/${RT}/mcp`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${await h.login("test")}` },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} }),
+    }),
+  );
+  const { result } = (await res.json()) as { result: { serverInfo: Record<string, string> } };
+  expect(result.serverInfo).toEqual({
+    name: templateApp.id,
+    title: "Template",
+    version: templateApp.version,
+  });
+  h.sleep();
+});
