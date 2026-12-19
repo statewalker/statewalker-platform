@@ -433,6 +433,7 @@
   width: 1.3em;
   text-align: end;
 }
+.sw-pt-li[data-list-item="bullet"]:dir(rtl)::before,
 .sw-pt-li[data-list-item="number"]:dir(rtl)::before {
   transform: translateX(1.65em);
 }
