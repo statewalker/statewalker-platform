@@ -632,6 +632,45 @@ export async function processesPageChecks(browser: Browser, origin: string, shot
     console.log(
       `   the debugger by clicks: Start paused, Step into (${shots}processes-debugger.png)`,
     );
+    // typing into a panel and submitting keeps the panel and its input, focused, for the next
+    // entry: nothing of the panel is drawn anew (statewalker/webrun-views#25)
+    await page
+      .locator(".dv-tab")
+      .filter({ hasText: /^Watches · Steps / })
+      .first()
+      .click();
+    const watches = page.getByRole("region", { name: "Watches", exact: true }).first();
+    const expression = watches.getByRole("textbox", { name: "Expression", exact: true });
+    await expression.click();
+    await watches.evaluate((root) => {
+      for (const el of [root, ...root.querySelectorAll("*")]) (el as Json).__kept = true;
+    });
+    const focusedKept = () =>
+      page.evaluate(() => {
+        const a = document.activeElement as Json;
+        return a?.tagName === "INPUT" && a.__kept === true;
+      });
+    await page.keyboard.type("1 + 1", { delay: 50 });
+    assert.ok(await focusedKept(), "typing moved the focus off the Expression input");
+    await page.keyboard.press("Enter");
+    await watches.getByText("1 + 1").waitFor();
+    assert.equal(await expression.inputValue(), "");
+    assert.ok(await focusedKept(), "Enter moved the focus off the Expression input");
+    await page.keyboard.type("2 + 2", { delay: 50 });
+    await watches.getByRole("button", { name: "Add" }).click();
+    await watches.getByText("2 + 2").waitFor();
+    assert.ok(await focusedKept(), "Add moved the focus off the Expression input");
+    const redrawn = await watches.evaluate(
+      (root) =>
+        [root, ...root.querySelectorAll("input, button, label")].filter(
+          (el) => !(el as Json).__kept,
+        ).length,
+    );
+    assert.equal(redrawn, 0, "the Watches panel's controls were drawn anew");
+    await page.screenshot({ path: `${shots}processes-debugger-watches.png` });
+    console.log(
+      `   a watch added by Enter and by Add: the Expression input keeps the focus, the panel is kept (${shots}processes-debugger-watches.png)`,
+    );
     assert.deepEqual(errors, []);
   } finally {
     await page.context().close();

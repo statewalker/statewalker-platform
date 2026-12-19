@@ -24,6 +24,7 @@ import {
   HeldEventsPanel,
   RunToolbar,
   RunTree,
+  WatchesPanel,
 } from "../client/debugger.js";
 import {
   DEBUGGER_PANELS,
@@ -364,6 +365,28 @@ it("BreakpointsPanel: a breakpoint added by kind and target; none on a finished 
   render(<BreakpointsPanel {...ended.props} />);
   fireEvent.change(screen.getByLabelText("Target"), { target: { value: "B" } });
   expect((screen.getByRole("button", { name: "Add" }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+it("WatchesPanel: Enter or Add submits, and the emptied Expression keeps the focus (webrun-views#25)", () => {
+  const { props, run } = clientWith({ context: live, watches: [] });
+  render(<WatchesPanel {...props} />);
+  const input = screen.getByLabelText("Expression") as HTMLInputElement;
+  input.focus();
+  fireEvent.change(input, { target: { value: "1 + 1" } });
+  fireEvent.submit(input);
+  expect(action(run)).toEqual({ name: "set", context: { watches: ["1 + 1"] } });
+  expect(input.value).toBe("");
+  expect(document.activeElement).toBe(input);
+  fireEvent.change(input, { target: { value: "2 + 2" } });
+  const add = screen.getByRole("button", { name: "Add" });
+  add.focus();
+  fireEvent.click(add);
+  expect(action(run, 1)).toEqual({ name: "set", context: { watches: ["2 + 2"] } });
+  expect(screen.getByLabelText("Expression")).toBe(input);
+  expect(document.activeElement).toBe(input);
+  // an empty field submits nothing
+  fireEvent.submit(input);
+  expect(run).toHaveBeenCalledTimes(2);
 });
 
 it("HeldEventsPanel and DataPanel: the held proposals, released; the picked instance's place", () => {
