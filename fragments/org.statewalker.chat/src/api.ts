@@ -31,7 +31,9 @@ export const ListSessions = commandToken<Record<string, never>, { sessions: Chat
   { access: "read" },
 );
 /** Sends the user's text to a session and runs its turn: the events it added. */
-export const SendMessage = commandToken<Id & { text: string }, Events>(`${ID}/send`);
+export const SendMessage = commandToken<Id & { text: string; stream?: string }, Events>(
+  `${ID}/send`,
+);
 /** A session's events, oldest first. */
 export const SessionHistory = commandToken<Id, Events>(`${ID}/history`, { access: "read" });
 export const RenameSession = commandToken<Id & { title: string }, ChatSession>(`${ID}/rename`);

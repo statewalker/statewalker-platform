@@ -2,8 +2,12 @@
 // `params.user`, the session in `params.session`): a view reads as the member it was opened for,
 // an action acts as its caller (whose own sessions the commands work on). Each is one component of the client half, which draws the
 // object's whole data model; its actions run the chat's commands, and a failure shows as `status`.
+// A turn streams into the session's view while it runs: `busy`, and `current`, the turn's events
+// so far (the agent's text growing), written whole about every 100 ms; `events` is written once,
+// when the turn ends (statewalker/statewalker-root#908).
 
 import { viewType } from "@statewalker/core.kernel";
+import { TurnStreams, throttled } from "@statewalker/fragment.assistant/api";
 import {
   CHAT_SESSION,
   CHAT_SESSIONS,
@@ -19,6 +23,9 @@ import { textsOf } from "./commands.js";
 import type { Link } from "./server.js";
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
+
+/** The turns streamed so far: each its own key of the assistant's `TurnStreams`. */
+let turns = 0;
 
 export const views = (f: Link) => [
   viewType({
@@ -82,7 +89,7 @@ export const views = (f: Link) => [
   }),
   viewType({
     type: SESSION_TYPE,
-    data: ["title", "session", "events", "labels", "status", "busy"],
+    data: ["title", "session", "events", "current", "labels", "status", "busy"],
     async load(object, { workspace }) {
       const t = await textsOf(workspace);
       const params = object.params as { user?: string; session?: string };
@@ -103,18 +110,33 @@ export const views = (f: Link) => [
       };
       object.data.status ??= "";
       object.data.busy ??= false;
+      object.data.current ??= null;
     },
     components: () => [{ id: "root", component: CHAT_SESSION }],
     actions: {
-      async send({ object, input, scope }) {
+      async send({ object, input, scope, flush }) {
         const id = String(object.data.session ?? "");
+        const ws = scope.workspace;
+        const stream = `${object.id}/${++turns}`;
+        const shown = throttled(flush);
+        const stop = ws.registry.has(TurnStreams.id)
+          ? ws.require(TurnStreams).listen(stream, (events) => {
+              object.data.current = events;
+              shown.push();
+            })
+          : () => {};
         object.data.busy = true;
+        await flush();
         try {
-          await scope.runtime.run(SendMessage, { id, text: String(input.text ?? "") });
+          await scope.runtime.run(SendMessage, { id, text: String(input.text ?? ""), stream });
           object.data.status = "";
         } catch (e) {
           object.data.status = failure(e);
         } finally {
+          stop();
+          shown.stop();
+          // the turn is in `events` now (the reload after the action), written once
+          object.data.current = null;
           object.data.busy = false;
         }
       },

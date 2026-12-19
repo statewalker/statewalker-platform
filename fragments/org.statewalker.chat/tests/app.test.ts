@@ -144,3 +144,45 @@ test("each member has their own sessions: another member neither lists nor reads
   expect((await run(bob, ListSessions)).sessions.map((s: Json) => s.id)).toEqual([his.id]);
   expect((await run(alice, SessionHistory, { id })).events).toHaveLength(2);
 });
+
+test("a turn streams into the view: busy and the growing text before it ends, events once (#908)", async () => {
+  const { app, run } = await chatRuntime();
+  const { id } = await run(NewSession);
+  const { surfaceId } = await run(OpenSession, { id });
+  const tab = new Subscriber("tab", await app.connect());
+  await tab.until(() => tab.model(surfaceId)?.labels);
+  // what the wire carries for the view, in order
+  const frames: { path: string; value: Json }[] = [];
+  tab.stub.onFrame((direction, frame) => {
+    const u = (frame as { updateDataModel?: { surfaceId: string; path: string; value: Json } })
+      .updateDataModel;
+    if (direction === "in" && u && u.surfaceId === surfaceId)
+      frames.push({ path: u.path, value: structuredClone(u.value) });
+  });
+  let ended = false;
+  const sent = tab.act(surfaceId, "send", { text: "say hello" }).then((r) => {
+    ended = true;
+    return r;
+  });
+  // busy and the turn's events so far reach the page while the action runs
+  await tab.until(() => tab.model(surfaceId)?.busy === true);
+  await tab.until(() =>
+    (tab.model(surfaceId)?.current ?? []).some((e: Json) => e.role === "agent"),
+  );
+  expect(ended).toBe(false);
+  expect(tab.model(surfaceId).current[0]).toMatchObject({ role: "user", text: "say hello" });
+  expect(await sent).toEqual({ ok: true });
+  const agent = (v: Json) =>
+    String((Array.isArray(v) ? v : []).find((e: Json) => e.role === "agent")?.text ?? "");
+  // the agent's text grew over several writes of `current`, each a whole small value
+  const partial = frames.filter((f) => f.path === "/current").map((f) => agent(f.value));
+  const grown = [...new Set(partial.filter(Boolean))];
+  expect(grown.length).toBeGreaterThan(1);
+  for (let i = 1; i < grown.length; i++)
+    expect(grown[i]?.startsWith(grown[i - 1] as string)).toBe(true);
+  // events written once, at the end, with the whole turn; busy and current cleared
+  expect(frames.filter((f) => f.path === "/events")).toHaveLength(1);
+  expect(tab.model(surfaceId).events.map((e: Json) => e.role)).toEqual(["user", "agent"]);
+  expect(tab.model(surfaceId).busy).toBe(false);
+  expect(tab.model(surfaceId).current ?? null).toBeNull();
+}, 60_000);

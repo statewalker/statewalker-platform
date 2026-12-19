@@ -41,6 +41,7 @@ Many chat sessions with an agent for each member of a runtime, with a Sessions v
 - Each turn runs through the assistant's `RunTurn`: its tools are the commands fragments expose to agents, its calls follow the user's Allow/Ask/Block policy with approvals in the workbench's dialogs, and it uses the assistant's agent plugins and model provider (the model proxy; with none, the fake model).
 - Sessions are each member's own: a command works on its caller's sessions, so another member of the runtime neither lists, reads nor changes them. The view objects are per member: `sessionsView(user)` (`chat-list-<user>`) and `sessionView(user, id)` (`chat-session-<user>-<id>`), each loading as the member it was opened for.
 - The client half: `ChatSession` draws the session's messages and tool calls (a collapsible badge with the arguments) and a composer (Enter sends, Shift+Enter starts a new line); `ChatSessions` draws the list with New, Rename and Delete (Delete confirmed in an alert dialog). Both are drawn with `ui.view.shadcn`, inside `webrun-views-react`'s tree.
+- A turn streams into its session's view while it runs (statewalker/statewalker-root#908): `busy`, and `current`, the turn's events so far with the agent's text growing, written whole at most every 100 ms through the action's `flush()` from the assistant's `TurnStreams` (`SendMessage` takes the `stream` key it passes on to `RunTurn`); `events` is written once, when the turn ends. `ChatSession` draws `current` after the events.
 - The server half keeps each member's sessions and each one's last 500 events across the runtime's sleep.
 - Its texts in other languages are in the sidecar `org.statewalker.chat.l10n`.
 
@@ -70,7 +71,7 @@ An application includes it by listing `org.statewalker.chat` in `Application.fra
 
 ## Test
 
-- `tests/app.test.ts`, on its own test application (the fragment, the assistant, `system.l10n`, `system.workbench` and the model proxy), through its commands: sessions created, kept apart and kept across a sleep; their tools and the assistant's policy; renamed and deleted, and not agents' tools; the Sessions view and a session's view sending what is typed; each member's own sessions.
+- `tests/app.test.ts`, on its own test application (the fragment, the assistant, `system.l10n`, `system.workbench` and the model proxy), through its commands: sessions created, kept apart and kept across a sleep; their tools and the assistant's policy; renamed and deleted, and not agents' tools; the Sessions view and a session's view sending what is typed; each member's own sessions; a turn streamed into its session's view (`busy` and the agent's text growing on the wire before the action ends, `events` written once).
 - `tests/contract.test.ts`: the fragment and its api, no agent exposure, the assistant's turn required, a session named by its first message.
 - `tests/client.test.tsx`: the client half in jsdom.
 

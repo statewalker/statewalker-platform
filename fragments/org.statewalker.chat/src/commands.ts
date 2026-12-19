@@ -73,13 +73,18 @@ export const commands = (f: Link) => [
   ),
   command(
     SendMessage,
-    async (scope, { id, text }) => {
+    async (scope, { id, text, stream }) => {
       const t = await textsOf(scope.workspace);
       const said = String(text ?? "").trim();
       if (!said) throw new Error(t("error.empty", "Nothing to send"));
       const user = whose(scope);
       const history = await f.server.events(user, String(id));
-      const { events } = await scope.runtime.run(RunTurn, { history, text: said });
+      // the turn's progress goes to `stream` (the assistant's TurnStreams) while it runs
+      const { events } = await scope.runtime.run(RunTurn, {
+        history,
+        text: said,
+        ...(stream ? { stream: String(stream) } : {}),
+      });
       await f.server.append(user, String(id), events, titleOf(said), Date.now());
       await refresh(scope.workspace, user, String(id));
       return { events };
