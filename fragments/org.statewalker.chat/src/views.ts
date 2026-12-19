@@ -7,7 +7,7 @@
 // when the turn ends (statewalker/statewalker-root#908).
 
 import { viewType } from "@statewalker/core.kernel";
-import { TurnStreams, throttled } from "@statewalker/fragment.assistant/api";
+import { streamKey, TurnStreams, throttled } from "@statewalker/fragment.assistant/api";
 import {
   CHAT_SESSION,
   CHAT_SESSIONS,
@@ -19,13 +19,10 @@ import {
   SESSIONS_TYPE,
   SendMessage,
 } from "./api.js";
-import { textsOf } from "./commands.js";
+import { textsOf, whose } from "./commands.js";
 import type { Link } from "./server.js";
 
 const failure = (e: unknown) => String((e as Error)?.message ?? e);
-
-/** The turns streamed so far: each its own key of the assistant's `TurnStreams`. */
-let turns = 0;
 
 export const views = (f: Link) => [
   viewType({
@@ -117,10 +114,10 @@ export const views = (f: Link) => [
       async send({ object, input, scope, flush }) {
         const id = String(object.data.session ?? "");
         const ws = scope.workspace;
-        const stream = `${object.id}/${++turns}`;
+        const stream = streamKey();
         const shown = throttled(flush);
         const stop = ws.registry.has(TurnStreams.id)
-          ? ws.require(TurnStreams).listen(stream, (events) => {
+          ? ws.require(TurnStreams).listen(stream, whose(scope), (events) => {
               object.data.current = events;
               shown.push();
             })

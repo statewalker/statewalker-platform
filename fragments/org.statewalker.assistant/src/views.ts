@@ -7,11 +7,9 @@
 
 import { viewType } from "@statewalker/core.kernel";
 import { act, bind, column, field, list, row, text } from "@statewalker/core.kernel/a2ui";
-import { CHAT_TYPE, Send, type SessionEvent, TurnStreams, throttled } from "./api.js";
+import { CHAT_TYPE, Send, type SessionEvent, streamKey, TurnStreams, throttled } from "./api.js";
+import { whose } from "./commands.js";
 import type { Link } from "./server.js";
-
-/** The turns streamed so far: each its own key of `TurnStreams`. */
-let turns = 0;
 
 export const views = (f: Link) => [
   viewType({
@@ -50,10 +48,10 @@ export const views = (f: Link) => [
         object.fields.text = "";
         const rows = (events: SessionEvent[]) => events.map((e) => ({ who: e.role, text: e.text }));
         const ws = scope.workspace;
-        const stream = `${object.id}/${++turns}`;
+        const stream = streamKey();
         const shown = throttled(flush);
         const stop = ws.registry.has(TurnStreams.id)
-          ? ws.require(TurnStreams).listen(stream, (events) => {
+          ? ws.require(TurnStreams).listen(stream, whose(scope), (events) => {
               object.data.current = rows(events);
               shown.push();
             })

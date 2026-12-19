@@ -40,40 +40,47 @@ export const RunTurn = commandToken<
 >(`${ID}/turn`);
 
 /** A running turn's progress (statewalker/statewalker-root#908): a view action that runs `Send`
- * or `RunTurn` with `stream: key` listens to `key` and gets the turn's events so far each time
- * they grow (the user's, then the agent's text as it comes, then each tool call), until the turn
- * ends. In the runtime only, never on the wire: the key is JSON, so the commands keep their
- * checks. */
+ * or `RunTurn` with `stream: key` listens to `key` as its member and gets the turn's events so
+ * far each time they grow (the user's, then the agent's text as it comes, then each tool call),
+ * until the turn ends. In the runtime only, never on the wire. A turn reaches only the listeners
+ * of its own member: a key another member names (the key is a random id, and even if learned)
+ * takes nothing to them, and `has` says nothing of their turns. */
 export interface TurnStreamsApi {
-  /** Calls `listener` with the turn's events so far; returns the function that stops it. */
-  listen(key: string, listener: (events: SessionEvent[]) => void): () => void;
-  /** The turn's side: tells `key`'s listeners. */
-  publish(key: string, events: SessionEvent[]): void;
-  /** Whether anyone listens to `key` (a turn with no listener does not type its answer out). */
-  has(key: string): boolean;
+  /** Calls `listener` with `user`'s turn's events so far; returns the function that stops it. */
+  listen(key: string, user: string, listener: (events: SessionEvent[]) => void): () => void;
+  /** The turn's side, as its member `user`: tells `key`'s listeners of that member. */
+  publish(key: string, user: string, events: SessionEvent[]): void;
+  /** Whether `user` listens to `key` (a turn with no listener does not type its answer out). */
+  has(key: string, user: string): boolean;
 }
 export const TurnStreams = adapterToken<TurnStreamsApi>(`${ID}/turn-streams`);
 
 /** The default: listeners by key, in the runtime. */
 export function turnStreams(): TurnStreamsApi {
+  /** By key and member: each listener hears only its own member's turns. */
   const listeners = new Map<string, Set<(events: SessionEvent[]) => void>>();
+  const slot = (key: string, user: string) => JSON.stringify([key, user]);
   return {
-    listen(key, listener) {
-      const set = listeners.get(key) ?? new Set();
+    listen(key, user, listener) {
+      const at = slot(key, user);
+      const set = listeners.get(at) ?? new Set();
       set.add(listener);
-      listeners.set(key, set);
+      listeners.set(at, set);
       return () => {
         set.delete(listener);
-        if (!set.size) listeners.delete(key);
+        if (!set.size) listeners.delete(at);
       };
     },
-    publish(key, events) {
-      for (const listener of [...(listeners.get(key) ?? [])])
+    publish(key, user, events) {
+      for (const listener of [...(listeners.get(slot(key, user)) ?? [])])
         listener(events.map((e) => ({ ...e })));
     },
-    has: (key) => !!listeners.get(key)?.size,
+    has: (key, user) => !!listeners.get(slot(key, user))?.size,
   };
 }
+
+/** A new stream key: a random id, so nobody guesses another's. */
+export const streamKey = (): string => crypto.randomUUID();
 
 /** How often a streamed turn is published at most (ADR surface-data-and-editor-races, 5). */
 export const STREAM_MS = 100;
