@@ -183,3 +183,26 @@ test("a protected text is translated, but neither an application, a default-loca
     "Открыть хранилище",
   );
 });
+
+test("regional English is the default language too: its sidecars and packs do not reword a protected text", () => {
+  const KEY = "page.vault.unlockTitle";
+  const wb = defineFragment({ id: WB, version: "1.0.0" });
+  const us = defineSidecar({ of: WB, locale: "en-US", messages: { [KEY]: "Open sesame" } });
+  const all = defineSidecar({ of: WB, locales: { en: { [KEY]: "Open the safe" } } });
+  const pack = defineFragment({
+    id: "com.example.pack",
+    version: "1.0.0",
+    contributes: () => [messages("en-GB", { [KEY]: "Unlock the safe" }, WB)],
+  });
+  const bundles = bundlesOf(wb, us, all, pack);
+  for (const locale of ["en", "en-US", "en-GB"])
+    expect(translator(bundles, WB, locale)(KEY, "Unlock Your Vault"), locale).toBe(
+      "Unlock Your Vault",
+    );
+  // a chrome text that is not protected still takes the regional English
+  const chrome = bundlesOf(
+    wb,
+    defineSidecar({ of: WB, locale: "en-GB", messages: { colour: "Colour" } }),
+  );
+  expect(translator(chrome, WB, "en-GB")("colour", "Color")).toBe("Colour");
+});
