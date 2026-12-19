@@ -44,6 +44,7 @@ The address can name another runtime or application (`?runtime=`, `?app=`).
 jsdom with React Testing Library (`tests/styles.test.ts` on Node), `pnpm test`:
 
 - `tests/registry.test.tsx`: `pageRegistry` draws the basic types and the platform's, registers a client half's React component and what it says of its surfaces, adds a component a client half defines, and draws A2UI's Button and TextField with webrun-views-react's own.
+- `tests/connection-views.test.ts`: a page's own connection view (`<view>@<client>`, statewalker/statewalker-root#909) is not a panel; an editor whose file name holds an `@`, or another page's view, is.
 - `tests/placement.test.ts`: where a new panel opens: by its zone or its group, the zones and a group's `"end"` mirrored under right-to-left, the old `"right"` read as `"end"`.
 - `tests/layout.test.ts`: the initial layout runs the views' commands in order and places each surface in its area (the layout's, else its client half's, else `main`), skipping a view whose fragment is missing or fails.
 - `tests/layouts.test.ts`: the device mode; each mode's layout kept apart per runtime, and a right-to-left one apart from the left-to-right one; restored with only the surfaces still open; the phone's tab in front.

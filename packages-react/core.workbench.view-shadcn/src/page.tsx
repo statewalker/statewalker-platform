@@ -31,7 +31,6 @@ import {
   type RuntimeLink,
 } from "@statewalker/core.kernel";
 import type { ClientModule } from "@statewalker/core.kernel/client";
-import { connectionViewOf } from "@statewalker/core.kernel/views";
 import {
   APPLICATION,
   BASE,
@@ -88,7 +87,7 @@ import {
   pruneLayout,
   stackFront,
 } from "./layouts.js";
-import { pageItems, pageSurfaces } from "./surfaces.js";
+import { isOwnConnectionView, pageItems, pageSurfaces } from "./surfaces.js";
 import { VaultDialog } from "./vault.js";
 import {
   ActivityBar,
@@ -111,12 +110,14 @@ const SETTINGS = "settings";
  * read by its view's components. */
 const notPanel = (id: string) =>
   id === WORKBENCH ||
-  connectionViewOf(id) !== undefined ||
+  (!!pageClient && isOwnConnectionView(id, pageClient.clientId, (s) => !!pageClient?.surface(s))) ||
   id === SETTINGS ||
   id.startsWith(DIALOGS_VIEW_PREFIX) ||
   pageSurfaces.info(id)?.zone === "settings";
 const zoneOf = (id: string) => pageSurfaces.zone(id);
 const MirrorCtx = createContext<SurfaceMirror | undefined>(undefined);
+/** This page's client stub: whose connection views are not panels. */
+let pageClient: ClientStub | undefined;
 
 /** The surface in front on this page (the status bar's items follow it), as the dock or the
  * phone's stack reports it, and told to the runtime too. */
@@ -634,6 +635,7 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
     changes,
   });
   const client = new ClientStub(`page-${Math.random().toString(36).slice(2, 8)}`);
+  pageClient = client;
   const attach = async () => {
     // A closed socket (the runtime slept, the server restarted): connect again, keeping the
     // surfaces; the hello names them and the hub resumes them.
