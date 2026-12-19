@@ -3,7 +3,7 @@
 // (`ModelProxy`, org.statewalker.model-proxy's api) in place of the model proxy, so an agent state
 // running on the platform's agent path reaches it as it would reach a provider. It plays the agents
 // of fsm.process's Summarize/Draft (it reads the run's data, writes `summary.md` for the source's
-// audience and finishes with a title) and Triage/Classify (it asks a person, then classifies);
+// audience and finishes with a title) and Triage/Classify (it calls a tool it lacks, asks a person, then classifies);
 // every step it is given is kept, for the tests to read (`ModelSteps`). Only the test applications have it: the fragment ships without it.
 
 import { command, commandToken, defineFragment, provide } from "@statewalker/core.kernel";
@@ -24,13 +24,15 @@ const COMPONENT = {
 };
 
 /** The stand-in's step, by what the conversation holds so far: the agent of Triage/Classify (it
- * may ask) asks the reporter which component is affected and classifies with the answer; the
+ * may ask) calls a tool it lacks, then asks the reporter which component is affected and classifies with the answer; the
  * agent of Summarize/Draft reads the source, writes the summary and finishes. */
 export function standInStep(step: Step): StepAnswer {
   const tools = step.messages.filter((m) => m.role === "tool");
   const offered = new Set(step.tools.map((t) => t.name));
   if (!offered.has("finish")) return { text: "I have no way to finish." };
   if (offered.has("ask")) {
+    // first a tool it does not have (the adapter answers with an error), then the question
+    if (tools.length === 0) return { toolCalls: [{ name: "lookup_customer", args: {} }] };
     const asked = tools.find((m) => m.text.startsWith("ask:"));
     if (!asked)
       return {

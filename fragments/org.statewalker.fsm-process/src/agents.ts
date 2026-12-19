@@ -169,19 +169,33 @@ export const AGENT_INSTRUCTIONS =
   `call ${FINISH} once with the state's outputs. Call ${FINISH} even when the state declares ` +
   `none.`;
 
+/** A tool call and its answer, as the conversation's two messages. */
+const toolMessages = (
+  name: string,
+  input: unknown,
+  answer: { output?: unknown; error?: string },
+): Step["messages"] => [
+  { role: "agent", text: `${name} ${asText(input)}` },
+  {
+    role: "tool",
+    text: `${name}: ${answer.error !== undefined ? `error: ${answer.error}` : asText(answer.output)}`,
+  },
+];
+
 /** The earlier turns of a resumed call as the conversation: the agent's text, each tool it called
- * and what that answered (the last, the ask a person answered since). */
-function transcriptMessages(entries: TranscriptEntry[] = []): Step["messages"] {
+ * and what that answered (the last, the ask a person answered since). The engine keeps a `call`
+ * entry for each call of the tools it gives (`logged`, by name); the adapter's own (`Read`,
+ * `Write`, a tool it lacks) are there only as the `tool` events it reported. */
+function transcriptMessages(
+  entries: TranscriptEntry[] = [],
+  logged: ReadonlySet<string>,
+): Step["messages"] {
   const messages: Step["messages"] = [];
   for (const e of entries) {
     if (e.type === "text") messages.push({ role: "agent", text: e.text });
-    else if (e.type === "call") {
-      messages.push({ role: "agent", text: `${e.tool} ${asText(e.input)}` });
-      messages.push({
-        role: "tool",
-        text: `${e.tool}: ${e.error !== undefined ? `error: ${e.error}` : asText(e.output)}`,
-      });
-    }
+    else if (e.type === "call") messages.push(...toolMessages(e.tool, e.input, e));
+    else if (e.type === "tool" && !logged.has(e.name))
+      messages.push(...toolMessages(e.name, e.input, e));
   }
   return messages;
 }
@@ -215,7 +229,7 @@ export function modelAdapter(
           ...(call.system ? [{ role: "system" as const, text: call.system }] : []),
           { role: "system", text: AGENT_INSTRUCTIONS },
           { role: "user", text: call.prompt },
-          ...transcriptMessages(call.transcript),
+          ...transcriptMessages(call.transcript, new Set(call.tools.map((t) => t.name))),
         ];
         let said = "";
         for (let n = 0; n < maxSteps; n++) {

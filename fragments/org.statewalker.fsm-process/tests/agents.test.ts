@@ -83,7 +83,7 @@ test("an agent's ask ends its turn; the answer resumes the call from its transcr
   });
   // the agent asked: the run waits on its question, the call's turn ended
   expect(asking.status).toBe("running");
-  expect((await run(ModelSteps)) as Json[]).toHaveLength(1);
+  expect((await run(ModelSteps)) as Json[]).toHaveLength(2);
   const done = await run(AnswerRequest, {
     run: started.run,
     key: "agent-ask-1",
@@ -92,9 +92,12 @@ test("an agent's ask ends its turn; the answer resumes the call from its transcr
   expect(done.status).toBe("completed");
   // the next turn's step held the earlier turn, the person's answer last
   const steps = (await run(ModelSteps)) as Json[];
-  expect(steps).toHaveLength(2);
-  expect(steps[1].messages.at(-1)).toMatchObject({ role: "tool" });
-  expect(steps[1].messages.at(-1).text).toMatch(/^ask: .*billing/);
+  expect(steps).toHaveLength(3);
+  const resumed = steps[2].messages as Json[];
+  expect(resumed.at(-1)).toMatchObject({ role: "tool" });
+  expect(resumed.at(-1).text).toMatch(/^ask: .*billing/);
+  // every tool call of the earlier turn is in it, the adapter's own (here a tool it lacks) too
+  expect(resumed.map((m) => m.text)).toContain("lookup_customer: error: No tool lookup_customer");
 });
 
 test("the scripted stand-ins stay the default: no step reaches the model", async () => {
