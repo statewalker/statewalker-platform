@@ -102,6 +102,8 @@ import type {
 } from "@statewalker/core.kernel";
 import {
   Access,
+  AgentGate,
+  type AskCaller,
   applicationBundles,
   applicationOf,
   Content,
@@ -121,6 +123,8 @@ import {
   Peers,
   type Principal,
   providedIds,
+  type Question,
+  type QuestionAnswer,
   Registry,
   ResourceView,
   type RuntimeApi,
@@ -138,6 +142,7 @@ import {
   validate,
   vaultRef,
   Workspace,
+  withCaller,
 } from "@statewalker/core.kernel";
 import type { ViewRef } from "@statewalker/core.kernel/views";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
@@ -150,6 +155,16 @@ import { type FramePort, PageFilesHub } from "./page-files.js";
 import { dropTables } from "./purge.js";
 import { runtimePrefix } from "./rpc.js";
 import { type Port, RuntimeViews } from "./runtime-views.js";
+import {
+  callDigest,
+  newStateKey,
+  openState,
+  questionKey,
+  StateRefused,
+  sealState,
+  type ToolInput,
+  type ToolReply,
+} from "./tool-input.js";
 
 type ViewSnapshot = ReturnType<RuntimeViews["snapshot"]>;
 
@@ -1879,11 +1894,13 @@ export class RuntimeCell {
       // a command acts for its caller: the token goes with the call, on the server only, to the
       // operations that authorize it themselves (a profile write)
       const callArgs =
-        RUNS.has(method) || method === "forward"
-          ? [args[0], args[1], token]
-          : method === "openapi"
-            ? [name, token, peer]
-            : args;
+        method === "tool"
+          ? [args[0], args[1], token, ...(args[2] !== undefined ? [args[2]] : [])]
+          : RUNS.has(method) || method === "forward"
+            ? [args[0], args[1], token]
+            : method === "openapi"
+              ? [name, token, peer]
+              : args;
       const value = await fn.apply(this, callArgs);
       if (!access) return { value };
       // the safety net: nothing the caller may not read leaves, whatever a fragment returned
@@ -2277,14 +2294,71 @@ export class RuntimeCell {
     }));
   }
 
-  /** Runs a tool: the arguments are checked against its schema before `run`. */
-  async tool(name: string, args: unknown = {}, caller?: string) {
+  /** Runs a tool: the arguments are checked against its schema, the workspace's `AgentGate` (if
+   * any) passes it, then `run`. With `input`, its caller answers questions in band (MCP's input
+   * requests, statewalker/statewalker-root#921, tool-input.ts): a question with no answer yet ends
+   * the run with the questions and a sealed state to call again with. */
+  async tool(
+    name: string,
+    args: unknown = {},
+    caller?: string,
+    input?: ToolInput,
+  ): Promise<ToolReply> {
     await this.#ready();
     const command = this.#tool(name);
     if (!command) throw new Error(`Unknown tool "${name}"`);
     const errors = command.input ? validate(command.input, args) : [];
     if (errors.length) throw new Error(`Invalid arguments: ${errors.join("; ")}`);
-    return await command.run(args, caller);
+    const gate = this.#ws.registry.has(AgentGate.id) ? this.#ws.require(AgentGate) : undefined;
+    const go = async (ask?: AskCaller) => {
+      const scope = withCaller({ workspace: this.#ws, runtime: this.#runtime }, caller, ask);
+      await gate?.pass(scope, { id: command.id, access: command.access }, args);
+      return await command.run(args, caller, ask);
+    };
+    if (!input) return { result: await go() };
+    const { user, agent } = this.principal(caller);
+    const binding = {
+      user: user ?? "",
+      ...(agent !== undefined ? { agent } : {}),
+      call: await callDigest(name, args),
+    };
+    const key = this.#stateKey();
+    let answers: Record<string, QuestionAnswer>;
+    try {
+      answers = await openState(key, binding, input);
+    } catch (e) {
+      if (e instanceof StateRefused) throw new BadRequest(e.message);
+      throw e;
+    }
+    // the run asks in order: an answered question gets its answer, the first unanswered ones end it
+    const asks: Record<string, Question> = {};
+    let n = 0;
+    const ask: AskCaller = async (question) => {
+      const k = questionKey(++n, question);
+      const answer = answers[k];
+      if (answer) return answer;
+      asks[k] = question;
+      throw new Error(`Waiting for an answer to "${question.title}"`);
+    };
+    let result: unknown;
+    try {
+      result = await go(ask);
+    } catch (e) {
+      if (!Object.keys(asks).length) throw e;
+    }
+    // a question asked ends the run, even one whose command caught the stop
+    if (!Object.keys(asks).length) return { result };
+    return { asks, state: await sealState(key, binding, answers, Object.keys(asks)) };
+  }
+
+  /** The key that seals tool calls' states (tool-input.ts), made once and kept with the runtime. */
+  #stateKey(): string {
+    let key = this.kv.get<string>("_toolStateKey");
+    if (!key) {
+      key = newStateKey();
+      this.kv.put("_toolStateKey", key);
+    }
+    return key;
   }
 
   /** The command `id` if it is exposed to "http" (a declared route exposes it). */

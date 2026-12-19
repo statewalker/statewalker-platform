@@ -69,7 +69,7 @@ async function answer(message: Message, enter: Enter): Promise<unknown> {
     if ("status" in reply && reply.status === 404)
       throw Object.assign(new Error(reply.error), { code: -32602 });
     if ("status" in reply) return failure(reply.error);
-    const value = reply.value;
+    const value = (reply.value as { result?: unknown }).result; // the runtime's ToolReply
     return {
       content: text(value),
       ...(value && typeof value === "object" && !Array.isArray(value)
