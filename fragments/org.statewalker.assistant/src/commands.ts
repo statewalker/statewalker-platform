@@ -56,6 +56,18 @@ export const commands = (f: Link) => [
     AskUser,
     async (scope, { title, question, fields }) => {
       const names = Array.isArray(fields) && fields.length ? fields.map(String) : ["answer"];
+      // in band when the caller answers that way (an MCP client's input request, #921)
+      if (scope.ask) {
+        const answer = await scope.ask({
+          title: String(title),
+          message: String(question),
+          fields: names,
+        });
+        if (!answer.accepted) return { cancelled: true as const };
+        return {
+          answers: Object.fromEntries(names.map((n) => [n, String(answer.values[n] ?? "")])),
+        };
+      }
       const user = whose(scope);
       const answer = await scope.workspace.require(Workbench).ask({
         // asked in a member's turn: theirs alone to see and answer (#328)

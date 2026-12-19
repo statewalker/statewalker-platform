@@ -3,7 +3,9 @@
 // else gets the help; with the model proxy set (an endpoint and a key), the provider takes the
 // step instead (A5). Tools are only the commands exposed to agents. A call runs as the user, and
 // only as the policy says for its access level: allow runs it, ask shows the user a dialog (Allow
-// or Deny; with no page to ask, it is denied), block refuses it.
+// or Deny; with no page to ask, it is denied), block refuses it. The same policy is the runtime's
+// `AgentGate` (`gate`): an MCP client's tool calls pass it, their approvals asked in band, as input
+// requests, when the client answers that way (statewalker/statewalker-root#921).
 
 import { asAgent } from "@statewalker/core.access";
 import {
@@ -73,15 +75,20 @@ async function decide(scope: CommandScope, level: string): Promise<Decision> {
 const turnsUser = (scope: CommandScope) =>
   scope.caller ? scope.runtime.principal({ caller: scope.caller }).user : undefined;
 
-/** Asks the user; Deny, a dismissal or no page to ask all deny. */
+/** Asks the user: in band when the call's caller answers that way (an MCP client's input
+ * request), else in a dialog; Deny, a dismissal or no page to ask all deny. */
 async function approve(scope: CommandScope, id: string, args: unknown): Promise<boolean> {
+  const title = `Allow ${id}?`;
+  const message = `An agent asks to run ${id} with ${JSON.stringify(args)}.`;
+  // outside the try: a question not answered yet stops the call, and the stop must reach the runtime
+  if (scope.ask) return (await scope.ask({ title, message })).accepted;
   try {
     const by = turnsUser(scope);
     const answer = await scope.workspace.require(Workbench).ask({
       // the call runs as the turn's user: only they answer, not whoever else is connected
       ...(by ? { answeredBy: by } : {}),
-      title: `Allow ${id}?`,
-      message: `An agent asks to run ${id} with ${JSON.stringify(args)}.`,
+      title,
+      message,
       choices: [
         { id: "allow", label: "Allow", variant: "primary" },
         { id: "deny", label: "Deny" },
@@ -91,6 +98,19 @@ async function approve(scope: CommandScope, id: string, args: unknown): Promise<
   } catch {
     return false;
   }
+}
+
+/** The policy as the runtime's `AgentGate`: a blocked level, or an approval asked and denied,
+ * refuses the call (the reason reaches the agent). */
+export async function gate(
+  scope: CommandScope,
+  command: { id: string; access: string },
+  args: unknown,
+): Promise<void> {
+  const decision = await decide(scope, command.access);
+  if (decision === "block") throw new Error(`${command.id} is blocked by your policy.`);
+  if (decision === "ask" && !(await approve(scope, command.id, args)))
+    throw new Error(`You denied ${command.id}.`);
 }
 
 /** One tool call, as the policy says: the events it adds. */
