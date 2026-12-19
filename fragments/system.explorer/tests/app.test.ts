@@ -6,6 +6,7 @@
 
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
+import { connectionViewOf } from "@statewalker/core.kernel/views";
 import files from "@statewalker/system.files";
 import { ListFiles, ReadFile, WriteFile } from "@statewalker/system.files/api";
 import l10n from "@statewalker/system.l10n";
@@ -77,4 +78,46 @@ test("a drop copies files where it lands, and a stranger is refused", async () =
     (await run(ListFiles, { uri: "resource://notes/docs" })).entries.map((e: Json) => e.name),
   ).toContain("plan.md");
   await expect(app.runAs("mallory", ShowExplorer)).rejects.toThrow();
+}, 60_000);
+
+test("two tabs scroll the same explorer independently, each its own window (#909)", async () => {
+  const { app, run, tab } = await explorerRuntime();
+  for (let i = 0; i < 40; i++)
+    await run(WriteFile, {
+      uri: `resource://notes/many/f${String(i).padStart(2, "0")}.txt`,
+      text: "",
+    });
+  const other = new Subscriber("tab-b", await app.connect());
+  const { surfaceId } = await run(ShowExplorer);
+  await run(Reveal, { uri: "resource://notes/many/f39.txt" });
+  for (const t of [tab, other]) await t.until(() => (t.model(surfaceId)?.total ?? 0) > 40);
+  // the shared explorer holds no window: every tab sees the same first rows
+  expect(tab.model(surfaceId)).not.toHaveProperty("window");
+  expect(tab.model(surfaceId).offset).toBe(0);
+
+  // each tab's first scroll opens a window of its own, the other never sees it
+  const own = (t: Subscriber) => t.surfaces().find((id) => connectionViewOf(id)?.of === surfaceId);
+  const first = (t: Subscriber) => t.model(own(t) ?? "")?.rows?.[0]?.index;
+  expect(await tab.act(surfaceId, "scroll", { start: 5, count: 3 })).toEqual({ ok: true });
+  expect(await other.act(surfaceId, "scroll", { start: 20, count: 3 })).toEqual({ ok: true });
+  await tab.until(() => first(tab) === 5);
+  await other.until(() => first(other) === 20);
+  expect(tab.surfaces().filter((id) => connectionViewOf(id))).toEqual([own(tab)]);
+  expect(other.surfaces().filter((id) => connectionViewOf(id))).toEqual([own(other)]);
+  expect(own(tab)).not.toBe(own(other));
+  expect(tab.model(own(tab) as string).rows).toHaveLength(3);
+
+  // a scroll of one tab moves only its window
+  expect(await tab.act(own(tab) as string, "scroll", { start: 30, count: 4 })).toEqual({
+    ok: true,
+  });
+  await tab.until(() => first(tab) === 30);
+  expect(tab.model(own(tab) as string).offset).toBe(30);
+  expect(first(other)).toBe(20);
+  expect(tab.model(surfaceId).offset).toBe(0);
+
+  // a change every tab shares (a folder closed) reaches each window, at its own place
+  await tab.act(surfaceId, "click", { uri: "resource://notes/many", kind: "directory" });
+  await other.until(() => (other.model(surfaceId)?.total ?? 99) < 40);
+  await other.until(() => (other.model(own(other) as string)?.rows ?? []).length < 3);
 }, 60_000);

@@ -21,6 +21,8 @@ export const EXPLORER_TYPE = `${ID}/explorer`;
 export const PROPERTIES_TYPE = `${ID}/properties`;
 export const PANEL_TYPE = `${ID}/panel`;
 export const MOUNTS_TYPE = `${ID}/mounts`;
+/** One connection's window of an explorer's rows (a connection view, `<explorer>@<client>`). */
+export const EXPLORER_WINDOW_TYPE = `${ID}/explorer-window`;
 
 /** Publishes the main explorer (every project a root), or finds it open. */
 export const showExplorer = (workspace: Workspace) =>
