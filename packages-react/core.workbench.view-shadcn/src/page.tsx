@@ -77,7 +77,7 @@ import {
 import { createRoot } from "react-dom/client";
 import { applyBrand, BrandMark, type PageBrand } from "./brand.js";
 import { pageRegistry } from "./components.js";
-import { useDocumentLocale } from "./direction.js";
+import { type TextDirection, textDirection, useDocumentLocale } from "./direction.js";
 import { openLayout } from "./layout.js";
 import {
   type DeviceMode,
@@ -162,7 +162,9 @@ function SurfaceTab({ api, params }: IDockviewPanelHeaderProps<{ surfaceId: stri
   return (
     <div className="dv-default-tab gap-1.5" title={title}>
       <Icon name={iconOf(params.surfaceId)} className="size-3.5" />
-      <span className="dv-default-tab-content">{title}</span>
+      <span className="dv-default-tab-content" dir="auto">
+        {title}
+      </span>
       <button
         type="button"
         className="dv-default-tab-action"
@@ -208,8 +210,11 @@ function MemberDialogs({ mirror }: { mirror: SurfaceMirror }) {
 
 function SurfacePanel({ params }: IDockviewPanelProps<{ surfaceId: string }>) {
   const mirror = useContext(MirrorCtx);
+  // the dock is left-to-right (statewalker-root#912); a panel's contents follow the document
+  const dir = textDirection(useContext(PageTexts).locale);
   return (
     <div
+      dir={dir}
       className="h-full overflow-auto bg-background p-4 max-md:p-3"
       data-panel={params.surfaceId}
     >
@@ -242,10 +247,13 @@ function Dock({
   mirror,
   client,
   mode,
+  dir,
 }: {
   mirror: SurfaceMirror;
   client: ClientStub;
   mode: DeviceMode;
+  /** The page's direction: the zones are placed for it, and its arrangement kept apart. */
+  dir: TextDirection;
 }) {
   const t = useT();
   const [api, setApi] = useState<DockviewApi>();
@@ -257,10 +265,10 @@ function Dock({
   // This mode's arrangement, kept as it changes (N7).
   useEffect(() => {
     const off = api?.onDidLayoutChange(() => {
-      if (restored.current) layouts.save(RUNTIME, mode, api.toJSON());
+      if (restored.current) layouts.save(RUNTIME, mode, api.toJSON(), dir);
     });
     return () => off?.dispose();
-  }, [api, mode]);
+  }, [api, mode, dir]);
 
   // Panels follow the surfaces: one per surface, gone with it. The first ones come back where
   // this mode's saved arrangement had them.
@@ -268,7 +276,7 @@ function Dock({
     if (!api) return;
     if (!restored.current && ids.length) {
       restored.current = true;
-      const saved = pruneLayout(layouts.load(RUNTIME, mode), ids);
+      const saved = pruneLayout(layouts.load(RUNTIME, mode, dir), ids);
       if (saved) {
         api.fromJSON(saved);
         // titled in today's language, not the saved one
@@ -289,7 +297,8 @@ function Dock({
         group: groupOf(p.id),
       }));
       const editor = placed.find((p) => p.zone === "main" && !p.group);
-      const position = placeOf(id, zone, zone === "main" ? info?.group : undefined, placed, homeId);
+      const group = zone === "main" ? info?.group : undefined;
+      const position = placeOf(id, zone, group, placed, homeId, dir);
       api.addPanel({
         id,
         component: "surface",
@@ -309,7 +318,7 @@ function Dock({
         closing.add(panel.id);
         panel.api.close();
       }
-  }, [api, ids, closing, t, client]);
+  }, [api, ids, closing, t, client, dir]);
 
   // A change of language retitles the panels.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `t` changes with the texts
@@ -343,19 +352,31 @@ function Dock({
     return () => off?.dispose();
   }, [api, client, closing]);
 
+  // DockView stays left-to-right under a right-to-left page (statewalker-root#912: its drop
+  // targets, tab reordering and tab overflow break under dir="rtl"); only the zones are mirrored.
   return (
-    <DockviewReact
-      className="min-w-0 flex-1"
-      theme={{ name: "shadcn", className: "dockview-theme-shadcn" }}
-      components={{ surface: SurfacePanel }}
-      tabComponents={{ surface: SurfaceTab }}
-      onReady={(e: DockviewReadyEvent) => setApi(e.api)}
-    />
+    <div dir="ltr" className="contents">
+      <DockviewReact
+        className="min-w-0 flex-1"
+        theme={{ name: "shadcn", className: "dockview-theme-shadcn" }}
+        components={{ surface: SurfacePanel }}
+        tabComponents={{ surface: SurfaceTab }}
+        onReady={(e: DockviewReadyEvent) => setApi(e.api)}
+      />
+    </div>
   );
 }
 
 /** Phones: one surface at a time; a new editor comes to the front. */
-function Stack({ mirror, client }: { mirror: SurfaceMirror; client: ClientStub }) {
+function Stack({
+  mirror,
+  client,
+  dir,
+}: {
+  mirror: SurfaceMirror;
+  client: ClientStub;
+  dir: TextDirection;
+}) {
   const t = useT();
   const ids = useSurfaceIds(mirror);
   const home = pageSurfaces.home() ?? "";
@@ -367,14 +388,14 @@ function Stack({ mirror, client }: { mirror: SurfaceMirror; client: ClientStub }
   const restored = useRef(false);
   useEffect(() => {
     front.set(client, active);
-    if (restored.current) layouts.save(RUNTIME, "phone", { active });
-  }, [active, client]);
+    if (restored.current) layouts.save(RUNTIME, "phone", { active }, dir);
+  }, [active, client, dir]);
   // one decision per change of the surfaces: the first ones bring back the saved tab
   useEffect(() => {
     if (ids.join("\n") === seen.join("\n")) return;
     const first = !restored.current && ids.length > 0;
     const saved = first
-      ? (layouts.load(RUNTIME, "phone") as { active?: string } | undefined)?.active
+      ? (layouts.load(RUNTIME, "phone", dir) as { active?: string } | undefined)?.active
       : undefined;
     setActive(stackFront({ ids, seen, active, home, saved, layout: pageSurfaces.laidOut() }));
     if (first) restored.current = true;
@@ -497,6 +518,7 @@ function Shell({ client, registry }: AppProps) {
   const mirror = useSurfaceMirror(client, { registry });
   const narrow = useNarrow();
   const mode = deviceMode({ narrow, coarse: useCoarse() });
+  const dir = textDirection(useContext(PageTexts).locale);
   // For checks from outside (scripts/run.ts): what web_core refused is `pm.mirror.errors`.
   useEffect(
     () => void Object.assign((window as unknown as { pm: object }).pm, { mirror }),
@@ -529,11 +551,17 @@ function Shell({ client, registry }: AppProps) {
           {mirror ? <MemberDialogs mirror={mirror} /> : null}
           {mirror ? (
             narrow ? (
-              <Stack mirror={mirror} client={client} />
+              <Stack key={dir} mirror={mirror} client={client} dir={dir} />
             ) : (
               <div className="flex min-h-0 flex-1">
                 <Bar client={client} kind="activity" />
-                <Dock key={`${dockKey}:${mode}`} mirror={mirror} client={client} mode={mode} />
+                <Dock
+                  key={`${dockKey}:${mode}:${dir}`}
+                  mirror={mirror}
+                  client={client}
+                  mode={mode}
+                  dir={dir}
+                />
               </div>
             )
           ) : null}
