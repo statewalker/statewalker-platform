@@ -1,7 +1,8 @@
 // The jobs fragment's client half (statewalker/statewalker-root#880): the Jobs list's and a job's
 // panels, components of webrun-views-react's tree drawn with the shadcn kit
 // (@statewalker/ui.view.shadcn, nothing of its own). They draw their view's data model (the
-// member's jobs; one job's progress, log, result) and run the view's actions; their texts are the
+// member's jobs; one job's progress, log, result; a badge on a job that waits on a person's
+// answer) and run the view's actions; their texts are the
 // view's `labels`, in the interface language. A panel reads its view again as its member when it
 // mounts (a page reloaded catches up) and whenever the runtime marks it stale (a job moved on).
 
@@ -75,6 +76,14 @@ function StatusBadge({ job, l }: { job: JobInfo; l: Labels }) {
         : text(l, `status.${job.status}`, job.status)}
     </Badge>
   );
+}
+
+/** "Needs an answer" or "Needs approval" on a job that waits on a person (`waitsOn`); nothing
+ * otherwise. */
+function WaitsBadge({ job, l }: { job: JobInfo; l: Labels }) {
+  if (!job.waitsOn) return null;
+  const english = job.waitsOn === "approval" ? "Needs approval" : "Needs an answer";
+  return <Badge variant="default">{text(l, `waits.${job.waitsOn}`, english)}</Badge>;
 }
 
 /** A job's progress: a bar and "done / total" (a count without a total). */
@@ -155,13 +164,16 @@ export function JobsList({ client, surfaceId }: ComponentProps) {
                       <TableCell className={cn(WRAP, STACK.cell, STACK.line, "font-medium")}>
                         {job.title}
                         {job.agent ? (
-                          <span className="ml-2 font-normal text-muted-foreground text-xs">
+                          <span className="ms-2 font-normal text-muted-foreground text-xs">
                             {text(l, "jobs.agent", "by {agent}", { agent: job.agent })}
                           </span>
                         ) : null}
                       </TableCell>
-                      <TableCell className={cn("whitespace-normal", STACK.cell)}>
+                      <TableCell
+                        className={cn("flex flex-wrap gap-1 whitespace-normal", STACK.cell)}
+                      >
                         <StatusBadge job={job} l={l} />
+                        <WaitsBadge job={job} l={l} />
                       </TableCell>
                       <TableCell className={cn(STACK.cell, "@max-xl:flex-1")}>
                         <JobProgress job={job} l={l} />
@@ -231,6 +243,7 @@ export function JobView({ client, surfaceId }: ComponentProps) {
               <CardTitle className={WRAP}>{job.title}</CardTitle>
               <div className="flex items-center gap-2">
                 <StatusBadge job={job} l={l} />
+                <WaitsBadge job={job} l={l} />
                 {!ENDS.includes(job.status) && !job.cancelling ? (
                   <Button size="sm" variant="outline" onClick={() => act("cancel")}>
                     {text(l, "jobs.cancel", "Cancel")}
