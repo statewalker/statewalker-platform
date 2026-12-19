@@ -77,7 +77,7 @@ import {
 import { createRoot } from "react-dom/client";
 import { applyBrand, BrandMark, HostBadges, type PageBrand } from "./brand.js";
 import { pageRegistry } from "./components.js";
-import { type TextDirection, textDirection, useDocumentLocale } from "./direction.js";
+import { PageDirection, type TextDirection, textDirection } from "./direction.js";
 import { openLayout } from "./layout.js";
 import {
   type DeviceMode,
@@ -491,8 +491,11 @@ function Preferences({ client, children }: { client: ClientStub; children: React
   useEffect(() => {
     document.documentElement.classList.toggle("dark", wb.theme === "dark");
   }, [wb.theme]);
-  useDocumentLocale(locale);
-  return <PageTexts.Provider value={value}>{children}</PageTexts.Provider>;
+  return (
+    <PageDirection locale={locale}>
+      <PageTexts.Provider value={value}>{children}</PageTexts.Provider>
+    </PageDirection>
+  );
 }
 
 type AppProps = {

@@ -45,3 +45,26 @@ it("sets lang and dir on the document, and switches both without a reload", () =
   rerender({ locale: "fr" });
   expect([html.lang, html.dir]).toEqual(["fr", "ltr"]);
 });
+
+// Radix's primitives (menus and submenus, tabs, toolbars) take the page's direction from a
+// DirectionProvider, not from the document (statewalker/statewalker-root#914).
+it("gives the page's direction to Radix's primitives too", async () => {
+  const { render } = await import("@testing-library/react");
+  const { useDirection } = await import("@statewalker/ui.view.shadcn");
+  const { PageDirection } = await import("../src/direction.js");
+  const Probe = () => <span data-testid="dir">{useDirection()}</span>;
+  const view = render(
+    <PageDirection locale="ar">
+      <Probe />
+    </PageDirection>,
+  );
+  expect(view.getByTestId("dir").textContent).toBe("rtl");
+  expect(document.documentElement.dir).toBe("rtl");
+  view.rerender(
+    <PageDirection locale="en">
+      <Probe />
+    </PageDirection>,
+  );
+  expect(view.getByTestId("dir").textContent).toBe("ltr");
+  expect(document.documentElement.dir).toBe("ltr");
+});

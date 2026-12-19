@@ -96,7 +96,7 @@ export function applyBrand(brand: Partial<Branding> | undefined, base: URL): Pag
 export function BrandMark({ brand }: { brand: PageBrand }) {
   const { title, accent, logo } = brand;
   return (
-    <strong className="mr-2 flex items-center gap-1.5 text-sm font-semibold">
+    <strong className="me-2 flex items-center gap-1.5 text-sm font-semibold">
       {logo ? (
         <>
           <img src={logo.light} alt="" aria-hidden className="h-5 w-auto dark:hidden" />
@@ -128,7 +128,7 @@ export function HostBadges({
 }) {
   const t = useT();
   return (
-    <span className="ml-auto flex items-center gap-2 max-md:hidden">
+    <span className="ms-auto flex items-center gap-2 max-md:hidden">
       <Badge variant="secondary">
         {host === "browser" ? t("host.browser", "in this tab") : t("host.server", "server")}
       </Badge>

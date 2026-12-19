@@ -468,7 +468,7 @@ export function StatusBar({
   return (
     <footer className="flex items-center gap-1 border-t bg-sidebar px-2 py-0.5">
       {shown.filter((i) => i.align !== "end").map(button)}
-      <span className="ml-auto flex items-center gap-1">
+      <span className="ms-auto flex items-center gap-1">
         {shown.filter((i) => i.align === "end").map(button)}
       </span>
     </footer>
@@ -480,7 +480,7 @@ export function StatusBar({
 export function ActivityBar({ items, run }: { items: MenuItem[]; run(item: MenuItem): void }) {
   if (!items.length) return null;
   return (
-    <nav className="flex flex-col items-center gap-1 border-r bg-sidebar p-1">
+    <nav className="flex flex-col items-center gap-1 border-e bg-sidebar p-1">
       {items.map((item) => (
         <Button
           key={`${item.command}:${item.title}`}
