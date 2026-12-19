@@ -42,7 +42,7 @@ This is how `@statewalker/core.host.node` adds its backend. A host constructs th
 
 Node only, `pnpm test`:
 
-- `tests/views.test.ts`: the view hub. One object is one surface on every connection; a write from one connection reaches the others; the app's values are read-only to subscribers; reconnects resume known surfaces; snapshot and restore; waking does not overwrite a newer write; a member's view reaches only that member's connections, and an action from a client id with mixed tokens is refused.
+- `tests/views.test.ts`: the view hub. One object is one surface on every connection; a write from one connection reaches the others; the app's values are read-only to subscribers; reconnects resume known surfaces; snapshot and restore; waking does not overwrite a newer write; a member's view reaches only that member's connections, and an action from a client id with mixed tokens is refused; a connection's own view (a connection view, statewalker/statewalker-root#909) reaches only that connection and goes when the last connection under its client id ends.
 - `tests/connection.test.ts`: a runtime's prefix, its connection paths and the page's paths.
 - `tests/entries.test.ts`: the test client is only in `./testing`, and the main entry does not re-export the kernel's tool names.
 
