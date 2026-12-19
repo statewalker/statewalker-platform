@@ -1551,6 +1551,9 @@ importers:
         specifier: workspace:^
         version: link:../system.workbench
     devDependencies:
+      '@modelcontextprotocol/client':
+        specifier: 'catalog:'
+        version: 2.4.0
       '@statewalker/core.app-runtime':
         specifier: workspace:^
         version: link:../../packages/core.app-runtime
