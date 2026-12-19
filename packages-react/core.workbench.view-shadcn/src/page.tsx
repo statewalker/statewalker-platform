@@ -31,6 +31,7 @@ import {
   type RuntimeLink,
 } from "@statewalker/core.kernel";
 import type { ClientModule } from "@statewalker/core.kernel/client";
+import { connectionViewOf } from "@statewalker/core.kernel/views";
 import {
   APPLICATION,
   BASE,
@@ -105,9 +106,12 @@ import {
 const WORKBENCH = "workbench";
 const SETTINGS = "settings";
 /** Surfaces that are not panels: the workbench is the header's menu bar, settings a dialog, and
- * the views a client half places in it (the explorer's mounts) are drawn inside it. */
+ * the views a client half places in it (the explorer's mounts) are drawn inside it; a connection
+ * view (`<view>@<client>`: this page's own state of a view, the explorer's window of rows) is
+ * read by its view's components. */
 const notPanel = (id: string) =>
   id === WORKBENCH ||
+  connectionViewOf(id) !== undefined ||
   id === SETTINGS ||
   id.startsWith(DIALOGS_VIEW_PREFIX) ||
   pageSurfaces.info(id)?.zone === "settings";

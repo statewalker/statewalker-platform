@@ -21,7 +21,7 @@ The file explorer every files application shows: the projects' files as a tree, 
 
 **View types**
 
-`system.explorer/explorer`, `system.explorer/mounts`, `system.explorer/properties`, `system.explorer/panel`
+`system.explorer/explorer`, `system.explorer/explorer-window`, `system.explorer/mounts`, `system.explorer/properties`, `system.explorer/panel`
 
 **Menu items and keys**
 
@@ -55,7 +55,8 @@ The file explorer every files application shows: the projects' files as a tree, 
 `system.files/project` (adapter), `system.files/content` (adapter), `runtime/views` (adapter), `runtime/settings` (adapter), `system.workbench/api` (adapter), `system.l10n/api` (adapter)
 <!-- provides:end -->
 
-- View objects, shared by every connection: the main explorer `explorer` (every project a root), more explorers `explorer-<n>` (`NewExplorer`, each rooted at a folder, with its own open folders, selection and scroll), file panels `panel-<n>`, File Properties `properties` (follows the selection) and the mounts table `mounts` (shown by the settings dialog in Files › Mounts).
+- View objects, shared by every connection: the main explorer `explorer` (every project a root), more explorers `explorer-<n>` (`NewExplorer`, each rooted at a folder, with its own open folders and selection), file panels `panel-<n>`, File Properties `properties` (follows the selection) and the mounts table `mounts` (shown by the settings dialog in Files › Mounts).
+- What a tab scrolls is its own: an explorer sends every connection its first rows, and a tab's first `scroll` opens that tab's window of the tree, `<explorer>@<client>` (a connection view, `system.explorer/explorer-window`), which only that tab sees and which goes with it. Two tabs scroll the same explorer apart; a window holds at most 1000 rows (webrun-views' convention for long lists, statewalker/statewalker-root#909).
 - `Reveal` selects a file in the explorer last used that holds it (else the main one) and opens its folders; `Drop` asks Copy or Move (or takes `op`) and then copies or moves.
 - Its menus other fragments add items to: the toolbar `TITLE_MENU` and the rows' context menu `CONTEXT_MENU` (from `@statewalker/system.explorer/api`). The file commands in its menus are `system.files`' own.
 - The adapter `FileSelection` of `system.files`: what the files commands act on without a `uri`.
@@ -90,10 +91,10 @@ An application includes it by listing `system.explorer` in `Application.fragment
 
 ## Test
 
-- `tests/app.test.ts`, on its own test application (the fragment, `system.files`, `system.workbench`, `system.l10n`), through the edge: the tree shows the mounts and reveals a file selected with its folders open; a file's properties; a file panel on a folder; a drop that copies; a stranger refused.
+- `tests/app.test.ts`, on its own test application (the fragment, `system.files`, `system.workbench`, `system.l10n`), through the edge: the tree shows the mounts and reveals a file selected with its folders open; a file's properties; a file panel on a folder; a drop that copies; a stranger refused; two tabs scroll the same explorer independently, each its own window.
 - `tests/contract.test.ts`: the fragment and its api, its commands under its id, its client half and assets in the package, Copy Path.
 - `tests/touch.test.ts`: the page's long press on a row (a held finger presses once, a moving finger scrolls, a mouse never presses).
-- `tests/files-tree.test.tsx` (jsdom): the tree is the kit's `Tree` in its `focus="tree"` mode, focused itself, each row a kit `TreeItem` with its level, expansion, selection and the cursor (`aria-current`); its keys go to the runtime and the focus stays on the tree; Left and Right swap under `dir="rtl"` (statewalker/statewalker-root#914).
+- `tests/files-tree.test.tsx` (jsdom): the tree is the kit's `Tree` in its `focus="tree"` mode, focused itself, each row a kit `TreeItem` with its level, expansion, selection and the cursor (`aria-current`); its keys go to the runtime and the focus stays on the tree; Left and Right swap under `dir="rtl"` (statewalker/statewalker-root#914); it draws its tab's own window and scrolls it there.
 
 The explorer in a whole application runs in `apps/files/tests/explorer.test.ts` and `explorer-nav.test.ts`. On Node, the tree's test in jsdom: `pnpm test`.
 

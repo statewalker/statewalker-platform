@@ -57,7 +57,12 @@ function tree(mode: "tree" | "list" = "tree") {
     ],
   };
   const run = vi.fn(async (_surface: string, _action: unknown) => undefined);
-  const client = { model: () => model, run, onChange: () => () => {} };
+  const client = {
+    model: () => model,
+    surfaceIds: () => ["explorer"],
+    run,
+    onChange: () => () => {},
+  };
   const props = { client, surfaceId: "explorer", props: {}, node: {} } as unknown as ComponentProps;
   render(<FilesTree {...props} />);
   return run;
@@ -133,4 +138,49 @@ it("turns an open folder's mirrored chevron down under rtl too", () => {
   const chevron = folder.querySelector('[data-icon="chevron-right"]') as Element;
   expect(chevron.getAttribute("class")).toContain("rtl:-scale-x-100");
   expect(chevron.getAttribute("class")).toContain("rtl:-rotate-90");
+});
+
+it("draws its connection's own window, and scrolls it there, not on the shared explorer (#909)", () => {
+  const row = (index: number) => ({
+    index,
+    uri: `resource://notes/f${index}.txt`,
+    name: `f${index}.txt`,
+    kind: "file",
+    depth: 1,
+    icon: "file",
+  });
+  const models: Record<string, object> = {
+    // the shared explorer: its first rows, the same for every tab
+    explorer: {
+      mode: "tree",
+      total: 5000,
+      offset: 0,
+      selectedIndex: -1,
+      labels: {},
+      rows: [row(0)],
+    },
+    // this tab's window, a few rows down
+    "explorer@alice/page-1": {
+      window: { start: 3, count: 2 },
+      offset: 3,
+      rows: [row(3), row(4)],
+    },
+  };
+  const run = vi.fn(async (_surface: string, _action: unknown) => undefined);
+  const client = {
+    model: (id: string) => models[id] ?? {},
+    surfaceIds: () => Object.keys(models),
+    run,
+    onChange: () => () => {},
+  };
+  const props = { client, surfaceId: "explorer", props: {}, node: {} } as unknown as ComponentProps;
+  render(<FilesTree {...props} />);
+  expect(screen.getAllByRole("treeitem").map((r) => r.getAttribute("data-uri"))).toEqual([
+    "resource://notes/f3.txt",
+    "resource://notes/f4.txt",
+  ]);
+  // the page shows the top of the tree, above its window: it asks its own view for another
+  const scrolls = run.mock.calls.filter(([, a]) => (a as { name: string }).name === "scroll");
+  expect(scrolls.length).toBeGreaterThan(0);
+  expect(new Set(scrolls.map(([surface]) => surface))).toEqual(new Set(["explorer@alice/page-1"]));
 });

@@ -15,6 +15,7 @@
 // shows them. The tree is the kit's Tree (statewalker-platform#208) in its focus="tree" mode: the
 // runtime holds the whole tree, its keys and its rows' states. No column resizing.
 
+import { connectionViewOf } from "@statewalker/core.kernel/views";
 import { grantFolder, pageStorages, run } from "@statewalker/core.page.browser";
 import {
   dragProps,
@@ -44,7 +45,7 @@ import {
   Tree,
 } from "@statewalker/ui.view.shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Refresh } from "../src/api.js";
 import { mountBrowserStorage, mountLocalFolder } from "./page-storages.js";
 import { type LongPress, longPress } from "./touch.js";
@@ -65,19 +66,33 @@ function scrollParent(el: HTMLElement): HTMLElement {
   return document.scrollingElement as HTMLElement;
 }
 
+/** This connection's own view of `surfaceId` (its window of rows, statewalker/statewalker-root#909),
+ * once its first scroll opened it: the page is sent only its own. */
+function useOwnView(client: ComponentProps["client"], surfaceId: string): string | undefined {
+  return useSyncExternalStore(
+    (changed) => client.onChange(() => changed()),
+    () => client.surfaceIds().find((id) => connectionViewOf(id)?.of === surfaceId),
+  );
+}
+
 /** The explorer: a breadcrumb (each folder's dropdown lists the folders beside it), the switch
  * between tree and list, and the rows: a list as tall as the whole tree, in its panel's scroll,
  * drawing only the rows the panel shows. The runtime sends a window of rows (`/rows` from
- * `/offset`, of `/total`); when the visible part leaves it, the tree asks for another (`scroll`).
+ * `/offset`, of `/total`): first the explorer's own, the same for every tab; when the visible
+ * part leaves it, the tree asks for another (`scroll`), which opens this connection's own window
+ * (`<explorer>@<client>`, a connection view) and moves it from then on, so two tabs scroll apart.
  * The cursor (the runtime's `/selected`) is scrolled into view when it moves. Keys go to the
  * runtime as actions (it holds the whole tree): arrows move, Shift extends, Space toggles, Enter
  * opens, Left and Right close and open (in the list: up and in), F2 renames in place. */
 export function FilesTree(p: ComponentProps) {
   const { client, surfaceId } = p;
   const model = useModel(client, surfaceId);
-  const rows: Json[] = model.rows ?? [];
+  const own = useOwnView(client, surfaceId);
+  const mine = useModel(client, own ?? surfaceId);
+  const held = own ? mine : model;
+  const rows: Json[] = held.rows ?? [];
   const total = Number(model.total ?? rows.length);
-  const offset = Number(model.offset ?? 0);
+  const offset = Number(held.offset ?? 0);
   const selectedIndex = Number(model.selectedIndex ?? -1);
   const list = model.mode === "list";
   const labels = model.labels ?? {};
@@ -127,8 +142,8 @@ export function FilesTree(p: ComponentProps) {
     const key = `${start}:${count}`;
     if (asked.current === key) return;
     asked.current = key;
-    runOn(client, surfaceId, "scroll", { start, count });
-  }, [shown, offset, rows.length, total, client, surfaceId]);
+    runOn(client, own ?? surfaceId, "scroll", { start, count });
+  }, [shown, offset, rows.length, total, client, surfaceId, own]);
 
   // The cursor, moved by a key or from elsewhere (Reveal, a new file), scrolls into view.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when the cursor moves
