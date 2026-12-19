@@ -20,6 +20,7 @@ import { ChevronRight } from "lucide-react";
 import * as React from "react";
 
 import { cn } from "../cn.js";
+import { inlineKey } from "../direction.js";
 import { Collapsible, CollapsibleContent } from "./collapsible.js";
 
 type SelectionMode = "none" | "single" | "multiple";
@@ -228,7 +229,8 @@ function Tree({
     const disabled = (i: HTMLElement) => i.getAttribute("aria-disabled") === "true";
     const off = disabled(item);
     const go = (to: HTMLElement | undefined) => to?.focus();
-    switch (e.key) {
+    // Right and Left swap under right-to-left: Right goes towards the text's end (statewalker-root#914)
+    switch (inlineKey(e.key, el)) {
       case "ArrowDown":
         go(items[at + 1]);
         break;
@@ -424,7 +426,12 @@ function TreeItemIndicator({ className, onClick, ...props }: React.ComponentProp
       }}
       {...props}
     >
-      <ChevronRight className={cn("size-3.5 transition-transform", item.expanded && "rotate-90")} />
+      <ChevronRight
+        className={cn(
+          "size-3.5 transition-transform rtl:-scale-x-100",
+          item.expanded && "rotate-90 rtl:-rotate-90",
+        )}
+      />
     </span>
   );
 }
@@ -447,7 +454,7 @@ function TreeItemContent({
     <div
       data-slot="tree-item-content"
       className={cn(
-        "flex min-h-7 cursor-default items-center gap-1 rounded-md py-0.5 pr-2 text-sm select-none",
+        "flex min-h-7 cursor-default items-center gap-1 rounded-md py-0.5 pe-2 text-sm select-none",
         "hover:bg-accent hover:text-accent-foreground",
         "[[aria-selected=true]>&]:bg-accent [[aria-selected=true]>&]:font-medium [[aria-selected=true]>&]:text-accent-foreground",
         "[:focus-visible>&]:ring-2 [:focus-visible>&]:ring-ring/50 [:focus-visible>&]:ring-inset",
@@ -455,7 +462,7 @@ function TreeItemContent({
         className,
       )}
       style={{
-        paddingLeft: `calc(${item.level - 1} * var(--tree-indent, 1rem) + 0.25rem)`,
+        paddingInlineStart: `calc(${item.level - 1} * var(--tree-indent, 1rem) + 0.25rem)`,
         ...style,
       }}
       onClick={(e) => {
