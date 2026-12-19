@@ -1227,6 +1227,10 @@ agents over commands, MCP), test-first.
   with schemas, calls, a page that sees the new file, an unknown tool, wrong arguments,
   "unavailable", a read-only agent and Bob refused. Scenario step 16 runs the same JSON-RPC on
   node, workerd and CellB (the browser run has no raw edge to post to).
+- **Since statewalker-root#921** the server speaks MCP 2026-07-28 (`packages/core.edge/src/mcp.ts`):
+  no `initialize` or `ping`; `server/discover`, `tools/list`, `tools/call`, each request with its
+  version and capabilities in `_meta` and its method in headers; `ask-user` and Ask approvals come
+  back as input requests. The official client is `@modelcontextprotocol/client` (v2).
 - **Since §38** (statewalker-root#834) the server is at `/runtimes/<user>/<name>/mcp`, under the
   runtime's one prefix; `/mcp/<user>/<name>` is its alias for one release. A command can also be
   exposed to plain HTTP (`commands/<id>`, declared routes), and the runtime's OpenAPI document
