@@ -139,7 +139,9 @@ export function FilesTree(p: ComponentProps) {
     if (need.from >= offset && need.to <= offset + rows.length) return;
     const start = Math.max(0, shown.first - OVERSCAN.ask);
     const count = shown.last - shown.first + 2 * OVERSCAN.ask;
-    const key = `${start}:${count}`;
+    // where it asks is part of the key: when its own window goes (a reconnect), the explorer
+    // is asked again for the same rows
+    const key = `${own ?? surfaceId}:${start}:${count}`;
     if (asked.current === key) return;
     asked.current = key;
     runOn(client, own ?? surfaceId, "scroll", { start, count });
