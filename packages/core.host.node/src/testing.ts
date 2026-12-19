@@ -15,6 +15,8 @@ export interface TestApplicationOptions {
   settings?: Record<string, unknown>;
   /** Fragments the catalog offers to add while the runtime runs, not in the application. */
   offered?: AnyFragment[];
+  /** The application's rewording of the chrome's texts (`Application.messages`). */
+  messages?: Application["messages"];
 }
 
 /** An app runtime of a minimal application of `fragments` (sidecars among them are loaded with
@@ -30,6 +32,7 @@ export async function testApplication(
     title: "Test application",
     fragments: fragments.filter((f) => !f.sidecarOf).map((f) => f.id),
     ...(options.settings ? { settings: options.settings } : {}),
+    ...(options.messages ? { messages: options.messages } : {}),
   };
   const host = localHost(newCatalog([application], [...fragments, ...(options.offered ?? [])]), {
     debug: true,

@@ -102,6 +102,7 @@ import type {
 } from "@statewalker/core.kernel";
 import {
   Access,
+  applicationBundles,
   applicationOf,
   Content,
   checkRequires,
@@ -771,6 +772,9 @@ export class RuntimeCell {
       );
       if (start) starts.push({ fragment: fragment.id, start });
     }
+    // the application's rewording of the chrome's texts, above every bundle (statewalker-root#916)
+    for (const bundle of applicationBundles(this.#application(config)))
+      registry.addMessages(bundle);
     checkRequires(registry, fragments);
     workspace.onChange((uri) => {
       if (this.#active?.workspace !== workspace) return;
