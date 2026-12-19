@@ -1,8 +1,8 @@
 # statewalker-fsm's engine, pinned until its first release
 
-`fsm.process-0.0.0-cbb5e06.tgz` is `@statewalker/fsm.process` packed from
+`fsm.process-0.0.0-20a95c6.tgz` is `@statewalker/fsm.process` packed from
 [statewalker-fsm](https://github.com/statewalker/statewalker-fsm) at commit
-`cbb5e062e8abc46df5008be7f8e98d267af333fd` (main, 2026-12-17). Its first version is not on npm
+`20a95c6b5f36d89de3fdb4108905cd1b4eee842a` (main, 2026-12-19). Its first version is not on npm
 (releases are postponed, statewalker/statewalker-root#669), and pnpm cannot install it from a git
 pin of the monorepo's subfolder: its `workspace:` and `catalog:` dependencies resolve only in its
 own workspace, and it has no `dist/` until built. `pnpm pack` writes both as npm ranges.
