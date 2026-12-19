@@ -51,7 +51,7 @@ import {
 } from "@statewalker/core.page.browser";
 import { DIALOGS_VIEW_PREFIX, ShowWorkbench } from "@statewalker/system.workbench/api";
 import type { PointMenuEntry } from "@statewalker/ui.view.shadcn";
-import { Badge, Button, cn, fileIconName, Icon, setAssetBase } from "@statewalker/ui.view.shadcn";
+import { Button, cn, fileIconName, Icon, setAssetBase } from "@statewalker/ui.view.shadcn";
 import { ClientStub, type Port } from "@statewalker/webrun-views";
 import {
   type SurfaceMirror,
@@ -75,7 +75,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createRoot } from "react-dom/client";
-import { applyBrand, BrandMark, type PageBrand } from "./brand.js";
+import { applyBrand, BrandMark, HostBadges, type PageBrand } from "./brand.js";
 import { pageRegistry } from "./components.js";
 import { type TextDirection, textDirection, useDocumentLocale } from "./direction.js";
 import { openLayout } from "./layout.js";
@@ -446,17 +446,11 @@ function Bar({ client, kind }: { client: ClientStub; kind: "status" | "activity"
 }
 
 function Header({ children }: { children: React.ReactNode }) {
-  const t = useT();
   return (
     <header className="flex flex-wrap items-center gap-2 border-b bg-sidebar px-3 py-1.5">
       <BrandMark brand={BRAND} />
       {children}
-      <span className="ml-auto flex items-center gap-2 max-md:hidden">
-        <Badge variant="secondary">
-          {HOST === "browser" ? t("host.browser", "CellB in this tab") : t("host.server", "server")}
-        </Badge>
-        <Badge variant="secondary">{RUNTIME}</Badge>
-      </span>
+      <HostBadges host={HOST} runtime={RUNTIME} brand={BRAND} />
     </header>
   );
 }

@@ -6,7 +6,7 @@
 import type { Branding } from "@statewalker/core.kernel";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
-import { applyBrand, BrandMark, brandCss } from "../src/brand.js";
+import { applyBrand, BrandMark, brandCss, HostBadges } from "../src/brand.js";
 
 const base = new URL("https://app.example/web/build/");
 const full: Branding = {
@@ -116,4 +116,22 @@ it("shows the accent before the title without a logo", () => {
     "#2f6fde",
   );
   expect(container.querySelector("img")).toBeNull();
+});
+
+// No platform names on screen (statewalker/statewalker-root#917; ADR rtl-and-white-labelling,
+// decision 7): where the runtime runs is said brand-neutrally, and a branded application may hide
+// the runtime's id.
+
+it("says where the runtime runs without naming the platform, and shows its id", () => {
+  render(<HostBadges host="browser" runtime="alice/acme" brand={applyBrand(full, base)} />);
+  expect(screen.getByText("in this tab")).toBeTruthy();
+  expect(screen.getByText("alice/acme")).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/cellb|statewalker/i);
+});
+
+it("hides the runtime's id when the brand says so", () => {
+  const brand = applyBrand({ ...full, runtimeBadge: false }, base);
+  render(<HostBadges host="server" runtime="alice/acme" brand={brand} />);
+  expect(screen.getByText("server")).toBeTruthy();
+  expect(screen.queryByText("alice/acme")).toBeNull();
 });

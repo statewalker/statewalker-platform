@@ -6,12 +6,16 @@
 // restyle the page at build time in its own web/styles.css.
 
 import type { Branding } from "@statewalker/core.kernel";
+import { Badge } from "@statewalker/ui.view.shadcn";
+import { useT } from "./workbench.js";
 
 /** The brand as the header draws it: its title, accent and logo URLs, resolved. */
 export interface PageBrand {
   title: string;
   accent?: string;
   logo?: { light: string; dark: string };
+  /** False: the header does not show the runtime's id. */
+  runtimeBadge?: boolean;
 }
 
 /** Marks what the brand adds to the document, so applying another removes it. */
@@ -54,7 +58,7 @@ export function applyBrand(brand: Partial<Branding> | undefined, base: URL): Pag
   for (const el of head.querySelectorAll(`[${MARK}]`)) el.remove();
   if (!brand) return { title: "" };
   const url = (file: string) => new URL(file, base).href;
-  const { title = "", accent, logo, favicon, fonts } = brand;
+  const { title = "", accent, logo, favicon, fonts, runtimeBadge } = brand;
   if (title) document.title = title;
   if (favicon) {
     for (const el of head.querySelectorAll('link[rel="icon"]')) el.remove();
@@ -84,6 +88,7 @@ export function applyBrand(brand: Partial<Branding> | undefined, base: URL): Pag
     title,
     ...(accent ? { accent } : {}),
     ...(logos ? { logo: { light: url(logos.light), dark: url(logos.dark) } } : {}),
+    ...(runtimeBadge === false ? { runtimeBadge } : {}),
   };
 }
 
@@ -107,5 +112,27 @@ export function BrandMark({ brand }: { brand: PageBrand }) {
       ) : null}
       {title}
     </strong>
+  );
+}
+
+/** Where the runtime runs, in words that name no platform (statewalker/statewalker-root#917), and
+ * the runtime's id unless the brand hides it. */
+export function HostBadges({
+  host,
+  runtime,
+  brand,
+}: {
+  host: string;
+  runtime: string;
+  brand: PageBrand;
+}) {
+  const t = useT();
+  return (
+    <span className="ml-auto flex items-center gap-2 max-md:hidden">
+      <Badge variant="secondary">
+        {host === "browser" ? t("host.browser", "in this tab") : t("host.server", "server")}
+      </Badge>
+      {brand.runtimeBadge === false ? null : <Badge variant="secondary">{runtime}</Badge>}
+    </span>
   );
 }
