@@ -485,6 +485,26 @@ export async function processesPageChecks(browser: Browser, origin: string, shot
     await library.getByRole("button", { name: "Start review" }).click();
     await start.getByRole("button", { name: "Start", exact: true }).click();
     await start.getByText("review: title is required").waitFor();
+    // typing into the form's bound field, each key written to the view object and echoed back,
+    // keeps the same input focused and draws none of the form anew (statewalker/webrun-views#25)
+    const title = start.getByLabel("title (required)");
+    await title.click();
+    await start.evaluate((root) => {
+      for (const el of [root, ...root.querySelectorAll("*")]) (el as Json).__kept = true;
+    });
+    await page.keyboard.type("Draft", { delay: 80 });
+    await page.waitForFunction(
+      () => (document.activeElement as HTMLInputElement | null)?.value === "Draft",
+    );
+    await page.waitForTimeout(500);
+    const typed = await start.evaluate((root) => ({
+      focused: (document.activeElement as Json)?.__kept === true,
+      redrawn: [root, ...root.querySelectorAll("input, button, label")].filter(
+        (el) => !(el as Json).__kept,
+      ).length,
+    }));
+    assert.deepEqual(typed, { focused: true, redrawn: 0 }, "typing into the Start form");
+    console.log("   typing into the Start form keeps its input focused, the form is kept");
     await startReview("Q4 report", 1);
     await run(1).getByTestId("run-status").getByText("running").waitFor();
     await front("Runs");

@@ -1,5 +1,6 @@
 // The vendored packages (vendor/): statewalker-fsm's engine, packed at a commit until its first
-// release (vendor/statewalker-fsm/README.md, statewalker/statewalker-root#785). A package takes it
+// release (vendor/statewalker-fsm/README.md, statewalker/statewalker-root#785), CellB and the views
+// layer (vendor/cellb/, vendor/webrun-views/), each packed at a commit until its next release. A package takes it
 // through the catalog, and the root's `pnpm.overrides` points it at the tarball. Only private
 // packages may depend on it, directly or through a workspace package: a published package would
 // name a version that is not on npm.
@@ -83,6 +84,19 @@ describe("vendored packages", () => {
     expect(short).toBeDefined();
     expect(commit?.slice(0, 7)).toBe(short);
     expect(readme).toContain(`\`${spec.split("/").pop()}\``);
+  });
+
+  it("the views layer takes both its packages from tarballs packed at one webrun-views commit", () => {
+    const readme = readFileSync(join(ROOT, "vendor/webrun-views/README.md"), "utf8");
+    const commit = /at commit\s+`([0-9a-f]{40})`/.exec(readme)?.[1];
+    expect(commit).toBeDefined();
+    for (const name of ["webrun-views", "webrun-views-react"]) {
+      const spec = overrides()[`@statewalker/${name}`] ?? "";
+      expect(spec).toMatch(new RegExp(`^file:vendor/webrun-views/${name}-\\d[^/]*\\.tgz$`));
+      expect(existsSync(join(ROOT, spec.slice("file:".length)))).toBe(true);
+      expect(spec.endsWith(`-${commit?.slice(0, 7)}.tgz`)).toBe(true);
+      expect(readme).toContain(`\`${spec.split("/").pop()}\``);
+    }
   });
 
   it("no published package depends on one, directly or through another package", () => {
