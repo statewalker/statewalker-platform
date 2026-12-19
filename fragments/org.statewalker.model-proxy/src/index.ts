@@ -12,27 +12,38 @@ import {
   Vault,
 } from "@statewalker/core.kernel";
 import { ClearProviderKey, ID, ModelProxy, SetProviderKey, VAULT_KEY } from "./api.js";
+import { isProvider } from "./providers.js";
 import { modelProxy } from "./proxy.js";
 
-type Settings = { endpoint: string };
+type Settings = { provider: string; endpoint: string; model: string };
 const GROUP = `${ID}/provider`;
 
 export default defineFragment({
   id: ID,
   version: "1.0.0",
   title: "Model Proxy",
-  settings: { endpoint: "" } satisfies Settings,
+  settings: { provider: "step", endpoint: "", model: "" } satisfies Settings,
   requires: [Vault, SettingsApi],
   contributes: () => [
     provide(ModelProxy, {
       level: "workspace",
-      // the endpoint is the owner's alone (their profile, the user scope): where the owner's key
-      // goes is never a setting an editor of the runtime may write (gate of #302)
-      create: (workspace) =>
-        modelProxy(workspace, async () => {
-          const { user } = await workspace.require(SettingsApi).inspect(`${ID}/endpoint`);
-          return typeof user === "string" ? user : "";
-        }),
+      // the provider, its endpoint and model are the owner's alone (their profile, the user
+      // scope): where the owner's key goes is never a setting an editor of the runtime may write
+      // (gate of #302)
+      create: (workspace) => {
+        const own = async (key: string) => {
+          const { user } = await workspace.require(SettingsApi).inspect(`${ID}/${key}`);
+          return typeof user === "string" ? user.trim() : "";
+        };
+        return modelProxy(workspace, async () => {
+          const provider = await own("provider");
+          return {
+            provider: isProvider(provider) ? provider : "step",
+            endpoint: await own("endpoint"),
+            model: await own("model"),
+          };
+        });
+      },
     }),
     command(
       SetProviderKey,
@@ -54,12 +65,35 @@ export default defineFragment({
     ),
     settingsGroup({ id: GROUP, title: "Model provider", order: 41 }),
     setting<Settings>({
+      key: "provider",
+      group: GROUP,
+      title: "Provider",
+      description: "What the endpoint speaks; read from your own settings only",
+      type: "choice",
+      choices: [
+        { value: "step", label: "The session's step format" },
+        { value: "anthropic", label: "Claude API (Anthropic Messages)" },
+        { value: "openai", label: "OpenAI-compatible chat completions" },
+      ],
+      order: 1,
+    }),
+    setting<Settings>({
       key: "endpoint",
       group: GROUP,
       title: "Endpoint",
       description:
-        "Where each step of a session goes (POST { messages, tools }); read from your own settings only",
+        "Where each step of a session goes: for the step format, POST { messages, tools }; for the Claude API its base URL (https://api.anthropic.com when empty); for OpenAI-compatible, the chat completions URL (OpenAI's when empty). Read from your own settings only",
       type: "string",
+      order: 2,
+    }),
+    setting<Settings>({
+      key: "model",
+      group: GROUP,
+      title: "Model",
+      description:
+        "The model the provider runs (claude-opus-5-5 for the Claude API when empty; required for OpenAI-compatible). Read from your own settings only",
+      type: "string",
+      order: 3,
     }),
   ],
 });

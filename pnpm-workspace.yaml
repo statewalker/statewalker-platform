@@ -77,6 +77,8 @@ catalog:
   "marked": ^16.0.0
   wrangler: ^4.150.0
   "@sqlite.org/sqlite-wasm": ^3.54.1-build1
+  # the Claude API client of org.statewalker.model-proxy's Anthropic provider
+  "@anthropic-ai/sdk": ^1.23.0
   # MCP 2026-07-28 (statewalker/statewalker-root#921): the official client, and Ajv for the
   # conformance test against the specification's schema.
   "@modelcontextprotocol/client": ~2.4.0
