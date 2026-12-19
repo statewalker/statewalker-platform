@@ -39,6 +39,28 @@ const post = (path: string, body: unknown, token?: string) =>
     body: JSON.stringify(body),
   });
 
+/** An MCP 2026-07-28 request: its version and capabilities in `_meta`, its method in headers. */
+const mcpPost = (path: string, method: string, token?: string) =>
+  new Request(`http://local${path}`, {
+    method: "POST",
+    headers: {
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+      "mcp-protocol-version": "2026-07-28",
+      "mcp-method": method,
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method,
+      params: {
+        _meta: {
+          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+          "io.modelcontextprotocol/clientCapabilities": {},
+        },
+      },
+    }),
+  });
+
 test("an unknown route is a 404", async () => {
   const { env } = setup();
   expect((await edge(post("/nowhere", {}), env)).status).toBe(404);
@@ -120,10 +142,7 @@ test("no WebSocket across peers", async () => {
 
 test("MCP: tools/list goes through the runtime's entry", async () => {
   const { env, calls, token } = setup();
-  const res = await edge(
-    post("/mcp/a/b", { jsonrpc: "2.0", id: 1, method: "tools/list" }, token),
-    env,
-  );
+  const res = await edge(mcpPost("/mcp/a/b", "tools/list", token), env);
   expect(res.status).toBe(200);
   expect(calls[0]?.name).toBe("a/b");
 });
@@ -199,10 +218,7 @@ test("prefix: ws/<kind> is upgraded by the runtime's Durable Object; never acros
 
 test("prefix: mcp is the runtime's MCP server", async () => {
   const { env, calls, token } = setup();
-  const res = await edge(
-    post("/runtimes/a/b/mcp", { jsonrpc: "2.0", id: 1, method: "tools/list" }, token),
-    env,
-  );
+  const res = await edge(mcpPost("/runtimes/a/b/mcp", "tools/list", token), env);
   expect(res.status).toBe(200);
   expect(calls[0]).toMatchObject({ name: "a/b", method: "entry" });
   expect(calls[0]?.args[2]).toBe("tools");
@@ -212,11 +228,12 @@ test("the old routes stay, as aliases of the prefix's", async () => {
   const { env, calls, token } = setup();
   await edge(post("/api/runtime/attach", { name: "a/b" }, token), env);
   await edge(get("/api/runtime/content?name=a%2Fb&uri=resource%3A%2F%2Fx", token), env);
-  await edge(post("/mcp/a/b", { jsonrpc: "2.0", id: 1, method: "tools/list" }, token), env);
+  await edge(mcpPost("/mcp/a/b", "tools/list", token), env);
   expect(calls.map((c) => [c.name, c.args[2]])).toEqual([
     ["a/b", "attach"],
     ["a/b", "readContent"],
     ["a/b", "tools"],
+    ["a/b", "card"], // the MCP result names the server after the application
   ]);
 });
 
@@ -414,7 +431,7 @@ test("over a peer only a runtime's HTTP routes cross: no old alias, no WebSocket
   expect((await edge(get("/.well-known/host.json"), env, "p1")).status).toBe(200);
   for (const request of [
     post("/api/runtime/run", { name: "a/b" }, token),
-    post("/mcp/a/b", { jsonrpc: "2.0", id: 1, method: "tools/list" }, token),
+    mcpPost("/mcp/a/b", "tools/list", token),
     get(`/ws/runtime/a%2Fb?token=${token}`),
     get(`/runtimes/a/b/ws/runtime?token=${token}`),
     post("/auth/dev-login", { user: "bob" }),
@@ -480,7 +497,7 @@ test("a body that is not JSON is a 400 on the API", async () => {
   expect(calls).toEqual([]);
 });
 
-test("MCP: initialize names the server after the runtime's application (statewalker/statewalker-root#917)", async () => {
+test("MCP: server/discover names the server after the runtime's application (statewalker/statewalker-root#917)", async () => {
   const { env, calls, token } = setup({
     RUNTIME: {
       getByName: () => ({
@@ -490,12 +507,13 @@ test("MCP: initialize names the server after the runtime's application (statewal
       }),
     },
   } as unknown as Partial<Env>);
-  const res = await edge(
-    post("/mcp/a/b", { jsonrpc: "2.0", id: 1, method: "initialize", params: {} }, token),
-    env,
-  );
-  const { result } = (await res.json()) as { result: { serverInfo: unknown } };
-  expect(result.serverInfo).toEqual({ name: "com.acme.app", title: "Acme", version: "2.1.0" });
+  const res = await edge(mcpPost("/mcp/a/b", "server/discover", token), env);
+  const { result } = (await res.json()) as { result: { _meta: Record<string, unknown> } };
+  expect(result._meta["io.modelcontextprotocol/serverInfo"]).toEqual({
+    name: "com.acme.app",
+    title: "Acme",
+    version: "2.1.0",
+  });
   expect(calls).toEqual([]);
   expect(JSON.stringify(result)).not.toMatch(/statewalker/i);
 });

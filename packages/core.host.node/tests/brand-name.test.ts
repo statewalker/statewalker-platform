@@ -28,11 +28,30 @@ test("the card and the MCP server carry the brand's title, the application's id 
   const res = await h.fetch(
     new Request(`http://local/runtimes/${RT}/mcp`, {
       method: "POST",
-      headers: { authorization: `Bearer ${await h.login("alice")}` },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} }),
+      headers: {
+        authorization: `Bearer ${await h.login("alice")}`,
+        "mcp-protocol-version": "2026-07-28",
+        "mcp-method": "server/discover",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "server/discover",
+        params: {
+          _meta: {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+          },
+        },
+      }),
     }),
   );
-  const { result } = (await res.json()) as { result: { serverInfo: unknown } };
-  expect(result.serverInfo).toEqual({ name: "com.acme.app", title: "Acme", version: "2.1.0" });
+  const { result } = (await res.json()) as { result: { _meta: Record<string, unknown> } };
+  // MCP 2026-07-28: every result names its server in `_meta` (statewalker/statewalker-root#921)
+  expect(result._meta["io.modelcontextprotocol/serverInfo"]).toEqual({
+    name: "com.acme.app",
+    title: "Acme",
+    version: "2.1.0",
+  });
   h.sleep();
 });

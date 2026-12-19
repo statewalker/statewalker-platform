@@ -14,7 +14,7 @@ test("the recording is of these exchanges, on workerd", () => {
 test("CellB in the tab answers every exchange as workerd did", async () => {
   const host = await startTabHost();
   const answers = await runExchanges(async (e) =>
-    host.request(e.path, e.method === "POST" ? e.body : undefined),
+    host.request(e.path, e.method === "POST" ? e.body : undefined, "alice", e.headers),
   );
   expect(answers).toEqual(recording.exchanges.map((e) => e.answer));
   await host.close();

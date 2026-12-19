@@ -197,10 +197,24 @@
       "label": "An agent lists the tools (MCP)",
       "method": "POST",
       "path": "/runtimes/alice/template/mcp",
+      "headers": {
+        "mcp-protocol-version": "2026-07-28",
+        "mcp-method": "tools/list"
+      },
       "body": {
         "jsonrpc": "2.0",
         "id": 1,
-        "method": "tools/list"
+        "method": "tools/list",
+        "params": {
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "statewalker-site",
+              "version": "1.0.0"
+            },
+            "io.modelcontextprotocol/clientCapabilities": {}
+          }
+        }
       },
       "answer": {
         "status": 200,
@@ -208,6 +222,7 @@
           "jsonrpc": "2.0",
           "id": 1,
           "result": {
+            "resultType": "complete",
             "tools": [
               {
                 "name": "system_jobs__list",
@@ -317,7 +332,16 @@
                   "additionalProperties": false
                 }
               }
-            ]
+            ],
+            "ttlMs": 0,
+            "cacheScope": "private",
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "org.statewalker.app.template",
+                "title": "Template",
+                "version": "1.0.0"
+              }
+            }
           }
         }
       }
@@ -326,6 +350,11 @@
       "label": "An agent greets Grace (MCP)",
       "method": "POST",
       "path": "/runtimes/alice/template/mcp",
+      "headers": {
+        "mcp-protocol-version": "2026-07-28",
+        "mcp-method": "tools/call",
+        "mcp-name": "org_statewalker_hello__greet"
+      },
       "body": {
         "jsonrpc": "2.0",
         "id": 2,
@@ -334,6 +363,14 @@
           "name": "org_statewalker_hello__greet",
           "arguments": {
             "name": "Grace"
+          },
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientInfo": {
+              "name": "statewalker-site",
+              "version": "1.0.0"
+            },
+            "io.modelcontextprotocol/clientCapabilities": {}
           }
         }
       },
@@ -343,6 +380,7 @@
           "jsonrpc": "2.0",
           "id": 2,
           "result": {
+            "resultType": "complete",
             "content": [
               {
                 "type": "text",
@@ -352,6 +390,13 @@
             "structuredContent": {
               "message": "Hello, Grace!",
               "count": 2
+            },
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "org.statewalker.app.template",
+                "title": "Template",
+                "version": "1.0.0"
+              }
             }
           }
         }

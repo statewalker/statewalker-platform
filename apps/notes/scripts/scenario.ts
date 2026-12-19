@@ -724,20 +724,39 @@ export async function scenario({
       'check if operation("tools") or operation("run"), command($c), class($c, "read"), exposed($c, "mcp");',
     );
     let id = 0;
+    // MCP 2026-07-28 (statewalker/statewalker-root#921): no handshake; each request carries its
+    // version and capabilities in `_meta`, its version, method and tool name in headers
+    const V = "2026-07-28";
     const rpc = async (method: string, params: Json = {}) => {
       const res = await edge.fetch(
         new Request(`http://local/mcp/${A}`, {
           method: "POST",
-          headers: { authorization: `Bearer ${agent}`, "content-type": "application/json" },
-          body: JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params }),
+          headers: {
+            authorization: `Bearer ${agent}`,
+            "content-type": "application/json",
+            "mcp-protocol-version": V,
+            "mcp-method": method,
+            ...(params.name ? { "mcp-name": params.name } : {}),
+          },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: ++id,
+            method,
+            params: {
+              ...params,
+              _meta: {
+                "io.modelcontextprotocol/protocolVersion": V,
+                "io.modelcontextprotocol/clientCapabilities": {},
+              },
+            },
+          }),
         }),
       );
       return ((await res.json()) as Json).result;
     };
-    assert.equal(
-      (await rpc("initialize", { protocolVersion: "2025-06-18" })).capabilities.tools !== undefined,
-      true,
-    );
+    const discovered = await rpc("server/discover");
+    assert.deepEqual(discovered.supportedVersions, [V]);
+    assert.equal(discovered.capabilities.tools !== undefined, true);
     const tools = (await rpc("tools/list")).tools.map((t: Json) => t.name);
     show("tools", tools);
     assert.ok(
