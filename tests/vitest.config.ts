@@ -12,5 +12,11 @@ export default defineConfig({
   },
   // tests/module-docs.test.ts reads the fragments' and applications' definitions from their sources
   resolve: { conditions: ["source", "import", "module", "default"] },
-  ssr: { resolve: { conditions: ["source", "import", "module", "default"] } },
+  ssr: {
+    // the "module" condition picks @opentelemetry/api's ESM build, whose imports have no extension:
+    // transformed by Vite, as the Claude API's SDK that imports it is (org.statewalker.model-proxy,
+    // statewalker-platform#389), they resolve
+    resolve: { conditions: ["source", "import", "module", "default"] },
+    noExternal: ["@anthropic-ai/sdk", "@opentelemetry/api"],
+  },
 });

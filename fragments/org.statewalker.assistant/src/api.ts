@@ -11,6 +11,9 @@ export interface SessionEvent {
   role: "user" | "agent" | "tool";
   text: string;
   at: number;
+  /** An agent event that is what a tool call answered (its result, a failure, a denial): the
+   * provider sees it as the call's result (statewalker-platform#389). */
+  result?: true;
 }
 
 /** What the policy says for a command's access level. */

@@ -113,13 +113,21 @@ test("the provider's tool calls run under the policy; a redirect or a failure is
   let next: { status?: number; body?: Json; location?: string } = {
     body: { toolCalls: [{ name: "org.statewalker.todos/add", args: { text: "from the model" } }] },
   };
-  const p = await provider(() => next);
+  // it calls the tool, then, seeing what the call answered, says it is done (statewalker-platform#389)
+  const p = await provider((body) =>
+    body.messages.at(-1)?.role === "result" ? { body: { text: "Added." } } : next,
+  );
   const { run } = await setup();
   await run(SetProviderKey, { key: KEY });
   await run(SetSetting, { key: ENDPOINT, value: p.url, scope: "user" });
   await run(SetSetting, { key: POLICY_WRITE, value: "allow", scope: "user" });
-  await run(Send, { text: "add something" });
+  expect(reply(await run(Send, { text: "add something" }))).toBe("Added.");
   expect(await run(ListTodos)).toEqual({ items: ["from the model"] });
+  expect(p.seen).toHaveLength(2);
+  expect(p.seen[1]?.body.messages.slice(-2)).toEqual([
+    { role: "tool", text: 'org.statewalker.todos/add {"text":"from the model"}' },
+    { role: "result", text: expect.stringMatching(/^org\.statewalker\.todos\/add answered: /) },
+  ]);
 
   next = { status: 302, location: "http://127.0.0.1:1/elsewhere" };
   expect(reply(await run(Send, { text: "again" }))).toMatch(/provider answered 302/);
@@ -127,7 +135,19 @@ test("the provider's tool calls run under the policy; a redirect or a failure is
   const failed = reply(await run(Send, { text: "again" }));
   expect(failed).toMatch(/provider answered 500/);
   expect(failed).not.toContain(KEY);
-  expect(p.seen).toHaveLength(3);
+  expect(p.seen).toHaveLength(4);
+});
+
+test("a provider that keeps calling tools stops after the turn's last step", async () => {
+  const p = await provider(() => ({
+    body: { toolCalls: [{ name: "org.statewalker.todos/add", args: { text: "again" } }] },
+  }));
+  const { run } = await setup();
+  await run(SetProviderKey, { key: KEY });
+  await run(SetSetting, { key: ENDPOINT, value: p.url, scope: "user" });
+  await run(SetSetting, { key: POLICY_WRITE, value: "allow", scope: "user" });
+  expect(reply(await run(Send, { text: "loop" }))).toMatch(/stopped after 10 steps/);
+  expect(p.seen).toHaveLength(10);
 });
 
 test("an editor cannot send the owner's key elsewhere: the endpoint is the owner's alone (gate of #302)", async () => {

@@ -57,13 +57,19 @@ test("a chat's agent, on the user's provider, is told about the wikis and search
   const server = createServer(async (req, res) => {
     const chunks: Buffer[] = [];
     for await (const c of req) chunks.push(c as Buffer);
-    seen.push(JSON.parse(Buffer.concat(chunks).toString()));
+    const body = JSON.parse(Buffer.concat(chunks).toString());
+    seen.push(body);
     res.writeHead(200, { "content-type": "application/json" });
+    // it searches, then, seeing the search's result, answers (statewalker-platform#389)
     res.end(
-      JSON.stringify({
-        text: "Let me look that up.",
-        toolCalls: [{ name: "org.statewalker.wiki/search", args: { query: "rayleigh" } }],
-      }),
+      JSON.stringify(
+        body.messages.at(-1)?.role === "result"
+          ? { text: "Rayleigh scattering [[/sky.md#sky]]." }
+          : {
+              text: "Let me look that up.",
+              toolCalls: [{ name: "org.statewalker.wiki/search", args: { query: "rayleigh" } }],
+            },
+      ),
     );
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
@@ -113,6 +119,10 @@ test("a chat's agent, on the user's provider, is told about the wikis and search
   );
   expect(step.messages.at(-1)).toEqual({ role: "user", text: "Why is the sky blue?" });
   // the agent's search ran (a read: allowed) and found the cited section
-  expect(events.map((e: Json) => e.role)).toEqual(["user", "agent", "tool", "agent"]);
+  expect(events.map((e: Json) => e.role)).toEqual(["user", "agent", "tool", "agent", "agent"]);
   expect(events[3].text).toContain("[[/sky.md#sky]]");
+  // the provider saw the search's result and answered from it
+  expect(seen).toHaveLength(2);
+  expect(seen[1].messages.at(-1)).toEqual({ role: "result", text: events[3].text });
+  expect(events[4].text).toBe("Rayleigh scattering [[/sky.md#sky]].");
 });

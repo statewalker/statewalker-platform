@@ -1,7 +1,9 @@
 // One turn of a session on the fake model (apps/assistant's, system.agents' README "The fake
 // model"): `tools` lists the tools it is offered; `call <command> [<json>]` calls one; anything
 // else gets the help; with the model proxy set (an endpoint and a key), the provider takes the
-// step instead (A5). Tools are only the commands exposed to agents. A call runs as the user, and
+// steps instead (A5): it sees what its tool calls answered and steps again, until it calls none
+// (at most MAX_STEPS steps a turn), with the agent plugins' instructions and each project's
+// AGENTS.md as its instructions (statewalker-platform#389). Tools are only the commands exposed to agents. A call runs as the user, and
 // only as the policy says for its access level: allow runs it, ask shows the user a dialog (Allow
 // or Deny; with no page to ask, it is denied), block refuses it. The same policy is the runtime's
 // `AgentGate` (`gate`): an MCP client's tool calls pass it, their approvals asked in band, as input
@@ -113,9 +115,14 @@ export async function gate(
     throw new Error(`You denied ${command.id}.`);
 }
 
-/** One tool call, as the policy says: the events it adds. */
+/** One tool call, as the policy says: the events it adds (its call, then its result). */
 async function callTool(scope: CommandScope, id: string, args: unknown): Promise<SessionEvent[]> {
-  const say = (t: string): SessionEvent => ({ role: "agent", text: t, at: Date.now() });
+  const say = (t: string): SessionEvent => ({
+    role: "agent",
+    text: t,
+    at: Date.now(),
+    result: true,
+  });
   const tool = toolsOf(scope).find((c) => c.id === id);
   if (!tool) return [say(`${id} is not a tool of mine.`)];
   const errors = tool.input ? validate(tool.input, args) : [];
@@ -154,6 +161,50 @@ async function provider(scope: CommandScope) {
   if (!ws.registry.has(ModelProxy.id)) return undefined;
   const proxy = ws.require(ModelProxy);
   return (await proxy.ready()) ? proxy : undefined;
+}
+
+/** The most steps a provider takes in one turn: each that calls tools is followed by another. */
+export const MAX_STEPS = 10;
+
+/** A project's AGENTS.md: its instructions for agents, at the project's root. */
+export const AGENTS_MD = "AGENTS.md";
+/** How much of one AGENTS.md goes to the provider, and from how many projects. */
+const AGENTS_MD_CHARS = 32_000;
+const AGENTS_MD_PROJECTS = 8;
+const PROJECTS_COMMAND = "system.files/projects";
+const READ_COMMAND = "system.files/read";
+
+/** Each project's AGENTS.md the turn's agent may read, as instructions: listed and read as the
+ * user's agent (the runtime's own turn as the runtime), so path rules for agents hold; none
+ * without the files fragment. A project without one, or one the agent may not read, adds none. */
+export async function projectInstructions(scope: CommandScope): Promise<string[]> {
+  const registry = scope.workspace.registry;
+  if (!registry.command(PROJECTS_COMMAND) || !registry.command(READ_COMMAND)) return [];
+  const agent = withCaller(scope, scope.caller && asAgent(scope.caller, AGENT));
+  const run = <T>(id: string, args: object) =>
+    agent.runtime.run(commandToken<object, T>(id), args) as Promise<T>;
+  let projects: { uri: string; name: string }[];
+  try {
+    ({ projects } = await run<{ projects: { uri: string; name: string }[] }>(PROJECTS_COMMAND, {}));
+  } catch {
+    return [];
+  }
+  const found: string[] = [];
+  for (const p of projects.slice(0, AGENTS_MD_PROJECTS)) {
+    const uri = `${p.uri.replace(/\/+$/, "")}/${AGENTS_MD}`;
+    let text: string | undefined;
+    try {
+      ({ text } = await run<{ text?: string }>(READ_COMMAND, { uri, encoding: "text" }));
+    } catch {
+      continue;
+    }
+    if (!text?.trim()) continue;
+    const cut = text.length > AGENTS_MD_CHARS;
+    found.push(
+      `The instructions of the project "${p.name}" (${uri}):\n\n${cut ? text.slice(0, AGENTS_MD_CHARS) : text}${cut ? `\n\n(cut at ${AGENTS_MD_CHARS} characters; read ${uri} for the rest)` : ""}`,
+    );
+  }
+  return found;
 }
 
 /** The fake model's step: `tools`, `call <command> [<json>]`, else the help. */
@@ -210,55 +261,79 @@ export async function turn(
   const events: SessionEvent[] = [{ role: "user", text, at: Date.now() }];
   progress?.(events);
   const proxy = await provider(scope);
-  let answer: StepAnswer;
-  if (proxy) {
-    try {
-      answer = await proxy.step({
-        messages: [
-          // the plugins' instructions first, as the provider's system messages
-          ...pluginsOf(scope).map((p) => ({ role: "system" as const, text: p.instructions })),
-          ...[...history, ...events].map(({ role, text }) => ({ role, text })),
-        ],
-        tools: toolsOf(scope).map((c) => ({
-          name: c.id,
-          ...(c.title ? { description: c.title } : {}),
-          ...(c.input ? { input: c.input } : {}),
-        })),
-      });
-    } catch (e) {
-      return [...events, say(String((e as Error).message ?? e))];
-    }
-  } else {
-    const step = fakeStep(scope, text);
-    if ("error" in step) return [...events, say(step.error)];
-    answer = step;
-    if (progress && step.text) {
-      // typed out: the text grows a word at a time
-      const words = step.text.split(/(?<=\s)/);
-      const typing = say("");
-      events.push(typing);
-      for (const word of words) {
-        typing.text += word;
-        progress(events);
-        await new Promise((r) => setTimeout(r, TYPING_MS));
-      }
-      answer = { ...step, text: "" };
-    }
-  }
-  if (answer.text) events.push(say(answer.text));
-  progress?.(events);
-  const calls = answer.toolCalls ?? [];
-  if (calls.length) {
-    try {
-      await beforeRun(scope, text);
-    } catch (e) {
-      return [...events, say(`The run did not start: ${String((e as Error).message ?? e)}`)];
-    }
-  }
-  for (const call of calls) {
-    events.push(...(await callTool(scope, String(call.name), call.args ?? {})));
+  let started = false;
+  /** The answer's text, then each call it makes; false when the run could not start. */
+  const act = async (answer: StepAnswer) => {
+    if (answer.text) events.push(say(answer.text));
     progress?.(events);
+    const calls = answer.toolCalls ?? [];
+    if (calls.length && !started) {
+      try {
+        await beforeRun(scope, text);
+        started = true;
+      } catch (e) {
+        events.push(say(`The run did not start: ${String((e as Error).message ?? e)}`));
+        return false;
+      }
+    }
+    for (const call of calls) {
+      events.push(...(await callTool(scope, String(call.name), call.args ?? {})));
+      progress?.(events);
+    }
+    return calls.length > 0;
+  };
+  if (proxy) {
+    const instructions = [
+      // the plugins' instructions first, then the projects', as the provider's system messages
+      ...pluginsOf(scope).map((p) => p.instructions),
+      ...(await projectInstructions(scope)),
+    ].map((t) => ({ role: "system" as const, text: t }));
+    const tools = toolsOf(scope).map((c) => ({
+      name: c.id,
+      ...(c.title ? { description: c.title } : {}),
+      ...(c.input ? { input: c.input } : {}),
+    }));
+    for (let step = 1; ; step++) {
+      let answer: StepAnswer;
+      try {
+        answer = await proxy.step({
+          messages: [
+            ...instructions,
+            ...[...history, ...events].map(({ role, text, result }) => ({
+              role: result ? ("result" as const) : role,
+              text,
+            })),
+          ],
+          tools,
+        });
+      } catch (e) {
+        return [...events, say(String((e as Error).message ?? e))];
+      }
+      if (!(await act(answer))) break;
+      if (step >= MAX_STEPS) {
+        events.push(say(`I stopped after ${MAX_STEPS} steps; say "continue" to go on.`));
+        progress?.(events);
+        break;
+      }
+    }
+    return events;
   }
+  const step = fakeStep(scope, text);
+  if ("error" in step) return [...events, say(step.error)];
+  let answer: StepAnswer = step;
+  if (progress && step.text) {
+    // typed out: the text grows a word at a time
+    const words = step.text.split(/(?<=\s)/);
+    const typing = say("");
+    events.push(typing);
+    for (const word of words) {
+      typing.text += word;
+      progress(events);
+      await new Promise((r) => setTimeout(r, TYPING_MS));
+    }
+    answer = { ...step, text: "" };
+  }
+  await act(answer);
   return events;
 }
 
