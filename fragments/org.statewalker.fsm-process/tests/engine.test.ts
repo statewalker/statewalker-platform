@@ -68,6 +68,12 @@ function instance(d = disk()) {
       transaction: (closure) => closure(),
     },
     appRuntime: "alice/processes",
+    // one engine in one instance: no other instance to reach
+    instances: new Proxy({} as ServerContext["instances"], {
+      get: () => {
+        throw new Error("no other instance in this test");
+      },
+    }),
     envelope: { appRuntime: "alice/processes" },
     access: { check: async (uris) => Object.fromEntries(uris.map((u) => [u, "admin" as const])) },
     files: async () => d.files,

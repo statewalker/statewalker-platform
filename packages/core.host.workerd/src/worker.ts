@@ -98,6 +98,8 @@ export function runtimeWorker(catalog: Catalog): RuntimeWorker {
       // the Worker's Worker Loader and Workflows, for the fragments that declare them
       // (statewalker-platform#413, statewalker/statewalker-root#879)
       { loader: this.env.LOADER, workflows: workflowBindings(catalog, this.env) },
+      // its fragment's other instances (keyed fragment instances, statewalker-root#954)
+      cellEnv(this.env).FRAGMENT,
     );
 
     /** The Durable Object's alarm: the instance's own (`ctx.alarm`, fragment-cell.ts). */

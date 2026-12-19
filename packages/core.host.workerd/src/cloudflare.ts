@@ -29,6 +29,7 @@
 import type { CellNamespace, FragmentCell, MethodOf } from "@statewalker/core.app-runtime";
 import {
   type Catalog,
+  instanceOf,
   workflowBindingOf,
   workflowClassOf,
   workflowNameOf,
@@ -106,10 +107,8 @@ export const workerNameOf = (prefix: string, id: string) =>
 
 /** The app runtime part of an instance name of fragment `id`, or undefined when it is not one. */
 export function runtimeOf(name: string, id: string): string | undefined {
-  const suffix = `/${id}`;
-  if (!name.endsWith(suffix)) return undefined;
-  const runtime = name.slice(0, -suffix.length);
-  return runtime && !runtime.endsWith("/") ? runtime : undefined;
+  const instance = instanceOf(name);
+  return instance?.fragmentId === id ? instance.appRuntime : undefined;
 }
 
 /** The app runtime Worker's binding to a fragment's Worker. */
@@ -197,14 +196,14 @@ type FragmentStub = ReturnType<FragmentNamespace["getByName"]>;
 
 /**
  * The app runtime's FRAGMENT namespace when its instances live in other Workers: an instance
- * "<app runtime>/<fragment id>" is reached through the service binding of its fragment's Worker.
- * A fragment id holds no "/", so the id is the name's last segment.
+ * "<app runtime>/<fragment id>" (or keyed, "<…>:<key>") is reached through the service binding of
+ * its fragment's Worker (core.kernel `instanceOf`).
  */
 export function fragmentsOverServices(env: object): FragmentNamespace {
   const bindings = env as Record<string, FragmentService | undefined>;
   return {
     getByName(name) {
-      const id = name.slice(name.lastIndexOf("/") + 1);
+      const id = instanceOf(name)?.fragmentId ?? "";
       return {
         call: (async (method: string, args: unknown[]) => {
           const service = bindings[fragmentBinding(id)];

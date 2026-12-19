@@ -4,7 +4,14 @@
 import { DatabaseSync } from "node:sqlite";
 import { defineFragment, newCatalog, workflowBindingOf } from "@statewalker/core.kernel";
 import { expect, test } from "vitest";
-import { catalogWorkflows, cloudflareConfig, runtimeOf, workerdConfig } from "../src/index.js";
+import {
+  catalogWorkflows,
+  cloudflareConfig,
+  fragmentBinding,
+  fragmentsOverServices,
+  runtimeOf,
+  workerdConfig,
+} from "../src/index.js";
 import { fragmentWorker, runtimeWorker } from "../src/workers.js";
 
 const notes = defineFragment({ id: "org.example.notes", version: "1.0.0", contributes: () => [] });
@@ -34,6 +41,66 @@ test("a fragment's Worker refuses an instance of another fragment", async () => 
   );
   expect(await entry.call("alice/notes/org.example.notes", "describe")).toBe("called");
   expect(runtimeOf("alice/notes/org.example.notes", notes.id)).toBe("alice/notes");
+});
+
+test("a fragment's Worker reaches its keyed instances, the key the one the name says", async () => {
+  const { FragmentEntrypoint } = fragmentWorker(notes);
+  const calls: [string, string, unknown[]][] = [];
+  const entry = new (
+    FragmentEntrypoint as unknown as new (
+      ctx: unknown,
+      env: unknown,
+    ) => {
+      call(name: string, method: string, args?: unknown[]): Promise<unknown>;
+    }
+  )(
+    {},
+    {
+      INSTANCE: {
+        getByName: (name: string) => ({
+          call: async (method: string, args: unknown[]) => void calls.push([name, method, args]),
+        }),
+      },
+    },
+  );
+  expect(runtimeOf("alice/notes/org.example.notes:run-1", notes.id)).toBe("alice/notes");
+  await expect(entry.call("alice/notes/org.example.other:run-1", "invoke")).rejects.toThrow(
+    /is not an instance/,
+  );
+  // a caller naming another runtime, fragment or key is overruled by the name
+  await entry.call("alice/notes/org.example.notes:run-1", "invoke", [
+    "bob/x",
+    "org.example.other",
+    "get",
+    [],
+    { appRuntime: "bob/x" },
+    "run-2",
+  ]);
+  await entry.call("alice/notes/org.example.notes:run-1", "invoke", ["bob/x", "o", "get", []]);
+  await entry.call("alice/notes/org.example.notes", "invoke", ["a", "b", "get", [], {}, "run-2"]);
+  expect(calls).toEqual([
+    [
+      "alice/notes/org.example.notes:run-1",
+      "invoke",
+      ["alice/notes", notes.id, "get", [], { appRuntime: "bob/x" }, "run-1"],
+    ],
+    [
+      "alice/notes/org.example.notes:run-1",
+      "invoke",
+      ["alice/notes", notes.id, "get", [], undefined, "run-1"],
+    ],
+    ["alice/notes/org.example.notes", "invoke", ["alice/notes", notes.id, "get", [], {}]],
+  ]);
+});
+
+test("the runtime's namespace over services sends a keyed instance to its fragment's Worker", async () => {
+  const seen: string[] = [];
+  const ns = fragmentsOverServices({
+    [fragmentBinding(notes.id)]: { call: async (name: string) => void seen.push(name) },
+  });
+  await ns.getByName("alice/notes/org.example.notes:run-1").call("invoke", [] as never);
+  await ns.getByName("alice/notes/org.example.notes").call("invoke", [] as never);
+  expect(seen).toEqual(["alice/notes/org.example.notes:run-1", "alice/notes/org.example.notes"]);
 });
 
 test("the Cloudflare configurations come from the catalog", () => {
