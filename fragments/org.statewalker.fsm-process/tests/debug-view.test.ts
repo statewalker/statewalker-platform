@@ -119,3 +119,17 @@ test("watches are the focused process's values at the cursor; the Process UI ope
   expect(model().status).toBe("");
   expect(run).toMatch(/^r/);
 }, 60_000);
+
+test.each(["Trio", "Crowd", "Batch"])(
+  "%s ends once every item it spawned has (#483)",
+  async (process) => {
+    const app = await testApplication([l10n, workbench, fsmProcess], { owner: "alice" });
+    const run = app.run as (command: { id: string }, args?: object) => Promise<Json>;
+    const tab = new Subscriber("tab", await app.connect());
+    const started = await run(StartRun, { process, params: {} });
+    const { surfaceId } = await run(OpenRun, { run: started.run });
+    await tab.until(() => tab.model(surfaceId)?.run?.status === "completed", 30_000);
+    expect(tab.model(surfaceId).run).toMatchObject({ status: "completed", live: false });
+  },
+  60_000,
+);
