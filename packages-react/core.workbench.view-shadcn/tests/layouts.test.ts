@@ -51,6 +51,22 @@ it("keeps each mode's layout apart, per runtime", () => {
   expect(layouts.load("bob/notes", "desktop")).toBeUndefined();
 });
 
+it("keeps a right-to-left layout apart, under `…:<mode>:rtl`, so the left-to-right one is untouched", () => {
+  localStorage.clear();
+  layouts.save("alice/notes", "desktop", saved);
+  layouts.save("alice/notes", "desktop", { mirrored: true }, "rtl");
+  expect(layouts.load("alice/notes", "desktop")).toEqual(saved);
+  expect(layouts.load("alice/notes", "desktop", "ltr")).toEqual(saved);
+  expect(layouts.load("alice/notes", "desktop", "rtl")).toEqual({ mirrored: true });
+  // the left-to-right key is the one saved before: nothing migrates
+  expect(JSON.parse(localStorage.getItem("statewalker.layout:alice/notes:desktop") ?? "")).toEqual(
+    saved,
+  );
+  expect(localStorage.getItem("statewalker.layout:alice/notes:desktop:rtl")).toBe(
+    '{"mirrored":true}',
+  );
+});
+
 it("restores only the surfaces still open, dropping the groups left empty", () => {
   const pruned = pruneLayout(saved, ["explorer", "notes"]) as typeof saved;
   expect(Object.keys(pruned.panels)).toEqual(["explorer", "notes"]);
