@@ -28,7 +28,7 @@ import {
   TreeItemContent,
 } from "@statewalker/ui.view.shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useId, useRef, useState } from "react";
 
 // biome-ignore lint/suspicious/noExplicitAny: the panels' models are the engine's JSON
 type Json = any;
@@ -328,7 +328,9 @@ export function DataPanel(props: ComponentProps) {
   );
 }
 
-/** A labelled text field and a button. */
+/** A labelled text field and a button, in a form: Enter submits as the button does. After a
+ * submit the field is emptied and keeps the focus, ready for the next entry (the button, disabled
+ * while the field is empty, would drop it to the page: statewalker/webrun-views#25). */
 function Entry({
   label,
   button,
@@ -342,23 +344,27 @@ function Entry({
 }) {
   const id = useId();
   const [value, setValue] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  const empty = !value.trim();
   return (
-    <div className="flex items-end gap-2">
+    <form
+      className="flex items-end gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (disabled || empty) return;
+        onSubmit(value.trim());
+        setValue("");
+        input.current?.focus();
+      }}
+    >
       <div className="flex flex-1 flex-col gap-1">
         <Label htmlFor={id}>{label}</Label>
-        <Input id={id} value={value} onChange={(e) => setValue(e.target.value)} />
+        <Input ref={input} id={id} value={value} onChange={(e) => setValue(e.target.value)} />
       </div>
-      <Button
-        size="sm"
-        disabled={disabled || !value.trim()}
-        onClick={() => {
-          onSubmit(value.trim());
-          setValue("");
-        }}
-      >
+      <Button type="submit" size="sm" disabled={disabled || empty}>
         {button}
       </Button>
-    </div>
+    </form>
   );
 }
 
