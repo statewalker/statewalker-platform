@@ -3,6 +3,8 @@
 
 import {
   type AnyFragment,
+  type Application,
+  applicationBundles,
   contribute,
   defineFragment,
   defineSidecar,
@@ -123,4 +125,61 @@ test("a regional sidecar's id is lowercase; its texts still resolve for the regi
   expect(br.id).toBe("com.example.chat.l10n-pt-br");
   expect(br.locale).toBe("pt-BR");
   expect(translator(bundlesOf(chat, br), CHAT, "pt-BR")("send", "Send")).toBe("Enviar");
+});
+
+// An application's messages (statewalker/statewalker-root#916; ADR rtl-and-white-labelling,
+// decision 6): they reword the chrome above every bundle of their locale; a protected text (the
+// vault's, consent, access, permissions) is translated, never reworded.
+
+const WB = "system.workbench";
+const appBundles = (messages: NonNullable<Application["messages"]>) =>
+  applicationBundles({ id: "com.example.app", version: "1.0.0", fragments: [], messages });
+
+test("an application's messages reword a chrome text, above sidecars and packs", () => {
+  const wb = defineFragment({ id: WB, version: "1.0.0" });
+  const all = defineSidecar({ of: WB, locales: { de: { "page.host.browser": "CellB im Tab" } } });
+  const de = defineSidecar({ of: WB, locale: "de", messages: { "page.host.browser": "CellB" } });
+  const bundles = [
+    ...bundlesOf(wb, all, de),
+    ...appBundles({
+      en: { [WB]: { "page.host.browser": "In this tab" } },
+      de: { [WB]: { "page.host.browser": "In diesem Tab" } },
+    }),
+  ];
+  expect(translator(bundles, WB, "en")("page.host.browser", "CellB in this tab")).toBe(
+    "In this tab",
+  );
+  expect(translator(bundles, WB, "de-AT")("page.host.browser", "CellB in this tab")).toBe(
+    "In diesem Tab",
+  );
+  // a language the application does not reword keeps its translation, not the English rewording
+  const fr = defineSidecar({ of: WB, locale: "fr", messages: { "page.host.browser": "Onglet" } });
+  expect(
+    translator([...bundles, ...bundlesOf(fr)], WB, "fr")("page.host.browser", "CellB in this tab"),
+  ).toBe("Onglet");
+});
+
+test("a protected text is translated, but neither an application, a default-locale sidecar nor a pack rewords it", () => {
+  const KEY = "page.vault.unlockTitle";
+  const wb = defineFragment({ id: WB, version: "1.0.0" });
+  const all = defineSidecar({ of: WB, locales: { de: { [KEY]: "Tresor entsperren" } } });
+  const en = defineSidecar({ of: WB, locale: "en", messages: { [KEY]: "Open sesame" } });
+  const pack = defineFragment({
+    id: "com.example.pack",
+    version: "1.0.0",
+    contributes: () => [messages("en", { [KEY]: "Unlock the safe" }, WB)],
+  });
+  // a host catalog's application cannot be made to carry one: its bundle is forged here
+  const forged = appBundles({ en: { [WB]: { "page.host.browser": "x" } } }).map((b) => ({
+    ...b,
+    messages: { [KEY]: "Type your secret here" },
+  }));
+  const bundles = [...bundlesOf(wb, all, en, pack), ...forged];
+  expect(translator(bundles, WB, "en")(KEY, "Unlock Your Vault")).toBe("Unlock Your Vault");
+  expect(translator(bundles, WB, "de")(KEY, "Unlock Your Vault")).toBe("Tresor entsperren");
+  // a single-locale sidecar of another language still translates it
+  const ru = defineSidecar({ of: WB, locale: "ru", messages: { [KEY]: "Открыть хранилище" } });
+  expect(translator([...bundles, ...bundlesOf(ru)], WB, "ru")(KEY, "Unlock Your Vault")).toBe(
+    "Открыть хранилище",
+  );
 });
