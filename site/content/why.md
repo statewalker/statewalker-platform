@@ -52,6 +52,7 @@ await host.api("runtime", RT, "create", {
 
 ```js cell
 // 1. A person: the Hello view, as a page tab holds it. Type a name, press Greet.
+import { MCP_META, mcpHeaders } from "@site/lib/demos/hello-exchanges.ts";
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 
 const tab = new Subscriber("tab", await host.connect(RT));
@@ -65,13 +66,15 @@ const person = tab.model(surfaceId).message;
 // 2. A program: the JSON API, `api/run` with the command's id.
 const program = await host.api("runtime", RT, "run", Greet.id, { name: "Bob" });
 
-// 3. An agent: MCP's tools/call, the command as a tool.
-const agent = await host.request(`/runtimes/${RT}/mcp`, {
-  jsonrpc: "2.0",
-  id: 1,
-  method: "tools/call",
-  params: { name: "org_statewalker_hello__greet", arguments: { name: "Grace" } },
-});
+// 3. An agent: MCP's tools/call, the command as a tool (MCP 2026-07-28: the request carries its
+// protocol version in `_meta` and its method and tool in headers).
+const params = { name: "org_statewalker_hello__greet", arguments: { name: "Grace" } };
+const agent = await host.request(
+  `/runtimes/${RT}/mcp`,
+  { jsonrpc: "2.0", id: 1, method: "tools/call", params: { ...params, _meta: MCP_META } },
+  "alice",
+  mcpHeaders("tools/call", params),
+);
 
 display(html`<table>
   <thead><tr><th>Who</th><th>Through</th><th>Answer</th></tr></thead>
