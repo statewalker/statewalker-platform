@@ -107,3 +107,20 @@ it("draws a list without levels' expansion", () => {
   expect(folder.hasAttribute("aria-expanded")).toBe(false);
   expect(folder.getAttribute("aria-level")).toBe("1");
 });
+
+// Right-to-left (statewalker/statewalker-root#914): Left and Right swap, so the key towards the
+// text's end (Left under dir="rtl") goes into a folder, and the other one out of it.
+it("swaps Left and Right under dir=rtl", () => {
+  document.documentElement.dir = "rtl";
+  try {
+    const run = tree();
+    const root = screen.getByRole("tree");
+    act(() => root.focus());
+    fireEvent.keyDown(root, { key: "ArrowLeft" });
+    fireEvent.keyDown(root, { key: "ArrowRight" });
+    const sent = run.mock.calls.map(([, a]) => (a as unknown as { name: string }).name);
+    expect(sent.filter((n) => n !== "scroll")).toEqual(["right", "left"]);
+  } finally {
+    document.documentElement.dir = "";
+  }
+});
