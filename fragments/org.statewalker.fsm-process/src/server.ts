@@ -59,6 +59,8 @@ export type RunJob = {
   startedAt?: number;
   endedAt?: number;
   agent?: string;
+  /** It has an open request (statewalker-platform#461): it waits on a person's answer. */
+  waitsOn?: "request";
 };
 
 /** A run's log as a job's: its history entries, numbered from 1, and the last one's number. */
@@ -85,7 +87,7 @@ const toldKey = (q: AddressedRequest) => `${q.run}/${q.instance}/${q.key}/${q.vi
 /** Where the agent that started a run is kept, in the instance's kv. */
 const agentKey = (run: string) => `job-agent/${run}`;
 
-const runJob = (kv: Kv, r: RunInfo): RunJob => {
+const runJob = (kv: Kv, r: RunInfo, requests = 0): RunJob => {
   const agent = kv.get<string>(agentKey(r.run));
   return {
     run: r.run,
@@ -95,8 +97,14 @@ const runJob = (kv: Kv, r: RunInfo): RunJob => {
     ...(r.startedAt !== undefined ? { startedAt: r.startedAt } : {}),
     ...(r.endedAt !== undefined ? { endedAt: r.endedAt } : {}),
     ...(agent ? { agent } : {}),
+    ...(r.live && requests > 0 ? { waitsOn: "request" as const } : {}),
   };
 };
+
+/** How many open requests live run `r` has (the runtime's own read: who may see the run is the
+ * caller's read of it). */
+const openCount = async (api: ActorApi, r: RunInfo) =>
+  r.live ? (await openRequests(api, r.run).catch(() => [])).length : 0;
 
 /** A history entry as one line, as the debugger's History panel shows it: its type, its
  * instance, and its event or state. */
@@ -316,12 +324,14 @@ export const server = defineServer({
   jobRuns: async (ctx, who?: Principal): Promise<RunJob[]> => {
     const host = await engineOf(ctx);
     const runs = who ? await host.as(who).runs() : await host.api.runs(HOST);
-    return runs.map((r) => runJob(ctx.kv, r));
+    const own = bindActor(host.api, HOST);
+    return Promise.all(runs.map(async (r) => runJob(ctx.kv, r, await openCount(own, r))));
   },
   /** One run as a job, as `who` reads it (`run.read`): with its log, the run's history entries
    * after the `since`-th, each one line as the debugger's History panel lists it. */
   jobRun: async (ctx, who: Principal, run: string, since = 0): Promise<RunJob & JobLog> => {
-    const api = (await engineOf(ctx)).as(who);
+    const host = await engineOf(ctx);
+    const api = host.as(who);
     const info = await api.run(run);
     const entries: HistoryEntry[] = [];
     for (let at: string | undefined; ; ) {
@@ -332,7 +342,7 @@ export const server = defineServer({
     }
     const from = Math.max(0, Number(since) || 0);
     return {
-      ...runJob(ctx.kv, info),
+      ...runJob(ctx.kv, info, await openCount(bindActor(host.api, HOST), info)),
       log: entries.slice(from).map((e, i) => ({
         stamp: from + i + 1,
         at: stampTime(e.stamp) ?? info.startedAt ?? 0,
