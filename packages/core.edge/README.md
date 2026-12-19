@@ -8,7 +8,7 @@ The one HTTP entry every host answers through: it checks the caller's token, rou
 
 - `POST api/<method>` `{ args }`: the runtime's public methods only. `GET` / `PUT content?uri=…`: a resource's bytes. `POST attach`.
 - `ws/runtime`, `ws/events`, `ws/storage`: the WebSocket upgrades.
-- `POST mcp`: the runtime's `mcp`-exposed commands as an MCP server (`src/mcp.ts`, reached only through `edge`).
+- `POST mcp`: the runtime's `mcp`-exposed commands as an MCP server (`src/mcp.ts`, reached only through `edge`). Its `serverInfo` names the runtime's application (its id, title and version, from the runtime's `card`), never the platform (statewalker/statewalker-root#917).
 - `POST commands/<id>`: a command exposed to `"http"`, its arguments the body; the reply is `{ value }`. `<method> http/<fragment id>/<path>`: a command's declared route (`http: { method, path }`), its arguments the path's parameters, the query's and the body's; the reply is the value. Both run through the runtime's `entry`, as the JSON API does.
 - `<method> fragments/<id>/<path>`: the request, as data and without `Authorization` or `Cookie`, to fragment `<id>`'s server half (its `fetch`). The runtime authorizes it first (read for a GET or a HEAD, write otherwise); the server half's `{ status, headers, body }` is the response.
 - `GET .well-known/openapi.json`: the runtime's OpenAPI document, filtered by the runtime to what the caller may call.
@@ -49,7 +49,7 @@ A host passes every request with its `Env`: `fetch: (request, env) => edge(reque
 
 Node only, `pnpm test`:
 
-- `tests/edge.test.ts`: unknown routes, the token requirement, public and non-public methods, the dev and debug switches, no WebSocket across peers, MCP `tools/list`, every route under the prefix and the old aliases, `commands/<id>`, `http/<fragment>/<path>`, `fragments/<id>/<path>`, the OpenAPI route and `host.json`.
+- `tests/edge.test.ts`: unknown routes, the token requirement, public and non-public methods, the dev and debug switches, no WebSocket across peers, MCP `tools/list` and `initialize` (the server named after the application), every route under the prefix and the old aliases, `commands/<id>`, `http/<fragment>/<path>`, `fragments/<id>/<path>`, the OpenAPI route and `host.json`.
 - `tests/peer-attestation.test.ts`: an attested peer reaches the runtime; a forged, moved, re-queried, re-peered or expired attestation is a 401; a token's signature is no attestation and an attestation no token; the header never reaches the runtime.
 - `tests/entry.test.ts`: the entry exports `edge` alone.
 

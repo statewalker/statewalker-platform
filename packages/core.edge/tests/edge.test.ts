@@ -479,3 +479,23 @@ test("a body that is not JSON is a 400 on the API", async () => {
   expect((await edge(bad, env)).status).toBe(400);
   expect(calls).toEqual([]);
 });
+
+test("MCP: initialize names the server after the runtime's application (statewalker/statewalker-root#917)", async () => {
+  const { env, calls, token } = setup({
+    RUNTIME: {
+      getByName: () => ({
+        call: async () => ({
+          value: { title: "Acme", app: { id: "com.acme.app", version: "2.1.0" } },
+        }),
+      }),
+    },
+  } as unknown as Partial<Env>);
+  const res = await edge(
+    post("/mcp/a/b", { jsonrpc: "2.0", id: 1, method: "initialize", params: {} }, token),
+    env,
+  );
+  const { result } = (await res.json()) as { result: { serverInfo: unknown } };
+  expect(result.serverInfo).toEqual({ name: "com.acme.app", title: "Acme", version: "2.1.0" });
+  expect(calls).toEqual([]);
+  expect(JSON.stringify(result)).not.toMatch(/statewalker/i);
+});

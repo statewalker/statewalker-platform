@@ -2459,7 +2459,8 @@ export class RuntimeCell {
     const prefix = runtimePrefix(config.id);
     return {
       id: config.id,
-      title: app?.title ?? config.id,
+      // the application's name as its brand gives it (statewalker/statewalker-root#917)
+      title: app?.branding?.title ?? app?.title ?? config.id,
       app: { id: config.application.id, version: config.application.version },
       links: {
         self: prefix,
