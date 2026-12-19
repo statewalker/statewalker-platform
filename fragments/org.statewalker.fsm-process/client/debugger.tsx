@@ -143,7 +143,7 @@ export function FlameChart(props: ComponentProps) {
                 variant="ghost"
                 data-visit={v.visit}
                 data-state={v.state}
-                style={{ marginLeft: `${(v.depth ?? 0) * 4}px` }}
+                style={{ marginInlineStart: `${(v.depth ?? 0) * 4}px` }}
                 onClick={() => act("pick", { instance, state: v.state })}
               >
                 {v.state}

@@ -171,7 +171,7 @@ export function RunList(props: ComponentProps) {
                         key={`${q.instance}/${q.key}`}
                         size="sm"
                         variant="link"
-                        className="h-auto whitespace-normal p-0 text-left"
+                        className="h-auto whitespace-normal p-0 text-start"
                         data-request={q.key}
                         onClick={() =>
                           run("request", { run: r.run, key: q.key, instance: q.instance })
@@ -183,7 +183,7 @@ export function RunList(props: ComponentProps) {
                   </div>
                 </TableCell>
                 <TableCell>{r.owner.name ?? r.owner.id}</TableCell>
-                <TableCell className="text-right">
+                <TableCell className="text-end">
                   <Button
                     size="sm"
                     variant="ghost"
@@ -487,7 +487,7 @@ export function RunView(props: ComponentProps) {
         {instances.map((i) => (
           <li key={i.instance} data-instance={i.instance} className="font-mono text-xs">
             {i.instance}: {i.path.length ? i.path.join(" › ") : i.status}
-            <span data-testid="instance-download" className="ml-2 inline-flex gap-1">
+            <span data-testid="instance-download" className="ms-2 inline-flex gap-1">
               {(["zip", "tar.gz"] as const).map((format) => (
                 <Button
                   key={format}
