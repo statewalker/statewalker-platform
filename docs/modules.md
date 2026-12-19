@@ -131,7 +131,10 @@ commands and declared routes, the forwarded fetch to server halves, the runtime'
 document), and the host's `/.well-known/host.json`. Over a peer, only the HTTP routes under a
 prefix cross.
 
-**Provides.** `edge(request, env, peer?)`, its one function; its MCP server is internal.
+**Provides.** `edge(request, env, peer?)`, its one function; its MCP server is internal. It speaks MCP
+2026-07-28 (stateless: `server/discover`, `tools/list`, `tools/call`), and a tool's questions
+(`ask-user`, an approval under Ask) reach a client that takes elicitations as input requests
+(statewalker/statewalker-root#921).
 **Requires.** `core.access`, `core.app-runtime`.
 
 **Used by.** `core.host.node` (`localHost().fetch`) and `core.host.workerd` (the runtime Worker's
