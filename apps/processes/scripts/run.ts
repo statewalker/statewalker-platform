@@ -129,5 +129,31 @@ else if (command === "screenshots") {
         await page.getByTestId("request-run-status").waitFor();
       },
     },
+    // the Jobs list: a run with an open request waits on a person (statewalker/statewalker-root#922)
+    {
+      name: "7-jobs",
+      query: processes,
+      act: async (page) => {
+        await call(page, "alice/processes", "org.statewalker.fsm-process/start", {
+          process: "review",
+          params: { title: "Q4 report" },
+        });
+        await call(page, "alice/processes", "system.jobs/show");
+        await page.getByText("Needs an answer").first().waitFor();
+      },
+    },
+    {
+      name: "8-jobs-phone",
+      query: processes,
+      viewport: { width: 390, height: 800 },
+      act: async (page) => {
+        await call(page, "alice/processes", "org.statewalker.fsm-process/start", {
+          process: "review",
+          params: { title: "Q4 report" },
+        });
+        await call(page, "alice/processes", "system.jobs/show");
+        await page.getByText("Needs an answer").first().waitFor();
+      },
+    },
   ]);
 } else throw new Error(`Unknown command "${command}": ${HOSTS.join(", ")}, serve or screenshots`);
