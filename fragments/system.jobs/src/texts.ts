@@ -24,6 +24,9 @@ export const TEXTS: Record<string, string> = {
   "status.complete": "Done",
   "status.errored": "Failed",
   "status.cancelled": "Cancelled",
+  "waits.request": "Needs an answer",
+  "waits.ask-user": "Needs an answer",
+  "waits.approval": "Needs approval",
 };
 
 /** The starter's notification when a job ends, by how it ended. */

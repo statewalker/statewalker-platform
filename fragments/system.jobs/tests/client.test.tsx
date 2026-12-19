@@ -118,3 +118,28 @@ test("a job's panel draws its progress, log and result, and cancels it while it 
   expect(screen.getByText(/"notes": 12/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
 });
+
+test("a job waiting on a person says so, in the list and in its panel, in the labels' language", () => {
+  const id = jobsView("alice");
+  const labels = { ...TEXTS, "waits.approval": "Attend une approbation" };
+  const jobs = [
+    { ...job, id: "j1", status: "waiting", waitsOn: "ask-user" },
+    { ...job, id: "j2", title: "Publish", status: "waiting", waitsOn: "approval" },
+    { ...job, id: "j3", title: "Review", status: "running", waitsOn: "request" },
+    { ...job, id: "j4", title: "Plain", status: "waiting" },
+  ];
+  const { props } = clientWith(id, { labels, jobs });
+  render(<JobsList {...props} />);
+  expect(screen.getAllByText("Needs an answer")).toHaveLength(2);
+  expect(screen.getByText("Attend une approbation")).toBeTruthy();
+  // a plain wait is no person's
+  expect(screen.getAllByText("Waiting")).toHaveLength(3);
+
+  document.body.innerHTML = "";
+  const one = clientWith(jobView("alice", "j2"), {
+    labels: TEXTS,
+    job: { ...jobs[1], log: [], stamp: 0 },
+  });
+  render(<JobView {...one.props} />);
+  expect(screen.getByText("Needs approval")).toBeTruthy();
+});
