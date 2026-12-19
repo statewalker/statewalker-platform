@@ -18,6 +18,10 @@ test("builds the Worker for each host and the page", { timeout: 240_000 }, async
     "web/build/cellb-host.js",
     "web/build/worker.js",
     "web/build/sqlite3.wasm",
+    // the page's own assets (web/assets/: the brand's logo and favicon, statewalker-root#915)
+    "web/build/assets/logo.svg",
+    "web/build/assets/logo-dark.svg",
+    "web/build/assets/favicon.svg",
   ])
     expect(existsSync(join(root, file)), file).toBe(true);
   // the Worker exports the three Durable Object classes wrangler.jsonc binds
