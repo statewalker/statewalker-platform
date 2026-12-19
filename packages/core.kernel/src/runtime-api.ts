@@ -1,6 +1,7 @@
 // PROTOTYPE: what every app runtime provides to every fragment, as tokens (cells/runtime-cell.ts
 // registers the providers). Fragments import these, never the runtime itself.
 
+import type { CommandScope } from "./fragment.js";
 import type { FilesSpec, ProjectData } from "./storage.js";
 import { adapterToken, type CommandAccess, type CommandToken } from "./tokens.js";
 import type { View, ViewRef } from "./views.js";
@@ -225,6 +226,22 @@ export interface AccessApi {
 }
 
 export const Access = adapterToken<AccessApi>("runtime/access");
+
+/** What an agent's call of a command passes before it runs (ADR agent-and-ui-protocols 9,
+ * commands-exposures-and-agents 6): the runtime runs it for every MCP tool call, the agents'
+ * exposure, with the call's scope (its caller, and `ask` when the client answers in band). It
+ * throws to refuse (the reason reaches the agent), and may ask the caller's person first (an
+ * approval under Ask). A fragment provides it at the workspace level (the assistant: the user's
+ * Allow/Ask/Block policy); without one, the call runs. */
+export interface AgentGateApi {
+  pass(
+    scope: CommandScope,
+    command: { id: string; access: CommandAccess },
+    args: unknown,
+  ): Promise<void>;
+}
+
+export const AgentGate = adapterToken<AgentGateApi>("runtime/agent-gate");
 
 /** Storages a page holds (its browser's OPFS, folders picked there), served to this runtime over
  * the page's storage connection (src/storage/page-files.ts): a project with the backend

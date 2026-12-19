@@ -15,7 +15,7 @@
 // synchronous (adaptable.ts). Commands sit in the same table so a fragment's removal takes both.
 
 import type { Adaptable, Level } from "./adaptable.js";
-import type { MenuItem, SettingSpec, SettingsGroup } from "./fragment.js";
+import type { AskCaller, MenuItem, SettingSpec, SettingsGroup } from "./fragment.js";
 import type { JsonSchema } from "./json-schema.js";
 import type { CommandAccess, HttpRoute } from "./tokens.js";
 import type { ViewType } from "./views.js";
@@ -78,8 +78,9 @@ export interface Command {
   input?: JsonSchema;
   /** The route it answers at, under its fragment (`source`). */
   http?: HttpRoute;
-  /** `caller`: the caller's token (`CommandScope.caller`), server-side only. */
-  run: (args: unknown, caller?: string) => Promise<unknown>;
+  /** `caller`: the caller's token (`CommandScope.caller`), server-side only; `ask`: how the call
+   * asks that caller in band (`CommandScope.ask`). */
+  run: (args: unknown, caller?: string, ask?: AskCaller) => Promise<unknown>;
 }
 
 export class Registry {

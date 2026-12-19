@@ -315,25 +315,53 @@ export interface CommandScope {
    * the profile only under its owner's token). Server-side only: never put it in a view object,
    * a reply, an event or a log. A command it runs gets the same caller. */
   caller?: string;
+  /** Asks the caller's person, in band, when the caller answers that way (an MCP client's input
+   * requests, ADR agent-and-ui-protocols 9): a command that asks its person (`ask-user`, an
+   * approval under Ask) asks here when present, else on the page (the Workbench). A command it
+   * runs asks the same caller. The runtime may answer by running the call again from the start
+   * (MCP's multi-round-trip requests are stateless), so a command asks before it acts. */
+  ask?: AskCaller;
 }
 
+/** A question for the caller's person: `fields` names the text answers asked for; none asks to
+ * accept or decline (an approval). */
+export interface Question {
+  title: string;
+  message: string;
+  fields?: string[];
+}
+
+/** The person's answer: accepted, with a value per field; or declined (a dismissal too). */
+export type QuestionAnswer =
+  | { accepted: true; values: Record<string, string> }
+  | { accepted: false };
+
+/** How a call asks its caller (`CommandScope.ask`). */
+export type AskCaller = (question: Question) => Promise<QuestionAnswer>;
+
 /** `scope` acting for `caller`: commands it runs through `runtime.run` act for the same caller,
- * and its mount changes (`runtime.addMount`, …) carry it to the owner's profile. */
-export function withCaller(scope: CommandScope, caller: string | undefined): CommandScope {
-  if (!caller) return scope;
+ * and its mount changes (`runtime.addMount`, …) carry it to the owner's profile. With `ask`, the
+ * scope and the commands it runs ask that caller (`CommandScope.ask`). */
+export function withCaller(
+  scope: CommandScope,
+  caller: string | undefined,
+  ask?: AskCaller,
+): CommandScope {
+  if (!caller) return ask ? { ...scope, ask } : scope;
   const run: RuntimeApi["run"] = async (command, args) => {
     const c = scope.workspace.registry.command(command.id);
     if (!c) throw new Error(`No command "${command.id}"`);
     // the runtime entry's checks, for a call that does not pass the entry (#345)
     const ws = scope.workspace;
     const access = ws.registry.has(Access.id) ? ws.require(Access) : undefined;
-    const go = async () => (await c.run(args, caller)) as never;
+    const go = async () => (await c.run(args, caller, ask)) as never;
     return access?.run ? access.run(c, args, { caller }, go) : go();
   };
   const { runtime } = scope;
   return {
     ...scope,
     caller,
+    ...(ask ? { ask } : {}),
     runtime: {
       ...runtime,
       run,
@@ -783,7 +811,7 @@ export function contribute(
           c.http && !c.expose?.includes("http") ? [...(c.expose ?? []), "http"] : (c.expose ?? []),
         input: c.input,
         ...(c.http ? { http: c.http } : {}),
-        run: (args, caller) => c.run(withCaller(scope, caller), args),
+        run: (args, caller, ask) => c.run(withCaller(scope, caller, ask), args),
       });
   }
   const start = fragment.start;
