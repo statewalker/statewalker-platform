@@ -49,7 +49,7 @@ function ToolCall({ text, label }: { text: string; label: string }) {
   const { name, args } = toolCall(text);
   return (
     <Collapsible className="max-w-[85%] self-start rounded-md border bg-card px-3 py-2 text-sm">
-      <CollapsibleTrigger className="flex items-center gap-2 text-left">
+      <CollapsibleTrigger className="flex items-center gap-2 text-start">
         <Badge variant="secondary">{label}</Badge>
         <span className="font-mono text-xs">{name}</span>
       </CollapsibleTrigger>
