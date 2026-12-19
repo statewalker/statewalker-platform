@@ -62,18 +62,6 @@ export const EXPECTED: readonly ExpectedFailure[] = [
       "class), so the engine's upload check (`instanceof FileTransferError`) sees another error " +
       "than the refusal `size-mismatch` it threw.",
   },
-  {
-    scenarios:
-      /^explorer: navigation actions carry no base, so the engine's refreshes never refuse them$/,
-    hosts: CONFORMANCE_HOSTS,
-    outcome: "fails",
-    error: /based: \{\s*"accepted": true/,
-    reason:
-      "The vendored engine's scenario still checks that an action based on an older version is " +
-      "refused stale; since statewalker/webrun-views#30 only a versioned change refuses it, so " +
-      "the action is accepted. statewalker/statewalker-fsm#487 drops that check: take this off " +
-      "the list when the engine is vendored past it.",
-  },
 ];
 
 /** The expected failure of `scenario` on `host`, if it is listed. */
