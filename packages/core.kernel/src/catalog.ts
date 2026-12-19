@@ -40,6 +40,9 @@ export interface Branding {
    * its theme. A token given for one theme only keeps the page's own value in the other. */
   tokens?: { light: BrandTokens; dark: BrandTokens };
   fonts?: BrandFonts;
+  /** Whether the header shows the runtime's id (default true): a branded application may hide it
+   * (statewalker/statewalker-root#917). */
+  runtimeBadge?: boolean;
 }
 
 /** shadcn/ui token name (`primary`, `sidebar-foreground`) -> CSS value (`oklch(0.5 0.1 180)`). */

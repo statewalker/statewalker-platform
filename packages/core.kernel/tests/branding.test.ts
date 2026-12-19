@@ -29,3 +29,7 @@ test("a full brand type-checks; an untyped key or a missing accent does not", ()
   const unknown: Branding = { title: "Acme", accent: "#000", colour: "red" };
   expectTypeOf([noAccent, unknown]).toBeArray();
 });
+
+test("a brand may hide the runtime's id (statewalker/statewalker-root#917)", () => {
+  expectTypeOf<Branding["runtimeBadge"]>().toEqualTypeOf<boolean | undefined>();
+});
