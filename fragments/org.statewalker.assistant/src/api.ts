@@ -16,8 +16,11 @@ export interface SessionEvent {
 /** What the policy says for a command's access level. */
 export type Decision = "allow" | "ask" | "block";
 
-/** Sends the user's text to the caller's session's model and runs its turn: the events it added. */
-export const Send = commandToken<{ text: string }, { events: SessionEvent[] }>(`${ID}/send`);
+/** Sends the user's text to the caller's session's model and runs its turn: the events it added.
+ * `stream`: a key of `TurnStreams` the turn's progress goes to while it runs. */
+export const Send = commandToken<{ text: string; stream?: string }, { events: SessionEvent[] }>(
+  `${ID}/send`,
+);
 /** The caller's session's events, oldest first. */
 export const History = commandToken<Record<string, never>, { events: SessionEvent[] }>(
   `${ID}/history`,
@@ -32,9 +35,72 @@ export const ClearSession = commandToken<Record<string, never>, { events: Sessio
  * policy, the approvals, the agent plugins and the model provider are this fragment's, and the
  * calls run as the caller. Not exposed: no agent runs turns. */
 export const RunTurn = commandToken<
-  { history: SessionEvent[]; text: string },
+  { history: SessionEvent[]; text: string; stream?: string },
   { events: SessionEvent[] }
 >(`${ID}/turn`);
+
+/** A running turn's progress (statewalker/statewalker-root#908): a view action that runs `Send`
+ * or `RunTurn` with `stream: key` listens to `key` and gets the turn's events so far each time
+ * they grow (the user's, then the agent's text as it comes, then each tool call), until the turn
+ * ends. In the runtime only, never on the wire: the key is JSON, so the commands keep their
+ * checks. */
+export interface TurnStreamsApi {
+  /** Calls `listener` with the turn's events so far; returns the function that stops it. */
+  listen(key: string, listener: (events: SessionEvent[]) => void): () => void;
+  /** The turn's side: tells `key`'s listeners. */
+  publish(key: string, events: SessionEvent[]): void;
+  /** Whether anyone listens to `key` (a turn with no listener does not type its answer out). */
+  has(key: string): boolean;
+}
+export const TurnStreams = adapterToken<TurnStreamsApi>(`${ID}/turn-streams`);
+
+/** The default: listeners by key, in the runtime. */
+export function turnStreams(): TurnStreamsApi {
+  const listeners = new Map<string, Set<(events: SessionEvent[]) => void>>();
+  return {
+    listen(key, listener) {
+      const set = listeners.get(key) ?? new Set();
+      set.add(listener);
+      listeners.set(key, set);
+      return () => {
+        set.delete(listener);
+        if (!set.size) listeners.delete(key);
+      };
+    },
+    publish(key, events) {
+      for (const listener of [...(listeners.get(key) ?? [])])
+        listener(events.map((e) => ({ ...e })));
+    },
+    has: (key) => !!listeners.get(key)?.size,
+  };
+}
+
+/** How often a streamed turn is published at most (ADR surface-data-and-editor-races, 5). */
+export const STREAM_MS = 100;
+
+/** Throttles a view action's `flush`: `push()` publishes now when the last one is `ms` old, else
+ * once that much has passed; `stop()` drops what is pending (the action's end writes it). */
+export function throttled(flush: () => Promise<void>, ms = STREAM_MS) {
+  let last = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const now = () => {
+    timer = undefined;
+    last = Date.now();
+    void flush().catch(() => {});
+  };
+  return {
+    push() {
+      if (timer) return;
+      const wait = last + ms - Date.now();
+      if (wait <= 0) now();
+      else timer = setTimeout(now, wait);
+    },
+    stop() {
+      clearTimeout(timer);
+      timer = undefined;
+    },
+  };
+}
 /** Opens the caller's Chat view (`chatView`). */
 export const ShowChat = commandToken<Record<string, never>, { surfaceId: string }>(`${ID}/show`, {
   access: "read",

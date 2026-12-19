@@ -2,10 +2,10 @@
 // its instance, tools only the commands exposed to agents, calls under the user's policy (a
 // setting per access level), approvals as the workbench's dialogs, and a Chat view.
 
-import { defineFragment, setting, settingsGroup, Views } from "@statewalker/core.kernel";
+import { defineFragment, provide, setting, settingsGroup, Views } from "@statewalker/core.kernel";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
-import { ID } from "./api.js";
+import { ID, TurnStreams, turnStreams } from "./api.js";
 import { commands, menus } from "./commands.js";
 import { server } from "./server.js";
 import { DEFAULTS } from "./session.js";
@@ -37,6 +37,8 @@ export default defineFragment({
   requires: [L10n, Views, Workbench],
   server,
   contributes: (f) => [
+    // a running turn's progress, to the view action that streams it (#908)
+    provide(TurnStreams, { level: "workspace", create: () => turnStreams() }),
     ...views(f),
     ...commands(f),
     ...menus(),

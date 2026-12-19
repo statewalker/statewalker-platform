@@ -26,6 +26,12 @@ An agent session for each member of a runtime, with a Chat view: the agent's too
 - View: Chat (`show`)
 - File: New Session (`clear`)
 
+**Adapters and resource views**
+
+| Adapter | On | For | View |
+| --- | --- | --- | --- |
+| `org.statewalker.assistant/turn-streams` | workspace | any |  |
+
 **Settings**
 
 | Setting | Default | In the settings dialog |
@@ -52,7 +58,8 @@ An agent session for each member of a runtime, with a Chat view: the agent's too
 - Agent runs: before a turn's first tool call, every `AgentRunHooks` adapter runs, in order, with the turn's text and user (the git fragment checkpoints there); one that throws stops the turn's calls. Each call runs under the caller's token narrowed for the agent (`asAgent(caller, AGENT)`, `AGENT` = `assistant`) and passes the runtime entry's checks as the agent: the command's level and the token's own checks (an editor's agent runs no admin command, whatever the policy allows), every URI in the arguments readable by the agent (a hidden one fails as a 404 would), and the reply without what the agent may not see.
 - The fake model: `tools` lists its tools (the commands exposed to `agent`, with their access level); `call <command> [<json>]` calls one, its arguments checked against the command's schema; anything else gets the help.
 - The policy settings (by default reads allow, writes ask, administration block) are the owner's, from their profile; the runtime's own setting may only make them stricter, since an editor writes it. Ask shows the workbench's dialog (Allow, Deny) to the turn's user alone; with no page of theirs, the call is denied.
-- A Chat view per member, `chatView(user)` (`assistant-chat-<user>`, served to that member alone; `chat` for the runtime's own work): the session's events, a message field, Send.
+- A Chat view per member, `chatView(user)` (`assistant-chat-<user>`, served to that member alone; `chat` for the runtime's own work): the session's events, a message field, Send. A turn streams into it while it runs: `busy`, and `current`, the turn's rows so far with the agent's text growing, written whole at most every 100 ms through the action's `flush()`; `events` is written once, when the turn ends (statewalker/statewalker-root#908).
+- `TurnStreams` (adapter, workspace): a running turn's progress. A view action runs `Send` or `RunTurn` with `stream: <key>` and listens to that key; the turn publishes its events so far each time they grow (the fake model then types its answer out a word at a time). `throttled(flush)` paces the view's writes (`STREAM_MS`, 100 ms). The key is plain JSON, so the commands keep every check.
 - The server half keeps each member's session, its last 200 events, across the runtime's sleep. No member reaches another's.
 - The client half names the Chat view's tabs in the page by the view's title, with the `messages-square` icon.
 
@@ -83,7 +90,7 @@ An application includes it by listing `org.statewalker.assistant` in `Applicatio
 ## Test
 
 - `tests/contract.test.ts`: the fragment and its api; only `ask-user` and `get-context` exposed to agents.
-- `tests/app.test.ts`, on its own test application (the fragment, `system.l10n`, `system.workbench`, the model proxy and a notebook fragment of the test), through its commands: a session's tools are the agents' commands only; reads run, writes ask the member, who allows or denies, and the session survives a sleep; a blocked level never asks and bad arguments are refused; the Chat view; ask-user; plugins and a turn another fragment keeps; get-context; each member's own session, view and approvals.
+- `tests/app.test.ts`, on its own test application (the fragment, `system.l10n`, `system.workbench`, the model proxy and a notebook fragment of the test), through its commands: a session's tools are the agents' commands only; reads run, writes ask the member, who allows or denies, and the session survives a sleep; a blocked level never asks and bad arguments are refused; the Chat view; ask-user; plugins and a turn another fragment keeps; get-context; each member's own session, view and approvals; the Chat view streams a turn (`busy` and the agent's text growing before the action ends, `events` written once).
 - `tests/agent-runs.test.ts`, on a test application in the Node host: the run's hooks before its first call (none for a turn without calls); a failing hook stops the calls; a call runs as the user's agent; a URI it may not see fails as a 404; no command above the user's level runs.
 - `tests/client.test.ts`: the client half names the Chat view's tab, with an icon.
 

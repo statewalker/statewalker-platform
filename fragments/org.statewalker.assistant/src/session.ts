@@ -24,6 +24,7 @@ import {
   type Decision,
   ID,
   type SessionEvent,
+  TurnStreams,
 } from "./api.js";
 import type { Settings } from "./server.js";
 
@@ -159,16 +160,33 @@ function fakeStep(scope: CommandScope, text: string): StepAnswer | { error: stri
   }
 }
 
+/** How long the fake model takes per word when a turn is streamed: it types its answer out, as
+ * a model streaming its tokens would. */
+const TYPING_MS = 20;
+
+/** The turn's progress, to the listeners of `stream` (`TurnStreams`); nothing without one. */
+export function progressOf(scope: CommandScope, stream?: string) {
+  const ws = scope.workspace;
+  if (!stream || !ws.registry.has(TurnStreams.id)) return undefined;
+  const streams = ws.require(TurnStreams);
+  return streams.has(stream)
+    ? (events: SessionEvent[]) => streams.publish(stream, events)
+    : undefined;
+}
+
 /** A turn: the user's text, the model's step (the provider's, else the fake model's), and each
  * tool call it makes, as events. `history` is the session's events before it (the provider sees
- * them; the fake model needs none). */
+ * them; the fake model needs none). `progress` gets the events so far each time they grow (the
+ * fake model then types its answer out a word at a time). */
 export async function turn(
   scope: CommandScope,
   history: readonly SessionEvent[],
   text: string,
+  progress?: (events: SessionEvent[]) => void,
 ): Promise<SessionEvent[]> {
   const say = (t: string): SessionEvent => ({ role: "agent", text: t, at: Date.now() });
   const events: SessionEvent[] = [{ role: "user", text, at: Date.now() }];
+  progress?.(events);
   const proxy = await provider(scope);
   let answer: StepAnswer;
   if (proxy) {
@@ -192,8 +210,21 @@ export async function turn(
     const step = fakeStep(scope, text);
     if ("error" in step) return [...events, say(step.error)];
     answer = step;
+    if (progress && step.text) {
+      // typed out: the text grows a word at a time
+      const words = step.text.split(/(?<=\s)/);
+      const typing = say("");
+      events.push(typing);
+      for (const word of words) {
+        typing.text += word;
+        progress(events);
+        await new Promise((r) => setTimeout(r, TYPING_MS));
+      }
+      answer = { ...step, text: "" };
+    }
   }
   if (answer.text) events.push(say(answer.text));
+  progress?.(events);
   const calls = answer.toolCalls ?? [];
   if (calls.length) {
     try {
@@ -202,8 +233,10 @@ export async function turn(
       return [...events, say(`The run did not start: ${String((e as Error).message ?? e)}`)];
     }
   }
-  for (const call of calls)
+  for (const call of calls) {
     events.push(...(await callTool(scope, String(call.name), call.args ?? {})));
+    progress?.(events);
+  }
   return events;
 }
 
