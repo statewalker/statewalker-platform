@@ -18,5 +18,6 @@
 @source "../../../fragments/system.l10n/src";
 @source "../../../fragments/system.workbench/src";
 @source "../../../fragments/org.statewalker.image/src";
+@source "../../../fragments/org.statewalker.image/client";
 @source "../../../fragments/org.statewalker.notes-export/src";
 @source "../web";
