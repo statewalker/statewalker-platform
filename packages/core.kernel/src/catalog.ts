@@ -35,7 +35,8 @@ export interface Branding {
   /** The tab's icon. */
   favicon?: string;
   /** shadcn/ui tokens by name, without the dashes (`primary`, `sidebar`, `radius`), each a CSS
-   * value: `light` on `:root`, `dark` on `.dark`. They win over the page's own. */
+   * value: `light` in the light theme, `dark` in the dark one, each winning over the page's own in
+   * its theme. A token given for one theme only keeps the page's own value in the other. */
   tokens?: { light: BrandTokens; dark: BrandTokens };
   fonts?: BrandFonts;
 }

@@ -27,15 +27,27 @@ afterEach(() => {
   document.title = "";
 });
 
-it("writes the tokens on :root and .dark, the accent and the fonts as variables", () => {
+it("writes the tokens per theme, the accent and the fonts as variables", () => {
   const css = brandCss(full);
-  expect(css).toContain(":root {");
-  expect(css).toContain("--primary: oklch(0.5 0.1 180);");
-  expect(css).toContain("--radius: 0.25rem;");
+  expect(css).toMatch(
+    /:root:not\(\.dark\) \{\s*--primary: oklch\(0\.5 0\.1 180\);\s*--radius: 0\.25rem;\s*\}/,
+  );
   expect(css).toContain("--sw-brand-accent: #0f766e;");
   expect(css).toContain('--font-sans: "Acme Sans", sans-serif;');
   expect(css).toContain("--font-mono: monospace;");
   expect(css).toMatch(/\.dark \{\s*--primary: oklch\(0\.8 0\.1 180\);\s*\}/);
+});
+
+it("leaves the dark theme its own value of a token the brand gives only for light", () => {
+  document.head.innerHTML =
+    "<style>:root { --primary: black; } .dark { --primary: white; }</style>";
+  applyBrand({ title: "x", accent: "red", tokens: { light: { primary: "teal" }, dark: {} } }, base);
+  const html = document.documentElement;
+  const primary = () => getComputedStyle(html).getPropertyValue("--primary").trim();
+  expect(primary()).toBe("teal");
+  html.classList.add("dark");
+  expect(primary()).toBe("white");
+  html.classList.remove("dark");
 });
 
 it("skips a token whose name or value would break out of its declaration", () => {
