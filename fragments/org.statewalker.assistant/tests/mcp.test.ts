@@ -150,11 +150,12 @@ test("on the wire: ask-user is an input request, and the retry with the answer c
   });
   expect(done.resultType).toBe("complete");
   expect(done.structuredContent).toEqual({ answers: { answer: "Ada" } });
+  const again = await rpc("tools/call", { name: ASK, arguments: args });
   const cancelled = await rpc("tools/call", {
     name: ASK,
     arguments: args,
     inputResponses: { [key]: { action: "cancel" } },
-    requestState: first.requestState,
+    requestState: again.requestState,
   });
   expect(cancelled.structuredContent).toEqual({ cancelled: true });
   app.sleep();
@@ -178,13 +179,19 @@ test("on the wire: a write under Ask asks its approval first, and runs only once
   expect(declined).toMatchObject({ resultType: "complete", isError: true });
   expect(declined.content[0].text).toMatch(/denied/i);
   expect(await app.run(ListNotes)).toEqual({ items: [] });
-  const allowed = await rpc("tools/call", {
+  // the declined round's state is spent: asking again gives a new one
+  const second = await rpc("tools/call", { name: ADD, arguments: args });
+  const retry = {
     name: ADD,
     arguments: args,
     inputResponses: { [key]: { action: "accept", content: {} } },
-    requestState: first.requestState,
-  });
+    requestState: second.requestState,
+  };
+  const allowed = await rpc("tools/call", retry);
   expect(allowed.structuredContent).toEqual({ items: ["bread"] });
+  // one approval, one write: the same retry sent again is refused
+  expect(await rpc("tools/call", retry)).toBeUndefined(); // a JSON-RPC error, no result
+  expect(await app.run(ListNotes)).toEqual({ items: ["bread"] });
   // an approval sent before it was asked counts for nothing: the call asks
   const eager = await rpc("tools/call", {
     name: ADD,

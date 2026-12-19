@@ -10,7 +10,9 @@
 // the tool and a digest of its arguments, and a short life. It carries the answers so far, and the
 // keys of the questions it asked, so an answer counts only for a question the runtime asked: an
 // answer sent unasked (an approval sent before it was asked) is ignored. A question's key holds a
-// digest of its text, so an answer goes to the question it was given for.
+// digest of its text, so an answer goes to the question it was given for. A state is used once: it
+// carries a random nonce the runtime records as spent when a round opens it, so one approval runs
+// its write once, and a retry sent again is refused (the spec's "consumed at most once").
 
 import type { Question, QuestionAnswer } from "@statewalker/core.kernel";
 
@@ -43,6 +45,15 @@ interface StatePayload extends StateBinding {
   asked: string[];
   /** Expiry, epoch milliseconds. */
   until: number;
+  /** Random, recorded as spent when a round uses the state. */
+  nonce: string;
+}
+
+/** A state opened: the answers its round may use, and what marks it spent. */
+export interface OpenedState {
+  answers: Record<string, QuestionAnswer>;
+  /** The state's nonce and its expiry; none on a first round. */
+  spend?: { nonce: string; until: number };
 }
 
 /** A state that fails its seal, its binding or its life. */
@@ -119,6 +130,7 @@ export async function sealState(
     answers,
     asked,
     until: Date.now() + STATE_LIFE_MS,
+    nonce: b64url(crypto.getRandomValues(new Uint8Array(16))),
   };
   const body = b64url(enc.encode(JSON.stringify(payload)));
   const mac = await crypto.subtle.sign("HMAC", await hmacKey(keyHex), enc.encode(body));
@@ -132,8 +144,8 @@ export async function openState(
   keyHex: string,
   binding: StateBinding,
   input: { answers?: unknown; state?: unknown },
-): Promise<Record<string, QuestionAnswer>> {
-  if (input.state === undefined) return {};
+): Promise<OpenedState> {
+  if (input.state === undefined) return { answers: {} };
   const [body, mac, extra] = typeof input.state === "string" ? input.state.split(".") : [];
   if (!body || !mac || extra !== undefined)
     throw new StateRefused("The request state is not valid");
@@ -158,6 +170,8 @@ export async function openState(
     throw new StateRefused("The request state is for another call");
   if (!(Date.now() <= payload.until))
     throw new StateRefused("The request state expired: call the tool again");
+  if (typeof payload.nonce !== "string" || !payload.nonce)
+    throw new StateRefused("The request state is not valid");
   const answers = { ...payload.answers };
   const given = input.answers;
   if (given !== undefined && (typeof given !== "object" || given === null || Array.isArray(given)))
@@ -167,7 +181,7 @@ export async function openState(
     if (a === undefined) continue;
     answers[key] = asAnswer(a);
   }
-  return answers;
+  return { answers, spend: { nonce: payload.nonce, until: payload.until } };
 }
 
 /** An answer as the runtime takes it: accepted with string values, or declined. */

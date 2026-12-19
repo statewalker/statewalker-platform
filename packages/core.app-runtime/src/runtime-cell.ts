@@ -2325,7 +2325,9 @@ export class RuntimeCell {
     const key = this.#stateKey();
     let answers: Record<string, QuestionAnswer>;
     try {
-      answers = await openState(key, binding, input);
+      const opened = await openState(key, binding, input);
+      answers = opened.answers;
+      if (opened.spend) this.#spendState(opened.spend.nonce, opened.spend.until);
     } catch (e) {
       if (e instanceof StateRefused) throw new BadRequest(e.message);
       throw e;
@@ -2349,6 +2351,17 @@ export class RuntimeCell {
     // a question asked ends the run, even one whose command caught the stop
     if (!Object.keys(asks).length) return { result };
     return { asks, state: await sealState(key, binding, answers, Object.keys(asks)) };
+  }
+
+  /** Marks a tool call's state used (its nonce, kept until it expires): a state opens once, so an
+   * approval runs its write once. Throws `StateRefused` for a state used before. */
+  #spendState(nonce: string, until: number) {
+    const prefix = "_toolStateSpent/";
+    if (this.kv.get(`${prefix}${nonce}`) !== undefined)
+      throw new StateRefused("The request state was used already: call the tool again");
+    const now = Date.now();
+    for (const [k, v] of this.kv.list(prefix)) if (!((v as number) >= now)) this.kv.delete(k);
+    this.kv.put(`${prefix}${nonce}`, until);
   }
 
   /** The key that seals tool calls' states (tool-input.ts), made once and kept with the runtime. */

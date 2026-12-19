@@ -121,11 +121,12 @@ test("a question ends the run with an input request; the answer and the state co
   const key = Object.keys(asks)[0] as string;
   const done = await tool(alice, Greet.id, {}, { answers: { [key]: yes({ name: "Ada" }) }, state });
   expect(done.value).toEqual({ result: "Hello Ada" });
+  const fresh = (await tool(alice, Greet.id, {}, {})).value.state;
   const declined = await tool(
     alice,
     Greet.id,
     {},
-    { answers: { [key]: { accepted: false } }, state },
+    { answers: { [key]: { accepted: false } }, state: fresh },
   );
   expect(declined.value).toEqual({ result: "declined" });
 });
@@ -196,11 +197,30 @@ test("the gate runs before a tool: an approval asked in band, then the call or i
   expect(denied.status).not.toBe(200);
   expect(denied.error).toMatch(/denied/);
   expect(total).toBe(1);
-  const allowed = await tool(
+  // a state is used once: the denied round's state does not come back as an allowed one
+  const reused = await tool(
     alice,
     Add.id,
     { n: 2 },
     { answers: { [key]: yes() }, state: asked.state },
   );
+  expect(reused.status).toBe(400);
+  expect(total).toBe(1);
+  const again = (await tool(alice, Add.id, { n: 2 }, {})).value;
+  const allowed = await tool(
+    alice,
+    Add.id,
+    { n: 2 },
+    { answers: { [key]: yes() }, state: again.state },
+  );
   expect(allowed.value).toEqual({ result: 3 });
+  // one approval runs the write once: the same retry sent again is refused
+  const replayed = await tool(
+    alice,
+    Add.id,
+    { n: 2 },
+    { answers: { [key]: yes() }, state: again.state },
+  );
+  expect(replayed.status).toBe(400);
+  expect(total).toBe(3);
 });
