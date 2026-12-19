@@ -326,7 +326,19 @@ export async function filesPageChecks(
   await dialog.getByRole("button", { name: "العربية" }).click();
   await page.getByRole("menubar", { name: "شريط القوائم" }).waitFor();
   await page.locator('html[lang="ar"][dir="rtl"]').waitFor({ state: "attached" });
-  await shot("6-arabic-rtl");
+  // the zones mirrored, DockView left-to-right, the panels' contents right-to-left (#913)
+  const explorerAt = async () => {
+    const box = await tree.boundingBox();
+    const width = page.viewportSize()?.width ?? 0;
+    return box ? (box.x + box.width / 2 > width / 2 ? "right" : "left") : "none";
+  };
+  const strips = await page.evaluate(() =>
+    [...document.querySelectorAll(".dv-tabs-container")].map((e) => getComputedStyle(e).direction),
+  );
+  if (!strips.length || strips.some((d) => d !== "ltr"))
+    throw new Error(`DockView's tab strips are not left-to-right: ${strips}`);
+  await tree.and(page.locator('[dir="rtl"]')).waitFor();
+  if ((await explorerAt()) !== "right") throw new Error("the explorer is not at the start (right)");
   await call("system.workbench/set-setting", {
     key: "system.l10n/locale",
     value: null,
@@ -334,8 +346,12 @@ export async function filesPageChecks(
   });
   await page.getByRole("menubar", { name: "Menu bar" }).waitFor();
   await page.locator('html[lang="en"][dir="ltr"]').waitFor({ state: "attached" });
+  await tree.and(page.locator('[dir="ltr"]')).waitFor();
+  if ((await explorerAt()) !== "left") throw new Error("the explorer is not back on the left");
   await shot("6-english-ltr");
-  console.log("   Arabic turns the page right-to-left, English back, without a reload");
+  console.log(
+    "   Arabic turns the page right-to-left, the explorer to the right; English back, without a reload",
+  );
   const s3 = await s3Target("page");
   if (s3) {
     await menu("File", "Add S3 Storage…");

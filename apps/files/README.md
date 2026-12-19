@@ -30,7 +30,7 @@ Its page opens on the explorer, with a new runtime's first files in it.
 - [an image](tests/screenshots/3-image.png) in its viewer;
 - [at phone width](tests/screenshots/4-phone.png);
 - [rich text](tests/screenshots/5-rich-text.png): a note in the Portable Text editor, its toolbar the kit's Toolbar;
-- [in Arabic](tests/screenshots/6-arabic-rtl.png): "in use" in the workbench's right-to-left fixture, the page with `dir="rtl"`;
+- [in Arabic](tests/screenshots/6-arabic-rtl.png): "in use" in the workbench's right-to-left fixture, the page with `dir="rtl"`: the explorer at the start (the right), the properties at the end;
 - [a conflict](tests/screenshots/7-conflict.png): a note typed in while another writer wrote it, the editor offering Keep mine and Take theirs.
 
 Every view is a view object of the runtime. The explorer is drawn from A2UI with the page's tree;
