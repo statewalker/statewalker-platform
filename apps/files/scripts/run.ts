@@ -95,5 +95,21 @@ else if (command === "screenshots") {
         await page.getByRole("toolbar", { name: "Formatting" }).waitFor();
       },
     },
+    // 2-in-use in Arabic, the right-to-left fixture: the page with dir="rtl" (statewalker-root#911)
+    {
+      name: "6-arabic-rtl",
+      act: async (page) => {
+        await tree(page);
+        await call(page, "system.files/open", { uri: "resource://notes/welcome.md" });
+        await call(page, "system.explorer/properties", { uri: "resource://notes/welcome.md" });
+        await call(page, "system.workbench/set-setting", {
+          key: "system.l10n/locale",
+          value: "ar",
+          scope: "user",
+        });
+        await page.locator('html[lang="ar"][dir="rtl"]').waitFor({ state: "attached" });
+        await page.getByRole("menubar", { name: "شريط القوائم" }).waitFor();
+      },
+    },
   ]);
 } else throw new Error(`Unknown command "${command}": ${HOSTS.join(", ")}, serve or screenshots`);

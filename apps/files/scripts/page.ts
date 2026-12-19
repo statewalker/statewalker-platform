@@ -278,6 +278,24 @@ export async function filesPageChecks(
     await call("system.workbench/set-setting", { key, value: null, scope: "user" });
   await page.getByRole("menubar", { name: "Menu bar" }).waitFor();
   await page.locator("html:not(.dark)").waitFor({ state: "attached" });
+  // A right-to-left language, the workbench's Arabic fixture (statewalker/statewalker-root#911):
+  // the page turns to dir="rtl" at once, without a reload, and back to dir="ltr" with English.
+  if ((await page.evaluate(() => document.documentElement.dir)) !== "ltr")
+    throw new Error("the English page is not left-to-right");
+  await menu("View", "Display Language…");
+  await dialog.getByRole("button", { name: "العربية" }).click();
+  await page.getByRole("menubar", { name: "شريط القوائم" }).waitFor();
+  await page.locator('html[lang="ar"][dir="rtl"]').waitFor({ state: "attached" });
+  await shot("6-arabic-rtl");
+  await call("system.workbench/set-setting", {
+    key: "system.l10n/locale",
+    value: null,
+    scope: "user",
+  });
+  await page.getByRole("menubar", { name: "Menu bar" }).waitFor();
+  await page.locator('html[lang="en"][dir="ltr"]').waitFor({ state: "attached" });
+  await shot("6-english-ltr");
+  console.log("   Arabic turns the page right-to-left, English back, without a reload");
   const s3 = await s3Target("page");
   if (s3) {
     await menu("File", "Add S3 Storage…");
