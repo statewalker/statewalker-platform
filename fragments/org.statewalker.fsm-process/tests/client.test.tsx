@@ -27,6 +27,7 @@ import {
   WatchesPanel,
 } from "../client/debugger.js";
 import {
+  DEBUG_COMPONENT,
   DEBUGGER_PANELS,
   EXPLORER_COMPONENTS,
   REQUEST_COMPONENT,
@@ -103,6 +104,7 @@ it("is the client half the fragment declares, and in the package", () => {
     REQUEST_COMPONENT,
     TARGETS_COMPONENT,
     ...Object.values(DEBUGGER_PANELS).map((p) => p.component),
+    DEBUG_COMPONENT,
   ]);
 });
 
@@ -127,6 +129,9 @@ it("registers the explorer's components and places its surfaces", () => {
   const asked = of(`${viewPrefixes.request}alice-r0001-root-approved`);
   expect(asked).toEqual([expect.objectContaining({ icon: "messages-square", zone: "aside" })]);
   expect(asked[0].title("x", { title: "review r0001: approved" })).toBe("review r0001: approved");
+  // a run's debugger (#483): its own surface, not the panels'
+  const debug = of(`${viewPrefixes.debugger}alice-r0001`);
+  expect(debug).toEqual([expect.objectContaining({ icon: "eye" })]);
 });
 
 it("ProcessLibrary: a Start button per process chooses it; a refusal is an alert", () => {

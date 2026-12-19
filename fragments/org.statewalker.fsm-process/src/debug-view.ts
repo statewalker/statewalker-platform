@@ -31,7 +31,7 @@ import { loadAs, openFor, refresh, textsOf, viewIds } from "./views.js";
 const part = (s: string) => s.toLowerCase().replace(/[^a-z0-9-]+/g, "-");
 
 /** The id of `user`'s debugger of `run`. */
-export const debugViewId = (user: string, run: string) => `${P.debug}${part(user)}-${part(run)}`;
+export const debugViewId = (user: string, run: string) => `${P.debugger}${part(user)}-${part(run)}`;
 
 /** Opens the debugger of `run` for the caller of `scope`; resolves its id. */
 export async function openRunDebugger(f: Link, scope: CommandScope, run: string): Promise<string> {
@@ -205,6 +205,7 @@ export const debugView = (f: Link) => {
       "breakpoints",
       "watches",
       "watchValues",
+      "held",
     ],
     async load(object, scope) {
       const { workspace } = scope;
@@ -217,7 +218,7 @@ export const debugView = (f: Link) => {
       object.data.watches ??= [];
       object.data.pinned ??= null;
       object.data.selectedPath ??= null;
-      await loadAs(object, scope, { run: null, watchValues: [] }, async (member) => {
+      await loadAs(object, scope, { run: null, watchValues: [], held: [] }, async (member) => {
         const who = await onRun(f, workspace, member, run);
         const read = await (await serverOf(f, workspace)).debugRun(who, run);
         const s = sessionOf(object);
@@ -235,7 +236,16 @@ export const debugView = (f: Link) => {
         }
         if (s.following) s.cursor = last;
         s.cursor = Math.min(s.cursor, last);
-        if (read.live) {
+        // the proposals the engine holds (a paused live run): released one by one
+        object.data.held = (read.control?.held ?? []).map(({ id, instance, event, source }) => ({
+          id,
+          instance,
+          event,
+          source,
+        }));
+        // the engine's state is the cursor's only at the live edge: a cursor moved back is paused
+        if (read.live && !s.following) s.running = false;
+        else if (read.live) {
           const c = read.control;
           s.running = c?.status === "running";
           if (c && c.status !== "running")

@@ -24,7 +24,7 @@ async function debuggerOf(process: string, params: object = {}) {
   const { surfaceId: runView } = await run(OpenRun, { run: started.run });
   await tab.until(() => tab.model(runView)?.run);
   await tab.act(runView, "debug", {});
-  const id = `fsm-debug-alice-${started.run}`;
+  const id = `fsm-debugger-alice-${started.run}`;
   await tab.until(() => tab.model(id)?.run);
   const model = () => tab.model(id) as Json;
   const act = async (name: string, input: object = {}) => {
@@ -111,6 +111,10 @@ test("watches are the focused process's values at the cursor; the Process UI ope
   expect(model().watchValues[1].error).toBeTruthy();
   await act("removeWatch", { index: 1 });
   expect(model().watches).toEqual(["title"]);
+  // a cursor moved back from the live edge is paused there, whatever the engine does
+  expect(model().running).toBe(true);
+  await act("stepBack");
+  expect(model()).toMatchObject({ following: false, running: false, stopReason: "step back" });
   await act("processUi");
   expect(model().status).toBe("");
   expect(run).toMatch(/^r/);

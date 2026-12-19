@@ -135,6 +135,9 @@ catalogs:
     '@statewalker/db-sqlite-do':
       specifier: ^0.1.4
       version: 0.1.4
+    '@statewalker/fsm-charts':
+      specifier: ^0.2.9
+      version: 0.2.9
     '@statewalker/httpeers-access':
       specifier: ^0.2.0
       version: 0.2.0
@@ -237,6 +240,9 @@ catalogs:
     '@testing-library/react':
       specifier: ^16.3.3
       version: 16.3.3
+    '@types/lodash-es':
+      specifier: ^4.17.12
+      version: 4.17.12
     '@types/node':
       specifier: ^26.6.4
       version: 26.6.4
@@ -264,6 +270,9 @@ catalogs:
     dockview-react:
       specifier: ^8.4.0
       version: 8.9.1
+    dragology:
+      specifier: ^0.2.0
+      version: 0.2.0
     esbuild-wasm:
       specifier: ^0.28.2
       version: 0.28.2
@@ -285,6 +294,9 @@ catalogs:
     linkedom:
       specifier: ^0.18.15
       version: 0.18.15
+    lodash-es:
+      specifier: ^4.17.21
+      version: 4.18.1
     lucide-react:
       specifier: ^1.51.0
       version: 1.78.0
@@ -2470,6 +2482,9 @@ importers:
       '@statewalker/fragment.model-proxy':
         specifier: workspace:^
         version: link:../org.statewalker.model-proxy
+      '@statewalker/fsm-charts':
+        specifier: 'catalog:'
+        version: 0.2.9
       '@statewalker/fsm.process':
         specifier: file:../../vendor/statewalker-fsm/fsm.process-0.0.0-20a95c6.tgz
         version: file:vendor/statewalker-fsm/fsm.process-0.0.0-20a95c6.tgz
@@ -2488,6 +2503,18 @@ importers:
       '@statewalker/webrun-views-react':
         specifier: file:../../vendor/webrun-views/webrun-views-react-0.5.0-2108d19.tgz
         version: file:vendor/webrun-views/webrun-views-react-0.5.0-2108d19.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      dragology:
+        specifier: 'catalog:'
+        version: 0.2.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      lodash-es:
+        specifier: 'catalog:'
+        version: 4.18.1
+      lucide-react:
+        specifier: 'catalog:'
+        version: 1.78.0(@types/react@19.3.0)(react@19.3.1)
+      radix-ui:
+        specifier: 'catalog:'
+        version: 1.8.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@sqlite.org/sqlite-wasm':
         specifier: 'catalog:'
@@ -2522,6 +2549,9 @@ importers:
       '@testing-library/react':
         specifier: 'catalog:'
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/lodash-es':
+        specifier: 'catalog:'
+        version: 4.17.12
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.4
@@ -8420,6 +8450,9 @@ packages:
   '@statewalker/db-sqlite@0.1.4':
     resolution: {integrity: sha512-Dao18BELfACyjXwlzHLzBSB7mJPGWwYb8xM2rFfTeYR5aVsn4nqie9zchKNhvSrVWspc3fWo9kbnY+MSt27n+A==}
 
+  '@statewalker/fsm-charts@0.2.9':
+    resolution: {integrity: sha512-WHh5PzOj0Ah71XPMS7SkD9Q2s4Z+Hkp1M3mLB3fcv+1ZI2QvfdEKKWD6B5u4QOoZVQieWFNvIXlprK54jTdunQ==}
+
   '@statewalker/fsm-validator@0.2.4':
     resolution: {integrity: sha512-Iv3ZE56QkXNRZVUxwg4IOsEbOGAC8XfeWtRJEbsFmooFg0xGll4Ysxy8QlXIEaunnbuIH6UJ4kA3qwhILiE3EQ==}
 
@@ -8841,6 +8874,12 @@ packages:
 
   '@types/linkify-it@5.0.0':
     resolution: {integrity: sha512-sVDA58zAw4eWAffKOaQH5/5j3XeayukzDk+ewSsnv3p4yJEZHCCzMDiZM8e0OUrRvmpGZ85jf4yDHkHsgBNr9Q==}
+
+  '@types/lodash-es@4.17.12':
+    resolution: {integrity: sha512-0NgftHUcV4v34VhXm8QBSftKVXtbkBG3ViCjs6+eJ5a6y6Mi/jiFGPc1sC7QK+9BFhWrURE3EOggmWaSxL9OzQ==}
+
+  '@types/lodash@4.17.28':
+    resolution: {integrity: sha512-2iP9dTMtHQOGZq086o7CyIVz5h3hCS7xqG1dZg3hfbxqcB5/ZaFD+vOp9ebR8YlbCQr84OQjBiv/qgITjHSrYA==}
 
   '@types/markdown-it@14.2.0':
     resolution: {integrity: sha512-NoQ2yGlLWj4wpxMs+TYmRKk3thDrQ97agr7sFqfLsAlvoS8SNQuTrlObhFqG9iugdTtgOE9jpJ6FNM4ZGsa5xQ==}
@@ -9418,6 +9457,25 @@ packages:
   csstype@3.2.4:
     resolution: {integrity: sha512-PoKaoPzQapnEoqUSnHx1u6W6ku8CVEgKsnpmmzU3m1nwkidpPBQ8V/Zq2+bWNrsOKoKLwTGdbx6xF7BXP1zLVQ==}
 
+  d3-color@3.1.1:
+    resolution: {integrity: sha512-lfab8x0Bj0UO7SNsY8dZSbNIA6ipbkE3X0NG9nqjCu6CfCHZseuDnOSJY7hidKrjpP++i1M2qT+FlAdPKYRilA==}
+    engines: {node: '>=12'}
+
+  d3-delaunay@6.0.6:
+    resolution: {integrity: sha512-DMQIEvSJhZCB6pwedcXaAlQ+MeKU5LlM2XakKtc73b/VM+RBiI1SRXycOEOKg2jsKj4zZ9F0KGYG6nCGwwWu/g==}
+    engines: {node: '>=12'}
+
+  d3-ease@3.0.2:
+    resolution: {integrity: sha512-B5znKqRmKROAN4oHWQ50W/qisVjA9GXh2WMsVKdFVp4DxWmcrOsweqgUOUVsv5th96kwaZlokU6SlV4J3gak1w==}
+    engines: {node: '>=12'}
+
+  d3-interpolate-path@2.3.0:
+    resolution: {integrity: sha512-tZYtGXxBmbgHsIc9Wms6LS5u4w6KbP8C09a4/ZYc4KLMYYqub57rRBUgpUr2CIarIrJEpdAWWxWQvofgaMpbKQ==}
+
+  d3-interpolate@3.0.2:
+    resolution: {integrity: sha512-IRzGU62DtxhvsnSTWMQIdnoZ6gA+BCWwBon1EJI6SjoN595799b6z/QRBzXfFhE8iupUPp3042yBNo0STPqnzQ==}
+    engines: {node: '>=12'}
+
   data-urls@5.0.0:
     resolution: {integrity: sha512-ZYP5VBHshaDAiVZxjbRVcFJpc+4xGgT0bK3vzy1HLN8jTO975HEbuYzZJcHoQEY5K1a0z8YayJkyVETa08eNTg==}
     engines: {node: '>=18'}
@@ -9451,6 +9509,9 @@ packages:
 
   defu@6.1.7:
     resolution: {integrity: sha512-7z22QmUWiQ/2d0KkdYmANbRUVABpZ9SNYyH5vx6PZ+nE5bcC0l7uFvEfHlyld/HcGBFTL536ClDt3DEcSlEJAQ==}
+
+  delaunator@5.1.0:
+    resolution: {integrity: sha512-AGrQ4QSgssa1NGmWmLPqN5NY2KajF5MqxetNEO+o0n3ZwZZeTmt7bBnvzHWrmkZFxGgr4HdyFgelzgi06otLuQ==}
 
   delay@7.0.0:
     resolution: {integrity: sha512-C3vaGs818qzZjCvVJ98GQUMVyWeg7dr5w2Nwwb2t5K8G98jOyyVO2ti2bKYk5yoYElqH3F2yA53ykuEnwD6MCg==}
@@ -9528,6 +9589,12 @@ packages:
   dotenv@16.3.1:
     resolution: {integrity: sha512-IPzF4w4/Rd94bA9imS68tZBaYyBWSCE47V1RGuMrB94iyTOIEwRmVL2x/4An+6mETpLrKJ5hQkB8W4kFAadeIQ==}
     engines: {node: '>=12'}
+
+  dragology@0.2.0:
+    resolution: {integrity: sha512-Ajg0fQ1aMdffHf2w4ojSzaUX2W08riBqXFY7r215YxdqpZlZ9Q8fKYl+GAoKUcuoyxm/Vr0liShgRbZbnXwilg==}
+    peerDependencies:
+      react: ^18 || ^19
+      react-dom: ^18 || ^19
 
   dts-resolver@3.0.0:
     resolution: {integrity: sha512-1T1f+z+4tl9XD+m+0HBgWoL/nm0bOIffyWaUuUSBlFg/86IWvfx+wjNaO/ybU0AJzG9/Mi5hBUgGV6zCmWEN7Q==}
@@ -9799,6 +9866,9 @@ packages:
 
   ieee754@1.2.1:
     resolution: {integrity: sha512-dcyqhDvX1C46lXZcVqCpK+FtMRQVdIMN6/Df5js2zouUsqG7I6sFxitIC+7KYK29KdXOLHdu9zL4sFnoVQnqaA==}
+
+  immer@11.2.15:
+    resolution: {integrity: sha512-KbRz5Jw/RH4d3OYZrRLqoSLS6E7/8HP2MN31oxO9ZnLaWgEEHIyR7cByB+JbfTCrir4m3CYsP079x5FVYMN7ug==}
 
   import-meta-resolve@4.2.0:
     resolution: {integrity: sha512-Iqv2fzaTQN28s/FwZAoFq0ZSs/7hMAHJVX+w8PZl3cY19Pxk6jFFalxQoIfW2826i/fDLXv8IiEZRIT0lDuWcg==}
@@ -10092,6 +10162,9 @@ packages:
 
   locate-character@3.0.0:
     resolution: {integrity: sha512-SW13ws7BjaeJ6p7Q6CO2nchbYEc3X3J6WrmTTDto7yMPqVSZTUyY5Tjbid+Ab8gLnATtygYtiDIJGQRRn2ZOiA==}
+
+  lodash-es@4.18.1:
+    resolution: {integrity: sha512-J8xewKD/Gk22OZbhpOVSwcs60zhd95ESDwezOFuA3/099925PdHJ7OFHNTGtajL3AlZkykD32HykiMo+BIBI8A==}
 
   lru-cache@10.4.3:
     resolution: {integrity: sha512-JNAzZcXrCt42VGLuYz0zfAzDfAvJWW6AfYlDBQyDV5DClI2m5sAmK+OIO7s59XfsRsWHp02jAJrRadPRGTt6SQ==}
@@ -10518,6 +10591,9 @@ packages:
     resolution: {integrity: sha512-gcNfGUwu0LdM82sEP6J43BqBEtmPXbUEFRqLx44N5QuWI/juZWh78V6op/0LAO0oEZF11+4niWgJqpzKdmpQVw==}
     engines: {node: 20 || >=22}
     hasBin: true
+
+  robust-predicates@3.0.3:
+    resolution: {integrity: sha512-NS3levdsRIUOmiJ8FZWCP7LG3QpJyrs/TE0Zpf1yvZu8cAJJ6QMW92H1c7kWpdIHo8RvmLxN/o2JXTKHp74lUA==}
 
   rolldown-plugin-dts@0.28.6:
     resolution: {integrity: sha512-qKrFtBfRfR2hP233m7Ic9zf3wv6MSYdZghWKMdEO6dRYZGlNfINJAa1P5ZVvyHh3mrcd7IJQvIY8L9vnm+v5rQ==}
@@ -14904,6 +14980,8 @@ snapshots:
     dependencies:
       '@statewalker/db-api': 0.1.7
 
+  '@statewalker/fsm-charts@0.2.9': {}
+
   '@statewalker/fsm-validator@0.2.4': {}
 
   '@statewalker/fsm.process@file:vendor/statewalker-fsm/fsm.process-0.0.0-20a95c6.tgz':
@@ -15518,6 +15596,12 @@ snapshots:
 
   '@types/linkify-it@5.0.0': {}
 
+  '@types/lodash-es@4.17.12':
+    dependencies:
+      '@types/lodash': 4.17.28
+
+  '@types/lodash@4.17.28': {}
+
   '@types/markdown-it@14.2.0':
     dependencies:
       '@types/linkify-it': 5.0.0
@@ -15996,6 +16080,20 @@ snapshots:
 
   csstype@3.2.4: {}
 
+  d3-color@3.1.1: {}
+
+  d3-delaunay@6.0.6:
+    dependencies:
+      delaunator: 5.1.0
+
+  d3-ease@3.0.2: {}
+
+  d3-interpolate-path@2.3.0: {}
+
+  d3-interpolate@3.0.2:
+    dependencies:
+      d3-color: 3.1.1
+
   data-urls@5.0.0:
     dependencies:
       whatwg-mimetype: 4.0.0
@@ -16041,6 +16139,10 @@ snapshots:
       object-keys: 1.1.1
 
   defu@6.1.7: {}
+
+  delaunator@5.1.0:
+    dependencies:
+      robust-predicates: 3.0.3
 
   delay@7.0.0:
     dependencies:
@@ -16112,6 +16214,18 @@ snapshots:
       domhandler: 6.0.1
 
   dotenv@16.3.1: {}
+
+  dragology@0.2.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+    dependencies:
+      d3-color: 3.1.1
+      d3-delaunay: 6.0.6
+      d3-ease: 3.0.2
+      d3-interpolate: 3.0.2
+      d3-interpolate-path: 2.3.0
+      immer: 11.2.15
+      lodash-es: 4.18.1
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
 
   dts-resolver@3.0.0: {}
 
@@ -16370,6 +16484,8 @@ snapshots:
   idb-keyval@6.3.0: {}
 
   ieee754@1.2.1: {}
+
+  immer@11.2.15: {}
 
   import-meta-resolve@4.2.0: {}
 
@@ -16726,6 +16842,8 @@ snapshots:
       lit-html: 3.3.3
 
   locate-character@3.0.0: {}
+
+  lodash-es@4.18.1: {}
 
   lru-cache@10.4.3: {}
 
@@ -17210,6 +17328,8 @@ snapshots:
     dependencies:
       glob: 15.0.3
       package-json-from-dist: 1.0.1
+
+  robust-predicates@3.0.3: {}
 
   rolldown-plugin-dts@0.28.6(rolldown@1.2.19)(typescript@7.0.2):
     dependencies:

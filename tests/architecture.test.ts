@@ -439,6 +439,10 @@ const PHYSICAL_CSS_EXCEPTIONS: Record<string, { why: string; expect: string[] }>
     why: "the dot centred with left-1/2 and -translate-x-1/2",
     expect: ["left-1/2"],
   },
+  "fragments/org.statewalker.fsm-process/client/debug/flame-tracks.tsx": {
+    why: "the debugger's time axis, drawn left to right (dir=ltr): x from the time and the pointer's clientX",
+    expect: Array(8).fill("style={{ left:"),
+  },
   "packages-react/ui.view.shadcn/src/internal/components/point-menu.tsx": {
     why: "opens at the pointer's clientX, a physical coordinate",
     expect: ["style={{ left:"],

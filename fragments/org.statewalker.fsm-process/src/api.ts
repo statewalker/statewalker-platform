@@ -136,6 +136,9 @@ export const viewPrefixes = {
   request: "fsm-request-",
   targets: "fsm-targets-",
   debug: "fsm-debug-",
+  /** A run's debugger as one view (#483): `<prefix><user>-<run>`. Not `debug`'s, whose panels'
+   * surfaces match it. */
+  debugger: "fsm-debugger-",
 } as const;
 
 /** What the member a view is opened for may do on it (the engine's policy, by their level). */
