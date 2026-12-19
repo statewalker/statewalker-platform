@@ -63,3 +63,14 @@ describe.each(hosts)("%s", (host) => {
     for (const keys of others) expect(keys).toEqual(fr);
   });
 });
+
+// The right-to-left fixture (statewalker/statewalker-root#911, ADR rtl-and-white-labelling): the
+// workbench's Arabic, complete, so the page can be switched to a right-to-left language and back.
+test("system.workbench's Arabic, the right-to-left fixture, has every text it asks for", () => {
+  const ar = messages("system.workbench", "ar");
+  const missing = [...keysAsked(fragmentFolder("system.workbench"))].filter((k) => !has(ar, k));
+  expect(missing).toEqual([]);
+  expect(base(Object.keys(ar))).toEqual(base(Object.keys(messages("system.workbench", "fr"))));
+  const sidecar = readFileSync(join(fragmentFolder("system.workbench.l10n"), "index.ts"), "utf8");
+  expect(sidecar).toMatch(/locales: \{[^}]*\bar\b/);
+});
