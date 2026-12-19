@@ -5,6 +5,7 @@ The platform's page in React: the workbench around an application (menu bar, sta
 ## Provides
 
 - `startPage(options)`: connects to the app runtime (creating it when it does not exist), serves this browser's storages to it, and draws every surface its view hub sends. Its header shows the running application's brand (`branding.title` and `accent`, from the runtime's `describe`), and it opens the application's initial `layout` (each view's command, in its dock area) before drawing the dock. Options (`PageOptions`): `base`, `runtime`, `application`, `onCreate` (a new runtime's first data), `homeProject`, `afterStart`; both hooks get a `PageStart` (`rt`, `run`, `hasOpfs`, `application`).
+- The page's language and direction: `lang` and `dir` on the document follow the user's display language without a reload, `dir="rtl"` for a right-to-left one (from `Intl.Locale`'s text info, else the list ar, he, fa, ur).
 - A layout per device mode (desktop, tablet, phone): DockView's arrangement, or the phone's tab in front, kept in this browser per runtime and mode, and restored with only the surfaces still open.
 - `pageRegistry`: the page's components (the basic types, the workbench's own surfaces and settings dialog, A2UI) and those the fragments' client halves add.
 - `configurePage`, re-exported from `@statewalker/core.page.browser`.
@@ -43,6 +44,7 @@ jsdom with React Testing Library (`tests/styles.test.ts` on Node), `pnpm test`:
 - `tests/layout.test.ts`: the initial layout runs the views' commands in order and places each surface in its area (the layout's, else its client half's, else `main`), skipping a view whose fragment is missing or fails.
 - `tests/layouts.test.ts`: the device mode; each mode's layout kept apart per runtime; restored with only the surfaces still open; the phone's tab in front.
 - `tests/menubar.test.tsx`, `tests/bars.test.tsx`, `tests/toasts.test.tsx`: the menu bar as a shadcn Menubar; the status and activity bars' items; a notification's actions as buttons that run their command.
+- `tests/direction.test.tsx`: a locale's direction, from `Intl.Locale` or the fallback list; `lang` and `dir` on the document switching with the language, and back.
 - `tests/text.test.tsx`: a long unbroken Text wraps inside its panel; CopyText copies its value.
 - `tests/vault.test.tsx`: the vault dialog unlocks with a remembered passkey, gives the password and asks to remember it with a passkey, and offers no passkey where the browser cannot make one.
 - `tests/styles.test.ts`: every folder the styles scan exists, every stylesheet they import resolves, and the shadcn tokens are there.
