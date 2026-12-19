@@ -146,7 +146,8 @@ export interface ClientModule {
 /** A text property bound to a draft field, edited in place (an editor's document): `local` sends
  * what was typed (batched, `flush` at once), `remote` takes a value from the surface and calls
  * `apply` only for another writer's text, never for the echo of this one's own writes, which may
- * arrive after newer typing. */
+ * arrive after newer typing. Typing not yet sent wins over another writer's text: `remote` sends
+ * it at once and drops that text (statewalker/statewalker-root#906). */
 export function draftText(
   context: InstanceContext,
   prop: string,
@@ -181,6 +182,7 @@ export function draftText(
         return;
       }
       if (text === last) return;
+      if (timer !== undefined) return flush();
       last = text;
       apply(text);
     },
