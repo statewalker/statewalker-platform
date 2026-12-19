@@ -9,6 +9,7 @@ import {
   bind,
   column,
   Editor,
+  editorConflict,
   editorHead,
   editorRef,
   row,
@@ -42,6 +43,12 @@ export const views = () => [
       object.data.labels = {
         save: t("editor.save", "Save"),
         placeholder: t("editor.placeholder", "Start writing…"),
+        conflict: t(
+          "editor.conflict",
+          "This file changed elsewhere while you were typing. Keep your version, or take theirs?",
+        ),
+        keepMine: t("editor.keepMine", "Keep mine"),
+        takeTheirs: t("editor.takeTheirs", "Take theirs"),
       };
       const resource = workspace.resource(object.params.uri);
       object.data.title = resource.path;
@@ -51,8 +58,9 @@ export const views = () => [
     watches: watchesOwn,
     autosave: "save",
     components: (object) => [
-      column("root", ["head", "body", "actions", "status"]),
+      column("root", ["head", "conflict", "body", "actions", "status"]),
       ...editorHead(bind("/title")),
+      ...editorConflict(),
       {
         id: "body",
         component: RICH_TEXT_EDITOR,
