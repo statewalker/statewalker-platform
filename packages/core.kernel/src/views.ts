@@ -14,6 +14,10 @@ import type {
 import type { CommandScope } from "./fragment.js";
 
 export type { ViewRef } from "@statewalker/webrun-views/declarative";
+/** A connection view: one connection's state of a shared view (the explorer's window of rows),
+ * seen only by it, opened with `ViewRef.of` and `ViewRef.client` under the id
+ * `connectionViewId(of, client)` (statewalker/statewalker-root#909). */
+export { connectionViewId, connectionViewOf } from "@statewalker/webrun-views/declarative";
 
 /** The plain copy a type's `load` and actions work on: `{ id, type, params, data, fields }`. */
 export type View = ViewCopy;

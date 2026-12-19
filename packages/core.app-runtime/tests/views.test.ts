@@ -4,6 +4,7 @@
 import { commandToken } from "@statewalker/core.kernel";
 import { bind, button, column, field, text } from "@statewalker/core.kernel/a2ui";
 import type { ViewType } from "@statewalker/core.kernel/views";
+import { connectionViewId } from "@statewalker/webrun-views/declarative";
 import { expect, test } from "vitest";
 import { RuntimeViews } from "../src/index.js";
 import { Subscriber } from "../src/testing.js";
@@ -229,5 +230,38 @@ test("a view action from a client id whose connections hold different tokens is 
   await local.client.until(() => local.client.model("w2"));
   expect(await local.client.act("w2", "who")).toEqual({ ok: true });
   expect(callers).toEqual(["t-old", "t-new", undefined]);
+  close();
+});
+
+test("a connection's own view reaches only it, and goes when its last connection ends (#909)", async () => {
+  const { views, connect, close } = members();
+  await views.open({ id: "shared", type: "note", params: { n: 1 } });
+  const alice = connect("tab", { user: "alice", readOnly: false, token: "t-alice" });
+  const again = connect("tab", { user: "alice", readOnly: false, token: "t-alice" }); // a reconnect
+  const other = connect("tab2", { user: "alice", readOnly: false, token: "t-alice" });
+  const local = connect("host"); // the runtime's own (in process, unauthenticated)
+  await alice.client.until(() => alice.client.model("shared"));
+  await other.client.until(() => other.client.model("shared"));
+  await local.client.until(() => local.client.model("shared"));
+  const mine = connectionViewId("shared", "alice/tab");
+  await views.open({ id: mine, type: "note", params: { n: 2 }, of: "shared", client: "alice/tab" });
+  const hosts = connectionViewId("shared", "host");
+  await views.open({ id: hosts, type: "note", params: { n: 3 }, of: "shared", client: "host" });
+  await alice.client.until(() => alice.client.model(mine)?.title);
+  await again.client.until(() => again.client.model(mine)?.title);
+  await local.client.until(() => local.client.model(hosts)?.title);
+  // another tab of the same member, and the runtime's own connection, see none of it
+  expect(other.client.surfaces()).toEqual(["shared"]);
+  expect(local.client.surfaces()).toEqual(["shared", hosts]);
+  // one of the two connections under the id ends: the view stays; the last one: it goes
+  alice.stop();
+  await new Promise((r) => setTimeout(r, 20));
+  expect(views.get(mine)).toBeDefined();
+  again.stop();
+  expect(views.get(mine)).toBeUndefined();
+  // an unauthenticated connection's views go with it too
+  local.stop();
+  expect(views.get(hosts)).toBeUndefined();
+  expect(views.get("shared")).toBeDefined();
   close();
 });
