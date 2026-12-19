@@ -45,7 +45,10 @@ export function AlertDialogHeader({
   ...props
 }: React.HTMLAttributes<HTMLDivElement>): React.ReactElement {
   return (
-    <div className={cn("flex flex-col space-y-2 text-center sm:text-left", className)} {...props} />
+    <div
+      className={cn("flex flex-col space-y-2 text-center sm:text-start", className)}
+      {...props}
+    />
   );
 }
 

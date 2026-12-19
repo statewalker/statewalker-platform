@@ -182,3 +182,9 @@ export {
   type TreeItemProps,
   type TreeProps,
 } from "../internal/components/tree.js";
+export {
+  DirectionProvider,
+  inlineKey,
+  isRtl,
+  useDirection,
+} from "../internal/direction.js";

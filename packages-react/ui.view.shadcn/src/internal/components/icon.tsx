@@ -181,6 +181,9 @@ export const setAssetBase = (url: URL) => {
   assetBase = url;
 };
 
+/** The icons that point along the text (statewalker-root#914): mirrored under right-to-left. */
+const DIRECTIONAL = new Set(["chevron-right", "file-input", "list", "list-tree", "quote", "send"]);
+
 export function Icon({
   name,
   className,
@@ -203,7 +206,12 @@ export function Icon({
     <Lucide
       data-icon={name}
       aria-hidden
-      className={cn("size-4 shrink-0", !plain && COLORS[name], className)}
+      className={cn(
+        "size-4 shrink-0",
+        DIRECTIONAL.has(name) && "rtl:-scale-x-100",
+        !plain && COLORS[name],
+        className,
+      )}
     />
   );
 }

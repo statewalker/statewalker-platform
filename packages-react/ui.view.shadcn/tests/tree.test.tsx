@@ -320,3 +320,22 @@ it("moves over a disabled item but never selects, activates or expands it", () =
   press("ArrowDown"); // the focus still moves
   expect(document.activeElement).toBe(item("b"));
 });
+
+// Right-to-left (statewalker/statewalker-root#914, ADR rtl-and-white-labelling decision 4): the
+// tree's Right and Left swap, so the key pointing at a child (the text's end) expands it.
+it("swaps Right and Left under dir=rtl: Left expands and goes in, Right collapses and goes out", () => {
+  render(
+    <div dir="rtl">
+      <Files />
+    </div>,
+  );
+  act(() => item("src").focus());
+  press("ArrowLeft");
+  expect(item("src").getAttribute("aria-expanded")).toBe("true");
+  press("ArrowLeft");
+  expect(document.activeElement).toBe(item("index.ts"));
+  press("ArrowRight"); // a leaf: to its parent
+  expect(document.activeElement).toBe(item("src"));
+  press("ArrowRight");
+  expect(item("src").getAttribute("aria-expanded")).toBe("false");
+});
