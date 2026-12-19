@@ -37,9 +37,12 @@ export interface Bundle {
   namespace: string;
   source: string;
   owner: boolean;
-  /** Among the owner's texts, which win (ADR fragment-and-key-naming): a single-locale sidecar's
-   * (2) over a multi-locale sidecar's (1) over the fragment's own (0). Packs are not ranked. */
+  /** Among the owner's texts, which win (ADR fragment-and-key-naming): the application's messages
+   * (3) over a single-locale sidecar's (2) over a multi-locale sidecar's (1) over the fragment's
+   * own (0). Packs are not ranked. */
   rank?: number;
+  /** The application's own rewording (`Application.messages`, statewalker-root#916). */
+  application?: boolean;
   messages: Readonly<Record<string, string>>;
 }
 

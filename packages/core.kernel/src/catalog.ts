@@ -6,6 +6,7 @@
 // version it was created from until its owner accepts a newer one (statewalker-root#741).
 
 import type { AnyFragment } from "./fragment.js";
+import type { Bundle } from "./registry.js";
 
 /** A view an application opens when its page starts (statewalker-platform#340): the command that
  * shows it, its arguments, and the dock area it goes to (else the one its client half declares,
@@ -62,6 +63,11 @@ export interface Application {
   features?: string[];
   /** Its brand, which its page applies (statewalker/statewalker-root#915). */
   branding?: Branding;
+  /** Its rewording of the chrome's texts (statewalker/statewalker-root#916), by locale, then by
+   * the namespace of a `system.*` fragment: `{ en: { "system.workbench": { "page.host.browser":
+   * "In this tab" } } }`. They win over every bundle of their locale; a protected text
+   * (`isProtectedKey`) may not be reworded, and `newCatalog` refuses an application that tries. */
+  messages?: ApplicationMessages;
   /** Application-level setting defaults, "<fragment-id>/<key>" -> value. */
   settings?: Record<string, unknown>;
   /** Its initial layout: the views its page opens when it starts, in this order. A view whose
@@ -79,6 +85,50 @@ export interface Hosting {
    * another origin must then allow it (CORS or CORP), and every frame it embeds (a session
    * origin) must send COEP and CORP itself (`hostingHeaders(hosting, "frame")`). */
   crossOriginIsolated?: boolean;
+}
+
+/** An application's messages: locale -> `system.*` namespace -> key -> text. */
+export type ApplicationMessages = Record<string, Record<string, Record<string, string>>>;
+
+/** The texts that may be translated but never reworded (statewalker-root ADR
+ * rtl-and-white-labelling, decision 6): the vault's, consent, access and permissions, wherever
+ * they are; a key with one of these segments (`page.vault.unlockTitle`, `settings.consent.title`),
+ * or a named one. Neither an application's messages, a default-locale single-locale sidecar nor a
+ * language pack changes them (system.l10n's translator). */
+export function isProtectedKey(key: string): boolean {
+  return (
+    PROTECTED_KEYS.has(key) || key.split(".").some((segment) => PROTECTED_SEGMENTS.has(segment))
+  );
+}
+const PROTECTED_SEGMENTS = new Set(["vault", "consent", "access", "permission", "permissions"]);
+/** Protected keys whose segments do not say so. */
+const PROTECTED_KEYS = new Set(["page.menu.grantAgain"]);
+
+/** An application's messages as bundles, ranked above every sidecar (3); throws for a namespace
+ * that is not the chrome's (`system.*`) or a protected key. */
+export function applicationBundles(app: Application): Bundle[] {
+  return Object.entries(app.messages ?? {}).flatMap(([locale, namespaces]) =>
+    Object.entries(namespaces).map(([namespace, messages]) => {
+      if (!namespace.startsWith("system."))
+        throw new Error(
+          `Application "${app.id}": its messages reword only the chrome's texts (system.*), not "${namespace}"`,
+        );
+      const locked = Object.keys(messages).find(isProtectedKey);
+      if (locked)
+        throw new Error(
+          `Application "${app.id}": "${locked}" of "${namespace}" is protected: it may be translated, never reworded`,
+        );
+      return {
+        locale,
+        namespace,
+        source: app.id,
+        owner: true,
+        rank: 3,
+        application: true,
+        messages,
+      };
+    }),
+  );
 }
 
 /** A named set of fragments and features, added or excluded in one step. */
@@ -119,6 +169,7 @@ export const newCatalog = (
 ): Catalog => {
   const newest = new Map<string, Application>();
   for (const a of applications) {
+    applicationBundles(a); // its messages reword only what they may
     const current = newest.get(a.id);
     if (!current || compareVersions(a.version, current.version) > 0) newest.set(a.id, a);
   }
