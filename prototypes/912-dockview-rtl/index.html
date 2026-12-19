@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ar">
+<head><meta charset="utf-8"><title>Dockview rtl prototype</title>
+<style>
+  html,body{margin:0;height:100%;font-family:system-ui,sans-serif}
+  #dock{position:absolute;inset:0}
+  .content{padding:8px;height:100%;box-sizing:border-box}
+  .content p{margin:0 0 6px}
+</style>
+<script src="dockview-core.js"></script>
+</head>
+<body>
+<div id="dock" class="dockview-theme-light"></div>
+<script>
+const q = new URLSearchParams(location.search);
+const mode = q.get("mode") || "ltr";           // ltr | rtl | fallback
+document.documentElement.dir = mode === "ltr" ? "ltr" : "rtl";
+const dockEl = document.getElementById("dock");
+if (mode === "fallback" || mode === "dockltr") dockEl.dir = "ltr";    // ADR decision 3: the dock stays ltr
+const { createDockview } = window["dockview-core"];
+class Panel {
+  constructor() { this._element = document.createElement("div"); this._element.className = "content"; }
+  get element() { return this._element; }
+  init(p) {
+    // fallback: panel contents follow the document
+    if (mode === "fallback" || mode === "dockltr") this._element.dir = "rtl";
+    this._element.innerHTML = `<p><b>${p.params.title}</b></p><p>نص تجريبي بالعربية. Mixed text, 123.</p><p style="text-align:start">start-aligned</p>`;
+  }
+}
+const api = createDockview(dockEl, { createComponent: () => new Panel() });
+window.api = api;
+const add = (id, title, position) => api.addPanel({ id, title, component: "c", params: { title }, ...(position ? { position } : {}) });
+add("main1", "الرئيسي ١ main1");
+add("main2", "الرئيسي ٢ main2");
+add("main3", "الرئيسي ٣ main3");
+add("side", "الجانب side", { referencePanel: "main1", direction: "left" });
+add("aside", "الهامش aside", { referencePanel: "main1", direction: "right" });
+add("below", "الأسفل below", { referencePanel: "main1", direction: "below" });
+api.getPanel("side").group.api.setSize({ width: 260 });
+api.getPanel("aside").group.api.setSize({ width: 260 });
+if (mode === "fallback") {
+  // fallback: tab strips follow the document
+  const mark = () => document.querySelectorAll(".dv-tabs-and-actions-container").forEach((e) => (e.dir = "rtl"));
+  mark(); api.onDidAddGroup(() => queueMicrotask(mark));
+}
+if (mode === "dockltr") {
+  // the dock and its tab strips stay ltr; each tab's label is written in the document's direction
+  const mark = () => document.querySelectorAll(".dv-tab .dv-default-tab-content").forEach((e) => (e.dir = "auto"));
+  mark(); api.onDidAddPanel(() => queueMicrotask(mark)); api.onDidMovePanel?.(() => queueMicrotask(mark));
+}
+window.ready = true;
+</script>
+</body></html>
