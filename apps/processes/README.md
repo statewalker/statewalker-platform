@@ -44,7 +44,9 @@ started from its form, its run's view with the request),
 [the debugger](tests/screenshots/3-debugger.png) (a running review's Run control) and
 [at phone width](tests/screenshots/4-phone.png), and a run's request as a view of its own with
 its notification, [on a desk](tests/screenshots/5-request.png) and
-[on a phone](tests/screenshots/6-request-phone.png). Every view is a view object of the runtime, drawn
+[on a phone](tests/screenshots/6-request-phone.png), and the Jobs list with a run that waits on a
+person's answer, [on a desk](tests/screenshots/7-jobs.png) and
+[on a phone](tests/screenshots/8-jobs-phone.png). Every view is a view object of the runtime, drawn
 from its data model by the fragment's client half with the shadcn kit (the Start form from A2UI's
 basic catalog). One gap is filed as statewalker/statewalker-platform#356: the debugger's ten
 panels open as tabs of one group, overflowing its tab strip.
