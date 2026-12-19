@@ -14,6 +14,8 @@ import { IMAGE_VIEWER } from "../src/api.js";
 interface Model {
   uri?: string;
   mime?: string;
+  /** The bytes' revision: a new one is read again. */
+  rev?: string;
   title?: string;
   labels?: Record<string, string>;
 }
@@ -21,16 +23,21 @@ interface Model {
 /** The page's context (its content route, as its member), once the page shows its runtime. */
 let page: ClientContext | undefined;
 
-type State = { status: "loading" } | { status: "shown"; url: string } | { status: "failed" };
+type State =
+  | { status: "none" }
+  | { status: "loading" }
+  | { status: "shown"; url: string }
+  | { status: "failed" };
 
 export function ImageViewer({ client, surfaceId }: ComponentProps) {
   const m = useModel(client, surfaceId) as Model;
   const t = (key: string, english: string) => m.labels?.[key] ?? english;
-  const [state, setState] = useState<State>({ status: "loading" });
-  const { uri, mime } = m;
+  const { uri, mime, rev } = m;
+  const [state, setState] = useState<State>({ status: uri ? "loading" : "none" });
 
   useEffect(() => {
-    if (!uri) return;
+    // a stand-in (not an image a browser draws) has no uri: nothing to show
+    if (!uri) return setState({ status: "none" });
     let live = true;
     let url: string | undefined;
     setState({ status: "loading" });
@@ -46,8 +53,9 @@ export function ImageViewer({ client, surfaceId }: ComponentProps) {
       live = false;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [uri, mime]);
+  }, [uri, mime, rev]);
 
+  if (state.status === "none") return null;
   if (state.status === "failed") {
     return (
       <Alert variant="destructive">
