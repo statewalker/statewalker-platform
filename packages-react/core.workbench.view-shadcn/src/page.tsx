@@ -24,6 +24,7 @@ import { folderHandles } from "@statewalker/core.host.browser";
 import {
   type AttachSnapshot,
   attachWorkspace,
+  type Branding,
   type ClientHalf,
   isRuntimeEvent,
   type LayoutView,
@@ -74,6 +75,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createRoot } from "react-dom/client";
+import { applyBrand, BrandMark, type PageBrand } from "./brand.js";
 import { pageRegistry } from "./components.js";
 import { useDocumentLocale } from "./direction.js";
 import { openLayout } from "./layout.js";
@@ -131,9 +133,8 @@ const front = {
 const useFront = () => useSyncExternalStore(front.subscribe, () => front.id);
 /** The project whose files' tabs need not name it (`PageOptions.homeProject`). */
 let HOME_PROJECT: string | undefined;
-/** The running application's brand in the header: its `branding` (`title`, `accent`), as the
- * runtime describes it (statewalker-platform#333). */
-let BRAND: { title: string; accent?: string } = { title: "" };
+/** The running application's brand in the header, as the runtime describes it (brand.tsx). */
+let BRAND: PageBrand = { title: "" };
 
 /** A tab's title: what the surface's client half says, else an editor's file
  * ("editor:resource://notes/docs/a.md#system.files/text-editor" -> "docs/a.md · text-editor"). */
@@ -427,17 +428,7 @@ function Header({ children }: { children: React.ReactNode }) {
   const t = useT();
   return (
     <header className="flex flex-wrap items-center gap-2 border-b bg-sidebar px-3 py-1.5">
-      <strong className="mr-2 flex items-center gap-1.5 text-sm font-semibold">
-        {BRAND.accent ? (
-          <span
-            aria-hidden
-            data-brand-accent={BRAND.accent}
-            className="size-2.5 rounded-full"
-            style={{ background: BRAND.accent }}
-          />
-        ) : null}
-        {BRAND.title}
-      </strong>
+      <BrandMark brand={BRAND} />
       {children}
       <span className="ml-auto flex items-center gap-2 max-md:hidden">
         <Badge variant="secondary">
@@ -562,7 +553,7 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
     application: APPLICATION,
   });
   type Described = {
-    branding?: { title?: string; accent?: string };
+    branding?: Partial<Branding>;
     layout?: LayoutView[];
     fragments?: string[];
   };
@@ -575,10 +566,8 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
     await onCreate?.(start());
     described = (await rt("describe")) as Described;
   }
-  // the header and the tab's title name the application the runtime runs
-  const { title = "", accent } = described.branding ?? {};
-  BRAND = { title, ...(accent ? { accent } : {}) };
-  if (title) document.title = title;
+  // the application's brand: the header, the tab's title and favicon, its tokens and fonts
+  BRAND = applyBrand(described.branding, BASE);
   // Attach (statewalker/statewalker-root#739): the snapshot names the fragments' client halves.
   // Each defines its components before the first surface arrives, and gives the adapters it
   // provides on this page's own Workspace, built with the same tokens as the runtime's.

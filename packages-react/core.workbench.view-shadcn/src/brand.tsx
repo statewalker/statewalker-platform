@@ -1,0 +1,106 @@
+// The application's brand on the page (statewalker/statewalker-root#915; ADR
+// rtl-and-white-labelling, decision 5), as `describe()` gives it: the tab's title and favicon,
+// its tokens as CSS variables on `:root` (light) and `.dark`, its fonts, and in the header its
+// logo (else its accent) with its title. A file the brand names is relative to the page's build
+// (the application's web/assets/ is copied there). An application built for one brand may still
+// restyle the page at build time in its own web/styles.css.
+
+import type { Branding } from "@statewalker/core.kernel";
+
+/** The brand as the header draws it: its title, accent and logo URLs, resolved. */
+export interface PageBrand {
+  title: string;
+  accent?: string;
+  logo?: { light: string; dark: string };
+}
+
+/** Marks what the brand adds to the document, so applying another removes it. */
+const MARK = "data-sw-brand";
+
+/** A custom property's name: letters, digits and dashes. */
+const NAME = /^[a-zA-Z][\w-]*$/;
+/** A value that stays inside its declaration: no `;`, braces, `<` or a line break. */
+const VALUE = /^[^;{}<>\n\r]+$/;
+
+const declarations = (vars: Record<string, string | undefined>): string =>
+  Object.entries(vars)
+    .map(([name, value]) => [name.replace(/^--/, ""), value?.trim()] as const)
+    .filter(([name, value]) => NAME.test(name) && value && VALUE.test(value))
+    .map(([name, value]) => `  --${name}: ${value};\n`)
+    .join("");
+
+/** The brand's style sheet: its light tokens, accent and fonts on `:root`, its dark tokens on
+ * `.dark`. A name or value that would break out of its declaration is left out. */
+export function brandCss(brand: Partial<Branding>): string {
+  const root = declarations({
+    ...brand.tokens?.light,
+    "sw-brand-accent": brand.accent,
+    "font-sans": brand.fonts?.sans,
+    "font-mono": brand.fonts?.mono,
+  });
+  const dark = declarations({ ...brand.tokens?.dark });
+  return `${root ? `:root {\n${root}}\n` : ""}${dark ? `.dark {\n${dark}}\n` : ""}`;
+}
+
+/** Applies the brand `describe()` gave to the document (`base`: the page's build, where its
+ * files are) and returns what the header shows. Applying another brand replaces it. */
+export function applyBrand(brand: Partial<Branding> | undefined, base: URL): PageBrand {
+  const head = document.head;
+  for (const el of head.querySelectorAll(`[${MARK}]`)) el.remove();
+  if (!brand) return { title: "" };
+  const url = (file: string) => new URL(file, base).href;
+  const { title = "", accent, logo, favicon, fonts } = brand;
+  if (title) document.title = title;
+  if (favicon) {
+    for (const el of head.querySelectorAll('link[rel="icon"]')) el.remove();
+    const icon = document.createElement("link");
+    icon.rel = "icon";
+    icon.href = url(favicon);
+    icon.setAttribute(MARK, "");
+    head.append(icon);
+  }
+  for (const sheet of fonts?.stylesheets ?? []) {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = url(sheet);
+    link.setAttribute(MARK, "");
+    head.append(link);
+  }
+  const css = brandCss(brand);
+  if (css) {
+    // last in the head: after the page's own styles, so its tokens win
+    const style = document.createElement("style");
+    style.setAttribute(MARK, "");
+    style.textContent = css;
+    head.append(style);
+  }
+  const logos = typeof logo === "string" ? { light: logo, dark: logo } : logo;
+  return {
+    title,
+    ...(accent ? { accent } : {}),
+    ...(logos ? { logo: { light: url(logos.light), dark: url(logos.dark) } } : {}),
+  };
+}
+
+/** The brand in the header: its logo (one per theme), else its accent, then its title. */
+export function BrandMark({ brand }: { brand: PageBrand }) {
+  const { title, accent, logo } = brand;
+  return (
+    <strong className="mr-2 flex items-center gap-1.5 text-sm font-semibold">
+      {logo ? (
+        <>
+          <img src={logo.light} alt="" aria-hidden className="h-5 w-auto dark:hidden" />
+          <img src={logo.dark} alt="" aria-hidden className="hidden h-5 w-auto dark:block" />
+        </>
+      ) : accent ? (
+        <span
+          aria-hidden
+          data-brand-accent={accent}
+          className="size-2.5 rounded-full"
+          style={{ background: accent }}
+        />
+      ) : null}
+      {title}
+    </strong>
+  );
+}
