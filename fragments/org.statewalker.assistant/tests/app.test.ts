@@ -153,6 +153,40 @@ test("the Chat view sends what is typed and shows the session", async () => {
   app.sleep();
 });
 
+test("the Chat view streams a turn: busy and its rows growing, events written once (#908)", async () => {
+  const app = await assistantApp();
+  const tab = new Subscriber("tab", await app.connect());
+  const { surfaceId } = await app.run(ShowChat);
+  await tab.until(() => tab.model(surfaceId)?.labels);
+  const frames: { path: string; value: Json }[] = [];
+  tab.stub.onFrame((direction, frame) => {
+    const u = (frame as { updateDataModel?: { surfaceId: string; path: string; value: Json } })
+      .updateDataModel;
+    if (direction === "in" && u && u.surfaceId === surfaceId)
+      frames.push({ path: u.path, value: structuredClone(u.value) });
+  });
+  await tab.write(surfaceId, "/text", "tools");
+  let ended = false;
+  const sent = tab.act(surfaceId, "send").then((r) => {
+    ended = true;
+    return r;
+  });
+  await tab.until(() => tab.model(surfaceId)?.busy === true);
+  await tab.until(() => (tab.model(surfaceId)?.current ?? []).some((r: Json) => r.who === "agent"));
+  expect(ended).toBe(false);
+  expect(await sent).toEqual({ ok: true });
+  const agent = (v: Json) =>
+    String((Array.isArray(v) ? v : []).find((r: Json) => r.who === "agent")?.text ?? "");
+  const grown = [
+    ...new Set(frames.filter((f) => f.path === "/current").map((f) => agent(f.value))),
+  ].filter(Boolean);
+  expect(grown.length).toBeGreaterThan(1);
+  expect(frames.filter((f) => f.path === "/events")).toHaveLength(1);
+  expect(tab.model(surfaceId).events[1].text).toContain(`${NB}/list`);
+  expect(tab.model(surfaceId).busy).toBe(false);
+  app.sleep();
+});
+
 test("ask-user asks the user in a dialog; with no page to ask, it is unavailable", async () => {
   const app = await assistantApp();
   const tab = new Subscriber("tab", await app.connect());
