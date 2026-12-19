@@ -7,6 +7,7 @@
 import { defineFragment, Views } from "@statewalker/core.kernel";
 import { L10n } from "@statewalker/system.l10n/api";
 import {
+  DEBUG_COMPONENT,
   DEBUGGER_PANELS,
   EXPLORER_COMPONENTS,
   ID,
@@ -14,6 +15,7 @@ import {
   TARGETS_COMPONENT,
 } from "./api.js";
 import { commands, menus } from "./commands.js";
+import { debugView } from "./debug-view.js";
 import { debuggerViews } from "./debugger.js";
 import { startJobs } from "./jobs.js";
 import { startAgents } from "./model.js";
@@ -39,9 +41,10 @@ export default defineFragment({
       REQUEST_COMPONENT,
       TARGETS_COMPONENT,
       ...Object.values(DEBUGGER_PANELS).map((p) => p.component),
+      DEBUG_COMPONENT,
     ],
   },
-  contributes: (f) => [...views(f), ...debuggerViews(f), ...commands(f), ...menus()],
+  contributes: (f) => [...views(f), ...debuggerViews(f), debugView(f), ...commands(f), ...menus()],
   // its runs in the runtime's Jobs views (jobs.ts), where the runtime has a job index; its runs'
   // open requests as their addressees' views, announced by a notification (requests.ts); its
   // agents' steps answered with the application's model provider (model.ts)

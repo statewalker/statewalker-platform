@@ -29,6 +29,7 @@ import {
   TARGETS_COMPONENT,
   TARGETS_TYPE,
 } from "./api.js";
+import { openRunDebugger } from "./debug-view.js";
 import { serverOf } from "./link.js";
 import { callerOf, type Member, onProcess, onRun, visibleRuns } from "./members.js";
 import type { Link } from "./server.js";
@@ -196,8 +197,14 @@ export const debuggerViews = (f: Link) => [
     },
     components: () => [{ id: "root", component: TARGETS_COMPONENT }],
     actions: {
+      /** A run opens in the run's debugger (debug-view.ts, #483); a definition in the panels. */
       async debug({ object, input, scope }) {
-        await guarded(object, () => openDebugger(f, scope, targetFrom(input)));
+        await guarded(object, () => {
+          const target = targetFrom(input);
+          return "run" in target
+            ? openRunDebugger(f, scope, target.run)
+            : openDebugger(f, scope, target);
+        });
       },
     },
   }),

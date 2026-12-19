@@ -35,7 +35,7 @@ import {
   runUri,
   START_TYPE,
 } from "./api.js";
-import { openDebugger } from "./debugger.js";
+import { openRunDebugger } from "./debug-view.js";
 import { addressedTo, grants, type Level, PARAMETERS } from "./engine.js";
 import { runsChanged } from "./jobs.js";
 import { serverOf } from "./link.js";
@@ -513,9 +513,10 @@ export const views = (f: Link) => [
           await refresh(scope.workspace, object.id);
         });
       },
-      /** Opens the run's debugger (an owner's: the server refuses any other level). */
+      /** Opens the run's debugger (debug-view.ts, #483; an owner's: the server refuses any other
+       * level). */
       async [A.debug]({ object, scope }) {
-        await guarded(object, () => openDebugger(f, scope, { run: String(object.params.run) }));
+        await guarded(object, () => openRunDebugger(f, scope, String(object.params.run)));
       },
       [A.upload]: async (context) => void (await upload(f)(context)),
       /** Reads an instance's file into the view's preview (`input`: the instance, the path, and

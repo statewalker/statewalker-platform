@@ -96,6 +96,11 @@ export const REQUEST_TYPE = `${ID}/request`;
  * panel (`debugType(panel)`), each panel its own view. */
 export const TARGETS_TYPE = `${ID}/debug-targets`;
 export const debugType = (panel: DebuggerPanel) => `${ID}/debug-${panel}`;
+/** A run's debugger as one view (#483): flame tracks, States view, event log and debug panel,
+ * as the process debugger prototype's variant F. */
+export const DEBUG_TYPE = `${ID}/debug`;
+/** Its component, drawn by the client half. */
+export const DEBUG_COMPONENT = "ProcessDebugger";
 
 /** The component of the debugger's targets. */
 export const TARGETS_COMPONENT = "DebugTargets";
