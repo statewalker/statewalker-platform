@@ -46,6 +46,7 @@ An application's `src/hosts/entry-node.ts` and its tests start the host itself w
 Node, `pnpm test`; most of the applications' tests run on this host too.
 
 - `tests/local-host.test.ts`: a runtime is created and runs a command through the edge, and `sleep` keeps its state; `./backends` registers only the node backend; a fragment instance's alarm wakes it after an eviction, fires by itself, and, set before a restart of the host over its data directory, fires after it (statewalker/statewalker-root#878); a server half keeps tables of its own in its own SQL storage.
+- `tests/brand-name.test.ts`: the runtime's card carries its application's brand title, and its MCP server's `serverInfo` the application's id, that title and its version (statewalker/statewalker-root#917).
 - `tests/workflows.test.ts` (statewalker/statewalker-root#879): a test fragment starts its Workflow through `ctx.workflows` and follows it to the end (a step, a sleep, a step, an event); a restart of the host over its data directory mid-run resumes it from its last completed step; another app runtime, or another fragment, gets, signals or terminates none of its instances.
 - `tests/testing.test.ts`: a test application runs only the fragments it is given, through their commands, and keeps its data across a sleep.
 - `tests/instance-events.test.ts`: an instance's `ctx.emit` reaches `f.on`; a file written outside a `node` storage is reported by its watcher; a backend with no watcher answers undefined; `proposeInstall` records proposals until the owner installs or blocks them.
