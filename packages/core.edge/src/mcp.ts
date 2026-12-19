@@ -29,13 +29,29 @@ const failure = (message: string) => ({
   isError: true,
 });
 
+/** The server's name: its runtime's application (its id, title and version, from the runtime's
+ * `card`), never the platform's (statewalker/statewalker-root#917). */
+async function serverInfo(enter: Enter) {
+  const reply = await enter("card", []).catch(() => undefined);
+  const card =
+    reply && !("status" in reply)
+      ? (reply.value as { title?: string; app?: { id?: string; version?: string } })
+      : undefined;
+  if (!card?.app?.id) return { name: "app-runtime", version: "0.0.0" };
+  return {
+    name: card.app.id,
+    ...(card.title ? { title: card.title } : {}),
+    version: card.app.version ?? "0.0.0",
+  };
+}
+
 async function answer(message: Message, enter: Enter): Promise<unknown> {
   const { method, params = {} } = message;
   if (method === "initialize")
     return {
       protocolVersion: (params.protocolVersion as string) ?? PROTOCOL,
       capabilities: { tools: {} },
-      serverInfo: { name: "statewalker-platform-model", version: "0.0.0" },
+      serverInfo: await serverInfo(enter),
     };
   if (method === "ping") return {};
   if (method === "tools/list") {
