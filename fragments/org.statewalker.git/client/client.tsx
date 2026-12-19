@@ -170,7 +170,7 @@ export function GitPanel({ client, surfaceId }: ComponentProps) {
                     <TableCell>
                       <Badge variant="outline">{t(`state.${e.state}`, e.state)}</Badge>
                     </TableCell>
-                    <TableCell className="text-right">
+                    <TableCell className="text-end">
                       {e.state === "modified" || e.state === "missing" ? (
                         <Button
                           size="sm"
@@ -319,7 +319,7 @@ export function GitPanel({ client, surfaceId }: ComponentProps) {
                   <TableRow key={c.id}>
                     <TableCell>{c.message}</TableCell>
                     <TableCell>{when(c.at)}</TableCell>
-                    <TableCell className="text-right">
+                    <TableCell className="text-end">
                       <Button size="sm" variant="ghost" onClick={() => setRestoring(c.id)}>
                         {t("checkpoints.restore", "Restore")}
                       </Button>
