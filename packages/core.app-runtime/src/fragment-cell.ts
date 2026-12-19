@@ -195,7 +195,12 @@ export class FragmentCell {
   ): Promise<{ cancelled: boolean }> {
     const cancelled = this.#jobs.report(id, report);
     // the index reads the job back from this instance (jobRead): the report names it only
-    if (report.status || report.progress || report.log !== undefined)
+    if (
+      report.status ||
+      report.progress ||
+      report.log !== undefined ||
+      report.waitsOn !== undefined
+    )
       await this.#runtimes
         ?.getByName(appRuntime)
         .call("jobUpdate", [id])

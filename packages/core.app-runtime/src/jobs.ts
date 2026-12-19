@@ -9,7 +9,8 @@
 //              and whether a cancel was recorded.
 //   jobRun     a Workflow run started as a job (`env.job`): it reports to its fragment's instance
 //              (which keeps it, and tells the index), polls a recorded cancel while a step runs (its
-//              abort signal), starts no step once cancelled, and reports how the run ended.
+//              abort signal), starts no step once cancelled, says while it waits on a person
+//              (`job.waitOn`: `JobInfo.waitsOn`), and reports how the run ended.
 //
 // And the fragments' own jobs (`JobSources`, statewalker/statewalker-root#885): a fragment whose
 // jobs are not its Workflows (an FSM process run) provides them to the `Jobs` adapter as a
@@ -26,7 +27,9 @@ import {
   type JobProgress,
   type JobSource,
   type JobStatus,
+  type JobWaitsOn,
   jobEnded,
+  jobWaitsOn,
   sourceJobId,
   type WorkflowStep,
   type WorkflowStepConfig,
@@ -41,6 +44,8 @@ interface Sql {
 export interface JobReport {
   status?: JobStatus;
   progress?: JobProgress;
+  /** It waits on a person now (a kind), or no more (null). */
+  waitsOn?: JobWaitsOn | null;
   log?: string;
   output?: unknown;
   error?: string;
@@ -50,6 +55,8 @@ export interface JobReport {
 export interface JobPatch {
   status?: JobStatus;
   progress?: JobProgress;
+  /** It waits on a person now (a kind), or no more (null). */
+  waitsOn?: JobWaitsOn | null;
   error?: string;
   cancelling?: boolean;
   /** A log line came: the job changed though nothing here did. */
@@ -64,6 +71,8 @@ export interface JobRecord {
   /** Where its run last said it stands. */
   status?: JobStatus;
   progress?: JobProgress;
+  /** Whose answer its run waits on now. */
+  waitsOn?: JobWaitsOn;
   log: JobLogLine[];
   stamp: number;
   output?: unknown;
@@ -76,6 +85,16 @@ export const JOB_LOG_LINES = 1000;
 
 const num = (v: unknown) => (v === null || v === undefined ? undefined : Number(v));
 const json = (v: unknown) => (v === null || v === undefined ? undefined : JSON.parse(String(v)));
+
+/** Adds column `name` (of `type`) to `table` made before it had it (a store or an index kept
+ * across an upgrade). */
+function addColumn(sql: Sql, table: string, name: string, type: string) {
+  const has = sql
+    .exec(`PRAGMA table_info(${table})`)
+    .toArray()
+    .some((c) => c.name === name);
+  if (!has) sql.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+}
 
 /** A job's progress as reported: numbers only. */
 export function progressOf(p: JobProgress | undefined): JobProgress | undefined {
@@ -98,8 +117,10 @@ export class JobStore {
     this.#sql.exec(
       `CREATE TABLE IF NOT EXISTS _job (id TEXT PRIMARY KEY, done REAL, total REAL,
         cancelled INTEGER NOT NULL DEFAULT 0, stamp INTEGER NOT NULL DEFAULT 0, output TEXT,
-        error TEXT, workflow TEXT, title TEXT, starter TEXT, agent TEXT, status TEXT)`,
+        error TEXT, workflow TEXT, title TEXT, starter TEXT, agent TEXT, status TEXT,
+        waits_on TEXT)`,
     );
+    addColumn(this.#sql, "_job", "waits_on", "TEXT");
     this.#sql.exec(
       `CREATE TABLE IF NOT EXISTS _job_log (id TEXT NOT NULL, stamp INTEGER NOT NULL,
         at INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY (id, stamp))`,
@@ -131,6 +152,12 @@ export class JobStore {
   report(id: string, r: JobReport): boolean {
     const row = this.#row(id);
     if (r.status) this.#sql.exec("UPDATE _job SET status = ? WHERE id = ?", r.status, id);
+    if (r.waitsOn !== undefined)
+      this.#sql.exec(
+        "UPDATE _job SET waits_on = ? WHERE id = ?",
+        jobWaitsOn(r.waitsOn) ?? null,
+        id,
+      );
     const progress = progressOf(r.progress);
     if (progress)
       this.#sql.exec(
@@ -192,6 +219,7 @@ export class JobStore {
           }
         : {}),
       ...(row.status ? { status: String(row.status) as JobStatus } : {}),
+      ...(jobWaitsOn(row.waits_on) ? { waitsOn: jobWaitsOn(row.waits_on) } : {}),
       ...(done !== undefined
         ? { progress: { done, ...(total !== undefined ? { total } : {}) } }
         : {}),
@@ -230,8 +258,10 @@ export class JobIndex {
       `CREATE TABLE IF NOT EXISTS _jobs (id TEXT PRIMARY KEY, fragment TEXT NOT NULL,
         workflow TEXT NOT NULL, title TEXT NOT NULL, starter TEXT NOT NULL, agent TEXT,
         status TEXT NOT NULL, cancelling INTEGER NOT NULL DEFAULT 0, done REAL, total REAL,
-        error TEXT, created INTEGER NOT NULL, updated INTEGER NOT NULL, ended INTEGER)`,
+        error TEXT, created INTEGER NOT NULL, updated INTEGER NOT NULL, ended INTEGER,
+        waits_on TEXT)`,
     );
+    addColumn(this.#sql, "_jobs", "waits_on", "TEXT");
     this.#ready = true;
   }
 
@@ -248,6 +278,9 @@ export class JobIndex {
       ...(row.agent ? { agent: String(row.agent) } : {}),
       status,
       ...(Number(row.cancelling) === 1 && !jobEnded(status) ? { cancelling: true } : {}),
+      ...(jobWaitsOn(row.waits_on) && !jobEnded(status)
+        ? { waitsOn: jobWaitsOn(row.waits_on) }
+        : {}),
       ...(done !== undefined
         ? { progress: { done, ...(total !== undefined ? { total } : {}) } }
         : {}),
@@ -309,6 +342,12 @@ export class JobIndex {
       );
     if (patch.cancelling && !ended)
       this.#sql.exec("UPDATE _jobs SET cancelling = 1 WHERE id = ?", id);
+    if (patch.waitsOn !== undefined && !ended)
+      this.#sql.exec(
+        "UPDATE _jobs SET waits_on = ? WHERE id = ?",
+        jobWaitsOn(patch.waitsOn) ?? null,
+        id,
+      );
     const status = patch.status;
     const ends = !ended && status !== undefined && jobEnded(status);
     if (!ended && status) {
@@ -393,8 +432,17 @@ export class JobSources {
     };
   }
 
+  /** A source's job as the index names it; its wait on a person only a kind the index knows, and
+   * none once it ended. */
   #info<J extends Omit<JobInfo, "fragment">>(fragment: string, job: J): J & JobInfo {
-    return { ...job, id: sourceJobId(fragment, String(job.id)), fragment };
+    const { waitsOn, ...rest } = job;
+    const waits = jobEnded(String(job.status)) ? undefined : jobWaitsOn(waitsOn);
+    return {
+      ...(rest as J),
+      ...(waits ? { waitsOn: waits } : {}),
+      id: sourceJobId(fragment, String(job.id)),
+      fragment,
+    };
   }
 
   /** The source of `id` and its own id there; undefined for an id no source names. */
@@ -523,6 +571,21 @@ export async function jobRun(
     signal,
     progress: (p) => send({ progress: progressOf(p) ?? { done: 0 } }),
     log: (text) => send({ log: String(text) }),
+    async waitOn(kind, wait) {
+      const waits = jobWaitsOn(kind);
+      if (!waits) throw new RangeError(`Not a person's wait: ${JSON.stringify(kind)}`);
+      await send({ waitsOn: waits });
+      let out: Awaited<ReturnType<typeof wait>>;
+      try {
+        out = await wait();
+      } catch (e) {
+        // the engine rests the run until the person answers: it still waits on them
+        if (!isEngineAbort(e)) await send({ waitsOn: null }).catch(() => {});
+        throw e;
+      }
+      await send({ waitsOn: null });
+      return out;
+    },
   };
   /** Before a step: none starts once cancelled. */
   const guard = async () => {

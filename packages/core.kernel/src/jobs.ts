@@ -21,6 +21,14 @@
 // only its own. The runtime provides the `Jobs` adapter; the system.jobs fragment gives people,
 // agents and views its commands.
 //
+// Waiting on a person (ADR agent-and-ui-protocols, decision 4): a job whose run waits for a
+// person's answer says so (`JobInfo.waitsOn`): an engine request, an `ask-user`, an approval. A
+// Workflow's run marks the wait with `this.env.job.waitOn`; a `JobSource` sets it on its jobs (an
+// FSM run with an open request). The Jobs views show it; A2A's INPUT_REQUIRED and AUTH_REQUIRED
+// read it.
+//
+//   await job.waitOn("approval", () => step.waitForEvent("approved", { type: "approve" }));
+//
 // Cancel is cooperative: it is recorded at once; a job that waits (a sleep, an event, its queue)
 // ends cancelled at once; a running step gets its abort signal, no new step starts, and the job
 // ends cancelled when that step returns.
@@ -37,6 +45,17 @@ export const JOB_ENDS: readonly JobStatus[] = ["complete", "errored", "cancelled
 /** Whether `status` is a job's end. */
 export const jobEnded = (status: string): boolean =>
   (JOB_ENDS as readonly string[]).includes(status);
+
+/** Whose answer a job waits on: a person's, for an engine request (an FSM run's open request), an
+ * `ask-user` (an agent's question) or an approval (a write the Ask policy holds). */
+export type JobWaitsOn = "request" | "ask-user" | "approval";
+
+/** The kinds of a person's wait. */
+export const JOB_WAITS: readonly JobWaitsOn[] = ["request", "ask-user", "approval"];
+
+/** `value` as a person's wait, or undefined for anything else. */
+export const jobWaitsOn = (value: unknown): JobWaitsOn | undefined =>
+  (JOB_WAITS as readonly unknown[]).includes(value) ? (value as JobWaitsOn) : undefined;
 
 /** How far a job is: `done` of `total` (units the job chooses; no total: unknown). */
 export interface JobProgress {
@@ -60,6 +79,8 @@ export interface JobInfo {
   /** A cancel is recorded, and the job has not ended yet. */
   cancelling?: boolean;
   progress?: JobProgress;
+  /** It waits on a person's answer, and on which kind (none once it ended). */
+  waitsOn?: JobWaitsOn;
   /** Its error, once errored. */
   error?: string;
   /** When it was started, last changed and ended (ms). */
@@ -168,6 +189,10 @@ export interface JobHandle {
   log(text: string): Promise<void>;
   /** Aborted once the job is cancelled: a running step stops early, and no new step starts. */
   signal: AbortSignal;
+  /** Runs `wait` (a step that waits for a person's answer: their event, an `ask-user`, an
+   * approval) with the job marked as waiting on them (`JobInfo.waitsOn`) until it returns or
+   * throws. */
+  waitOn<T>(kind: JobWaitsOn, wait: () => Promise<T>): Promise<T>;
 }
 
 /** What a cancelled job's run throws where its next step would start. */

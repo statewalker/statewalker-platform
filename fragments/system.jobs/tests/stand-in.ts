@@ -2,8 +2,9 @@
 // Workflow "work" runs `steps` steps, each logging a line and reporting progress; with `gate`, each
 // step first waits for an event "go" (the job waits: a cancel ends it at once); with `long`, each
 // step runs until its job's abort signal (a cancel stops it early, and no step starts after); with
-// `fail`, its first step throws and is not retried (the job errors). Its commands start a job as
-// their caller and open a gate.
+// `fail`, its first step throws and is not retried (the job errors); with `ask`, each gate waits
+// on a person (an `ask-user`, an approval: `job.waitOn`). Its commands start a job as their caller
+// and open a gate.
 
 import {
   command,
@@ -11,6 +12,7 @@ import {
   defineFragment,
   defineServer,
   type FragmentLink,
+  type JobWaitsOn,
   WorkflowEntrypoint,
   type WorkflowEvent,
   type WorkflowStep,
@@ -23,6 +25,8 @@ export interface WorkParams {
   gate?: boolean;
   long?: boolean;
   fail?: boolean;
+  /** Each gate waits on a person: the job says so while it waits (`JobInfo.waitsOn`). */
+  ask?: JobWaitsOn;
   /** A path ("w/secret"): the run asks its server half who it runs for, and their access at
    * its URI (the path, not the URI: a command naming a URI hidden from its caller is refused at
    * the runtime's entry). */
@@ -31,7 +35,7 @@ export interface WorkParams {
 
 export class Work extends WorkflowEntrypoint<WorkParams> {
   async run(event: WorkflowEvent<WorkParams>, step: WorkflowStep) {
-    const { steps, gate, long, fail, who } = event.payload;
+    const { steps, gate, long, fail, who, ask } = event.payload;
     const job = this.env.job;
     if (who) {
       // with `gate`, it asks only once the gate opens: who it runs for then
@@ -41,7 +45,10 @@ export class Work extends WorkflowEntrypoint<WorkParams> {
       );
     }
     for (let i = 0; i < steps; i++) {
-      if (gate) await step.waitForEvent(`gate-${i}`, { type: "go", timeout: "1 hour" });
+      if (gate) {
+        const wait = () => step.waitForEvent(`gate-${i}`, { type: "go", timeout: "1 hour" });
+        await (ask && job ? job.waitOn(ask, wait) : wait());
+      }
       await step.do(`step-${i}`, { retries: { limit: 0, delay: 0 } }, async () => {
         await job?.log(`step ${i + 1} of ${steps}`);
         if (fail) throw new Error("the disk is full");

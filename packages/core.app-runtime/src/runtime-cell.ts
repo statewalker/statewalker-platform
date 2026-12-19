@@ -1325,9 +1325,10 @@ export class RuntimeCell {
     this.#ws;
     const known = this.#jobs.get(String(id));
     if (!known) return;
-    const { status, progress, error } = await this.#jobRecord(known.fragment, known.id);
+    const { status, progress, error, waitsOn } = await this.#jobRecord(known.fragment, known.id);
     this.#jobs.update(known.id, {
       ...(status ? { status } : {}),
+      waitsOn: waitsOn ?? null,
       ...(progress ? { progress } : {}),
       ...(error !== undefined ? { error } : {}),
       logged: true,

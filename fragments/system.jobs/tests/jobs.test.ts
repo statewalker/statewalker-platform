@@ -83,6 +83,31 @@ test("after the host slept, the job goes on and its log is caught up from the st
   expect((await get(alice, job, 1)).log.map((l) => l.text)).toEqual(["step 2 of 2"]);
 }, 60_000);
 
+test("a job waiting on ask-user or an approval says it waits on a person, until it moves on", async () => {
+  const { alice, ok, get, list, work, status } = await jobsApp();
+  const asked = await work(alice, { title: "Ask", steps: 1, gate: true, ask: "ask-user" });
+  await until(async () => (await status(alice, asked)) === "waiting");
+  expect(await get(alice, asked)).toMatchObject({ status: "waiting", waitsOn: "ask-user" });
+  expect((await list(alice)).find((j) => j.id === asked)?.waitsOn).toBe("ask-user");
+  // answered: the job moves on and waits on nobody
+  await ok(alice, Go, { job: asked });
+  await until(async () => (await status(alice, asked)) === "complete");
+  expect((await get(alice, asked)).waitsOn).toBeUndefined();
+  expect((await list(alice)).find((j) => j.id === asked)?.waitsOn).toBeUndefined();
+
+  const approval = await work(alice, { title: "Approve", steps: 1, gate: true, ask: "approval" });
+  await until(async () => (await status(alice, approval)) === "waiting");
+  expect((await get(alice, approval)).waitsOn).toBe("approval");
+  // a job that ends while it waits waits on nobody
+  await ok(alice, CancelJob, { job: approval });
+  expect(await get(alice, approval)).toMatchObject({ status: "cancelled" });
+  expect((await get(alice, approval)).waitsOn).toBeUndefined();
+  // a plain wait (a timer, an event no person sends) is not one
+  const plain = await work(alice, { title: "Wait", steps: 1, gate: true });
+  await until(async () => (await status(alice, plain)) === "waiting");
+  expect((await get(alice, plain)).waitsOn).toBeUndefined();
+}, 60_000);
+
 test("a waiting job cancelled ends at once", async () => {
   const { alice, ok, get, list, work, status } = await jobsApp();
   const job = await work(alice, { title: "Wait", gate: true });

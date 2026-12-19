@@ -185,3 +185,25 @@ test("a source is kept under the owner the runtime names, whatever its fragment 
     ["a:r1", "a"],
   ]);
 });
+
+test("a source's job waits on a person as it says: a kind the index knows, and none once ended", async () => {
+  const jobs = [
+    job("r1", "bob", { waitsOn: "request" }),
+    job("r2", "bob", { waitsOn: "approval", status: "complete", ended: 2 }),
+    job("r3", "bob", { waitsOn: "lunch" as never }),
+  ];
+  const { source, tell } = sourceOf("fsm", jobs);
+  const sources = new JobSources();
+  sources.provide(source);
+  const heard: JobEvent[] = [];
+  sources.onChange((e) => heard.push(e));
+  const listed = await sources.list("t", bob);
+  expect(listed.map((j) => [j.id, j.waitsOn])).toEqual([
+    ["fsm:r1", "request"],
+    ["fsm:r2", undefined],
+    ["fsm:r3", undefined],
+  ]);
+  expect((await sources.get("fsm:r1", "t", bob)).waitsOn).toBe("request");
+  tell({ job: { ...(jobs[0] as Own), waitsOn: undefined } });
+  expect(heard[0]?.job.waitsOn).toBeUndefined();
+});
