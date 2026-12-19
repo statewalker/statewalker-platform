@@ -29,17 +29,22 @@ const declarations = (vars: Record<string, string | undefined>): string =>
     .map(([name, value]) => `  --${name}: ${value};\n`)
     .join("");
 
-/** The brand's style sheet: its light tokens, accent and fonts on `:root`, its dark tokens on
- * `.dark`. A name or value that would break out of its declaration is left out. */
+/** The brand's style sheet: its accent and fonts on `:root`, its light tokens on `:root:not(.dark)`
+ * (so the dark theme keeps the page's own value of a token the brand gives only for light), its
+ * dark tokens on `.dark`. A name or value that would break out of its declaration is left out. */
 export function brandCss(brand: Partial<Branding>): string {
   const root = declarations({
-    ...brand.tokens?.light,
     "sw-brand-accent": brand.accent,
     "font-sans": brand.fonts?.sans,
     "font-mono": brand.fonts?.mono,
   });
+  const light = declarations({ ...brand.tokens?.light });
   const dark = declarations({ ...brand.tokens?.dark });
-  return `${root ? `:root {\n${root}}\n` : ""}${dark ? `.dark {\n${dark}}\n` : ""}`;
+  return [
+    root && `:root {\n${root}}\n`,
+    light && `:root:not(.dark) {\n${light}}\n`,
+    dark && `.dark {\n${dark}}\n`,
+  ].join("");
 }
 
 /** Applies the brand `describe()` gave to the document (`base`: the page's build, where its
