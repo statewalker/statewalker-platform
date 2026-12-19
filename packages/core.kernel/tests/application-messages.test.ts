@@ -45,6 +45,10 @@ test("the vault's, consent, access and permission texts are protected", () => {
     "page.permission.ask",
     "permissions.title",
     "page.menu.grantAgain",
+    // a word inside a segment counts too (gate pass 1, H1)
+    "page.menu.lockVault",
+    "explorer.grant",
+    "grant.missing",
   ])
     expect(isProtectedKey(key), key).toBe(true);
   for (const key of ["page.host.browser", "menus.file.title", "page.settings.title"])
