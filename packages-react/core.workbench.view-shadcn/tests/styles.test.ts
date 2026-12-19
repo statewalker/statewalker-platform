@@ -33,3 +33,22 @@ test("it holds the shadcn tokens, light and dark, and the editors' colours", () 
     expect(css).toContain(token);
   expect(css).toContain(".dark {");
 });
+
+// Right-to-left (statewalker/statewalker-root#914): a rich-text list's markers sit in the gutter
+// by a shift along the line, `translateX(-1.65em)`, physical by nature. Under rtl every marker
+// that gets it must get the opposite one, or it is drawn over its item's text (gate pass 1, H2 of
+// statewalker-platform#472).
+test("every rich-text list marker shifted into the gutter is shifted the other way under rtl", () => {
+  const rules = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].map((m) => ({
+    selectors: (m[1] ?? "").split(",").map((s) => s.trim()),
+    body: m[2] ?? "",
+  }));
+  const shifted = rules
+    .filter((r) => r.body.includes("translateX(-1.65em)"))
+    .flatMap((r) => r.selectors);
+  const mirrored = rules
+    .filter((r) => r.body.includes("translateX(1.65em)"))
+    .flatMap((r) => r.selectors);
+  expect(shifted.length).toBeGreaterThan(0);
+  expect(shifted.map((s) => s.replace("::before", ":dir(rtl)::before"))).toEqual(mirrored);
+});
