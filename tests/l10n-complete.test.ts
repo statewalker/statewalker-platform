@@ -74,3 +74,16 @@ test("system.workbench's Arabic, the right-to-left fixture, has every text it as
   const sidecar = readFileSync(join(fragmentFolder("system.workbench.l10n"), "index.ts"), "utf8");
   expect(sidecar).toMatch(/locales: \{[^}]*\bar\b/);
 });
+
+// No platform name on screen (statewalker/statewalker-root#917): the page's texts, in every
+// language the chrome ships, name no platform ("in this tab", not "CellB in this tab").
+test("the page's texts name no platform, in any language", () => {
+  const dir = fragmentFolder("system.workbench.l10n");
+  for (const file of readdirSync(dir).filter((f) => f.endsWith(".json"))) {
+    const texts = JSON.parse(readFileSync(join(dir, file), "utf8")) as Record<string, string>;
+    const named = Object.entries(texts).filter(
+      ([key, text]) => key.startsWith("page.") && /cellb|statewalker/i.test(text),
+    );
+    expect(named, file).toEqual([]);
+  }
+});
