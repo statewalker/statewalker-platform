@@ -32,6 +32,7 @@ import {
   fileIconName,
   Icon,
   Input,
+  inlineKey,
   TreeItem as KitTreeItem,
   PointMenu,
   type PointMenuEntry,
@@ -145,7 +146,8 @@ export function FilesTree(p: ComponentProps) {
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (editing || e.altKey) return;
     const mod = e.ctrlKey || e.metaKey;
-    const k = e.key;
+    // Left and Right swap under right-to-left (statewalker-root#914)
+    const k = inlineKey(e.key, e.currentTarget);
     if (k === "ArrowDown" || k === "ArrowUp")
       act("move", { by: k === "ArrowDown" ? 1 : -1, extend: e.shiftKey });
     else if (k === "PageDown" || k === "PageUp")
@@ -175,7 +177,7 @@ export function FilesTree(p: ComponentProps) {
           label={str(labels.breadcrumb)}
           go={(uri) => act("go", { uri })}
         />
-        <div className="ml-auto flex shrink-0 rounded-md border p-0.5">
+        <div className="ms-auto flex shrink-0 rounded-md border p-0.5">
           {(["tree", "list"] as const).map((m) => (
             <button
               key={m}
@@ -364,8 +366,8 @@ function TreeItem({
   if (kind === "error")
     return (
       <p
-        className="flex h-full items-center gap-1.5 pr-2 text-xs text-destructive"
-        style={{ paddingLeft: `${0.5 + depth * 0.875}rem` }}
+        className="flex h-full items-center gap-1.5 pe-2 text-xs text-destructive"
+        style={{ paddingInlineStart: `${0.5 + depth * 0.875}rem` }}
         role="alert"
         title={str(row.name)}
       >
@@ -410,14 +412,14 @@ function TreeItem({
       aria-current={cursor || undefined}
       title={row.detail ? `${str(row.name)} ${str(row.detail)}` : str(row.name)}
       className={cn(
-        "group flex h-full w-full cursor-default select-none items-center gap-1 rounded-md pr-1 text-left text-sm",
+        "group flex h-full w-full cursor-default select-none items-center gap-1 rounded-md pe-1 text-start text-sm",
         "hover:bg-sidebar-accent max-md:text-base",
         selected && "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
         cursor && "ring-1 ring-inset ring-ring/60",
         row.root && "font-semibold",
         drop.over && "bg-primary/10 ring-1 ring-primary",
       )}
-      style={{ paddingLeft: `${0.25 + depth * 0.875}rem` }}
+      style={{ paddingInlineStart: `${0.25 + depth * 0.875}rem` }}
     >
       {list ? null : (
         <Icon
@@ -441,9 +443,9 @@ function TreeItem({
           {str(row.detail)}
         </span>
       ) : null}
-      <span className="ml-auto flex shrink-0 items-center gap-2 pl-2 text-xs font-normal tabular-nums text-muted-foreground">
-        <span className="w-14 text-right @max-[18rem]:hidden">{str(row.size)}</span>
-        <span className="w-16 text-right @max-[24rem]:hidden">{str(row.modified)}</span>
+      <span className="ms-auto flex shrink-0 items-center gap-2 ps-2 text-xs font-normal tabular-nums text-muted-foreground">
+        <span className="w-14 text-end @max-[18rem]:hidden">{str(row.size)}</span>
+        <span className="w-16 text-end @max-[24rem]:hidden">{str(row.modified)}</span>
         {kind === "up" ? (
           <span className="size-6" />
         ) : (
@@ -475,7 +477,7 @@ function GrantButton({ handle, label }: { handle: string; label: string }) {
     <Button
       size="sm"
       variant="outline"
-      className="ml-1 h-6 shrink-0 px-2 text-xs"
+      className="ms-1 h-6 shrink-0 px-2 text-xs"
       disabled={missing}
       onClick={async (e) => {
         e.stopPropagation();
@@ -519,7 +521,7 @@ function RenameInput({ name, done }: { name: string; done(name?: string): void }
 
 const COLUMNS = [
   { by: "name", label: "Name", className: "flex-1 min-w-0" },
-  { by: "size", label: "Size", className: "w-20 text-right" },
+  { by: "size", label: "Size", className: "w-20 text-end" },
   { by: "modified", label: "Modified", className: "w-36 max-md:hidden" },
   { by: "type", label: "Type", className: "w-32 max-lg:hidden" },
 ] as const;
@@ -634,7 +636,7 @@ export function FilePanel(p: ComponentProps) {
               type="button"
               role="columnheader"
               className={cn(
-                "flex items-center gap-1 text-left hover:text-foreground",
+                "flex items-center gap-1 text-start hover:text-foreground",
                 c.className,
                 c.by === "size" && "justify-end",
               )}
@@ -762,7 +764,7 @@ function PanelRow({
         <Icon name={row.kind === "up" ? "arrow-up" : folder ? "folder" : fileIconName(row.name)} />
         <span className="truncate">{row.name}</span>
       </span>
-      <span className="w-20 text-right text-xs text-muted-foreground tabular-nums">{row.size}</span>
+      <span className="w-20 text-end text-xs text-muted-foreground tabular-nums">{row.size}</span>
       <span className="w-36 text-xs text-muted-foreground tabular-nums max-md:hidden">
         {row.modified}
       </span>
