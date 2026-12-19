@@ -7,7 +7,8 @@
 //                    its status the run's (`running`; `completed` → `complete`, `failed` →
 //                    `errored`, `cancelled` and `terminated` → `cancelled`), as the run's view
 //                    shows it; its log the run's history, a line per entry as the debugger's
-//                    History panel lists it.
+//                    History panel lists it; it waits on a person (`waitsOn: "request"`) while
+//                    it has an open request (requests.ts).
 //   who              the index's rules (the starter and admins see and cancel; an agent cancels
 //                    only its own), after the fragment's: a run a path rule hides from the caller
 //                    is not theirs to see (members.ts), and each read is the caller's own.
@@ -57,6 +58,7 @@ export function runAsJob(r: RunJob): Job {
     starter: r.owner,
     ...(r.agent ? { agent: r.agent } : {}),
     status,
+    ...(r.waitsOn && !jobEnded(status) ? { waitsOn: r.waitsOn } : {}),
     created,
     updated: r.endedAt ?? created,
     ...(jobEnded(status) ? { ended: r.endedAt ?? created } : {}),
@@ -88,17 +90,19 @@ export function startJobs(scope: CommandScope, f: Link): (() => void) | undefine
   if (!workspace.registry.has(Jobs.id)) return undefined;
   const server = () => serverOf(f, workspace);
   const listeners = new Set<(event: { job: Job; ended?: boolean }) => void>();
-  /** Each run's status as last told; undefined until first read (what was there is not news). */
-  let known: Map<string, JobStatus> | undefined;
+  /** Each run's status and wait as last told; undefined until first read (what was there is not
+   * news). */
+  let known: Map<string, { status: JobStatus; waitsOn?: string }> | undefined;
   const observe = (runs: RunJob[]) => {
     const first = known === undefined;
-    const before = known ?? new Map<string, JobStatus>();
-    known = new Map(runs.map((r) => [r.run, jobStatus(r.status)]));
+    const before = known ?? new Map<string, { status: JobStatus; waitsOn?: string }>();
+    const told = (r: RunJob) => ({ status: jobStatus(r.status), waitsOn: runAsJob(r).waitsOn });
+    known = new Map(runs.map((r) => [r.run, told(r)]));
     if (first) return;
     for (const r of runs) {
-      const was = before.get(r.run);
+      const was = before.get(r.run)?.status;
       const now = jobStatus(r.status);
-      if (was === now) continue;
+      if (was === now && before.get(r.run)?.waitsOn === told(r).waitsOn) continue;
       const event = {
         job: runAsJob(r),
         ...(jobEnded(now) && (was === undefined || !jobEnded(was)) ? { ended: true } : {}),

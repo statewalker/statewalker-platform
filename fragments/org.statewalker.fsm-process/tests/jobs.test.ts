@@ -95,6 +95,35 @@ test("a member's run is their job: its status and log as the fragment's views sh
   expect(runs.status).toBe("completed");
 }, 60_000);
 
+test("a run with an open request waits on a person, in the list, the job and the Jobs view", async () => {
+  const { alice, bob, ok, connect, list, get, review, job } = await jobsApp();
+  const b = new Subscriber("bob", await connect(bob));
+  const { surfaceId } = await ok<{ surfaceId: string }>(bob, ShowJobs);
+  await b.until(() => Array.isArray(b.model(surfaceId)?.jobs));
+  const r = await review(bob);
+  // the review asks its owner "approved?": an open request, addressed to bob
+  expect((await list(bob)).find((j) => j.id === job(r))).toMatchObject({
+    status: "running",
+    waitsOn: "request",
+  });
+  expect((await list(alice)).find((j) => j.id === job(r))?.waitsOn).toBe("request");
+  expect(await get(bob, job(r))).toMatchObject({ waitsOn: "request" });
+  // the Jobs view, read again as its panel does once stale, shows it
+  await b.until(async () => {
+    await b.act(surfaceId, "refresh");
+    return b.model(surfaceId).jobs.find((j: Json) => j.id === job(r))?.waitsOn === "request";
+  });
+
+  // answered: the run moves on and waits on nobody
+  const stale = b.model(surfaceId).stale ?? 0;
+  await ok(bob, AnswerRequest, { run: r, key: "approved", value: true });
+  await b.until(() => (b.model(surfaceId).stale ?? 0) > stale);
+  const done = await get(bob, job(r));
+  expect(done.status).toBe("complete");
+  expect(done.waitsOn).toBeUndefined();
+  expect((await list(bob)).find((j) => j.id === job(r))?.waitsOn).toBeUndefined();
+}, 60_000);
+
 test("a run is cancelled from the Jobs views through the engine, by its starter or an admin", async () => {
   const { alice, bob, carol, ok, run, connect, get, review, job } = await jobsApp();
   const bobs = await review(bob, "Bob's");
