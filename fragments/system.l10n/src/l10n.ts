@@ -2,13 +2,15 @@
 // from the registry's bundles. Resolution after system.l10n (its README, "Resolution"): for each
 // locale of the language's chain (`fr-CA`, then `fr`, then the default `en`), the namespace's own
 // bundles (its fragment's and its sidecars'), then language packs' (another fragment's bundle
-// naming this namespace); then the
-// inline English; the owner's
-// text always wins over a pack's. Plurals (not in system.l10n): with a numeric `count`, the key's
+// naming this namespace); then the inline English. The owner's text always wins over a pack's, and
+// the application's messages (`Application.messages`, statewalker-root#916) over the owner's. A
+// protected text (core.kernel's `isProtectedKey`: the vault's, consent, access, permissions) is
+// translated, never reworded: in the default locale only the fragment's own text and its
+// multi-locale sidecar's count, in another neither the application's messages. Plurals (not in system.l10n): with a numeric `count`, the key's
 // `Intl.PluralRules` form comes first (`items.few`: "{count} элемента").
 
 import type { Assets, Bundle, Workspace } from "@statewalker/core.kernel";
-import { Settings } from "@statewalker/core.kernel";
+import { isProtectedKey, Settings } from "@statewalker/core.kernel";
 import {
   DEFAULT_LOCALE,
   type L10nApi,
@@ -35,7 +37,12 @@ export function translator(bundles: readonly Bundle[], namespace: string, locale
     const owned = here.filter((b) => b.owner).sort((a, b) => (b.rank ?? 0) - (a.rank ?? 0));
     return [...owned, ...here.filter((b) => !b.owner)];
   });
-  const find = (key: string) => tiers.find((b) => key in b.messages)?.messages[key];
+  // a protected text: translated (the owner's texts, a pack's in another language), never
+  // reworded (the application's, or in the default locale a single-locale sidecar's or a pack's)
+  const rewords = (b: Bundle) =>
+    b.application || (same(b.locale, DEFAULT_LOCALE) && (!b.owner || (b.rank ?? 0) >= 2));
+  const find = (key: string) =>
+    tiers.find((b) => key in b.messages && !(isProtectedKey(key) && rewords(b)))?.messages[key];
   const plural = new Intl.PluralRules(locale);
   // with a numeric `count`, `key.one` / `key.few` / `key.many` / `key.other` first
   const t = (key: string, english: string, params?: MessageParams) => {
