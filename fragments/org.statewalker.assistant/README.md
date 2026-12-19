@@ -30,8 +30,8 @@ An agent session for each member of a runtime, with a Chat view: the agent's too
 
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
-| `runtime/agent-gate` | workspace | any |  |
 | `org.statewalker.assistant/turn-streams` | workspace | any |  |
+| `runtime/agent-gate` | workspace | any |  |
 
 **Settings**
 
