@@ -78,6 +78,11 @@ test("an image opens in its viewer: its size, and the image by its uri, never it
   expect(tab.components(surfaceId)).toContainEqual(
     expect.objectContaining({ id: "image", component: IMAGE_VIEWER }),
   );
+  // a write to the file is a new revision: the page reads it again (gate pass 1, H1)
+  const rev = model.rev;
+  expect(typeof rev).toBe("string");
+  await run(WriteFile, { uri: PIC, base64: PNG.replace(/gg==$/, "gA==") });
+  await tab.until(() => tab.model(surfaceId)?.rev !== rev);
 }, 60_000);
 
 test("a stranger opens no image", async () => {

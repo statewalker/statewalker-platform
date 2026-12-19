@@ -30,7 +30,7 @@ Opens image files (PNG, JPEG, GIF and WebP) in a viewer that shows the image and
 - `resource+thumb://<project>/<path>?w=128` (`ThumbView`): a PNG decoded, scaled to that width and encoded as a JPEG (`image/jpeg`). A JPEG, GIF or WebP is not decoded: its thumbnail is the text `"<FORMAT> image"`. The PNG decoder handles 8-bit, non-interlaced PNGs and refuses others by name.
 - The viewer (the view type `org.statewalker.image/viewer`, the resource's editor): the file's path as its title, "PNG image, 4 × 2", and the image itself, named by its `uri` (with its `mime`), never its bytes: values on the wire stay small, and large content travels by reference (statewalker-root#907, ADR surface-data-and-editor-races decision 2). It is what system.files' `OpenResource` opens for an image.
 - Each view checks the caller's rights on the file through system.files: a stranger opens nothing.
-- The client half (`client/client.tsx`) defines `ImageViewer`: it reads the image's bytes through the runtime's content route, as the page's member, and shows them from a blob URL, as org.statewalker.pdf does. While it reads it says "Loading the image…"; a read that fails or finds nothing says "The image could not be read." Both texts come translated in the view's `labels` (de, fr, ru in `org.statewalker.image.l10n`).
+- The client half (`client/client.tsx`) defines `ImageViewer`: it reads the image's bytes through the runtime's content route, as the page's member, and shows them from a blob URL, as org.statewalker.pdf does. The view's `rev`, a hash of the bytes, changes when the file does, so the page reads it again; a stand-in that is not an image a browser draws has no `uri`, and draws nothing. While it reads it says "Loading the image…"; a read that fails or finds nothing says "The image could not be read." Both texts come translated in the view's `labels` (de, fr, ru in `org.statewalker.image.l10n`).
 
 ## Requires
 
@@ -61,8 +61,8 @@ An application includes it by listing `org.statewalker.image` in its `Applicatio
 ## Test
 
 - `tests/contract.test.ts`: the fragment's id is its api's `ID`; any client half and assets it declares are in the package.
-- `tests/app.test.ts`, on its own test application (`system.l10n`, `system.workbench`, `system.files` and the fragment, Node): a PNG's metadata and its JPEG thumbnail as renditions, and a text stand-in ("PNG 1024x768") described; an image opens in its viewer with its size and its `uri`, no bytes in its model; a stranger opens no image.
-- `tests/client.test.tsx` (jsdom): the fragment declares `ImageViewer` and its client half registers it; the viewer reads the image through the content route and shows it from a blob URL, revoked when it goes; a read that fails says so.
+- `tests/app.test.ts`, on its own test application (`system.l10n`, `system.workbench`, `system.files` and the fragment, Node): a PNG's metadata and its JPEG thumbnail as renditions, and a text stand-in ("PNG 1024x768") described; an image opens in its viewer with its size and its `uri`, no bytes in its model, and a write to the file gives it a new `rev`; a stranger opens no image.
+- `tests/client.test.tsx` (jsdom): the fragment declares `ImageViewer` and its client half registers it; the viewer reads the image through the content route and shows it from a blob URL, revoked when it goes; a new `rev` of the same file is read again; a stand-in with no image draws nothing; a read that fails says so.
 - The viewer and the thumbnail also run in `apps/files/tests`.
 
 ## Layer

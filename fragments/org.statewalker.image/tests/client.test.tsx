@@ -6,7 +6,7 @@
 
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { activate, ImageViewer, start } from "../client/client.js";
 import { IMAGE_VIEWER } from "../src/api.js";
@@ -58,4 +58,32 @@ test("a read that fails, or finds no bytes, says so", async () => {
   render(<ImageViewer {...propsFor({ uri: PIC, mime: "image/png", title: "pic.png", labels })} />);
   expect((await screen.findByRole("alert")).textContent).toContain("Illisible.");
   expect(screen.queryByRole("img")).toBeNull();
+});
+
+test("a new revision of the same file is read again, and the old blob URL revoked (gate pass 1, H1)", async () => {
+  let n = 0;
+  const read = vi.fn(async () => new Uint8Array([0x89, 0x50, 0x4e, 0x47, n]));
+  start({ content: { read, write: vi.fn() } } as never);
+  const createObjectURL = vi.fn(() => `blob:pic-${++n}`);
+  const revokeObjectURL = vi.fn();
+  Object.assign(URL, { createObjectURL, revokeObjectURL });
+  const model = { uri: PIC, mime: "image/png", title: "pic.png", labels, rev: "a" };
+  const view = render(<ImageViewer {...propsFor(model)} />);
+  expect((await screen.findByRole("img")).getAttribute("src")).toBe("blob:pic-1");
+  view.rerender(<ImageViewer {...propsFor({ ...model, rev: "b" })} />);
+  await waitFor(() => expect(screen.getByRole("img").getAttribute("src")).toBe("blob:pic-2"));
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(revokeObjectURL).toHaveBeenCalledWith("blob:pic-1");
+});
+
+test("a stand-in with no image to show draws nothing, never a loading text (gate pass 1, H2)", async () => {
+  const read = vi.fn();
+  start({ content: { read, write: vi.fn() } } as never);
+  const view = render(
+    <ImageViewer {...propsFor({ uri: "", mime: "", title: "big.png", labels })} />,
+  );
+  expect(screen.queryByRole("status")).toBeNull();
+  expect(screen.queryByRole("img")).toBeNull();
+  expect(read).not.toHaveBeenCalled();
+  view.unmount();
 });

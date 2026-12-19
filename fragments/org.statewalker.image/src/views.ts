@@ -63,6 +63,13 @@ const meta = (resource: Resource) =>
     return { format: f, width: Number(w), height: Number(h) };
   });
 
+/** A short revision of the bytes (FNV-1a and the length): what changes when the file does. */
+function revisionOf(bytes: Uint8Array): string {
+  let h = 0x811c9dc5;
+  for (const b of bytes) h = Math.imul(h ^ b, 0x01000193);
+  return `${(h >>> 0).toString(16)}-${bytes.length}`;
+}
+
 /** The viewer's image: the client half's component, reading the view's `uri`. */
 const imageViewer = (id: string): Component => ({ id, component: IMAGE_VIEWER });
 
@@ -110,11 +117,12 @@ export const views = () => [
   }),
   viewType({
     type: VIEWER,
-    data: ["title", "info", "uri", "mime", "thumb", "labels"],
+    data: ["title", "info", "uri", "mime", "rev", "thumb", "labels"],
     async load(object, { workspace }) {
       const resource = workspace.resource(object.params.uri);
       const m = await meta(resource);
-      const real = formatOf((await resource.require(FileContent).bytes()) ?? new Uint8Array());
+      const bytes = (await resource.require(FileContent).bytes()) ?? new Uint8Array();
+      const real = formatOf(bytes);
       object.data.title = resource.path;
       const t = await workspace.require(L10n).translator(IMAGE);
       // the sizes as strings: a pixel count is not grouped ("1024", never "1,024")
@@ -128,6 +136,8 @@ export const views = () => [
       // by reference: the page reads the bytes through the content route
       object.data.uri = real ? resource.uri : "";
       object.data.mime = real ? resource.mime : "";
+      // the bytes' revision: a new one makes the page read them again (the uri stays the same)
+      object.data.rev = real ? revisionOf(bytes) : "";
       object.data.labels = {
         "viewer.loading": t("viewer.loading", "Loading the image…"),
         "viewer.failed": t("viewer.failed", "The image could not be read."),
