@@ -491,7 +491,7 @@ export function Toolbar({ end }: { end?: ReactNode }) {
           {code && <InsertButton schemaType={code} label={schemaTitle(code, "block")} />}
           {rule && <InsertButton schemaType={rule} label={schemaTitle(rule, "block")} />}
         </ToolbarGroup>
-        {end && <ToolbarGroup className="ml-auto gap-1">{end}</ToolbarGroup>}
+        {end && <ToolbarGroup className="ms-auto gap-1">{end}</ToolbarGroup>}
       </ToolbarRow>
       {code && <CodeBlockStrip schemaType={code} />}
     </>
