@@ -16,6 +16,41 @@ export interface LayoutView {
   zone?: "main" | "side" | "aside";
 }
 
+/**
+ * An application's brand (statewalker-root ADR rtl-and-white-labelling, decision 5): the
+ * application's own, never a fragment's. Its page applies it from `describe()`: the title in the
+ * header and the tab, the logo (else the accent) beside it, the favicon, the tokens as CSS
+ * variables on `:root` (light) and `.dark`, and the fonts. A file it names (`logo`, `favicon`,
+ * `fonts.stylesheets`) is a URL relative to the page's build, where the application's
+ * `web/assets/` is copied (`assets/logo.svg`), or an absolute or `data:` URL.
+ */
+export interface Branding {
+  /** The application's name, in the header and the tab's title. */
+  title: string;
+  /** Its colour (any CSS colour): the mark before the title when there is no logo, and
+   * `--sw-brand-accent` on the page. */
+  accent: string;
+  /** Its logo, before the title: one file, or one per theme. */
+  logo?: string | { light: string; dark: string };
+  /** The tab's icon. */
+  favicon?: string;
+  /** shadcn/ui tokens by name, without the dashes (`primary`, `sidebar`, `radius`), each a CSS
+   * value: `light` on `:root`, `dark` on `.dark`. They win over the page's own. */
+  tokens?: { light: BrandTokens; dark: BrandTokens };
+  fonts?: BrandFonts;
+}
+
+/** shadcn/ui token name (`primary`, `sidebar-foreground`) -> CSS value (`oklch(0.5 0.1 180)`). */
+export type BrandTokens = Record<string, string>;
+
+/** A brand's fonts: the families as CSS `font-family` lists (`--font-sans`, `--font-mono`), and
+ * the stylesheets that load them (their `@font-face` rules), relative to the page's build. */
+export interface BrandFonts {
+  sans?: string;
+  mono?: string;
+  stylesheets?: string[];
+}
+
 export interface Application {
   id: string;
   version: string;
@@ -24,7 +59,8 @@ export interface Application {
   fragments: string[];
   /** The features it includes: each brings its fragments and features (`Feature.includes`). */
   features?: string[];
-  branding?: Record<string, string>;
+  /** Its brand, which its page applies (statewalker/statewalker-root#915). */
+  branding?: Branding;
   /** Application-level setting defaults, "<fragment-id>/<key>" -> value. */
   settings?: Record<string, unknown>;
   /** Its initial layout: the views its page opens when it starts, in this order. A view whose
