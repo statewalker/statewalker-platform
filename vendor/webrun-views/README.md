@@ -1,9 +1,9 @@
 # The views layer, pinned until its next release
 
-`webrun-views-0.3.0-8a63cff.tgz` and `webrun-views-react-0.5.0-8a63cff.tgz` are
+`webrun-views-0.3.0-82b35b2.tgz` and `webrun-views-react-0.5.0-82b35b2.tgz` are
 `@statewalker/webrun-views` and `@statewalker/webrun-views-react` packed from
 [webrun-views](https://github.com/statewalker/webrun-views) at commit
-`8a63cff2610d6c50080f76d0a3ce4fba9c613d4a` (main, 2026-12-19). That commit carries two changes
+`82b35b2478a9dbf37565f73ded2b1c45bea12baf` (main, 2026-12-19). That commit carries two changes
 not yet on npm (releases are postponed):
 
 - statewalker/webrun-views#26: a write re-renders only the components bound to it, not the whole

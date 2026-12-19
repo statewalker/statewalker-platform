@@ -357,8 +357,8 @@ overrides:
   '@cloudflare/sandbox>zod': ^4.6.6
   '@statewalker/fsm.process': file:vendor/statewalker-fsm/fsm.process-0.0.0-cbb5e06.tgz
   '@statewalker/cellb': file:vendor/cellb/cellb-0.29.0-7ab9010.tgz
-  '@statewalker/webrun-views': file:vendor/webrun-views/webrun-views-0.3.0-8a63cff.tgz
-  '@statewalker/webrun-views-react': file:vendor/webrun-views/webrun-views-react-0.5.0-8a63cff.tgz
+  '@statewalker/webrun-views': file:vendor/webrun-views/webrun-views-0.3.0-82b35b2.tgz
+  '@statewalker/webrun-views-react': file:vendor/webrun-views/webrun-views-react-0.5.0-82b35b2.tgz
 
 importers:
 
@@ -1606,11 +1606,11 @@ importers:
         specifier: 'catalog:'
         version: 0.3.1
       '@statewalker/webrun-views':
-        specifier: file:../../vendor/webrun-views/webrun-views-0.3.0-8a63cff.tgz
-        version: file:vendor/webrun-views/webrun-views-0.3.0-8a63cff.tgz
+        specifier: file:../../vendor/webrun-views/webrun-views-0.3.0-82b35b2.tgz
+        version: file:vendor/webrun-views/webrun-views-0.3.0-82b35b2.tgz
       '@statewalker/webrun-views-react':
-        specifier: file:../../vendor/webrun-views/webrun-views-react-0.5.0-8a63cff.tgz
-        version: file:vendor/webrun-views/webrun-views-react-0.5.0-8a63cff.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: file:../../vendor/webrun-views/webrun-views-react-0.5.0-82b35b2.tgz
+        version: file:vendor/webrun-views/webrun-views-react-0.5.0-82b35b2.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@sqlite.org/sqlite-wasm':
         specifier: 'catalog:'
@@ -2156,11 +2156,11 @@ importers:
         specifier: workspace:^
         version: link:../../packages-react/ui.view.shadcn
       '@statewalker/webrun-views':
-        specifier: file:../../vendor/webrun-views/webrun-views-0.3.0-8a63cff.tgz
-        version: file:vendor/webrun-views/webrun-views-0.3.0-8a63cff.tgz
+        specifier: file:../../vendor/webrun-views/webrun-views-0.3.0-82b35b2.tgz
+        version: file:vendor/webrun-views/webrun-views-0.3.0-82b35b2.tgz
       '@statewalker/webrun-views-react':
-        specifier: file:../../vendor/webrun-views/webrun-views-react-0.5.0-8a63cff.tgz
-        version: file:vendor/webrun-views/webrun-views-react-0.5.0-8a63cff.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: file:../../vendor/webrun-views/webrun-views-react-0.5.0-82b35b2.tgz
+        version: file:vendor/webrun-views/webrun-views-react-0.5.0-82b35b2.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@statewalker/core.app-runtime':
         specifier: workspace:^
@@ -2272,11 +2272,11 @@ importers:
         specifier: 'catalog:'
         version: 0.3.1
       '@statewalker/webrun-views':
-        specifier: file:../../vendor/webrun-views/webrun-views-0.3.0-8a63cff.tgz
-        version: file:vendor/webrun-views/webrun-views-0.3.0-8a63cff.tgz
+        specifier: file:../../vendor/webrun-views/webrun-views-0.3.0-82b35b2.tgz
+        version: file:vendor/webrun-views/webrun-views-0.3.0-82b35b2.tgz
       '@statewalker/webrun-views-react':
-        specifier: file:../../vendor/webrun-views/webrun-views-react-0.5.0-8a63cff.tgz
-        version: file:vendor/webrun-views/webrun-views-react-0.5.0-8a63cff.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: file:../../vendor/webrun-views/webrun-views-react-0.5.0-82b35b2.tgz
+        version: file:vendor/webrun-views/webrun-views-react-0.5.0-82b35b2.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       fflate:
         specifier: 'catalog:'
         version: 0.8.4
@@ -2477,11 +2477,11 @@ importers:
         specifier: workspace:^
         version: link:../../packages-react/ui.view.shadcn
       '@statewalker/webrun-views':
-        specifier: file:../../vendor/webrun-views/webrun-views-0.3.0-8a63cff.tgz
-        version: file:vendor/webrun-views/webrun-views-0.3.0-8a63cff.tgz
+        specifier: file:../../vendor/webrun-views/webrun-views-0.3.0-82b35b2.tgz
+        version: file:vendor/webrun-views/webrun-views-0.3.0-82b35b2.tgz
       '@statewalker/webrun-views-react':
-        specifier: file:../../vendor/webrun-views/webrun-views-react-0.5.0-8a63cff.tgz
-        version: file:vendor/webrun-views/webrun-views-react-0.5.0-8a63cff.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: file:../../vendor/webrun-views/webrun-views-react-0.5.0-82b35b2.tgz
+        version: file:vendor/webrun-views/webrun-views-react-0.5.0-82b35b2.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@sqlite.org/sqlite-wasm':
         specifier: 'catalog:'
@@ -2635,11 +2635,11 @@ importers:
         specifier: 'catalog:'
         version: 0.3.1
       '@statewalker/webrun-views':
-        specifier: file:../../vendor/webrun-views/webrun-views-0.3.0-8a63cff.tgz
-        version: file:vendor/webrun-views/webrun-views-0.3.0-8a63cff.tgz
+        specifier: file:../../vendor/webrun-views/webrun-views-0.3.0-82b35b2.tgz
+        version: file:vendor/webrun-views/webrun-views-0.3.0-82b35b2.tgz
       '@statewalker/webrun-views-react':
-        specifier: file:../../vendor/webrun-views/webrun-views-react-0.5.0-8a63cff.tgz
-        version: file:vendor/webrun-views/webrun-views-react-0.5.0-8a63cff.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: file:../../vendor/webrun-views/webrun-views-react-0.5.0-82b35b2.tgz
+        version: file:vendor/webrun-views/webrun-views-react-0.5.0-82b35b2.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@statewalker/core.app-runtime':
         specifier: workspace:^
@@ -2989,11 +2989,11 @@ importers:
         specifier: workspace:^
         version: link:../../packages-react/ui.view.shadcn
       '@statewalker/webrun-views':
-        specifier: file:../../vendor/webrun-views/webrun-views-0.3.0-8a63cff.tgz
-        version: file:vendor/webrun-views/webrun-views-0.3.0-8a63cff.tgz
+        specifier: file:../../vendor/webrun-views/webrun-views-0.3.0-82b35b2.tgz
+        version: file:vendor/webrun-views/webrun-views-0.3.0-82b35b2.tgz
       '@statewalker/webrun-views-react':
-        specifier: file:../../vendor/webrun-views/webrun-views-react-0.5.0-8a63cff.tgz
-        version: file:vendor/webrun-views/webrun-views-react-0.5.0-8a63cff.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: file:../../vendor/webrun-views/webrun-views-react-0.5.0-82b35b2.tgz
+        version: file:vendor/webrun-views/webrun-views-react-0.5.0-82b35b2.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@codemirror/view':
         specifier: 'catalog:'
@@ -3207,11 +3207,11 @@ importers:
         specifier: 'catalog:'
         version: 0.4.0
       '@statewalker/webrun-views':
-        specifier: file:../../vendor/webrun-views/webrun-views-0.3.0-8a63cff.tgz
-        version: file:vendor/webrun-views/webrun-views-0.3.0-8a63cff.tgz
+        specifier: file:../../vendor/webrun-views/webrun-views-0.3.0-82b35b2.tgz
+        version: file:vendor/webrun-views/webrun-views-0.3.0-82b35b2.tgz
       '@statewalker/webrun-views-react':
-        specifier: file:../../vendor/webrun-views/webrun-views-react-0.5.0-8a63cff.tgz
-        version: file:vendor/webrun-views/webrun-views-react-0.5.0-8a63cff.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: file:../../vendor/webrun-views/webrun-views-react-0.5.0-82b35b2.tgz
+        version: file:vendor/webrun-views/webrun-views-react-0.5.0-82b35b2.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       idb-keyval:
         specifier: 'catalog:'
         version: 6.3.0
@@ -3445,11 +3445,11 @@ importers:
         specifier: workspace:^
         version: link:../../packages-react/ui.view.shadcn
       '@statewalker/webrun-views':
-        specifier: file:../../vendor/webrun-views/webrun-views-0.3.0-8a63cff.tgz
-        version: file:vendor/webrun-views/webrun-views-0.3.0-8a63cff.tgz
+        specifier: file:../../vendor/webrun-views/webrun-views-0.3.0-82b35b2.tgz
+        version: file:vendor/webrun-views/webrun-views-0.3.0-82b35b2.tgz
       '@statewalker/webrun-views-react':
-        specifier: file:../../vendor/webrun-views/webrun-views-react-0.5.0-8a63cff.tgz
-        version: file:vendor/webrun-views/webrun-views-react-0.5.0-8a63cff.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: file:../../vendor/webrun-views/webrun-views-react-0.5.0-82b35b2.tgz
+        version: file:vendor/webrun-views/webrun-views-react-0.5.0-82b35b2.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@statewalker/core.app-runtime':
         specifier: workspace:^
@@ -3564,11 +3564,11 @@ importers:
         specifier: 'catalog:'
         version: 0.12.1
       '@statewalker/webrun-views':
-        specifier: file:../../vendor/webrun-views/webrun-views-0.3.0-8a63cff.tgz
-        version: file:vendor/webrun-views/webrun-views-0.3.0-8a63cff.tgz
+        specifier: file:../../vendor/webrun-views/webrun-views-0.3.0-82b35b2.tgz
+        version: file:vendor/webrun-views/webrun-views-0.3.0-82b35b2.tgz
       '@statewalker/webrun-views-react':
-        specifier: file:../../vendor/webrun-views/webrun-views-react-0.5.0-8a63cff.tgz
-        version: file:vendor/webrun-views/webrun-views-react-0.5.0-8a63cff.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: file:../../vendor/webrun-views/webrun-views-react-0.5.0-82b35b2.tgz
+        version: file:vendor/webrun-views/webrun-views-react-0.5.0-82b35b2.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@statewalker/core.access':
         specifier: workspace:^
@@ -3658,11 +3658,11 @@ importers:
         specifier: 'catalog:'
         version: 0.12.1
       '@statewalker/webrun-views':
-        specifier: file:../../vendor/webrun-views/webrun-views-0.3.0-8a63cff.tgz
-        version: file:vendor/webrun-views/webrun-views-0.3.0-8a63cff.tgz
+        specifier: file:../../vendor/webrun-views/webrun-views-0.3.0-82b35b2.tgz
+        version: file:vendor/webrun-views/webrun-views-0.3.0-82b35b2.tgz
       '@statewalker/webrun-views-react':
-        specifier: file:../../vendor/webrun-views/webrun-views-react-0.5.0-8a63cff.tgz
-        version: file:vendor/webrun-views/webrun-views-react-0.5.0-8a63cff.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: file:../../vendor/webrun-views/webrun-views-react-0.5.0-82b35b2.tgz
+        version: file:vendor/webrun-views/webrun-views-react-0.5.0-82b35b2.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@sqlite.org/sqlite-wasm':
         specifier: 'catalog:'
@@ -3937,11 +3937,11 @@ importers:
         specifier: 'catalog:'
         version: 0.12.1
       '@statewalker/webrun-views':
-        specifier: file:../../vendor/webrun-views/webrun-views-0.3.0-8a63cff.tgz
-        version: file:vendor/webrun-views/webrun-views-0.3.0-8a63cff.tgz
+        specifier: file:../../vendor/webrun-views/webrun-views-0.3.0-82b35b2.tgz
+        version: file:vendor/webrun-views/webrun-views-0.3.0-82b35b2.tgz
       '@statewalker/webrun-views-react':
-        specifier: file:../../vendor/webrun-views/webrun-views-react-0.5.0-8a63cff.tgz
-        version: file:vendor/webrun-views/webrun-views-react-0.5.0-8a63cff.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: file:../../vendor/webrun-views/webrun-views-react-0.5.0-82b35b2.tgz
+        version: file:vendor/webrun-views/webrun-views-react-0.5.0-82b35b2.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@sqlite.org/sqlite-wasm':
         specifier: 'catalog:'
@@ -4080,8 +4080,8 @@ importers:
         specifier: 'catalog:'
         version: 0.12.1
       '@statewalker/webrun-views-react':
-        specifier: file:../../vendor/webrun-views/webrun-views-react-0.5.0-8a63cff.tgz
-        version: file:vendor/webrun-views/webrun-views-react-0.5.0-8a63cff.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: file:../../vendor/webrun-views/webrun-views-react-0.5.0-82b35b2.tgz
+        version: file:vendor/webrun-views/webrun-views-react-0.5.0-82b35b2.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@statewalker/core.app-runtime':
         specifier: workspace:^
@@ -4270,8 +4270,8 @@ importers:
         specifier: workspace:^
         version: link:../../packages-react/ui.view.shadcn
       '@statewalker/webrun-views-react':
-        specifier: file:../../vendor/webrun-views/webrun-views-react-0.5.0-8a63cff.tgz
-        version: file:vendor/webrun-views/webrun-views-react-0.5.0-8a63cff.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: file:../../vendor/webrun-views/webrun-views-react-0.5.0-82b35b2.tgz
+        version: file:vendor/webrun-views/webrun-views-react-0.5.0-82b35b2.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@statewalker/core.access':
         specifier: workspace:^
@@ -4283,8 +4283,8 @@ importers:
         specifier: workspace:^
         version: link:../../packages/core.host.node
       '@statewalker/webrun-views':
-        specifier: file:../../vendor/webrun-views/webrun-views-0.3.0-8a63cff.tgz
-        version: file:vendor/webrun-views/webrun-views-0.3.0-8a63cff.tgz
+        specifier: file:../../vendor/webrun-views/webrun-views-0.3.0-82b35b2.tgz
+        version: file:vendor/webrun-views/webrun-views-0.3.0-82b35b2.tgz
       '@testing-library/react':
         specifier: 'catalog:'
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -4585,11 +4585,11 @@ importers:
         specifier: workspace:^
         version: link:../ui.view.shadcn
       '@statewalker/webrun-views':
-        specifier: file:../../vendor/webrun-views/webrun-views-0.3.0-8a63cff.tgz
-        version: file:vendor/webrun-views/webrun-views-0.3.0-8a63cff.tgz
+        specifier: file:../../vendor/webrun-views/webrun-views-0.3.0-82b35b2.tgz
+        version: file:vendor/webrun-views/webrun-views-0.3.0-82b35b2.tgz
       '@statewalker/webrun-views-react':
-        specifier: file:../../vendor/webrun-views/webrun-views-react-0.5.0-8a63cff.tgz
-        version: file:vendor/webrun-views/webrun-views-react-0.5.0-8a63cff.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: file:../../vendor/webrun-views/webrun-views-react-0.5.0-82b35b2.tgz
+        version: file:vendor/webrun-views/webrun-views-react-0.5.0-82b35b2.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       dockview-react:
         specifier: 'catalog:'
         version: 8.9.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -4747,8 +4747,8 @@ importers:
         specifier: 'catalog:'
         version: 0.13.3
       '@statewalker/webrun-views':
-        specifier: file:../../vendor/webrun-views/webrun-views-0.3.0-8a63cff.tgz
-        version: file:vendor/webrun-views/webrun-views-0.3.0-8a63cff.tgz
+        specifier: file:../../vendor/webrun-views/webrun-views-0.3.0-82b35b2.tgz
+        version: file:vendor/webrun-views/webrun-views-0.3.0-82b35b2.tgz
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -4966,8 +4966,8 @@ importers:
         specifier: 'catalog:'
         version: 0.12.1
       '@statewalker/webrun-views':
-        specifier: file:../../vendor/webrun-views/webrun-views-0.3.0-8a63cff.tgz
-        version: file:vendor/webrun-views/webrun-views-0.3.0-8a63cff.tgz
+        specifier: file:../../vendor/webrun-views/webrun-views-0.3.0-82b35b2.tgz
+        version: file:vendor/webrun-views/webrun-views-0.3.0-82b35b2.tgz
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -8631,14 +8631,14 @@ packages:
   '@statewalker/webrun-streams@0.7.0':
     resolution: {integrity: sha512-+EDRDhE5i41m1ZQmuY0jZDUxyaL7XxYOuTW8/B+tlKEZnf8p6r4VuobGS6m/Qidr+ElonXrDlAPRe21DoH9LBA==}
 
-  '@statewalker/webrun-views-react@file:vendor/webrun-views/webrun-views-react-0.5.0-8a63cff.tgz':
-    resolution: {integrity: sha512-fJ7GS8sMuzMaGpT/l+VAu+eqPJNsuqYvTzM3Pv0a6yOXEqqgUyHG2RCJ95lfldqE1GCR79RfEqGr8yrLzCtMRw==, tarball: file:vendor/webrun-views/webrun-views-react-0.5.0-8a63cff.tgz}
+  '@statewalker/webrun-views-react@file:vendor/webrun-views/webrun-views-react-0.5.0-82b35b2.tgz':
+    resolution: {integrity: sha512-fJ7GS8sMuzMaGpT/l+VAu+eqPJNsuqYvTzM3Pv0a6yOXEqqgUyHG2RCJ95lfldqE1GCR79RfEqGr8yrLzCtMRw==, tarball: file:vendor/webrun-views/webrun-views-react-0.5.0-82b35b2.tgz}
     version: 0.5.0
     peerDependencies:
       react: ^19.0.0
 
-  '@statewalker/webrun-views@file:vendor/webrun-views/webrun-views-0.3.0-8a63cff.tgz':
-    resolution: {integrity: sha512-E/arHLtt/HwPChPCRObmHxYegzpcjphQQGvySP8u2JttMiK1zIcsuHLjLLcTMUK3hHDNkNKnjTKZ2WVlBMq9/w==, tarball: file:vendor/webrun-views/webrun-views-0.3.0-8a63cff.tgz}
+  '@statewalker/webrun-views@file:vendor/webrun-views/webrun-views-0.3.0-82b35b2.tgz':
+    resolution: {integrity: sha512-jJnIKStkHAANdtIt73bfBCn2BxTjb74/ZkSboCRM94yuZu6HrOLKqIrMomTcb2LPUj1r6Ak8S6pUsFq/r7Pz0g==, tarball: file:vendor/webrun-views/webrun-views-0.3.0-82b35b2.tgz}
     version: 0.3.0
 
   '@sveltejs/acorn-typescript@1.0.13':
@@ -15115,7 +15115,7 @@ snapshots:
       '@statewalker/webrun-files': 0.12.1
       '@statewalker/webrun-files-node': 0.12.1
       '@statewalker/webrun-rpc': 0.18.0
-      '@statewalker/webrun-views': file:vendor/webrun-views/webrun-views-0.3.0-8a63cff.tgz
+      '@statewalker/webrun-views': file:vendor/webrun-views/webrun-views-0.3.0-82b35b2.tgz
       esbuild: 0.28.2
 
   '@statewalker/fsm@0.39.3': {}
@@ -15566,10 +15566,10 @@ snapshots:
 
   '@statewalker/webrun-streams@0.7.0': {}
 
-  '@statewalker/webrun-views-react@file:vendor/webrun-views/webrun-views-react-0.5.0-8a63cff.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@statewalker/webrun-views-react@file:vendor/webrun-views/webrun-views-react-0.5.0-82b35b2.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@a2ui/web_core': 0.15.0
-      '@statewalker/webrun-views': file:vendor/webrun-views/webrun-views-0.3.0-8a63cff.tgz
+      '@statewalker/webrun-views': file:vendor/webrun-views/webrun-views-0.3.0-82b35b2.tgz
       class-variance-authority: 0.7.1
       clsx: 2.1.1
       lucide-react: 1.92.0(@types/react@19.3.0)(react@19.3.1)
@@ -15581,7 +15581,7 @@ snapshots:
       - '@types/react-dom'
       - react-dom
 
-  '@statewalker/webrun-views@file:vendor/webrun-views/webrun-views-0.3.0-8a63cff.tgz':
+  '@statewalker/webrun-views@file:vendor/webrun-views/webrun-views-0.3.0-82b35b2.tgz':
     dependencies:
       '@statewalker/shared-baseclass': 0.1.6
 
