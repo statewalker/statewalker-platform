@@ -111,5 +111,21 @@ else if (command === "screenshots") {
         await page.getByRole("menubar", { name: "شريط القوائم" }).waitFor();
       },
     },
+    // a note typed in while another writer wrote it: the editor's conflict (statewalker-root#906)
+    {
+      name: "7-conflict",
+      act: async (page) => {
+        await tree(page);
+        await call(page, "system.files/open", { uri: "resource://notes/welcome.md" });
+        const editor = page.locator('[data-panel="editor:resource://notes/welcome.md"]');
+        await editor.locator(".cm-content").first().fill("# Mine\n\nTyped in this tab.\n");
+        await page.waitForTimeout(250); // sent, not yet saved (autosave waits 500 ms)
+        await call(page, "system.files/write", {
+          uri: "resource://notes/welcome.md",
+          text: "# Theirs\n\nWritten by an agent.\n",
+        });
+        await editor.getByRole("button", { name: "Take theirs" }).waitFor();
+      },
+    },
   ]);
 } else throw new Error(`Unknown command "${command}": ${HOSTS.join(", ")}, serve or screenshots`);

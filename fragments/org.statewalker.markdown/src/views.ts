@@ -17,6 +17,7 @@ import {
   column,
   divider,
   Editor,
+  editorConflict,
   editorHead,
   editorRef,
   list,
@@ -77,6 +78,12 @@ export const views = (f: Link) => [
         edit: t("editor.edit", "Edit"),
         split: t("editor.split", "Split"),
         preview: t("editor.preview", "Preview"),
+        conflict: t(
+          "editor.conflict",
+          "This file changed elsewhere while you were typing. Keep your version, or take theirs?",
+        ),
+        keepMine: t("editor.keepMine", "Keep mine"),
+        takeTheirs: t("editor.takeTheirs", "Take theirs"),
       };
       const resource = workspace.resource(object.params.uri);
       if (!object.data.uri) await workspace.require(RecentNotes).opened(resource.uri);
@@ -89,8 +96,18 @@ export const views = (f: Link) => [
     watches: watchesOwn,
     autosave: "save",
     components: (object) => [
-      column("root", ["head", "body", "actions", "status", "divider", "outline.title", "outline"]),
+      column("root", [
+        "head",
+        "conflict",
+        "body",
+        "actions",
+        "status",
+        "divider",
+        "outline.title",
+        "outline",
+      ]),
       ...editorHead(bind("/title")),
+      ...editorConflict(),
       {
         id: "body",
         component: MARKDOWN_EDITOR,

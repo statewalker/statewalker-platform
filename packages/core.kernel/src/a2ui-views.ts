@@ -2,7 +2,8 @@
 // MIME type (markdown, image, pdf; files as the fallback). It opens to a view object's ref: the
 // runtime publishes that object (src/views), and every connection gets its surface.
 
-import { act, row, text } from "./a2ui-messages.js";
+import { conflictBanner } from "@statewalker/webrun-views/declarative";
+import { act, bind, row, text } from "./a2ui-messages.js";
 import type { Bound, Component } from "./a2ui-types.js";
 import { viewToken } from "./index.js";
 import type { ViewRef } from "./views.js";
@@ -28,3 +29,15 @@ export const editorHead = (title: Bound<string>): Component[] => [
   text("head.title", title, "h3"),
   ...act("head.close", "Close", "close", {}, "borderless"),
 ];
+
+/** The conflict an editor shows when its file changed elsewhere while typing was not yet saved
+ * (statewalker-root#906): autosave stops, and a banner, drawn only then, offers "Keep mine" (the
+ * typing is saved over the change) and "Take theirs" (the typing is dropped). Its texts are the
+ * editor's `/labels/conflict`, `/labels/keepMine` and `/labels/takeTheirs`. Id `conflict`: put it
+ * among the editor's children. */
+export const editorConflict = (): Component[] =>
+  conflictBanner("conflict", {
+    message: bind("/labels/conflict"),
+    keep: bind("/labels/keepMine"),
+    take: bind("/labels/takeTheirs"),
+  }) as Component[];

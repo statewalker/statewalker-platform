@@ -17,6 +17,7 @@ import {
   bind,
   column,
   Editor,
+  editorConflict,
   editorHead,
   editorRef,
   row,
@@ -96,7 +97,16 @@ export const views = () => [
     data: ["uri", "title", "status", "labels"],
     async load(object, { workspace }) {
       const t = await workspace.require(L10n).translator(FILES);
-      object.data.labels = { body: t("editor.body", "Text"), save: t("editor.save", "Save") };
+      object.data.labels = {
+        body: t("editor.body", "Text"),
+        save: t("editor.save", "Save"),
+        conflict: t(
+          "editor.conflict",
+          "This file changed elsewhere while you were typing. Keep your version, or take theirs?",
+        ),
+        keepMine: t("editor.keepMine", "Keep mine"),
+        takeTheirs: t("editor.takeTheirs", "Take theirs"),
+      };
       const resource = workspace.resource(object.params.uri);
       object.data.uri = resource.uri;
       object.data.title = `${resource.path} (${resource.mime})`;
@@ -106,8 +116,9 @@ export const views = () => [
     watches: watchesOwn,
     autosave: "save",
     components: (object) => [
-      column("root", ["head", "body", "actions", "status"]),
+      column("root", ["head", "conflict", "body", "actions", "status"]),
       ...editorHead(bind("/title")),
+      ...editorConflict(),
       { id: "body", component: CODE_EDITOR, text: bind("/text"), uri: object.params.uri },
       row("actions", ["save"]),
       act("save", bind("/labels/save"), "save", {}, "primary"),

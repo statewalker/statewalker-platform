@@ -11,5 +11,8 @@
   "editor.saved": "{uri} gespeichert",
   "editor.edit": "Bearbeiten",
   "editor.split": "Geteilt",
-  "editor.preview": "Vorschau"
+  "editor.preview": "Vorschau",
+  "editor.conflict": "Diese Datei wurde anderswo geändert, während Sie getippt haben. Ihre Fassung behalten oder die andere übernehmen?",
+  "editor.keepMine": "Meine behalten",
+  "editor.takeTheirs": "Andere übernehmen"
 }
