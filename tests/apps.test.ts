@@ -97,6 +97,8 @@ describe("every application is a folder of configuration, hosts and tests", () =
       /^src\/hosts\/(entry-[a-z]+|backends)\.ts$/,
       // the page: its entry, styles, HTML and CellB's worker host
       /^web\/(index\.html|main\.tsx|styles\.css|cellb-host\.ts)$/,
+      // the page's own assets: its brand's logo, favicon and fonts (statewalker-root#915)
+      /^web\/assets\/[\w.-]+\.(svg|png|ico|webp|css|woff2?)$/,
       // its build, its hosts' runner and its part of the scenario
       /^scripts\/[a-z-]+\.ts$/,
       // its tests

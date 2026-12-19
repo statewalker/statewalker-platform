@@ -4,6 +4,7 @@
 //   src/hosts/backends.ts (optional)                              the storage backends it enables
 //                                                                 beyond the hosts' own (S3)
 //   web/main.tsx, web/styles.css, web/cellb-host.ts               its page
+//   web/assets/ (optional)                                        the page's own files (its brand's)
 //   wrangler.jsonc                                                its Worker's configuration
 // `appBuilder({ root, catalog, fragmentFolder })` gives:
 //   buildWorkerd()  src/hosts/entry-workerd.ts -> workerd/worker.js (one module: workerd resolves no
@@ -14,9 +15,10 @@
 //   buildWeb()      web/build: the page (app.js, React; app.css, Tailwind) and the fragments' client
 //                   halves (fragments/<id>.js, and the entries they declare, fragments/<id>/<name>.js)
 //                   in one build, sharing chunks/; CellB's worker host
-//                   (cellb-host.js), the fragments' assets (fragments/<id>/assets/: icons, a
-//                   sidecar's per language), the Worker for the browser (worker.js, by cellb's
-//                   bundleWorkerForBrowser), wrangler.json, and the files the page loads at run time
+//                   (cellb-host.js), the page's own assets (assets/, from web/assets/), the
+//                   fragments' assets (fragments/<id>/assets/: icons, a sidecar's per language),
+//                   the Worker for the browser (worker.js, by cellb's bundleWorkerForBrowser),
+//                   wrangler.json, and the files the page loads at run time
 //                   (`vendor`: EmbedPDF, sqlite3.wasm)
 //   buildCloudflare(prefix)  cloudflare/: the Cloudflare deployment (statewalker-root#742), its
 //                   configurations generated from the catalog (@statewalker/core.host.workerd): the
@@ -34,6 +36,7 @@
 import { execFileSync } from "node:child_process";
 import {
   copyFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -262,6 +265,11 @@ ${(worker.workflows ?? []).map((w) => `  export const ${w.class_name} = shell.wo
       { cwd: root, stdio: ["ignore", "ignore", "inherit"] },
     );
     await bundle(`${root}web/cellb-host.ts`, `${out}/cellb-host.js`, "browser");
+
+    // The page's own assets (its brand's logo, favicon and fonts, statewalker-root#915):
+    // web/assets/ -> build/assets/, where the brand's relative URLs point
+    if (existsSync(`${root}web/assets`))
+      cpSync(`${root}web/assets`, `${out}/assets`, { recursive: true });
 
     // The fragments' assets: fragments/<folder>/assets/<file> -> build/fragments/<id>/assets/<file>
     for (const { folder, fragment } of fragments)
