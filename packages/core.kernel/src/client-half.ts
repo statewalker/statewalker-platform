@@ -91,7 +91,10 @@ export interface SurfaceGroup {
   id: string;
   /** The group it splits from; the editors' group when it is not open. */
   from?: string;
-  direction: "right" | "below";
+  /** Where it splits off: at the end (the right, or the left under right-to-left) or below.
+   * `"right"` is the old name of `"end"`, read as `"end"` for one release
+   * (statewalker/statewalker-root#913). */
+  direction: "end" | "below" | /** @deprecated use `"end"` */ "right";
 }
 
 /** What a page knows of some surfaces (`match`: an id, or a test of ids). */
