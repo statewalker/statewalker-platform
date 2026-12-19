@@ -51,6 +51,17 @@ else if (command === "screenshots") {
         (window as Json).pm.call("runtime", "alice/files", "run", id, args),
       [id, args],
     );
+  /** The explorer, then the page in Arabic, the right-to-left fixture (statewalker-root#911). */
+  const arabic = async (page: Json) => {
+    await tree(page);
+    await call(page, "system.workbench/set-setting", {
+      key: "system.l10n/locale",
+      value: "ar",
+      scope: "user",
+    });
+    await page.locator('html[lang="ar"][dir="rtl"]').waitFor({ state: "attached" });
+    await page.getByRole("menubar", { name: "شريط القوائم" }).waitFor();
+  };
   const tree = (page: Json) => page.getByRole("treeitem", { name: "welcome.md" }).first().waitFor();
   await pageScreenshots(app, [
     // its layout: the explorer, the new runtime's first files
@@ -125,6 +136,51 @@ else if (command === "screenshots") {
           text: "# Theirs\n\nWritten by an agent.\n",
         });
         await editor.getByRole("button", { name: "Take theirs" }).waitFor();
+      },
+    },
+    // right-to-left (statewalker-root#914): the explorer's context menu, the File menu, a dialog
+    // and the settings in Arabic, all in logical CSS
+    {
+      name: "8-rtl-menus",
+      act: async (page) => {
+        await arabic(page);
+        await page.getByRole("treeitem", { name: "welcome.md" }).first().click({ button: "right" });
+        await page.getByRole("menu").first().waitFor();
+      },
+    },
+    {
+      name: "9-rtl-file-menu",
+      act: async (page) => {
+        await arabic(page);
+        await page
+          .getByRole("menubar", { name: "شريط القوائم" })
+          .getByRole("menuitem", { name: "ملف" })
+          .click();
+        await page.getByRole("menuitem", { name: "New File…" }).waitFor();
+      },
+    },
+    {
+      name: "10-rtl-dialog",
+      act: async (page) => {
+        await arabic(page);
+        await page
+          .getByRole("menubar", { name: "شريط القوائم" })
+          .getByRole("menuitem", { name: "ملف" })
+          .click();
+        await page.getByRole("menuitem", { name: "New File…" }).click();
+        await page.getByRole("dialog").waitFor();
+      },
+    },
+    {
+      name: "11-rtl-settings",
+      act: async (page) => {
+        await arabic(page);
+        await page
+          .getByRole("menubar", { name: "شريط القوائم" })
+          .getByRole("menuitem", { name: "عرض" })
+          .click();
+        await page.getByRole("menuitem", { name: "الإعدادات" }).click();
+        await page.getByRole("dialog", { name: "الإعدادات" }).waitFor();
       },
     },
   ]);
