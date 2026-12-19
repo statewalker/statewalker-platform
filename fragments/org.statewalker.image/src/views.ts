@@ -1,7 +1,9 @@
 // Three views of one image (statewalker-root#705: "a PNG as a smaller image, or as metadata
 // JSON"), plus its "editor", a view object that shows the image. A real image (PNG, JPEG, GIF,
-// WebP) is shown as a data: URL, its size read from a PNG's header; the scenario's stand-in image
-// is text "PNG <w>x<h>", so the thumbnail needs no codec.
+// WebP) is named by its `uri`, never its bytes (statewalker-root#907, ADR
+// surface-data-and-editor-races decision 2): the client half reads it through the content route.
+// Its size is read from a PNG's header; the scenario's stand-in image is text "PNG <w>x<h>", so
+// the thumbnail needs no codec.
 // Source of the viewer: statewalker-platform apps/files fragments/image-viewer (an <img> over the
 // file's blob URL). Dropped: zoom and pan.
 
@@ -10,24 +12,23 @@ import {
   adapterToken,
   provide,
   type Rendition,
-  toBase64,
   type View,
   viewType,
 } from "@statewalker/core.kernel";
+import type { Component } from "@statewalker/core.kernel/a2ui";
 import {
   bind,
   column,
   Editor,
   editorHead,
   editorRef,
-  image,
   text,
   watchesOwn,
 } from "@statewalker/core.kernel/a2ui";
 import type { ViewRef } from "@statewalker/core.kernel/views";
 import { FileContent } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";
-import { ID as IMAGE, type ImageMeta, MetaView, ThumbView } from "./api.js";
+import { ID as IMAGE, IMAGE_VIEWER, type ImageMeta, MetaView, ThumbView } from "./api.js";
 import { decodePng, encodeJpeg, scale } from "./codec.js";
 
 const Meta = adapterToken<View<Rendition & { body: ImageMeta }>>(`${IMAGE}/meta`);
@@ -61,6 +62,9 @@ const meta = (resource: Resource) =>
     const [, f = "", w = "0", h = "0"] = content.match(/^(\w+) (\d+)x(\d+)/) ?? [];
     return { format: f, width: Number(w), height: Number(h) };
   });
+
+/** The viewer's image: the client half's component, reading the view's `uri`. */
+const imageViewer = (id: string): Component => ({ id, component: IMAGE_VIEWER });
 
 export const views = () => [
   provide(Meta, {
@@ -106,7 +110,7 @@ export const views = () => [
   }),
   viewType({
     type: VIEWER,
-    data: ["title", "info", "src", "thumb"],
+    data: ["title", "info", "uri", "mime", "thumb", "labels"],
     async load(object, { workspace }) {
       const resource = workspace.resource(object.params.uri);
       const m = await meta(resource);
@@ -121,9 +125,13 @@ export const views = () => [
             height: String(m.height),
           })
         : t("viewer.info", "{format} image", { format: m.format });
-      object.data.src = real
-        ? `data:${resource.mime};base64,${toBase64((await resource.require(FileContent).bytes()) ?? new Uint8Array())}`
-        : "";
+      // by reference: the page reads the bytes through the content route
+      object.data.uri = real ? resource.uri : "";
+      object.data.mime = real ? resource.mime : "";
+      object.data.labels = {
+        "viewer.loading": t("viewer.loading", "Loading the image…"),
+        "viewer.failed": t("viewer.failed", "The image could not be read."),
+      };
       object.data.thumb = real
         ? ""
         : t("viewer.thumbnail", "Thumbnail: {thumb}", {
@@ -135,7 +143,7 @@ export const views = () => [
       column("root", ["head", "info", "image", "thumb"]),
       ...editorHead(bind("/title")),
       text("info", bind("/info")),
-      image("image", bind("/src")),
+      imageViewer("image"),
       text("thumb", bind("/thumb"), "caption"),
     ],
   }),

@@ -11,6 +11,7 @@ import { OpenResource, WriteFile } from "@statewalker/system.files/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { expect, test } from "vitest";
+import { IMAGE_VIEWER } from "../src/api.js";
 import image from "../src/index.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
@@ -53,14 +54,30 @@ test("an image's metadata and its thumbnail, as renditions", async () => {
   );
 }, 60_000);
 
-test("an image opens in its viewer: its size and the image itself", async () => {
+test("an image opens in its viewer: its size, and the image by its uri, never its bytes", async () => {
   const { app, run } = await imageRuntime();
   await run(WriteFile, { uri: PIC, base64: PNG });
   const tab = new Subscriber("tab", await app.connect());
   const { surfaceId } = await run(OpenResource, { uri: PIC });
   await tab.until(() => tab.model(surfaceId)?.info);
-  expect(tab.model(surfaceId)).toMatchObject({ title: "pic.png", info: "PNG image, 4 × 2" });
-  expect(tab.model(surfaceId).src).toBe(`data:image/png;base64,${PNG}`);
+  const model = tab.model(surfaceId);
+  expect(model).toMatchObject({
+    title: "pic.png",
+    info: "PNG image, 4 × 2",
+    uri: PIC,
+    mime: "image/png",
+    labels: {
+      "viewer.loading": "Loading the image…",
+      "viewer.failed": "The image could not be read.",
+    },
+  });
+  // the bytes travel by reference: the page reads them through the content route
+  // (statewalker-root#907, ADR surface-data-and-editor-races decision 2)
+  expect(model.src).toBeUndefined();
+  expect(JSON.stringify(model)).not.toContain("base64");
+  expect(tab.components(surfaceId)).toContainEqual(
+    expect.objectContaining({ id: "image", component: IMAGE_VIEWER }),
+  );
 }, 60_000);
 
 test("a stranger opens no image", async () => {

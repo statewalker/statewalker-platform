@@ -1,5 +1,7 @@
 {
   "viewer.infoSized": "Image {format}, {width} × {height}",
   "viewer.info": "Image {format}",
-  "viewer.thumbnail": "Miniature : {thumb}"
+  "viewer.thumbnail": "Miniature : {thumb}",
+  "viewer.loading": "Chargement de l’image…",
+  "viewer.failed": "L’image n’a pas pu être lue."
 }

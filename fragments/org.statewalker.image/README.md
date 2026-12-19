@@ -1,6 +1,6 @@
 # @statewalker/fragment.image
 
-Opens image files (PNG, JPEG, GIF and WebP) in a viewer that shows the image and its size, and gives each image two more views: its metadata as JSON and a smaller thumbnail. It has no commands and no server half: only views of a file.
+Opens image files (PNG, JPEG, GIF and WebP) in a viewer that shows the image and its size, and gives each image two more views: its metadata as JSON and a smaller thumbnail. It has no commands and no server half: only views of a file, and a client half that draws the viewer's image.
 
 ## Provides
 
@@ -17,6 +17,10 @@ Opens image files (PNG, JPEG, GIF and WebP) in a viewer that shows the image and
 | `org.statewalker.image/thumbnail` | resource | image/png, image/jpeg, image/gif, image/webp | `thumb` |
 | `org.statewalker.image/viewer` | resource | image/png, image/jpeg, image/gif, image/webp | `editor` |
 
+**Halves**
+
+- Client half (`../client/client.tsx`): the components `ImageViewer`.
+
 **Requires**
 
 `system.files/content` (adapter), `system.l10n/api` (adapter)
@@ -24,14 +28,14 @@ Opens image files (PNG, JPEG, GIF and WebP) in a viewer that shows the image and
 
 - `resource+meta://<project>/<path>` (the `MetaView` token in `/api`): `{ mime: "application/json", body: { format, width, height } }`. The width and height are read from a PNG's header; a JPEG, GIF or WebP gives its format with a size of 0.
 - `resource+thumb://<project>/<path>?w=128` (`ThumbView`): a PNG decoded, scaled to that width and encoded as a JPEG (`image/jpeg`). A JPEG, GIF or WebP is not decoded: its thumbnail is the text `"<FORMAT> image"`. The PNG decoder handles 8-bit, non-interlaced PNGs and refuses others by name.
-- The viewer (the view type `org.statewalker.image/viewer`, the resource's editor): the file's path as its title, "PNG image, 4 × 2", and the image itself as a `data:` URL. It is what system.files' `OpenResource` opens for an image.
+- The viewer (the view type `org.statewalker.image/viewer`, the resource's editor): the file's path as its title, "PNG image, 4 × 2", and the image itself, named by its `uri` (with its `mime`), never its bytes: values on the wire stay small, and large content travels by reference (statewalker-root#907, ADR surface-data-and-editor-races decision 2). It is what system.files' `OpenResource` opens for an image.
 - Each view checks the caller's rights on the file through system.files: a stranger opens nothing.
-- No client half: the viewer uses the page's basic components.
+- The client half (`client/client.tsx`) defines `ImageViewer`: it reads the image's bytes through the runtime's content route, as the page's member, and shows them from a blob URL, as org.statewalker.pdf does. While it reads it says "Loading the image…"; a read that fails or finds nothing says "The image could not be read." Both texts come translated in the view's `labels` (de, fr, ru in `org.statewalker.image.l10n`).
 
 ## Requires
 
 - `@statewalker/system.files` (`FileContent`, the file's bytes) and `@statewalker/system.l10n` (`L10n`, the viewer's texts).
-- `@statewalker/core.kernel` (with `./a2ui`), and `jpeg-js` to encode thumbnails. PNGs are inflated with the host's `DecompressionStream`, so it runs on every host.
+- `@statewalker/core.kernel` (with `./a2ui`), and `jpeg-js` to encode thumbnails. The client half draws with `@statewalker/ui.view.shadcn` in `@statewalker/core.workbench.view-shadcn`'s tree (webrun-views-react), React being the page's. PNGs are inflated with the host's `DecompressionStream`, so it runs on every host.
 
 ## Use
 
@@ -57,7 +61,8 @@ An application includes it by listing `org.statewalker.image` in its `Applicatio
 ## Test
 
 - `tests/contract.test.ts`: the fragment's id is its api's `ID`; any client half and assets it declares are in the package.
-- `tests/app.test.ts`, on its own test application (`system.l10n`, `system.workbench`, `system.files` and the fragment, Node): a PNG's metadata and its JPEG thumbnail as renditions, and a text stand-in ("PNG 1024x768") described; an image opens in its viewer with its size and a `data:` URL; a stranger opens no image.
+- `tests/app.test.ts`, on its own test application (`system.l10n`, `system.workbench`, `system.files` and the fragment, Node): a PNG's metadata and its JPEG thumbnail as renditions, and a text stand-in ("PNG 1024x768") described; an image opens in its viewer with its size and its `uri`, no bytes in its model; a stranger opens no image.
+- `tests/client.test.tsx` (jsdom): the fragment declares `ImageViewer` and its client half registers it; the viewer reads the image through the content route and shows it from a blob URL, revoked when it goes; a read that fails says so.
 - The viewer and the thumbnail also run in `apps/files/tests`.
 
 ## Layer
@@ -65,6 +70,6 @@ An application includes it by listing `org.statewalker.image` in its `Applicatio
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.kernel`](../../packages/core.kernel), [`system.files`](../system.files), [`system.l10n`](../system.l10n).
+- Builds on: [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`ui.view.shadcn`](../../packages-react/ui.view.shadcn).
 - Used by: [`apps/chat`](../../apps/chat), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes).
 <!-- layer:end -->
