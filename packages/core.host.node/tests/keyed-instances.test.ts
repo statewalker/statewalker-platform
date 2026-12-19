@@ -86,8 +86,32 @@ const keyed = defineFragment({
     ];
   },
 });
-const app: Application = { id: "org.example.app.keyed", version: "1.0.0", fragments: [ID] };
-const catalog = newCatalog([app], [keyed]);
+// another fragment with the same server methods and keys: it reaches only its own instances
+const OTHER = "org.example.other";
+const OtherPut = commandToken<{ key: string; name: string; value: unknown }, string | null>(
+  `${OTHER}/put`,
+);
+const OtherRelay = commandToken<{ target: string; name: string; value: unknown }, null>(
+  `${OTHER}/relay`,
+);
+const other = defineFragment({
+  id: OTHER,
+  version: "1.0.0",
+  server,
+  contributes: (f: FragmentLink<typeof server>) => [
+    command(OtherPut, async (_s, { key, name, value }) => f.instance(key).server.put(name, value)),
+    command(OtherRelay, async (_s, { target, name, value }) => {
+      await f.server.relay(target, name, value);
+      return null;
+    }),
+  ],
+});
+const app: Application = {
+  id: "org.example.app.keyed",
+  version: "1.0.0",
+  fragments: [ID, OTHER],
+};
+const catalog = newCatalog([app], [keyed, other]);
 
 async function runtime(env: Record<string, string> = {}) {
   const h = localHost(catalog, { env });
@@ -190,6 +214,7 @@ test("an export carries each keyed instance's data, and an import restores it", 
   expect(bundle.data).toEqual({
     [ID]: { key: null, items: "main" },
     [`${ID}:a`]: { key: "a", items: "A" },
+    [OTHER]: { key: null, items: null },
   });
   await h.api("runtime", "bob/copy", "importRuntime", { id: "bob/copy", owner: "bob", bundle });
   expect(await h.api("fragment", `bob/copy/${ID}`, "instanceKeys")).toEqual(["a"]);
@@ -207,4 +232,32 @@ test("an export carries each keyed instance's data, and an import restores it", 
     );
   expect(await read()).toBe("main");
   expect(await read("a")).toBe("A");
+});
+
+test("another fragment, under the same key, reaches only its own instances", async () => {
+  const { h, run } = await runtime();
+  await run(Put, { key: "a", name: "item", value: "mine" });
+  expect(await run(OtherPut, { key: "a", name: "item", value: "theirs" })).toBe("a");
+  await run(OtherRelay, { target: "a", name: "item", value: "relayed" });
+  expect(await run(Get, { key: "a", name: "item" })).toBe("mine");
+  expect(await h.api("fragment", `${RT}/${OTHER}`, "instanceKeys")).toEqual(["a"]);
+  expect(await run(Keys, {})).toEqual(["a"]);
+});
+
+test("the edge reaches no keyed instance: a fragment route names a fragment, never a key", async () => {
+  const { h, run } = await runtime();
+  await run(Put, { key: "a", name: "item", value: "A" });
+  const token = await h.login("alice");
+  for (const path of [`fragments/${ID}:a/x`, `fragments/${ID}%3Aa/x`]) {
+    const res = await h.fetch(
+      new Request(`http://local/runtimes/${RT}/${path}`, {
+        headers: { authorization: `Bearer ${token}` },
+      }),
+    );
+    expect(res.status, path).toBe(404);
+  }
+  await expect(h.fetch(new Request("http://local/api/fragment/invoke"))).resolves.toHaveProperty(
+    "status",
+    404,
+  );
 });
