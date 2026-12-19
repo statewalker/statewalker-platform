@@ -427,7 +427,8 @@ function TreeItem({
           plain
           className={cn(
             "size-3.5 shrink-0 text-muted-foreground transition-transform",
-            row.expanded && "rotate-90",
+            // the chevron is mirrored under rtl, so it turns the other way to point down
+            row.expanded && "rotate-90 rtl:-rotate-90",
             !folder && "invisible",
           )}
         />

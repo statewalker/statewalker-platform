@@ -124,3 +124,13 @@ it("swaps Left and Right under dir=rtl", () => {
     document.documentElement.dir = "";
   }
 });
+
+// The chevron is mirrored under rtl (Icon's directional set, statewalker/statewalker-root#914),
+// so an open folder's turns the other way to point down (gate pass 1, H1 of statewalker-platform#472).
+it("turns an open folder's mirrored chevron down under rtl too", () => {
+  tree();
+  const [folder] = screen.getAllByRole("treeitem") as [HTMLElement];
+  const chevron = folder.querySelector('[data-icon="chevron-right"]') as Element;
+  expect(chevron.getAttribute("class")).toContain("rtl:-scale-x-100");
+  expect(chevron.getAttribute("class")).toContain("rtl:-rotate-90");
+});
