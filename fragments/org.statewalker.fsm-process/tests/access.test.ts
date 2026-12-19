@@ -6,7 +6,7 @@
 // one member's views never reach another member's connection. Driven through the commands, as
 // people, agents and the JSON API call them, signed in through the edge.
 
-import { issueToken } from "@statewalker/core.access";
+import { asAgent, issueToken } from "@statewalker/core.access";
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
 import l10n from "@statewalker/system.l10n";
@@ -160,10 +160,22 @@ test("each level gets the acts of the ADR's point 5", async () => {
   ] as const)
     await expect(runAs("rita", command, args), command.id).rejects.toThrow(/may not|refused/i);
 
-  // write: starts, answers a request, cancels its own run only, terminates none
-  expect(
-    await runAs("wanda", AnswerRequest, { run: alices.run, key: "approved", value: true }),
-  ).toMatchObject({ status: "completed" });
+  // write: starts, answers the requests addressed to it (its own runs'), cancels its own run
+  // only, terminates none; another member's request it neither sees nor answers (#788)
+  const listed = ((await runAs("wanda", ListRuns)) as Json[]).find((r) => r.run === alices.run);
+  expect(listed.requests).toEqual([]);
+  await expect(
+    runAs("wanda", AnswerRequest, { run: alices.run, key: "approved", value: true }),
+  ).rejects.toThrow(/No request/);
+  await expect(
+    runAs("wanda", DeclineRequest, { run: alices.run, key: "approved", reason: "no" }),
+  ).rejects.toThrow(/No request/);
+  // an admin sees every member's requests and answers them
+  const wandasListed = ((await run(ListRuns)) as Json[]).find((r) => r.run === wandas.run);
+  expect(wandasListed.requests.map((q: Json) => q.key)).toEqual(["approved"]);
+  expect(await run(AnswerRequest, { run: alices.run, key: "approved", value: true })).toMatchObject(
+    { status: "completed" },
+  );
   const another = await run(StartRun, { process: "review", params: { title: "B" } });
   await expect(runAs("wanda", CancelRun, { run: another.run })).rejects.toThrow(/may not/);
   await expect(runAs("wanda", TerminateRun, { run: wandas.run })).rejects.toThrow(/may not/);
@@ -177,11 +189,27 @@ test("each level gets the acts of the ADR's point 5", async () => {
   expect(await run(CancelRun, { run: third.run })).toMatchObject({ status: "cancelled" });
 }, 60_000);
 
+test("an agent answers a request no more than its user: its user's own, not another's (#788)", async () => {
+  const { app, tokenOf, runWith, runAs } = await processesRuntime();
+  await app.call("share", "wanda", "write");
+  await app.call("share", "bob", "write");
+  const wandas = await runAs("wanda", StartRun, { process: "review", params: { title: "W" } });
+  const bobs = await runAs("bob", StartRun, { process: "review", params: { title: "B" } });
+  const assistant = asAgent(tokenOf("wanda"), "assistant");
+  await expect(
+    runWith(assistant, AnswerRequest, { run: bobs.run, key: "approved", value: true }),
+  ).rejects.toThrow(/No request/);
+  expect(
+    await runWith(assistant, AnswerRequest, { run: wandas.run, key: "approved", value: true }),
+  ).toMatchObject({ status: "completed" });
+}, 60_000);
+
 test("path rules naming a process or a run narrow what members see and do there", async () => {
   const { app, run, runAs, tab } = await processesRuntime();
   await app.call("share", "bob", "write");
   const hidden = await run(StartRun, { process: "review", params: { title: "secret" } });
-  const open = await run(StartRun, { process: "review", params: { title: "open" } });
+  // bob's own run: its request is addressed to him (#788), so a rule alone keeps him from it
+  const open = await runAs("bob", StartRun, { process: "review", params: { title: "open" } });
   await app.call("setRules", [
     // bob only reads the review process (and its runs) ...
     { path: "fsm-process://review", mode: "read", user: "bob" },
@@ -200,7 +228,7 @@ test("path rules naming a process or a run narrow what members see and do there"
   expect(await runAs("bob", StartRun, { process: "greet", params: { name: "x" } })).toMatchObject({
     status: "completed",
   });
-  // read-only there: no answer; the hidden run is missing
+  // read-only there: no answer, not even to his own run's request; the hidden run is missing
   await expect(
     runAs("bob", AnswerRequest, { run: open.run, key: "approved", value: true }),
   ).rejects.toThrow(/may not/);
@@ -239,11 +267,15 @@ test("one member's views never reach another member's connection", async () => {
   const { surfaceId: library } = await runAs("alice", ShowProcesses);
   await bob.until(() => bob.model(runView)?.run);
   await alice.until(() => alice.model(library)?.processes?.length);
+  // bob's run asks him: its request's view is his (#788)
+  const asked = `fsm-request-bob-${bobs.run}-root-approved`;
+  await bob.until(() => bob.model(asked)?.request);
   // alice's connection got her library, none of bob's views; bob's none of hers
   const bobsViews = bob.surfaces().filter((s) => s.startsWith("fsm-"));
   const alicesViews = alice.surfaces().filter((s) => s.startsWith("fsm-"));
-  expect(bobsViews.sort()).toEqual([runView, runs].sort());
+  expect(bobsViews.sort()).toEqual([runView, runs, asked].sort());
   expect(alicesViews).toEqual([library]);
   expect(alice.model(runs)).toBeUndefined();
   expect(alice.model(runView)).toBeUndefined();
+  expect(alice.model(asked)).toBeUndefined();
 }, 60_000);

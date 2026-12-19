@@ -43,5 +43,11 @@
   "runs.title": "Exécutions",
   "start.required": "{name} (obligatoire)",
   "start.start": "Démarrer",
-  "start.title": "Démarrer {process}"
+  "start.title": "Démarrer {process}",
+  "run.request": "Ouvrir la demande",
+  "request.title": "{process} {run} : {key}",
+  "request.open": "Ouvrir l'exécution",
+  "request.closed": "Cette demande n'est plus ouverte.",
+  "notify.request": "{process} {run} demande : {message}",
+  "notify.open": "Ouvrir"
 }

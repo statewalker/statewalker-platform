@@ -89,6 +89,9 @@ export const LIBRARY_TYPE = `${ID}/library`;
 export const START_TYPE = `${ID}/start`;
 export const RUNS_TYPE = `${ID}/runs`;
 export const RUN_TYPE = `${ID}/run`;
+/** One open request of a run, as a view of its own (#788): opened for its addressee (the run's
+ * owner) or an admin, answered or declined there. */
+export const REQUEST_TYPE = `${ID}/request`;
 /** The debugger (#786): the targets to debug (a run or a definition), and one view type per
  * panel (`debugType(panel)`), each panel its own view. */
 export const TARGETS_TYPE = `${ID}/debug-targets`;
@@ -106,6 +109,10 @@ export const EXPLORER_COMPONENTS = {
   run: "RunView",
 } as const;
 
+/** The component of a request's view (`REQUEST_TYPE`): the request's form, drawn by the client
+ * half. */
+export const REQUEST_COMPONENT = "RequestView";
+
 /** The start of each view's id: `<prefix><user>` (and `-<process>` or `-<run>`), so each member
  * has their own. */
 /** A process as the runtime's path rules name it (statewalker/statewalker-root#787): a rule on
@@ -120,6 +127,8 @@ export const viewPrefixes = {
   start: "fsm-start-",
   runs: "fsm-runs-",
   run: "fsm-run-",
+  /** `<prefix><user>-<run>-<instance>-<key>`: one view per member and request. */
+  request: "fsm-request-",
   targets: "fsm-targets-",
   debug: "fsm-debug-",
 } as const;
@@ -134,8 +143,9 @@ export interface Can {
 }
 
 /** The actions, by surface, as the engine's explorer names them; `answer` and `decline` are the
- * run's requests', which the engine answers on its state views (here on the run's view until
- * #788 opens each request as a view of its own). */
+ * run's requests', which the engine answers on its state views: here on the run's view and on
+ * each request's own view (`REQUEST_TYPE`, #788), which `request` opens from the runs and the
+ * run. */
 export const EXPLORER_ACTIONS = {
   choose: "choose",
   start: "start",
@@ -144,6 +154,9 @@ export const EXPLORER_ACTIONS = {
   terminate: "terminate",
   answer: "answer",
   decline: "decline",
+  /** On `runs` (`run`, `key`, `instance`) and `run` (`key`, `instance`): opens the request's own
+   * view, for the caller. (A request's view opens its run's with `open`.) */
+  request: "request",
   /** On `run`: opens the debugger's panels of the run (an owner's). */
   debug: "debug",
   /** On `run`: stages a file for a files request (its key, the file's name, type and bytes). */
@@ -205,6 +218,14 @@ export const TerminateRun = commandToken<{ run: string }, RunInfo>(`${ID}/termin
   access: "admin",
   expose: ["agent"],
 });
+
+/** Opens an open request of a run as a view of the caller's: theirs to answer when the run is
+ * theirs, or they are an admin (#788); refused as missing for anyone else. `instance` picks one
+ * where several instances ask the same key. */
+export const OpenRequestView = commandToken<{ run: string; key: string; instance?: string }, Shown>(
+  `${ID}/open-request`,
+  { access: "read" },
+);
 
 /** Opens the caller's debugger targets: the runs and definitions to debug (an owner's). */
 export const ShowDebugger = commandToken<Record<string, never>, Shown>(`${ID}/show-debugger`, {

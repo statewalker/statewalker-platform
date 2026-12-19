@@ -6,8 +6,8 @@ the `package.json` dependencies and the `import`s of every module's sources, tes
 pages, not guessed. `tests/modules-doc.test.ts` checks that it names every module, and no module that does not exist. "(tests)" marks a user that imports it only in tests. Translation sidecars
 are counted apart (§5).
 
-The README of each module holds the detail (its Provides, Requires, Use and Test sections in one
-template, ADR minimal-core in statewalker-root); this page is the map between them. The design
+The README of each module holds the detail, in one template ([module-readme.md](module-readme.md):
+what it is for, Provides, Requires, Use, Test and Layer); this page is the map between them. The design
 analysis of these modules, and the changes it led to, is statewalker-root's
 `subjects/platform/research/platform-module-design.md` (statewalker/statewalker-root#851).
 
@@ -131,7 +131,10 @@ commands and declared routes, the forwarded fetch to server halves, the runtime'
 document), and the host's `/.well-known/host.json`. Over a peer, only the HTTP routes under a
 prefix cross.
 
-**Provides.** `edge(request, env, peer?)`, its one function; its MCP server is internal.
+**Provides.** `edge(request, env, peer?)`, its one function; its MCP server is internal. It speaks MCP
+2026-07-28 (stateless: `server/discover`, `tools/list`, `tools/call`), and a tool's questions
+(`ask-user`, an approval under Ask) reach a client that takes elicitations as input requests
+(statewalker/statewalker-root#921).
 **Requires.** `core.access`, `core.app-runtime`.
 
 **Used by.** `core.host.node` (`localHost().fetch`) and `core.host.workerd` (the runtime Worker's
@@ -151,15 +154,16 @@ peer's fetch reaches another peer's platform. Not core: a feature library, the t
 
 ### core.host.node
 
-**Meaning.** The in-process host on Node: the app runtime's cells in one process over node:sqlite
-stand-ins for Durable Object storage, for development servers and tests.
+**Meaning.** The in-process host on Node: the app runtime's Durable Objects on CellB in one
+process (statewalker/statewalker-root#878), their storage in memory or in a data directory, for
+development servers and tests.
 
-**Provides.** `.`: `localHost(catalog, { debug, storage, env })` with `fetch`, `login`, `connect`,
-`connectWith`, `api`, `sleep`, `alarms`, `runAlarms`. `./backends`: registers the `node` files
+**Provides.** `.`: `localHost(catalog, { debug, data, env })` with `fetch`, `login`, `connect`,
+`connectWith`, `api`, `sleep`, `alarms`, `runAlarms`, `disk`, `close`. `./backends`: registers the `node` files
 backend and its watcher (`fs.watch`, recursive). `./testing`: `testApplication`, a fragment's test
 application (its fragments only, driven through the edge), which the fragments' own tests run on.
-**Requires.** `core.app-runtime`, `core.edge`, `core.kernel`, `core.access`; `db-sqlite-do`,
-`webrun-files-node`, `webrun-biscuit`.
+**Requires.** `core.app-runtime`, `core.edge`, `core.kernel`, `core.access`; `cellb`,
+`db-sqlite-do` (its types), `webrun-files-node`, `webrun-biscuit`.
 
 **Used by.** Every application: its `src/hosts/entry-node.ts` (`./backends`) and its tests
 (`localHost`); `devkit.app-shell.node` (`./hosts`: the node host and the page for a person).
@@ -168,9 +172,11 @@ application (its fragments only, driven through the edge), which the fragments' 
 
 **Meaning.** The Worker hosts (workerd, CellB on Node and in the browser, Cloudflare): the app
 runtime's Worker with its three Durable Object classes and the edge as its fetch, one fragment's
-Worker on Cloudflare, and the deployment's wrangler configurations generated from the catalog.
+Worker on Cloudflare, the config `workerd serve` runs a Worker from (workerd's Workflows engine
+for its Workflows, statewalker/statewalker-root#877), and the deployment's wrangler configurations
+generated from the catalog (a fragment's Workflows in its Worker).
 
-**Provides.** `.`: `cloudflareConfig`, `fragmentsOverServices`, `fragmentBinding`, `workerNameOf`,
+**Provides.** `.`: `workerdConfig`, `checkWorkflows`, `RUNTIME_DURABLE_OBJECTS`, `cloudflareConfig`, `fragmentsOverServices`, `fragmentBinding`, `workerNameOf`,
 `runtimeOf`, `cellEnv`, `FRAGMENT_ENTRYPOINT`. `./worker`: `runtimeWorker(catalog)`,
 `fragmentWorker(fragment)`.
 **Requires.** `core.app-runtime`, `core.edge`, `core.kernel`, `core.access`; `db-sqlite-do`;
@@ -220,8 +226,8 @@ fragment the page may name (ADR minimal-core, amendment).
 notifications, settings, the vault's prompt), DockView or the phone stack, and the components
 client halves give, drawn with `webrun-views-react` and shadcn/ui.
 
-**Provides.** `startPage(options)` (its header shows the running application's brand, and it
-opens the application's initial `layout`, both from the runtime's `describe`), `pageRegistry`, `configurePage`, and what client halves draw
+**Provides.** `startPage(options)` (it applies the running application's brand: title, logo,
+favicon, tokens and fonts, and it opens the application's initial `layout`, both from the runtime's `describe`), `pageRegistry`, `configurePage`, and what client halves draw
 with: `useT`, `useModel`, `runOn`, `useContextMenu`, `MenuItem`, `useDrop`, `DRAG_TYPE`,
 `dragProps`, `useNarrow`, `useCoarse`. `./styles.css`: the page's styles (shadcn/ui's tokens,
 DockView themed with them, the editors' syntax colours), which an application's `web/styles.css`
@@ -250,19 +256,18 @@ every application (styles).
 
 **Meaning.** Tooling, never loaded at run time: builds an application (its Worker for workerd and
 CellB, its Cloudflare deployment, its page with the client halves and assets), serves its page in
-development, keeps Durable Object storages in files, and runs an application's cross-host scenario
+development, and runs an application's cross-host scenario
 on every host.
 
 **Provides.** `appBuilder` (`buildWorkerd`, `buildWeb`, `buildCloudflare`), `servePage` (its
 `hosts`: named hosts served from a folder of their own at their root, PeerShare's session
-origins on the loopback), `copyAssets`, `webInputs`, `acceptWebSocket`, `bridge`,
-`fileDoStorages`. `./hosts`: `runOnHost(app, host, scenario)` on `node`, `workerd`,
+origins on the loopback), `copyAssets`, `webInputs`, `acceptWebSocket`, `bridge`. `./hosts`: `runOnHost(app, host, scenario)` on `node`, `workerd`,
 `cloudflare` (`wrangler dev`), `cellb`, `bun` (its `cellb-server`) and `browser` (CellB in a
 headless Chromium), `serve` (the page for a person), `serveLocalPage`, `withChromium`,
 `cellbProject`, and the scenarios' kit (`viaFetch`, `devLogin`, `nodeMount`, `s3Target`,
 `minimalPdf`).
 **Requires.** `core.kernel`, `core.access`, `core.app-runtime`, `core.host.workerd`,
-`core.host.node`; `cellb`, `db-sqlite-do`, `rolldown`, `webrun-biscuit`, `playwright-core`,
+`core.host.node`; `cellb`, `rolldown`, `webrun-biscuit`, `playwright-core`,
 `@aws-sdk/client-s3`; Node.
 
 **Used by.** Every application's `scripts/` (build, run, its part of the scenario) and tests.
@@ -282,6 +287,7 @@ applications list `.` in their catalog. "Requires" names the fragments and runti
 | `system.explorer` | The projects' files as tree view objects, file panels, properties and the mounts table, with their menus and keys; its client half draws them. | `FileSelection` (an adapter of `system.files`), `TITLE_MENU` (`./api`) | `system.files`, `system.workbench`, `system.l10n`; client half: `core.workbench.view-shadcn`, `core.page.browser`, `core.host.browser`, `ui.view.shadcn` | `./api`: `system.s3`; `.`: `apps/files`, `apps/notes`, `apps/chat`, `apps/peershare` |
 | `system.peers` | Which peers of an HTTPeers mesh may reach a runtime: the `Peers` adapter from a list its own instance keeps (peer ids, or `*`), and the admin commands that change it; `./host` is the HTTPeers transport. | `Expose`, `Unexpose`, `ListPeers`, `ANY_PEER` (`./api`); `./host` | `core.edge-peers` | `./api` and `./host`: `apps/files` (tests); `.`: `apps/files` (offered to add) |
 | `system.s3` | S3 buckets mounted as projects' files: the connections, their page and dialog; `./backend` is the `s3` files backend; `./client`, its client half, also carries the old apps/files' data in a browser into the files application (`migrateFilesAppData`). | `./backend`, `./client` | `system.files`, `system.explorer`, `system.workbench`, `system.l10n`, `core.app-runtime` | `./backend`: `apps/files`' `src/hosts/backends.ts`; `.`: `apps/files` |
+| `system.jobs` | The app runtime's jobs (fragments' Workflows started through `ctx.jobs`, indexed by the runtime's `Jobs` adapter) for people, agents and MCP: list, follow (progress, the log from a stamp, the result) and cancel, as the caller (the starter or an admin; an agent cancels only its own), with the jobs fragments provide as their own (`Jobs.provide`: the FSM process runs); a Jobs list and a job view per member, drawn by its client half with the shadcn kit; the starter notified when a job ends. | `ListJobs`, `GetJob`, `CancelJob`, `ShowJobs`, `OpenJob` (`./api`) | `system.l10n`, `system.workbench` (`Workbench`); `Jobs`, `Views`; client half: `core.workbench.view-shadcn`, `ui.view.shadcn` | `./api`: `org.statewalker.notes-export`; `.`: `apps/template`, `apps/notes`, `apps/processes` |
 
 ### Our fragments (`org.statewalker.*`)
 
@@ -289,7 +295,7 @@ applications list `.` in their catalog. "Requires" names the fragments and runti
 |---|---|---|---|---|
 | `org.statewalker.hello` | The template's fragment, to copy: a view, a command for people, agents and MCP, a setting, a server half that counts. | — | `system.l10n`; `Views` | `apps/template` |
 | `org.statewalker.notes` | Quick notes kept in its instance, the notes view, commands for people, agents and MCP; its client half writes a note in CodeMirror. | `Notes`, `NoteActions` (`./api`) | `system.l10n`, `system.workbench`, `system.files/code-editor`, `core.workbench.view-shadcn`, `ui.view.shadcn` | `./api`: `org.statewalker.notes-export`; `.`: `apps/notes`, `apps/sandbox` |
-| `org.statewalker.notes-export` | An Export action on the notes view (the `NoteActions` point), exports kept in its instance, an Exports view. | — | `org.statewalker.notes`, `system.l10n` | `apps/notes` (offered to add, no application lists it) |
+| `org.statewalker.notes-export` | An Export action on the notes view (the `NoteActions` point), exports kept in its instance, an Exports view; `export-slowly` exports as a job of the caller's, a batch per step of its Workflow "export", followed and cancelled through `system.jobs` (statewalker-root#881). | — | `org.statewalker.notes`, `system.l10n`, `system.jobs` (`./api`: `OpenJob`); `Jobs`, `Views` | `apps/notes` (offered to add, no application lists it) |
 | `org.statewalker.markdown` | Markdown resources: the `Html` view, `Outline`, recent notes, and the editor (CodeMirror beside a preview) as its client half. | `Outline`, `RecentNotes` (`./api`), `./client` | `system.files`, `system.l10n` | `apps/files`, `apps/notes`, `apps/chat` |
 | `org.statewalker.portable-text` | A Markdown file edited as rich text (Portable Text), beside the Markdown editor. | — | `system.files`, `system.l10n`, `ui.view.shadcn` | `apps/files` |
 | `org.statewalker.image` | Image resources: `MetaView`, `ThumbView` and a viewer. | `MetaView`, `ThumbView` (`./api`) | `system.files`, `system.l10n` | `apps/files` |
@@ -302,15 +308,15 @@ applications list `.` in their catalog. "Requires" names the fragments and runti
 | `org.statewalker.tally` | A count its server half keeps, with +1 and Reset. | — | `system.l10n` | `apps/assistant` |
 | `org.statewalker.sandbox` | Unreviewed code in an iframe on a random origin with its own CellB runtime, reaching the system only through a broker in the page under a narrowed token. | `./grant` | `system.workbench`, `core.workbench.view-shadcn`, `ui.view.shadcn` | `apps/sandbox` |
 | `org.statewalker.chat` | Many agent sessions (sandclaw's chat-mini), each turn run through the assistant's `RunTurn`; a Sessions view and a view per session, drawn by its client half with the shadcn kit. | — | `org.statewalker.assistant/api`, `system.l10n`; `Views`; client half: `core.workbench.view-shadcn`, `ui.view.shadcn` | `apps/chat` |
-| `org.statewalker.wiki` | Every top-level folder of a project is a wiki: the sections of its Markdown and text files, in the search fragment's index (`org.statewalker.search`). Search ranks them (BM25, FTS5) and cites `[[/<path>#<section>]]`. `ask` answers from them through the model proxy (or quotes them), keeping only verified citations, and answers and reports are saved as frozen snapshots. Search, ask and the list of wikis are agents' and MCP's reads, and an agent plugin points sessions at them. The wiki viewer (answers with citation chips, cited sections, saved answers and reports) is its client half. | — | `org.statewalker.search/api` (`Search`, `Status`, `Reindex`, `GetBlock`), `system.files` (`ProjectFiles`, `OpenResource`), `system.l10n`, `org.statewalker.assistant/api` (`AgentPlugin`), `org.statewalker.model-proxy/api`; `Views`; client half: `core.workbench.view-shadcn`, `ui.view.shadcn` | `apps/chat` |
+| `org.statewalker.wiki` | Every top-level folder of a project is a wiki: the sections of its Markdown and text files, in the search fragment's index (`org.statewalker.search`). Search ranks them (BM25, FTS5) and cites `[[/<path>#<section>]]`. `ask` answers from them through the model proxy (or quotes them), keeping only verified citations, and answers and reports are saved as frozen snapshots. Search, ask and the list of wikis are agents' and MCP's reads, and an agent plugin points sessions at them. A change to a wiki's pages re-indexes it in the background as a job of the runtime's own (its Workflow `reindex`, seen by admins), which its runtime half starts from the change stream. The wiki viewer (answers with citation chips, cited sections, saved answers and reports) is its client half. | — | `org.statewalker.search/api` (`Search`, `Status`, `Reindex`, `GetBlock`), `system.files` (`ProjectFiles`, `ProjectChanges`, `OpenResource`), `system.l10n`, `org.statewalker.assistant/api` (`AgentPlugin`), `org.statewalker.model-proxy/api`; `Views`, `Jobs`; client half: `core.workbench.view-shadcn`, `ui.view.shadcn` | `apps/chat` |
 | `org.statewalker.peershare` | Local HTTP services shared with invited Guests (sandclaw's PeerShare): each member's Sharer (a name and the Services, `bridged` or `direct` by httpeers-share's target rules) in its instance, commands for people only, a Sharer view and a Guest view whose data models give the page the Services, the relay and the Invite page. The mesh runs in the page (`client/mesh/`): the Sharer is the hub of its own mesh, Guests join with one-time Invites, and Services are served and probed through the local proxy or directly. Its client half draws the Sharer and the Guest with the shadcn kit; a Guest opens each Service in a session origin of its own, served by the session shell (`shell/`, built into its assets): `ps-<name>.localhost` on the loopback, a deployment's zone elsewhere. | — | `system.l10n`; `Views`; `@statewalker/httpeers-share`, `-hub`, `-member`, `-libp2p`, `-access`, `-core`, `webrun-http-browser`; client half: `core.workbench.view-shadcn`, `ui.view.shadcn` | `apps/peershare` |
-| `org.statewalker.fsm-process` | The FSM process explorer's surfaces as views per principal (the library, a Start form, the runs, a run whose requests are answered or declined, cancelled or terminated) and the debugger's panels, each a view (an owner's; statewalker/statewalker-root#786), drawn by its client half with the shadcn kit, on statewalker-fsm's engine in its instance (its storage, its alarm, its lock; statewalker/statewalker-root#785). | — | `system.l10n`; `L10n`, `Views`; `fsm.process` (vendored); client half: `core.workbench.view-shadcn`, `ui.view.shadcn` | `apps/processes` |
+| `org.statewalker.fsm-process` | The FSM process explorer's surfaces as views per principal (the library, a Start form, the runs, a run whose requests are answered or declined, cancelled or terminated) and the debugger's panels, each a view (an owner's; statewalker/statewalker-root#786), drawn by its client half with the shadcn kit, on statewalker-fsm's engine in its instance (its storage, its alarm, its lock; statewalker/statewalker-root#785); its runs listed, followed and cancelled in the Jobs views (a `JobSource` from its `start`; statewalker/statewalker-root#885). | — | `system.l10n`; `L10n`, `Views`, `Jobs` (where the runtime has it); `fsm.process` (vendored); client half: `core.workbench.view-shadcn`, `ui.view.shadcn` | `apps/processes` |
 | `org.statewalker.git` | A project's history in its own `.git` on webrun-vcs, interoperable with the git CLI (a mount, or a project folder by its URI; the git nature): status, diff, commit, log, branches, switch, restore, remotes, push and pull (smart HTTP, HTTPeers) for people, agents and MCP; `.git` reached as the caller may, hidden from agents by its default rule; checkpoints of every project before an agent runs (`AgentRunHooks`), in a hidden repository of its instance, and their restore; a history view per member and project, drawn by its client half with the shadcn kit. | `GitMesh` (`./api`, for HTTPeers remotes) | `system.files` (`ProjectFiles`, `ProjectsOf`, `ProjectChanges`, `Nature`), `system.l10n`, `org.statewalker.assistant` (`AgentRunHooks`); `Views`; `@statewalker/vcs-commands`, `vcs-store-files`, `vcs-transport`, `vcs-transport-httpeers`; client half: `core.workbench.view-shadcn`, `ui.view.shadcn` | its test application (`tests/app.ts`) |
 | `org.statewalker.doc-versions` | Versioned documents: a document (.docx, .xlsx, .pptx, .odt, .ods, .odp) taken apart into its ZIP parts, each version a commit of them in a hidden bare repository of its instance (git's own layout on webrun-vcs, never the project's `.git`); versions saved (by hand, and by the change stream for a document that has some), listed, compared part by part (one part's unified diff), reconstructed, downloaded and restored, for people, agents and MCP, filtered per caller down to each part; a versions view per member and document, drawn by its client half with the shadcn kit. | `DocumentFormat` (`./api`: a format another fragment adds) | `system.files` (`ProjectFiles`, `FileContent`, `ProjectChanges`, `FileSelection`), `system.l10n`; `Views`; `@statewalker/vcs-commands`, `vcs-core`, `vcs-store-files`, `vcs-utils`; `fflate`; client half: `core.workbench.view-shadcn`, `ui.view.shadcn` | its test application (`tests/app.ts`) |
 | `org.statewalker.file-sync` | A project shared with one peer of an HTTPeers mesh and kept in sync by git (commit, pull with a merge, push; conflicts left for a person): shares the owner makes, each bound to its peer and to a grant narrowed to the serve commands, which answer git's smart HTTP for that share only; joins kept with their grant in its instance; a Sync view per member (A2UI). | `GitMesh` (for `org.statewalker.git`), `./host` (`joinMesh`, `peersMeshLink`) | `org.statewalker.git` (its commands, `./repo`), `system.files`, `system.peers`, `system.l10n`; `Views`; `core.access`; `@statewalker/vcs-commands`, `vcs-store-files`, `vcs-transport` | `apps/file-sync` |
 | `org.statewalker.search` | Full-text search of the projects' files on statewalker-search's SQLite indexer (FTS5) in its instance's own SQL storage: one index per project (and per mount for its files outside projects), scanned when first used, fed by the change stream in between, filtered per caller at query time (`access.check`, agents included). `search` and `status` are agents' and MCP's reads; `reindex` and `block` serve the views and the wiki; a search view per member, drawn by its client half with the shadcn kit. No symbol index. | — | `system.files` (`ProjectFiles`, `ProjectChanges`, `OpenResource`), `system.l10n`; `Views`, `Projects`; `@statewalker/indexer-sqlite`, `indexer-fulltext`, `@statewalker/db-sqlite-do`; client half: `core.workbench.view-shadcn`, `ui.view.shadcn` | `org.statewalker.wiki`; `apps/chat` |
 | `org.statewalker.typescript` | TypeScript's language service (TypeScript's JavaScript API, `typescript-js` 6.x) over a project's code as the caller sees it: a file's project is the folder with `.project/manifest.json` above it, else its mount; its files re-read when the change stream moves, each caller's service holding only what their path rules let them read (agents included), a hidden file refused as a missing one. Symbols, diagnostics, quick info and definitions are agents' and MCP's reads; completions are an editor's. The TypeScript editor (CodeMirror with completions, problems, hover and go-to-definition through those commands) is its client half. The code studio's symbol source: there is no symbol index. | `./libs` (`useTypeScriptLibs`, `fetchLibs`), `./node` (`nodeLibs`) | `system.files` (`FileContent`, `ProjectFiles`, `ProjectChanges`, `OpenResource`, `./code-editor`), `system.l10n`; `Access`, `Projects`; `typescript-js`, `@codemirror/autocomplete`, `@codemirror/lint` | `apps/code-studio` |
-| `org.statewalker.build` | The build system builder fragments contribute to (the projects ADR's decision 11): a `Builder` per build kind, run on webrun-builder (incremental, resumable), triggered by the change stream (`ProjectChanges`), as the runtime's own work; each builder's state in its own instance (`./builder`: `stateServer`, `instanceStorage`), output to the manifest's output folder (`outputFolder`); build, status, problems and clean for people, agents and MCP, filtered per caller; a Problems view per member and a status-bar item, failures and recoveries notified; the run loop behind one seam (`localRunner`) until jobs return. | `Builder`, `outputFolder` (`./api`); `./builder` for builder fragments | `system.files` (`ProjectFiles`, `ProjectChanges`), `core.kernel` (`Projects`), `system.l10n`, `system.workbench` (`Workbench`, `STATUSBAR`); `Views`; `@statewalker/webrun-builder`; client half: `core.workbench.view-shadcn`, `ui.view.shadcn` | `org.statewalker.build-bundle`, `org.statewalker.build-modules`, `org.statewalker.preview`; its test application (`tests/app.ts`) |
+| `org.statewalker.build` | The build system builder fragments contribute to (the projects ADR's decision 11): a `Builder` per build kind, run on webrun-builder (incremental, resumable), triggered by the change stream (`ProjectChanges`), as the runtime's own work; each builder's state in its own instance (`./builder`: `stateServer`, `instanceStorage`), output to the manifest's output folder (`outputFolder`); build, status, problems and clean for people, agents and MCP, filtered per caller; a Problems view per member and a status-bar item, failures and recoveries notified; each build a job (its Workflow `build`, one step per task, its steps in the runtime through `Fragment.steps`), so it resumes after a host restart, shows in the Jobs views and Clean cancels it. | `Builder`, `outputFolder` (`./api`); `./builder` for builder fragments | `system.files` (`ProjectFiles`, `ProjectChanges`), `core.kernel` (`Projects`, `Jobs`), `system.l10n`, `system.workbench` (`Workbench`, `STATUSBAR`); `Views`; `@statewalker/webrun-builder`; client half: `core.workbench.view-shadcn`, `ui.view.shadcn` | `org.statewalker.build-bundle`, `org.statewalker.build-modules`, `org.statewalker.preview`; its test application (`tests/app.ts`) |
 | `org.statewalker.build-astro` | A builder of Astro sites: cellb.dev's astro-builder (vendored, MIT) builds an Astro project into Astro's Cloudflare output (`wrangler.json`, `server/entry.mjs`, `client/`) on esbuild-wasm and compiler-rs WebAssembly, built again when a file it read changes, a failure as a problem with the last good site kept; in a Worker its host's Worker Loader loads (`bindings: { loader: true }`, `ctx.loader`: workerd, Cloudflare, CellB), where the project's code reaches none of the host's bindings, else, on a host that trusts its projects' writers (`./trust`), in its own realm (Node, a cross-origin isolated browser page), refused with a problem elsewhere; the nature of a project with an `astro.config.*`. | — | `org.statewalker.build` (`Builder`, `./builder`), `org.statewalker.build-bundle` (`./esbuild`), `system.files` (`Nature`); `@statewalker/webrun-bundler`, `@statewalker/webrun-modules`, `esbuild-wasm`, `@napi-rs/wasm-runtime` | its test application (`tests/app.ts`) |
 | `org.statewalker.build-bundle` | A builder of server bundles: a project's entry bundled with its imports by webrun-bundler on esbuild-wasm into the output folder, built again when a file it read changes, esbuild's errors and warnings as problems; the nature of a Worker project (`wrangler.json(c)`, `wrangler.toml`). | `./esbuild` (`useEsbuild`, `esbuildFrom`: how a host gives it esbuild) | `org.statewalker.build` (`Builder`, `./builder`), `system.files` (`Nature`); `@statewalker/webrun-bundler`, `esbuild-wasm` | its test application (`tests/app.ts`) |
 | `org.statewalker.build-modules` | A builder of client modules: each TypeScript, JSX or JavaScript source transformed on its own by webrun-modules into a browser's ES module (relative imports to `.js`, packages to a CDN or bare), other files copied; syntax errors as problems; the nature of a web page (`index.html`). | — | `org.statewalker.build` (`Builder`, `./builder`), `system.files` (`Nature`); `@statewalker/webrun-modules` | `org.statewalker.preview` (tests); its test application (`tests/app.ts`) |
@@ -327,7 +333,8 @@ its hosts, its page and its tests. Its part of the cross-host scenario is the pl
 notes runtimes: runtimes from one application (an overlay adding a fragment), views from other
 fragments, isolation, settings by scope, fragments installed and removed while it runs, the
 vault, laziness, sleep and wake, the UI as view objects, attach, the files commands, the host's
-storages, the workbench, MCP, identity and access, export and import. It was apps/platform-model,
+storages, the workbench, MCP, identity and access, export and import, and the notes export as a
+job (statewalker-root#881). It was apps/platform-model,
 the platform's code base begun as a prototype (statewalker-root ADR
 2026-12-14-prototype-is-the-platform), until every application got a folder of its own
 (statewalker-platform#338); its design notes are [platform-architecture.md](platform-architecture.md)
@@ -338,8 +345,8 @@ and [platform-notes.md](platform-notes.md).
 browser; `serve`), `tests/`.
 **Uses.** `core.kernel`, `core.access`, `core.app-runtime`, the three hosts, `core.page.browser`,
 `core.workbench.view-shadcn`, `devkit.app-shell.node`, `system.files`, `system.explorer`,
-`system.l10n`, `system.workbench` (with their sidecars), `org.statewalker.markdown`, `.pdf`,
-`.notes`; `.image` and `.notes-export` offered to add.
+`system.l10n`, `system.workbench`, `system.jobs` (with their sidecars), `org.statewalker.markdown`,
+`.pdf`, `.notes`; `.image` and `.notes-export` offered to add.
 **Used by.** Nobody: an application.
 
 ### apps/assistant
@@ -422,8 +429,9 @@ relay and bridge).
 
 **Meaning.** The processes application (statewalker-fsm's process explorer and debugger as one,
 statewalker-root#792) and the examples application (the fragment's `examples` library set): the
-workbench and `org.statewalker.fsm-process`, as a configuration of fragments with its hosts, its
-page and its tests.
+workbench, `org.statewalker.fsm-process` and (in the processes application) `system.jobs`, whose
+Jobs views list each member's runs, as a configuration of fragments with its hosts, its page and
+its tests.
 
 **Entry points.** `src/hosts/entry-*.ts`, `web/main.tsx`, `scripts/build.ts`, `scripts/run.ts`
 (`<host>`: `scripts/processes.ts`, the explorer's and debugger's tests through each host's edge
@@ -473,12 +481,14 @@ package per language). Each depends on `core.kernel` and its host fragment (for 
 |---|---|---|---|
 | `system.l10n` | `system.l10n.l10n` | de, fr, ru | every application |
 | `system.workbench` | `system.workbench.l10n` | de, fr, ru (and each language's badge) | every application |
+| `system.jobs` | `system.jobs.l10n` | de, fr, ru | `apps/template`, `apps/notes`, `apps/processes` |
 | `system.files` | `system.files.l10n` | de, fr, ru | `apps/files`, `apps/notes`, `apps/chat`, `apps/peershare`, `apps/sandbox` |
 | `system.explorer` | `system.explorer.l10n` | de, fr, ru | `apps/files`, `apps/notes`, `apps/chat`, `apps/peershare` |
 | `system.s3` | `system.s3.l10n` | de, fr, ru | `apps/files` |
 | `org.statewalker.markdown` | `org.statewalker.markdown.l10n` | de, fr, ru | `apps/files`, `apps/notes`, `apps/chat` |
 | `org.statewalker.image` | `org.statewalker.image.l10n` | de, fr, ru | `apps/files`, `apps/chat`, `apps/notes` (offered) |
 | `org.statewalker.notes` | `org.statewalker.notes.l10n` | fr | `apps/notes` |
+| `org.statewalker.notes-export` | `org.statewalker.notes-export.l10n` | de, fr, ru | `apps/notes` (offered) |
 | `org.statewalker.chat` | `org.statewalker.chat.l10n` | de, fr, ru | `apps/chat` |
 | `org.statewalker.git` | `org.statewalker.git.l10n` | de, fr, ru | `apps/file-sync` |
 | `org.statewalker.doc-versions` | `org.statewalker.doc-versions.l10n` | de, fr, ru | — (no application lists it yet) |

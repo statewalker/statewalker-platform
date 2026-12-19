@@ -3,6 +3,8 @@
 
 import { newCatalog } from "@statewalker/core.kernel";
 import hello from "@statewalker/fragment.hello";
+import jobs from "@statewalker/system.jobs";
+import jobsTexts from "@statewalker/system.jobs.l10n";
 import l10n from "@statewalker/system.l10n";
 import l10nTexts from "@statewalker/system.l10n.l10n";
 import workbench from "@statewalker/system.workbench";
@@ -11,5 +13,5 @@ import { templateApp } from "./application.ts";
 
 export const catalog = newCatalog(
   [templateApp],
-  [l10n, workbench, hello, l10nTexts, workbenchTexts],
+  [l10n, workbench, jobs, hello, l10nTexts, workbenchTexts, jobsTexts],
 );

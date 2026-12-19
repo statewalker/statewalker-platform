@@ -8,13 +8,28 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { ClientStub } from "@statewalker/webrun-views";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { activate, ProcessLibrary, RunList, RunView, start } from "../client/client.js";
-import { BreakpointsPanel, DataPanel, HeldEventsPanel, RunToolbar } from "../client/debugger.js";
+import {
+  activate,
+  ProcessLibrary,
+  RequestView,
+  RunList,
+  RunView,
+  start,
+} from "../client/client.js";
+import {
+  BreakpointsPanel,
+  DataPanel,
+  HeldEventsPanel,
+  RunToolbar,
+  RunTree,
+  WatchesPanel,
+} from "../client/debugger.js";
 import {
   DEBUGGER_PANELS,
   EXPLORER_COMPONENTS,
+  REQUEST_COMPONENT,
   TARGETS_COMPONENT,
   viewPrefixes,
 } from "../src/api.js";
@@ -57,6 +72,8 @@ const labels = {
   terminate: "Terminate the run",
   confirm: "Terminate this run? It ends at once.",
   keep: "Keep it",
+  request: "Open the request",
+  closed: "This request is no longer open.",
 };
 
 const review = {
@@ -83,6 +100,7 @@ it("is the client half the fragment declares, and in the package", () => {
   expect(existsSync(join(import.meta.dirname, "../src", source))).toBe(true);
   expect(fragment.client?.components).toEqual([
     ...Object.values(EXPLORER_COMPONENTS),
+    REQUEST_COMPONENT,
     TARGETS_COMPONENT,
     ...Object.values(DEBUGGER_PANELS).map((p) => p.component),
   ]);
@@ -95,6 +113,7 @@ it("registers the explorer's components and places its surfaces", () => {
   expect(component).toHaveBeenCalledWith(EXPLORER_COMPONENTS.library, ProcessLibrary);
   expect(component).toHaveBeenCalledWith(EXPLORER_COMPONENTS.runs, RunList);
   expect(component).toHaveBeenCalledWith(EXPLORER_COMPONENTS.run, RunView);
+  expect(component).toHaveBeenCalledWith(REQUEST_COMPONENT, RequestView);
   const infos = surface.mock.calls.map((c) => c[0]);
   const of = (id: string) => infos.filter((i) => i.match(id));
   expect(of(`${viewPrefixes.library}alice`)).toEqual([
@@ -105,6 +124,9 @@ it("registers the explorer's components and places its surfaces", () => {
   expect(run).toHaveLength(1);
   expect(run[0].title("x", { title: "review r0001" })).toBe("review r0001");
   expect(of(`${viewPrefixes.start}alice-review`)).toHaveLength(1);
+  const asked = of(`${viewPrefixes.request}alice-r0001-root-approved`);
+  expect(asked).toEqual([expect.objectContaining({ icon: "messages-square", zone: "aside" })]);
+  expect(asked[0].title("x", { title: "review r0001: approved" })).toBe("review r0001: approved");
 });
 
 it("ProcessLibrary: a Start button per process chooses it; a refusal is an alert", () => {
@@ -288,10 +310,10 @@ it("registers a component per debugger panel, and places the debugger's views", 
   expect(groups.every(Boolean)).toBe(true);
   expect(new Set(groups).size).toBe(4);
   for (const id of new Set(groups)) expect(groups.filter((g) => g === id).length).toBeLessThan(4);
-  expect(groupOf("toolbar")).toMatchObject({ direction: "right" });
+  expect(groupOf("toolbar")).toMatchObject({ direction: "end" });
   expect(groupOf("timeline")).toMatchObject({ from: groupOf("toolbar")?.id, direction: "below" });
   expect(groupOf("tree")).toMatchObject({ direction: "below" });
-  expect(groupOf("data")).toMatchObject({ from: groupOf("tree")?.id, direction: "right" });
+  expect(groupOf("data")).toMatchObject({ from: groupOf("tree")?.id, direction: "end" });
   // a definition's debugger too
   expect(infos.find((i) => i.match(`${viewPrefixes.debug}alice-def-greet-chart`))?.group).toEqual(
     groupOf("chart"),
@@ -343,6 +365,28 @@ it("BreakpointsPanel: a breakpoint added by kind and target; none on a finished 
   render(<BreakpointsPanel {...ended.props} />);
   fireEvent.change(screen.getByLabelText("Target"), { target: { value: "B" } });
   expect((screen.getByRole("button", { name: "Add" }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+it("WatchesPanel: Enter or Add submits, and the emptied Expression keeps the focus (webrun-views#25)", () => {
+  const { props, run } = clientWith({ context: live, watches: [] });
+  render(<WatchesPanel {...props} />);
+  const input = screen.getByLabelText("Expression") as HTMLInputElement;
+  input.focus();
+  fireEvent.change(input, { target: { value: "1 + 1" } });
+  fireEvent.submit(input);
+  expect(action(run)).toEqual({ name: "set", context: { watches: ["1 + 1"] } });
+  expect(input.value).toBe("");
+  expect(document.activeElement).toBe(input);
+  fireEvent.change(input, { target: { value: "2 + 2" } });
+  const add = screen.getByRole("button", { name: "Add" });
+  add.focus();
+  fireEvent.click(add);
+  expect(action(run, 1)).toEqual({ name: "set", context: { watches: ["2 + 2"] } });
+  expect(screen.getByLabelText("Expression")).toBe(input);
+  expect(document.activeElement).toBe(input);
+  // an empty field submits nothing
+  fireEvent.submit(input);
+  expect(run).toHaveBeenCalledTimes(2);
 });
 
 it("HeldEventsPanel and DataPanel: the held proposals, released; the picked instance's place", () => {
@@ -474,4 +518,155 @@ it("RunView: each instance's files download as a zip or a tar.gz archive, throug
     instance: "root",
     format: "tar.gz",
   });
+});
+
+it("RunToolbar: its acts in the kit's Toolbar, one tab stop and the arrow keys between them", async () => {
+  const { props } = clientWith({ context: live, control: { status: "paused" }, status: "" });
+  render(<RunToolbar {...props} />);
+  const bar = screen.getByRole("toolbar", { name: "Run control" });
+  expect(bar.getAttribute("data-slot")).toBe("toolbar");
+  const buttons = within(bar).getAllByRole("button");
+  expect(buttons.map((b) => b.getAttribute("data-slot"))).toEqual(
+    buttons.map(() => "toolbar-button"),
+  );
+  act(() => bar.focus());
+  expect(document.activeElement).toBe(within(bar).getByRole("button", { name: "Continue" }));
+  fireEvent.keyDown(document.activeElement as Element, { key: "ArrowRight" });
+  await act(() => new Promise((done) => setTimeout(done, 0)));
+  expect(document.activeElement).toBe(within(bar).getByRole("button", { name: "Pause" }));
+});
+
+const runTree = (expanded: string[]) =>
+  clientWith({
+    context: live,
+    status: "",
+    expanded,
+    tree: {
+      process: "Order",
+      instance: "i1",
+      status: "running",
+      groups: [
+        {
+          key: "g1",
+          label: "Item ×2: 1 done",
+          members: [
+            { process: "Item", instance: "i2", status: "done" },
+            { process: "Item", instance: "i3", status: "running" },
+          ],
+        },
+      ],
+    },
+  });
+
+it("RunTree: the run's instances in the kit's Tree, a group expanded by the runtime", () => {
+  const closed = runTree([]);
+  render(<RunTree {...closed.props} />);
+  const tree = screen.getByRole("tree", { name: "Run tree" });
+  expect(tree.getAttribute("data-slot")).toBe("tree");
+  const items = () => within(tree).getAllByRole("treeitem");
+  const [root, group] = items() as [HTMLElement, HTMLElement];
+  expect(items()).toHaveLength(2);
+  expect(root.getAttribute("data-instance")).toBe("i1");
+  expect(root.getAttribute("aria-level")).toBe("1");
+  expect(root.getAttribute("aria-expanded")).toBe("true");
+  expect(group.getAttribute("data-group")).toBe("g1");
+  expect(group.getAttribute("aria-level")).toBe("2");
+  expect(group.getAttribute("aria-expanded")).toBe("false");
+  expect(root.textContent).toContain("Order i1");
+  // a click on the group asks the runtime to expand it; it stays closed until it does
+  fireEvent.click(group.querySelector("[data-slot=tree-item-content]") as Element);
+  expect(action(closed.run)).toEqual({ name: "expand", context: { group: "g1" } });
+  expect(group.getAttribute("aria-expanded")).toBe("false");
+  // Right on the group asks too; Enter on the root picks it
+  act(() => group.focus());
+  fireEvent.keyDown(group, { key: "ArrowRight" });
+  expect(action(closed.run, 1)).toEqual({ name: "expand", context: { group: "g1" } });
+  fireEvent.keyDown(group, { key: "ArrowUp" });
+  expect(document.activeElement).toBe(root);
+  fireEvent.keyDown(root, { key: "Enter" });
+  expect(action(closed.run, 2)).toEqual({ name: "pick", context: { instance: "i1" } });
+});
+
+it("RunTree: an expanded group's members, picked by a click; Left collapses the group", () => {
+  const open = runTree(["g1"]);
+  render(<RunTree {...open.props} />);
+  const items = screen.getAllByRole("treeitem");
+  expect(items.map((i) => i.getAttribute("data-instance") ?? i.getAttribute("data-group"))).toEqual(
+    ["i1", "g1", "i2", "i3"],
+  );
+  const [, group, member] = items as [HTMLElement, HTMLElement, HTMLElement];
+  expect(group.getAttribute("aria-expanded")).toBe("true");
+  expect(member.getAttribute("aria-level")).toBe("3");
+  expect(member.getAttribute("data-status")).toBe("done");
+  fireEvent.click(member.querySelector("[data-slot=tree-item-content]") as Element);
+  expect(action(open.run)).toEqual({ name: "pick", context: { instance: "i2" } });
+  act(() => group.focus());
+  fireEvent.keyDown(group, { key: "ArrowLeft" });
+  expect(action(open.run, 1)).toEqual({ name: "collapse", context: { group: "g1" } });
+});
+
+it("RunList and RunView: a request opens as a view of its own (#788)", () => {
+  const list = clientWith({ labels, runs: [{ ...review, requests: [request] }] });
+  render(<RunList {...list.props} />);
+  fireEvent.click(screen.getByRole("button", { name: "Approve this?" }));
+  expect(action(list.run)).toMatchObject({
+    name: "request",
+    context: { run: "r0001", key: "approved", instance: "root" },
+  });
+  document.body.innerHTML = "";
+  const one = clientWith({
+    labels,
+    run: review,
+    instances: [],
+    requests: [request],
+    can: { answer: true },
+  });
+  render(<RunView {...one.props} />);
+  const item = document.querySelector('[data-request="approved"]') as HTMLElement;
+  fireEvent.click(within(item).getByRole("button", { name: "Open the request" }));
+  expect(action(one.run)).toMatchObject({
+    name: "request",
+    context: { key: "approved", instance: "root" },
+  });
+});
+
+it("RequestView: the request's form answers or declines it; its run opens; a closed one says so", () => {
+  const { props, run } = clientWith({
+    labels,
+    run: review,
+    request,
+    can: { answer: true },
+    uploads: {},
+  });
+  render(<RequestView {...props} />);
+  expect(screen.getByText("Approve this?")).toBeTruthy();
+  expect(screen.getByTestId("request-run-status").textContent).toBe("running");
+  fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+  expect(action(run)).toMatchObject({
+    name: "answer",
+    context: { key: "approved", instance: "root", value: true },
+  });
+  fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "Later" } });
+  fireEvent.click(screen.getByRole("button", { name: "Decline" }));
+  expect(action(run, 1)).toMatchObject({ name: "decline", context: { reason: "Later" } });
+  fireEvent.click(screen.getByRole("button", { name: "Open run" }));
+  expect(action(run, 2)).toMatchObject({ name: "open" });
+
+  document.body.innerHTML = "";
+  const closed = clientWith({
+    labels,
+    run: { ...review, status: "completed", live: false },
+    request: null,
+    can: { answer: false },
+  });
+  render(<RequestView {...closed.props} />);
+  expect(screen.getByText(labels.closed)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+
+  document.body.innerHTML = "";
+  // a member who may not answer it (a rule leaves them read-only) sees no form
+  const readOnly = clientWith({ labels, run: review, request, can: { answer: false } });
+  render(<RequestView {...readOnly.props} />);
+  expect(screen.getByText("Approve this?")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
 });

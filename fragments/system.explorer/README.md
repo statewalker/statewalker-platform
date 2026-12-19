@@ -1,27 +1,108 @@
 # @statewalker/system.explorer
 
-The explorer core fragment (id `system.explorer`): the projects' files as a tree view object, its menus and keys, and the commands that reveal, refresh and collapse it.
+The file explorer every files application shows: the projects' files as a tree, file panels on a folder, and File Properties, with the menus and keys that run the file commands on what is picked there. It provides the selection that `system.files`' commands act on when they get no `uri`.
 
 ## Provides
 
-- Commands, `system.explorer/<local>`: `show-explorer`, `drop` (asks Copy or Move), `refresh`, `collapse-all`, `new-explorer`, `reveal`, `properties`, `new-panel`, `open-panel`.
-- The adapter `FileSelection` of `system.files` (what the files commands act on without a `uri`).
-- View objects `explorer` (and `explorer-<n>`), `properties`, `mounts`, `panel-<n>`, of the view types `system.explorer/explorer`, `/properties`, `/mounts`, `/panel`.
-- Menus: its toolbar `system.explorer/title` and its rows' context menu `system.explorer/context` (other fragments add items to both), and items in File (New File…, New Folder…, Open File…, Upload Files…, Download, New Explorer, New File Panel, Refresh), Edit (Cut, Copy, Paste, Duplicate, Rename…, Delete, Copy Path) and View (Explorer `Alt+E`, File Properties, Collapse All).
-- Settings groups `files.explorer` and `files.mounts` (the mounts table); settings `system.explorer/show-hidden`, `system.explorer/folders-first`.
-- Assets: the toolbar's icons (`new-file.svg`, `new-folder.svg`, `refresh.svg`, `collapse.svg`); a sidecar may replace any per language.
-- Client half `client/client.tsx`: the React components `FilesTree`, `FilePanel`, `MountsTable`; where the page places its surfaces and what their tabs say; the page items Mount a Local Folder…, Mount Browser Storage, Grant Folder Access Again; and opening the explorer once the page runs.
+<!-- provides:begin (pnpm run docs) -->
+**Commands** (`system.explorer/<name>`)
+
+| Command | Title | Access | Exposed to |
+| --- | --- | --- | --- |
+| `show-explorer` | Explorer | write |  |
+| `drop` | Drop | write |  |
+| `refresh` | Refresh | write |  |
+| `collapse-all` | Collapse All | write |  |
+| `reveal` | Reveal in Explorer | write |  |
+| `properties` | Properties | write |  |
+| `new-explorer` | New Explorer | write |  |
+| `new-panel` | New File Panel | write |  |
+| `open-panel` | Open in File Panel | write |  |
+
+**View types**
+
+`system.explorer/explorer`, `system.explorer/explorer-window`, `system.explorer/mounts`, `system.explorer/properties`, `system.explorer/panel`
+
+**Menu items and keys**
+
+- File: New File… (`system.files/new-file`, key `Alt+N`); New Folder… (`system.files/new-folder`, key `Alt+Shift+N`); Open File… (`system.files/open-file`, key `Alt+O`); Upload Files… (`system.files/upload`); Download (`system.files/download`); New Explorer (`new-explorer`); New File Panel (`new-panel`); Refresh (`refresh`)
+- Edit: Cut (`system.files/cut`, key `Ctrl+X`); Copy (`system.files/copy`, key `Ctrl+C`); Paste (`system.files/paste`, key `Ctrl+V`); Duplicate (`system.files/duplicate`, key `Ctrl+D`); Rename… (`system.files/rename`, key `F2`); Delete (`system.files/delete`, key `Delete`); Copy Path (`system.files/copy-path`, key `Alt+C`)
+- View: Explorer (`show-explorer`, key `Alt+E`); File Properties (`properties`, key `Alt+Enter`); Collapse All (`collapse-all`)
+- `system.explorer/title`: New File… (`system.files/new-file`); New Folder… (`system.files/new-folder`); Upload Files… (`system.files/upload`); Download (`system.files/download`); Refresh (`refresh`); Collapse All (`collapse-all`)
+- `system.explorer/context`: Open (`system.files/open`); Open With… (`system.files/open-with`); Open in File Panel (`open-panel`); Open in New Explorer (`new-explorer`); New File… (`system.files/new-file`); New Folder… (`system.files/new-folder`); Upload Files… (`system.files/upload`); Download (`system.files/download`); Cut (`system.files/cut`, key `Ctrl+X`); Copy (`system.files/copy`, key `Ctrl+C`); Paste (`system.files/paste`, key `Ctrl+V`); Duplicate (`system.files/duplicate`); Rename… (`system.files/rename`, key `F2`); Delete (`system.files/delete`, key `Delete`); Copy Path (`system.files/copy-path`); Properties (`properties`); Configure Default Editor… (`system.files/configure-default-editor`); Unmount… (`system.files/unmount`)
+
+**Adapters and resource views**
+
+| Adapter | On | For | View |
+| --- | --- | --- | --- |
+| `system.explorer/state` | workspace | any |  |
+| `system.files/selection` | workspace | any |  |
+
+**Settings**
+
+| Setting | Default | In the settings dialog |
+| --- | --- | --- |
+| `system.explorer/show-hidden` | `false` | Show hidden files (boolean, group `files.explorer`) |
+| `system.explorer/folders-first` | `true` | Folders first (boolean, group `files.explorer`) |
+
+**Halves**
+
+- Client half (`../client/client.tsx`): the components `FilesTree`, `FilePanel`, `MountsTable`.
+- Assets: `new-file.svg`, `new-folder.svg`, `refresh.svg`, `collapse.svg`.
+
+**Requires**
+
+`system.files/project` (adapter), `system.files/content` (adapter), `runtime/views` (adapter), `runtime/settings` (adapter), `system.workbench/api` (adapter), `system.l10n/api` (adapter)
+<!-- provides:end -->
+
+- View objects, shared by every connection: the main explorer `explorer` (every project a root), more explorers `explorer-<n>` (`NewExplorer`, each rooted at a folder, with its own open folders and selection), file panels `panel-<n>`, File Properties `properties` (follows the selection) and the mounts table `mounts` (shown by the settings dialog in Files › Mounts).
+- What a tab scrolls is its own: an explorer sends every connection its first rows, and a tab's first `scroll` opens that tab's window of the tree, `<explorer>@<client>` (a connection view, `system.explorer/explorer-window`), which only that tab sees and which goes with it. Two tabs scroll the same explorer apart; a window holds at most 1000 rows (webrun-views' convention for long lists, statewalker/statewalker-root#909).
+- `Reveal` selects a file in the explorer last used that holds it (else the main one) and opens its folders; `Drop` asks Copy or Move (or takes `op`) and then copies or moves.
+- Its menus other fragments add items to: the toolbar `TITLE_MENU` and the rows' context menu `CONTEXT_MENU` (from `@statewalker/system.explorer/api`). The file commands in its menus are `system.files`' own.
+- The adapter `FileSelection` of `system.files`: what the files commands act on without a `uri`.
+- Settings in the dialog's groups Files › Explorer (show hidden files, folders first) and Files › Mounts (each storage's name and mount point).
+- Every command needs write access to the runtime; a user it is not shared with is refused.
+- The client half draws the tree, the panels and the mounts table, says where the page places them, adds the page items Mount a Local Folder…, Mount Browser Storage and Grant Folder Access Again, and opens the explorer once the page runs. A language sidecar may replace any of the toolbar's icons.
 
 ## Requires
 
-- `@statewalker/system.files` (its commands and `FileSelection`), `@statewalker/system.workbench`, `@statewalker/system.l10n`.
-- `@statewalker/core.kernel` (with `./a2ui`); for the client half `@statewalker/core.workbench.view-shadcn`, `@statewalker/core.page.browser`, `@statewalker/core.host.browser` (`folderHandles`), `@statewalker/ui.view.shadcn`, `@statewalker/webrun-views-react`.
-- The tokens in its `requires`: `ProjectFiles`, `FileContent`, `Views`, `Settings`, `Workbench`, `L10n`.
+- `@statewalker/system.files`: its projects, file content, commands and `FileSelection`.
+- `@statewalker/system.workbench` (`Settings`, `Workbench`) and `@statewalker/system.l10n` (`L10n`); the runtime's `Views`.
+- `@statewalker/core.kernel` (with `./a2ui`); for the client half `@statewalker/core.workbench.view-shadcn`, `@statewalker/core.page.browser`, `@statewalker/core.host.browser` (`folderHandles`), `@statewalker/ui.view.shadcn` and `@statewalker/webrun-views-react`.
 
 ## Use
 
-An application lists it in its catalog beside `system.files`; another fragment adds a toolbar item with `menu(MyCommand, { menu: TITLE_MENU, title: "…" })`, `TITLE_MENU` from `@statewalker/system.explorer/api`.
+```ts
+import { testApplication } from "@statewalker/core.host.node/testing";
+import explorer from "@statewalker/system.explorer";
+import { Reveal, ShowExplorer } from "@statewalker/system.explorer/api";
+import files from "@statewalker/system.files";
+import { WriteFile } from "@statewalker/system.files/api";
+import l10n from "@statewalker/system.l10n";
+import workbench from "@statewalker/system.workbench";
+
+const app = await testApplication([l10n, workbench, files, explorer]);
+await app.run(WriteFile, { uri: "resource://notes/docs/todo.txt", text: "buy bread" });
+await app.run(ShowExplorer); // { surfaceId: "explorer" }
+await app.run(Reveal, { uri: "resource://notes/docs/todo.txt" }); // { ok: true }
+```
+
+An application includes it by listing `system.explorer` in `Application.fragments`, beside `system.files` (as `apps/files/application.ts` does). Another fragment adds a toolbar item with `menu(MyCommand, { menu: TITLE_MENU, title: "…" })`.
 
 ## Test
 
-`tests/contract.test.ts` (the fragment and its api, commands under the fragment, client half and assets in the package, Copy Path) and `tests/touch.test.ts` (long press). The explorer's behaviour runs in `apps/files/tests/explorer.test.ts` and `explorer-nav.test.ts`. `pnpm test`.
+- `tests/app.test.ts`, on its own test application (the fragment, `system.files`, `system.workbench`, `system.l10n`), through the edge: the tree shows the mounts and reveals a file selected with its folders open; a file's properties; a file panel on a folder; a drop that copies; a stranger refused; two tabs scroll the same explorer independently, each its own window.
+- `tests/contract.test.ts`: the fragment and its api, its commands under its id, its client half and assets in the package, Copy Path.
+- `tests/touch.test.ts`: the page's long press on a row (a held finger presses once, a moving finger scrolls, a mouse never presses).
+- `tests/files-tree.test.tsx` (jsdom): the tree is the kit's `Tree` in its `focus="tree"` mode, focused itself, each row a kit `TreeItem` with its level, expansion, selection and the cursor (`aria-current`); its keys go to the runtime and the focus stays on the tree; Left and Right swap under `dir="rtl"` (statewalker/statewalker-root#914); it draws its tab's own window and scrolls it there, and asks the explorer again when that window goes (a reconnect).
+
+The explorer in a whole application runs in `apps/files/tests/explorer.test.ts` and `explorer-nav.test.ts`. On Node, the tree's test in jsdom: `pnpm test`.
+
+## Layer
+
+<!-- layer:begin (pnpm run docs) -->
+**Core fragments**, layer 6 of 8: the fragments every application runs: files, explorer, workbench, languages, S3, peers.
+
+- Builds on: [`core.host.browser`](../../packages/core.host.browser), [`core.kernel`](../../packages/core.kernel), [`core.page.browser`](../../packages/core.page.browser), [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench), [`ui.view.shadcn`](../../packages-react/ui.view.shadcn).
+- Used by: [`system.s3`](../system.s3), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes), [`apps/peershare`](../../apps/peershare).
+<!-- layer:end -->

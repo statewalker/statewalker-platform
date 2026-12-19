@@ -7,10 +7,21 @@
 // Each (builder, project) has one webrun-builder engine, opened once per wake from the state the
 // builder fragment's instance keeps (so a build resumes after the runtime sleeps), its sources
 // synced in full on its first run and then only for the paths the change stream names.
+//
+// A build runs as a job (statewalker/statewalker-root#882): the fragment's Workflow "build"
+// (workflow.ts), one job at a time per (builder, project), started through its server half as the
+// caller's (a Build) or the runtime's own (the change stream). Its steps call back here: `begin`
+// syncs the sources, each `task` runs the engine's next task, `finish` reads the problems and
+// tells the members. A submission while a job has not synced yet joins it; one after waits for
+// the next job, which starts when this one ends. The server half keeps which job runs each build,
+// so after a sleep or a host restart the runtime finds it again.
 
+import { AuthError } from "@statewalker/core.access";
 import {
   Access,
   type CommandScope,
+  type JobInfo,
+  Jobs,
   type ProjectData,
   Projects,
   Views,
@@ -34,17 +45,36 @@ import {
   ShowProblems,
   SOURCES,
 } from "./api.js";
-import {
-  ignoreOf,
-  openEngine,
-  problemsOf,
-  readText,
-  runEngine,
-  syncSources,
-  writeBytes,
-} from "./builder.js";
-import { type BuildRunner, localRunner } from "./runner.js";
+import { ignoreOf, openEngine, problemsOf, readText, syncSources, writeBytes } from "./builder.js";
+import type { BuildLink } from "./server.js";
 import { NOTICES } from "./texts.js";
+import type { Begun, BuildParams, TaskDone } from "./workflow.js";
+
+/** A promise and what settles it. */
+interface Deferred {
+  promise: Promise<void>;
+  resolve: () => void;
+}
+
+const deferred = (): Deferred => {
+  let resolve = () => {};
+  const promise = new Promise<void>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+};
+
+/** The job that runs an entry's build now: its id once started, whether its `begin` synced the
+ * sources (a submission after that waits for the next job), and its end. */
+interface Run {
+  id?: string;
+  started?: Promise<string | undefined>;
+  synced: boolean;
+  done: Deferred;
+  /** Its job is a member's: its steps act as them, and with no step of theirs acting, what it
+   * reads is hidden and what it writes refused (fail closed). */
+  member?: boolean;
+}
 
 interface Entry {
   key: string;
@@ -70,7 +100,24 @@ interface Entry {
   /** The paths in the output folder this builder wrote ("a/b.js"), kept in its instance: the only
    * ones a build may overwrite or remove, and Clean removes. */
   outputs: Set<string>;
+  /** The job that runs its build now, and the submissions waiting for the next one (with the
+   * caller of the first: whose job it is). */
+  run?: Run;
+  next?: { done: Deferred; caller?: string };
+  /** Looking for a job a former wake started (the server half's record), once per wake. */
+  adopting?: Promise<void>;
+  /** Why the running build failed (a task's engine error), for `finish`. */
+  failure?: string;
+  /** The tasks the running step ran ("<builder> <key>"). */
+  ran: string[];
+  /** Who the running steps act as: their job's starter (a handle per step, the newest last; an
+   * attempt retried while the one before still runs has one of its own), none for a job of the
+   * runtime's own. What they read and write is guarded as theirs. */
+  callers: string[];
 }
+
+/** One task per step: a host that restarts goes on from the last task done. */
+const TASKS_PER_STEP = 1;
 
 /** Where a builder's instance records the output folders it took (new or empty when it first
  * built): members cannot write there, so a file in the folder can never claim it. */
@@ -149,12 +196,15 @@ function guarded(
   known: Set<string>,
   kept: Set<string>,
   heard: (path: string) => void,
+  /** Throws unless the build may change this path (its starter's write access). */
+  mayChange: (path: string) => void = () => {},
 ): FilesApi {
   const refuse = (p: string) =>
     new Error(`The output "${p}" exists and no build wrote it: it is left as it is`);
   /** The path to write, or undefined when a file no build wrote is there: it is kept. */
   const mayWrite = async (path: string) => {
     const p = norm(path);
+    mayChange(p);
     if (!known.has(p) && (await files.exists(`/${p}`))) {
       kept.add(p);
       return undefined;
@@ -164,6 +214,7 @@ function guarded(
   };
   const removeKnown = async (path: string) => {
     const p = norm(path);
+    mayChange(p);
     for (const k of [...kept]) if (k === p || k.startsWith(`${p}/`)) kept.delete(k);
     let removed = false;
     for (const k of [...known])
@@ -188,6 +239,7 @@ function guarded(
         };
       if (prop === "createExclusive")
         return async (path: string, content: unknown) => {
+          mayChange(norm(path));
           const done = await value.call(target, path, content);
           if (done) {
             known.add(norm(path));
@@ -212,6 +264,7 @@ function guarded(
         };
       if (prop === "mkdir")
         return (path: string) => {
+          mayChange(norm(path));
           heard(norm(path));
           return value.call(target, path);
         };
@@ -222,7 +275,7 @@ function guarded(
 
 export class Builds {
   #ws: Workspace;
-  #runner: BuildRunner;
+  #link?: BuildLink;
   #entries = new Map<string, Entry>();
   #active = false;
   #version = 0;
@@ -231,9 +284,14 @@ export class Builds {
    * recovery, nothing in between, as they see it (#415). */
   #failed = new Map<string, Set<string>>();
 
-  constructor(workspace: Workspace, runner: BuildRunner = localRunner()) {
+  constructor(workspace: Workspace) {
     this.#ws = workspace;
-    this.#runner = runner;
+  }
+
+  /** The fragment's link: its server half starts the jobs (set by its start, commands, views). */
+  link(f: BuildLink): this {
+    this.#link = f;
+    return this;
   }
 
   /** The builders contributed here, each owned by its fragment (its id, or "<id>/<name>"). */
@@ -285,6 +343,8 @@ export class Builds {
             excluded: new Set(),
             kept: new Set(),
             outputs: new Set(),
+            ran: [],
+            callers: [],
             info: {
               project: project.uri,
               name: project.name,
@@ -364,8 +424,9 @@ export class Builds {
     await Promise.all(runs);
   }
 
-  /** Builds the entries now; `full` runs every task again. Resolves with their infos. */
-  async build(entries: Entry[], full = false): Promise<BuildInfo[]> {
+  /** Builds the entries now, as jobs of `caller` (none: the runtime's own); `full` runs every
+   * task again. Resolves with their infos once their jobs end. */
+  async build(entries: Entry[], full = false, caller?: string): Promise<BuildInfo[]> {
     this.activate();
     await Promise.all(
       entries.map(async (entry) => {
@@ -375,7 +436,7 @@ export class Builds {
           entry.engine = undefined;
           await this.#forget(entry);
         }
-        await this.#submit(entry).catch(() => {});
+        await this.#submit(entry, caller);
       }),
     );
     return entries.map((e) => ({ ...e.info }));
@@ -384,8 +445,9 @@ export class Builds {
   /** Reads the entries' last state without building (their engines opened once per wake). */
   async load(entries: Entry[]): Promise<Entry[]> {
     for (const entry of entries) await this.#localize(entry);
+    for (const entry of entries) await this.#adopt(entry).catch(() => {});
     for (const entry of entries)
-      if (!entry.engine && !this.#runner.busy(entry.key))
+      if (!entry.engine && !entry.run)
         try {
           const engine = await this.#open(entry);
           entry.problems = [...(await problemsOf(engine, entry.spec.id)), ...this.#keptOut(entry)];
@@ -401,7 +463,7 @@ export class Builds {
   async clean(entries: Entry[]): Promise<string[]> {
     const cleaned: string[] = [];
     for (const entry of entries) {
-      this.#runner.cancel(entry.key);
+      await this.#cancel(entry);
       const removed = await this.#wipe(entry);
       entry.engine = undefined;
       entry.version = undefined;
@@ -496,9 +558,318 @@ export class Builds {
 
   // ---- one build ----
 
-  #submit(entry: Entry): Promise<void> {
+  // ---- the jobs (statewalker/statewalker-root#882) ----
+
+  /** The entry's build, now or once the job running it has synced (`next`): resolves when the
+   * job that covers this submission ends. */
+  async #submit(entry: Entry, caller?: string): Promise<void> {
+    await this.#adopt(entry).catch(() => {});
+    const run = entry.run;
+    if (run && !run.synced) return run.done.promise;
+    if (run) {
+      entry.next ??= { done: deferred(), ...(caller ? { caller } : {}) };
+      return entry.next.done.promise;
+    }
+    return this.#start(entry, deferred(), caller);
+  }
+
+  /** Starts a job for the entry's build, as `caller`'s (none: the runtime's own). */
+  async #start(entry: Entry, done: Deferred, caller?: string): Promise<void> {
+    const run: Run = { synced: false, done };
+    entry.run = run;
     if (entry.info.state !== "running") entry.info.state = "queued";
-    return this.#runner.submit({ key: entry.key, run: (signal) => this.#run(entry, signal) });
+    this.#notifyViews();
+    run.started = (async () => {
+      const link = this.#link;
+      if (!link) throw new Error(`${ID} is not started in this workspace`);
+      await this.#localize(entry).catch(() => {});
+      const title = await this.#jobTitle(entry);
+      const params: BuildParams = { builder: entry.spec.id, project: entry.project.uri };
+      const id = await link.for(caller).server.startBuild(title, entry.key, params);
+      run.id ??= id;
+      return id;
+    })().catch((e) => {
+      // no job: the build could not start (a host that runs no Workflows)
+      this.#fail(entry, e);
+      this.#done(entry, run);
+      return undefined;
+    });
+    await run.started;
+    return done.promise;
+  }
+
+  /** A job a former wake started for the entry and that has not ended (the server half's
+   * record), taken as the entry's run: waited for, cancelled by Clean, never run beside. */
+  #adopt(entry: Entry): Promise<void> {
+    entry.adopting ??= (async () => {
+      const link = this.#link;
+      const ws = this.#ws;
+      if (entry.run || !link || !ws.registry.has(Jobs.id)) return;
+      const id = await link.server.activeBuild(entry.key);
+      if (!id || entry.run) return;
+      const job = await ws
+        .require(Jobs)
+        .get(id)
+        .catch(() => undefined);
+      if (job && job.ended === undefined && !entry.run) {
+        entry.run = { id, synced: true, done: deferred() };
+        entry.info.state = "running";
+      } else if (!job || job.ended !== undefined) await link.server.endBuild(entry.key, id);
+    })();
+    return entry.adopting;
+  }
+
+  /** Stops the entry's running build (its job cancelled: the running task ends, no other starts)
+   * and waits for its end; the submissions waiting for the next one are answered. */
+  async #cancel(entry: Entry): Promise<void> {
+    await this.#adopt(entry).catch(() => {});
+    const next = entry.next;
+    entry.next = undefined;
+    next?.done.resolve();
+    const run = entry.run;
+    if (!run) return;
+    const id = run.id ?? (await run.started);
+    const ws = this.#ws;
+    if (id && ws.registry.has(Jobs.id))
+      await ws
+        .require(Jobs)
+        .cancel(id)
+        .catch((e) => console.error(`${ID}: a build's job was not cancelled:`, e));
+    await run.done.promise;
+  }
+
+  /** The entry a job's step builds, its run that job's (one a former wake started, after a
+   * restart); undefined when another job runs that build now (this one is stale). */
+  async #stepEntry(job: string, { builder, project }: BuildParams): Promise<Entry | undefined> {
+    const p = (await this.projects()).find((x) => x.uri === project);
+    const entry = p ? this.entriesOf([p], builder)[0] : undefined;
+    if (!entry) return undefined;
+    if (!entry.run) entry.run = { id: job, synced: false, done: deferred() };
+    entry.run.id ??= job;
+    return entry.run.id === job ? entry : undefined;
+  }
+
+  /** A job's run ended: the finish step, or how the job ended (a cancel, an error) when no
+   * finish ran. Its submissions are answered, and the next job starts for those after them. */
+  #done(entry: Entry, run: Run) {
+    if (entry.run !== run) return;
+    entry.run = undefined;
+    entry.failure = undefined;
+    if (run.id) void this.#link?.server.endBuild(entry.key, run.id).catch(() => {});
+    run.done.resolve();
+    const next = entry.next;
+    entry.next = undefined;
+    if (next) void this.#start(entry, next.done, next.caller);
+  }
+
+  /** A job of this fragment ended (the runtime's job index, heard by the fragment's start). */
+  jobEnded(job: JobInfo): void {
+    for (const entry of this.#entries.values()) {
+      const run = entry.run;
+      if (run?.id !== job.id) continue;
+      if (job.status === "errored") {
+        this.#fail(entry, new Error(job.error ?? "The build's job failed"));
+        this.#ended(entry);
+      } else if (job.status === "cancelled" && entry.info.state !== "idle") {
+        entry.info.state = entry.info.at ? (entry.info.errors ? "failed" : "ok") : "idle";
+        this.#notifyViews();
+      }
+      this.#done(entry, run);
+    }
+  }
+
+  /** The build failed as a whole: its error is its one problem (at the manifest when it is
+   * about it), and the engine is opened again on the next run (it may be half-open). */
+  #fail(entry: Entry, e: unknown) {
+    entry.info.error = failure(e);
+    entry.info.state = "failed";
+    entry.problems = [
+      {
+        builder: entry.spec.id,
+        path: /manifest/.test(entry.info.error) ? ".project/manifest.json" : "",
+        severity: "error",
+        message: entry.info.error,
+      },
+    ];
+    this.#count(entry);
+    entry.engine = undefined;
+    entry.version = undefined;
+  }
+
+  /** The job's title, in the workspace's language. */
+  async #jobTitle(entry: Entry): Promise<string> {
+    const vars = { project: entry.project.name, builder: entry.info.title };
+    const ws = this.#ws;
+    if (!ws.registry.has(L10n.id))
+      return NOTICES["job.title"].replace(/\{(\w+)\}/g, (_, k: "project" | "builder") => vars[k]);
+    const t = await ws.require(L10n).translator(ID);
+    return t("job.title", NOTICES["job.title"], vars);
+  }
+
+  /** The job's first step: the sources synced into the engine, the build running. */
+  async begin(job: string, params: BuildParams, caller?: string): Promise<Begun> {
+    const entry = await this.#stepEntry(job, params);
+    if (!entry) return { ok: false };
+    return this.#as(entry, caller, () => this.#begin(entry));
+  }
+
+  /** Runs a step of the entry's job as `caller` (its starter; none: the runtime's own). */
+  async #as<T>(entry: Entry, caller: string | undefined, step: () => Promise<T>): Promise<T> {
+    if (!caller) return step();
+    if (entry.run) entry.run.member = true;
+    entry.callers.push(caller);
+    try {
+      return await step();
+    } finally {
+      entry.callers.splice(entry.callers.lastIndexOf(caller), 1);
+    }
+  }
+
+  /** Who the entry's build acts as now: the newest step's caller; none for a job of the
+   * runtime's own; refused (403) for a member's job with none of its steps acting. */
+  #callerOf(entry: Entry): string | undefined {
+    const caller = entry.callers[entry.callers.length - 1];
+    if (!caller && entry.run?.member)
+      throw new AuthError(403, "No step of the build's starter is running");
+    return caller;
+  }
+
+  /** The workspace is replaced (a fragment installed, removed or upgraded): its builds' waiters
+   * are answered with where they stand; their jobs go on, in the next workspace's builds. */
+  release(): void {
+    for (const entry of this.#entries.values()) {
+      const next = entry.next;
+      entry.next = undefined;
+      next?.done.resolve();
+      entry.run?.done.resolve();
+    }
+  }
+
+  async #begin(entry: Entry): Promise<Begun> {
+    const run = entry.run as Run;
+    await this.#localize(entry).catch(() => {});
+    entry.info.state = "running";
+    entry.info.executed = 0;
+    entry.failure = undefined;
+    delete entry.info.error;
+    this.#notifyViews();
+    try {
+      let engine = await this.#open(entry);
+      await this.#own(entry);
+      // the rules may have changed since: a source now narrower may be in any output (a bundle
+      // mixes them, and keeps its last good one): everything written goes, and all is built
+      // again without it. One left out before is looked at again.
+      const narrower = entry.narrower ?? (() => false);
+      if ((await engine.keys(SOURCES)).some(narrower)) {
+        await this.#wipe(entry);
+        entry.engine = undefined;
+        entry.version = undefined;
+        engine = await this.#open(entry);
+      }
+      const target = entry.target as BuildTarget;
+      // an output left unbuilt whose file in the way went (removed while no one listened, the
+      // runtime asleep): its tasks run again, and it is built now (#411)
+      let freed = false;
+      for (const p of [...entry.kept])
+        if (!(await target.output.exists(`/${p}`).catch(() => true))) {
+          entry.kept.delete(p);
+          freed = true;
+        }
+      if (freed) for (const def of this.#defs.get(entry.key) ?? []) await engine.invalidate(def);
+      const dirty = entry.dirty;
+      if (dirty !== "all") for (const p of entry.excluded) dirty.add(p);
+      else entry.excluded.clear();
+      entry.dirty = new Set();
+      run.synced = true;
+      await syncSources(
+        engine,
+        entry.files ?? target.files,
+        entry.ignored ?? (() => false),
+        dirty === "all" ? undefined : [...dirty],
+      );
+      return { ok: true };
+    } catch (e) {
+      run.synced = true;
+      entry.failure = failure(e);
+      return { ok: false };
+    }
+  }
+
+  /** One step of the job: the engine's next task (committed with its state), its output reported
+   * to the change stream at once. Done when nothing is left, or the build failed. */
+  async task(job: string, params: BuildParams, caller?: string): Promise<TaskDone> {
+    const entry = await this.#stepEntry(job, params);
+    if (!entry || entry.failure) return { done: true, tasks: [], count: 0, queued: 0 };
+    return this.#as(entry, caller, () => this.#task(entry));
+  }
+
+  async #task(entry: Entry): Promise<TaskDone> {
+    if (entry.run) entry.run.synced = true;
+    try {
+      // opened again after the runtime slept or the host restarted: its state is the instance's
+      const engine = await this.#open(entry);
+      entry.ran = [];
+      const steps = engine.steps();
+      let next: IteratorResult<{ tasks: number; released: number; executed: number }>;
+      try {
+        next = await steps.next();
+      } finally {
+        await steps.return(undefined as never);
+      }
+      if (next.done) return { done: true, tasks: [], count: 0, queued: 0 };
+      entry.info.executed = (entry.info.executed ?? 0) + next.value.executed;
+      await this.#saveOutputs(entry).catch(() => {});
+      this.#report(entry);
+      this.#notifyViews();
+      const status = await engine.status();
+      const queued = Object.values(status.queued).reduce((n, q) => n + q, 0);
+      return {
+        done: false,
+        tasks: entry.ran,
+        count: next.value.tasks - next.value.released,
+        queued,
+      };
+    } catch (e) {
+      entry.failure = failure(e);
+      return { done: true, tasks: [], count: 0, queued: 0 };
+    }
+  }
+
+  /** The job's last step: the problems read, where the build stands, the members told. */
+  async finish(job: string, params: BuildParams, caller?: string): Promise<BuildInfo | null> {
+    const entry = await this.#stepEntry(job, params);
+    if (!entry) return null;
+    return this.#as(entry, caller, () => this.#finish(entry));
+  }
+
+  async #finish(entry: Entry): Promise<BuildInfo> {
+    const run = entry.run as Run;
+    try {
+      if (entry.failure) throw new Error(entry.failure);
+      const engine = await this.#open(entry);
+      entry.problems = [
+        ...(await problemsOf(engine, entry.spec.id)),
+        ...this.#leftOut(entry),
+        ...this.#keptOut(entry),
+      ];
+      this.#count(entry);
+      entry.info.state = entry.info.errors ? "failed" : "ok";
+    } catch (e) {
+      this.#fail(entry, e);
+    }
+    this.#ended(entry);
+    this.#done(entry, run);
+    return { ...entry.info };
+  }
+
+  /** Where a build stands once it ended: when, what it wrote kept and reported, the members
+   * told, the views marked stale. */
+  #ended(entry: Entry) {
+    entry.info.at = Date.now();
+    if (entry.engine) void this.#saveOutputs(entry).catch(() => {});
+    this.#report(entry);
+    this.#notify(entry);
+    this.#notifyViews();
   }
 
   #filesOf(project: ProjectData): { files: FilesApi; path: string } {
@@ -516,18 +887,35 @@ export class Builds {
     const files = path ? new CompositeFilesApi(mountFiles, `/${path}`) : mountFiles;
     const written = new Set<string>();
     ({ outputs: entry.outputs, kept: entry.kept } = await this.#loadOutputs(entry, outputPath));
+    // a build's step acts as its job's starter (statewalker/statewalker-root#882): a source hidden
+    // from them is no source of theirs, and the output is written only where they may write (a
+    // step reads `entry.callers` as it runs; a job of the runtime's own has none)
+    const ws = this.#ws;
+    const access = ws.registry.has(Access.id) ? ws.require(Access) : undefined;
+    const outputUri = `${project.uri}/${outputPath}`;
+    const hiddenFromCaller = (p: string) => {
+      if (!p || !access) return false;
+      let caller: string | undefined;
+      try {
+        caller = this.#callerOf(entry);
+      } catch {
+        return true; // a member's build with none of their steps acting reads nothing
+      }
+      return !!caller && access.of({ caller })(`${project.uri}/${p}`) === "hidden";
+    };
     const output = guarded(
       new CompositeFilesApi(files, `/${outputPath}`),
       entry.outputs,
       entry.kept,
       (p) => written.add(p),
+      (p) => {
+        const caller = this.#callerOf(entry);
+        if (caller) access?.assert(p ? `${outputUri}/${p}` : outputUri, "write", { caller });
+      },
     );
-    // a build is the runtime's own work, and its output is read by whoever reads the output
-    // folder: a source whose path rules are narrower than the folder's is no source, and no
-    // builder reads it (its content would reach people it is hidden from)
-    const ws = this.#ws;
-    const access = ws.registry.has(Access.id) ? ws.require(Access) : undefined;
-    const outputUri = `${project.uri}/${outputPath}`;
+    // its output is read by whoever reads the output folder: a source whose path rules are
+    // narrower than the folder's is no source, and no builder reads it (its content would reach
+    // people it is hidden from)
     const narrower = (p: string) =>
       !!p && !!access?.covers && !access.covers(`${project.uri}/${p}`, outputUri);
     entry.narrower = narrower;
@@ -535,23 +923,33 @@ export class Builds {
     const target: BuildTarget = {
       project: { name: project.name, uri: project.uri },
       config,
-      files: hiding(files, narrower),
+      files: hiding(files, (p) => narrower(p) || hiddenFromCaller(p)),
       output,
       outputPath,
     };
-    const pipeline = spec.pipeline(target);
+    // each task heard as it runs: the job's log names them
+    const pipeline = spec.pipeline(target).map((d) => ({
+      ...d,
+      run: (ctx: Parameters<typeof d.run>[0]) => {
+        entry.ran.push(`${d.id} ${ctx.key}`);
+        return d.run(ctx);
+      },
+    }));
     this.#defs.set(
       entry.key,
       pipeline.map((d) => d.id),
     );
-    const engine = await openEngine(spec.storage, this.#folderOf(entry), pipeline, version);
+    const engine = await openEngine(spec.storage, this.#folderOf(entry), pipeline, version, {
+      batchSize: TASKS_PER_STEP,
+    });
     entry.engine = engine;
     entry.version = version;
     entry.target = target;
     const ignored = await ignoreOf(files, outputPath);
     entry.ignored = (p: string) => {
       if (ignored(p)) return true;
-      if (narrower(p)) {
+      // left out with a warning: one narrower than the output folder, or hidden from the starter
+      if (narrower(p) || hiddenFromCaller(p)) {
         entry.excluded.add(p);
         return true;
       }
@@ -585,8 +983,9 @@ export class Builds {
       builder: entry.spec.id,
       path,
       severity: "warning" as const,
-      message:
-        "Left out of the build: its path rules are narrower than the output folder's, so its output would show it to more people",
+      message: entry.narrower?.(path)
+        ? "Left out of the build: its path rules are narrower than the output folder's, so its output would show it to more people"
+        : "Left out of the build: it is hidden from the one who started the build",
     }));
   }
 
@@ -687,84 +1086,6 @@ export class Builds {
     entry.info.title = ofBuilder("builder.title", entry.spec.title ?? entry.spec.id);
   }
 
-  async #run(entry: Entry, signal: AbortSignal): Promise<void> {
-    await this.#localize(entry).catch(() => {});
-    entry.info.state = "running";
-    entry.info.executed = 0;
-    delete entry.info.error;
-    this.#notifyViews();
-    try {
-      let engine = await this.#open(entry);
-      await this.#own(entry);
-      // the rules may have changed since: a source now narrower may be in any output (a bundle
-      // mixes them, and keeps its last good one): everything written goes, and all is built
-      // again without it. One left out before is looked at again.
-      const narrower = entry.narrower ?? (() => false);
-      if ((await engine.keys(SOURCES)).some(narrower)) {
-        await this.#wipe(entry);
-        entry.engine = undefined;
-        entry.version = undefined;
-        engine = await this.#open(entry);
-      }
-      const target = entry.target as BuildTarget;
-      // an output left unbuilt whose file in the way went (removed while no one listened, the
-      // runtime asleep): its tasks run again, and it is built now (#411)
-      let freed = false;
-      for (const p of [...entry.kept])
-        if (!(await target.output.exists(`/${p}`).catch(() => true))) {
-          entry.kept.delete(p);
-          freed = true;
-        }
-      if (freed) for (const def of this.#defs.get(entry.key) ?? []) await engine.invalidate(def);
-      const dirty = entry.dirty;
-      if (dirty !== "all") for (const p of entry.excluded) dirty.add(p);
-      else entry.excluded.clear();
-      entry.dirty = new Set();
-      await syncSources(
-        engine,
-        entry.files ?? target.files,
-        entry.ignored ?? (() => false),
-        dirty === "all" ? undefined : [...dirty],
-      );
-      await runEngine(engine, {
-        signal,
-        onProgress: (p) => {
-          entry.info.executed = (entry.info.executed ?? 0) + p.executed;
-          this.#notifyViews();
-        },
-      });
-      entry.problems = [
-        ...(await problemsOf(engine, entry.spec.id)),
-        ...this.#leftOut(entry),
-        ...this.#keptOut(entry),
-      ];
-      this.#count(entry);
-      entry.info.state = entry.info.errors ? "failed" : "ok";
-    } catch (e) {
-      entry.info.error = failure(e);
-      entry.info.state = "failed";
-      // a run that could not start is the project's problem, at its manifest when it is about it
-      entry.problems = [
-        {
-          builder: entry.spec.id,
-          path: /manifest/.test(entry.info.error) ? ".project/manifest.json" : "",
-          severity: "error",
-          message: entry.info.error,
-        },
-      ];
-      this.#count(entry);
-      // the engine may be half-open: opened again on the next run
-      entry.engine = undefined;
-      entry.version = undefined;
-    } finally {
-      entry.info.at = Date.now();
-      if (entry.engine) await this.#saveOutputs(entry).catch(() => {});
-      this.#report(entry);
-      this.#notify(entry);
-      this.#notifyViews();
-    }
-  }
-
   /** The output written reaches the change stream (a preview reloads; the stream's own
    * consumers skip it as a source). */
   #report(entry: Entry) {
@@ -855,12 +1176,14 @@ export class Builds {
 
 const builds = new WeakMap<Workspace, Builds>();
 
-/** The workspace's builds (one per workspace, made on first use). */
-export function buildsOf(workspace: Workspace): Builds {
+/** The workspace's builds (one per workspace, made on first use); `f`, the fragment's link, is
+ * how they start their jobs. */
+export function buildsOf(workspace: Workspace, f?: BuildLink): Builds {
   let b = builds.get(workspace);
   if (!b) {
     b = new Builds(workspace);
     builds.set(workspace, b);
   }
+  if (f) b.link(f);
   return b;
 }

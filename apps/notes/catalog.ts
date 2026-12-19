@@ -12,11 +12,14 @@ import markdownTexts from "@statewalker/fragment.markdown.l10n";
 import notes from "@statewalker/fragment.notes";
 import notesTexts from "@statewalker/fragment.notes.l10n";
 import notesExport from "@statewalker/fragment.notes-export";
+import notesExportTexts from "@statewalker/fragment.notes-export.l10n";
 import pdf from "@statewalker/fragment.pdf";
 import explorer from "@statewalker/system.explorer";
 import explorerTexts from "@statewalker/system.explorer.l10n";
 import files from "@statewalker/system.files";
 import filesTexts from "@statewalker/system.files.l10n";
+import jobs from "@statewalker/system.jobs";
+import jobsTexts from "@statewalker/system.jobs.l10n";
 import l10n from "@statewalker/system.l10n";
 import l10nTexts from "@statewalker/system.l10n.l10n";
 import workbench from "@statewalker/system.workbench";
@@ -28,13 +31,15 @@ const sidecars = [
   imageTexts,
   markdownTexts,
   notesTexts,
+  notesExportTexts,
   explorerTexts,
   filesTexts,
+  jobsTexts,
   l10nTexts,
   workbenchTexts,
 ];
 
 export const catalog = newCatalog(
   [notesApp],
-  [files, l10n, workbench, markdown, image, explorer, pdf, notes, notesExport, ...sidecars],
+  [files, l10n, workbench, jobs, markdown, image, explorer, pdf, notes, notesExport, ...sidecars],
 );

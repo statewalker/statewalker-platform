@@ -1,26 +1,151 @@
 # @statewalker/fragment.fsm-process
 
-The FSM process fragment (id `org.statewalker.fsm-process`): the process explorer's surfaces as workbench views opened per principal, drawn by its React client half on the shadcn kit, and the engine's acts granted by the caller's level on the app runtime, on statewalker-fsm's engine (`@statewalker/fsm.process`, pinned) in the fragment's instance: its storage, its alarm and its lock.
+Runs state-machine processes in an application: people and agents start a process from a library, answer or decline the requests its runs wait on (each one a view of its own, announced to the person it is addressed to), follow and cancel runs, and an owner debugs them step by step. It hosts statewalker-fsm's engine (`@statewalker/fsm.process`) in the fragment's instance, grants the engine's acts by the caller's level on the runtime, and runs its agent states on the application's model provider or on their scripted stand-ins.
 
 ## Provides
 
-- Commands, `org.statewalker.fsm-process/<local>`: `show-processes`, `show-runs`, `open-run` (the caller's views); `show-debugger`, `open-debugger` (`{ run }` or `{ process }`; an owner's, `admin`); `download-files` (an instance's files as one zip or tar.gz archive, now or at a history entry; for agents too); `import-run` (a registered run and its scenarios, an owner's); `processes`, `runs`, `start`, `answer`, `decline`, `cancel`, `terminate` (exposed to agents and the JSON API; `terminate` needs `admin`).
-- View types `org.statewalker.fsm-process/library`, `/start`, `/runs`, `/run`, each opened per principal; the explorer's contract (`EXPLORER_COMPONENTS`, `EXPLORER_ACTIONS`, `LibraryProcess`, `RunInfo`, `RunModel`, `OpenRequest`) is the engine explorer's (its types are `@statewalker/fsm.process`'s). The debugger's panels (statewalker/statewalker-root#786): `/debug-targets` (the runs and definitions to debug) and one view type per panel of the engine's debugger contract, `/debug-<panel>` (`toolbar` (Run control), `timeline`, `history`, `tree`, `chart`, `data`, `watches`, `breakpoints`, `held`, `console`), each its own view, opened per owner for a run or a definition from the run's view (Debug), View › Debugger or `open-debugger`; each holds its panel's fields and `context` (the engine's `readDebugger`, `readTimeline`) and answers its actions (`debuggerAction`). The contract's constants (`DEBUGGER_PANELS`, `DEBUGGER_FIELDS`, `DEBUGGER_ACTIONS`) are mirrored in `api.ts` for the page, checked against the engine's.
-- Who may do what (statewalker/statewalker-root#787, `src/members.ts`): a command or an action acts as its caller (`runtime.principal()`: their level on the app runtime now, through their own grant or their team's); a view reads as its member (`params.user`) as the runtime knows them at each load (`runtime.member`), never with the level they had when it opened. The runtime's path rules narrow both by the processes and runs they name: a process is `fsm-process://<process>`, a run `fsm-process://<process>/<run>` (`processUri`, `runUri`), so a rule on a process covers its runs. Hidden there, a process or a run is missing for that member (not listed, `No run …`); a rule giving less than their level asks the engine with that level (a process read-only for a writer is not theirs to start, its runs not theirs to answer or cancel). A view the member may no longer read shows the refusal as its status, its data emptied. Each view reaches only its member's connections (the runtime's view hub, `params.user`).
-- A setting, `library`: the library set its app runtime runs, `apps` (default) or `examples`, set by the application (the views and commands tell the instance once per workspace, `link.ts`).
-- Menus: View › Processes, View › Runs, View › Debugger.
-- A server half (`server.ts`, `engine.ts`; statewalker/statewalker-root#785): statewalker-fsm's engine, one per app runtime in the fragment's instance, as its engine object hosts it: the run store on the instance's storage (a `sqlite` FilesApi, `ctx.files`), the clock on the instance's alarm (`ctx.alarm`, so a sleeping run wakes its evicted instance; its server method `alarm` fires the timers), the instance as the run lock, the runs left running resumed when the instance wakes. What the views show is the engine's own projection (`readRuns`, `readRun`, `openRequests`). Its libraries are two sets, each built by the engine's build into `src/library/<set>/` (`tests/library.test.ts`; `UPDATE_LIBRARY=1` writes them), each process's code a module of the Worker, so no host needs eval; the engine's agent states play their bundle's scripted stand-ins, and replay an original run's calls (`recorded`) in an alternative. `examples` is `examples/`, fsm.process's example processes copied at cbb5e06 with their scripted answers, and DocSite's registered run (`examples/DocSite/examples/run`, byte for byte). `apps` is `processes/`: `greet` (ends at once), `nap` (sleeps a second: its timer) and `review` (its `title` required; waits on one approval, which is approved, rejected or declined with a reason), and statewalker-fsm's apps' processes their tests run (the explorer's Hello, Pair and Expense; the debugger's Steps, Trio, Crowd, Notes, Batch and Item). The run view answers every kind of request (questions and choices from the answer's schema, files uploaded then submitted, an instance's request among several), previews the files its states show and reads an instance's files, now or at a history entry. The debugger's acts are an owner's: `debugRead` and `debugAct` refuse a writer and a reader.
-- A client half (`client/client.tsx`, React on @statewalker/webrun-views-react and the shadcn kit of @statewalker/ui.view.shadcn): `ProcessLibrary`, `RunList` and `RunView`, the names of the engine's own components (`EXPLORER_COMPONENTS`), drawing the library, the runs and one run (its requests approved, rejected, answered from a form or with files, or declined with a reason; the files it shows, previewed; Cancel; Terminate behind an AlertDialog; Debug); and `client/debugger.tsx`, the debugger's targets and a component per panel (the engine's names: `RunToolbar`, `FlameChart`, `HistoryList`, `RunTree`, `StateChart`, `DataPanel`, `WatchesPanel`, `BreakpointsPanel`, `HeldEventsPanel`, `QueryConsole`), each a region named as the engine's debugger names it ("Run control", "Held events", …); a finished run's live acts disabled. Each offers only what the view's member may do (`can`, the engine's policy for their level). The Start form is basic components, as the engine's is. No settings.
+<!-- provides:begin (pnpm run docs) -->
+**Commands** (`org.statewalker.fsm-process/<name>`)
+
+| Command | Title | Access | Exposed to |
+| --- | --- | --- | --- |
+| `show-processes` | Processes | read |  |
+| `show-runs` | Runs | read |  |
+| `open-run` | Open Run | read |  |
+| `open-request` | Open Request | read |  |
+| `show-debugger` | Debugger | admin |  |
+| `open-debugger` | Open Debugger | admin |  |
+| `processes` | List Processes | read | agent |
+| `runs` | List Runs | read | agent |
+| `import-run` | Import Run | admin |  |
+| `download-files` | Download Files | read | agent |
+| `start` | Start Run | write | agent |
+| `answer` | Answer Request | write | agent |
+| `decline` | Decline Request | write | agent |
+| `terminate` | Terminate Run | admin | agent |
+| `cancel` | Cancel Run | write | agent |
+
+**View types**
+
+`org.statewalker.fsm-process/library`, `org.statewalker.fsm-process/start`, `org.statewalker.fsm-process/runs`, `org.statewalker.fsm-process/run`, `org.statewalker.fsm-process/request`, `org.statewalker.fsm-process/debug-targets`, `org.statewalker.fsm-process/debug-toolbar`, `org.statewalker.fsm-process/debug-timeline`, `org.statewalker.fsm-process/debug-history`, `org.statewalker.fsm-process/debug-tree`, `org.statewalker.fsm-process/debug-chart`, `org.statewalker.fsm-process/debug-data`, `org.statewalker.fsm-process/debug-watches`, `org.statewalker.fsm-process/debug-breakpoints`, `org.statewalker.fsm-process/debug-held`, `org.statewalker.fsm-process/debug-console`
+
+**Menu items and keys**
+
+- View: Processes (`show-processes`); Runs (`show-runs`); Debugger (`show-debugger`)
+
+**Settings**
+
+| Setting | Default | In the settings dialog |
+| --- | --- | --- |
+| `org.statewalker.fsm-process/library` | `"apps"` | no |
+| `org.statewalker.fsm-process/agents` | `"scripted"` | no |
+
+**Halves**
+
+- Server half (its fragment instance): `useLibrary`, `useAgents`, `agentStep`, `processes`, `start`, `jobRuns`, `jobRun`, `requests`, `processOf`, `runs`, `run`, `answer`, `decline`, `upload`, `archive`, `importRun`, `files`, `readFile`, `terminate`, `cancel`, `debugRead`, `debugAct`, `alarm`.
+- Client half (`../client/client.tsx`): the components `ProcessLibrary`, `RunList`, `RunView`, `RequestView`, `DebugTargets`, `RunToolbar`, `FlameChart`, `HistoryList`, `RunTree`, `StateChart`, `DataPanel`, `WatchesPanel`, `BreakpointsPanel`, `HeldEventsPanel`, `QueryConsole`.
+
+**Requires**
+
+`system.l10n/api` (adapter), `runtime/views` (adapter)
+<!-- provides:end -->
+
+- Who may do what (`src/members.ts`): a command or an action acts as its caller, with their level on the app runtime now (`runtime.principal()`, through their own grant or their team's); a view reads as its member (`params.user`) as the runtime knows them at each load (`runtime.member`), never with the level they had when it opened. A reader sees, a writer starts runs, answers or declines the requests of its own runs and cancels them, and an owner (`admin`) also answers anyone's requests, terminates any run, debugs, and imports a registered run. A run's requests are addressed to its owner (`addressedTo`, `src/engine.ts`; statewalker/statewalker-root#788): another member sees none of them (its runs and run views list no request, answering one is `No request …`), and an agent acts as its user, never as more. `processes`, `runs`, `start`, `answer`, `decline`, `cancel`, `terminate` and `download-files` (an instance's files as one zip or tar.gz archive, now or at a history entry) are exposed to agents and the JSON API; the views are people's.
+- The runtime's path rules narrow both by the processes and runs they name: a process is `fsm-process://<process>`, a run `fsm-process://<process>/<run>` (`processUri`, `runUri`), so a rule on a process covers its runs. Hidden there, a process or a run is missing for that member (not listed, `No run …`); a rule giving less than their level asks the engine with that level (a process read-only for a writer is not theirs to start, its runs not theirs to answer or cancel). A view the member may no longer read shows the refusal as its status, its data emptied, and each view reaches only its member's connections.
+- The explorer's views, each opened per member (`viewPrefixes`: `fsm-processes-<user>`, `fsm-runs-<user>`, `fsm-run-<user>-<run>`): the library (the processes the member may start, with their parameters), the Start form, the runs, and one run (its instances, open requests and its processes' charts). Their contract (`EXPLORER_COMPONENTS`, `EXPLORER_ACTIONS`, `LibraryProcess`, `RunInfo`, `RunModel`, `OpenRequest`) is the engine explorer's.
+- A run's open requests as views (statewalker/statewalker-root#788; ADR fsm-process-engine-as-fragment, point 6): each open request is a view of its own (`request`, `fsm-request-<user>-<run>-<instance>-<key>`): its run and its form (approve or reject, a questions form, files to upload, or a decline with a reason), drawn by the client half's `RequestView` in the column right of the editors. The runtime half (`src/requests.ts`) opens it for the request's addressee as the request opens, tells them once with a notification of theirs alone (`Workbench.notify`, its Open button running `open-request`), and closes it once the request is answered, here or anywhere else. An admin opens one from the runs (a request's link), the run (Open the request) or `open-request`; anyone else has no such request to open. The runtime's view hub keeps the views, so a page that connects again, even after the runtime slept, gets its open requests back. The instance keeps which requests were told, so each is told once, whether the runtime half hears of it after an act or a timer: when the instance's alarm moves its runs, its server half sends `runs-moved` (`ctx.emit`), which wakes the runtime and brings the views, the notifications and the Jobs views in line with nobody acting on it (a run a timer ends tells its starter: statewalker/statewalker-platform#454).
+- Beside `ask-user` and the Workbench's dialogs (statewalker/statewalker-platform#149): a dialog is an ephemeral question of a call in progress, shown on the page that waits and gone with it; an engine request is the run's durable form data, kept by the engine until it is answered, across reloads and restarts, and answered in its view (or the run's, or by `answer`). An agent state asks a person through an engine request, never a dialog.
+- The debugger's views (an owner's): the targets to debug (runs and definitions) and one view per panel of the engine's debugger contract (Run control, timeline, history, tree, chart, data, watches, breakpoints, held events, console), opened from a run's view (Debug), View › Debugger or `open-debugger`. Each holds its panel's fields and `context` and answers its actions; the contract's constants (`DEBUGGER_PANELS`, `DEBUGGER_FIELDS`, `DEBUGGER_ACTIONS`) are mirrored in `api.ts` for the page and checked against the engine's.
+- The setting `library` picks the library set the runtime runs: `apps` (default) or `examples`, set by the application. A set switches only while no run is live in the instance's engine.
+- The server half: the engine, one per runtime in the fragment's instance: the run store on the instance's storage (a `sqlite` FilesApi), the clock on the instance's alarm (a sleeping run wakes its evicted instance), the instance as the run lock, the runs left running resumed when the instance wakes. Its ports in the instance are in `src/ports.ts`: `instanceFiles`, the engine's files in the instance's storage; `instanceLoader`, a bundle's module through the host's Worker Loader where the instance has one, else `import()`. The engine's conformance scenarios run on the same ports on every host (below). The fragment declares no Worker Loader yet, so a bundle beyond its built library loads through `import()`, which workerd and Cloudflare refuse (#448). The conformance test fragment declares one, so it tests that branch instead. What the views show is the engine's own projection (`readRuns`, `readRun`, `openRequests`).
+- Agent states (statewalker/statewalker-root#789): the engine's agent-adapter port is given in the server half by the adapters `scripted` (the bundles' stand-ins), `recorded` (an alternative's replay of the run it branched from) and `model` (`src/agents.ts`), whose agent is the application's model provider. The setting `agents` (`scripted` by default, or `model`) picks the adapter of the agent states that neither their chart (`agent.adapter`) nor their run binds. On `model`, the agent's loop runs in the instance, beside the engine and its tools: the engine's `ask` and `read_data`, `Read` and `Write` on the call's files where the state lists them, and `finish`, whose input is the state's declared outputs. Each step goes to the runtime half (`ctx.emit`, which wakes the app runtime) and back (the server method `agentStep`), at most 2 minutes or until the call is cancelled; at most 24 steps a call. The adapter resumes: an `ask` ends the call's turn, and the person's answer starts the next turn from the call's transcript, rendered as the conversation, even after the instance slept.
+- The runtime half (`src/model.ts`) steps the model through `ModelProxy`, the model proxy fragment's adapter (org.statewalker.model-proxy, statewalker/statewalker-platform#847), which puts the key from the runtime owner's vault into that one call. The fragment holds no key, endpoint or token: only the step goes to the runtime half, and only the provider's answer, the key cut out of it, comes back. An agent gets no more than its run's owner: a step runs only while the owner is a member who may write the run (their level now, narrowed by the path rules on `fsm-process://<process>/<run>`); otherwise, as without a provider, the agent state fails, its reason in the run's history.
+- The libraries are built by the engine's build into `src/library/<set>/` (`UPDATE_LIBRARY=1` with `tests/library.test.ts` writes them), each process's code a module of the Worker, so no host needs eval; the engine's agent states play their bundle's scripted stand-ins. `examples` holds fsm.process's example processes with their scripted answers and DocSite's registered run. `apps` holds `greet` (ends at once), `nap` (sleeps a second), `review` (its `title` required; waits on one approval), `remind` (sleeps a second, then asks for an approval) and statewalker-fsm's apps' processes (Hello, Pair, Expense; Steps, Trio, Crowd, Notes, Batch, Item).
+- Its runs are jobs in the Jobs views (statewalker/statewalker-root#885; ADR jobs-as-workflows, decision 6): its runtime half's `start` provides them to the runtime's job index (`src/jobs.ts`, core.kernel's `JobSource`), so system.jobs lists, reads and cancels them beside the Workflows' jobs, under the same rules: the run's owner and admins see and cancel it, an agent cancels only the runs it started (the server half keeps which agent started a run), and a path rule hiding a run hides its job too. A run is the job `org.statewalker.fsm-process:<run>`, titled `<process> <run>`; its status is the run's as its view shows it (`completed` → `complete`, `failed` → `errored`, `cancelled` and `terminated` → `cancelled`, else `running`), its log the run's history, one line per entry as the debugger's History panel lists it, read as the caller. A live run with an open request waits on a person (`waitsOn: "request"`, statewalker/statewalker-root#922), and the Jobs views show it, until the request is answered. A cancel from the Jobs views is the fragment's own (the engine's cancel, as the caller), and its views read again. The index hears a run's change where the fragment's views are refreshed, and on each list or read of its jobs; a run that ends while nobody acts on the runtime (a timer) is told at the next one.
+- The client half draws the library, the runs (each open request a link to its view), one run (requests approved, rejected, answered from a form or with files, or declined with a reason; the files a state shows, previewed; Cancel; Terminate behind a confirmation; Debug; Open the request), one request (`RequestView`: its run, its form, Open the run), and the debugger's targets and panels, a finished run's live acts disabled. Each offers only what the view's member may do (`can`).
 
 ## Requires
 
-- `@statewalker/core.kernel` (with `./a2ui`), `@statewalker/system.l10n` (its texts, `labels` of each view); `@statewalker/fsm.process`, the engine, through the catalog, installed from `vendor/statewalker-fsm/` by the root's `pnpm.overrides` (packed at a commit of statewalker-fsm's main: not on npm before its first release, statewalker/statewalker-root#669; it becomes the npm range once 0.1.0 is published); its client half: `@statewalker/core.workbench.view-shadcn`, `@statewalker/ui.view.shadcn`, `@statewalker/webrun-views-react`, React as a peer.
-- The tokens in its `requires`: `L10n`, `Views`.
+- `@statewalker/core.kernel` (with `./a2ui`), `@statewalker/system.l10n` (`L10n`: its texts, the `labels` of each view), the runtime's `Views`.
+- `@statewalker/fragment.model-proxy` (`ModelProxy`): the model provider the `model` adapter steps, where the application has it (the model proxy fragment, or another fragment providing its token). The fragment uses it as `org.statewalker.assistant` does, not in its `requires`: an application whose agent states play their scripted stand-ins (`agents: "scripted"`, the default) needs no provider, and one that runs them on `model` without it gets the reason in each run. No new host binding was needed: the model proxy's adapter already fills the key from the owner's vault in the runtime half, and the instance's events (`ctx.emit`) reach that half, waking it.
+- `@statewalker/fsm.process`, the engine, through the catalog, installed from `vendor/statewalker-fsm/` by the root's `pnpm.overrides` (packed at a commit of statewalker-fsm's main until it is published on npm).
+- For the client half: `@statewalker/core.workbench.view-shadcn`, `@statewalker/ui.view.shadcn`, `@statewalker/webrun-views-react`, React as a peer.
 
 ## Use
 
-An application lists it in its catalog and opens its views by its layout (the processes application: `show-runs`, `show-processes`; statewalker-platform#340); a person opens View › Processes, an agent calls `org.statewalker.fsm-process/start` with `{ process: "greet" }`. Who may do what comes from the caller's level on the app runtime: a reader sees, a writer starts runs, answers or declines their requests and cancels its own runs, an owner (`admin`) also terminates any run.
+```ts
+import { testApplication } from "@statewalker/core.host.node/testing";
+import fsmProcess from "@statewalker/fragment.fsm-process";
+import { AnswerRequest, StartRun } from "@statewalker/fragment.fsm-process/api";
+import l10n from "@statewalker/system.l10n";
+import workbench from "@statewalker/system.workbench";
+
+const app = await testApplication([l10n, workbench, fsmProcess], { owner: "alice" });
+const review = await app.run(StartRun, { process: "review", params: { title: "Q4 report" } });
+// { run: "r0001", process: "review", owner: { id: "alice" }, status: "running", … }
+await app.run(AnswerRequest, { run: review.run, key: "approved", value: true });
+// { run: "r0001", status: "completed", … }
+```
+
+To run its agent states on the model provider, an application lists `org.statewalker.model-proxy` beside it and sets the fragment's `agents` setting to `model`; the runtime's owner sets the provider's endpoint and key there:
+
+```ts
+import modelProxy from "@statewalker/fragment.model-proxy";
+
+const app = await testApplication([l10n, workbench, modelProxy, fsmProcess], {
+  owner: "alice",
+  settings: {
+    "org.statewalker.fsm-process/library": "examples",
+    "org.statewalker.fsm-process/agents": "model",
+  },
+});
+const summary = await app.run(StartRun, { process: "Summarize" });
+await app.run(AnswerRequest, {
+  run: summary.run,
+  key: "source",
+  value: { text: "The nightly build failed for three days.", audience: "managers" },
+});
+// Draft ran on the model provider; the run waits on its review
+```
+
+An application includes it by listing `org.statewalker.fsm-process` in `Application.fragments` and opens its views by its layout (`apps/processes`: `show-runs`, `show-processes`); a person opens View › Processes, an agent calls `org.statewalker.fsm-process/start` with `{ process: "greet" }`.
 
 ## Test
 
-`tests/contract.test.ts` (the fragment and its api), `tests/engine.test.ts` (levels map onto the engine; required parameters, answer, decline, terminate, cancel; the runs resumed by the next instance; a run that sleeps wakes its evicted instance with its alarm), `tests/library.test.ts` (the built library); `tests/access.test.ts` (statewalker/statewalker-root#787, through the commands: a member's views read with their level now, a team's grant in calls and views, the acts of each level, path rules naming a process or a run, one member's views never on another's connection); the debugger's reads, acts and refusals in `tests/engine.test.ts`, its panels in `tests/client.test.tsx`, its contract against the engine's in `tests/contract.test.ts` and `tests/client.test.tsx` (the client half in jsdom). Its commands on a test application of its own in `tests/app.test.ts` (the library, runs started, answered, declined, cancelled and terminated by the caller's level, kept across a sleep; statewalker-platform#338). The explorer's views, ownership, levels and languages on the processes application run in `apps/processes/tests/fsm-process.test.ts`; its end-to-end tests (statewalker-fsm's explorer tests the stand-in can run) in `apps/processes/tests/processes-app.test.ts` (with a run that sleeps and wakes with its app runtime), on every host in its scenario (`apps/processes/scripts/processes.ts`), and by clicks in the browser. `pnpm test`.
+- `tests/app.test.ts`, on its own test application (the fragment, `system.l10n`, `system.workbench`), through the edge: the library, a run started by command and its views, cancelled, kept across a sleep; a request answered, another declined with a reason; members by level; the commands agents may call.
+- `tests/engine.test.ts`: levels mapped onto the engine's acts; required parameters, answer, decline, terminate (an owner's), cancel (one's own); a call's level its own; runs resumed by the next instance; a sleeping run waking its evicted instance with its alarm; the debugger an owner's, a definition started paused and stepped to a breakpoint; uploads staged for the right instance; importing a registered run, checked whole first; a library set switching only while no run is live.
+- `tests/access.test.ts`, through the commands: a member's views read with their level now, a team's grant in calls and views, the acts of each level, path rules naming a process or a run, and one member's views never on another's connection.
+- `tests/conformance.test.ts` (statewalker/statewalker-root#790): every scenario of the engine's conformance suite (`@statewalker/fsm.process/conformance`), and again in the replay-everything mode where it is marked so, run in the instance of a dedicated test application (`tests/conformance/`) on the fragment's ports, through its commands, on the Node host in this process. `node tests/conformance/run.ts <host>` runs the same on `node`, `workerd`, `cellb`, `bun` and `browser`, in the CI matrix (below).
+- `tests/jobs.test.ts`, on its jobs test application (`tests/jobs/app.ts`: the fragment, `system.jobs`, `system.l10n`, `system.workbench`) through the Jobs commands: a member's run in their Jobs list, its status and log as the run's view and the debugger's History panel show them, read by its owner and admins only; cancelled from the Jobs views through the engine by its owner or an admin, an agent's by that agent alone; a run with an open request waiting on a person in the list, the job and the Jobs view until answered; a member's Jobs list stale as their run moves on, and its owner notified when it ends, a timer's end too (#454). The processes application's host scenario (`apps/processes/scripts/processes.ts`) checks the same on every host.
+- `tests/requests.test.ts`, through the commands and the views' actions, by several members: a request a run opens notifies its addressee and opens as their view, is answered there and the run moves on, the view closing; one a timer opens, with nobody acting, the same; opened from the runs and the run, declined with a reason; only its addressee or an admin opens and answers it; a page connecting again, after the runtime slept, gets its request views back. `tests/access.test.ts` adds a writer's and an agent's reach (their own runs' requests alone).
+- `tests/agents.test.ts`, on a test application with the `examples` set on `agents: "model"` and a scripted stand-in of the model provider (`tests/agents/model.ts`: a test fragment providing `ModelProxy`), through the commands: Summarize's Draft on the model (its prompt, its tools, `finish` with the declared outputs, each tool's answer the next step's message), then approved; Triage's agent asks, and the answer resumes the call from its transcript; the scripted stand-ins stay the default; without a provider, and for an owner a rule leaves read-only, the agent state fails with the reason. `node tests/agents/run.ts <host>` runs Summarize and Triage on `node`, `workerd` and `browser` (the host restarted while the agent's question waits), in the CI matrix as `fsm-process agents (<host>)`.
+- `tests/library.test.ts`: `src/library/<set>/` is the build of its sources.
+- `tests/contract.test.ts`: the fragment and its api, its client half; the debugger's contract is the engine's; it holds no API key (no secret setting, no vault, no provider's header in its code or package).
+- `tests/client.test.tsx` (jsdom): the client half and the debugger's panels; Run control is the kit's `Toolbar` (one tab stop, the arrow keys) and the run tree its `Tree` (instances and groups as treeitems, a click or Enter picks an instance, a group asks the runtime to expand or collapse).
+
+The explorer's views, ownership, levels and languages on the processes application run in `apps/processes/tests/fsm-process.test.ts`, and its end-to-end tests in `apps/processes/tests/processes-app.test.ts`. `pnpm test`.
+
+## Layer
+
+<!-- layer:begin (pnpm run docs) -->
+**Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
+
+- Builds on: [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`org.statewalker.model-proxy`](../org.statewalker.model-proxy), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench), [`ui.view.shadcn`](../../packages-react/ui.view.shadcn).
+- Used by: [`apps/processes`](../../apps/processes).
+<!-- layer:end -->
+
+## Conformance on the hosts
+
+The engine's conformance scenarios (statewalker-fsm's `@statewalker/fsm.process/conformance`, 170 of them, 144 also in the replay-everything mode) run against this fragment's server half on each host of the platform, in the CI matrix's `fsm-process conformance (<host>)` jobs (statewalker/statewalker-root#790). The test application in [`tests/conformance/`](tests/conformance) is one test fragment whose server method runs a scenario in its instance, on the ports the engine runs on there: each run store the engine's files in the instance's `sqlite` storage, the process loader the host's Worker Loader where it has one (workerd, CellB; the test fragment declares it, the fragment itself not yet: #448), the scale scenarios at the CI size. The scenarios build their own libraries: their bundler is the test runner's esbuild, posted to over HTTP (`tests/conformance/bundler.ts`), as statewalker-fsm's own workerd suite reaches it.
+
+```sh
+node tests/conformance/run.ts workerd   # or node, cellb, bun, browser; CONFORMANCE_ONLY=<regex> for some
+```
+
+Every scenario passes on every host but these, listed with their reasons in [`tests/conformance/expected.ts`](tests/conformance/expected.ts). A run fails when a scenario is not as listed, a listed one that passes included, so the list stays true.
+
+| Scenarios | Hosts | Why |
+| --- | --- | --- |
+| The six `budgets:` scenarios (five in the replay mode) | all | The fragment's server half runs process code without a step budget (statewalker-fsm#115, statewalker-platform#447): it gives no isolating loader. Neither do the hosts: workerd's open-source server and CellB enforce no Worker's CPU limits, and a browser measures no CPU time. |
+| `cancel: past the grace period, the run is terminated`, in the replay mode | all (may pass) | An engine race, statewalker-fsm#476: the replay check restores the run while the cancel's checkpoint is being written, and reads a head commit whose tree does not read back yet. The instance's `sqlite` storage shows it (always on Node, sometimes elsewhere); an in-memory store hides it. |
+| `files: an upload over the request's limit is cut off and refused`, both modes | workerd | statewalker/webrun-files#84: the instance's `sqlite` storage compresses what it writes through workerd's native CompressionStream, and the error the written content throws crosses it as a copy, no longer a `FileTransferError`: the engine sees another error than its `size-mismatch` refusal. |

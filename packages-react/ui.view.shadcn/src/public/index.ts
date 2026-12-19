@@ -114,6 +114,7 @@ export {
   NativeSelectOption,
 } from "../internal/components/native-select.js";
 export { PointMenu, type PointMenuEntry } from "../internal/components/point-menu.js";
+export { Progress } from "../internal/components/progress.js";
 export { RadioGroup, RadioGroupItem } from "../internal/components/radio-group.js";
 export {
   ResizableHandle,
@@ -155,9 +156,35 @@ export {
   TabsTrigger,
 } from "../internal/components/tabs.js";
 export { Textarea } from "../internal/components/textarea.js";
+export { Toggle, toggleVariants } from "../internal/components/toggle.js";
+export { ToggleGroup, ToggleGroupItem } from "../internal/components/toggle-group.js";
+export {
+  Toolbar,
+  ToolbarButton,
+  ToolbarGroup,
+  ToolbarSeparator,
+  ToolbarToggle,
+  ToolbarToggleGroup,
+  ToolbarToggleItem,
+} from "../internal/components/toolbar.js";
 export {
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
 } from "../internal/components/tooltip.js";
+export {
+  Tree,
+  TreeGroup,
+  TreeItem,
+  TreeItemContent,
+  TreeItemIndicator,
+  type TreeItemProps,
+  type TreeProps,
+} from "../internal/components/tree.js";
+export {
+  DirectionProvider,
+  inlineKey,
+  isRtl,
+  useDirection,
+} from "../internal/direction.js";

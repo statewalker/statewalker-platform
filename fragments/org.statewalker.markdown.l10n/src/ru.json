@@ -11,5 +11,8 @@
   "editor.saved": "{uri} сохранён",
   "editor.edit": "Правка",
   "editor.split": "Разделить",
-  "editor.preview": "Просмотр"
+  "editor.preview": "Просмотр",
+  "editor.conflict": "Этот файл изменили в другом месте, пока вы печатали. Оставить вашу версию или взять другую?",
+  "editor.keepMine": "Оставить мою",
+  "editor.takeTheirs": "Взять другую"
 }

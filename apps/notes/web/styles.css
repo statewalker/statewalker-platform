@@ -13,6 +13,8 @@
 @source "../../../fragments/system.explorer/src";
 @source "../../../fragments/system.explorer/client";
 @source "../../../fragments/system.files/src";
+@source "../../../fragments/system.jobs/src";
+@source "../../../fragments/system.jobs/client";
 @source "../../../fragments/system.l10n/src";
 @source "../../../fragments/system.workbench/src";
 @source "../../../fragments/org.statewalker.image/src";

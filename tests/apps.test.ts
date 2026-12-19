@@ -97,6 +97,8 @@ describe("every application is a folder of configuration, hosts and tests", () =
       /^src\/hosts\/(entry-[a-z]+|backends)\.ts$/,
       // the page: its entry, styles, HTML and CellB's worker host
       /^web\/(index\.html|main\.tsx|styles\.css|cellb-host\.ts)$/,
+      // the page's own assets: its brand's logo, favicon and fonts (statewalker-root#915)
+      /^web\/assets\/[\w.-]+\.(svg|png|ico|webp|css|woff2?)$/,
       // its build, its hosts' runner and its part of the scenario
       /^scripts\/[a-z-]+\.ts$/,
       // its tests
@@ -172,6 +174,28 @@ describe("every application is a folder of configuration, hosts and tests", () =
     expect(sources.length).toBeGreaterThan(1);
     expect(sources.filter((s) => !existsSync(resolve(dirname(file), s)))).toEqual([]);
   });
+
+  test.each(apps)(
+    "apps/%s's page styles scan every fragment it takes with a client half",
+    (app) => {
+      // a fragment's `client/` (its React components) and `src/` are the page's sources: an
+      // application whose styles miss them draws that fragment without the classes only it uses
+      // (its container queries on a phone; statewalker/statewalker-root#880)
+      const css = readFileSync(join(APPS, app, "web", "styles.css"), "utf8");
+      const scanned = new Set(
+        [...css.matchAll(/^@source "\.\.\/\.\.\/\.\.\/fragments\/([^"*]+?)\/?";/gm)].map(
+          (m) => m[1],
+        ),
+      );
+      const catalog = readFileSync(join(APPS, app, "catalog.ts"), "utf8");
+      const missing = [...catalog.matchAll(/from "(@statewalker\/(?:fragment|system)\.[^"/]+)"/g)]
+        .map((m) => idOfPackage.get(m[1] ?? ""))
+        .filter((id): id is string => !!id && existsSync(join(ROOT, "fragments", id, "client")))
+        .flatMap((id) => [`${id}/src`, `${id}/client`])
+        .filter((folder) => !scanned.has(folder));
+      expect(missing).toEqual([]);
+    },
+  );
 });
 
 describe("the import rules between fragments", () => {
@@ -240,6 +264,8 @@ describe("the import rules between fragments", () => {
       ...exported("tokens.ts"),
       ...exported("json-schema.ts"),
       ...exported("storage.ts"),
+      // the jobs' data types (JobInfo, JobDetail, …: statewalker/statewalker-root#880)
+      ...exported("jobs.ts"),
     ]);
     expect(allowed.has("commandToken")).toBe(true);
     expect(apis.length).toBeGreaterThan(5);

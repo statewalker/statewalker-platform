@@ -63,3 +63,27 @@ describe.each(hosts)("%s", (host) => {
     for (const keys of others) expect(keys).toEqual(fr);
   });
 });
+
+// The right-to-left fixture (statewalker/statewalker-root#911, ADR rtl-and-white-labelling): the
+// workbench's Arabic, complete, so the page can be switched to a right-to-left language and back.
+test("system.workbench's Arabic, the right-to-left fixture, has every text it asks for", () => {
+  const ar = messages("system.workbench", "ar");
+  const missing = [...keysAsked(fragmentFolder("system.workbench"))].filter((k) => !has(ar, k));
+  expect(missing).toEqual([]);
+  expect(base(Object.keys(ar))).toEqual(base(Object.keys(messages("system.workbench", "fr"))));
+  const sidecar = readFileSync(join(fragmentFolder("system.workbench.l10n"), "index.ts"), "utf8");
+  expect(sidecar).toMatch(/locales: \{[^}]*\bar\b/);
+});
+
+// No platform name on screen (statewalker/statewalker-root#917): the page's texts, in every
+// language the chrome ships, name no platform ("in this tab", not "CellB in this tab").
+test("the page's texts name no platform, in any language", () => {
+  const dir = fragmentFolder("system.workbench.l10n");
+  for (const file of readdirSync(dir).filter((f) => f.endsWith(".json"))) {
+    const texts = JSON.parse(readFileSync(join(dir, file), "utf8")) as Record<string, string>;
+    const named = Object.entries(texts).filter(
+      ([key, text]) => key.startsWith("page.") && /cellb|statewalker/i.test(text),
+    );
+    expect(named, file).toEqual([]);
+  }
+});

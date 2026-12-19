@@ -1,9 +1,10 @@
 name: site
 
 # The platform's site in site/, platform.statewalker.com, built with the statewalker site kit,
-# @statewalker/site-astro from npm, through statewalker/statewalker-ci's reusable site.yml
-# (statewalker/statewalker-root#889): every pull request that touches it is built and checked
-# (`sw-site check`: every page in Chromium, links, accessibility, phone width) with a preview at
+# @statewalker/site-astro (from statewalker-knowledge's main for now: `kit-ref` below), through
+# statewalker/statewalker-ci's reusable site.yml (statewalker/statewalker-root#889): every pull
+# request that touches it is built and checked (`sw-site check`: every page in Chromium, links,
+# accessibility, phone width, /llms.txt and /llms-full.txt) with a preview at
 # pr-<n>-platform.httpeers.net, and main is published to platform.statewalker.com with the
 # `site-publish` environment's SITES_S3_* key. Until that key is set (statewalker-root#890) the
 # publish step warns and skips; the build and its checks still run. See site/README.md.
@@ -24,6 +25,15 @@ on:
       # fragments' and the React packages' sources.
       - "fragments/*/src/**"
       - "packages-react/*/src/**"
+      # The concept pages show the template application's files and run its scenario in the tab.
+      - "apps/template/**"
+      # What the setup's builds and `tsc -p site` read: the cells import the built modules
+      # (site.json `aliases`), and the site's tsconfig extends the base.
+      - "tsconfig.base.json"
+      - "packages/*/tsdown.config.ts"
+      - "fragments/*/package.json"
+      - "fragments/*/tsdown.config.ts"
+      - "packages-react/*/package.json"
       - "fragments/README.md"
       - "apps/*/README.md"
       - "apps/README.md"
@@ -47,12 +57,23 @@ jobs:
     with:
       domain: platform.statewalker.com
       preview-name: platform
-      site-astro-version: "^0.3.0"
-      # The API reference reads the core packages' types, whose exports point at dist/.
+      # The kit from statewalker-knowledge's main, built from source at this commit, until a release
+      # carries llms.txt and llms-full.txt (statewalker-knowledge#118, #120, #122, #123, statewalker/statewalker-root#896;
+      # releases are postponed). Then this goes back to `site-astro-version`.
+      kit-ref: d7e264b39be0f399d855e65efa1f9ca96e7249e0
+      # The site's own packages first (Tailwind for the demos' stylesheet, lib/demo-styles.ts): the
+      # kit installs them only into a site/node_modules that does not exist yet, so install them
+      # here. The API reference reads the core packages' types, and the pages' cells run the
+      # template application's packages, whose exports point at dist/; then tsc checks the site's
+      # own modules (site/lib) against those types, so every sample the pages run compiles, and
+      # vitest runs the site's tests (site/tests) on them in Node.
       setup: >-
-        pnpm --filter "@statewalker/core.kernel..." --filter "@statewalker/core.access..."
-        --filter "@statewalker/core.app-runtime..." --filter "@statewalker/core.edge..."
-        --filter "@statewalker/core.host.node..." --filter "@statewalker/core.host.workerd..."
-        --filter "@statewalker/core.host.browser..." --filter "@statewalker/core.page.browser..."
-        run build
+        npm install --prefix site --no-audit --no-fund
+        && pnpm --filter "@statewalker/template.app^..." --filter "@statewalker/core.kernel..."
+        --filter "@statewalker/core.access..." --filter "@statewalker/core.app-runtime..."
+        --filter "@statewalker/core.edge..." --filter "@statewalker/core.host.node..."
+        --filter "@statewalker/core.host.workerd..." --filter "@statewalker/core.host.browser..."
+        --filter "@statewalker/core.page.browser..."
+        --filter "@statewalker/fragment.tally..." --filter "@statewalker/fragment.todos..." run build
+        && pnpm exec tsc -p site && pnpm exec vitest run --config site/vitest.config.ts
     secrets: inherit

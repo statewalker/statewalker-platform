@@ -20,11 +20,17 @@ import {
   type Kv,
   type ResourceAccess,
   type ServerContext,
+  type ServerJobs,
+  scopedWorkflow,
+  type WorkflowCaller,
+  type WorkflowInstanceStatus,
+  workflowBindingOf,
 } from "@statewalker/core.kernel";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import type { FilesApi } from "@statewalker/webrun-files";
 import type { Env } from "./env.js";
 import { openFiles, watchFiles } from "./files-backends.js";
+import { type JobRecord, type JobReport, JobStore } from "./jobs.js";
 import { sqlKv } from "./kv.js";
 import { dropTables } from "./purge.js";
 import type { AlarmPort } from "./runtime-cell.js";
@@ -41,6 +47,7 @@ export class FragmentCell {
   #runtimes: Env["RUNTIME"] | undefined;
   #alarms: AlarmPort | undefined;
   #bindings: HostBindings;
+  #jobs: JobStore;
 
   /** `runtimes`: the app runtimes' namespace, for the batched `access/check` (none: a check for
    * the runtime's own work allows everything, and one for a caller answers no access, #428). `alarms`: the host's timer for this instance (none:
@@ -59,6 +66,7 @@ export class FragmentCell {
     this.#alarms = alarms;
     this.#bindings = bindings;
     this.kv = sqlKv(storage.sql);
+    this.#jobs = new JobStore(storage.sql);
     this.wakes = (this.kv.get<number>("_wakes") ?? 0) + 1;
     this.kv.put("_wakes", this.wakes);
   }
@@ -81,8 +89,12 @@ export class FragmentCell {
       this.kv.put(SELF, { appRuntime, fragmentId });
     const runtimes = this.#runtimes;
     const alarms = this.#alarms;
+    const bindings = bindingsOf(fragment, this.#bindings, appRuntime);
     const ctx: ServerContext = {
-      ...bindingsOf(fragment, this.#bindings),
+      ...bindings,
+      ...(bindings.workflows
+        ? { jobs: this.#serverJobs(appRuntime, fragmentId, { ...envelope, appRuntime }) }
+        : {}),
       kv: this.kv,
       storage: this.#storage,
       appRuntime,
@@ -116,6 +128,149 @@ export class FragmentCell {
     return fn(ctx, ...args);
   }
 
+  // ---- jobs (statewalker/statewalker-root#880; jobs.ts) ------------------------------------------
+
+  /** The fragment's Workflow `name` of app runtime `appRuntime`, its instances jobs or not. */
+  #workflow(
+    appRuntime: string,
+    fragmentId: string,
+    name: string,
+    job = false,
+    caller?: WorkflowCaller,
+  ) {
+    const fragment = this.#catalog.fragments.get(fragmentId);
+    const declared = fragment?.bindings?.workflows?.some((w) => w.name === name);
+    const binding = this.#bindings.workflows?.[workflowBindingOf(fragmentId, name)];
+    if (!declared || !binding) throw new Error(`"${fragmentId}" has no Workflow "${name}" here`);
+    return scopedWorkflow(binding, appRuntime, fragmentId, name, {
+      job,
+      ...(caller ? { caller } : {}),
+    });
+  }
+
+  /** `ctx.jobs`: a Workflow started as a job of the envelope's principal (and agent), recorded in
+   * the app runtime's index before it starts. */
+  #serverJobs(appRuntime: string, fragmentId: string, envelope: Envelope): ServerJobs {
+    return {
+      start: async (name, { title, params }) => {
+        // the run acts as its starter: their principal and agent, never their teams or role as
+        // they stood now (the runtime resolves those when the run calls: a starter out of a team
+        // since leaves the run nothing of it)
+        const caller: WorkflowCaller | undefined = envelope.principal
+          ? {
+              principal: envelope.principal,
+              ...(envelope.agent !== undefined ? { agent: envelope.agent } : {}),
+            }
+          : undefined;
+        const workflow = this.#workflow(appRuntime, fragmentId, name, true, caller);
+        const id = crypto.randomUUID();
+        // the job's own record: what the index reads, never what a caller of the index says
+        this.#jobs.open(id, {
+          workflow: name,
+          title: String(title ?? ""),
+          starter: envelope.principal ?? "",
+          ...(envelope.agent !== undefined ? { agent: envelope.agent } : {}),
+        });
+        const index = this.#runtimes?.getByName(appRuntime);
+        await index?.call("jobStarted", [fragmentId, id]);
+        try {
+          await workflow.create({ id, params });
+        } catch (e) {
+          this.#jobs.report(id, { status: "errored", error: String((e as Error)?.message ?? e) });
+          await index?.call("jobUpdate", [id]).catch(() => {});
+          throw e;
+        }
+        return id;
+      },
+    };
+  }
+
+  /** A job's run reports (jobs.ts `jobRun`): kept here, its status line told to the app
+   * runtime's index. Whether a cancel was recorded. */
+  async jobReport(
+    appRuntime: string,
+    _fragmentId: string,
+    id: string,
+    report: JobReport,
+  ): Promise<{ cancelled: boolean }> {
+    const cancelled = this.#jobs.report(id, report);
+    // the index reads the job back from this instance (jobRead): the report names it only
+    if (
+      report.status ||
+      report.progress ||
+      report.log !== undefined ||
+      report.waitsOn !== undefined
+    )
+      await this.#runtimes
+        ?.getByName(appRuntime)
+        .call("jobUpdate", [id])
+        .catch((e) => console.error(`Job ${id}: its index was not told:`, e));
+    return { cancelled };
+  }
+
+  /** A job's run calls its fragment's runtime step `method` (`Fragment.steps`,
+   * statewalker/statewalker-root#882): passed to the app runtime, which runs it as its own work.
+   * Refused for a job this instance never started. */
+  async jobStep(
+    appRuntime: string,
+    fragmentId: string,
+    id: string,
+    method: string,
+    args: unknown[] = [],
+  ): Promise<unknown> {
+    if (!this.#jobs.read(id).job) throw new Error(`"${fragmentId}" started no job ${String(id)}`);
+    const runtimes = this.#runtimes;
+    if (!runtimes) throw new Error(`No app runtime runs the steps of job ${id}`);
+    return runtimes
+      .getByName(appRuntime)
+      .call("jobStep", [fragmentId, id, method, Array.isArray(args) ? args : []]);
+  }
+
+  /** A job as kept here (its log after stamp `since`), with its instance's status from the engine
+   * when `engine` (none where the host runs no Workflows, or it has gone). The engine is asked
+   * first and the record read after: a run reports its end before it returns, so an engine that
+   * says it ended means the record holds every report of its run (statewalker-platform#450). */
+  async jobRead(
+    appRuntime: string,
+    fragmentId: string,
+    workflow: string,
+    id: string,
+    since = 0,
+    engine = false,
+  ): Promise<JobRecord & { engine?: WorkflowInstanceStatus }> {
+    if (!engine) return this.#jobs.read(id, since);
+    let status: WorkflowInstanceStatus | undefined;
+    try {
+      const instance = await this.#workflow(appRuntime, fragmentId, workflow).get(id);
+      status = await instance.status();
+    } catch {
+      // no engine here, or the instance has gone: the record alone
+    }
+    const record = this.#jobs.read(id, since);
+    return status ? { ...record, engine: status } : record;
+  }
+
+  /** Records a cancel of job `id`; a job that waits (queued, sleeping, for an event, paused) is
+   * terminated at once: "cancelled". A running one learns it at its next report: "cancelling".
+   * `waiting`: its run reported it waits (the index's status), for an engine that reports a
+   * sleeping instance as running (Miniflare's, under `wrangler dev`). */
+  async jobCancel(
+    appRuntime: string,
+    fragmentId: string,
+    workflow: string,
+    id: string,
+    waiting = false,
+  ): Promise<"cancelled" | "cancelling" | "ended"> {
+    this.#jobs.cancel(id);
+    const instance = await this.#workflow(appRuntime, fragmentId, workflow).get(id);
+    const { status } = await instance.status();
+    if (["complete", "errored", "terminated"].includes(status)) return "ended";
+    if (status === "running" && !waiting) return "cancelling";
+    await instance.terminate();
+    this.#jobs.report(id, { status: "cancelled" });
+    return "cancelled";
+  }
+
   /** The host's alarm came: runs the fragment's server method `alarm` for the app runtime of the
    * instance's last call, as the runtime's own work. Nothing when it was never called or the
    * fragment has no such method. */
@@ -144,6 +299,7 @@ export class FragmentCell {
     this.#files.clear();
     dropTables(this.#storage);
     this.kv = sqlKv(this.#storage.sql);
+    this.#jobs = new JobStore(this.#storage.sql);
   }
 
   stats() {

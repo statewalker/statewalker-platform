@@ -1,6 +1,6 @@
 // COPIED from statewalker-platform apps/files fragments/org.statewalker.portable-text/client/toolbar.tsx, on the page's shadcn components (@statewalker/ui.view.shadcn) and a prompt for links.
-// The editor's toolbar, on @portabletext/toolbar's hooks (state, keyboard shortcuts) and the
-// shadcn buttons: undo and redo, the block style (paragraph, headings 1-4, more in its menu),
+// The editor's toolbar, on @portabletext/toolbar's hooks (state, keyboard shortcuts) and the kit's
+// Toolbar (one tab stop, the arrow keys between its items, statewalker-platform#208): undo and redo, the block style (paragraph, headings 1-4, more in its menu),
 // bold, italic, strikethrough, inline code, link (the workbench's link dialog), bulleted,
 // numbered and task lists, quote, code block and rule. A selected code block gets an edit strip
 // under the toolbar (its language and code).
@@ -26,7 +26,15 @@ import {
   useStyleSelector,
   useToolbarSchema,
 } from "@portabletext/toolbar";
-import { Button, PointMenu } from "@statewalker/ui.view.shadcn";
+import {
+  Button,
+  PointMenu,
+  ToolbarButton,
+  ToolbarGroup,
+  Toolbar as ToolbarRow,
+  ToolbarSeparator,
+  ToolbarToggle,
+} from "@statewalker/ui.view.shadcn";
 import {
   Bold,
   ChevronDown,
@@ -126,7 +134,8 @@ const extendBlockObject: ExtendBlockObjectSchemaType = (object) =>
       ? { ...object, icon: Minus }
       : object;
 
-/** A toolbar button: an icon, a tooltip with its shortcut, pressed when active. */
+/** A toolbar button: an icon, a tooltip with its shortcut; a toggle (aria-pressed) when it has an
+ * active state. */
 function ToolButton({
   label,
   keys,
@@ -144,27 +153,24 @@ function ToolButton({
   onClick: () => void;
   testId?: string;
 }) {
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon"
-      title={keys ? `${label} (${keys})` : label}
-      aria-label={label}
-      aria-pressed={active === undefined ? undefined : active}
-      disabled={disabled}
-      data-testid={testId}
-      // Keep the editor's selection: a toolbar button never takes the focus on press.
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={onClick}
-      className={`size-8 ${active ? "bg-accent text-accent-foreground" : "text-muted-foreground"}`}
-    >
-      {Icon ? <Icon className="size-4" /> : label}
-    </Button>
+  const props = {
+    type: "button" as const,
+    title: keys ? `${label} (${keys})` : label,
+    "aria-label": label,
+    disabled,
+    "data-testid": testId,
+    // Keep the editor's selection: a toolbar button never takes the focus on press.
+    onMouseDown: (event: React.MouseEvent) => event.preventDefault(),
+    onClick,
+    className: `size-8 min-w-8 px-0 hover:bg-accent hover:text-accent-foreground ${active ? "bg-accent text-accent-foreground" : "text-muted-foreground"}`,
+    children: Icon ? <Icon className="size-4" /> : label,
+  };
+  return active === undefined ? (
+    <ToolbarButton size="icon" {...props} />
+  ) : (
+    <ToolbarToggle pressed={active} {...props} />
   );
 }
-
-const Separator = () => <div aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-border" />;
 
 function HistoryButtons() {
   const editor = useEditor();
@@ -205,10 +211,8 @@ function StyleMenu({ styles }: { styles: readonly ToolbarStyleSchemaType[] }) {
   const [at, setAt] = useState<{ x: number; y: number }>();
   return (
     <>
-      <Button
+      <ToolbarButton
         type="button"
-        variant="ghost"
-        size="sm"
         className="h-8 w-32 justify-between px-2 font-normal"
         aria-label={t("toolbar.block-style", {}, "Block style")}
         data-testid="pt-style"
@@ -227,7 +231,7 @@ function StyleMenu({ styles }: { styles: readonly ToolbarStyleSchemaType[] }) {
               : t("schema.style.normal", {}, "Paragraph")}
         </span>
         <ChevronDown className="size-3.5 opacity-60" />
-      </Button>
+      </ToolbarButton>
       {at ? (
         <PointMenu
           label={t("toolbar.block-style", {}, "Block style")}
@@ -455,31 +459,40 @@ export function Toolbar({ end }: { end?: ReactNode }) {
   const rule = schema.blockObjects.find((o) => o.name === "horizontal-rule");
   return (
     <>
-      <div
-        role="toolbar"
+      <ToolbarRow
         aria-label={t("toolbar.label", {}, "Formatting")}
         data-testid="pt-toolbar"
-        className="flex shrink-0 flex-wrap items-center gap-0.5 border-b bg-background px-2 py-1"
+        className="shrink-0 gap-0.5 border-b bg-background px-2 py-1"
       >
-        <HistoryButtons />
-        <Separator />
-        <StyleMenu styles={styles} />
-        <Separator />
-        {TOOLBAR_DECORATORS.map((name) => {
-          const decorator = schema.decorators.find((d) => d.name === name);
-          return decorator ? <DecoratorButton key={name} schemaType={decorator} /> : null;
-        })}
-        {link && <LinkButton schemaType={link} />}
-        <Separator />
-        {schema.lists.map((list) => (
-          <ListButton key={list.name} schemaType={list} />
-        ))}
-        <QuoteButton styles={styles} />
-        <Separator />
-        {code && <InsertButton schemaType={code} label={schemaTitle(code, "block")} />}
-        {rule && <InsertButton schemaType={rule} label={schemaTitle(rule, "block")} />}
-        {end && <div className="ml-auto flex items-center gap-1">{end}</div>}
-      </div>
+        <ToolbarGroup>
+          <HistoryButtons />
+        </ToolbarGroup>
+        <ToolbarSeparator />
+        <ToolbarGroup>
+          <StyleMenu styles={styles} />
+        </ToolbarGroup>
+        <ToolbarSeparator />
+        <ToolbarGroup>
+          {TOOLBAR_DECORATORS.map((name) => {
+            const decorator = schema.decorators.find((d) => d.name === name);
+            return decorator ? <DecoratorButton key={name} schemaType={decorator} /> : null;
+          })}
+          {link && <LinkButton schemaType={link} />}
+        </ToolbarGroup>
+        <ToolbarSeparator />
+        <ToolbarGroup>
+          {schema.lists.map((list) => (
+            <ListButton key={list.name} schemaType={list} />
+          ))}
+          <QuoteButton styles={styles} />
+        </ToolbarGroup>
+        <ToolbarSeparator />
+        <ToolbarGroup>
+          {code && <InsertButton schemaType={code} label={schemaTitle(code, "block")} />}
+          {rule && <InsertButton schemaType={rule} label={schemaTitle(rule, "block")} />}
+        </ToolbarGroup>
+        {end && <ToolbarGroup className="ms-auto gap-1">{end}</ToolbarGroup>}
+      </ToolbarRow>
       {code && <CodeBlockStrip schemaType={code} />}
     </>
   );

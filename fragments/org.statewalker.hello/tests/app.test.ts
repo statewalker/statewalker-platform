@@ -7,11 +7,20 @@
 
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
+import jobs from "@statewalker/system.jobs";
+import { GetJob, ListJobs } from "@statewalker/system.jobs/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { SetSetting } from "@statewalker/system.workbench/api";
 import { expect, test } from "vitest";
-import { CountGreetings, Greet, HELLO_VIEW, ShowHello } from "../src/api.js";
+import {
+  CountGreetings,
+  Greet,
+  GreetingJob,
+  GreetLater,
+  HELLO_VIEW,
+  ShowHello,
+} from "../src/api.js";
 import hello from "../src/index.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
@@ -56,4 +65,59 @@ test("agents and MCP reach greet and the count, not the view; a stranger is refu
   expect(tools).not.toContain("org_statewalker_hello__show");
   await expect(app.runAs("mallory", Greet, { name: "Eve" })).rejects.toThrow();
   expect(await app.run(CountGreetings)).toEqual({ count: 0, last: null });
+}, 60_000);
+
+// A greeting later, as a job (statewalker/statewalker-root#879): the fragment's Workflow
+// "greet-later" (src/workflow.ts) waits, then greets once in a step; the command answers with the
+// job's id at once, and the job's status follows it to its greeting.
+test("greet-later starts a job that waits, then greets once; its status follows it", async () => {
+  const { run } = await helloRuntime();
+  const { job } = await run(GreetLater, { name: "Lin", seconds: 1 });
+  expect(job).toMatch(/^[0-9a-f-]{36}$/);
+  expect(["queued", "running", "waiting"]).toContain((await run(GreetingJob, { job })).status);
+  for (const end = Date.now() + 20_000; Date.now() < end; ) {
+    if ((await run(GreetingJob, { job })).status === "complete") break;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  expect(await run(GreetingJob, { job })).toEqual({
+    status: "complete",
+    output: { message: "Hello, Lin!", count: 1 },
+  });
+  expect(await run(CountGreetings)).toEqual({ count: 1, last: "Lin" });
+  await expect(run(GreetLater, { name: " ", seconds: 1 })).rejects.toThrow(/1 to 100/);
+  await expect(run(GreetLater, { name: "Lin", seconds: 0 })).rejects.toThrow(/1 to 3600/);
+  await expect(run(GreetingJob, { job: "nobody" })).rejects.toThrow(/not_found/);
+}, 60_000);
+
+// The greeting later is a job of its caller's (statewalker/statewalker-root#880): system.jobs lists
+// it with its title, and follows its log line and progress to its result.
+test("greet-later is the caller's job: listed with its title, its log and progress followed", async () => {
+  const app = await testApplication([l10n, workbench, jobs, hello], { owner: "alice" });
+  const { job } = await app.run(GreetLater, { name: "Lin", seconds: 1 });
+  const { jobs: listed } = await app.run(ListJobs);
+  expect(listed).toMatchObject([{ id: job, title: "Greet Lin", starter: "alice" }]);
+  for (const end = Date.now() + 20_000; Date.now() < end; ) {
+    if ((await app.run(GetJob, { job })).status === "complete") break;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  expect(await app.run(GetJob, { job })).toMatchObject({
+    status: "complete",
+    progress: { done: 1, total: 1 },
+    log: [{ stamp: 1, text: "Greeting Lin" }],
+    output: { message: "Hello, Lin!", count: 1 },
+  });
+}, 60_000);
+
+test("the Hello view's Greet later starts a job of its member's, greeting the name typed", async () => {
+  const app = await testApplication([l10n, workbench, jobs, hello], { owner: "alice" });
+  const tab = new Subscriber("tab", await app.connect());
+  const { surfaceId } = await app.run(ShowHello);
+  await tab.until(() => tab.model(surfaceId)?.labels?.later);
+  expect(tab.model(surfaceId).labels.later).toBe("Greet later");
+  await tab.write(surfaceId, "/name", "Grace");
+  expect(await tab.act(surfaceId, "greetLater")).toEqual({ ok: true });
+  await tab.until(() => /Grace/.test(tab.model(surfaceId).message));
+  expect(tab.model(surfaceId).message).toBe("Greeting Grace in 10 seconds: see Jobs");
+  const { jobs: listed } = await app.run(ListJobs);
+  expect(listed).toMatchObject([{ title: "Greet Grace", starter: "alice" }]);
 }, 60_000);

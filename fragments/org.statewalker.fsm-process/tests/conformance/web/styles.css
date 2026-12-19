@@ -1,0 +1,6 @@
+/* The test application's page styles: Tailwind v4 and the platform's page styles. */
+
+@import "tailwindcss";
+@import "@statewalker/core.workbench.view-shadcn/styles.css";
+
+@source "../web";

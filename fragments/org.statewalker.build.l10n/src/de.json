@@ -7,6 +7,7 @@
   "builds.rebuild": "Alles neu bauen",
   "builds.state": "Status",
   "builds.title": "Builds",
+  "job.title": "Build von {project} ({builder})",
   "menus.system.workbench/statusbar.org.statewalker.build/show": "Probleme",
   "menus.view.org.statewalker.build/show": "Probleme",
   "notify.failed": "{builder}: Der Build ist fehlgeschlagen",

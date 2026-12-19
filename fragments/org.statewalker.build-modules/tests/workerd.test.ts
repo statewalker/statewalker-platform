@@ -5,6 +5,8 @@
 // problem.
 
 import { join } from "node:path";
+import { catalogWorkflows } from "@statewalker/core.host.workerd";
+import { newCatalog } from "@statewalker/core.kernel";
 import {
   Build,
   type BuildInfo,
@@ -14,6 +16,7 @@ import {
 } from "@statewalker/fragment.build/api";
 import { ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { FRAGMENTS, modulesTestApp } from "./app-catalog.js";
 import { startWorkerd, type Workerd } from "./hosts/workerd.js";
 
 const RT = "alice/modules";
@@ -21,7 +24,13 @@ const WEB = "resource://w/web";
 let w: Workerd;
 
 beforeAll(async () => {
-  w = await startWorkerd(join(import.meta.dirname, "hosts", "entry-workerd.ts"), "modules");
+  w = await startWorkerd(
+    join(import.meta.dirname, "hosts", "entry-workerd.ts"),
+    "modules",
+    {},
+    // the catalog's Workflows on workerd's engine: builds are jobs (statewalker/statewalker-root#882)
+    { workflows: catalogWorkflows(newCatalog([modulesTestApp], FRAGMENTS)) },
+  );
 }, 120_000);
 afterAll(() => w?.stop());
 

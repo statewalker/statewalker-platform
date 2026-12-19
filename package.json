@@ -20,14 +20,15 @@
   "scripts": {
     "build": "pnpm -r run build",
     "test": "pnpm -r run test && pnpm run test:repo",
-    "typecheck": "pnpm -r run typecheck && tsc -p tests",
+    "typecheck": "pnpm -r run typecheck && tsc -p tests && tsc -p site",
     "lint": "biome check --write .",
     "lint:check": "biome check . && node scripts/check-no-react.mjs",
     "format": "biome format --write .",
     "format:check": "biome format .",
     "changeset": "changeset",
     "test:repo": "vitest run --config tests/vitest.config.ts",
-    "map": "node scripts/repo-map.mjs"
+    "map": "node scripts/repo-map.mjs",
+    "docs": "tsx --conditions=source scripts/module-docs.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "catalog:",
@@ -42,7 +43,10 @@
   "pnpm": {
     "overrides": {
       "@cloudflare/sandbox>zod": "^4.6.6",
-      "@statewalker/fsm.process": "file:vendor/statewalker-fsm/fsm.process-0.0.0-cbb5e06.tgz"
+      "@statewalker/fsm.process": "file:vendor/statewalker-fsm/fsm.process-0.0.0-cbb5e06.tgz",
+      "@statewalker/cellb": "file:vendor/cellb/cellb-0.29.0-7ab9010.tgz",
+      "@statewalker/webrun-views": "file:vendor/webrun-views/webrun-views-0.3.0-82b35b2.tgz",
+      "@statewalker/webrun-views-react": "file:vendor/webrun-views/webrun-views-react-0.5.0-82b35b2.tgz"
     }
   }
 }

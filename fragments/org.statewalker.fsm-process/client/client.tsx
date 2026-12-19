@@ -2,7 +2,8 @@
 // as components of webrun-views-react's tree, each drawing its view object's whole data model
 // with the shadcn kit. ProcessLibrary: the processes the member may start; RunList: the runs,
 // newest first, with their open requests; RunView: one run, its active states and requests,
-// answered or declined, and Cancel and Terminate. Each offers only what its member may do (`can`).
+// answered or declined, and Cancel and Terminate; RequestView: one open request as a view of its
+// own (#788), answered or declined there. Each offers only what its member may do (`can`).
 // The names are the engine's own components' (`EXPLORER_COMPONENTS`), which replace these once
 // the engine's renderer is on npm (#785).
 
@@ -22,6 +23,7 @@ import {
   Badge,
   Button,
   Card,
+  CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
@@ -50,6 +52,7 @@ import {
   EXPLORER_COMPONENTS,
   type LibraryProcess,
   type OpenRequest,
+  REQUEST_COMPONENT,
   type RunInfo,
   type RunInstance,
   type RunListEntry,
@@ -162,10 +165,25 @@ export function RunList(props: ComponentProps) {
                   <RunStatus status={r.status} />
                 </TableCell>
                 <TableCell className="whitespace-normal">
-                  {r.requests.map((q) => q.message).join("; ")}
+                  <div className="flex flex-col items-start gap-1">
+                    {r.requests.map((q) => (
+                      <Button
+                        key={`${q.instance}/${q.key}`}
+                        size="sm"
+                        variant="link"
+                        className="h-auto whitespace-normal p-0 text-start"
+                        data-request={q.key}
+                        onClick={() =>
+                          run("request", { run: r.run, key: q.key, instance: q.instance })
+                        }
+                      >
+                        {q.message}
+                      </Button>
+                    ))}
+                  </div>
                 </TableCell>
                 <TableCell>{r.owner.name ?? r.owner.id}</TableCell>
-                <TableCell className="text-right">
+                <TableCell className="text-end">
                   <Button
                     size="sm"
                     variant="ghost"
@@ -270,11 +288,14 @@ function Request({
   labels,
   run,
   staged,
+  open,
 }: {
   request: FormRequest;
   labels: Labels;
   run: Run;
   staged: { name: string }[];
+  /** Opens the request as a view of its own (on the run's view). */
+  open?: () => void;
 }) {
   const [value, setValue] = useState("");
   const [answers, setAnswers] = useState<Record<string, unknown>>({});
@@ -287,6 +308,12 @@ function Request({
   const properties = Object.entries(request.schema?.properties ?? {});
   return (
     <li data-request={key} className="flex flex-col gap-2 rounded-md border bg-card p-3 text-sm">
+      {open && (
+        <Button size="sm" variant="ghost" className="self-end" onClick={open}>
+          <Icon name="messages-square" plain />
+          {labels.request}
+        </Button>
+      )}
       {request.kind === "approval" ? (
         <>
           <p>{request.message}</p>
@@ -460,7 +487,7 @@ export function RunView(props: ComponentProps) {
         {instances.map((i) => (
           <li key={i.instance} data-instance={i.instance} className="font-mono text-xs">
             {i.instance}: {i.path.length ? i.path.join(" › ") : i.status}
-            <span data-testid="instance-download" className="ml-2 inline-flex gap-1">
+            <span data-testid="instance-download" className="ms-2 inline-flex gap-1">
               {(["zip", "tar.gz"] as const).map((format) => (
                 <Button
                   key={format}
@@ -495,6 +522,7 @@ export function RunView(props: ComponentProps) {
                     `${q.instance}/${q.key}`
                   ] ?? []
                 }
+                open={() => run("request", { key: q.key, instance: q.instance })}
               />
             ))}
           </ul>
@@ -542,6 +570,53 @@ export function RunView(props: ComponentProps) {
   );
 }
 
+/** One open request as a view of its own (#788): its run, its message and its form, answered or
+ * declined here; once it is no longer open, a note and the way to its run. */
+export function RequestView(props: ComponentProps) {
+  const model = useModel(props.client, props.surfaceId);
+  const labels = (model.labels ?? {}) as Labels;
+  const info = model.run as RunInfo | null | undefined;
+  const request = model.request as FormRequest | null | undefined;
+  const can = (model.can ?? {}) as { answer?: boolean };
+  const run = runner(props);
+  const staged = request
+    ? (((model.uploads ?? {}) as Record<string, { name: string }[]>)[
+        `${request.instance}/${request.key}`
+      ] ?? [])
+    : [];
+  return (
+    <div className="flex flex-col gap-3 p-1">
+      {info && (
+        <Card className="gap-0">
+          <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 p-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <CardTitle className="text-sm">{info.process}</CardTitle>
+              <span className="font-mono text-xs text-muted-foreground">{info.run}</span>
+              <RunStatus status={info.status} testId="request-run-status" />
+            </div>
+            <Button size="sm" variant="ghost" onClick={() => run("open")}>
+              <Icon name="eye" plain />
+              {labels.open}
+            </Button>
+          </CardHeader>
+          <CardContent className="p-3 pt-0">
+            {request && can.answer ? (
+              <ul className="flex flex-col gap-2">
+                <Request request={request} labels={labels} run={run} staged={staged} />
+              </ul>
+            ) : (
+              <CardDescription className="text-sm">
+                {request?.message ?? labels.closed}
+              </CardDescription>
+            )}
+          </CardContent>
+        </Card>
+      )}
+      <Status status={model.status} />
+    </div>
+  );
+}
+
 const titleOf = (fallback: string) => (_id: string, model: unknown) =>
   String((model as { title?: string } | undefined)?.title ?? fallback);
 
@@ -549,6 +624,7 @@ export function activate(renderer: ClientRenderer): void {
   renderer.component?.(EXPLORER_COMPONENTS.library, ProcessLibrary);
   renderer.component?.(EXPLORER_COMPONENTS.runs, RunList);
   renderer.component?.(EXPLORER_COMPONENTS.run, RunView);
+  renderer.component?.(REQUEST_COMPONENT, RequestView);
   // the debugger (#786): its targets and a component per panel
   renderer.component?.(TARGETS_COMPONENT, debuggerPanels.DebugTargets);
   for (const { component } of Object.values(DEBUGGER_PANELS))
@@ -591,16 +667,25 @@ export function activate(renderer: ClientRenderer): void {
     icon: "workflow",
   });
   renderer.surface?.({
+    match: (id) => id.startsWith(viewPrefixes.request),
+    title: titleOf("Request"),
+    icon: "messages-square",
+    // the column right of the editors (#788): a request a run opens shows beside the run's view,
+    // never over it
+    zone: "aside",
+    width: 360,
+  });
+  renderer.surface?.({
     match: (id) => id.startsWith(viewPrefixes.start),
     title: titleOf("Start"),
     icon: "play",
   });
 }
 
-const CONTROL: SurfaceGroup = { id: "fsm-debug-control", direction: "right" };
+const CONTROL: SurfaceGroup = { id: "fsm-debug-control", direction: "end" };
 const TIME: SurfaceGroup = { id: "fsm-debug-time", from: CONTROL.id, direction: "below" };
 const STATE: SurfaceGroup = { id: "fsm-debug-state", direction: "below" };
-const DATA: SurfaceGroup = { id: "fsm-debug-data", from: STATE.id, direction: "right" };
+const DATA: SurfaceGroup = { id: "fsm-debug-data", from: STATE.id, direction: "end" };
 /** Where each debugger panel opens. */
 const DEBUGGER_GROUPS: Record<DebuggerPanel, SurfaceGroup> = {
   toolbar: CONTROL,

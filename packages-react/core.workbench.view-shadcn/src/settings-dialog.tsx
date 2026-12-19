@@ -114,20 +114,20 @@ export function SettingsDialog({ client, surfaceId }: ComponentProps) {
         aria-describedby={undefined}
         className="flex h-[min(44rem,90dvh)] w-full max-w-5xl flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl"
       >
-        <div className="flex items-center gap-3 border-b py-3 pr-12 pl-4">
+        <div className="flex items-center gap-3 border-b py-3 pe-12 ps-4">
           <DialogTitle className="text-lg leading-none font-semibold">
             {t("settings.title", "Settings")}
           </DialogTitle>
-          <div className="relative ml-4 flex-1">
+          <div className="relative ms-4 flex-1">
             <Icon
               name="search"
-              className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+              className="pointer-events-none absolute top-1/2 inset-s-2.5 size-4 -translate-y-1/2 text-muted-foreground"
             />
             <Input
               autoFocus
               aria-label={t("settings.search", "Search settings")}
               placeholder={t("settings.search", "Search settings")}
-              className="pl-8"
+              className="ps-8"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -152,7 +152,7 @@ export function SettingsDialog({ client, surfaceId }: ComponentProps) {
         <div className="flex min-h-0 flex-1">
           <nav
             aria-label={t("settings.groups", "Settings groups")}
-            className="flex w-56 shrink-0 flex-col gap-0.5 overflow-auto border-r p-2 max-md:hidden"
+            className="flex w-56 shrink-0 flex-col gap-0.5 overflow-auto border-e p-2 max-md:hidden"
           >
             {shown.map((g) => (
               <button
@@ -160,11 +160,11 @@ export function SettingsDialog({ client, surfaceId }: ComponentProps) {
                 type="button"
                 aria-current={top === g.id ? "true" : undefined}
                 className={cn(
-                  "flex items-center rounded-sm py-1 pr-2 text-left text-sm hover:bg-accent",
+                  "flex items-center rounded-sm py-1 pe-2 text-start text-sm hover:bg-accent",
                   depth(g) === 0 && "font-medium",
                   top === g.id && "bg-accent text-accent-foreground",
                 )}
-                style={{ paddingLeft: `${0.5 + depth(g) * 0.875}rem` }}
+                style={{ paddingInlineStart: `${0.5 + depth(g) * 0.875}rem` }}
                 onClick={() => reveal(g.id)}
               >
                 <span className="flex-1 truncate">{g.title}</span>
@@ -177,7 +177,7 @@ export function SettingsDialog({ client, surfaceId }: ComponentProps) {
                   <button
                     key={page.command}
                     type="button"
-                    className="rounded-sm px-2 py-1 text-left text-sm text-primary hover:bg-accent"
+                    className="rounded-sm px-2 py-1 text-start text-sm text-primary hover:bg-accent"
                     onClick={() => {
                       runOn(client, surfaceId, "run", { command: page.command });
                       close();
@@ -263,7 +263,7 @@ function SettingRow({
       data-setting={s.key}
       data-modified={modified ? "true" : undefined}
       className={cn(
-        "group/setting relative mt-2 -ml-3 border-l-2 py-2 pl-3",
+        "group/setting relative mt-2 -ms-3 border-s-2 py-2 ps-3",
         modified ? "border-primary" : "border-transparent hover:border-border",
       )}
     >

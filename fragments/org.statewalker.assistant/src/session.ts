@@ -3,7 +3,9 @@
 // else gets the help; with the model proxy set (an endpoint and a key), the provider takes the
 // step instead (A5). Tools are only the commands exposed to agents. A call runs as the user, and
 // only as the policy says for its access level: allow runs it, ask shows the user a dialog (Allow
-// or Deny; with no page to ask, it is denied), block refuses it.
+// or Deny; with no page to ask, it is denied), block refuses it. The same policy is the runtime's
+// `AgentGate` (`gate`): an MCP client's tool calls pass it, their approvals asked in band, as input
+// requests, when the client answers that way (statewalker/statewalker-root#921).
 
 import { asAgent } from "@statewalker/core.access";
 import {
@@ -24,6 +26,7 @@ import {
   type Decision,
   ID,
   type SessionEvent,
+  TurnStreams,
 } from "./api.js";
 import type { Settings } from "./server.js";
 
@@ -72,15 +75,20 @@ async function decide(scope: CommandScope, level: string): Promise<Decision> {
 const turnsUser = (scope: CommandScope) =>
   scope.caller ? scope.runtime.principal({ caller: scope.caller }).user : undefined;
 
-/** Asks the user; Deny, a dismissal or no page to ask all deny. */
+/** Asks the user: in band when the call's caller answers that way (an MCP client's input
+ * request), else in a dialog; Deny, a dismissal or no page to ask all deny. */
 async function approve(scope: CommandScope, id: string, args: unknown): Promise<boolean> {
+  const title = `Allow ${id}?`;
+  const message = `An agent asks to run ${id} with ${JSON.stringify(args)}.`;
+  // outside the try: a question not answered yet stops the call, and the stop must reach the runtime
+  if (scope.ask) return (await scope.ask({ title, message })).accepted;
   try {
     const by = turnsUser(scope);
     const answer = await scope.workspace.require(Workbench).ask({
       // the call runs as the turn's user: only they answer, not whoever else is connected
       ...(by ? { answeredBy: by } : {}),
-      title: `Allow ${id}?`,
-      message: `An agent asks to run ${id} with ${JSON.stringify(args)}.`,
+      title,
+      message,
       choices: [
         { id: "allow", label: "Allow", variant: "primary" },
         { id: "deny", label: "Deny" },
@@ -90,6 +98,19 @@ async function approve(scope: CommandScope, id: string, args: unknown): Promise<
   } catch {
     return false;
   }
+}
+
+/** The policy as the runtime's `AgentGate`: a blocked level, or an approval asked and denied,
+ * refuses the call (the reason reaches the agent). */
+export async function gate(
+  scope: CommandScope,
+  command: { id: string; access: string },
+  args: unknown,
+): Promise<void> {
+  const decision = await decide(scope, command.access);
+  if (decision === "block") throw new Error(`${command.id} is blocked by your policy.`);
+  if (decision === "ask" && !(await approve(scope, command.id, args)))
+    throw new Error(`You denied ${command.id}.`);
 }
 
 /** One tool call, as the policy says: the events it adds. */
@@ -159,16 +180,35 @@ function fakeStep(scope: CommandScope, text: string): StepAnswer | { error: stri
   }
 }
 
+/** How long the fake model takes per word when a turn is streamed: it types its answer out, as
+ * a model streaming its tokens would. */
+const TYPING_MS = 20;
+
+/** The turn's progress, to the listeners of `stream` (`TurnStreams`) of the turn's own member;
+ * nothing without one (another member's key included). */
+export function progressOf(scope: CommandScope, stream?: string) {
+  const ws = scope.workspace;
+  if (!stream || !ws.registry.has(TurnStreams.id)) return undefined;
+  const streams = ws.require(TurnStreams);
+  const user = turnsUser(scope) ?? "";
+  return streams.has(stream, user)
+    ? (events: SessionEvent[]) => streams.publish(stream, user, events)
+    : undefined;
+}
+
 /** A turn: the user's text, the model's step (the provider's, else the fake model's), and each
  * tool call it makes, as events. `history` is the session's events before it (the provider sees
- * them; the fake model needs none). */
+ * them; the fake model needs none). `progress` gets the events so far each time they grow (the
+ * fake model then types its answer out a word at a time). */
 export async function turn(
   scope: CommandScope,
   history: readonly SessionEvent[],
   text: string,
+  progress?: (events: SessionEvent[]) => void,
 ): Promise<SessionEvent[]> {
   const say = (t: string): SessionEvent => ({ role: "agent", text: t, at: Date.now() });
   const events: SessionEvent[] = [{ role: "user", text, at: Date.now() }];
+  progress?.(events);
   const proxy = await provider(scope);
   let answer: StepAnswer;
   if (proxy) {
@@ -192,8 +232,21 @@ export async function turn(
     const step = fakeStep(scope, text);
     if ("error" in step) return [...events, say(step.error)];
     answer = step;
+    if (progress && step.text) {
+      // typed out: the text grows a word at a time
+      const words = step.text.split(/(?<=\s)/);
+      const typing = say("");
+      events.push(typing);
+      for (const word of words) {
+        typing.text += word;
+        progress(events);
+        await new Promise((r) => setTimeout(r, TYPING_MS));
+      }
+      answer = { ...step, text: "" };
+    }
   }
   if (answer.text) events.push(say(answer.text));
+  progress?.(events);
   const calls = answer.toolCalls ?? [];
   if (calls.length) {
     try {
@@ -202,8 +255,10 @@ export async function turn(
       return [...events, say(`The run did not start: ${String((e as Error).message ?? e)}`)];
     }
   }
-  for (const call of calls)
+  for (const call of calls) {
     events.push(...(await callTool(scope, String(call.name), call.args ?? {})));
+    progress?.(events);
+  }
   return events;
 }
 

@@ -31,6 +31,7 @@ const SETS = {
       "Trio",
       "greet",
       "nap",
+      "remind",
       "review",
     ],
   },

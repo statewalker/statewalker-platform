@@ -13,6 +13,7 @@ import * as m_Steps from "./Steps.js";
 import * as m_Trio from "./Trio.js";
 import * as m_greet from "./greet.js";
 import * as m_nap from "./nap.js";
+import * as m_remind from "./remind.js";
 import * as m_review from "./review.js";
 
 /** The fragment's processes, built. */
@@ -988,6 +989,126 @@ export const BUNDLES: ProcessBundle[] = [
   },
   {
     "manifest": {
+      "name": "remind",
+      "version": 1,
+      "description": "Sleeps a second, then asks for an approval",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      },
+      "bundleFormat": 1,
+      "hash": "bf797ba9ab66caca005d53e8fd9ad9bcded9d6fc6407ddc72d5229ad7b967570",
+      "inputs": {
+        "handlers/main/remind.ts": "ece528f3d19e6cc3cef42223c66ec5d761a83cb9f35c4c8abe96ab774cede276",
+        "process.fsm.json": "0fe79a0b8b623029b4810630f12531be93caa9be5740900b5e11976b2aa1ea92",
+        "process.json": "fdc4c8eec17bd8287f33d271cebb230c90faacd77fb038ce106dbfbd043e1d88",
+        "triggers/remind.ts": "02d43abbd0dcac7657ea895316cfff85ad1f65331210712188e37291535217b0"
+      },
+      "spawns": {}
+    },
+    "chart": {
+      "key": "remind",
+      "description": "Sleep a while, then ask for an approval.",
+      "outcome": "Approved, rejected or declined.",
+      "transitions": [
+        [
+          "",
+          "*",
+          "Sleep"
+        ],
+        [
+          "Sleep",
+          "woke",
+          "Approve"
+        ],
+        [
+          "Approve",
+          "approve",
+          ""
+        ],
+        [
+          "Approve",
+          "reject",
+          ""
+        ],
+        [
+          "Approve",
+          "declined",
+          ""
+        ]
+      ],
+      "states": [
+        {
+          "key": "Sleep",
+          "description": "Sleep a second: its timer wakes the run.",
+          "outcome": "Woke.",
+          "after": {
+            "1s": "woke"
+          },
+          "events": {
+            "woke": {
+              "description": "Woke."
+            }
+          }
+        },
+        {
+          "key": "Approve",
+          "description": "Approve it.",
+          "outcome": "Decided.",
+          "events": {
+            "approve": {
+              "description": "Approved."
+            },
+            "reject": {
+              "description": "Rejected."
+            },
+            "declined": {
+              "description": "Declined."
+            }
+          },
+          "asks": {
+            "approved": {
+              "kind": "approval",
+              "message": "Still approve this?",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "decision": {
+                    "type": "string",
+                    "title": "Decision",
+                    "enum": [
+                      "approve",
+                      "reject"
+                    ]
+                  },
+                  "comment": {
+                    "type": "string",
+                    "title": "Comment"
+                  }
+                },
+                "required": [
+                  "decision"
+                ]
+              }
+            }
+          },
+          "outputs": {
+            "variables": [
+              {
+                "name": "decision",
+                "description": "approve or reject, as answered.",
+                "required": false
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "prompts": {},
+    "module": "var __defProp = Object.defineProperty;\nvar __export = (target, all) => {\n  for (var name in all)\n    __defProp(target, name, { get: all[name], enumerable: true });\n};\n\n// process:handlers/main/remind.ts\nvar remind_exports = {};\n__export(remind_exports, {\n  Approve: () => Approve\n});\nfunction Approve(ctx) {\n  ctx.form(\"approved\");\n}\n\n// process:triggers/remind.ts\nvar remind_exports2 = {};\n__export(remind_exports2, {\n  Approve: () => Approve2,\n  Sleep: () => Sleep\n});\n\n// fsm-process-triggers:@statewalker/fsm.process/triggers\nvar observe = (function observe2(options, fn) {\n  return {\n    watch: options.watch.slice(),\n    observe: fn\n  };\n});\n\n// process:triggers/remind.ts\nvar Sleep = observe({ watch: [] }, () => void 0);\nvar Approve2 = observe({ watch: [\"form:approved\"] }, (d) => {\n  const form = d.get(\"form:approved\");\n  if (form?.status === \"declined\") return \"declined\";\n  if (form?.status !== \"answered\") return void 0;\n  const decision = form.answer?.value?.decision;\n  return decision ? { event: decision, assign: { decision } } : void 0;\n});\n\n// process:__entry__.ts\nvar triggers = { ...remind_exports2 };\nvar handlers = { \"main\": { ...remind_exports } };\nvar exits = {};\nvar cleanups = {};\nvar scripted = {};\nexport {\n  cleanups,\n  exits,\n  handlers,\n  scripted,\n  triggers\n};\n"
+  },
+  {
+    "manifest": {
       "name": "review",
       "version": 1,
       "description": "Asks for an approval",
@@ -1112,5 +1233,6 @@ export const MODULES: Record<string, ModuleExports> = {
   "4085b1d5778fa41aca6590db75844e5b4661ede440267249b850c1219200d711": m_Trio,
   "ef9f15106e97cac5f3308fe8940756b46729c33b237ec8b7ea0fdc8798447ff6": m_greet,
   "e30fce6b2c22c9906dca184841766a7c23abb20d930a0af2068bb8094d9851a6": m_nap,
+  "bf797ba9ab66caca005d53e8fd9ad9bcded9d6fc6407ddc72d5229ad7b967570": m_remind,
   "636fdba4aae0f80576b9bc34496c0d14e1c6c47e2affccd67c14218f96a557a9": m_review,
 };

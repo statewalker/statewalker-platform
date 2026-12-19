@@ -3,9 +3,11 @@
 // (its view objects are shared by every connection); how this page arranges them is this
 // browser's: DockView's arrangement for the desktop and the tablet, the tab in front for the
 // phone, kept per runtime and mode in localStorage. A saved arrangement comes back with only the
-// surfaces still open.
+// surfaces still open. Under right-to-left (statewalker-root ADR rtl-and-white-labelling, decision
+// 2) the zones are mirrored, and the arrangement is kept apart (`…:<mode>:rtl`): nothing migrates.
 
 import type { SurfaceGroup, SurfaceInfo } from "@statewalker/core.kernel/client";
+import type { TextDirection } from "./direction.js";
 
 /** The device mode: a phone (the narrow stack, #635), a tablet (a touch screen wide enough to
  * dock), or a desktop. */
@@ -14,22 +16,23 @@ export type DeviceMode = "desktop" | "tablet" | "phone";
 export const deviceMode = ({ narrow, coarse }: { narrow: boolean; coarse: boolean }): DeviceMode =>
   narrow ? "phone" : coarse ? "tablet" : "desktop";
 
-const keyOf = (runtime: string, mode: DeviceMode) => `statewalker.layout:${runtime}:${mode}`;
+const keyOf = (runtime: string, mode: DeviceMode, dir: TextDirection) =>
+  `statewalker.layout:${runtime}:${mode}${dir === "rtl" ? ":rtl" : ""}`;
 
-/** This browser's layouts, per runtime and mode; nothing when storage is refused (a private
+/** This browser's layouts, per runtime, mode and direction; nothing when storage is refused (a private
  * window), and the page then opens the default arrangement. */
 export const layouts = {
-  load(runtime: string, mode: DeviceMode): unknown {
+  load(runtime: string, mode: DeviceMode, dir: TextDirection = "ltr"): unknown {
     try {
-      const text = localStorage.getItem(keyOf(runtime, mode));
+      const text = localStorage.getItem(keyOf(runtime, mode, dir));
       return text ? JSON.parse(text) : undefined;
     } catch {
       return undefined;
     }
   },
-  save(runtime: string, mode: DeviceMode, layout: unknown): void {
+  save(runtime: string, mode: DeviceMode, layout: unknown, dir: TextDirection = "ltr"): void {
     try {
-      localStorage.setItem(keyOf(runtime, mode), JSON.stringify(layout));
+      localStorage.setItem(keyOf(runtime, mode, dir), JSON.stringify(layout));
     } catch {
       // storage refused or full: the layout is not remembered
     }
@@ -108,37 +111,43 @@ export interface PlacedPanel {
   group?: string | undefined;
 }
 
-/** Where DockView adds a panel (`addPanel`'s `position`), from its zone, its group and the panels
- * on the dock. The editors are the main views of no group. `side`: left of the editors (home,
- * or the first), else below the last side view; `aside`: right of the editors (or home); a view
- * of a group (statewalker-platform#356): within the group, else split off in its direction from
- * the group it names or the editors; another main view: within the editors, else right of home. */
+/** Where DockView adds a panel (`addPanel`'s `position`), from its zone, its group, the panels on
+ * the dock and the page's direction. The editors are the main views of no group. `side`: at the
+ * editors' start (home, or the first), else below the last side view; `aside`: at the editors'
+ * end (or home's); a view of a group (statewalker-platform#356): within the group, else split
+ * off in its direction from the group it names or the editors; another main view: within the
+ * editors, else at home's end. The start is the left, or the right under right-to-left; a
+ * group's `"end"` (and the old `"right"`, read as `"end"`) the other side. */
 export function placeOf(
   id: string,
   zone: NonNullable<SurfaceInfo["zone"]>,
   group: SurfaceGroup | undefined,
   panels: readonly PlacedPanel[],
   homeId: string | undefined,
+  dir: TextDirection = "ltr",
 ): { referencePanel: string; direction: "left" | "right" | "below" | "within" } | undefined {
+  const start = dir === "rtl" ? "right" : "left";
+  const end = dir === "rtl" ? "left" : "right";
   const editor = panels.find((p) => p.zone === "main" && !p.group);
   const home = homeId ? panels.find((p) => p.id === homeId) : undefined;
   if (zone === "side") {
     const lastSide = panels.filter((p) => p.zone === "side").pop();
     if (id === homeId || !lastSide)
-      return editor && { referencePanel: editor.id, direction: "left" };
+      return editor && { referencePanel: editor.id, direction: start };
     return { referencePanel: lastSide.id, direction: "below" };
   }
   if (zone === "aside") {
     const ref = editor ?? home;
-    return ref && { referencePanel: ref.id, direction: "right" };
+    return ref && { referencePanel: ref.id, direction: end };
   }
   if (group) {
     const mate = panels.find((p) => p.group === group.id);
     if (mate) return { referencePanel: mate.id, direction: "within" };
     const from = group.from ? panels.find((p) => p.group === group.from) : undefined;
     const ref = from ?? editor ?? home;
-    return ref && { referencePanel: ref.id, direction: from || editor ? group.direction : "right" };
+    const split = group.direction === "below" ? "below" : end;
+    return ref && { referencePanel: ref.id, direction: from || editor ? split : end };
   }
   if (editor) return { referencePanel: editor.id, direction: "within" };
-  return home && { referencePanel: home.id, direction: "right" };
+  return home && { referencePanel: home.id, direction: end };
 }

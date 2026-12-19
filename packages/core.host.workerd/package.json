@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The Worker hosts (workerd, CellB, Cloudflare): `runtimeWorker(catalog)`, the app runtime's Worker with its three Durable Object classes and the edge as its fetch; `fragmentWorker(fragment)`, one fragment's Worker on Cloudflare; and `cloudflareConfig(catalog)`, the deployment's wrangler configurations generated from the catalog.",
+  "description": "The Worker hosts (workerd, CellB, Cloudflare): `runtimeWorker(catalog)`, the app runtime's Worker with its three Durable Object classes and the edge as its fetch; `fragmentWorker(fragment)`, one fragment's Worker on Cloudflare; `workerdConfig`, the config.capnp `workerd serve` runs a Worker from, with workerd's Workflows engine for its Workflows; and `cloudflareConfig(catalog)`, the deployment's wrangler configurations generated from the catalog, its fragments' Workflows declared.",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },
@@ -57,11 +57,14 @@
     "@statewalker/fragment.markdown": "workspace:^",
     "@statewalker/fragment.search": "workspace:^",
     "@statewalker/fragment.wiki": "workspace:^",
+    "@statewalker/webrun-biscuit": "catalog:platform",
     "@types/node": "catalog:",
     "rimraf": "catalog:",
+    "rolldown": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "workerd": "catalog:"
   },
   "sideEffects": [
     "./src/worker.ts",

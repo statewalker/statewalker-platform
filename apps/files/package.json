@@ -53,7 +53,7 @@
   "devDependencies": {
     "@biomejs/biome": "catalog:",
     "@embedpdf/snippet": "catalog:",
-    "@modelcontextprotocol/sdk": "catalog:",
+    "@modelcontextprotocol/client": "catalog:",
     "@sqlite.org/sqlite-wasm": "catalog:",
     "@statewalker/httpeers-access": "catalog:",
     "@statewalker/httpeers-bridge": "catalog:",

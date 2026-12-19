@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The German, French and Russian texts of `system.workbench` (id `system.workbench.l10n`): its translation sidecar, one package with every language, shipped apart from its fragment.",
+  "description": "The German, French, Russian and Arabic (the right-to-left fixture) texts of `system.workbench` (id `system.workbench.l10n`): its translation sidecar, one package with every language, shipped apart from its fragment.",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },

@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The in-process host on Node: the app runtime's cells in one process, over stand-ins for Durable Object storage (node:sqlite), for fast runs, development servers and tests (`localHost(catalog)`); and `./backends`, the Node files backend (a project in a directory of the machine).",
+  "description": "The in-process host on Node: the app runtime's Durable Objects on CellB in this process (`createCellRuntime`), their storage in memory or in a data directory, alarms kept across a restart, for fast runs, development servers and tests (`localHost(catalog)`, with its test helpers on top); and `./backends`, the Node files backend (a project in a directory of the machine).",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },
@@ -53,12 +53,14 @@
     "format": "biome format --write ."
   },
   "dependencies": {
+    "@statewalker/cellb": "catalog:platform",
     "@statewalker/core.access": "workspace:^",
     "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/core.edge": "workspace:^",
     "@statewalker/core.kernel": "workspace:^",
     "@statewalker/db-sqlite-do": "catalog:",
     "@statewalker/webrun-biscuit": "catalog:platform",
+    "@statewalker/webrun-files-mem": "catalog:",
     "@statewalker/webrun-files-node": "catalog:"
   },
   "devDependencies": {

@@ -1,27 +1,88 @@
 # Sandbox
 
-statewalker-platform's old `apps/sandbox` rebuilt on the platform (statewalker/statewalker-root#848,
-part of #763): untrusted code runs in an iframe on a random origin, in a CellB runtime of its own,
-and reaches the system only through the broker of
-[`org.statewalker.sandbox`](../../fragments/org.statewalker.sandbox), under the page's token
-narrowed to a grant (one folder, selected commands, proxied network) that is shown on the page and
-empty by default. The notes fragment's commands are what a sandbox may be granted (the old app's
-notebook), and the files fragment holds the folder it may be given. Moved out of
-`apps/platform-model` into a folder of its own by statewalker-platform#338: like every application
-it is a configuration of fragments, its hosts and its tests.
+Run a script you do not trust in isolation: it runs in an iframe on a random origin, and reaches your notes,
+files and the network only through what you grant it on the page, which is nothing by default.
+
+## Provides
+
+<!-- provides:begin (pnpm run docs) -->
+**Application** `org.statewalker.app.sandbox`, "Sandbox", version 1.0.0.
+
+**Fragments:** [`system.files`](../../fragments/system.files), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`org.statewalker.notes`](../../fragments/org.statewalker.notes), [`org.statewalker.sandbox`](../../fragments/org.statewalker.sandbox).
+
+**Opens on:** `org.statewalker.sandbox/show`.
+
+**Hosts:** `browser`, `node`, `workerd`.
+<!-- provides:end -->
+
+The sandbox fragment, [`org.statewalker.sandbox`](../../fragments/org.statewalker.sandbox), runs
+the script in an iframe on a random origin, with a CellB runtime of its own. The script reaches
+the system only through the fragment's broker, under the page's token narrowed to a grant: one
+folder, selected commands, proxied network. The grant is shown on the page and is empty by
+default. The notes fragment's commands are what a sandbox may be granted, and the files fragment
+holds the folder it may be given. Only the owner sets the grant, and a system command can never be
+granted.
+
+Its page opens on the sandbox view, its frame open. `node scripts/run.ts screenshots` takes its
+views on the browser host at deviceScaleFactor 2: [at start](tests/screenshots/1-start.png)
+(nothing granted), [in use](tests/screenshots/2-in-use.png) (List Notes granted, the script's
+answer listing a note) and [at phone width](tests/screenshots/3-phone.png). The sandbox view is
+the runtime's view object, drawn by the fragment's client half with the shadcn kit: the grant panel
+and the script, its frame's own origin shown.
+
+## Requires
+
+- Node 24 and pnpm (through corepack: `corepack enable`).
+- The workspace packages it imports, built first: `pnpm --filter "@statewalker/sandbox.app^..." run build`.
+- Chromium for `browser` and `screenshots`: the machine's Chrome if there is one, else
+  Playwright's (`pnpm exec playwright-core install chromium`); `CHROME=/path` picks another.
+- A browser that resolves `*.localhost` to the loopback: the frame's origin is `sbx-<hex>.localhost`.
+
+## Use
 
 ```sh
 pnpm --filter "@statewalker/sandbox.app^..." run build   # the packages it uses, from the root
 cd apps/sandbox
+pnpm build            # workerd/ and web/build/
 pnpm serve            # its page, the app runtime in this process
-pnpm browser          # its scenario in Chromium (CHROME=/path picks the browser)
-pnpm test
+pnpm test             # the application on the in-process host
+pnpm browser          # its layout, then its scenario in Chromium
+pnpm screenshots      # its views into tests/screenshots/
 ```
+
+`pnpm serve [node|cellb|browser] [port]` serves its page for a person, on port 8080 unless given.
+
+## Test
+
+- `tests/sandbox.test.ts`: the grant is empty by default and offers only agents' commands, never
+  a system one; set-grant refuses what is not offered; only the owner sets the grant; the narrowed
+  token runs the granted commands only, and the files only with a folder; a revoked narrowed token
+  is refused; an encoded dot segment stays a name inside the folder.
+- `tests/build.test.ts`: the build makes the Worker for each host and the page.
+- `node scripts/run.ts browser` (the CI job `sandbox (browser)`) first opens its page on the
+  browser host and checks its layout, with the frame open, then runs
+  [scripts/sandbox.ts](scripts/sandbox.ts): the page of a runtime on this process's server, its
+  sandbox view, the iframe on a random origin (`sbx-<hex>.localhost`) with a CellB runtime of its
+  own, the grant panel empty by default. With nothing granted, notes, files and fetch are refused,
+  XHR is blocked by the CSP and the page is out of reach. Granted List Notes, a folder and the
+  page's origin, those pass while the rest is still refused. A system command cannot be granted.
+
+The `tests/` files run on Node in the `ci` job. Its fragment is also tested through its commands
+on a test application of its own (`fragments/org.statewalker.sandbox/tests/app.test.ts`).
+
+## Layer
+
+<!-- layer:begin (pnpm run docs) -->
+**Applications**, layer 8 of 8: configurations of fragments, each with its hosts, its page and its tests.
+
+- Builds on: [`core.access`](../../packages/core.access), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`devkit.app-shell.node`](../../packages/devkit.app-shell.node), [`org.statewalker.notes`](../../fragments/org.statewalker.notes), [`org.statewalker.sandbox`](../../fragments/org.statewalker.sandbox), [`system.files`](../../fragments/system.files), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench).
+- Used by: nothing.
+<!-- layer:end -->
 
 ## Layout
 
 ```
-application.ts          sandboxApp: its fragments, brand and setting defaults
+application.ts          sandboxApp: its fragments, brand, setting defaults and initial layout
 catalog.ts              what its hosts can run: the application, its fragments, their sidecars
 src/hosts/entry-*.ts    the Worker per host: workerd (and Cloudflare), CellB on Node, CellB in a tab
 wrangler.jsonc          the Worker's Durable Objects, as CellB on Node and wrangler read them
@@ -32,34 +93,3 @@ scripts/run.ts          `browser`: its layout, then its scenario; `serve [node|c
 scripts/sandbox.ts      its scenario in Chromium
 tests/                  the application on the in-process host; tests/screenshots/ its views
 ```
-
-Its page opens on its own view (`layout` in `application.ts`, statewalker-platform#340): the
-sandbox, its frame open.
-
-## Its views
-
-`node scripts/run.ts screenshots` takes them on the browser host at deviceScaleFactor 2:
-[at start](tests/screenshots/1-start.png) (nothing granted), [in use](tests/screenshots/2-in-use.png)
-(List Notes granted, the script's answer listing a note) and [at phone width](tests/screenshots/3-phone.png). The sandbox view is the
-runtime's view object, drawn by the fragment's client half with the shadcn kit: the grant panel and
-the script, its frame's own origin shown. No gap was found.
-
-## What the tests show
-
-`node scripts/run.ts browser` (the CI job `sandbox (browser)`) first opens its page on the browser
-host and checks its layout, with the frame open, then runs [scripts/sandbox.ts](scripts/sandbox.ts)
-(apps/sandbox's sandbox.e2e ported): the page of a runtime on this process's
-server, its sandbox view, the iframe on a random origin (`sbx-<hex>.localhost`) with a CellB
-runtime of its own, the grant panel empty by default; with nothing granted, notes, files and fetch
-are refused, XHR is blocked by the CSP and the page is out of reach; granted List Notes, a folder
-and the page's origin, those pass while the rest is still refused; a system command cannot be
-granted.
-
-- `tests/sandbox.test.ts`: the grant is empty by default and offers only agents' commands, never
-  a system one; set-grant refuses what is not offered; only the owner sets the grant; the narrowed
-  token runs the granted commands only, and the files only with a folder; a revoked narrowed token
-  is refused; an encoded dot segment stays a name inside the folder.
-- `tests/build.test.ts`: the build makes the Worker for each host and the page.
-
-Its fragment is also tested through its commands on a test application of its own
-(`fragments/org.statewalker.sandbox/tests/app.test.ts`).

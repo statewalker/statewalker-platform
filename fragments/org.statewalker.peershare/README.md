@@ -1,21 +1,51 @@
 # @statewalker/fragment.peershare
 
-The fragment `org.statewalker.peershare`: a member shares local HTTP services with Guests they invite. The Services travel over an HTTPeers mesh whose hub is the member's own page. It is sandclaw's PeerShare (`apps/peershare.app`, `peershare.share`, `peershare.share-react`) on the platform (statewalker-platform#326).
+Lets a member share HTTP services on their own machine (a dev server, a local app, a site that allows it) with Guests they invite by link. Guests reach the services over an HTTPeers mesh whose hub is the member's own page, each service opened in an isolated session origin; sharing stops when the member's page closes.
 
 ## Provides
 
-- Commands, `org.statewalker.peershare/<local>`:
-  - `sharer`: the caller's Sharer, its name and its Services;
-  - `set-name` (`{ name }`): the name Guests see;
-  - `add-service` (`{ name, kind, target, isDefault? }`): answers `{ id }`, the name made an id;
-  - `edit-service` (`{ id, name, kind, target, isDefault? }`);
-  - `remove-service` (`{ id }`);
-  - `toggle-service` (`{ id, enabled }`): shown to Guests, or hidden;
-  - `set-default` (`{ id }`);
-  - `show`: the Sharer view;
-  - `guest`: the Guest view.
+<!-- provides:begin (pnpm run docs) -->
+**Commands** (`org.statewalker.peershare/<name>`)
 
-  None is exposed to agents: sharing a machine's services is its owner's act.
+| Command | Title | Access | Exposed to |
+| --- | --- | --- | --- |
+| `sharer` | PeerShare | read |  |
+| `set-name` | Set the Sharer's Name | write |  |
+| `add-service` | Add a Shared Service | write |  |
+| `edit-service` | Edit a Shared Service | write |  |
+| `remove-service` | Remove a Shared Service | write |  |
+| `toggle-service` | Show or Hide a Shared Service | write |  |
+| `set-default` | Make a Service the Default | write |  |
+| `show` | PeerShare | read |  |
+| `guest` | PeerShare Invite | read |  |
+
+**View types**
+
+`org.statewalker.peershare/sharer`, `org.statewalker.peershare/guest`
+
+**Menu items and keys**
+
+- View: PeerShare (`show`); PeerShare Invite (`guest`)
+
+**Settings**
+
+| Setting | Default | In the settings dialog |
+| --- | --- | --- |
+| `org.statewalker.peershare/relay` | `""` | Relay (string, group `peershare`) |
+| `org.statewalker.peershare/invite-page` | `""` | Invite page (string, group `peershare`) |
+
+**Halves**
+
+- Server half (its fragment instance): `sharer`, `setName`, `add`, `edit`, `remove`, `toggle`, `setDefault`.
+- Client half (`../client/client.tsx`): the components `PeerShareSharer`, `PeerShareGuest`.
+- Assets: `shell/relay.html`, `shell/relay-sw.js`, `shell/index.html`, `shell/_shell/relay.js`, `shell/_shell/ws-shim.js`.
+
+**Requires**
+
+`system.l10n/api` (adapter), `runtime/views` (adapter)
+<!-- provides:end -->
+
+- The commands keep the caller's Sharer: `sharer` answers its name and Services; `set-name` sets the name Guests see; `add-service` (`{ name, kind, target, isDefault? }`) answers `{ id }`, the name made an id; `edit-service`, `remove-service`, `toggle-service` (`{ id, enabled }`: shown to Guests or hidden) and `set-default` change them; `show` opens the Sharer view and `guest` the Guest view. None is exposed to agents: sharing a machine's services is its owner's act.
 - A Service's kind decides what it may share (httpeers-share's `checkServiceTarget`):
   - `bridged`: this computer or its network, through the local proxy;
   - `direct`: an https site with a domain name that allows the page with CORS.
@@ -26,7 +56,6 @@ The fragment `org.statewalker.peershare`: a member shares local HTTP services wi
 - Settings (group PeerShare):
   - `relay`: the relay's multiaddrs, comma separated;
   - `invite-page`: the page invite links open; empty means this page as anyone opens it, without the `runtime` it names, so a Guest opens the application in a runtime of their own.
-- Menus: View › PeerShare, View › PeerShare Invite.
 - A server half (`server.ts`): each member's Sharer, which survives the runtime's sleep.
 - The mesh in the page (`client/mesh/`), for the client half. It runs in the member's page, not in the runtime: the Services are on the member's machine, which only the member's browser reaches, and sharing stops when the page does.
   - `SharedServices`: the runtime's Services served to Guests at `/s` (httpeers-share's service table), each tested through the upstream Guests use (`probe`). Health is `ok`, `slow` or `down`, with a cause: `service-down`, `bridge-down` or `cors-missing`.
@@ -38,7 +67,7 @@ The fragment `org.statewalker.peershare`: a member shares local HTTP services wi
   - `PeerShareSharer`: the name Guests see, Start and Stop sharing, the Services with their health and Test again, Share a service and Edit in a dialog, Remove confirmed in an alert dialog, the Guests with Invite (a link to copy) and Revoke, and the local proxy (address, key, its state, the command that starts it). Sharing starts when the view first opens and stops with the tab (`client/page.ts`, `SharerPage`). The local proxy's address and key are kept in this browser (`localStorage`); a pairing link (`#localUrl=…&t=…`) naming this machine fills them in (`client/proxy.ts`).
   - `PeerShareGuest`: an Invite joined, then a tab per shared Service, each in an iframe on a session origin of its own (`GuestPage`). Close session is confirmed in an alert dialog.
   - `start`: a page opened on an Invite (`#join=…`) takes it from the address bar and opens the Guest view, which joins it. The Invite never reaches the runtime.
-- The session shell (`shell/`, see `shell/PROVENANCE.md`; built by `scripts/build-shell.mjs` into the assets `shell/…`). A session origin serves it at its root: `relay.html`, `relay-sw.js`, `_shell/relay.js`, `_shell/ws-shim.js` and `index.html`. The Guest's page frames `relay.html` and hands it a MessagePort; the session's ServiceWorker answers every other path over that port, and the page answers it over the mesh (`client/session.ts`).
+- The session shell (`client/shell/`, from sandclaw's PeerShare, see `client/shell/PROVENANCE.md`; built by `scripts/build-shell.mjs` into the assets `shell/…`). A session origin serves it at its root: `relay.html`, `relay-sw.js`, `_shell/relay.js`, `_shell/ws-shim.js` and `index.html`. The Guest's page frames `relay.html` and hands it a MessagePort; the session's ServiceWorker answers every other path over that port, and the page answers it over the mesh (`client/session.ts`).
   - The session origin cannot touch the page's storage, cookies or ServiceWorker, and the page reaches the origin only through the port.
   - Only the relay page may register, and only a parent page the shell accepts may hand it a port.
   - The WebSocket shim, put first in every HTML page a Service returns, hands the page's WebSockets to the Guest's page, which carries them over the mesh.
@@ -62,20 +91,38 @@ The shell is the one part outside the page, by construction. It must be served a
 
 ## Use
 
-The PeerShare application (`apps/peershare/application.ts`) includes it. Its texts in other languages are in the sidecar `org.statewalker.peershare.l10n` (de, fr, ru).
+```ts
+import { testApplication } from "@statewalker/core.host.node/testing";
+import l10n from "@statewalker/system.l10n";
+import workbench from "@statewalker/system.workbench";
+import peershare from "@statewalker/fragment.peershare";
+import { AddService, GetSharer, SetName } from "@statewalker/fragment.peershare/api";
+
+const app = await testApplication([l10n, workbench, peershare]);
+await app.run(SetName, { name: "Dirk" });
+await app.run(AddService, { name: "Dev server", kind: "bridged", target: "http://localhost:5173" }); // { id: "dev-server" }
+await app.run(GetSharer); // { name: "Dirk", services: [{ id: "dev-server", enabled: true, isDefault: true, … }] }
+```
+
+A target its kind cannot share is refused with the reason (`direct` with `http://example.org`: "A website must use https://"). An application includes it by listing `org.statewalker.peershare` in its `Application.fragments`, as the PeerShare application (`apps/peershare/application.ts`) does. Its texts in other languages are in the sidecar `org.statewalker.peershare.l10n` (de, fr, ru).
 
 ## Test
 
-`tests/contract.test.ts`: the fragment and its api, with no agent exposure. `tests/services.test.ts`: what each kind may share, ids, and the one Default. `tests/mesh.test.ts` covers Dirk and Claudia on a real mesh on Node (`tests/support/mesh.ts`: a relay, nodes over TCP, WebSockets, circuits and WebRTC), with a real local proxy and an app with a WebSocket:
-- the probe;
-- join, its steps, the catalog and a request;
-- a spent invite;
-- revoke and its notice;
-- resume after a closed tab;
-- Close session;
-- live connections, ended by revoke;
-- the Sharer going offline and coming back with something new.
+- `tests/contract.test.ts`: the fragment's id is its api's `ID`, its commands are under it and none is an agent's, its settings are empty by default, and each member's views have ids of their own.
+- `tests/services.test.ts`: which targets each kind may share, ids made from names, and the one Default handed on.
+- `tests/app.test.ts`, on its own test application (`system.l10n`, `system.workbench` and the fragment, Node): a Sharer's name and Services kept across a sleep; a target a kind cannot share refused, saying why; no agent tool; the Sharer view gives the page the Services, the relay and the Invite page, and its actions change them; the Guest view is the member's own; each member has their own Sharer.
+- `tests/mesh.test.ts`: Dirk shares and Claudia joins on a real mesh on Node (`tests/support/mesh.ts`: a relay, nodes over TCP, WebSockets, circuits and WebRTC), with a real local proxy and an app with a WebSocket: the probe; join, the catalog and a request; a spent invite; revoke and its notice; resume after a closed tab; Close session; live connections ended by revoke; the Sharer going offline and coming back with something new.
+- `tests/page.test.ts`: the Sharer page and the Guest page on a real mesh: nothing starts without a relay, and a Service's session is answered over the mesh through the local proxy.
+- `tests/session.test.ts`: where sessions live, session names, the shell's rules, and the WebSocket shim.
+- `tests/proxy.test.ts`: the local proxy's settings, pairing links, its check, and which browsers reach a loopback proxy from a secure page.
+- `tests/client.test.tsx` (jsdom): the client half and its shell assets, the components and their actions, and a page opened on an Invite.
+- Its languages, with the sidecar, and the whole mesh in Chromium run in `apps/peershare`.
 
-`tests/session.test.ts`: where sessions live, the shell's rules, the WebSocket shim. `tests/proxy.test.ts`: the local proxy's settings and check. `tests/page.test.ts`: the Sharer page and the Guest page on a real mesh, a Service's session answered through the local proxy. `tests/client.test.tsx` (jsdom): the components, their actions, and a page opened on an Invite.
+## Layer
 
-`tests/app.test.ts` runs the commands and the views on its own test application (the fragment, system.l10n and system.workbench; `@statewalker/core.host.node/testing`), signed in through the edge: each member's Sharer kept across a sleep, refusals, no agent tool, the Sharer and Guest views. Its language, with its sidecar, and the whole mesh in Chromium run in `apps/peershare`. Run them with `pnpm test`.
+<!-- layer:begin (pnpm run docs) -->
+**Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
+
+- Builds on: [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench), [`ui.view.shadcn`](../../packages-react/ui.view.shadcn).
+- Used by: [`org.statewalker.preview`](../org.statewalker.preview), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/peershare`](../../apps/peershare).
+<!-- layer:end -->

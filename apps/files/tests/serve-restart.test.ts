@@ -5,7 +5,6 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { localHost } from "@statewalker/core.host.node";
-import { fileDoStorages } from "@statewalker/devkit.app-shell.node";
 import { viaFetch } from "@statewalker/devkit.app-shell.node/hosts";
 import { Mount, WriteFile } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
@@ -18,7 +17,7 @@ const RT = "alice/files";
 test("a server started again on its folder has the user's mounts and the runtime's files", async () => {
   const dir = mkdtempSync(`${tmpdir()}/serve-node-`);
   const handle = "0b5c3f2e-5a51-4c55-9d8e-0d1c2b3a4f5e";
-  const first = localHost(catalog, { storage: fileDoStorages(dir) });
+  const first = localHost(catalog, { data: dir });
   // through the edge, signed in as the owner: a user mount is a write of their profile
   const run = (h: typeof first, command: { id: string }, args: object) =>
     viaFetch(h.fetch)("runtime", RT, "run", command.id, args) as Promise<Json>;
@@ -29,9 +28,9 @@ test("a server started again on its folder has the user's mounts and the runtime
   });
   await run(first, Mount, { name: "photos", backend: "page-local", handle, title: "Photos" });
   await run(first, WriteFile, { uri: "resource://notes/kept.md", text: "# Kept\n" });
-  first.sleep();
+  await first.close();
 
-  const again = localHost(catalog, { storage: fileDoStorages(dir) });
+  const again = localHost(catalog, { data: dir });
   const { mounts } = (await again.api("runtime", RT, "describe")) as Json;
   const photos = mounts.find((p: Json) => p.name === "photos");
   expect(photos).toMatchObject({ title: "Photos" });
@@ -46,5 +45,5 @@ test("a server started again on its folder has the user's mounts and the runtime
       "text",
     ),
   ).toBe("# Kept\n");
-  again.sleep();
+  await again.close();
 });

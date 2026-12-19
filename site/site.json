@@ -84,5 +84,109 @@
       "prefix": "modules/apps"
     }
   ],
-  "generators": ["lib/modules.ts", "lib/api.ts"]
+  "generators": ["lib/modules.ts", "lib/api.ts", "lib/demo-styles.ts"],
+  "aliases": {
+    "@statewalker/core.kernel": "../packages/core.kernel/dist/index.js",
+    "@statewalker/core.access": "../packages/core.access/dist/index.js",
+    "@statewalker/core.app-runtime": "../packages/core.app-runtime/dist/index.js",
+    "@statewalker/core.app-runtime/testing": "../packages/core.app-runtime/dist/testing.js",
+    "@statewalker/core.edge": "../packages/core.edge/dist/index.js",
+    "@statewalker/webrun-biscuit": "../packages/core.access/node_modules/@statewalker/webrun-biscuit/dist/index.js",
+    "node:assert/strict": "lib/assert.ts",
+    "@statewalker/fragment.hello/api": "../fragments/org.statewalker.hello/dist/api.js",
+    "@statewalker/cellb": "../packages/core.host.node/node_modules/@statewalker/cellb/dist/index.js",
+    "@statewalker/webrun-files-mem": "../packages/core.host.node/node_modules/@statewalker/webrun-files-mem/dist/esm/index.js",
+    "@sqlite.org/sqlite-wasm": "../packages/core.host.browser/node_modules/@sqlite.org/sqlite-wasm/dist/index.mjs",
+    "react": "../packages-react/core.workbench.view-shadcn/node_modules/react/index.js",
+    "react/jsx-runtime": "../packages-react/core.workbench.view-shadcn/node_modules/react/jsx-runtime.js",
+    "react/jsx-dev-runtime": "../packages-react/core.workbench.view-shadcn/node_modules/react/jsx-dev-runtime.js",
+    "react-dom": "../packages-react/core.workbench.view-shadcn/node_modules/react-dom/index.js",
+    "react-dom/client": "../packages-react/core.workbench.view-shadcn/node_modules/react-dom/client.js",
+    "@statewalker/core.workbench.view-shadcn": "../packages-react/core.workbench.view-shadcn/dist/index.js",
+    "@statewalker/ui.view.shadcn": "../packages-react/core.workbench.view-shadcn/node_modules/@statewalker/ui.view.shadcn/dist/index.js",
+    "@statewalker/webrun-views": "../packages-react/core.workbench.view-shadcn/node_modules/@statewalker/webrun-views/dist/index.js",
+    "@statewalker/webrun-views-react": "../packages-react/core.workbench.view-shadcn/node_modules/@statewalker/webrun-views-react/dist/index.js",
+    "@statewalker/fragment.tally": "../fragments/org.statewalker.tally/dist/index.js",
+    "@statewalker/fragment.tally/api": "../fragments/org.statewalker.tally/dist/api.js",
+    "@statewalker/fragment.todos": "../fragments/org.statewalker.todos/dist/index.js",
+    "@statewalker/fragment.todos/api": "../fragments/org.statewalker.todos/dist/api.js",
+    "@statewalker/fragment.hello": "../fragments/org.statewalker.hello/dist/index.js",
+    "@statewalker/system.l10n": "../fragments/system.l10n/dist/index.js",
+    "@statewalker/system.l10n.l10n": "../fragments/system.l10n.l10n/dist/index.js",
+    "@statewalker/system.workbench": "../fragments/system.workbench/dist/index.js",
+    "@statewalker/system.workbench.l10n": "../fragments/system.workbench.l10n/dist/index.js",
+    "@statewalker/system.jobs": "../fragments/system.jobs/dist/index.js",
+    "@statewalker/system.jobs/api": "../fragments/system.jobs/dist/api.js",
+    "@statewalker/system.jobs.l10n": "../fragments/system.jobs.l10n/dist/index.js"
+  },
+  "llms": {
+    "sections": [
+      {
+        "title": "Agents",
+        "links": [
+          {
+            "link": "https://github.com/statewalker/statewalker-platform/tree/main/.claude/skills",
+            "label": "Agent skills",
+            "description": "Step-by-step skills (Claude Code format, SKILL.md each) that take a developer, human or agent, from an empty folder to a fragment running in an application on every host. Read the one that matches the task."
+          },
+          {
+            "link": "https://github.com/statewalker/statewalker-platform/blob/main/.claude/skills/create-fragment/SKILL.md",
+            "label": "Skill: create-fragment",
+            "description": "A new fragment in fragments/: package, api.ts contract, server and client halves, l10n sidecar, README and test application, red then green."
+          },
+          {
+            "link": "https://github.com/statewalker/statewalker-platform/blob/main/.claude/skills/add-command/SKILL.md",
+            "label": "Skill: add-command",
+            "description": "A command: its token in api.ts, a test through the command API, its handler, menu, exposure to agents and MCP, texts."
+          },
+          {
+            "link": "https://github.com/statewalker/statewalker-platform/blob/main/.claude/skills/add-view/SKILL.md",
+            "label": "Skill: add-view",
+            "description": "A view: a view object (data, fields, actions) drawn as A2UI components or a React component of the client half on shadcn/ui, opened by a Show command."
+          },
+          {
+            "link": "https://github.com/statewalker/statewalker-platform/blob/main/.claude/skills/add-adapter/SKILL.md",
+            "label": "Skill: add-adapter",
+            "description": "An adapter: a typed service on the workspace, a mount, a project or a resource, or a files backend for a new kind of storage."
+          },
+          {
+            "link": "https://github.com/statewalker/statewalker-platform/blob/main/.claude/skills/compose-app/SKILL.md",
+            "label": "Skill: compose-app",
+            "description": "An application in apps/: copy apps/template, list its fragments and sidecars, layout, tests and scenario."
+          },
+          {
+            "link": "https://github.com/statewalker/statewalker-platform/blob/main/.claude/skills/run-on-hosts/SKILL.md",
+            "label": "Skill: run-on-hosts",
+            "description": "Run an application or fragment on every host (Node, workerd, CellB on Node and Bun, CellB in the browser, Cloudflare under wrangler) and take screenshots."
+          },
+          {
+            "link": "/api/core.kernel/commandtoken/",
+            "label": "Commands reference: CommandToken",
+            "description": "A command's id with the types of its arguments and reply, its access level, its exposure to agents and MCP, its JSON Schema input and its HTTP route; with command() (the handler) and CommandScope (the caller)."
+          },
+          {
+            "link": "/modules/fragments/",
+            "label": "Every fragment's commands",
+            "description": "Each fragment's page lists its commands, views, menus, keys, settings and adapters under Provides, generated from its code. A running app runtime also describes the commands a caller may use in its OpenAPI document and as MCP tools."
+          },
+          {
+            "link": "/api/core.kernel/a2ui/",
+            "label": "A2UI view reference",
+            "description": "The A2UI components a fragment describes its views with (column, row, text, field, list, divider, button, act, bind, image) and the messages between the app runtime and a page."
+          },
+          {
+            "link": "/api/core.kernel/viewtype/",
+            "label": "viewType",
+            "description": "A view object type: how its objects load, draw (A2UI) and act."
+          },
+          {
+            "link": "https://github.com/statewalker/statewalker-platform/blob/main/docs/module-readme.md",
+            "label": "Module README template",
+            "description": "The parts every package, fragment and application README has: what it is for, Provides, Requires, Use, Test, Layer."
+          }
+        ]
+      }
+    ]
+  },
+  "check": "lib/check.ts"
 }

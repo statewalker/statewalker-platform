@@ -27,7 +27,13 @@
 // runtime's Worker (`wrangler secret put`); an application's `node scripts/run.ts cloudflare` passes them as vars.
 
 import type { CellNamespace, FragmentCell, MethodOf } from "@statewalker/core.app-runtime";
-import type { Catalog } from "@statewalker/core.kernel";
+import {
+  type Catalog,
+  workflowBindingOf,
+  workflowClassOf,
+  workflowNameOf,
+} from "@statewalker/core.kernel";
+import { checkWorkflows, type WorkflowDeclaration } from "./workerd-config.js";
 
 /** What a fragment Worker's entrypoint answers over its service binding (fragment-worker.ts). */
 export interface FragmentService {
@@ -48,6 +54,8 @@ export interface WranglerConfig {
   migrations: { tag: string; new_sqlite_classes: string[] }[];
   services?: { binding: string; service: string; entrypoint: string }[];
   worker_loaders?: { binding: string }[];
+  /** The Workflows the Worker runs (statewalker/statewalker-root#877): Cloudflare's own engine. */
+  workflows?: { binding: string; name: string; class_name: string }[];
 }
 
 export interface CloudflareConfig {
@@ -71,8 +79,18 @@ export const FRAGMENT_ENTRYPOINT = "FragmentEntrypoint";
 export const RUNTIME_ENTRYPOINT = "RuntimeEntrypoint";
 
 /** The app runtime methods a fragment Worker reaches over its binding back: those an instance
- * calls on every host (fragment-cell.ts), and no other. */
-export const RUNTIME_SERVICE_METHODS: readonly string[] = ["accessCheck", "instanceEvent"];
+ * calls on every host (fragment-cell.ts), and no other: its access checks, its events, and its
+ * jobs' start and reports to the runtime's job index (statewalker/statewalker-root#880). These
+ * name a job only: the runtime reads the job back from that fragment's instance through the
+ * pinned inbound path, and refuses a fragment it does not run, so a binding that names another
+ * runtime forges nothing. */
+export const RUNTIME_SERVICE_METHODS: readonly string[] = [
+  "accessCheck",
+  "instanceEvent",
+  "jobStarted",
+  "jobUpdate",
+  "jobStep",
+];
 
 /** What the app runtime Worker's entrypoint answers a fragment Worker (worker.ts). */
 export interface RuntimeService {
@@ -132,8 +150,27 @@ export function cloudflareConfig(catalog: Catalog, options: CloudflareOptions): 
         ],
         ...(f.bindings?.loader ? { worker_loaders: [{ binding: "LOADER" }] } : {}),
       };
+      // its Workflows (statewalker/statewalker-root#879), each named after the deployment, as a
+      // Workflow's name is the account's; its class of fragment-worker.ts `workflows` runs each
+      const declared: WorkflowDeclaration[] = (f.bindings?.workflows ?? []).map((w) => ({
+        binding: workflowBindingOf(f.id, w.name),
+        name: workflowNameOf(`${prefix}.${f.id}`, w.name),
+        className: workflowClassOf(f.id, w.name),
+      }));
+      if (declared.length) {
+        checkWorkflows(declared, ["INSTANCE", ...(f.bindings?.loader ? ["LOADER"] : [])]);
+        config.workflows = declared.map((w) => ({
+          binding: w.binding,
+          name: w.name,
+          class_name: w.className,
+        }));
+      }
       return { id: f.id, binding, config };
     });
+  // a fragment's Workflows run in its Worker: one with no server half has none
+  for (const f of catalog.fragments.values())
+    if (f.bindings?.workflows?.length && !fragments.some((w) => w.id === f.id))
+      throw new Error(`The fragment "${f.id}" has no Worker (no server half) to run its Workflows`);
   const runtime: WranglerConfig = {
     name: named(prefix),
     main,

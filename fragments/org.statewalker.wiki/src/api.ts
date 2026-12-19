@@ -7,6 +7,15 @@ import { commandToken, type JsonSchema } from "@statewalker/core.kernel";
 
 export const ID = "org.statewalker.wiki";
 
+/** The Workflow that re-indexes wikis in the background, as a job of the runtime's own: started
+ * by a change to their pages, one step per wiki (statewalker-platform#323). */
+export const REINDEX_FLOW = "reindex";
+
+/** What a re-index job is given: the wikis' folders (`resource://<project>/<folder>`). */
+export interface ReindexParams {
+  wikis: string[];
+}
+
 /** A wiki, as listed. */
 export interface Wiki {
   /** `<project>/<folder>`. */

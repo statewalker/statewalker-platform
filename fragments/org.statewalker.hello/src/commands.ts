@@ -2,7 +2,18 @@
 
 import { command, menu, Views, type Workspace } from "@statewalker/core.kernel";
 import { L10n } from "@statewalker/system.l10n/api";
-import { CountGreetings, Greet, HELLO_TYPE, HELLO_VIEW, ID, MAX_NAME, ShowHello } from "./api.js";
+import {
+  CountGreetings,
+  Greet,
+  GreetingJob,
+  GreetLater,
+  HELLO_TYPE,
+  HELLO_VIEW,
+  ID,
+  MAX_NAME,
+  MAX_WAIT,
+  ShowHello,
+} from "./api.js";
 import type { Link } from "./server.js";
 
 export const textsOf = (workspace: Workspace) => workspace.require(L10n).translator(ID);
@@ -27,6 +38,35 @@ export const commands = (f: Link) => [
     "Greet",
   ),
   command(CountGreetings, async () => f.server.greetings(), "Greetings"),
+  // a greeting later, as a job: its Workflow (workflow.ts) greets once after the wait
+  command(
+    GreetLater,
+    async (scope, { name, seconds }) => {
+      const t = await textsOf(scope.workspace);
+      const who = String(name ?? "").trim();
+      if (!who || who.length > MAX_NAME)
+        throw new Error(
+          t("error.name", "A name of 1 to {max} characters", { max: String(MAX_NAME) }),
+        );
+      const wait = Number(seconds);
+      if (!Number.isInteger(wait) || wait < 1 || wait > MAX_WAIT)
+        throw new Error(t("error.wait", "A wait of 1 to {max} seconds", { max: String(MAX_WAIT) }));
+      const greeting = String((await f.setting(scope.workspace, "greeting")) ?? "Hello");
+      // a job of the caller's: theirs to follow and cancel (system.jobs)
+      const title = t("job.title", "Greet {name}", { name: who });
+      return {
+        job: await f
+          .for(scope.caller)
+          .server.greetLater(title, { name: who, seconds: wait, greeting }),
+      };
+    },
+    "Greet later",
+  ),
+  command(
+    GreetingJob,
+    async (_scope, { job }) => f.server.greetingJob(String(job)),
+    "Greeting job",
+  ),
   command(
     ShowHello,
     async (scope) => ({

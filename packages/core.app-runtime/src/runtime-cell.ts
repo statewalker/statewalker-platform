@@ -102,6 +102,9 @@ import type {
 } from "@statewalker/core.kernel";
 import {
   Access,
+  AgentGate,
+  type AskCaller,
+  applicationBundles,
   applicationOf,
   Content,
   checkRequires,
@@ -110,6 +113,8 @@ import {
   contribute,
   type FilesSpec,
   isVaultRef,
+  Jobs,
+  type JobsApi,
   type Kv,
   type MountDeclaration,
   matchHttpPath,
@@ -118,6 +123,8 @@ import {
   Peers,
   type Principal,
   providedIds,
+  type Question,
+  type QuestionAnswer,
   Registry,
   ResourceView,
   type RuntimeApi,
@@ -135,17 +142,29 @@ import {
   validate,
   vaultRef,
   Workspace,
+  withCaller,
 } from "@statewalker/core.kernel";
 import type { ViewRef } from "@statewalker/core.kernel/views";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { A2UI_VERSION, actionStatusPath, PROFILE_KEY, sendFrame } from "@statewalker/webrun-views";
 import type { Env } from "./env.js";
 import { filesBackends } from "./files-backends.js";
+import { cancelsJob, type JobCaller, JobIndex, JobSources, seesJob } from "./jobs.js";
 import { sqlKv } from "./kv.js";
 import { type FramePort, PageFilesHub } from "./page-files.js";
 import { dropTables } from "./purge.js";
 import { runtimePrefix } from "./rpc.js";
 import { type Port, RuntimeViews } from "./runtime-views.js";
+import {
+  callDigest,
+  newStateKey,
+  openState,
+  questionKey,
+  StateRefused,
+  sealState,
+  type ToolInput,
+  type ToolReply,
+} from "./tool-input.js";
 
 type ViewSnapshot = ReturnType<RuntimeViews["snapshot"]>;
 
@@ -373,7 +392,14 @@ const notFound = (name: string) => ({ status: 404 as const, error: `No app runti
 class BadRequest extends Error {}
 
 /** The tokens every app runtime provides itself (#runtimeAdapters). */
-const RUNTIME_PROVIDED = new Set([Settings.id, Views.id, PageFiles.id, Vault.id, Access.id]);
+const RUNTIME_PROVIDED = new Set([
+  Settings.id,
+  Views.id,
+  PageFiles.id,
+  Vault.id,
+  Access.id,
+  Jobs.id,
+]);
 
 /** An owner's consent to a fragment in one app runtime (system.security's Allow / Ask / Block).
  * Ask, the default, asks the owner: installing it is the answer, and records Allow. */
@@ -467,6 +493,10 @@ interface Active {
   workspace: Workspace;
   /** fragment id -> its runtime half's listeners of its instance's events (`f.on`) */
   listeners: Map<string, Set<(event: unknown) => void>>;
+  /** Its fragments' `start`s, run once it is the runtime's (`#activate`), and what stops them. */
+  /** Each fragment's `start`, with the fragment it is. */
+  starts: { fragment: string; start: () => (() => void) | undefined }[];
+  stops: (() => void)[];
 }
 
 /** The profile setting that holds the user's mounts. */
@@ -483,6 +513,8 @@ export class RuntimeCell {
   kv: Kv;
   readonly wakes: number;
   #storage: DoSqlStorage;
+  /** The job index (jobs.ts), in this cell's storage. */
+  #jobIndex: JobIndex | undefined;
   #alarms: AlarmPort | undefined;
   /** fragment id -> calls to its instance since this wake */
   readonly links: Record<string, number> = {};
@@ -509,6 +541,9 @@ export class RuntimeCell {
    * authorized with it as the entry authorized it (a grant narrowed to a peer, #345). */
   #peerOf = new Map<string, string>();
   #verified = new Map<string, { user: string; teams: string[]; agent?: string; until: number }>();
+  /** The callers of the job steps running now (`jobStep`): an unguessable handle, held in memory
+   * while its step runs, for the job's starter (and agent). Never a token: the edge refuses it. */
+  #stepCallers = new Map<string, { user: string; agent?: string }>();
   #runtime: RuntimeApi = {
     addMount: async (declaration, o) => void (await this.addMount(declaration, o?.caller)),
     removeMount: async (name, o) => void (await this.removeMount(name, o?.caller)),
@@ -683,8 +718,39 @@ export class RuntimeCell {
   }
 
   get #ws(): Workspace {
-    this.#active ??= this.#assemble(this.config);
+    if (!this.#active) {
+      this.#active = this.#assemble(this.config);
+      this.#activate(this.#active);
+    }
     return this.#active.workspace;
+  }
+
+  /** The fragment whose `start` runs now (#activate), if one does. */
+  #starting: string | undefined;
+
+  /** Stops what the fragments' `start`s of a workspace no longer the runtime's began. */
+  #deactivate(active: Active | undefined) {
+    for (const stop of active?.stops.splice(0) ?? [])
+      try {
+        stop();
+      } catch (e) {
+        console.error("A fragment's stop failed:", e);
+      }
+  }
+
+  /** Runs the fragments' `start`s of the workspace that is now the runtime's. */
+  #activate(active: Active) {
+    for (const { fragment, start } of active.starts)
+      try {
+        // what the fragment provides while it starts is its own (`Jobs.provide`)
+        this.#starting = fragment;
+        const stop = start();
+        if (stop) active.stops.push(stop);
+      } catch (e) {
+        console.error("A fragment's start failed:", e);
+      } finally {
+        this.#starting = undefined;
+      }
   }
 
   /** The registry and workspace a configuration gives; throws if its fragments do not fit. */
@@ -710,28 +776,37 @@ export class RuntimeCell {
       set.add(listener);
       return () => void set.delete(listener);
     };
-    for (const fragment of fragments)
-      contribute(
+    const starts: Active["starts"] = [];
+    for (const fragment of fragments) {
+      const start = contribute(
         registry,
         fragment,
         this.#link(config.id, fragment.id),
         { workspace, runtime },
         listen(fragment.id),
       );
+      if (start) starts.push({ fragment: fragment.id, start });
+    }
+    // the application's rewording of the chrome's texts, above every bundle (statewalker-root#916)
+    for (const bundle of applicationBundles(this.#application(config)))
+      registry.addMessages(bundle);
     checkRequires(registry, fragments);
     workspace.onChange((uri) => {
       if (this.#active?.workspace !== workspace) return;
       void this.#hub?.then((hub) => hub.resourceChanged(uri));
       for (const send of this.#events.keys()) send({ type: "resource-changed", uri });
     });
-    return { registry, workspace, listeners };
+    return { registry, workspace, listeners, starts, stops: [] };
   }
 
   /** Assemble, then save: a configuration that does not fit is never stored. */
   #commit(config: RuntimeConfig): void {
     const active = this.#assemble(config);
     this.kv.put("config", config);
+    const before = this.#active;
     this.#active = active;
+    this.#deactivate(before);
+    this.#activate(active);
     // objects of a removed fragment's types go; the others reload, as the fragments' menus,
     // settings and texts (a language's sidecar) may have changed
     void this.#hub?.then(async (hub) => {
@@ -1221,6 +1296,213 @@ export class RuntimeCell {
       }
   }
 
+  // ---- jobs (statewalker/statewalker-root#880; jobs.ts) ------------------------------------------
+
+  get #jobs(): JobIndex {
+    this.#jobIndex ??= new JobIndex(this.#storage.sql);
+    return this.#jobIndex;
+  }
+
+  /** A job's own record, as its fragment's instance keeps it (`jobRead`, the inbound path a host
+   * pins to that instance): what the index takes, never what the caller of the index says. */
+  async #jobRecord(fragment: string, id: string) {
+    return this.#env.FRAGMENT.getByName(`${this.config.id}/${fragment}`).call("jobRead", [
+      this.config.id,
+      fragment,
+      "",
+      String(id),
+      Number.MAX_SAFE_INTEGER,
+      false,
+    ]);
+  }
+
+  /** A fragment's instance started job `id` (`ctx.jobs`): it joins the index, queued, as that
+   * instance recorded it. Refused for a fragment this runtime does not run, a Workflow it does not
+   * declare, or an id its instance never started (on Cloudflare, a fragment Worker's binding back
+   * reaches this with any runtime's name: statewalker-platform#445, gate pass 1). */
+  async jobStarted(fragment: string, id: string) {
+    await this.#ready();
+    this.#ws; // assembled: the index's listeners (system.jobs) hear it
+    if (typeof fragment !== "string" || !this.fragmentIds().includes(fragment))
+      throw new Error(`No fragment "${String(fragment)}" runs jobs in ${this.config.id}`);
+    const { job } = await this.#jobRecord(fragment, id);
+    const declared = this.#catalog.fragments
+      .get(fragment)
+      ?.bindings?.workflows?.some((w) => w.name === job?.workflow);
+    if (!job || !declared) throw new Error(`"${fragment}" started no job ${String(id)}`);
+    this.#jobs.record({ id: String(id), fragment, ...job });
+  }
+
+  /** A job's run reported through its fragment's instance: the index reads where it stands back
+   * from that instance. An id the index does not hold is ignored. */
+  async jobUpdate(id: string) {
+    await this.#ready();
+    this.#ws;
+    const known = this.#jobs.get(String(id));
+    if (!known) return;
+    const { status, progress, error, waitsOn } = await this.#jobRecord(known.fragment, known.id);
+    this.#jobs.update(known.id, {
+      ...(status ? { status } : {}),
+      waitsOn: waitsOn ?? null,
+      ...(progress ? { progress } : {}),
+      ...(error !== undefined ? { error } : {}),
+      logged: true,
+    });
+  }
+
+  /** A step of job `id`'s run calls its fragment's runtime step `method` (`Fragment.steps`,
+   * statewalker/statewalker-root#882), through that fragment's instance: run on the workspace
+   * assembled now, as its starter (the runtime itself for a job of its own), told the job. Refused for a job the index does not
+   * hold, of another fragment, or that has ended, and for a step the fragment does not have. A
+   * member's job runs as them: `scope.caller` is a handle of theirs for this step alone (a command
+   * run for it is refused: it holds no token), and a starter no longer a member is refused. */
+  async jobStep(fragment: string, id: string, method: string, args: unknown[] = []) {
+    await this.#ready();
+    const workspace = this.#ws;
+    const job = this.#jobs.get(String(id));
+    if (!job || job.fragment !== fragment)
+      throw new Error(`No job ${String(id)} of "${String(fragment)}" in ${this.config.id}`);
+    if (job.ended !== undefined) throw new Error(`Job ${job.id} has ended`);
+    const steps = this.#catalog.fragments.get(fragment)?.steps;
+    const fn = Object.hasOwn(steps ?? {}, String(method)) ? steps?.[String(method)] : undefined;
+    if (typeof fn !== "function" || !this.fragmentIds().includes(fragment))
+      throw new Error(`"${fragment}" has no runtime step "${String(method)}"`);
+    // a job a member started acts as them (statewalker/statewalker-root#880, #882): the step's
+    // caller is their handle, so what it reads and writes is guarded as theirs (or as their
+    // agent's), their teams the latest the runtime knows; a starter no longer a member is refused
+    let caller: string | undefined;
+    if (job.starter) {
+      this.#subject(job.starter, this.#teamsOf(job.starter), this.config, job.agent);
+      caller = `job-step:${crypto.randomUUID()}`;
+      this.#stepCallers.set(caller, {
+        user: job.starter,
+        ...(job.agent !== undefined ? { agent: job.agent } : {}),
+      });
+    }
+    try {
+      return await fn(
+        {
+          workspace,
+          runtime: this.#runtime,
+          ...(caller ? { caller } : {}),
+          job: { id: job.id, starter: job.starter, ...(job.agent ? { agent: job.agent } : {}) },
+        },
+        ...(Array.isArray(args) ? args : []),
+      );
+    } finally {
+      if (caller) this.#stepCallers.delete(caller);
+    }
+  }
+
+  /** Who acts on a job: undefined for the runtime's own work. */
+  #jobCaller(caller: string | undefined): JobCaller | undefined {
+    return caller ? this.principal(caller) : undefined;
+  }
+
+  /** A job the caller sees, or a 404 as for a missing one. */
+  #jobFor(id: string, who: JobCaller | undefined) {
+    const job = this.#jobs.get(String(id));
+    if (!job || !seesJob(job, who)) throw new AuthError(404, `No job ${id}`, who?.user);
+    return job;
+  }
+
+  /** The `Jobs` adapter: the index as a caller sees it, with the jobs fragments provide
+   * (`JobSources`, one set per assembled workspace: a replaced one's sources go with it). */
+  #jobsApi(): JobsApi {
+    const instance = (fragment: string) =>
+      this.#env.FRAGMENT.getByName(`${this.config.id}/${fragment}`);
+    const sources = new JobSources();
+    return {
+      list: async (o) => {
+        const who = this.#jobCaller(o?.caller);
+        const own = await sources.list(o?.caller, who);
+        return [...this.#jobs.all().filter((job) => seesJob(job, who)), ...own].sort(
+          (a, b) => b.created - a.created,
+        );
+      },
+      get: async (id, o) => {
+        if (sources.has(id))
+          return sources.get(id, o?.caller, this.#jobCaller(o?.caller), Number(o?.since ?? 0));
+        let job = this.#jobFor(id, this.#jobCaller(o?.caller));
+        const ended = job.ended !== undefined;
+        const kept = await instance(job.fragment).call("jobRead", [
+          this.config.id,
+          job.fragment,
+          job.workflow,
+          job.id,
+          Number(o?.since ?? 0),
+          !ended,
+        ]);
+        // an instance the engine ended without its run telling (terminated elsewhere, a run that
+        // failed to report): the index catches up
+        const engine = kept.engine?.status;
+        if (!ended && engine && ["complete", "errored", "terminated"].includes(engine)) {
+          const error = kept.engine?.error;
+          job =
+            this.#jobs.update(job.id, {
+              status:
+                engine === "terminated"
+                  ? "cancelled"
+                  : engine === "complete"
+                    ? "complete"
+                    : "errored",
+              ...(engine === "errored" && error
+                ? { error: typeof error === "string" ? error : error.message }
+                : {}),
+            }) ?? job;
+        }
+        const { engine: _, cancelled: __, error, ...record } = kept;
+        return {
+          ...job,
+          ...((job.error ?? error) ? { error: job.error ?? error } : {}),
+          log: record.log,
+          stamp: record.stamp,
+          ...(job.status === "complete" && record.output !== undefined
+            ? { output: record.output }
+            : {}),
+        };
+      },
+      cancel: async (id, o) => {
+        const who = this.#jobCaller(o?.caller);
+        if (sources.has(id)) return sources.cancel(id, o?.caller, who);
+        const job = this.#jobFor(id, who);
+        if (!cancelsJob(job, who))
+          throw new AuthError(403, `${who?.user} may not cancel job ${id}`, who?.user);
+        if (job.ended !== undefined) return job;
+        this.#jobs.update(job.id, { cancelling: true });
+        const done = await instance(job.fragment).call("jobCancel", [
+          this.config.id,
+          job.fragment,
+          job.workflow,
+          job.id,
+          job.status === "waiting" || job.status === "queued",
+        ]);
+        if (done === "cancelled") this.#jobs.update(job.id, { status: "cancelled" });
+        return this.#jobs.get(job.id) ?? job;
+      },
+      onChange: (listener) => {
+        const offIndex = this.#jobs.onChange(listener);
+        const offSources = sources.onChange(listener);
+        return () => {
+          offIndex();
+          offSources();
+        };
+      },
+      // a fragment provides its own jobs only, from its own `start`: never another fragment's
+      provide: (source) => {
+        const starting = this.#starting;
+        if (!starting || String(source?.fragment) !== starting)
+          throw new Error(
+            starting
+              ? `${starting} may provide its own jobs only, not ${String(source?.fragment)}'s`
+              : "Jobs are provided from a fragment's start only",
+          );
+        // under the fragment that starts, not what the source says again
+        return sources.provide(source, starting);
+      },
+    };
+  }
+
   /** The newer application version the host offers, if any. */
   #upgrade(config: RuntimeConfig) {
     const newest = this.#catalog.applications.get(config.application.id);
@@ -1273,6 +1555,8 @@ export class RuntimeCell {
       await this.#index(who, false);
     dropTables(this.#storage);
     this.kv = sqlKv(this.#storage.sql);
+    this.#jobIndex = undefined;
+    this.#deactivate(this.#active);
     this.#active = undefined;
     this.#hub = undefined;
     this.#hubObject = undefined;
@@ -1493,6 +1777,16 @@ export class RuntimeCell {
         decision: "deny",
         reason: (e as Error).message,
       });
+      // a token that holds but is refused (a 403: not a member, or no longer through a team) is
+      // still the user's latest: its teams are what the runtime knows of them now, so a job of
+      // theirs that runs later counts no team they left (statewalker/statewalker-root#880)
+      if (e instanceof AuthError && e.status === 403 && user)
+        try {
+          const verified = verifyToken(token, this.#env.AUTH_PUBLIC_KEY);
+          if (verified.user === user) this.#sawTeams(user, verified.teams);
+        } catch {
+          // not verified: nothing learned
+        }
       throw e;
     }
   }
@@ -1600,11 +1894,13 @@ export class RuntimeCell {
       // a command acts for its caller: the token goes with the call, on the server only, to the
       // operations that authorize it themselves (a profile write)
       const callArgs =
-        RUNS.has(method) || method === "forward"
-          ? [args[0], args[1], token]
-          : method === "openapi"
-            ? [name, token, peer]
-            : args;
+        method === "tool"
+          ? [args[0], args[1], token, ...(args[2] !== undefined ? [args[2]] : [])]
+          : RUNS.has(method) || method === "forward"
+            ? [args[0], args[1], token]
+            : method === "openapi"
+              ? [name, token, peer]
+              : args;
       const value = await fn.apply(this, callArgs);
       if (!access) return { value };
       // the safety net: nothing the caller may not read leaves, whatever a fragment returned
@@ -1738,6 +2034,10 @@ export class RuntimeCell {
   #callerSubject(caller: string | undefined): Subject {
     if (!caller) throw new AuthError(401, "No caller");
     const config = this.config;
+    // a job's runtime step acting for its starter (`jobStep`): a member as the runtime knows them
+    // now, refused (403) once they are not
+    const step = this.#stepCallers.get(caller);
+    if (step) return this.#subject(step.user, this.#teamsOf(step.user), config, step.agent);
     let known = this.#verified.get(caller);
     if (!known || known.until < Date.now()) {
       const { user, teams, agent, verified } = verifyToken(caller, this.#env.AUTH_PUBLIC_KEY);
@@ -1793,9 +2093,11 @@ export class RuntimeCell {
    * may do at each URI. Without a principal (the runtime's own work), everything. */
   accessCheck(envelope: Envelope, uris: string[]): Record<string, ResourceAccess> {
     if (!envelope?.principal) return Object.fromEntries(uris.map((u) => [u, "admin"]));
+    // a call that names no teams (a job's run: its starter's user and agent only) counts the teams
+    // the user's latest token here named, as they stand now
     const subject = this.#subject(
       envelope.principal,
-      envelope.teams ?? [],
+      envelope.teams ?? this.#teamsOf(envelope.principal),
       this.config,
       envelope.agent,
     );
@@ -1992,14 +2294,84 @@ export class RuntimeCell {
     }));
   }
 
-  /** Runs a tool: the arguments are checked against its schema before `run`. */
-  async tool(name: string, args: unknown = {}, caller?: string) {
+  /** Runs a tool: the arguments are checked against its schema, the workspace's `AgentGate` (if
+   * any) passes it, then `run`. With `input`, its caller answers questions in band (MCP's input
+   * requests, statewalker/statewalker-root#921, tool-input.ts): a question with no answer yet ends
+   * the run with the questions and a sealed state to call again with. */
+  async tool(
+    name: string,
+    args: unknown = {},
+    caller?: string,
+    input?: ToolInput,
+  ): Promise<ToolReply> {
     await this.#ready();
     const command = this.#tool(name);
     if (!command) throw new Error(`Unknown tool "${name}"`);
     const errors = command.input ? validate(command.input, args) : [];
     if (errors.length) throw new Error(`Invalid arguments: ${errors.join("; ")}`);
-    return await command.run(args, caller);
+    const gate = this.#ws.registry.has(AgentGate.id) ? this.#ws.require(AgentGate) : undefined;
+    const go = async (ask?: AskCaller) => {
+      const scope = withCaller({ workspace: this.#ws, runtime: this.#runtime }, caller, ask);
+      await gate?.pass(scope, { id: command.id, access: command.access }, args);
+      return await command.run(args, caller, ask);
+    };
+    if (!input) return { result: await go() };
+    const { user, agent } = this.principal(caller);
+    const binding = {
+      user: user ?? "",
+      ...(agent !== undefined ? { agent } : {}),
+      call: await callDigest(name, args),
+    };
+    const key = this.#stateKey();
+    let answers: Record<string, QuestionAnswer>;
+    try {
+      const opened = await openState(key, binding, input);
+      answers = opened.answers;
+      if (opened.spend) this.#spendState(opened.spend.nonce, opened.spend.until);
+    } catch (e) {
+      if (e instanceof StateRefused) throw new BadRequest(e.message);
+      throw e;
+    }
+    // the run asks in order: an answered question gets its answer, the first unanswered ones end it
+    const asks: Record<string, Question> = {};
+    let n = 0;
+    const ask: AskCaller = async (question) => {
+      const k = questionKey(++n, question);
+      const answer = answers[k];
+      if (answer) return answer;
+      asks[k] = question;
+      throw new Error(`Waiting for an answer to "${question.title}"`);
+    };
+    let result: unknown;
+    try {
+      result = await go(ask);
+    } catch (e) {
+      if (!Object.keys(asks).length) throw e;
+    }
+    // a question asked ends the run, even one whose command caught the stop
+    if (!Object.keys(asks).length) return { result };
+    return { asks, state: await sealState(key, binding, answers, Object.keys(asks)) };
+  }
+
+  /** Marks a tool call's state used (its nonce, kept until it expires): a state opens once, so an
+   * approval runs its write once. Throws `StateRefused` for a state used before. */
+  #spendState(nonce: string, until: number) {
+    const prefix = "_toolStateSpent/";
+    if (this.kv.get(`${prefix}${nonce}`) !== undefined)
+      throw new StateRefused("The request state was used already: call the tool again");
+    const now = Date.now();
+    for (const [k, v] of this.kv.list(prefix)) if (!((v as number) >= now)) this.kv.delete(k);
+    this.kv.put(`${prefix}${nonce}`, until);
+  }
+
+  /** The key that seals tool calls' states (tool-input.ts), made once and kept with the runtime. */
+  #stateKey(): string {
+    let key = this.kv.get<string>("_toolStateKey");
+    if (!key) {
+      key = newStateKey();
+      this.kv.put("_toolStateKey", key);
+    }
+    return key;
   }
 
   /** The command `id` if it is exposed to "http" (a declared route exposes it). */
@@ -2174,7 +2546,8 @@ export class RuntimeCell {
     const prefix = runtimePrefix(config.id);
     return {
       id: config.id,
-      title: app?.title ?? config.id,
+      // the application's name as its brand gives it (statewalker/statewalker-root#917)
+      title: app?.branding?.title ?? app?.title ?? config.id,
       app: { id: config.application.id, version: config.application.version },
       links: {
         self: prefix,
@@ -2509,5 +2882,9 @@ export class RuntimeCell {
       },
     };
     registry.add({ id: Access.id, level: "workspace", source: "runtime", create: () => access });
+
+    // The job index (statewalker/statewalker-root#880): the jobs a caller sees, follows, cancels.
+    const jobs = this.#jobsApi();
+    registry.add({ id: Jobs.id, level: "workspace", source: "runtime", create: () => jobs });
   }
 }

@@ -6,6 +6,8 @@
 
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { catalogWorkflows } from "@statewalker/core.host.workerd";
+import { newCatalog } from "@statewalker/core.kernel";
 import {
   Build,
   type BuildInfo,
@@ -16,6 +18,7 @@ import {
 import { ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { ID } from "../src/api.js";
+import { bundleTestApp, FRAGMENTS } from "./app-catalog.js";
 import { startWorkerd, type Workerd } from "./hosts/workerd.js";
 
 const RT = "alice/bundle";
@@ -24,9 +27,15 @@ const require = createRequire(import.meta.url);
 let w: Workerd;
 
 beforeAll(async () => {
-  w = await startWorkerd(join(import.meta.dirname, "hosts", "entry-workerd.ts"), "bundle", {
-    "esbuild-wasm/esbuild.wasm": require.resolve("esbuild-wasm/esbuild.wasm"),
-  });
+  w = await startWorkerd(
+    join(import.meta.dirname, "hosts", "entry-workerd.ts"),
+    "bundle",
+    {
+      "esbuild-wasm/esbuild.wasm": require.resolve("esbuild-wasm/esbuild.wasm"),
+    },
+    // the catalog's Workflows on workerd's engine: builds are jobs (statewalker/statewalker-root#882)
+    { workflows: catalogWorkflows(newCatalog([bundleTestApp], FRAGMENTS)) },
+  );
 }, 120_000);
 afterAll(() => w?.stop());
 

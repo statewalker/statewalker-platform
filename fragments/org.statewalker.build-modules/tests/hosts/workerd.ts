@@ -2,7 +2,8 @@
 // `entry` bundled by Rolldown as the platform's builds do (one module, packages resolved as a
 // browser does), served by `workerd serve` with Durable Objects on disk, and driven over HTTP
 // through the edge as on any host. `restart` stops the process and starts another over the same
-// disk: every object sleeps. `modules` are other modules of the Worker (a WASM module).
+// disk: every object sleeps, and the Workflows' instances resume. `wasm` are other modules of the
+// Worker (a WASM module); `workflows`, the catalog's (`catalogWorkflows`), run by workerd's engine.
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -11,6 +12,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { hex } from "@statewalker/core.access";
+import { type WorkflowDeclaration, workerdConfig } from "@statewalker/core.host.workerd";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import { rolldown } from "rolldown";
 
@@ -41,6 +43,7 @@ export async function startWorkerd(
   entry: string,
   name: string,
   wasm: Record<string, string> = {},
+  { workflows = [] }: { workflows?: WorkflowDeclaration[] } = {},
 ): Promise<Workerd> {
   const dir = mkdtempSync(join(tmpdir(), `${name}-workerd-`));
   const build = await rolldown({
@@ -57,39 +60,31 @@ export async function startWorkerd(
   for (const file of Object.values(wasm)) copyFileSync(file, join(dir, basename(file)));
   const keys = generateKeypair();
   const port = await freePort();
-  mkdirSync(join(dir, "data"));
-  const modules = [
-    `(name = "worker.js", esModule = embed "worker.js")`,
-    ...Object.entries(wasm).map(
-      ([spec, file]) => `(name = "${spec}", wasm = embed "${basename(file)}")`,
-    ),
-  ];
-  writeFileSync(
-    join(dir, "config.capnp"),
-    `using Workerd = import "/workerd/workerd.capnp";
-const config :Workerd.Config = (
-  services = [ (name = "app", worker = .app), (name = "disk", disk = (path = "${join(dir, "data")}", writable = true)),
-               (name = "internet", network = (allow = ["public", "private", "local"])) ],
-  sockets = [ (name = "http", address = "127.0.0.1:${port}", http = (), service = "app") ],
-);
-const app :Workerd.Worker = (
-  modules = [ ${modules.join(", ")} ],
-  compatibilityDate = "2026-11-01",
-  durableObjectNamespaces = [ ${["AppRuntimeDO", "FragmentDO", "ProfileDO"].map((c) => `(className = "${c}", uniqueKey = "${name}-${c}", enableSql = true)`).join(", ")} ],
-  durableObjectStorage = (localDisk = "disk"),
-  bindings = [ (name = "RUNTIME", durableObjectNamespace = "AppRuntimeDO"),
-               (name = "FRAGMENT", durableObjectNamespace = "FragmentDO"),
-               (name = "PROFILE", durableObjectNamespace = "ProfileDO"),
-               (name = "AUTH_PUBLIC_KEY", text = "${hex(keys.publicKey)}"),
-               (name = "AUTH_SECRET_KEY", text = "${hex(keys.secretKey)}"),
-               (name = "AUTH_DEV", text = "1") ],
-);
-`,
-  );
+  // the platform's config of an app runtime's Worker: its Durable Objects on disk, and the
+  // catalog's Workflows on workerd's engine (the builds' jobs, statewalker/statewalker-root#882)
+  const { capnp, args, disks } = workerdConfig({
+    name,
+    modules: [
+      { name: "worker.js", esModule: "worker.js" },
+      ...Object.entries(wasm).map(([spec, file]) => ({ name: spec, wasm: basename(file) })),
+    ],
+    compatibilityDate: "2026-11-01",
+    address: `127.0.0.1:${port}`,
+    data: join(dir, "data"),
+    vars: {
+      AUTH_PUBLIC_KEY: hex(keys.publicKey),
+      AUTH_SECRET_KEY: hex(keys.secretKey),
+      AUTH_DEV: "1",
+    },
+    network: ["public", "private", "local"],
+    workflows,
+  });
+  for (const disk of disks) mkdirSync(disk, { recursive: true });
+  writeFileSync(join(dir, "config.capnp"), capnp);
   const base = `http://127.0.0.1:${port}`;
   let proc: ChildProcess | undefined;
   const up = async () => {
-    proc = spawn(require.resolve("workerd/bin/workerd"), ["serve", join(dir, "config.capnp")], {
+    proc = spawn(require.resolve("workerd/bin/workerd"), args(join(dir, "config.capnp")), {
       stdio: ["ignore", "ignore", "inherit"],
       detached: true,
     });
@@ -114,6 +109,22 @@ const app :Workerd.Worker = (
       return; // gone already
     }
     await gone;
+    // workerd itself may still drain a request in flight (a Build a restart cuts off): its port
+    // is free once it is gone, else it is killed
+    for (let i = 0; ; i++) {
+      const answers = await fetch(`${base}/`).then(
+        () => true,
+        () => false,
+      );
+      if (!answers) return;
+      if (i === 30)
+        try {
+          process.kill(-p.pid, "SIGKILL");
+        } catch {
+          // gone meanwhile
+        }
+      await new Promise((r) => setTimeout(r, 100));
+    }
   };
   await up();
   return {

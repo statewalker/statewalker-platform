@@ -1,30 +1,64 @@
 # @statewalker/devkit.app-shell.node
 
-The application shell on Node: the bundles of an application on the platform (its Worker for workerd and CellB, its Cloudflare deployment generated from the catalog, its page with the fragments' client halves and assets), the WebSocket upgrade and bridge a Node server uses, and Durable Object storages kept in files.
-
-It is not in the core: it is the platform's tooling, family `devkit` (the human's decision on statewalker/statewalker-root#836); no application loads it at run time.
+The tooling that builds, serves and tests an application on Node: it bundles an application for each host (its Worker, its Cloudflare deployment, its page with the fragments' client halves), serves its page for a person or a test, and runs the application's cross-host scenario on every host. No application loads it at run time.
 
 ## Provides
 
-- `appBuilder({ root, catalog, fragmentFolder, vendor })`, with Rolldown, by an application's folder conventions (`src/hosts/entry-*.ts`, an optional `src/hosts/backends.ts`, `web/main.tsx`, `web/styles.css`, `web/cellb-host.ts`, `wrangler.jsonc`):
-  - `buildWorkerd()`: `workerd/worker.js` and `workerd/worker-node.js` (the Worker CellB on Node loads);
-  - `buildWeb()`: `web/build`, the page, the fragments' client halves (with the entries a half declares, `client.entries`: `fragments/<id>/<name>.js`, a page an iframe loads) and assets, CellB's worker host, the Worker for the browser, and the `vendor` files the page loads at run time;
-  - `buildCloudflare(prefix)`: `cloudflare/`, the app runtime's Worker and one Worker per fragment with a server half, each with its `wrangler.json`.
-- `servePage({ root, port, fetch, connect, hosts, hosting })`: the application's `web/` served on 127.0.0.1 (nothing outside it), the JSON API and login (`/api/…`, `/auth/…`) answered by the host's `fetch`, and the page's connections (`/ws/<runtime|events|storage>/<name>`) bridged to the runtime's end `connect` gives. `hosts` serves named hosts from a folder of their own, at their root: a path is that folder's file, any other path its `index.html`. A fragment's session origins on the loopback are served this way: PeerShare's `ps-<name>.localhost` get its session shell. `hosting` is the applications' hosting needs (`hostingOf(catalog)`, statewalker/statewalker-root#859): with `crossOriginIsolated`, everything the page's origin serves carries COOP `same-origin` and COEP `require-corp`, and the `hosts` (frames the page embeds) COEP and CORP `cross-origin`; `./hosts` passes the `HostApp`'s catalog's, so every host's page (node, workerd, cloudflare, cellb, bun, browser) is isolated alike.
-- `./hosts` (statewalker-platform#338): an application's cross-host scenario on every host. `runOnHost(app, host, scenario)` starts `node` (core.host.node in this process), `workerd` (a generated `config.capnp`), `cloudflare` (`wrangler dev` over `buildCloudflare`'s Workers, local mode), `cellb` (CellB on Node), `bun` (`cellb-server`, CellB in a Bun process) or `browser` (CellB in a headless Chromium's tab, the calls through the page's `window.pm`), gives the scenario the host's JSON API, connections, sleep, extra storages, an S3 bucket and the edge (`HostRun`; in the browser, the page too), and stops the host. `serve(app, kind, port)` serves the page for a person (node, cellb, browser); `serveLocalPage` the page over an in-memory local host; `withChromium`, `launchChromium`; `cellbProject` and `authVars`. The scenarios' kit: `viaFetch`, `devLogin`, `userOf`, `nodeMount`, `s3Target` (`S3_TEST_ENDPOINT`), `minimalPdf`. An application names itself as a `HostApp`: its folder, name, catalog, builds, its own storage backends and its page server's extra hosts.
-- `copyAssets` (a fragment's declared asset files, a multi-locale sidecar's in a folder per locale; one missing or undeclared fails the build); `webInputs` (the page build's inputs); `acceptWebSocket` and `bridge` (a Node server's WebSocket upgrade, relayed to the runtime's end of a connection); `fileDoStorages(dir)` (one SQLite file per Durable Object key, for `localHost`'s `storage`).
+- `appBuilder({ root, catalog, fragmentFolder, vendor })`, with Rolldown, by an application's folder conventions (`src/hosts/entry-*.ts`, an optional `src/hosts/backends.ts`, `web/main.tsx`, `web/styles.css`, `web/cellb-host.ts`, an optional `web/assets/`, `wrangler.jsonc`). It returns:
+  - `buildWorkerd()`: `workerd/worker.js` and `workerd/worker-node.js` (the Worker CellB on Node loads). When the catalog's fragments declare Workflows, each entry is bundled through a module generated beside it (`workerd/<entry>.generated.ts`) that also exports each Workflow's class under its name (statewalker/statewalker-root#879); the entry then exports `workflows` (`export const { …, workflows } = runtimeWorker(catalog)`);
+  - `buildWeb()`: `web/build`: the page, the fragments' client halves (with the entries a half declares, `client.entries`: `fragments/<id>/<name>.js`, a page an iframe loads) and assets, the application's own assets (`web/assets/` -> `assets/`: its brand's logo, favicon and fonts), CellB's worker host, the Worker for the browser, and the `vendor` files the page loads at run time; With Workflows, its `worker.js` comes from `entry-browser.ts` through the same generated module, and its `wrangler.json` declares them.
+  - `buildCloudflare(prefix)`: `cloudflare/`, the app runtime's Worker and one Worker per fragment with a server half, each with its `wrangler.json`;
+  - `catalogFragments`.
+- `servePage({ root, port, fetch, connect, hosts, hosting })`: the application's `web/` on 127.0.0.1 (nothing outside it); a runtime's routes, the JSON API, login and discovery (`/runtimes/…`, `/api/…`, `/auth/…`, `/.well-known/…`) answered by the host's `fetch`; and the page's connections (`/runtimes/<user>/<name>/ws/<runtime|events|storage>`, or the old `/ws/<kind>/<name>`) bridged to the runtime's end that `connect` gives.
+  - `hosts` serves named hosts from a folder of their own, at their root: a path is that folder's file, any other path its `index.html`. A fragment's session origins on the loopback are served this way: PeerShare's `ps-<name>.localhost` get its session shell.
+  - `hosting` is the applications' hosting needs (`hostingOf(catalog)`): with `crossOriginIsolated`, everything the page's origin serves carries COOP `same-origin` and COEP `require-corp`, and the `hosts` (frames the page embeds) COEP and CORP `cross-origin`. `./hosts` passes the `HostApp`'s catalog's, so every host's page is isolated alike.
+- `binOf(root, name)`: the binary `name` of the packages installed for an application's folder, its own `node_modules/.bin` or the nearest above it (a test application inside a fragment's folder has none of its own); `buildWeb` runs Tailwind from it.
+- `copyAssets` (a fragment's declared asset files, a multi-locale sidecar's in a folder per locale; one missing or undeclared fails the build), `webInputs` (the page build's inputs), `acceptWebSocket` and `bridge` (a Node server's WebSocket upgrade, relayed to the runtime's end of a connection).
+- `./hosts`: an application's cross-host scenario on every host (`HOSTS`). `runOnHost(app, host, scenario)` starts `node` (core.host.node in this process), `workerd` (a generated `config.capnp`, with the catalog's Workflows on workerd's engine, and a Worker Loader as `LOADER` when the application's `wrangler.jsonc` binds one), `cloudflare` (`wrangler dev` over `buildCloudflare`'s Workers, local mode), `cellb` (CellB on Node), `bun` (`cellb-server`, CellB in a Bun process) or `browser` (CellB in a headless Chromium's tab, the calls through the page's `window.pm`). It gives the scenario the host's JSON API, connections, sleep, extra storages, an S3 bucket and the edge (`HostRun`; in the browser, the page too), and stops the host.
+  - `serve(app, kind, port)` serves the page for a person (node, cellb, browser); `serveLocalPage` serves it over an in-memory local host; `pageScreenshots(app, shots)` takes the page's screenshots on the browser host; `withChromium`, `launchChromium`, `cellbProject` (a CellB project folder over the application's `wrangler.jsonc`, with the catalog's Workflows), `authVars`.
+  - The scenarios' kit: `viaFetch`, `devLogin`, `userOf`, `nodeMount`, `s3Target` (`S3_TEST_ENDPOINT`), `minimalPdf`.
+  - An application names itself as a `HostApp`: its folder, name, catalog, builds, its own storage backends and its page server's extra hosts.
 
 ## Requires
 
-- `@statewalker/core.kernel` (`Catalog`, fragments), `@statewalker/core.app-runtime` (connection ports), `@statewalker/core.host.workerd` (`cloudflareConfig`).
-- `@statewalker/cellb` (its browser Worker bundling), `@statewalker/db-sqlite-do`, `rolldown`.
-- `./hosts`: `@statewalker/core.host.node`, `@statewalker/core.access`, `@statewalker/webrun-biscuit` (the gateway's key pair), `playwright-core`, `@aws-sdk/client-s3`; the application's own `workerd` and `wrangler`, resolved from its folder.
+- `@statewalker/core.kernel` (`Catalog`, fragments, `hostingHeaders`), `@statewalker/core.app-runtime` (connection paths and ports), `@statewalker/core.host.workerd` (`cloudflareConfig`).
+- `@statewalker/cellb` (its browser Worker bundling), `rolldown`.
+- For `./hosts`: `@statewalker/core.host.node`, `@statewalker/core.access`, `@statewalker/webrun-biscuit` (the gateway's key pair), `playwright-core`, `@aws-sdk/client-s3`; the application's own `workerd` and `wrangler`, resolved from its folder.
 - Node with `node:sqlite`. Packages resolve from the application's `package.json`, not from here.
 
 ## Use
 
-An application keeps its own `scripts/build.ts`: `appBuilder({ root, catalog, fragmentFolder })` on its folder, catalog, fragment folders and vendored files, then `await build.buildWeb()`. Its `scripts/run.ts` gives `runOnHost` its `HostApp` and the part of the scenario that is its own.
+```ts
+// an application's scripts/build.ts
+import { appBuilder } from "@statewalker/devkit.app-shell.node";
+import type { HostApp } from "@statewalker/devkit.app-shell.node/hosts";
+import { catalog } from "../catalog.ts";
+
+export const root = new URL("..", import.meta.url).pathname;
+const fragmentFolder = (id: string) =>
+  new URL(`../../../fragments/${id}/src`, import.meta.url).pathname;
+
+export const { buildWorkerd, buildWeb, buildCloudflare } = appBuilder({ root, catalog, fragmentFolder });
+export const app: HostApp = { root, name: "files", catalog, buildWorkerd, buildWeb, buildCloudflare };
+```
+
+Its `scripts/run.ts` then calls `runOnHost(app, host, scenario)` with the part of the scenario that is its own, or `serve(app, "node", 8080)` for a person.
 
 ## Test
 
-`tests/build.test.ts` (a fragment's bundle, the page's inputs with client entries, a Durable Object storage in a file), `tests/serve-page.test.ts` (the page's files, nothing outside `web/`, the API through `fetch`) and `tests/ws-server.test.ts` (a message sent in fragments arrives whole, once). Also `apps/files/tests/serve-restart.test.ts`. `pnpm test`.
+Node, `pnpm test`:
+
+- `tests/build.test.ts`: a fragment's declared assets are copied, a missing or undeclared one fails the build, a multi-locale sidecar's come from its locale's folder; the page's inputs hold each client half and the entries it declares.
+- `tests/serve-page.test.ts`: `web/` is served with its types and nothing outside it; the JSON API, login, a runtime's prefix and discovery go to the host's `fetch` with every header; a `fetch` that throws is a 500; a connection at the runtime's prefix is bridged by `connect`, a malformed name refused; a named host is served from its own folder; the hosting headers on the page and its frames.
+- `tests/ws-server.test.ts`: a message sent in fragments arrives whole, once.
+
+The hosts themselves run in every application's CI jobs, and `apps/files/tests/serve-restart.test.ts` checks `serve node`'s data directory across a restart.
+
+## Layer
+
+<!-- layer:begin (pnpm run docs) -->
+**Tooling**, beside the layers: builds and runs applications on every host; never loaded by one.
+
+- Builds on: [`core.access`](../core.access), [`core.app-runtime`](../core.app-runtime), [`core.host.node`](../core.host.node), [`core.host.workerd`](../core.host.workerd), [`core.kernel`](../core.kernel).
+- Used by: [`apps/assistant`](../../apps/assistant), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes), [`apps/peershare`](../../apps/peershare), [`apps/processes`](../../apps/processes), [`apps/sandbox`](../../apps/sandbox), [`apps/template`](../../apps/template).
+<!-- layer:end -->

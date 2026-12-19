@@ -1,17 +1,47 @@
 # @statewalker/fragment.typescript
 
-The fragment `org.statewalker.typescript`: TypeScript's language service over a project's files as the caller sees them (symbols, diagnostics, completions, quick info, definitions), its commands for people, editors, agents and MCP, and the TypeScript editor, CodeMirror with completions, problems and hover from it, as its client half (statewalker-root#860).
-
-The projects ADR's decision 12 says there is no symbol index: the code studio's editor gets symbols from its TypeScript language service. This is that service.
+TypeScript's language service for the files of a Project: symbols, problems, completions, type information and go-to-definition, for editors, people, agents and MCP. It also gives TypeScript and JavaScript files an editor with completions, underlined problems and hover, and it answers each caller only from the files they may read.
 
 ## Provides
 
-- Commands (`@statewalker/fragment.typescript/api`), each taking a file by URI and answering as the caller sees the project that holds it. A position is an `offset`, or a 1-based `line` and `column`. `text` is an editor's unsaved text of the file.
-  - `org.statewalker.typescript/symbols`: a file's declarations, nested and in file order (its outline). For agents and MCP.
-  - `/diagnostics`: syntax and type errors against the project. For agents and MCP.
-  - `/quick-info`: the type and documentation of the symbol at a position. For agents and MCP.
-  - `/definition`: where the symbol at a position is declared, as the file's `uri` or TypeScript's library (`lib`). For agents and MCP.
-  - `/completions`: what may be typed at a position, and where the word being typed starts (`from`). For editors only, not for agents.
+<!-- provides:begin (pnpm run docs) -->
+**Commands** (`org.statewalker.typescript/<name>`)
+
+| Command | Title | Access | Exposed to |
+| --- | --- | --- | --- |
+| `symbols` | Symbols | read | agent, mcp |
+| `diagnostics` | Problems | read | agent, mcp |
+| `completions` |  | read |  |
+| `quick-info` | Quick Info | read | agent, mcp |
+| `definition` | Go to Definition | read | agent, mcp |
+
+**View types**
+
+`org.statewalker.typescript/editor`
+
+**Adapters and resource views**
+
+| Adapter | On | For | View |
+| --- | --- | --- | --- |
+| `org.statewalker.typescript/editor` | resource | ..ts, ..tsx, ..mts, ..cts, ..js, ..jsx, ..mjs, ..cjs | `editor` |
+
+**Halves**
+
+- Client half (`../client/client.ts`): the components `TypeScriptEditor`.
+
+**Requires**
+
+`system.files/content` (adapter), `system.l10n/api` (adapter), `system.files/changes` (adapter)
+<!-- provides:end -->
+
+There is no symbol index in the platform: the code studio's editor gets symbols from this service.
+
+- Its commands each take a file by URI and answering and answer as the caller sees the Project that holds it. A position is an `offset`, or a 1-based `line` and `column`. `text` is an editor's unsaved text of the file.
+  - `symbols`: a file's declarations, nested and in file order (its outline). For agents and MCP.
+  - `diagnostics`: syntax and type errors against the project. For agents and MCP.
+  - `quick-info`: the type and documentation of the symbol at a position. For agents and MCP.
+  - `definition`: where the symbol at a position is declared, as the file's `uri` or TypeScript's library (`lib`). For agents and MCP.
+  - `completions`: what may be typed at a position, and where the word being typed starts (`from`). For editors only, not for agents.
 - The service (`src/service.ts`, host-free), built on TypeScript's JavaScript API.
   - **Two TypeScript versions.** The fragment depends on `typescript-js`, an alias pinned exactly to `npm:typescript@6.0.3` by its own catalog entry (external dependencies go through the catalog), used by this fragment alone. 6.x is the last line with a JavaScript language service. The catalog's `typescript` (7.x, used by every package's `tsc` and builds) is the native compiler, which has no language service to import, and it is left as it is.
   - TypeScript is loaded on the first request, never when the runtime starts. While it evaluates, it is told it is not on Node (`src/not-node.ts`): a Worker's bundle otherwise makes it build Node's `sys` and call modules the Worker lacks. The service never uses `sys`.
@@ -40,19 +70,37 @@ The projects ADR's decision 12 says there is no symbol index: the code studio's 
 
 - `@statewalker/system.files`: `FileContent`, `ProjectChanges` and `ProjectFiles`, plus `OpenResource` and `./code-editor` in the client.
 - `@statewalker/system.l10n`: `L10n`.
-- The tokens in its `requires`: `FileContent`, `L10n`, `ProjectChanges`.
 - `@statewalker/core.kernel` (`Access`, `Projects`, with `./a2ui` and `./client`), `@statewalker/core.access` (`AuthError`).
 - `typescript-js` (`npm:typescript@6.0.3`), `@codemirror/autocomplete`, `@codemirror/lint`, `@codemirror/view`, `@codemirror/state`.
 
 ## Use
 
-**Hosts.** TypeScript runs in the runtime: the server half, in the fragment's commands. It never runs on the page, which only draws the editor. Per host:
+```ts
+import { testApplication } from "@statewalker/core.host.node/testing";
+import typescript from "@statewalker/fragment.typescript";
+import { Diagnostics, Symbols } from "@statewalker/fragment.typescript/api";
+import { useTypeScriptLibs } from "@statewalker/fragment.typescript/libs";
+import { nodeLibs } from "@statewalker/fragment.typescript/node";
+import files from "@statewalker/system.files";
+import { WriteFile } from "@statewalker/system.files/api";
+import l10n from "@statewalker/system.l10n";
+import workbench from "@statewalker/system.workbench";
+
+useTypeScriptLibs(nodeLibs); // once, in the host's entry
+const app = await testApplication([l10n, workbench, files, typescript], { owner: "alice" });
+const uri = "resource://notes/web/src/main.ts";
+await app.run(WriteFile, { uri, text: "export function add(a: number, b: number) {\n  return a + b;\n}\nexport const n: string = add(1, 2);\n" });
+await app.run(Symbols, { uri }); // { symbols: [{ name: "add", kind: "function", line: 1, … }, { name: "n", kind: "const", line: 4, … }] }
+await app.run(Diagnostics, { uri }); // { diagnostics: [{ line: 4, code: 2322, message: "Type 'number' is not assignable to type 'string'.", … }] }
+```
+
+An application includes it by listing `org.statewalker.typescript` in its `Application.fragments`, and its host's entry gives the libraries: `useTypeScriptLibs(nodeLibs)` on Node, or `useTypeScriptLibs(fetchLibs(new URL("typescript/", location.href)))` in a tab whose build copies `typescript-js/lib/lib.*.d.ts` to `typescript/`. A TypeScript or JavaScript file then opens in its editor, and agents get the four reads as tools.
+
+**Hosts.** TypeScript runs in the runtime, in the fragment's commands (it has no server half). It never runs on the page, which only draws the editor. Per host:
 
 - **Node:** the libraries come from the package (`./node`).
 - **Browser host:** the runtime runs in the tab's worker, which fetches the libraries the build copied beside the page.
 - **workerd and Cloudflare:** the Worker fetches the libraries from where the application serves them. `tests/workerd.test.ts` bundles the fragment's test application with TypeScript, minified: about 3.8 MB raw and 1.1 MB gzipped, within Cloudflare's limits (3 MB gzipped on the free plan, 10 MB paid). It then answers per caller under `workerd serve`. A service holds the project and the libraries in memory, tens of MB for a web project, against a Worker's 128 MB.
-
-An application lists the fragment in its catalog, and its host's entry gives the libraries: `useTypeScriptLibs(nodeLibs)` on Node, or `useTypeScriptLibs(fetchLibs(new URL("typescript/", location.href)))` in a tab whose build copies `typescript-js/lib/lib.*.d.ts` to `typescript/`. A TypeScript or JavaScript file then opens in its editor, and agents get the four reads as tools.
 
 ## Test
 
@@ -69,6 +117,13 @@ An application lists the fragment in its catalog, and its host's entry gives the
 - `tests/editor.test.ts`: the editor on a test application (`core.host.node/testing`'s `testApplication`). A TypeScript file opens in it and saves; JavaScript and JSX open in it while JSON keeps the text editor; a member who may only read cannot save.
 - `tests/client.test.ts` (jsdom): completions, problems, hover and definitions through a fake runtime; failures as nothing; the component's draft and Mod-S.
 - `tests/workerd.test.ts`: the test application bundled as a Worker (Rolldown, minified), its gzipped size within Cloudflare's limit, and under `workerd serve` with the libraries fetched from the loopback. It covers symbols, diagnostics and definitions, a member's hidden file, and an agent.
-- `tests/contract.test.ts`, `tests/l10n.test.ts`.
+- `tests/contract.test.ts`: its id; every command is a read and `completions` is not an agent's; its client half ships in the package; its code is host-free, only `./node` reading Node's files. `tests/l10n.test.ts`: the sidecar's texts.
 
-Run them with `pnpm test`.
+## Layer
+
+<!-- layer:begin (pnpm run docs) -->
+**Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
+
+- Builds on: [`core.access`](../../packages/core.access), [`core.kernel`](../../packages/core.kernel), [`system.files`](../system.files), [`system.l10n`](../system.l10n).
+- Used by: [`apps/code-studio`](../../apps/code-studio).
+<!-- layer:end -->

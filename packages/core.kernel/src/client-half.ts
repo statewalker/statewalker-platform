@@ -91,7 +91,10 @@ export interface SurfaceGroup {
   id: string;
   /** The group it splits from; the editors' group when it is not open. */
   from?: string;
-  direction: "right" | "below";
+  /** Where it splits off: at the end (the right, or the left under right-to-left) or below.
+   * `"right"` is the old name of `"end"`, read as `"end"` for one release
+   * (statewalker/statewalker-root#913). */
+  direction: "end" | "below" | /** @deprecated use `"end"` */ "right";
 }
 
 /** What a page knows of some surfaces (`match`: an id, or a test of ids). */
@@ -146,7 +149,8 @@ export interface ClientModule {
 /** A text property bound to a draft field, edited in place (an editor's document): `local` sends
  * what was typed (batched, `flush` at once), `remote` takes a value from the surface and calls
  * `apply` only for another writer's text, never for the echo of this one's own writes, which may
- * arrive after newer typing. */
+ * arrive after newer typing. Typing not yet sent wins over another writer's text: `remote` sends
+ * it at once and drops that text (statewalker/statewalker-root#906). */
 export function draftText(
   context: InstanceContext,
   prop: string,
@@ -181,6 +185,7 @@ export function draftText(
         return;
       }
       if (text === last) return;
+      if (timer !== undefined) return flush();
       last = text;
       apply(text);
     },

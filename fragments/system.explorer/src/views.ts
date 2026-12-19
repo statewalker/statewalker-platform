@@ -3,17 +3,23 @@
 //
 //   explorer, explorer-<n>  the main explorer (every project a root), and more explorers, each
 //            rooted at a folder (params.root). fields: selected (a URI), expanded (open folders'
-//            URIs), closed (closed roots: a root, a new project's too, shows open), window
-//            ({start, count}: the rows the page shows). data: total (the rows of the whole tree),
-//            offset and rows (the window's: each root, then its open folders, flattened), the
-//            selected row's index, the toolbar and context menu items.
+//            URIs), closed (closed roots: a root, a new project's too, shows open). data: total
+//            (the rows of the whole tree), offset and rows (its first window, the same for
+//            everyone: each root, then its open folders, flattened), the selected row's index,
+//            the toolbar and context menu items.
 //            actions: click {uri, kind}  a folder or root opens or closes, a file opens
-//                     scroll {start, count} the page shows another part of the tree
+//                     scroll {start, count} a connection's first scroll: opens its window
 //                     run {command, uri}  a menu item, on that entry (not waited for)
 //                     drop {from, to}     entries dragged onto a folder: asks Copy or Move
 //            The whole tree is listed once and kept (State.trees) until something in the
 //            workspace changes; a scroll only cuts another window out of it, so a folder of
 //            100 000 files sends the page a hundred rows at a time.
+//   <explorer>@<client>  one connection's window of an explorer (a connection view, seen only by
+//            that connection, gone with it; statewalker/statewalker-root#909): two tabs scroll
+//            the same explorer apart. field: window ({start, count}: the rows the page shows,
+//            at most MAX_WINDOW). data: offset and rows (that window's), at (the tree or list
+//            it was cut from: the window starts again at the top when it changes).
+//            actions: scroll {start, count}
 //   properties (one per workspace)  the selection of the view last used: name, kind, storage,
 //            size, dates, MIME type, the editors that take it. actions: open, openWith {editor},
 //            reveal; Copy Path is a CopyButton, the page copying the URI in the click
@@ -37,7 +43,7 @@ import {
   viewType,
 } from "@statewalker/core.kernel";
 import { act, bind, column, row, text } from "@statewalker/core.kernel/a2ui";
-import type { View } from "@statewalker/core.kernel/views";
+import { connectionViewId, type View } from "@statewalker/core.kernel/views";
 import {
   EditMount,
   EditorsFor,
@@ -53,12 +59,46 @@ import { Workbench } from "@statewalker/system.workbench/api";
 import type { FileInfo } from "@statewalker/webrun-files";
 import { Drop, ID as EXPLORER, PROPERTIES_VIEW, Reveal } from "./api.js";
 import { childUri, kindOf, locate, nameOf, parentUri, within } from "./paths.js";
-import { EXPLORER_TYPE, MOUNTS_TYPE, PANEL_TYPE, PROPERTIES_TYPE, State } from "./state.js";
+import {
+  EXPLORER_TYPE,
+  EXPLORER_WINDOW_TYPE,
+  MOUNTS_TYPE,
+  PANEL_TYPE,
+  PROPERTIES_TYPE,
+  State,
+} from "./state.js";
 
-/** The window a new explorer sends, before the page says what it shows. */
+/** The window every connection gets first (the explorer's own rows), before its page says what
+ * it shows. */
 const WINDOW = { start: 0, count: 200 };
 /** The most rows one window holds (a page asks for what it shows, and some around it). */
 const MAX_WINDOW = 1000;
+
+/** The window a `scroll` asks for, within the cap. */
+const windowOf = (input: Record<string, unknown>) => ({
+  start: Math.max(0, Math.floor(Number(input.start) || 0)),
+  count: Math.max(1, Math.min(MAX_WINDOW, Math.floor(Number(input.count) || 0))),
+});
+
+/** The rows of `window` (at most MAX_WINDOW) cut from an explorer's whole tree, as the page gets
+ * them, and where they start. */
+function cut(t: Translate, all: Row[], explorer: View, window: { start: number; count: number }) {
+  const selected: string = explorer.fields.selected ?? "";
+  const selection = new Set<string>(explorer.fields.selection ?? []);
+  const offset = Math.max(0, Math.min(Number(window.start) || 0, all.length - 1));
+  const rows = all
+    .slice(offset, offset + Math.min(MAX_WINDOW, Number(window.count) || WINDOW.count))
+    .map(
+      ({ size, lastModified, ...r }): ShownRow => ({
+        ...r,
+        selected: selection.has(r.uri),
+        cursor: r.uri === selected,
+        size: size === undefined ? "" : formatSize(t, size),
+        modified: compactDate(t, lastModified),
+      }),
+    );
+  return { offset, rows };
+}
 
 interface Row {
   uri: string;
@@ -398,7 +438,6 @@ function enter(object: View, uri: string) {
   object.fields.folder = uri;
   object.fields.selected = "";
   object.fields.selection = [];
-  object.fields.window = WINDOW;
 }
 
 /** A tree's folder opens or closes (a root's state is kept in `closed`). */
@@ -426,33 +465,19 @@ const fromList = (v: unknown) =>
 export const views = () => [
   viewType({
     type: EXPLORER_TYPE,
-    fields: ["selected", "selection", "anchor", "expanded", "closed", "window", "mode", "folder"],
+    fields: ["selected", "selection", "anchor", "expanded", "closed", "mode", "folder"],
     data: ["rows", "total", "offset", "selectedIndex", "crumbs", "toolbar", "menu", "labels"],
     async load(object, { workspace }) {
       const l10n = workspace.require(L10n);
       const t = await l10n.translator(EXPLORER);
       object.fields.selected ??= "";
       object.fields.selection ??= [];
-      object.fields.window ??= WINDOW;
       object.fields.mode ??= "tree";
       const all = await cachedTree(workspace, object);
       const selected: string = object.fields.selected;
-      const selection = new Set<string>(object.fields.selection);
-      const { start, count } = object.fields.window as typeof WINDOW;
-      const from = Math.max(0, Math.min(Number(start) || 0, all.length - 1));
       object.data.total = all.length;
-      object.data.offset = from;
-      object.data.rows = all
-        .slice(from, from + Math.min(MAX_WINDOW, Number(count) || WINDOW.count))
-        .map(
-          ({ size, lastModified, ...r }): ShownRow => ({
-            ...r,
-            selected: selection.has(r.uri),
-            cursor: r.uri === selected,
-            size: size === undefined ? "" : formatSize(t, size),
-            modified: compactDate(t, lastModified),
-          }),
-        );
+      // the first window, the same for every connection (a connection's own: EXPLORER_WINDOW_TYPE)
+      Object.assign(object.data, cut(t, all, object, WINDOW));
       const row = all.find((r) => r.uri === selected);
       object.data.selectedIndex = row ? row.index : -1;
       if (object.fields.mode === "list") object.fields.folder = await listFolder(workspace, object);
@@ -611,13 +636,15 @@ export const views = () => [
             await cachedTree(scope.workspace, object),
           );
         object.fields.mode = mode;
-        object.fields.window = WINDOW;
       },
-      async scroll({ object, input }) {
-        object.fields.window = {
-          start: Math.max(0, Math.floor(Number(input.start) || 0)),
-          count: Math.max(1, Math.min(MAX_WINDOW, Math.floor(Number(input.count) || 0))),
-        };
+      /** A connection's first scroll: opens its own window (it runs the next ones there). */
+      async scroll({ object, input, by, scope }) {
+        const views = scope.workspace.require(Views);
+        const id = connectionViewId(object.id, by);
+        const window = windowOf(input);
+        if (await views.get(id)) return views.update(id, { window });
+        await views.open({ id, type: EXPLORER_WINDOW_TYPE, of: object.id, client: by, params: {} });
+        await views.update(id, { window });
       },
       async run({ object, input, scope }) {
         await activate(scope, object);
@@ -627,6 +654,36 @@ export const views = () => [
       },
       async drop({ input, scope }) {
         detach(scope, Drop, { from: fromList(input.from), to: String(input.to) });
+      },
+    },
+  }),
+
+  // One connection's window of an explorer: the rows its page shows (a connection view).
+  viewType({
+    type: EXPLORER_WINDOW_TYPE,
+    fields: ["window"],
+    data: ["offset", "rows", "at"],
+    async load(view, { workspace }) {
+      view.fields.window ??= WINDOW;
+      const explorer = view.of ? await workspace.require(Views).get(view.of) : undefined;
+      if (!explorer) {
+        Object.assign(view.data, { offset: 0, rows: [], at: "" });
+        return;
+      }
+      // another folder of the list, or the other mode: the window starts at the top again
+      const at = JSON.stringify([explorer.fields.mode, explorer.fields.folder ?? ""]);
+      if (view.data.at !== undefined && view.data.at !== at) view.fields.window = WINDOW;
+      view.data.at = at;
+      const t = await workspace.require(L10n).translator(EXPLORER);
+      const all = await cachedTree(workspace, explorer);
+      Object.assign(view.data, cut(t, all, explorer, view.fields.window));
+    },
+    // reloaded after every change of its explorer, and of any resource (its rows may change)
+    watches: () => true,
+    components: () => [],
+    actions: {
+      async scroll({ object, input }) {
+        object.fields.window = windowOf(input);
       },
     },
   }),

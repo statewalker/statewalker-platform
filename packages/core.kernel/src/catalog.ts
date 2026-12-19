@@ -6,6 +6,7 @@
 // version it was created from until its owner accepts a newer one (statewalker-root#741).
 
 import type { AnyFragment } from "./fragment.js";
+import type { Bundle } from "./registry.js";
 
 /** A view an application opens when its page starts (statewalker-platform#340): the command that
  * shows it, its arguments, and the dock area it goes to (else the one its client half declares,
@@ -16,6 +17,45 @@ export interface LayoutView {
   zone?: "main" | "side" | "aside";
 }
 
+/**
+ * An application's brand (statewalker-root ADR rtl-and-white-labelling, decision 5): the
+ * application's own, never a fragment's. Its page applies it from `describe()`: the title in the
+ * header and the tab, the logo (else the accent) beside it, the favicon, the tokens as CSS
+ * variables on `:root` (light) and `.dark`, and the fonts. A file it names (`logo`, `favicon`,
+ * `fonts.stylesheets`) is a URL relative to the page's build, where the application's
+ * `web/assets/` is copied (`assets/logo.svg`), or an absolute or `data:` URL.
+ */
+export interface Branding {
+  /** The application's name, in the header and the tab's title. */
+  title: string;
+  /** Its colour (any CSS colour): the mark before the title when there is no logo, and
+   * `--sw-brand-accent` on the page. */
+  accent: string;
+  /** Its logo, before the title: one file, or one per theme. */
+  logo?: string | { light: string; dark: string };
+  /** The tab's icon. */
+  favicon?: string;
+  /** shadcn/ui tokens by name, without the dashes (`primary`, `sidebar`, `radius`), each a CSS
+   * value: `light` in the light theme, `dark` in the dark one, each winning over the page's own in
+   * its theme. A token given for one theme only keeps the page's own value in the other. */
+  tokens?: { light: BrandTokens; dark: BrandTokens };
+  fonts?: BrandFonts;
+  /** Whether the header shows the runtime's id (default true): a branded application may hide it
+   * (statewalker/statewalker-root#917). */
+  runtimeBadge?: boolean;
+}
+
+/** shadcn/ui token name (`primary`, `sidebar-foreground`) -> CSS value (`oklch(0.5 0.1 180)`). */
+export type BrandTokens = Record<string, string>;
+
+/** A brand's fonts: the families as CSS `font-family` lists (`--font-sans`, `--font-mono`), and
+ * the stylesheets that load them (their `@font-face` rules), relative to the page's build. */
+export interface BrandFonts {
+  sans?: string;
+  mono?: string;
+  stylesheets?: string[];
+}
+
 export interface Application {
   id: string;
   version: string;
@@ -24,7 +64,13 @@ export interface Application {
   fragments: string[];
   /** The features it includes: each brings its fragments and features (`Feature.includes`). */
   features?: string[];
-  branding?: Record<string, string>;
+  /** Its brand, which its page applies (statewalker/statewalker-root#915). */
+  branding?: Branding;
+  /** Its rewording of the chrome's texts (statewalker/statewalker-root#916), by locale, then by
+   * the namespace of a `system.*` fragment: `{ en: { "system.workbench": { "page.host.browser":
+   * "In this tab" } } }`. They win over every bundle of their locale; a protected text
+   * (`isProtectedKey`) may not be reworded, and `newCatalog` refuses an application that tries. */
+  messages?: ApplicationMessages;
   /** Application-level setting defaults, "<fragment-id>/<key>" -> value. */
   settings?: Record<string, unknown>;
   /** Its initial layout: the views its page opens when it starts, in this order. A view whose
@@ -42,6 +88,48 @@ export interface Hosting {
    * another origin must then allow it (CORS or CORP), and every frame it embeds (a session
    * origin) must send COEP and CORP itself (`hostingHeaders(hosting, "frame")`). */
   crossOriginIsolated?: boolean;
+}
+
+/** An application's messages: locale -> `system.*` namespace -> key -> text. */
+export type ApplicationMessages = Record<string, Record<string, Record<string, string>>>;
+
+/** The texts that may be translated but never reworded (statewalker-root ADR
+ * rtl-and-white-labelling, decision 6): the vault's, consent, access, grants and permissions,
+ * wherever they are: a key with one of these words in a segment, in any case
+ * (`page.vault.unlockTitle`, `page.menu.lockVault`, `explorer.grant`, `settings.consent.title`).
+ * Neither an application's messages, a default-language sidecar nor a language pack changes them
+ * (system.l10n's translator). The rule errs on the side of protecting: a text it protects by
+ * mistake is still translated. */
+export function isProtectedKey(key: string): boolean {
+  return key.split(".").some((segment) => PROTECTED.test(segment));
+}
+const PROTECTED = /vault|consent|access|permission|grant/i;
+
+/** An application's messages as bundles, ranked above every sidecar (3); throws for a namespace
+ * that is not the chrome's (`system.*`) or a protected key. */
+export function applicationBundles(app: Application): Bundle[] {
+  return Object.entries(app.messages ?? {}).flatMap(([locale, namespaces]) =>
+    Object.entries(namespaces).map(([namespace, messages]) => {
+      if (!namespace.startsWith("system."))
+        throw new Error(
+          `Application "${app.id}": its messages reword only the chrome's texts (system.*), not "${namespace}"`,
+        );
+      const locked = Object.keys(messages).find(isProtectedKey);
+      if (locked)
+        throw new Error(
+          `Application "${app.id}": "${locked}" of "${namespace}" is protected: it may be translated, never reworded`,
+        );
+      return {
+        locale,
+        namespace,
+        source: app.id,
+        owner: true,
+        rank: 3,
+        application: true,
+        messages,
+      };
+    }),
+  );
 }
 
 /** A named set of fragments and features, added or excluded in one step. */
@@ -82,6 +170,7 @@ export const newCatalog = (
 ): Catalog => {
   const newest = new Map<string, Application>();
   for (const a of applications) {
+    applicationBundles(a); // its messages reword only what they may
     const current = newest.get(a.id);
     if (!current || compareVersions(a.version, current.version) > 0) newest.set(a.id, a);
   }

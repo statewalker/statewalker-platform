@@ -60,6 +60,7 @@
     "@statewalker/system.workbench": "workspace:^"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "catalog:",
     "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
     "@types/node": "catalog:",

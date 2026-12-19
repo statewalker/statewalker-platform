@@ -17,7 +17,7 @@ import {
   ShowChat,
 } from "./api.js";
 import type { Link } from "./server.js";
-import { turn } from "./session.js";
+import { progressOf, turn } from "./session.js";
 
 /** Whose session a command works on: its caller's. The runtime's own work (no caller: an
  * in-process call) has its own, "". */
@@ -34,12 +34,17 @@ async function refresh(workspace: Workspace, user: string) {
 export const commands = (f: Link) => [
   command(
     Send,
-    async (scope, { text }) => {
+    async (scope, { text, stream }) => {
       const said = String(text ?? "").trim();
       if (!said) throw new Error("Nothing to send");
-      // the user's words show at once, the answer when the turn ends (it may wait for an approval)
+      // the turn's progress goes to `stream` while it runs; its events are kept when it ends
       const user = whose(scope);
-      const [mine, ...rest] = await turn(scope, await f.server.events(user), said);
+      const [mine, ...rest] = await turn(
+        scope,
+        await f.server.events(user),
+        said,
+        progressOf(scope, stream),
+      );
       const events = [mine, ...rest].filter((e) => e !== undefined);
       await f.server.append(user, events);
       await refresh(scope.workspace, user);
@@ -51,6 +56,18 @@ export const commands = (f: Link) => [
     AskUser,
     async (scope, { title, question, fields }) => {
       const names = Array.isArray(fields) && fields.length ? fields.map(String) : ["answer"];
+      // in band when the caller answers that way (an MCP client's input request, #921)
+      if (scope.ask) {
+        const answer = await scope.ask({
+          title: String(title),
+          message: String(question),
+          fields: names,
+        });
+        if (!answer.accepted) return { cancelled: true as const };
+        return {
+          answers: Object.fromEntries(names.map((n) => [n, String(answer.values[n] ?? "")])),
+        };
+      }
       const user = whose(scope);
       const answer = await scope.workspace.require(Workbench).ask({
         // asked in a member's turn: theirs alone to see and answer (#328)
@@ -93,14 +110,14 @@ export const commands = (f: Link) => [
   ),
   command(
     RunTurn,
-    async (scope, { history, text }) => {
+    async (scope, { history, text, stream }) => {
       const said = String(text ?? "").trim();
       if (!said) throw new Error("Nothing to send");
       const earlier = (Array.isArray(history) ? history : []).filter(
         (e): e is SessionEvent =>
           !!e && ["user", "agent", "tool"].includes(e.role) && typeof e.text === "string",
       );
-      return { events: await turn(scope, earlier, said) };
+      return { events: await turn(scope, earlier, said, progressOf(scope, stream)) };
     },
     "Run a Turn",
   ),

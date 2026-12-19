@@ -1,0 +1,236 @@
+// The workerd host's configuration (statewalker/statewalker-root#877): the `config.capnp` that
+// `workerd serve` runs an application's Worker from, generated here and nowhere else (the devkit's
+// workerd host writes it). Host-free: text in, text out; the caller writes the file and creates
+// the directories it names (`disks`).
+//
+// With Workflows (ADR jobs-as-workflows, decision 2), the config runs workerd's own engine, as
+// `workerd serve` writes it for a wrangler `workflows` entry (workerd's cli/wrangler.rs):
+//
+//   <name>-workflows          the engine: a Worker on the bundled module /workerd/workflows.js,
+//                             its `Engine` the actor class of every Workflow's instances, its
+//                             `WorkflowBinding` the Workflow API; bound to each Workflow's
+//                             instances (`workflow:<workflow>`, the namespace
+//                             miniflare-workflows-<workflow> of the app's Worker) and WORKFLOWS
+//   <name>-workflows-storage  its disk, <data>/workflows: the instances
+//   the app's Worker          `workflowsEngine` names the engine and each Workflow's class; each
+//                             Workflow's binding wraps cloudflare-internal:workflows-api over the
+//                             engine's WorkflowBinding, `{workflow}` in its props
+//
+// The engine is experimental in workerd: the config then needs `--experimental` (`args`).
+
+import { type Catalog, workflowsOf } from "@statewalker/core.kernel";
+
+/** A Workflow a Worker runs: its binding in the Worker's env, its name, and the class extending
+ * `WorkflowEntrypoint` the Worker exports. */
+export interface WorkflowDeclaration {
+  binding: string;
+  name: string;
+  className: string;
+}
+
+/** A Durable Object class the Worker exports, and its binding. */
+export interface DurableObjectDeclaration {
+  binding: string;
+  className: string;
+}
+
+export interface WorkerdConfigOptions {
+  /** The application's name: its Durable Objects' unique keys and the engine's service name. */
+  name: string;
+  /** The Worker's modules: an ES module or a WASM module, each a file beside the config. */
+  modules: { name: string; esModule?: string; wasm?: string }[];
+  compatibilityDate: string;
+  /** Where the socket listens: "127.0.0.1:8799". */
+  address: string;
+  /** The directory of the Durable Objects' storage (and of the Workflows' instances, in
+   * `<data>/workflows`). */
+  data: string;
+  /** The Worker's Durable Objects (default: the app runtime's three). */
+  durableObjects?: DurableObjectDeclaration[];
+  /** Text bindings of the Worker (its variables). */
+  vars?: Record<string, string>;
+  /** The Worker's Workflows, run by workerd's engine. */
+  workflows?: WorkflowDeclaration[];
+  /** Which addresses the Worker's outgoing requests may reach (default: public ones only). */
+  network?: string[];
+  /** Whether the Worker has a Worker Loader, bound as `LOADER` (workerd's `workerLoader`): what
+   * the fragments that declare `bindings: { loader: true }` get as `ctx.loader`. */
+  loader?: boolean;
+}
+
+/** The catalog's Workflows as the app runtime's Worker runs them on workerd and CellB
+ * (statewalker/statewalker-root#879): each named and bound as core.kernel `workflowsOf` says,
+ * each run by its own class of the Worker's `workflows` (worker.ts). */
+export const catalogWorkflows = (catalog: Catalog): WorkflowDeclaration[] =>
+  workflowsOf(catalog).map((w) => ({
+    binding: w.binding,
+    name: w.workflow,
+    className: w.className,
+  }));
+
+/** The catalog's Workflows as a wrangler configuration's `workflows` declares them, for CellB on
+ * Node, on Bun and in a browser, which run the app runtime's Worker from one. */
+export const wranglerWorkflows = (
+  catalog: Catalog,
+): { binding: string; name: string; class_name: string }[] =>
+  catalogWorkflows(catalog).map((w) => ({
+    binding: w.binding,
+    name: w.name,
+    class_name: w.className,
+  }));
+
+/** The app runtime Worker's Durable Objects (worker.ts). */
+export const RUNTIME_DURABLE_OBJECTS: DurableObjectDeclaration[] = [
+  { binding: "RUNTIME", className: "AppRuntimeDO" },
+  { binding: "FRAGMENT", className: "FragmentDO" },
+  { binding: "PROFILE", className: "ProfileDO" },
+];
+
+/** A Workflow's name, as workerd and Cloudflare take it. */
+const WORKFLOW_NAME = /^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,63}$/;
+/** A binding's name: an identifier, as the Worker's env holds it. */
+const BINDING = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+
+/** The engine keeps each Workflow's instances in a namespace of this name (workerd's
+ * `workflow_namespace_key`). */
+const workflowNamespace = (workflow: string) => `miniflare-workflows-${workflow}`;
+
+/** A Cap'n Proto text literal. */
+const text = (s: string) => JSON.stringify(s);
+
+/** Checks a Worker's Workflows: names Cloudflare and workerd take, no name or binding twice. */
+export function checkWorkflows(workflows: WorkflowDeclaration[], taken: string[] = []): void {
+  const names = new Set<string>();
+  const bindings = new Set(taken);
+  for (const w of workflows) {
+    if (!WORKFLOW_NAME.test(w.name))
+      throw new Error(
+        `"${w.name}" is not a Workflow name (letters, digits, "_" and "-", ≤ 64, not starting with "-")`,
+      );
+    if (!BINDING.test(w.binding)) throw new Error(`"${w.binding}" is not a binding name`);
+    if (names.has(w.name)) throw new Error(`The Workflow "${w.name}" is declared twice`);
+    if (bindings.has(w.binding)) throw new Error(`The binding "${w.binding}" is taken`);
+    names.add(w.name);
+    bindings.add(w.binding);
+  }
+}
+
+/**
+ * workerd's configuration for an application's Worker: `capnp`, the config file's text; `args`,
+ * the `workerd` arguments that serve it from `file` (`--experimental` with Workflows or a Worker
+ * Loader); `disks`,
+ * the directories it stores in, which the caller creates.
+ */
+export function workerdConfig(options: WorkerdConfigOptions): {
+  capnp: string;
+  args: (file: string) => string[];
+  disks: string[];
+} {
+  const {
+    name,
+    modules,
+    compatibilityDate,
+    address,
+    data,
+    durableObjects = RUNTIME_DURABLE_OBJECTS,
+    vars = {},
+    workflows = [],
+    network,
+    loader = false,
+  } = options;
+  checkWorkflows(workflows, [
+    ...durableObjects.map((d) => d.binding),
+    ...Object.keys(vars),
+    ...(loader ? ["LOADER"] : []),
+  ]);
+  const engine = `${name}-workflows`;
+  const engineDisk = `${data}/workflows`;
+  /** The Workflow API of `workflow`: the engine's WorkflowBinding, the Workflow in its props. */
+  const api = (workflow: string) =>
+    `(name = ${text(engine)}, entrypoint = "WorkflowBinding", props = (json = ${text(JSON.stringify({ workflow }))}))`;
+  const services = [
+    `(name = "app", worker = .app)`,
+    `(name = "disk", disk = (path = ${text(data)}, writable = true))`,
+    ...(network
+      ? [`(name = "internet", network = (allow = [${network.map(text).join(", ")}]))`]
+      : []),
+    ...(workflows.length
+      ? [
+          `(name = ${text(engine)}, worker = .engine)`,
+          `(name = ${text(`${engine}-storage`)}, disk = (path = ${text(engineDisk)}, writable = true))`,
+        ]
+      : []),
+  ];
+  const module = (m: WorkerdConfigOptions["modules"][number]) =>
+    m.wasm !== undefined
+      ? `(name = ${text(m.name)}, wasm = embed ${text(m.wasm)})`
+      : `(name = ${text(m.name)}, esModule = embed ${text(m.esModule ?? m.name)})`;
+  const bindings = [
+    ...durableObjects.map(
+      (d) => `(name = ${text(d.binding)}, durableObjectNamespace = ${text(d.className)})`,
+    ),
+    ...workflows.map(
+      (w) =>
+        `(name = ${text(w.binding)}, wrapped = (moduleName = "cloudflare-internal:workflows-api", innerBindings = [ (name = "fetcher", service = ${api(w.name)}) ]))`,
+    ),
+    ...Object.entries(vars).map(([k, v]) => `(name = ${text(k)}, text = ${text(v)})`),
+    ...(loader ? [`(name = "LOADER", workerLoader = ())`] : []),
+  ];
+  const app = [
+    `modules = [ ${modules.map(module).join(", ")} ]`,
+    `compatibilityDate = ${text(compatibilityDate)}`,
+    `durableObjectNamespaces = [ ${durableObjects
+      .map(
+        (d) =>
+          `(className = ${text(d.className)}, uniqueKey = ${text(`${name}-${d.className}`)}, enableSql = true)`,
+      )
+      .join(", ")} ]`,
+    `durableObjectStorage = (localDisk = "disk")`,
+    `bindings = [ ${bindings.join(",\n               ")} ]`,
+    ...(workflows.length
+      ? [
+          `workflowsEngine = (actorClass = (name = ${text(engine)}, entrypoint = "Engine"),
+                     workflows = [ ${workflows
+                       .map(
+                         (w) =>
+                           `(className = ${text(w.className)}, name = ${text(w.name)}, bindingService = ${api(w.name)})`,
+                       )
+                       .join(",\n                                   ")} ])`,
+        ]
+      : []),
+  ];
+  const engineWorker = `
+const engine :Workerd.Worker = (
+  modules = [ (name = "workflows.js", bundled = "/workerd/workflows.js") ],
+  compatibilityDate = ${text(compatibilityDate)},${
+    compatibilityDate < "2026-05-14"
+      ? `
+  # a step's NonRetryableError keeps its message, as on Cloudflare (the default from 2026-05-14)
+  compatibilityFlags = ["workflows_preserve_non_retryable_error_message"],`
+      : ""
+  }
+  durableObjectStorage = (localDisk = ${text(`${engine}-storage`)}),
+  bindings = [ ${[
+    ...workflows.map(
+      (w) =>
+        `(name = ${text(`workflow:${w.name}`)}, durableObjectNamespace = (className = ${text(workflowNamespace(w.name))}, serviceName = "app"))`,
+    ),
+    `(name = "WORKFLOWS", json = ${text(JSON.stringify(Object.fromEntries(workflows.map((w) => [w.name, {}]))))})`,
+  ].join(",\n               ")} ],
+);
+`;
+  const capnp = `using Workerd = import "/workerd/workerd.capnp";
+const config :Workerd.Config = (
+  services = [ ${services.join(",\n               ")} ],
+  sockets = [ (name = "http", address = ${text(address)}, http = (), service = "app") ],
+);
+const app :Workerd.Worker = (
+  ${app.join(",\n  ")},
+);
+${workflows.length ? engineWorker : ""}`;
+  return {
+    capnp,
+    args: (file) => ["serve", file, ...(workflows.length || loader ? ["--experimental"] : [])],
+    disks: [data, ...(workflows.length ? [engineDisk] : [])],
+  };
+}

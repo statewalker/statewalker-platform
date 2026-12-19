@@ -10,15 +10,35 @@ and #889 (this skeleton).
 
 ```sh
 pnpm install                                                # at the repository root
-pnpm --filter "@statewalker/core.kernel..." run build       # each core package the API reference reads (see below)
-npx -p @statewalker/site-astro@^0.3.0 sw-site dev site      # serve with live reload
-npx -p @statewalker/site-astro@^0.3.0 sw-site check site    # build, then open every page in Chromium
+npm install --prefix site --no-audit --no-fund               # the site's own packages (the demos' Tailwind)
+pnpm --filter "@statewalker/template.app^..." run build    # what the pages' cells run (and each core package, see below)
+pnpm exec tsc -p site                                       # the site's own modules, against those packages' types
+$SW_SITE dev site                                           # serve with live reload
+$SW_SITE check site                                         # build, then open every page in Chromium
 ```
+
+`SW_SITE` is the kit's command. Until a release of `@statewalker/site-astro` carries `llms.txt`
+(releases are postponed), the site runs the kit from statewalker-knowledge's main, built from
+source at the commit `.github/workflows/site.yml` names in `kit-ref`, the same way CI does:
+
+```sh
+git clone https://github.com/statewalker/statewalker-knowledge ../statewalker-knowledge
+git -C ../statewalker-knowledge checkout d7e264b39be0f399d855e65efa1f9ca96e7249e0
+(cd ../statewalker-knowledge && pnpm install --frozen-lockfile \
+  && pnpm --filter "@statewalker/site-astro..." run build)
+SW_SITE="node ../statewalker-knowledge/packages/site-astro/dist/cli.mjs"
+```
+
+The kit is built in its own workspace, so its `catalog:` and `workspace:` dependencies resolve
+there and nothing is vendored here. Once a release has it, `SW_SITE` is
+`npx -p @statewalker/site-astro@<version> sw-site` and the workflow's `kit-ref` goes back to
+`site-astro-version`.
 
 The site is not a workspace package: the kit installs `site/package.json` (the fonts) itself
 when `site/node_modules` is missing. `check` builds into `site/dist/`, opens every page in
 Chromium and fails on a cell error, a console error, a broken link or `#anchor`, an
-accessibility finding (axe, light and dark) or a page wider than a phone. Chromium comes from
+accessibility finding (axe, light and dark), a page wider than a phone, or a missing or broken
+`llms.txt` or `llms-full.txt`. Chromium comes from
 Playwright: `npx playwright install chromium` once per machine.
 
 ## What is where
@@ -26,11 +46,34 @@ Playwright: `npx playwright install chromium` once per machine.
 ```
 site.json              title, sidebar, `files` and `sources` (the repository's Markdown), generators
 content/index.md       home (a landing page: the hero comes from its front matter)
-content/*.md           Why, Architecture, Runs everywhere, Elements, Compared, Build a fragment, Demos
+content/*.md           Why, Architecture, Runs everywhere, Elements (the concept pages, statewalker-root#892),
+                       Compared, Build a fragment, Demos
 design/                the site's look, a Starlight plugin over the kit's base design (below)
 lib/modules.ts         the Modules sidebar, read from the repository's folders
 lib/api.ts             the core packages' API reference
+lib/two-fragments.ts   two fragments and the kernel's model alone (the Elements page runs it)
+lib/tab-host.ts        the template application's app runtime in the tab (Why, Architecture, Runs everywhere)
+lib/assert.ts          `node:assert/strict` for the tab, so the template's scenario runs unchanged
+tsconfig.json          tsc over lib/: the samples the pages run compile against main
 ```
+
+### Live examples: the platform in the reader's tab
+
+The concept pages run the platform's own code in the page. `lib/tab-host.ts` runs the three
+Durable Object classes of `core.app-runtime` on CellB in the page (`createCellRuntime`), each with
+its SQLite database in memory (sqlite-wasm), and answers through the edge of `core.edge`: the
+in-process Node host (`core.host.node`'s `localHost`) with sqlite-wasm in place of `node:sqlite`. The Why page greets
+through the Hello view, the JSON API and MCP; Architecture lists the objects awake around a sleep;
+Runs everywhere runs `apps/template/scripts/scenario.ts`, the scenario CI runs on six hosts,
+unchanged; Elements assembles `lib/two-fragments.ts` with the kernel alone. `sw-site check` fails
+a page whose cell throws, so these are checked on every pull request.
+
+The site is not a workspace package, so its cells reach the platform's packages through
+`site.json` `aliases` (each package's built `dist/`, so every module is loaded once), and
+`tsconfig.json` `paths` gives tsc the same modules' types. Add a package to both when a cell
+needs it, and build it before `dev` or `check`. A page shows a sample only as a whole file
+(`src="…"`): a file of the repository, which its package's typecheck covers, or a module of
+`lib/`, which `tsc -p site` covers; the workflow's `setup` runs both.
 
 ### Modules: the READMEs, rendered in place
 
@@ -58,6 +101,45 @@ not set, since they type-check `src/` and `tests/` together. So the generator gi
 a tsconfig of its own, in a temporary folder: the package's, narrowed to `src/`. TypeDoc reads the
 types `pnpm run build` wrote, so build the core packages before `dev` or `check`, and again after
 changing one; the workflow's `setup` does that.
+
+## For agents: llms.txt
+
+Every build writes `/llms.txt` and `/llms-full.txt` ([llmstxt.org](https://llmstxt.org)), so an
+agent reads the site without its HTML. `llms.txt` is the site's description, then one link per
+page in the sidebar's order, each with the page's summary: a concept page's `agentSummary` front
+matter (short and factual, in the glossary's terms: what an agent needs from the page without
+opening it), else its `description`. Then the "Agents" section `site.json` `llms` adds: the agent
+skills in `.claude/skills/`, the commands reference (`CommandToken`, every fragment's Provides) and
+the A2UI view reference. `llms-full.txt` holds every page's Markdown. A module page is its README,
+which has no front matter, so the kit takes its first paragraph after the title as its summary
+(statewalker-knowledge#120): the lead the README template asks for. `sw-site check` fails when either file is missing or a link in `llms.txt` is broken.
+
+### The live demos (statewalker-root#894)
+
+Four demos run the platform in the reader's tab, on CellB, each a module of `lib/demos/` embedded
+in its concept page by a cell, drawn with the platform's own renderer (`core.workbench.view-shadcn`
+over `webrun-views-react` and `ui.view.shadcn`):
+
+| Demo | Page | What the reader does |
+| --- | --- | --- |
+| `composition.tsx` | Why | adds and removes tally and todos in a running template application; its fragments, commands and views follow |
+| `commands.tsx` | Elements | picks any contributed command from a palette, runs it, or asks the agent to call it over MCP |
+| `two-views.tsx` | Elements | types and greets in one of two panes, each its own connection to one view object |
+| `isomorphism.tsx` | Runs everywhere | replays a recorded workerd run (`hello-workerd.json`) in the tab, answer by answer |
+
+None needs an origin of its own (a ServiceWorker at `/`): CellB holds the Durable Objects on the
+page's main thread, over SQLite in memory, with no Worker and nothing the site's policy refuses.
+
+- `lib/demo-styles.ts`, a generator, compiles `/demos.css` with the Tailwind CLI (the site's own
+  dependency): the utilities the renderer, the demos' fragments and the demos use, on the site's
+  tokens, without Preflight. Add a folder to its `SOURCES` when a demo draws another fragment.
+- `lib/check.ts` does in Chromium what each page asks the reader to do, and fails the page unless
+  the demo answers as it should.
+- `tests/` (vitest, `site/vitest.config.ts`, through the site's own aliases) checks the demos'
+  models in Node: the host, composition, commands, two connections, and the recording against CellB.
+- `scripts/record-workerd.ts` records `hello-workerd.json` on workerd. When the isomorphism test
+  fails after a change that moves an answer, record again and read the diff.
+- `scripts/screenshots.cjs` takes `tests/screenshots/`, from a built site.
 
 ## Design
 

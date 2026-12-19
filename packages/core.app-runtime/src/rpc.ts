@@ -46,13 +46,13 @@ export const METHODS = {
       "readContent",
       "writeContent",
     ],
-    internal: ["alarm", "accessCheck", "instanceEvent"],
+    internal: ["alarm", "accessCheck", "instanceEvent", "jobStarted", "jobUpdate", "jobStep"],
     debug: ["call", "open", "adapters", "setting", "setSetting", "views", "dump", "audit"],
   },
   fragment: {
     edge: [],
     public: [],
-    internal: ["invoke", "purge", "alarm"],
+    internal: ["invoke", "purge", "alarm", "jobReport", "jobRead", "jobCancel", "jobStep"],
     debug: ["stats", "dump"],
   },
   profile: {

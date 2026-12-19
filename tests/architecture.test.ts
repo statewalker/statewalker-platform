@@ -1,6 +1,6 @@
 // The platform's one structure (statewalker/statewalker-root#836, ADR minimal-core): every core
 // package, every fragment and every translation sidecar of the platform model follows one layout,
-// one set of package.json fields and scripts, one README template, and the core stays a fixed list
+// one set of package.json fields and scripts, one README title, and the core stays a fixed list
 // (a subset of the `core` family) that depends on nothing but the core and lower layers. The layouts are in statewalker-root
 // subjects/platform/research/platform-review.md §3.
 //
@@ -117,8 +117,6 @@ const SCRIPTS: Record<Kind, string[]> = {
   fragment: ["build", "dev", "test", "test:watch", "typecheck", "clean", "lint", "format"],
   sidecar: ["build", "dev", "typecheck", "clean", "lint", "format"],
 };
-
-const SECTIONS = ["Provides", "Requires", "Use", "Test"];
 
 /** The violations of one rule by one module; empty when it holds. */
 const CHECKS: Record<Rule, (m: Module) => string[]> = {
@@ -239,15 +237,10 @@ const CHECKS: Record<Rule, (m: Module) => string[]> = {
     const firstText = lines.slice(1).find((l) => l.trim() !== "");
     if (!firstText || firstText.startsWith("#")) errors.push("no sentence under the title");
     const headings = lines.filter((l) => l.startsWith("## ")).map((l) => l.slice(3).trim());
-    if (m.kind === "sidecar") {
-      if (headings.length > 0) errors.push("a sidecar's README is its title and one line");
-      return errors;
-    }
-    const order = SECTIONS.map((s) => headings.indexOf(s));
-    for (const [i, s] of SECTIONS.entries()) if (order[i] === -1) errors.push(`no "## ${s}"`);
-    const present = order.filter((i) => i !== -1);
-    if (present.some((v, i) => i > 0 && v < (present[i - 1] ?? 0)))
-      errors.push("sections out of order");
+    // a sidecar's README is its title and one line; every other module's sections, their order
+    // and their generated parts are tests/module-docs.test.ts's (docs/module-readme.md)
+    if (m.kind === "sidecar" && headings.length > 0)
+      errors.push("a sidecar's README is its title and one line");
     return errors;
   },
   "core-list"(m) {
@@ -379,3 +372,119 @@ describe("the platform's one structure", () => {
 
 /** Core packages the review's steps still have to create. */
 const TO_CREATE: string[] = [];
+
+// Logical CSS (statewalker/statewalker-root#914, ADR rtl-and-white-labelling decision 4): the
+// kit, the page's renderer (its styles.css too) and our fragments' client halves use logical
+// utilities and properties (`ms-`, `ps-`, `inset-s-`, `text-start`, `border-s`, `rounded-s`,
+// `paddingInlineStart`, `margin-inline-start`), never physical ones (`ml-`, `pl-`, `left-`,
+// `text-left`, `border-l`, `paddingLeft`, `margin-left`), so they follow the page's direction.
+// PHYSICAL_CSS_EXCEPTIONS lists exactly what stays physical and why; an entry no longer needed
+// fails too, so the list only shrinks.
+
+/** A physical Tailwind utility in a class string (`ml-2`, `hover:pl-4`, `-ml-3`, `text-left`,
+ * `border-l`, `rounded-tr-md`); a bare `left` or `right` (a value, not a class) is not one. */
+const PHYSICAL_UTILITY =
+  /(?<![\w./-])(?:[\w[\]&:>*@=()/.-]+:)?!?-?(?:(?:m[lr]|p[lr]|left|right|scroll-[mp][lr])-[\w./[\]%()-]+|(?:border-[lr]|rounded-(?:[lr]|[tb][lr]))(?:-[\w./[\]%()-]+)?|text-(?:left|right)|float-(?:left|right))(?![\w-])/g;
+/** A physical inline style in JSX (`paddingLeft:`, `style={{ left: … }}`). */
+const PHYSICAL_STYLE =
+  /\b(?:margin|padding|border)(?:Left|Right)\w*\s*:|style=\{\{[^}]*?\b(?:left|right)\s*:/g;
+/** A physical property in a stylesheet. */
+const PHYSICAL_PROPERTY =
+  /\b(?:margin|padding|border|scroll-margin|scroll-padding)-(?:left|right)\b|(?<![\w-])(?:left|right)\s*:|text-align\s*:\s*(?:left|right)\b|float\s*:\s*(?:left|right)\b/g;
+
+/** The physical CSS in a source (`.css` or `.ts(x)`), as `<line>: <match>`; comments skipped. */
+function physicalCss(text: string, css: boolean): string[] {
+  const found: string[] = [];
+  text.split("\n").forEach((line, i) => {
+    if (/^\s*(\/\/|\*|\/\*)/.test(line)) return;
+    const hits = css
+      ? [...line.matchAll(PHYSICAL_PROPERTY)]
+      : [...line.matchAll(PHYSICAL_UTILITY), ...line.matchAll(PHYSICAL_STYLE)];
+    for (const m of hits) found.push(`${i + 1}: ${m[0]}`);
+  });
+  return found;
+}
+
+/** Where the rule holds: the kit, the page's renderer and every fragment's client half. */
+function logicalCssSources(): string[] {
+  const walk = (dir: string): string[] =>
+    isDir(dir)
+      ? readdirSync(dir, { recursive: true, encoding: "utf8" })
+          .filter((f) => /\.(tsx?|css)$/.test(f) && !/\.test\./.test(f))
+          .filter((f) => !/(^|\/)(node_modules|dist|build)\//.test(f))
+          .map((f) => join(dir, f))
+      : [];
+  const fragments = readdirSync(join(ROOT, "fragments")).map((f) =>
+    join(ROOT, "fragments", f, "client"),
+  );
+  return [
+    join(ROOT, "packages-react/ui.view.shadcn/src"),
+    join(ROOT, "packages-react/core.workbench.view-shadcn/src"),
+    ...fragments,
+  ].flatMap(walk);
+}
+
+/** File (from the repository's root) → the physical CSS it keeps, exactly (the matches, without
+ * their lines), and why. */
+const PHYSICAL_CSS_EXCEPTIONS: Record<string, { why: string; expect: string[] }> = {
+  "packages-react/ui.view.shadcn/src/internal/components/alert-dialog.tsx": {
+    why: "centred with left-[50%] and translate-x-[-50%]: the same in either direction",
+    expect: ["left-[50%]"],
+  },
+  "packages-react/ui.view.shadcn/src/internal/components/dialog.tsx": {
+    why: "centred with left-[50%] and translate-x-[-50%]: the same in either direction",
+    expect: ["left-[50%]"],
+  },
+  "packages-react/ui.view.shadcn/src/internal/components/radio-group.tsx": {
+    why: "the dot centred with left-1/2 and -translate-x-1/2",
+    expect: ["left-1/2"],
+  },
+  "packages-react/ui.view.shadcn/src/internal/components/point-menu.tsx": {
+    why: "opens at the pointer's clientX, a physical coordinate",
+    expect: ["style={{ left:"],
+  },
+};
+
+describe("logical CSS (statewalker/statewalker-root#914)", () => {
+  it("refuses a planted physical utility, style or property, and passes their logical forms", () => {
+    expect(
+      physicalCss('<div className="ml-2 hover:pl-4 -mr-1 text-left border-l" />', false),
+    ).toEqual(["1: ml-2", "1: hover:pl-4", "1: -mr-1", "1: text-left", "1: border-l"]);
+    expect(physicalCss("<a className={cn('absolute right-0', x)} />", false)).toEqual([
+      "1: right-0",
+    ]);
+    expect(physicalCss("<div style={{ paddingLeft: 4 }} />", false)).toEqual(["1: paddingLeft:"]);
+    expect(physicalCss(".a {\n  margin-left: 1em;\n  text-align: right;\n}", true)).toEqual([
+      "2: margin-left",
+      "3: text-align: right",
+    ]);
+    expect(
+      physicalCss(
+        '<div className="ms-2 ps-4 -me-1 text-start border-s inset-e-0" style={{ paddingInlineStart: 4 }} />',
+        false,
+      ),
+    ).toEqual([]);
+    // a value that is no class: DockView's "left", a key name, a status
+    expect(physicalCss('const d = "left"; if (k === "ArrowRight") act("right");', false)).toEqual(
+      [],
+    );
+  });
+
+  it("finds no physical CSS in the kit, the page's renderer or a fragment's client half", () => {
+    const found: Record<string, string[]> = {};
+    for (const file of logicalCssSources()) {
+      const hits = physicalCss(read(file), file.endsWith(".css"));
+      if (hits.length) found[file.slice(ROOT.length + 1)] = hits;
+    }
+    // an exception names what it keeps, not where: the lines move
+    const kept = (file: string) => (found[file] ?? []).map((h) => h.replace(/^\d+: /, ""));
+    const allowed = Object.fromEntries(
+      Object.entries(PHYSICAL_CSS_EXCEPTIONS).map(([file, e]) => [file, e.expect]),
+    );
+    const unexcused = Object.fromEntries(
+      Object.entries(found).filter(([file]) => !(file in PHYSICAL_CSS_EXCEPTIONS)),
+    );
+    expect(unexcused).toEqual({});
+    expect(Object.fromEntries(Object.keys(allowed).map((f) => [f, kept(f)]))).toEqual(allowed);
+  });
+});

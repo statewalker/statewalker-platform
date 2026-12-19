@@ -13,6 +13,8 @@
 @source "../../../fragments/org.statewalker.markdown/src";
 @source "../../../fragments/org.statewalker.model-proxy/src";
 @source "../../../fragments/org.statewalker.pdf/src";
+@source "../../../fragments/org.statewalker.search/src";
+@source "../../../fragments/org.statewalker.search/client";
 @source "../../../fragments/org.statewalker.wiki/src";
 @source "../../../fragments/org.statewalker.wiki/client";
 @source "../../../fragments/system.explorer/src";

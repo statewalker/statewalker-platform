@@ -1,32 +1,132 @@
 # @statewalker/fragment.git
 
-The fragment `org.statewalker.git`: a project's history in its own `.git` on webrun-vcs, read and written as git's own layout so the git CLI and GitHub keep working with it (statewalker/statewalker-root#858, the projects ADR's decision 13).
+Git for a Project's files: status, diff, commit, log, branches, push and pull, with a history view per member, on a real `.git` that the git CLI and GitHub keep working with. It also takes checkpoints of a project in a hidden repository, one before every agent run, so what an agent wrote can be undone.
 
 ## Provides
 
-- Projects (statewalker-root#857): a command's `project` is a mount's name (`notes`) or a project's folder inside a mount, by its URI (`resource://work/apps/site`, a folder with `.project/manifest.json`, or any folder); its `.git` is at that folder, and its files are the folder's.
-- A nature, `org.statewalker.git` ("Git repository"): a project whose folder holds `.git` has it; a manifest naming it where the runtime lacks this fragment has the fragment proposed to the owner.
-- Commands, `org.statewalker.git/<local>`, each naming its `project`, exposed to agents and MCP: `init`, `status` (the branch, HEAD, the changed paths and their state), `diff` (unified text; `staged`, one `path`), `commit` (every change, or `paths`; the caller is the author unless named), `log` (`max`, `path`), `branches`, `branch-create`, `branch-delete`, `switch` (`create`), `restore` (`paths`, from the index or a `source`; `staged`).
-- Remotes, `org.statewalker.git/<local>`, also for agents and MCP: `remotes`, `remote-add`, `remote-remove`, `push` (a branch, the current one by default, to the remote's branch of that name; `force`; `token`), `pull` (fetch and merge: diverged branches are merged, as git's `--no-rebase`; `token`). Smart HTTP over the runtime's `fetch` (`https://…`), and HTTPeers (`httpeers://<peer>/<repo>`, smart HTTP over the mesh) through the `GitMesh` adapter (`./api`: `fetch`, `peerUrl`, `token`), which whatever joins the runtime to a mesh provides. A remote's URL is checked before any transport, also one written into `.git/config` by other means: only `http(s)://`, `httpeers://`, `httpeers+git://`, never a path, `file://` or ssh (403). A `token` may be `vault:<key>`, the owner's vault's secret, named only by the owner themselves (an editor's or an agent's is refused, 403).
-- `./repo`: a project's repository as a caller reaches it (`projectOf`, `accessOf`, `serial`, `openRepository`, `withRepo`), for fragments that serve or sync it (`org.statewalker.file-sync`, statewalker-root#861).
-- Checkpoints (not exposed to agents): `checkpoints` (a project's, the newest first), `checkpoint` (take one now; `taken` false when nothing changed since the last), `checkpoint-restore` (`id`: the files back as it holds them; it first takes a checkpoint of the present state, `before`, so restoring that undoes it; the history stays linear). A checkpoint is a commit of a hidden repository per project in the fragment's instance (its server half serves the instance's `sqlite` storage as webrun-files-rpc), whose working tree is the project's files and whose git directory is mounted beside them in a `CompositeFilesApi`: the project's `.git` is never touched. It leaves out `.git/`, `node_modules/` and what the project's `.gitignore` ignores.
-- Before an agent's run (the assistant's `AgentRunHooks`): a checkpoint of every mount (its whole storage, whatever projects it holds), as the runtime's own work, its message naming the user and not the prompt (every member who reads the checkpoints sees it), unless the setting `org.statewalker.git/checkpoints` (group `git`, default on) is off. Access to a project's checkpoints is decided at `resource://<project>/.statewalker-checkpoints` (`CHECKPOINTS`; no file there); restoring also needs every entry of the project writable.
-- The history view: `show` (`{ project? }`, the first project by default) opens the caller's view of a project, `historyView(user, project)` (`git-<user>-<project>`, with `params.user`, so the runtime's view hub serves it to that member alone; `params.project`), of the view type `org.statewalker.git/history`. It offers every mount and every project folder the member sees (the kernel's `Projects`, which system.files provides). When the change stream (`ProjectChanges`) touches its project's files, the view is marked `stale` and the panel reads it again as its member. Its `load` runs as the runtime and sets only the labels: its data (the changes, the selected file's diff, the history, branches, remotes and checkpoints) is read as the member through the commands, by `show` and by every action (`refresh`, `select`, `commit`, `restore`, `switch`, `branch`, `push`, `pull`, `init`, `checkpoint`, `restoreCheckpoint`, `project`), which run with the acting connection's caller; a refusal shows as `error`. Menu: View › Git.
-- A client half (`client/client.tsx`): the component `GitPanel`, drawn with the shadcn kit (`@statewalker/ui.view.shadcn`: Tabs, Table, Badge, Button, Textarea, Input, Select, ScrollArea, Alert, Card, AlertDialog to confirm a restore), and the history views' tab. Its texts are the view's `labels` (`src/texts.ts`, English), translated by the sidecar `org.statewalker.git.l10n` (de, fr, ru), as are its menu and settings.
+<!-- provides:begin (pnpm run docs) -->
+**Commands** (`org.statewalker.git/<name>`)
+
+| Command | Title | Access | Exposed to |
+| --- | --- | --- | --- |
+| `show` | Git | read |  |
+| `init` | Git: Init | write | agent, mcp |
+| `status` | Git: Status | read | agent, mcp |
+| `diff` | Git: Diff | read | agent, mcp |
+| `commit` | Git: Commit | write | agent, mcp |
+| `log` | Git: Log | read | agent, mcp |
+| `branches` | Git: Branches | read | agent, mcp |
+| `branch-create` | Git: New Branch | write | agent, mcp |
+| `branch-delete` | Git: Delete Branch | write | agent, mcp |
+| `switch` | Git: Switch Branch | write | agent, mcp |
+| `restore` | Git: Restore | write | agent, mcp |
+| `remotes` | Git: Remotes | read | agent, mcp |
+| `remote-add` | Git: Add Remote | write | agent, mcp |
+| `remote-remove` | Git: Remove Remote | write | agent, mcp |
+| `push` | Git: Push | write | agent, mcp |
+| `pull` | Git: Pull | write | agent, mcp |
+| `checkpoints` | Git: Checkpoints | read |  |
+| `checkpoint` | Git: Take a Checkpoint | write |  |
+| `checkpoint-restore` | Git: Restore a Checkpoint | write |  |
+
+**View types**
+
+`org.statewalker.git/history`
+
+**Menu items and keys**
+
+- View: Git (`show`)
+
+**Adapters and resource views**
+
+| Adapter | On | For | View |
+| --- | --- | --- | --- |
+| `org.statewalker.assistant/run-hook` | workspace | any |  |
+| `system.files/nature` | workspace | any |  |
+
+**Settings**
+
+| Setting | Default | In the settings dialog |
+| --- | --- | --- |
+| `org.statewalker.git/checkpoints` | `true` | Checkpoints (boolean, group `git`) |
+
+**Default path rules**
+
+- `resource://**/.git`: hidden for agents
+- `resource://**/.statewalker-checkpoints`: hidden for agents
+
+**Halves**
+
+- Server half (its fragment instance): `rpc`.
+- Client half (`../client/client.tsx`): the components `GitPanel`.
+
+**Requires**
+
+`system.l10n/api` (adapter), `system.files/project` (adapter), `runtime/views` (adapter)
+<!-- provides:end -->
+
+- Projects: a command's `project` is a Mount's name (`notes`) or a project's folder inside a Mount, by its URI (`resource://work/apps/site`, a folder with `.project/manifest.json`, or any folder); its `.git` is at that folder, and its files are the folder's. The repository is read and written in git's own layout by webrun-vcs.
+- A nature, "Git repository": a project whose folder holds `.git` has it; a manifest naming it where the runtime lacks this fragment has the fragment proposed to the owner.
+- The history commands each name their `project` and are exposed to agents and MCP: `status` answers the branch, HEAD and the changed paths with their state; `diff` unified text (`staged`, one `path`); `commit` every change, or `paths` (the caller is the author unless named); `log` (`max`, `path`); `restore` puts `paths` back from the index or a `source` (`staged`); `switch` (`create`) and the branch commands.
+- Remotes: `push` (a branch, the current one by default, to the remote's branch of that name; `force`; `token`) and `pull` (fetch and merge: diverged branches are merged, as git's `--no-rebase`; `token`). Smart HTTP over the runtime's `fetch` (`https://…`), and HTTPeers (`httpeers://<peer>/<repo>`) through the `GitMesh` adapter (`./api`: `fetch`, `peerUrl`, `token`), which whatever joins the runtime to a mesh provides (`org.statewalker.file-sync`). A remote's URL is checked before any transport, also one written into `.git/config` by other means: only `http(s)://`, `httpeers://`, `httpeers+git://`, never a path, `file://` or ssh (403). A `token` may be `vault:<key>`, the owner's vault's secret, named only by the owner themselves (an editor's or an agent's is refused, 403).
 - Access: a command reaches `<project>/.git` as the caller may (read for `status`, `diff`, `log`, `branches`; write for the others), so a hidden `.git` answers 404 and a read-only one 403. What it reports is only what the caller sees. A change to the working tree or the index (`commit`, `switch`, `restore`) is refused (403) while the project holds an entry the caller may not write.
-- Default path rules: `resource://**/.git` and `resource://**/.statewalker-checkpoints` hidden for agents (`agent: true`). The owner grants an agent `.git` with a rule for agents (`{ path: "resource://p/.git", mode: "read", agent: true }`).
+- Default path rules: `resource://**/.git` and `resource://**/.statewalker-checkpoints` hidden for agents only. The owner grants an agent `.git` with a rule for agents (`{ path: "resource://p/.git", mode: "read", agent: true }`).
+- Checkpoints (not exposed to agents): `checkpoints` lists a project's, the newest first; `checkpoint` takes one now (`taken` false when nothing changed since the last); `checkpoint-restore` (`id`) puts the files back as it holds them, first taking a checkpoint of the present state (`before`), so restoring that undoes it. A checkpoint is a commit of a hidden repository per project in the fragment's instance (its `sqlite` storage), whose working tree is the project's files: the project's `.git` is never touched. It leaves out `.git/`, `node_modules/` and what the project's `.gitignore` ignores. Access to a project's checkpoints is decided at `<project>/.statewalker-checkpoints` (`CHECKPOINTS`; no file there); restoring also needs every entry of the project writable.
+- Before an agent's run (the assistant's `AgentRunHooks`): a checkpoint of every Mount, as the runtime's own work, its message naming the user and not the prompt, unless the setting `org.statewalker.git/checkpoints` is off.
+- The history view: `show` (`{ project? }`, the first project by default; View › Git) opens the caller's own view of a project, `historyView(user, project)`, served to that member alone. It offers every Mount and project folder the member sees. Its data (the changes, the selected file's diff, the history, branches, remotes and checkpoints) is read as the member through the commands, by `show` and by every action (refresh, select, commit, restore, switch, branch, push, pull, init, checkpoint, restore a checkpoint, project); a refusal shows as `error`. When `ProjectChanges` touches its project's files, the view is marked `stale` and the panel reads it again as its member.
+- `./repo`: a project's repository as a caller reaches it (`projectOf`, `accessOf`, `serial`, `openRepository`, `withRepo`), for fragments that serve or sync it (`org.statewalker.file-sync`).
+- The client half draws the panel (`GitPanel`, with the shadcn kit; a restore is confirmed first) and the views' tab. Its texts, menu and settings are translated by the sidecar `org.statewalker.git.l10n` (de, fr, ru).
 
 ## Requires
 
+- `@statewalker/system.files` (`ProjectFiles`: each Mount's FilesApi; `ProjectChanges`, `Nature`), `@statewalker/core.kernel` (`Projects`), `@statewalker/system.l10n` (`L10n`), the runtime's `Views`.
 - Optionally `GitMesh`, for HTTPeers remotes; `@statewalker/fragment.assistant/api` (`AgentRunHooks`) for the checkpoints before agent runs, which hold with any fragment that runs them.
-- `@statewalker/system.files` (`ProjectFiles`: each mount's FilesApi; `ProjectChanges`, `Nature`), `@statewalker/core.kernel` (`Projects`), `@statewalker/system.l10n` (`L10n`), the runtime's `Views`: the tokens in its `requires`.
+- `@statewalker/core.access` (`AuthError`), `@statewalker/webrun-files-composite`, `@statewalker/webrun-files-rpc`, webrun-vcs (`@statewalker/vcs-commands`, `@statewalker/vcs-store-files`, `@statewalker/vcs-transport`, `@statewalker/vcs-transport-httpeers`).
 - For the client half: `@statewalker/core.workbench.view-shadcn` (`useModel`, `runOn`), `@statewalker/ui.view.shadcn`, React.
-- `@statewalker/core.kernel`, `@statewalker/core.access` (`AuthError`), `@statewalker/webrun-files-composite`, `@statewalker/webrun-files-rpc`, webrun-vcs (`@statewalker/vcs-commands`, `@statewalker/vcs-store-files`, `@statewalker/vcs-transport`, `@statewalker/vcs-transport-httpeers`).
 
 ## Use
 
-An application lists it beside `system.files`; the commands take the project's name. Agents call `org_statewalker_git__status` once the owner grants them `.git`.
+```ts
+import { testApplication } from "@statewalker/core.host.node/testing";
+import git from "@statewalker/fragment.git";
+import { Commit, GetStatus, Init, Log } from "@statewalker/fragment.git/api";
+import files from "@statewalker/system.files";
+import { WriteFile } from "@statewalker/system.files/api";
+import l10n from "@statewalker/system.l10n";
+import workbench from "@statewalker/system.workbench";
+
+const app = await testApplication([l10n, workbench, files, git]);
+await app.run(Init, { project: "notes" }); // { created: true }
+await app.run(WriteFile, { uri: "resource://notes/a.md", text: "# A\n" });
+await app.run(GetStatus, { project: "notes" }); // { branch: "main", clean: false, entries: [{ path: "a.md", state: "untracked" }] }
+await app.run(Commit, { project: "notes", message: "First" }); // { id: "1088c4c…" }
+await app.run(Log, { project: "notes" }); // { commits: [{ message: "First\n", author: "test", … }] }
+```
+
+An application includes it by listing `org.statewalker.git` in `Application.fragments`, beside `system.files`. Agents call `org_statewalker_git__status` once the owner grants them `.git`.
 
 ## Test
 
-`tests/app.ts` is the fragment's test application: this fragment and what it requires (`system.l10n`, `system.workbench`, `system.files`) in the Node host, driven through the runtime's command API at the edge as alice (the owner), bob (an editor), carol (a viewer) and alice's agent. `tests/history.test.ts`: a repository made by the git CLI round-trips (status, diff and log read it; a commit, branches, switch and restore through the runtime are the CLI's history, `git fsck --strict` holds, and back); a repository the fragment makes in a project the runtime stores; access (an agent's 404 until granted, a member's hidden paths, a viewer). `tests/remotes.test.ts`: push and pull over smart HTTP against the git CLI's own `http-backend` (`tests/http-backend.ts`), a token the server asks for, remotes the CLI sees, and remotes on the host's files refused. `tests/mesh.test.ts`: push and pull over HTTPeers through a stand-in `GitMesh` to a peer serving webrun-vcs' `meshGitHandler` (a member's token may not push to main; no mesh, no reach). `tests/checkpoints.test.ts`: checkpoints taken, listed and restored (files made since removed, ignored files kept, the restore undone), the project's `.git` untouched as the CLI sees it, a project the runtime stores; an agent's run through the assistant preceded by a checkpoint whose restore undoes what the agent wrote, none with the setting off, and an agent reaching neither `.git` nor the checkpoints, directly or through its tools. `tests/projects.test.ts`: a project folder inside a mount, by its URI (its own `.git`, commit and log, a checkpoint of the folder only), the git nature detected, the history view listing the folders and going stale when its project's files change. `tests/views.test.ts`: a member's history view, theirs alone, filled as them (a path hidden from them is missing), its actions run as them (bob's commit refused, alice's seen by the CLI); a project with no repository (a checkpoint, then init). `tests/client.test.tsx` (jsdom): the client half registers `GitPanel` and the tab; the panel draws the changes, the diff and the labels, and its buttons run the view's actions. Hosts: the tests above run the test application in the Node host; `tests/workerd.test.ts` bundles it as a Worker (`tests/hosts/entry-workerd.ts`, Rolldown, packages resolved as a browser does) and runs it under `workerd serve` with Durable Objects on disk, driven over HTTP: a repository in a project the runtime stores (`sqlite`), its history and branches, checkpoints in the fragment's own Durable Object, a push through workerd's fetch to the git CLI's server, an agent's 404. `tests/browser.test.ts` runs the fragment's repository code (`tests/hosts/entry-browser.ts`) in a headless Chromium page over an in-memory FilesApi, with a checkpoints repository beside it, and hands the page's `.git` to the git CLI, which reads the same history (`fsck --strict`). Chromium: `$CHROME`, else Chrome, else Playwright's own. `tests/l10n.test.ts`: the sidecar has every key in each language. `tests/contract.test.ts`: the fragment and its api. `pnpm test`.
+`tests/app.ts` is the fragment's test application: this fragment, `system.l10n`, `system.workbench` and `system.files` in the Node host, driven through the edge as alice (the owner), bob (an editor), carol (a viewer) and alice's agent.
+
+- `tests/history.test.ts`: a repository made by the git CLI round-trips (status, diff and log read it; a commit, branches, switch and restore through the runtime are the CLI's history, `git fsck --strict` holds); a repository the fragment makes in a project the runtime stores; a project that is no repository says so; access (an agent's 404 until granted, a member's hidden paths, a viewer).
+- `tests/remotes.test.ts`: push and pull over smart HTTP against the git CLI's own `http-backend` (`tests/http-backend.ts`); a token the server asks for; remotes the CLI sees; remotes on the host's files refused; a vault secret as a token is the owner's alone.
+- `tests/mesh.test.ts`: push and pull over HTTPeers through a stand-in `GitMesh` to a peer serving webrun-vcs' `meshGitHandler`; a member's token may not push to main; no mesh, no reach; diverged branches merged; a first pull's files on the change stream.
+- `tests/checkpoints.test.ts`: checkpoints taken, listed and restored (files made since removed, ignored files kept, the restore undone), the project's `.git` untouched as the CLI sees it; an agent's run through the assistant preceded by a checkpoint whose restore undoes what the agent wrote, none with the setting off; an agent reaching neither `.git` nor the checkpoints, directly or through its tools.
+- `tests/projects.test.ts`: a project folder inside a Mount, by its URI (its own `.git`, commit and log, a checkpoint of the folder only); the git nature; the history view listing the folders and going stale when its project's files change.
+- `tests/views.test.ts`: a member's history view, theirs alone, filled as them, its actions run as them (bob's commit refused, alice's seen by the CLI); a project with no repository (a checkpoint, then init).
+- `tests/client.test.tsx` (jsdom): `GitPanel` and the tab; the changes, the diff and the labels drawn; its buttons run the view's actions.
+- `tests/workerd.test.ts`: the test application bundled as a Worker under `workerd serve`, Durable Objects on disk: a repository in a project the runtime stores, its history and branches, checkpoints, a push through workerd's fetch to the git CLI's server, an agent's 404.
+- `tests/browser.test.ts`: the repository code in a headless Chromium page over an in-memory FilesApi, with a checkpoints repository beside it; the git CLI reads the page's `.git` (`fsck --strict`). Chromium: `$CHROME`, else Chrome, else Playwright's own.
+- `tests/l10n.test.ts`: the sidecar has every key in each language. `tests/contract.test.ts`: the fragment and its api, its default rules, `./repo`.
+
+`pnpm test`.
+
+## Layer
+
+<!-- layer:begin (pnpm run docs) -->
+**Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
+
+- Builds on: [`core.access`](../../packages/core.access), [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench), [`ui.view.shadcn`](../../packages-react/ui.view.shadcn).
+- Used by: [`org.statewalker.file-sync`](../org.statewalker.file-sync), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync).
+<!-- layer:end -->

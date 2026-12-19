@@ -5,17 +5,19 @@
 // projection (`readRun`, `readRuns`, `openRequests`, statewalker-root#784). An act returns once
 // what it changed is written, so the views read again see it.
 
-import { defineServer, type FragmentLink, type Principal } from "@statewalker/core.kernel";
+import { defineServer, type FragmentLink, type Kv, type Principal } from "@statewalker/core.kernel";
 import {
   type ActorApi,
   type AnswerWrite,
   applyDebuggerEffect,
+  bindActor,
   type DebuggerModels,
   type DebuggerPanel,
   type DebuggerRead,
   type DebuggerTarget,
   debuggerAction,
   formatRunFolderUri,
+  type HistoryEntry,
   loadBundle,
   openRequests,
   parametersFrom,
@@ -30,8 +32,10 @@ import {
   startForm,
   webrunVcs,
 } from "@statewalker/fsm.process";
+import { type AgentStepAnswer, answerStep, useAgents } from "./agents.js";
 import type { LibraryProcess } from "./api.js";
 import {
+  addressedTo,
   type EngineHost,
   engineOf,
   grants,
@@ -41,6 +45,81 @@ import {
   useLibrary,
 } from "./engine.js";
 import { LIBRARIES } from "./library/index.js";
+
+/** The event the instance sends its app runtime (`ctx.emit`) when its runs moved by themselves
+ * (a timer): the runtime half reads them again. */
+export const RUNS_MOVED = { type: "runs-moved" } as const;
+
+/** A run as the Jobs views list it (jobs.ts). */
+export type RunJob = {
+  run: string;
+  process: string;
+  owner: string;
+  status: RunInfo["status"];
+  startedAt?: number;
+  endedAt?: number;
+  agent?: string;
+  /** It has an open request (statewalker-platform#461): it waits on a person's answer. */
+  waitsOn?: "request";
+};
+
+/** A run's log as a job's: its history entries, numbered from 1, and the last one's number. */
+export type JobLog = { log: { stamp: number; at: number; text: string }[]; stamp: number };
+
+/** An open request of a live run, as the runtime half opens its view and tells its addressee
+ * (requests.ts): its run, the run's process and owner (the addressee), and the request. */
+export type AddressedRequest = {
+  run: string;
+  process: string;
+  owner: string;
+  instance: string;
+  key: string;
+  visit: number;
+  kind: string;
+  message: string;
+};
+
+/** The open requests already told to their addressees, in the instance's kv: each told once,
+ * whenever the runtime half first hears of it (an act, or this instance's alarm). */
+const TOLD = "requests-told";
+const toldKey = (q: AddressedRequest) => `${q.run}/${q.instance}/${q.key}/${q.visit}`;
+
+/** Where the agent that started a run is kept, in the instance's kv. */
+const agentKey = (run: string) => `job-agent/${run}`;
+
+const runJob = (kv: Kv, r: RunInfo, requests = 0): RunJob => {
+  const agent = kv.get<string>(agentKey(r.run));
+  return {
+    run: r.run,
+    process: r.process,
+    owner: r.owner.id,
+    status: r.status,
+    ...(r.startedAt !== undefined ? { startedAt: r.startedAt } : {}),
+    ...(r.endedAt !== undefined ? { endedAt: r.endedAt } : {}),
+    ...(agent ? { agent } : {}),
+    ...(r.live && requests > 0 ? { waitsOn: "request" as const } : {}),
+  };
+};
+
+/** How many open requests live run `r` has (the runtime's own read: who may see the run is the
+ * caller's read of it). */
+const openCount = async (api: ActorApi, r: RunInfo) =>
+  r.live ? (await openRequests(api, r.run).catch(() => [])).length : 0;
+
+/** A history entry as one line, as the debugger's History panel shows it: its type, its
+ * instance, and its event or state. */
+export const logLine = (e: HistoryEntry) => {
+  const x = e as { event?: string; state?: string };
+  return `${e.type} ${e.instance} ${x.event ?? x.state ?? ""}`.trim();
+};
+
+/** The time a history entry's stamp was taken at (`20261210T081608123Z-000000`). */
+const stampTime = (stamp: string): number | undefined => {
+  const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(\d{3})Z/.exec(stamp);
+  if (!m) return undefined;
+  const [y, mo, d, h, mi, sec, ms] = m.slice(1).map(Number) as number[];
+  return Date.UTC(y as number, (mo as number) - 1, d, h, mi, sec, ms);
+};
 
 /** How many members of a group the run tree shows at a time, and the timeline's tracks. */
 const GROUP_PAGE = 50;
@@ -182,15 +261,23 @@ async function checkFixture(fixture: RunFixture, exists: (id: string) => Promise
   };
 }
 
+/** The run's open requests `who` sees: all of them for its owner, the requests' addressee, or
+ * an admin; none for anyone else (#788). */
+async function requestsOf(api: ActorApi, who: Principal, run: string) {
+  if (!addressedTo(who, (await api.run(run)).owner.id)) return [];
+  return openRequests(api, run);
+}
+
 /** Answers the run's open request `key` with `write`, as the caller. */
 async function respond(
   api: ActorApi,
+  who: Principal,
   run: string,
   key: string,
   write: (kind: string) => AnswerWrite,
   of?: string,
 ): Promise<void> {
-  const request = (await openRequests(api, run)).find(
+  const request = (await requestsOf(api, who, run)).find(
     (q) => q.key === key && (of === undefined || q.instance === of),
   );
   if (!request) throw new RangeError(`No request ${key}`);
@@ -202,6 +289,12 @@ export const server = defineServer({
   /** Runs the library set `set` (the app runtime's `library` setting, told once per workspace by
    * link.ts). */
   useLibrary: (ctx, set: string) => useLibrary(ctx, set),
+  /** Runs the agent states nothing binds on `name` (the app runtime's `agents` setting, told once
+   * per workspace by link.ts): `scripted` or `model` (agents.ts). */
+  useAgents: (ctx, name: string) => useAgents(ctx, name),
+  /** The runtime half's answer to an agent's step (agents.ts, model.ts): true when a call was
+   * waiting for it. */
+  agentStep: (ctx, id: string, answer: AgentStepAnswer) => answerStep(ctx, id, answer),
   processes: async (ctx, who: Principal) => {
     const host = await engineOf(ctx);
     return library(host.as(who), host.library);
@@ -221,16 +314,82 @@ export const server = defineServer({
       return v === "" ? undefined : v;
     });
     const started = await api.start({ process: found.hash, parameters, runId: host.nextRun() });
+    // the agent that started it for its user, when one did: its mark as a job (jobs.ts)
+    if (who.agent) ctx.kv.put(agentKey(started.run), String(who.agent));
     await host.settle(started.run);
     return api.run(started.run);
+  },
+  /** Every run as a job (jobs.ts): its process, owner, status and times, and the agent that
+   * started it; read as `who` (the runtime's own work without). */
+  jobRuns: async (ctx, who?: Principal): Promise<RunJob[]> => {
+    const host = await engineOf(ctx);
+    const runs = who ? await host.as(who).runs() : await host.api.runs(HOST);
+    const own = bindActor(host.api, HOST);
+    return Promise.all(runs.map(async (r) => runJob(ctx.kv, r, await openCount(own, r))));
+  },
+  /** One run as a job, as `who` reads it (`run.read`): with its log, the run's history entries
+   * after the `since`-th, each one line as the debugger's History panel lists it. */
+  jobRun: async (ctx, who: Principal, run: string, since = 0): Promise<RunJob & JobLog> => {
+    const host = await engineOf(ctx);
+    const api = host.as(who);
+    const info = await api.run(run);
+    const entries: HistoryEntry[] = [];
+    for (let at: string | undefined; ; ) {
+      const page = await api.history(run, { ...(at ? { since: at } : {}), limit: 500 });
+      entries.push(...page.entries);
+      if (!page.next || page.entries.length === 0) break;
+      at = page.next;
+    }
+    const from = Math.max(0, Number(since) || 0);
+    return {
+      ...runJob(ctx.kv, info, await openCount(bindActor(host.api, HOST), info)),
+      log: entries.slice(from).map((e, i) => ({
+        stamp: from + i + 1,
+        at: stampTime(e.stamp) ?? info.startedAt ?? 0,
+        text: logLine(e),
+      })),
+      stamp: entries.length,
+    };
+  },
+  /** Every open request of the live runs (the runtime's own work: the runtime half opens each as
+   * its addressee's view, requests.ts), and those not told yet (`fresh`), now marked told. */
+  requests: async (ctx): Promise<{ open: AddressedRequest[]; fresh: AddressedRequest[] }> => {
+    const host = await engineOf(ctx);
+    const api = bindActor(host.api, HOST);
+    const open: AddressedRequest[] = [];
+    for (const r of await host.api.runs(HOST)) {
+      if (!r.live) continue;
+      for (const q of await openRequests(api, r.run).catch(() => []))
+        open.push({
+          run: r.run,
+          process: r.process,
+          owner: r.owner.id,
+          instance: q.instance,
+          key: q.key,
+          visit: q.visit,
+          kind: q.kind,
+          message: q.message,
+        });
+    }
+    const told = new Set(ctx.kv.get<string[]>(TOLD) ?? []);
+    const fresh = open.filter((q) => !told.has(toldKey(q)));
+    // kept for the open ones alone: an answered request is not told again
+    ctx.kv.put(
+      TOLD,
+      open.map((q) => toldKey(q)),
+    );
+    return { open, fresh };
   },
   /** The process `run` is of (undefined: no such run): the runtime half names a run by it for
    * the runtime's path rules (members.ts). */
   processOf: async (ctx, run: string): Promise<string | undefined> =>
     (await (await engineOf(ctx)).api.run(HOST, run).catch(() => undefined))?.process,
+  /** The runs `who` reads, each with the open requests addressed to them (none of another
+   * member's, but for an admin). */
   runs: async (ctx, who: Principal) =>
-    (await readRuns((await engineOf(ctx)).as(who), { runsPage: Number.MAX_SAFE_INTEGER })).model
-      .runs,
+    (
+      await readRuns((await engineOf(ctx)).as(who), { runsPage: Number.MAX_SAFE_INTEGER })
+    ).model.runs.map((r) => (addressedTo(who, r.owner.id) ? r : { ...r, requests: [] })),
   /** One run as its view shows it: the engine's projection, each open request with what its form
    * needs (its answer's schema, a choice's options, a files request's limits), and the files its
    * states show (`ctx.show`), to preview. */
@@ -265,7 +424,9 @@ export const server = defineServer({
     );
     return {
       ...model,
-      requests: model.requests.map((q) => ({ ...q, ...forms.get(`${q.instance}/${q.key}`) })),
+      requests: addressedTo(who, model.run.owner.id)
+        ? model.requests.map((q) => ({ ...q, ...forms.get(`${q.instance}/${q.key}`) }))
+        : [],
       shown,
     };
   },
@@ -280,7 +441,7 @@ export const server = defineServer({
   ) => {
     const host = await engineOf(ctx);
     const api = host.as(who);
-    await respond(api, run, key, (kind) => accept(kind, value), instance);
+    await respond(api, who, run, key, (kind) => accept(kind, value), instance);
     await host.settle(run);
     return api.run(run);
   },
@@ -295,7 +456,14 @@ export const server = defineServer({
     const host = await engineOf(ctx);
     const api = host.as(who);
     if (!reason.trim()) throw new RangeError("A decline needs a reason");
-    await respond(api, run, key, () => ({ action: "decline", reason: reason.trim() }), instance);
+    await respond(
+      api,
+      who,
+      run,
+      key,
+      () => ({ action: "decline", reason: reason.trim() }),
+      instance,
+    );
     await host.settle(run);
     return api.run(run);
   },
@@ -312,7 +480,7 @@ export const server = defineServer({
   ) => {
     const host = await engineOf(ctx);
     const api = host.as(who);
-    const request = (await openRequests(api, run)).find(
+    const request = (await requestsOf(api, who, run)).find(
       (q) => q.key === key && (of === undefined || q.instance === of),
     );
     if (!request) throw new RangeError(`No request ${key}`);
@@ -472,8 +640,13 @@ export const server = defineServer({
     if (effect.started) await host.settle(effect.started);
     return { started: effect.started ?? null };
   },
-  /** The instance's alarm (`ctx.alarm`): a sleeping run's timer came due. */
-  alarm: async (ctx) => (await engineOf(ctx)).wake(),
+  /** The instance's alarm (`ctx.alarm`): a sleeping run's timer came due. What it moved (a run
+   * ended, a request opened) is told to the app runtime, which nobody may be calling now: its
+   * runtime half reads the runs again (requests.ts, jobs.ts; statewalker-platform#454). */
+  alarm: async (ctx) => {
+    await (await engineOf(ctx)).wake();
+    ctx.emit(RUNS_MOVED);
+  },
 });
 
 export type Link = FragmentLink<typeof server>;

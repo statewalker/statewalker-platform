@@ -2,9 +2,9 @@
 // fragment's Worker serves only its own fragment's instances.
 
 import { DatabaseSync } from "node:sqlite";
-import { defineFragment, newCatalog } from "@statewalker/core.kernel";
+import { defineFragment, newCatalog, workflowBindingOf } from "@statewalker/core.kernel";
 import { expect, test } from "vitest";
-import { cloudflareConfig, runtimeOf } from "../src/index.js";
+import { catalogWorkflows, cloudflareConfig, runtimeOf, workerdConfig } from "../src/index.js";
 import { fragmentWorker, runtimeWorker } from "../src/workers.js";
 
 const notes = defineFragment({ id: "org.example.notes", version: "1.0.0", contributes: () => [] });
@@ -119,4 +119,81 @@ test("the Cloudflare configuration binds a Worker Loader only on the Worker of a
   expect(of(builder.id)?.worker_loaders).toEqual([{ binding: "LOADER" }]);
   expect(of(plain.id)?.worker_loaders).toBeUndefined();
   expect(config.runtime.worker_loaders).toBeUndefined();
+});
+
+// Workflows on Cloudflare (statewalker/statewalker-root#877, #879): a fragment's Workflows run in
+// its own Worker, which exports a class for each (`fragmentWorker(f).workflows`), so that Worker
+// declares them; each name carries the deployment's prefix, as Workflow names are an account's.
+class Export {
+  async run() {
+    return "done";
+  }
+}
+
+test("the Cloudflare configurations declare a fragment's Workflows in its Worker", () => {
+  const exporter = defineFragment({
+    id: "org.example.export",
+    version: "1.0.0",
+    bindings: { workflows: [{ name: "export", class: Export }] },
+    server: { ping: () => "pong" },
+    contributes: () => [],
+  });
+  const config = cloudflareConfig(newCatalog([], [notes, exporter]), {
+    prefix: "pm",
+    compatibilityDate: "2026-11-01",
+  });
+  expect(config.fragments.find((f) => f.id === exporter.id)?.config.workflows).toEqual([
+    {
+      binding: workflowBindingOf(exporter.id, "export"),
+      name: "pm-org-example-export--export",
+      class_name: "FragmentWorkflow__org_example_export__export",
+    },
+  ]);
+  expect(config.runtime.workflows).toBeUndefined();
+  // a fragment with no Worker (no server half) has nowhere to run them
+  const serverless = defineFragment({
+    id: "org.example.serverless",
+    version: "1.0.0",
+    bindings: { workflows: [{ name: "x", class: Export }] },
+  });
+  expect(() =>
+    cloudflareConfig(newCatalog([], [serverless]), {
+      prefix: "pm",
+      compatibilityDate: "2026-11-01",
+    }),
+  ).toThrow(/no Worker/);
+});
+
+test("on workerd, the catalog's Workflows run in the app runtime's Worker", () => {
+  const exporter = defineFragment({
+    id: "org.example.export",
+    version: "1.0.0",
+    bindings: { workflows: [{ name: "export", class: Export }] },
+  });
+  expect(catalogWorkflows(newCatalog([], [notes, exporter]))).toEqual([
+    {
+      binding: workflowBindingOf(exporter.id, "export"),
+      name: "org-example-export--export",
+      className: "FragmentWorkflow__org_example_export__export",
+    },
+  ]);
+  const className = "FragmentWorkflow__org_example_export__export";
+  expect(Object.keys(runtimeWorker(newCatalog([], [exporter])).workflows)).toEqual([className]);
+  expect(Object.keys(fragmentWorker(exporter).workflows)).toEqual([className]);
+});
+
+test("the local workerd configuration binds a Worker Loader as LOADER only when asked, and serves it experimentally", () => {
+  const base = {
+    name: "app",
+    modules: [{ name: "worker.js" }],
+    compatibilityDate: "2026-11-01",
+    address: "127.0.0.1:8799",
+    data: "/tmp/data",
+  };
+  const plain = workerdConfig(base);
+  expect(plain.capnp).not.toContain("workerLoader");
+  expect(plain.args("c.capnp")).toEqual(["serve", "c.capnp"]);
+  const loading = workerdConfig({ ...base, loader: true });
+  expect(loading.capnp).toContain(`(name = "LOADER", workerLoader = ())`);
+  expect(loading.args("c.capnp")).toEqual(["serve", "c.capnp", "--experimental"]);
 });

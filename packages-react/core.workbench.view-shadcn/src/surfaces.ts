@@ -3,6 +3,22 @@
 // names no fragment's views (statewalker/statewalker-root#836, ADR minimal-core).
 
 import type { PageItem, PageTranslate, SurfaceInfo } from "@statewalker/core.kernel/client";
+import { connectionViewOf } from "@statewalker/core.kernel/views";
+
+/** Whether `id` is this page's own connection view (`<view>@<client>`: its state of a view it
+ * shows, the explorer's window of rows; statewalker/statewalker-root#909): its view is a surface
+ * the page has (`has`), and its client is this page's id (`clientId`), alone or under its user
+ * (`<user>/<clientId>`). Such a surface is read by its view's components, never a panel. An id
+ * that merely holds an `@` (an editor of `logo@2x.png`) is not one. */
+export function isOwnConnectionView(
+  id: string,
+  clientId: string,
+  has: (surfaceId: string) => boolean,
+): boolean {
+  const view = connectionViewOf(id);
+  if (!view || !clientId || !has(view.of)) return false;
+  return view.client === clientId || view.client.endsWith(`/${clientId}`);
+}
 
 const surfaces: SurfaceInfo[] = [];
 const items = new Map<string, PageItem[]>();

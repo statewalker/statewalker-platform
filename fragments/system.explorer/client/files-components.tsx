@@ -12,9 +12,10 @@
 //                select several, double click or Enter to open, Backspace to go up, drag and drop
 //
 // Source: statewalker-platform packages/files.view.react (FilesTree, FilePanel), as apps/files
-// shows them. Simplified: no keyboard navigation
-// in the tree, no column resizing.
+// shows them. The tree is the kit's Tree (statewalker-platform#208) in its focus="tree" mode: the
+// runtime holds the whole tree, its keys and its rows' states. No column resizing.
 
+import { connectionViewOf } from "@statewalker/core.kernel/views";
 import { grantFolder, pageStorages, run } from "@statewalker/core.page.browser";
 import {
   dragProps,
@@ -32,6 +33,8 @@ import {
   fileIconName,
   Icon,
   Input,
+  inlineKey,
+  TreeItem as KitTreeItem,
   PointMenu,
   type PointMenuEntry,
   Select,
@@ -39,9 +42,10 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Tree,
 } from "@statewalker/ui.view.shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Refresh } from "../src/api.js";
 import { mountBrowserStorage, mountLocalFolder } from "./page-storages.js";
 import { type LongPress, longPress } from "./touch.js";
@@ -62,19 +66,33 @@ function scrollParent(el: HTMLElement): HTMLElement {
   return document.scrollingElement as HTMLElement;
 }
 
+/** This connection's own view of `surfaceId` (its window of rows, statewalker/statewalker-root#909),
+ * once its first scroll opened it: the page is sent only its own. */
+function useOwnView(client: ComponentProps["client"], surfaceId: string): string | undefined {
+  return useSyncExternalStore(
+    (changed) => client.onChange(() => changed()),
+    () => client.surfaceIds().find((id) => connectionViewOf(id)?.of === surfaceId),
+  );
+}
+
 /** The explorer: a breadcrumb (each folder's dropdown lists the folders beside it), the switch
  * between tree and list, and the rows: a list as tall as the whole tree, in its panel's scroll,
  * drawing only the rows the panel shows. The runtime sends a window of rows (`/rows` from
- * `/offset`, of `/total`); when the visible part leaves it, the tree asks for another (`scroll`).
+ * `/offset`, of `/total`): first the explorer's own, the same for every tab; when the visible
+ * part leaves it, the tree asks for another (`scroll`), which opens this connection's own window
+ * (`<explorer>@<client>`, a connection view) and moves it from then on, so two tabs scroll apart.
  * The cursor (the runtime's `/selected`) is scrolled into view when it moves. Keys go to the
  * runtime as actions (it holds the whole tree): arrows move, Shift extends, Space toggles, Enter
  * opens, Left and Right close and open (in the list: up and in), F2 renames in place. */
 export function FilesTree(p: ComponentProps) {
   const { client, surfaceId } = p;
   const model = useModel(client, surfaceId);
-  const rows: Json[] = model.rows ?? [];
+  const own = useOwnView(client, surfaceId);
+  const mine = useModel(client, own ?? surfaceId);
+  const held = own ? mine : model;
+  const rows: Json[] = held.rows ?? [];
   const total = Number(model.total ?? rows.length);
-  const offset = Number(model.offset ?? 0);
+  const offset = Number(held.offset ?? 0);
   const selectedIndex = Number(model.selectedIndex ?? -1);
   const list = model.mode === "list";
   const labels = model.labels ?? {};
@@ -121,11 +139,13 @@ export function FilesTree(p: ComponentProps) {
     if (need.from >= offset && need.to <= offset + rows.length) return;
     const start = Math.max(0, shown.first - OVERSCAN.ask);
     const count = shown.last - shown.first + 2 * OVERSCAN.ask;
-    const key = `${start}:${count}`;
+    // where it asks is part of the key: when its own window goes (a reconnect), the explorer
+    // is asked again for the same rows
+    const key = `${own ?? surfaceId}:${start}:${count}`;
     if (asked.current === key) return;
     asked.current = key;
-    runOn(client, surfaceId, "scroll", { start, count });
-  }, [shown, offset, rows.length, total, client, surfaceId]);
+    runOn(client, own ?? surfaceId, "scroll", { start, count });
+  }, [shown, offset, rows.length, total, client, surfaceId, own]);
 
   // The cursor, moved by a key or from elsewhere (Reveal, a new file), scrolls into view.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when the cursor moves
@@ -143,7 +163,8 @@ export function FilesTree(p: ComponentProps) {
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (editing || e.altKey) return;
     const mod = e.ctrlKey || e.metaKey;
-    const k = e.key;
+    // Left and Right swap under right-to-left (statewalker-root#914)
+    const k = inlineKey(e.key, e.currentTarget);
     if (k === "ArrowDown" || k === "ArrowUp")
       act("move", { by: k === "ArrowDown" ? 1 : -1, extend: e.shiftKey });
     else if (k === "PageDown" || k === "PageUp")
@@ -173,7 +194,7 @@ export function FilesTree(p: ComponentProps) {
           label={str(labels.breadcrumb)}
           go={(uri) => act("go", { uri })}
         />
-        <div className="ml-auto flex shrink-0 rounded-md border p-0.5">
+        <div className="ms-auto flex shrink-0 rounded-md border p-0.5">
           {(["tree", "list"] as const).map((m) => (
             <button
               key={m}
@@ -192,12 +213,11 @@ export function FilesTree(p: ComponentProps) {
           ))}
         </div>
       </div>
-      <div
+      <Tree
         ref={box}
-        role="tree"
-        tabIndex={0}
+        focus="tree"
+        selectionMode="multiple"
         aria-label={t("explorer.tree", "Files")}
-        aria-multiselectable
         data-total={total}
         data-mode={list ? "list" : "tree"}
         onKeyDown={onKeyDown}
@@ -232,7 +252,7 @@ export function FilesTree(p: ComponentProps) {
           <p className="py-1 text-xs text-muted-foreground">{str(model.labels?.empty)}</p>
         ) : null}
         {menu.element}
-      </div>
+      </Tree>
     </div>
   );
 }
@@ -363,8 +383,8 @@ function TreeItem({
   if (kind === "error")
     return (
       <p
-        className="flex h-full items-center gap-1.5 pr-2 text-xs text-destructive"
-        style={{ paddingLeft: `${0.5 + depth * 0.875}rem` }}
+        className="flex h-full items-center gap-1.5 pe-2 text-xs text-destructive"
+        style={{ paddingInlineStart: `${0.5 + depth * 0.875}rem` }}
         role="alert"
         title={str(row.name)}
       >
@@ -381,10 +401,13 @@ function TreeItem({
     onMenu({ clientX: r.right - 8, clientY: r.bottom, preventDefault: () => {} }, uri, kind);
   };
   return (
-    // biome-ignore lint/a11y/useFocusableInteractive: the tree takes the focus and the keys
-    // biome-ignore lint/a11y/useKeyWithClickEvents: the tree's keys act on the cursor's row
-    <div
-      role="treeitem"
+    // the tree takes the focus and the keys; its keys act on the cursor's row
+    <KitTreeItem
+      value={uri}
+      level={depth + 1}
+      expandable={folder && !list}
+      expanded={row.expanded === true}
+      selected={selected}
       data-uri={uri}
       data-kind={kind}
       onClick={(e) => {
@@ -404,19 +427,16 @@ function TreeItem({
       {...(row.root || kind === "up" ? {} : dragProps(() => [uri]))}
       {...drop.props}
       aria-current={cursor || undefined}
-      aria-selected={selected}
-      aria-expanded={folder && !list ? row.expanded === true : undefined}
-      aria-level={depth + 1}
       title={row.detail ? `${str(row.name)} ${str(row.detail)}` : str(row.name)}
       className={cn(
-        "group flex h-full w-full cursor-default select-none items-center gap-1 rounded-md pr-1 text-left text-sm",
+        "group flex h-full w-full cursor-default select-none items-center gap-1 rounded-md pe-1 text-start text-sm",
         "hover:bg-sidebar-accent max-md:text-base",
         selected && "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
         cursor && "ring-1 ring-inset ring-ring/60",
         row.root && "font-semibold",
         drop.over && "bg-primary/10 ring-1 ring-primary",
       )}
-      style={{ paddingLeft: `${0.25 + depth * 0.875}rem` }}
+      style={{ paddingInlineStart: `${0.25 + depth * 0.875}rem` }}
     >
       {list ? null : (
         <Icon
@@ -424,7 +444,8 @@ function TreeItem({
           plain
           className={cn(
             "size-3.5 shrink-0 text-muted-foreground transition-transform",
-            row.expanded && "rotate-90",
+            // the chevron is mirrored under rtl, so it turns the other way to point down
+            row.expanded && "rotate-90 rtl:-rotate-90",
             !folder && "invisible",
           )}
         />
@@ -440,9 +461,9 @@ function TreeItem({
           {str(row.detail)}
         </span>
       ) : null}
-      <span className="ml-auto flex shrink-0 items-center gap-2 pl-2 text-xs font-normal tabular-nums text-muted-foreground">
-        <span className="w-14 text-right @max-[18rem]:hidden">{str(row.size)}</span>
-        <span className="w-16 text-right @max-[24rem]:hidden">{str(row.modified)}</span>
+      <span className="ms-auto flex shrink-0 items-center gap-2 ps-2 text-xs font-normal tabular-nums text-muted-foreground">
+        <span className="w-14 text-end @max-[18rem]:hidden">{str(row.size)}</span>
+        <span className="w-16 text-end @max-[24rem]:hidden">{str(row.modified)}</span>
         {kind === "up" ? (
           <span className="size-6" />
         ) : (
@@ -461,7 +482,7 @@ function TreeItem({
           </button>
         )}
       </span>
-    </div>
+    </KitTreeItem>
   );
 }
 
@@ -474,7 +495,7 @@ function GrantButton({ handle, label }: { handle: string; label: string }) {
     <Button
       size="sm"
       variant="outline"
-      className="ml-1 h-6 shrink-0 px-2 text-xs"
+      className="ms-1 h-6 shrink-0 px-2 text-xs"
       disabled={missing}
       onClick={async (e) => {
         e.stopPropagation();
@@ -518,7 +539,7 @@ function RenameInput({ name, done }: { name: string; done(name?: string): void }
 
 const COLUMNS = [
   { by: "name", label: "Name", className: "flex-1 min-w-0" },
-  { by: "size", label: "Size", className: "w-20 text-right" },
+  { by: "size", label: "Size", className: "w-20 text-end" },
   { by: "modified", label: "Modified", className: "w-36 max-md:hidden" },
   { by: "type", label: "Type", className: "w-32 max-lg:hidden" },
 ] as const;
@@ -633,7 +654,7 @@ export function FilePanel(p: ComponentProps) {
               type="button"
               role="columnheader"
               className={cn(
-                "flex items-center gap-1 text-left hover:text-foreground",
+                "flex items-center gap-1 text-start hover:text-foreground",
                 c.className,
                 c.by === "size" && "justify-end",
               )}
@@ -761,7 +782,7 @@ function PanelRow({
         <Icon name={row.kind === "up" ? "arrow-up" : folder ? "folder" : fileIconName(row.name)} />
         <span className="truncate">{row.name}</span>
       </span>
-      <span className="w-20 text-right text-xs text-muted-foreground tabular-nums">{row.size}</span>
+      <span className="w-20 text-end text-xs text-muted-foreground tabular-nums">{row.size}</span>
       <span className="w-36 text-xs text-muted-foreground tabular-nums max-md:hidden">
         {row.modified}
       </span>

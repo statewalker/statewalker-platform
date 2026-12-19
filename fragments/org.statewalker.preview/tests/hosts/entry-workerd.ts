@@ -6,5 +6,9 @@ import { newCatalog } from "@statewalker/core.kernel";
 import { FRAGMENTS, previewTestApp } from "../app-catalog.js";
 
 const worker = runtimeWorker(newCatalog([previewTestApp], FRAGMENTS));
-export const { AppRuntimeDO, FragmentDO, ProfileDO, RuntimeEntrypoint } = worker;
+export const { AppRuntimeDO, FragmentDO, ProfileDO, RuntimeEntrypoint, workflows } = worker;
 export default worker.default;
+// the build fragment's Workflow's class under its name (catalogWorkflows), as an application's
+// build generates: its builds are jobs (statewalker/statewalker-root#882)
+export const FragmentWorkflow__org_statewalker_build__build =
+  workflows.FragmentWorkflow__org_statewalker_build__build;

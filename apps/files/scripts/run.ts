@@ -51,6 +51,17 @@ else if (command === "screenshots") {
         (window as Json).pm.call("runtime", "alice/files", "run", id, args),
       [id, args],
     );
+  /** The explorer, then the page in Arabic, the right-to-left fixture (statewalker-root#911). */
+  const arabic = async (page: Json) => {
+    await tree(page);
+    await call(page, "system.workbench/set-setting", {
+      key: "system.l10n/locale",
+      value: "ar",
+      scope: "user",
+    });
+    await page.locator('html[lang="ar"][dir="rtl"]').waitFor({ state: "attached" });
+    await page.getByRole("menubar", { name: "شريط القوائم" }).waitFor();
+  };
   const tree = (page: Json) => page.getByRole("treeitem", { name: "welcome.md" }).first().waitFor();
   await pageScreenshots(app, [
     // its layout: the explorer, the new runtime's first files
@@ -77,5 +88,100 @@ else if (command === "screenshots") {
     },
     // at phone width: one view at a time
     { name: "4-phone", viewport: { width: 390, height: 800 }, act: tree },
+    // the rich-text editor (Portable Text) and its toolbar, the kit's Toolbar (#208)
+    {
+      name: "5-rich-text",
+      act: async (page) => {
+        await tree(page);
+        await call(page, "system.workbench/set-setting", {
+          key: "system.files/markdown-editor",
+          value: "org.statewalker.portable-text/editor",
+          scope: "workspace",
+        });
+        await call(page, "system.files/write", {
+          uri: "resource://notes/rich.md",
+          text: "# Rich text\n\nA paragraph with **bold** and a [link](welcome.md).\n\n- one\n- two\n",
+        });
+        await call(page, "system.files/open", { uri: "resource://notes/rich.md" });
+        await page.getByRole("toolbar", { name: "Formatting" }).waitFor();
+      },
+    },
+    // 2-in-use in Arabic, the right-to-left fixture: the page with dir="rtl" (statewalker-root#911)
+    {
+      name: "6-arabic-rtl",
+      act: async (page) => {
+        await tree(page);
+        await call(page, "system.files/open", { uri: "resource://notes/welcome.md" });
+        await call(page, "system.explorer/properties", { uri: "resource://notes/welcome.md" });
+        await call(page, "system.workbench/set-setting", {
+          key: "system.l10n/locale",
+          value: "ar",
+          scope: "user",
+        });
+        await page.locator('html[lang="ar"][dir="rtl"]').waitFor({ state: "attached" });
+        await page.getByRole("menubar", { name: "شريط القوائم" }).waitFor();
+      },
+    },
+    // a note typed in while another writer wrote it: the editor's conflict (statewalker-root#906)
+    {
+      name: "7-conflict",
+      act: async (page) => {
+        await tree(page);
+        await call(page, "system.files/open", { uri: "resource://notes/welcome.md" });
+        const editor = page.locator('[data-panel="editor:resource://notes/welcome.md"]');
+        await editor.locator(".cm-content").first().fill("# Mine\n\nTyped in this tab.\n");
+        await page.waitForTimeout(250); // sent, not yet saved (autosave waits 500 ms)
+        await call(page, "system.files/write", {
+          uri: "resource://notes/welcome.md",
+          text: "# Theirs\n\nWritten by an agent.\n",
+        });
+        await editor.getByRole("button", { name: "Take theirs" }).waitFor();
+      },
+    },
+    // right-to-left (statewalker-root#914): the explorer's context menu, the File menu, a dialog
+    // and the settings in Arabic, all in logical CSS
+    {
+      name: "8-rtl-menus",
+      act: async (page) => {
+        await arabic(page);
+        await page.getByRole("treeitem", { name: "welcome.md" }).first().click({ button: "right" });
+        await page.getByRole("menu").first().waitFor();
+      },
+    },
+    {
+      name: "9-rtl-file-menu",
+      act: async (page) => {
+        await arabic(page);
+        await page
+          .getByRole("menubar", { name: "شريط القوائم" })
+          .getByRole("menuitem", { name: "ملف" })
+          .click();
+        await page.getByRole("menuitem", { name: "New File…" }).waitFor();
+      },
+    },
+    {
+      name: "10-rtl-dialog",
+      act: async (page) => {
+        await arabic(page);
+        await page
+          .getByRole("menubar", { name: "شريط القوائم" })
+          .getByRole("menuitem", { name: "ملف" })
+          .click();
+        await page.getByRole("menuitem", { name: "New File…" }).click();
+        await page.getByRole("dialog").waitFor();
+      },
+    },
+    {
+      name: "11-rtl-settings",
+      act: async (page) => {
+        await arabic(page);
+        await page
+          .getByRole("menubar", { name: "شريط القوائم" })
+          .getByRole("menuitem", { name: "عرض" })
+          .click();
+        await page.getByRole("menuitem", { name: "الإعدادات" }).click();
+        await page.getByRole("dialog", { name: "الإعدادات" }).waitFor();
+      },
+    },
   ]);
 } else throw new Error(`Unknown command "${command}": ${HOSTS.join(", ")}, serve or screenshots`);

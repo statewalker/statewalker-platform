@@ -101,5 +101,59 @@ else if (command === "screenshots") {
     },
     // at phone width: one view at a time
     { name: "4-phone", query: processes, viewport: { width: 390, height: 800 } },
+    // a run's request as a view of its own, announced by a notification (#788)
+    {
+      name: "5-request",
+      query: processes,
+      act: async (page) => {
+        await call(page, "alice/processes", "org.statewalker.fsm-process/start", {
+          process: "review",
+          params: { title: "Q4 report" },
+        });
+        await page.getByText("review r0001 asks: Approve this?").first().waitFor();
+        await page.getByTestId("request-run-status").waitFor();
+      },
+    },
+    // the same at phone width: the notification's Open brings the request to the front
+    {
+      name: "6-request-phone",
+      query: processes,
+      viewport: { width: 390, height: 800 },
+      act: async (page) => {
+        await call(page, "alice/processes", "org.statewalker.fsm-process/start", {
+          process: "review",
+          params: { title: "Q4 report" },
+        });
+        await page.getByText("review r0001 asks: Approve this?").first().waitFor();
+        await page.getByRole("button", { name: "Open", exact: true }).first().click();
+        await page.getByTestId("request-run-status").waitFor();
+      },
+    },
+    // the Jobs list: a run with an open request waits on a person (statewalker/statewalker-root#922)
+    {
+      name: "7-jobs",
+      query: processes,
+      act: async (page) => {
+        await call(page, "alice/processes", "org.statewalker.fsm-process/start", {
+          process: "review",
+          params: { title: "Q4 report" },
+        });
+        await call(page, "alice/processes", "system.jobs/show");
+        await page.getByText("Needs an answer").first().waitFor();
+      },
+    },
+    {
+      name: "8-jobs-phone",
+      query: processes,
+      viewport: { width: 390, height: 800 },
+      act: async (page) => {
+        await call(page, "alice/processes", "org.statewalker.fsm-process/start", {
+          process: "review",
+          params: { title: "Q4 report" },
+        });
+        await call(page, "alice/processes", "system.jobs/show");
+        await page.getByText("Needs an answer").first().waitFor();
+      },
+    },
   ]);
 } else throw new Error(`Unknown command "${command}": ${HOSTS.join(", ")}, serve or screenshots`);

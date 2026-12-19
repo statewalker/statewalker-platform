@@ -1,18 +1,26 @@
 // A stand-in builder fragment for the build fragment's tests (statewalker/statewalker-root#859):
 // `org.statewalker.build.upper` writes each `.txt` source to the output in upper case, and
 // reports a line holding "ERROR" as an error there (and builds nothing for that file). Its state
-// is in its own instance, as a real builder's.
+// is in its own instance, as a real builder's. A manifest's `delay` (ms) makes each task wait that
+// long first: a build long enough to restart the host or clean in the middle of.
 
 import { defineFragment, provide } from "@statewalker/core.kernel";
-import type { BuilderDef } from "@statewalker/webrun-builder";
-import { Builder, type BuildTarget, PROBLEMS, type Problem, SOURCES } from "../src/api.js";
+// the package's own name (its sources under vitest, its dist/ on the hosts' runs, tests/on-hosts)
+import {
+  Builder,
+  type BuildTarget,
+  PROBLEMS,
+  type Problem,
+  SOURCES,
+} from "@statewalker/fragment.build/api";
 import {
   instanceStorage,
   readText,
   reportProblems,
   stateServer,
   writeBytes,
-} from "../src/builder.js";
+} from "@statewalker/fragment.build/builder";
+import type { BuilderDef } from "@statewalker/webrun-builder";
 
 export const UPPER = "org.statewalker.build.upper";
 
@@ -23,13 +31,16 @@ export const runs = new Map<string, number>();
 export const upperPipeline = ({
   files,
   output,
-}: Pick<BuildTarget, "files" | "output">): BuilderDef[] => [
+  config,
+}: Pick<BuildTarget, "files" | "output"> & Partial<Pick<BuildTarget, "config">>): BuilderDef[] => [
   {
     id: "upper",
     inputs: [SOURCES],
     outputs: ["out", PROBLEMS],
     async run(ctx) {
       if (!ctx.key.endsWith(".txt")) return;
+      const delay = Number(config?.delay ?? 0);
+      if (delay > 0) await new Promise((r) => setTimeout(r, delay));
       runs.set(ctx.key, (runs.get(ctx.key) ?? 0) + 1);
       await ctx.get(SOURCES, ctx.key);
       const text = (await readText(files, ctx.key)) ?? "";

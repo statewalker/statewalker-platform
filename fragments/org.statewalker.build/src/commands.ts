@@ -16,6 +16,7 @@ import { ProjectFiles } from "@statewalker/system.files/api";
 import { STATUSBAR } from "@statewalker/system.workbench/api";
 import { Build, BuildStatus, CleanBuild, ListProblems, outputFolder, ShowProblems } from "./api.js";
 import { buildsOf } from "./builds.js";
+import type { BuildLink } from "./server.js";
 import { showProblems } from "./views.js";
 
 /** The caller's user; none for the runtime's own work. */
@@ -67,22 +68,23 @@ async function assertOutput(scope: CommandScope, project: ProjectData) {
   }
 }
 
-export const commands = () => [
+export const commands = (f: BuildLink) => [
   command(
     Build,
     async (scope, { project, builder, full }) => {
       const p = await projectNamed(scope, project);
       assertWrite(scope, p.uri);
       await assertOutput(scope, p);
-      const b = buildsOf(scope.workspace);
-      return { builds: await b.build(b.entriesOf([p], builder), full === true) };
+      const b = buildsOf(scope.workspace, f);
+      // a job of the caller's: theirs to follow and cancel in the Jobs views
+      return { builds: await b.build(b.entriesOf([p], builder), full === true, scope.caller) };
     },
     "Build: Build a Project",
   ),
   command(
     BuildStatus,
     async (scope, { project }) => {
-      const b = buildsOf(scope.workspace);
+      const b = buildsOf(scope.workspace, f);
       b.activate();
       const projects = project
         ? [await projectNamed(scope, project)]
@@ -111,7 +113,7 @@ export const commands = () => [
   command(
     ListProblems,
     async (scope, { project }) => {
-      const b = buildsOf(scope.workspace);
+      const b = buildsOf(scope.workspace, f);
       b.activate();
       const projects = project
         ? [await projectNamed(scope, project)]
@@ -128,7 +130,7 @@ export const commands = () => [
       const p = await projectNamed(scope, project);
       assertWrite(scope, p.uri);
       await assertOutput(scope, p);
-      const b = buildsOf(scope.workspace);
+      const b = buildsOf(scope.workspace, f);
       return { cleaned: await b.clean(b.entriesOf([p], builder)) };
     },
     "Build: Clean",

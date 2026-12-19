@@ -11,5 +11,8 @@
   "editor.saved": "{uri} enregistré",
   "editor.edit": "Modifier",
   "editor.split": "Partagé",
-  "editor.preview": "Aperçu"
+  "editor.preview": "Aperçu",
+  "editor.conflict": "Ce fichier a été modifié ailleurs pendant que vous tapiez. Garder votre version ou prendre l’autre ?",
+  "editor.keepMine": "Garder la mienne",
+  "editor.takeTheirs": "Prendre l’autre"
 }

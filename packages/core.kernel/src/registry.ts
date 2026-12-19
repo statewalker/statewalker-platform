@@ -15,7 +15,7 @@
 // synchronous (adaptable.ts). Commands sit in the same table so a fragment's removal takes both.
 
 import type { Adaptable, Level } from "./adaptable.js";
-import type { MenuItem, SettingSpec, SettingsGroup } from "./fragment.js";
+import type { AskCaller, MenuItem, SettingSpec, SettingsGroup } from "./fragment.js";
 import type { JsonSchema } from "./json-schema.js";
 import type { CommandAccess, HttpRoute } from "./tokens.js";
 import type { ViewType } from "./views.js";
@@ -37,9 +37,12 @@ export interface Bundle {
   namespace: string;
   source: string;
   owner: boolean;
-  /** Among the owner's texts, which win (ADR fragment-and-key-naming): a single-locale sidecar's
-   * (2) over a multi-locale sidecar's (1) over the fragment's own (0). Packs are not ranked. */
+  /** Among the owner's texts, which win (ADR fragment-and-key-naming): the application's messages
+   * (3) over a single-locale sidecar's (2) over a multi-locale sidecar's (1) over the fragment's
+   * own (0). Packs are not ranked. */
   rank?: number;
+  /** The application's own rewording (`Application.messages`, statewalker-root#916). */
+  application?: boolean;
   messages: Readonly<Record<string, string>>;
 }
 
@@ -75,8 +78,9 @@ export interface Command {
   input?: JsonSchema;
   /** The route it answers at, under its fragment (`source`). */
   http?: HttpRoute;
-  /** `caller`: the caller's token (`CommandScope.caller`), server-side only. */
-  run: (args: unknown, caller?: string) => Promise<unknown>;
+  /** `caller`: the caller's token (`CommandScope.caller`), server-side only; `ask`: how the call
+   * asks that caller in band (`CommandScope.ask`). */
+  run: (args: unknown, caller?: string, ask?: AskCaller) => Promise<unknown>;
 }
 
 export class Registry {

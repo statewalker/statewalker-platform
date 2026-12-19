@@ -101,7 +101,7 @@ test("on Cloudflare, an instance's events reach its app runtime through the bind
   });
 });
 
-test("the runtime Worker's entrypoint answers a fragment Worker only accessCheck and instanceEvent", async () => {
+test("the runtime Worker's entrypoint answers a fragment Worker only its access checks, events and job nudges", async () => {
   const { RuntimeEntrypoint } = runtimeWorker(newCatalog([], [search]));
   const got: unknown[] = [];
   const entry = new (
@@ -124,11 +124,17 @@ test("the runtime Worker's entrypoint answers a fragment Worker only accessCheck
   );
   expect(await entry.call(RT, "accessCheck", [BOB, [PUBLIC]])).toEqual({ [PUBLIC]: "read" });
   await entry.call(RT, "instanceEvent", [search.id, { type: "x" }]);
+  // a job's start and reports name the job only: the runtime reads it back from the fragment's
+  // instance (statewalker/statewalker-root#880)
+  await entry.call(RT, "jobStarted", [search.id, "j1"]);
+  await entry.call(RT, "jobUpdate", ["j1"]);
   for (const method of ["share", "setRules", "dump", "run"])
     await expect(entry.call(RT, method, [])).rejects.toThrow(/not answered/);
   expect(got).toEqual([
     [RT, "accessCheck", [BOB, [PUBLIC]]],
     [RT, "instanceEvent", [search.id, { type: "x" }]],
+    [RT, "jobStarted", [search.id, "j1"]],
+    [RT, "jobUpdate", ["j1"]],
   ]);
 });
 

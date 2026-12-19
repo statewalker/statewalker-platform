@@ -2,8 +2,68 @@
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "lib": ["ES2022", "ESNext.Disposable", "DOM", "DOM.Iterable"],
-    "types": ["node"]
+    "types": ["node"],
+    "jsx": "react-jsx",
+    "skipLibCheck": true,
+    // The site is not a workspace package: its cells name the platform's packages through
+    // site.json `aliases`, and these paths give tsc the same modules (their built types).
+    "paths": {
+      "@statewalker/core.kernel": ["../packages/core.kernel/dist/index.d.ts"],
+      "@statewalker/core.access": ["../packages/core.access/dist/index.d.ts"],
+      "@statewalker/core.app-runtime": ["../packages/core.app-runtime/dist/index.d.ts"],
+      "@statewalker/core.app-runtime/testing": ["../packages/core.app-runtime/dist/testing.d.ts"],
+      "@statewalker/core.edge": ["../packages/core.edge/dist/index.d.ts"],
+      "@statewalker/cellb": [
+        "../packages/core.host.node/node_modules/@statewalker/cellb/dist/index.d.ts"
+      ],
+      "@statewalker/webrun-files-mem": [
+        "../packages/core.host.node/node_modules/@statewalker/webrun-files-mem/dist/index.d.ts"
+      ],
+      "@sqlite.org/sqlite-wasm": [
+        "../packages/core.host.browser/node_modules/@sqlite.org/sqlite-wasm/dist/index.d.mts"
+      ],
+      "@statewalker/fragment.hello/api": ["../fragments/org.statewalker.hello/dist/api.d.ts"],
+      "@statewalker/core.workbench.view-shadcn": [
+        "../packages-react/core.workbench.view-shadcn/dist/index.d.ts"
+      ],
+      "@statewalker/ui.view.shadcn": [
+        "../packages-react/core.workbench.view-shadcn/node_modules/@statewalker/ui.view.shadcn/dist/index.d.ts"
+      ],
+      "@statewalker/webrun-views": [
+        "../packages-react/core.workbench.view-shadcn/node_modules/@statewalker/webrun-views/dist/index.d.ts"
+      ],
+      "@statewalker/webrun-views-react": [
+        "../packages-react/core.workbench.view-shadcn/node_modules/@statewalker/webrun-views-react/dist/index.d.ts"
+      ],
+      "@statewalker/fragment.tally": ["../fragments/org.statewalker.tally/dist/index.d.ts"],
+      "@statewalker/fragment.tally/api": ["../fragments/org.statewalker.tally/dist/api.d.ts"],
+      "@statewalker/fragment.todos": ["../fragments/org.statewalker.todos/dist/index.d.ts"],
+      "@statewalker/fragment.todos/api": ["../fragments/org.statewalker.todos/dist/api.d.ts"],
+      "react": [
+        "../packages-react/core.workbench.view-shadcn/node_modules/@types/react/index.d.ts"
+      ],
+      "react/jsx-runtime": [
+        "../packages-react/core.workbench.view-shadcn/node_modules/@types/react/jsx-runtime.d.ts"
+      ],
+      "react-dom/client": [
+        "../packages-react/core.workbench.view-shadcn/node_modules/@types/react-dom/client.d.ts"
+      ],
+      "@statewalker/fragment.hello": ["../fragments/org.statewalker.hello/dist/index.d.ts"],
+      "@statewalker/system.l10n": ["../fragments/system.l10n/dist/index.d.ts"],
+      "@statewalker/system.l10n.l10n": ["../fragments/system.l10n.l10n/dist/index.d.ts"],
+      "@statewalker/system.workbench": ["../fragments/system.workbench/dist/index.d.ts"],
+      "@statewalker/system.workbench.l10n": ["../fragments/system.workbench.l10n/dist/index.d.ts"],
+      "@statewalker/system.jobs": ["../fragments/system.jobs/dist/index.d.ts"],
+      "@statewalker/system.jobs/api": ["../fragments/system.jobs/dist/api.d.ts"],
+      "@statewalker/system.jobs.l10n": ["../fragments/system.jobs.l10n/dist/index.d.ts"],
+      "@statewalker/webrun-biscuit": [
+        "../packages/core.access/node_modules/@statewalker/webrun-biscuit/dist/index.d.ts"
+      ]
+    }
   },
-  "include": ["lib"]
+  "include": ["lib/**/*.ts", "lib/**/*.tsx", "tests/*.ts", "vitest.config.ts"],
+  // the generators and the check hook run under the kit, which is not installed here
+  "exclude": ["lib/api.ts", "lib/modules.ts", "lib/check.ts", "lib/demo-styles.ts"]
 }

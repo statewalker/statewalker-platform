@@ -1,17 +1,33 @@
-// PROTOTYPE: the cells in one Node process, for fast runs and tests. Same env shape as the Worker
-// (RUNTIME / FRAGMENT / PROFILE namespaces with getByName(name).call(method, args)); every call
-// clones its arguments and result, as RPC does. Each object's storage is a stand-in for a Durable
-// Object's (@statewalker/db-sqlite-do/fake: node:sqlite with DO's limits); `sleep()` drops every
-// live cell and keeps the storages. `connect(runtime)` is a subscriber connection to a runtime's
-// view hub over a MessageChannel; `sleep()` closes them, as eviction closes a Durable Object's
-// sockets. `fetch(request)` is the edge (@statewalker/core.edge), as the Worker answers it; `debug` serves its
-// debug routes. `api` calls a Durable Object directly (the tests' inspection), and like every
-// host answers only the methods its kind lists (core.app-runtime rpc.ts). The alarms of runtimes (their
-// removal window, runtime-cell.ts) and of fragment instances (`ctx.alarm`) are kept here: `alarms()`
-// lists them, `runAlarms()` fires those due. A fragment instance's alarm also fires by itself, on a
-// timer, as a Durable Object's does (a run's timer in the FSM engine, statewalker-root#785); a
-// runtime's removal window, days long, fires only through `runAlarms()`.
+// The cells in one Node process on CellB (statewalker/statewalker-root#878): the app runtime's
+// three Durable Object classes run in CellB's runtime in this process (`createCellRuntime`), as the
+// devkit runs an application's Worker on CellB, without bundling it. Same env shape as the Worker
+// (RUNTIME / FRAGMENT / PROFILE namespaces with getByName(name).call(method, args)); every call is
+// CellB's RPC. Each object's storage is CellB's (`ctx.storage`, SQLite by node:sqlite), in memory
+// by default or in a data directory (`data`), so a host started again over it has every object
+// and its alarm; `sleep()` drops every live object and keeps the storages.
+//
+// The helpers stay a layer on top: `connect(runtime)` is a subscriber connection to a runtime's
+// view hub over a MessageChannel, `sleep()` closes them, as eviction closes a Durable Object's
+// sockets. `fetch(request)` is the edge (@statewalker/core.edge), as the Worker answers it;
+// `debug` serves its debug routes. `api` calls a Durable Object directly (the tests' inspection),
+// and like every host answers only the methods its kind lists (core.app-runtime rpc.ts). Alarms are
+// the objects' own (`ctx.storage.setAlarm`), fired by CellB when they come, after an eviction or a
+// restart too; `alarms()` lists them and `runAlarms(now)` fires those due at `now`, sooner than
+// they come (a runtime's removal window is days long).
 
+import { mkdirSync } from "node:fs";
+import {
+  type CellRuntime,
+  createProjectRuntime,
+  DurableObject,
+  type DurableObjectStub,
+  loadProjectBindings,
+  type OpenCellSql,
+  runInDurableObject,
+  type SyncSqlDriver,
+  type WranglerConfig,
+} from "@statewalker/cellb";
+import { nodeSqliteOpener } from "@statewalker/cellb/node";
 import { hex, verifyToken } from "@statewalker/core.access";
 import type { Env, Port } from "@statewalker/core.app-runtime";
 import {
@@ -19,21 +35,40 @@ import {
   type ConnectionKind,
   dispatch,
   FragmentCell,
+  fragmentWorkflowClasses,
   type Kind,
   ProfileCell,
   RuntimeCell,
+  workflowBindings,
 } from "@statewalker/core.app-runtime";
 import { edge } from "@statewalker/core.edge";
-import type { Catalog, HostBindings } from "@statewalker/core.kernel";
+import { type Catalog, type HostBindings, workflowsOf } from "@statewalker/core.kernel";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
-import { newFakeDoStorage } from "@statewalker/db-sqlite-do/fake";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
+import { MemFilesApi } from "@statewalker/webrun-files-mem";
 
 export type { Kind };
 
+/** The Durable Object binding and class of each kind, as the Worker names them. */
+const BINDINGS = {
+  runtime: { binding: "RUNTIME", className: "AppRuntimeDO" },
+  fragment: { binding: "FRAGMENT", className: "FragmentDO" },
+  profile: { binding: "PROFILE", className: "ProfileDO" },
+} as const satisfies Record<Kind, { binding: keyof Env; className: string }>;
+
+/** The host's own database: the alarms the objects set, "<kind>:<name>" by object id, which
+ * `alarms()` lists and `runAlarms()` fires (CellB keeps each alarm in its object's storage). */
+const HOST_DB = "__host/alarms";
+
 interface Stub {
   call(method: string, args?: unknown[]): Promise<unknown>;
-  fetch(request: Request): Promise<Response>;
+}
+
+interface HostObject {
+  cell: object;
+  call(method: string, args?: unknown[]): unknown;
+  /** The object's alarm, fired now: the stored one is deleted first (the cell may set another). */
+  fireAlarm(): Promise<unknown>;
 }
 
 /** Serves a connection of `kind` on `port` (the runtime's end of a MessageChannel). */
@@ -47,18 +82,53 @@ function serveOn(
   port.addEventListener("close", stop);
 }
 
+/** The databases CellB has open, by cell key: what `disk()` looks into. */
+function tracked(open: OpenCellSql) {
+  const drivers = new Map<string, SyncSqlDriver>();
+  const opener = Object.assign(
+    (cellKey: string): SyncSqlDriver => {
+      const driver = open(cellKey);
+      drivers.set(cellKey, driver);
+      const close = driver.close.bind(driver);
+      driver.close = () => {
+        if (drivers.get(cellKey) === driver) drivers.delete(cellKey);
+        close();
+      };
+      return driver;
+    },
+    { dropClass: open.dropClass },
+  ) as OpenCellSql;
+  return { opener, driver: (cellKey: string) => drivers.get(cellKey) };
+}
+
+/** A cell's SQL storage as `ctx.storage.sql` gives it (rows as objects), for inspection. */
+function sqlOf(driver: SyncSqlDriver): DoSqlStorage {
+  return {
+    sql: {
+      exec(query: string, ...bindings: unknown[]) {
+        const { columnNames, rows } = driver.exec(query, bindings);
+        const out = rows.map((row) =>
+          Object.fromEntries(columnNames.map((c, i) => [c, row[i]] as const)),
+        );
+        return { toArray: () => out };
+      },
+    },
+  } as unknown as DoSqlStorage;
+}
+
 export function localHost(
   catalog: Catalog,
   {
     debug = false,
-    storage = () => newFakeDoStorage(),
+    data,
     env: extra = {},
     bindings = {},
   }: {
     debug?: boolean;
-    /** Each object's storage, by "<kind>:<name>": in memory by default; `serve node` keeps them
-     * in files (@statewalker/devkit.app-shell.node `fileDoStorages`), so a restart keeps profiles, mounts and runtimes. */
-    storage?: (key: string) => DoSqlStorage;
+    /** Where every object's storage is kept: a directory (one SQLite file per object, and CellB's
+     * alarm index), so a host started again over it has every profile, mount, runtime and
+     * fragment instance, and fires their alarms; by default in memory. */
+    data?: string;
     /** More of the Worker's variables (RUNTIME_REMOVAL_DAYS). */
     env?: Record<string, string>;
     /** The host's bindings, given to the fragments that declare them (statewalker-platform#413):
@@ -66,105 +136,189 @@ export function localHost(
     bindings?: HostBindings;
   } = {},
 ) {
-  const disks = new Map<string, DoSqlStorage>();
-  const storageOf = storage;
-  const live = new Map<string, object>();
-  /** "<kind>:<name>" -> when its alarm fires (ms) */
-  const alarms = new Map<string, number>();
-  const timers = new Map<string, ReturnType<typeof setTimeout>>();
-  const fire = async (key: string) => {
-    alarms.delete(key);
-    const [kind, ...name] = key.split(":") as [Kind, ...string[]];
-    await kinds[kind as "runtime" | "fragment"].getByName(name.join(":")).call("alarm");
-  };
-  const alarmsOf = (kind: Kind, name: string): AlarmPort => {
-    const key = `${kind}:${name}`;
-    const clear = () => {
-      clearTimeout(timers.get(key));
-      timers.delete(key);
-    };
+  if (data) mkdirSync(data, { recursive: true });
+  const sql = tracked(nodeSqliteOpener(data));
+  const hostDb = sql.opener(HOST_DB);
+  hostDb.exec(
+    "CREATE TABLE IF NOT EXISTS alarms (id TEXT PRIMARY KEY, kind TEXT, name TEXT, at INTEGER)",
+    [],
+  );
+  /** The object's alarm port: CellB's alarm, recorded here for `alarms()`. An object an alarm
+   * woke after a restart may not know its name: the record still has it. */
+  const alarmsOf = (kind: Kind, ctx: Ctx): AlarmPort => {
+    const id = ctx.id.toString();
+    const name =
+      ctx.id.name ??
+      (hostDb.exec("SELECT name FROM alarms WHERE id = ?", [id]).rows[0]?.[0] as string);
     return {
       set: (at) => {
-        alarms.set(key, at);
-        clear();
-        if (kind !== "fragment") return;
-        const timer = setTimeout(
-          () => {
-            timers.delete(key);
-            if (alarms.get(key) === at) fire(key).catch((e) => console.error("alarm:", key, e));
-          },
-          Math.min(Math.max(at - Date.now(), 0), 2 ** 31 - 1),
-        );
-        timer.unref?.();
-        timers.set(key, timer);
+        hostDb.exec("INSERT OR REPLACE INTO alarms VALUES (?, ?, ?, ?)", [id, kind, name, at]);
+        void ctx.storage.setAlarm(at);
       },
       delete: () => {
-        alarms.delete(key);
-        clear();
+        hostDb.exec("DELETE FROM alarms WHERE id = ?", [id]);
+        void ctx.storage.deleteAlarm();
       },
     };
   };
-  const newRuntime = (storage: DoSqlStorage, name: string) =>
-    new RuntimeCell(storage, env, catalog, alarmsOf("runtime", name));
-  const channels = new Set<MessageChannel>();
-  const namespace = (kind: Kind, make: (storage: DoSqlStorage, name: string) => object) => ({
-    getByName: (name: string): Stub => ({
-      async call(method, args = []) {
-        const key = `${kind}:${name}`;
-        let storage = disks.get(key);
-        if (!storage) {
-          storage = storageOf(key);
-          disks.set(key, storage);
-        }
-        let cell = live.get(key);
-        if (!cell) {
-          cell = make(storage, name);
-          live.set(key, cell);
-        }
-        return structuredClone(await dispatch(kind, cell, method, structuredClone(args)));
-      },
-      fetch: async () => new Response("no fetch in process", { status: 501 }),
-    }),
-  });
-  const kinds = {
-    runtime: namespace("runtime", newRuntime),
-    fragment: namespace(
-      "fragment",
-      (storage, name) =>
-        new FragmentCell(storage, catalog, env.RUNTIME, alarmsOf("fragment", name), bindings),
-    ),
-    profile: namespace("profile", (storage) => new ProfileCell(storage)),
+
+  type StorageWithAlarm = DoSqlStorage & {
+    setAlarm(at: number): Promise<void>;
+    deleteAlarm(): Promise<void>;
   };
+  type Ctx = { id: { toString(): string; name?: string }; storage: StorageWithAlarm };
+
+  abstract class Cell extends DurableObject<Env> implements HostObject {
+    abstract cell: object & { alarm?(): unknown };
+    abstract kind: Kind;
+    get #ctx() {
+      return this.ctx as unknown as Ctx;
+    }
+
+    call(method: string, args: unknown[] = []) {
+      return dispatch(this.kind, this.cell, method, args);
+    }
+
+    /** The Durable Object's alarm: no longer listed (unless the cell sets another), then the
+     * cell's own. */
+    alarm() {
+      hostDb.exec("DELETE FROM alarms WHERE id = ?", [this.#ctx.id.toString()]);
+      return this.cell.alarm?.();
+    }
+
+    async fireAlarm() {
+      await this.#ctx.storage.deleteAlarm();
+      return this.alarm();
+    }
+  }
+
+  class AppRuntimeDO extends Cell {
+    kind = "runtime" as const;
+    cell = new RuntimeCell(
+      (this.ctx as unknown as Ctx).storage,
+      this.env,
+      catalog,
+      alarmsOf("runtime", this.ctx as unknown as Ctx),
+    );
+  }
+
+  class FragmentDO extends Cell {
+    kind = "fragment" as const;
+    cell = new FragmentCell(
+      (this.ctx as unknown as Ctx).storage,
+      catalog,
+      this.env.RUNTIME,
+      alarmsOf("fragment", this.ctx as unknown as Ctx),
+      {
+        ...bindings,
+        // the catalog's Workflows, by binding (each fragment gets its own: core.kernel bindingsOf)
+        workflows: workflowBindings(catalog, this.env),
+      },
+    );
+  }
+
+  class ProfileDO extends Cell {
+    kind = "profile" as const;
+    cell = new ProfileCell((this.ctx as unknown as Ctx).storage);
+  }
+
   const keys = generateKeypair();
-  const env = {
-    RUNTIME: kinds.runtime,
-    FRAGMENT: kinds.fragment,
-    PROFILE: kinds.profile,
-    DEBUG_API: debug ? "1" : undefined,
+  const vars = {
+    ...(debug ? { DEBUG_API: "1" } : {}),
     AUTH_PUBLIC_KEY: hex(keys.publicKey),
     AUTH_SECRET_KEY: hex(keys.secretKey),
     AUTH_DEV: "1",
     ...extra,
-  } as unknown as Env;
-  const cellOf = (name: string) => {
-    const key = `runtime:${name}`;
-    const storage = disks.get(key) ?? storageOf(key);
-    disks.set(key, storage);
-    const cell = (live.get(key) as RuntimeCell | undefined) ?? newRuntime(storage, name);
-    live.set(key, cell);
-    return cell;
   };
+  const workflows = workflowsOf(catalog);
+  /** The catalog's Workflows' entrypoints, one class each: a run is its fragment's class. */
+  const workflowClasses = fragmentWorkflowClasses(
+    catalog,
+    class {
+      constructor(
+        readonly ctx: unknown,
+        readonly env: Env,
+      ) {}
+    },
+    (env: Env) => env.FRAGMENT,
+  );
+  // the Worker's configuration, as an application's wrangler.jsonc would hold it
+  const config: WranglerConfig = {
+    name: "local",
+    compatibility_date: "2026-11-01",
+    vars,
+    durable_objects: {
+      bindings: Object.values(BINDINGS).map(({ binding, className }) => ({
+        name: binding,
+        class_name: className,
+      })),
+    },
+    workflows: workflows.map((w) => ({
+      binding: w.binding,
+      name: w.workflow,
+      class_name: w.className,
+    })),
+  };
+  /** The runtime, once CellB has loaded what the configuration needs (its Workflows engine). */
+  let runtime: CellRuntime | undefined;
+  let closed = false;
+  const ready: Promise<CellRuntime> = loadProjectBindings(config).then((loaded) => {
+    if (closed) throw new Error("The host is closed");
+    const project = createProjectRuntime(
+      config,
+      {
+        default: { fetch: (request: Request, env: Env) => edge(request, env) },
+        AppRuntimeDO,
+        FragmentDO,
+        ProfileDO,
+        ...workflowClasses,
+      },
+      {
+        openSql: sql.opener,
+        files: new MemFilesApi(),
+        bindings: loaded,
+        // the objects stay in memory until `sleep()`: a connection's hub lives in its object;
+        // and their databases stay open (in memory, a database closed is gone)
+        hibernateAfterMs: false,
+      },
+    );
+    if (project.unsupported.length)
+      throw new Error(`CellB does not run: ${project.unsupported.join("; ")}`);
+    runtime = project.runtime;
+    return runtime;
+  });
+  ready.catch(() => {}); // seen by every call that awaits it
+  const cells = async () => {
+    if (closed) throw new Error("The host is closed");
+    return ready;
+  };
+  const envOf = async () => (await cells()).env as unknown as Env;
+  const stubOf = async (kind: Kind, name: string) =>
+    (
+      (await cells()).env[BINDINGS[kind].binding] as { getByName(n: string): DurableObjectStub }
+    ).getByName(name);
+  const call = async (kind: Kind, name: string, method: string, args: unknown[]) =>
+    ((await stubOf(kind, name)) as unknown as Stub).call(method, args);
+  /** A runtime's cell, in its object (woken if it sleeps). */
+  const cellOf = async (name: string) =>
+    runInDurableObject(await stubOf("runtime", name), (o: HostObject) => o.cell as RuntimeCell);
+  const channels = new Set<MessageChannel>();
   const channel = () => {
     const c = new MessageChannel();
     channels.add(c);
     return c;
   };
   return {
-    env,
+    /** The Worker's env: its variables at once, its bindings once the runtime is up. */
+    get env(): Env {
+      return (runtime?.env ?? vars) as unknown as Env;
+    },
+    /** Settles once the runtime is up (every call waits for it by itself). */
+    ready: ready.then(() => undefined),
     api: (kind: Kind, name: string, method: string, ...args: unknown[]) =>
-      kinds[kind].getByName(name).call(method, args),
+      call(kind, name, method, args),
     /** A request to the edge, as the Worker answers it (no WebSocket upgrades: `connect`). */
-    fetch: (request: Request, peer?: string) => edge(request, env, peer),
+    fetch: async (request: Request, peer?: string) => edge(request, await envOf(), peer),
     /** A session token from the development issuer (POST /auth/dev-login). */
     async login(user: string): Promise<string> {
       const res = await edge(
@@ -172,16 +326,19 @@ export function localHost(
           method: "POST",
           body: JSON.stringify({ user }),
         }),
-        env,
+        await envOf(),
       );
       return ((await res.json()) as { token: string }).token;
     },
     /** A subscriber connection to the view hub of runtime `name` (or, `storage`, a page's
      * storage connection to it; `events`, an attached client's events): the client's end. In
-     * process, unchecked (the tests' own). */
+     * process, unchecked (the tests' own). Frames sent before the runtime wakes wait for it. */
     connect(name: string, kind: ConnectionKind = "runtime"): Port {
       const c = channel();
-      serveOn(cellOf(name), kind, c.port1);
+      cellOf(name).then(
+        (cell) => serveOn(cell, kind, c.port1),
+        (e) => console.error("connect:", name, e),
+      );
       return c.port2;
     },
     /** `connect` as the edge and the Durable Object let it: `token` checked, then admitted (a
@@ -191,8 +348,8 @@ export function localHost(
       name: string,
       kind: ConnectionKind = "runtime",
     ): Promise<Port> {
-      verifyToken(token, env.AUTH_PUBLIC_KEY);
-      const cell = cellOf(name);
+      verifyToken(token, vars.AUTH_PUBLIC_KEY);
+      const cell = await cellOf(name);
       const admitted = cell.admit(token, name, kind);
       if ("status" in admitted)
         throw Object.assign(new Error(admitted.error), { status: admitted.status });
@@ -201,23 +358,51 @@ export function localHost(
       return c.port2;
     },
     /** The alarms of runtimes and fragment instances: "<kind>:<name>" -> when (ms). */
-    alarms: () => Object.fromEntries(alarms),
-    /** Fires every alarm due at `now`, as the host's timer would. */
+    alarms: (): Record<string, number> =>
+      Object.fromEntries(
+        hostDb
+          .exec("SELECT kind, name, at FROM alarms", [])
+          .rows.map(([kind, name, at]) => [`${kind}:${name}`, Number(at)]),
+      ),
+    /** Fires every alarm due at `now`, as the host's timer would when it comes. */
     async runAlarms(now = Date.now()) {
-      for (const [key, at] of [...alarms])
-        if (at <= now) {
-          clearTimeout(timers.get(key));
-          timers.delete(key);
-          await fire(key);
-        }
+      const due = hostDb.exec("SELECT kind, name FROM alarms WHERE at <= ?", [now]).rows;
+      for (const [kind, name] of due)
+        await ((await stubOf(kind as Kind, String(name))) as unknown as HostObject).fireAlarm();
     },
+    /** An object's SQL storage ("<kind>:<name>"), as its `ctx.storage.sql` holds it; undefined for
+     * an object never woken on this host. For tests that look under the cells. */
+    disk(key: string): DoSqlStorage | undefined {
+      const [kind, ...rest] = key.split(":") as [Kind, ...string[]];
+      if (!runtime) return undefined;
+      const ns = runtime.env[BINDINGS[kind].binding] as { idFromName(n: string): object };
+      const driver = sql.driver(`${BINDINGS[kind].className}/${ns.idFromName(rest.join(":"))}`);
+      return driver && sqlOf(driver);
+    },
+    /** Every object goes to sleep, as an idle Durable Object is evicted: its turn's writes
+     * committed, its instance dropped; the next call wakes it from its storage. One with work in
+     * flight stays awake, as on workerd. */
     sleep: () => {
       for (const c of channels) {
         c.port1.close();
         c.port2.close();
       }
       channels.clear();
-      live.clear();
+      runtime?.hibernateIdle(0);
+    },
+    /** Stops the host: the objects go and every storage closes (kept in `data`, if given). */
+    async close() {
+      if (closed) return;
+      closed = true;
+      for (const c of channels) {
+        c.port1.close();
+        c.port2.close();
+      }
+      channels.clear();
+      const closing = await ready.catch(() => undefined);
+      runtime = undefined;
+      await closing?.close();
+      hostDb.close();
     },
   };
 }

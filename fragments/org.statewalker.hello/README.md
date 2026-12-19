@@ -1,26 +1,91 @@
 # @statewalker/fragment.hello
 
-The fragment `org.statewalker.hello`: the template's fragment, to copy. A Hello view greets the name typed, a `greet` command (for people, agents and MCP) answers with the greeting setting and counts, and its server half keeps the count in the fragment's instance.
+A starting point for a new fragment: a Hello view that greets the name typed into it, a `greet` command that people, agents and MCP can run, a greeting setting, a server half that counts the greetings, and a greeting later as a job, the fragment's own Workflow. Copy this folder to start your own fragment.
 
 ## Provides
 
-- Commands, `org.statewalker.hello/<local>`: `greet` (`{ name }`, 1 to 100 characters: `{ message, count }`) and `greetings` (`{ count, last }`), both exposed to agents and MCP; `show` (the Hello view).
-- The view object `hello` (one per runtime), of the view type `org.statewalker.hello/hello`: a name field, Greet, the greeting and the count.
-- The settings group `org.statewalker.hello/hello` and the setting `org.statewalker.hello/greeting` ("Hello" by default).
-- The menu item View › Hello.
-- A server half (`server.ts`, one per app runtime): the count and the last name, which survive its sleep.
-- A client half (`./client`, `src/client.ts`, statewalker-platform#342): names the Hello view's tab by the view's title, with the `info` icon.
-- Texts: English inline. Languages are a sidecar package, `org.statewalker.hello.l10n`, as `org.statewalker.notes.l10n` is for notes.
+<!-- provides:begin (pnpm run docs) -->
+**Commands** (`org.statewalker.hello/<name>`)
+
+| Command | Title | Access | Exposed to |
+| --- | --- | --- | --- |
+| `greet` | Greet | write | agent, mcp |
+| `greetings` | Greetings | read | agent, mcp |
+| `greet-later` | Greet later | write | agent, mcp |
+| `greeting-job` | Greeting job | read | agent, mcp |
+| `show` | Hello | read |  |
+
+**View types**
+
+`org.statewalker.hello/hello`
+
+**Menu items and keys**
+
+- View: Hello (`show`)
+
+**Settings**
+
+| Setting | Default | In the settings dialog |
+| --- | --- | --- |
+| `org.statewalker.hello/greeting` | `"Hello"` | Greeting (string, group `org.statewalker.hello/hello`) |
+
+**Halves**
+
+- Server half (its fragment instance): `greetings`, `greet`, `greetLater`, `greetingJob`.
+- Client half (`client.ts`): no components of its own.
+- Host bindings (its server half's context): `ctx.workflows`.
+
+**Requires**
+
+`system.l10n/api` (adapter), `runtime/views` (adapter)
+<!-- provides:end -->
+
+- `greet` (`{ name }`) answers `{ message, count }`: the greeting setting ("Hello" by default), the name trimmed, and the number of greetings so far. A name must be 1 to 100 characters, checked by the command, since the kernel's schema has no lengths.
+- `greetings` answers `{ count, last }`: the count and the last name greeted.
+- `greet-later` (`{ name, seconds }`) answers `{ job }` at once: a job, the fragment's Workflow `greet-later` (`src/workflow.ts`, statewalker/statewalker-root#879), waits `seconds` (1 to 3600) and then greets once, in a step, through the server half. A host that restarts while the job waits runs it on from its last completed step: the greeting is counted once. `greeting-job` (`{ job }`) answers its status (`queued`, `running`, `waiting`, `complete`…) and, once complete, its `{ message, count }`. The Workflow is Cloudflare's API (`WorkflowEntrypoint`, `run(event, step)`), declared in the fragment's `bindings.workflows` and started through `ctx.workflows["greet-later"]`; a host without Workflows refuses it.
+- `greet`, `greetings`, `greet-later` and `greeting-job` are agents' and MCP's tools; `show` (the Hello view) is not. A user with no rights in the runtime is refused.
+- The view object `hello` (one per runtime): a name field, Greet, the greeting and the count. It reloads when `greet` runs from any caller.
+- The server half keeps the count and the last name in the fragment's instance, so they survive the runtime's sleep.
+- The client half names the Hello view's tab by the view's title, with the `info` icon.
+- Texts: English inline, read through `L10n`.
 
 ## Requires
 
-- `@statewalker/system.l10n` (`L10n`), and the runtime's `Views`: the tokens in its `requires`.
+- `@statewalker/system.l10n` (`L10n`) for its texts, and the runtime's `Views` for its view.
 - `@statewalker/core.kernel` (with `./a2ui`).
+- To change the greeting setting, an application also needs `system.workbench`, whose `SetSetting` command writes settings.
 
 ## Use
 
-The template application (`apps/template`) includes it. To start a fragment, copy this folder to `fragments/<your id>`, rename the package (`@statewalker/fragment.<name>`) and `ID` in `src/api.ts`, and add it to an application's catalog.
+```ts
+import { testApplication } from "@statewalker/core.host.node/testing";
+import l10n from "@statewalker/system.l10n";
+import workbench from "@statewalker/system.workbench";
+import { SetSetting } from "@statewalker/system.workbench/api";
+import hello from "@statewalker/fragment.hello";
+import { CountGreetings, Greet } from "@statewalker/fragment.hello/api";
+
+const app = await testApplication([l10n, workbench, hello], { owner: "alice" });
+await app.run(Greet, { name: "Ada" }); // { message: "Hello, Ada!", count: 1 }
+await app.run(SetSetting, { key: "org.statewalker.hello/greeting", value: "Hi" });
+await app.run(Greet, { name: " Bob " }); // { message: "Hi, Bob!", count: 2 }
+await app.run(CountGreetings); // { count: 2, last: "Bob" }
+```
+
+An application includes it by listing `org.statewalker.hello` in its `Application.fragments`, as the template application (`apps/template/application.ts`) does. To start a fragment, copy this folder to `fragments/<your id>`, rename the package (`@statewalker/fragment.<name>`) and `ID` in `src/api.ts`, and add it to an application.
 
 ## Test
 
-`tests/contract.test.ts`: the fragment and its api, commands under the fragment, what agents reach. `tests/app.test.ts`: its commands and its view on a test application of its own (greet and its setting, the count across a sleep, the Hello view, what agents and MCP reach, a stranger refused). `tests/client.test.ts`: its client half names the view's tab. In the template application: `apps/template/tests/hello.test.ts` and its scenario on every host. `pnpm test`.
+- `tests/contract.test.ts`: the fragment's id is its api's `ID`, its commands are under it, and `greet`, `greetings`, `greet-later` and `greeting-job` are exposed to agents and MCP; it declares its Workflow `greet-later`.
+- `tests/app.test.ts`, on its own test application (`system.l10n`, `system.workbench` and the fragment, Node): `greet` follows the greeting setting, checks the name's length and counts; the count survives a sleep; the Hello view greets the name typed in it and shows the count; agents and MCP reach `greet` and `greetings` but not `show`; a stranger is refused; `greet-later` starts a job that waits, then greets once, its status followed to its greeting, and a name or a wait out of range is refused.
+- `tests/client.test.ts`: the client half names the view's tab by its title, with its icon.
+- In the template application, `apps/template/tests/hello.test.ts` and its scenario run it on every host, the job across a restart of the host while it waits.
+
+## Layer
+
+<!-- layer:begin (pnpm run docs) -->
+**Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
+
+- Builds on: [`core.kernel`](../../packages/core.kernel), [`system.l10n`](../system.l10n).
+- Used by: [`apps/template`](../../apps/template).
+<!-- layer:end -->

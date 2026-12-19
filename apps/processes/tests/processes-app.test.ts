@@ -24,12 +24,13 @@ import { archiveFiles } from "../scripts/processes.ts";
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;
 
-test("the processes application is the workbench and the FSM process fragment, translated", () => {
+test("the processes application is the workbench, the Jobs views and the FSM process fragment, translated", () => {
   expect(processesApp.id).toBe("org.statewalker.app.processes");
-  expect(processesApp.fragments).toEqual(["system.l10n", "system.workbench", FSM]);
+  expect(processesApp.fragments).toEqual(["system.l10n", "system.workbench", "system.jobs", FSM]);
   expect(catalog.applications.get(processesApp.id)).toBe(processesApp);
   for (const id of processesApp.fragments) expect(catalog.fragments.has(id), id).toBe(true);
   expect(catalog.fragments.has(`${FSM}.l10n`)).toBe(true);
+  expect(catalog.fragments.has("system.jobs.l10n")).toBe(true);
 });
 
 // ---- the real engine in the fragment's instance (statewalker-root#785) -------------------------
@@ -44,7 +45,10 @@ test("a run that sleeps wakes with its app runtime: the instance's alarm, after 
   expect(due).toBeGreaterThan(Date.now());
   // every object evicted while it sleeps: the alarm wakes the instance, whose engine fires the timer
   h.sleep();
-  await new Promise((resolve) => setTimeout(resolve, due - Date.now() + 500));
+  await new Promise((resolve) => setTimeout(resolve, due - Date.now()));
+  // it fires when it comes: a loaded machine may take a moment more
+  for (const end = Date.now() + 10_000; h.alarms()[instance] && Date.now() < end; )
+    await new Promise((resolve) => setTimeout(resolve, 50));
   expect(h.alarms()[instance]).toBeUndefined();
   const status = async () =>
     ((await run(ListRuns)) as Json[]).find((r) => r.run === napping.run)?.status;

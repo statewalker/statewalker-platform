@@ -1,8 +1,8 @@
 // N2 (the consolidated spec's §13): a runtime's `mcp`-exposed commands as MCP tools at
-// /mcp/<user>/<name>, called by the official MCP client with an agent's attenuated token.
+// /mcp/<user>/<name>, called by the official MCP client (v2, pinned to MCP 2026-07-28:
+// statewalker/statewalker-root#921) with an agent's attenuated token.
 
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { attenuate } from "@statewalker/core.access";
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { localHost } from "@statewalker/core.host.node";
@@ -27,7 +27,10 @@ async function setup() {
   });
   await run(WriteFile, { uri: "resource://notes/a.md", text: "# A" });
   const client = async (token: string) => {
-    const c = new Client({ name: "test-agent", version: "1.0.0" });
+    const c = new Client(
+      { name: "test-agent", version: "1.0.0" },
+      { versionNegotiation: { mode: { pin: "2026-07-28" } } },
+    );
     await c.connect(
       new StreamableHTTPClientTransport(new URL(`http://local/mcp/${RT}`), {
         fetch: (url, init) => h.fetch(new Request(url, init)),

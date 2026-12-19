@@ -1,0 +1,237 @@
+// ask-user and approvals under Ask over MCP (ADR agent-and-ui-protocols, decision 9;
+// statewalker/statewalker-root#921): an MCP 2026-07-28 client that takes elicitations is asked in
+// band, through input requests, not on a page. An `ask-user` call comes back `input_required`
+// with the question as an `elicitation/create` form; the retry with the answer completes it. A
+// write the user's policy holds under Ask asks its approval the same way, and runs only once it is
+// accepted; a blocked one is refused without asking. Shown on the wire, then with the official
+// client, which answers input requests through its elicitation handler.
+
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { testApplication } from "@statewalker/core.host.node/testing";
+import {
+  command,
+  commandToken,
+  defineFragment,
+  defineServer,
+  toolName,
+} from "@statewalker/core.kernel";
+import modelProxy from "@statewalker/fragment.model-proxy";
+import l10n from "@statewalker/system.l10n";
+import workbench from "@statewalker/system.workbench";
+import { SetSetting } from "@statewalker/system.workbench/api";
+import { expect, test } from "vitest";
+import { AskUser } from "../src/api.js";
+import assistant from "../src/index.js";
+
+// biome-ignore lint/suspicious/noExplicitAny: replies are JSON
+type Json = any;
+const V = "2026-07-28";
+
+// ---- the test's notebook: an agent's read and write --------------------------------------------
+const NB = "org.example.notebook";
+const ListNotes = commandToken<Record<string, never>, { items: string[] }>(`${NB}/list`, {
+  access: "read",
+  expose: ["agent", "mcp"],
+  input: { type: "object", properties: {}, additionalProperties: false },
+});
+const AddNote = commandToken<{ text: string }, { items: string[] }>(`${NB}/add`, {
+  expose: ["agent", "mcp"],
+  input: {
+    type: "object",
+    properties: { text: { type: "string" } },
+    required: ["text"],
+    additionalProperties: false,
+  },
+});
+const notesServer = defineServer({
+  list: ({ kv }): string[] => kv.get<string[]>("items") ?? [],
+  add: ({ kv }, text: string): string[] => {
+    const items = [...(kv.get<string[]>("items") ?? []), text];
+    kv.put("items", items);
+    return items;
+  },
+});
+const notebook = defineFragment({
+  id: NB,
+  version: "1.0.0",
+  server: notesServer,
+  contributes: (f) => [
+    command(ListNotes, async () => ({ items: await f.server.list() })),
+    command(AddNote, async (_s, { text }) => ({ items: await f.server.add(text) })),
+  ],
+});
+
+async function setUp() {
+  const app = await testApplication([l10n, workbench, modelProxy, assistant, notebook as never]);
+  const token = await app.host.login("test");
+  const url = `http://local/runtimes/${app.runtime}/mcp`;
+  let id = 0;
+  /** One MCP request on the wire, from a client that takes form elicitations. */
+  const rpc = async (method: string, params: Json = {}) => {
+    const res = await app.host.fetch(
+      new Request(url, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          "mcp-protocol-version": V,
+          "mcp-method": method,
+          ...(params.name ? { "mcp-name": params.name } : {}),
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: ++id,
+          method,
+          params: {
+            ...params,
+            _meta: {
+              "io.modelcontextprotocol/protocolVersion": V,
+              "io.modelcontextprotocol/clientInfo": { name: "test-agent", version: "1.0.0" },
+              "io.modelcontextprotocol/clientCapabilities": { elicitation: { form: {} } },
+            },
+          },
+        }),
+      }),
+    );
+    return ((await res.json()) as Json).result;
+  };
+  /** The official client, pinned to 2026-07-28, answering every elicitation with `answer`. */
+  const client = async (answer: (message: string) => Json) => {
+    const asked: string[] = [];
+    const c = new Client(
+      { name: "test-agent", version: "1.0.0" },
+      {
+        capabilities: { elicitation: { form: {} } },
+        versionNegotiation: { mode: { pin: V } },
+      },
+    );
+    c.setRequestHandler("elicitation/create", async (request: Json) => {
+      asked.push(request.params.message);
+      return answer(request.params.message);
+    });
+    await c.connect(
+      new StreamableHTTPClientTransport(new URL(url), {
+        fetch: (u, init) => app.host.fetch(new Request(u, init)),
+        requestInit: { headers: { authorization: `Bearer ${token}` } },
+      }),
+    );
+    return { c, asked };
+  };
+  return { app, rpc, client };
+}
+
+const ASK = toolName(AskUser.id);
+const ADD = toolName(AddNote.id);
+
+test("on the wire: ask-user is an input request, and the retry with the answer completes it", async () => {
+  const { app, rpc } = await setUp();
+  const args = { title: "Your name", question: "What is your name?" };
+  const first = await rpc("tools/call", { name: ASK, arguments: args });
+  expect(first.resultType).toBe("input_required");
+  const [key, request] = Object.entries(first.inputRequests)[0] as [string, Json];
+  expect(request).toEqual({
+    method: "elicitation/create",
+    params: {
+      mode: "form",
+      message: "Your name: What is your name?",
+      requestedSchema: {
+        type: "object",
+        properties: { answer: { type: "string", title: "answer" } },
+        required: ["answer"],
+      },
+    },
+  });
+  const done = await rpc("tools/call", {
+    name: ASK,
+    arguments: args,
+    inputResponses: { [key]: { action: "accept", content: { answer: "Ada" } } },
+    requestState: first.requestState,
+  });
+  expect(done.resultType).toBe("complete");
+  expect(done.structuredContent).toEqual({ answers: { answer: "Ada" } });
+  const again = await rpc("tools/call", { name: ASK, arguments: args });
+  const cancelled = await rpc("tools/call", {
+    name: ASK,
+    arguments: args,
+    inputResponses: { [key]: { action: "cancel" } },
+    requestState: again.requestState,
+  });
+  expect(cancelled.structuredContent).toEqual({ cancelled: true });
+  app.sleep();
+});
+
+test("on the wire: a write under Ask asks its approval first, and runs only once it is accepted", async () => {
+  const { app, rpc } = await setUp();
+  const args = { text: "bread" };
+  const first = await rpc("tools/call", { name: ADD, arguments: args });
+  expect(first.resultType).toBe("input_required");
+  const [key, request] = Object.entries(first.inputRequests)[0] as [string, Json];
+  expect(request.params.message).toContain(`Allow ${AddNote.id}?`);
+  expect(request.params.requestedSchema).toEqual({ type: "object", properties: {} });
+  expect(await app.run(ListNotes)).toEqual({ items: [] }); // nothing ran
+  const declined = await rpc("tools/call", {
+    name: ADD,
+    arguments: args,
+    inputResponses: { [key]: { action: "decline" } },
+    requestState: first.requestState,
+  });
+  expect(declined).toMatchObject({ resultType: "complete", isError: true });
+  expect(declined.content[0].text).toMatch(/denied/i);
+  expect(await app.run(ListNotes)).toEqual({ items: [] });
+  // the declined round's state is spent: asking again gives a new one
+  const second = await rpc("tools/call", { name: ADD, arguments: args });
+  const retry = {
+    name: ADD,
+    arguments: args,
+    inputResponses: { [key]: { action: "accept", content: {} } },
+    requestState: second.requestState,
+  };
+  const allowed = await rpc("tools/call", retry);
+  expect(allowed.structuredContent).toEqual({ items: ["bread"] });
+  // one approval, one write: the same retry sent again is refused
+  expect(await rpc("tools/call", retry)).toBeUndefined(); // a JSON-RPC error, no result
+  expect(await app.run(ListNotes)).toEqual({ items: ["bread"] });
+  // an approval sent before it was asked counts for nothing: the call asks
+  const eager = await rpc("tools/call", {
+    name: ADD,
+    arguments: { text: "cake" },
+    inputResponses: { [key]: { action: "accept", content: {} } },
+  });
+  expect(eager.resultType).toBe("input_required");
+  // reads run at once; a blocked level is refused without asking
+  expect(
+    (await rpc("tools/call", { name: toolName(ListNotes.id), arguments: {} })).structuredContent,
+  ).toEqual({ items: ["bread"] });
+  await app.run(SetSetting, { key: "org.statewalker.assistant/policy-write", value: "block" });
+  const blocked = await rpc("tools/call", { name: ADD, arguments: { text: "x" } });
+  expect(blocked).toMatchObject({ resultType: "complete", isError: true });
+  expect(blocked.content[0].text).toMatch(/blocked/i);
+  expect(await app.run(ListNotes)).toEqual({ items: ["bread"] });
+  app.sleep();
+});
+
+test("the official client: ask-user and an approval complete through its elicitation handler", async () => {
+  const { app, client } = await setUp();
+  const { c, asked } = await client((message) =>
+    message.startsWith("Allow")
+      ? { action: "accept", content: {} }
+      : { action: "accept", content: { first: "Ada", last: "Lovelace" } },
+  );
+  const answered = await c.callTool({
+    name: ASK,
+    arguments: { title: "Who", question: "Your names?", fields: ["first", "last"] },
+  });
+  expect(answered.structuredContent).toEqual({ answers: { first: "Ada", last: "Lovelace" } });
+  const added = await c.callTool({ name: ADD, arguments: { text: "milk" } });
+  expect(added.structuredContent).toEqual({ items: ["milk"] });
+  expect(asked).toEqual(["Who: Your names?", expect.stringContaining(`Allow ${AddNote.id}?`)]);
+  await c.close();
+
+  const { c: refusing } = await client(() => ({ action: "decline" }));
+  const denied = await refusing.callTool({ name: ADD, arguments: { text: "tea" } });
+  expect(denied.isError).toBe(true);
+  expect(await app.run(ListNotes)).toEqual({ items: ["milk"] });
+  await refusing.close();
+  app.sleep();
+});

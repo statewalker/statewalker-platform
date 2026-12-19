@@ -67,6 +67,7 @@ import {
   THEME_SETTING,
   ToggleTheme,
 } from "@statewalker/system.workbench/api";
+import { exportJobScenario } from "./scenario-export.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON, checked by the asserts
 type Json = any;
@@ -86,6 +87,7 @@ export async function scenario({
   restart,
   mounts = [],
   edge,
+  host,
   log = console.log,
 }: {
   api: Api;
@@ -96,6 +98,8 @@ export async function scenario({
   mounts?: Mounted[];
   /** The edge itself, for the MCP step (16): its requests, and a session token per user. */
   edge?: { fetch: Fetcher; login: (user: string) => Promise<string> };
+  /** The host's name (`HostRun.host`): the cloudflare host does not restart a job (step 18). */
+  host?: string;
   log?: (line: string) => void;
 }) {
   const rt = (name: string, method: string, ...args: unknown[]) =>
@@ -122,6 +126,7 @@ export async function scenario({
     "system.files",
     "system.l10n",
     "system.workbench",
+    "system.jobs",
     "org.statewalker.markdown",
     "system.explorer",
     "org.statewalker.pdf",
@@ -719,20 +724,39 @@ export async function scenario({
       'check if operation("tools") or operation("run"), command($c), class($c, "read"), exposed($c, "mcp");',
     );
     let id = 0;
+    // MCP 2026-07-28 (statewalker/statewalker-root#921): no handshake; each request carries its
+    // version and capabilities in `_meta`, its version, method and tool name in headers
+    const V = "2026-07-28";
     const rpc = async (method: string, params: Json = {}) => {
       const res = await edge.fetch(
         new Request(`http://local/mcp/${A}`, {
           method: "POST",
-          headers: { authorization: `Bearer ${agent}`, "content-type": "application/json" },
-          body: JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params }),
+          headers: {
+            authorization: `Bearer ${agent}`,
+            "content-type": "application/json",
+            "mcp-protocol-version": V,
+            "mcp-method": method,
+            ...(params.name ? { "mcp-name": params.name } : {}),
+          },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: ++id,
+            method,
+            params: {
+              ...params,
+              _meta: {
+                "io.modelcontextprotocol/protocolVersion": V,
+                "io.modelcontextprotocol/clientCapabilities": {},
+              },
+            },
+          }),
         }),
       );
       return ((await res.json()) as Json).result;
     };
-    assert.equal(
-      (await rpc("initialize", { protocolVersion: "2025-06-18" })).capabilities.tools !== undefined,
-      true,
-    );
+    const discovered = await rpc("server/discover");
+    assert.deepEqual(discovered.supportedVersions, [V]);
+    assert.equal(discovered.capabilities.tools !== undefined, true);
     const tools = (await rpc("tools/list")).tools.map((t: Json) => t.name);
     show("tools", tools);
     assert.ok(
@@ -821,6 +845,9 @@ export async function scenario({
   await rt(S, "restoreRuntime");
   assert.equal((await rt(S, "describe")).removed, undefined);
   show("restored", (await rt(S, "describe")).id);
+
+  step("18. The notes export as a job: a batch per step, across a restart; followed, cancelled");
+  await exportJobScenario({ api, restart, host, log });
 
   log("\nOK: every step passed");
 }

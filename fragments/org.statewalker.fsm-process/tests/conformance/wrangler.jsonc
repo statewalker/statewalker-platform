@@ -1,0 +1,18 @@
+// The conformance test application as one Worker, as CellB runs it (src/hosts/entry-node.ts,
+// bundled into workerd/worker-node.js by build.ts). Its Worker Loader (`LOADER`) is the one the
+// conformance fragment declares: the processes' code runs in Workers of its own.
+{
+  "name": "fsm-process-conformance",
+  "main": "workerd/worker-node.js",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": {
+    "bindings": [
+      { "name": "RUNTIME", "class_name": "AppRuntimeDO" },
+      { "name": "FRAGMENT", "class_name": "FragmentDO" },
+      { "name": "PROFILE", "class_name": "ProfileDO" }
+    ]
+  },
+  "worker_loaders": [{ "binding": "LOADER" }],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AppRuntimeDO", "FragmentDO", "ProfileDO"] }]
+}

@@ -25,6 +25,7 @@
 
 import type { FilesApi } from "@statewalker/webrun-files";
 import type { Adaptable, Level } from "./adaptable.js";
+import type { ServerJobs } from "./jobs.js";
 import type { JsonSchema } from "./json-schema.js";
 import {
   HTTP_METHODS,
@@ -49,6 +50,12 @@ import type {
   ViewToken,
 } from "./tokens.js";
 import type { ViewType } from "./views.js";
+import {
+  scopedWorkflow,
+  type Workflow,
+  type WorkflowDeclaration,
+  workflowBindingOf,
+} from "./workflows.js";
 import type { Mount, Project, Resource, Workspace } from "./workspace.js";
 
 // ---- the server half ----------------------------------------------------------------------------
@@ -99,8 +106,9 @@ export interface SqlStorage {
 // that declares it (core.host.workerd `cloudflareConfig`).
 //
 //   bindings: { loader: true }                     -> ctx.loader         (a Worker Loader)
-//   bindings: { workflows: [{ name, class }] }     -> ctx.workflows.<name> (statewalker-root#843,
-//                                                     being specified: not here yet)
+//   bindings: { workflows: [{ name, class }] }     -> ctx.workflows.<name> (a Workflow per class,
+//                                                     its instances scoped to the app runtime;
+//                                                     workflows.ts, statewalker-root#879)
 
 /** One module of a loaded Worker (workerd's `WorkerCode.modules`): ES module source, or an entry
  * of another kind (`{ wasm: bytes }`, `{ text }`, `{ json }`, `{ cjs }`). */
@@ -137,21 +145,35 @@ export interface WorkerLoader {
 export interface BindingDeclarations {
   /** A Worker Loader, as `ctx.loader`. */
   loader?: true;
+  /** Workflows, each `{ name, class }` (a `WorkflowEntrypoint` exported from the server module),
+   * as `ctx.workflows.<name>` (workflows.ts). */
+  workflows?: readonly WorkflowDeclaration[];
 }
 
 /** What a host has of the bindings fragments may declare, by name. */
 export interface HostBindings {
   loader?: WorkerLoader;
+  /** The catalog's Workflows, by their binding (`workflowBindingOf`). */
+  workflows?: Readonly<Record<string, Workflow>>;
 }
 
 /** The host's bindings that `fragment` declares, by name: what its server methods' context holds
- * of them. A host's cell spreads this into each call's `ServerContext`. */
+ * of them when app runtime `appRuntime` calls. A host's cell spreads this into each call's
+ * `ServerContext`. */
 export function bindingsOf(
-  fragment: { bindings?: BindingDeclarations } | undefined,
+  fragment: { id?: string; bindings?: BindingDeclarations } | undefined,
   host: HostBindings | undefined,
-): HostBindings {
-  const out: HostBindings = {};
+  appRuntime?: string,
+): Pick<ServerContext, "loader" | "workflows"> {
+  const out: Pick<ServerContext, "loader" | "workflows"> = {};
   if (fragment?.bindings?.loader && host?.loader) out.loader = host.loader;
+  const workflows: Record<string, Workflow> = {};
+  if (fragment?.id && appRuntime !== undefined)
+    for (const w of fragment.bindings?.workflows ?? []) {
+      const binding = host?.workflows?.[workflowBindingOf(fragment.id, w.name)];
+      if (binding) workflows[w.name] = scopedWorkflow(binding, appRuntime, fragment.id, w.name);
+    }
+  if (Object.keys(workflows).length) out.workflows = workflows;
   return out;
 }
 
@@ -160,6 +182,14 @@ export interface ServerContext {
   /** The host's Worker Loader, when the fragment declares `bindings: { loader: true }` and the
    * host has one (workerd's and Cloudflare's `worker_loaders`, CellB's); undefined otherwise. */
   loader?: WorkerLoader;
+  /** The fragment's Workflows, by the names it declares (`bindings.workflows`), each with
+   * Cloudflare's instance API, its instance ids this app runtime's own; undefined where the host
+   * runs none. */
+  workflows?: Readonly<Record<string, Workflow>>;
+  /** The fragment's Workflows started as the platform's jobs (jobs.ts): recorded in the app
+   * runtime's job index as the call's principal's (and agent's), followed and cancelled through
+   * the `Jobs` adapter; undefined where `workflows` is. */
+  jobs?: ServerJobs;
   kv: Kv;
   /** The SQLite storage `kv` lives in, for tables of the fragment's own (a search index,
    * statewalker/statewalker-root#862). Its tables are the instance's: they survive its sleep, and
@@ -258,6 +288,24 @@ export interface FragmentLink<S = ServerMethods, St extends SettingValues = Sett
   on(listener: (event: unknown) => void): () => void;
 }
 
+/** The job a runtime step serves (`Fragment.steps`): its id, and who started it ("" for the
+ * runtime's own work) and for which agent. */
+export interface StepJob {
+  id: string;
+  starter: string;
+  agent?: string;
+}
+
+/** What a runtime step runs against: a command's scope for the job's starter (`caller`, none
+ * for a job of the runtime's own), and its job. */
+export interface StepScope extends CommandScope {
+  job: StepJob;
+}
+
+/** A fragment's runtime steps (`Fragment.steps`): arguments and results must be cloneable. */
+// biome-ignore lint/suspicious/noExplicitAny: a step's own parameters are checked where it is written
+export type StepMethods = Record<string, (scope: StepScope, ...args: any[]) => unknown>;
+
 /** What a command runs against. */
 export interface CommandScope {
   workspace: Workspace;
@@ -267,25 +315,53 @@ export interface CommandScope {
    * the profile only under its owner's token). Server-side only: never put it in a view object,
    * a reply, an event or a log. A command it runs gets the same caller. */
   caller?: string;
+  /** Asks the caller's person, in band, when the caller answers that way (an MCP client's input
+   * requests, ADR agent-and-ui-protocols 9): a command that asks its person (`ask-user`, an
+   * approval under Ask) asks here when present, else on the page (the Workbench). A command it
+   * runs asks the same caller. The runtime may answer by running the call again from the start
+   * (MCP's multi-round-trip requests are stateless), so a command asks before it acts. */
+  ask?: AskCaller;
 }
 
+/** A question for the caller's person: `fields` names the text answers asked for; none asks to
+ * accept or decline (an approval). */
+export interface Question {
+  title: string;
+  message: string;
+  fields?: string[];
+}
+
+/** The person's answer: accepted, with a value per field; or declined (a dismissal too). */
+export type QuestionAnswer =
+  | { accepted: true; values: Record<string, string> }
+  | { accepted: false };
+
+/** How a call asks its caller (`CommandScope.ask`). */
+export type AskCaller = (question: Question) => Promise<QuestionAnswer>;
+
 /** `scope` acting for `caller`: commands it runs through `runtime.run` act for the same caller,
- * and its mount changes (`runtime.addMount`, …) carry it to the owner's profile. */
-export function withCaller(scope: CommandScope, caller: string | undefined): CommandScope {
-  if (!caller) return scope;
+ * and its mount changes (`runtime.addMount`, …) carry it to the owner's profile. With `ask`, the
+ * scope and the commands it runs ask that caller (`CommandScope.ask`). */
+export function withCaller(
+  scope: CommandScope,
+  caller: string | undefined,
+  ask?: AskCaller,
+): CommandScope {
+  if (!caller) return ask ? { ...scope, ask } : scope;
   const run: RuntimeApi["run"] = async (command, args) => {
     const c = scope.workspace.registry.command(command.id);
     if (!c) throw new Error(`No command "${command.id}"`);
     // the runtime entry's checks, for a call that does not pass the entry (#345)
     const ws = scope.workspace;
     const access = ws.registry.has(Access.id) ? ws.require(Access) : undefined;
-    const go = async () => (await c.run(args, caller)) as never;
+    const go = async () => (await c.run(args, caller, ask)) as never;
     return access?.run ? access.run(c, args, { caller }, go) : go();
   };
   const { runtime } = scope;
   return {
     ...scope,
     caller,
+    ...(ask ? { ask } : {}),
     runtime: {
       ...runtime,
       run,
@@ -559,6 +635,22 @@ export interface Fragment<
   bindings?: BindingDeclarations;
   server?: S;
   contributes?: (f: FragmentLink<S, St>) => Contribution[];
+  /** Runs when an app runtime has assembled its workspace (each wake, each change of its
+   * fragments), as the runtime's own work: what its runtime half hears from then on (the
+   * runtime's job changes, statewalker/statewalker-root#880). Returns what stops it, called when
+   * that workspace is replaced. */
+  start?: (scope: CommandScope, f: FragmentLink<S, St>) => (() => void) | undefined;
+  /** What its jobs' steps run in the app runtime, by name (statewalker/statewalker-root#882): a
+   * Workflow it started as a job (`ctx.jobs`) calls `this.env.runtime(name, ...args)` from a
+   * step, and the runtime runs `steps[name]` on the workspace it has assembled (waking it if it
+   * slept), told the job it serves, acting as its starter: `scope.caller` is a handle of theirs
+   * for this step alone (their access and their agent's rules, their teams the latest the
+   * runtime knows; a starter no longer a member is refused before the step runs), so every
+   * caller-scoped API (`Access`, `Projects`, `f.for(caller)`) guards it as theirs; a command run
+   * for it is refused (it holds no token). A job of the runtime's own: `scope.caller` undefined.
+   * For long work that needs the runtime half (projects, mounts, other fragments' adapters):
+   * each step one piece of it, so a run that restarts goes on from its last completed step. */
+  steps?: StepMethods;
   /** The page side: a module (built from the fragment's folder) and the components it defines.
    * `entries`: other modules of the page side, name -> source (as `source`), built beside it and
    * served at `fragments/<id>/<name>.js`: a page an iframe loads (a sandbox's runtime). */
@@ -633,6 +725,8 @@ export const defineFragment = <
  * command id leaves the registry as it was.
  * @param link reaches the fragment's instance: (method, args, caller?) => result; with a caller,
  * the host sets the envelope for the principal it verifies
+ * @returns the fragment's `start`, bound to its scope and link: the host calls it once the
+ * workspace is assembled
  */
 export function contribute(
   registry: Registry,
@@ -641,7 +735,7 @@ export function contribute(
   scope: CommandScope,
   /** Where the instance's events reach the fragment's listeners (`f.on`); none: never. */
   listen: (listener: (event: unknown) => void) => () => void = () => () => {},
-): void {
+): (() => (() => void) | undefined) | undefined {
   const remote = (caller?: string) =>
     new Proxy({} as Remote<ServerMethods>, {
       get:
@@ -717,9 +811,11 @@ export function contribute(
           c.http && !c.expose?.includes("http") ? [...(c.expose ?? []), "http"] : (c.expose ?? []),
         input: c.input,
         ...(c.http ? { http: c.http } : {}),
-        run: (args, caller) => c.run(withCaller(scope, caller), args),
+        run: (args, caller, ask) => c.run(withCaller(scope, caller, ask), args),
       });
   }
+  const start = fragment.start;
+  return start ? () => start(scope, f) : undefined;
 }
 
 /** The resource views several fragments may provide by design (ADR resource-views, 2, and

@@ -1,23 +1,74 @@
 # @statewalker/fragment.portable-text
 
-The rich-text fragment (id `org.statewalker.portable-text`): a Markdown file edited as rich text on Portable Text, beside the Markdown editor. Its React client half is in `client/`, its views and contract in `src/`.
+Edits a Markdown file as rich text: a WYSIWYG editor with a toolbar, built on Portable Text, that reads and writes the file as Markdown. It sits beside the Markdown source editor, and people choose it with Open With or the Markdown editor setting.
 
 ## Provides
 
-- An `Editor` for `text/markdown`: the view type `org.statewalker.portable-text/editor`, a surface with a `RichTextEditor` (`text`, `uri`, `placeholder`; `text` is the Markdown, bound to the view object's draft field).
-- Client half `client/client.tsx`: `RichTextEditor`, a WYSIWYG editor on `@portabletext/editor` with its toolbar, rendered with the page's React; Markdown in and out through `@portabletext/markdown`.
+<!-- provides:begin (pnpm run docs) -->
+**View types**
+
+`org.statewalker.portable-text/editor`
+
+**Adapters and resource views**
+
+| Adapter | On | For | View |
+| --- | --- | --- | --- |
+| `org.statewalker.portable-text/editor` | resource | text/markdown, ..md, ..markdown | `editor` |
+
+**Halves**
+
+- Client half (`../client/client.tsx`): the components `RichTextEditor`.
+
+**Requires**
+
+`system.files/content` (adapter), `system.l10n/api` (adapter)
+<!-- provides:end -->
+
+- The editor (the view type `org.statewalker.portable-text/editor`) is an `Editor` of `.md` and `.markdown` files at priority -5: after the Markdown editor and before the text editor, so it opens when Open With names it or when system.files' setting `system.files/markdown-editor` is `org.statewalker.portable-text/editor`.
+- Its view object: the file's path as its title, the Markdown as a draft field every connection shares, Save (and a save after a pause in typing) and a status ("Saved …"). A write of the file from anywhere reloads it. Opening it is for a member who may write the file: a reader is refused.
+- The client half (`client/client.tsx`): `RichTextEditor` (`text`, `uri`, `placeholder`), a WYSIWYG editor on `@portabletext/editor` with its toolbar, rendered with the page's React; Markdown in and out through `@portabletext/markdown`.
 - No commands, settings or server half.
 
 ## Requires
 
-- `@statewalker/system.files` (`FileContent`), `@statewalker/system.l10n` (`L10n`).
-- `@statewalker/core.kernel` (with `./a2ui`), `@statewalker/ui.view.shadcn` and `lucide-react` (the toolbar), `@portabletext/editor`, `@portabletext/markdown`, `@portabletext/toolbar`.
-- The tokens in its `requires`: `FileContent`, `L10n`.
+- `@statewalker/system.files` (`FileContent`) and `@statewalker/system.l10n` (`L10n`).
+- `@statewalker/core.kernel` (with `./a2ui`); for the client half, `@statewalker/ui.view.shadcn` and `lucide-react` (the toolbar), `@portabletext/editor`, `@portabletext/markdown` and `@portabletext/toolbar`.
 
 ## Use
 
-An application lists it in its catalog; Open With then offers it for a Markdown file, and the `system.files/markdown-editor` setting can make it the default (`org.statewalker.portable-text/editor`).
+```ts
+import { Subscriber } from "@statewalker/core.app-runtime/testing";
+import { testApplication } from "@statewalker/core.host.node/testing";
+import files from "@statewalker/system.files";
+import { OpenResource, WriteFile } from "@statewalker/system.files/api";
+import l10n from "@statewalker/system.l10n";
+import workbench from "@statewalker/system.workbench";
+import portableText from "@statewalker/fragment.portable-text";
+
+const app = await testApplication([l10n, workbench, files, portableText], { owner: "alice" });
+await app.run(WriteFile, { uri: "resource://notes/letter.md", text: "# Dear Ada\n\nHello.\n" });
+const tab = new Subscriber("tab", await app.connect());
+const { surfaceId } = await app.run(OpenResource, { uri: "resource://notes/letter.md", editor: "org.statewalker.portable-text/editor" });
+await tab.until(() => tab.model(surfaceId)?.text); // "# Dear Ada\n\nHello.\n"
+await tab.write(surfaceId, "/text", "# Dear Ada\n\nHello again.\n");
+await tab.act(surfaceId, "save"); // the file now holds the new Markdown
+```
+
+An application includes it by listing `org.statewalker.portable-text` in its `Application.fragments`, as the files application does.
 
 ## Test
 
-`tests/contract.test.ts` (the fragment and its api, its client half in the package) and `tests/markdown.test.ts` (the Markdown round trip: seeded files, what the toolbar makes, an empty document). Choosing it as the editor runs in `apps/files/tests/editors.test.ts`. `pnpm test`.
+- `tests/contract.test.ts`: the fragment's id is its api's `ID`; its client half is in the package.
+- `tests/markdown.test.ts`: the Markdown round trip in the page: seeded files, what the toolbar makes, an empty document.
+- `tests/toolbar.test.tsx`, in jsdom with the editor: the toolbar is the kit's `Toolbar` named Formatting, its groups apart by separators, undo, redo and inserts as buttons, the marks, lists, quote and link as toggles (`aria-pressed`), one tab stop and the arrow keys between them.
+- `tests/app.test.ts`, on its own test application (`system.l10n`, `system.workbench`, `system.files` and the fragment, Node): a note opened in the rich-text editor shows its text and saves an edit to the file; a reader is refused the editor and the note stays as it was.
+- Choosing it as the editor also runs in `apps/files/tests/editors.test.ts`.
+
+## Layer
+
+<!-- layer:begin (pnpm run docs) -->
+**Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
+
+- Builds on: [`core.kernel`](../../packages/core.kernel), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`ui.view.shadcn`](../../packages-react/ui.view.shadcn).
+- Used by: [`apps/files`](../../apps/files).
+<!-- layer:end -->

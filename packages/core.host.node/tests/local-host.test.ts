@@ -1,6 +1,8 @@
 // The cells in one process with a catalog of one fragment: sign-in, a runtime created and run
 // through the edge, its state kept across `sleep()`, and the Node files backend registered (no other).
 
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { filesBackends } from "@statewalker/core.app-runtime";
 import {
   type Application,
@@ -110,6 +112,29 @@ test("a fragment instance's alarm fires by itself when it comes, as a Durable Ob
   await new Promise((resolve) => setTimeout(resolve, 200));
   expect(h.alarms()).toEqual({});
   expect(await run(Woken)).toBe(1);
+});
+
+// The host on CellB in process (statewalker/statewalker-root#878): every object's storage, its alarm
+// included, is kept in a data directory, so a host started again over it fires an alarm set
+// before the restart, as a Durable Object's alarm survives a restart of workerd.
+test("an alarm set before a host restart fires after it", async () => {
+  const data = mkdtempSync(`${tmpdir()}/local-host-`);
+  const catalog = newCatalog([sleeperApp], [sleeper]);
+  const RT = "alice/sleeper";
+  const first = localHost(catalog, { data });
+  await first.api("runtime", RT, "create", { id: RT, owner: "alice", application: sleeperApp.id });
+  const at = Date.now() + 300;
+  await first.api("runtime", RT, "run", Wake.id, { at });
+  await first.close();
+  const again = localHost(catalog, { data });
+  try {
+    expect(again.alarms()).toEqual({ [`fragment:${RT}/${sleeper.id}`]: at });
+    await new Promise((resolve) => setTimeout(resolve, at - Date.now() + 500));
+    expect(again.alarms()).toEqual({});
+    expect(await again.api("runtime", RT, "run", Woken.id, {})).toBe(1);
+  } finally {
+    await again.close();
+  }
 });
 
 // A fragment instance's SQL storage (statewalker/statewalker-root#862): its server half reaches

@@ -20,9 +20,15 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  Toolbar,
+  ToolbarButton,
+  Tree,
+  TreeGroup,
+  TreeItem,
+  TreeItemContent,
 } from "@statewalker/ui.view.shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useId, useRef, useState } from "react";
 
 // biome-ignore lint/suspicious/noExplicitAny: the panels' models are the engine's JSON
 type Json = any;
@@ -63,7 +69,7 @@ export function stateOf(model: Json): string {
 const pathOf = (i: Json) => (i?.path ?? []).join(" / ");
 
 /** Run control: Continue, Pause, the steps, Back, Restart from here, Cancel, Terminate; Start
- * (paused or not) for a definition. */
+ * (paused or not) for a definition; in the kit's Toolbar (one tab stop, the arrow keys). */
 export function RunToolbar(props: ComponentProps) {
   const model = useModel(props.client, props.surfaceId) as Json;
   const act = actOn(props);
@@ -71,7 +77,7 @@ export function RunToolbar(props: ComponentProps) {
   const definition = c.mode === "definition";
   const live = Boolean(c.live);
   const button = (label: string, name: string, input: object = {}, enabled = true) => (
-    <Button
+    <ToolbarButton
       key={label}
       size="sm"
       variant="outline"
@@ -79,7 +85,7 @@ export function RunToolbar(props: ComponentProps) {
       onClick={() => act(name, input)}
     >
       {label}
-    </Button>
+    </ToolbarButton>
   );
   return (
     <Panel name="Run control" model={model}>
@@ -90,7 +96,7 @@ export function RunToolbar(props: ComponentProps) {
           {stateOf(model)}
         </span>
       </div>
-      <div className="flex flex-wrap gap-1">
+      <Toolbar aria-label="Run control" className="gap-1">
         {definition ? (
           <>
             {button("Start", "start")}
@@ -109,7 +115,7 @@ export function RunToolbar(props: ComponentProps) {
             {button("Terminate", "terminate", {}, live)}
           </>
         )}
-      </div>
+      </Toolbar>
     </Panel>
   );
 }
@@ -137,7 +143,7 @@ export function FlameChart(props: ComponentProps) {
                 variant="ghost"
                 data-visit={v.visit}
                 data-state={v.state}
-                style={{ marginLeft: `${(v.depth ?? 0) * 4}px` }}
+                style={{ marginInlineStart: `${(v.depth ?? 0) * 4}px` }}
                 onClick={() => act("pick", { instance, state: v.state })}
               >
                 {v.state}
@@ -189,56 +195,89 @@ export function HistoryList(props: ComponentProps) {
   );
 }
 
+const INSTANCE = "instance:";
+const GROUP = "group:";
+
 /** An instance of the run tree and its groups of children: each group's label ("Item ×3: 3
- * done"), expanded to its members on demand. */
-function TreeNode({ node, expanded, act }: { node: Json; expanded: string[]; act: Act }) {
+ * done"), expanded to its members on demand (the runtime holds which are). */
+function RunNode({ node }: { node: Json }) {
   if (!node) return null;
+  const groups = (node.groups ?? []) as Json[];
   return (
-    <li data-instance={node.instance} data-status={node.status}>
-      <Button size="sm" variant="ghost" onClick={() => act("pick", { instance: node.instance })}>
+    <TreeItem
+      value={`${INSTANCE}${node.instance}`}
+      data-instance={node.instance}
+      data-status={node.status}
+    >
+      <TreeItemContent>
         {node.process} {node.instance} <Badge variant="outline">{node.status}</Badge>
-      </Button>
-      {(node.groups ?? []).length ? (
-        <ul className="ml-4">
-          {(node.groups as Json[]).map((g: Json) => {
-            const open = expanded.includes(g.key);
-            return (
-              <li key={g.key} data-group={g.key}>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  aria-expanded={open}
-                  onClick={() => act(open ? "collapse" : "expand", { group: g.key })}
-                >
-                  {g.label}
-                </Button>
-                {open ? (
-                  <ul className="ml-4">
-                    {((g.members ?? []) as Json[]).map((m: Json) => (
-                      <TreeNode key={m.instance} node={m} expanded={expanded} act={act} />
-                    ))}
-                  </ul>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
+      </TreeItemContent>
+      {groups.length ? (
+        <TreeGroup>
+          {groups.map((g: Json) => (
+            <TreeItem key={g.key} value={`${GROUP}${g.key}`} data-group={g.key}>
+              <TreeItemContent>{g.label}</TreeItemContent>
+              <TreeGroup>
+                {() =>
+                  ((g.members ?? []) as Json[]).map((m: Json) => (
+                    <RunNode key={m.instance} node={m} />
+                  ))
+                }
+              </TreeGroup>
+            </TreeItem>
+          ))}
+        </TreeGroup>
       ) : null}
-    </li>
+    </TreeItem>
   );
 }
 
-/** The run's instances, children under their parents, large groups summed up. */
+/** The instances shown (the root, the expanded groups' members) that have groups: always open. */
+function openInstances(node: Json, expanded: string[], out: string[] = []): string[] {
+  if (!node || !(node.groups ?? []).length) return out;
+  out.push(`${INSTANCE}${node.instance}`);
+  for (const g of node.groups as Json[])
+    if (expanded.includes(g.key))
+      for (const m of (g.members ?? []) as Json[]) openInstances(m, expanded, out);
+  return out;
+}
+
+/** The run's instances, children under their parents, large groups summed up, in the kit's Tree:
+ * a click or Enter on an instance picks it; on a group (or its chevron, Right and Left) asks the
+ * runtime to expand or collapse it. */
 export function RunTree(props: ComponentProps) {
   const model = useModel(props.client, props.surfaceId) as Json;
   const act = actOn(props);
+  const expanded = (model.expanded ?? []) as string[];
+  const ask = (group: string, open: boolean) => act(open ? "expand" : "collapse", { group });
   return (
     <Panel name="Run tree" model={model}>
-      <ul>
-        {model.tree ? (
-          <TreeNode node={model.tree} expanded={(model.expanded ?? []) as string[]} act={act} />
-        ) : null}
-      </ul>
+      {model.tree ? (
+        <Tree
+          aria-label="Run tree"
+          selectionMode="none"
+          expanded={[
+            ...openInstances(model.tree, expanded),
+            ...expanded.map((g) => `${GROUP}${g}`),
+          ]}
+          onExpandedChange={(next) => {
+            const groups = next
+              .filter((v) => v.startsWith(GROUP))
+              .map((v) => v.slice(GROUP.length));
+            for (const g of groups) if (!expanded.includes(g)) ask(g, true);
+            for (const g of expanded) if (!groups.includes(g)) ask(g, false);
+          }}
+          onActivate={(value) => {
+            if (value.startsWith(INSTANCE)) act("pick", { instance: value.slice(INSTANCE.length) });
+            else {
+              const g = value.slice(GROUP.length);
+              ask(g, !expanded.includes(g));
+            }
+          }}
+        >
+          <RunNode node={model.tree} />
+        </Tree>
+      ) : null}
     </Panel>
   );
 }
@@ -289,7 +328,9 @@ export function DataPanel(props: ComponentProps) {
   );
 }
 
-/** A labelled text field and a button. */
+/** A labelled text field and a button, in a form: Enter submits as the button does. After a
+ * submit the field is emptied and keeps the focus, ready for the next entry (the button, disabled
+ * while the field is empty, would drop it to the page: statewalker/webrun-views#25). */
 function Entry({
   label,
   button,
@@ -303,23 +344,27 @@ function Entry({
 }) {
   const id = useId();
   const [value, setValue] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  const empty = !value.trim();
   return (
-    <div className="flex items-end gap-2">
+    <form
+      className="flex items-end gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (disabled || empty) return;
+        onSubmit(value.trim());
+        setValue("");
+        input.current?.focus();
+      }}
+    >
       <div className="flex flex-1 flex-col gap-1">
         <Label htmlFor={id}>{label}</Label>
-        <Input id={id} value={value} onChange={(e) => setValue(e.target.value)} />
+        <Input ref={input} id={id} value={value} onChange={(e) => setValue(e.target.value)} />
       </div>
-      <Button
-        size="sm"
-        disabled={disabled || !value.trim()}
-        onClick={() => {
-          onSubmit(value.trim());
-          setValue("");
-        }}
-      >
+      <Button type="submit" size="sm" disabled={disabled || empty}>
         {button}
       </Button>
-    </div>
+    </form>
   );
 }
 

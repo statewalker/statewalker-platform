@@ -77,6 +77,7 @@ test("the explorer as workbench views: library, start form, run, runs; cancel fr
     "Trio",
     "greet",
     "nap",
+    "remind",
     "review",
   ]);
 

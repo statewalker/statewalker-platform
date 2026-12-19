@@ -1,0 +1,24 @@
+// The jobs core fragment (statewalker/statewalker-root#880; ADR jobs-as-workflows, decision 5):
+// the app runtime's jobs (fragments' Workflows started through `ctx.jobs`, indexed by the runtime
+// behind its `Jobs` adapter) for people, agents and MCP: list, follow and cancel, as the caller;
+// a Jobs list and a job view per member, drawn by its React client half; the starter notified
+// through the workbench when a job ends.
+
+import { defineFragment, Jobs, Views } from "@statewalker/core.kernel";
+import { L10n } from "@statewalker/system.l10n/api";
+import { Workbench } from "@statewalker/system.workbench/api";
+import { ID, JOB_PANEL, JOBS_PANEL } from "./api.js";
+import { commands, menus } from "./commands.js";
+import { start } from "./start.js";
+import { views } from "./views.js";
+
+export default defineFragment({
+  id: ID,
+  version: "1.0.0",
+  title: "Jobs",
+  requires: [L10n, Views, Workbench, Jobs],
+  // its client half: the Jobs list's and a job's panels (client/client.tsx)
+  client: { source: "../client/client.tsx", components: [JOBS_PANEL, JOB_PANEL] },
+  contributes: () => [...commands(), ...menus(), ...views()],
+  start,
+});

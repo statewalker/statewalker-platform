@@ -5,11 +5,14 @@
 // then of the build an edit made by itself, and nothing they may not read.
 
 import { join } from "node:path";
+import { catalogWorkflows } from "@statewalker/core.host.workerd";
+import { newCatalog } from "@statewalker/core.kernel";
 import { Build } from "@statewalker/fragment.build/api";
 import { WriteFile } from "@statewalker/system.files/api";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { serveOutput } from "../client/serve.js";
 import { previewView, ShowPreview } from "../src/api.js";
+import { FRAGMENTS, previewTestApp } from "./app-catalog.js";
 import { startWorkerd, type Workerd } from "./hosts/workerd.js";
 
 const RT = "alice/preview";
@@ -17,7 +20,13 @@ const WEB = "resource://w/web";
 let w: Workerd;
 
 beforeAll(async () => {
-  w = await startWorkerd(join(import.meta.dirname, "hosts", "entry-workerd.ts"), "preview");
+  w = await startWorkerd(
+    join(import.meta.dirname, "hosts", "entry-workerd.ts"),
+    "preview",
+    {},
+    // the catalog's Workflows on workerd's engine: builds are jobs (statewalker/statewalker-root#882)
+    { workflows: catalogWorkflows(newCatalog([previewTestApp], FRAGMENTS)) },
+  );
 }, 120_000);
 afterAll(() => w?.stop());
 

@@ -1,26 +1,95 @@
 # @statewalker/fragment.markdown
 
-The Markdown fragment (id `org.statewalker.markdown`): views of Markdown resources (outline, preview), their commands, and the editor, CodeMirror beside a live preview, as its client half (`./client`).
+Edits Markdown files: an editor with the source in CodeMirror beside a live preview, a note's outline, the notes opened last, and the note as an HTML article. People use the editor; agents and the JSON API read outlines, list recent notes and save through commands.
 
 ## Provides
 
-- Adapters (`@statewalker/fragment.markdown/api`): `Outline` (a note's headings, per `text/markdown` resource) and `RecentNotes` (the notes opened last, kept by the fragment's instance).
-- The view `Html` (`resource+html://…`, the note as an article, themed by its setting) and an `Editor` for `text/markdown` (`.md`, `.markdown`) of the view type `org.statewalker.markdown/editor`, drawn by `MarkdownEditor`.
-- Commands: `org.statewalker.markdown/outline`, `/recent` (exposed to agents; checked against the caller's access), `/save` (for agents and the JSON API).
-- Settings groups `editor` and `editor.markdown`; the setting `org.statewalker.markdown/theme` (`plain` or `notes-light`).
-- A server half (`server.ts`): the recent notes in the fragment's instance.
-- Client half `./client` (`src/client.ts`): `MarkdownEditor` (the source in CodeMirror beside a live preview, Edit, Split or Preview, kept by the browser; links open files, images are read through the runtime), and `contributes(link)`, which provides `Outline` on the client's Workspace over `outline`.
+<!-- provides:begin (pnpm run docs) -->
+**Commands** (`org.statewalker.markdown/<name>`)
+
+| Command | Title | Access | Exposed to |
+| --- | --- | --- | --- |
+| `recent` | Recent notes | read | agent |
+| `outline` | Outline | read |  |
+| `save` | Save | write |  |
+
+**View types**
+
+`org.statewalker.markdown/editor`
+
+**Adapters and resource views**
+
+| Adapter | On | For | View |
+| --- | --- | --- | --- |
+| `org.statewalker.markdown/outline` | resource | text/markdown |  |
+| `org.statewalker.markdown/recent` | workspace | any |  |
+| `org.statewalker.markdown/html` | resource | text/markdown | `html` |
+| `org.statewalker.markdown/editor` | resource | text/markdown, ..md, ..markdown | `editor` |
+
+**Settings**
+
+| Setting | Default | In the settings dialog |
+| --- | --- | --- |
+| `org.statewalker.markdown/theme` | `"plain"` | Preview theme (choice, group `editor.markdown`) |
+
+**Halves**
+
+- Server half (its fragment instance): `opened`, `recent`.
+- Client half (`client.ts`): the components `MarkdownEditor`.
+
+**Requires**
+
+`system.files/content` (adapter), `system.l10n/api` (adapter)
+<!-- provides:end -->
+
+- `outline` (`{ uri }`) answers the note's headings, `[{ level, text }]`, for anyone who may read it.
+- `recent` answers the last five notes opened in the workspace, kept in the fragment's instance across a sleep and filtered to what the caller may read (`access.check` where the list is kept). It is an agent's tool.
+- `save` (`{ uri, text }`) writes the note after checking the caller may write it, and answers its outline and a status ("Saved …"). It is for agents and the JSON API; the editor saves through its own view object.
+- The editor (the view type `org.statewalker.markdown/editor`, the `Editor` of `.md` and `.markdown` files): the text as a shared field, Save (and a save after a pause in typing), the status and the outline. Any write of the note, from this editor, another connection or a command, reloads it. Opening a note adds it to the recent list.
+- `resource+html://<project>/<path>.md` (`Html`): the note rendered with `marked` as `<article class="theme-<theme>">`, themed by the setting `org.statewalker.markdown/theme` (`plain` or `notes-light`).
+- Adapters in `/api`: `Outline` on a `text/markdown` resource, and `RecentNotes` on the workspace.
+- The client half (`./client`): `MarkdownEditor`, the source in CodeMirror beside the preview in an Edit, Split or Preview layout the browser remembers. Links to files open them with `OpenResource`, `#heading` links scroll, and images are read through the runtime. Its `contributes(link)` provides `Outline` on the client's Workspace over the `outline` command.
+- system.files' setting `system.files/markdown-editor` chooses this editor or another for Markdown files.
 
 ## Requires
 
-- `@statewalker/system.files` (`FileContent`, `OpenResource`, and `./code-editor` for the editor), `@statewalker/system.l10n` (`L10n`).
-- `@statewalker/core.kernel` (with `./a2ui`), `marked` (the preview).
-- The tokens in its `requires`: `FileContent`, `L10n`.
+- `@statewalker/system.files` (`FileContent`, `OpenResource`, and `./code-editor` for the editor) and `@statewalker/system.l10n` (`L10n`).
+- `@statewalker/core.kernel` (with `./a2ui`), and `marked` for the HTML and the preview.
+- Its settings (the theme) are changed through `system.workbench`.
 
 ## Use
 
-An application lists it in its catalog; a Markdown file then opens in its editor (or another, by the `system.files/markdown-editor` setting), and `resource+html://<project>/<path>.md` gives the article.
+```ts
+import { testApplication } from "@statewalker/core.host.node/testing";
+import files from "@statewalker/system.files";
+import { OpenResource, WriteFile } from "@statewalker/system.files/api";
+import l10n from "@statewalker/system.l10n";
+import workbench from "@statewalker/system.workbench";
+import markdown from "@statewalker/fragment.markdown";
+import { OutlineOf, RecentOf, SaveMarkdown } from "@statewalker/fragment.markdown/api";
+
+const app = await testApplication([l10n, workbench, files, markdown], { owner: "alice" });
+const NOTE = "resource://notes/plan.md";
+await app.run(WriteFile, { uri: NOTE, text: "# Plan\n\n## Steps\n" });
+await app.run(OutlineOf, { uri: NOTE }); // [{ level: 1, text: "Plan" }, { level: 2, text: "Steps" }]
+await app.run(OpenResource, { uri: NOTE }); // opens its editor
+await app.run(RecentOf); // ["resource://notes/plan.md"]
+await app.run(SaveMarkdown, { uri: NOTE, text: "# Plan\n\n## Done\n" }); // { outline, status: "Saved resource://notes/plan.md" }
+```
+
+An application includes it by listing `org.statewalker.markdown` in its `Application.fragments`, as the files, notes, chat and code-studio applications do.
 
 ## Test
 
-`tests/contract.test.ts`: the fragment and its api, commands under the fragment, the client half and assets in the package. Opening, saving and the HTML view run in apps/files' and apps/notes' tests (`editors.test.ts`, `access.test.ts`; `attach.test.ts`, `runtime.test.ts`). `pnpm test`.
+- `tests/contract.test.ts`: the fragment's id is its api's `ID`, its commands are under it, and its client half and assets are in the package.
+- `tests/app.test.ts`, on its own test application (`system.l10n`, `system.workbench`, `system.files` and the fragment, Node): a note's outline and its HTML rendition follow its writes; a note opened in its editor shows its text and outline, saves, the open editor follows the write, and it is listed among the notes opened last across a sleep; a stranger neither reads a note's outline nor saves it.
+- Opening, saving and the HTML view also run in the files and notes applications' tests.
+
+## Layer
+
+<!-- layer:begin (pnpm run docs) -->
+**Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
+
+- Builds on: [`core.kernel`](../../packages/core.kernel), [`system.files`](../system.files), [`system.l10n`](../system.l10n).
+- Used by: [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes).
+<!-- layer:end -->

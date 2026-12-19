@@ -25,16 +25,17 @@
 // `project.fetch` on Node, and in the browser the page's own connection, bridged to this process.
 
 import { type ChildProcess, spawn } from "node:child_process";
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
 import { createRequire } from "node:module";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hex } from "@statewalker/core.access";
 import { connectionPath, type Port, socketPort } from "@statewalker/core.app-runtime";
+import { catalogWorkflows, workerdConfig, wranglerWorkflows } from "@statewalker/core.host.workerd";
 import { type Catalog, hostingOf } from "@statewalker/core.kernel";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import type { Browser, Page } from "playwright-core";
-import { fileDoStorages } from "../file-do-storage.js";
 import { type ServePageOptions, servePage as serveAppPage } from "../serve-page.js";
 import {
   type Api,
@@ -120,19 +121,25 @@ export const authVars = (): Record<string, string> => {
 /** A CellB project folder for an application's Worker: its wrangler.jsonc with `vars` added (the
  * auth key pair always), `main` the Worker `buildWorkerd` bundles for CellB
  * (workerd/worker-node.js), by its absolute path, so the folder may be anywhere (CellB reads the
- * config from the folder). The key pair is written once: every process that loads the folder
- * signs and checks tokens with it. */
-export function cellbProject(root: string, folder: string, vars: Record<string, string> = {}) {
+ * config from the folder), and `catalog`'s Workflows (statewalker/statewalker-root#879). The key
+ * pair is written once: every process that loads the folder signs and checks tokens with it. */
+export function cellbProject(
+  root: string,
+  folder: string,
+  vars: Record<string, string> = {},
+  catalog?: Catalog,
+) {
   mkdirSync(folder, { recursive: true });
-  const config = JSON.parse(
-    readFileSync(`${root}wrangler.jsonc`, "utf8").replace(/^\s*\/\/.*$/gm, ""),
-  );
+  const config = wranglerConfig(root);
   writeFileSync(
     `${folder}/wrangler.json`,
     JSON.stringify({
       ...config,
       main: `${root}workerd/worker-node.js`,
       vars: { ...config.vars, ...authVars(), ...vars },
+      ...(catalog && wranglerWorkflows(catalog).length
+        ? { workflows: wranglerWorkflows(catalog) }
+        : {}),
     }),
   );
   return folder;
@@ -143,6 +150,12 @@ export const cellbServerScript = (): string =>
   fileURLToPath(
     new URL(`./cellb-server.${import.meta.url.endsWith(".ts") ? "ts" : "js"}`, import.meta.url),
   );
+
+/** The application's wrangler.jsonc (its line comments dropped). */
+const wranglerConfig = (
+  root: string,
+): { vars?: Record<string, string>; worker_loaders?: { binding: string }[] } =>
+  JSON.parse(readFileSync(`${root}wrangler.jsonc`, "utf8").replace(/^\s*\/\/.*$/gm, ""));
 
 /** A fresh data folder of the application. */
 const freshData = (root: string, name: string) => {
@@ -194,44 +207,36 @@ async function runNode(app: HostApp, scenario: Scenario) {
       edge: { fetch: h.fetch, login },
     });
   } finally {
-    h.sleep(); // closes the connections, which would keep this process alive
+    // stops the host: its connections and CellB's timers (alarms, a Workflow's wait) would keep
+    // this process alive
+    await h.close();
   }
 }
 
 async function runWorkerd(app: HostApp, scenario: Scenario) {
   const data = freshData(app.root, "workerd");
   await app.buildWorkerd();
-  const modules = [`(name = "worker.js", esModule = embed "worker.js")`];
-  const ns = ["AppRuntimeDO", "FragmentDO", "ProfileDO"];
   mkdirSync(`${app.root}workerd`, { recursive: true });
-  writeFileSync(
-    `${app.root}workerd/config.capnp`,
-    `using Workerd = import "/workerd/workerd.capnp";
-const config :Workerd.Config = (
-  services = [ (name = "app", worker = .app), (name = "disk", disk = (path = "${data}", writable = true)),
-               # the S3 endpoint of the tests is on this machine: the default "internet" allows public only
-               (name = "internet", network = (allow = ["public", "private", "local"])) ],
-  sockets = [ (name = "http", address = "127.0.0.1:8799", http = (), service = "app") ],
-);
-const app :Workerd.Worker = (
-  modules = [ ${modules.join(",\n    ")} ],
-  compatibilityDate = "2026-11-01",
-  durableObjectNamespaces = [ ${ns.map((c) => `(className = "${c}", uniqueKey = "${app.name}-${c}", enableSql = true)`).join(", ")} ],
-  durableObjectStorage = (localDisk = "disk"),
-  bindings = [ (name = "RUNTIME", durableObjectNamespace = "AppRuntimeDO"),
-               (name = "FRAGMENT", durableObjectNamespace = "FragmentDO"),
-               (name = "PROFILE", durableObjectNamespace = "ProfileDO"),
-               # the scenario inspects the Durable Objects through the debug routes
-               (name = "DEBUG_API", text = "1"),
-               ${Object.entries(authVars())
-                 .map(([name, value]) => `(name = "${name}", text = "${value}")`)
-                 .join(",\n               ")} ],
-);
-`,
-  );
+  const { capnp, args, disks } = workerdConfig({
+    name: app.name,
+    modules: [{ name: "worker.js", esModule: "worker.js" }],
+    compatibilityDate: "2026-11-01",
+    address: "127.0.0.1:8799",
+    data,
+    // the S3 endpoint of the tests is on this machine: the default "internet" allows public only
+    network: ["public", "private", "local"],
+    // the scenario inspects the Durable Objects through the debug routes
+    vars: { DEBUG_API: "1", ...authVars() },
+    // the fragments' Workflows, on workerd's engine (statewalker/statewalker-root#879)
+    workflows: catalogWorkflows(app.catalog),
+    // the Worker Loader its wrangler.jsonc binds, as CellB and Cloudflare give it
+    loader: wranglerConfig(app.root).worker_loaders?.some((l) => l.binding === "LOADER") ?? false,
+  });
+  for (const disk of disks) mkdirSync(disk, { recursive: true });
+  writeFileSync(`${app.root}workerd/config.capnp`, capnp);
   // workerd is the application's dependency: resolved from its package.json
   const bin = createRequire(`${app.root}package.json`).resolve("workerd/bin/workerd");
-  await runServer(scenario, "workerd", 8799, bin, ["serve", `${app.root}workerd/config.capnp`]);
+  await runServer(scenario, "workerd", 8799, bin, args(`${app.root}workerd/config.capnp`));
 }
 
 /**
@@ -336,6 +341,17 @@ async function runServer(
   }
 }
 
+/** The nearest `node_modules/.bin/wrangler` from the application's folder up, as Node finds a
+ * package: an application of apps/ has its own; a fragment's test application in a folder of its
+ * tests uses the fragment's (statewalker/statewalker-root#883). */
+export function wranglerBin(root: string): string {
+  for (let dir = resolve(root); ; dir = dirname(dir)) {
+    const bin = join(dir, "node_modules", ".bin", "wrangler");
+    if (existsSync(bin)) return bin;
+    if (dirname(dir) === dir) return `${root}node_modules/.bin/wrangler`;
+  }
+}
+
 /**
  * The Cloudflare deployment (statewalker/statewalker-root#742) under `wrangler dev`, in local mode:
  * the app runtime's Worker and one Worker per fragment server half, as `buildCloudflare` generates
@@ -347,7 +363,7 @@ async function runServer(
 async function runCloudflare(app: HostApp, scenario: Scenario) {
   const data = freshData(app.root, "cloudflare");
   const { folders } = await app.buildCloudflare(app.name);
-  const bin = `${app.root}node_modules/.bin/wrangler`;
+  const bin = wranglerBin(app.root);
   const args = [
     "dev",
     ...folders.flatMap((f) => ["-c", `${f}/wrangler.json`]),
@@ -385,7 +401,12 @@ async function runCloudflare(app: HostApp, scenario: Scenario) {
 async function runBun(app: HostApp, scenario: Scenario) {
   await app.buildWorkerd();
   const data = freshData(app.root, "bun");
-  const folder = cellbProject(app.root, `${app.root}data/bun-project`, { DEBUG_API: "1" });
+  const folder = cellbProject(
+    app.root,
+    `${app.root}data/bun-project`,
+    { DEBUG_API: "1" },
+    app.catalog,
+  );
   await runServer(
     scenario,
     "bun",
@@ -416,7 +437,12 @@ async function runCellb(app: HostApp, scenario: Scenario) {
   const mounts = [nodeMount(`${app.root}data/cellb-folder`)];
   // wrangler.jsonc with the debug routes on (DEBUG_API, for the scenario's inspection), the same
   // Worker: a project folder of its own, since CellB reads the config from the folder
-  const folder = cellbProject(app.root, `${app.root}data/cellb-project`, { DEBUG_API: "1" });
+  const folder = cellbProject(
+    app.root,
+    `${app.root}data/cellb-project`,
+    { DEBUG_API: "1" },
+    app.catalog,
+  );
   let project = await loadProject(folder, { data });
   const sockets: { close(): void }[] = []; // open sockets keep the process alive
   if (project.unsupported.length) console.log("cellb unsupported:", project.unsupported);
@@ -600,16 +626,10 @@ export async function serve(app: HostApp, kind = "node", port = 8080): Promise<S
     await inProcessBackends(app);
     const { localHost } = await import("@statewalker/core.host.node");
     mkdirSync(`${app.root}data`, { recursive: true });
-    // no debug routes: a person's page; every object kept in data/serve-node (a restart keeps the
-    // profiles, so the user's mounts and settings come back)
-    const h = localHost(app.catalog, { storage: fileDoStorages(`${app.root}data/serve-node`) });
-    // every runtime kept here wakes once: one made before #315 lists itself in its users'
-    // profiles, which host.json reads (#316)
-    for (const file of readdirSync(`${app.root}data/serve-node`)) {
-      const key = decodeURIComponent(file.replace(/\.sqlite$/, ""));
-      if (file.endsWith(".sqlite") && key.startsWith("runtime:"))
-        await h.api("runtime", key.slice("runtime:".length), "describe").catch(() => undefined);
-    }
+    // no debug routes: a person's page; every object kept in data/serve-node, CellB's storage of
+    // its Durable Objects (a restart keeps the profiles, so the user's mounts and settings come
+    // back, and the alarms)
+    const h = localHost(app.catalog, { data: `${app.root}data/serve-node` });
     handler = h.fetch;
     connect = async (name, kind, token) => {
       const port = (await h.connectWith(token, name, kind)) as MessagePort;
@@ -620,7 +640,7 @@ export async function serve(app: HostApp, kind = "node", port = 8080): Promise<S
     await app.buildWorkerd();
     mkdirSync(`${app.root}data/serve-cellb`, { recursive: true });
     const project = await loadProject(
-      cellbProject(app.root, `${app.root}data/serve-cellb-project`),
+      cellbProject(app.root, `${app.root}data/serve-cellb-project`, {}, app.catalog),
       { data: `${app.root}data/serve-cellb` },
     );
     const fetcher: Fetcher = (req) => project.fetch(req);

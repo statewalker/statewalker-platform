@@ -31,7 +31,6 @@ import {
   filesRunStore,
   type History,
   hostEngine,
-  importLoader,
   type LoadedProcess,
   loadBundle,
   localTriggers,
@@ -46,9 +45,11 @@ import {
   webrunVcs,
 } from "@statewalker/fsm.process";
 import { alarmClock, durableObjectRunLock } from "@statewalker/fsm.process/durable-object";
+import { defaultAdapter, modelAdapter } from "./agents.js";
 import { ID } from "./api.js";
 import { LIBRARIES } from "./library/index.js";
 import type { ModuleExports } from "./library/types.js";
+import { instanceFiles, instanceLoader } from "./ports.js";
 
 export type { Actor };
 
@@ -61,9 +62,10 @@ export const HOST: Actor = { kind: "service", id: ID };
 export const actorOf = (who: Principal): Actor => ({ kind: "person", id: who.user });
 
 /**
- * What a level grants (ADR point 5): read reads; write also starts, answers and cancels its own
- * runs; admin does everything. No level, nothing. `owner` is the run's owner, when the act is on
- * a run.
+ * What a level grants (ADR point 5): read reads; write also starts, answers the requests addressed
+ * to it and cancels its own runs; admin does everything. No level, nothing. `owner` is the run's
+ * owner, when the act is on a run: a run's requests are addressed to its owner (#788), so only
+ * they, or an admin, answer them.
  */
 export function grants(level: Level | undefined, act: Act, actor: string, owner?: string): boolean {
   if (!level) return false;
@@ -71,10 +73,15 @@ export function grants(level: Level | undefined, act: Act, actor: string, owner?
   if (act === "run.read") return true;
   if (level === "read") return false;
   if (act === "process.start" || act.startsWith("process.start:")) return true;
-  if (act === "run.answer") return true;
+  if (act === "run.answer") return owner === actor;
   if (act === "run.cancel") return owner === actor;
   return false;
 }
+
+/** Whom a run's requests are addressed to: its owner. Only they, or an admin, see and answer
+ * them (#788); an agent acts as its user, never as more. */
+export const addressedTo = (who: { user: string; level: string }, owner: string) =>
+  who.level === "admin" || who.user === owner;
 
 /** The library sets an app runtime runs one of (the fragment's setting `library`). */
 export type LibrarySet = keyof typeof LIBRARIES;
@@ -193,10 +200,7 @@ export function engineOf(ctx: ServerContext): Promise<EngineHost> {
 
 async function makeHost(ctx: ServerContext): Promise<EngineHost> {
   const { kv } = ctx;
-  const files = (await ctx.files({
-    backend: "sqlite",
-    root: "fsm-process",
-  })) as unknown as RunFiles;
+  const files = await instanceFiles(ctx);
   const store = filesRunStore(files);
   const clock = alarmClock({
     setAlarm: async (at) => ctx.alarm.set(typeof at === "number" ? at : at.getTime()),
@@ -208,7 +212,7 @@ async function makeHost(ctx: ServerContext): Promise<EngineHost> {
   const library = isLibrarySet(set) ? set : "apps";
   const loader = libraryLoader(
     library,
-    importLoader((hash) => readBundleFiles(files, hash)),
+    instanceLoader(ctx, (hash) => readBundleFiles(files, hash)),
   );
   // each call's level, on the actor object that call binds (#336): a concurrent call of the same
   // user at another level (a stale panel) never changes it; an actor no call bound has none
@@ -219,10 +223,18 @@ async function makeHost(ctx: ServerContext): Promise<EngineHost> {
     async can(actor, act, target) {
       if (actor.kind === HOST.kind && actor.id === HOST.id) return true;
       if (actor.kind !== "person") return false;
-      const owner = act === "run.cancel" && target.run ? await ownerOf(target.run) : undefined;
+      const owner =
+        (act === "run.cancel" || act === "run.answer") && target.run
+          ? await ownerOf(target.run)
+          : undefined;
       return grants(levels.get(actor), act, actor.id, owner?.id);
     },
     hasRole: () => false,
+  };
+  const adapters = {
+    scripted: scriptedAdapter({ loader }),
+    recorded: recordedAdapter(recordedCalls(history)),
+    model: modelAdapter(ctx, async (run) => (await ownerOf(run))?.id),
   };
   const engine = createEngine({
     runStore: store,
@@ -231,14 +243,13 @@ async function makeHost(ctx: ServerContext): Promise<EngineHost> {
     policy,
     extensions: [history.extension, views.extension],
     // agent states play their bundle's scripted stand-ins (the examples' agents), as
-    // statewalker-fsm's apps run them; `recorded` replays the calls of the run an alternative
-    // branched from (Restart from here, a registered run's scenarios)
+    // statewalker-fsm's apps run them, or the application's model provider through the runtime
+    // half (`model`, agents.ts), as the application's setting `agents` picks (`application`);
+    // `recorded` replays the calls of the run an alternative branched from (Restart from here, a
+    // registered run's scenarios)
     agents: createAgents({
-      adapters: {
-        scripted: scriptedAdapter({ loader }),
-        recorded: recordedAdapter(recordedCalls(history)),
-      },
-      default: "scripted",
+      adapters: { ...adapters, application: defaultAdapter(kv, adapters) },
+      default: "application",
     }),
   });
   const hosted = await hostEngine({

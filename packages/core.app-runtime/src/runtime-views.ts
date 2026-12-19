@@ -12,6 +12,9 @@
 //   - audiences: a view opened for one member (`params.user`, `audienceOf`) reaches only that
 //     member's connections and the runtime's own (in process); the others neither see it nor
 //     write or act on it (statewalker-platform#324);
+//   - connection views (webrun-views' `of` and `client`: one connection's state of a shared view,
+//     the explorer's window of rows) go when the last connection holding their client id ends
+//     (statewalker/statewalker-root#909);
 //   - `socketPort`, a WebSocket as the hub's `Port`.
 
 import { type CommandScope, withCaller } from "@statewalker/core.kernel";
@@ -105,6 +108,9 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
   /** The user of each client id an authenticated connection claimed. An id missing here is the
    * runtime's own (an in-process connection, or "app"). */
   readonly #users = new Map<string, string>();
+  /** The live connections under each client id, authenticated or not: its connection views go
+   * with the last one. */
+  readonly #clients = new Map<string, Set<object>>();
 
   constructor(types: (type: string) => ViewType | undefined, scope: CommandScope) {
     const readOnly = new Set<string>();
@@ -125,7 +131,10 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     // A member's view reaches only that member (and the runtime's own connections): it is never
     // sent to another member, and their writes and actions on it are refused as for a view that
     // does not exist (webrun-views' `canSee`; DeclarativeViews takes no option for it).
+    // A connection view stays its connection's alone (webrun-views' own `canSee`).
+    const own = this.hub.access.canSee;
     this.hub.access.canSee = (clientId, object) => {
+      if (own && !own(clientId, object)) return false;
       const audience = audienceOf(object as { params?: unknown });
       if (audience === undefined) return true;
       const user = this.#users.get(clientId);
@@ -176,6 +185,19 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
       this.#tokens.delete(client);
       this.#users.delete(client);
     }
+    const live = this.#clients.get(client);
+    live?.delete(connection);
+    if (live && !live.size) {
+      this.#clients.delete(client);
+      this.disconnected(client);
+    }
+  }
+
+  /** `connection` claimed `client`: kept until it ends or says another hello. */
+  #claim(client: string, connection: object) {
+    const live = this.#clients.get(client) ?? new Set<object>();
+    live.add(connection);
+    this.#clients.set(client, live);
   }
 
   /** Serves the hub to one subscriber connection (webrun-views' server stub). `as`: the
@@ -192,26 +214,26 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
         ...(as.token ? { token: as.token } : {}),
       },
     );
-    const ids = new Set<string>(); // the client ids it claimed
-    const stop = serve(
-      this.hub,
-      port,
-      as && {
-        clientId: (claimed) => {
-          const id = `${as.user}/${claimed}`;
-          if (as.readOnly) this.#readOnly.add(id);
-          else this.#readOnly.delete(id);
-          for (const other of ids) this.#forget(other, connection); // a new hello moves it
-          ids.clear();
-          ids.add(id);
-          this.#users.set(id, as.user);
-          const held = this.#tokens.get(id) ?? new Map<object, string | undefined>();
-          held.set(connection, as.token);
-          this.#tokens.set(id, held);
-          return id;
-        },
+    const ids = new Set<string>(); // the client id it claimed
+    const stop = serve(this.hub, port, {
+      clientId: (claimed) => {
+        // the runtime's own connection (in process) keeps the id it claims
+        const id = as ? `${as.user}/${claimed}` : claimed;
+        // a new hello moves it (a hello again under the same id keeps its connection views)
+        for (const other of ids) if (other !== id) this.#forget(other, connection);
+        ids.clear();
+        ids.add(id);
+        this.#claim(id, connection);
+        if (!as) return id;
+        if (as.readOnly) this.#readOnly.add(id);
+        else this.#readOnly.delete(id);
+        this.#users.set(id, as.user);
+        const held = this.#tokens.get(id) ?? new Map<object, string | undefined>();
+        held.set(connection, as.token);
+        this.#tokens.set(id, held);
+        return id;
       },
-    );
+    });
     let stopped = false;
     return () => {
       if (!stopped) this.connections--;

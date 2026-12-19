@@ -15,3 +15,11 @@ export abstract class WorkerEntrypoint<Env = unknown> {
     this.env = env;
   }
 }
+export abstract class WorkflowEntrypoint<Env = unknown> {
+  protected ctx: unknown;
+  protected env: Env;
+  constructor(ctx: unknown, env: Env) {
+    this.ctx = ctx;
+    this.env = env;
+  }
+}

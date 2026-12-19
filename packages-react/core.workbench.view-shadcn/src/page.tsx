@@ -24,6 +24,7 @@ import { folderHandles } from "@statewalker/core.host.browser";
 import {
   type AttachSnapshot,
   attachWorkspace,
+  type Branding,
   type ClientHalf,
   isRuntimeEvent,
   type LayoutView,
@@ -54,7 +55,6 @@ import {
   Alert,
   AlertDescription,
   AlertTitle,
-  Badge,
   Button,
   cn,
   fileIconName,
@@ -84,7 +84,9 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createRoot } from "react-dom/client";
+import { applyBrand, BrandMark, HostBadges, type PageBrand } from "./brand.js";
 import { pageRegistry } from "./components.js";
+import { PageDirection, type TextDirection, textDirection } from "./direction.js";
 import { openLayout } from "./layout.js";
 import {
   type DeviceMode,
@@ -94,7 +96,7 @@ import {
   pruneLayout,
   stackFront,
 } from "./layouts.js";
-import { pageItems, pageSurfaces } from "./surfaces.js";
+import { isOwnConnectionView, pageItems, pageSurfaces } from "./surfaces.js";
 import { VaultDialog } from "./vault.js";
 import {
   ActivityBar,
@@ -112,14 +114,19 @@ import {
 const WORKBENCH = "workbench";
 const SETTINGS = "settings";
 /** Surfaces that are not panels: the workbench is the header's menu bar, settings a dialog, and
- * the views a client half places in it (the explorer's mounts) are drawn inside it. */
+ * the views a client half places in it (the explorer's mounts) are drawn inside it; a connection
+ * view (`<view>@<client>`: this page's own state of a view, the explorer's window of rows) is
+ * read by its view's components. */
 const notPanel = (id: string) =>
   id === WORKBENCH ||
+  (!!pageClient && isOwnConnectionView(id, pageClient.clientId, (s) => !!pageClient?.surface(s))) ||
   id === SETTINGS ||
   id.startsWith(DIALOGS_VIEW_PREFIX) ||
   pageSurfaces.info(id)?.zone === "settings";
 const zoneOf = (id: string) => pageSurfaces.zone(id);
 const MirrorCtx = createContext<SurfaceMirror | undefined>(undefined);
+/** This page's client stub: whose connection views are not panels. */
+let pageClient: ClientStub | undefined;
 
 /** The surface in front on this page (the status bar's items follow it), as the dock or the
  * phone's stack reports it, and told to the runtime too. */
@@ -140,9 +147,8 @@ const front = {
 const useFront = () => useSyncExternalStore(front.subscribe, () => front.id);
 /** The project whose files' tabs need not name it (`PageOptions.homeProject`). */
 let HOME_PROJECT: string | undefined;
-/** The running application's brand in the header: its `branding` (`title`, `accent`), as the
- * runtime describes it (statewalker-platform#333). */
-let BRAND: { title: string; accent?: string } = { title: "" };
+/** The running application's brand in the header, as the runtime describes it (brand.tsx). */
+let BRAND: PageBrand = { title: "" };
 
 /** A tab's title: what the surface's client half says, else an editor's file
  * ("editor:resource://notes/docs/a.md#system.files/text-editor" -> "docs/a.md · text-editor"). */
@@ -170,7 +176,9 @@ function SurfaceTab({ api, params }: IDockviewPanelHeaderProps<{ surfaceId: stri
   return (
     <div className="dv-default-tab gap-1.5" title={title}>
       <Icon name={iconOf(params.surfaceId)} className="size-3.5" />
-      <span className="dv-default-tab-content">{title}</span>
+      <span className="dv-default-tab-content" dir="auto">
+        {title}
+      </span>
       <button
         type="button"
         className="dv-default-tab-action"
@@ -216,8 +224,11 @@ function MemberDialogs({ mirror }: { mirror: SurfaceMirror }) {
 
 function SurfacePanel({ params }: IDockviewPanelProps<{ surfaceId: string }>) {
   const mirror = useContext(MirrorCtx);
+  // the dock is left-to-right (statewalker-root#912); a panel's contents follow the document
+  const dir = textDirection(useContext(PageTexts).locale);
   return (
     <div
+      dir={dir}
       className="h-full overflow-auto bg-background p-4 max-md:p-3"
       data-panel={params.surfaceId}
     >
@@ -250,10 +261,13 @@ function Dock({
   mirror,
   client,
   mode,
+  dir,
 }: {
   mirror: SurfaceMirror;
   client: ClientStub;
   mode: DeviceMode;
+  /** The page's direction: the zones are placed for it, and its arrangement kept apart. */
+  dir: TextDirection;
 }) {
   const t = useT();
   const [api, setApi] = useState<DockviewApi>();
@@ -265,10 +279,10 @@ function Dock({
   // This mode's arrangement, kept as it changes (N7).
   useEffect(() => {
     const off = api?.onDidLayoutChange(() => {
-      if (restored.current) layouts.save(RUNTIME, mode, api.toJSON());
+      if (restored.current) layouts.save(RUNTIME, mode, api.toJSON(), dir);
     });
     return () => off?.dispose();
-  }, [api, mode]);
+  }, [api, mode, dir]);
 
   // Panels follow the surfaces: one per surface, gone with it. The first ones come back where
   // this mode's saved arrangement had them.
@@ -276,7 +290,7 @@ function Dock({
     if (!api) return;
     if (!restored.current && ids.length) {
       restored.current = true;
-      const saved = pruneLayout(layouts.load(RUNTIME, mode), ids);
+      const saved = pruneLayout(layouts.load(RUNTIME, mode, dir), ids);
       if (saved) {
         api.fromJSON(saved);
         // titled in today's language, not the saved one
@@ -297,7 +311,8 @@ function Dock({
         group: groupOf(p.id),
       }));
       const editor = placed.find((p) => p.zone === "main" && !p.group);
-      const position = placeOf(id, zone, zone === "main" ? info?.group : undefined, placed, homeId);
+      const group = zone === "main" ? info?.group : undefined;
+      const position = placeOf(id, zone, group, placed, homeId, dir);
       api.addPanel({
         id,
         component: "surface",
@@ -317,7 +332,7 @@ function Dock({
         closing.add(panel.id);
         panel.api.close();
       }
-  }, [api, ids, closing, t, client]);
+  }, [api, ids, closing, t, client, dir]);
 
   // A change of language retitles the panels.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `t` changes with the texts
@@ -351,19 +366,31 @@ function Dock({
     return () => off?.dispose();
   }, [api, client, closing]);
 
+  // DockView stays left-to-right under a right-to-left page (statewalker-root#912: its drop
+  // targets, tab reordering and tab overflow break under dir="rtl"); only the zones are mirrored.
   return (
-    <DockviewReact
-      className="min-w-0 flex-1"
-      theme={{ name: "shadcn", className: "dockview-theme-shadcn" }}
-      components={{ surface: SurfacePanel }}
-      tabComponents={{ surface: SurfaceTab }}
-      onReady={(e: DockviewReadyEvent) => setApi(e.api)}
-    />
+    <div dir="ltr" className="contents">
+      <DockviewReact
+        className="min-w-0 flex-1"
+        theme={{ name: "shadcn", className: "dockview-theme-shadcn" }}
+        components={{ surface: SurfacePanel }}
+        tabComponents={{ surface: SurfaceTab }}
+        onReady={(e: DockviewReadyEvent) => setApi(e.api)}
+      />
+    </div>
   );
 }
 
 /** Phones: one surface at a time; a new editor comes to the front. */
-function Stack({ mirror, client }: { mirror: SurfaceMirror; client: ClientStub }) {
+function Stack({
+  mirror,
+  client,
+  dir,
+}: {
+  mirror: SurfaceMirror;
+  client: ClientStub;
+  dir: TextDirection;
+}) {
   const t = useT();
   const ids = useSurfaceIds(mirror);
   const home = pageSurfaces.home() ?? "";
@@ -375,14 +402,14 @@ function Stack({ mirror, client }: { mirror: SurfaceMirror; client: ClientStub }
   const restored = useRef(false);
   useEffect(() => {
     front.set(client, active);
-    if (restored.current) layouts.save(RUNTIME, "phone", { active });
-  }, [active, client]);
+    if (restored.current) layouts.save(RUNTIME, "phone", { active }, dir);
+  }, [active, client, dir]);
   // one decision per change of the surfaces: the first ones bring back the saved tab
   useEffect(() => {
     if (ids.join("\n") === seen.join("\n")) return;
     const first = !restored.current && ids.length > 0;
     const saved = first
-      ? (layouts.load(RUNTIME, "phone") as { active?: string } | undefined)?.active
+      ? (layouts.load(RUNTIME, "phone", dir) as { active?: string } | undefined)?.active
       : undefined;
     setActive(stackFront({ ids, seen, active, home, saved, layout: pageSurfaces.laidOut() }));
     if (first) restored.current = true;
@@ -433,27 +460,11 @@ function Bar({ client, kind }: { client: ClientStub; kind: "status" | "activity"
 }
 
 function Header({ children }: { children: React.ReactNode }) {
-  const t = useT();
   return (
     <header className="flex flex-wrap items-center gap-2 border-b bg-sidebar px-3 py-1.5">
-      <strong className="mr-2 flex items-center gap-1.5 text-sm font-semibold">
-        {BRAND.accent ? (
-          <span
-            aria-hidden
-            data-brand-accent={BRAND.accent}
-            className="size-2.5 rounded-full"
-            style={{ background: BRAND.accent }}
-          />
-        ) : null}
-        {BRAND.title}
-      </strong>
+      <BrandMark brand={BRAND} />
       {children}
-      <span className="ml-auto flex items-center gap-2 max-md:hidden">
-        <Badge variant="secondary">
-          {HOST === "browser" ? t("host.browser", "CellB in this tab") : t("host.server", "server")}
-        </Badge>
-        <Badge variant="secondary">{RUNTIME}</Badge>
-      </span>
+      <HostBadges host={HOST} runtime={RUNTIME} brand={BRAND} />
     </header>
   );
 }
@@ -485,7 +496,7 @@ function usePageItems(): Record<string, PointMenuEntry[]> {
 }
 
 /** The user's preferences, from the workbench object (the settings it reads): the texts and the
- * language for everything under it, the theme and `lang` on the document. */
+ * language for everything under it, the theme, and `lang` and `dir` on the document. */
 function Preferences({ client, children }: { client: ClientStub; children: React.ReactNode }) {
   const wb = useModel(client, WORKBENCH);
   const locale = String(wb.locale ?? "en");
@@ -494,10 +505,11 @@ function Preferences({ client, children }: { client: ClientStub; children: React
   useEffect(() => {
     document.documentElement.classList.toggle("dark", wb.theme === "dark");
   }, [wb.theme]);
-  useEffect(() => {
-    document.documentElement.lang = locale;
-  }, [locale]);
-  return <PageTexts.Provider value={value}>{children}</PageTexts.Provider>;
+  return (
+    <PageDirection locale={locale}>
+      <PageTexts.Provider value={value}>{children}</PageTexts.Provider>
+    </PageDirection>
+  );
 }
 
 type AppProps = {
@@ -517,6 +529,7 @@ function Shell({ client, registry }: AppProps) {
   const mirror = useSurfaceMirror(client, { registry });
   const narrow = useNarrow();
   const mode = deviceMode({ narrow, coarse: useCoarse() });
+  const dir = textDirection(useContext(PageTexts).locale);
   // For checks from outside (scripts/run.ts): what web_core refused is `pm.mirror.errors`.
   useEffect(
     () => void Object.assign((window as unknown as { pm: object }).pm, { mirror }),
@@ -549,11 +562,17 @@ function Shell({ client, registry }: AppProps) {
           {mirror ? <MemberDialogs mirror={mirror} /> : null}
           {mirror ? (
             narrow ? (
-              <Stack mirror={mirror} client={client} />
+              <Stack key={dir} mirror={mirror} client={client} dir={dir} />
             ) : (
               <div className="flex min-h-0 flex-1">
                 <Bar client={client} kind="activity" />
-                <Dock key={`${dockKey}:${mode}`} mirror={mirror} client={client} mode={mode} />
+                <Dock
+                  key={`${dockKey}:${mode}:${dir}`}
+                  mirror={mirror}
+                  client={client}
+                  mode={mode}
+                  dir={dir}
+                />
               </div>
             )
           ) : null}
@@ -573,7 +592,7 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
     application: APPLICATION,
   });
   type Described = {
-    branding?: { title?: string; accent?: string };
+    branding?: Partial<Branding>;
     layout?: LayoutView[];
     fragments?: string[];
   };
@@ -586,10 +605,8 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
     await onCreate?.(start());
     described = (await rt("describe")) as Described;
   }
-  // the header and the tab's title name the application the runtime runs
-  const { title = "", accent } = described.branding ?? {};
-  BRAND = { title, ...(accent ? { accent } : {}) };
-  if (title) document.title = title;
+  // the application's brand: the header, the tab's title and favicon, its tokens and fonts
+  BRAND = applyBrand(described.branding, BASE);
   // Attach (statewalker/statewalker-root#739): the snapshot names the fragments' client halves.
   // Each defines its components before the first surface arrives, and gives the adapters it
   // provides on this page's own Workspace, built with the same tokens as the runtime's.
@@ -630,6 +647,7 @@ async function boot(onCreate: PageOptions["onCreate"], afterStart: PageOptions["
     changes,
   });
   const client = new ClientStub(`page-${Math.random().toString(36).slice(2, 8)}`);
+  pageClient = client;
   const attach = async () => {
     // A closed socket (the runtime slept, the server restarted): connect again, keeping the
     // surfaces; the hello names them and the hub resumes them.

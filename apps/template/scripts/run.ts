@@ -15,8 +15,26 @@ import {
   runOnHost,
   serve,
 } from "@statewalker/devkit.app-shell.node/hosts";
+import type { Page } from "playwright-core";
 import { app } from "./build.ts";
 import { templateScenario } from "./scenario.ts";
+
+/** Greets Grace later from the Hello view: the Jobs list shows her job (on a phone, its tab of
+ * the stack brought to the front). */
+async function greetLater(page: Page, phone = false) {
+  await page.getByRole("textbox").first().fill("Grace");
+  await page.getByRole("button", { name: "Greet later" }).click();
+  if (phone) await page.getByText("Jobs", { exact: true }).first().click();
+  await page.getByText("Greet Grace", { exact: true }).waitFor();
+}
+
+/** Opens Grace's job from the Jobs list and waits until it greeted her. */
+async function openJob(page: Page, phone = false) {
+  await greetLater(page, phone);
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await page.getByText("Greeting Grace", { exact: true }).waitFor({ timeout: 30_000 });
+  await page.getByText("Result", { exact: true }).waitFor({ timeout: 30_000 });
+}
 
 const [command = "serve", kind = "node", port = "8080"] = process.argv.slice(2);
 if ((HOSTS as readonly string[]).includes(command)) {
@@ -29,8 +47,21 @@ if ((HOSTS as readonly string[]).includes(command)) {
         .filter({ hasText: /^Hello$/ })
         .first()
         .waitFor();
-      await run.page.page.getByRole("button", { name: "Greet" }).waitFor();
+      await run.page.page.getByRole("button", { name: "Greet", exact: true }).waitFor();
       console.log("   the Hello view, its tab named by the fragment's client half");
+      await run.page.page
+        .locator(".dv-tab")
+        .filter({ hasText: /^Jobs$/ })
+        .first()
+        .waitFor();
+      console.log("   and alice's Jobs list beside it (system.jobs)");
+      // its brand's page names no platform (statewalker/statewalker-root#917)
+      const shown = await run.page.page.evaluate(
+        () => `${document.title}\n${document.body.innerText}`,
+      );
+      if (/cellb|statewalker/i.test(shown))
+        throw new Error(`The page names the platform: ${shown.match(/.*(cellb|statewalker).*/i)}`);
+      console.log("   its page names no platform (#917)");
     }
     await templateScenario(run);
   });
@@ -39,13 +70,16 @@ if ((HOSTS as readonly string[]).includes(command)) {
 else if (command === "screenshots")
   await pageScreenshots(app, [
     // its layout: the Hello view
-    { name: "1-start", act: (page) => page.getByRole("button", { name: "Greet" }).waitFor() },
+    {
+      name: "1-start",
+      act: (page) => page.getByRole("button", { name: "Greet", exact: true }).waitFor(),
+    },
     // in use: a name typed and greeted, the count shown
     {
       name: "2-in-use",
       act: async (page) => {
         await page.getByRole("textbox").first().fill("Grace");
-        await page.getByRole("button", { name: "Greet" }).click();
+        await page.getByRole("button", { name: "Greet", exact: true }).click();
         await page.getByText("Hello, Grace!").waitFor();
       },
     },
@@ -53,7 +87,30 @@ else if (command === "screenshots")
     {
       name: "3-phone",
       viewport: { width: 390, height: 800 },
-      act: (page) => page.getByRole("button", { name: "Greet" }).waitFor(),
+      act: (page) => page.getByRole("button", { name: "Greet", exact: true }).waitFor(),
+    },
+    // the Jobs list: a greeting later running as alice's job (system.jobs)
+    { name: "4-jobs", act: (page) => greetLater(page) },
+    // a job's view: its progress, its log and its result
+    { name: "5-job", act: (page) => openJob(page) },
+    // both at phone width
+    {
+      name: "6-jobs-phone",
+      viewport: { width: 390, height: 800 },
+      act: (page) => greetLater(page, true),
+    },
+    {
+      name: "7-job-phone",
+      viewport: { width: 390, height: 800 },
+      act: (page) => openJob(page, true),
+    },
+    // its brand in the dark theme: the dark tokens and logo (statewalker/statewalker-root#915)
+    {
+      name: "8-dark",
+      act: async (page) => {
+        await page.getByRole("button", { name: "Greet", exact: true }).waitFor();
+        await page.evaluate(() => document.documentElement.classList.add("dark"));
+      },
     },
   ]);
 else throw new Error(`Unknown command "${command}": ${HOSTS.join(", ")}, serve or screenshots`);

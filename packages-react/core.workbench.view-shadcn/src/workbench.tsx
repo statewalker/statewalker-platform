@@ -24,6 +24,8 @@ import {
   PointMenu,
   type PointMenuEntry,
   Toaster,
+  ToolbarButton,
+  Toolbar as ToolbarRow,
   toast,
 } from "@statewalker/ui.view.shadcn";
 import type { ClientStub } from "@statewalker/webrun-views";
@@ -184,18 +186,18 @@ export function useDrop(p: Pick<ComponentProps, "client" | "surfaceId">, to: str
 /**
  * A view object's menu items (its data at `menu`, "toolbar" by default) as a row of buttons: an
  * item with an icon shows the icon (its title the tooltip and the accessible name), any other its
- * title. A click runs the object's `run` action with the item's command.
+ * title. A click runs the object's `run` action with the item's command. The row is the kit's
+ * Toolbar: one tab stop, the arrow keys between the buttons.
  */
 export function Toolbar({ client, surfaceId, props }: ComponentProps) {
   const model = useModel(client, surfaceId);
   const items: MenuItem[] = model[String(props.menu ?? "toolbar")] ?? [];
   return (
-    <div className="flex items-center gap-0.5" role="toolbar">
+    <ToolbarRow className="flex-nowrap gap-0.5">
       {items.map((item) => (
-        <Button
+        <ToolbarButton
           key={`${item.command}-${item.title}`}
           size={item.icon ? "icon" : "sm"}
-          variant="ghost"
           className={item.icon ? "size-8" : undefined}
           title={item.title}
           aria-label={item.title}
@@ -205,9 +207,9 @@ export function Toolbar({ client, surfaceId, props }: ComponentProps) {
           }
         >
           {item.icon ? <Icon name={item.icon} /> : item.title}
-        </Button>
+        </ToolbarButton>
       ))}
-    </div>
+    </ToolbarRow>
   );
 }
 
@@ -466,7 +468,7 @@ export function StatusBar({
   return (
     <footer className="flex items-center gap-1 border-t bg-sidebar px-2 py-0.5">
       {shown.filter((i) => i.align !== "end").map(button)}
-      <span className="ml-auto flex items-center gap-1">
+      <span className="ms-auto flex items-center gap-1">
         {shown.filter((i) => i.align === "end").map(button)}
       </span>
     </footer>
@@ -478,7 +480,7 @@ export function StatusBar({
 export function ActivityBar({ items, run }: { items: MenuItem[]; run(item: MenuItem): void }) {
   if (!items.length) return null;
   return (
-    <nav className="flex flex-col items-center gap-1 border-r bg-sidebar p-1">
+    <nav className="flex flex-col items-center gap-1 border-e bg-sidebar p-1">
       {items.map((item) => (
         <Button
           key={`${item.command}:${item.title}`}

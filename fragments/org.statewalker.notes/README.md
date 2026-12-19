@@ -1,28 +1,99 @@
 # @statewalker/fragment.notes
 
-The fragment `org.statewalker.notes`: quick notes kept in the fragment's own instance, a notes view following its settings (Sort, Copy buttons), commands for people, agents and MCP. It is statewalker-platform's old `apps/notes` demo rebuilt on the platform (statewalker/statewalker-root#831).
+Quick notes: a Notes view where people write, list, copy and remove short notes, and commands that let agents and MCP do the same. The notes live in the fragment's own instance, and other fragments can add their own buttons to the view.
 
 ## Provides
 
-- Commands, `org.statewalker.notes/<local>`: `list`, `add`, `remove` (exposed to agents and MCP); `new-note` (asks the text in a dialog when absent, then a notification whose Undo removes the note); `copy`; `show` (the notes view).
-- Adapters (`@statewalker/fragment.notes/api`): `Notes` (the notes, for other fragments) and the actions point `NoteActions`: a fragment that provides one gets a button on the notes view.
-- The view object `notes` (one per runtime), of the view type `org.statewalker.notes/notes`; it lists the notes as the settings say, and every change reloads it.
-- The settings group `notes`; settings `org.statewalker.notes/sort` (`added` or `alphabetical`) and `org.statewalker.notes/copy-buttons`.
-- Menus: View › Notes, File › New Note… (`Ctrl+Alt+N`); the status bar's New Note and, while the notes view is in front, "Notes view"; the activity bar's Notes.
-- A server half (`server.ts`, one per app runtime): the notes, which survive its sleep.
-- A client half (`client/client.tsx`): the component `NoteEditor` (CodeMirror, from `@statewalker/system.files/code-editor`), where the notes view writes a note (its button or Mod-S runs the view's `add`), and the notes view's tab (its own title in the interface language, an icon, among the editors).
+<!-- provides:begin (pnpm run docs) -->
+**Commands** (`org.statewalker.notes/<name>`)
+
+| Command | Title | Access | Exposed to |
+| --- | --- | --- | --- |
+| `list` | List Notes | read | agent, mcp |
+| `add` | Add Note | write | agent, mcp |
+| `new-note` | New Note… | write |  |
+| `remove` | Remove Note | write | agent, mcp |
+| `copy` | Copy Note | read |  |
+| `show` | Notes | read |  |
+
+**View types**
+
+`org.statewalker.notes/notes`
+
+**Menu items and keys**
+
+- View: Notes (`show`)
+- File: New Note… (`new-note`, key `Ctrl+Alt+N`)
+- `system.workbench/statusbar`: New Note (`new-note`); Notes view (`show`)
+- `system.workbench/activitybar`: Notes (`show`)
+
+**Adapters and resource views**
+
+| Adapter | On | For | View |
+| --- | --- | --- | --- |
+| `org.statewalker.notes/api` | workspace | any |  |
+
+**Settings**
+
+| Setting | Default | In the settings dialog |
+| --- | --- | --- |
+| `org.statewalker.notes/sort` | `"added"` | Sort (choice, group `notes`) |
+| `org.statewalker.notes/copy-buttons` | `true` | Copy buttons (boolean, group `notes`) |
+
+**Halves**
+
+- Server half (its fragment instance): `list`, `add`, `remove`.
+- Client half (`../client/client.tsx`): the components `NoteEditor`.
+
+**Requires**
+
+`system.l10n/api` (adapter), `runtime/views` (adapter), `system.workbench/api` (adapter)
+<!-- provides:end -->
+
+- `add` (`{ text }`) adds a note and answers it (`{ id, text, at }`); an empty note is refused. `list` answers `{ notes }` in the order they were added; `remove` (`{ id }`) removes one. These three are agents' and MCP's tools; a reader of the runtime may list but not add, and a stranger reaches nothing.
+- `new-note` asks for the text in a dialog when none is given (a caller with no page gives the text), then shows a notification whose Undo removes the note. `copy` answers a note's text, for the page to copy, with a notification. `show` opens the Notes view.
+- The view object `notes` (one per runtime, every connection sees the same list): the notes sorted by the `sort` setting (`added` or `alphabetical`), a Copy button on each when `copy-buttons` is on, and a field to add a note. Every change, from whatever caller, reloads it.
+- The actions point `NoteActions` (`/api`): a fragment that provides one on the workspace gets a button on the Notes view, titled by its own messages (`providers.org.statewalker.notes/action`); the button runs it with the notes and shows its message. `@statewalker/fragment.notes-export` is one.
+- The adapter `Notes` (`/api`): the notes, for other fragments.
+- The server half keeps the notes in the fragment's instance, so they survive the runtime's sleep.
+- The client half (`client/client.tsx`): the component `NoteEditor` (CodeMirror, from `@statewalker/system.files/code-editor`), where the view writes a note (its button or Mod-S runs the view's `add`), and the Notes view's tab: its own title in the interface language, an icon, among the editors.
 - Texts: English inline, French in the sidecar `org.statewalker.notes.l10n`.
 
 ## Requires
 
-- `@statewalker/system.l10n` (`L10n`), `@statewalker/system.workbench` (`Workbench`, the dialog and notifications).
-- `@statewalker/core.kernel` (with `./a2ui`); for the client half, `@statewalker/core.workbench.view-shadcn` (`useModel`, `runOn`), `@statewalker/system.files/code-editor`, `@statewalker/ui.view.shadcn`, React.
-- The tokens in its `requires`: `L10n`, `Views`, `Workbench`.
+- `@statewalker/system.l10n` (`L10n`), `@statewalker/system.workbench` (`Workbench`, for the dialog and notifications), and the runtime's `Views`.
+- `@statewalker/core.kernel` (with `./a2ui`); for the client half, `@statewalker/core.workbench.view-shadcn`, `@statewalker/system.files/code-editor`, `@statewalker/ui.view.shadcn` and React.
 
 ## Use
 
-The notes application (`apps/notes/application.ts`) includes it. Another fragment adds an action with `provide(NoteActions, { … })`, as `@statewalker/fragment.notes-export` does; agents call `org_statewalker_notes__add`.
+```ts
+import { testApplication } from "@statewalker/core.host.node/testing";
+import l10n from "@statewalker/system.l10n";
+import workbench from "@statewalker/system.workbench";
+import notes from "@statewalker/fragment.notes";
+import { AddNote, ListNotes, NewNote, RemoveNote } from "@statewalker/fragment.notes/api";
+
+const app = await testApplication([l10n, workbench, notes], { owner: "alice" });
+const bread = await app.run(AddNote, { text: "buy bread" }); // { id, text: "buy bread", at }
+await app.run(NewNote, { text: "call Ada" }); // no dialog: the text is given
+await app.run(ListNotes); // { notes: [{ text: "buy bread", … }, { text: "call Ada", … }] }
+await app.run(RemoveNote, { id: bread.id }); // { id }
+```
+
+An application includes it by listing `org.statewalker.notes` in its `Application.fragments`, as the notes application (`apps/notes/application.ts`) does. Another fragment adds a button to the view with `provide(NoteActions, { … })`, as `@statewalker/fragment.notes-export` does.
 
 ## Test
 
-`tests/contract.test.ts`: the fragment and its api, commands under the fragment, New Note keeps `apps/notes'` key, `Ctrl+Alt+N`. `tests/client.test.tsx` (jsdom): the client half registers `NoteEditor` and the tab, and the editor adds what is written. The notes run in `apps/notes/tests/notes.test.ts`. `pnpm test`.
+- `tests/contract.test.ts`: the fragment's id is its api's `ID`, its commands are under it, and New Note keeps the notes application's key, `Ctrl+Alt+N`.
+- `tests/app.test.ts`, on its own test application (`system.l10n`, `system.workbench` and the fragment, Node): notes added, listed, copied and removed, kept across a sleep, an empty one refused; the Notes view follows the notes and adds one; agents and MCP reach `list`, `add` and `remove` but not `show`; a reader lists but adds nothing; a stranger is refused.
+- `tests/client.test.tsx` (jsdom): the client half is the one the fragment declares, registers `NoteEditor` and the view's tab, and the editor adds what is written, then empties itself.
+- The notes also run in the notes application's tests (`apps/notes/tests`).
+
+## Layer
+
+<!-- layer:begin (pnpm run docs) -->
+**Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
+
+- Builds on: [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench), [`ui.view.shadcn`](../../packages-react/ui.view.shadcn).
+- Used by: [`org.statewalker.notes-export`](../org.statewalker.notes-export), [`apps/notes`](../../apps/notes), [`apps/sandbox`](../../apps/sandbox).
+<!-- layer:end -->

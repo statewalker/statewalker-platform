@@ -108,6 +108,46 @@ export async function filesPageChecks(
   );
   console.log("   the agent typed; the page's editor shows it");
 
+  // Typing not yet saved, and the same file written from elsewhere (statewalker-root#906): the
+  // typing stays, autosave stops, and the editor offers Keep mine and Take theirs.
+  const WELCOME_URI = "resource://notes/welcome.md";
+  const shows = (text: string) =>
+    page.waitForFunction(
+      ([id, t]) =>
+        document
+          .querySelector<HTMLElement>(`[data-panel="${id}"] .cm-content`)
+          ?.innerText.trim() === t,
+      [WELCOME, text.trim()] as const,
+    );
+  const onDisk = async () => (await call("system.files/read", { uri: WELCOME_URI })).text;
+  const conflictWith = async (mine: string, theirs: string) => {
+    await code(WELCOME).fill(mine);
+    // the typing reached the runtime, not yet saved (autosave waits for a pause of 500 ms)
+    await agent.until(() => agent.model(WELCOME).text === mine);
+    await call("system.files/write", { uri: WELCOME_URI, text: theirs });
+    await panel(WELCOME).getByRole("button", { name: "Take theirs" }).waitFor();
+  };
+  await conflictWith("# Mine\n", "# Theirs\n");
+  await page.waitForTimeout(1500); // longer than autosave's pause: it saved nothing
+  await shows("# Mine");
+  if ((await onDisk()) !== "# Theirs\n") throw new Error("autosave wrote over theirs");
+  await shot("conflict");
+  console.log("   typing kept over a write from elsewhere; autosave stopped; the conflict shown");
+  await panel(WELCOME).getByRole("button", { name: "Take theirs" }).click();
+  await shows("# Theirs");
+  await panel(WELCOME).getByRole("button", { name: "Take theirs" }).waitFor({ state: "detached" });
+  if ((await onDisk()) !== "# Theirs\n") throw new Error("Take theirs: not theirs on disk");
+  console.log("   Take theirs: the editor shows their text, the conflict is gone");
+  await conflictWith("# Mine again\n", "# Theirs again\n");
+  await panel(WELCOME).getByRole("button", { name: "Keep mine" }).click();
+  await panel(WELCOME).getByRole("button", { name: "Keep mine" }).waitFor({ state: "detached" });
+  for (let i = 0; (await onDisk()) !== "# Mine again\n"; i++) {
+    if (i > 50) throw new Error("Keep mine: the typing was not saved");
+    await page.waitForTimeout(100);
+  }
+  await shows("# Mine again");
+  console.log("   Keep mine: the typing saved over theirs, the conflict is gone");
+
   await tree.locator('[data-uri="resource://notes"]').click(); // the project's root: new entries go there
   await menu("File", "New File…");
   await dialog.getByLabel("Name").fill("ideas.md");
@@ -278,6 +318,40 @@ export async function filesPageChecks(
     await call("system.workbench/set-setting", { key, value: null, scope: "user" });
   await page.getByRole("menubar", { name: "Menu bar" }).waitFor();
   await page.locator("html:not(.dark)").waitFor({ state: "attached" });
+  // A right-to-left language, the workbench's Arabic fixture (statewalker/statewalker-root#911):
+  // the page turns to dir="rtl" at once, without a reload, and back to dir="ltr" with English.
+  if ((await page.evaluate(() => document.documentElement.dir)) !== "ltr")
+    throw new Error("the English page is not left-to-right");
+  await menu("View", "Display Language…");
+  await dialog.getByRole("button", { name: "العربية" }).click();
+  await page.getByRole("menubar", { name: "شريط القوائم" }).waitFor();
+  await page.locator('html[lang="ar"][dir="rtl"]').waitFor({ state: "attached" });
+  // the zones mirrored, DockView left-to-right, the panels' contents right-to-left (#913)
+  const explorerAt = async () => {
+    const box = await tree.boundingBox();
+    const width = page.viewportSize()?.width ?? 0;
+    return box ? (box.x + box.width / 2 > width / 2 ? "right" : "left") : "none";
+  };
+  const strips = await page.evaluate(() =>
+    [...document.querySelectorAll(".dv-tabs-container")].map((e) => getComputedStyle(e).direction),
+  );
+  if (!strips.length || strips.some((d) => d !== "ltr"))
+    throw new Error(`DockView's tab strips are not left-to-right: ${strips}`);
+  await tree.and(page.locator('[dir="rtl"]')).waitFor();
+  if ((await explorerAt()) !== "right") throw new Error("the explorer is not at the start (right)");
+  await call("system.workbench/set-setting", {
+    key: "system.l10n/locale",
+    value: null,
+    scope: "user",
+  });
+  await page.getByRole("menubar", { name: "Menu bar" }).waitFor();
+  await page.locator('html[lang="en"][dir="ltr"]').waitFor({ state: "attached" });
+  await tree.and(page.locator('[dir="ltr"]')).waitFor();
+  if ((await explorerAt()) !== "left") throw new Error("the explorer is not back on the left");
+  await shot("6-english-ltr");
+  console.log(
+    "   Arabic turns the page right-to-left, the explorer to the right; English back, without a reload",
+  );
   const s3 = await s3Target("page");
   if (s3) {
     await menu("File", "Add S3 Storage…");
