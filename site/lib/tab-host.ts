@@ -142,8 +142,11 @@ export async function startTabHost({ catalog = templateCatalog }: { catalog?: Ca
     ).getByName(name);
 
   /** A request to the edge, as a page or an agent sends it over HTTP. */
-  const fetch = (path: string, init: { body?: unknown; token?: string } = {}) => {
-    const headers: Record<string, string> = {};
+  const fetch = (
+    path: string,
+    init: { body?: unknown; token?: string; headers?: Record<string, string> } = {},
+  ) => {
+    const headers: Record<string, string> = { ...init.headers };
     if (init.token) headers.authorization = `Bearer ${init.token}`;
     const body = init.body === undefined ? undefined : JSON.stringify(init.body);
     const method = body === undefined ? "GET" : "POST";
@@ -184,8 +187,12 @@ export async function startTabHost({ catalog = templateCatalog }: { catalog?: Ca
     login,
     api,
     /** Any request to the edge, with a user's token: `/runtimes/<user>/<name>/...`. */
-    async request(path: string, body?: unknown, user = "alice") {
-      const res = await fetch(path, { body, token: await login(user) });
+    async request(path: string, body?: unknown, user = "alice", headers?: Record<string, string>) {
+      const res = await fetch(path, {
+        body,
+        token: await login(user),
+        ...(headers ? { headers } : {}),
+      });
       return { status: res.status, json: await res.json().catch(() => null) };
     },
     /** A subscriber connection to a runtime's view hub, as a page tab holds one. */

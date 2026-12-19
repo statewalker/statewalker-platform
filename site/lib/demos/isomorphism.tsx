@@ -24,7 +24,7 @@ export async function isomorphism(): Promise<HTMLElement> {
       setState("running");
       const host = await startTabHost();
       const answers = await runExchanges((e) =>
-        host.request(e.path, e.method === "POST" ? e.body : undefined),
+        host.request(e.path, e.method === "POST" ? e.body : undefined, "alice", e.headers),
       );
       await host.close();
       setLive(answers);

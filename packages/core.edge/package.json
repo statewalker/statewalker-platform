@@ -52,7 +52,9 @@
   },
   "devDependencies": {
     "@statewalker/webrun-biscuit": "catalog:platform",
+    "@modelcontextprotocol/client": "catalog:",
     "@types/node": "catalog:",
+    "ajv": "catalog:",
     "rimraf": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",

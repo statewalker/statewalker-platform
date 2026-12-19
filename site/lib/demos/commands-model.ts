@@ -4,6 +4,7 @@
 // runtime's MCP server, under the same access check.
 import { toolName } from "@statewalker/core.kernel";
 import { startComposition } from "./composition-model.ts";
+import { MCP_META, mcpHeaders } from "./hello-exchanges.ts";
 
 type Json = Record<string, unknown>;
 
@@ -72,9 +73,14 @@ export async function startCommands() {
         jsonrpc: "2.0",
         id: ++rpc,
         method: "tools/call",
-        params: { name: tool.name, arguments: args },
+        params: { name: tool.name, arguments: args, _meta: MCP_META },
       };
-      const { json } = await host.request(`/runtimes/${runtime}/mcp`, request);
+      const { json } = await host.request(
+        `/runtimes/${runtime}/mcp`,
+        request,
+        "alice",
+        mcpHeaders("tools/call", request.params),
+      );
       const result = (json as { result?: { content?: { text: string }[]; isError?: boolean } })
         .result;
       return {

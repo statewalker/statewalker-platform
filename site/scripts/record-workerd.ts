@@ -21,7 +21,7 @@ await runOnHost(app, "workerd", async ({ edge }) => {
     const res = await edge.fetch(
       new Request(`http://local${e.path}`, {
         method: e.method,
-        headers: { authorization: `Bearer ${token}` },
+        headers: { authorization: `Bearer ${token}`, ...e.headers },
         body: e.method === "POST" ? JSON.stringify(e.body) : undefined,
       }),
     );

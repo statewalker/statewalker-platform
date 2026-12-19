@@ -77,8 +77,10 @@ catalog:
   "marked": ^16.0.0
   wrangler: ^4.150.0
   "@sqlite.org/sqlite-wasm": ^3.54.1-build1
-  # MCP: the official client and server.
-  "@modelcontextprotocol/sdk": ^1.32.2
+  # MCP 2026-07-28 (statewalker/statewalker-root#921): the official client, and Ajv for the
+  # conformance test against the specification's schema.
+  "@modelcontextprotocol/client": ~2.4.0
+  ajv: ^8.20.0
   # The applications (apps/; apps/platform-model until statewalker-platform#338): what they need beyond the
   # entries above. playwright-core and workerd are pinned exactly: each fixes the binary it drives.
   "@embedpdf/snippet": ^2.15.1
