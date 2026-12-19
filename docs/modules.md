@@ -223,8 +223,8 @@ fragment the page may name (ADR minimal-core, amendment).
 notifications, settings, the vault's prompt), DockView or the phone stack, and the components
 client halves give, drawn with `webrun-views-react` and shadcn/ui.
 
-**Provides.** `startPage(options)` (its header shows the running application's brand, and it
-opens the application's initial `layout`, both from the runtime's `describe`), `pageRegistry`, `configurePage`, and what client halves draw
+**Provides.** `startPage(options)` (it applies the running application's brand: title, logo,
+favicon, tokens and fonts, and it opens the application's initial `layout`, both from the runtime's `describe`), `pageRegistry`, `configurePage`, and what client halves draw
 with: `useT`, `useModel`, `runOn`, `useContextMenu`, `MenuItem`, `useDrop`, `DRAG_TYPE`,
 `dragProps`, `useNarrow`, `useCoarse`. `./styles.css`: the page's styles (shadcn/ui's tokens,
 DockView themed with them, the editors' syntax colours), which an application's `web/styles.css`

@@ -1,0 +1,107 @@
+// The application's brand on the page (statewalker/statewalker-root#915; ADR
+// rtl-and-white-labelling, decision 5): from `describe()`, its tokens as CSS variables on `:root`
+// and `.dark`, its fonts, its favicon, the tab's title, and its logo (else its accent) with its
+// title in the header.
+
+import type { Branding } from "@statewalker/core.kernel";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, expect, it } from "vitest";
+import { applyBrand, BrandMark, brandCss } from "../src/brand.js";
+
+const base = new URL("https://app.example/web/build/");
+const full: Branding = {
+  title: "Acme",
+  accent: "#0f766e",
+  logo: { light: "assets/logo.svg", dark: "assets/logo-dark.svg" },
+  favicon: "assets/favicon.svg",
+  tokens: {
+    light: { primary: "oklch(0.5 0.1 180)", "--radius": "0.25rem" },
+    dark: { primary: "oklch(0.8 0.1 180)" },
+  },
+  fonts: { sans: '"Acme Sans", sans-serif', mono: "monospace", stylesheets: ["assets/fonts.css"] },
+};
+
+afterEach(() => {
+  cleanup();
+  document.head.innerHTML = "";
+  document.title = "";
+});
+
+it("writes the tokens on :root and .dark, the accent and the fonts as variables", () => {
+  const css = brandCss(full);
+  expect(css).toContain(":root {");
+  expect(css).toContain("--primary: oklch(0.5 0.1 180);");
+  expect(css).toContain("--radius: 0.25rem;");
+  expect(css).toContain("--sw-brand-accent: #0f766e;");
+  expect(css).toContain('--font-sans: "Acme Sans", sans-serif;');
+  expect(css).toContain("--font-mono: monospace;");
+  expect(css).toMatch(/\.dark \{\s*--primary: oklch\(0\.8 0\.1 180\);\s*\}/);
+});
+
+it("skips a token whose name or value would break out of its declaration", () => {
+  const css = brandCss({
+    title: "x",
+    accent: "red; } body { display: none",
+    tokens: { light: { "a b": "red", ok: "blue", evil: "red; } * { color: red" }, dark: {} },
+  });
+  expect(css).toContain("--ok: blue;");
+  expect(css).not.toContain("a b");
+  expect(css).not.toContain("display: none");
+  expect(css).not.toContain("color: red");
+});
+
+it("applies the brand to the document: title, favicon, styles and font stylesheets", () => {
+  document.head.innerHTML = '<link rel="icon" href="/old.ico">';
+  applyBrand(full, base);
+  expect(document.title).toBe("Acme");
+  const icons = document.head.querySelectorAll('link[rel="icon"]');
+  expect(icons).toHaveLength(1);
+  expect(icons[0]?.getAttribute("href")).toBe("https://app.example/web/build/assets/favicon.svg");
+  const style = document.head.querySelector("style[data-sw-brand]");
+  expect(style?.textContent).toContain("--primary: oklch(0.5 0.1 180);");
+  // after the page's own stylesheets, so its tokens win
+  expect(document.head.lastElementChild?.tagName).toBe("STYLE");
+  const fonts = [...document.head.querySelectorAll('link[rel="stylesheet"][data-sw-brand]')];
+  expect(fonts.map((l) => l.getAttribute("href"))).toEqual([
+    "https://app.example/web/build/assets/fonts.css",
+  ]);
+  // applied again (another runtime's brand), nothing piles up
+  applyBrand({ title: "Other", accent: "#000" }, base);
+  expect(document.head.querySelectorAll("[data-sw-brand]")).toHaveLength(1);
+  expect(document.head.querySelector("style[data-sw-brand]")?.textContent).not.toContain(
+    "--primary",
+  );
+});
+
+it("leaves the document alone without a brand", () => {
+  document.title = "Template";
+  applyBrand(undefined, base);
+  expect(document.title).toBe("Template");
+  expect(document.head.querySelector("[data-sw-brand]")).toBeNull();
+});
+
+it("shows the logo, light and dark, with the title in the header", () => {
+  // decorative: the title beside it names the application
+  const { container } = render(<BrandMark brand={applyBrand(full, base)} />);
+  const logos = [...container.querySelectorAll("img")];
+  expect(logos.every((l) => l.alt === "")).toBe(true);
+  expect(logos.map((l) => l.src)).toEqual([
+    "https://app.example/web/build/assets/logo.svg",
+    "https://app.example/web/build/assets/logo-dark.svg",
+  ]);
+  expect(logos[0]?.className).toContain("dark:hidden");
+  expect(logos[1]?.className).toContain("dark:block");
+  expect(screen.getByText("Acme")).toBeTruthy();
+  expect(document.querySelector("[data-brand-accent]")).toBeNull();
+});
+
+it("shows the accent before the title without a logo", () => {
+  const { container } = render(
+    <BrandMark brand={applyBrand({ title: "Plain", accent: "#2f6fde" }, base)} />,
+  );
+  expect(screen.getByText("Plain")).toBeTruthy();
+  expect(document.querySelector("[data-brand-accent]")?.getAttribute("data-brand-accent")).toBe(
+    "#2f6fde",
+  );
+  expect(container.querySelector("img")).toBeNull();
+});
