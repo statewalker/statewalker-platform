@@ -682,10 +682,10 @@ export function activate(renderer: ClientRenderer): void {
   });
 }
 
-const CONTROL: SurfaceGroup = { id: "fsm-debug-control", direction: "right" };
+const CONTROL: SurfaceGroup = { id: "fsm-debug-control", direction: "end" };
 const TIME: SurfaceGroup = { id: "fsm-debug-time", from: CONTROL.id, direction: "below" };
 const STATE: SurfaceGroup = { id: "fsm-debug-state", direction: "below" };
-const DATA: SurfaceGroup = { id: "fsm-debug-data", from: STATE.id, direction: "right" };
+const DATA: SurfaceGroup = { id: "fsm-debug-data", from: STATE.id, direction: "end" };
 /** Where each debugger panel opens. */
 const DEBUGGER_GROUPS: Record<DebuggerPanel, SurfaceGroup> = {
   toolbar: CONTROL,

@@ -310,10 +310,10 @@ it("registers a component per debugger panel, and places the debugger's views", 
   expect(groups.every(Boolean)).toBe(true);
   expect(new Set(groups).size).toBe(4);
   for (const id of new Set(groups)) expect(groups.filter((g) => g === id).length).toBeLessThan(4);
-  expect(groupOf("toolbar")).toMatchObject({ direction: "right" });
+  expect(groupOf("toolbar")).toMatchObject({ direction: "end" });
   expect(groupOf("timeline")).toMatchObject({ from: groupOf("toolbar")?.id, direction: "below" });
   expect(groupOf("tree")).toMatchObject({ direction: "below" });
-  expect(groupOf("data")).toMatchObject({ from: groupOf("tree")?.id, direction: "right" });
+  expect(groupOf("data")).toMatchObject({ from: groupOf("tree")?.id, direction: "end" });
   // a definition's debugger too
   expect(infos.find((i) => i.match(`${viewPrefixes.debug}alice-def-greet-chart`))?.group).toEqual(
     groupOf("chart"),
