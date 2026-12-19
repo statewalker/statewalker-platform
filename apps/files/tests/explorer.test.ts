@@ -4,6 +4,7 @@
 
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { localHost } from "@statewalker/core.host.node";
+import { connectionViewOf } from "@statewalker/core.kernel/views";
 import { NewExplorer, Properties, ShowExplorer } from "@statewalker/system.explorer/api";
 import { Download, Upload, WriteFile } from "@statewalker/system.files/api";
 import { expect, test } from "vitest";
@@ -41,12 +42,16 @@ test("a folder of 2000 files: windows of rows; a second explorer on that folder"
   expect(first.rows[2]).toMatchObject({ uri: "resource://notes/big/f0.txt", index: 2 });
   expect(first.rows[2].icon).toBe("file-text");
 
-  // numbers in order: f1500 is the 1502nd row (after the root and big)
+  // numbers in order: f1500 is the 1502nd row (after the root and big); the scroll opens this
+  // tab's own window (a connection view, statewalker/statewalker-root#909), the explorer's
+  // first rows stay as every tab gets them
   await tab.act("explorer", "scroll", { start: 1500, count: 50 });
-  await tab.until(() => tab.model("explorer").offset === 1500);
-  const scrolled = tab.model("explorer");
+  const own = () => tab.surfaces().find((id) => connectionViewOf(id)?.of === "explorer") ?? "";
+  await tab.until(() => tab.model(own())?.offset === 1500);
+  const scrolled = tab.model(own());
   expect(scrolled.rows.length).toBe(50);
   expect(scrolled.rows[2]).toMatchObject({ uri: "resource://notes/big/f1500.txt", index: 1502 });
+  expect(tab.model("explorer").offset).toBe(0);
 
   // a selection far below the window still says where it is
   await tab.act("explorer", "click", { uri: "resource://notes/small", kind: "directory" });
