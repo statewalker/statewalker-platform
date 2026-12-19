@@ -91,18 +91,16 @@ export interface Hosting {
 export type ApplicationMessages = Record<string, Record<string, Record<string, string>>>;
 
 /** The texts that may be translated but never reworded (statewalker-root ADR
- * rtl-and-white-labelling, decision 6): the vault's, consent, access and permissions, wherever
- * they are; a key with one of these segments (`page.vault.unlockTitle`, `settings.consent.title`),
- * or a named one. Neither an application's messages, a default-locale single-locale sidecar nor a
- * language pack changes them (system.l10n's translator). */
+ * rtl-and-white-labelling, decision 6): the vault's, consent, access, grants and permissions,
+ * wherever they are: a key with one of these words in a segment, in any case
+ * (`page.vault.unlockTitle`, `page.menu.lockVault`, `explorer.grant`, `settings.consent.title`).
+ * Neither an application's messages, a default-language sidecar nor a language pack changes them
+ * (system.l10n's translator). The rule errs on the side of protecting: a text it protects by
+ * mistake is still translated. */
 export function isProtectedKey(key: string): boolean {
-  return (
-    PROTECTED_KEYS.has(key) || key.split(".").some((segment) => PROTECTED_SEGMENTS.has(segment))
-  );
+  return key.split(".").some((segment) => PROTECTED.test(segment));
 }
-const PROTECTED_SEGMENTS = new Set(["vault", "consent", "access", "permission", "permissions"]);
-/** Protected keys whose segments do not say so. */
-const PROTECTED_KEYS = new Set(["page.menu.grantAgain"]);
+const PROTECTED = /vault|consent|access|permission|grant/i;
 
 /** An application's messages as bundles, ranked above every sidecar (3); throws for a namespace
  * that is not the chrome's (`system.*`) or a protected key. */
