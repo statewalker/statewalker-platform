@@ -184,3 +184,50 @@ it("draws its connection's own window, and scrolls it there, not on the shared e
   expect(scrolls.length).toBeGreaterThan(0);
   expect(new Set(scrolls.map(([surface]) => surface))).toEqual(new Set(["explorer@alice/page-1"]));
 });
+
+it("asks the shared explorer again when its own window goes (a reconnect; gate of #473)", () => {
+  const row = (index: number) => ({
+    index,
+    uri: `resource://notes/f${index}.txt`,
+    name: `f${index}.txt`,
+    kind: "file",
+    depth: 1,
+    icon: "file",
+  });
+  const own = "explorer@alice/page-1";
+  const models: Record<string, object> = {
+    explorer: {
+      mode: "tree",
+      total: 5000,
+      offset: 0,
+      selectedIndex: -1,
+      labels: {},
+      rows: [row(0)],
+    },
+    [own]: { window: { start: 0, count: 1 }, offset: 0, rows: [row(0)] },
+  };
+  const listeners = new Set<() => void>();
+  const run = vi.fn(async (_surface: string, _action: unknown) => undefined);
+  const client = {
+    model: (id: string) => models[id] ?? {},
+    surfaceIds: () => Object.keys(models),
+    run,
+    onChange: (l: () => void) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+  };
+  const props = { client, surfaceId: "explorer", props: {}, node: {} } as unknown as ComponentProps;
+  render(<FilesTree {...props} />);
+  const scrolls = () =>
+    run.mock.calls
+      .filter(([, a]) => (a as { name: string }).name === "scroll")
+      .map(([surface]) => surface);
+  expect(scrolls()).toContain(own);
+  // the connection ended: its window is gone; the same rows are needed, now of the explorer
+  delete models[own];
+  act(() => {
+    for (const l of listeners) l();
+  });
+  expect(scrolls().at(-1)).toBe("explorer");
+});
