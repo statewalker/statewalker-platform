@@ -32,7 +32,7 @@ greeted, the count), [at phone width](tests/screenshots/3-phone.png), and the jo
 [the Jobs list](tests/screenshots/4-jobs.png) with a greeting waiting,
 [a job's view](tests/screenshots/5-job.png) (its progress, log and result, and the notification
 that it is done), and both [at phone width](tests/screenshots/6-jobs-phone.png)
-([the job](tests/screenshots/7-job-phone.png)). The view is the runtime's view object, drawn from
+([the job](tests/screenshots/7-job-phone.png)), and [its brand in the dark theme](tests/screenshots/8-dark.png) (statewalker/statewalker-root#915: its logo, favicon, tokens and font, `branding` in `application.ts`, its files in `web/assets/`). The view is the runtime's view object, drawn from
 A2UI; its tab's title and icon come from the fragment's client half (`src/client.ts` of
 `org.statewalker.hello`), all a fragment of A2UI views needs on the page.
 
@@ -67,8 +67,10 @@ host has a script of its own: `pnpm node`, `pnpm workerd`, `pnpm cloudflare`, `p
 - `tests/hello.test.ts`: greet answers with the greeting setting and counts, a refused name says
   why, and the count survives the runtime's sleep; the Hello view greets the name typed in it and
   shows the count; agents reach `greet` and `greetings` over MCP, not the view's `show`.
+- `tests/brand.test.ts`: `describe` gives the page the template's full brand, and every file it
+  names is in `web/assets/`.
 - `tests/scenario.test.ts`: its part of the cross-host scenario, in process.
-- `tests/build.test.ts`: the build makes the Worker for each host and the page.
+- `tests/build.test.ts`: the build makes the Worker for each host and the page, with its assets.
 
 The `tests/` files run on Node in the `ci` job. `node scripts/run.ts <host>` (the CI jobs
 `template (node)`, `template (workerd)`, `template (cellb)`, `template (bun)`,
@@ -99,7 +101,9 @@ opens on the Hello view, with the Jobs list beside it.
    Workers' and Durable Objects' names), `wrangler.jsonc`'s `name`, the runtime its scenario
    creates (`scripts/scenario.ts`) and the browser host's name (`web/cellb-host.ts`, step 4).
    `pnpm install` from the repository root links it.
-2. **Name and brand it** in `application.ts`: its `id`, `title`, `branding`, its initial
+2. **Name and brand it** in `application.ts`: its `id`, `title`, `branding` (its title and
+   accent; a logo, a favicon, shadcn tokens for light and dark and fonts if it has them, their
+   files in `web/assets/`), its initial
    `layout` (the views its page opens and their dock areas), the fragments it
    runs (`fragments`) and application-level setting defaults (`settings`).
 3. **Write its fragments** as packages in the repository's `fragments/`, as

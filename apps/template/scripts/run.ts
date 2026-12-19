@@ -97,5 +97,13 @@ else if (command === "screenshots")
       viewport: { width: 390, height: 800 },
       act: (page) => openJob(page, true),
     },
+    // its brand in the dark theme: the dark tokens and logo (statewalker/statewalker-root#915)
+    {
+      name: "8-dark",
+      act: async (page) => {
+        await page.getByRole("button", { name: "Greet", exact: true }).waitFor();
+        await page.evaluate(() => document.documentElement.classList.add("dark"));
+      },
+    },
   ]);
 else throw new Error(`Unknown command "${command}": ${HOSTS.join(", ")}, serve or screenshots`);
