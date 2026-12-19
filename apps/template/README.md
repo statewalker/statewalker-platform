@@ -67,8 +67,8 @@ host has a script of its own: `pnpm node`, `pnpm workerd`, `pnpm cloudflare`, `p
 - `tests/hello.test.ts`: greet answers with the greeting setting and counts, a refused name says
   why, and the count survives the runtime's sleep; the Hello view greets the name typed in it and
   shows the count; agents reach `greet` and `greetings` over MCP, not the view's `show`.
-- `tests/brand.test.ts`: `describe` gives the page the template's full brand, and every file it
-  names is in `web/assets/`.
+- `tests/brand.test.ts`: `describe` gives the page the template's full brand, every file it
+  names is in `web/assets/`, and its MCP server is named after the application, not the platform.
 - `tests/scenario.test.ts`: its part of the cross-host scenario, in process.
 - `tests/build.test.ts`: the build makes the Worker for each host and the page, with its assets.
 
