@@ -32,6 +32,7 @@ import {
   parametersFrom,
   type RestartRequest,
   type RunInfo,
+  readBundleFiles,
   readDebugger,
   readRun,
   readRuns,
@@ -320,6 +321,14 @@ function away<T>(
 ): Promise<T> | undefined {
   if (!inOwnInstance(ctx, run)) return undefined;
   return call(runInstance(ctx, run)) as Promise<T>;
+}
+
+/** The hashes of the process bundles a store holds (`/bundles/<hash>/`, as `importRun` writes). */
+async function bundleHashes(files: EngineHost["files"]): Promise<string[]> {
+  if (!(await files.exists("/bundles"))) return [];
+  const out: string[] = [];
+  for await (const entry of files.list("/bundles")) if (entry.kind !== "file") out.push(entry.name);
+  return out;
 }
 
 /** Whether `run` is listed here: a run's own instance lists that run alone (the original a
@@ -831,6 +840,27 @@ export const server = defineServer({
     const path = `/${runIndexPath(run)}`;
     return (await files.exists(path)) ? all(files.read(path)) : undefined;
   },
+  /** The process bundles of `run`'s store that `have` does not name, as text by path: the
+   * alternative of a Restart from here runs the original's bundles, an imported run's among them,
+   * which no library publishes (`restartHere`). */
+  runBundles: async (
+    ctx,
+    run: string,
+    have: string[],
+  ): Promise<Record<string, Record<string, string>>> => {
+    const there = away<Record<string, Record<string, string>>>(ctx, run, (r) =>
+      r.runBundles?.(run, have),
+    );
+    if (there) return there;
+    const { files } = await engineOf(ctx);
+    const out: Record<string, Record<string, string>> = {};
+    for (const hash of await bundleHashes(files))
+      if (!have.includes(hash)) {
+        const bundle = await readBundleFiles(files, hash);
+        if (bundle) out[hash] = bundle;
+      }
+    return out;
+  },
   /** Restart from here into the alternative's own instance: placed by the main instance. */
   restartRun: (
     ctx,
@@ -858,6 +888,13 @@ export const server = defineServer({
       const entry = (await ctx.instances.main.runIndexEntry?.(run)) as Uint8Array[] | undefined;
       if (entry) await host.files.write(path, entry);
     }
+    const missing = await ctx.instances.main.runBundles?.(run, await bundleHashes(host.files));
+    const encoder = new TextEncoder();
+    for (const [hash, bundle] of Object.entries(
+      (missing ?? {}) as Record<string, Record<string, string>>,
+    ))
+      for (const [file, text] of Object.entries(bundle))
+        await host.files.write(`/bundles/${hash}/${file}`, [encoder.encode(text)]);
     const info = await restartFromBundle(
       { engine: host.engine, vcs: webrunVcs({ reflog: false }), api: host.api },
       actor,
