@@ -54,12 +54,12 @@
       ],
       "@statewalker/fragment.hello": ["../fragments/org.statewalker.hello/dist/index.d.ts"],
       "@statewalker/system.l10n": ["../fragments/system.l10n/dist/index.d.ts"],
-      "@statewalker/system.l10n.l10n": ["../fragments/system.l10n.l10n/dist/index.d.ts"],
+      "@statewalker/system.l10n/l10n": ["../fragments/system.l10n/dist/l10n/index.d.ts"],
       "@statewalker/system.workbench": ["../fragments/system.workbench/dist/index.d.ts"],
-      "@statewalker/system.workbench.l10n": ["../fragments/system.workbench.l10n/dist/index.d.ts"],
+      "@statewalker/system.workbench/l10n": ["../fragments/system.workbench/dist/l10n/index.d.ts"],
       "@statewalker/system.jobs": ["../fragments/system.jobs/dist/index.d.ts"],
       "@statewalker/system.jobs/api": ["../fragments/system.jobs/dist/api.d.ts"],
-      "@statewalker/system.jobs.l10n": ["../fragments/system.jobs.l10n/dist/index.d.ts"],
+      "@statewalker/system.jobs/l10n": ["../fragments/system.jobs/dist/l10n/index.d.ts"],
       "@statewalker/webrun-biscuit": [
         "../packages/core.app-runtime/node_modules/@statewalker/webrun-biscuit/dist/index.d.ts"
       ]

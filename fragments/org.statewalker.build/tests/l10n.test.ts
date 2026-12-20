@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { expect, test } from "vitest";
 import { NOTICES, TEXTS } from "../src/texts.js";
 
-const SIDECAR = join(import.meta.dirname, "..", "..", "org.statewalker.build.l10n", "src");
+const SIDECAR = join(import.meta.dirname, "..", "src", "l10n");
 const KEYS = [
   ...Object.keys(TEXTS),
   ...Object.keys(NOTICES),

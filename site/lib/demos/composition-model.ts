@@ -11,11 +11,11 @@ import { ShowTally } from "@statewalker/fragment.tally/api";
 import todos from "@statewalker/fragment.todos";
 import { ShowTodos } from "@statewalker/fragment.todos/api";
 import jobs from "@statewalker/system.jobs";
-import jobsTexts from "@statewalker/system.jobs.l10n";
+import jobsTexts from "@statewalker/system.jobs/l10n";
 import l10n from "@statewalker/system.l10n";
-import l10nTexts from "@statewalker/system.l10n.l10n";
+import l10nTexts from "@statewalker/system.l10n/l10n";
 import workbench from "@statewalker/system.workbench";
-import workbenchTexts from "@statewalker/system.workbench.l10n";
+import workbenchTexts from "@statewalker/system.workbench/l10n";
 import { templateApp } from "../../../apps/template/application.ts";
 import { startTabHost } from "../tab-host.ts";
 

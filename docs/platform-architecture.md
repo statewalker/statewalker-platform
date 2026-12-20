@@ -342,9 +342,10 @@ Every text a person reads is written by the runtime (menus, dialogs, notificatio
 so the runtime translates, in the language the setting `system.l10n/locale` gives. That
 setting, like the theme, is set in the User scope (the profile), so it follows the user to each
 of their runtimes. A change reloads every view, and every connection shows the new language.
-- **a fragment's languages are its sidecar**: the fragment `<id>.l10n`, a folder of its own with
-  a `<locale>.json` each (`defineSidecar({ of: EXPLORER, locales: { de, fr, ru } })`), the
-  platform's one package per fragment (statewalker-root#851); one language may also ship alone as
+- **a fragment's languages are its sidecar**: the fragment `<id>.l10n`, a folder with a
+  `<locale>.json` each (`defineSidecar({ of: EXPLORER, locales: { de, fr, ru } })`), one per
+  fragment (statewalker-root#851), shipped in the fragment's package as its `./l10n` entry,
+  `src/l10n/` (statewalker-root#951); one language may also ship alone as a package
   `<id>.l10n-<locale>` (`defineSidecar({ of: EXPLORER, locale: "fr", messages })`). A runtime that has the
   main fragment loads its sidecars without naming them; excluding one drops that language. A
   sidecar declares no keys: its texts count as the main fragment's own, a single-locale

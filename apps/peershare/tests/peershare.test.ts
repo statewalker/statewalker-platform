@@ -201,7 +201,7 @@ test("every text PeerShare shows is in each of its languages", async () => {
   ].sort();
   for (const locale of ["de", "fr", "ru"]) {
     const { default: texts } = await import(
-      `../../../fragments/org.statewalker.peershare.l10n/src/${locale}.json`
+      `../../../fragments/org.statewalker.peershare/src/l10n/${locale}.json`
     );
     expect(Object.keys(texts).sort(), locale).toEqual(keys);
   }

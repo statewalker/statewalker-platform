@@ -103,6 +103,33 @@ const DELETED: Record<string, string> = {
   "fragments/system.workbench.l10n-fr": "@statewalker/system.workbench.l10n-fr",
   "fragments/system.workbench.l10n-ru": "@statewalker/system.workbench.l10n-ru",
   "fragments/org.statewalker.notes.l10n-fr": "@statewalker/fragment.notes.l10n-fr",
+  // Each fragment's default sidecar became its package's ./l10n entry (ADR
+  // packaging-and-first-publish 7, statewalker/statewalker-root#951): private, never published.
+  "fragments/org.statewalker.build-astro.l10n": "@statewalker/fragment.build-astro.l10n",
+  "fragments/org.statewalker.build-bundle.l10n": "@statewalker/fragment.build-bundle.l10n",
+  "fragments/org.statewalker.build-modules.l10n": "@statewalker/fragment.build-modules.l10n",
+  "fragments/org.statewalker.build-notebooks.l10n": "@statewalker/fragment.build-notebooks.l10n",
+  "fragments/org.statewalker.build.l10n": "@statewalker/fragment.build.l10n",
+  "fragments/org.statewalker.chat.l10n": "@statewalker/fragment.chat.l10n",
+  "fragments/org.statewalker.doc-versions.l10n": "@statewalker/fragment.doc-versions.l10n",
+  "fragments/org.statewalker.file-sync.l10n": "@statewalker/fragment.file-sync.l10n",
+  "fragments/org.statewalker.fsm-process.l10n": "@statewalker/fragment.fsm-process.l10n",
+  "fragments/org.statewalker.git.l10n": "@statewalker/fragment.git.l10n",
+  "fragments/org.statewalker.image.l10n": "@statewalker/fragment.image.l10n",
+  "fragments/org.statewalker.markdown.l10n": "@statewalker/fragment.markdown.l10n",
+  "fragments/org.statewalker.notes-export.l10n": "@statewalker/fragment.notes-export.l10n",
+  "fragments/org.statewalker.notes.l10n": "@statewalker/fragment.notes.l10n",
+  "fragments/org.statewalker.peershare.l10n": "@statewalker/fragment.peershare.l10n",
+  "fragments/org.statewalker.preview.l10n": "@statewalker/fragment.preview.l10n",
+  "fragments/org.statewalker.search.l10n": "@statewalker/fragment.search.l10n",
+  "fragments/org.statewalker.typescript.l10n": "@statewalker/fragment.typescript.l10n",
+  "fragments/org.statewalker.wiki.l10n": "@statewalker/fragment.wiki.l10n",
+  "fragments/system.explorer.l10n": "@statewalker/system.explorer.l10n",
+  "fragments/system.files.l10n": "@statewalker/system.files.l10n",
+  "fragments/system.jobs.l10n": "@statewalker/system.jobs.l10n",
+  "fragments/system.l10n.l10n": "@statewalker/system.l10n.l10n",
+  "fragments/system.s3.l10n": "@statewalker/system.s3.l10n",
+  "fragments/system.workbench.l10n": "@statewalker/system.workbench.l10n",
 };
 
 const manifests = () =>

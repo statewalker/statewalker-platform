@@ -25,20 +25,13 @@
     "@statewalker/core.workbench.view-shadcn": "workspace:^",
     "@statewalker/devkit.app-shell.node": "workspace:^",
     "@statewalker/fragment.file-sync": "workspace:^",
-    "@statewalker/fragment.file-sync.l10n": "workspace:^",
     "@statewalker/fragment.git": "workspace:^",
-    "@statewalker/fragment.git.l10n": "workspace:^",
     "@statewalker/fragment.peershare": "workspace:^",
-    "@statewalker/fragment.peershare.l10n": "workspace:^",
     "@statewalker/system.explorer": "workspace:^",
-    "@statewalker/system.explorer.l10n": "workspace:^",
     "@statewalker/system.files": "workspace:^",
-    "@statewalker/system.files.l10n": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
-    "@statewalker/system.l10n.l10n": "workspace:^",
     "@statewalker/system.peers": "workspace:^",
-    "@statewalker/system.workbench": "workspace:^",
-    "@statewalker/system.workbench.l10n": "workspace:^"
+    "@statewalker/system.workbench": "workspace:^"
   },
   "devDependencies": {
     "@biomejs/biome": "catalog:",

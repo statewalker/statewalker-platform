@@ -20,7 +20,7 @@ import { ExportSlowly, ID } from "../src/api.js";
 import notesExport from "../src/index.js";
 import { TEXTS } from "../src/texts.js";
 
-const SIDECAR = join(import.meta.dirname, "..", "..", "org.statewalker.notes-export.l10n", "src");
+const SIDECAR = join(import.meta.dirname, "..", "src", "l10n");
 const ENGLISH: Record<string, string> = TEXTS;
 const read = (locale: string) =>
   JSON.parse(readFileSync(join(SIDECAR, `${locale}.json`), "utf8")) as Record<string, string>;

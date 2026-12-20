@@ -720,7 +720,7 @@ export type AnyFragment = Fragment<any, any>;
  * A sidecar: translations of another fragment (its host), shipped apart from it (a translator's
  * release, a language added later), with no code of its own. Two kinds (ADR
  * fragment-and-key-naming): one locale, `<host>.l10n-<locale>` (`system.explorer.l10n-fr`), or
- * several in one package, `<host>.l10n` (`locales: { fr: {...}, de: {...} }`, and its assets per
+ * several in one, `<host>.l10n`, its host package's `./l10n` entry (`locales: { fr: {...}, de: {...} }`, and its assets per
  * locale, `assets: { fr: ["icon.svg"] }`, files of `assets/<locale>/`). It declares no
  * keys: its texts are its host's, a single-locale sidecar's winning over a multi-locale one's,
  * and both over the host's own.

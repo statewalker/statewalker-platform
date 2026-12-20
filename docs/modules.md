@@ -4,7 +4,7 @@ What each package, fragment and application of this repository means, what it pr
 requires, how it is used (its entry points), and who uses it. The users are read from the code:
 the `package.json` dependencies and the `import`s of every module's sources, tests, scripts and
 pages, not guessed. `tests/modules-doc.test.ts` checks that it names every module, and no module that does not exist. "(tests)" marks a user that imports it only in tests. Translation sidecars
-are counted apart (§5).
+are counted apart (§5): each ships inside its host fragment's package.
 
 The README of each module holds the detail, in one template ([module-readme.md](module-readme.md):
 what it is for, Provides, Requires, Use, Test and Layer); this page is the map between them. The design
@@ -464,37 +464,40 @@ every host; `serve`), `tests/hello.test.ts`.
 ## 5. Translation sidecars
 
 A sidecar is a fragment of its own (`<host id>.l10n`, `defineSidecar({ of, locales, assets })`),
-packaged apart from its host and installed beside it (ADR fragment-and-key-naming, point 10): one
-package per fragment with every language, a `<locale>.json` each, and a language's files in
-`assets/<locale>/` (the human's decision on statewalker/statewalker-root#851; until then one
-package per language). Each depends on `core.kernel` and its host fragment (for the host's `ID`).
+installed and removed beside its host at run time (ADR fragment-and-key-naming, point 10): one
+sidecar per fragment with every language, a `<locale>.json` each, and a language's files in
+`assets/<locale>/` (the human's decision on statewalker/statewalker-root#851). It ships inside its
+host's package as the `./l10n` entry, `src/l10n/` (ADR packaging-and-first-publish, decision 7;
+statewalker/statewalker-root#951): an application lists it from that entry
+(`import texts from "@statewalker/fragment.git/l10n"`), and nothing else of the host imports it.
+A sidecar for one more language (`<host id>.l10n-<locale>`) stays a package of its own.
 
-| Host fragment | Sidecar | Languages | Used by |
-|---|---|---|---|
-| `system.l10n` | `system.l10n.l10n` | de, fr, ru | every application |
-| `system.workbench` | `system.workbench.l10n` | de, fr, ru (and each language's badge) | every application |
-| `system.jobs` | `system.jobs.l10n` | de, fr, ru | `apps/template`, `apps/notes`, `apps/processes` |
-| `system.files` | `system.files.l10n` | de, fr, ru | `apps/files`, `apps/notes`, `apps/chat`, `apps/peershare`, `apps/sandbox` |
-| `system.explorer` | `system.explorer.l10n` | de, fr, ru | `apps/files`, `apps/notes`, `apps/chat`, `apps/peershare` |
-| `system.s3` | `system.s3.l10n` | de, fr, ru | `apps/files` |
-| `org.statewalker.markdown` | `org.statewalker.markdown.l10n` | de, fr, ru | `apps/files`, `apps/notes`, `apps/chat` |
-| `org.statewalker.image` | `org.statewalker.image.l10n` | de, fr, ru | `apps/files`, `apps/chat`, `apps/notes` (offered) |
-| `org.statewalker.notes` | `org.statewalker.notes.l10n` | fr | `apps/notes` |
-| `org.statewalker.notes-export` | `org.statewalker.notes-export.l10n` | de, fr, ru | `apps/notes` (offered) |
-| `org.statewalker.chat` | `org.statewalker.chat.l10n` | de, fr, ru | `apps/chat` |
-| `org.statewalker.git` | `org.statewalker.git.l10n` | de, fr, ru | `apps/file-sync` |
-| `org.statewalker.doc-versions` | `org.statewalker.doc-versions.l10n` | de, fr, ru | — (no application lists it yet) |
-| `org.statewalker.search` | `org.statewalker.search.l10n` | de, fr, ru | `apps/chat` |
-| `org.statewalker.typescript` | `org.statewalker.typescript.l10n` | de, fr, ru | `apps/code-studio` |
-| `org.statewalker.build` | `org.statewalker.build.l10n` | de, fr, ru | `apps/code-studio` |
-| `org.statewalker.build-astro` | `org.statewalker.build-astro.l10n` | de, fr, ru | — |
-| `org.statewalker.build-bundle` | `org.statewalker.build-bundle.l10n` | de, fr, ru | `apps/code-studio` |
-| `org.statewalker.build-modules` | `org.statewalker.build-modules.l10n` | de, fr, ru | `apps/code-studio` |
-| `org.statewalker.build-notebooks` | `org.statewalker.build-notebooks.l10n` | de, fr, ru | — |
-| `org.statewalker.preview` | `org.statewalker.preview.l10n` | de, fr, ru | `apps/code-studio` |
-| `org.statewalker.wiki` | `org.statewalker.wiki.l10n` | de, fr, ru | `apps/chat` |
-| `org.statewalker.peershare` | `org.statewalker.peershare.l10n` | de, fr, ru | `apps/peershare` |
-| `org.statewalker.fsm-process` | `org.statewalker.fsm-process.l10n` | de, fr, ru | `apps/processes` |
+| Host fragment | Sidecar | Entry | Languages | Used by |
+|---|---|---|---|---|
+| `system.l10n` | `system.l10n.l10n` | `@statewalker/system.l10n/l10n` | de, fr, ru | every application |
+| `system.workbench` | `system.workbench.l10n` | `@statewalker/system.workbench/l10n` | de, fr, ru (and each language's badge) | every application |
+| `system.jobs` | `system.jobs.l10n` | `@statewalker/system.jobs/l10n` | de, fr, ru | `apps/template`, `apps/notes`, `apps/processes` |
+| `system.files` | `system.files.l10n` | `@statewalker/system.files/l10n` | de, fr, ru | `apps/files`, `apps/notes`, `apps/chat`, `apps/peershare`, `apps/sandbox` |
+| `system.explorer` | `system.explorer.l10n` | `@statewalker/system.explorer/l10n` | de, fr, ru | `apps/files`, `apps/notes`, `apps/chat`, `apps/peershare` |
+| `system.s3` | `system.s3.l10n` | `@statewalker/system.s3/l10n` | de, fr, ru | `apps/files` |
+| `org.statewalker.markdown` | `org.statewalker.markdown.l10n` | `@statewalker/fragment.markdown/l10n` | de, fr, ru | `apps/files`, `apps/notes`, `apps/chat` |
+| `org.statewalker.image` | `org.statewalker.image.l10n` | `@statewalker/fragment.image/l10n` | de, fr, ru | `apps/files`, `apps/chat`, `apps/notes` (offered) |
+| `org.statewalker.notes` | `org.statewalker.notes.l10n` | `@statewalker/fragment.notes/l10n` | fr | `apps/notes` |
+| `org.statewalker.notes-export` | `org.statewalker.notes-export.l10n` | `@statewalker/fragment.notes-export/l10n` | de, fr, ru | `apps/notes` (offered) |
+| `org.statewalker.chat` | `org.statewalker.chat.l10n` | `@statewalker/fragment.chat/l10n` | de, fr, ru | `apps/chat` |
+| `org.statewalker.git` | `org.statewalker.git.l10n` | `@statewalker/fragment.git/l10n` | de, fr, ru | `apps/file-sync` |
+| `org.statewalker.doc-versions` | `org.statewalker.doc-versions.l10n` | `@statewalker/fragment.doc-versions/l10n` | de, fr, ru | — (no application lists it yet) |
+| `org.statewalker.search` | `org.statewalker.search.l10n` | `@statewalker/fragment.search/l10n` | de, fr, ru | `apps/chat` |
+| `org.statewalker.typescript` | `org.statewalker.typescript.l10n` | `@statewalker/fragment.typescript/l10n` | de, fr, ru | `apps/code-studio` |
+| `org.statewalker.build` | `org.statewalker.build.l10n` | `@statewalker/fragment.build/l10n` | de, fr, ru | `apps/code-studio` |
+| `org.statewalker.build-astro` | `org.statewalker.build-astro.l10n` | `@statewalker/fragment.build-astro/l10n` | de, fr, ru | — |
+| `org.statewalker.build-bundle` | `org.statewalker.build-bundle.l10n` | `@statewalker/fragment.build-bundle/l10n` | de, fr, ru | `apps/code-studio` |
+| `org.statewalker.build-modules` | `org.statewalker.build-modules.l10n` | `@statewalker/fragment.build-modules/l10n` | de, fr, ru | `apps/code-studio` |
+| `org.statewalker.build-notebooks` | `org.statewalker.build-notebooks.l10n` | `@statewalker/fragment.build-notebooks/l10n` | de, fr, ru | — |
+| `org.statewalker.preview` | `org.statewalker.preview.l10n` | `@statewalker/fragment.preview/l10n` | de, fr, ru | `apps/code-studio` |
+| `org.statewalker.wiki` | `org.statewalker.wiki.l10n` | `@statewalker/fragment.wiki/l10n` | de, fr, ru | `apps/chat` |
+| `org.statewalker.peershare` | `org.statewalker.peershare.l10n` | `@statewalker/fragment.peershare/l10n` | de, fr, ru | `apps/peershare` |
+| `org.statewalker.fsm-process` | `org.statewalker.fsm-process.l10n` | `@statewalker/fragment.fsm-process/l10n` | de, fr, ru | `apps/processes` |
 
 ## 6. The repository's own checks
 
@@ -514,7 +517,8 @@ statewalker-root's `subjects/platform/research/platform-module-design.md`. What 
 - The A2UI package (core.a2ui) merged into `core.kernel` as `./a2ui` and `./client`, so the core has ten packages
   (ADR minimal-core, amended).
 - `core.app-runtime/edge`'s interface is `edge` alone.
-- The translation sidecars are one package per fragment (`<id>.l10n`): 22 packages became 8.
+- The translation sidecars are one package per fragment (`<id>.l10n`): 22 packages became 8. Since
+  statewalker/statewalker-root#951 each is its host package's `./l10n` entry.
 
 Proposed next, filed in this repository's issues: picked folders and OPFS prefixes named per
 application (#307), one socket admission in `core.app-runtime` (#308), the page as an object rather

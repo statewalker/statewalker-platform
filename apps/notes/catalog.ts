@@ -6,24 +6,24 @@
 
 import { newCatalog } from "@statewalker/core.kernel";
 import image from "@statewalker/fragment.image";
-import imageTexts from "@statewalker/fragment.image.l10n";
+import imageTexts from "@statewalker/fragment.image/l10n";
 import markdown from "@statewalker/fragment.markdown";
-import markdownTexts from "@statewalker/fragment.markdown.l10n";
+import markdownTexts from "@statewalker/fragment.markdown/l10n";
 import notes from "@statewalker/fragment.notes";
-import notesTexts from "@statewalker/fragment.notes.l10n";
+import notesTexts from "@statewalker/fragment.notes/l10n";
 import notesExport from "@statewalker/fragment.notes-export";
-import notesExportTexts from "@statewalker/fragment.notes-export.l10n";
+import notesExportTexts from "@statewalker/fragment.notes-export/l10n";
 import pdf from "@statewalker/fragment.pdf";
 import explorer from "@statewalker/system.explorer";
-import explorerTexts from "@statewalker/system.explorer.l10n";
+import explorerTexts from "@statewalker/system.explorer/l10n";
 import files from "@statewalker/system.files";
-import filesTexts from "@statewalker/system.files.l10n";
+import filesTexts from "@statewalker/system.files/l10n";
 import jobs from "@statewalker/system.jobs";
-import jobsTexts from "@statewalker/system.jobs.l10n";
+import jobsTexts from "@statewalker/system.jobs/l10n";
 import l10n from "@statewalker/system.l10n";
-import l10nTexts from "@statewalker/system.l10n.l10n";
+import l10nTexts from "@statewalker/system.l10n/l10n";
 import workbench from "@statewalker/system.workbench";
-import workbenchTexts from "@statewalker/system.workbench.l10n";
+import workbenchTexts from "@statewalker/system.workbench/l10n";
 import { notesApp } from "./application.ts";
 
 /** The languages, one translation sidecar per fragment: a runtime loads those of its fragments. */
