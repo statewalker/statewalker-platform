@@ -112,6 +112,10 @@ test.each(HOSTS)(
       const run = (token: { id: string }, args: object = {}) => alice("run", token.id, args);
       expect(await run(GetAgentsStatus)).toMatchObject({ available: true });
 
+      // a session from before the owner chose the model: its turns kept by the chat
+      const old = await run(NewSession);
+      await run(SendMessage, { id: old.id, text: "fig" });
+
       // the owner's model: her vault's key (a page holding her password), her own settings
       const { header } = await createVault(PASSWORD);
       await h.api("profile", "alice", "vaultCreate", header);
@@ -155,6 +159,13 @@ test.each(HOSTS)(
         "agent: OK",
       ]);
 
+      // the session from before stays on its own history (nothing is migrated): its turns keep
+      // going the way they went, with the earlier ones, and never reach the harness
+      from = model.requests.length;
+      const kept = texts((await run(SendMessage, { id: old.id, text: "grape" })).events);
+      expect(kept.at(-1)).toMatch(/fake model/);
+      expect(model.requests.length).toBe(from);
+
       // a member sees only their own sessions (through the edge: a page is its owner's alone)
       if (h.edge) {
         expect((await bob("run", ListSessions.id, {})).sessions).toEqual([]);
@@ -186,7 +197,9 @@ test.each(HOSTS)(
 
       // a deleted session is gone from the list
       await run(DeleteSession, { id: b.id });
-      expect((await run(ListSessions)).sessions.map((s: Json) => s.id)).toEqual([a.id]);
+      expect((await run(ListSessions)).sessions.map((s: Json) => s.id).sort()).toEqual(
+        [a.id, old.id].sort(),
+      );
     });
   },
   600_000,

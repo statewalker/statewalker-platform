@@ -436,6 +436,10 @@ export function agents(workspace: Workspace, f: Link): AgentsApi {
       return eventsOf(page.items ?? [], 0);
     },
 
+    async hasThread(user, thread) {
+      return !!(await f.server.session(user, thread));
+    },
+
     async clear(user, thread) {
       await f.server.setSession(user, undefined, thread);
     },

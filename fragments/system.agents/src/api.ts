@@ -135,6 +135,8 @@ export interface AgentsApi {
   stop(member: AgentMember): Promise<boolean>;
   /** The member's current session's events (or `thread`'s), oldest first (none without one). */
   history(member: AgentMember, thread?: string): Promise<AgentEvent[]>;
+  /** Whether the member's `thread` has a harness session yet. */
+  hasThread(user: string, thread: string): Promise<boolean>;
   /** The member's next message starts a new session (or `thread`'s); the old one stays in the
    * harness. */
   clear(user: string, thread?: string): Promise<void>;
