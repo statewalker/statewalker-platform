@@ -8,6 +8,12 @@ packages:
 
 catalog:
   "@changesets/cli": "^3.2.0"
+  # The declaration API prototype (experiments/declaration-api, statewalker/statewalker-root#961):
+  # contracts in Valibot, turned into JSON Schema at build time, checked by @cfworker/json-schema.
+  "@cfworker/json-schema": ^4.1.9
+  "@standard-schema/spec": ^1.1.0
+  "@valibot/to-json-schema": ^1.8.1
+  valibot: ^1.6.0
   # React packages (packages-react/ only; packages/ stays React-free: scripts/check-no-react.mjs).
   "@radix-ui/react-alert-dialog": "^1.1.23"
   "@radix-ui/react-dialog": "^1.1.23"

@@ -15,7 +15,7 @@
     "cellb": "node scripts/run.ts cellb"
   },
   "dependencies": {
-    "@cfworker/json-schema": "^4.1.9",
+    "@cfworker/json-schema": "catalog:",
     "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/core.host.browser": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
@@ -43,16 +43,16 @@
     "@codemirror/view": "catalog:",
     "@modelcontextprotocol/client": "catalog:",
     "@sqlite.org/sqlite-wasm": "catalog:",
-    "@standard-schema/spec": "^1.1.0",
+    "@standard-schema/spec": "catalog:",
     "@testing-library/react": "catalog:",
     "@types/node": "catalog:platform",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
-    "@valibot/to-json-schema": "^1.8.1",
+    "@valibot/to-json-schema": "catalog:",
     "ajv": "catalog:",
     "jsdom": "catalog:",
     "typescript": "catalog:",
-    "valibot": "^1.6.0",
+    "valibot": "catalog:",
     "vitest": "catalog:",
     "workerd": "catalog:",
     "wrangler": "catalog:"

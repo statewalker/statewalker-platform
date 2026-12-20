@@ -46,9 +46,9 @@ node scripts/count.ts           # before and after
 | | hello before | hello after | notes before | notes after |
 |---|---|---|---|---|
 | Source files | 7 | 3 | 6 | 5 |
-| Code lines (no blanks, no comments) | 294 | 253 | 412 | 390 |
+| Code lines (no blanks, no comments) | 294 | 259 | 412 | 390 |
 | Sites a command is declared at, total (most for one command) | 11 (3) | 10 (2) | 17 (5) | 12 (2) |
 | Times a command's title is written, total (most for one) | 6 (2) | 5 (1) | 11 (4) | 6 (1) |
-| Concepts an author meets (by hand, the root note) | 18 | 16 | 17 | 17 |
+| Concepts an author meets (by hand, the root note) | 18 | 15 | 17 | 16 |
 
 `api.ts` with Valibot bundles to 5.6 KB gzipped; the generated `api.js`, plain data, to 0.6 KB.

@@ -12,6 +12,9 @@ catalogs:
     '@biomejs/biome':
       specifier: ^2.5.15
       version: 2.5.15
+    '@cfworker/json-schema':
+      specifier: ^4.1.9
+      version: 4.1.9
     '@chainsafe/libp2p-noise':
       specifier: ^17.0.0
       version: 17.0.0
@@ -138,6 +141,9 @@ catalogs:
     '@sqlite.org/sqlite-wasm':
       specifier: ^3.54.1-build1
       version: 3.54.1-build1
+    '@standard-schema/spec':
+      specifier: ^1.1.0
+      version: 1.1.0
     '@statewalker/ai-environment':
       specifier: ^0.5.1
       version: 0.5.1
@@ -261,6 +267,9 @@ catalogs:
     '@types/ws':
       specifier: ^8.18.1
       version: 8.18.2
+    '@valibot/to-json-schema':
+      specifier: ^1.8.1
+      version: 1.8.1
     ajv:
       specifier: ^8.20.0
       version: 8.20.0
@@ -348,6 +357,9 @@ catalogs:
     typescript-js:
       specifier: npm:typescript@6.0.3
       version: 6.0.3
+    valibot:
+      specifier: ^1.6.0
+      version: 1.6.0
     vitest:
       specifier: ^5.0.3
       version: 5.0.3
@@ -1566,7 +1578,7 @@ importers:
   experiments/declaration-api:
     dependencies:
       '@cfworker/json-schema':
-        specifier: ^4.1.9
+        specifier: 'catalog:'
         version: 4.1.9
       '@statewalker/core.app-runtime':
         specifier: workspace:^
@@ -1645,7 +1657,7 @@ importers:
         specifier: 'catalog:'
         version: 3.54.1-build1
       '@standard-schema/spec':
-        specifier: ^1.1.0
+        specifier: 'catalog:'
         version: 1.1.0
       '@testing-library/react':
         specifier: 'catalog:'
@@ -1660,7 +1672,7 @@ importers:
         specifier: 'catalog:'
         version: 19.3.0(@types/react@19.3.0)
       '@valibot/to-json-schema':
-        specifier: ^1.8.1
+        specifier: 'catalog:'
         version: 1.8.1(valibot@1.6.0(typescript@7.0.2))
       ajv:
         specifier: 'catalog:'
@@ -1672,7 +1684,7 @@ importers:
         specifier: 'catalog:'
         version: 7.0.2
       valibot:
-        specifier: ^1.6.0
+        specifier: 'catalog:'
         version: 1.6.0(typescript@7.0.2)
       vitest:
         specifier: 'catalog:'
