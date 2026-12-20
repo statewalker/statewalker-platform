@@ -706,7 +706,7 @@ const client = (x, y, w, h, name, title, sub) => {
       // benefits
       note(45, "People and AI", "one command, one access", 670),
       note(120, "Commands and views", "the same for both", 694),
-      note(172, "App runtime", "a Durable Object per app", 754),
+      note(172, "A Durable Object", "one per user and app", 754),
       note(227, "Context stays", "features come to it", 570),
       note(314, "Run-time adapters", "added without a rebuild", 732),
       note(368, "RPC", "adapter to its object", 748),
