@@ -111,12 +111,15 @@ export interface AgentsApi {
   /** Sends `text` to the member's session (a new one when they have none) and follows the turn
    * to its end: the events it added, the user's first. `progress` gets the events so far each
    * time they grow. A turn waiting on an approval asks `host.approve`, and goes on when it is
-   * answered. Throws "unavailable" where the harness does not run. */
+   * answered. Throws "unavailable" where the harness does not run. `thread` names another of the
+   * member's sessions, kept apart from their current one (a chat's, statewalker-root#943): each
+   * thread is a harness session of its own, which the harness compacts as it grows. */
   send(
     member: AgentMember,
     text: string,
     progress?: (events: AgentEvent[]) => void,
     host?: AgentTurnHost,
+    thread?: string,
   ): Promise<AgentEvent[]>;
   /** The approvals the member's turns wait on. */
   approvals(member: AgentMember): Promise<AgentApproval[]>;
@@ -130,10 +133,11 @@ export interface AgentsApi {
   ): Promise<AgentEvent[]>;
   /** Stops the member's running turn, if any. */
   stop(member: AgentMember): Promise<boolean>;
-  /** The member's current session's events, oldest first (none without a session). */
-  history(member: AgentMember): Promise<AgentEvent[]>;
-  /** The member's next message starts a new session; the old one stays in the harness. */
-  clear(user: string): Promise<void>;
+  /** The member's current session's events (or `thread`'s), oldest first (none without one). */
+  history(member: AgentMember, thread?: string): Promise<AgentEvent[]>;
+  /** The member's next message starts a new session (or `thread`'s); the old one stays in the
+   * harness. */
+  clear(user: string, thread?: string): Promise<void>;
 }
 
 /** The runtime's agents, on the workspace. */

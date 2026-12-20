@@ -38,6 +38,7 @@
     "@statewalker/fragment.search.l10n": "workspace:^",
     "@statewalker/fragment.wiki": "workspace:^",
     "@statewalker/fragment.wiki.l10n": "workspace:^",
+    "@statewalker/system.agents": "workspace:^",
     "@statewalker/system.explorer": "workspace:^",
     "@statewalker/system.explorer.l10n": "workspace:^",
     "@statewalker/system.files": "workspace:^",
@@ -51,6 +52,7 @@
     "@biomejs/biome": "catalog:",
     "@embedpdf/snippet": "catalog:",
     "@sqlite.org/sqlite-wasm": "catalog:",
+    "@statewalker/ai-environment": "catalog:",
     "@statewalker/webrun-files-mem": "catalog:",
     "@tailwindcss/cli": "catalog:",
     "@types/node": "catalog:platform",
@@ -59,6 +61,7 @@
     "playwright-core": "catalog:",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "wrangler": "catalog:"
   }
 }

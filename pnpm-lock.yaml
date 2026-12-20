@@ -563,6 +563,9 @@ importers:
       '@statewalker/fragment.wiki.l10n':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.wiki.l10n
+      '@statewalker/system.agents':
+        specifier: workspace:^
+        version: link:../../fragments/system.agents
       '@statewalker/system.explorer':
         specifier: workspace:^
         version: link:../../fragments/system.explorer
@@ -597,6 +600,9 @@ importers:
       '@sqlite.org/sqlite-wasm':
         specifier: 'catalog:'
         version: 3.54.1-build1
+      '@statewalker/ai-environment':
+        specifier: 'catalog:'
+        version: 0.5.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
       '@statewalker/webrun-files-mem':
         specifier: 'catalog:'
         version: 0.12.1
@@ -624,6 +630,9 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.0.3(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      wrangler:
+        specifier: 'catalog:'
+        version: 4.173.1(@types/node@24.19.5)(vitest@5.0.3(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
 
   apps/code-studio:
     dependencies:
@@ -2188,6 +2197,9 @@ importers:
       '@statewalker/fragment.assistant':
         specifier: workspace:^
         version: link:../org.statewalker.assistant
+      '@statewalker/system.agents':
+        specifier: workspace:^
+        version: link:../system.agents
       '@statewalker/system.l10n':
         specifier: workspace:^
         version: link:../system.l10n

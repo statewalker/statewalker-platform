@@ -174,9 +174,21 @@ export const commands = (f: Link) => [
   ),
   command(
     RunTurn,
-    async (scope, { history, text, stream }) => {
+    async (scope, { history, text, stream, thread }) => {
       const said = String(text ?? "").trim();
       if (!said) throw new Error("Nothing to send");
+      // a thread of the caller's on the harness, where the agents run: it keeps the history
+      const agents = thread ? await agentsOf(scope) : undefined;
+      if (agents) {
+        const events = await agents.send(
+          memberOf(scope),
+          said,
+          progressOf(scope, stream),
+          { ...turnHost(scope, said), mode: await modeOf(scope) },
+          String(thread),
+        );
+        return { events };
+      }
       const earlier = (Array.isArray(history) ? history : []).filter(
         (e): e is SessionEvent =>
           !!e && ["user", "agent", "tool"].includes(e.role) && typeof e.text === "string",

@@ -118,6 +118,9 @@ jobs:
           - { app: code-studio agents, host: bun, dir: apps/code-studio, package: "@statewalker/code-studio.app", vitest: tests/agents.test.ts }
           - { app: code-studio agents, host: browser, dir: apps/code-studio, package: "@statewalker/code-studio.app", vitest: tests/agents.test.ts }
           - { app: code-studio agents, host: cloudflare, dir: apps/code-studio, package: "@statewalker/code-studio.app", vitest: tests/agents.test.ts }
+          - { app: chat agents, host: bun, dir: apps/chat, package: "@statewalker/chat.app", vitest: tests/agents.test.ts }
+          - { app: chat agents, host: browser, dir: apps/chat, package: "@statewalker/chat.app", vitest: tests/agents.test.ts }
+          - { app: chat agents, host: cloudflare, dir: apps/chat, package: "@statewalker/chat.app", vitest: tests/agents.test.ts }
           - { app: agents tools, host: bun, dir: fragments/system.agents, package: "@statewalker/system.agents", self: true, vitest: tests/tools.test.ts }
     defaults:
       run:

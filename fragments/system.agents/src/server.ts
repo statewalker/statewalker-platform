@@ -20,7 +20,9 @@ export type HarnessAnswer =
   | { status: number; body: unknown }
   | { status: 0; body: { error: "unavailable" } };
 
-const sessionKey = (user: string) => `session/${user}`;
+/** A member's current session, or one of their named threads (a chat's). */
+const sessionKey = (user: string, thread?: string) =>
+  thread ? `thread/${encodeURIComponent(user)}/${encodeURIComponent(thread)}` : `session/${user}`;
 
 export const server = defineServer({
   /** Whether this host runs the harness: its classes bound, its Worker module loaded. */
@@ -51,11 +53,12 @@ export const server = defineServer({
   },
   /** The app runtime this instance is of. */
   runtime: ({ appRuntime }): string => appRuntime,
-  /** The member's current session, if they have one. */
-  session: ({ kv }, user: string): string | undefined => kv.get<string>(sessionKey(user)),
-  setSession: ({ kv }, user: string, session: string | undefined): void => {
-    if (session) kv.put(sessionKey(user), session);
-    else kv.delete(sessionKey(user));
+  /** The member's current session (or `thread`'s), if they have one. */
+  session: ({ kv }, user: string, thread?: string): string | undefined =>
+    kv.get<string>(sessionKey(user, thread)),
+  setSession: ({ kv }, user: string, session: string | undefined, thread?: string): void => {
+    if (session) kv.put(sessionKey(user, thread), session);
+    else kv.delete(sessionKey(user, thread));
   },
 });
 
