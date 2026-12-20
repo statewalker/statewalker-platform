@@ -20,7 +20,7 @@ data and decisions from one to the next. Here it goes the other way: the workspa
 context, and features join it as fragments. Each fragment brings its views for people and its
 commands for agents, and keeps its data apart from the others.
 
-![What the platform gives: people and AI agents work in one workspace on one context; fragments are added to it at run time; each keeps its data in a Durable Object of its own; the same code runs in a browser tab, on a server, in a mesh of peers and on Cloudflare](../../docs/diagrams/benefits.svg)
+![What the platform gives: people reach the app runtime over A2UI and AI agents over MCP, through the same commands and views; the runtime holds your context (files, data, settings, members); each fragment provides run-time adapters that call its own Durable Object, with its own storage, over RPC; the same code runs in a browser tab, on a server, in a mesh of peers and on Cloudflare](../../docs/diagrams/benefits.svg)
 
 <div class="swp-cards">
 <div class="swp-card"><p class="swp-card-title">Your context stays</p><p>Projects, files, data and members live in one workspace. Notes, a wiki, a build, a chat or your own fragment come to them, at run time, without an export or an import.</p></div>
