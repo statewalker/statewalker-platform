@@ -58,7 +58,7 @@ export function startAgents(scope: CommandScope, f: Link): () => void {
         (answer) => ({ answer }),
         (e) => ({ error: String((e as Error)?.message ?? e) }),
       );
-      await f.server.agentStep(event.id, answer);
+      await f.server.agentStep(event.id, answer, event.run);
     })().catch((e) => console.error(`${ID}: an agent's step was not answered:`, e));
   });
 }
