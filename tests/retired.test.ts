@@ -8,7 +8,14 @@ import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const ROOT = resolve(import.meta.dirname, "..");
-const PARENTS = ["packages", "packages-react", "packages-attic", "fragments", "apps"];
+const PARENTS = [
+  "packages",
+  "packages-react",
+  "packages-attic",
+  "fragments",
+  "apps",
+  "experiments",
+];
 
 /** The packages only the old apps/files used (statewalker-root#827). The old app itself was
  * replaced by apps/platform-model's filesApp, which is apps/files again since every application has
