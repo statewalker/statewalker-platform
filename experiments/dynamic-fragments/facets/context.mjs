@@ -12,14 +12,17 @@ class NaiveStore {
   }
   run(store, f) {
     const before = this.#store;
+    const restore = () => {
+      this.#store = before;
+    };
     this.#store = store;
     try {
       const r = f();
-      return r instanceof Promise
-        ? r.finally(() => (this.#store = before))
-        : ((this.#store = before), r);
+      if (r instanceof Promise) return r.finally(restore);
+      restore();
+      return r;
     } catch (e) {
-      this.#store = before;
+      restore();
       throw e;
     }
   }
