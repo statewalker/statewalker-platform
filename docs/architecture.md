@@ -51,8 +51,10 @@ only file anyone else imports.
 | `workflow.ts` | its Workflows (`WorkflowEntrypoint`), declared in `bindings.workflows` | the host's Workflow engine |
 | `client.ts` | React components for its custom view parts, when the basic A2UI components are not enough | the page |
 
-The [hello fragment](../fragments/org.statewalker.hello/README.md) has every one of these files and
-is about 200 lines. [Build a fragment](../site/content/build-a-fragment.md) walks
+The [hello fragment](../fragments/org.statewalker.hello/README.md) has all of these but
+`adapters.ts` (its commands and view still reach its server part directly, see
+[Where the code stands today](#where-the-code-stands-today)); the
+[markdown fragment](../fragments/org.statewalker.markdown/README.md) shows adapters. [Build a fragment](../site/content/build-a-fragment.md) walks
 through writing one.
 
 ## The server part: persistence and caches
@@ -109,7 +111,7 @@ keeps no storage for a fragment's runtime half.
   [Changes](#changes-how-views-hear-about-new-data)).
 - **Some compute without a server part.** An adapter can be pure code over other fragments'
   adapters, in the runtime: the markdown fragment's `Outline` reads a note through `FileContent`
-  and has no server part at all.
+  and uses no server part.
 - **The runtime has its own.** `Views`, `Settings`, `Access`, `Projects`, `Vault` and `Content`
   are the runtime's adapters, and `L10n` and `Workbench` come from core fragments. A view or a
   command uses them like any other: the rule is "adapters only", not "my fragment's adapters
@@ -177,7 +179,7 @@ Object.
   caller's, which the [jobs fragment](../fragments/system.jobs/README.md) lists, follows and
   cancels per member; `ctx.workflows` reaches the Workflow directly.
 - Its steps **call back** into the server part (`this.env.server(method, ...args)`) or the
-  runtime half (`this.env.runtime(name, ...args)`), and report progress and log lines
+  runtime half (`this.env.runtime(name, ...args)`, for a Workflow started as a job), and report progress and log lines
   (`this.env.job`).
 - Each completed step's result is stored, so after a restart the Workflow goes on from its last
   step.
