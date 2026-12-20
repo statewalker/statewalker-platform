@@ -37,6 +37,7 @@ import {
   type ProcessLoader,
   type ProcessModule,
   type RunFiles,
+  type RunLock,
   readBundleFiles,
   recordedAdapter,
   recordedCalls,
@@ -45,7 +46,7 @@ import {
   webrunVcs,
 } from "@statewalker/fsm.process";
 import { alarmClock, durableObjectRunLock } from "@statewalker/fsm.process/durable-object";
-import { defaultAdapter, modelAdapter } from "./agents.js";
+import { AGENTS_KEY, defaultAdapter, modelAdapter } from "./agents.js";
 import { ID } from "./api.js";
 import { LIBRARIES } from "./library/index.js";
 import type { ModuleExports } from "./library/types.js";
@@ -142,6 +143,9 @@ export interface EngineHost {
   files: RunFiles;
   /** The engine API as this principal, their level granted for the call. */
   as(who: Principal): ActorApi;
+  /** The principal an actor of `as` or `actor` was bound for; null for the host's own actor
+   * (`HOST`), undefined for an actor no call bound. */
+  principal(actor: Actor): Principal | null | undefined;
   /** This principal as an actor for one call, its level granted to it alone (#336): what the
    * engine's own calls that take an actor (an upload, an archive) are given. */
   actor(who: Principal): Actor;
@@ -150,8 +154,12 @@ export interface EngineHost {
   settle(run: string): Promise<void>;
   /** The alarm came: the due timers fire. */
   wake(): Promise<void>;
-  /** The id of the next run (`r0001`, …). */
+  /** The id of the next run (`r0001`, …), never one of `held`. */
   nextRun(): string;
+  /** The runs this instance's own store holds (an imported run and its scenarios, a run started
+   * before runs had instances of their own): a new run never takes their ids
+   * (statewalker-root#793). */
+  held: Set<string>;
   /** The library set it runs. */
   library: LibrarySet;
   /** The debuggers of this engine (#786): each member's Debug session per target, while the
@@ -198,8 +206,23 @@ export function engineOf(ctx: ServerContext): Promise<EngineHost> {
   return host;
 }
 
+/** `lock`, which in a run's own instance (`key`, statewalker-root#793) leases that run alone. */
+export function ownRunsOnly(key: string | undefined, lock: RunLock): RunLock {
+  if (key === undefined) return lock;
+  return { acquire: async (run) => (run === key ? lock.acquire(run) : undefined) };
+}
+
 async function makeHost(ctx: ServerContext): Promise<EngineHost> {
   const { kv } = ctx;
+  // a run's own instance (statewalker-root#793) runs its main instance's library set and agents
+  if (ctx.key !== undefined && kv.get(LIBRARY_KEY) === undefined) {
+    const main = ctx.instances.main as unknown as {
+      settings(): Promise<{ library: string; agents?: string }>;
+    };
+    const { library, agents } = await main.settings();
+    kv.put(LIBRARY_KEY, library);
+    if (agents !== undefined) kv.put(AGENTS_KEY, agents);
+  }
   const files = await instanceFiles(ctx);
   const store = filesRunStore(files);
   const clock = alarmClock({
@@ -217,6 +240,7 @@ async function makeHost(ctx: ServerContext): Promise<EngineHost> {
   // each call's level, on the actor object that call binds (#336): a concurrent call of the same
   // user at another level (a stale panel) never changes it; an actor no call bound has none
   const levels = new WeakMap<Actor, Level>();
+  const principals = new WeakMap<Actor, Principal>();
   let api: EngineApi | undefined;
   const ownerOf = async (run: string) => (await api?.run(HOST, run))?.owner;
   const policy: AccessPolicy = {
@@ -256,12 +280,15 @@ async function makeHost(ctx: ServerContext): Promise<EngineHost> {
     engine,
     history,
     library: { ...filesProcessLibrary(files), loader },
-    // the instance's own lock: an engine made over the same storage after an eviction takes over
-    lock: durableObjectRunLock(kv),
+    // the instance's own lock: an engine made over the same storage after an eviction takes over;
+    // a run's own instance advances that run alone (a Restart from here keeps the original's copy
+    // there, never resumed: the original's own instance advances it)
+    lock: ownRunsOnly(ctx.key, durableObjectRunLock(kv)),
     actor: HOST,
     bundles: Promise.resolve(LIBRARIES[library].BUNDLES),
   });
   api = hosted.api;
+  const held = new Set((await hosted.api.runs(HOST)).map((r) => r.run));
   // a run rests when it ended, or nothing is at work on it and it waits: for a person, a timer,
   // its data, or (paused by a debugger) with a proposal held
   const rests = (run: string) => {
@@ -285,13 +312,17 @@ async function makeHost(ctx: ServerContext): Promise<EngineHost> {
     actor(who) {
       const actor = actorOf(who);
       levels.set(actor, who.level as Level);
+      principals.set(actor, who);
       return actor;
     },
     as(who) {
       const actor = actorOf(who);
       levels.set(actor, who.level as Level);
+      principals.set(actor, who);
       return bindActor(hosted.api, actor);
     },
+    principal: (actor) =>
+      actor.kind === HOST.kind && actor.id === HOST.id ? null : principals.get(actor),
     settle,
     async wake() {
       clock.fire();
@@ -299,10 +330,14 @@ async function makeHost(ctx: ServerContext): Promise<EngineHost> {
     },
     debuggers: new Map(),
     library,
+    held,
     nextRun() {
-      const seq = (kv.get<number>("seq") ?? 0) + 1;
-      kv.put("seq", seq);
-      return `r${String(seq).padStart(4, "0")}`;
+      for (;;) {
+        const seq = (kv.get<number>("seq") ?? 0) + 1;
+        kv.put("seq", seq);
+        const run = `r${String(seq).padStart(4, "0")}`;
+        if (!held.has(run)) return run;
+      }
     },
   };
 }
