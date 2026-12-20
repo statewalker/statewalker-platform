@@ -1,0 +1,50 @@
+# FragmentDO on a cellb-browser cluster of 4 nodes over RustFS (2026-12-20T13:21:24.580Z)
+nodes: n0-cellb :8821, n1-cellb :8822, n2-browser (tab), n3-browser (tab); all up in 3193 ms; bucket s3://cells/cellb-browser-1797772884577
+the fragment installed, bumped once through each node: counts 1, 2, 3, 4
+
+the runtime's fragment, after a call through each node:
+| node | state | objects | code ids | memory (MB) |
+|---|---|---|---|---|
+| n0-cellb | up | 1 | 1 | 330 |
+| n1-cellb | up | 0 | 0 | 141 |
+| n2-browser | up | 0 | 0 | 430 |
+| n3-browser | up | 0 | 0 | 0 |
+300 keyed pairs of one code, round-robin over the nodes: 300/300 ok in 45.28 s, batch p50 35451 ms, p99 37658 ms
+60 pairs of 60 codes, round-robin: 60/60 ok in 9.24 s, batch p50 6806 ms, p99 7363 ms
+
+where the objects run:
+| node | state | objects | code ids | memory (MB) |
+|---|---|---|---|---|
+| n0-cellb | up | 100 | 1 | 1085 |
+| n1-cellb | up | 100 | 1 | 886 |
+| n2-browser | up | 100 | 22 | 751 |
+| n3-browser | up | 60 | 1 | 0 |
+
+n3-browser stopped (SIGTERM) in 517 ms: {"signal":"closed"}
+every keyed pair again, on the nodes left: 300/300 ok in 12.76 s, batch p50 7335 ms, p99 11041 ms
+k0 after the move: {"count":1,"alarms":0,"version":"1.0.0","variant":"v0","key":"k0"} (its count was 1)
+
+where the objects run after the node left:
+| node | state | objects | code ids | memory (MB) |
+|---|---|---|---|---|
+| n0-cellb | up | 120 | 2 | 1112 |
+| n1-cellb | up | 120 | 2 | 881 |
+| n2-browser | up | 120 | 2 | 635 |
+| n3-browser | gone {"signal":"closed"} | 0 | 0 | 0 |
+
+n2-browser killed (SIGKILL)
+every keyed pair again, after the kill: 200/300 ok in 2.72 s, batch p50 951 ms, p99 1913 ms; 100 failed, first: The Durable Object owner is currently unreachable
+  retry: 200/300 ok in 1.63 s, batch p50 694 ms, p99 1097 ms; 100 failed, first: The Durable Object owner is currently unreachable
+  retry: 200/300 ok in 3.19 s, batch p50 1374 ms, p99 2492 ms; 100 failed, first: The Durable Object owner is currently unreachable
+  retry: 300/300 ok in 8.31 s, batch p50 4388 ms, p99 6637 ms
+every pair answers again 21856 ms after the kill
+
+where the objects run after the kill:
+| node | state | objects | code ids | memory (MB) |
+|---|---|---|---|---|
+| n0-cellb | up | 180 | 1 | 1193 |
+| n1-cellb | up | 120 | 1 | 885 |
+| n2-browser | gone {"signal":"tab closed"} | 0 | 0 | 0 |
+| n3-browser | gone {"signal":"closed"} | 0 | 0 | 0 |
+
+DONE

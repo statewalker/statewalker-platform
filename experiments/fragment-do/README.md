@@ -28,6 +28,13 @@ object+facet pairs up to 10,000 to find each host's limits. The numbers are in s
 - `hosts/hosts.mjs`: the three hosts behind one interface (`start`, `stop`, `request`, `memory`).
 - `scenario.mjs <host>`: install, restart, upgrade, remove, keyed instances.
 - `limits.mjs <host>`: cold start, CPU, many pairs of one code, many codes, eviction, fan-out.
+- `runtime500.mjs <host>`: up to 500 distinct fragments installed in ONE app runtime on one host,
+  each called through its command (the realistic load, no distribution).
+- `cluster.mjs <workerd|cellb|mixed|cellb-browser>`: the Worker on 3–4 nodes sharing one RustFS
+  bucket (workerd's experimental cluster, `cellb serve --format workerd`, and Chromium tabs joined
+  through the page server's relay `/cluster` and S3 proxy `/s3`): where the objects run, each
+  node's memory, a clean leave and a kill. `hosts/cellb-cluster-host.mjs` is the tab's node.
+- `archives.mjs`: v1 and the generated variants (another id and constant, so another code id).
 - `patch-cellb-500.mjs`: a LOCAL patch of the installed CellB, to measure only, for
   statewalker/cellb.dev#500 (`facets.abort` keeps the old class) and statewalker/cellb.dev#501
   (the browser's loader does not link a bare import of the map). `--revert` undoes it.
@@ -41,7 +48,9 @@ cd experiments/fragment-do
 node patch-cellb-500.mjs     # CellB only, until cellb.dev#500 and #501 are fixed
 node build.mjs               # rebuild after patching: the browser host bundles CellB
 node scenario.mjs workerd    # or cellb, browser
-node limits.mjs workerd      # or cellb, browser; --max 1000, --cap-gb 11
+node limits.mjs workerd      # or cellb, browser; --max 1000, --max-codes N, --only one,codes,fanout
+node runtime500.mjs workerd  # or cellb, browser
+node cluster.mjs workerd     # or cellb, mixed, cellb-browser; downloads RustFS 1.0.3 (RUSTFS_BIN)
 node patch-cellb-500.mjs --revert
 ```
 

@@ -1,0 +1,182 @@
+{
+  "mode": "cellb-browser",
+  "nodes": 4,
+  "pairs": {
+    "label": "300 keyed pairs of one code, round-robin over the nodes",
+    "n": 300,
+    "ok": 300,
+    "failed": 0,
+    "seconds": 45.28,
+    "p50": 35451,
+    "p99": 37658,
+    "firstError": null
+  },
+  "codes": {
+    "label": "60 pairs of 60 codes, round-robin",
+    "n": 60,
+    "ok": 60,
+    "failed": 0,
+    "seconds": 9.24,
+    "p50": 6806,
+    "p99": 7363,
+    "firstError": null
+  },
+  "bucket": "s3://cells/cellb-browser-1797772884577",
+  "first": {
+    "table": [
+      {
+        "node": "n0-cellb",
+        "state": "up",
+        "objects": 1,
+        "codes": 1,
+        "memoryMB": 330
+      },
+      {
+        "node": "n1-cellb",
+        "state": "up",
+        "objects": 0,
+        "codes": 0,
+        "memoryMB": 141
+      },
+      {
+        "node": "n2-browser",
+        "state": "up",
+        "objects": 0,
+        "codes": 0,
+        "memoryMB": 430
+      },
+      {
+        "node": "n3-browser",
+        "state": "up",
+        "objects": 0,
+        "codes": 0,
+        "memoryMB": 0
+      }
+    ],
+    "errors": 0,
+    "firstError": null
+  },
+  "placed": {
+    "table": [
+      {
+        "node": "n0-cellb",
+        "state": "up",
+        "objects": 100,
+        "codes": 1,
+        "memoryMB": 1085
+      },
+      {
+        "node": "n1-cellb",
+        "state": "up",
+        "objects": 100,
+        "codes": 1,
+        "memoryMB": 886
+      },
+      {
+        "node": "n2-browser",
+        "state": "up",
+        "objects": 100,
+        "codes": 22,
+        "memoryMB": 751
+      },
+      {
+        "node": "n3-browser",
+        "state": "up",
+        "objects": 60,
+        "codes": 1,
+        "memoryMB": 0
+      }
+    ],
+    "errors": 0,
+    "firstError": null
+  },
+  "after": {
+    "label": "every keyed pair again, on the nodes left",
+    "n": 300,
+    "ok": 300,
+    "failed": 0,
+    "seconds": 12.76,
+    "p50": 7335,
+    "p99": 11041,
+    "firstError": null
+  },
+  "moved": {
+    "table": [
+      {
+        "node": "n0-cellb",
+        "state": "up",
+        "objects": 120,
+        "codes": 2,
+        "memoryMB": 1112
+      },
+      {
+        "node": "n1-cellb",
+        "state": "up",
+        "objects": 120,
+        "codes": 2,
+        "memoryMB": 881
+      },
+      {
+        "node": "n2-browser",
+        "state": "up",
+        "objects": 120,
+        "codes": 2,
+        "memoryMB": 635
+      },
+      {
+        "node": "n3-browser",
+        "state": "gone {\"signal\":\"closed\"}",
+        "objects": 0,
+        "codes": 0,
+        "memoryMB": 0
+      }
+    ],
+    "errors": 0,
+    "firstError": null
+  },
+  "afterKill": {
+    "label": "every keyed pair again, after the kill",
+    "n": 300,
+    "ok": 200,
+    "failed": 100,
+    "seconds": 2.72,
+    "p50": 951,
+    "p99": 1913,
+    "firstError": "The Durable Object owner is currently unreachable"
+  },
+  "recoveryMs": 21856,
+  "killed": {
+    "table": [
+      {
+        "node": "n0-cellb",
+        "state": "up",
+        "objects": 180,
+        "codes": 1,
+        "memoryMB": 1193
+      },
+      {
+        "node": "n1-cellb",
+        "state": "up",
+        "objects": 120,
+        "codes": 1,
+        "memoryMB": 885
+      },
+      {
+        "node": "n2-browser",
+        "state": "gone {\"signal\":\"tab closed\"}",
+        "objects": 0,
+        "codes": 0,
+        "memoryMB": 0
+      },
+      {
+        "node": "n3-browser",
+        "state": "gone {\"signal\":\"closed\"}",
+        "objects": 0,
+        "codes": 0,
+        "memoryMB": 0
+      }
+    ],
+    "errors": 0,
+    "firstError": null
+  }
+}

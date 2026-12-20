@@ -1,0 +1,154 @@
+{
+  "mode": "workerd",
+  "nodes": 3,
+  "pairs": {
+    "label": "300 keyed pairs of one code, round-robin over the nodes",
+    "n": 300,
+    "ok": 300,
+    "failed": 0,
+    "seconds": 3,
+    "p50": 2527,
+    "p99": 2677,
+    "firstError": null
+  },
+  "codes": {
+    "label": "60 pairs of 60 codes, round-robin",
+    "n": 60,
+    "ok": 60,
+    "failed": 0,
+    "seconds": 3.65,
+    "p50": 2777,
+    "p99": 3396,
+    "firstError": null
+  },
+  "bucket": "s3://cells/workerd-1797772434108",
+  "first": {
+    "table": [
+      {
+        "node": "n0-workerd",
+        "state": "up",
+        "objects": 1,
+        "codes": 1,
+        "memoryMB": 77
+      },
+      {
+        "node": "n1-workerd",
+        "state": "up",
+        "objects": 0,
+        "codes": 0,
+        "memoryMB": 50
+      },
+      {
+        "node": "n2-workerd",
+        "state": "up",
+        "objects": 0,
+        "codes": 0,
+        "memoryMB": 51
+      }
+    ],
+    "errors": 0,
+    "firstError": null
+  },
+  "placed": {
+    "table": [
+      {
+        "node": "n0-workerd",
+        "state": "up",
+        "objects": 120,
+        "codes": 21,
+        "memoryMB": 281
+      },
+      {
+        "node": "n1-workerd",
+        "state": "up",
+        "objects": 120,
+        "codes": 21,
+        "memoryMB": 237
+      },
+      {
+        "node": "n2-workerd",
+        "state": "up",
+        "objects": 120,
+        "codes": 21,
+        "memoryMB": 245
+      }
+    ],
+    "errors": 0,
+    "firstError": null
+  },
+  "after": {
+    "label": "every keyed pair again, on the nodes left",
+    "n": 300,
+    "ok": 300,
+    "failed": 0,
+    "seconds": 1.26,
+    "p50": 361,
+    "p99": 931,
+    "firstError": null
+  },
+  "moved": {
+    "table": [
+      {
+        "node": "n0-workerd",
+        "state": "up",
+        "objects": 200,
+        "codes": 22,
+        "memoryMB": 313
+      },
+      {
+        "node": "n1-workerd",
+        "state": "up",
+        "objects": 160,
+        "codes": 21,
+        "memoryMB": 267
+      },
+      {
+        "node": "n2-workerd",
+        "state": "gone {\"code\":0,\"signal\":null}",
+        "objects": 0,
+        "codes": 0,
+        "memoryMB": 0
+      }
+    ],
+    "errors": 0,
+    "firstError": null
+  },
+  "afterKill": {
+    "label": "every keyed pair again, after the kill",
+    "n": 300,
+    "ok": 160,
+    "failed": 140,
+    "seconds": 0.13,
+    "p50": 64,
+    "p99": 66,
+    "firstError": "Network connection lost."
+  },
+  "recoveryMs": 21040,
+  "killed": {
+    "table": [
+      {
+        "node": "n0-workerd",
+        "state": "up",
+        "objects": 300,
+        "codes": 1,
+        "memoryMB": 393
+      },
+      {
+        "node": "n1-workerd",
+        "state": "gone {\"code\":null,\"signal\":\"SIGKILL\"}",
+        "objects": 0,
+        "codes": 0,
+        "memoryMB": 0
+      },
+      {
+        "node": "n2-workerd",
+        "state": "gone {\"code\":0,\"signal\":null}",
+        "objects": 0,
+        "codes": 0,
+        "memoryMB": 0
+      }
+    ],
+    "errors": 0,
+    "firstError": null
+  }
+}

@@ -1,0 +1,34 @@
+# FragmentDO limits on cellb (2026-12-20T12:03:15.649Z); cap 11264 MB
+host start: 537 ms, memory after setup: 315 MB
+
+cold start, first answer of a new pair (median of 5): same code 20 ms [20,21,20,19,15], new code 286 ms [380,264,335,277,286]
+CPU, two objects burning 500 ms at once: same code 1008 ms (serial; each 1008,1008), different code 503 ms (parallel; each 503,502)
+
+## many pairs, one code: N keyed instances of org.example.counter
+| pairs | start (s) | pairs/s | first call p50 / p99 (ms) | warm p50 / p99 (ms) | memory (MB) | per pair (KB) | failure |
+|---|---|---|---|---|---|---|---|
+| 10 | 0.11 | 89 | 88 / 98 | 14 / 15 | 542 | -24 |  |
+| 100 | 1.28 | 70 | 425 / 507 | 71 / 125 | 676 | 1372 |  |
+| 250 | 3.47 | 43 | 749 / 870 | 125 / 193 | 926 | 1574 |  |
+| 500 | 8.03 | 31 | 1077 / 1190 | 201 / 341 | 1473 | 1907 |  |
+| 1000 | 30.21 | 17 | 2218 / 2500 | 449 / 875 | 2643 | 2152 |  |
+| 2500 | 325.23 | 5 | 6922 / 14205 | 2827 / 5901 | 8261 | 3162 |  |
+!! runner's memory cap: the host's processes hold 11305 MB > 11264 MB; killing it
+| 2500 | 111.13 | – | – / – | – / – | 8194 | 3134 | at pair 2501: fetch failed (the request failed; host gone ({"code":null,"signal":"SIGKILL"}, capped); 8194 MB at 2500 pairs) |
+peak memory: 11305 MB; first failure at pair 2501: fetch failed — the request failed; host gone ({"code":null,"signal":"SIGKILL"}, capped); 8194 MB at 2500 pairs
+
+one code eviction: not measured, the host is gone
+
+## many pairs, many codes: N fragments that differ by a constant, one object each
+| pairs | start (s) | pairs/s | first call p50 / p99 (ms) | warm p50 / p99 (ms) | memory (MB) | per pair (KB) | failure |
+|---|---|---|---|---|---|---|---|
+| 10 | 2.39 | 4 | 2290 / 2365 | 10 / 12 | 894 | 58493 |  |
+| 100 | 17.61 | 5 | 5787 / 9149 | 77 / 148 | 4106 | 38739 |  |
+| 250 | 33.54 | 4 | 6962 / 10772 | 136 / 207 | 7185 | 28110 |  |
+!! runner's memory cap: the host's processes hold 11337 MB > 11264 MB; killing it
+| 250 | 56.23 | – | – / – | – / – | 7254 | 28392 | at pair 251: fetch failed (the request failed; host gone ({"code":null,"signal":"SIGKILL"}, capped); 7254 MB at 250 pairs) |
+peak memory: 11337 MB; first failure at pair 251: fetch failed — the request failed; host gone ({"code":null,"signal":"SIGKILL"}, capped); 7254 MB at 250 pairs
+
+many codes eviction: not measured, the host is gone
+in flight from one Durable Object, k distinct dynamic workers each waiting 300 ms: k=4: 4 ok, 381 ms; k=10: 10 ok, 621 ms; k=11: 11 ok, 646 ms; k=50: 50 ok, 2064 ms; k=200: 200 ok, 7464 ms
+in flight from one request (the Worker's fetch), k distinct dynamic workers each waiting 300 ms: k=4: 4 ok, 331 ms; k=10: 10 ok, 569 ms; k=11: 11 ok, 591 ms; k=50: 50 ok, 1843 ms; k=200: 200 ok, 7339 ms

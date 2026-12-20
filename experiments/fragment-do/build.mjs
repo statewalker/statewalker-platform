@@ -66,4 +66,12 @@ cpSync(wasm, join(web, "sqlite3.wasm"));
 const { bundleWorkerForBrowser } = await import("@statewalker/cellb/node");
 writeFileSync(join(web, "worker.js"), await bundleWorkerForBrowser(join(dist, "worker.js")));
 cpSync(join(here, "hosts/index.html"), join(web, "index.html"));
+// a tab as a node of the cluster (cluster.mjs cellb-browser)
+const node = await rolldown({
+  input: join(here, "hosts/cellb-cluster-host.mjs"),
+  platform: "browser",
+  logLevel: "warn",
+});
+await node.write({ file: join(web, "cellb-cluster-host.js"), format: "esm", codeSplitting: false });
+cpSync(join(here, "hosts/cluster.html"), join(web, "cluster.html"));
 console.log("browser host: dist/web");

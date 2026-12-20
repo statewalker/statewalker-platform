@@ -1,0 +1,313 @@
+{
+  "host": "browser",
+  "date": "2026-12-20T12:15:29.182Z",
+  "cap": 11264,
+  "boot": {
+    "started": 1831,
+    "memory": 387
+  },
+  "cold": {
+    "sameCodeMs": 30,
+    "newCodeMs": 137,
+    "sameCode": [31, 30, 32, 27, 27],
+    "newCode": [133, 147, 137, 146, 125]
+  },
+  "cpu": {
+    "same": {
+      "each": [1001, 1001],
+      "ms": 1001
+    },
+    "diff": {
+      "each": [1001, 1000],
+      "ms": 1001
+    },
+    "sameIs": "serial",
+    "diffIs": "serial"
+  },
+  "oneCode": {
+    "rows": [
+      {
+        "pairs": 10,
+        "toward": 10,
+        "startSeconds": 0.21,
+        "perSecond": 48,
+        "firstP50": 160,
+        "firstP99": 179,
+        "warmP50": 47,
+        "warmP99": 48,
+        "memoryMB": 426,
+        "perPairKB": 411,
+        "failure": null
+      },
+      {
+        "pairs": 100,
+        "toward": 100,
+        "startSeconds": 2.89,
+        "perSecond": 31,
+        "firstP50": 607,
+        "firstP99": 1250,
+        "warmP50": 187,
+        "warmP99": 200,
+        "memoryMB": 458,
+        "perPairKB": 362,
+        "failure": null
+      },
+      {
+        "pairs": 250,
+        "toward": 250,
+        "startSeconds": 6.4,
+        "perSecond": 23,
+        "firstP50": 1422,
+        "firstP99": 1478,
+        "warmP50": 186,
+        "warmP99": 206,
+        "memoryMB": 526,
+        "perPairKB": 424,
+        "failure": null
+      },
+      {
+        "pairs": 500,
+        "toward": 500,
+        "startSeconds": 11.76,
+        "perSecond": 21,
+        "firstP50": 1477,
+        "firstP99": 1739,
+        "warmP50": 173,
+        "warmP99": 204,
+        "memoryMB": 642,
+        "perPairKB": 450,
+        "failure": null
+      },
+      {
+        "pairs": 1000,
+        "toward": 1000,
+        "startSeconds": 28.85,
+        "perSecond": 17,
+        "firstP50": 2024,
+        "firstP99": 2364,
+        "warmP50": 209,
+        "warmP99": 252,
+        "memoryMB": 823,
+        "perPairKB": 410,
+        "failure": null
+      },
+      {
+        "pairs": 2500,
+        "toward": 2500,
+        "startSeconds": 157.98,
+        "perSecond": 9,
+        "firstP50": 3565,
+        "firstP99": 4596,
+        "warmP50": 180,
+        "warmP99": 224,
+        "memoryMB": 1331,
+        "perPairKB": 372,
+        "failure": null
+      },
+      {
+        "pairs": 5000,
+        "toward": 5000,
+        "startSeconds": 480.21,
+        "perSecond": 5,
+        "firstP50": 6072,
+        "firstP99": 8208,
+        "warmP50": 190,
+        "warmP99": 216,
+        "memoryMB": 2192,
+        "perPairKB": 362,
+        "failure": null
+      },
+      {
+        "pairs": 7500,
+        "toward": 7500,
+        "startSeconds": 764.18,
+        "perSecond": 3,
+        "firstP50": 9713,
+        "firstP99": 12725,
+        "warmP50": 178,
+        "warmP99": 232,
+        "memoryMB": 2997,
+        "perPairKB": 352,
+        "failure": null
+      },
+      {
+        "pairs": 10000,
+        "toward": 10000,
+        "startSeconds": 1043.38,
+        "perSecond": 2,
+        "firstP50": 13273,
+        "firstP99": 15603,
+        "warmP50": 202,
+        "warmP99": 284,
+        "memoryMB": 3800,
+        "perPairKB": 346,
+        "failure": null
+      }
+    ],
+    "failure": null,
+    "peakMB": 3801,
+    "done": 10000,
+    "eviction": [
+      {
+        "s": 0,
+        "memoryMB": 3800
+      },
+      {
+        "s": 15,
+        "memoryMB": 3800
+      },
+      {
+        "s": 60,
+        "memoryMB": 3814
+      },
+      {
+        "s": 120,
+        "memoryMB": 3789
+      }
+    ]
+  },
+  "boot2": {
+    "started": 738,
+    "memory": 390
+  },
+  "manyCodes": {
+    "rows": [
+      {
+        "pairs": 10,
+        "toward": 10,
+        "startSeconds": 0.94,
+        "perSecond": 11,
+        "firstP50": 718,
+        "firstP99": 787,
+        "warmP50": 74,
+        "warmP99": 76,
+        "memoryMB": 419,
+        "perPairKB": 2951,
+        "failure": null
+      },
+      {
+        "pairs": 100,
+        "toward": 100,
+        "startSeconds": 8.25,
+        "perSecond": 11,
+        "firstP50": 2477,
+        "firstP99": 3276,
+        "warmP50": 185,
+        "warmP99": 339,
+        "memoryMB": 722,
+        "perPairKB": 3399,
+        "failure": {
+          "at": 52,
+          "error": "SQLITE_CANTOPEN: sqlite3 result code 14: unable to open database file",
+          "how": "a call failed (3 of 90 in its batch); host up"
+        }
+      }
+    ],
+    "failure": {
+      "at": 52,
+      "error": "SQLITE_CANTOPEN: sqlite3 result code 14: unable to open database file",
+      "how": "a call failed (3 of 90 in its batch); host up"
+    },
+    "peakMB": 715,
+    "done": 100,
+    "eviction": [
+      {
+        "s": 0,
+        "memoryMB": 722
+      },
+      {
+        "s": 15,
+        "memoryMB": 768
+      },
+      {
+        "s": 60,
+        "memoryMB": 693
+      },
+      {
+        "s": 120,
+        "memoryMB": 691
+      }
+    ]
+  },
+  "boot3": {
+    "started": 682,
+    "memory": 392
+  },
+  "fanout": {
+    "object": [
+      {
+        "k": 4,
+        "ok": 4,
+        "failed": 0,
+        "firstError": null,
+        "ms": 320
+      },
+      {
+        "k": 10,
+        "ok": 10,
+        "failed": 0,
+        "firstError": null,
+        "ms": 336
+      },
+      {
+        "k": 11,
+        "ok": 11,
+        "failed": 0,
+        "firstError": null,
+        "ms": 342
+      },
+      {
+        "k": 50,
+        "ok": 50,
+        "failed": 0,
+        "firstError": null,
+        "ms": 434
+      },
+      {
+        "k": 200,
+        "ok": 200,
+        "failed": 0,
+        "firstError": null,
+        "ms": 857
+      }
+    ],
+    "worker": [
+      {
+        "k": 4,
+        "ok": 4,
+        "failed": 0,
+        "firstError": null,
+        "ms": 313
+      },
+      {
+        "k": 10,
+        "ok": 10,
+        "failed": 0,
+        "firstError": null,
+        "ms": 324
+      },
+      {
+        "k": 11,
+        "ok": 11,
+        "failed": 0,
+        "firstError": null,
+        "ms": 322
+      },
+      {
+        "k": 50,
+        "ok": 50,
+        "failed": 0,
+        "firstError": null,
+        "ms": 447
+      },
+      {
+        "k": 200,
+        "ok": 200,
+        "failed": 0,
+        "firstError": null,
+        "ms": 735
+      }
+    ]
+  },
+  "stderrTail": "Failed to load resource: the server responded with a status of 404 (Not Found)\n"
+}

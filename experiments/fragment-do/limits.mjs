@@ -3,13 +3,13 @@
 // and how it showed. Steps up to 10,000 pairs; the first failure is recorded at the exact pair
 // (the burst reports the index of the first call that failed), so no bisecting is needed.
 //
-//   node build.mjs && node limits.mjs <workerd|cellb|browser> [--max 10000] [--cap-gb 11]
+//   node build.mjs && node limits.mjs <workerd|cellb|browser> [--max 10000] [--max-codes N] [--cap-gb 11]
 //
 // The runner kills the host when its processes pass `--cap-gb` of memory (PSS), so the container
 // (15 GB here) survives: such a stop is recorded as "runner's memory cap", not as the host's limit.
-import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { ID, v1, variant } from "./archives.mjs";
 import { client, openHost } from "./hosts/hosts.mjs";
 
 const kind = process.argv[2] ?? "workerd";
@@ -19,13 +19,19 @@ const arg = (name, d) => {
 };
 const MAX = arg("max", 10000);
 const CAP = arg("cap-gb", 11) * 2 ** 30;
+// --only one,codes,fanout: run only these parts (cold start and CPU run with "one")
+const ONLY = (() => {
+  const i = process.argv.indexOf("--only");
+  return new Set(i > 0 ? process.argv[i + 1].split(",") : ["one", "codes", "fanout"]);
+})();
 // the issue's steps, and more between them to see the curve near a breaking point
-const STEPS = [10, 100, 250, 500, 1000, 2500, 5000, 7500, 10000].filter((n) => n <= MAX);
+const ALL_STEPS = [10, 100, 250, 500, 1000, 2500, 5000, 7500, 10000];
+const STEPS = ALL_STEPS.filter((n) => n <= MAX);
+// --max-codes: a lower top for the many-codes series (to measure its eviction under the cap)
+const CODE_STEPS = ALL_STEPS.filter((n) => n <= arg("max-codes", MAX));
 const CONCURRENCY = 32;
 const BATCH = 250; // calls per request to the host's burst route
 const REQUEST_TIMEOUT = 180_000;
-const dist = join(import.meta.dirname, "dist");
-const ID = "org.example.counter";
 const RUNTIME = "alice/demo";
 const mb = (b) => Math.round(b / 2 ** 20);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -35,26 +41,6 @@ const log = (s) => {
   out.push(s);
 };
 const summary = { host: kind, date: new Date().toISOString(), cap: mb(CAP) };
-
-const manifest = JSON.parse(readFileSync(join(dist, "counter/fragment.json"), "utf8"));
-const v1 = { manifest, code: readFileSync(join(dist, "counter", manifest.runtime.file), "utf8") };
-/** Archive `i` of the "many codes" case: the same fragment, another id and another constant. */
-const variant = (i) => {
-  const id = `${ID}${i}`;
-  const code = v1.code
-    .replace(`const ID = "${ID}"`, `const ID = "${id}"`)
-    .replace('const VARIANT = "v0"', `const VARIANT = "v${i}"`);
-  if (code === v1.code) throw new Error("the variant's constants were not found in the archive");
-  const hash = createHash("sha256").update(code).digest("hex").slice(0, 16);
-  return {
-    manifest: {
-      ...manifest,
-      id,
-      runtime: { ...manifest.runtime, hash, file: `runtime.${hash}.js` },
-    },
-    code,
-  };
-};
 
 // ---- a host with a watchdog ---------------------------------------------------------------------
 
@@ -117,7 +103,7 @@ const state = () =>
 // ---- a series: pairs started step by step -------------------------------------------------------
 
 /** Starts pairs `item(0..)` up to each step; per step: time, latency, memory, first failure. */
-async function series(name, item, prepare) {
+async function series(name, item, prepare, steps = STEPS) {
   log(`\n## ${name}`);
   log(
     "| pairs | start (s) | pairs/s | first call p50 / p99 (ms) | warm p50 / p99 (ms) | memory (MB) | per pair (KB) | failure |",
@@ -128,7 +114,7 @@ async function series(name, item, prepare) {
   let done = 0;
   let failure = null;
   let lastMemory = base; // after the last batch that answered
-  for (const step of STEPS) {
+  for (const step of steps) {
     const t0 = performance.now();
     const lat = [];
     let stepError = null;
@@ -187,6 +173,7 @@ async function series(name, item, prepare) {
     const memory = host.alive() ? host.memory() : lastMemory;
     const row = {
       pairs: done,
+      toward: step,
       startSeconds: Number(secs.toFixed(2)),
       perSecond: started && secs ? Math.round(started / secs) : null,
       firstP50: p50,
@@ -199,7 +186,7 @@ async function series(name, item, prepare) {
     };
     rows.push(row);
     log(
-      `| ${row.pairs} | ${row.startSeconds} | ${row.perSecond ?? "–"} | ${row.firstP50 ?? "–"} / ${row.firstP99 ?? "–"} | ${row.warmP50 ?? "–"} / ${row.warmP99 ?? "–"} | ${row.memoryMB || "–"} | ${row.perPairKB ?? "–"} | ${stepError ? `at pair ${stepError.at}: ${stepError.error} (${stepError.how})` : ""} |`,
+      `| ${stepError ? `${row.pairs} (of ${step})` : row.pairs} | ${row.startSeconds} | ${row.perSecond ?? "–"} | ${row.firstP50 ?? "–"} / ${row.firstP99 ?? "–"} | ${row.warmP50 ?? "–"} / ${row.warmP99 ?? "–"} | ${row.memoryMB || "–"} | ${row.perPairKB ?? "–"} | ${stepError ? `at pair ${stepError.at}: ${stepError.error} (${stepError.how})` : ""} |`,
     );
     if (failure) break;
   }
@@ -241,80 +228,87 @@ try {
   summary.boot = await fresh();
   log(`host start: ${summary.boot.started} ms, memory after setup: ${summary.boot.memory} MB`);
 
-  // cold start: a new pair on loaded code, and on new code
-  await admin(
-    "/admin/fragments/loose",
-    [0, 1, 2, 3, 4, 5].map((i) => variant(90000 + i)),
-  );
-  const sameCode = [];
-  const newCode = [];
-  for (let i = 0; i < 5; i++) {
-    sameCode.push(await invokeTimed({ fragment: ID, key: `cold${i}`, method: "read" }));
-    newCode.push(await invokeTimed({ fragment: `${ID}${90000 + i}`, method: "read" }));
+  if (ONLY.has("one")) {
+    // cold start: a new pair on loaded code, and on new code
+    await admin(
+      "/admin/fragments/loose",
+      [0, 1, 2, 3, 4, 5].map((i) => variant(90000 + i)),
+    );
+    const sameCode = [];
+    const newCode = [];
+    for (let i = 0; i < 5; i++) {
+      sameCode.push(await invokeTimed({ fragment: ID, key: `cold${i}`, method: "read" }));
+      newCode.push(await invokeTimed({ fragment: `${ID}${90000 + i}`, method: "read" }));
+    }
+    summary.cold = { sameCodeMs: median(sameCode), newCodeMs: median(newCode), sameCode, newCode };
+    log(
+      `\ncold start, first answer of a new pair (median of 5): same code ${summary.cold.sameCodeMs} ms [${sameCode}], new code ${summary.cold.newCodeMs} ms [${newCode}]`,
+    );
+
+    // CPU: two objects burning 500 ms at once
+    const burn = (items) =>
+      admin("/admin/parallel", {
+        runtime: RUNTIME,
+        items: items.map((i) => ({ ...i, method: "burn", args: [500] })),
+      });
+    await burn([
+      { fragment: ID, key: "cpu1" },
+      { fragment: ID, key: "cpu2" },
+    ]); // warm both
+    await burn([{ fragment: `${ID}${90000}` }, { fragment: `${ID}${90005}` }]);
+    const same = await burn([
+      { fragment: ID, key: "cpu1" },
+      { fragment: ID, key: "cpu2" },
+    ]);
+    const diff = await burn([{ fragment: `${ID}${90000}` }, { fragment: `${ID}${90005}` }]);
+    const verdict = (r) => (r.ms < 800 ? "parallel" : "serial");
+    summary.cpu = { same, diff, sameIs: verdict(same), diffIs: verdict(diff) };
+    log(
+      `CPU, two objects burning 500 ms at once: same code ${same.ms} ms (${verdict(same)}; each ${same.each}), different code ${diff.ms} ms (${verdict(diff)}; each ${diff.each})`,
+    );
+
+    // many pairs, one code
+    summary.oneCode = await series(
+      "many pairs, one code: N keyed instances of org.example.counter",
+      (i) => ({ fragment: ID, key: `k${i}`, method: "bump" }),
+    );
+    summary.oneCode.eviction = await eviction("one code");
   }
-  summary.cold = { sameCodeMs: median(sameCode), newCodeMs: median(newCode), sameCode, newCode };
-  log(
-    `\ncold start, first answer of a new pair (median of 5): same code ${summary.cold.sameCodeMs} ms [${sameCode}], new code ${summary.cold.newCodeMs} ms [${newCode}]`,
-  );
-
-  // CPU: two objects burning 500 ms at once
-  const burn = (items) =>
-    admin("/admin/parallel", {
-      runtime: RUNTIME,
-      items: items.map((i) => ({ ...i, method: "burn", args: [500] })),
-    });
-  await burn([
-    { fragment: ID, key: "cpu1" },
-    { fragment: ID, key: "cpu2" },
-  ]); // warm both
-  await burn([{ fragment: `${ID}${90000}` }, { fragment: `${ID}${90005}` }]);
-  const same = await burn([
-    { fragment: ID, key: "cpu1" },
-    { fragment: ID, key: "cpu2" },
-  ]);
-  const diff = await burn([{ fragment: `${ID}${90000}` }, { fragment: `${ID}${90005}` }]);
-  const verdict = (r) => (r.ms < 800 ? "parallel" : "serial");
-  summary.cpu = { same, diff, sameIs: verdict(same), diffIs: verdict(diff) };
-  log(
-    `CPU, two objects burning 500 ms at once: same code ${same.ms} ms (${verdict(same)}; each ${same.each}), different code ${diff.ms} ms (${verdict(diff)}; each ${diff.each})`,
-  );
-
-  // many pairs, one code
-  summary.oneCode = await series(
-    "many pairs, one code: N keyed instances of org.example.counter",
-    (i) => ({ fragment: ID, key: `k${i}`, method: "bump" }),
-  );
-  summary.oneCode.eviction = await eviction("one code");
 
   // many pairs, many codes: a fresh host
-  summary.boot2 = await fresh();
-  summary.manyCodes = await series(
-    "many pairs, many codes: N fragments that differ by a constant, one object each",
-    (i) => ({ fragment: `${ID}${i}`, method: "bump" }),
-    (from, n) =>
-      admin(
-        "/admin/fragments/loose",
-        Array.from({ length: n }, (_, i) => variant(from + i)),
-      ),
-  );
-  summary.manyCodes.eviction = await eviction("many codes");
+  if (ONLY.has("codes")) {
+    summary.boot2 = await fresh();
+    summary.manyCodes = await series(
+      "many pairs, many codes: N fragments that differ by a constant, one object each",
+      (i) => ({ fragment: `${ID}${i}`, method: "bump" }),
+      (from, n) =>
+        admin(
+          "/admin/fragments/loose",
+          Array.from({ length: n }, (_, i) => variant(from + i)),
+        ),
+      CODE_STEPS,
+    );
+    summary.manyCodes.eviction = await eviction("many codes");
+  }
 
   // last, on a fresh host of its own
   // one object (or one request), k distinct dynamic workers in flight
-  summary.boot3 = await fresh();
-  summary.fanout = {};
-  for (const where of ["object", "worker"]) {
-    const rows = [];
-    for (const k of [4, 10, 11, 50, 200]) {
-      const r = await admin("/admin/fanout", { k, ms: 300, where, tag: `${where}${k}` }).catch(
-        (e) => ({ k, error: why(e) }),
+  if (ONLY.has("fanout")) {
+    summary.boot3 = await fresh();
+    summary.fanout = {};
+    for (const where of ["object", "worker"]) {
+      const rows = [];
+      for (const k of [4, 10, 11, 50, 200]) {
+        const r = await admin("/admin/fanout", { k, ms: 300, where, tag: `${where}${k}` }).catch(
+          (e) => ({ k, error: why(e) }),
+        );
+        rows.push(r);
+      }
+      summary.fanout[where] = rows;
+      log(
+        `in flight from one ${where === "object" ? "Durable Object" : "request (the Worker's fetch)"}, k distinct dynamic workers each waiting 300 ms: ${rows.map((r) => `k=${r.k}: ${r.error ? `error ${r.error}` : `${r.ok} ok${r.failed ? `, ${r.failed} failed (${r.firstError})` : ""}, ${r.ms} ms`}`).join("; ")}`,
       );
-      rows.push(r);
     }
-    summary.fanout[where] = rows;
-    log(
-      `in flight from one ${where === "object" ? "Durable Object" : "request (the Worker's fetch)"}, k distinct dynamic workers each waiting 300 ms: ${rows.map((r) => `k=${r.k}: ${r.error ? `error ${r.error}` : `${r.ok} ok${r.failed ? `, ${r.failed} failed (${r.firstError})` : ""}, ${r.ms} ms`}`).join("; ")}`,
-    );
   }
 } catch (e) {
   log(`\nRUN FAILED: ${e?.stack ?? e}`);
@@ -325,9 +319,13 @@ try {
   if (host?.stderr) summary.stderrTail = host.stderr.slice(-3000);
   await host?.stop().catch(() => {});
   await host?.close?.();
-  writeFileSync(join(import.meta.dirname, `results/limits-${kind}.txt`), `${out.join("\n")}\n`);
+  const suffix = process.argv.includes("--only") ? `-${[...ONLY].join("-")}` : "";
   writeFileSync(
-    join(import.meta.dirname, `results/limits-${kind}.json`),
+    join(import.meta.dirname, `results/limits-${kind}${suffix}.txt`),
+    `${out.join("\n")}\n`,
+  );
+  writeFileSync(
+    join(import.meta.dirname, `results/limits-${kind}${suffix}.json`),
     `${JSON.stringify(summary, null, 2)}\n`,
   );
 }

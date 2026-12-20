@@ -1,0 +1,154 @@
+{
+  "mode": "cellb",
+  "nodes": 3,
+  "pairs": {
+    "label": "300 keyed pairs of one code, round-robin over the nodes",
+    "n": 300,
+    "ok": 300,
+    "failed": 0,
+    "seconds": 28.32,
+    "p50": 20145,
+    "p99": 22521,
+    "firstError": null
+  },
+  "codes": {
+    "label": "60 pairs of 60 codes, round-robin",
+    "n": 60,
+    "ok": 60,
+    "failed": 0,
+    "seconds": 6.76,
+    "p50": 4977,
+    "p99": 5198,
+    "firstError": null
+  },
+  "bucket": "s3://cells/cellb-1797772613120",
+  "first": {
+    "table": [
+      {
+        "node": "n0-cellb",
+        "state": "up",
+        "objects": 1,
+        "codes": 1,
+        "memoryMB": 334
+      },
+      {
+        "node": "n1-cellb",
+        "state": "up",
+        "objects": 0,
+        "codes": 0,
+        "memoryMB": 127
+      },
+      {
+        "node": "n2-cellb",
+        "state": "up",
+        "objects": 0,
+        "codes": 0,
+        "memoryMB": 132
+      }
+    ],
+    "errors": 0,
+    "firstError": null
+  },
+  "placed": {
+    "table": [
+      {
+        "node": "n0-cellb",
+        "state": "up",
+        "objects": 120,
+        "codes": 22,
+        "memoryMB": 1104
+      },
+      {
+        "node": "n1-cellb",
+        "state": "up",
+        "objects": 120,
+        "codes": 22,
+        "memoryMB": 937
+      },
+      {
+        "node": "n2-cellb",
+        "state": "up",
+        "objects": 120,
+        "codes": 22,
+        "memoryMB": 963
+      }
+    ],
+    "errors": 0,
+    "firstError": null
+  },
+  "after": {
+    "label": "every keyed pair again, on the nodes left",
+    "n": 300,
+    "ok": 300,
+    "failed": 0,
+    "seconds": 8.71,
+    "p50": 3812,
+    "p99": 6664,
+    "firstError": null
+  },
+  "moved": {
+    "table": [
+      {
+        "node": "n0-cellb",
+        "state": "up",
+        "objects": 200,
+        "codes": 2,
+        "memoryMB": 1197
+      },
+      {
+        "node": "n1-cellb",
+        "state": "up",
+        "objects": 160,
+        "codes": 2,
+        "memoryMB": 951
+      },
+      {
+        "node": "n2-cellb",
+        "state": "gone {\"code\":0,\"signal\":null}",
+        "objects": 0,
+        "codes": 0,
+        "memoryMB": 0
+      }
+    ],
+    "errors": 0,
+    "firstError": null
+  },
+  "afterKill": {
+    "label": "every keyed pair again, after the kill",
+    "n": 300,
+    "ok": 160,
+    "failed": 140,
+    "seconds": 2.92,
+    "p50": 890,
+    "p99": 1939,
+    "firstError": "The Durable Object owner is currently unreachable"
+  },
+  "recoveryMs": 33126,
+  "killed": {
+    "table": [
+      {
+        "node": "n0-cellb",
+        "state": "up",
+        "objects": 300,
+        "codes": 1,
+        "memoryMB": 1312
+      },
+      {
+        "node": "n1-cellb",
+        "state": "gone {\"code\":null,\"signal\":\"SIGKILL\"}",
+        "objects": 0,
+        "codes": 0,
+        "memoryMB": 0
+      },
+      {
+        "node": "n2-cellb",
+        "state": "gone {\"code\":0,\"signal\":null}",
+        "objects": 0,
+        "codes": 0,
+        "memoryMB": 0
+      }
+    ],
+    "errors": 0,
+    "firstError": null
+  }
+}

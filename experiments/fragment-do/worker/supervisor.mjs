@@ -73,6 +73,16 @@ export class Store extends DurableObject {
     if (!loose) this.#bump();
     return `${id}@${hash}`;
   }
+  /** Many repository archives at once: one new repository version. */
+  putRepository(archives) {
+    for (const { manifest, code } of archives) {
+      const { id } = manifest;
+      this.ctx.storage.kv.put(`archive/${id}@${manifest.runtime.hash}`, { manifest, code });
+      this.ctx.storage.kv.put(`current/${id}`, manifest.runtime.hash);
+    }
+    this.#bump();
+    return this.version();
+  }
   /** Many loose archives at once (the limits' variants). */
   putLoose(archives) {
     for (const { manifest, code } of archives) this.put(manifest, code, true);
@@ -214,6 +224,7 @@ class Supervisor extends DurableObject {
   /** What the facet runs, how often it started, the dynamic workers this object holds. */
   async supervision() {
     return {
+      node: this.env.NODE_ID ?? null,
       code: this.#running ?? null,
       starts: this.#starts,
       workers: [...this.#loaded],
@@ -379,6 +390,8 @@ export default {
         const { manifest, code, loose } = await body();
         return Response.json(await store(env).put(manifest, code, loose));
       }
+      if (url.pathname === "/admin/fragments/repository")
+        return Response.json(await store(env).putRepository(await body()));
       if (url.pathname === "/admin/fragments/loose")
         return Response.json(await store(env).putLoose(await body()));
       if (url.pathname === "/admin/fragments" && request.method === "DELETE")
@@ -387,6 +400,19 @@ export default {
         const [kind, ...name] = url.searchParams.get("name").split("|");
         const ns = kind === "runtime" ? env.RUNTIME : env.FRAGMENT;
         return Response.json(await ns.getByName(name.join("|")).supervision());
+      }
+      if (url.pathname === "/admin/where") {
+        // the cluster runs: which node runs each object, on which code
+        const { names } = await body();
+        const out = await Promise.all(
+          names.map((n) =>
+            env.FRAGMENT.getByName(n)
+              .supervision()
+              .then((s) => ({ name: n, node: s.node, code: s.code }))
+              .catch((e) => ({ name: n, error: String(e?.message ?? e).slice(0, 200) })),
+          ),
+        );
+        return Response.json({ via: env.NODE_ID ?? null, out });
       }
       if (url.pathname === "/admin/invoke") {
         const { runtime, ...item } = await body();

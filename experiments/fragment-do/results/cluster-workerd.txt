@@ -1,0 +1,52 @@
+# FragmentDO on a workerd cluster of 3 nodes over RustFS (2026-12-20T13:13:54.111Z)
+nodes: n0-workerd :8821, n1-workerd :8822, n2-workerd :8823; all up in 520 ms; bucket s3://cells/workerd-1797772434108
+the fragment installed, bumped once through each node: counts 1, 2, 3
+
+the runtime's fragment, after a call through each node:
+| node | state | objects | code ids | memory (MB) |
+|---|---|---|---|---|
+| n0-workerd | up | 1 | 1 | 77 |
+| n1-workerd | up | 0 | 0 | 50 |
+| n2-workerd | up | 0 | 0 | 51 |
+300 keyed pairs of one code, round-robin over the nodes: 300/300 ok in 3 s, batch p50 2527 ms, p99 2677 ms
+60 pairs of 60 codes, round-robin: 60/60 ok in 3.65 s, batch p50 2777 ms, p99 3396 ms
+
+where the objects run:
+| node | state | objects | code ids | memory (MB) |
+|---|---|---|---|---|
+| n0-workerd | up | 120 | 21 | 281 |
+| n1-workerd | up | 120 | 21 | 237 |
+| n2-workerd | up | 120 | 21 | 245 |
+
+n2-workerd stopped (SIGTERM) in 5054 ms: {"code":0,"signal":null}
+every keyed pair again, on the nodes left: 300/300 ok in 1.26 s, batch p50 361 ms, p99 931 ms
+k0 after the move: {"count":1,"alarms":0,"version":"1.0.0","variant":"v0","key":"k0"} (its count was 1)
+
+where the objects run after the node left:
+| node | state | objects | code ids | memory (MB) |
+|---|---|---|---|---|
+| n0-workerd | up | 200 | 22 | 313 |
+| n1-workerd | up | 160 | 21 | 267 |
+| n2-workerd | gone {"code":0,"signal":null} | 0 | 0 | 0 |
+
+n1-workerd killed (SIGKILL)
+every keyed pair again, after the kill: 160/300 ok in 0.13 s, batch p50 64 ms, p99 66 ms; 140 failed, first: Network connection lost.
+  retry: 160/300 ok in 0.14 s, batch p50 44 ms, p99 51 ms; 140 failed, first: Network connection lost.
+  retry: 160/300 ok in 0.13 s, batch p50 47 ms, p99 49 ms; 140 failed, first: Network connection lost.
+  retry: 160/300 ok in 0.12 s, batch p50 38 ms, p99 42 ms; 140 failed, first: Network connection lost.
+  retry: 160/300 ok in 0.14 s, batch p50 51 ms, p99 62 ms; 140 failed, first: Network connection lost.
+  retry: 160/300 ok in 0.12 s, batch p50 46 ms, p99 48 ms; 140 failed, first: Network connection lost.
+  retry: 160/300 ok in 0.11 s, batch p50 40 ms, p99 42 ms; 140 failed, first: Network connection lost.
+  retry: 160/300 ok in 0.1 s, batch p50 35 ms, p99 37 ms; 140 failed, first: Network connection lost.
+  retry: 160/300 ok in 0.13 s, batch p50 46 ms, p99 49 ms; 140 failed, first: Network connection lost.
+  retry: 300/300 ok in 1.88 s, batch p50 67 ms, p99 1623 ms
+every pair answers again 21040 ms after the kill
+
+where the objects run after the kill:
+| node | state | objects | code ids | memory (MB) |
+|---|---|---|---|---|
+| n0-workerd | up | 300 | 1 | 393 |
+| n1-workerd | gone {"code":null,"signal":"SIGKILL"} | 0 | 0 | 0 |
+| n2-workerd | gone {"code":0,"signal":null} | 0 | 0 | 0 |
+
+DONE

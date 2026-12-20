@@ -1,0 +1,47 @@
+# FragmentDO on a cellb cluster of 3 nodes over RustFS (2026-12-20T13:16:53.122Z)
+nodes: n0-cellb :8821, n1-cellb :8822, n2-cellb :8823; all up in 1784 ms; bucket s3://cells/cellb-1797772613120
+the fragment installed, bumped once through each node: counts 1, 2, 3
+
+the runtime's fragment, after a call through each node:
+| node | state | objects | code ids | memory (MB) |
+|---|---|---|---|---|
+| n0-cellb | up | 1 | 1 | 334 |
+| n1-cellb | up | 0 | 0 | 127 |
+| n2-cellb | up | 0 | 0 | 132 |
+300 keyed pairs of one code, round-robin over the nodes: 300/300 ok in 28.32 s, batch p50 20145 ms, p99 22521 ms
+60 pairs of 60 codes, round-robin: 60/60 ok in 6.76 s, batch p50 4977 ms, p99 5198 ms
+
+where the objects run:
+| node | state | objects | code ids | memory (MB) |
+|---|---|---|---|---|
+| n0-cellb | up | 120 | 22 | 1104 |
+| n1-cellb | up | 120 | 22 | 937 |
+| n2-cellb | up | 120 | 22 | 963 |
+
+n2-cellb stopped (SIGTERM) in 1789 ms: {"code":0,"signal":null}
+every keyed pair again, on the nodes left: 300/300 ok in 8.71 s, batch p50 3812 ms, p99 6664 ms
+k0 after the move: {"count":1,"alarms":0,"version":"1.0.0","variant":"v0","key":"k0"} (its count was 1)
+
+where the objects run after the node left:
+| node | state | objects | code ids | memory (MB) |
+|---|---|---|---|---|
+| n0-cellb | up | 200 | 2 | 1197 |
+| n1-cellb | up | 160 | 2 | 951 |
+| n2-cellb | gone {"code":0,"signal":null} | 0 | 0 | 0 |
+
+n1-cellb killed (SIGKILL)
+every keyed pair again, after the kill: 160/300 ok in 2.92 s, batch p50 890 ms, p99 1939 ms; 140 failed, first: The Durable Object owner is currently unreachable
+  retry: 160/300 ok in 2.28 s, batch p50 840 ms, p99 1416 ms; 140 failed, first: The Durable Object owner is currently unreachable
+  retry: 160/300 ok in 3.04 s, batch p50 938 ms, p99 2102 ms; 140 failed, first: The Durable Object owner is currently unreachable
+  retry: 160/300 ok in 3.38 s, batch p50 1443 ms, p99 2403 ms; 140 failed, first: The Durable Object owner is currently unreachable
+  retry: 300/300 ok in 13.5 s, batch p50 6697 ms, p99 10426 ms
+every pair answers again 33126 ms after the kill
+
+where the objects run after the kill:
+| node | state | objects | code ids | memory (MB) |
+|---|---|---|---|---|
+| n0-cellb | up | 300 | 1 | 1312 |
+| n1-cellb | gone {"code":null,"signal":"SIGKILL"} | 0 | 0 | 0 |
+| n2-cellb | gone {"code":0,"signal":null} | 0 | 0 | 0 |
+
+DONE

@@ -1,0 +1,35 @@
+<!doctype html>
+<!-- A browser node of the prototype's cluster (cluster.mjs): window.node.start(cfg), .request(path,
+     method, body), .stop(); the node runs in a Dedicated Worker (cellb-cluster-host.js). -->
+<html lang="en">
+  <head><meta charset="utf-8" /><title>FragmentDO cluster node</title></head>
+  <body>
+    <script type="module">
+      const worker = new Worker("./cellb-cluster-host.js", { type: "module" });
+      let next = 0;
+      const waiting = new Map();
+      let control;
+      worker.onmessage = ({ data }) => {
+        if (data.ready || data.failed || data.stopped) return control?.(data);
+        const w = waiting.get(data.id);
+        waiting.delete(data.id);
+        w?.(data);
+      };
+      const ask = (msg) => new Promise((r) => { control = r; worker.postMessage(msg); });
+      window.node = {
+        start: async (cfg) => {
+          const r = await ask({ start: cfg });
+          if (r.failed) throw new Error(r.failed);
+          return true;
+        },
+        stop: () => ask({ stop: true }),
+        request: (path, method = "GET", body) =>
+          new Promise((resolve) => {
+            const id = ++next;
+            waiting.set(id, (d) => resolve({ status: d.status, text: d.text }));
+            worker.postMessage({ id, path, method, body });
+          }),
+      };
+    </script>
+  </body>
+</html>

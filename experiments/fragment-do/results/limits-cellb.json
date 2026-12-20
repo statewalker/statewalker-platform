@@ -1,0 +1,279 @@
+{
+  "host": "cellb",
+  "date": "2026-12-20T12:03:15.649Z",
+  "cap": 11264,
+  "boot": {
+    "started": 537,
+    "memory": 315
+  },
+  "cold": {
+    "sameCodeMs": 20,
+    "newCodeMs": 286,
+    "sameCode": [20, 21, 20, 19, 15],
+    "newCode": [380, 264, 335, 277, 286]
+  },
+  "cpu": {
+    "same": {
+      "each": [1008, 1008],
+      "ms": 1008
+    },
+    "diff": {
+      "each": [503, 502],
+      "ms": 503
+    },
+    "sameIs": "serial",
+    "diffIs": "parallel"
+  },
+  "oneCode": {
+    "rows": [
+      {
+        "pairs": 10,
+        "startSeconds": 0.11,
+        "perSecond": 89,
+        "firstP50": 88,
+        "firstP99": 98,
+        "warmP50": 14,
+        "warmP99": 15,
+        "memoryMB": 542,
+        "perPairKB": -24,
+        "failure": null
+      },
+      {
+        "pairs": 100,
+        "startSeconds": 1.28,
+        "perSecond": 70,
+        "firstP50": 425,
+        "firstP99": 507,
+        "warmP50": 71,
+        "warmP99": 125,
+        "memoryMB": 676,
+        "perPairKB": 1372,
+        "failure": null
+      },
+      {
+        "pairs": 250,
+        "startSeconds": 3.47,
+        "perSecond": 43,
+        "firstP50": 749,
+        "firstP99": 870,
+        "warmP50": 125,
+        "warmP99": 193,
+        "memoryMB": 926,
+        "perPairKB": 1574,
+        "failure": null
+      },
+      {
+        "pairs": 500,
+        "startSeconds": 8.03,
+        "perSecond": 31,
+        "firstP50": 1077,
+        "firstP99": 1190,
+        "warmP50": 201,
+        "warmP99": 341,
+        "memoryMB": 1473,
+        "perPairKB": 1907,
+        "failure": null
+      },
+      {
+        "pairs": 1000,
+        "startSeconds": 30.21,
+        "perSecond": 17,
+        "firstP50": 2218,
+        "firstP99": 2500,
+        "warmP50": 449,
+        "warmP99": 875,
+        "memoryMB": 2643,
+        "perPairKB": 2152,
+        "failure": null
+      },
+      {
+        "pairs": 2500,
+        "startSeconds": 325.23,
+        "perSecond": 5,
+        "firstP50": 6922,
+        "firstP99": 14205,
+        "warmP50": 2827,
+        "warmP99": 5901,
+        "memoryMB": 8261,
+        "perPairKB": 3162,
+        "failure": null
+      },
+      {
+        "pairs": 2500,
+        "startSeconds": 111.13,
+        "perSecond": null,
+        "firstP50": null,
+        "firstP99": null,
+        "warmP50": null,
+        "warmP99": null,
+        "memoryMB": 8194,
+        "perPairKB": 3134,
+        "failure": {
+          "at": 2501,
+          "error": "fetch failed",
+          "how": "the request failed; host gone ({\"code\":null,\"signal\":\"SIGKILL\"}, capped); 8194 MB at 2500 pairs",
+          "memoryBeforeMB": 8194
+        }
+      }
+    ],
+    "failure": {
+      "at": 2501,
+      "error": "fetch failed",
+      "how": "the request failed; host gone ({\"code\":null,\"signal\":\"SIGKILL\"}, capped); 8194 MB at 2500 pairs",
+      "memoryBeforeMB": 8194
+    },
+    "peakMB": 11305,
+    "done": 2500,
+    "eviction": null
+  },
+  "boot2": {
+    "started": 638,
+    "memory": 322
+  },
+  "manyCodes": {
+    "rows": [
+      {
+        "pairs": 10,
+        "startSeconds": 2.39,
+        "perSecond": 4,
+        "firstP50": 2290,
+        "firstP99": 2365,
+        "warmP50": 10,
+        "warmP99": 12,
+        "memoryMB": 894,
+        "perPairKB": 58493,
+        "failure": null
+      },
+      {
+        "pairs": 100,
+        "startSeconds": 17.61,
+        "perSecond": 5,
+        "firstP50": 5787,
+        "firstP99": 9149,
+        "warmP50": 77,
+        "warmP99": 148,
+        "memoryMB": 4106,
+        "perPairKB": 38739,
+        "failure": null
+      },
+      {
+        "pairs": 250,
+        "startSeconds": 33.54,
+        "perSecond": 4,
+        "firstP50": 6962,
+        "firstP99": 10772,
+        "warmP50": 136,
+        "warmP99": 207,
+        "memoryMB": 7185,
+        "perPairKB": 28110,
+        "failure": null
+      },
+      {
+        "pairs": 250,
+        "startSeconds": 56.23,
+        "perSecond": null,
+        "firstP50": null,
+        "firstP99": null,
+        "warmP50": null,
+        "warmP99": null,
+        "memoryMB": 7254,
+        "perPairKB": 28392,
+        "failure": {
+          "at": 251,
+          "error": "fetch failed",
+          "how": "the request failed; host gone ({\"code\":null,\"signal\":\"SIGKILL\"}, capped); 7254 MB at 250 pairs",
+          "memoryBeforeMB": 7254
+        }
+      }
+    ],
+    "failure": {
+      "at": 251,
+      "error": "fetch failed",
+      "how": "the request failed; host gone ({\"code\":null,\"signal\":\"SIGKILL\"}, capped); 7254 MB at 250 pairs",
+      "memoryBeforeMB": 7254
+    },
+    "peakMB": 11337,
+    "done": 250,
+    "eviction": null
+  },
+  "boot3": {
+    "started": 524,
+    "memory": 322
+  },
+  "fanout": {
+    "object": [
+      {
+        "k": 4,
+        "ok": 4,
+        "failed": 0,
+        "firstError": null,
+        "ms": 381
+      },
+      {
+        "k": 10,
+        "ok": 10,
+        "failed": 0,
+        "firstError": null,
+        "ms": 621
+      },
+      {
+        "k": 11,
+        "ok": 11,
+        "failed": 0,
+        "firstError": null,
+        "ms": 646
+      },
+      {
+        "k": 50,
+        "ok": 50,
+        "failed": 0,
+        "firstError": null,
+        "ms": 2064
+      },
+      {
+        "k": 200,
+        "ok": 200,
+        "failed": 0,
+        "firstError": null,
+        "ms": 7464
+      }
+    ],
+    "worker": [
+      {
+        "k": 4,
+        "ok": 4,
+        "failed": 0,
+        "firstError": null,
+        "ms": 331
+      },
+      {
+        "k": 10,
+        "ok": 10,
+        "failed": 0,
+        "firstError": null,
+        "ms": 569
+      },
+      {
+        "k": 11,
+        "ok": 11,
+        "failed": 0,
+        "firstError": null,
+        "ms": 591
+      },
+      {
+        "k": 50,
+        "ok": 50,
+        "failed": 0,
+        "firstError": null,
+        "ms": 1843
+      },
+      {
+        "k": 200,
+        "ok": 200,
+        "failed": 0,
+        "firstError": null,
+        "ms": 7339
+      }
+    ]
+  }
+}

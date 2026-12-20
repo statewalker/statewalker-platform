@@ -1,0 +1,32 @@
+# FragmentDO limits on browser (2026-12-20T12:15:29.182Z); cap 11264 MB
+host start: 1831 ms, memory after setup: 387 MB
+
+cold start, first answer of a new pair (median of 5): same code 30 ms [31,30,32,27,27], new code 137 ms [133,147,137,146,125]
+CPU, two objects burning 500 ms at once: same code 1001 ms (serial; each 1001,1001), different code 1001 ms (serial; each 1001,1000)
+
+## many pairs, one code: N keyed instances of org.example.counter
+| pairs | start (s) | pairs/s | first call p50 / p99 (ms) | warm p50 / p99 (ms) | memory (MB) | per pair (KB) | failure |
+|---|---|---|---|---|---|---|---|
+| 10 | 0.21 | 48 | 160 / 179 | 47 / 48 | 426 | 411 |  |
+| 100 | 2.89 | 31 | 607 / 1250 | 187 / 200 | 458 | 362 |  |
+| 250 | 6.4 | 23 | 1422 / 1478 | 186 / 206 | 526 | 424 |  |
+| 500 | 11.76 | 21 | 1477 / 1739 | 173 / 204 | 642 | 450 |  |
+| 1000 | 28.85 | 17 | 2024 / 2364 | 209 / 252 | 823 | 410 |  |
+| 2500 | 157.98 | 9 | 3565 / 4596 | 180 / 224 | 1331 | 372 |  |
+| 5000 | 480.21 | 5 | 6072 / 8208 | 190 / 216 | 2192 | 362 |  |
+| 7500 | 764.18 | 3 | 9713 / 12725 | 178 / 232 | 2997 | 352 |  |
+| 10000 | 1043.38 | 2 | 13273 / 15603 | 202 / 284 | 3800 | 346 |  |
+peak memory: 3801 MB; no failure
+
+one code eviction (memory while idle): 0s 3800 MB, 15s 3800 MB, 60s 3814 MB, 120s 3789 MB
+
+## many pairs, many codes: N fragments that differ by a constant, one object each
+| pairs | start (s) | pairs/s | first call p50 / p99 (ms) | warm p50 / p99 (ms) | memory (MB) | per pair (KB) | failure |
+|---|---|---|---|---|---|---|---|
+| 10 | 0.94 | 11 | 718 / 787 | 74 / 76 | 419 | 2951 |  |
+| 100 (of 100) | 8.25 | 11 | 2477 / 3276 | 185 / 339 | 722 | 3399 | at pair 52: SQLITE_CANTOPEN: sqlite3 result code 14: unable to open database file (a call failed (3 of 90 in its batch); host up) |
+peak memory: 715 MB; first failure at pair 52: SQLITE_CANTOPEN: sqlite3 result code 14: unable to open database file — a call failed (3 of 90 in its batch); host up
+
+many codes eviction (memory while idle): 0s 722 MB, 15s 768 MB, 60s 693 MB, 120s 691 MB
+in flight from one Durable Object, k distinct dynamic workers each waiting 300 ms: k=4: 4 ok, 320 ms; k=10: 10 ok, 336 ms; k=11: 11 ok, 342 ms; k=50: 50 ok, 434 ms; k=200: 200 ok, 857 ms
+in flight from one request (the Worker's fetch), k distinct dynamic workers each waiting 300 ms: k=4: 4 ok, 313 ms; k=10: 10 ok, 324 ms; k=11: 11 ok, 322 ms; k=50: 50 ok, 447 ms; k=200: 200 ok, 735 ms
