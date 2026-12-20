@@ -535,115 +535,148 @@ svg(
 );
 
 // ---- 5. the home page: what the architecture gives its users ------------------------------------
+// Drawn after Mikhail's sketch (2026-12-20): people over A2UI and agents over MCP reach the app
+// runtime's commands and views; the runtime holds the context; each fragment's runtime adapter
+// calls its Durable Object over RPC; each Durable Object keeps its own storage.
 
 {
-  const chip = (x, y, w, label, dashed = false) =>
-    `<rect x="${x}" y="${y}" width="${w}" height="30" rx="15" fill="${KINDS.adapter.fill}" stroke="${KINDS.adapter.stroke}" stroke-width="1.4"${dashed ? ' stroke-dasharray="5 4"' : ""}/>` +
-    line(x + w / 2, y + 20, label, {
-      size: 12.5,
-      weight: 600,
-      fill: KINDS.adapter.label,
-      anchor: "middle",
-    });
+  const COLS = [130, 265, 400, 535, 670];
+  const NAMES = ["Notes", "Wiki", "Build", "Planner", "Your own"];
+  const tab = (x) =>
+    `<rect x="${x - 24}" y="111" width="48" height="18" rx="4" fill="url(#hatch)" stroke="${KINDS.runtime.stroke}" stroke-width="1.3"/>`;
+  const adapter = (x, label, dashed) =>
+    `<rect x="${x - 56}" y="292" width="112" height="40" rx="10" fill="${KINDS.adapter.fill}" stroke="${KINDS.adapter.stroke}" stroke-width="1.4"${dashed ? ' stroke-dasharray="5 4"' : ""}/>` +
+    line(x, 317, label, { size: 12.5, weight: 650, fill: KINDS.adapter.label, anchor: "middle" });
+  const object = (x, label, dashed) =>
+    `<rect x="${x - 56}" y="392" width="112" height="48" rx="10" fill="${KINDS.server.fill}" stroke="${KINDS.server.stroke}" stroke-width="1.5"${dashed ? ' stroke-dasharray="5 4"' : ""}/>` +
+    line(x, 413, label, { size: 12.5, weight: 650, fill: KINDS.server.label, anchor: "middle" }) +
+    line(x, 430, "Durable Object", { size: 11, fill: MUTED, anchor: "middle" });
+  const S = KINDS.server.stroke;
+  const cylinder = (x, y) =>
+    `<path d="M${x - 14} ${y + 5} v20 a14 5 0 0 0 28 0 v-20" fill="#ffffff" stroke="${S}" stroke-width="1.3"/>` +
+    `<ellipse cx="${x}" cy="${y + 5}" rx="14" ry="5" fill="#ffffff" stroke="${S}" stroke-width="1.3"/>`;
+  const sheet = (x, y) =>
+    `<rect x="${x - 13}" y="${y}" width="26" height="30" rx="2" fill="#ffffff" stroke="${S}" stroke-width="1.3"/>` +
+    [8, 14, 20]
+      .map((d) => `<line x1="${x - 8}" y1="${y + d}" x2="${x + 8}" y2="${y + d}" stroke="${S}"/>`)
+      .join("");
+  const flow = (x, y) =>
+    `<rect x="${x - 18}" y="${y}" width="11" height="9" fill="#ffffff" stroke="${S}" stroke-width="1.2"/>` +
+    `<rect x="${x + 7}" y="${y}" width="11" height="9" fill="#ffffff" stroke="${S}" stroke-width="1.2"/>` +
+    `<rect x="${x - 5}" y="${y + 21}" width="11" height="9" fill="#ffffff" stroke="${S}" stroke-width="1.2"/>` +
+    `<path d="M${x - 7} ${y + 4} H${x + 7} M${x + 12} ${y + 9} L${x + 3} ${y + 21} M${x - 12} ${y + 9} L${x - 3} ${y + 21}" stroke="${S}" stroke-width="1.2" fill="none"/>`;
+  const stores = [
+    cylinder(COLS[0], 456),
+    sheet(COLS[1], 458),
+    flow(COLS[2], 458),
+    cylinder(COLS[3] - 18, 456) + sheet(COLS[3] + 18, 458),
+    line(COLS[4], 478, "…", { size: 18, weight: 700, fill: S, anchor: "middle" }),
+  ];
   const pill = (y, title, sub, toX, toY) =>
     `<path d="M776 ${y + 26} L${toX} ${toY}" fill="none" stroke="#9aa3af" stroke-width="1.2" stroke-dasharray="3 3"/>` +
     `<rect x="776" y="${y}" width="168" height="52" rx="12" fill="#1f2430"/>` +
     line(790, y + 21, title, { size: 13, weight: 700, fill: "#ffffff" }) +
     line(790, y + 40, sub, { size: 11.5, fill: "#d1d5db" });
-  const store = (x, label) =>
-    `<rect x="${x}" y="398" width="96" height="40" rx="8" fill="${KINDS.server.fill}" stroke="${KINDS.server.stroke}" stroke-width="1.4"/>` +
-    line(x + 48, 423, label, { size: 12, weight: 600, fill: KINDS.server.label, anchor: "middle" });
   const host = (x, w, label) =>
-    `<rect x="${x}" y="508" width="${w}" height="34" rx="17" fill="${KINDS.edge.fill}" stroke="${KINDS.edge.stroke}" stroke-width="1.3"/>` +
-    line(x + w / 2, 530, label, {
-      size: 12.5,
+    `<rect x="${x}" y="532" width="${w}" height="30" rx="15" fill="${KINDS.edge.fill}" stroke="${KINDS.edge.stroke}" stroke-width="1.3"/>` +
+    line(x + w / 2, 552, label, {
+      size: 12,
       weight: 600,
       fill: KINDS.edge.label,
       anchor: "middle",
     });
+  const bracket = (x, y1, y2, label, color) =>
+    `<path d="M${x + 8} ${y1} H${x} V${y2} H${x + 8}" fill="none" stroke="${color}" stroke-width="1.6"/>` +
+    `<text x="${x - 8}" y="${(y1 + y2) / 2}" font-size="12" font-weight="700" letter-spacing="1.5" fill="${color}" text-anchor="middle" transform="rotate(-90 ${x - 8} ${(y1 + y2) / 2})">${esc(label)}</text>`;
   svg(
     "benefits",
     960,
-    566,
-    "What the platform gives: features come to your context, for people and AI agents, on isolated objects that scale, with the same code everywhere",
-    "People in a browser tab and AI agents through MCP work in one workspace, the app runtime, on one context: projects, files, data and members. Fragments such as notes, files, wiki, build, chat and jobs, or your own, are loaded into that workspace at run time, so the features come to the context instead of the context moving between applications. Each fragment keeps its data in a Durable Object of its own, which isolates it, sleeps when idle and spreads over machines. The same code runs in a browser tab, on a server, in a mesh of peers and on Cloudflare.",
+    584,
+    "What the platform gives: people and AI agents work in one app runtime on one context; each fragment adds a runtime adapter and keeps its data in a Durable Object of its own",
+    "People reach the app runtime over A2UI and AI agents over MCP, through the same commands and views. The app runtime holds the workspace, projects and resources, and the context: files, data, settings and members. Each fragment (notes, wiki, build, planner, or your own) adds a runtime adapter, which calls the fragment's own Durable Object over RPC; each Durable Object keeps its own storage: tables, documents, a build's graph. Fragments are added at run time, each one is isolated and scales on its own, and the same code runs in a browser tab, on a server, in a mesh of peers and on Cloudflare.",
     [
-      // people and agents
-      box(220, 22, 240, 62, "client", "People", ["views in a browser tab"]),
-      box(500, 22, 240, 62, "client", "AI agents · MCP", ["the same commands and access"]),
-      arrow([
-        [340, 84],
-        [340, 126],
-      ]),
-      arrow([
-        [620, 84],
-        [620, 126],
-      ]),
-      // fragments coming in
-      `<rect x="16" y="150" width="162" height="190" rx="12" fill="#ffffff" stroke="${KINDS.adapter.stroke}" stroke-width="1.4" stroke-dasharray="6 4"/>`,
-      line(97, 174, "Fragments", {
-        size: 14,
-        weight: 700,
-        fill: KINDS.adapter.label,
+      `<defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="${KINDS.runtime.fill}"/><line x1="0" y1="0" x2="0" y2="6" stroke="${KINDS.runtime.stroke}" stroke-width="1.4"/></pattern></defs>`,
+      // clients
+      box(150, 18, 240, 54, "client", "People", ["in a browser tab"]),
+      box(530, 18, 240, 54, "client", "AI agents", ["assistants, MCP clients"]),
+      arrow(
+        [
+          [270, 72],
+          [270, 108],
+        ],
+        { both: true },
+      ),
+      tag(278, 94, "A2UI", "start"),
+      arrow(
+        [
+          [650, 72],
+          [650, 108],
+        ],
+        { both: true },
+      ),
+      tag(658, 94, "MCP", "start"),
+      // the app runtime
+      `<rect x="60" y="120" width="700" height="226" rx="14" fill="${KINDS.runtime.fill}" stroke="${KINDS.runtime.stroke}" stroke-width="1.6"/>`,
+      // commands and views use the adapters
+      ...COLS.map(
+        (x, i) =>
+          `<line x1="${105 + i * 135}" y1="129" x2="${x}" y2="292" stroke="${KINDS.runtime.stroke}" stroke-width="1.1" stroke-dasharray="4 4" opacity="0.7"/>`,
+      ),
+      ...COLS.map((_x, i) => tab(105 + i * 135)),
+      tab(720),
+      `<rect x="70" y="136" width="196" height="42" rx="6" fill="${KINDS.runtime.fill}"/>`,
+      `<rect x="572" y="136" width="180" height="40" rx="6" fill="${KINDS.runtime.fill}"/>`,
+      line(76, 152, "App runtime", { size: 14.5, weight: 700, fill: KINDS.runtime.label }),
+      line(76, 170, "workspace · projects · resources", { size: 11.5, fill: MUTED }),
+      line(744, 152, "commands and views", {
+        size: 11.5,
+        weight: 600,
+        fill: KINDS.runtime.label,
+        anchor: "end",
+      }),
+      line(744, 168, "the same for people and agents", { size: 11, fill: MUTED, anchor: "end" }),
+      `<rect x="250" y="184" width="320" height="86" rx="12" fill="#ffffff" stroke="${KINDS.contract.stroke}" stroke-width="1.5"/>`,
+      line(410, 214, "Your context", { size: 15, weight: 700, fill: INK, anchor: "middle" }),
+      line(410, 236, "files · data · settings · members", {
+        size: 12,
+        fill: MUTED,
         anchor: "middle",
       }),
-      line(97, 192, "small features", { size: 11.5, fill: MUTED, anchor: "middle" }),
-      chip(36, 204, 122, "Git"),
-      chip(36, 242, 122, "Planner"),
-      chip(36, 280, 122, "your own", true),
-      arrow([
-        [178, 245],
-        [218, 245],
-      ]),
-      line(97, 362, "added at run time", { size: 11.5, fill: MUTED, anchor: "middle" }),
-      // the workspace
-      `<rect x="220" y="126" width="520" height="220" rx="14" fill="${KINDS.runtime.fill}" stroke="${KINDS.runtime.stroke}" stroke-width="1.5"/>`,
-      line(236, 150, "Your workspace", { size: 14.5, weight: 700, fill: KINDS.runtime.label }),
-      line(236, 168, "one app runtime per user and application", { size: 11.5, fill: MUTED }),
-      `<rect x="372" y="186" width="216" height="92" rx="12" fill="#ffffff" stroke="${KINDS.contract.stroke}" stroke-width="1.5"/>`,
-      line(480, 216, "Your context", { size: 15, weight: 700, fill: INK, anchor: "middle" }),
-      line(480, 238, "projects · files · data", { size: 12, fill: MUTED, anchor: "middle" }),
-      line(480, 256, "members · settings", { size: 12, fill: MUTED, anchor: "middle" }),
-      chip(240, 190, 112, "Notes"),
-      chip(240, 232, 112, "Files"),
-      chip(608, 190, 112, "Wiki"),
-      chip(608, 232, 112, "Build"),
-      chip(300, 296, 112, "Chat"),
-      chip(424, 296, 112, "Jobs"),
-      chip(548, 296, 112, "Processes"),
-      // storage
-      arrow([
-        [480, 346],
-        [480, 380],
-      ]),
-
-      store(232, "Notes"),
-      store(338, "Files"),
-      store(444, "Wiki"),
-      store(550, "Build"),
-      store(656, "Run ×N"),
-      line(
-        480,
-        460,
-        "each fragment's data in a Durable Object of its own: isolated, asleep when idle",
-        {
-          size: 11.5,
-          fill: MUTED,
-          anchor: "middle",
-        },
+      line(410, 254, "shared by every fragment", { size: 11.5, fill: MUTED, anchor: "middle" }),
+      ...COLS.map((x, i) => adapter(x, NAMES[i], i === 4)),
+      // RPC
+      `<line x1="72" y1="368" x2="748" y2="368" stroke="#9aa3af" stroke-dasharray="2 4"/>`,
+      tag(76, 372, "RPC", "start"),
+      ...COLS.map((x) =>
+        arrow([
+          [x, 332],
+          [x, 392],
+        ]),
       ),
+      ...COLS.map((x, i) => object(x, NAMES[i], i === 4)),
+      ...COLS.map(
+        (x) => `<line x1="${x}" y1="440" x2="${x}" y2="456" stroke="${S}" stroke-width="1.2"/>`,
+      ),
+      ...stores,
+      line(410, 506, "each fragment: a runtime adapter and a Durable Object with its own storage", {
+        size: 11.5,
+        fill: MUTED,
+        anchor: "middle",
+      }),
       // hosts
-      line(480, 494, "the same code runs on", { size: 11.5, fill: MUTED, anchor: "middle" }),
-      host(222, 112, "Browser tab"),
-      host(344, 152, "Server (Node, Bun)"),
-      host(506, 110, "Peer mesh"),
-      host(626, 114, "Cloudflare"),
+      host(70, 130, "Browser tab"),
+      host(212, 200, "Server (Node, Bun, workerd)"),
+      host(424, 136, "Mesh of peers"),
+      host(572, 130, "Cloudflare"),
+      // the two layers, as in the sketch
+      bracket(36, 120, 346, "APP RUNTIME", KINDS.runtime.stroke),
+      bracket(48, 286, 500, "FRAGMENTS", KINDS.server.stroke),
       // benefits
-      pill(28, "People and AI", "one command, one access", 740, 53),
-      pill(204, "Context stays", "features come to it", 740, 230),
-      pill(330, "Isolation", "own storage, own trust", 752, 418),
-      pill(394, "Scales by object", "spreads, sleeps when idle", 752, 430),
-      pill(500, "Isomorphic", "one code, every host", 740, 525),
+      pill(20, "People and AI", "one command, one access", 770, 45),
+      pill(186, "Context stays", "features come to it", 570, 226),
+      pill(300, "Added at run time", "no export, no rebuild", 726, 312),
+      pill(392, "Isolation, scale", "own storage, own object", 726, 416),
+      pill(510, "Isomorphic", "one code, every host", 706, 547),
     ].join(""),
   );
 }
