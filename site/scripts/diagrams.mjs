@@ -21,6 +21,8 @@ const KINDS = {
   contract: { fill: "#f4f4f5", stroke: "#52525b", label: "#3f3f46" },
 };
 const INK = "#1f2430";
+/** Lines and arrowheads: gray, so they don't compete with the parts. */
+const WIRE = "#9aa1ab";
 const MUTED = "#4b5563";
 const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 const MONO = "ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace";
@@ -65,11 +67,11 @@ function group(x, y, w, h, kind, label, sub, { bottom = false } = {}) {
 /** An arrow along `points`; a label at `at` ([x, y]) on a white background. */
 function arrow(
   points,
-  { label, at, anchor = "middle", dashed = false, both = false, color = INK } = {},
+  { label, at, anchor = "middle", dashed = false, both = false, color = WIRE } = {},
 ) {
   const d = points.map(([x, y], i) => `${i ? "L" : "M"}${x} ${y}`).join(" ");
-  const id = color === INK ? "a" : `a${color.slice(1)}`;
-  let s = `<path d="${d}" fill="none" stroke="${color}" stroke-width="1.6"${dashed ? ' stroke-dasharray="5 4"' : ""} marker-end="url(#${id})"${both ? ` marker-start="url(#${id}s)"` : ""}/>`;
+  const id = "a";
+  let s = `<path d="${d}" fill="none" stroke="${color}" stroke-width="1.3"${dashed ? ' stroke-dasharray="5 4"' : ""} marker-end="url(#${id})"${both ? ` marker-start="url(#${id}s)"` : ""}/>`;
   if (label) s += tag(at[0], at[1], label, anchor);
   return s;
 }
@@ -88,12 +90,12 @@ function tag(x, y, label, anchor = "middle") {
 }
 
 function svg(name, w, h, title, desc, content) {
-  const colors = [INK];
+  const colors = [WIRE];
   const markers = colors
     .map(
       (c) =>
-        `<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="${c}"/></marker>` +
-        `<marker id="as" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="${c}"/></marker>`,
+        `<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="${c}"/></marker>` +
+        `<marker id="as" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="${c}"/></marker>`,
     )
     .join("");
   const doc =
@@ -625,7 +627,7 @@ const client = (x, y, w, h, name, title, sub) => {
       anchor: "middle",
     });
   const bracket = (x, y1, y2, label, color) =>
-    `<path d="M${x + 8} ${y1} H${x} V${y2} H${x + 8}" fill="none" stroke="${color}" stroke-width="1.6"/>` +
+    `<path d="M${x + 8} ${y1} H${x} V${y2} H${x + 8}" fill="none" stroke="${color}" stroke-width="1.3"/>` +
     `<text x="${x - 8}" y="${(y1 + y2) / 2}" font-size="12" font-weight="700" letter-spacing="1.5" fill="${color}" text-anchor="middle" transform="rotate(-90 ${x - 8} ${(y1 + y2) / 2})">${esc(label)}</text>`;
   svg(
     "benefits",
@@ -659,7 +661,7 @@ const client = (x, y, w, h, name, title, sub) => {
       // commands and views use the adapters
       ...COLS.map(
         (x) =>
-          `<line x1="${x}" y1="129" x2="${x}" y2="292" stroke="${KINDS.runtime.stroke}" stroke-width="1.1" stroke-dasharray="4 4" opacity="0.7"/>`,
+          `<line x1="${x}" y1="129" x2="${x}" y2="292" stroke="${WIRE}" stroke-width="1.1" stroke-dasharray="4 4"/>`,
       ),
       ...COLS.map((x) => tab(x)),
       `<rect x="70" y="136" width="196" height="42" rx="6" fill="${KINDS.runtime.fill}"/>`,
@@ -674,17 +676,9 @@ const client = (x, y, w, h, name, title, sub) => {
       }),
       line(410, 254, "shared by every fragment", { size: 11.5, fill: MUTED, anchor: "middle" }),
       ...COLS.map((x, i) => adapter(x, NAMES[i], i === 4, ICONS[i])),
-      `<rect x="232" y="271" width="356" height="15" rx="4" fill="${KINDS.runtime.fill}"/>`,
-      line(410, 282, "run-time adapters, provided by each fragment", {
-        size: 11.5,
-        weight: 600,
-        fill: KINDS.adapter.label,
-        anchor: "middle",
-      }),
       ...COLS.map((x) => fragment(x)),
       // RPC
       `<line x1="72" y1="368" x2="748" y2="368" stroke="#9aa3af" stroke-dasharray="2 4"/>`,
-      tag(76, 372, "RPC", "start"),
       ...COLS.map((x) =>
         arrow([
           [x, 332],
@@ -713,8 +707,10 @@ const client = (x, y, w, h, name, title, sub) => {
       note(45, "People and AI", "one command, one access", 770),
       note(120, "Commands and views", "the same for both", 694),
       note(227, "Context stays", "features come to it", 570),
-      note(314, "Added at run time", "no export, no rebuild", 732),
+      note(314, "Run-time adapters", "added without a rebuild", 732),
+      note(368, "RPC", "adapter to its object", 748),
       note(416, "Isolation, scale", "own storage, own object", 726),
+      note(472, "Persistent data", "kept per fragment", 700),
       note(547, "Isomorphic", "one code, every host", 702),
     ].join(""),
   );
