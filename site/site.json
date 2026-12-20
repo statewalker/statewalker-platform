@@ -20,6 +20,10 @@
           "label": "Architecture"
         },
         {
+          "page": "parts",
+          "label": "The parts and how they talk"
+        },
+        {
           "page": "runs-everywhere",
           "label": "Runs everywhere"
         },
@@ -59,6 +63,7 @@
   ],
   "files": {
     "docs/modules.md": "modules",
+    "docs/architecture.md": "parts",
     "fragments/README.md": "modules/fragments",
     "apps/README.md": "modules/apps"
   },
