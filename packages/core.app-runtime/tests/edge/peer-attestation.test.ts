@@ -6,12 +6,12 @@
 // strips the header from every request, and refuses (401) one it cannot verify, so a request from
 // outside cannot claim a peer.
 
-import { hex, issueToken } from "@statewalker/core.access";
-import type { Env } from "@statewalker/core.app-runtime";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import { expect, test } from "vitest";
-import { edge } from "../src/index.js";
-import { attestPeer, PEER_HEADER } from "../src/peer.js";
+import { hex, issueToken } from "../../src/access/index.js";
+import { edge } from "../../src/edge/index.js";
+import { attestPeer, PEER_HEADER } from "../../src/edge/peer.js";
+import type { Env } from "../../src/index.js";
 
 function setup() {
   const keys = generateKeypair();

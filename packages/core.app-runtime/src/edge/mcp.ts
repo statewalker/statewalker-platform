@@ -25,7 +25,7 @@
 // A refused or failed call is a tool result with `isError` (the agent reads why); an unknown tool,
 // a bad request state and a refused listing are JSON-RPC errors.
 
-import type { EntryReply } from "@statewalker/core.app-runtime";
+import type { EntryReply } from "../index.js";
 
 /** The protocol versions this server speaks. */
 export const PROTOCOL_VERSIONS = ["2026-07-28"] as const;

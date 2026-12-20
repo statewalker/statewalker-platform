@@ -2,7 +2,7 @@
 // through the runtime's command API at the edge, as a page or an agent calls it. `alice` owns the
 // runtime (mount `notes`), `bob` is a viewer, `agent` is alice's token narrowed for an agent.
 
-import { asAgent } from "@statewalker/core.access";
+import { asAgent } from "@statewalker/core.app-runtime/access";
 import { localHost } from "@statewalker/core.host.node";
 import { newCatalog } from "@statewalker/core.kernel";
 import { fragments, wikiTestApp } from "./app-catalog.js";

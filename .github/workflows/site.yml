@@ -72,8 +72,7 @@ jobs:
       setup: >-
         npm install --prefix site --no-audit --no-fund
         && pnpm --filter "@statewalker/template.app^..." --filter "@statewalker/core.kernel..."
-        --filter "@statewalker/core.access..." --filter "@statewalker/core.app-runtime..."
-        --filter "@statewalker/core.edge..." --filter "@statewalker/core.host.node..."
+        --filter "@statewalker/core.app-runtime..." --filter "@statewalker/core.host.node..."
         --filter "@statewalker/core.host.workerd..." --filter "@statewalker/core.host.browser..."
         --filter "@statewalker/core.page.browser..."
         --filter "@statewalker/fragment.tally..." --filter "@statewalker/fragment.todos..." run build

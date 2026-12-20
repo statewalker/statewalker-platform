@@ -54,7 +54,7 @@
     "format": "biome format --write ."
   },
   "dependencies": {
-    "@statewalker/core.access": "workspace:^",
+    "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/core.kernel": "workspace:^",
     "@statewalker/core.workbench.view-shadcn": "workspace:^",
     "@statewalker/system.files": "workspace:^",
@@ -70,7 +70,6 @@
   },
   "devDependencies": {
     "@sqlite.org/sqlite-wasm": "catalog:",
-    "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/core.host.browser": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/core.host.workerd": "workspace:^",

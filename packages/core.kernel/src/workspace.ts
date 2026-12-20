@@ -122,7 +122,7 @@ export function parseUri(uri: string): ParsedUri {
   if (scheme === "project") return { kind: "project", project: decodeURIComponent(url.hostname) };
   if (scheme === "resource") {
     // A name may hold spaces ("a copy.md"): the URL parser escapes them, the path keeps them.
-    // The decoded path is normalised before it is routed to a mount, as core.access' `resourceOf`
+    // The decoded path is normalised before it is routed to a mount, as core.app-runtime/access' `resourceOf`
     // and the files layer name it (#241): empty and `.` segments dropped, `..` resolved.
     const path = normalisePath(decodeURIComponent(url.pathname), uri);
     return view

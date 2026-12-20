@@ -17,7 +17,7 @@ import {
   pathAccess,
   type Subject,
   verifyToken,
-} from "../src/index.js";
+} from "../../src/access/index.js";
 
 const root = generateKeypair();
 const SECRET = hex(root.secretKey);

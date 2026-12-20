@@ -1,10 +1,10 @@
 // A Worker host on the mesh (statewalker/statewalker-platform#369): its Worker's
 // `fetch(request, env)` takes no proven peer, so `workerEdge` attests the peer HTTPeers proved in
 // the request it hands the Worker, with the gateway's key the host and its Worker share. Here the
-// Worker is core.edge's `edge` over a runtime namespace that echoes the peer it was given.
+// Worker is core.app-runtime/edge's `edge` over a runtime namespace that echoes the peer it was given.
 
-import { hex, issueToken } from "@statewalker/core.access";
-import { edge } from "@statewalker/core.edge";
+import { hex, issueToken } from "@statewalker/core.app-runtime/access";
+import { edge } from "@statewalker/core.app-runtime/edge";
 import { generateSigner, mintToken } from "@statewalker/httpeers-access/issuer";
 import { pairedLinks } from "@statewalker/httpeers-bridge/ports";
 import { generateKeypair } from "@statewalker/webrun-biscuit";

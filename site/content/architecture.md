@@ -78,7 +78,7 @@ fragment's instance; `f.setting(…)` and `Views` are the platform's, answered b
 
 ## Who calls whom
 
-- **The edge** is the one HTTP entry of every host (`@statewalker/core.edge`). It checks the
+- **The edge** is the one HTTP entry of every host (`@statewalker/core.app-runtime/edge`). It checks the
   caller's token, then calls the app runtime's `entry` (requests) or `admit` (live connections).
   Everything of a runtime is under `/runtimes/<user>/<name>/`: the JSON API, MCP, the OpenAPI
   description, commands exposed over HTTP, a fragment's own routes, the content of files.
@@ -99,9 +99,9 @@ objects, or a debug run may call (the edge's are `entry` and `admit`) ([`rpc.ts`
 | The platform | Where |
 | --- | --- |
 | Hosting: the same Worker on every host | `core.host.*`, `core.app-runtime` |
-| Routing: one prefix per runtime, the JSON API, MCP, OpenAPI, HTTP routes | `core.edge`, the app runtime |
+| Routing: one prefix per runtime, the JSON API, MCP, OpenAPI, HTTP routes | `core.app-runtime/edge`, the app runtime |
 | Storage: each object's SQLite; files through mounts (a directory, OPFS, S3, SQLite) | `core.app-runtime`, `system.files`, `system.s3` |
-| Access: Biscuit tokens, roles, path rules, agents narrowed to their user | `core.access`, the app runtime |
+| Access: Biscuit tokens, roles, path rules, agents narrowed to their user | `core.app-runtime/access`, the app runtime |
 | Settings: project, mount, workspace, user, application, fragment default | the app runtime, the profile |
 | Languages: every text by key, translations in sidecar fragments | `system.l10n` |
 | Views: view objects, their A2UI surfaces, one hub per runtime | the app runtime, `core.kernel/a2ui` |
@@ -129,9 +129,7 @@ The core is a fixed list: what every application needs and no fragment can provi
 | Package | Is |
 | --- | --- |
 | [`core.kernel`](/modules/core/core.kernel/) | the model: fragments, tokens, the registry, the workspace, A2UI |
-| [`core.access`](/modules/core/core.access/) | Biscuit tokens and the authorizer |
-| [`core.app-runtime`](/modules/core/core.app-runtime/) | the three Durable Objects, their RPC, the view hub |
-| [`core.edge`](/modules/core/core.edge/) | the one HTTP entry: sign-in, the token check, MCP, WebSockets |
+| [`core.app-runtime`](/modules/core/core.app-runtime/) | the three Durable Objects, their RPC, the view hub; Biscuit tokens and the authorizer (`./access`); the one HTTP entry: sign-in, the token check, MCP, WebSockets (`./edge`) |
 | [`core.host.node`](/modules/core/core.host.node/), [`core.host.workerd`](/modules/core/core.host.workerd/), [`core.host.browser`](/modules/core/core.host.browser/) | one host seam per runtime |
 | [`core.page.browser`](/modules/core/core.page.browser/) | the page's runtime, without React |
 | [`core.workbench.view-shadcn`](/modules/core/core.workbench.view-shadcn/), [`ui.view.shadcn`](/modules/core/ui.view.shadcn/) | the page's renderer and its shadcn/ui kit |

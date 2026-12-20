@@ -4,7 +4,7 @@
 // Node host, driven through the runtime's command API at the edge, as a page or an agent calls it.
 // alice owns the runtime (an admin); bob and carol write.
 
-import { asAgent } from "@statewalker/core.access";
+import { asAgent } from "@statewalker/core.app-runtime/access";
 import { localHost } from "@statewalker/core.host.node";
 import { type Application, newCatalog } from "@statewalker/core.kernel";
 import jobs from "@statewalker/system.jobs";

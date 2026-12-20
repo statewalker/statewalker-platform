@@ -35,7 +35,7 @@ export function devLogin(fetcher: Fetcher): (user: string) => Promise<string> {
   };
 }
 
-/** A scenario's calls as requests to an edge (@statewalker/core.edge): the runtime's public
+/** A scenario's calls as requests to an edge (@statewalker/core.app-runtime/edge): the runtime's public
  * methods, as the runtime's user (the name's first part), and everything it inspects by the debug
  * routes (the edge must serve them: DEBUG_API "1"). */
 export const viaFetch =

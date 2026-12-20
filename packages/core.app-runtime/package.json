@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The app runtime: the runtime, fragment-instance and profile cells (Durable Objects on every host), the RPC each cell kind answers, and the runtime's view hub on @statewalker/webrun-views.",
+  "description": "The app runtime: the runtime, fragment-instance and profile cells (Durable Objects on every host), the RPC each cell kind answers, the runtime's view hub on @statewalker/webrun-views, its tokens and authorizer (./access) and the platform's one edge (./edge).",
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },
@@ -36,6 +36,24 @@
       "types": "./dist/page.d.ts",
       "import": "./dist/page.js",
       "default": "./dist/page.js"
+    },
+    "./access": {
+      "source": "./src/access/index.ts",
+      "types": "./dist/access/index.d.ts",
+      "import": "./dist/access/index.js",
+      "default": "./dist/access/index.js"
+    },
+    "./edge": {
+      "source": "./src/edge/index.ts",
+      "types": "./dist/edge/index.d.ts",
+      "import": "./dist/edge/index.js",
+      "default": "./dist/edge/index.js"
+    },
+    "./edge/peer": {
+      "source": "./src/edge/peer.ts",
+      "types": "./dist/edge/peer.d.ts",
+      "import": "./dist/edge/peer.js",
+      "default": "./dist/edge/peer.js"
     }
   },
   "files": [
@@ -53,9 +71,9 @@
     "format": "biome format --write ."
   },
   "dependencies": {
-    "@statewalker/core.access": "workspace:^",
     "@statewalker/core.kernel": "workspace:^",
     "@statewalker/db-sqlite-do": "catalog:",
+    "@statewalker/webrun-biscuit": "catalog:platform",
     "@statewalker/webrun-files": "catalog:",
     "@statewalker/webrun-files-rpc": "catalog:",
     "@statewalker/webrun-files-sqlite": "catalog:",
@@ -63,6 +81,7 @@
   },
   "devDependencies": {
     "@types/node": "catalog:",
+    "ajv": "catalog:",
     "rimraf": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",

@@ -35,7 +35,7 @@ export interface HttpRoute {
 export interface CommandToken<A, R> {
   readonly kind: "command";
   readonly id: string;
-  /** What running it needs (the authorizer's `class`, @statewalker/core.access): "write" when absent. */
+  /** What running it needs (the authorizer's `class`, @statewalker/core.app-runtime/access): "write" when absent. */
   readonly access?: CommandAccess;
   /** Who may run it besides a person's page (ADR commands-exposures-and-agents): "agent",
    * "mcp", "http". */

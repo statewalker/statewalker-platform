@@ -6,7 +6,7 @@
 // one member's views never reach another member's connection. Driven through the commands, as
 // people, agents and the JSON API call them, signed in through the edge.
 
-import { asAgent, issueToken } from "@statewalker/core.access";
+import { asAgent, issueToken } from "@statewalker/core.app-runtime/access";
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
 import l10n from "@statewalker/system.l10n";

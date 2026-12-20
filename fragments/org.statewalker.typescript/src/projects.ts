@@ -5,7 +5,7 @@
 // so a hidden file is neither in their program nor named in an answer. One service per caller and
 // project, the last few kept.
 
-import { AuthError } from "@statewalker/core.access";
+import { AuthError } from "@statewalker/core.app-runtime/access";
 import { Access, type CommandScope, Projects, type Workspace } from "@statewalker/core.kernel";
 import { FileContent, ProjectChanges, ProjectFiles } from "@statewalker/system.files/api";
 import { L10n } from "@statewalker/system.l10n/api";

@@ -81,7 +81,7 @@ Git for a Project's files: status, diff, commit, log, branches, push and pull, w
 
 - `@statewalker/system.files` (`ProjectFiles`: each Mount's FilesApi; `ProjectChanges`, `Nature`), `@statewalker/core.kernel` (`Projects`), `@statewalker/system.l10n` (`L10n`), the runtime's `Views`.
 - Optionally `GitMesh`, for HTTPeers remotes; `@statewalker/fragment.assistant/api` (`AgentRunHooks`) for the checkpoints before agent runs, which hold with any fragment that runs them.
-- `@statewalker/core.access` (`AuthError`), `@statewalker/webrun-files-composite`, `@statewalker/webrun-files-rpc`, webrun-vcs (`@statewalker/vcs-commands`, `@statewalker/vcs-store-files`, `@statewalker/vcs-transport`, `@statewalker/vcs-transport-httpeers`).
+- `@statewalker/core.app-runtime/access` (`AuthError`), `@statewalker/webrun-files-composite`, `@statewalker/webrun-files-rpc`, webrun-vcs (`@statewalker/vcs-commands`, `@statewalker/vcs-store-files`, `@statewalker/vcs-transport`, `@statewalker/vcs-transport-httpeers`).
 - For the client half: `@statewalker/core.workbench.view-shadcn` (`useModel`, `runOn`), `@statewalker/ui.view.shadcn`, React.
 
 ## Use
@@ -127,6 +127,6 @@ An application includes it by listing `org.statewalker.git` in `Application.frag
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.access`](../../packages/core.access), [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench), [`ui.view.shadcn`](../../packages-react/ui.view.shadcn).
+- Builds on: [`core.app-runtime`](../../packages/core.app-runtime), [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench), [`ui.view.shadcn`](../../packages-react/ui.view.shadcn).
 - Used by: [`org.statewalker.file-sync`](../org.statewalker.file-sync), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync).
 <!-- layer:end -->

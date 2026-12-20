@@ -4,7 +4,7 @@
 // call names and drops hidden ones from what it answers (replies and view frames); an instance
 // holding derived data checks its URIs with `access/check`; consent is per app runtime.
 
-import { issueToken } from "@statewalker/core.access";
+import { issueToken } from "@statewalker/core.app-runtime/access";
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { localHost } from "@statewalker/core.host.node";
 import {

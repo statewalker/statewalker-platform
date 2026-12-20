@@ -25,7 +25,7 @@
 //   GET  /.well-known/host.json   the host's routes and how to sign in; with a valid token, who
 //        the caller is; over a peer, only what crosses peers. Never a 401.
 //   POST /auth/dev-login  { user } -> { token }   only when AUTH_DEV is "1": the development
-//        issuer (Q1), a session token signed with the gateway's key (@statewalker/core.access)
+//        issuer (Q1), a session token signed with the gateway's key (@statewalker/core.app-runtime/access)
 //   POST /debug/<runtime|fragment|profile>/<method>  { name, args }   only when DEBUG_API is "1":
 //        what the scenario and the tests inspect, without a token
 // Over a peer (HTTPeers, @statewalker/core.edge-peers), only the HTTP routes under a runtime's prefix
@@ -40,15 +40,9 @@
 // not. Nothing else answers: the profile and the fragment instances have no route of their own,
 // only their app runtime calls them.
 
-import { AuthError, bearer, issueToken, verifyToken } from "@statewalker/core.access";
-import type { AnyStub, EntryReply, Env } from "@statewalker/core.app-runtime";
-import {
-  connectionOf,
-  isKind,
-  isPublic,
-  type Kind,
-  runtimeRoute,
-} from "@statewalker/core.app-runtime";
+import { AuthError, bearer, issueToken, verifyToken } from "../access/index.js";
+import type { AnyStub, EntryReply, Env } from "../index.js";
+import { connectionOf, isKind, isPublic, type Kind, runtimeRoute } from "../index.js";
 import { mcp } from "./mcp.js";
 import { attestedPeer } from "./peer.js";
 

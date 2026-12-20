@@ -64,7 +64,7 @@
     "@codemirror/state": "catalog:",
     "@codemirror/view": "catalog:",
     "@lezer/highlight": "catalog:",
-    "@statewalker/core.access": "workspace:^",
+    "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/core.kernel": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
     "@statewalker/system.workbench": "workspace:^",
@@ -73,7 +73,6 @@
     "@statewalker/webrun-files-rpc": "catalog:"
   },
   "devDependencies": {
-    "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/webrun-files-node": "catalog:",
     "@types/node": "catalog:",

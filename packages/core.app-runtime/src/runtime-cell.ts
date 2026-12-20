@@ -55,7 +55,7 @@
 //   - the access list: users and teams (a token names its user's teams) by role, owner "admin",
 //     editor "write", viewer "read"; a team may own the runtime;
 //   - path rules (`rules`, and each project declaration's own, relative to its root): hidden or
-//     read-only paths, compiled once per caller (@statewalker/core.access's `pathAccess`);
+//     read-only paths, compiled once per caller (@statewalker/core.app-runtime/access's `pathAccess`);
 //   - at the entry, a hidden URI in a call's arguments answers 404 (as a missing one), and every
 //     reply is redacted for the caller (`redact`: the safety net over what fragments return);
 //   - in the storage: the files commands reach a project's FilesApi for their caller through
@@ -67,26 +67,6 @@
 //     batched `access/check`;
 //   - consent (Allow / Ask / Block) per fragment, stored in this runtime only.
 
-import {
-  AuthError,
-  authorized,
-  authorizeProfileWrite,
-  covers,
-  type Facts,
-  type Level,
-  levelOf,
-  memberLevel,
-  type PathRule,
-  pathAccess,
-  type Role,
-  redact,
-  resourceOf,
-  revocationOf,
-  roleOf,
-  type Subject,
-  urisIn,
-  verifyToken,
-} from "@statewalker/core.access";
 import type {
   AccessApi,
   Adaptable,
@@ -148,6 +128,26 @@ import {
 import type { ViewRef } from "@statewalker/core.kernel/views";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
 import { A2UI_VERSION, actionStatusPath, PROFILE_KEY, sendFrame } from "@statewalker/webrun-views";
+import {
+  AuthError,
+  authorized,
+  authorizeProfileWrite,
+  covers,
+  type Facts,
+  type Level,
+  levelOf,
+  memberLevel,
+  type PathRule,
+  pathAccess,
+  type Role,
+  redact,
+  resourceOf,
+  revocationOf,
+  roleOf,
+  type Subject,
+  urisIn,
+  verifyToken,
+} from "./access/index.js";
 import type { Env } from "./env.js";
 import { filesBackends } from "./files-backends.js";
 import { cancelsJob, type JobCaller, JobIndex, JobSources, seesJob } from "./jobs.js";
@@ -408,7 +408,7 @@ export type Consent = "allow" | "ask" | "block";
 const CONSENTS: readonly Consent[] = ["allow", "ask", "block"];
 const MODES = ["hidden", "read", "write"];
 
-/** What a public method needs (@statewalker/core.access): its operation's name and level. */
+/** What a public method needs (@statewalker/core.app-runtime/access): its operation's name and level. */
 const NEEDS: Record<string, Level> = {
   attach: "read",
   card: "read",
@@ -1846,7 +1846,7 @@ export class RuntimeCell {
     if (this.#audit.length > 500) this.#audit.shift();
   }
 
-  /** The public API's one entry (core.edge): authorizes `method` for the token's user,
+  /** The public API's one entry (./edge): authorizes `method` for the token's user,
    * then runs it. A refusal is a reply, not an error: it keeps its status over RPC. */
   async entry(
     token: string,
@@ -2042,7 +2042,7 @@ export class RuntimeCell {
   }
 
   /** The default path rules of this runtime's fragments (`Fragment.rules`,
-   * statewalker/statewalker-root#858): under the owner's, only narrowing (core.access
+   * statewalker/statewalker-root#858): under the owner's, only narrowing (./access
    * `pathAccess`). */
   #defaults(config: RuntimeConfig = this.config): PathRule[] {
     return this.fragmentIds(config).flatMap((id) =>
@@ -2291,7 +2291,7 @@ export class RuntimeCell {
     return view.open();
   }
 
-  /** A resource's bytes and MIME type, for the content route (core.edge); undefined when
+  /** A resource's bytes and MIME type, for the content route (./edge); undefined when
    * it has none. */
   async readContent(uri: string) {
     await this.#ready();

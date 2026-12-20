@@ -7,7 +7,7 @@
 //   1. HTTPeers' own (`withAccess`, @statewalker/httpeers-access): a mesh membership token
 //      (`x-httpeers-token`, minted by the hub for that peer's id, bound to the transport's proven
 //      peer) with a role the rules let call the platform;
-//   2. the platform's (@statewalker/core.edge, then the runtime's authorizer): the token in
+//   2. the platform's (@statewalker/core.app-runtime/edge, then the runtime's authorizer): the token in
 //      `Authorization`, with the fact `peer(<proven peer id>)` added. A grant is the owner's token
 //      narrowed to one peer (`check if peer("…")`), so it is worth nothing off that machine.
 // The calling side (`peersFetch`): `/peers/<peerId>/<path>` goes to that peer as `/<path>`, with

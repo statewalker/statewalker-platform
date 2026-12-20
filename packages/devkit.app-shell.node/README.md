@@ -23,7 +23,7 @@ The tooling that builds, serves and tests an application on Node: it bundles an 
 
 - `@statewalker/core.kernel` (`Catalog`, fragments, `hostingHeaders`), `@statewalker/core.app-runtime` (connection paths and ports), `@statewalker/core.host.workerd` (`cloudflareConfig`).
 - `@statewalker/cellb` (its browser Worker bundling), `rolldown`.
-- For `./hosts`: `@statewalker/core.host.node`, `@statewalker/core.access`, `@statewalker/webrun-biscuit` (the gateway's key pair), `playwright-core`, `@aws-sdk/client-s3`; the application's own `workerd` and `wrangler`, resolved from its folder.
+- For `./hosts`: `@statewalker/core.host.node`, `@statewalker/core.app-runtime/access`, `@statewalker/webrun-biscuit` (the gateway's key pair), `playwright-core`, `@aws-sdk/client-s3`; the application's own `workerd` and `wrangler`, resolved from its folder.
 - Node with `node:sqlite`. Packages resolve from the application's `package.json`, not from here.
 
 ## Use
@@ -59,6 +59,6 @@ The hosts themselves run in every application's CI jobs, and `apps/files/tests/s
 <!-- layer:begin (pnpm run docs) -->
 **Tooling**, beside the layers: builds and runs applications on every host; never loaded by one.
 
-- Builds on: [`core.access`](../core.access), [`core.app-runtime`](../core.app-runtime), [`core.host.node`](../core.host.node), [`core.host.workerd`](../core.host.workerd), [`core.kernel`](../core.kernel).
+- Builds on: [`core.app-runtime`](../core.app-runtime), [`core.host.node`](../core.host.node), [`core.host.workerd`](../core.host.workerd), [`core.kernel`](../core.kernel).
 - Used by: [`apps/assistant`](../../apps/assistant), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes), [`apps/peershare`](../../apps/peershare), [`apps/processes`](../../apps/processes), [`apps/sandbox`](../../apps/sandbox), [`apps/template`](../../apps/template).
 <!-- layer:end -->

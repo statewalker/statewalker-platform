@@ -3,7 +3,7 @@
 // so the path rules for agents hold there too: a copy takes only what the agent sees, and a folder
 // holding an entry it may not change is neither moved nor removed.
 
-import { asAgent } from "@statewalker/core.access";
+import { asAgent } from "@statewalker/core.app-runtime/access";
 import { command, commandToken, defineFragment } from "@statewalker/core.kernel";
 import { expect, test } from "vitest";
 import { ProjectFiles, ReadFile, WriteFile } from "../src/api.js";

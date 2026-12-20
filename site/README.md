@@ -61,7 +61,7 @@ tsconfig.json          tsc over lib/: the samples the pages run compile against 
 
 The concept pages run the platform's own code in the page. `lib/tab-host.ts` runs the three
 Durable Object classes of `core.app-runtime` on CellB in the page (`createCellRuntime`), each with
-its SQLite database in memory (sqlite-wasm), and answers through the edge of `core.edge`: the
+its SQLite database in memory (sqlite-wasm), and answers through the edge of `core.app-runtime/edge`: the
 in-process Node host (`core.host.node`'s `localHost`) with sqlite-wasm in place of `node:sqlite`. The Why page greets
 through the Hello view, the JSON API and MCP; Architecture lists the objects awake around a sleep;
 Runs everywhere runs `apps/template/scripts/scenario.ts`, the scenario CI runs on six hosts,

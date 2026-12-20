@@ -5,7 +5,7 @@
 // Workflows on workerd's engine), driven through the runtime's command API at the edge, as a page
 // or an agent calls it. alice owns the runtime (an admin); bob and carol are editors.
 
-import { asAgent } from "@statewalker/core.access";
+import { asAgent } from "@statewalker/core.app-runtime/access";
 import { localHost } from "@statewalker/core.host.node";
 import { type Application, newCatalog } from "@statewalker/core.kernel";
 import l10n from "@statewalker/system.l10n";

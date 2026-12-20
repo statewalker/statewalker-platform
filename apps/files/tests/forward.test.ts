@@ -3,7 +3,7 @@
 // the envelope of the caller the runtime verified. Reading needs read on the runtime, anything
 // else write; the token never reaches the server half.
 
-import { attenuate } from "@statewalker/core.access";
+import { attenuate } from "@statewalker/core.app-runtime/access";
 import { localHost } from "@statewalker/core.host.node";
 import {
   command,

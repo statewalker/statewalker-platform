@@ -4,7 +4,7 @@
 // command reports and a version holding one is never rebuilt for that caller; refusals name nothing
 // hidden. An agent gets no more than its user.
 
-import { asAgent } from "@statewalker/core.access";
+import { asAgent } from "@statewalker/core.app-runtime/access";
 import { describe, expect, test } from "vitest";
 import {
   CompareVersions,

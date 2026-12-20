@@ -60,7 +60,7 @@ Shares a Project with another machine of an HTTPeers mesh and keeps both copies 
 ## Requires
 
 - `@statewalker/fragment.git` (its commands, run as the caller through `runtime.run`, and `./repo`), `@statewalker/system.files` (`ProjectFiles`, `ReadFile`), `@statewalker/system.peers` (`expose`, `unexpose`), `@statewalker/system.l10n` (`L10n`), the runtime's `Views`.
-- `@statewalker/core.access` (`attenuate`, `AuthError`), webrun-vcs (`@statewalker/vcs-commands`, `@statewalker/vcs-store-files`, `@statewalker/vcs-transport`).
+- `@statewalker/core.app-runtime/access` (`attenuate`, `AuthError`), webrun-vcs (`@statewalker/vcs-commands`, `@statewalker/vcs-store-files`, `@statewalker/vcs-transport`).
 - A host on a mesh (`./host`'s `joinMesh`): without one, `ShareProject` and `Join` are refused and the view says the device is on no mesh.
 
 ## Use
@@ -102,6 +102,6 @@ All on Node: `pnpm test`.
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.access`](../../packages/core.access), [`core.edge-peers`](../../packages/core.edge-peers), [`core.kernel`](../../packages/core.kernel), [`org.statewalker.git`](../org.statewalker.git), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.peers`](../system.peers).
+- Builds on: [`core.app-runtime`](../../packages/core.app-runtime), [`core.edge-peers`](../../packages/core.edge-peers), [`core.kernel`](../../packages/core.kernel), [`org.statewalker.git`](../org.statewalker.git), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.peers`](../system.peers).
 - Used by: [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync).
 <!-- layer:end -->

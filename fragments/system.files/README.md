@@ -97,7 +97,7 @@ The files of every application: reading and writing the storage behind each Moun
 
 ## Requires
 
-- `@statewalker/core.kernel` (`./a2ui`: surfaces; `./client`: `draftText`), `@statewalker/core.access` (path access).
+- `@statewalker/core.kernel` (`./a2ui`: surfaces; `./client`: `draftText`), `@statewalker/core.app-runtime/access` (path access).
 - `@statewalker/system.l10n` (`L10n`) and `@statewalker/system.workbench` (`Workbench`, for its dialogs); the runtime's `Settings` and `Views`.
 - `@statewalker/webrun-files`, `webrun-files-composite`, `webrun-files-rpc` (the storage, served from its instance); `@codemirror/*` and `@lezer/highlight` for the editor.
 - The storage backends come from the hosts (`node`, `opfs`, `local`) and from `system.s3`.
@@ -139,6 +139,6 @@ The operations in a whole application run in `apps/files/tests` (`editors.test.t
 <!-- layer:begin (pnpm run docs) -->
 **Core fragments**, layer 6 of 8: the fragments every application runs: files, explorer, workbench, languages, S3, peers.
 
-- Builds on: [`core.access`](../../packages/core.access), [`core.kernel`](../../packages/core.kernel), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Builds on: [`core.app-runtime`](../../packages/core.app-runtime), [`core.kernel`](../../packages/core.kernel), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`org.statewalker.build`](../org.statewalker.build), [`org.statewalker.build-astro`](../org.statewalker.build-astro), [`org.statewalker.build-bundle`](../org.statewalker.build-bundle), [`org.statewalker.build-modules`](../org.statewalker.build-modules), [`org.statewalker.build-notebooks`](../org.statewalker.build-notebooks), [`org.statewalker.doc-versions`](../org.statewalker.doc-versions), [`org.statewalker.file-sync`](../org.statewalker.file-sync), [`org.statewalker.git`](../org.statewalker.git), [`org.statewalker.image`](../org.statewalker.image), [`org.statewalker.javascript`](../org.statewalker.javascript), [`org.statewalker.markdown`](../org.statewalker.markdown), [`org.statewalker.notes`](../org.statewalker.notes), [`org.statewalker.pdf`](../org.statewalker.pdf), [`org.statewalker.portable-text`](../org.statewalker.portable-text), [`org.statewalker.preview`](../org.statewalker.preview), [`org.statewalker.search`](../org.statewalker.search), [`org.statewalker.typescript`](../org.statewalker.typescript), [`org.statewalker.wiki`](../org.statewalker.wiki), [`system.agents`](../system.agents), [`system.explorer`](../system.explorer), [`system.s3`](../system.s3), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes), [`apps/peershare`](../../apps/peershare), [`apps/sandbox`](../../apps/sandbox).
 <!-- layer:end -->

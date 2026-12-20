@@ -3,7 +3,7 @@
 // scope's `runtime.run` acts for it, so its access holds); the serve commands answer a share's
 // peer. Only the list is an agent's: it holds no grant.
 
-import { AuthError, attenuate } from "@statewalker/core.access";
+import { AuthError, attenuate } from "@statewalker/core.app-runtime/access";
 import { type CommandScope, command, menu } from "@statewalker/core.kernel";
 import {
   AddRemote,

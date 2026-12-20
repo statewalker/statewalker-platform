@@ -3,7 +3,7 @@
 // named by its name or its folder's URI, among those the caller sees; building and cleaning need
 // write access to its folder (the output is written there), reading only that the caller sees it.
 
-import { AuthError } from "@statewalker/core.access";
+import { AuthError } from "@statewalker/core.app-runtime/access";
 import {
   Access,
   type CommandScope,

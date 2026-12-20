@@ -8,7 +8,7 @@
 //
 // One operation at a time per document: they share its repository.
 
-import { AuthError } from "@statewalker/core.access";
+import { AuthError } from "@statewalker/core.app-runtime/access";
 import { Access, type CommandScope, type Resource, type Workspace } from "@statewalker/core.kernel";
 import { FileContent } from "@statewalker/system.files/api";
 import { type FilesApi, tryReadFile } from "@statewalker/webrun-files";

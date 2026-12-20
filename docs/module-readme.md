@@ -73,12 +73,12 @@ fragment and its languages.
 
 From the bottom up:
 
-1. **Model**: `core.kernel`, `core.access`. The fragment format, tokens, the registry, the
-   workspace, and rights. No host and no UI.
-2. **Runtime**: `core.app-runtime`. The app runtime's cells (Durable Objects), their RPC, and the
-   view hub.
-3. **Edge**: `core.edge`, `core.edge-peers`. The one HTTP entry of every host: tokens, the JSON
-   API, WebSockets, MCP, and HTTPeers.
+1. **Model**: `core.kernel`. The fragment format, the registry, the workspace, and the contracts
+   of rights. No host and no UI.
+2. **Runtime**: `core.app-runtime`. The app runtime's cells (Durable Objects), their RPC, the
+   view hub, tokens and the authorizer (`./access`), and the one HTTP entry of every host
+   (`./edge`: the JSON API, WebSockets, MCP).
+3. **Edge**: `core.edge-peers`. The edge across a peer mesh: HTTPeers.
 4. **Hosts**: `core.host.node`, `core.host.workerd`, `core.host.browser`. Where the runtime runs:
    in a Node process, on workerd, on Cloudflare and CellB, and in the browser.
 5. **Page**: `core.page.browser`, `ui.view.shadcn`, `core.workbench.view-shadcn`. The page's

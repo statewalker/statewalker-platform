@@ -3,7 +3,7 @@
 // the runtime's `Access` and the edge, its user does not; the owner's rule for agents grants it;
 // an agent never administers the runtime (no rule of its own, no share).
 
-import { asAgent } from "@statewalker/core.access";
+import { asAgent } from "@statewalker/core.app-runtime/access";
 import {
   Access,
   type Application,

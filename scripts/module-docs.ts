@@ -92,18 +92,18 @@ export function listModules(root: string): Module[] {
 export const LAYERS: { name: string; what: string; has: (m: Module) => boolean }[] = [
   {
     name: "Model",
-    what: "the fragment format, tokens, the registry, the workspace and rights; no host, no UI",
-    has: (m) => ["core.kernel", "core.access"].includes(m.folder),
+    what: "the fragment format, the registry, the workspace and the contracts of rights; no host, no UI",
+    has: (m) => m.folder === "core.kernel",
   },
   {
     name: "Runtime",
-    what: "the app runtime's cells (Durable Objects), their RPC and the view hub",
+    what: "the app runtime's cells (Durable Objects), their RPC, the view hub, tokens (./access) and the one HTTP entry (./edge)",
     has: (m) => m.folder === "core.app-runtime",
   },
   {
     name: "Edge",
-    what: "the one HTTP entry of every host: tokens, the JSON API, WebSockets, MCP, HTTPeers",
-    has: (m) => ["core.edge", "core.edge-peers"].includes(m.folder),
+    what: "the edge across a peer mesh: HTTPeers",
+    has: (m) => m.folder === "core.edge-peers",
   },
   {
     name: "Hosts",

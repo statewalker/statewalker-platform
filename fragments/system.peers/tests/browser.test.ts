@@ -1,6 +1,6 @@
 // The browser host on an HTTPeers mesh (statewalker/statewalker-platform#369), its node as a tab's
 // worker runs it (WebSockets to a relay, circuit relay between the tabs), here in Node against a
-// real circuit relay on the loopback. Each "tab" serves a Worker's edge (core.edge's `edge` over a
+// real circuit relay on the loopback. Each "tab" serves a Worker's edge (core.app-runtime/edge's `edge` over a
 // runtime namespace that echoes the peer it was given, without any peer argument): a call from
 // one tab reaches the other's runtime as the peer libp2p proved, through the attestation.
 
@@ -9,8 +9,8 @@ import { yamux } from "@chainsafe/libp2p-yamux";
 import { circuitRelayServer } from "@libp2p/circuit-relay-v2";
 import { identify } from "@libp2p/identify";
 import { webSockets } from "@libp2p/websockets";
-import { hex, issueToken } from "@statewalker/core.access";
-import { edge } from "@statewalker/core.edge";
+import { hex, issueToken } from "@statewalker/core.app-runtime/access";
+import { edge } from "@statewalker/core.app-runtime/edge";
 import { generateSigner, mintToken } from "@statewalker/httpeers-access/issuer";
 import { encodeKey, generateKey, peerIdOf } from "@statewalker/httpeers-libp2p";
 import { generateKeypair } from "@statewalker/webrun-biscuit";

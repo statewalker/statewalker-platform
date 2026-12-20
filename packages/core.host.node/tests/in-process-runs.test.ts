@@ -4,7 +4,7 @@
 // level, a narrowed token's own checks), every URI its arguments name readable, and its reply
 // without what the caller may not read.
 
-import { attenuate } from "@statewalker/core.access";
+import { attenuate } from "@statewalker/core.app-runtime/access";
 import {
   type Application,
   command,

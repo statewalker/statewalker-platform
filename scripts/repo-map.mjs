@@ -12,9 +12,7 @@ export const END = "<!-- repo-map:end -->";
 /** The core (ADR minimal-core, 1), in its order. */
 export const CORE = [
   "core.kernel",
-  "core.access",
   "core.app-runtime",
-  "core.edge",
   "core.host.node",
   "core.host.workerd",
   "core.host.browser",

@@ -15,7 +15,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
-import { asAgent, hex } from "@statewalker/core.access";
+import { asAgent, hex } from "@statewalker/core.app-runtime/access";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import { rolldown } from "rolldown";
 import { afterAll, beforeAll, expect, test } from "vitest";

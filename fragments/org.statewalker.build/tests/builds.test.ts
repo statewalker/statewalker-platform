@@ -3,7 +3,7 @@
 // and nothing else; problems come and go with the sources; the state is the builder instance's,
 // so a build resumes after the runtime sleeps; what each caller reads is what they see.
 
-import { redact } from "@statewalker/core.access";
+import { redact } from "@statewalker/core.app-runtime/access";
 import { ReadFile, StatFile } from "@statewalker/system.files/api";
 import { beforeEach, expect, test } from "vitest";
 import {

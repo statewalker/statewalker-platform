@@ -3,7 +3,7 @@
 // system.workbench which system.files requires), run in the Node host in one process and driven
 // through the runtime's command API at the edge, as a page or an agent calls it.
 
-import { asAgent } from "@statewalker/core.access";
+import { asAgent } from "@statewalker/core.app-runtime/access";
 import "@statewalker/core.host.node/backends";
 import { localHost } from "@statewalker/core.host.node";
 import {

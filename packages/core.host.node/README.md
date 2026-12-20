@@ -18,7 +18,7 @@ Runs an app runtime inside one Node process, for development servers, quick runs
 
 ## Requires
 
-- `@statewalker/core.app-runtime` (the cells), `@statewalker/core.edge` (its `fetch`), `@statewalker/core.kernel` (`Catalog`), `@statewalker/core.access` and `@statewalker/webrun-biscuit` (the gateway's keys).
+- `@statewalker/core.app-runtime` (the cells), `@statewalker/core.app-runtime/edge` (its `fetch`), `@statewalker/core.kernel` (`Catalog`), `@statewalker/core.app-runtime/access` and `@statewalker/webrun-biscuit` (the gateway's keys).
 - `@statewalker/cellb` (the Durable Objects' runtime, its node:sqlite storage and its Workflows engine), `@statewalker/webrun-files-mem` (the project's files CellB keeps), `@statewalker/db-sqlite-do` (the storage's type) and `@statewalker/webrun-files-node` (the `node` backend).
 - Node with `node:sqlite`.
 
@@ -62,6 +62,6 @@ Node, `pnpm test`; most of the applications' tests run on this host too.
 <!-- layer:begin (pnpm run docs) -->
 **Hosts**, layer 4 of 8: where the runtime runs: Node in process, workerd, Cloudflare and CellB, the browser.
 
-- Builds on: [`core.access`](../core.access), [`core.app-runtime`](../core.app-runtime), [`core.edge`](../core.edge), [`core.kernel`](../core.kernel).
+- Builds on: [`core.app-runtime`](../core.app-runtime), [`core.kernel`](../core.kernel).
 - Used by: [`devkit.app-shell.node`](../devkit.app-shell.node), [`apps/assistant`](../../apps/assistant), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes), [`apps/peershare`](../../apps/peershare), [`apps/processes`](../../apps/processes), [`apps/sandbox`](../../apps/sandbox), [`apps/template`](../../apps/template).
 <!-- layer:end -->

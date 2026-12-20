@@ -78,7 +78,7 @@ export interface Envelope {
 }
 
 /** A fragment's default path rule (statewalker/statewalker-root#858): `path` a resource URI or a
- * glob over URIs, as an owner's rule (core.access `PathRule`). A runtime holds the defaults of its
+ * glob over URIs, as an owner's rule (core.app-runtime/access `PathRule`). A runtime holds the defaults of its
  * fragments under its owner's rules: they only narrow, and an owner's rule of the same audience
  * (for agents, or not) that matches sets them aside. */
 export interface DefaultPathRule {

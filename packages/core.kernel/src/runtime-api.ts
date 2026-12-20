@@ -208,7 +208,7 @@ export interface AccessApi {
    * runtime guards. */
   assert(uri: string, need: "read" | "write", options: CallerOptions): void;
   /** Whether whoever may read something under `to` may read `from` too, for every member and
-   * agent under the runtime's path rules (core.access `covers`, conservative): what the runtime's
+   * agent under the runtime's path rules (core.app-runtime/access `covers`, conservative): what the runtime's
    * own work may copy from `from` into `to` (a build's output, statewalker/statewalker-root#859)
    * without showing it to more people. Absent where no runtime checks: everything is covered. */
   covers?(from: string, to: string): boolean;
