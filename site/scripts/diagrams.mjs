@@ -545,8 +545,9 @@ svg(
   const tab = (x) =>
     `<rect x="${x - 24}" y="111" width="48" height="18" rx="4" fill="url(#hatch)" stroke="${KINDS.runtime.stroke}" stroke-width="1.3"/>`;
   const adapter = (x, label, dashed) =>
-    `<rect x="${x - 56}" y="292" width="112" height="40" rx="10" fill="${KINDS.adapter.fill}" stroke="${KINDS.adapter.stroke}" stroke-width="1.4"${dashed ? ' stroke-dasharray="5 4"' : ""}/>` +
-    line(x, 317, label, { size: 12.5, weight: 650, fill: KINDS.adapter.label, anchor: "middle" });
+    `<rect x="${x - 62}" y="292" width="124" height="44" rx="10" fill="${KINDS.adapter.fill}" stroke="${KINDS.adapter.stroke}" stroke-width="1.4"${dashed ? ' stroke-dasharray="5 4"' : ""}/>` +
+    line(x, 311, label, { size: 12.5, weight: 650, fill: KINDS.adapter.label, anchor: "middle" }) +
+    line(x, 327, "adapters", { size: 11, fill: MUTED, anchor: "middle" });
   const object = (x, label, dashed) =>
     `<rect x="${x - 56}" y="392" width="112" height="48" rx="10" fill="${KINDS.server.fill}" stroke="${KINDS.server.stroke}" stroke-width="1.5"${dashed ? ' stroke-dasharray="5 4"' : ""}/>` +
     line(x, 413, label, { size: 12.5, weight: 650, fill: KINDS.server.label, anchor: "middle" }) +
@@ -644,6 +645,13 @@ svg(
       }),
       line(410, 254, "shared by every fragment", { size: 11.5, fill: MUTED, anchor: "middle" }),
       ...COLS.map((x, i) => adapter(x, NAMES[i], i === 4)),
+      `<rect x="232" y="273" width="356" height="16" rx="4" fill="${KINDS.runtime.fill}"/>`,
+      line(410, 285, "run-time adapters, provided by each fragment", {
+        size: 11.5,
+        weight: 600,
+        fill: KINDS.adapter.label,
+        anchor: "middle",
+      }),
       // RPC
       `<line x1="72" y1="368" x2="748" y2="368" stroke="#9aa3af" stroke-dasharray="2 4"/>`,
       tag(76, 372, "RPC", "start"),

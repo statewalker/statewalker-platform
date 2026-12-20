@@ -23,7 +23,7 @@ parts below are what makes that hold: one workspace per user and application, fr
 it at run time, each fragment's data in a Durable Object of its own, and the same code on every
 host.
 
-![What the platform gives: people reach the app runtime over A2UI and AI agents over MCP, through the same commands and views; the runtime holds your context (files, data, settings, members); each fragment adds a runtime adapter that calls its own Durable Object, with its own storage, over RPC; the same code runs in a browser tab, on a server, in a mesh of peers and on Cloudflare](diagrams/benefits.svg)
+![What the platform gives: people reach the app runtime over A2UI and AI agents over MCP, through the same commands and views; the runtime holds your context (files, data, settings, members); each fragment provides run-time adapters that call its own Durable Object, with its own storage, over RPC; the same code runs in a browser tab, on a server, in a mesh of peers and on Cloudflare](diagrams/benefits.svg)
 
 ## The parts at a glance
 

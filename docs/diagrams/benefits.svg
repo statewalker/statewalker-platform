@@ -50,16 +50,23 @@
 <text x="410" y="214" font-size="15" font-weight="700" fill="#1f2430" text-anchor="middle">Your context</text>
 <text x="410" y="236" font-size="12" font-weight="400" fill="#4b5563" text-anchor="middle">files · data · settings · members</text>
 <text x="410" y="254" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="middle">shared by every fragment</text>
-<rect x="74" y="292" width="112" height="40" rx="10" fill="#e3f5ef" stroke="#1a8263" stroke-width="1.4"/>
-<text x="130" y="317" font-size="12.5" font-weight="650" fill="#11664c" text-anchor="middle">Notes</text>
-<rect x="209" y="292" width="112" height="40" rx="10" fill="#e3f5ef" stroke="#1a8263" stroke-width="1.4"/>
-<text x="265" y="317" font-size="12.5" font-weight="650" fill="#11664c" text-anchor="middle">Wiki</text>
-<rect x="344" y="292" width="112" height="40" rx="10" fill="#e3f5ef" stroke="#1a8263" stroke-width="1.4"/>
-<text x="400" y="317" font-size="12.5" font-weight="650" fill="#11664c" text-anchor="middle">Build</text>
-<rect x="479" y="292" width="112" height="40" rx="10" fill="#e3f5ef" stroke="#1a8263" stroke-width="1.4"/>
-<text x="535" y="317" font-size="12.5" font-weight="650" fill="#11664c" text-anchor="middle">Todos</text>
-<rect x="614" y="292" width="112" height="40" rx="10" fill="#e3f5ef" stroke="#1a8263" stroke-width="1.4" stroke-dasharray="5 4"/>
-<text x="670" y="317" font-size="12.5" font-weight="650" fill="#11664c" text-anchor="middle">Your own</text>
+<rect x="68" y="292" width="124" height="44" rx="10" fill="#e3f5ef" stroke="#1a8263" stroke-width="1.4"/>
+<text x="130" y="311" font-size="12.5" font-weight="650" fill="#11664c" text-anchor="middle">Notes</text>
+<text x="130" y="327" font-size="11" font-weight="400" fill="#4b5563" text-anchor="middle">adapters</text>
+<rect x="203" y="292" width="124" height="44" rx="10" fill="#e3f5ef" stroke="#1a8263" stroke-width="1.4"/>
+<text x="265" y="311" font-size="12.5" font-weight="650" fill="#11664c" text-anchor="middle">Wiki</text>
+<text x="265" y="327" font-size="11" font-weight="400" fill="#4b5563" text-anchor="middle">adapters</text>
+<rect x="338" y="292" width="124" height="44" rx="10" fill="#e3f5ef" stroke="#1a8263" stroke-width="1.4"/>
+<text x="400" y="311" font-size="12.5" font-weight="650" fill="#11664c" text-anchor="middle">Build</text>
+<text x="400" y="327" font-size="11" font-weight="400" fill="#4b5563" text-anchor="middle">adapters</text>
+<rect x="473" y="292" width="124" height="44" rx="10" fill="#e3f5ef" stroke="#1a8263" stroke-width="1.4"/>
+<text x="535" y="311" font-size="12.5" font-weight="650" fill="#11664c" text-anchor="middle">Todos</text>
+<text x="535" y="327" font-size="11" font-weight="400" fill="#4b5563" text-anchor="middle">adapters</text>
+<rect x="608" y="292" width="124" height="44" rx="10" fill="#e3f5ef" stroke="#1a8263" stroke-width="1.4" stroke-dasharray="5 4"/>
+<text x="670" y="311" font-size="12.5" font-weight="650" fill="#11664c" text-anchor="middle">Your own</text>
+<text x="670" y="327" font-size="11" font-weight="400" fill="#4b5563" text-anchor="middle">adapters</text>
+<rect x="232" y="273" width="356" height="16" rx="4" fill="#f3effd"/>
+<text x="410" y="285" font-size="11.5" font-weight="600" fill="#11664c" text-anchor="middle">run-time adapters, provided by each fragment</text>
 <line x1="72" y1="368" x2="748" y2="368" stroke="#9aa3af" stroke-dasharray="2 4"/>
 <rect x="76" y="358" width="31.799999999999997" height="22" rx="4" fill="#ffffff" fill-opacity="0.94"/>
 <text x="82" y="372" font-size="12" font-weight="400" fill="#1f2430" text-anchor="start">RPC</text>
