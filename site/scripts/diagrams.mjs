@@ -639,7 +639,7 @@ const client = (x, y, w, h, name, title, sub) => {
       `<defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="${KINDS.runtime.fill}"/><line x1="0" y1="0" x2="0" y2="6" stroke="${KINDS.runtime.stroke}" stroke-width="1.4"/></pattern></defs>`,
       // clients
       client(150, 18, 240, 54, "users", "People", "in a browser tab"),
-      client(530, 18, 240, 54, "bot", "AI agents", "assistants, MCP clients"),
+      client(430, 18, 240, 54, "bot", "AI agents", "assistants, MCP clients"),
       arrow(
         [
           [270, 72],
@@ -704,7 +704,7 @@ const client = (x, y, w, h, name, title, sub) => {
       bracket(36, 120, 346, "APP RUNTIME", KINDS.runtime.stroke),
       bracket(48, 286, 500, "FRAGMENTS", KINDS.server.stroke),
       // benefits
-      note(45, "People and AI", "one command, one access", 770),
+      note(45, "People and AI", "one command, one access", 670),
       note(120, "Commands and views", "the same for both", 694),
       note(227, "Context stays", "features come to it", 570),
       note(314, "Run-time adapters", "added without a rebuild", 732),
