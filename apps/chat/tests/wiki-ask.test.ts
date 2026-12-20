@@ -1,14 +1,15 @@
 // The wiki's questions (statewalker/statewalker-platform#313; wiki.core's WikiQuery and snapshots,
 // wiki-viewer's answers and reports): a question is answered from the sections a search finds,
-// by the model provider (the model proxy) when the user set one, else by quoting them; only the
+// by the owner's model (system.agents' `Model`, statewalker/statewalker-root#944; here
+// statewalker-ai's scripted model over HTTP) when she set one up, else by quoting them; only the
 // citations that resolve to a section found are kept. Answers and reports are saved, frozen.
 
-import { createServer } from "node:http";
+import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { type ScriptedModel, scriptedModel } from "@statewalker/ai-environment/scripted-model";
 import { servePageFiles } from "@statewalker/core.app-runtime/page";
 import { localHost } from "@statewalker/core.host.node";
 import { vaultAgent } from "@statewalker/core.page.browser/vault";
-import { SetProviderKey } from "@statewalker/fragment.model-proxy/api";
 import {
   Ask,
   DeleteSnapshot,
@@ -17,6 +18,7 @@ import {
   RunReport,
   SaveAnswer,
 } from "@statewalker/fragment.wiki/api";
+import { SetProviderKey } from "@statewalker/system.agents/api";
 import { WriteFile } from "@statewalker/system.files/api";
 import { SetSetting } from "@statewalker/system.workbench/api";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
@@ -27,27 +29,34 @@ import { catalog } from "../catalog.ts";
 type Json = any;
 const RT = "alice/chat";
 const KEY = "not-a-real-provider-key";
-const ENDPOINT = "org.statewalker.model-proxy/endpoint";
+const SETTING = (key: string) => `system.agents/${key}`;
 
-const servers: { close(): void }[] = [];
+const servers: Server[] = [];
 afterEach(() => {
   for (const s of servers.splice(0)) s.close();
 });
 
-/** A provider speaking the session's step format; `answer` decides each reply. */
-async function provider(answer: (body: Json) => Json) {
-  const seen: Json[] = [];
+/** The scripted model at an OpenAI-compatible endpoint: `SAY <text>` answers the text. */
+async function provider(): Promise<{ base: string; model: ScriptedModel }> {
+  const model = scriptedModel();
   const server = createServer(async (req, res) => {
     const chunks: Buffer[] = [];
     for await (const c of req) chunks.push(c as Buffer);
-    const body = JSON.parse(Buffer.concat(chunks).toString() || "{}");
-    seen.push(body);
-    res.writeHead(200, { "content-type": "application/json" });
-    res.end(JSON.stringify(answer(body)));
+    const answer = await model.fetch(
+      new Request(`http://127.0.0.1${req.url}`, {
+        method: req.method,
+        headers: Object.entries(req.headers).flatMap(([k, v]) =>
+          typeof v === "string" ? [[k, v] as [string, string]] : [],
+        ),
+        body: chunks.length ? Buffer.concat(chunks) : undefined,
+      }),
+    );
+    res.writeHead(answer.status, Object.fromEntries(answer.headers));
+    res.end(Buffer.from(await answer.arrayBuffer()));
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   servers.push(server);
-  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/next`, seen };
+  return { base: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`, model };
 }
 
 async function setup() {
@@ -103,30 +112,35 @@ test("without a provider, an answer quotes the sections found, each cited", asyn
   expect(none.text).toMatch(/nothing/i);
 });
 
-test("with a provider, the model answers from the sections; a citation found nowhere is dropped", async () => {
-  const p = await provider(() => ({
-    text: "On disk [[/setup.md#vector-index]], not in the cloud [[/nope.md#x]].",
-  }));
+test("with the owner's model, it answers from the sections; a citation found nowhere is dropped", async () => {
+  const p = await provider();
   const { run } = await setup();
   await run(SetProviderKey, { key: KEY });
-  await run(SetSetting, { key: ENDPOINT, value: p.url, scope: "user" });
-  const answer = await run(Ask, {
-    question: "Where are embeddings persisted?",
-    wiki: "notes/guide",
-  });
+  for (const [key, value] of Object.entries({
+    provider: "openai",
+    endpoint: p.base,
+    model: "scripted-model",
+  }))
+    await run(SetSetting, { key: SETTING(key), value, scope: "user" });
+  const question =
+    "SAY On disk [[/setup.md#vector-index]], not in the cloud [[/nope.md#x]]. Where does the vector index persist embeddings?";
+  const answer = await run(Ask, { question, wiki: "notes/guide" });
   expect(answer.mode).toBe("model");
-  expect(answer.text).toBe("On disk [[/setup.md#vector-index]], not in the cloud.");
+  expect(answer.text).toBe(
+    "On disk [[/setup.md#vector-index]], not in the cloud. Where does the vector index persist embeddings?",
+  );
   expect(answer.citations.map((c: Json) => c.cite)).toEqual(["[[/setup.md#vector-index]]"]);
-  // the step: the sources as a system message, then the question; no tools
-  const step = p.seen[0];
-  expect(step.tools).toEqual([]);
-  expect(step.messages[0].role).toBe("system");
-  expect(step.messages[0].text).toContain("[[/setup.md#vector-index]]");
-  expect(step.messages[0].text).toContain("persists embeddings to disk");
-  expect(step.messages.at(-1)).toEqual({ role: "user", text: "Where are embeddings persisted?" });
-  // nothing found: the provider is not asked
+  // one request: the sources as the system prompt, then the question; no tools; the owner's key
+  expect(p.model.requests).toHaveLength(1);
+  const [sent] = p.model.requests;
+  expect(sent?.tools).toEqual([]);
+  expect(sent?.system).toContain("[[/setup.md#vector-index]]");
+  expect(sent?.system).toContain("persists embeddings to disk");
+  expect(sent?.messages.at(-1)?.text).toBe(question);
+  expect(sent?.authorization).toBe(`Bearer ${KEY}`);
+  // nothing found: the model is not asked
   await run(Ask, { question: "kubernetes" });
-  expect(p.seen).toHaveLength(1);
+  expect(p.model.requests).toHaveLength(1);
 });
 
 test("answers and reports are saved, frozen, listed, read and deleted; they survive a sleep", async () => {
