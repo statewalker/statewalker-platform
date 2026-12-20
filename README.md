@@ -8,6 +8,10 @@ The StateWalker platform: the fragment model, the app runtime, the platform's fr
 - **A README per module** in one template ([docs/module-readme.md](docs/module-readme.md)): what it is for, then Provides, Requires, Use (with an example), Test and Layer. A fragment's commands, views, menus, keys and settings, an application's fragments and hosts, and every module's layer are generated from the code (`pnpm run docs`); `tests/module-docs.test.ts` checks every README against the template and the code (statewalker/statewalker-root#895).
 - **No retired code.** The old line and the packages the platform model replaced are deleted; the published ones keep their versions on npm for outside projects (statewalker/statewalker-root#760), and `tests/retired.test.ts` keeps them gone. statewalker-fsm's engine is pinned in `vendor/statewalker-fsm` until its first release (statewalker/statewalker-root#785).
 
+![What the platform gives: people reach the app runtime over A2UI and AI agents over MCP, through the same commands and views; the app runtime, one Durable Object per user and app, holds your context (files, data, settings, members); each fragment provides run-time adapters that call its own Durable Object, with its own storage, over RPC; the same code runs in a browser tab, on a server, in a mesh of peers and on Cloudflare](docs/diagrams/benefits.svg)
+
+People and AI agents work in one app runtime, on one context; each fragment brings its run-time adapters and a Durable Object of its own. [docs/architecture.md](docs/architecture.md) describes every part and how they talk.
+
 Nothing in `packages/` renders UI or depends on React; `packages-react/` holds the React packages, and a fragment's React client half is its `client/` folder.
 
 ## The platform's modules

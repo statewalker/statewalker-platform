@@ -634,12 +634,12 @@ const client = (x, y, w, h, name, title, sub) => {
     960,
     584,
     "What the platform gives: people and AI agents work in one app runtime on one context; each fragment provides run-time adapters and keeps its data in a Durable Object of its own",
-    "People reach the app runtime over A2UI and AI agents over MCP, through the same commands and views. The app runtime holds the workspace, projects and resources, and the context: files, data, settings and members. Each fragment (notes, wiki, build, todos, or your own) provides run-time adapters, which call the fragment's own Durable Object over RPC; each Durable Object keeps its own storage: tables, documents, a build's graph. Fragments are added at run time, each one is isolated and scales on its own, and the same code runs in a browser tab, on a server, in a mesh of peers and on Cloudflare.",
+    "People reach the app runtime over A2UI and AI agents over MCP, through the same commands and views. The app runtime, one Durable Object per user and app, holds the workspace, projects and resources, and the context: files, data, settings and members. Each fragment (notes, wiki, build, todos, or your own) provides run-time adapters, which call the fragment's own Durable Object over RPC; each Durable Object keeps its own storage: tables, documents, a build's graph. Fragments are added at run time, each one is isolated and scales on its own, and the same code runs in a browser tab, on a server, in a mesh of peers and on Cloudflare.",
     [
       `<defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="${KINDS.runtime.fill}"/><line x1="0" y1="0" x2="0" y2="6" stroke="${KINDS.runtime.stroke}" stroke-width="1.4"/></pattern></defs>`,
       // clients
       client(150, 18, 240, 54, "users", "People", "in a browser tab"),
-      client(530, 18, 240, 54, "bot", "AI agents", "assistants, MCP clients"),
+      client(430, 18, 240, 54, "bot", "AI agents", "assistants, MCP clients"),
       arrow(
         [
           [270, 72],
@@ -650,12 +650,12 @@ const client = (x, y, w, h, name, title, sub) => {
       tag(278, 94, "A2UI", "start"),
       arrow(
         [
-          [650, 72],
-          [650, 108],
+          [550, 72],
+          [550, 108],
         ],
         { both: true },
       ),
-      tag(658, 94, "MCP", "start"),
+      tag(558, 94, "MCP", "start"),
       // the app runtime
       `<rect x="60" y="120" width="700" height="226" rx="14" fill="${KINDS.runtime.fill}" stroke="${KINDS.runtime.stroke}" stroke-width="1.6"/>`,
       // commands and views use the adapters
@@ -704,8 +704,9 @@ const client = (x, y, w, h, name, title, sub) => {
       bracket(36, 120, 346, "APP RUNTIME", KINDS.runtime.stroke),
       bracket(48, 286, 500, "FRAGMENTS", KINDS.server.stroke),
       // benefits
-      note(45, "People and AI", "one command, one access", 770),
+      note(45, "People and AI", "one command, one access", 670),
       note(120, "Commands and views", "the same for both", 694),
+      note(172, "A Durable Object", "one per user and app", 754),
       note(227, "Context stays", "features come to it", 570),
       note(314, "Run-time adapters", "added without a rebuild", 732),
       note(368, "RPC", "adapter to its object", 748),
