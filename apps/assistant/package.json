@@ -30,6 +30,7 @@
     "@statewalker/fragment.planner": "workspace:^",
     "@statewalker/fragment.tally": "workspace:^",
     "@statewalker/fragment.todos": "workspace:^",
+    "@statewalker/system.agents": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
     "@statewalker/system.l10n.l10n": "workspace:^",
     "@statewalker/system.workbench": "workspace:^",
@@ -38,6 +39,7 @@
   "devDependencies": {
     "@biomejs/biome": "catalog:",
     "@sqlite.org/sqlite-wasm": "catalog:",
+    "@statewalker/ai-environment": "catalog:",
     "@statewalker/webrun-files-mem": "catalog:",
     "@tailwindcss/cli": "catalog:",
     "@types/node": "catalog:platform",
@@ -46,6 +48,7 @@
     "playwright-core": "catalog:",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "wrangler": "catalog:"
   }
 }

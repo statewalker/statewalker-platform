@@ -494,6 +494,8 @@ interface Active {
   workspace: Workspace;
   /** fragment id -> its runtime half's listeners of its instance's events (`f.on`) */
   listeners: Map<string, Set<(event: unknown) => void>>;
+  /** fragment id -> its runtime half's answer to its objects' calls back (`f.answer`) */
+  answers: Map<string, (op: string, args: unknown[]) => unknown>;
   /** Its fragments' `start`s, run once it is the runtime's (`#activate`), and what stops them. */
   /** Each fragment's `start`, with the fragment it is. */
   starts: { fragment: string; start: () => (() => void) | undefined }[];
@@ -777,6 +779,13 @@ export class RuntimeCell {
       set.add(listener);
       return () => void set.delete(listener);
     };
+    const answers = new Map<string, (op: string, args: unknown[]) => unknown>();
+    const answer = (id: string) => (handler: (op: string, args: unknown[]) => unknown) => {
+      answers.set(id, handler);
+      return () => {
+        if (answers.get(id) === handler) answers.delete(id);
+      };
+    };
     const starts: Active["starts"] = [];
     for (const fragment of fragments) {
       const start = contribute(
@@ -785,6 +794,7 @@ export class RuntimeCell {
         this.#link(config.id, fragment.id),
         { workspace, runtime },
         listen(fragment.id),
+        answer(fragment.id),
       );
       if (start) starts.push({ fragment: fragment.id, start });
     }
@@ -797,7 +807,7 @@ export class RuntimeCell {
       void this.#hub?.then((hub) => hub.resourceChanged(uri));
       for (const send of this.#events.keys()) send({ type: "resource-changed", uri });
     });
-    return { registry, workspace, listeners, starts, stops: [] };
+    return { registry, workspace, listeners, answers, starts, stops: [] };
   }
 
   /** Assemble, then save: a configuration that does not fit is never stored. */
@@ -1297,6 +1307,17 @@ export class RuntimeCell {
       } catch (e) {
         console.error(`${fragmentId}: an instance event's listener failed:`, e);
       }
+  }
+
+  /** A call back from a Durable Object class of fragment `fragmentId` (`bindings.objects`,
+   * statewalker/statewalker-root#942): its runtime half's answer (`f.answer`), in the workspace
+   * assembled now. Internal: only the Worker's own objects reach it. */
+  async objectCall(fragmentId: string, op: string, args: unknown[] = []) {
+    await this.#ready();
+    this.#ws; // assembled: its answers registered
+    const handler = this.#active?.answers.get(fragmentId);
+    if (!handler) throw new Error(`${fragmentId} answers no calls back here`);
+    return await handler(String(op), Array.isArray(args) ? args : []);
   }
 
   // ---- jobs (statewalker/statewalker-root#880; jobs.ts) ------------------------------------------

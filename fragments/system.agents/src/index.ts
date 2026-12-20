@@ -25,6 +25,7 @@ import {
   SetProviderKey,
   VAULT_KEY,
 } from "./api.js";
+import { answers } from "./host.js";
 import { type Link, type Settings, server } from "./server.js";
 
 const GROUP = `${ID}/model`;
@@ -53,64 +54,70 @@ export default defineFragment({
     })),
   },
   server,
-  contributes: (f: Link) => [
-    provide(Agents, { level: "workspace", create: (workspace) => agents(workspace, f) }),
-    command(
-      GetAgentsStatus,
-      async ({ workspace }) => workspace.require(Agents).status(),
-      "Agents Status",
-    ),
-    command(
-      SetProviderKey,
-      async (scope, { key }) => {
-        const value = String(key ?? "").trim();
-        if (!value) throw new Error("No key given");
-        await scope.workspace.require(Vault).put(VAULT_KEY, value, { caller: scope.caller });
-        return { ok: true as const };
-      },
-      "Set the Model Provider Key…",
-    ),
-    command(
-      ClearProviderKey,
-      async (scope) => {
-        await scope.workspace.require(Vault).remove(VAULT_KEY, { caller: scope.caller });
-        return { ok: true as const };
-      },
-      "Forget the Model Provider Key",
-    ),
-    settingsGroup({ id: GROUP, title: "Agents' model", order: 41 }),
-    // the provider, its endpoint and model are the owner's alone (their profile, the user scope):
-    // where the owner's key goes is never a setting an editor of the runtime may write
-    setting<Settings>({
-      key: "provider",
-      group: GROUP,
-      title: "Provider",
-      description: "What the endpoint speaks; read from the owner's own settings only",
-      type: "choice",
-      choices: [
-        { value: "", label: "None" },
-        { value: "anthropic", label: "Claude API (Anthropic Messages)" },
-        { value: "openai", label: "OpenAI-compatible chat completions" },
-      ],
-      order: 1,
-    }),
-    setting<Settings>({
-      key: "endpoint",
-      group: GROUP,
-      title: "Endpoint",
-      description:
-        "The provider's base URL: https://api.anthropic.com for the Claude API, https://api.openai.com/v1 for OpenAI when empty. Read from the owner's own settings only",
-      type: "string",
-      order: 2,
-    }),
-    setting<Settings>({
-      key: "model",
-      group: GROUP,
-      title: "Model",
-      description:
-        "The model the provider runs (claude-opus-5-5 for the Claude API when empty; required for OpenAI-compatible). Read from the owner's own settings only",
-      type: "string",
-      order: 3,
-    }),
-  ],
+  contributes: (f: Link) => {
+    // the harness's objects' calls back, answered here in the runtime (host.ts)
+    f.answer(answers);
+    return contributions(f);
+  },
 });
+
+const contributions = (f: Link) => [
+  provide(Agents, { level: "workspace", create: (workspace) => agents(workspace, f) }),
+  command(
+    GetAgentsStatus,
+    async ({ workspace }) => workspace.require(Agents).status(),
+    "Agents Status",
+  ),
+  command(
+    SetProviderKey,
+    async (scope, { key }) => {
+      const value = String(key ?? "").trim();
+      if (!value) throw new Error("No key given");
+      await scope.workspace.require(Vault).put(VAULT_KEY, value, { caller: scope.caller });
+      return { ok: true as const };
+    },
+    "Set the Model Provider Key…",
+  ),
+  command(
+    ClearProviderKey,
+    async (scope) => {
+      await scope.workspace.require(Vault).remove(VAULT_KEY, { caller: scope.caller });
+      return { ok: true as const };
+    },
+    "Forget the Model Provider Key",
+  ),
+  settingsGroup({ id: GROUP, title: "Agents' model", order: 41 }),
+  // the provider, its endpoint and model are the owner's alone (their profile, the user scope):
+  // where the owner's key goes is never a setting an editor of the runtime may write
+  setting<Settings>({
+    key: "provider",
+    group: GROUP,
+    title: "Provider",
+    description: "What the endpoint speaks; read from the owner's own settings only",
+    type: "choice",
+    choices: [
+      { value: "", label: "None" },
+      { value: "anthropic", label: "Claude API (Anthropic Messages)" },
+      { value: "openai", label: "OpenAI-compatible chat completions" },
+    ],
+    order: 1,
+  }),
+  setting<Settings>({
+    key: "endpoint",
+    group: GROUP,
+    title: "Endpoint",
+    description:
+      "The provider's base URL: https://api.anthropic.com for the Claude API, https://api.openai.com/v1 for OpenAI when empty. Read from the owner's own settings only",
+    type: "string",
+    order: 2,
+  }),
+  setting<Settings>({
+    key: "model",
+    group: GROUP,
+    title: "Model",
+    description:
+      "The model the provider runs (claude-opus-5-5 for the Claude API when empty; required for OpenAI-compatible). Read from the owner's own settings only",
+    type: "string",
+    order: 3,
+  }),
+];

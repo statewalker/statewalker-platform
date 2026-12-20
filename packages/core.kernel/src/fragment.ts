@@ -242,6 +242,10 @@ export interface ServerContext {
    * `f.on` (`FragmentLink`). For what the instance learns by itself, between calls (a watcher of
    * its storage). Cloneable; delivered at most once, never to another runtime. */
   emit(event: unknown): void;
+  /** Asks the app runtime that called: its runtime half's answer (`f.answer`, the runtime's
+   * internal `objectCall`), as the fragment's Durable Object classes ask it
+   * (statewalker/statewalker-root#942). Arguments and answer are cloneable. */
+  ask(op: string, args?: unknown[]): Promise<unknown>;
   /** Watches a storage the host opened (`files(spec)`) for changes made outside the runtime: the
    * host's watcher for its backend (`fs.watch` on Node, `FileSystemObserver` in a browser) calls
    * `onChange` with the changed paths ("/docs/a.md"), batched. Undefined when the host has no
@@ -332,6 +336,12 @@ export interface FragmentLink<S = ServerMethods, St extends SettingValues = Sett
   /** Hears the events the fragment's instance sends (`ServerContext.emit`) while this runtime is
    * assembled; returns the function that stops it. */
   on(listener: (event: unknown) => void): () => void;
+  /** Answers the calls back of the fragment's Durable Object classes (`bindings.objects`,
+   * statewalker/statewalker-root#942): an object of the fragment, in its own Durable Object, calls
+   * the app runtime `objectCall(fragment, op, args)` (the runtime's internal method), which runs
+   * `handler` here, in the runtime, while it is assembled. One handler per fragment, the last one
+   * set; returns the function that withdraws it. */
+  answer(handler: (op: string, args: unknown[]) => unknown): () => void;
 }
 
 /** The job a runtime step serves (`Fragment.steps`): its id, and who started it ("" for the
@@ -781,6 +791,8 @@ export function contribute(
   scope: CommandScope,
   /** Where the instance's events reach the fragment's listeners (`f.on`); none: never. */
   listen: (listener: (event: unknown) => void) => () => void = () => () => {},
+  /** Where the fragment's objects' calls back reach its handler (`f.answer`); none: never. */
+  answer: (handler: (op: string, args: unknown[]) => unknown) => () => void = () => () => {},
 ): (() => (() => void) | undefined) | undefined {
   const remote = (caller?: string, key?: string) =>
     new Proxy({} as Remote<ServerMethods>, {
@@ -803,6 +815,7 @@ export function contribute(
     },
     setting: (handle, key) => handle.require(Settings).get(`${fragment.id}/${key}`),
     on: listen,
+    answer,
   };
   const contributions = fragment.contributes?.(f) ?? [];
   if (fragment.assets?.length) {
@@ -962,6 +975,7 @@ export function providedIds(fragment: AnyFragment): string[] {
     instance: () => ({ server, for: () => ({ server }) }),
     setting: unused,
     on: () => () => {},
+    answer: () => () => {},
   };
   return (fragment.contributes?.(f) ?? []).flatMap((c) =>
     c.kind === "adapter" || c.kind === "command" ? [c.id] : [],

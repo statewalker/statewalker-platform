@@ -3,7 +3,8 @@
 // on Node the application's Worker holds statewalker-ai's harness, and a member's turn runs on the
 // owner's model, here the scripted model served by this test over HTTP as an OpenAI-compatible
 // endpoint: its answers follow the commands in the message (`CALL <tool> <args>`, else "OK").
-// On plain Node no Worker runs: the status says "unavailable" and so does a send.
+// On plain Node no Worker runs: the status says "unavailable", and the assistant answers with its
+// fake model.
 
 import type { Server } from "node:http";
 import { type ScriptedModel, scriptedModel } from "@statewalker/ai-environment/scripted-model";
@@ -72,8 +73,12 @@ test("CellB on Node: a member talks to the agent on the owner's model and key", 
     }))
       await run(bob, SetSetting, { key: SETTING(key), value, scope: "workspace" });
     expect((await run(alice, GetAgentsStatus)).configured).toBe(false);
-    await expect(run(alice, Send, { text: "hello" })).rejects.toThrow(/not chosen a model/);
+    // with no model chosen the assistant does not use the harness: its own model answers (until
+    // statewalker/statewalker-root#945), and nothing reaches the endpoint the editor named
+    const unset = (await run(alice, Send, { text: "hello" })).events as { text?: string }[];
+    expect(unset.at(-1)?.text).toMatch(/fake model/);
     expect(stolen.seen).toBe(0);
+    await run(alice, ClearSession);
 
     // the key goes to alice's vault, sealed by a page holding her password; her own settings
     await ownerModel(h, RT, endpoint.base);
@@ -151,7 +156,7 @@ test("CellB on Node: a member talks to the agent on the owner's model and key", 
   });
 }, 600_000);
 
-test("plain Node runs no harness: the status and a send say unavailable", async () => {
+test("plain Node runs no harness: the status says unavailable; the assistant's fake model answers", async () => {
   await runOnHost(app, "node", async (h) => {
     await h.api("runtime", RT, "create", { id: RT, owner: "alice", application: agentsApp.id });
     const alice = as(h, "alice");
@@ -159,6 +164,8 @@ test("plain Node runs no harness: the status and a send say unavailable", async 
       available: false,
       reason: expect.stringMatching(/unavailable/),
     });
-    await expect(alice("run", Send.id, { text: "hello" })).rejects.toThrow(/unavailable/);
+    // until the fake model retires (statewalker/statewalker-root#945)
+    const { events } = await alice("run", Send.id, { text: "hello" });
+    expect(texts(events).at(-1)).toMatch(/fake model/);
   });
 }, 300_000);

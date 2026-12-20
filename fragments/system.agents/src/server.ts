@@ -5,7 +5,7 @@
 // binds no class (plain Node) the instance says so. It also keeps each member's current session id.
 
 import { defineServer, type FragmentLink } from "@statewalker/core.kernel";
-import { registry } from "./host.js";
+import { ASK, registry } from "./host.js";
 import { harnessEnv } from "./vars.js";
 
 /** One harness request: a path under /v1, a member's token, a JSON body. */
@@ -25,7 +25,7 @@ const sessionKey = (user: string) => `session/${user}`;
 export const server = defineServer({
   /** Whether this host runs the harness: its classes bound, its Worker module loaded. */
   available: ({ objects }): boolean => !!objects && !!registry().harness,
-  async harness({ objects }, call: HarnessCall): Promise<HarnessAnswer> {
+  async harness({ objects, ask }, call: HarnessCall): Promise<HarnessAnswer> {
     const fetch = registry().harness;
     if (!objects || !fetch) return { status: 0, body: { error: "unavailable" } };
     const response = await fetch(
@@ -37,7 +37,8 @@ export const server = defineServer({
         },
         body: call.body === undefined ? undefined : JSON.stringify(call.body),
       }),
-      harnessEnv(objects),
+      // the harness's fetch asks the runtime through this instance (host.ts `remoteHost`)
+      { ...harnessEnv(objects), [ASK]: ask },
     );
     const text = await response.text();
     let body: unknown = text;

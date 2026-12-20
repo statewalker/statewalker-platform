@@ -49,6 +49,7 @@
     "@statewalker/fragment.search.l10n": "workspace:^",
     "@statewalker/fragment.typescript": "workspace:^",
     "@statewalker/fragment.typescript.l10n": "workspace:^",
+    "@statewalker/system.agents": "workspace:^",
     "@statewalker/system.explorer": "workspace:^",
     "@statewalker/system.explorer.l10n": "workspace:^",
     "@statewalker/system.files": "workspace:^",
@@ -62,6 +63,8 @@
   "devDependencies": {
     "@biomejs/biome": "catalog:",
     "@sqlite.org/sqlite-wasm": "catalog:",
+    "@statewalker/ai-environment": "catalog:",
+    "@statewalker/core.page.browser": "workspace:^",
     "@tailwindcss/cli": "catalog:",
     "@types/node": "catalog:platform",
     "@types/react": "catalog:",
@@ -71,6 +74,7 @@
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
     "typescript-js": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "wrangler": "catalog:"
   }
 }

@@ -9,7 +9,7 @@ provider the user configured, with the key kept in the user's vault.
 <!-- provides:begin (pnpm run docs) -->
 **Application** `org.statewalker.app.assistant`, "Assistant", version 1.0.0.
 
-**Fragments:** [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`org.statewalker.todos`](../../fragments/org.statewalker.todos), [`org.statewalker.tally`](../../fragments/org.statewalker.tally), [`org.statewalker.assistant`](../../fragments/org.statewalker.assistant), [`org.statewalker.model-proxy`](../../fragments/org.statewalker.model-proxy), [`org.statewalker.planner`](../../fragments/org.statewalker.planner).
+**Fragments:** [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench), [`org.statewalker.todos`](../../fragments/org.statewalker.todos), [`org.statewalker.tally`](../../fragments/org.statewalker.tally), [`system.agents`](../../fragments/system.agents), [`org.statewalker.assistant`](../../fragments/org.statewalker.assistant), [`org.statewalker.model-proxy`](../../fragments/org.statewalker.model-proxy), [`org.statewalker.planner`](../../fragments/org.statewalker.planner).
 
 **Opens on:** `org.statewalker.assistant/show`, `org.statewalker.todos/show` (aside), `org.statewalker.tally/show` (aside).
 
@@ -24,7 +24,10 @@ provider the user configured, with the key kept in the user's vault.
   each member has their own sessions; a session's tools are the commands exposed to agents,
   reads run at once, writes ask the user, and a blocked level never asks. An agent can ask the
   user a question.
-- The model provider ([`org.statewalker.model-proxy`](../../fragments/org.statewalker.model-proxy)):
+- Agents on statewalker-ai's harness ([`system.agents`](../../fragments/system.agents)): on every
+  host but plain Node, a member's turn runs on the harness, under the owner's model and the key
+  in her vault, with the same tools, policy and approvals.
+- The model provider ([`org.statewalker.model-proxy`](../../fragments/org.statewalker.model-proxy)), where no harness runs:
   without a key and an endpoint, sessions run on a fake model; with both, each step goes to the
   provider with the owner's key, which no event carries.
 - An agent plugin ([`org.statewalker.planner`](../../fragments/org.statewalker.planner)): its
@@ -45,9 +48,12 @@ the chat, is in front.
 - The workspace packages it imports, built first: `pnpm --filter "@statewalker/assistant.app^..." run build`.
 - Chromium for `node scripts/run.ts browser` and `screenshots`:
   `pnpm exec playwright-core install chromium`.
-- No model key: without one, sessions run on the fake model. To use a real provider, set the
-  `org.statewalker.model-proxy/endpoint` setting and run `org.statewalker.model-proxy/set-key`,
-  which keeps the key in the user's vault.
+- No model key: without one, sessions on plain Node run on the fake model. To use a real
+  provider there, set the `org.statewalker.model-proxy/endpoint` setting and run
+  `org.statewalker.model-proxy/set-key`, which keeps the key in the user's vault. On the other
+  hosts the owner sets `system.agents`' `provider`, `endpoint` and `model` and runs
+  `system.agents/set-provider-key`.
+- `wrangler` (a dev dependency) for the Cloudflare host of `tests/agents.test.ts`.
 
 ## Use
 
@@ -77,6 +83,11 @@ pnpm screenshots                 # its views into tests/screenshots/
   with both, each step goes to the provider with the key from the vault, which no event carries;
   an editor can neither redirect the owner's key nor loosen the owner's policy.
 - `tests/build.test.ts`: the build makes the Worker for each host and the page.
+- `tests/agents.test.ts`, on CellB on Node and on Bun, workerd, Cloudflare (`wrangler dev`) and
+  CellB in a page: CellB on Node and workerd as it is, the others in CI's `apps` matrix
+  (`AGENTS_HOSTS` names the hosts): a member's turn on the harness, on statewalker-ai's
+  scripted model with the owner's key from her vault; a read tool runs; a write asks alice in a
+  dialog and runs once she allows it.
 
 These run on Node (the in-process host) in the `ci` job, with every package. Each of its
 fragments is also tested through its commands on a test application of its own, in its
@@ -91,7 +102,7 @@ width, the chat in front.
 <!-- layer:begin (pnpm run docs) -->
 **Applications**, layer 8 of 8: configurations of fragments, each with its hosts, its page and its tests.
 
-- Builds on: [`core.app-runtime`](../../packages/core.app-runtime), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.kernel`](../../packages/core.kernel), [`core.page.browser`](../../packages/core.page.browser), [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`devkit.app-shell.node`](../../packages/devkit.app-shell.node), [`org.statewalker.assistant`](../../fragments/org.statewalker.assistant), [`org.statewalker.model-proxy`](../../fragments/org.statewalker.model-proxy), [`org.statewalker.planner`](../../fragments/org.statewalker.planner), [`org.statewalker.tally`](../../fragments/org.statewalker.tally), [`org.statewalker.todos`](../../fragments/org.statewalker.todos), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench).
+- Builds on: [`core.app-runtime`](../../packages/core.app-runtime), [`core.host.browser`](../../packages/core.host.browser), [`core.host.node`](../../packages/core.host.node), [`core.host.workerd`](../../packages/core.host.workerd), [`core.kernel`](../../packages/core.kernel), [`core.page.browser`](../../packages/core.page.browser), [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`devkit.app-shell.node`](../../packages/devkit.app-shell.node), [`org.statewalker.assistant`](../../fragments/org.statewalker.assistant), [`org.statewalker.model-proxy`](../../fragments/org.statewalker.model-proxy), [`org.statewalker.planner`](../../fragments/org.statewalker.planner), [`org.statewalker.tally`](../../fragments/org.statewalker.tally), [`org.statewalker.todos`](../../fragments/org.statewalker.todos), [`system.agents`](../../fragments/system.agents), [`system.l10n`](../../fragments/system.l10n), [`system.workbench`](../../fragments/system.workbench).
 - Used by: nothing.
 <!-- layer:end -->
 
