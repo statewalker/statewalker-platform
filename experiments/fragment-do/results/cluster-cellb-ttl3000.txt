@@ -1,0 +1,57 @@
+# FragmentDO on a cellb cluster of 3 nodes over RustFS (2026-12-20T15:55:44.490Z)
+nodes: n0-cellb :8821, n1-cellb :8822, n2-cellb :8823; all up in 1239 ms; bucket s3://cells/cellb-1797782144488
+the fragment installed, bumped once through each node: counts 1, 2, 3
+
+the runtime's fragment, after a call through each node:
+| node | state | objects | code ids | memory (MB) |
+|---|---|---|---|---|
+| n0-cellb | up | 1 | 1 | 341 |
+| n1-cellb | up | 0 | 0 | 131 |
+| n2-cellb | up | 0 | 0 | 135 |
+60 keyed pairs of one code, round-robin over the nodes: 60/60 ok in 4.74 s, batch p50 3584 ms, p99 3674 ms
+4 pairs of 4 codes, round-robin: 4/4 ok in 0.42 s, batch p50 393 ms, p99 415 ms
+
+where the objects run:
+| node | state | objects | code ids | memory (MB) |
+|---|---|---|---|---|
+| n0-cellb | up | 24 | 5 | 523 |
+| n1-cellb | up | 20 | 1 | 214 |
+| n2-cellb | up | 20 | 1 | 224 |
+
+installed 2 fragments in 213 ms (0 retries while the runtime had not restarted on the new version)
+
+2 fragments installed in one runtime, each called through its command, entering round-robin: 2/2 ok in 263 ms
+the runtime object runs on n0-cellb
+
+where one runtime's fragments run (called through the runtime):
+| node | state | objects | code ids | memory (MB) |
+|---|---|---|---|---|
+| n0-cellb | up | 2 | 2 | 620 |
+| n1-cellb | up | 0 | 0 | 214 |
+| n2-cellb | up | 0 | 0 | 224 |
+
+n2-cellb stopped (SIGTERM) in 250 ms: {"code":0,"signal":null}
+every keyed pair again, on the nodes left: 60/60 ok in 1.21 s, batch p50 117 ms, p99 855 ms
+k0 after the move: {"count":1,"alarms":0,"version":"1.0.0","variant":"v0","key":"k0"} (its count was 1)
+
+where the objects run after the node left:
+| node | state | objects | code ids | memory (MB) |
+|---|---|---|---|---|
+| n0-cellb | up | 44 | 5 | 561 |
+| n1-cellb | up | 20 | 1 | 230 |
+| n2-cellb | gone {"code":0,"signal":null} | 0 | 0 | 0 |
+
+n1-cellb killed (SIGKILL)
+every keyed pair again, after the kill: 40/60 ok in 0.58 s, batch p50 263 ms, p99 404 ms; 20 failed, first: The Durable Object owner is currently unreachable
+  retry: 40/60 ok in 0.21 s, batch p50 85 ms, p99 138 ms; 20 failed, first: The Durable Object owner is currently unreachable
+  retry: 60/60 ok in 1.3 s, batch p50 311 ms, p99 994 ms
+every pair answers again 6104 ms after the kill
+
+where the objects run after the kill:
+| node | state | objects | code ids | memory (MB) |
+|---|---|---|---|---|
+| n0-cellb | up | 60 | 1 | 578 |
+| n1-cellb | gone {"code":null,"signal":"SIGKILL"} | 0 | 0 | 0 |
+| n2-cellb | gone {"code":0,"signal":null} | 0 | 0 | 0 |
+
+DONE

@@ -1,0 +1,34 @@
+{
+  "fencing": {
+    "zombieFencedOthers": 0,
+    "rounds": [
+      "SIGKILL n3 (led 6)",
+      "SIGSTOP n4 4 s then SIGCONT (led 8; after resume: exited 75; peers it fenced: 0)",
+      "SIGKILL n0 (led 14)",
+      "SIGSTOP n1 4 s then SIGCONT (led 8; after resume: exited 75; peers it fenced: 0)",
+      "SIGKILL n5 (led 8)",
+      "SIGSTOP n7 4 s then SIGCONT (led 16; after resume: exited 75; peers it fenced: 0)",
+      "SIGKILL n9 (led 13)",
+      "SIGSTOP n10 4 s then SIGCONT (led 16; after resume: exited 75; peers it fenced: 0)",
+      "SIGKILL n2 (led 9)",
+      "SIGSTOP n8 4 s then SIGCONT (led 3; after resume: exited 75; peers it fenced: 0)",
+      "SIGKILL n6 (led 12)",
+      "SIGSTOP n12 4 s then SIGCONT (led 10; after resume: exited 75; peers it fenced: 0)",
+      "SIGKILL n15 (led 5)",
+      "SIGSTOP n16 4 s then SIGCONT (led 11; after resume: exited 75; peers it fenced: 0)",
+      "SIGKILL n17 (led 8)",
+      "SIGSTOP n11 4 s then SIGCONT (led 11; after resume: exited 75; peers it fenced: 0)"
+    ],
+    "ops": 8716,
+    "adapterErrors": 0,
+    "firstError": null,
+    "zombieAcked": 7,
+    "zombieRefused": 62,
+    "verify": {
+      "checked": 5821,
+      "lost": 0,
+      "dups": 0,
+      "lostSamples": []
+    }
+  }
+}

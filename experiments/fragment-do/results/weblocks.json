@@ -1,0 +1,31 @@
+{
+  "tab closed": {
+    "held": 1,
+    "granted": true,
+    "firstMs": 9,
+    "lastMs": 9
+  },
+  "tab closed, 1000 object locks": {
+    "held": 1000,
+    "granted": true,
+    "firstMs": 18,
+    "lastMs": 51
+  },
+  "tab navigated away": {
+    "held": 1,
+    "granted": true,
+    "firstMs": 5,
+    "lastMs": 5
+  },
+  "worker": {
+    "granted": true,
+    "firstMs": 1,
+    "lastMs": 4
+  },
+  "crossOrigin": {
+    "grantedAtOnce": 1
+  },
+  "crash": {
+    "adapter": "crashed with the host"
+  }
+}
