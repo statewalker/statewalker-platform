@@ -17,11 +17,25 @@
 </pattern>
 </defs>
 <rect x="150" y="18" width="240" height="54" rx="10" fill="#e8f0fe" stroke="#3367d6" stroke-width="1.5"/>
-<text x="164" y="42" font-size="14" font-weight="650" fill="#1d4fb8" text-anchor="start">People</text>
-<text x="164" y="62" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">in a browser tab</text>
+<g transform="translate(166 30) scale(1.25)" fill="none" stroke="#3367d6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+<path d="M16 3.128a4 4 0 0 1 0 7.744"/>
+<path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
+<circle cx="9" cy="7" r="4"/>
+</g>
+<text x="210" y="42" font-size="14" font-weight="650" fill="#1d4fb8" text-anchor="start">People</text>
+<text x="210" y="60" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">in a browser tab</text>
 <rect x="530" y="18" width="240" height="54" rx="10" fill="#e8f0fe" stroke="#3367d6" stroke-width="1.5"/>
-<text x="544" y="42" font-size="14" font-weight="650" fill="#1d4fb8" text-anchor="start">AI agents</text>
-<text x="544" y="62" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">assistants, MCP clients</text>
+<g transform="translate(546 30) scale(1.25)" fill="none" stroke="#3367d6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 8V4H8"/>
+<rect width="16" height="12" x="4" y="8" rx="2"/>
+<path d="M2 14h2"/>
+<path d="M20 14h2"/>
+<path d="M15 13v2"/>
+<path d="M9 13v2"/>
+</g>
+<text x="590" y="42" font-size="14" font-weight="650" fill="#1d4fb8" text-anchor="start">AI agents</text>
+<text x="590" y="60" font-size="12.5" font-weight="400" fill="#4b5563" text-anchor="start">assistants, MCP clients</text>
 <path d="M270 72 L270 108" fill="none" stroke="#1f2430" stroke-width="1.6" marker-end="url(#a)" marker-start="url(#as)"/>
 <rect x="278" y="80" width="38.4" height="22" rx="4" fill="#ffffff" fill-opacity="0.94"/>
 <text x="284" y="94" font-size="12" font-weight="400" fill="#1f2430" text-anchor="start">A2UI</text>
@@ -29,17 +43,16 @@
 <rect x="658" y="80" width="31.799999999999997" height="22" rx="4" fill="#ffffff" fill-opacity="0.94"/>
 <text x="664" y="94" font-size="12" font-weight="400" fill="#1f2430" text-anchor="start">MCP</text>
 <rect x="60" y="120" width="700" height="226" rx="14" fill="#f3effd" stroke="#6d4fd1" stroke-width="1.6"/>
-<line x1="105" y1="129" x2="130" y2="292" stroke="#6d4fd1" stroke-width="1.1" stroke-dasharray="4 4" opacity="0.7"/>
-<line x1="240" y1="129" x2="265" y2="292" stroke="#6d4fd1" stroke-width="1.1" stroke-dasharray="4 4" opacity="0.7"/>
-<line x1="375" y1="129" x2="400" y2="292" stroke="#6d4fd1" stroke-width="1.1" stroke-dasharray="4 4" opacity="0.7"/>
-<line x1="510" y1="129" x2="535" y2="292" stroke="#6d4fd1" stroke-width="1.1" stroke-dasharray="4 4" opacity="0.7"/>
-<line x1="645" y1="129" x2="670" y2="292" stroke="#6d4fd1" stroke-width="1.1" stroke-dasharray="4 4" opacity="0.7"/>
-<rect x="81" y="111" width="48" height="18" rx="4" fill="url(#hatch)" stroke="#6d4fd1" stroke-width="1.3"/>
-<rect x="216" y="111" width="48" height="18" rx="4" fill="url(#hatch)" stroke="#6d4fd1" stroke-width="1.3"/>
-<rect x="351" y="111" width="48" height="18" rx="4" fill="url(#hatch)" stroke="#6d4fd1" stroke-width="1.3"/>
-<rect x="486" y="111" width="48" height="18" rx="4" fill="url(#hatch)" stroke="#6d4fd1" stroke-width="1.3"/>
-<rect x="621" y="111" width="48" height="18" rx="4" fill="url(#hatch)" stroke="#6d4fd1" stroke-width="1.3"/>
-<rect x="696" y="111" width="48" height="18" rx="4" fill="url(#hatch)" stroke="#6d4fd1" stroke-width="1.3"/>
+<line x1="130" y1="129" x2="130" y2="292" stroke="#6d4fd1" stroke-width="1.1" stroke-dasharray="4 4" opacity="0.7"/>
+<line x1="265" y1="129" x2="265" y2="292" stroke="#6d4fd1" stroke-width="1.1" stroke-dasharray="4 4" opacity="0.7"/>
+<line x1="400" y1="129" x2="400" y2="292" stroke="#6d4fd1" stroke-width="1.1" stroke-dasharray="4 4" opacity="0.7"/>
+<line x1="535" y1="129" x2="535" y2="292" stroke="#6d4fd1" stroke-width="1.1" stroke-dasharray="4 4" opacity="0.7"/>
+<line x1="670" y1="129" x2="670" y2="292" stroke="#6d4fd1" stroke-width="1.1" stroke-dasharray="4 4" opacity="0.7"/>
+<rect x="106" y="111" width="48" height="18" rx="4" fill="url(#hatch)" stroke="#6d4fd1" stroke-width="1.3"/>
+<rect x="241" y="111" width="48" height="18" rx="4" fill="url(#hatch)" stroke="#6d4fd1" stroke-width="1.3"/>
+<rect x="376" y="111" width="48" height="18" rx="4" fill="url(#hatch)" stroke="#6d4fd1" stroke-width="1.3"/>
+<rect x="511" y="111" width="48" height="18" rx="4" fill="url(#hatch)" stroke="#6d4fd1" stroke-width="1.3"/>
+<rect x="646" y="111" width="48" height="18" rx="4" fill="url(#hatch)" stroke="#6d4fd1" stroke-width="1.3"/>
 <rect x="70" y="136" width="196" height="42" rx="6" fill="#f3effd"/>
 <rect x="572" y="136" width="180" height="40" rx="6" fill="#f3effd"/>
 <text x="76" y="152" font-size="14.5" font-weight="700" fill="#5236b8" text-anchor="start">App runtime</text>
@@ -51,22 +64,54 @@
 <text x="410" y="236" font-size="12" font-weight="400" fill="#4b5563" text-anchor="middle">files · data · settings · members</text>
 <text x="410" y="254" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="middle">shared by every fragment</text>
 <rect x="68" y="292" width="124" height="44" rx="10" fill="#e3f5ef" stroke="#1a8263" stroke-width="1.4"/>
-<text x="130" y="311" font-size="12.5" font-weight="650" fill="#11664c" text-anchor="middle">Notes</text>
-<text x="130" y="327" font-size="11" font-weight="400" fill="#4b5563" text-anchor="middle">adapters</text>
+<g transform="translate(78 303) scale(0.9166666666666666)" fill="none" stroke="#1a8263" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"/>
+<path d="M2 6h4"/>
+<path d="M2 10h4"/>
+<path d="M2 14h4"/>
+<path d="M2 18h4"/>
+<path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"/>
+</g>
+<text x="108" y="311" font-size="12.5" font-weight="650" fill="#11664c" text-anchor="start">Notes</text>
+<text x="108" y="327" font-size="11" font-weight="400" fill="#4b5563" text-anchor="start">adapters</text>
 <rect x="203" y="292" width="124" height="44" rx="10" fill="#e3f5ef" stroke="#1a8263" stroke-width="1.4"/>
-<text x="265" y="311" font-size="12.5" font-weight="650" fill="#11664c" text-anchor="middle">Wiki</text>
-<text x="265" y="327" font-size="11" font-weight="400" fill="#4b5563" text-anchor="middle">adapters</text>
+<g transform="translate(213 303) scale(0.9166666666666666)" fill="none" stroke="#1a8263" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 5v16"/>
+<path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/>
+</g>
+<text x="243" y="311" font-size="12.5" font-weight="650" fill="#11664c" text-anchor="start">Wiki</text>
+<text x="243" y="327" font-size="11" font-weight="400" fill="#4b5563" text-anchor="start">adapters</text>
 <rect x="338" y="292" width="124" height="44" rx="10" fill="#e3f5ef" stroke="#1a8263" stroke-width="1.4"/>
-<text x="400" y="311" font-size="12.5" font-weight="650" fill="#11664c" text-anchor="middle">Build</text>
-<text x="400" y="327" font-size="11" font-weight="400" fill="#4b5563" text-anchor="middle">adapters</text>
+<g transform="translate(348 303) scale(0.9166666666666666)" fill="none" stroke="#1a8263" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="m15 12-9.373 9.373a1 1 0 0 1-3.001-3L12 9"/>
+<path d="m18 15 4-4"/>
+<path d="m21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172v-.344a2 2 0 0 0-.586-1.414l-1.657-1.657A6 6 0 0 0 12.516 3H9l1.243 1.243A6 6 0 0 1 12 8.485V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5"/>
+</g>
+<text x="378" y="311" font-size="12.5" font-weight="650" fill="#11664c" text-anchor="start">Build</text>
+<text x="378" y="327" font-size="11" font-weight="400" fill="#4b5563" text-anchor="start">adapters</text>
 <rect x="473" y="292" width="124" height="44" rx="10" fill="#e3f5ef" stroke="#1a8263" stroke-width="1.4"/>
-<text x="535" y="311" font-size="12.5" font-weight="650" fill="#11664c" text-anchor="middle">Todos</text>
-<text x="535" y="327" font-size="11" font-weight="400" fill="#4b5563" text-anchor="middle">adapters</text>
+<g transform="translate(483 303) scale(0.9166666666666666)" fill="none" stroke="#1a8263" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M13 5h8"/>
+<path d="M13 12h8"/>
+<path d="M13 19h8"/>
+<path d="m3 17 2 2 4-4"/>
+<path d="m3 7 2 2 4-4"/>
+</g>
+<text x="513" y="311" font-size="12.5" font-weight="650" fill="#11664c" text-anchor="start">Todos</text>
+<text x="513" y="327" font-size="11" font-weight="400" fill="#4b5563" text-anchor="start">adapters</text>
 <rect x="608" y="292" width="124" height="44" rx="10" fill="#e3f5ef" stroke="#1a8263" stroke-width="1.4" stroke-dasharray="5 4"/>
-<text x="670" y="311" font-size="12.5" font-weight="650" fill="#11664c" text-anchor="middle">Your own</text>
-<text x="670" y="327" font-size="11" font-weight="400" fill="#4b5563" text-anchor="middle">adapters</text>
-<rect x="232" y="273" width="356" height="16" rx="4" fill="#f3effd"/>
-<text x="410" y="285" font-size="11.5" font-weight="600" fill="#11664c" text-anchor="middle">run-time adapters, provided by each fragment</text>
+<g transform="translate(618 303) scale(0.9166666666666666)" fill="none" stroke="#1a8263" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/>
+</g>
+<text x="648" y="311" font-size="12.5" font-weight="650" fill="#11664c" text-anchor="start">Your own</text>
+<text x="648" y="327" font-size="11" font-weight="400" fill="#4b5563" text-anchor="start">adapters</text>
+<rect x="232" y="271" width="356" height="15" rx="4" fill="#f3effd"/>
+<text x="410" y="282" font-size="11.5" font-weight="600" fill="#11664c" text-anchor="middle">run-time adapters, provided by each fragment</text>
+<rect x="64" y="288" width="132" height="158" rx="12" fill="none" stroke="#b86e0b" stroke-width="1" stroke-dasharray="2 3" opacity="0.6"/>
+<rect x="199" y="288" width="132" height="158" rx="12" fill="none" stroke="#b86e0b" stroke-width="1" stroke-dasharray="2 3" opacity="0.6"/>
+<rect x="334" y="288" width="132" height="158" rx="12" fill="none" stroke="#b86e0b" stroke-width="1" stroke-dasharray="2 3" opacity="0.6"/>
+<rect x="469" y="288" width="132" height="158" rx="12" fill="none" stroke="#b86e0b" stroke-width="1" stroke-dasharray="2 3" opacity="0.6"/>
+<rect x="604" y="288" width="132" height="158" rx="12" fill="none" stroke="#b86e0b" stroke-width="1" stroke-dasharray="2 3" opacity="0.6"/>
 <line x1="72" y1="368" x2="748" y2="368" stroke="#9aa3af" stroke-dasharray="2 4"/>
 <rect x="76" y="358" width="31.799999999999997" height="22" rx="4" fill="#ffffff" fill-opacity="0.94"/>
 <text x="82" y="372" font-size="12" font-weight="400" fill="#1f2430" text-anchor="start">RPC</text>
@@ -112,7 +157,7 @@
 <line x1="545" y1="472" x2="561" y2="472" stroke="#b86e0b"/>
 <line x1="545" y1="478" x2="561" y2="478" stroke="#b86e0b"/>
 <text x="670" y="478" font-size="18" font-weight="700" fill="#b86e0b" text-anchor="middle">…</text>
-<text x="410" y="506" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="middle">each fragment: a runtime adapter and a Durable Object with its own storage</text>
+<text x="410" y="506" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="middle">each fragment: run-time adapters and a Durable Object with its own storage</text>
 <rect x="70" y="532" width="130" height="30" rx="15" fill="#eef0f3" stroke="#6b7280" stroke-width="1.3"/>
 <text x="135" y="552" font-size="12" font-weight="600" fill="#374151" text-anchor="middle">Browser tab</text>
 <rect x="212" y="532" width="200" height="30" rx="15" fill="#eef0f3" stroke="#6b7280" stroke-width="1.3"/>
@@ -125,24 +170,24 @@
 <text x="28" y="233" font-size="12" font-weight="700" letter-spacing="1.5" fill="#6d4fd1" text-anchor="middle" transform="rotate(-90 28 233)">APP RUNTIME</text>
 <path d="M56 286 H48 V500 H56" fill="none" stroke="#b86e0b" stroke-width="1.6"/>
 <text x="40" y="393" font-size="12" font-weight="700" letter-spacing="1.5" fill="#b86e0b" text-anchor="middle" transform="rotate(-90 40 393)">FRAGMENTS</text>
-<path d="M776 46 L770 45" fill="none" stroke="#9aa3af" stroke-width="1.2" stroke-dasharray="3 3"/>
-<rect x="776" y="20" width="168" height="52" rx="12" fill="#1f2430"/>
-<text x="790" y="41" font-size="13" font-weight="700" fill="#ffffff" text-anchor="start">People and AI</text>
-<text x="790" y="60" font-size="11.5" font-weight="400" fill="#d1d5db" text-anchor="start">one command, one access</text>
-<path d="M776 212 L570 226" fill="none" stroke="#9aa3af" stroke-width="1.2" stroke-dasharray="3 3"/>
-<rect x="776" y="186" width="168" height="52" rx="12" fill="#1f2430"/>
-<text x="790" y="207" font-size="13" font-weight="700" fill="#ffffff" text-anchor="start">Context stays</text>
-<text x="790" y="226" font-size="11.5" font-weight="400" fill="#d1d5db" text-anchor="start">features come to it</text>
-<path d="M776 326 L726 312" fill="none" stroke="#9aa3af" stroke-width="1.2" stroke-dasharray="3 3"/>
-<rect x="776" y="300" width="168" height="52" rx="12" fill="#1f2430"/>
-<text x="790" y="321" font-size="13" font-weight="700" fill="#ffffff" text-anchor="start">Added at run time</text>
-<text x="790" y="340" font-size="11.5" font-weight="400" fill="#d1d5db" text-anchor="start">no export, no rebuild</text>
-<path d="M776 418 L726 416" fill="none" stroke="#9aa3af" stroke-width="1.2" stroke-dasharray="3 3"/>
-<rect x="776" y="392" width="168" height="52" rx="12" fill="#1f2430"/>
-<text x="790" y="413" font-size="13" font-weight="700" fill="#ffffff" text-anchor="start">Isolation, scale</text>
-<text x="790" y="432" font-size="11.5" font-weight="400" fill="#d1d5db" text-anchor="start">own storage, own object</text>
-<path d="M776 536 L706 547" fill="none" stroke="#9aa3af" stroke-width="1.2" stroke-dasharray="3 3"/>
-<rect x="776" y="510" width="168" height="52" rx="12" fill="#1f2430"/>
-<text x="790" y="531" font-size="13" font-weight="700" fill="#ffffff" text-anchor="start">Isomorphic</text>
-<text x="790" y="550" font-size="11.5" font-weight="400" fill="#d1d5db" text-anchor="start">one code, every host</text>
+<line x1="776" y1="45" x2="770" y2="45" stroke="#9aa3af" stroke-width="1.1" stroke-dasharray="3 3"/>
+<line x1="778" y1="25" x2="778" y2="65" stroke="#6d4fd1" stroke-width="2"/>
+<text x="790" y="40" font-size="13" font-weight="700" fill="#1f2430" text-anchor="start">People and AI</text>
+<text x="790" y="59" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">one command, one access</text>
+<line x1="576" y1="227" x2="770" y2="227" stroke="#9aa3af" stroke-width="1.1" stroke-dasharray="3 3"/>
+<line x1="778" y1="207" x2="778" y2="247" stroke="#6d4fd1" stroke-width="2"/>
+<text x="790" y="222" font-size="13" font-weight="700" fill="#1f2430" text-anchor="start">Context stays</text>
+<text x="790" y="241" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">features come to it</text>
+<line x1="738" y1="314" x2="770" y2="314" stroke="#9aa3af" stroke-width="1.1" stroke-dasharray="3 3"/>
+<line x1="778" y1="294" x2="778" y2="334" stroke="#6d4fd1" stroke-width="2"/>
+<text x="790" y="309" font-size="13" font-weight="700" fill="#1f2430" text-anchor="start">Added at run time</text>
+<text x="790" y="328" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">no export, no rebuild</text>
+<line x1="732" y1="416" x2="770" y2="416" stroke="#9aa3af" stroke-width="1.1" stroke-dasharray="3 3"/>
+<line x1="778" y1="396" x2="778" y2="436" stroke="#6d4fd1" stroke-width="2"/>
+<text x="790" y="411" font-size="13" font-weight="700" fill="#1f2430" text-anchor="start">Isolation, scale</text>
+<text x="790" y="430" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">own storage, own object</text>
+<line x1="708" y1="547" x2="770" y2="547" stroke="#9aa3af" stroke-width="1.1" stroke-dasharray="3 3"/>
+<line x1="778" y1="527" x2="778" y2="567" stroke="#6d4fd1" stroke-width="2"/>
+<text x="790" y="542" font-size="13" font-weight="700" fill="#1f2430" text-anchor="start">Isomorphic</text>
+<text x="790" y="561" font-size="11.5" font-weight="400" fill="#4b5563" text-anchor="start">one code, every host</text>
 </svg>
