@@ -2,6 +2,7 @@
 declare module "cloudflare:workers" {
   export abstract class DurableObject<Env = unknown> {
     protected ctx: {
+      id: { name?: string };
       storage: import("@statewalker/db-sqlite-do").DoSqlStorage & {
         setAlarm(at: number): Promise<void>;
         deleteAlarm(): Promise<void>;

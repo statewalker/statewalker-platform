@@ -29,7 +29,7 @@ import {
   type WorkerLoader,
 } from "@statewalker/core.kernel";
 import { type FragmentService, type RuntimeService, runtimeOf } from "./cloudflare.js";
-import type { DurableObjectClass } from "./worker.js";
+import { alarmPortOf, type DurableObjectClass, type WorkerOptions } from "./worker.js";
 
 interface FragmentEnv {
   INSTANCE: CellNamespace<FragmentCell, MethodOf<"fragment">>;
@@ -63,7 +63,7 @@ export interface FragmentWorker {
   workflows: Record<string, FragmentWorkflowClass>;
 }
 
-export function fragmentWorker(fragment: AnyFragment): FragmentWorker {
+export function fragmentWorker(fragment: AnyFragment, options: WorkerOptions = {}): FragmentWorker {
   const catalog = newCatalog([], [fragment]);
 
   class FragmentDO extends DurableObject<FragmentEnv> {
@@ -71,10 +71,7 @@ export function fragmentWorker(fragment: AnyFragment): FragmentWorker {
       this.ctx.storage,
       catalog,
       runtimesOver(this.env.RUNTIME_SERVICE),
-      {
-        set: (at) => void this.ctx.storage.setAlarm(at),
-        delete: () => void this.ctx.storage.deleteAlarm(),
-      },
+      alarmPortOf(this.ctx, this.env, "fragment", options),
       // its Worker Loader, Workflows and Durable Object classes, bound when the fragment declares
       // them (cloudflare.ts `cloudflareConfig`)
       {
