@@ -12,10 +12,12 @@ import type { FilesApi } from "@statewalker/webrun-files";
 import { CompositeFilesApi } from "@statewalker/webrun-files-composite";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import {
+  type AgentApproval,
   type AgentEvent,
   type AgentMember,
   type AgentsApi,
   type AgentsStatus,
+  type AgentTurnHost,
   ID,
   VAULT_KEY,
 } from "./api.js";
@@ -85,6 +87,9 @@ function eventOf(item: Item, at: number): AgentEvent | undefined {
     return { role: item.role === "user" ? "user" : "agent", text: item.text, at };
   if (item.kind === "tool_call")
     return { role: "tool", text: `${item.name} ${JSON.stringify(item.args ?? {})}`, at };
+  // a call left waiting on an approval: the approval's own item says so
+  if (item.kind === "tool_result" && item.isError && /^waiting on /.test(String(item.output ?? "")))
+    return undefined;
   if (item.kind === "tool_result")
     return {
       role: "tool",
@@ -125,7 +130,7 @@ export function agents(workspace: Workspace, f: Link): AgentsApi {
   /** Puts the member's grant in the registry: their projects as their agent may reach them and
    * their role, with the owner's model and key when given (a turn's). Their workspace's token and
    * first project. */
-  async function grant(member: AgentMember, model?: Model) {
+  async function grant(member: AgentMember, model?: Model, turn?: AgentTurnHost) {
     let key = "";
     if (model) {
       const vault = workspace.require(Vault);
@@ -176,6 +181,8 @@ export function agents(workspace: Workspace, f: Link): AgentsApi {
             ...(running?.models ? { models: running.models } : {}),
             ...(running?.secrets ? { secrets: running.secrets } : {}),
           }),
+      // a read without a turn's host keeps the running turn's
+      ...(turn ? { turn } : running?.turn ? { turn: running.turn } : {}),
     };
     registry().grants.set(ws, entry);
     return { token: mint(member.user, ws), project: projects[0] as string };
@@ -190,6 +197,131 @@ export function agents(workspace: Workspace, f: Link): AgentsApi {
     });
     await f.server.setSession(user, session.id);
     return session.id;
+  }
+
+  /** The turn each member's agent runs now, while the runtime is awake. */
+  const turns = new Map<string, string>();
+
+  /** The member's grant for a turn: the harness runs, the owner's model and key, the mode. */
+  async function ready(member: AgentMember, host?: AgentTurnHost) {
+    if (!member.user) throw new Error("An agent session is a member's: no caller");
+    if (!(await f.server.available()))
+      throw new Error("unavailable: this host does not run agents");
+    const model = await ownerModel(workspace);
+    if (!model) throw new Error("The owner has not chosen a model provider");
+    const granted = await grant(member, model, host);
+    if (host?.mode)
+      await ok({
+        method: "PUT",
+        path: "/v1/me/mode",
+        token: granted.token,
+        body: { mode: host.mode },
+      });
+    return granted;
+  }
+
+  /** The approvals the member's turns wait on. */
+  async function pendingOf(token: string): Promise<AgentApproval[]> {
+    const { approvals } = await ok<{ approvals: Item[] }>({
+      method: "GET",
+      path: "/v1/approvals",
+      token,
+    });
+    return (approvals ?? [])
+      .filter((a: Item) => a.status === "pending")
+      .map((a: Item) => ({
+        id: String(a.id),
+        reason: String(a.reason ?? ""),
+        ...(a.action?.method
+          ? {
+              action: {
+                method: String(a.action.method),
+                ...(a.action.path ? { path: String(a.action.path) } : {}),
+              },
+            }
+          : {}),
+      }));
+  }
+
+  /** Answers one approval and follows the turn it continues. */
+  async function answerOne(
+    member: AgentMember,
+    token: string,
+    approval: string,
+    allow: boolean,
+    at: number,
+    before: AgentEvent[],
+    progress?: (events: AgentEvent[]) => void,
+    host?: AgentTurnHost,
+  ): Promise<AgentEvent[]> {
+    const answered = await ok<{ accepted?: { turn_id?: string } }>({
+      method: "POST",
+      path: `/v1/approvals/${encodeURIComponent(approval)}`,
+      token,
+      body: { decision: allow ? "allow" : "deny", scope: "once" },
+    });
+    const next = answered.accepted?.turn_id;
+    if (!next) return [];
+    return follow(member, token, String(next), at, before, progress, host);
+  }
+
+  /** Follows a turn to its end, its events (no user message); a turn that waits on approvals asks
+   * `host.approve` for each and follows the turn the answer continues. */
+  async function follow(
+    member: AgentMember,
+    token: string,
+    turnId: string,
+    at: number,
+    before: AgentEvent[],
+    progress?: (events: AgentEvent[]) => void,
+    host?: AgentTurnHost,
+  ): Promise<AgentEvent[]> {
+    turns.set(member.user, turnId);
+    const deadline = Date.now() + TURN_MS;
+    let shown = 0;
+    let events: AgentEvent[] = [];
+    let turn: Item;
+    for (;;) {
+      turn = await ok<Item>({
+        method: "GET",
+        path: `/v1/turns/${encodeURIComponent(turnId)}`,
+        token,
+      });
+      events = eventsOf(
+        (turn.items ?? []).filter((i: Item) => !(i.kind === "message" && i.role === "user")),
+        at,
+      );
+      if (events.length > shown) {
+        shown = events.length;
+        progress?.([...before, ...events]);
+      }
+      if (!RUNNING.has(turn.status)) break;
+      if (Date.now() > deadline) return events;
+      await new Promise((r) => setTimeout(r, POLL_MS));
+    }
+    if (turns.get(member.user) === turnId) turns.delete(member.user);
+    if (turn.status === "failed") throw new Error(String(turn.error ?? "the agent's turn failed"));
+    const waiting: string[] =
+      turn.status === "waiting" ? (turn.stop_reason?.approval_ids ?? []) : [];
+    if (!waiting.length || !host?.approve) return events;
+    const pending = await pendingOf(token);
+    for (const id of waiting) {
+      const approval = pending.find((a) => a.id === id) ?? { id: String(id), reason: "" };
+      const allow = await host.approve(approval);
+      if (allow === undefined) return events;
+      const more = await answerOne(
+        member,
+        token,
+        approval.id,
+        allow,
+        at,
+        [...before, ...events],
+        progress,
+        host,
+      );
+      return [...events, ...more];
+    }
+    return events;
   }
 
   return {
@@ -207,13 +339,8 @@ export function agents(workspace: Workspace, f: Link): AgentsApi {
       };
     },
 
-    async send(member, text, progress) {
-      if (!member.user) throw new Error("An agent session is a member's: no caller");
-      if (!(await f.server.available()))
-        throw new Error("unavailable: this host does not run agents");
-      const model = await ownerModel(workspace);
-      if (!model) throw new Error("The owner has not chosen a model provider");
-      const { token, project } = await grant(member, model);
+    async send(member, text, progress, host) {
+      const { token, project } = await ready(member, host);
       const at = Date.now();
       const mine: AgentEvent = { role: "user", text, at };
       progress?.([mine]);
@@ -238,31 +365,31 @@ export function agents(workspace: Workspace, f: Link): AgentsApi {
           ),
         );
       const turnId = String((accepted.body as { turn_id: string }).turn_id);
-      const deadline = Date.now() + TURN_MS;
-      let shown = 0;
-      for (;;) {
-        // biome-ignore lint/suspicious/noExplicitAny: the harness's turn, as JSON
-        const turn = await ok<any>({
-          method: "GET",
-          path: `/v1/turns/${encodeURIComponent(turnId)}`,
-          token,
-        });
-        const events = eventsOf(
-          (turn.items ?? []).filter((i: Item) => !(i.kind === "message" && i.role === "user")),
-          at,
-        );
-        if (events.length > shown) {
-          shown = events.length;
-          progress?.([mine, ...events]);
-        }
-        if (!RUNNING.has(turn.status)) {
-          if (turn.status === "failed")
-            throw new Error(String(turn.error ?? "the agent's turn failed"));
-          return [mine, ...events];
-        }
-        if (Date.now() > deadline) return [mine, ...events];
-        await new Promise((r) => setTimeout(r, POLL_MS));
-      }
+      return [mine, ...(await follow(member, token, turnId, at, [mine], progress, host))];
+    },
+
+    async approvals(member) {
+      if (!(await f.server.available())) return [];
+      const { token } = await grant(member);
+      return pendingOf(token);
+    },
+
+    async answer(member, approval, allow, progress, host) {
+      const { token } = await ready(member, host);
+      const at = Date.now();
+      return answerOne(member, token, approval, allow, at, [], progress, host);
+    },
+
+    async stop(member) {
+      const current = turns.get(member.user);
+      if (!current || !(await f.server.available())) return false;
+      const { token } = await grant(member);
+      const answer = await call({
+        method: "POST",
+        path: `/v1/turns/${encodeURIComponent(current)}/cancel`,
+        token,
+      });
+      return answer.status < 400;
     },
 
     async history(member) {

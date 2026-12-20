@@ -17,6 +17,7 @@
 // the member's next message fills it again.
 import type { EmbeddingHost, HostCaller, HostSecret } from "@statewalker/ai-host-do";
 import type { FilesApi } from "@statewalker/webrun-files";
+import type { AgentTurnHost } from "./api.js";
 
 /** The roles of the harness, by the platform's levels. */
 export type HarnessRole = "owner" | "editor" | "reader";
@@ -33,6 +34,8 @@ export interface MemberGrant {
   models?: unknown;
   /** The owner's key, for a turn. */
   secrets?: Record<string, HostSecret>;
+  /** The runtime's tools, rules, hooks and instructions, for a turn (statewalker/statewalker-root#941). */
+  turn?: AgentTurnHost;
 }
 
 /** The harness's fetch, as the Worker module registers it (objects.ts). */
@@ -102,5 +105,28 @@ export const host: EmbeddingHost = {
   },
   async secrets(workspace) {
     return grantOf(workspace).secrets ?? {};
+  },
+  async tools(session) {
+    const tools = (await grantOf(session.workspace).turn?.tools?.()) ?? [];
+    return tools.map((t) => ({
+      name: t.name,
+      description: t.description,
+      parameters: t.parameters,
+      ...(t.parallel ? { executionMode: "parallel" as const } : {}),
+      execute: (args, call) => t.run(args, call.signal),
+    }));
+  },
+  async gate(call) {
+    return grantOf(call.workspace).turn?.gate?.({
+      tool: call.tool,
+      kind: call.kind,
+      args: call.args,
+    });
+  },
+  async beforeTools(turn) {
+    await grantOf(turn.workspace).turn?.beforeTools?.();
+  },
+  async instructions(session) {
+    return grantOf(session.workspace).turn?.instructions?.();
   },
 };

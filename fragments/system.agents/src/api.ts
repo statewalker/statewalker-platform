@@ -49,16 +49,87 @@ export interface AgentMember {
   caller: string;
 }
 
+/** A tool of the runtime's the member's agent may call beside the harness's own (statewalker/
+ * statewalker-root#941): the assistant offers the commands exposed to agents. It runs in the
+ * runtime's realm; `signal` aborts when the turn is stopped. */
+export interface AgentTool {
+  /** Unique among the session's tools; letters, digits, `_` and `-` only. */
+  name: string;
+  description: string;
+  /** A closed JSON Schema object for its arguments. */
+  parameters: Record<string, unknown>;
+  /** A read: it may run beside the others of its batch. */
+  parallel?: boolean;
+  run(
+    args: Record<string, unknown>,
+    signal: AbortSignal,
+  ): Promise<{ output: string; isError?: boolean }>;
+}
+
+/** The rule for one tool call: nothing (or allow) leaves it to the harness. */
+export type AgentRule =
+  | { decision: "allow" }
+  | { decision: "deny"; reason: string }
+  | { decision: "ask"; reason: string };
+
+/** One tool call of the member's agent, as the rules decide it: whose tool it is (`kind`: `host`
+ * for an `AgentTool`, `files` for the file and shell tools, `harness` for its own). */
+export interface AgentCall {
+  tool: string;
+  kind: string;
+  args: Record<string, unknown>;
+}
+
+/** An approval a member's turn waits on. */
+export interface AgentApproval {
+  id: string;
+  /** Why it is asked. */
+  reason: string;
+  /** What waits: the tool (or file method) and its target. */
+  action?: { method: string; path?: string };
+}
+
+/** What the runtime gives a member's turn beside the owner's model (statewalker/statewalker-root#941):
+ * its tools, its rules, its run hooks and its instructions, and who answers its approvals. */
+export interface AgentTurnHost {
+  tools?(): Promise<AgentTool[]>;
+  gate?(call: AgentCall): Promise<AgentRule | undefined>;
+  /** Once before the turn's first tool call; a throw refuses that call with its message. */
+  beforeTools?(): Promise<void>;
+  /** Added to the agent's instructions at every turn. */
+  instructions?(): Promise<string | undefined>;
+  /** Answers an approval the turn waits on: true allows it once, false denies it; undefined
+   * leaves it waiting (`answer` takes it later, even after the runtime slept). */
+  approve?(approval: AgentApproval): Promise<boolean | undefined>;
+  /** The harness mode the member's agent runs in (`default`: file changes wait on approvals;
+   * `acceptEdits`: they do not). */
+  mode?: string;
+}
+
 export interface AgentsApi {
   status(): Promise<AgentsStatus>;
   /** Sends `text` to the member's session (a new one when they have none) and follows the turn
    * to its end: the events it added, the user's first. `progress` gets the events so far each
-   * time they grow. Throws "unavailable" where the harness does not run. */
+   * time they grow. A turn waiting on an approval asks `host.approve`, and goes on when it is
+   * answered. Throws "unavailable" where the harness does not run. */
   send(
     member: AgentMember,
     text: string,
     progress?: (events: AgentEvent[]) => void,
+    host?: AgentTurnHost,
   ): Promise<AgentEvent[]>;
+  /** The approvals the member's turns wait on. */
+  approvals(member: AgentMember): Promise<AgentApproval[]>;
+  /** Answers an approval of the member's and follows the turn it continues: its events. */
+  answer(
+    member: AgentMember,
+    approval: string,
+    allow: boolean,
+    progress?: (events: AgentEvent[]) => void,
+    host?: AgentTurnHost,
+  ): Promise<AgentEvent[]>;
+  /** Stops the member's running turn, if any. */
+  stop(member: AgentMember): Promise<boolean>;
   /** The member's current session's events, oldest first (none without a session). */
   history(member: AgentMember): Promise<AgentEvent[]>;
   /** The member's next message starts a new session; the old one stays in the harness. */

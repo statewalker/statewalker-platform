@@ -16,6 +16,7 @@ import {
   withCaller,
 } from "@statewalker/core.kernel";
 import { ModelProxy, type StepAnswer } from "@statewalker/fragment.model-proxy/api";
+import type { AgentTool, AgentTurnHost } from "@statewalker/system.agents/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
   AGENT,
@@ -263,3 +264,122 @@ export async function turn(
 }
 
 export { DEFAULTS };
+
+/** A command's name as a tool of the harness: letters, digits, `_` and `-` (providers refuse
+ * others), at most 64 characters. */
+export function toolName(id: string): string {
+  const name = id.replace(/[^A-Za-z0-9_-]+/g, "_");
+  if (name.length <= 64) return name;
+  let h = 0;
+  for (const c of id) h = (Math.imul(h, 31) + c.charCodeAt(0)) | 0;
+  return `${name.slice(0, 55)}_${(h >>> 0).toString(36)}`;
+}
+
+const EMPTY = { type: "object", properties: {}, additionalProperties: false };
+/** The file tools that only read: the read policy decides them, the write policy the others. */
+const FILE_READS = new Set(["read", "ls", "list", "glob", "grep", "find", "stat"]);
+
+/** Asks the turn's member in band or in a dialog: undefined when there is no page to ask (the
+ * approval then waits, and `AnswerApproval` takes it later). */
+async function ask(scope: CommandScope, title: string, message: string) {
+  if (scope.ask) return (await scope.ask({ title, message })).accepted;
+  const by = turnsUser(scope);
+  let answer: { choice?: string };
+  try {
+    answer = await scope.workspace.require(Workbench).ask({
+      ...(by ? { answeredBy: by } : {}),
+      title,
+      message,
+      choices: [
+        { id: "allow", label: "Allow", variant: "primary" },
+        { id: "deny", label: "Deny" },
+      ],
+    });
+  } catch {
+    return undefined;
+  }
+  return answer.choice === "allow";
+}
+
+/** What a member's turn on the harness gets from the runtime (statewalker/statewalker-root#941):
+ * the commands exposed to agents as its tools, run as the member's agent; the policy as its gate
+ * (a command by its level; a file tool only when reads are allowed, and one that may change files
+ * not when writes are blocked, the harness asking about changes unless writes are allowed); the run hooks before its
+ * first tool call; the agent plugins' instructions; and its approvals asked of the member. */
+export function turnHost(scope: CommandScope, text: string): AgentTurnHost {
+  const commands = () => new Map(toolsOf(scope).map((c) => [toolName(c.id), c]));
+  return {
+    async tools() {
+      return [...commands()].map(
+        ([name, c]): AgentTool => ({
+          name,
+          description: `${c.title ?? c.id} (the command ${c.id}, a ${c.access ?? "write"})`,
+          parameters: (c.input as Record<string, unknown> | undefined) ?? EMPTY,
+          parallel: c.access === "read",
+          async run(args) {
+            const errors = c.input ? validate(c.input, args) : [];
+            if (errors.length)
+              return { output: `Invalid arguments: ${errors.join("; ")}`, isError: true };
+            try {
+              const agent = withCaller(scope, scope.caller && asAgent(scope.caller, AGENT));
+              const result = await agent.runtime.run(commandToken<object, unknown>(c.id), args);
+              return { output: JSON.stringify(result ?? null) };
+            } catch (e) {
+              return { output: String((e as Error).message ?? e), isError: true };
+            }
+          },
+        }),
+      );
+    },
+    async gate(call) {
+      if (call.kind === "host") {
+        const c = commands().get(call.tool);
+        if (!c) return { decision: "deny", reason: `${call.tool} is no longer a tool here.` };
+        const decision = await decide(scope, c.access ?? "write");
+        if (decision === "block")
+          return { decision: "deny", reason: `${c.id} is blocked by your policy.` };
+        if (decision === "ask")
+          return {
+            decision: "ask",
+            reason: `An agent asks to run ${c.id} with ${JSON.stringify(call.args)}.`,
+          };
+        return { decision: "allow" };
+      }
+      if (call.kind === "files") {
+        // a file tool cannot wait on the member's approval: reads run only when the policy
+        // allows them (Ask refuses them); a change the policy does not block waits on the
+        // harness's own approvals (unless writes are allowed: the mode). The shell and any other
+        // tool may read and write: both decide.
+        const reads = await decide(scope, "read");
+        if (reads !== "allow")
+          return {
+            decision: "deny",
+            reason:
+              reads === "block"
+                ? "Reading files is blocked by your policy."
+                : "Your policy asks before reading files, and an agent cannot read files unasked.",
+          };
+        if (!FILE_READS.has(call.tool) && (await decide(scope, "write")) === "block")
+          return { decision: "deny", reason: "Changing files is blocked by your policy." };
+      }
+      return undefined;
+    },
+    beforeTools: () => beforeRun(scope, text),
+    async instructions() {
+      const all = pluginsOf(scope).map((p) => `${p.name}: ${p.instructions}`);
+      return all.length ? all.join("\n\n") : undefined;
+    },
+    approve: (approval) =>
+      ask(
+        scope,
+        approval.action ? `Allow ${approval.action.method}?` : "Allow the agent's call?",
+        approval.reason || "An agent asks to go on.",
+      ),
+  };
+}
+
+/** The harness mode for the member's turns: file changes run without asking when their policy
+ * allows writes, else they wait on the member's approval. */
+export async function modeOf(scope: CommandScope): Promise<string> {
+  return (await decide(scope, "write")) === "allow" ? "acceptEdits" : "default";
+}
