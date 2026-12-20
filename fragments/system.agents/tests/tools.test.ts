@@ -13,11 +13,13 @@ import { runOnHost } from "@statewalker/devkit.app-shell.node/hosts";
 import {
   AnswerApproval,
   Approvals,
+  ID as ASSISTANT,
   Send,
   ShowChat,
   StopTurn,
 } from "@statewalker/fragment.assistant/api";
-import { dialogsView } from "@statewalker/system.workbench/api";
+import { WriteFile } from "@statewalker/system.files/api";
+import { dialogsView, SetSetting } from "@statewalker/system.workbench/api";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { toolsApp } from "./app/application.ts";
 import { app } from "./app/build.ts";
@@ -113,6 +115,25 @@ test("CellB on Node: the agent calls the app's commands under the owner's policy
     expect(texts((await asking).events).join("\n")).toContain(
       'RESULT: {"answers":{"answer":"blue"}}',
     );
+
+    // file tools under the policy: they cannot wait on an approval, so reads asked about are
+    // refused, and the shell is refused when reads are blocked, even with writes allowed
+    const policy = async (level: string, value: string) =>
+      run(alice, SetSetting, { key: `${ASSISTANT}/policy-${level}`, value, scope: "user" });
+    await run(alice, WriteFile, { uri: "resource://notes/a.md", text: "A-TEXT\n" });
+    const readA = 'CALL read {"path":"/notes/a.md"}';
+    expect((await said(readA)).join("\n")).toContain("A-TEXT");
+    await policy("read", "ask");
+    const asked = (await said(readA)).join("\n");
+    expect(asked).toMatch(/failed: .*asks before reading files/);
+    expect(asked).not.toContain("tool: answered: A-TEXT");
+    await policy("read", "block");
+    await policy("write", "allow");
+    const shell = (await said('CALL bash {"command":"cat /notes/a.md"}')).join("\n");
+    expect(shell).toMatch(/failed: .*Reading files is blocked/);
+    expect(shell).not.toContain("tool: answered: A-TEXT");
+    await policy("read", "allow");
+    await policy("write", "ask");
 
     // stop: a running turn ends
     const holding = run(alice, Send, { text: "HOLD stop" });

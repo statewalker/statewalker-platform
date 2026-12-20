@@ -303,8 +303,8 @@ async function ask(scope: CommandScope, title: string, message: string) {
 
 /** What a member's turn on the harness gets from the runtime (statewalker/statewalker-root#941):
  * the commands exposed to agents as its tools, run as the member's agent; the policy as its gate
- * (a command by its level; the file tools by read or write, where only a block is the policy's
- * to say, the harness asking about changes unless writes are allowed); the run hooks before its
+ * (a command by its level; a file tool only when reads are allowed, and one that may change files
+ * not when writes are blocked, the harness asking about changes unless writes are allowed); the run hooks before its
  * first tool call; the agent plugins' instructions; and its approvals asked of the member. */
 export function turnHost(scope: CommandScope, text: string): AgentTurnHost {
   const commands = () => new Map(toolsOf(scope).map((c) => [toolName(c.id), c]));
@@ -334,7 +334,7 @@ export function turnHost(scope: CommandScope, text: string): AgentTurnHost {
     async gate(call) {
       if (call.kind === "host") {
         const c = commands().get(call.tool);
-        if (!c) return undefined;
+        if (!c) return { decision: "deny", reason: `${call.tool} is no longer a tool here.` };
         const decision = await decide(scope, c.access ?? "write");
         if (decision === "block")
           return { decision: "deny", reason: `${c.id} is blocked by your policy.` };
@@ -346,12 +346,21 @@ export function turnHost(scope: CommandScope, text: string): AgentTurnHost {
         return { decision: "allow" };
       }
       if (call.kind === "files") {
-        const level = FILE_READS.has(call.tool) ? "read" : "write";
-        if ((await decide(scope, level)) === "block")
+        // a file tool cannot wait on the member's approval: reads run only when the policy
+        // allows them (Ask refuses them); a change the policy does not block waits on the
+        // harness's own approvals (unless writes are allowed: the mode). The shell and any other
+        // tool may read and write: both decide.
+        const reads = await decide(scope, "read");
+        if (reads !== "allow")
           return {
             decision: "deny",
-            reason: `${level === "read" ? "Reading" : "Changing"} files is blocked by your policy.`,
+            reason:
+              reads === "block"
+                ? "Reading files is blocked by your policy."
+                : "Your policy asks before reading files, and an agent cannot read files unasked.",
           };
+        if (!FILE_READS.has(call.tool) && (await decide(scope, "write")) === "block")
+          return { decision: "deny", reason: "Changing files is blocked by your policy." };
       }
       return undefined;
     },
