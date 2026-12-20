@@ -15,6 +15,18 @@ use only adapters: they never reach a server part. Long work runs as **Workflows
 server part starts and the host's engine runs. This page describes each part, the rules between
 them, and where the code stands today.
 
+## What this gives
+
+The platform is an isomorphic execution environment for rich applications: features come to the
+context, so people and AI agents never move their work from one application to another. The
+parts below are what makes that hold: one workspace per user and application, fragments added to
+it at run time, each fragment's data in a Durable Object of its own, and the same code on every
+host.
+
+![What the platform gives: people and AI agents work in one workspace on one context; fragments are added to it at run time; each keeps its data in a Durable Object of its own; the same code runs in a browser tab, on a server, in a mesh of peers and on Cloudflare](diagrams/benefits.svg)
+
+## The parts at a glance
+
 ![The parts of a StateWalker application and how they talk: clients reach the edge, then the app runtime, whose view objects and commands use adapters, which call the fragment's server part; the server part reaches its keyed instances and starts Workflows](diagrams/overview.svg)
 
 ## The rules, in one table
