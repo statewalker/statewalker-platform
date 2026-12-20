@@ -57,8 +57,8 @@
     "@statewalker/system.l10n": "workspace:^"
   },
   "peerDependencies": {
-    "@valibot/to-json-schema": "catalog:",
-    "valibot": "catalog:"
+    "@valibot/to-json-schema": "catalog:peers",
+    "valibot": "catalog:peers"
   },
   "devDependencies": {
     "@statewalker/core.app-runtime": "workspace:^",
