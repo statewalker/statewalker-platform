@@ -8,6 +8,7 @@ import modelProxy from "@statewalker/fragment.model-proxy";
 import planner from "@statewalker/fragment.planner";
 import tally from "@statewalker/fragment.tally";
 import todos from "@statewalker/fragment.todos";
+import agents from "@statewalker/system.agents";
 import l10n from "@statewalker/system.l10n";
 import l10nTexts from "@statewalker/system.l10n.l10n";
 import workbench from "@statewalker/system.workbench";
@@ -16,5 +17,16 @@ import { assistantApp } from "./application.ts";
 
 export const catalog = newCatalog(
   [assistantApp],
-  [assistant, modelProxy, planner, tally, todos, l10n, workbench, l10nTexts, workbenchTexts],
+  [
+    assistant,
+    agents,
+    modelProxy,
+    planner,
+    tally,
+    todos,
+    l10n,
+    workbench,
+    l10nTexts,
+    workbenchTexts,
+  ],
 );

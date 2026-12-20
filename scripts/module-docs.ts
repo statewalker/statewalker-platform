@@ -179,6 +179,7 @@ export function contributionsOf(fragment: AnyFragment): Contribution[] {
     for: () => ({ server }),
     setting: unused,
     on: () => () => {},
+    answer: () => () => {},
   };
   return fragment.contributes?.(f) ?? [];
 }

@@ -201,6 +201,9 @@ export function agents(workspace: Workspace, f: Link): AgentsApi {
 
   /** The turn each member's agent runs now, while the runtime is awake. */
   const turns = new Map<string, string>();
+  /** A message being posted: its turn id once the harness accepts it, so that a stop asked while
+   * the post is on its way (the model may already run) still finds the turn. */
+  const posting = new Map<string, Promise<string | undefined>>();
 
   /** The member's grant for a turn: the harness runs, the owner's model and key, the mode. */
   async function ready(member: AgentMember, host?: AgentTurnHost) {
@@ -352,10 +355,19 @@ export function agents(workspace: Workspace, f: Link): AgentsApi {
           token,
           body: { content: text },
         });
-      let accepted = session ? await post(session) : undefined;
-      if (!session || (accepted && accepted.status === 404)) {
-        session = await startSession(member.user, token, project);
-        accepted = await post(session);
+      let posted!: (turnId: string | undefined) => void;
+      posting.set(member.user, new Promise((r) => (posted = r)));
+      let accepted: Awaited<ReturnType<typeof post>> | undefined;
+      try {
+        accepted = session ? await post(session) : undefined;
+        if (!session || (accepted && accepted.status === 404)) {
+          session = await startSession(member.user, token, project);
+          accepted = await post(session);
+        }
+      } finally {
+        const id = (accepted?.body as { turn_id?: string } | undefined)?.turn_id;
+        posted(accepted && accepted.status < 400 && id ? String(id) : undefined);
+        posting.delete(member.user);
       }
       if (!accepted || accepted.status >= 400)
         throw new Error(
@@ -381,9 +393,29 @@ export function agents(workspace: Workspace, f: Link): AgentsApi {
     },
 
     async stop(member) {
-      const current = turns.get(member.user);
-      if (!current || !(await f.server.available())) return false;
+      if (!member.user || !(await f.server.available())) return false;
       const { token } = await grant(member);
+      // the turn this runtime follows, else the session's last one: the harness keeps it, so a
+      // stop finds the turn even when the send was followed elsewhere (another wake, another call)
+      let current = (await posting.get(member.user)) ?? turns.get(member.user);
+      const session = await f.server.session(member.user);
+      if (!current && session) {
+        const last = await call({
+          method: "GET",
+          path: `/v1/sessions/${encodeURIComponent(session)}/items?order=desc&limit=1`,
+          token,
+        });
+        const items = (last.body as { items?: Item[] } | undefined)?.items ?? [];
+        current = last.status < 400 && items[0]?.turn ? String(items[0].turn) : undefined;
+      }
+      if (!current) return false;
+      const turn = await call({
+        method: "GET",
+        path: `/v1/turns/${encodeURIComponent(current)}`,
+        token,
+      });
+      const status = String((turn.body as Item | undefined)?.status);
+      if (turn.status >= 400 || !(RUNNING.has(status) || status === "waiting")) return false;
       const answer = await call({
         method: "POST",
         path: `/v1/turns/${encodeURIComponent(current)}/cancel`,

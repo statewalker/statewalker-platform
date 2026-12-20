@@ -28,12 +28,16 @@ import { modeOf, progressOf, turn, turnHost } from "./session.js";
 export const whose = (scope: CommandScope): string =>
   scope.caller ? (scope.runtime.principal().user ?? "") : "";
 
-/** The runtime's agents, when system.agents is installed (statewalker/statewalker-root#940): the
- * member's turns then run on statewalker-ai's harness, under the owner's model; where its host
- * runs no harness (plain Node), a send says "unavailable". Without it, the fake model and the model
- * proxy answer, as before (retired with statewalker/statewalker-root#945). */
-const agentsOf = (scope: CommandScope) =>
-  scope.workspace.registry.has(Agents.id) ? scope.workspace.require(Agents) : undefined;
+/** The runtime's agents, when system.agents is installed and its host runs the harness
+ * (statewalker/statewalker-root#940, #942): the member's turns then run on statewalker-ai's
+ * harness, under the owner's model. Without it, or where the host runs no harness (plain Node),
+ * the fake model and the model proxy answer, as before (both retire with
+ * statewalker/statewalker-root#945). */
+async function agentsOf(scope: CommandScope) {
+  if (!scope.workspace.registry.has(Agents.id)) return undefined;
+  const agents = scope.workspace.require(Agents);
+  return (await agents.status()).available ? agents : undefined;
+}
 
 /** The caller as a member the agents run for. */
 function memberOf(scope: CommandScope): AgentMember {
@@ -57,7 +61,7 @@ export const commands = (f: Link) => [
       if (!said) throw new Error("Nothing to send");
       // the turn's progress goes to `stream` while it runs; its events are kept when it ends
       const user = whose(scope);
-      const agents = agentsOf(scope);
+      const agents = await agentsOf(scope);
       const events = agents
         ? await agents.send(memberOf(scope), said, progressOf(scope, stream), {
             ...turnHost(scope, said),
@@ -75,7 +79,7 @@ export const commands = (f: Link) => [
   command(
     Approvals,
     async (scope) => {
-      const agents = agentsOf(scope);
+      const agents = await agentsOf(scope);
       if (!agents || !scope.caller) return { approvals: [] };
       return { approvals: await agents.approvals(memberOf(scope)) };
     },
@@ -84,7 +88,7 @@ export const commands = (f: Link) => [
   command(
     AnswerApproval,
     async (scope, { id, allow, stream }) => {
-      const agents = agentsOf(scope);
+      const agents = await agentsOf(scope);
       if (!agents) throw new Error("No agent waits here");
       const user = whose(scope);
       const events = await agents.answer(
@@ -103,7 +107,7 @@ export const commands = (f: Link) => [
   command(
     StopTurn,
     async (scope) => {
-      const agents = agentsOf(scope);
+      const agents = await agentsOf(scope);
       if (!agents || !scope.caller) return { stopped: false };
       return { stopped: await agents.stop(memberOf(scope)) };
     },
@@ -182,9 +186,8 @@ export const commands = (f: Link) => [
     History,
     async (scope) => {
       // the member's harness session, where the agents run; the kept events otherwise
-      const agents = agentsOf(scope);
-      if (agents && scope.caller && (await agents.status()).available)
-        return { events: await agents.history(memberOf(scope)) };
+      const agents = await agentsOf(scope);
+      if (agents && scope.caller) return { events: await agents.history(memberOf(scope)) };
       return { events: await f.server.events(whose(scope)) };
     },
     "Session",
@@ -194,7 +197,7 @@ export const commands = (f: Link) => [
     async (scope) => {
       const user = whose(scope);
       // the next message starts a new harness session; the old one stays there
-      await agentsOf(scope)?.clear(user);
+      await (await agentsOf(scope))?.clear(user);
       const events = await f.server.clear(user);
       await refresh(scope.workspace, user);
       return { events };

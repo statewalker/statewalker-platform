@@ -25,7 +25,7 @@
 // `project.fetch` on Node, and in the browser the page's own connection, bridged to this process.
 
 import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
@@ -33,7 +33,9 @@ import { fileURLToPath } from "node:url";
 import { hex } from "@statewalker/core.access";
 import { connectionPath, type Port, socketPort } from "@statewalker/core.app-runtime";
 import {
+  catalogObjects,
   catalogWorkflows,
+  RUNTIME_DURABLE_OBJECTS,
   withWranglerObjects,
   workerdConfig,
   wranglerWorkflows,
@@ -231,7 +233,13 @@ async function runWorkerd(app: HostApp, scenario: Scenario) {
   mkdirSync(`${app.root}workerd`, { recursive: true });
   const { capnp, args, disks } = workerdConfig({
     name: app.name,
-    modules: [{ name: "worker.js", esModule: "worker.js" }],
+    modules: [
+      { name: "worker.js", esModule: "worker.js" },
+      // the WebAssembly modules the bundle imports by name (build.ts `wasmBeside`)
+      ...readdirSync(`${app.root}workerd`)
+        .filter((f) => f.endsWith(".wasm"))
+        .map((f) => ({ name: f, wasm: f })),
+    ],
     compatibilityDate: "2026-11-01",
     address: "127.0.0.1:8799",
     data,
@@ -241,6 +249,8 @@ async function runWorkerd(app: HostApp, scenario: Scenario) {
     vars: { DEBUG_API: "1", ...authVars() },
     // the fragments' Workflows, on workerd's engine (statewalker/statewalker-root#879)
     workflows: catalogWorkflows(app.catalog),
+    // the fragments' Durable Object classes, beside the runtime's own (#940, #942)
+    durableObjects: [...RUNTIME_DURABLE_OBJECTS, ...catalogObjects(app.catalog)],
     // the Worker Loader its wrangler.jsonc binds, as CellB and Cloudflare give it
     loader: wranglerConfig(app.root).worker_loaders?.some((l) => l.binding === "LOADER") ?? false,
   });

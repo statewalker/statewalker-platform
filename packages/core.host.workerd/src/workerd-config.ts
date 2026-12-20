@@ -115,6 +115,12 @@ export function withWranglerObjects<
   };
 }
 
+/** The catalog's fragments' Durable Object classes (statewalker/statewalker-root#940, #942; core.kernel
+ * `objectsOf`), as the app runtime's Worker exports them (the devkit's build) and binds them under
+ * their `objectBindingOf` names, beside its own (`RUNTIME_DURABLE_OBJECTS`). */
+export const catalogObjects = (catalog: Catalog): DurableObjectDeclaration[] =>
+  objectsOf(catalog).map((o) => ({ binding: o.binding, className: o.className }));
+
 /** The app runtime Worker's Durable Objects (worker.ts). */
 export const RUNTIME_DURABLE_OBJECTS: DurableObjectDeclaration[] = [
   { binding: "RUNTIME", className: "AppRuntimeDO" },

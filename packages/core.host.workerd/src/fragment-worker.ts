@@ -25,6 +25,7 @@ import {
   type AnyFragment,
   instanceOf,
   newCatalog,
+  objectBindings,
   type WorkerLoader,
 } from "@statewalker/core.kernel";
 import { type FragmentService, type RuntimeService, runtimeOf } from "./cloudflare.js";
@@ -74,8 +75,13 @@ export function fragmentWorker(fragment: AnyFragment): FragmentWorker {
         set: (at) => void this.ctx.storage.setAlarm(at),
         delete: () => void this.ctx.storage.deleteAlarm(),
       },
-      // its Worker Loader and Workflows, bound when the fragment declares them
-      { loader: this.env.LOADER, workflows: workflowBindings(catalog, this.env) },
+      // its Worker Loader, Workflows and Durable Object classes, bound when the fragment declares
+      // them (cloudflare.ts `cloudflareConfig`)
+      {
+        loader: this.env.LOADER,
+        workflows: workflowBindings(catalog, this.env),
+        objects: objectBindings(catalog, this.env),
+      },
       // its other instances (keyed fragment instances, statewalker-root#954), in this Worker
       this.env.INSTANCE,
     );

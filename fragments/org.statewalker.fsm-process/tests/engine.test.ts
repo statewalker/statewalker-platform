@@ -115,6 +115,7 @@ function instance(d = disk(), key?: string, main?: Disk) {
     files: async () => d.files,
     // no events and no watcher: this instance stands alone
     emit: () => {},
+    ask: async () => undefined,
     watch: async () => undefined,
     // the host's alarm, as a Durable Object's: when it comes, the instance awake over the storage,
     // or a new one, runs the server's `alarm`

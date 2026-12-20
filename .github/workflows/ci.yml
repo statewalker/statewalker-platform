@@ -110,6 +110,15 @@ jobs:
           - { app: build on hosts, host: cellb, dir: fragments/org.statewalker.build, package: "@statewalker/fragment.build", self: true, script: tests/on-hosts/run.ts }
           - { app: build on hosts, host: bun, dir: fragments/org.statewalker.build, package: "@statewalker/fragment.build", self: true, script: tests/on-hosts/run.ts }
           - { app: build on hosts, host: browser, dir: fragments/org.statewalker.build, package: "@statewalker/fragment.build", self: true, script: tests/on-hosts/run.ts }
+          # agents on statewalker-ai's harness (statewalker/statewalker-root#942): the hosts the `ci`
+          # job's vitest run does not cover (CellB on Node and workerd), by `vitest` and AGENTS_HOSTS
+          - { app: assistant agents, host: bun, dir: apps/assistant, package: "@statewalker/assistant.app", vitest: tests/agents.test.ts }
+          - { app: assistant agents, host: browser, dir: apps/assistant, package: "@statewalker/assistant.app", vitest: tests/agents.test.ts }
+          - { app: assistant agents, host: cloudflare, dir: apps/assistant, package: "@statewalker/assistant.app", vitest: tests/agents.test.ts }
+          - { app: code-studio agents, host: bun, dir: apps/code-studio, package: "@statewalker/code-studio.app", vitest: tests/agents.test.ts }
+          - { app: code-studio agents, host: browser, dir: apps/code-studio, package: "@statewalker/code-studio.app", vitest: tests/agents.test.ts }
+          - { app: code-studio agents, host: cloudflare, dir: apps/code-studio, package: "@statewalker/code-studio.app", vitest: tests/agents.test.ts }
+          - { app: agents tools, host: bun, dir: fragments/system.agents, package: "@statewalker/system.agents", self: true, vitest: tests/tools.test.ts }
     defaults:
       run:
         working-directory: ${{ matrix.dir || format('apps/{0}', matrix.app) }}
@@ -142,7 +151,14 @@ jobs:
           bun-version: "1.4.4"
 
       - name: Host ${{ matrix.host }}
+        if: ${{ !matrix.vitest }}
         run: node ${{ matrix.script || 'scripts/run.ts' }} ${{ matrix.host }}
+
+      - name: Host ${{ matrix.host }} (vitest)
+        if: ${{ matrix.vitest }}
+        env:
+          AGENTS_HOSTS: ${{ matrix.host }}
+        run: pnpm exec vitest run ${{ matrix.vitest }}
 
   # The lockfile-only pull request that .github/workflows/statewalker-update.yml opens: merged
   # once every other check on it passes, after checking it changes pnpm-lock.yaml alone

@@ -155,6 +155,12 @@ export class FragmentCell {
           .call("instanceEvent", [fragmentId, event])
           .catch((e) => console.error(`${fragmentId}: an event to ${appRuntime} failed:`, e));
       },
+      // the runtime half's answer (`f.answer`), as the app runtime's internal `objectCall`
+      // (statewalker/statewalker-root#942): for what the instance's Durable Object classes ask
+      ask: async (op, args = []) => {
+        if (!runtimes) throw new Error(`${fragmentId}: no app runtime to ask`);
+        return runtimes.getByName(appRuntime).call("objectCall", [fragmentId, op, args]);
+      },
       watch: async (spec, onChange) => watchFiles(spec, await this.#open(spec), onChange),
       alarm: {
         set: (at) => alarms?.set(at),

@@ -2,7 +2,13 @@
 // fragment's Worker serves only its own fragment's instances.
 
 import { DatabaseSync } from "node:sqlite";
-import { defineFragment, newCatalog, workflowBindingOf } from "@statewalker/core.kernel";
+import {
+  defineFragment,
+  newCatalog,
+  objectBindingOf,
+  objectClassOf,
+  workflowBindingOf,
+} from "@statewalker/core.kernel";
 import { expect, test } from "vitest";
 import {
   catalogWorkflows,
@@ -186,6 +192,43 @@ test("the Cloudflare configuration binds a Worker Loader only on the Worker of a
   expect(of(builder.id)?.worker_loaders).toEqual([{ binding: "LOADER" }]);
   expect(of(plain.id)?.worker_loaders).toBeUndefined();
   expect(config.runtime.worker_loaders).toBeUndefined();
+});
+
+test("the Cloudflare configuration declares a fragment's Durable Object classes in its Worker", () => {
+  // statewalker/statewalker-root#942: the harness's objects live beside the fragment's instances
+  const holder = defineFragment({
+    id: "org.example.holder",
+    version: "1.0.0",
+    bindings: {
+      objects: [{ name: "COUNTER", module: "@example/holder/objects", export: "Counter" }],
+    },
+    server: { ping: () => "pong" },
+    contributes: () => [],
+  });
+  const plain = defineFragment({
+    id: "org.example.plain",
+    version: "1.0.0",
+    server: { ping: () => "pong" },
+  });
+  const config = cloudflareConfig(newCatalog([], [holder, plain]), {
+    prefix: "pm",
+    compatibilityDate: "2026-11-01",
+  });
+  const of = (id: string) => config.fragments.find((f) => f.id === id)?.config;
+  const className = objectClassOf(holder.id, "COUNTER");
+  expect(of(holder.id)?.durable_objects.bindings).toEqual([
+    { name: "INSTANCE", class_name: "FragmentDO" },
+    { name: objectBindingOf(holder.id, "COUNTER"), class_name: className },
+  ]);
+  expect(of(holder.id)?.migrations).toEqual([
+    { tag: "v1", new_sqlite_classes: ["FragmentDO"] },
+    { tag: `object:${className}`, new_sqlite_classes: [className] },
+  ]);
+  expect(of(holder.id)?.compatibility_flags).toEqual(["nodejs_compat"]);
+  expect(of(plain.id)?.durable_objects.bindings).toEqual([
+    { name: "INSTANCE", class_name: "FragmentDO" },
+  ]);
+  expect(config.runtime.durable_objects.bindings.map((b) => b.class_name)).not.toContain(className);
 });
 
 // Workflows on Cloudflare (statewalker/statewalker-root#877, #879): a fragment's Workflows run in

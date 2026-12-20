@@ -3,7 +3,8 @@
 // by this module and their exports here, and the Worker's build re-exports each under the
 // fragment's class name, bound as `OBJECT__SYSTEM_AGENTS__<NAME>`. Each class is statewalker-ai's,
 // told that prefix (its BINDING_PREFIX), so it finds the others; its telemetry is off.
-// Importing this module installs the embedding host (host.ts) in the Worker's realm and registers
+// Importing this module installs the embedding host (host.ts `remoteHost`: calls back to the app
+// runtime) in the Worker's realm and registers
 // the harness's fetch for the fragment's server half. Only the Worker imports it: it needs
 // `cloudflare:workers`, which plain Node does not have.
 import {
@@ -16,7 +17,7 @@ import {
   worker as harness,
   installEmbeddingHost,
 } from "@statewalker/ai-host-do";
-import { host, registry } from "./host.js";
+import { registry, remoteHost } from "./host.js";
 import { HARNESS_VARS } from "./vars.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: statewalker-ai's classes, each `(ctx, env)`
@@ -37,5 +38,5 @@ export const Profiles = told(HarnessProfiles as unknown as Class);
 export const AgentSession = told(HarnessAgentSession as unknown as Class);
 export const Database = told(HarnessDatabase as unknown as Class);
 
-installEmbeddingHost(host);
+installEmbeddingHost(remoteHost);
 registry().harness = (request, env) => harness.fetch(request, env as never);

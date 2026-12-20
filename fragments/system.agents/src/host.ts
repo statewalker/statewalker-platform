@@ -1,23 +1,43 @@
-// The embedding host system.agents gives statewalker-ai's harness (statewalker/statewalker-root#940;
-// statewalker-ai's EmbeddingHost): what the harness's Durable Objects ask of the application, read
-// from what the runtime side put in this realm's registry when a member's turn started.
-// - One harness workspace per member of an app runtime (`workspaceOf`): their sessions are theirs
-//   alone, and their files are theirs as their agent may see them.
-// - Callers: short-lived tokens the runtime side mints for a member's turn (`mint`), never the
-//   member's own token.
-// - Files: the runtime's projects, one first-level folder per mount, each as the member's agent may
-//   reach it (the path rules for agents: hidden is missing, read-only refuses writes).
-// - Members: the member alone, in the role their level gives (admin: owner, and the workspace's
-//   admin; write: editor; read: reader).
-// - Models and secrets: the owner's provider, endpoint and model, and the key from their vault, as
+// The embedding host system.agents gives statewalker-ai's harness (statewalker/statewalker-root#940,
+// #942; statewalker-ai's EmbeddingHost), in two halves:
+// - in the app runtime (`answers`): what the runtime side put in the registry when a member's turn
+//   started, answered there, in the runtime's own Durable Object (`f.answer`, the runtime's
+//   `objectCall`): the caller a token names, the member's role, the owner's model and key, the
+//   member's files (served as webrun-files-rpc), and the turn's tools, gate, hooks and
+//   instructions;
+// - in the harness's Durable Objects (`remoteHost`): each method one call back to the app runtime
+//   the workspace or the token names, through the Worker's binding of the runtime (`RUNTIME` on
+//   workerd and CellB, `RUNTIME_SERVICE` in a fragment's Worker on Cloudflare). A Durable Object
+//   may not do I/O on behalf of another (workerd, Cloudflare), and on Cloudflare they need not
+//   share an isolate: nothing passes between them but these calls.
+// What the registry holds:
+// - one harness workspace per member of an app runtime (`workspaceOf`): their sessions are theirs
+//   alone, and their files are theirs as their agent may see them;
+// - callers: short-lived tokens the runtime side mints for a member's turn (`mint`), never the
+//   member's own token; each names its runtime, so the harness knows whom to ask;
+// - files: the runtime's projects, one first-level folder per mount, each as the member's agent may
+//   reach it (the path rules for agents: hidden is missing, read-only refuses writes);
+// - members: the member alone, in the role their level gives (admin: owner, and the workspace's
+//   admin; write: editor; read: reader);
+// - models and secrets: the owner's provider, endpoint and model, and the key from their vault, as
 //   the harness's catalog and a deployment secret bound to its model gateway and the endpoint's host.
-// The registry is held on the realm's global object, so the runtime side (the app runtime's
-// Durable Object) and the harness's Durable Objects find the same one: CellB on Node runs them in
-// one realm. A realm that holds no entry for a workspace (the runtime slept since) answers EAGAIN:
-// the member's next message fills it again.
-import type { EmbeddingHost, HostCaller, HostSecret } from "@statewalker/ai-host-do";
+// A runtime that holds no entry for a workspace (it slept since) answers EAGAIN: the member's next
+// message fills it again.
+import type {
+  EmbeddingHost,
+  EmbeddingHostTool,
+  HostCaller,
+  HostGateAnswer,
+  HostSecret,
+} from "@statewalker/ai-host-do";
 import type { FilesApi } from "@statewalker/webrun-files";
-import type { AgentTurnHost } from "./api.js";
+import {
+  type FilesRpc,
+  type FilesRpcServer,
+  newFilesRpcClient,
+  newFilesRpcServer,
+} from "@statewalker/webrun-files-rpc";
+import { type AgentTurnHost, ID } from "./api.js";
 
 /** The roles of the harness, by the platform's levels. */
 export type HarnessRole = "owner" | "editor" | "reader";
@@ -44,6 +64,8 @@ export type HarnessFetch = (request: Request, env: Record<string, unknown>) => P
 interface Registry {
   grants: Map<string, MemberGrant>;
   tokens: Map<string, HostCaller>;
+  /** The files of each grant, served as webrun-files-rpc. */
+  servers: WeakMap<FilesApi, FilesRpcServer>;
   harness?: HarnessFetch;
 }
 
@@ -52,13 +74,23 @@ const KEY = Symbol.for("@statewalker/system.agents/registry");
 /** This realm's registry. */
 export function registry(): Registry {
   const g = globalThis as { [KEY]?: Registry };
-  g[KEY] ??= { grants: new Map(), tokens: new Map() };
+  g[KEY] ??= { grants: new Map(), tokens: new Map(), servers: new WeakMap() };
   return g[KEY];
 }
 
 /** The harness workspace of `user` in app runtime `runtime`. */
 export const workspaceOf = (runtime: string, user: string): string =>
   `${encodeURIComponent(runtime)}:${encodeURIComponent(user)}`;
+
+/** The app runtime a harness workspace belongs to. */
+export const runtimeOfWorkspace = (workspace: string): string =>
+  decodeURIComponent(workspace.slice(0, workspace.indexOf(":")));
+
+/** The app runtime a minted token names (`mint`), if it is one. */
+export const runtimeOfToken = (token: string): string | undefined => {
+  const m = /^sw-agents-[0-9a-f-]+:(.+)$/.exec(token);
+  return m ? decodeURIComponent(String(m[1])) : undefined;
+};
 
 /** How long a minted token names its member. */
 const TOKEN_MS = 15 * 60_000;
@@ -68,13 +100,22 @@ export function mint(user: string, workspace: string): string {
   const { tokens } = registry();
   const now = Date.now();
   for (const [t, c] of tokens) if ((c.expires ?? 0) <= now) tokens.delete(t);
-  const token = `sw-agents-${crypto.randomUUID()}`;
+  const runtime = encodeURIComponent(runtimeOfWorkspace(workspace));
+  const token = `sw-agents-${crypto.randomUUID()}:${runtime}`;
   tokens.set(token, { user, workspace, expires: now + TOKEN_MS });
   return token;
 }
 
+/** An error whose code leads its message: a call back keeps only the message. */
 const coded = (code: string, message: string) =>
   Object.assign(new Error(`${code}: ${message}`), { code });
+
+/** Reads a code back from a message (`coded`). */
+const recoded = (e: unknown) => {
+  const message = String((e as Error)?.message ?? e);
+  const code = /^(E[A-Z]+):/.exec(message)?.[1];
+  return code ? Object.assign(new Error(message), { code }) : e;
+};
 
 function grantOf(workspace: string): MemberGrant {
   const grant = registry().grants.get(workspace);
@@ -83,50 +124,159 @@ function grantOf(workspace: string): MemberGrant {
   return grant;
 }
 
-/** The embedding host over this realm's registry. */
-export const host: EmbeddingHost = {
-  async identify(token) {
-    const caller = registry().tokens.get(token);
-    if (!caller || (caller.expires ?? 0) <= Date.now())
-      throw coded("EAUTH", "not a token of this application's");
-    return caller;
+/** A tool as the harness is told of it (its `run` stays in the runtime). */
+type ToolInfo = Omit<EmbeddingHostTool, "execute">;
+
+/** The runtime's half: each call back of the harness's objects, answered from the registry of the
+ * runtime's realm (`f.answer`). */
+export async function answers(op: string, args: unknown[]): Promise<unknown> {
+  const [a, b, c] = args;
+  const workspace = String(a);
+  switch (op) {
+    case "identify": {
+      const caller = registry().tokens.get(String(a));
+      if (!caller || (caller.expires ?? 0) <= Date.now())
+        throw coded("EAUTH", "not a token of this application's");
+      return caller;
+    }
+    case "members": {
+      const grant = registry().grants.get(workspace);
+      if (!grant) return undefined;
+      if (b === "") return grant.admin ? { [grant.user]: ["admin"] } : {};
+      return { [grant.user]: [grant.role] };
+    }
+    case "models":
+      return grantOf(workspace).models ?? { providers: [], models: [] };
+    case "secrets":
+      return grantOf(workspace).secrets ?? {};
+    case "files": {
+      const { files } = grantOf(workspace);
+      const { servers } = registry();
+      let server = servers.get(files);
+      if (!server) {
+        server = newFilesRpcServer({ fs: files });
+        servers.set(files, server);
+      }
+      const method = String(b) as keyof FilesRpc;
+      return (server[method] as (...x: unknown[]) => Promise<unknown>)(
+        ...(Array.isArray(c) ? c : []),
+      );
+    }
+    case "tools": {
+      const tools = (await grantOf(workspace).turn?.tools?.()) ?? [];
+      return tools.map(
+        (t): ToolInfo => ({
+          name: t.name,
+          description: t.description,
+          parameters: t.parameters,
+          ...(t.parallel ? { executionMode: "parallel" as const } : {}),
+        }),
+      );
+    }
+    case "tool": {
+      const tools = (await grantOf(workspace).turn?.tools?.()) ?? [];
+      const tool = tools.find((t) => t.name === String(b));
+      if (!tool) return { output: `${String(b)} is not a tool here`, isError: true };
+      // the call's signal stays with the harness (statewalker-platform#490)
+      return tool.run((c ?? {}) as Record<string, unknown>, new AbortController().signal);
+    }
+    case "gate":
+      return grantOf(workspace).turn?.gate?.(
+        b as { tool: string; kind: string; args: Record<string, unknown> },
+      );
+    case "beforeTools":
+      return grantOf(workspace).turn?.beforeTools?.();
+    case "instructions":
+      return grantOf(workspace).turn?.instructions?.();
+    default:
+      throw new Error(`${ID}: no call back "${op}"`);
+  }
+}
+
+/** The env key of the instance's way to its runtime (`HostEnv`). */
+export const ASK = "SYSTEM_AGENTS_ASK";
+
+/** The app runtime `runtime`, as the harness's objects reach it through the Worker's env. */
+interface RuntimeStub {
+  call(method: string, args: unknown[]): Promise<unknown>;
+}
+type HostEnv = {
+  /** The fragment's instance's own way to its runtime (`ServerContext.ask`), when the harness's
+   * fetch runs there (server.ts): the Worker's fetch is not a Durable Object of the harness. */
+  [ASK]?: (op: string, args: unknown[]) => Promise<unknown>;
+  RUNTIME?: { getByName(name: string): RuntimeStub };
+  RUNTIME_SERVICE?: { call(name: string, method: string, args: unknown[]): Promise<unknown> };
+};
+
+/** One call back to app runtime `runtime`: its `objectCall`, for this fragment. */
+async function callRuntime(env: unknown, runtime: string, op: string, args: unknown[]) {
+  const e = (env ?? {}) as HostEnv;
+  const call = [ID, op, args];
+  try {
+    if (e[ASK]) return await e[ASK](op, args);
+    if (e.RUNTIME) return await e.RUNTIME.getByName(runtime).call("objectCall", call);
+    if (e.RUNTIME_SERVICE) return await e.RUNTIME_SERVICE.call(runtime, "objectCall", call);
+  } catch (err) {
+    throw recoded(err);
+  }
+  throw coded("EIO", "the harness cannot reach the application runtime from here");
+}
+
+/** The harness's half: each method of the embedding host, a call back to the runtime. */
+export const remoteHost: EmbeddingHost = {
+  async identify(token, env) {
+    const runtime = runtimeOfToken(token);
+    if (runtime === undefined) throw coded("EAUTH", "not a token of this application's");
+    return (await callRuntime(env, runtime, "identify", [token])) as HostCaller;
   },
-  async files(workspace) {
-    return grantOf(workspace).files;
+  async files(workspace, env) {
+    const runtime = runtimeOfWorkspace(workspace);
+    const rpc = new Proxy({} as FilesRpc, {
+      get:
+        (_, method) =>
+        (...args: unknown[]) =>
+          callRuntime(env, runtime, "files", [workspace, String(method), args]),
+    });
+    return newFilesRpcClient({ rpc });
   },
-  async members(workspace, project) {
-    const grant = registry().grants.get(workspace);
-    if (!grant) return undefined;
-    if (project === "") return grant.admin ? { [grant.user]: ["admin"] } : {};
-    return { [grant.user]: [grant.role] };
+  async members(workspace, project, env) {
+    return (await callRuntime(env, runtimeOfWorkspace(workspace), "members", [
+      workspace,
+      project,
+    ])) as Record<string, string[]> | undefined;
   },
-  async models(workspace) {
-    return grantOf(workspace).models ?? { providers: [], models: [] };
+  async models(workspace, env) {
+    return callRuntime(env, runtimeOfWorkspace(workspace), "models", [workspace]);
   },
-  async secrets(workspace) {
-    return grantOf(workspace).secrets ?? {};
+  async secrets(workspace, env) {
+    return (await callRuntime(env, runtimeOfWorkspace(workspace), "secrets", [
+      workspace,
+    ])) as Record<string, HostSecret>;
   },
-  async tools(session) {
-    const tools = (await grantOf(session.workspace).turn?.tools?.()) ?? [];
+  async tools(session, env) {
+    const runtime = runtimeOfWorkspace(session.workspace);
+    const tools = (await callRuntime(env, runtime, "tools", [session.workspace])) as ToolInfo[];
     return tools.map((t) => ({
-      name: t.name,
-      description: t.description,
-      parameters: t.parameters,
-      ...(t.parallel ? { executionMode: "parallel" as const } : {}),
-      execute: (args, call) => t.run(args, call.signal),
+      ...t,
+      execute: async (args) =>
+        (await callRuntime(env, runtime, "tool", [session.workspace, t.name, args])) as {
+          output: string;
+          isError?: boolean;
+        },
     }));
   },
-  async gate(call) {
-    return grantOf(call.workspace).turn?.gate?.({
-      tool: call.tool,
-      kind: call.kind,
-      args: call.args,
-    });
+  async gate(call, env) {
+    return (await callRuntime(env, runtimeOfWorkspace(call.workspace), "gate", [
+      call.workspace,
+      { tool: call.tool, kind: call.kind, args: call.args },
+    ])) as HostGateAnswer | undefined;
   },
-  async beforeTools(turn) {
-    await grantOf(turn.workspace).turn?.beforeTools?.();
+  async beforeTools(turn, env) {
+    await callRuntime(env, runtimeOfWorkspace(turn.workspace), "beforeTools", [turn.workspace]);
   },
-  async instructions(session) {
-    return grantOf(session.workspace).turn?.instructions?.();
+  async instructions(session, env) {
+    return (await callRuntime(env, runtimeOfWorkspace(session.workspace), "instructions", [
+      session.workspace,
+    ])) as string | undefined;
   },
 };

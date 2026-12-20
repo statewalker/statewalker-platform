@@ -30,6 +30,8 @@ import type { CellNamespace, FragmentCell, MethodOf } from "@statewalker/core.ap
 import {
   type Catalog,
   instanceOf,
+  newCatalog,
+  objectsOf,
   workflowBindingOf,
   workflowClassOf,
   workflowNameOf,
@@ -88,6 +90,7 @@ export const RUNTIME_ENTRYPOINT = "RuntimeEntrypoint";
 export const RUNTIME_SERVICE_METHODS: readonly string[] = [
   "accessCheck",
   "instanceEvent",
+  "objectCall",
   "jobStarted",
   "jobUpdate",
   "jobStep",
@@ -163,6 +166,22 @@ export function cloudflareConfig(catalog: Catalog, options: CloudflareOptions): 
           name: w.name,
           class_name: w.className,
         }));
+      }
+      // its Durable Object classes (statewalker/statewalker-root#940, #942), in its Worker beside
+      // its instances, each created by a migration of its own: a class added later adds a tag
+      const objects = objectsOf(newCatalog([], [f]));
+      if (objects.length) {
+        config.durable_objects.bindings.push(
+          ...objects.map((o) => ({ name: o.binding, class_name: o.className })),
+        );
+        config.migrations.push(
+          ...objects.map((o) => ({
+            tag: `object:${o.className}`,
+            new_sqlite_classes: [o.className],
+          })),
+        );
+        // the classes' modules may import Node's built-ins (the harness's do)
+        config.compatibility_flags = ["nodejs_compat"];
       }
       return { id: f.id, binding, config };
     });

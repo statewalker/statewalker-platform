@@ -51,9 +51,10 @@ import {
   type CloudflareConfig,
   catalogWorkflows,
   cloudflareConfig,
+  withWranglerObjects,
   wranglerWorkflows,
 } from "@statewalker/core.host.workerd";
-import { type AnyFragment, type Catalog, objectsOf } from "@statewalker/core.kernel";
+import { type AnyFragment, type Catalog, newCatalog, objectsOf } from "@statewalker/core.kernel";
 import { rolldown } from "rolldown";
 
 /** A WebAssembly module a bundled package imports (a Durable Object class's, statewalker-root#940:
@@ -79,18 +80,46 @@ const wasmByPath = {
   },
 };
 
+/** For workerd, which resolves no paths outside its configuration: a WebAssembly module is copied
+ * beside the bundle (`dir`) and imported by its file name, and workerd's configuration lists each
+ * `*.wasm` there as a module (hosts/run.ts). */
+function wasmBeside(dir: string) {
+  return {
+    name: "wasm-beside",
+    async resolveId(
+      this: {
+        resolve(
+          source: string,
+          importer?: string,
+          options?: { skipSelf?: boolean },
+        ): Promise<{ id: string } | null>;
+      },
+      source: string,
+      importer?: string,
+    ) {
+      if (!/\.wasm$/.test(source)) return null;
+      const resolved = await this.resolve(source, importer, { skipSelf: true });
+      if (!resolved) return null;
+      const name = basename(resolved.id);
+      copyFileSync(resolved.id, `${dir}/${name}`);
+      return { id: `./${name}`, external: true as const };
+    },
+  };
+}
+
 async function bundle(
   input: string,
   file: string,
   platform: "browser" | "neutral",
   external: (string | RegExp)[] = [],
+  wasm: "by-path" | "beside" = "by-path",
 ) {
   const build = await rolldown({
     input,
     platform,
     external,
     logLevel: "warn",
-    plugins: [wasmByPath],
+    plugins: [wasm === "beside" ? wasmBeside(dirname(file)) : wasmByPath],
     // React's JSX runtime, and its production build
     transform: {
       jsx: { runtime: "automatic" },
@@ -211,6 +240,7 @@ ${workflows.map((w) => `export const ${w.className} = workflows.${w.className};\
       `${root}workerd/worker.js`,
       "browser",
       ["cloudflare:workers"],
+      "beside",
     );
     await bundle(
       workerModule(`${root}src/hosts/entry-node.ts`),
@@ -240,6 +270,8 @@ ${workflows.map((w) => `export const ${w.className} = workflows.${w.className};\
     for (const { id, config: worker } of config.fragments) {
       const folder = write(worker.name, worker);
       folders.push(folder);
+      const fragment = catalog.fragments.get(id);
+      const objects = fragment ? objectsOf(newCatalog([], [fragment])) : [];
       const backends = existsSync(`${root}src/hosts/backends.ts`)
         ? `import "${root}src/hosts/backends.ts";\n`
         : "";
@@ -251,11 +283,18 @@ ${workflows.map((w) => `export const ${w.className} = workflows.${w.className};\
 
   const shell = fragmentWorker(fragment);
   export const { FragmentDO, FragmentEntrypoint } = shell;
-${(worker.workflows ?? []).map((w) => `  export const ${w.class_name} = shell.workflows.${w.class_name};\n`).join("")}
+${(worker.workflows ?? []).map((w) => `  export const ${w.class_name} = shell.workflows.${w.class_name};\n`).join("")}${objects.map((o) => `  export { ${o.export} as ${o.className} } from "${o.module}";\n`).join("")}
   export default { fetch: () => new Response("Not found", { status: 404 }) };
   `,
       );
-      await bundle(`${folder}/entry.ts`, `${folder}/index.js`, "browser", ["cloudflare:workers"]);
+      // the harness's WebAssembly (its Durable Objects') beside the Worker, uploaded as a module
+      await bundle(
+        `${folder}/entry.ts`,
+        `${folder}/index.js`,
+        "browser",
+        ["cloudflare:workers"],
+        "beside",
+      );
     }
     return { config, folders };
   }
@@ -311,10 +350,13 @@ ${(worker.workflows ?? []).map((w) => `  export const ${w.class_name} = shell.wo
     }
 
     const { bundleWorkerForBrowser } = await import("@statewalker/cellb/node");
+    // a fragment's Durable Object classes (statewalker-ai's harness, statewalker/statewalker-root#942)
+    // import `node:` modules: their polyfills, then
+    const nodeCompat = objectsOf(catalog).length > 0;
     writeFileSync(
       `${out}/worker.js`,
       await bundleWorkerForBrowser(workerModule(`${root}src/hosts/entry-browser.ts`), {
-        nodeCompat: false,
+        nodeCompat,
       }),
     );
     const wrangler = JSON.parse(
@@ -324,12 +366,15 @@ ${(worker.workflows ?? []).map((w) => `  export const ${w.class_name} = shell.wo
     const workflows = wranglerWorkflows(catalog);
     writeFileSync(
       `${out}/wrangler.json`,
-      JSON.stringify({
-        ...wrangler,
-        main: "worker.js",
-        compatibility_flags: [],
-        ...(workflows.length ? { workflows } : {}),
-      }),
+      JSON.stringify(
+        // the fragments' Durable Object classes, bound as on the other CellB hosts (#940, #942)
+        withWranglerObjects(catalog, {
+          ...wrangler,
+          main: "worker.js",
+          compatibility_flags: nodeCompat ? ["nodejs_compat"] : [],
+          ...(workflows.length ? { workflows } : {}),
+        }),
+      ),
     );
   }
 

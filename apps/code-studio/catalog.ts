@@ -26,6 +26,7 @@ import search from "@statewalker/fragment.search";
 import searchTexts from "@statewalker/fragment.search.l10n";
 import typescript from "@statewalker/fragment.typescript";
 import typescriptTexts from "@statewalker/fragment.typescript.l10n";
+import agents from "@statewalker/system.agents";
 import explorer from "@statewalker/system.explorer";
 import explorerTexts from "@statewalker/system.explorer.l10n";
 import files from "@statewalker/system.files";
@@ -50,6 +51,7 @@ export const catalog = newCatalog(
     buildBundle,
     buildModules,
     preview,
+    agents,
     assistant,
     modelProxy,
     chat,
