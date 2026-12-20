@@ -55,7 +55,7 @@ An agent session for each member of a runtime, with a Chat view: the agent's too
 <!-- provides:end -->
 
 - `Send` (`{ text }`) runs a turn of the caller's own session and answers the events it added; `History` and `ClearSession` (a new session) act on it too, and `ShowChat` opens the caller's Chat view. None of these is exposed to agents: no agent drives a session.
-- `RunTurn` (`{ history, text }`) runs one turn of a session another fragment keeps (the chat fragment's), with this fragment's tools, policy, approvals, plugins and model provider; the calls run as the caller. Not exposed to agents.
+- `RunTurn` (`{ history, text, thread? }`) runs one turn of a session another fragment keeps (the chat fragment's), with this fragment's tools, policy, approvals, plugins and model provider; the calls run as the caller. Where the agents run, the turn goes to the caller's harness session named `thread`, which keeps the history. Not exposed to agents.
 - `AskUser` (`{ title, question, fields? }`): an agent's question as a dialog form, answering `{ answers }` or `{ cancelled }`. Asked in a member's turn it is theirs alone to see and answer (`answeredBy`); with no page of theirs it is "unavailable". Called by an MCP client that takes elicitations, it is asked there instead: an `elicitation/create` form, one text field per answer (statewalker/statewalker-root#921).
 - `GetContext`: what the open views describe, `{ views: [{ view, description, content }] }`, from the `AgentContext` adapters fragments provide.
 - Agent plugins: the `AgentPlugin` adapters fragments provide (the planner) join every session; the fake model lists them on `plugins`; the model proxy gets their instructions as system messages.

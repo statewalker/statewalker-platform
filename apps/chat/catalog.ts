@@ -16,6 +16,7 @@ import search from "@statewalker/fragment.search";
 import searchTexts from "@statewalker/fragment.search.l10n";
 import wiki from "@statewalker/fragment.wiki";
 import wikiTexts from "@statewalker/fragment.wiki.l10n";
+import agents from "@statewalker/system.agents";
 import explorer from "@statewalker/system.explorer";
 import explorerTexts from "@statewalker/system.explorer.l10n";
 import files from "@statewalker/system.files";
@@ -29,6 +30,7 @@ import { chatApp } from "./application.ts";
 export const catalog = newCatalog(
   [chatApp],
   [
+    agents,
     assistant,
     chat,
     image,

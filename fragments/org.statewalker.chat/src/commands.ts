@@ -2,6 +2,7 @@
 
 import { type CommandScope, command, menu, Views, type Workspace } from "@statewalker/core.kernel";
 import { RunTurn } from "@statewalker/fragment.assistant/api";
+import { Agents } from "@statewalker/system.agents/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
@@ -33,6 +34,10 @@ export const titleOf = (text: string) => {
  * in-process call) has its own, "". */
 export const whose = (scope: CommandScope): string =>
   scope.caller ? (scope.runtime.principal().user ?? "") : "";
+
+/** A session's thread on the agents' harness (statewalker/statewalker-root#943): where the agents
+ * run, each chat session is a harness session of its member, which keeps its history. */
+export const threadOf = (id: string) => `${ID}/${id}`;
 
 /** After a change: the member's Sessions view and the session's own view read again, if open. */
 export async function refresh(workspace: Workspace, user: string, id?: string) {
@@ -83,6 +88,7 @@ export const commands = (f: Link) => [
       const { events } = await scope.runtime.run(RunTurn, {
         history,
         text: said,
+        thread: threadOf(String(id)),
         ...(stream ? { stream: String(stream) } : {}),
       });
       await f.server.append(user, String(id), events, titleOf(said), Date.now());
@@ -110,6 +116,9 @@ export const commands = (f: Link) => [
     DeleteSession,
     async (scope, { id }) => {
       await f.server.remove(whose(scope), String(id));
+      // its harness session is forgotten (it stays in the harness, as the assistant's do)
+      if (scope.workspace.registry.has(Agents.id))
+        await scope.workspace.require(Agents).clear(whose(scope), threadOf(String(id)));
       scope.workspace.require(Views).close(sessionView(whose(scope), String(id)));
       await refresh(scope.workspace, whose(scope));
       return { ok: true as const };

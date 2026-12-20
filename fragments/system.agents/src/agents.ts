@@ -188,14 +188,14 @@ export function agents(workspace: Workspace, f: Link): AgentsApi {
     return { token: mint(member.user, ws), project: projects[0] as string };
   }
 
-  async function startSession(user: string, token: string, project: string) {
+  async function startSession(user: string, token: string, project: string, thread?: string) {
     const session = await ok<{ id: string }>({
       method: "POST",
       path: "/v1/sessions",
       token,
       body: { project },
     });
-    await f.server.setSession(user, session.id);
+    await f.server.setSession(user, session.id, thread);
     return session.id;
   }
 
@@ -342,12 +342,12 @@ export function agents(workspace: Workspace, f: Link): AgentsApi {
       };
     },
 
-    async send(member, text, progress, host) {
+    async send(member, text, progress, host, thread) {
       const { token, project } = await ready(member, host);
       const at = Date.now();
       const mine: AgentEvent = { role: "user", text, at };
       progress?.([mine]);
-      let session = await f.server.session(member.user);
+      let session = await f.server.session(member.user, thread);
       const post = (id: string) =>
         call({
           method: "POST",
@@ -361,7 +361,7 @@ export function agents(workspace: Workspace, f: Link): AgentsApi {
       try {
         accepted = session ? await post(session) : undefined;
         if (!session || (accepted && accepted.status === 404)) {
-          session = await startSession(member.user, token, project);
+          session = await startSession(member.user, token, project, thread);
           accepted = await post(session);
         }
       } finally {
@@ -424,8 +424,8 @@ export function agents(workspace: Workspace, f: Link): AgentsApi {
       return answer.status < 400;
     },
 
-    async history(member) {
-      const session = await f.server.session(member.user);
+    async history(member, thread) {
+      const session = await f.server.session(member.user, thread);
       if (!session || !(await f.server.available())) return [];
       const { token } = await grant(member);
       const page = await ok<{ items: Item[] }>({
@@ -436,8 +436,12 @@ export function agents(workspace: Workspace, f: Link): AgentsApi {
       return eventsOf(page.items ?? [], 0);
     },
 
-    async clear(user) {
-      await f.server.setSession(user, undefined);
+    async hasThread(user, thread) {
+      return !!(await f.server.session(user, thread));
+    },
+
+    async clear(user, thread) {
+      await f.server.setSession(user, undefined, thread);
     },
   };
 }

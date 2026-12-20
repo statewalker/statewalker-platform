@@ -174,13 +174,30 @@ export const commands = (f: Link) => [
   ),
   command(
     RunTurn,
-    async (scope, { history, text, stream }) => {
+    async (scope, { history, text, stream, thread }) => {
       const said = String(text ?? "").trim();
       if (!said) throw new Error("Nothing to send");
       const earlier = (Array.isArray(history) ? history : []).filter(
         (e): e is SessionEvent =>
           !!e && ["user", "agent", "tool"].includes(e.role) && typeof e.text === "string",
       );
+      // a thread of the caller's on the harness, where the agents run: it keeps the history. A
+      // session with turns from before it had a thread stays on its own history (nothing is
+      // migrated: statewalker/statewalker-root#943), so its agent keeps seeing them.
+      const agents = thread ? await agentsOf(scope) : undefined;
+      if (
+        agents &&
+        (earlier.length === 0 || (await agents.hasThread(whose(scope), String(thread))))
+      ) {
+        const events = await agents.send(
+          memberOf(scope),
+          said,
+          progressOf(scope, stream),
+          { ...turnHost(scope, said), mode: await modeOf(scope) },
+          String(thread),
+        );
+        return { events };
+      }
       return { events: await turn(scope, earlier, said, progressOf(scope, stream)) };
     },
     "Run a Turn",
