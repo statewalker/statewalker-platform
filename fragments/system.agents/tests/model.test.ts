@@ -139,6 +139,21 @@ test("a step goes to the owner's model with her key: its text and tool calls com
   expect(last?.messages[2]?.text).toBe('Tool result: read_data: {"text":"x"}');
 });
 
+test("a provider that echoes the key gives it back cut out, in the text and in a call's args", async () => {
+  const { run, model } = await setup();
+  await chooseModel(run);
+  await run(SetProviderKey, { key: KEY });
+  const said = await model().step({ messages: [{ role: "user", text: `SAY the key is ${KEY}.` }] });
+  expect(said.text).not.toContain(KEY);
+  expect(said.text).toMatch(/^the key is \[secret [A-Z_]+\]\.$/);
+  const called = await model().step({
+    messages: [{ role: "user", text: `CALL finish {"title":"${KEY}"}` }],
+    tools: [{ name: "finish" }],
+  });
+  expect(JSON.stringify(called)).not.toContain(KEY);
+  expect(called.toolCalls[0].args.title).toMatch(/^\[secret [A-Z_]+\]$/);
+});
+
 test("a provider's refusal is the step's error, the key never in it", async () => {
   const { run, model } = await setup();
   await chooseModel(run);

@@ -119,7 +119,7 @@ export function model(workspace: Workspace): ModelApi {
       if (!key) throw new Error("The owner has not set the model provider's key");
       // loaded on the first step: the gateway and its provider clients stay out of the runtime
       // until a fragment asks the model
-      const { MODEL_GATEWAY_PLUGIN, ModelGateway, resolveModels } = await import(
+      const { MODEL_GATEWAY_PLUGIN, ModelGateway, redactSecrets, resolveModels } = await import(
         "@statewalker/ai-environment"
       );
       const id = `${PROVIDER}/${chosen.model}`;
@@ -152,7 +152,20 @@ export function model(workspace: Workspace): ModelApi {
         () => true,
         { session: ID, user: options?.caller ?? "", project: "" },
       );
-      return answerOf(message);
+      // the key never goes back, even when the provider echoes it (in the text or a call's args)
+      const answer = answerOf(message);
+      const cut = (text: string) => redactSecrets(text, [secret]);
+      return {
+        ...(answer.text !== undefined ? { text: cut(answer.text) } : {}),
+        ...(answer.toolCalls
+          ? {
+              toolCalls: answer.toolCalls.map((c) => ({
+                name: cut(c.name),
+                ...(c.args !== undefined ? { args: JSON.parse(cut(JSON.stringify(c.args))) } : {}),
+              })),
+            }
+          : {}),
+      };
     },
   };
 }
