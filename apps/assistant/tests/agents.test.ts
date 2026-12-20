@@ -133,6 +133,13 @@ test.each(HOSTS)(
       ]);
       const sent = model.requests.slice(before).filter((r) => !r.summary && !r.classifier);
       expect(sent[0]?.authorization).toBe(`Bearer ${KEY}`);
+      // the planner's plugin joins: its instructions are the agent's
+      expect(sent[0]?.system).toContain("Plan the user's day from their todos");
+      // the todos' clear is the user's alone: not one of the agent's tools
+      expect(sent[0]?.tools).toEqual(
+        expect.arrayContaining([tool(ListTodos.id), tool(AddTodo.id)]),
+      );
+      expect(sent[0]?.tools).not.toContain("org_statewalker_todos_clear");
 
       // a read runs (the default policy allows reads)
       const listed = texts((await run(Send, { text: call(ListTodos.id) })).events);

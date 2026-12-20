@@ -83,7 +83,7 @@ every fragment and sidecar; every application. `./views`: `core.app-runtime`, th
 their own (`system.files`, `system.explorer`, `org.statewalker.fsm-process`, `.image`,
 `.markdown`, `.pdf`, `.portable-text`). `./a2ui` and `./client`: `core.app-runtime`,
 `core.page.browser`, `core.workbench.view-shadcn`; the fragments with views (`system.files`,
-`system.explorer`, `system.s3`, and every `org.statewalker.*` but `javascript`, `model-proxy` and
+`system.explorer`, `system.s3`, and every `org.statewalker.*` but `javascript` and
 `planner`); `apps/files` and `apps/notes` (tests).
 
 ### core.access
@@ -302,14 +302,13 @@ applications list `.` in their catalog. "Requires" names the fragments and runti
 | `org.statewalker.image` | Image resources: `MetaView`, `ThumbView` and a viewer. | `MetaView`, `ThumbView` (`./api`) | `system.files`, `system.l10n` | `apps/files` |
 | `org.statewalker.javascript` | JavaScript and TypeScript sources as views: syntax tree, source without types, minified, an outline as Markdown. | the views (`./api`) | `system.files` | `apps/files` |
 | `org.statewalker.pdf` | PDF resources in an EmbedPDF viewer, its client half. | — | `system.files` | `apps/files`, `apps/notes`, `apps/chat` |
-| `org.statewalker.assistant` | Agent sessions on statewalker-ai's harness through `system.agents` when it is installed (else on a fake model), whose tools are the commands fragments expose to agents, under an Allow/Ask/Block policy; the Chat view; the `AgentRunHooks` (before an agent run's first tool call), the `AgentContext` and `AgentPlugin` points; `RunTurn`, a turn of a session another fragment keeps. | `AgentContext`, `AgentPlugin`, `RunTurn` (`./api`) | `system.workbench`, `system.l10n`, `system.agents` (`./api`), `org.statewalker.model-proxy` | `./api`: `org.statewalker.todos`, `.planner`, `.chat`; `.`: `apps/assistant`, `apps/chat` |
-| `org.statewalker.model-proxy` | The model provider of the assistant's sessions: its key in the user's vault, each step proxied to the provider's endpoint. | `ModelProxy` (`./api`) | `Vault` | `org.statewalker.assistant`, `.wiki`; `apps/assistant`, `apps/chat` |
+| `org.statewalker.assistant` | Agent sessions on statewalker-ai's harness through `system.agents` (on plain Node, or before the owner chose a model, a turn says why), whose tools are the commands fragments expose to agents, under an Allow/Ask/Block policy; the Chat view; the `AgentRunHooks` (before an agent run's first tool call), the `AgentContext` and `AgentPlugin` points; `RunTurn`, a turn of a session another fragment keeps. | `AgentContext`, `AgentPlugin`, `RunTurn` (`./api`) | `system.workbench`, `system.l10n`, `system.agents` (`./api`) | `./api`: `org.statewalker.todos`, `.planner`, `.chat`; `.`: `apps/assistant`, `apps/chat` |
 | `org.statewalker.planner` | An agent plugin only: instructions, a skill and an agent that join every assistant session. | — | `org.statewalker.assistant/api` | `apps/assistant` |
 | `org.statewalker.todos` | The user's todo list in its instance; agents list and add; an `AgentContext`. | — | `org.statewalker.assistant/api`, `system.l10n` | `apps/assistant` |
 | `org.statewalker.tally` | A count its server half keeps, with +1 and Reset. | — | `system.l10n` | `apps/assistant` |
 | `org.statewalker.sandbox` | Unreviewed code in an iframe on a random origin with its own CellB runtime, reaching the system only through a broker in the page under a narrowed token. | `./grant` | `system.workbench`, `core.workbench.view-shadcn`, `ui.view.shadcn` | `apps/sandbox` |
 | `org.statewalker.chat` | Many agent sessions (sandclaw's chat-mini), each turn run through the assistant's `RunTurn`; a Sessions view and a view per session, drawn by its client half with the shadcn kit. | — | `org.statewalker.assistant/api`, `system.l10n`; `Views`; client half: `core.workbench.view-shadcn`, `ui.view.shadcn` | `apps/chat` |
-| `org.statewalker.wiki` | Every top-level folder of a project is a wiki: the sections of its Markdown and text files, in the search fragment's index (`org.statewalker.search`). Search ranks them (BM25, FTS5) and cites `[[/<path>#<section>]]`. `ask` answers from them through the model proxy (or quotes them), keeping only verified citations, and answers and reports are saved as frozen snapshots. Search, ask and the list of wikis are agents' and MCP's reads, and an agent plugin points sessions at them. A change to a wiki's pages re-indexes it in the background as a job of the runtime's own (its Workflow `reindex`, seen by admins), which its runtime half starts from the change stream. The wiki viewer (answers with citation chips, cited sections, saved answers and reports) is its client half. | — | `org.statewalker.search/api` (`Search`, `Status`, `Reindex`, `GetBlock`), `system.files` (`ProjectFiles`, `ProjectChanges`, `OpenResource`), `system.l10n`, `org.statewalker.assistant/api` (`AgentPlugin`), `org.statewalker.model-proxy/api`; `Views`, `Jobs`; client half: `core.workbench.view-shadcn`, `ui.view.shadcn` | `apps/chat` |
+| `org.statewalker.wiki` | Every top-level folder of a project is a wiki: the sections of its Markdown and text files, in the search fragment's index (`org.statewalker.search`). Search ranks them (BM25, FTS5) and cites `[[/<path>#<section>]]`. `ask` answers from them through `system.agents`' `Model`, the owner's model (or quotes them), keeping only verified citations, and answers and reports are saved as frozen snapshots. Search, ask and the list of wikis are agents' and MCP's reads, and an agent plugin points sessions at them. A change to a wiki's pages re-indexes it in the background as a job of the runtime's own (its Workflow `reindex`, seen by admins), which its runtime half starts from the change stream. The wiki viewer (answers with citation chips, cited sections, saved answers and reports) is its client half. | — | `org.statewalker.search/api` (`Search`, `Status`, `Reindex`, `GetBlock`), `system.files` (`ProjectFiles`, `ProjectChanges`, `OpenResource`), `system.l10n`, `org.statewalker.assistant/api` (`AgentPlugin`), `system.agents/api` (`Model`); `Views`, `Jobs`; client half: `core.workbench.view-shadcn`, `ui.view.shadcn` | `apps/chat` |
 | `org.statewalker.peershare` | Local HTTP services shared with invited Guests (sandclaw's PeerShare): each member's Sharer (a name and the Services, `bridged` or `direct` by httpeers-share's target rules) in its instance, commands for people only, a Sharer view and a Guest view whose data models give the page the Services, the relay and the Invite page. The mesh runs in the page (`client/mesh/`): the Sharer is the hub of its own mesh, Guests join with one-time Invites, and Services are served and probed through the local proxy or directly. Its client half draws the Sharer and the Guest with the shadcn kit; a Guest opens each Service in a session origin of its own, served by the session shell (`shell/`, built into its assets): `ps-<name>.localhost` on the loopback, a deployment's zone elsewhere. | — | `system.l10n`; `Views`; `@statewalker/httpeers-share`, `-hub`, `-member`, `-libp2p`, `-access`, `-core`, `webrun-http-browser`; client half: `core.workbench.view-shadcn`, `ui.view.shadcn` | `apps/peershare` |
 | `org.statewalker.fsm-process` | The FSM process explorer's surfaces as views per principal (the library, a Start form, the runs, a run whose requests are answered or declined, cancelled or terminated) and the debugger's panels, each a view (an owner's; statewalker/statewalker-root#786), drawn by its client half with the shadcn kit, on statewalker-fsm's engine in its instance (its storage, its alarm, its lock; statewalker/statewalker-root#785); its runs listed, followed and cancelled in the Jobs views (a `JobSource` from its `start`; statewalker/statewalker-root#885). | — | `system.l10n`; `L10n`, `Views`, `Jobs` (where the runtime has it); `fsm.process` (vendored); client half: `core.workbench.view-shadcn`, `ui.view.shadcn` | `apps/processes` |
 | `org.statewalker.git` | A project's history in its own `.git` on webrun-vcs, interoperable with the git CLI (a mount, or a project folder by its URI; the git nature): status, diff, commit, log, branches, switch, restore, remotes, push and pull (smart HTTP, HTTPeers) for people, agents and MCP; `.git` reached as the caller may, hidden from agents by its default rule; checkpoints of every project before an agent runs (`AgentRunHooks`), in a hidden repository of its instance, and their restore; a history view per member and project, drawn by its client half with the shadcn kit. | `GitMesh` (`./api`, for HTTPeers remotes) | `system.files` (`ProjectFiles`, `ProjectsOf`, `ProjectChanges`, `Nature`), `system.l10n`, `org.statewalker.assistant` (`AgentRunHooks`); `Views`; `@statewalker/vcs-commands`, `vcs-store-files`, `vcs-transport`, `vcs-transport-httpeers`; client half: `core.workbench.view-shadcn`, `ui.view.shadcn` | its test application (`tests/app.ts`) |
@@ -353,29 +352,29 @@ browser; `serve`), `tests/`.
 ### apps/assistant
 
 **Meaning.** The assistant application (statewalker-root#847): the workbench, a todo list, a tally,
-agent sessions under the user's policy, the model proxy and the planner's agent plugin, as a
+agent sessions under the user's policy on `system.agents` and the planner's agent plugin, as a
 configuration of fragments (`application.ts`, `catalog.ts`) with its hosts, its page and its tests.
 
 **Entry points.** `src/hosts/entry-*.ts`, `web/main.tsx`, `scripts/build.ts`, `scripts/run.ts`
 (`serve`), `tests/`.
 **Uses.** `core.kernel`, `core.app-runtime`, the three hosts, `core.workbench.view-shadcn`,
 `devkit.app-shell.node`, `system.l10n`, `system.workbench` (with their sidecars),
-`org.statewalker.assistant`, `.model-proxy`, `.planner`, `.tally`, `.todos`.
+`system.agents`, `org.statewalker.assistant`, `.planner`, `.tally`, `.todos`.
 **Used by.** Nobody: an application.
 
 ### apps/chat
 
 **Meaning.** The chat application (sandclaw's chat-mini and wiki-viewer, #313): the files, the
 explorer and the viewers, plus `org.statewalker.chat` (agent sessions run through the assistant
-and the model proxy) and `org.statewalker.wiki` on `org.statewalker.search`, as a configuration of fragments with its hosts,
+on `system.agents`) and `org.statewalker.wiki` on `org.statewalker.search`, as a configuration of fragments with its hosts,
 its page and its tests.
 
 **Entry points.** `src/hosts/entry-*.ts`, `web/main.tsx`, `scripts/build.ts`, `scripts/run.ts`
-(`serve`), `tests/` (`chat-app.test.ts`: a provider-driven turn whose agent searches a wiki).
+(`serve`), `tests/` (`agents.test.ts`: chat sessions on the harness, whose agent searches a wiki).
 **Uses.** `core.kernel`, `core.app-runtime`, the three hosts, `core.workbench.view-shadcn`,
 `devkit.app-shell.node`, `system.files`, `system.explorer`, `system.l10n`, `system.workbench`
-(with their sidecars), `org.statewalker.markdown`, `.image`, `.pdf`, `.assistant`,
-`.model-proxy`, `.chat`, `.wiki`.
+(with their sidecars), `system.agents`, `org.statewalker.markdown`, `.image`, `.pdf`,
+`.assistant`, `.chat`, `.wiki`.
 **Used by.** Nobody: an application.
 
 ### apps/files

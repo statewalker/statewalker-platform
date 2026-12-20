@@ -1,11 +1,10 @@
-// One turn of a session on the fake model (apps/assistant's, system.agents' README "The fake
-// model"): `tools` lists the tools it is offered; `call <command> [<json>]` calls one; anything
-// else gets the help; with the model proxy set (an endpoint and a key), the provider takes the
-// step instead (A5). Tools are only the commands exposed to agents. A call runs as the user, and
-// only as the policy says for its access level: allow runs it, ask shows the user a dialog (Allow
-// or Deny; with no page to ask, it is denied), block refuses it. The same policy is the runtime's
-// `AgentGate` (`gate`): an MCP client's tool calls pass it, their approvals asked in band, as input
-// requests, when the client answers that way (statewalker/statewalker-root#921).
+// What a member's turn on statewalker-ai's harness gets from the runtime (system.agents'
+// `AgentTurnHost`, statewalker/statewalker-root#941): the commands exposed to agents as its tools,
+// run as the member's agent; the owner's policy (a setting per access level) as its gate, approvals
+// asked of the member in band or in a dialog; the run hooks before its first tool call; and the
+// agent plugins' instructions. The same policy is the runtime's `AgentGate` (`gate`): an MCP
+// client's tool calls pass it, their approvals asked in band, as input requests, when the client
+// answers that way (statewalker/statewalker-root#921).
 
 import { asAgent } from "@statewalker/core.access";
 import {
@@ -15,7 +14,6 @@ import {
   validate,
   withCaller,
 } from "@statewalker/core.kernel";
-import { ModelProxy, type StepAnswer } from "@statewalker/fragment.model-proxy/api";
 import type { AgentTool, AgentTurnHost } from "@statewalker/system.agents/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import {
@@ -45,8 +43,6 @@ export function toolsOf(scope: CommandScope) {
     return c?.expose.includes("agent") ? [c] : [];
   });
 }
-
-const HELP = "I am a fake model: say `tools`, `plugins`, or `call <tool> <json arguments>`.";
 
 /** The agent plugins the runtime's fragments carry (A6), with the fragment of each. */
 export function pluginsOf(scope: CommandScope): (AgentPluginApi & { source: string })[] {
@@ -114,33 +110,6 @@ export async function gate(
     throw new Error(`You denied ${command.id}.`);
 }
 
-/** One tool call, as the policy says: the events it adds. */
-async function callTool(scope: CommandScope, id: string, args: unknown): Promise<SessionEvent[]> {
-  const say = (t: string): SessionEvent => ({ role: "agent", text: t, at: Date.now() });
-  const tool = toolsOf(scope).find((c) => c.id === id);
-  if (!tool) return [say(`${id} is not a tool of mine.`)];
-  const errors = tool.input ? validate(tool.input, args) : [];
-  if (errors.length) return [say(`Invalid arguments: ${errors.join("; ")}`)];
-  const decision = await decide(scope, tool.access ?? "write");
-  if (decision === "block") return [say(`${id} is blocked by your policy.`)];
-  if (decision === "ask" && !(await approve(scope, id, args))) return [say(`You denied ${id}.`)];
-  const events: SessionEvent[] = [
-    { role: "tool", text: `${id} ${JSON.stringify(args)}`, at: Date.now() },
-  ];
-  try {
-    // as the user's agent: the caller's token narrowed for it, so path rules for agents hold (the
-    // runtime's own turn, with no caller, has none to narrow); the run passes the runtime entry's
-    // checks as the agent (`withCaller`, statewalker-platform#345): the command's level and the
-    // token's own checks, the URIs the arguments name, the reply's redaction
-    const agent = withCaller(scope, scope.caller && asAgent(scope.caller, AGENT));
-    const result = await agent.runtime.run(commandToken<object, unknown>(id), args as object);
-    events.push(say(`${id} answered: ${JSON.stringify(result)}`));
-  } catch (e) {
-    events.push(say(`${id} failed: ${String((e as Error).message ?? e)}`));
-  }
-  return events;
-}
-
 /** Every `AgentRunHooks` of the runtime's fragments, in order, before a run's first tool call. */
 async function beforeRun(scope: CommandScope, text: string) {
   const ws = scope.workspace;
@@ -148,42 +117,6 @@ async function beforeRun(scope: CommandScope, text: string) {
   for (const p of ws.registry.match(ws, AgentRunHooks.id))
     await (p.create(ws) as AgentRunHook).before({ text, ...(user ? { user } : {}) });
 }
-
-/** The model proxy, when the application has one and the user set it (A5). */
-async function provider(scope: CommandScope) {
-  const ws = scope.workspace;
-  if (!ws.registry.has(ModelProxy.id)) return undefined;
-  const proxy = ws.require(ModelProxy);
-  return (await proxy.ready()) ? proxy : undefined;
-}
-
-/** The fake model's step: `tools`, `call <command> [<json>]`, else the help. */
-function fakeStep(scope: CommandScope, text: string): StepAnswer | { error: string } {
-  const words = text.trim();
-  if (words === "tools") {
-    const names = toolsOf(scope).map((c) => `${c.id} (${c.access ?? "write"})`);
-    return { text: names.length ? `My tools: ${names.join(", ")}` : "I have no tools." };
-  }
-  if (words === "plugins") {
-    const plugins = pluginsOf(scope).map(
-      (p) =>
-        `${p.source}: ${p.name} (${p.instructions}${p.skills?.length ? `; skills: ${p.skills.join(", ")}` : ""}${p.agents?.length ? `; agents: ${p.agents.join(", ")}` : ""})`,
-    );
-    return { text: plugins.length ? `My plugins: ${plugins.join("; ")}` : "I have no plugins." };
-  }
-  const call = /^call\s+(\S+)\s*([\s\S]*)$/.exec(words);
-  if (!call) return { text: HELP };
-  try {
-    const args = call[2]?.trim() ? JSON.parse(call[2]) : {};
-    return { toolCalls: [{ name: call[1] ?? "", args }] };
-  } catch {
-    return { error: `The arguments are not JSON: ${call[2]}` };
-  }
-}
-
-/** How long the fake model takes per word when a turn is streamed: it types its answer out, as
- * a model streaming its tokens would. */
-const TYPING_MS = 20;
 
 /** The turn's progress, to the listeners of `stream` (`TurnStreams`) of the turn's own member;
  * nothing without one (another member's key included). */
@@ -195,72 +128,6 @@ export function progressOf(scope: CommandScope, stream?: string) {
   return streams.has(stream, user)
     ? (events: SessionEvent[]) => streams.publish(stream, user, events)
     : undefined;
-}
-
-/** A turn: the user's text, the model's step (the provider's, else the fake model's), and each
- * tool call it makes, as events. `history` is the session's events before it (the provider sees
- * them; the fake model needs none). `progress` gets the events so far each time they grow (the
- * fake model then types its answer out a word at a time). */
-export async function turn(
-  scope: CommandScope,
-  history: readonly SessionEvent[],
-  text: string,
-  progress?: (events: SessionEvent[]) => void,
-): Promise<SessionEvent[]> {
-  const say = (t: string): SessionEvent => ({ role: "agent", text: t, at: Date.now() });
-  const events: SessionEvent[] = [{ role: "user", text, at: Date.now() }];
-  progress?.(events);
-  const proxy = await provider(scope);
-  let answer: StepAnswer;
-  if (proxy) {
-    try {
-      answer = await proxy.step({
-        messages: [
-          // the plugins' instructions first, as the provider's system messages
-          ...pluginsOf(scope).map((p) => ({ role: "system" as const, text: p.instructions })),
-          ...[...history, ...events].map(({ role, text }) => ({ role, text })),
-        ],
-        tools: toolsOf(scope).map((c) => ({
-          name: c.id,
-          ...(c.title ? { description: c.title } : {}),
-          ...(c.input ? { input: c.input } : {}),
-        })),
-      });
-    } catch (e) {
-      return [...events, say(String((e as Error).message ?? e))];
-    }
-  } else {
-    const step = fakeStep(scope, text);
-    if ("error" in step) return [...events, say(step.error)];
-    answer = step;
-    if (progress && step.text) {
-      // typed out: the text grows a word at a time
-      const words = step.text.split(/(?<=\s)/);
-      const typing = say("");
-      events.push(typing);
-      for (const word of words) {
-        typing.text += word;
-        progress(events);
-        await new Promise((r) => setTimeout(r, TYPING_MS));
-      }
-      answer = { ...step, text: "" };
-    }
-  }
-  if (answer.text) events.push(say(answer.text));
-  progress?.(events);
-  const calls = answer.toolCalls ?? [];
-  if (calls.length) {
-    try {
-      await beforeRun(scope, text);
-    } catch (e) {
-      return [...events, say(`The run did not start: ${String((e as Error).message ?? e)}`)];
-    }
-  }
-  for (const call of calls) {
-    events.push(...(await callTool(scope, String(call.name), call.args ?? {})));
-    progress?.(events);
-  }
-  return events;
 }
 
 export { DEFAULTS };

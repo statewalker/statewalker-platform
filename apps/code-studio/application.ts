@@ -18,7 +18,6 @@ import { ID as CHAT, ShowSessions } from "@statewalker/fragment.chat/api";
 import { ID as FILE_SYNC } from "@statewalker/fragment.file-sync/api";
 import { ID as GIT, ShowHistory } from "@statewalker/fragment.git/api";
 import { ID as MARKDOWN } from "@statewalker/fragment.markdown/api";
-import { ID as MODEL_PROXY } from "@statewalker/fragment.model-proxy/api";
 import { ID as PEERSHARE } from "@statewalker/fragment.peershare/api";
 import { ID as PREVIEW, ShowPreview } from "@statewalker/fragment.preview/api";
 import { ID as SEARCH } from "@statewalker/fragment.search/api";
@@ -50,7 +49,6 @@ export const codeStudioApp: Application = {
     // the assistant's chats: agents on the harness (system.agents), else on the user's model provider
     AGENTS,
     ASSISTANT,
-    MODEL_PROXY,
     CHAT,
     // history, with checkpoints before agent runs (statewalker/statewalker-root#858)
     GIT,

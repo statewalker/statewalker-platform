@@ -2,7 +2,7 @@
 // application (the fragment on its `examples` set with `agents: "model"`, system.l10n,
 // system.workbench and a scripted stand-in of the model provider, tests/agents/model.ts), through
 // its commands. fsm.process's Summarize asks for a text, its agent state Draft runs on the
-// model, through the runtime half's `ModelProxy`, and a person approves the summary.
+// model, through system.agents' `Model`, and a person approves the summary.
 
 import { servePageFiles } from "@statewalker/core.app-runtime/page";
 import { Subscriber } from "@statewalker/core.app-runtime/testing";

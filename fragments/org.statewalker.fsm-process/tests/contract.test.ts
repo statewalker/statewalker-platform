@@ -44,7 +44,7 @@ test("it holds no API key: no secret setting, no vault, no provider's header (st
     expect(String(value)).toMatch(/^(apps|examples|scripted|model)$/);
   }
   // it requires no vault, and its code reads none, sends no authorization and holds no endpoint:
-  // the model proxy's runtime half steps the provider (src/model.ts)
+  // system.agents' Model steps the provider (src/model.ts)
   expect((fragment.requires ?? []).map((t) => t.id)).not.toContain("runtime/vault");
   for (const name of await readdir(src)) {
     if (!name.endsWith(".ts")) continue;

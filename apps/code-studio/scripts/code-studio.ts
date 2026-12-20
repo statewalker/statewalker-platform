@@ -1,26 +1,17 @@
 // The code studio's scenario on a host (statewalker/statewalker-root#860's acceptance): a web-app
-// project opens, is edited, builds, previews, commits and pushes, and an agent edits it after a
-// checkpoint. Run through the runtime's commands as alice (through the edge on Node, through the
-// page in the browser); the page's own part (the editor, the preview's frame) is in
+// project opens, is edited, builds, previews, commits and pushes, and an edit after the commit is
+// seen by git and followed by the build (an agent's edit after a checkpoint: tests/agents.test.ts,
+// where agents run). Run through the runtime's commands as alice (through the edge on Node,
+// through the page in the browser); the page's own part (the editor, the preview's frame) is in
 // scripts/run.ts. `remote` is a bare repository's smart HTTP URL (scripts/git-server.ts).
 
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import type { HostRun } from "@statewalker/devkit.app-shell.node/hosts";
-import { Send } from "@statewalker/fragment.assistant/api";
 import { Build, ListProblems } from "@statewalker/fragment.build/api";
-import {
-  AddRemote,
-  Commit,
-  GetStatus,
-  Init,
-  ListCheckpoints,
-  Log,
-  Push,
-} from "@statewalker/fragment.git/api";
+import { AddRemote, Commit, GetStatus, Init, Log, Push } from "@statewalker/fragment.git/api";
 import { ShowPreview } from "@statewalker/fragment.preview/api";
 import { Diagnostics, Symbols } from "@statewalker/fragment.typescript/api";
 import { OpenResource, ProjectOf, ReadFile, WriteFile } from "@statewalker/system.files/api";
-import { SetSetting } from "@statewalker/system.workbench/api";
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;
@@ -108,41 +99,24 @@ export async function codeStudioScenario(run: HostRun, remote: string, bare: () 
   expect(bare().includes(commit.id.slice(0, 7)), "the remote holds the commit");
   ok(`committed ${commit.id.slice(0, 7)}, pushed: the remote's log has it`);
 
-  step("An agent edits it after a checkpoint");
-  await call(SetSetting, {
-    key: "org.statewalker.assistant/policy-write",
-    value: "allow",
-    scope: "user",
-  });
-  // a checkpoint is of a whole mount (its storage), whatever projects it holds
-  const MOUNT = "resource://notes";
-  const before = (await call(ListCheckpoints, { project: MOUNT })).checkpoints.length;
+  // an agent's edit after a checkpoint runs where agents run: tests/agents.test.ts (plain Node runs
+  // none); here the same edit, the user's own, which git sees and the build follows
+  step("It is edited again: git sees the change, the build follows it");
   const agentText = FILES["src/greet.ts"]?.replace("Hello", "Hi") ?? "";
-  const { events } = await call(Send, {
-    text: `call system.files/write ${JSON.stringify({ uri: GREET, text: agentText })}`,
-  });
-  expect(
-    !JSON.stringify(events).includes('"error"'),
-    `the agent's write: ${JSON.stringify(events)}`,
-  );
-  expect((await call(ReadFile, { uri: GREET })).text === agentText, "the agent's edit is there");
-  const { checkpoints } = await call(ListCheckpoints, { project: MOUNT });
-  expect(checkpoints.length === before + 1, `a new checkpoint, got ${checkpoints.length}`);
-  expect(/Before an agent run/.test(checkpoints[0].message), checkpoints[0].message);
-  ok(`checkpoint "${checkpoints[0].message}", then the agent's write`);
+  await call(WriteFile, { uri: GREET, text: agentText });
   const status = await call(GetStatus, { project: PROJECT });
   expect(
     status.entries.some((e: Json) => e.path === "src/greet.ts"),
-    "git sees the agent's change",
+    "git sees the change",
   );
-  // the build follows the change stream: the agent's edit reaches the output
+  // the build follows the change stream: the edit reaches the output
   await waitFor(async () => {
     const out = await call(ReadFile, { uri: `${PROJECT}/build/src/greet.js` });
     return /Hi, /.test(out.text ?? "");
-  }, "the agent's edit rebuilt");
-  ok("git sees src/greet.ts changed; the build has the agent's edit");
+  }, "the edit rebuilt");
+  ok("git sees src/greet.ts changed; the build has the edit");
   const log = await call(Log, { project: PROJECT });
-  expect(log.commits.length === 1, "the agent did not commit");
+  expect(log.commits.length === 1, "nothing else committed");
   return { preview: preview.surfaceId };
 }
 

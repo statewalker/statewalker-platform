@@ -37,6 +37,23 @@ export const Wipe = commandToken<Record<string, never>, { wiped: true }>(`${PROB
   expose: ["agent"],
   input: OBJECT,
 });
+/** Echoes a URI it is given: the runtime entry's checks hold for an agent's call too (a URI the
+ * agent may not see is not found). A read. */
+export const Echo = commandToken<{ uri: string }, { uri: string }>(`${PROBE}/echo`, {
+  access: "read",
+  expose: ["agent"],
+  input: {
+    type: "object",
+    properties: { uri: { type: "string" } },
+    required: ["uri"],
+    additionalProperties: false,
+  },
+});
+/** Makes the run hook refuse (a checkpoint that fails) or not. Not exposed to agents. */
+export const RefuseRuns = commandToken<{ refuse: boolean }, { refuse: boolean }>(
+  `${PROBE}/refuse-runs`,
+  { access: "write" },
+);
 /** What the probe saw. */
 export const ProbeLog = commandToken<
   Record<string, never>,
@@ -44,6 +61,7 @@ export const ProbeLog = commandToken<
 >(`${PROBE}/log`, { access: "read" });
 
 const seen = { runs: [] as { text: string; user?: string }[], charges: 0, wipes: 0 };
+let refuse = false;
 
 export default defineFragment({
   id: PROBE,
@@ -60,11 +78,17 @@ export default defineFragment({
       return { wiped: true as const };
     }),
     command(ProbeLog, async () => seen),
+    command(Echo, async (_scope, { uri }) => ({ uri })),
+    command(RefuseRuns, async (_scope, { refuse: on }) => {
+      refuse = on === true;
+      return { refuse };
+    }),
     provide(AgentRunHooks, {
       level: "workspace",
       create: () => ({
         async before(run) {
           seen.runs.push(run);
+          if (refuse) throw new Error("PROBE: no checkpoint");
         },
       }),
     }),

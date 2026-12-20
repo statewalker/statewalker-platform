@@ -23,7 +23,16 @@ import { dialogsView, SetSetting } from "@statewalker/system.workbench/api";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { toolsApp } from "./app/application.ts";
 import { app } from "./app/build.ts";
-import { Charge, CONTEXT, PLUGIN_RULE, ProbeLog, Whoami, Wipe } from "./app/probe/index.ts";
+import {
+  Charge,
+  CONTEXT,
+  Echo,
+  PLUGIN_RULE,
+  ProbeLog,
+  RefuseRuns,
+  Whoami,
+  Wipe,
+} from "./app/probe/index.ts";
 import { aliceVault, as, type Json, ownerModel, run, serve, texts } from "./helpers.ts";
 
 const RT = "alice/agents-tools";
@@ -177,3 +186,56 @@ test.each(HOSTS)(
   },
   600_000,
 );
+
+test("CellB on Node: an agent's calls pass the runtime entry's checks; a failing run hook stops them", async () => {
+  await runOnHost(app, "cellb", async (h) => {
+    const RT2 = "alice/agents-checks";
+    await h.api("runtime", RT2, "create", { id: RT2, owner: "alice", application: toolsApp.id });
+    const alice = as(h, RT2, "alice");
+    const bob = as(h, RT2, "bob");
+    await alice("share", "bob", "write");
+    await ownerModel(h, RT2, endpoint.base);
+    const said = async (who: typeof alice, text: string) =>
+      texts((await run(who, Send, { text })).events).join("\n");
+
+    // arguments the command's input refuses never run it (the harness checks them first)
+    expect(await said(alice, call(Echo.id, { url: "x" }))).toMatch(
+      /failed: (Validation failed|Invalid arguments)/,
+    );
+    // a URI hidden from agents is not found, as the entry would answer; another one runs
+    await alice("setRules", [{ path: "resource://notes/secret", mode: "hidden", agent: true }]);
+    expect(await said(alice, call(Echo.id, { uri: "resource://notes/secret/a" }))).toMatch(
+      /No resource:\/\/notes\/secret\/a/,
+    );
+    expect(await said(alice, call(Echo.id, { uri: "resource://notes/open/a" }))).toContain(
+      'tool: answered: {"uri":"resource://notes/open/a"}',
+    );
+
+    // an editor cannot loosen the owner's policy, only tighten it (the runtime's own setting)
+    await run(bob, SetSetting, { key: `${ASSISTANT}/policy-admin`, value: "allow" });
+    expect(await said(alice, call(Wipe.id))).toMatch(/blocked/i);
+    await run(bob, SetSetting, { key: `${ASSISTANT}/policy-read`, value: "block" });
+    expect(await said(alice, call(Echo.id, { uri: "resource://notes/open/b" }))).toMatch(
+      /blocked/i,
+    );
+    await run(alice, SetSetting, { key: `${ASSISTANT}/policy-read`, value: "allow" });
+
+    // the policy is the owner's: allowed, an editor's agent still runs no admin's command
+    await run(alice, SetSetting, {
+      key: `${ASSISTANT}/policy-admin`,
+      value: "allow",
+      scope: "user",
+    });
+    const wipes = (await run(alice, ProbeLog)).wipes;
+    expect(await said(alice, call(Wipe.id))).toMatch(/wiped/);
+    expect(await said(bob, call(Wipe.id))).toMatch(/bob may not run org\.example\.probe\/wipe/);
+    expect((await run(alice, ProbeLog)).wipes).toBe(wipes + 1);
+
+    // a run hook that fails (a checkpoint that cannot be made) refuses the turn's calls
+    await run(alice, RefuseRuns, { refuse: true });
+    const before = (await run(alice, ProbeLog)).wipes;
+    expect(await said(alice, call(Wipe.id))).toMatch(/PROBE: no checkpoint/);
+    expect((await run(alice, ProbeLog)).wipes).toBe(before);
+    await run(alice, RefuseRuns, { refuse: false });
+  });
+}, 600_000);

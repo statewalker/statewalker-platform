@@ -17,7 +17,6 @@ import git from "@statewalker/fragment.git";
 import gitTexts from "@statewalker/fragment.git.l10n";
 import markdown from "@statewalker/fragment.markdown";
 import markdownTexts from "@statewalker/fragment.markdown.l10n";
-import modelProxy from "@statewalker/fragment.model-proxy";
 import peershare from "@statewalker/fragment.peershare";
 import peershareTexts from "@statewalker/fragment.peershare.l10n";
 import preview from "@statewalker/fragment.preview";
@@ -53,7 +52,6 @@ export const catalog = newCatalog(
     preview,
     agents,
     assistant,
-    modelProxy,
     chat,
     git,
     search,

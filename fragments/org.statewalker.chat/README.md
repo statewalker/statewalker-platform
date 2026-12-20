@@ -38,8 +38,8 @@ Many chat sessions with an agent for each member of a runtime, with a Sessions v
 <!-- provides:end -->
 
 - `NewSession` (`{ title? }`) creates a session and opens its view; an untitled one is named by its first message's first line (at most 60 characters). `ListSessions` answers the sessions, the last changed first; `SendMessage` (`{ id, text }`) runs a turn and answers the events it added; `SessionHistory`, `RenameSession`, `DeleteSession` (which closes its view) and `OpenSession` act on one session; `ShowSessions` opens the Sessions view. None is exposed to agents: no agent drives a chat.
-- Each turn runs through the assistant's `RunTurn`: its tools are the commands fragments expose to agents, its calls follow the user's Allow/Ask/Block policy with approvals in the workbench's dialogs, and it uses the assistant's agent plugins and model provider (the model proxy; with none, the fake model).
-- Where statewalker-ai's agents run (`system.agents`, on every host but plain Node, once the owner has chosen their model), each session is a harness session of its member (statewalker/statewalker-root#943): `SendMessage` gives `RunTurn` the session's thread (`org.statewalker.chat/<id>`), the harness keeps the conversation and compacts it as it grows, and only the new message is sent. `DeleteSession` forgets the thread; its harness session stays in the harness. Nothing is migrated: a session with turns from before it had a thread stays on its own history (its agent keeps seeing them, through the assistant's model as before), and every history stays readable in the session's view. The store is the same, so going back to the previous release needs nothing.
+- Each turn runs through the assistant's `RunTurn`: its tools are the commands fragments expose to agents, its calls follow the user's Allow/Ask/Block policy with approvals in the workbench's dialogs, and it uses the assistant's agent plugins; it runs on statewalker-ai's agents (`system.agents`) under the model the owner chose. Where no agents run (plain Node, or before the owner chose a model), `SendMessage` throws why and the session's view shows it.
+- Each session is a harness session of its member (statewalker/statewalker-root#943): `SendMessage` gives `RunTurn` the session's thread (`org.statewalker.chat/<id>`), the harness keeps the conversation and compacts it as it grows, and only the new message is sent. `DeleteSession` forgets the thread; its harness session stays in the harness. Nothing is migrated: a session's turns from before it had a thread (on the retired fake model or model proxy, statewalker/statewalker-root#945) stay readable in its view, and its next turn starts its thread without them.
 - Sessions are each member's own: a command works on its caller's sessions, so another member of the runtime neither lists, reads nor changes them. The view objects are per member: `sessionsView(user)` (`chat-list-<user>`) and `sessionView(user, id)` (`chat-session-<user>-<id>`), each loading as the member it was opened for.
 - The client half: `ChatSession` draws the session's messages and tool calls (a collapsible badge with the arguments) and a composer (Enter sends, Shift+Enter starts a new line); `ChatSessions` draws the list with New, Rename and Delete (Delete confirmed in an alert dialog). Both are drawn with `ui.view.shadcn`, inside `webrun-views-react`'s tree.
 - A turn streams into its session's view while it runs (statewalker/statewalker-root#908): `busy`, and `current`, the turn's events so far with the agent's text growing, written whole at most every 100 ms through the action's `flush()` from the assistant's `TurnStreams` (`SendMessage` takes the `stream` key it passes on to `RunTurn`); `events` is written once, when the turn ends. `ChatSession` draws `current` after the events.
@@ -48,7 +48,7 @@ Many chat sessions with an agent for each member of a runtime, with a Sessions v
 
 ## Requires
 
-- `@statewalker/fragment.assistant` (`RunTurn`), `@statewalker/system.l10n` (`L10n`), the runtime's `Views`; `@statewalker/system.agents` (`Agents`) when the application has it. The assistant in turn needs `system.workbench`.
+- `@statewalker/fragment.assistant` (`RunTurn`), `@statewalker/system.l10n` (`L10n`), the runtime's `Views`. The assistant in turn needs `system.agents` and `system.workbench`.
 - `@statewalker/core.kernel`; for the client half `@statewalker/core.workbench.view-shadcn` (`useModel`, `runOn`), `@statewalker/ui.view.shadcn`, `@statewalker/webrun-views-react`.
 
 ## Use
@@ -58,21 +58,23 @@ import { testApplication } from "@statewalker/core.host.node/testing";
 import assistant from "@statewalker/fragment.assistant";
 import chat from "@statewalker/fragment.chat";
 import { ListSessions, NewSession, SendMessage } from "@statewalker/fragment.chat/api";
+import agents from "@statewalker/system.agents";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 
-const app = await testApplication([l10n, workbench, assistant, chat]);
-const { id } = await app.run(NewSession); // { id: "s1", surfaceId: … }
-await app.run(SendMessage, { id, text: "tools" });
-// { events: [{ role: "user", text: "tools" }, { role: "agent", text: "My tools: …" }] }
-await app.run(ListSessions); // { sessions: [{ id: "s1", title: "tools", … }] }
+const app = await testApplication([l10n, workbench, agents, assistant, chat]);
+const { id } = await app.run(NewSession, { title: "Plans" }); // { id: "s1", surfaceId: … }
+await app.run(ListSessions); // { sessions: [{ id: "s1", title: "Plans", … }] }
+await app.run(SendMessage, { id, text: "hello" });
+// on plain Node: throws "unavailable: this host does not run agents"; where agents run, once the
+// owner chose a model: { events: [{ role: "user", text: "hello" }, { role: "agent", … }] }
 ```
 
-An application includes it by listing `org.statewalker.chat` in `Application.fragments`, beside the assistant and the model proxy (as `apps/chat/application.ts` does).
+An application includes it by listing `org.statewalker.chat` in `Application.fragments`, beside the assistant and `system.agents` (as `apps/chat/application.ts` does).
 
 ## Test
 
-- `tests/app.test.ts`, on its own test application (the fragment, the assistant, `system.l10n`, `system.workbench` and the model proxy), through its commands: sessions created, kept apart and kept across a sleep; their tools and the assistant's policy; renamed and deleted, and not agents' tools; the Sessions view and a session's view sending what is typed; each member's own sessions; a turn streamed into its session's view (`busy` and the agent's text growing on the wire before the action ends, `events` written once).
+- `tests/app.test.ts`, on its own test application on plain Node (the fragment, the assistant, `system.agents`, `system.l10n` and `system.workbench`), through its commands: sessions created, kept apart and kept across a sleep, a turn saying why no agents run; renamed and deleted, and not agents' tools; the Sessions view and a session's view showing that reason; a session's view brought to the front; each member's own sessions. Turns on the harness (each session its thread, compaction, the wiki's tools) are in `apps/chat/tests/agents.test.ts`, on CellB.
 - `tests/contract.test.ts`: the fragment and its api, no agent exposure, the assistant's turn required, a session named by its first message.
 - `tests/client.test.tsx`: the client half in jsdom.
 

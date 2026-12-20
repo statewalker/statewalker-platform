@@ -83,14 +83,14 @@ An application includes it by listing `system.agents` in `Application.fragments`
 `tests/app/` is the fragment's test application: `system.l10n`, `system.workbench`, `system.files`, this fragment and the assistant, and the same with a probe fragment. The tests drive it through the edge as alice (the owner) and bob (an editor). Its model is statewalker-ai's scripted model, served by the test over HTTP as an OpenAI-compatible endpoint.
 
 - `tests/agents.test.ts`, on CellB on Node:
-  - an editor's settings don't choose the model, and nothing reaches the endpoint they name (the assistant's fake model answers until the owner chooses one);
+  - an editor's settings don't choose the model, and nothing reaches the endpoint they name (a turn says no model is chosen until the owner chooses one);
   - the owner's settings and her vault's key do;
   - in the Chat view the turn shows while the model is held (the user's row, the view busy), then the answer comes and stays;
   - the model receives the owner's key and model, with the project's `AGENTS.md` in the instructions;
   - the agent reads a project file through its tools, but a file hidden from agents fails to read and its text never reaches the agent;
   - each member's sessions are their own;
   - a new session starts the history again.
-- `tests/agents.test.ts`, on plain Node: the status says "unavailable", and the assistant's fake model answers.
+- `tests/agents.test.ts`, on plain Node: the status says "unavailable", and so does a turn.
 - `tests/model.test.ts`, on plain Node with a probe fragment: `Model` is not ready, and says why, until the owner chooses a model and sets its key. A step then reaches the scripted model with her key and no harness tools, and answers its text (`SAY`) and its tool calls (`CALL`). A call and its result are sent as conversation text. A provider that echoes the key gives it back cut out, in its text and in a call's arguments. A provider's refusal is the step's error, and the key is never in it.
 - `tests/tools.test.ts`, on CellB on Node and workerd, and on CellB on Bun in CI's `apps` matrix (`AGENTS_HOSTS` names the hosts), with the probe fragment (`tests/app/probe`: commands at each level, a run hook, an agent plugin, a view's context):
   - a read command runs as the member's agent, after the run hook, and the agent answers with its result; a turn without a tool call runs no hook;
@@ -99,6 +99,7 @@ An application includes it by listing `system.agents` in `Application.fragments`
   - get-context returns what the open Chat view describes; ask-user's question reaches the member and her answer continues the turn;
   - stop ends a running turn;
   - with no page to ask, a write's approval waits through two restarts of the runtime; another member cannot answer it, and the member's answer runs it once.
+- `tests/tools.test.ts`, on CellB on Node: an agent's calls pass the runtime entry's checks (arguments against the command's input, URIs hidden from agents not found, an editor's agent runs no admin command even when the owner's policy allows it); an editor can only tighten the owner's policy; a failing run hook stops the turn's calls.
 
 The assistant's and the code studio's applications run their agent turns on every host but plain Node, Cloudflare included (`apps/assistant/tests/agents.test.ts`, `apps/code-studio/tests/agents.test.ts`).
 

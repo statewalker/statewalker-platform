@@ -1,6 +1,8 @@
-// The assistant fragment (statewalker/statewalker-root#847, A3): an agent session on a fake model in
-// its instance, tools only the commands exposed to agents, calls under the user's policy (a
-// setting per access level), approvals as the workbench's dialogs, and a Chat view. The policy is the
+// The assistant fragment (statewalker/statewalker-root#847, A3): each member's agent session on
+// statewalker-ai's harness, through system.agents (the owner's model; statewalker/statewalker-root#945
+// retired the fake model and the model proxy), tools only the commands exposed to agents, calls
+// under the user's policy (a setting per access level), approvals as the workbench's dialogs, and
+// a Chat view. Where no agents run (plain Node, no model chosen) a turn says why. The policy is the
 // runtime's AgentGate too: MCP clients' tool calls pass it (statewalker/statewalker-root#921).
 
 import {
@@ -11,6 +13,7 @@ import {
   settingsGroup,
   Views,
 } from "@statewalker/core.kernel";
+import { Agents } from "@statewalker/system.agents/api";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
 import { ID, TurnStreams, turnStreams } from "./api.js";
@@ -42,7 +45,7 @@ export default defineFragment({
   client: { source: "client.ts", components: [] },
   title: "Assistant",
   settings: DEFAULTS,
-  requires: [L10n, Views, Workbench],
+  requires: [L10n, Views, Workbench, Agents],
   server,
   contributes: (f) => [
     // a running turn's progress, to the view action that streams it (#908)
