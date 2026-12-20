@@ -570,7 +570,7 @@ const client = (x, y, w, h, name, title, sub) => {
   );
 };
 // Drawn after Mikhail's sketch (2026-12-20): people over A2UI and agents over MCP reach the app
-// runtime's commands and views; the runtime holds the context; each fragment's runtime adapter
+// runtime's commands and views; the runtime holds the context; each fragment's run-time adapters
 // calls its Durable Object over RPC; each Durable Object keeps its own storage.
 
 {
@@ -633,8 +633,8 @@ const client = (x, y, w, h, name, title, sub) => {
     "benefits",
     960,
     584,
-    "What the platform gives: people and AI agents work in one app runtime on one context; each fragment adds a runtime adapter and keeps its data in a Durable Object of its own",
-    "People reach the app runtime over A2UI and AI agents over MCP, through the same commands and views. The app runtime holds the workspace, projects and resources, and the context: files, data, settings and members. Each fragment (notes, wiki, build, todos, or your own) adds a runtime adapter, which calls the fragment's own Durable Object over RPC; each Durable Object keeps its own storage: tables, documents, a build's graph. Fragments are added at run time, each one is isolated and scales on its own, and the same code runs in a browser tab, on a server, in a mesh of peers and on Cloudflare.",
+    "What the platform gives: people and AI agents work in one app runtime on one context; each fragment provides run-time adapters and keeps its data in a Durable Object of its own",
+    "People reach the app runtime over A2UI and AI agents over MCP, through the same commands and views. The app runtime holds the workspace, projects and resources, and the context: files, data, settings and members. Each fragment (notes, wiki, build, todos, or your own) provides run-time adapters, which call the fragment's own Durable Object over RPC; each Durable Object keeps its own storage: tables, documents, a build's graph. Fragments are added at run time, each one is isolated and scales on its own, and the same code runs in a browser tab, on a server, in a mesh of peers and on Cloudflare.",
     [
       `<defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="${KINDS.runtime.fill}"/><line x1="0" y1="0" x2="0" y2="6" stroke="${KINDS.runtime.stroke}" stroke-width="1.4"/></pattern></defs>`,
       // clients
