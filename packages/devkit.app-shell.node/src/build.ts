@@ -56,6 +56,29 @@ import {
 import { type AnyFragment, type Catalog, objectsOf } from "@statewalker/core.kernel";
 import { rolldown } from "rolldown";
 
+/** A WebAssembly module a bundled package imports (a Durable Object class's, statewalker-root#940:
+ * statewalker-ai's tool bundler imports esbuild's) stays an import, by its file's absolute path:
+ * the host that loads the Worker (CellB's own bundler, workerd's configuration) loads it from
+ * there, wherever the application's own packages are. */
+const wasmByPath = {
+  name: "wasm-by-path",
+  async resolveId(
+    this: {
+      resolve(
+        source: string,
+        importer?: string,
+        options?: { skipSelf?: boolean },
+      ): Promise<{ id: string } | null>;
+    },
+    source: string,
+    importer?: string,
+  ) {
+    if (!/\.wasm$/.test(source)) return null;
+    const resolved = await this.resolve(source, importer, { skipSelf: true });
+    return resolved ? { id: resolved.id, external: "absolute" as const } : null;
+  },
+};
+
 async function bundle(
   input: string,
   file: string,
@@ -67,6 +90,7 @@ async function bundle(
     platform,
     external,
     logLevel: "warn",
+    plugins: [wasmByPath],
     // React's JSX runtime, and its production build
     transform: {
       jsx: { runtime: "automatic" },
@@ -192,9 +216,7 @@ ${workflows.map((w) => `export const ${w.className} = workflows.${w.className};\
       workerModule(`${root}src/hosts/entry-node.ts`),
       `${root}workerd/worker-node.js`,
       "browser",
-      // a fragment's WebAssembly modules (a Durable Object class's: statewalker-root#940) stay
-      // imports, for CellB's own bundler to load
-      ["cloudflare:workers", /^node:/, /\.wasm$/],
+      ["cloudflare:workers", /^node:/],
     );
   }
 

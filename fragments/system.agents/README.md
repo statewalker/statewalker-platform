@@ -1,0 +1,105 @@
+# @statewalker/system.agents
+
+Gives an application's members a real agent: statewalker-ai's agent harness (Flue's agent loop and pi-ai's model connectors) runs inside the application's own Worker, on the model the runtime's owner chose and with the key from the owner's vault. Each member has their own agent sessions, and their agent works on the runtime's files only as far as the path rules for agents let it. The assistant's Chat view sends to it.
+
+## Provides
+
+<!-- provides:begin (pnpm run docs) -->
+**Commands** (`system.agents/<name>`)
+
+| Command | Title | Access | Exposed to |
+| --- | --- | --- | --- |
+| `status` | Agents Status | read |  |
+| `set-key` | Set the Model Provider Key… | admin |  |
+| `clear-key` | Forget the Model Provider Key | admin |  |
+
+**Adapters and resource views**
+
+| Adapter | On | For | View |
+| --- | --- | --- | --- |
+| `system.agents/agents` | workspace | any |  |
+
+**Settings**
+
+| Setting | Default | In the settings dialog |
+| --- | --- | --- |
+| `system.agents/provider` | `""` | Provider (choice, group `system.agents/model`) |
+| `system.agents/endpoint` | `""` | Endpoint (string, group `system.agents/model`) |
+| `system.agents/model` | `""` | Model (string, group `system.agents/model`) |
+
+**Halves**
+
+- Server half (its fragment instance): `available`, `harness`, `runtime`, `session`, `setSession`.
+- Host bindings (its server half's context): `ctx.objects`.
+
+**Requires**
+
+`runtime/settings` (adapter), `runtime/vault` (adapter)
+<!-- provides:end -->
+
+- **The harness's Durable Objects.** The fragment declares statewalker-ai's six classes (`bindings.objects`: `ISSUER`, `WORKSPACE`, `USER`, `PROFILES`, `AGENT`, `DATABASE`) by their module, `@statewalker/system.agents/objects`, which only the application's Worker imports. The devkit's build exports each under the fragment's class name, and the host binds it as `OBJECT__SYSTEM_AGENTS__<NAME>`. Each class is told that prefix, so it finds the others. Importing the module installs the embedding host in the Worker's realm.
+- **The embedding host** (`src/host.ts`) gives the harness what a standalone deployment reads from its own configuration:
+  - one harness workspace per member of an app runtime, so a member's sessions are theirs alone;
+  - short-lived tokens the runtime mints for a member's turn (never the member's own token);
+  - the runtime's projects as first-level folders, each as the member's agent may reach it: a path hidden from agents is missing, and a path the member may only read refuses writes;
+  - the member alone, in the role their level gives (admin: owner and the workspace's admin; write: editor; read: reader);
+  - the owner's model as the harness's catalog, and the key as a deployment secret that may go only to the model gateway and the endpoint's host.
+- **`Agents`** (workspace adapter): `status()`, `send(member, text, progress)`, `history(member)`, `clear(user)`. `send` puts the member's grant in the registry, starts their session if they have none, posts the message and follows the turn to its end, reading its items as they come: `progress` gets the events so far each time they grow.
+- **`GetAgentsStatus`** answers whether the host runs the harness (`available`) and whether the owner has chosen a model (`configured`), with the reason when an agent cannot answer.
+- **`SetProviderKey`** and **`ClearProviderKey`** keep the provider's key in the owner's vault. Only the owner runs them (admin).
+- **Settings** (group "Agents' model"): `provider` (`anthropic` or `openai`), `endpoint` (the provider's base URL) and `model`. They are read from the owner's own settings (the user scope) only, so an editor of the runtime never chooses where the owner's key goes.
+
+## Requires
+
+- The runtime's `Settings` and `Vault`; `@statewalker/system.files` (`ProjectFiles`) for the projects' files. Without a project, a member's session runs in a scratch project held in memory.
+- `@statewalker/ai-host-do` (statewalker-ai's harness; it pins `@flue/runtime` 2.3.0 and `@earendil-works/pi-ai` ~1.4.0, and so does this package) and `@statewalker/core.access` (`asAgent`, to narrow the member's token for their agent).
+- A host that runs the application's Worker and binds fragments' Durable Object classes: CellB on Node. On plain Node, `GetAgentsStatus` says "unavailable" and every send does. workerd and Cloudflare come with statewalker/statewalker-root#941.
+- The Worker and the harness's objects share one realm (CellB on Node runs them in one). The registry the runtime fills before a turn lives there; after a restart it is empty until the member's next message.
+
+## Use
+
+```ts
+// the owner chooses the model and keeps the key in her vault (a page holding it is connected)
+await run(SetSetting, { key: "system.agents/provider", value: "openai", scope: "user" });
+await run(SetSetting, { key: "system.agents/endpoint", value: "https://api.openai.com/v1", scope: "user" });
+await run(SetSetting, { key: "system.agents/model", value: "gpt-5", scope: "user" });
+await run(SetProviderKey, { key: "sk-…" });
+await run(GetAgentsStatus); // { available: true, configured: true }
+
+// a member's turn, from another fragment's command (the assistant's Send)
+const { user, level } = scope.runtime.principal({ caller: scope.caller });
+const events = await scope.workspace
+  .require(Agents)
+  .send({ user, level, caller: scope.caller }, "What does AGENTS.md say?", (so) => show(so));
+```
+
+An application includes it by listing `system.agents` in `Application.fragments`, with `system.files` for the projects' files. The assistant (`org.statewalker.assistant`) uses it when it is installed.
+
+## Test
+
+`tests/app/` is the fragment's test application: `system.l10n`, `system.workbench`, `system.files`, this fragment and the assistant. The tests drive it through the edge as alice (the owner) and bob (an editor). Its model is statewalker-ai's scripted model, served by the test over HTTP as an OpenAI-compatible endpoint.
+
+- `tests/agents.test.ts`, on CellB on Node:
+  - an editor's settings don't choose the model, and nothing reaches the endpoint they name;
+  - the owner's settings and her vault's key do;
+  - in the Chat view the turn shows while the model is held (the user's row, the view busy), then the answer comes and stays;
+  - the model receives the owner's key and model, with the project's `AGENTS.md` in the instructions;
+  - the agent reads a project file through its tools, but a file hidden from agents fails to read and its text never reaches the agent;
+  - each member's sessions are their own;
+  - a new session starts the history again.
+- `tests/agents.test.ts`, on plain Node: the status and a send say "unavailable".
+
+`pnpm test`.
+
+## Layer
+
+<!-- layer:begin (pnpm run docs) -->
+**Core fragments**, layer 6 of 8: the fragments every application runs: files, explorer, workbench, languages, S3, peers.
+
+- Builds on: [`core.access`](../../packages/core.access), [`core.kernel`](../../packages/core.kernel), [`system.files`](../system.files).
+- Used by: [`org.statewalker.assistant`](../org.statewalker.assistant).
+<!-- layer:end -->
+
+## Migration
+
+No data moves. The assistant's old per-member histories stay in its instance, readable in the Chat view, until its next storage cleanup. A member's first message after the upgrade starts a new harness session. Rolling back is the previous release: system.agents' storage is its own and the assistant's is untouched.

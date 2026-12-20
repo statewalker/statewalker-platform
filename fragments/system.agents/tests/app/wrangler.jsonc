@@ -1,0 +1,17 @@
+// The agents test application as one Worker, as CellB runs it (src/hosts/entry-node.ts, bundled
+// into workerd/worker-node.js by build.ts). The harness's six classes are added per run by the
+// devkit's CellB project (`withWranglerObjects`), under system.agents' bindings.
+{
+  "name": "system-agents",
+  "main": "workerd/worker-node.js",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": {
+    "bindings": [
+      { "name": "RUNTIME", "class_name": "AppRuntimeDO" },
+      { "name": "FRAGMENT", "class_name": "FragmentDO" },
+      { "name": "PROFILE", "class_name": "ProfileDO" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AppRuntimeDO", "FragmentDO", "ProfileDO"] }]
+}

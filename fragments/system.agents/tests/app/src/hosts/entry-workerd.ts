@@ -1,0 +1,8 @@
+// The Worker: the agents test application's catalog on @statewalker/core.host.workerd's runtime
+// Worker.
+import { runtimeWorker } from "@statewalker/core.host.workerd/worker";
+import { catalog } from "../../catalog.ts";
+
+const worker = runtimeWorker(catalog);
+export const { AppRuntimeDO, FragmentDO, ProfileDO, RuntimeEntrypoint } = worker;
+export default worker.default;

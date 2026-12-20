@@ -1,0 +1,62 @@
+// The agents fragment's server half (statewalker/statewalker-root#940): the harness's REST API,
+// reached from the fragment's instance, the one place that holds the harness's Durable Object
+// namespaces (`ctx.objects`). Each call is one harness request, answered as its status and JSON
+// body; the harness's fetch is the Worker's (objects.ts registers it in the realm). Where the host
+// binds no class (plain Node) the instance says so. It also keeps each member's current session id.
+
+import { defineServer, type FragmentLink } from "@statewalker/core.kernel";
+import { registry } from "./host.js";
+import { harnessEnv } from "./vars.js";
+
+/** One harness request: a path under /v1, a member's token, a JSON body. */
+export interface HarnessCall {
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  path: string;
+  token: string;
+  body?: unknown;
+}
+
+export type HarnessAnswer =
+  | { status: number; body: unknown }
+  | { status: 0; body: { error: "unavailable" } };
+
+const sessionKey = (user: string) => `session/${user}`;
+
+export const server = defineServer({
+  /** Whether this host runs the harness: its classes bound, its Worker module loaded. */
+  available: ({ objects }): boolean => !!objects && !!registry().harness,
+  async harness({ objects }, call: HarnessCall): Promise<HarnessAnswer> {
+    const fetch = registry().harness;
+    if (!objects || !fetch) return { status: 0, body: { error: "unavailable" } };
+    const response = await fetch(
+      new Request(`http://agents.local${call.path}`, {
+        method: call.method,
+        headers: {
+          authorization: `Bearer ${call.token}`,
+          ...(call.body === undefined ? {} : { "content-type": "application/json" }),
+        },
+        body: call.body === undefined ? undefined : JSON.stringify(call.body),
+      }),
+      harnessEnv(objects),
+    );
+    const text = await response.text();
+    let body: unknown = text;
+    try {
+      body = text ? JSON.parse(text) : null;
+    } catch {
+      // not JSON: the text as it came
+    }
+    return { status: response.status, body };
+  },
+  /** The app runtime this instance is of. */
+  runtime: ({ appRuntime }): string => appRuntime,
+  /** The member's current session, if they have one. */
+  session: ({ kv }, user: string): string | undefined => kv.get<string>(sessionKey(user)),
+  setSession: ({ kv }, user: string, session: string | undefined): void => {
+    if (session) kv.put(sessionKey(user), session);
+    else kv.delete(sessionKey(user));
+  },
+});
+
+export type Settings = { provider: string; endpoint: string; model: string };
+export type Link = FragmentLink<typeof server, Settings>;
