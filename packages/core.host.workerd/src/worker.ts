@@ -33,7 +33,7 @@ import {
   workflowBindings,
 } from "@statewalker/core.app-runtime";
 import { edge } from "@statewalker/core.edge";
-import type { Catalog } from "@statewalker/core.kernel";
+import { type Catalog, objectBindings } from "@statewalker/core.kernel";
 import { cellEnv, RUNTIME_SERVICE_METHODS, type RuntimeService } from "./cloudflare.js";
 
 declare const WebSocketPair: new () => { 0: WebSocket; 1: WebSocket & { accept(): void } };
@@ -95,9 +95,13 @@ export function runtimeWorker(catalog: Catalog): RuntimeWorker {
         set: (at) => void this.ctx.storage.setAlarm(at),
         delete: () => void this.ctx.storage.deleteAlarm(),
       },
-      // the Worker's Worker Loader and Workflows, for the fragments that declare them
-      // (statewalker-platform#413, statewalker/statewalker-root#879)
-      { loader: this.env.LOADER, workflows: workflowBindings(catalog, this.env) },
+      // the Worker's Worker Loader, Workflows and Durable Object classes, for the fragments that
+      // declare them (statewalker-platform#413, statewalker/statewalker-root#879, #940)
+      {
+        loader: this.env.LOADER,
+        workflows: workflowBindings(catalog, this.env),
+        objects: objectBindings(catalog, this.env),
+      },
       // its fragment's other instances (keyed fragment instances, statewalker-root#954)
       cellEnv(this.env).FRAGMENT,
     );

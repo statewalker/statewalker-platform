@@ -38,6 +38,7 @@ import {
   TOOL_EXPOSURES,
   toolName,
 } from "./keys.js";
+import { type ObjectDeclaration, type ObjectNamespace, objectBindingOf } from "./objects.js";
 import type { Registry } from "./registry.js";
 import { Access, type ResourceAccess, type RuntimeApi, Settings } from "./runtime-api.js";
 import type { FilesSpec, Kv } from "./storage.js";
@@ -110,6 +111,9 @@ export interface SqlStorage {
 //   bindings: { workflows: [{ name, class }] }     -> ctx.workflows.<name> (a Workflow per class,
 //                                                     its instances scoped to the app runtime;
 //                                                     workflows.ts, statewalker-root#879)
+//   bindings: { objects: [{ name, module, export }] } -> ctx.objects.<name> (a Durable Object
+//                                                     namespace per class; objects.ts,
+//                                                     statewalker-root#940)
 
 /** One module of a loaded Worker (workerd's `WorkerCode.modules`): ES module source, or an entry
  * of another kind (`{ wasm: bytes }`, `{ text }`, `{ json }`, `{ cjs }`). */
@@ -149,6 +153,9 @@ export interface BindingDeclarations {
   /** Workflows, each `{ name, class }` (a `WorkflowEntrypoint` exported from the server module),
    * as `ctx.workflows.<name>` (workflows.ts). */
   workflows?: readonly WorkflowDeclaration[];
+  /** Durable Object classes, each by its module and export, as `ctx.objects.<name>`
+   * (objects.ts). */
+  objects?: readonly ObjectDeclaration[];
 }
 
 /** What a host has of the bindings fragments may declare, by name. */
@@ -156,6 +163,8 @@ export interface HostBindings {
   loader?: WorkerLoader;
   /** The catalog's Workflows, by their binding (`workflowBindingOf`). */
   workflows?: Readonly<Record<string, Workflow>>;
+  /** The catalog's Durable Object namespaces, by their binding (`objectBindingOf`). */
+  objects?: Readonly<Record<string, ObjectNamespace>>;
 }
 
 /** The host's bindings that `fragment` declares, by name: what its server methods' context holds
@@ -165,8 +174,8 @@ export function bindingsOf(
   fragment: { id?: string; bindings?: BindingDeclarations } | undefined,
   host: HostBindings | undefined,
   appRuntime?: string,
-): Pick<ServerContext, "loader" | "workflows"> {
-  const out: Pick<ServerContext, "loader" | "workflows"> = {};
+): Pick<ServerContext, "loader" | "workflows" | "objects"> {
+  const out: Pick<ServerContext, "loader" | "workflows" | "objects"> = {};
   if (fragment?.bindings?.loader && host?.loader) out.loader = host.loader;
   const workflows: Record<string, Workflow> = {};
   if (fragment?.id && appRuntime !== undefined)
@@ -175,6 +184,13 @@ export function bindingsOf(
       if (binding) workflows[w.name] = scopedWorkflow(binding, appRuntime, fragment.id, w.name);
     }
   if (Object.keys(workflows).length) out.workflows = workflows;
+  const objects: Record<string, ObjectNamespace> = {};
+  if (fragment?.id)
+    for (const o of fragment.bindings?.objects ?? []) {
+      const binding = host?.objects?.[objectBindingOf(fragment.id, o.name)];
+      if (binding) objects[o.name] = binding;
+    }
+  if (Object.keys(objects).length) out.objects = objects;
   return out;
 }
 
@@ -187,6 +203,9 @@ export interface ServerContext {
    * Cloudflare's instance API, its instance ids this app runtime's own; undefined where the host
    * runs none. */
   workflows?: Readonly<Record<string, Workflow>>;
+  /** The fragment's Durable Object namespaces, by the names it declares (`bindings.objects`);
+   * undefined where the host runs no Worker of the application (plain Node). */
+  objects?: Readonly<Record<string, ObjectNamespace>>;
   /** The fragment's Workflows started as the platform's jobs (jobs.ts): recorded in the app
    * runtime's job index as the call's principal's (and agent's), followed and cancelled through
    * the `Jobs` adapter; undefined where `workflows` is. */
