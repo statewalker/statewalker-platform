@@ -9,6 +9,9 @@ Durable Object is an object with a name. Wherever it runs, there is one live cop
 handles one call at a time, keeps its own SQLite storage, and other code reaches it by name over
 RPC. It sleeps when idle and wakes on the next call, with its storage where it left it.
 
+How a fragment's parts (its server part, adapters, views, commands and Workflows) sit on these
+objects, and who may call whom, is drawn in [The parts and how they talk](/parts/).
+
 That gives the platform three things at once: **isolation** (an object's storage is its own),
 **persistence** (storage survives sleep, restarts and moves) and **RPC** (calls between objects,
 whose arguments and results are cloned, never shared).

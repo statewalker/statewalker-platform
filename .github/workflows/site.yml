@@ -38,6 +38,8 @@ on:
       - "apps/*/README.md"
       - "apps/README.md"
       - "docs/modules.md"
+      - "docs/architecture.md"
+      - "docs/diagrams/**"
       - "package.json"
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
