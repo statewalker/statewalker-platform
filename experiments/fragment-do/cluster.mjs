@@ -540,6 +540,67 @@ try {
   );
   summary.placed = await where("where the objects run", [...pairNames, ...codeNames]);
 
+  // 3b. the real path: RUNTIME_FRAGMENTS fragments installed in ONE runtime, each called through
+  // its command (the runtime facet's adapter calls its FragmentDO), entering round-robin
+  const RF = arg("runtime-fragments", 60);
+  try {
+    const rfIds = Array.from({ length: RF }, (_, i) => `${ID}${10000 + i}`);
+    await post(
+      pick(),
+      "/admin/fragments/repository",
+      rfIds.map((_, i) => variant(10000 + i)),
+    );
+    // (an install retried while the runtime facet has not yet restarted on the new version)
+    const t4 = performance.now();
+    let installRetries = 0;
+    for (const id of rfIds) {
+      for (;;) {
+        try {
+          await rt(pick(), "install", id);
+          break;
+        } catch (e) {
+          if (!/No fragment or feature/.test(e.message) || performance.now() - t4 > 60000) throw e;
+          installRetries++;
+          await sleep(500);
+        }
+      }
+    }
+    log(
+      `\ninstalled ${RF} fragments in ${Math.round(performance.now() - t4)} ms (${installRetries} retries while the runtime had not restarted on the new version)`,
+    );
+    const t3 = performance.now();
+    let rfFailed = 0;
+    let rfError = null;
+    await Promise.all(
+      rfIds.map((id, i) =>
+        rt(pick(i), "run", `${id}/bump`, {}).catch((e) => {
+          rfFailed++;
+          rfError ??= String(e.message).slice(0, 200);
+        }),
+      ),
+    );
+    log(
+      `\n${RF} fragments installed in one runtime, each called through its command, entering round-robin: ${RF - rfFailed}/${RF} ok in ${Math.round(performance.now() - t3)} ms${rfFailed ? `; first error: ${rfError}` : ""}`,
+    );
+    const runtimeNode = (
+      await post(
+        pick(),
+        `/admin/supervision?name=${encodeURIComponent(`runtime|${RUNTIME}`)}`,
+        undefined,
+        "GET",
+      ).catch(() => null)
+    )?.node;
+    log(`the runtime object runs on ${runtimeNode}`);
+    summary.runtimeNode = runtimeNode;
+    summary.throughRuntime = await where(
+      "where one runtime's fragments run (called through the runtime)",
+      rfIds.map((id) => `${RUNTIME}/${id}`),
+    );
+  } catch (e) {
+    summary.throughRuntime = { error: String(e.message).slice(0, 300) };
+    log(`one runtime's fragments: FAILED: ${summary.throughRuntime.error}`);
+  }
+
   // 4. one node leaves (SIGTERM: it hands its objects to its peers), then every pair again
   const leaving = nodes[NODES - 1];
   const t1 = performance.now();

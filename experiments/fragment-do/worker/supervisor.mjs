@@ -342,7 +342,52 @@ const pct = (sorted, p) =>
   sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] : null;
 
 /** Calls each item once, `concurrency` at a time: the latencies and the first failure. */
-async function burst(env, runtime, items, concurrency) {
+// ---- the alternative: a fragment as a plain Dynamic Worker (no Durable Object, no facet) --------
+//
+// The fragment's server half runs in a stateless Worker Loader entrypoint, code id
+// "dw:<fragment>@<hash>", called from this Worker's fetch. Its kv is the isolate's memory, one Map
+// per key: a Dynamic Worker has no storage of its own, so its state would have to live elsewhere
+// (a Durable Object, D1, R2). Keyed instances are keys inside the one worker, not more workers.
+// For the resource comparison with the FragmentDO+facet pairs only.
+
+const dwCode = (archive) => ({
+  compatibilityDate: COMPAT,
+  mainModule: "main.js",
+  modules: {
+    ...vendor.modules,
+    [fileOf(archive.manifest)]: archive.code,
+    "main.js": `import { WorkerEntrypoint } from "cloudflare:workers";
+import fragment from "./${fileOf(archive.manifest)}";
+const stores = new Map();
+const kvOf = (key) => {
+  let m = stores.get(key);
+  if (!m) stores.set(key, (m = new Map()));
+  return { get: (k) => m.get(k), put: (k, v) => void m.set(k, v), delete: (k) => m.delete(k),
+    list: () => [...m.entries()] };
+};
+export default class extends WorkerEntrypoint {
+  invoke(method, args = [], key) {
+    const fn = fragment.server?.[method];
+    if (typeof fn !== "function") throw new Error(\`no server method \${method}\`);
+    const ctx = { kv: kvOf(key ?? ""), appRuntime: "dw", ...(key !== undefined ? { key } : {}),
+      alarm: { set() {}, delete() {} }, envelope: {} };
+    return fn(ctx, ...args);
+  }
+}
+`,
+  },
+});
+
+async function dwInvoke(env, { fragment, key, method, args = [] }) {
+  const hash = await store(env).hashOf(fragment);
+  if (!hash) throw new Error(`No fragment "${fragment}" in the store`);
+  const worker = env.LOADER.get(`dw:${fragment}@${hash}`, async () =>
+    dwCode(await store(env).get(fragment, hash)),
+  );
+  return worker.getEntrypoint().invoke(method, args, key);
+}
+
+async function burst(env, runtime, items, concurrency, dw = false) {
   const lat = [];
   let next = 0;
   let failed = 0;
@@ -354,7 +399,7 @@ async function burst(env, runtime, items, concurrency) {
       const i = next++;
       const t = Date.now();
       try {
-        await invoke(env, runtime, items[i]);
+        await (dw ? dwInvoke(env, items[i]) : invoke(env, runtime, items[i]));
         lat.push(Date.now() - t);
       } catch (e) {
         failed++;
@@ -419,8 +464,8 @@ export default {
         return Response.json({ value: await invoke(env, runtime, item) });
       }
       if (url.pathname === "/admin/burst") {
-        const { runtime, items, concurrency = 32 } = await body();
-        return Response.json(await burst(env, runtime, items, concurrency));
+        const { runtime, items, concurrency = 32, dw = false } = await body();
+        return Response.json(await burst(env, runtime, items, concurrency, dw));
       }
       if (url.pathname === "/admin/parallel") {
         // each item at once; each one's wall time, and the whole

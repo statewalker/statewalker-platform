@@ -6,9 +6,9 @@
     "n": 300,
     "ok": 300,
     "failed": 0,
-    "seconds": 28.32,
-    "p50": 20145,
-    "p99": 22521,
+    "seconds": 29.1,
+    "p50": 20486,
+    "p99": 23214,
     "firstError": null
   },
   "codes": {
@@ -16,12 +16,12 @@
     "n": 60,
     "ok": 60,
     "failed": 0,
-    "seconds": 6.76,
-    "p50": 4977,
-    "p99": 5198,
+    "seconds": 7.3,
+    "p50": 5282,
+    "p99": 5560,
     "firstError": null
   },
-  "bucket": "s3://cells/cellb-1797772613120",
+  "bucket": "s3://cells/cellb-1797773743464",
   "first": {
     "table": [
       {
@@ -29,21 +29,21 @@
         "state": "up",
         "objects": 1,
         "codes": 1,
-        "memoryMB": 334
+        "memoryMB": 339
       },
       {
         "node": "n1-cellb",
         "state": "up",
         "objects": 0,
         "codes": 0,
-        "memoryMB": 127
+        "memoryMB": 129
       },
       {
         "node": "n2-cellb",
         "state": "up",
         "objects": 0,
         "codes": 0,
-        "memoryMB": 132
+        "memoryMB": 136
       }
     ],
     "errors": 0,
@@ -56,34 +56,37 @@
         "state": "up",
         "objects": 120,
         "codes": 22,
-        "memoryMB": 1104
+        "memoryMB": 1069
       },
       {
         "node": "n1-cellb",
         "state": "up",
         "objects": 120,
         "codes": 22,
-        "memoryMB": 937
+        "memoryMB": 947
       },
       {
         "node": "n2-cellb",
         "state": "up",
         "objects": 120,
         "codes": 22,
-        "memoryMB": 963
+        "memoryMB": 927
       }
     ],
     "errors": 0,
     "firstError": null
+  },
+  "throughRuntime": {
+    "error": "No fragment or feature \"org.example.counter10000\""
   },
   "after": {
     "label": "every keyed pair again, on the nodes left",
     "n": 300,
     "ok": 300,
     "failed": 0,
-    "seconds": 8.71,
-    "p50": 3812,
-    "p99": 6664,
+    "seconds": 12.27,
+    "p50": 6395,
+    "p99": 9724,
     "firstError": null
   },
   "moved": {
@@ -93,14 +96,14 @@
         "state": "up",
         "objects": 200,
         "codes": 2,
-        "memoryMB": 1197
+        "memoryMB": 1171
       },
       {
         "node": "n1-cellb",
         "state": "up",
         "objects": 160,
         "codes": 2,
-        "memoryMB": 951
+        "memoryMB": 797
       },
       {
         "node": "n2-cellb",
@@ -118,12 +121,12 @@
     "n": 300,
     "ok": 160,
     "failed": 140,
-    "seconds": 2.92,
-    "p50": 890,
-    "p99": 1939,
+    "seconds": 4.39,
+    "p50": 1348,
+    "p99": 2997,
     "firstError": "The Durable Object owner is currently unreachable"
   },
-  "recoveryMs": 33126,
+  "recoveryMs": 38872,
   "killed": {
     "table": [
       {
@@ -131,7 +134,7 @@
         "state": "up",
         "objects": 300,
         "codes": 1,
-        "memoryMB": 1312
+        "memoryMB": 1254
       },
       {
         "node": "n1-cellb",

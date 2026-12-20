@@ -37,7 +37,8 @@ object+facet pairs up to 10,000 to find each host's limits. The numbers are in s
 - `archives.mjs`: v1 and the generated variants (another id and constant, so another code id).
 - `patch-cellb-500.mjs`: a LOCAL patch of the installed CellB, to measure only, for
   statewalker/cellb.dev#500 (`facets.abort` keeps the old class) and statewalker/cellb.dev#501
-  (the browser's loader does not link a bare import of the map). `--revert` undoes it.
+  (the browser's loader does not link a bare import of the map), and, with `CELLB_IN_REALM=1`,
+  loaded code in the host's realm on Node (statewalker/cellb.dev#502). `--revert` undoes it.
 - `results/`: the runs the research note quotes.
 
 ## Use
@@ -49,6 +50,7 @@ node patch-cellb-500.mjs     # CellB only, until cellb.dev#500 and #501 are fixe
 node build.mjs               # rebuild after patching: the browser host bundles CellB
 node scenario.mjs workerd    # or cellb, browser
 node limits.mjs workerd      # or cellb, browser; --max 1000, --max-codes N, --only one,codes,fanout
+node limits.mjs workerd --dw --only one,codes   # the same on plain Dynamic Workers (no DO, no facet)
 node runtime500.mjs workerd  # or cellb, browser
 node cluster.mjs workerd     # or cellb, mixed, cellb-browser; downloads RustFS 1.0.3 (RUSTFS_BIN)
 node patch-cellb-500.mjs --revert

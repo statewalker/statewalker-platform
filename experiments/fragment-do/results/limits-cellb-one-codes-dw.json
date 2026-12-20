@@ -1,0 +1,244 @@
+{
+  "host": "cellb",
+  "date": "2026-12-20T13:53:21.924Z",
+  "cap": 11264,
+  "boot": {
+    "started": 541,
+    "memory": 318
+  },
+  "cold": {
+    "sameCodeMs": 2,
+    "newCodeMs": 256,
+    "sameCode": [347, 2, 1, 2, 1],
+    "newCode": [330, 317, 256, 243, 241]
+  },
+  "oneCode": {
+    "rows": [
+      {
+        "pairs": 10,
+        "toward": 10,
+        "startSeconds": 0.02,
+        "perSecond": 555,
+        "firstP50": 3,
+        "firstP99": 3,
+        "warmP50": 2,
+        "warmP99": 2,
+        "memoryMB": 565,
+        "perPairKB": 317,
+        "failure": null
+      },
+      {
+        "pairs": 100,
+        "toward": 100,
+        "startSeconds": 0.03,
+        "perSecond": 2867,
+        "firstP50": 6,
+        "firstP99": 9,
+        "warmP50": 6,
+        "warmP99": 9,
+        "memoryMB": 567,
+        "perPairKB": 58,
+        "failure": null
+      },
+      {
+        "pairs": 250,
+        "toward": 250,
+        "startSeconds": 0.05,
+        "perSecond": 3098,
+        "firstP50": 5,
+        "firstP99": 9,
+        "warmP50": 9,
+        "warmP99": 13,
+        "memoryMB": 559,
+        "perPairKB": -9,
+        "failure": null
+      },
+      {
+        "pairs": 500,
+        "toward": 500,
+        "startSeconds": 0.08,
+        "perSecond": 3220,
+        "firstP50": 9,
+        "firstP99": 13,
+        "warmP50": 9,
+        "warmP99": 14,
+        "memoryMB": 560,
+        "perPairKB": -3,
+        "failure": null
+      },
+      {
+        "pairs": 1000,
+        "toward": 1000,
+        "startSeconds": 0.16,
+        "perSecond": 3053,
+        "firstP50": 8,
+        "firstP99": 13,
+        "warmP50": 6,
+        "warmP99": 17,
+        "memoryMB": 548,
+        "perPairKB": -14,
+        "failure": null
+      },
+      {
+        "pairs": 2500,
+        "toward": 2500,
+        "startSeconds": 0.41,
+        "perSecond": 3692,
+        "firstP50": 6,
+        "firstP99": 15,
+        "warmP50": 9,
+        "warmP99": 13,
+        "memoryMB": 526,
+        "perPairKB": -15,
+        "failure": null
+      },
+      {
+        "pairs": 5000,
+        "toward": 5000,
+        "startSeconds": 0.61,
+        "perSecond": 4113,
+        "firstP50": 5,
+        "firstP99": 11,
+        "warmP50": 5,
+        "warmP99": 9,
+        "memoryMB": 533,
+        "perPairKB": -6,
+        "failure": null
+      },
+      {
+        "pairs": 7500,
+        "toward": 7500,
+        "startSeconds": 0.65,
+        "perSecond": 3822,
+        "firstP50": 6,
+        "firstP99": 12,
+        "warmP50": 7,
+        "warmP99": 9,
+        "memoryMB": 552,
+        "perPairKB": -1,
+        "failure": null
+      },
+      {
+        "pairs": 10000,
+        "toward": 10000,
+        "startSeconds": 0.6,
+        "perSecond": 4157,
+        "firstP50": 4,
+        "firstP99": 16,
+        "warmP50": 4,
+        "warmP99": 6,
+        "memoryMB": 559,
+        "perPairKB": 0,
+        "failure": null
+      }
+    ],
+    "failure": null,
+    "peakMB": 560,
+    "done": 10000,
+    "eviction": [
+      {
+        "s": 0,
+        "memoryMB": 559
+      },
+      {
+        "s": 15,
+        "memoryMB": 496
+      },
+      {
+        "s": 60,
+        "memoryMB": 383
+      },
+      {
+        "s": 120,
+        "memoryMB": 366
+      }
+    ]
+  },
+  "boot2": {
+    "started": 423,
+    "memory": 318
+  },
+  "manyCodes": {
+    "rows": [
+      {
+        "pairs": 10,
+        "toward": 10,
+        "startSeconds": 2.06,
+        "perSecond": 5,
+        "firstP50": 1887,
+        "firstP99": 2033,
+        "warmP50": 3,
+        "warmP99": 4,
+        "memoryMB": 877,
+        "perPairKB": 57145,
+        "failure": null
+      },
+      {
+        "pairs": 100,
+        "toward": 100,
+        "startSeconds": 15.93,
+        "perSecond": 6,
+        "firstP50": 5300,
+        "firstP99": 8185,
+        "warmP50": 9,
+        "warmP99": 22,
+        "memoryMB": 3627,
+        "perPairKB": 33870,
+        "failure": null
+      },
+      {
+        "pairs": 250,
+        "toward": 250,
+        "startSeconds": 27.37,
+        "perSecond": 5,
+        "firstP50": 5502,
+        "firstP99": 8545,
+        "warmP50": 16,
+        "warmP99": 24,
+        "memoryMB": 6781,
+        "perPairKB": 26468,
+        "failure": null
+      },
+      {
+        "pairs": 500,
+        "toward": 500,
+        "startSeconds": 42.24,
+        "perSecond": 6,
+        "firstP50": 5245,
+        "firstP99": 8522,
+        "warmP50": null,
+        "warmP99": null,
+        "memoryMB": 0,
+        "perPairKB": null,
+        "failure": null
+      },
+      {
+        "pairs": 500,
+        "toward": 1000,
+        "startSeconds": 0.51,
+        "perSecond": null,
+        "firstP50": null,
+        "firstP99": null,
+        "warmP50": null,
+        "warmP99": null,
+        "memoryMB": 370,
+        "perPairKB": 103,
+        "failure": {
+          "at": 501,
+          "error": "fetch failed",
+          "how": "the request failed; host gone ({\"code\":null,\"signal\":\"SIGKILL\"}, capped); 370 MB at 500 pairs",
+          "memoryBeforeMB": 370
+        }
+      }
+    ],
+    "failure": {
+      "at": 501,
+      "error": "fetch failed",
+      "how": "the request failed; host gone ({\"code\":null,\"signal\":\"SIGKILL\"}, capped); 370 MB at 500 pairs",
+      "memoryBeforeMB": 370
+    },
+    "peakMB": 11526,
+    "done": 500,
+    "eviction": null
+  }
+}

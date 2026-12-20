@@ -4,7 +4,7 @@
 // `get()` starts it on the new class, and makes that start wait until the old
 // one is closed (in-realm: its host and database; isolated: restarted in its isolate).
 // (2) statewalker/cellb.dev#501: the browser's Worker Loader links a bare import of a module in
-// the map, as workerd does.
+// the map, as workerd does. (3) With CELLB_IN_REALM=1, CellB on Node loads code in its own realm.
 // It edits node_modules (every installed copy of @statewalker/cellb's dist, moving the original
 // aside as `.orig-500`); `--revert` puts the copies back. Not a fix: the cellb.dev issues are.
 //
@@ -43,10 +43,20 @@ const BARE = [
     "$1 if (!base && names.has(spec)) return urlOf(spec); /* bare import, local patch */",
   ],
 ];
+// (3) CELLB_IN_REALM=1 (measurement only): loaded code on Node in the host's realm, as in a browser,
+// instead of one worker thread per code id (the cost the limits found on CellB on Node).
+const IN_REALM = [
+  [
+    /isolatedModules: nodeIsolatedLoader\(\(\) => host\.storage, dataDir\),/,
+    "isolatedModules: process.env.CELLB_IN_REALM ? undefined : nodeIsolatedLoader(() => host.storage, dataDir), /* in-realm, local patch */",
+  ],
+];
 const FILES = {
   "dist/core/object-host.js": FACETS,
   "dist/isolate/node-entry.bundle.mjs": FACETS,
   "dist/project/browser-modules.js": BARE,
+  "dist/project/node-load.js": IN_REALM,
+  "dist/project/node-project.js": IN_REALM,
 };
 const revert = process.argv.includes("--revert");
 let n = 0;

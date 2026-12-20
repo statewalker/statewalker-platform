@@ -13,6 +13,8 @@ import { ID, v1, variant } from "./archives.mjs";
 import { client, openHost } from "./hosts/hosts.mjs";
 
 const kind = process.argv[2] ?? "workerd";
+// --dw: the same series on plain Dynamic Workers (no Durable Object, no facet; worker/supervisor.mjs)
+const DW = process.argv.includes("--dw");
 const arg = (name, d) => {
   const i = process.argv.indexOf(`--${name}`);
   return i > 0 ? Number(process.argv[i + 1]) : d;
@@ -124,6 +126,7 @@ async function series(name, item, prepare, steps = STEPS) {
       try {
         await prepare?.(done, n);
         const r = await admin("/admin/burst", {
+          dw: DW,
           runtime: RUNTIME,
           items,
           concurrency: CONCURRENCY,
@@ -163,6 +166,7 @@ async function series(name, item, prepare, steps = STEPS) {
         item(Math.floor((i * done) / Math.min(200, done))),
       );
       warm = await admin("/admin/burst", {
+        dw: DW,
         runtime: RUNTIME,
         items: sample,
         concurrency: CONCURRENCY,
@@ -218,12 +222,19 @@ async function eviction(name) {
 
 const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 const invokeTimed = async (item) => {
-  const r = await admin("/admin/burst", { runtime: RUNTIME, items: [item], concurrency: 1 });
+  const r = await admin("/admin/burst", {
+    dw: DW,
+    runtime: RUNTIME,
+    items: [item],
+    concurrency: 1,
+  });
   if (r.failed) throw new Error(r.firstError);
   return r.max;
 };
 
-log(`# FragmentDO limits on ${kind} (${summary.date}); cap ${mb(CAP)} MB`);
+log(
+  `# ${DW ? "Dynamic Worker" : "FragmentDO"} limits on ${kind} (${summary.date}); cap ${mb(CAP)} MB`,
+);
 try {
   summary.boot = await fresh();
   log(`host start: ${summary.boot.started} ms, memory after setup: ${summary.boot.memory} MB`);
@@ -245,27 +256,29 @@ try {
       `\ncold start, first answer of a new pair (median of 5): same code ${summary.cold.sameCodeMs} ms [${sameCode}], new code ${summary.cold.newCodeMs} ms [${newCode}]`,
     );
 
-    // CPU: two objects burning 500 ms at once
-    const burn = (items) =>
-      admin("/admin/parallel", {
-        runtime: RUNTIME,
-        items: items.map((i) => ({ ...i, method: "burn", args: [500] })),
-      });
-    await burn([
-      { fragment: ID, key: "cpu1" },
-      { fragment: ID, key: "cpu2" },
-    ]); // warm both
-    await burn([{ fragment: `${ID}${90000}` }, { fragment: `${ID}${90005}` }]);
-    const same = await burn([
-      { fragment: ID, key: "cpu1" },
-      { fragment: ID, key: "cpu2" },
-    ]);
-    const diff = await burn([{ fragment: `${ID}${90000}` }, { fragment: `${ID}${90005}` }]);
-    const verdict = (r) => (r.ms < 800 ? "parallel" : "serial");
-    summary.cpu = { same, diff, sameIs: verdict(same), diffIs: verdict(diff) };
-    log(
-      `CPU, two objects burning 500 ms at once: same code ${same.ms} ms (${verdict(same)}; each ${same.each}), different code ${diff.ms} ms (${verdict(diff)}; each ${diff.each})`,
-    );
+    // CPU: two objects burning 500 ms at once (the DO path only)
+    if (!DW) {
+      const burn = (items) =>
+        admin("/admin/parallel", {
+          runtime: RUNTIME,
+          items: items.map((i) => ({ ...i, method: "burn", args: [500] })),
+        });
+      await burn([
+        { fragment: ID, key: "cpu1" },
+        { fragment: ID, key: "cpu2" },
+      ]); // warm both
+      await burn([{ fragment: `${ID}${90000}` }, { fragment: `${ID}${90005}` }]);
+      const same = await burn([
+        { fragment: ID, key: "cpu1" },
+        { fragment: ID, key: "cpu2" },
+      ]);
+      const diff = await burn([{ fragment: `${ID}${90000}` }, { fragment: `${ID}${90005}` }]);
+      const verdict = (r) => (r.ms < 800 ? "parallel" : "serial");
+      summary.cpu = { same, diff, sameIs: verdict(same), diffIs: verdict(diff) };
+      log(
+        `CPU, two objects burning 500 ms at once: same code ${same.ms} ms (${verdict(same)}; each ${same.each}), different code ${diff.ms} ms (${verdict(diff)}; each ${diff.each})`,
+      );
+    }
 
     // many pairs, one code
     summary.oneCode = await series(
@@ -319,7 +332,7 @@ try {
   if (host?.stderr) summary.stderrTail = host.stderr.slice(-3000);
   await host?.stop().catch(() => {});
   await host?.close?.();
-  const suffix = process.argv.includes("--only") ? `-${[...ONLY].join("-")}` : "";
+  const suffix = `${process.argv.includes("--only") ? `-${[...ONLY].join("-")}` : ""}${DW ? "-dw" : ""}`;
   writeFileSync(
     join(import.meta.dirname, `results/limits-${kind}${suffix}.txt`),
     `${out.join("\n")}\n`,
