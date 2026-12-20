@@ -36,7 +36,10 @@ export const whose = (scope: CommandScope): string =>
 async function agentsOf(scope: CommandScope) {
   if (!scope.workspace.registry.has(Agents.id)) return undefined;
   const agents = scope.workspace.require(Agents);
-  return (await agents.status()).available ? agents : undefined;
+  // the harness runs here and the owner chose its model; else the fake model or the model proxy
+  // answers, until they retire (statewalker/statewalker-root#945)
+  const { available, configured } = await agents.status();
+  return available && configured ? agents : undefined;
 }
 
 /** The caller as a member the agents run for. */

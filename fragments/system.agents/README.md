@@ -37,7 +37,7 @@ Gives an application's members a real agent: statewalker-ai's agent harness (Flu
 `runtime/settings` (adapter), `runtime/vault` (adapter)
 <!-- provides:end -->
 
-- **The harness's Durable Objects.** The fragment declares statewalker-ai's six classes (`bindings.objects`: `ISSUER`, `WORKSPACE`, `USER`, `PROFILES`, `AGENT`, `DATABASE`) by their module, `@statewalker/system.agents/objects`, which only the application's Worker imports. The devkit's build exports each under the fragment's class name, and the host binds it as `OBJECT__SYSTEM_AGENTS__<NAME>`. Each class is told that prefix, so it finds the others. Importing the module installs the embedding host in the Worker. On Cloudflare the classes live in the fragment's own Worker, beside its instances, each created by a migration of its own (`object:<class>`); the build puts the harness's WebAssembly beside the Worker as a module.
+- **The harness's Durable Objects.** The fragment declares statewalker-ai's six classes (`bindings.objects`: `ISSUER`, `WORKSPACE`, `USER`, `PROFILES`, `AGENT`, `DATABASE`) by their module, `@statewalker/system.agents/objects`, which only the application's Worker imports. The devkit's build exports each under the fragment's class name, and the host binds it as `OBJECT__SYSTEM_AGENTS__<NAME>`. Each class is told that prefix, so it finds the others. Importing the module installs the embedding host in the Worker. On Cloudflare the classes live in the fragment's own Worker, beside its instances, each created by a migration of its own (`object:<class>`); the build puts the harness's WebAssembly beside the Worker as a module. In a page, the Worker gets Node's polyfills, with `process.browser` set so that TypeScript's `sys` still takes the tab for a browser.
 - **The embedding host** (`src/host.ts`) gives the harness what a standalone deployment reads from its own configuration. It keeps nothing itself: each of its calls goes back to the app runtime, which answers it from the member's grant (the kernel's `f.answer`, reached by `ctx.ask` from the fragment's instance and by the runtime's `objectCall` from the objects), since a Durable Object may not do I/O on behalf of another one on workerd and Cloudflare. It gives:
   - one harness workspace per member of an app runtime, so a member's sessions are theirs alone;
   - short-lived tokens the runtime mints for a member's turn (never the member's own token);
@@ -54,7 +54,7 @@ Gives an application's members a real agent: statewalker-ai's agent harness (Flu
 
 - The runtime's `Settings` and `Vault`; `@statewalker/system.files` (`ProjectFiles`) for the projects' files. Without a project, a member's session runs in a scratch project held in memory.
 - `@statewalker/ai-host-do` (statewalker-ai's harness; it pins `@flue/runtime` 2.3.0 and `@earendil-works/pi-ai` ~1.4.0, and so does this package) and `@statewalker/core.access` (`asAgent`, to narrow the member's token for their agent).
-- A host that runs the application's Worker and binds fragments' Durable Object classes: CellB on Node, on Bun and in a page, workerd, and Cloudflare (statewalker/statewalker-root#942). On plain Node, `GetAgentsStatus` says "unavailable" and the assistant falls back to its own model.
+- A host that runs the application's Worker and binds fragments' Durable Object classes: CellB on Node, on Bun and in a page, workerd, and Cloudflare (statewalker/statewalker-root#942). On plain Node, `GetAgentsStatus` says "unavailable" and the assistant falls back to its own model, as it does wherever the owner has chosen no model (until statewalker/statewalker-root#945).
 - The grants the runtime gives before a turn live in the app runtime's memory; after a restart they are empty until the member's next message.
 
 ## Use
@@ -81,7 +81,7 @@ An application includes it by listing `system.agents` in `Application.fragments`
 `tests/app/` is the fragment's test application: `system.l10n`, `system.workbench`, `system.files`, this fragment and the assistant, and the same with a probe fragment. The tests drive it through the edge as alice (the owner) and bob (an editor). Its model is statewalker-ai's scripted model, served by the test over HTTP as an OpenAI-compatible endpoint.
 
 - `tests/agents.test.ts`, on CellB on Node:
-  - an editor's settings don't choose the model, and nothing reaches the endpoint they name;
+  - an editor's settings don't choose the model, and nothing reaches the endpoint they name (the assistant's fake model answers until the owner chooses one);
   - the owner's settings and her vault's key do;
   - in the Chat view the turn shows while the model is held (the user's row, the view busy), then the answer comes and stays;
   - the model receives the owner's key and model, with the project's `AGENTS.md` in the instructions;

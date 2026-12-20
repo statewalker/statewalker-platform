@@ -73,8 +73,12 @@ test("CellB on Node: a member talks to the agent on the owner's model and key", 
     }))
       await run(bob, SetSetting, { key: SETTING(key), value, scope: "workspace" });
     expect((await run(alice, GetAgentsStatus)).configured).toBe(false);
-    await expect(run(alice, Send, { text: "hello" })).rejects.toThrow(/not chosen a model/);
+    // with no model chosen the assistant does not use the harness: its own model answers (until
+    // statewalker/statewalker-root#945), and nothing reaches the endpoint the editor named
+    const unset = (await run(alice, Send, { text: "hello" })).events as { text?: string }[];
+    expect(unset.at(-1)?.text).toMatch(/fake model/);
     expect(stolen.seen).toBe(0);
+    await run(alice, ClearSession);
 
     // the key goes to alice's vault, sealed by a page holding her password; her own settings
     await ownerModel(h, RT, endpoint.base);
