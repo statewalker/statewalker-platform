@@ -109,10 +109,17 @@ function folderSafe(
   const refuse = (path: string) => {
     throw new AuthError(403, `${path} holds entries you may not change`);
   };
+  /** A copy or a move onto an existing folder merges into it: refused when that folder holds an
+   * entry they may not change (hidden or read-only), which the merge could overwrite. */
+  const intoSafe = async (to: string) => {
+    if ((await isFolder(to)) && (await holdsLocked(to))) refuse(to);
+  };
   const proxy = new Proxy(guarded, {
     get(target, key, receiver) {
       if (key === "copy")
         return async (from: string, to: string) => {
+          // a folder copied onto a folder merges into it: what is there they may not change stays
+          await intoSafe(to);
           if (!(await isFolder(from)) || !(await holdsHidden(from))) return target.copy(from, to);
           await target.mkdir(to);
           for await (const e of target.list(from, { recursive: true })) {
@@ -125,6 +132,7 @@ function folderSafe(
       if (key === "move" || key === "remove")
         return async (path: string, ...rest: string[]) => {
           if ((await isFolder(path)) && (await holdsLocked(path))) refuse(path);
+          if (key === "move" && rest[0] !== undefined) await intoSafe(rest[0]);
           return (target[key] as (...a: string[]) => Promise<boolean>)(path, ...rest);
         };
       return Reflect.get(target, key, receiver);
@@ -141,6 +149,19 @@ function folderSafe(
  * one they may not write. Nothing to check without a caller. */
 async function assertRemovable(l: Located) {
   await removable.get(l.files)?.(l.path);
+}
+
+/** `files`, the FilesApi of the mount at `root`, as `caller` may reach it (`guard`). */
+export function callerFiles(
+  workspace: Workspace,
+  files: FilesApi,
+  root: string,
+  caller: string,
+): FilesApi {
+  const access = workspace.require(Access);
+  return guard(files, root, access.of({ caller }), (uri) =>
+    access.assert(uri, "write", { caller }),
+  );
 }
 
 /** A resource URI's project, FilesApi and path. A trailing slash is dropped. Given a command's

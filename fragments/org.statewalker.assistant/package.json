@@ -56,6 +56,7 @@
     "@statewalker/core.access": "workspace:^",
     "@statewalker/core.kernel": "workspace:^",
     "@statewalker/fragment.model-proxy": "workspace:^",
+    "@statewalker/system.agents": "workspace:^",
     "@statewalker/system.l10n": "workspace:^",
     "@statewalker/system.workbench": "workspace:^"
   },

@@ -32,7 +32,8 @@ const DELETED: Record<string, string> = {
   "packages/host-cloudflare.core": "@statewalker/host-cloudflare.core",
   // R8: the old line's core fragments (with a fragment.jsonc), which only the old apps loaded (statewalker-root#760).
   "fragments/system.a2ui": "@statewalker/system.a2ui",
-  "fragments/system.agents": "@statewalker/system.agents",
+  // ("fragments/system.agents" was one too, private and never published: its name is reused by the
+  // agents core fragment on statewalker-ai, statewalker/statewalker-root#940.)
   "fragments/system.appearance": "@statewalker/system.appearance",
   "fragments/system.commands": "@statewalker/system.commands",
   "fragments/system.fragments": "@statewalker/system.fragments",

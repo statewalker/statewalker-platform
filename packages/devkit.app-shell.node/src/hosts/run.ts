@@ -32,7 +32,12 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hex } from "@statewalker/core.access";
 import { connectionPath, type Port, socketPort } from "@statewalker/core.app-runtime";
-import { catalogWorkflows, workerdConfig, wranglerWorkflows } from "@statewalker/core.host.workerd";
+import {
+  catalogWorkflows,
+  withWranglerObjects,
+  workerdConfig,
+  wranglerWorkflows,
+} from "@statewalker/core.host.workerd";
 import { type Catalog, hostingOf } from "@statewalker/core.kernel";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import type { Browser, Page } from "playwright-core";
@@ -130,7 +135,10 @@ export function cellbProject(
   catalog?: Catalog,
 ) {
   mkdirSync(folder, { recursive: true });
-  const config = wranglerConfig(root);
+  // the fragments' Durable Object classes, bound (statewalker/statewalker-root#940)
+  const config = catalog
+    ? withWranglerObjects(catalog, wranglerConfig(root))
+    : wranglerConfig(root);
   writeFileSync(
     `${folder}/wrangler.json`,
     JSON.stringify({
@@ -154,8 +162,12 @@ export const cellbServerScript = (): string =>
 /** The application's wrangler.jsonc (its line comments dropped). */
 const wranglerConfig = (
   root: string,
-): { vars?: Record<string, string>; worker_loaders?: { binding: string }[] } =>
-  JSON.parse(readFileSync(`${root}wrangler.jsonc`, "utf8").replace(/^\s*\/\/.*$/gm, ""));
+): {
+  vars?: Record<string, string>;
+  worker_loaders?: { binding: string }[];
+  durable_objects?: { bindings?: { name: string; class_name: string }[] };
+  migrations?: { tag: string; new_sqlite_classes?: string[] }[];
+} => JSON.parse(readFileSync(`${root}wrangler.jsonc`, "utf8").replace(/^\s*\/\/.*$/gm, ""));
 
 /** A fresh data folder of the application. */
 const freshData = (root: string, name: string) => {

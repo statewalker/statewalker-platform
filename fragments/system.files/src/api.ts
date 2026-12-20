@@ -24,6 +24,11 @@ export interface ProjectFiles {
   readonly spec: FilesSpec;
   /** The project's files as resource URIs (the first 500; dot paths skipped). */
   list(): Promise<string[]>;
+  /** The project's FilesApi as `caller` (a token, an agent's too) may reach it: a hidden path is
+   * missing, a write where they may not write is refused (the runtime's 403); a folder's copy
+   * takes only what they see, and a folder holding an entry they may not change is neither moved
+   * nor removed (statewalker/statewalker-root#940). */
+  as(caller: string): FilesApi;
 }
 
 /** One resource's content, read and written through its project's FilesApi. */

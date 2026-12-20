@@ -68,7 +68,8 @@ An agent session for each member of a runtime, with a Chat view: the agent's too
 ## Requires
 
 - `@statewalker/system.workbench` (`Workbench`: the approval and ask-user dialogs, when the caller does not answer in band), `@statewalker/system.l10n` (`L10n`), the runtime's `Views`.
-- `@statewalker/fragment.model-proxy` (`ModelProxy`): the model provider, when the application has it and it is ready; otherwise the fake model answers.
+- `@statewalker/system.agents` (`Agents`, statewalker/statewalker-root#940): when the application has it, Send runs the member's turn on statewalker-ai's harness, under the owner's model and key, and shows its items in the Chat view as they come; History reads the member's harness session and New Session starts another. Where the host runs no harness (plain Node), Send says "unavailable". Old histories stay readable in the Chat view; nothing moves.
+- `@statewalker/fragment.model-proxy` (`ModelProxy`): the model provider when the application has no `system.agents`, and it is ready; otherwise the fake model answers (both retire with statewalker/statewalker-root#945).
 - `@statewalker/core.kernel` (the registry's commands, `validate`, `withCaller`; `./a2ui`), `@statewalker/core.access` (`asAgent`).
 
 ## Use
@@ -104,6 +105,6 @@ All on Node: `pnpm test`.
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.access`](../../packages/core.access), [`core.kernel`](../../packages/core.kernel), [`org.statewalker.model-proxy`](../org.statewalker.model-proxy), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Builds on: [`core.access`](../../packages/core.access), [`core.kernel`](../../packages/core.kernel), [`org.statewalker.model-proxy`](../org.statewalker.model-proxy), [`system.agents`](../system.agents), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`org.statewalker.chat`](../org.statewalker.chat), [`org.statewalker.git`](../org.statewalker.git), [`org.statewalker.planner`](../org.statewalker.planner), [`org.statewalker.todos`](../org.statewalker.todos), [`org.statewalker.wiki`](../org.statewalker.wiki), [`apps/assistant`](../../apps/assistant), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio).
 <!-- layer:end -->

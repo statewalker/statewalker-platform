@@ -9,6 +9,7 @@ import { Content, isPageBackend, PageFiles, provide, Vault } from "@statewalker/
 import { tryReadFile, tryReadText, writeText } from "@statewalker/webrun-files";
 import { type FilesRpc, newFilesRpcClient } from "@statewalker/webrun-files-rpc";
 import { FileContent, type FilesSpec, ID, ProjectFiles } from "./api.js";
+import { callerFiles } from "./ops.js";
 import type { Link } from "./server.js";
 
 const LIST_LIMIT = 500; // a project mounted on a big folder lists its first 500 files
@@ -47,6 +48,7 @@ export const adapters = (f: Link) => [
           }
           return uris;
         },
+        as: (caller: string) => callerFiles(project.workspace, files, project.root, caller),
       };
     },
   }),
