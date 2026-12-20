@@ -118,8 +118,8 @@ catalog:
   # The agent harness (statewalker/statewalker-root#926, #940): statewalker-ai's Durable Objects,
   # bound in the application's Worker by system.agents, with the scripted model for its tests. Flue
   # and pi-ai are pinned as statewalker-ai pins them (ai-flue, ai-environment).
-  "@statewalker/ai-host-do": ^0.7.0
-  "@statewalker/ai-environment": ^0.5.0
+  "@statewalker/ai-host-do": ^0.7.1
+  "@statewalker/ai-environment": ^0.5.1
   "@flue/runtime": 2.3.0
   "@earendil-works/pi-ai": ~1.4.0
   "@statewalker/webrun-files-sqlite": ^0.13.1
