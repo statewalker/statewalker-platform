@@ -6,21 +6,10 @@
 // message, and the turn followed to its end, its items read as they come.
 
 import { asAgent } from "@statewalker/core.access";
-import {
-  Access,
-  isVaultRef,
-  Settings,
-  Vault,
-  vaultRef,
-  type Workspace,
-} from "@statewalker/core.kernel";
+import { isVaultRef, Settings, Vault, vaultRef, type Workspace } from "@statewalker/core.kernel";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import type { FilesApi } from "@statewalker/webrun-files";
-import {
-  CompositeFilesApi,
-  FilteredFilesApi,
-  GuardedFilesApi,
-} from "@statewalker/webrun-files-composite";
+import { CompositeFilesApi } from "@statewalker/webrun-files-composite";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import {
   type AgentEvent,
@@ -82,23 +71,6 @@ export async function ownerModel(workspace: Workspace) {
     return undefined;
   }
   return { provider, api: kind.api, endpoint, model, host };
-}
-
-/** A project's FilesApi as `caller` may reach it: hidden paths missing, writes where they may
- * not write refused. */
-function guarded(workspace: Workspace, files: FilesApi, root: string, caller: string): FilesApi {
-  const access = workspace.require(Access);
-  const of = access.of({ caller });
-  const uriOf = (path: string) => (path === "/" ? root : `${root}${path}`);
-  return new GuardedFilesApi(new FilteredFilesApi(files, (path) => of(uriOf(path)) !== "hidden"), [
-    {
-      operations: ["write", "mkdir", "remove", "move"],
-      check: (path) => {
-        access.assert(uriOf(path), "write", { caller });
-        return true;
-      },
-    },
-  ]);
 }
 
 /** The turn statuses that are still going. */
@@ -167,13 +139,14 @@ export function agents(workspace: Workspace, f: Link): AgentsApi {
     const files = new CompositeFilesApi(new MemFilesApi());
     const projects: string[] = [];
     for (const m of workspace.mounts()) {
-      let raw: FilesApi;
+      let own: FilesApi;
       try {
-        raw = m.require(ProjectFiles).files;
+        // path rules for agents hold, folder copies, moves and removes too (system.files)
+        own = m.require(ProjectFiles).as(agent);
       } catch {
         continue;
       }
-      files.mount(`/${m.name}`, guarded(workspace, raw, m.root, agent));
+      files.mount(`/${m.name}`, own);
       projects.push(m.name);
     }
     if (!projects.length) {
@@ -183,6 +156,8 @@ export function agents(workspace: Workspace, f: Link): AgentsApi {
       projects.push(SCRATCH);
     }
     const ws = workspaceOf(await f.server.runtime(), member.user);
+    // without a model (a read of the history), a turn running now keeps its model and key
+    const running = model ? undefined : registry().grants.get(ws);
     const entry: MemberGrant = {
       user: member.user,
       role: ROLES[member.level],
@@ -197,7 +172,10 @@ export function agents(workspace: Workspace, f: Link): AgentsApi {
             },
             secrets: { [SECRET]: { value: key, plugins: ["model-gateway"], hosts: [model.host] } },
           }
-        : {}),
+        : {
+            ...(running?.models ? { models: running.models } : {}),
+            ...(running?.secrets ? { secrets: running.secrets } : {}),
+          }),
     };
     registry().grants.set(ws, entry);
     return { token: mint(member.user, ws), project: projects[0] as string };

@@ -143,6 +143,19 @@ async function assertRemovable(l: Located) {
   await removable.get(l.files)?.(l.path);
 }
 
+/** `files`, the FilesApi of the mount at `root`, as `caller` may reach it (`guard`). */
+export function callerFiles(
+  workspace: Workspace,
+  files: FilesApi,
+  root: string,
+  caller: string,
+): FilesApi {
+  const access = workspace.require(Access);
+  return guard(files, root, access.of({ caller }), (uri) =>
+    access.assert(uri, "write", { caller }),
+  );
+}
+
 /** A resource URI's project, FilesApi and path. A trailing slash is dropped. Given a command's
  * scope with a caller, the FilesApi is the caller's (`guard`). */
 export function locate(at: Acting, uri: string): Located {
