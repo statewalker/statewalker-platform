@@ -650,12 +650,12 @@ const client = (x, y, w, h, name, title, sub) => {
       tag(278, 94, "A2UI", "start"),
       arrow(
         [
-          [650, 72],
-          [650, 108],
+          [550, 72],
+          [550, 108],
         ],
         { both: true },
       ),
-      tag(658, 94, "MCP", "start"),
+      tag(558, 94, "MCP", "start"),
       // the app runtime
       `<rect x="60" y="120" width="700" height="226" rx="14" fill="${KINDS.runtime.fill}" stroke="${KINDS.runtime.stroke}" stroke-width="1.6"/>`,
       // commands and views use the adapters
