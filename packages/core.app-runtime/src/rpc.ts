@@ -52,7 +52,18 @@ export const METHODS = {
   fragment: {
     edge: [],
     public: [],
-    internal: ["invoke", "purge", "alarm", "jobReport", "jobRead", "jobCancel", "jobStep"],
+    internal: [
+      "invoke",
+      "purge",
+      "alarm",
+      "jobReport",
+      "jobRead",
+      "jobCancel",
+      "jobStep",
+      "instanceAdd",
+      "instanceKeys",
+      "instanceDelete",
+    ],
     debug: ["stats", "dump"],
   },
   profile: {

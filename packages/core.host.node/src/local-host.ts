@@ -214,6 +214,8 @@ export function localHost(
         // the catalog's Workflows, by binding (each fragment gets its own: core.kernel bindingsOf)
         workflows: workflowBindings(catalog, this.env),
       },
+      // its fragment's other instances (keyed fragment instances, statewalker-root#954)
+      this.env.FRAGMENT,
     );
   }
 

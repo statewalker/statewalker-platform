@@ -112,6 +112,7 @@ import {
   compareVersions,
   contribute,
   type FilesSpec,
+  instanceName,
   isVaultRef,
   Jobs,
   type JobsApi,
@@ -1104,10 +1105,11 @@ export class RuntimeCell {
     return (await this.#views()).snapshot();
   }
 
-  /** A fragment's link to its instance. With a caller, the envelope names the principal this
-   * runtime verified (the instance trusts it: only the host routes to it). */
+  /** A fragment's link to its instance, or to its instance keyed `key` (core.kernel instances.ts).
+   * With a caller, the envelope names the principal this runtime verified (the instance trusts
+   * it: only the host routes to it). */
   #link(runtimeId: string, fragmentId: string) {
-    return (method: string, args: unknown[], caller?: string) => {
+    return (method: string, args: unknown[], caller?: string, key?: string) => {
       if (!this.links[fragmentId]) this.#instance(fragmentId);
       this.links[fragmentId] = (this.links[fragmentId] ?? 0) + 1;
       const envelope: Envelope = { appRuntime: runtimeId };
@@ -1120,13 +1122,14 @@ export class RuntimeCell {
           ...(s.agent !== undefined ? { agent: s.agent } : {}),
         });
       }
-      return this.#env.FRAGMENT.getByName(`${runtimeId}/${fragmentId}`).call("invoke", [
+      return this.#env.FRAGMENT.getByName(instanceName(runtimeId, fragmentId, key)).call("invoke", [
         runtimeId,
         fragmentId,
         method,
         args,
         envelope,
-      ]);
+        ...(key !== undefined ? [key] : []),
+      ] as [string, string, string, unknown[], Envelope]);
     };
   }
 
@@ -1590,8 +1593,22 @@ export class RuntimeCell {
     };
     if (options.data) {
       doc.data = {};
-      for (const id of this.#withServer(config, "export"))
-        doc.data[id] = await this.#link(config.id, id)("export", [{ mounts: config.mounts }]);
+      for (const id of this.#withServer(config, "export")) {
+        const link = this.#link(config.id, id);
+        doc.data[id] = await link("export", [{ mounts: config.mounts }]);
+        // each keyed instance's under "<fragment id>:<key>", after its main one's
+        const keys = (await this.#env.FRAGMENT.getByName(instanceName(config.id, id)).call(
+          "instanceKeys",
+          [],
+        )) as string[];
+        for (const key of keys)
+          doc.data[`${id}:${key}`] = await link(
+            "export",
+            [{ mounts: config.mounts }],
+            undefined,
+            key,
+          );
+      }
     }
     assertDocumentHasNoSecrets(doc);
     return doc;
@@ -1619,9 +1636,21 @@ export class RuntimeCell {
       for (const [key, value] of Object.entries(values))
         this.kv.put(`settings/mount/${name}/${key}`, value);
     const fragments = new Set(this.#withServer(config, "import"));
-    for (const [fragmentId, data] of Object.entries(doc.data ?? {}))
-      if (fragments.has(fragmentId))
-        await this.#link(id, fragmentId)("import", [data, { mounts: config.mounts }]);
+    // the main instances' data first, then the keyed ones' ("<fragment id>:<key>")
+    const entries = Object.entries(doc.data ?? {});
+    for (const keyed of [false, true])
+      for (const [name, data] of entries) {
+        const colon = name.indexOf(":");
+        if (colon >= 0 !== keyed) continue;
+        const fragmentId = keyed ? name.slice(0, colon) : name;
+        if (!fragments.has(fragmentId)) continue;
+        await this.#link(id, fragmentId)(
+          "import",
+          [data, { mounts: config.mounts }],
+          undefined,
+          keyed ? name.slice(colon + 1) : undefined,
+        );
+      }
     await this.#index(owner, true);
     this.kv.put("indexed", true);
     return config;

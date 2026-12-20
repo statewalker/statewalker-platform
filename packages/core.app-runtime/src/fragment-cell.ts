@@ -5,7 +5,10 @@
 // instance is awake; a failed open is retried on the next call, a refused grant may come later).
 // `alarm` (the instance's one alarm, `ctx.alarm`) is the host's timer: when it comes, the host calls
 // the cell's `alarm()`, which runs the fragment's server method `alarm` for the app runtime that
-// last called it (statewalker-root#785). The host's bindings (`bindings`: a Worker Loader) reach
+// last called it (statewalker-root#785). Keyed instances (core.kernel instances.ts,
+// statewalker-root#954): the same cell serves the fragment's main instance, `<app runtime>/<fragment
+// id>`, and each keyed one, `<…>:<key>`, the key the last argument of `invoke`. A keyed instance
+// registers in the main one on its first call; the main one's purge purges every registered key. The host's bindings (`bindings`: a Worker Loader) reach
 // the server methods of the fragments that declare them (core.kernel `bindingsOf`,
 // statewalker-platform#413). `purge` deletes everything it stores: its app runtime's removal
 // window has closed.
@@ -14,13 +17,18 @@ import {
   ALARM,
   bindingsOf,
   type Catalog,
+  checkInstanceKey,
   type Envelope,
   type FilesSpec,
   type HostBindings,
+  instanceName,
   type Kv,
+  type Remote,
   type ResourceAccess,
   type ServerContext,
+  type ServerInstances,
   type ServerJobs,
+  type ServerMethods,
   scopedWorkflow,
   type WorkflowCaller,
   type WorkflowInstanceStatus,
@@ -35,8 +43,15 @@ import { sqlKv } from "./kv.js";
 import { dropTables } from "./purge.js";
 import type { AlarmPort } from "./runtime-cell.js";
 
-/** Who the instance serves, kept for its alarm: the app runtime and fragment of its last call. */
+/** Who the instance serves, kept for its alarm and its purge: the app runtime, fragment and key of
+ * its last call. */
 const SELF = "_self";
+/** A keyed instance: set once it registered in its main instance. */
+const REGISTERED = "_registered";
+/** The main instance's registry of keyed instances: one entry per key. */
+const KEYS = "_instances/";
+
+type Self = { appRuntime: string; fragmentId: string; key?: string };
 
 export class FragmentCell {
   kv: Kv;
@@ -48,18 +63,22 @@ export class FragmentCell {
   #alarms: AlarmPort | undefined;
   #bindings: HostBindings;
   #jobs: JobStore;
+  #fragments: Env["FRAGMENT"] | undefined;
 
   /** `runtimes`: the app runtimes' namespace, for the batched `access/check` (none: a check for
    * the runtime's own work allows everything, and one for a caller answers no access, #428). `alarms`: the host's timer for this instance (none:
    * `ctx.alarm` does nothing). `bindings`: the host's bindings, given to the fragments that
-   * declare them (none: every declared binding is undefined). */
+   * declare them (none: every declared binding is undefined). `fragments`: the host's namespace of
+   * fragment instances, for keyed instances (none: a fragment reaches no other instance). */
   constructor(
     storage: DoSqlStorage,
     catalog: Catalog,
     runtimes?: Env["RUNTIME"],
     alarms?: AlarmPort,
     bindings: HostBindings = {},
+    fragments?: Env["FRAGMENT"],
   ) {
+    this.#fragments = fragments;
     this.#storage = storage;
     this.#catalog = catalog;
     this.#runtimes = runtimes;
@@ -79,26 +98,43 @@ export class FragmentCell {
     method: string,
     args: unknown[],
     envelope: Envelope = { appRuntime },
+    key?: string,
   ) {
     const fragment = this.#catalog.fragments.get(fragmentId);
     const fn = fragment?.server?.[method];
     if (typeof fn !== "function")
       throw new Error(`"${fragmentId}" has no server method "${method}"`);
-    const self = this.kv.get<{ appRuntime: string; fragmentId: string }>(SELF);
-    if (self?.appRuntime !== appRuntime || self.fragmentId !== fragmentId)
-      this.kv.put(SELF, { appRuntime, fragmentId });
+    if (key !== undefined) {
+      checkInstanceKey(key);
+      // registered before anything is stored here, so the main instance's purge reaches it
+      if (!this.kv.get(REGISTERED)) {
+        await this.#instance(appRuntime, fragmentId).call("instanceAdd", [
+          appRuntime,
+          fragmentId,
+          key,
+        ]);
+        this.kv.put(REGISTERED, true);
+      }
+    }
+    const self = this.kv.get<Self>(SELF);
+    if (self?.appRuntime !== appRuntime || self.fragmentId !== fragmentId || self.key !== key)
+      this.kv.put(SELF, { appRuntime, fragmentId, ...(key !== undefined ? { key } : {}) });
     const runtimes = this.#runtimes;
     const alarms = this.#alarms;
-    const bindings = bindingsOf(fragment, this.#bindings, appRuntime);
+    // Workflows and jobs start from the main instance only (their runs call it back)
+    const { workflows, ...others } = bindingsOf(fragment, this.#bindings, appRuntime);
+    const callEnvelope = { ...envelope, appRuntime };
     const ctx: ServerContext = {
-      ...bindings,
-      ...(bindings.workflows
-        ? { jobs: this.#serverJobs(appRuntime, fragmentId, { ...envelope, appRuntime }) }
+      ...others,
+      ...(workflows && key === undefined
+        ? { workflows, jobs: this.#serverJobs(appRuntime, fragmentId, callEnvelope) }
         : {}),
       kv: this.kv,
       storage: this.#storage,
       appRuntime,
-      envelope: { ...envelope, appRuntime },
+      ...(key !== undefined ? { key } : {}),
+      instances: this.#instances(appRuntime, fragmentId, key, callEnvelope),
+      envelope: callEnvelope,
       access: {
         // for a caller, the runtime decides; with no runtime to ask, nothing is readable: never
         // every URI granted (#428). The runtime's own work (no principal) may read everything.
@@ -126,6 +162,83 @@ export class FragmentCell {
       },
     };
     return fn(ctx, ...args);
+  }
+
+  // ---- keyed instances (statewalker/statewalker-root#954; core.kernel instances.ts) -------------
+
+  /** The host's stub of the fragment's instance keyed `key` (its main one without). */
+  #instance(appRuntime: string, fragmentId: string, key?: string) {
+    if (!this.#fragments) throw new Error(`"${fragmentId}" reaches no other instance on this host`);
+    return this.#fragments.getByName(instanceName(appRuntime, fragmentId, key));
+  }
+
+  /** `ctx.instances`: the fragment's own instances, called with `envelope`; this one directly. */
+  #instances(
+    appRuntime: string,
+    fragmentId: string,
+    self: string | undefined,
+    envelope: Envelope,
+  ): ServerInstances {
+    const remote = (key?: string) =>
+      new Proxy({} as Remote<ServerMethods>, {
+        get:
+          (_, method) =>
+          (...args: unknown[]) =>
+            key === self
+              ? this.invoke(appRuntime, fragmentId, String(method), args, envelope, key)
+              : this.#instance(appRuntime, fragmentId, key).call("invoke", [
+                  appRuntime,
+                  fragmentId,
+                  String(method),
+                  args,
+                  envelope,
+                  ...(key !== undefined ? [key] : []),
+                ] as never),
+      });
+    const main = remote();
+    return {
+      main,
+      get: (key) => {
+        checkInstanceKey(key);
+        return remote(key);
+      },
+      keys: async () =>
+        self === undefined
+          ? this.instanceKeys()
+          : ((await this.#instance(appRuntime, fragmentId).call("instanceKeys", [])) as string[]),
+      delete: async (key) => {
+        checkInstanceKey(key);
+        if (self === undefined) await this.instanceDelete(appRuntime, fragmentId, key);
+        else
+          await this.#instance(appRuntime, fragmentId).call("instanceDelete", [
+            appRuntime,
+            fragmentId,
+            key,
+          ]);
+      },
+    };
+  }
+
+  /** A keyed instance of this main one called for the first time: it joins the registry. */
+  instanceAdd(appRuntime: string, fragmentId: string, key: string) {
+    checkInstanceKey(key);
+    if (!this.kv.get(SELF)) this.kv.put(SELF, { appRuntime, fragmentId });
+    this.kv.put(`${KEYS}${key}`, true);
+  }
+
+  /** The keys this main instance registered, sorted. */
+  instanceKeys(): string[] {
+    return this.kv
+      .list(KEYS)
+      .map(([k]) => k.slice(KEYS.length))
+      .sort();
+  }
+
+  /** Purges the instance keyed `key` and drops it from the registry. */
+  async instanceDelete(appRuntime: string, fragmentId: string, key: string) {
+    checkInstanceKey(key);
+    await this.#instance(appRuntime, fragmentId, key).call("purge", []);
+    this.kv.delete(`${KEYS}${key}`);
   }
 
   // ---- jobs (statewalker/statewalker-root#880; jobs.ts) ------------------------------------------
@@ -275,11 +388,11 @@ export class FragmentCell {
    * instance's last call, as the runtime's own work. Nothing when it was never called or the
    * fragment has no such method. */
   async alarm() {
-    const self = this.kv.get<{ appRuntime: string; fragmentId: string }>(SELF);
+    const self = this.kv.get<Self>(SELF);
     if (!self) return;
     const server = this.#catalog.fragments.get(self.fragmentId)?.server;
     if (typeof server?.[ALARM] !== "function") return;
-    await this.invoke(self.appRuntime, self.fragmentId, ALARM, []);
+    await this.invoke(self.appRuntime, self.fragmentId, ALARM, [], undefined, self.key);
   }
 
   #open(spec: FilesSpec): Promise<FilesApi> {
@@ -294,8 +407,15 @@ export class FragmentCell {
   }
 
   /** Deletes everything this instance stores: its kv and every storage it holds (its app
-   * runtime's removal window closed, statewalker-root#741). It reads as never used after. */
-  purge() {
+   * runtime's removal window closed, statewalker-root#741), and first every keyed instance it
+   * registered, each dropped from the registry once purged, so a failure leaves the rest listed
+   * for a retry. It reads as never used after. */
+  async purge() {
+    const self = this.kv.get<Self>(SELF);
+    for (const key of this.instanceKeys()) {
+      if (self) await this.#instance(self.appRuntime, self.fragmentId, key).call("purge", []);
+      this.kv.delete(`${KEYS}${key}`);
+    }
     this.#files.clear();
     dropTables(this.#storage);
     this.kv = sqlKv(this.#storage.sql);

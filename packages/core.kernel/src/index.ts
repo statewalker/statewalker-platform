@@ -7,6 +7,7 @@ export * from "./base64.js";
 export * from "./catalog.js";
 export * from "./client.js";
 export * from "./fragment.js";
+export * from "./instances.js";
 export * from "./jobs.js";
 export * from "./json-schema.js";
 export * from "./keys.js";

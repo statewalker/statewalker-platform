@@ -25,6 +25,7 @@
 
 import type { FilesApi } from "@statewalker/webrun-files";
 import type { Adaptable, Level } from "./adaptable.js";
+import { checkInstanceKey } from "./instances.js";
 import type { ServerJobs } from "./jobs.js";
 import type { JsonSchema } from "./json-schema.js";
 import {
@@ -198,6 +199,13 @@ export interface ServerContext {
   storage: SqlStorage;
   /** The app runtime that called. */
   appRuntime: string;
+  /** This instance's key: undefined in the fragment's main instance, the key in one of its keyed
+   * instances (`instances`, instances.ts). */
+  key?: string;
+  /** The fragment's own instances in this app runtime (keyed fragment instances, instances.ts):
+   * the main one and one per key, each with the fragment's server methods, called with this call's
+   * envelope. A keyed instance is registered in the main one on its first call. */
+  instances: ServerInstances;
   /** Who the call is for. */
   envelope: Envelope;
   /** The runtime's batched `access/check`: what the envelope's principal may do at each URI
@@ -220,6 +228,19 @@ export interface ServerContext {
    * `onChange` with the changed paths ("/docs/a.md"), batched. Undefined when the host has no
    * watcher for that backend (the caller then scans). Stops when the returned function runs. */
   watch(spec: FilesSpec, onChange: (paths: string[]) => void): Promise<(() => void) | undefined>;
+}
+
+/** A fragment's own instances, as its server methods reach them (`ServerContext.instances`).
+ * `S`: the fragment's server methods, for typed calls (`ctx.instances as ServerInstances<S>`). */
+export interface ServerInstances<S = ServerMethods> {
+  /** The fragment's main instance. */
+  main: Remote<S>;
+  /** The instance keyed `key` (`isInstanceKey`), created on its first call. */
+  get(key: string): Remote<S>;
+  /** The keys of the instances the main one registered, sorted. */
+  keys(): Promise<string[]>;
+  /** Deletes the instance keyed `key`: everything it stores, and its registration. */
+  delete(key: string): Promise<void>;
 }
 
 /** The server method a fragment instance's alarm calls (`ServerContext.alarm`). */
@@ -281,6 +302,12 @@ export interface FragmentLink<S = ServerMethods, St extends SettingValues = Sett
    * principal the runtime verified, so the instance can check what it answers
    * (`ServerContext.access`). Without a caller, `server`. */
   for(caller: string | undefined): { server: Remote<S> };
+  /** The fragment's instance keyed `key` (keyed fragment instances, instances.ts): `server` and
+   * `for(caller)` as above, on that instance, created on its first call. */
+  instance(key: string): {
+    server: Remote<S>;
+    for(caller: string | undefined): { server: Remote<S> };
+  };
   /** A setting of this fragment, through the scope chain (project > … > fragment default). */
   setting<K extends keyof St & string>(handle: Adaptable, key: K): Promise<St[K]>;
   /** Hears the events the fragment's instance sends (`ServerContext.emit`) while this runtime is
@@ -731,23 +758,30 @@ export const defineFragment = <
 export function contribute(
   registry: Registry,
   fragment: AnyFragment,
-  link: (method: string, args: unknown[], caller?: string) => Promise<unknown>,
+  link: (method: string, args: unknown[], caller?: string, key?: string) => Promise<unknown>,
   scope: CommandScope,
   /** Where the instance's events reach the fragment's listeners (`f.on`); none: never. */
   listen: (listener: (event: unknown) => void) => () => void = () => () => {},
 ): (() => (() => void) | undefined) | undefined {
-  const remote = (caller?: string) =>
+  const remote = (caller?: string, key?: string) =>
     new Proxy({} as Remote<ServerMethods>, {
       get:
         (_, method) =>
         (...args: unknown[]) =>
-          link(String(method), args, caller),
+          key === undefined
+            ? link(String(method), args, caller)
+            : link(String(method), args, caller, key),
     });
   const server = remote();
   const f: FragmentLink = {
     id: fragment.id,
     server,
     for: (caller) => ({ server: caller ? remote(caller) : server }),
+    instance: (key) => {
+      checkInstanceKey(key);
+      const keyed = remote(undefined, key);
+      return { server: keyed, for: (caller) => ({ server: caller ? remote(caller, key) : keyed }) };
+    },
     setting: (handle, key) => handle.require(Settings).get(`${fragment.id}/${key}`),
     on: listen,
   };
@@ -906,6 +940,7 @@ export function providedIds(fragment: AnyFragment): string[] {
     id: fragment.id,
     server,
     for: () => ({ server }),
+    instance: () => ({ server, for: () => ({ server }) }),
     setting: unused,
     on: () => () => {},
   };

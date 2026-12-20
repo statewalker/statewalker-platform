@@ -80,8 +80,11 @@ const BY_KIND: Record<string, string> = {
   "packages/core.host.node/src/local-host.ts": "ns",
 };
 
-/** "<app runtime>/<fragment id>": a literal or a template with a "/" between two parts. */
-const isInstanceName = (arg: string) => /^(["'`]).+\/.+\1$/s.test(arg);
+/** "<app runtime>/<fragment id>": a literal or a template with a "/" between two parts, or
+ * core.kernel's `instanceName(<app runtime>, <fragment id>[, <key>])`, which names a fragment's
+ * main or keyed instance (statewalker/statewalker-root#954). */
+const isInstanceName = (arg: string) =>
+  /^(["'`]).+\/.+\1$/s.test(arg) || /^instanceName\([^,]+,[^,]+(,[^,]+)?\)$/.test(arg);
 
 /** Where a fragment-instance namespace takes a name it was given, and what checks it: an entry
  * here names its guard, which its own tests cover. */
@@ -170,6 +173,8 @@ describe("a fragment instance is reached only through its app runtime (statewalk
       "this.#env.PROFILE.getByName(config.owner)",
       "env[BINDINGS[kind]].getByName(name)",
       'env.FRAGMENT.getByName("alice/notes/system.files")',
+      "this.#env.FRAGMENT.getByName(instanceName(runtimeId, fragmentId, key))",
+      "this.#env.FRAGMENT.getByName(instanceName(config.id, id))",
       "this.#runtimes?.getByName(appRuntime)",
       "(await cells()).env[BINDINGS[kind].binding].getByName(name)",
       'input[`fragments/${fragment.id}`] = "x";',
