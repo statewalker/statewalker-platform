@@ -430,9 +430,6 @@ importers:
       '@statewalker/fragment.assistant':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.assistant
-      '@statewalker/fragment.model-proxy':
-        specifier: workspace:^
-        version: link:../../fragments/org.statewalker.model-proxy
       '@statewalker/fragment.planner':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.planner
@@ -467,9 +464,6 @@ importers:
       '@statewalker/ai-environment':
         specifier: 'catalog:'
         version: 0.5.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
-      '@statewalker/webrun-files-mem':
-        specifier: 'catalog:'
-        version: 0.12.1
       '@tailwindcss/cli':
         specifier: 'catalog:'
         version: 4.3.5
@@ -545,9 +539,6 @@ importers:
       '@statewalker/fragment.markdown.l10n':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.markdown.l10n
-      '@statewalker/fragment.model-proxy':
-        specifier: workspace:^
-        version: link:../../fragments/org.statewalker.model-proxy
       '@statewalker/fragment.pdf':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.pdf
@@ -702,9 +693,6 @@ importers:
       '@statewalker/fragment.markdown.l10n':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.markdown.l10n
-      '@statewalker/fragment.model-proxy':
-        specifier: workspace:^
-        version: link:../../fragments/org.statewalker.model-proxy
       '@statewalker/fragment.peershare':
         specifier: workspace:^
         version: link:../../fragments/org.statewalker.peershare
@@ -1583,9 +1571,6 @@ importers:
       '@statewalker/core.kernel':
         specifier: workspace:^
         version: link:../../packages/core.kernel
-      '@statewalker/fragment.model-proxy':
-        specifier: workspace:^
-        version: link:../org.statewalker.model-proxy
       '@statewalker/system.agents':
         specifier: workspace:^
         version: link:../system.agents
@@ -2222,9 +2207,6 @@ importers:
       '@statewalker/core.host.node':
         specifier: workspace:^
         version: link:../../packages/core.host.node
-      '@statewalker/fragment.model-proxy':
-        specifier: workspace:^
-        version: link:../org.statewalker.model-proxy
       '@testing-library/react':
         specifier: 'catalog:'
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -2713,6 +2695,9 @@ importers:
       '@statewalker/httpeers-access':
         specifier: 'catalog:'
         version: 0.2.0
+      '@statewalker/system.agents':
+        specifier: workspace:^
+        version: link:../system.agents
       '@statewalker/webrun-biscuit':
         specifier: catalog:platform
         version: 0.3.1
@@ -3017,46 +3002,6 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
-
-  fragments/org.statewalker.model-proxy:
-    dependencies:
-      '@statewalker/core.kernel':
-        specifier: workspace:^
-        version: link:../../packages/core.kernel
-    devDependencies:
-      '@statewalker/core.app-runtime':
-        specifier: workspace:^
-        version: link:../../packages/core.app-runtime
-      '@statewalker/core.host.node':
-        specifier: workspace:^
-        version: link:../../packages/core.host.node
-      '@statewalker/core.page.browser':
-        specifier: workspace:^
-        version: link:../../packages/core.page.browser
-      '@statewalker/system.l10n':
-        specifier: workspace:^
-        version: link:../system.l10n
-      '@statewalker/system.workbench':
-        specifier: workspace:^
-        version: link:../system.workbench
-      '@statewalker/webrun-files-mem':
-        specifier: 'catalog:'
-        version: 0.12.1
-      '@types/node':
-        specifier: 'catalog:'
-        version: 26.6.4
-      rimraf:
-        specifier: 'catalog:'
-        version: 6.1.5
-      tsdown:
-        specifier: 'catalog:'
-        version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)
-      typescript:
-        specifier: 'catalog:'
-        version: 7.0.2
-      vitest:
-        specifier: 'catalog:'
-        version: 5.0.3(@opentelemetry/api@1.9.1)(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   fragments/org.statewalker.notes:
     dependencies:
@@ -3413,9 +3358,9 @@ importers:
       '@statewalker/core.host.node':
         specifier: workspace:^
         version: link:../../packages/core.host.node
-      '@statewalker/fragment.model-proxy':
+      '@statewalker/system.agents':
         specifier: workspace:^
-        version: link:../org.statewalker.model-proxy
+        version: link:../system.agents
       '@statewalker/system.l10n':
         specifier: workspace:^
         version: link:../system.l10n

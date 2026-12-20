@@ -1,12 +1,15 @@
 // Checkpoints (statewalker/statewalker-root#858): snapshots of a project in a hidden repository of
 // the fragment's instance, taken before an agent runs, and restored; the project's own `.git` is
-// never touched; agents see no checkpoints. The agent runs through the assistant on the test
-// application, its write tool allowed by the owner's policy.
+// never touched; agents see no checkpoints. An agent run's start is played by a probe fragment of
+// this test that runs the assistant's run hooks as the assistant does before a run's first tool
+// call (on CellB with a model: fragments/system.agents/tests/tools.test.ts).
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { command, commandToken, defineFragment } from "@statewalker/core.kernel";
 import assistant from "@statewalker/fragment.assistant";
-import { Send, type SessionEvent } from "@statewalker/fragment.assistant/api";
+import { type AgentRunHook, AgentRunHooks } from "@statewalker/fragment.assistant/api";
+import agents from "@statewalker/system.agents";
 import { SetSetting } from "@statewalker/system.workbench/api";
 import { describe, expect, test } from "vitest";
 import {
@@ -115,27 +118,40 @@ describe("checkpoints by command", () => {
   });
 });
 
+// the start of an agent run: the assistant's run hooks, in order, for the caller
+const BeforeRun = commandToken<{ text: string }, { ok: true }>("org.example.run/before", {
+  access: "read",
+});
+const runner = defineFragment({
+  id: "org.example.run",
+  version: "1.0.0",
+  contributes: () => [
+    command(BeforeRun, async (scope, { text }) => {
+      const ws = scope.workspace;
+      const user = scope.caller ? scope.runtime.principal().user : undefined;
+      for (const p of ws.registry.match(ws, AgentRunHooks.id))
+        await (p.create(ws) as AgentRunHook).before({ text, ...(user ? { user } : {}) });
+      return { ok: true };
+    }),
+  ],
+});
+
 describe("an agent run", () => {
   async function withAssistant(dir: string) {
-    const t = await start([onDisk(dir)], [assistant]);
-    // the owner lets the agent write without asking (there is no page to ask)
-    await t.ok(t.alice, SetSetting, {
-      key: "org.statewalker.assistant/policy-write",
-      value: "allow",
-      scope: "user",
-    });
-    const send = async (text: string) =>
-      (await t.ok<{ events: SessionEvent[] }>(t.alice, Send, { text })).events;
-    return { ...t, send };
+    const t = await start([onDisk(dir)], [agents, assistant, runner as never]);
+    // an agent run: the hooks, then the agent's write (as the owner lets it, without asking)
+    const agentWrites = async (uri: string, text: string) => {
+      await t.ok(t.alice, BeforeRun, { text: `write ${uri}` });
+      await t.ok(t.alice, { id: "system.files/write" }, { uri, text });
+    };
+    return { ...t, agentWrites };
   }
 
   test("is preceded by a checkpoint; restoring it undoes what the agent wrote", async () => {
     const dir = project();
-    const { alice, ok, send } = await withAssistant(dir);
+    const { alice, ok, agentWrites } = await withAssistant(dir);
     const before = gitState(dir);
-    const call = `call system.files/write {"uri":"resource://p/a.txt","text":"agent was here"}`;
-    const events = await send(call);
-    expect(events.at(-1)?.text).toMatch(/answered/);
+    await agentWrites("resource://p/a.txt", "agent was here");
     expect(read(dir, "a.txt")).toBe("agent was here");
     const { checkpoints } = await ok<{ checkpoints: Checkpoint[] }>(alice, ListCheckpoints, {
       project: "p",
@@ -150,9 +166,9 @@ describe("an agent run", () => {
 
   test("with the setting off, no checkpoint", async () => {
     const dir = project();
-    const { alice, ok, send } = await withAssistant(dir);
+    const { alice, ok, agentWrites } = await withAssistant(dir);
     await ok(alice, SetSetting, { key: "org.statewalker.git/checkpoints", value: false });
-    await send(`call system.files/write {"uri":"resource://p/b.txt","text":"b"}`);
+    await agentWrites("resource://p/b.txt", "b");
     const { checkpoints } = await ok<{ checkpoints: Checkpoint[] }>(alice, ListCheckpoints, {
       project: "p",
     });
@@ -161,7 +177,7 @@ describe("an agent run", () => {
 
   test("an agent sees neither .git nor the checkpoints, and cannot reach them through tools", async () => {
     const dir = project();
-    const { agent, run, send } = await withAssistant(dir);
+    const { agent, run } = await withAssistant(dir);
     // the checkpoints' commands are not exposed to agents: refused before their path is looked
     // at (statewalker/statewalker-platform#363)
     expect((await run(agent, ListCheckpoints, { project: "p" })).status).toBe(403);
@@ -169,11 +185,6 @@ describe("an agent run", () => {
     expect((await run(agent, GetStatus, { project: "p" })).status).toBe(404);
     const read = await run(agent, { id: "system.files/read" }, { uri: "resource://p/.git/HEAD" });
     expect(read.status).toBe(404);
-    // through the assistant: its tool calls run as the user's agent
-    const events = await send(`call system.files/read {"uri":"resource://p/.git/HEAD"}`);
-    expect(events.at(-1)?.text).toMatch(/failed/);
-    const status = await send(`call org.statewalker.git/status {"project":"p"}`);
-    expect(status.at(-1)?.text).toMatch(/failed/);
   });
 
   test("the owner still reads the status while their agent may not", async () => {

@@ -19,6 +19,7 @@ import {
   SessionHistory,
 } from "@statewalker/fragment.chat/api";
 import { ID as AGENTS, GetAgentsStatus, SetProviderKey } from "@statewalker/system.agents/api";
+import { WriteFile } from "@statewalker/system.files/api";
 import { SetSetting } from "@statewalker/system.workbench/api";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { chatApp } from "../application.ts";
@@ -112,9 +113,10 @@ test.each(HOSTS)(
       const run = (token: { id: string }, args: object = {}) => alice("run", token.id, args);
       expect(await run(GetAgentsStatus)).toMatchObject({ available: true });
 
-      // a session from before the owner chose the model: its turns kept by the chat
+      // a session from before the owner chose the model: its turn says why it cannot run
       const old = await run(NewSession);
-      await run(SendMessage, { id: old.id, text: "fig" });
+      await expect(run(SendMessage, { id: old.id, text: "fig" })).rejects.toThrow(/model provider/);
+      expect((await run(SessionHistory, { id: old.id })).events).toEqual([]);
 
       // the owner's model: her vault's key (a page holding her password), her own settings
       const { header } = await createVault(PASSWORD);
@@ -159,12 +161,36 @@ test.each(HOSTS)(
         "agent: OK",
       ]);
 
-      // the session from before stays on its own history (nothing is migrated): its turns keep
-      // going the way they went, with the earlier ones, and never reach the harness
+      // the session from before runs on the harness now, from its first turn there
       from = model.requests.length;
-      const kept = texts((await run(SendMessage, { id: old.id, text: "grape" })).events);
-      expect(kept.at(-1)).toMatch(/fake model/);
-      expect(model.requests.length).toBe(from);
+      expect(texts((await run(SendMessage, { id: old.id, text: "grape" })).events)).toEqual([
+        "user: grape",
+        "agent: OK",
+      ]);
+      expect(asked(from)[0]).toEqual(["grape"]);
+
+      // the wiki joins every session: its instructions are the agent's, its search a tool the
+      // agent calls (a read: allowed), which finds the cited section
+      await run(WriteFile, {
+        uri: "resource://notes/physics/sky.md",
+        text: "# Sky\nThe sky is blue because of Rayleigh scattering.",
+      });
+      const w = await run(NewSession);
+      from = model.requests.length;
+      const searched = texts(
+        (
+          await run(SendMessage, {
+            id: w.id,
+            text: 'CALL org_statewalker_wiki_search {"query":"rayleigh"}',
+          })
+        ).events,
+      );
+      const step = model.requests.slice(from).find((r) => !r.summary && !r.classifier);
+      expect(step?.system).toContain("org.statewalker.wiki/search");
+      expect(step?.tools).toEqual(
+        expect.arrayContaining(["org_statewalker_wiki_search", "org_statewalker_wiki_ask"]),
+      );
+      expect(searched.at(-1)).toContain("[[/sky.md#sky]]");
 
       // a member sees only their own sessions (through the edge: a page is its owner's alone)
       if (h.edge) {
@@ -198,7 +224,7 @@ test.each(HOSTS)(
       // a deleted session is gone from the list
       await run(DeleteSession, { id: b.id });
       expect((await run(ListSessions)).sessions.map((s: Json) => s.id).sort()).toEqual(
-        [a.id, old.id].sort(),
+        [a.id, old.id, w.id].sort(),
       );
     });
   },

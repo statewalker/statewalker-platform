@@ -61,7 +61,6 @@
   "devDependencies": {
     "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
-    "@statewalker/fragment.model-proxy": "workspace:^",
     "@testing-library/react": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",

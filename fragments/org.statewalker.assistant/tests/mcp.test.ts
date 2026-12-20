@@ -15,7 +15,7 @@ import {
   defineServer,
   toolName,
 } from "@statewalker/core.kernel";
-import modelProxy from "@statewalker/fragment.model-proxy";
+import agents from "@statewalker/system.agents";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { SetSetting } from "@statewalker/system.workbench/api";
@@ -62,7 +62,7 @@ const notebook = defineFragment({
 });
 
 async function setUp() {
-  const app = await testApplication([l10n, workbench, modelProxy, assistant, notebook as never]);
+  const app = await testApplication([l10n, workbench, agents, assistant, notebook as never]);
   const token = await app.host.login("test");
   const url = `http://local/runtimes/${app.runtime}/mcp`;
   let id = 0;

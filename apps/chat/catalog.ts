@@ -10,7 +10,6 @@ import image from "@statewalker/fragment.image";
 import imageTexts from "@statewalker/fragment.image.l10n";
 import markdown from "@statewalker/fragment.markdown";
 import markdownTexts from "@statewalker/fragment.markdown.l10n";
-import modelProxy from "@statewalker/fragment.model-proxy";
 import pdf from "@statewalker/fragment.pdf";
 import search from "@statewalker/fragment.search";
 import searchTexts from "@statewalker/fragment.search.l10n";
@@ -35,7 +34,6 @@ export const catalog = newCatalog(
     chat,
     image,
     markdown,
-    modelProxy,
     pdf,
     search,
     wiki,

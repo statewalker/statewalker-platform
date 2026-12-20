@@ -1,6 +1,7 @@
 // The assistant fragment's public contract (statewalker/statewalker-root#847, A3): an agent session
-// per member of the runtime (statewalker-platform#324) on a fake model, its tools the commands exposed to agents, its calls under the
-// user's policy. Only ask-user is exposed to agents: no agent drives a session.
+// per member of the runtime (statewalker-platform#324) on statewalker-ai's harness, through
+// system.agents (statewalker/statewalker-root#940-#945), its tools the commands exposed to agents,
+// its calls under the user's policy. Only ask-user is exposed to agents: no agent drives a session.
 
 import { adapterToken, commandToken } from "@statewalker/core.kernel";
 
@@ -54,14 +55,14 @@ export const StopTurn = commandToken<Record<string, never>, { stopped: boolean }
 export const ClearSession = commandToken<Record<string, never>, { events: SessionEvent[] }>(
   `${ID}/clear`,
 );
-/** One turn of a session another fragment keeps (A8: the chat fragment's sessions): its earlier
- * events and the user's text; answers the events the turn adds, the user's first. The tools, the
- * policy, the approvals, the agent plugins and the model provider are this fragment's, and the
- * calls run as the caller. Where the agents run (system.agents), `thread` names the caller's
- * harness session the turn goes to (one per chat session, statewalker/statewalker-root#943): the
- * harness keeps its history, and `history` is then not sent. Not exposed: no agent runs turns. */
+/** One turn of a session another fragment keeps (A8: the chat fragment's sessions): the user's
+ * text; answers the events the turn adds, the user's first. The tools, the policy, the approvals
+ * and the agent plugins are this fragment's, the model the owner's (system.agents), and the calls
+ * run as the caller. `thread` names the caller's harness session the turn goes to (one per chat
+ * session, statewalker/statewalker-root#943), which keeps its history; none, their current one.
+ * Throws why where no agents run (plain Node, no model chosen). Not exposed: no agent runs turns. */
 export const RunTurn = commandToken<
-  { history: SessionEvent[]; text: string; stream?: string; thread?: string },
+  { text: string; stream?: string; thread?: string },
   { events: SessionEvent[] }
 >(`${ID}/turn`);
 

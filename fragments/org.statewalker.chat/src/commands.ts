@@ -35,8 +35,8 @@ export const titleOf = (text: string) => {
 export const whose = (scope: CommandScope): string =>
   scope.caller ? (scope.runtime.principal().user ?? "") : "";
 
-/** A session's thread on the agents' harness (statewalker/statewalker-root#943): where the agents
- * run, each chat session is a harness session of its member, which keeps its history. */
+/** A session's thread on the agents' harness (statewalker/statewalker-root#943): each chat session
+ * is a harness session of its member, which keeps its history. */
 export const threadOf = (id: string) => `${ID}/${id}`;
 
 /** After a change: the member's Sessions view and the session's own view read again, if open. */
@@ -83,10 +83,10 @@ export const commands = (f: Link) => [
       const said = String(text ?? "").trim();
       if (!said) throw new Error(t("error.empty", "Nothing to send"));
       const user = whose(scope);
-      const history = await f.server.events(user, String(id));
+      // the caller's own session (throws for one that is not), whose history the harness keeps
+      await f.server.events(user, String(id));
       // the turn's progress goes to `stream` (the assistant's TurnStreams) while it runs
       const { events } = await scope.runtime.run(RunTurn, {
-        history,
         text: said,
         thread: threadOf(String(id)),
         ...(stream ? { stream: String(stream) } : {}),

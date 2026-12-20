@@ -1,5 +1,6 @@
-// The assistant fragment's server half: each member's session events, kept in the fragment's
-// instance (one per app runtime), so a session survives the runtime's sleep. `user` is whose
+// The assistant fragment's server half: each member's Chat view transcript, kept in the fragment's
+// instance (one per app runtime), so the view survives the runtime's sleep. The session itself is
+// the harness's (system.agents). `user` is whose
 // session ("": the runtime's own work); a member never reaches another's (#324).
 
 import { defineServer, type FragmentLink } from "@statewalker/core.kernel";

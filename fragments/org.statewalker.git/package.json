@@ -80,6 +80,7 @@
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/core.host.workerd": "workspace:^",
     "@statewalker/httpeers-access": "catalog:",
+    "@statewalker/system.agents": "workspace:^",
     "@statewalker/webrun-biscuit": "catalog:platform",
     "@statewalker/webrun-files-mem": "catalog:",
     "@statewalker/webrun-files-node": "catalog:",

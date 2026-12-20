@@ -4,7 +4,6 @@
 
 import { newCatalog } from "@statewalker/core.kernel";
 import assistant from "@statewalker/fragment.assistant";
-import modelProxy from "@statewalker/fragment.model-proxy";
 import planner from "@statewalker/fragment.planner";
 import tally from "@statewalker/fragment.tally";
 import todos from "@statewalker/fragment.todos";
@@ -17,16 +16,5 @@ import { assistantApp } from "./application.ts";
 
 export const catalog = newCatalog(
   [assistantApp],
-  [
-    assistant,
-    agents,
-    modelProxy,
-    planner,
-    tally,
-    todos,
-    l10n,
-    workbench,
-    l10nTexts,
-    workbenchTexts,
-  ],
+  [assistant, agents, planner, tally, todos, l10n, workbench, l10nTexts, workbenchTexts],
 );
