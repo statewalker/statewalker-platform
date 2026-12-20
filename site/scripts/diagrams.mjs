@@ -541,7 +541,7 @@ svg(
 
 {
   const COLS = [130, 265, 400, 535, 670];
-  const NAMES = ["Notes", "Wiki", "Build", "Planner", "Your own"];
+  const NAMES = ["Notes", "Wiki", "Build", "Todos", "Your own"];
   const tab = (x) =>
     `<rect x="${x - 24}" y="111" width="48" height="18" rx="4" fill="url(#hatch)" stroke="${KINDS.runtime.stroke}" stroke-width="1.3"/>`;
   const adapter = (x, label, dashed) =>
@@ -593,7 +593,7 @@ svg(
     960,
     584,
     "What the platform gives: people and AI agents work in one app runtime on one context; each fragment adds a runtime adapter and keeps its data in a Durable Object of its own",
-    "People reach the app runtime over A2UI and AI agents over MCP, through the same commands and views. The app runtime holds the workspace, projects and resources, and the context: files, data, settings and members. Each fragment (notes, wiki, build, planner, or your own) adds a runtime adapter, which calls the fragment's own Durable Object over RPC; each Durable Object keeps its own storage: tables, documents, a build's graph. Fragments are added at run time, each one is isolated and scales on its own, and the same code runs in a browser tab, on a server, in a mesh of peers and on Cloudflare.",
+    "People reach the app runtime over A2UI and AI agents over MCP, through the same commands and views. The app runtime holds the workspace, projects and resources, and the context: files, data, settings and members. Each fragment (notes, wiki, build, todos, or your own) adds a runtime adapter, which calls the fragment's own Durable Object over RPC; each Durable Object keeps its own storage: tables, documents, a build's graph. Fragments are added at run time, each one is isolated and scales on its own, and the same code runs in a browser tab, on a server, in a mesh of peers and on Cloudflare.",
     [
       `<defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="${KINDS.runtime.fill}"/><line x1="0" y1="0" x2="0" y2="6" stroke="${KINDS.runtime.stroke}" stroke-width="1.4"/></pattern></defs>`,
       // clients

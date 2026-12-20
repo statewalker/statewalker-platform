@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="584" viewBox="0 0 960 584" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
 <title id="t">What the platform gives: people and AI agents work in one app runtime on one context; each fragment adds a runtime adapter and keeps its data in a Durable Object of its own</title>
-<desc id="d">People reach the app runtime over A2UI and AI agents over MCP, through the same commands and views. The app runtime holds the workspace, projects and resources, and the context: files, data, settings and members. Each fragment (notes, wiki, build, planner, or your own) adds a runtime adapter, which calls the fragment's own Durable Object over RPC; each Durable Object keeps its own storage: tables, documents, a build's graph. Fragments are added at run time, each one is isolated and scales on its own, and the same code runs in a browser tab, on a server, in a mesh of peers and on Cloudflare.</desc>
+<desc id="d">People reach the app runtime over A2UI and AI agents over MCP, through the same commands and views. The app runtime holds the workspace, projects and resources, and the context: files, data, settings and members. Each fragment (notes, wiki, build, todos, or your own) adds a runtime adapter, which calls the fragment's own Durable Object over RPC; each Durable Object keeps its own storage: tables, documents, a build's graph. Fragments are added at run time, each one is isolated and scales on its own, and the same code runs in a browser tab, on a server, in a mesh of peers and on Cloudflare.</desc>
 <defs>
 <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
 <path d="M0 0 L10 5 L0 10 z" fill="#1f2430"/>
@@ -57,7 +57,7 @@
 <rect x="344" y="292" width="112" height="40" rx="10" fill="#e3f5ef" stroke="#1a8263" stroke-width="1.4"/>
 <text x="400" y="317" font-size="12.5" font-weight="650" fill="#11664c" text-anchor="middle">Build</text>
 <rect x="479" y="292" width="112" height="40" rx="10" fill="#e3f5ef" stroke="#1a8263" stroke-width="1.4"/>
-<text x="535" y="317" font-size="12.5" font-weight="650" fill="#11664c" text-anchor="middle">Planner</text>
+<text x="535" y="317" font-size="12.5" font-weight="650" fill="#11664c" text-anchor="middle">Todos</text>
 <rect x="614" y="292" width="112" height="40" rx="10" fill="#e3f5ef" stroke="#1a8263" stroke-width="1.4" stroke-dasharray="5 4"/>
 <text x="670" y="317" font-size="12.5" font-weight="650" fill="#11664c" text-anchor="middle">Your own</text>
 <line x1="72" y1="368" x2="748" y2="368" stroke="#9aa3af" stroke-dasharray="2 4"/>
@@ -78,7 +78,7 @@
 <text x="400" y="413" font-size="12.5" font-weight="650" fill="#8f5306" text-anchor="middle">Build</text>
 <text x="400" y="430" font-size="11" font-weight="400" fill="#4b5563" text-anchor="middle">Durable Object</text>
 <rect x="479" y="392" width="112" height="48" rx="10" fill="#fff3df" stroke="#b86e0b" stroke-width="1.5"/>
-<text x="535" y="413" font-size="12.5" font-weight="650" fill="#8f5306" text-anchor="middle">Planner</text>
+<text x="535" y="413" font-size="12.5" font-weight="650" fill="#8f5306" text-anchor="middle">Todos</text>
 <text x="535" y="430" font-size="11" font-weight="400" fill="#4b5563" text-anchor="middle">Durable Object</text>
 <rect x="614" y="392" width="112" height="48" rx="10" fill="#fff3df" stroke="#b86e0b" stroke-width="1.5" stroke-dasharray="5 4"/>
 <text x="670" y="413" font-size="12.5" font-weight="650" fill="#8f5306" text-anchor="middle">Your own</text>
