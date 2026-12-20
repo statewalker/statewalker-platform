@@ -1,0 +1,27 @@
+{
+  "name": "@statewalker/experiment.dynamic-fragments",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "PROTOTYPE (statewalker-root): fragments built alone and loaded into a running host without a rebuild, on Node and on workerd (Worker Loader + Durable Object facets).",
+  "scripts": {
+    "build:hello": "node build-fragment.mjs ../../fragments/org.statewalker.hello dist/hello",
+    "node": "node node/run.mjs",
+    "probe": "node workerd/probe.mjs",
+    "workerd": "node workerd/run.mjs"
+  },
+  "dependencies": {
+    "@statewalker/core.host.node": "workspace:^",
+    "@statewalker/core.host.workerd": "workspace:^",
+    "@statewalker/core.app-runtime": "workspace:^",
+    "@statewalker/core.kernel": "workspace:^",
+    "@statewalker/system.l10n": "workspace:^",
+    "@statewalker/system.workbench": "workspace:^",
+    "@statewalker/system.jobs": "workspace:^",
+    "rolldown": "catalog:",
+    "workerd": "catalog:",
+    "@statewalker/core.access": "workspace:^",
+    "@statewalker/core.edge": "workspace:^",
+    "@statewalker/webrun-biscuit": "catalog:platform"
+  }
+}
