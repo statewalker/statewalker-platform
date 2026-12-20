@@ -75,7 +75,7 @@
       "answer": {
         "status": 500,
         "json": {
-          "error": "A name of 1 to 100 characters"
+          "error": "Invalid arguments: name: Who to greet (1 to 100 characters)"
         }
       }
     },
@@ -279,6 +279,8 @@
                   "properties": {
                     "name": {
                       "type": "string",
+                      "pattern": "\\S",
+                      "maxLength": 100,
                       "description": "Who to greet (1 to 100 characters)"
                     }
                   },
@@ -293,6 +295,7 @@
                 "inputSchema": {
                   "type": "object",
                   "properties": {},
+                  "required": [],
                   "additionalProperties": false
                 }
               },
@@ -305,10 +308,14 @@
                   "properties": {
                     "name": {
                       "type": "string",
+                      "pattern": "\\S",
+                      "maxLength": 100,
                       "description": "Who to greet (1 to 100 characters)"
                     },
                     "seconds": {
-                      "type": "number",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 3600,
                       "description": "How long to wait first (1 to 3600 seconds)"
                     }
                   },

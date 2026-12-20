@@ -6,7 +6,7 @@
 // them to each of their runtimes; the runtime writes menus, views and dialogs in it, and every
 // view reloads when it changes (`system.workbench/set-setting`).
 
-import { defineFragment, provide, Settings, setting } from "@statewalker/core.kernel";
+import { defineFragment, provide, Settings, setting, Texts } from "@statewalker/core.kernel";
 import { DEFAULT_LOCALE, ID as L10N, L10n } from "./api.js";
 import { languageName } from "./format.js";
 import { WorkspaceL10n } from "./l10n.js";
@@ -21,6 +21,8 @@ export default defineFragment({
   requires: [Settings],
   contributes: () => [
     provide(L10n, { level: "workspace", create: (ws) => new WorkspaceL10n(ws) }),
+    // the runtime's texts: what a declaration's `ctx.t` reads (core.kernel, Ctx)
+    provide(Texts, { level: "workspace", create: (ws) => ws.require(L10n) }),
     setting<typeof defaults>({
       key: "locale",
       group: "appearance",

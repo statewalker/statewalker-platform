@@ -232,7 +232,10 @@ export function fragmentPart(fragment: AnyFragment): string {
   const views = cs.flatMap((c) => (c.kind === "viewType" ? [c] : []));
   section("View types", views.length ? [views.map((v) => code(v.type)).join(", ")] : []);
 
-  const menus = cs.flatMap((c) => (c.kind === "menu" ? [c] : []));
+  // a command's own items come in its declaration (`command(Token, run, { menu })`)
+  const menus = cs.flatMap((c) =>
+    c.kind === "menu" ? [c] : c.kind === "command" ? [...(c.menus ?? [])] : [],
+  );
   const menuNames = [...new Set(menus.map((m) => m.menu))];
   section(
     "Menu items and keys",

@@ -70,10 +70,12 @@ whole server half:
 ```ts src="fragments/org.statewalker.hello/src/server.ts"
 ```
 
-The command that calls it runs in the app runtime. `f.server.greet(who)` is an RPC call to the
-fragment's instance; `f.setting(…)` and `Views` are the platform's, answered by the runtime itself:
+The commands that call it run in the app runtime. Each reaches the server half only through the
+fragment's adapter, `ctx.get(Greeter)`, which acts as the command's caller; the adapter's
+`server.greet(name)` is an RPC call to the fragment's instance. `f.setting(…)` and `Views` are the
+platform's, answered by the runtime itself:
 
-```ts src="fragments/org.statewalker.hello/src/commands.ts"
+```ts src="fragments/org.statewalker.hello/src/index.ts"
 ```
 
 ## Who calls whom

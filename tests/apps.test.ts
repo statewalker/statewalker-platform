@@ -242,7 +242,9 @@ describe("the import rules between fragments", () => {
     .filter((f) => existsSync(f) && statSync(f).isFile());
 
   test("an api.ts imports only the platform's types and tokens and other fragments' api", () => {
-    const allowed = /^@statewalker\/(core\.kernel|core\.a2ui|core\.runtime-storage)$|\/api$/;
+    // and the schema library its contracts are written in (ADR fragment-declaration-api, 11)
+    const allowed =
+      /^@statewalker\/(core\.kernel|core\.a2ui|core\.runtime-storage)$|\/api$|^valibot$|^@valibot\/to-json-schema$/;
     const offences: string[] = [];
     // any package for its types; for values, only the model and other fragments' api
     for (const file of apis)

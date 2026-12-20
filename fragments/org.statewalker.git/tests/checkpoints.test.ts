@@ -131,7 +131,7 @@ const runner = defineFragment({
       const user = scope.caller ? scope.runtime.principal().user : undefined;
       for (const p of ws.registry.match(ws, AgentRunHooks.id))
         await (p.create(ws) as AgentRunHook).before({ text, ...(user ? { user } : {}) });
-      return { ok: true };
+      return { ok: true } as const;
     }),
   ],
 });

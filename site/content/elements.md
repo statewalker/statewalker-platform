@@ -164,8 +164,9 @@ its data, and actions. Its fragment describes it once, as A2UI components (text,
 bound to its data), the declarative UI format agents and pages both read. Every connection to the runtime gets the same surface: two
 tabs, a phone, a test, an agent. A field typed in one shows in the others.
 
-```ts src="fragments/org.statewalker.hello/src/views.ts"
-```
+The hello fragment's view is the `viewType` of its fragment above: its fields and data, its
+`load`, its A2UI components and its actions, its tab's title and icon, and the typed change that
+reloads it (`on: [GreetingsChanged]`), which its server half announces with each greeting.
 
 Below, that view runs in this tab, on CellB, drawn twice by the platform's own renderer: two panes,
 each a connection of its own to the runtime's view hub, as two tabs or two devices would hold one.
