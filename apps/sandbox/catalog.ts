@@ -4,14 +4,14 @@
 
 import { newCatalog } from "@statewalker/core.kernel";
 import notes from "@statewalker/fragment.notes";
-import notesTexts from "@statewalker/fragment.notes.l10n";
+import notesTexts from "@statewalker/fragment.notes/l10n";
 import sandbox from "@statewalker/fragment.sandbox";
 import files from "@statewalker/system.files";
-import filesTexts from "@statewalker/system.files.l10n";
+import filesTexts from "@statewalker/system.files/l10n";
 import l10n from "@statewalker/system.l10n";
-import l10nTexts from "@statewalker/system.l10n.l10n";
+import l10nTexts from "@statewalker/system.l10n/l10n";
 import workbench from "@statewalker/system.workbench";
-import workbenchTexts from "@statewalker/system.workbench.l10n";
+import workbenchTexts from "@statewalker/system.workbench/l10n";
 import { sandboxApp } from "./application.ts";
 
 export const catalog = newCatalog(

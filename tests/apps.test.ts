@@ -114,8 +114,9 @@ describe("every application is a folder of configuration, hosts and tests", () =
 
   test.each(apps)("apps/%s's catalog names fragments of fragments/, by their package", (app) => {
     const catalog = readFileSync(join(APPS, app, "catalog.ts"), "utf8");
+    // a fragment's default sidecar is its package's ./l10n entry (statewalker-root#951)
     const named = [...catalog.matchAll(/from "(@statewalker\/(?:fragment|system)\.[^"]+)"/g)].map(
-      (m) => m[1] ?? "",
+      (m) => (m[1] ?? "").replace(/\/l10n$/, ""),
     );
     expect(named.length).toBeGreaterThan(1);
     expect(named.filter((pkg) => !idOfPackage.has(pkg))).toEqual([]);
@@ -201,7 +202,7 @@ describe("every application is a folder of configuration, hosts and tests", () =
 describe("the import rules between fragments", () => {
   test("every fragment is the package fragments/<id>, named by its id", () => {
     const offences = fragmentIds
-      .filter((id) => !/\.l10n$/.test(id))
+      .filter((id) => !/\.l10n-[a-z0-9-]+$/.test(id))
       .filter((id) => manifests.get(id)?.name !== packageOf(id))
       .map((id) => `${id}: package ${manifests.get(id)?.name}, not ${packageOf(id)}`);
     expect(offences).toEqual([]);

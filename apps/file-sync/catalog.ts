@@ -6,20 +6,20 @@
 
 import { type AnyFragment, newCatalog } from "@statewalker/core.kernel";
 import fileSync from "@statewalker/fragment.file-sync";
-import fileSyncTexts from "@statewalker/fragment.file-sync.l10n";
+import fileSyncTexts from "@statewalker/fragment.file-sync/l10n";
 import git from "@statewalker/fragment.git";
-import gitTexts from "@statewalker/fragment.git.l10n";
+import gitTexts from "@statewalker/fragment.git/l10n";
 import peershare from "@statewalker/fragment.peershare";
-import peershareTexts from "@statewalker/fragment.peershare.l10n";
+import peershareTexts from "@statewalker/fragment.peershare/l10n";
 import explorer from "@statewalker/system.explorer";
-import explorerTexts from "@statewalker/system.explorer.l10n";
+import explorerTexts from "@statewalker/system.explorer/l10n";
 import files from "@statewalker/system.files";
-import filesTexts from "@statewalker/system.files.l10n";
+import filesTexts from "@statewalker/system.files/l10n";
 import l10n from "@statewalker/system.l10n";
-import l10nTexts from "@statewalker/system.l10n.l10n";
+import l10nTexts from "@statewalker/system.l10n/l10n";
 import peers from "@statewalker/system.peers";
 import workbench from "@statewalker/system.workbench";
-import workbenchTexts from "@statewalker/system.workbench.l10n";
+import workbenchTexts from "@statewalker/system.workbench/l10n";
 import { fileSyncApp } from "./application.ts";
 
 export const catalogWith = (sync: AnyFragment) =>

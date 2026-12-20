@@ -66,8 +66,10 @@ await app.run(Increment); // { count: 1 }
 A module may add sections after the template's own, such as "Layout", "Its views" or "What will
 surprise you". The template's sections must keep their order.
 
-A translation sidecar (`<id>.l10n`) has a shorter README: its title and one line naming the
-fragment and its languages.
+A fragment's default translation sidecar (`<id>.l10n`) has no README of its own: it is the
+`./l10n` entry of its fragment's package, `src/l10n/`. A sidecar package for one more language
+(`<id>.l10n-<locale>`) has a shorter README: its title and one line naming the fragment and its
+language.
 
 ## The layers
 

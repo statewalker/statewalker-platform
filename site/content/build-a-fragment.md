@@ -1,7 +1,7 @@
 ---
 title: Build a fragment
 description: "From a copied folder to a fragment with commands, a view and its translations, tested through its commands and running in an application on every host."
-agentSummary: "The steps to build a fragment, on org.statewalker.todos: copy the template's fragment org.statewalker.hello, write its contract (src/api.ts: id and tokens), test it through its commands first, keep its state in its server half, write the commands, describe its view (A2UI), put it together with defineFragment, translate it (a <id>.l10n sidecar), document it (the README template, pnpm run docs), add it to an application, run it on every host. Each step is also an agent skill in .claude/skills/ (create-fragment, add-command, add-view, add-adapter, compose-app, run-on-hosts)."
+agentSummary: "The steps to build a fragment, on org.statewalker.todos: copy the template's fragment org.statewalker.hello, write its contract (src/api.ts: id and tokens), test it through its commands first, keep its state in its server half, write the commands, describe its view (A2UI), put it together with defineFragment, translate it (its <id>.l10n sidecar, the package's ./l10n entry), document it (the README template, pnpm run docs), add it to an application, run it on every host. Each step is also an agent skill in .claude/skills/ (create-fragment, add-command, add-view, add-adapter, compose-app, run-on-hosts)."
 ---
 
 A fragment is one package in `fragments/<id>/`. This page builds one the way the platform's own
@@ -111,10 +111,12 @@ it makes.
 
 ## 8. Translate it
 
-A fragment's other languages are a sidecar package, `<id>.l10n`, with one JSON file per language.
-The platform's translated fragments ship German, French and Russian, as `org.statewalker.search` does:
+A fragment's other languages are its sidecar, `<id>.l10n`: a fragment of its own, with one JSON
+file per language, shipped in the fragment's package as its `./l10n` entry (`src/l10n/`). An
+application lists it from there, and a runtime installs and removes it on its own. The platform's
+translated fragments ship German, French and Russian, as `org.statewalker.search` does:
 
-```ts src="fragments/org.statewalker.search.l10n/src/index.ts"
+```ts src="fragments/org.statewalker.search/src/l10n/index.ts"
 ```
 
 Each file holds the keys the fragment's `t("…")` calls ask for, plus the keys the menus and
@@ -141,8 +143,8 @@ pnpm run test:repo
 
 An application is a list of fragments, in a folder of `apps/`. Copy
 [`apps/template`](/modules/apps/template/), list the fragment in `application.ts`, and open its
-view at start with `layout`. Add it and its `.l10n` sidecar to `catalog.ts` and to the
-application's `package.json` dependencies (`"workspace:^"`), then `pnpm install`.
+view at start with `layout`. Add it and its sidecar (`@statewalker/fragment.todos/l10n`, when
+it has one) to `catalog.ts`, and its package to the application's `package.json` dependencies (`"workspace:^"`), then `pnpm install`.
 
 ```ts src="apps/template/application.ts"
 ```

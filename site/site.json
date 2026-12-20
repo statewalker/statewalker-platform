@@ -117,12 +117,12 @@
     "@statewalker/fragment.todos/api": "../fragments/org.statewalker.todos/dist/api.js",
     "@statewalker/fragment.hello": "../fragments/org.statewalker.hello/dist/index.js",
     "@statewalker/system.l10n": "../fragments/system.l10n/dist/index.js",
-    "@statewalker/system.l10n.l10n": "../fragments/system.l10n.l10n/dist/index.js",
+    "@statewalker/system.l10n/l10n": "../fragments/system.l10n/dist/l10n/index.js",
     "@statewalker/system.workbench": "../fragments/system.workbench/dist/index.js",
-    "@statewalker/system.workbench.l10n": "../fragments/system.workbench.l10n/dist/index.js",
+    "@statewalker/system.workbench/l10n": "../fragments/system.workbench/dist/l10n/index.js",
     "@statewalker/system.jobs": "../fragments/system.jobs/dist/index.js",
     "@statewalker/system.jobs/api": "../fragments/system.jobs/dist/api.js",
-    "@statewalker/system.jobs.l10n": "../fragments/system.jobs.l10n/dist/index.js"
+    "@statewalker/system.jobs/l10n": "../fragments/system.jobs/dist/l10n/index.js"
   },
   "llms": {
     "sections": [

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { expect, test } from "vitest";
 
 const SRC = join(import.meta.dirname, "..", "src");
-const SIDECAR = join(import.meta.dirname, "..", "..", "org.statewalker.search.l10n", "src");
+const SIDECAR = join(import.meta.dirname, "..", "src", "l10n");
 const asked = readdirSync(SRC)
   .filter((f) => f.endsWith(".ts"))
   .flatMap((f) => [...readFileSync(join(SRC, f), "utf8").matchAll(/\bt\(\s*"([^"]+)"/g)])

@@ -4,15 +4,15 @@
 
 import { newCatalog } from "@statewalker/core.kernel";
 import peershare from "@statewalker/fragment.peershare";
-import peershareTexts from "@statewalker/fragment.peershare.l10n";
+import peershareTexts from "@statewalker/fragment.peershare/l10n";
 import explorer from "@statewalker/system.explorer";
-import explorerTexts from "@statewalker/system.explorer.l10n";
+import explorerTexts from "@statewalker/system.explorer/l10n";
 import files from "@statewalker/system.files";
-import filesTexts from "@statewalker/system.files.l10n";
+import filesTexts from "@statewalker/system.files/l10n";
 import l10n from "@statewalker/system.l10n";
-import l10nTexts from "@statewalker/system.l10n.l10n";
+import l10nTexts from "@statewalker/system.l10n/l10n";
 import workbench from "@statewalker/system.workbench";
-import workbenchTexts from "@statewalker/system.workbench.l10n";
+import workbenchTexts from "@statewalker/system.workbench/l10n";
 import { peershareApp } from "./application.ts";
 
 export const catalog = newCatalog(

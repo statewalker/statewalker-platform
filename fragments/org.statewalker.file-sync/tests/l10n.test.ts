@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { expect, test } from "vitest";
 import { TEXTS } from "../src/texts.js";
 
-const SIDECAR = join(import.meta.dirname, "..", "..", "org.statewalker.file-sync.l10n", "src");
+const SIDECAR = join(import.meta.dirname, "..", "src", "l10n");
 const KEYS = [...Object.keys(TEXTS), "menus.view.org.statewalker.file-sync/show"].sort();
 
 test.each(["fr", "de", "ru"])("%s has every key, and only those", (locale) => {
