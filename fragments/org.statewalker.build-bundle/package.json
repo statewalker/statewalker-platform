@@ -62,7 +62,6 @@
     "esbuild-wasm": "catalog:"
   },
   "devDependencies": {
-    "@statewalker/core.access": "workspace:^",
     "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/core.host.workerd": "workspace:^",

@@ -5,7 +5,7 @@
 // (a build wrote it), the view's `version` moves on and its panel reloads the frame: the runtime
 // says only when, the page reads the files as its member.
 
-import { AuthError } from "@statewalker/core.access";
+import { AuthError } from "@statewalker/core.app-runtime/access";
 import {
   Access,
   type CommandScope,

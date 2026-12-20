@@ -1,11 +1,11 @@
 // The edge without a host: routes, the gateway's token check and the dev issuer, against an Env
 // whose runtime namespace records what reaches it.
 
-import { hex, issueToken } from "@statewalker/core.access";
-import type { Env } from "@statewalker/core.app-runtime";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import { expect, test } from "vitest";
-import { edge } from "../src/index.js";
+import { hex, issueToken } from "../../src/access/index.js";
+import { edge } from "../../src/edge/index.js";
+import type { Env } from "../../src/index.js";
 
 function setup(extra: Partial<Env> = {}) {
   const keys = generateKeypair();

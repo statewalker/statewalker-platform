@@ -75,6 +75,10 @@ const DELETED: Record<string, string> = {
   // Merged into core.kernel as its ./a2ui and ./client entries (statewalker-root#851): private,
   // never published.
   "packages/core.a2ui": "@statewalker/core.a2ui",
+  // Merged into core.app-runtime as its ./access and ./edge entries (statewalker-root#948, ADR
+  // packaging-and-first-publish 4): private, never published.
+  "packages/core.access": "@statewalker/core.access",
+  "packages/core.edge": "@statewalker/core.edge",
   // One translation sidecar per fragment, with every locale (the human, statewalker-root#851):
   // the single-locale sidecars were private and never published.
   "fragments/org.statewalker.image.l10n-de": "@statewalker/fragment.image.l10n-de",

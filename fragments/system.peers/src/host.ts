@@ -6,9 +6,9 @@
 //
 // A Worker host (workerd, CellB, the browser's) serves its Worker's `fetch(request, env)`, which
 // takes no proven peer: `workerEdge` attests the peer in the request with the gateway's key the
-// host and its Worker share (@statewalker/core.edge/peer), statewalker-platform#369.
+// host and its Worker share (@statewalker/core.app-runtime/edge/peer), statewalker-platform#369.
 
-import { attestPeer } from "@statewalker/core.edge/peer";
+import { attestPeer } from "@statewalker/core.app-runtime/edge/peer";
 
 export {
   peerCallFetch,

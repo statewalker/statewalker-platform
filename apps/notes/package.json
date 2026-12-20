@@ -38,7 +38,6 @@
     "wrangler": "catalog:"
   },
   "dependencies": {
-    "@statewalker/core.access": "workspace:^",
     "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/core.host.browser": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",

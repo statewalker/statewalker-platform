@@ -5,7 +5,7 @@
 // (`AccessApi.ofMember`). A level changed since is the new one; a team's grant counts; one who
 // is no longer a member is refused.
 
-import { issueToken } from "@statewalker/core.access";
+import { issueToken } from "@statewalker/core.app-runtime/access";
 import {
   Access,
   type Application,

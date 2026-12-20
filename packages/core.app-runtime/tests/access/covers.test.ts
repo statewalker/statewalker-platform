@@ -3,7 +3,7 @@
 // and the fragments' defaults.
 
 import { expect, test } from "vitest";
-import { covers, type PathRule } from "../src/paths.js";
+import { covers, type PathRule } from "../../src/access/paths.js";
 
 const OUT = "resource://w/web/build";
 

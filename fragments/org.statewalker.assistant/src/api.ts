@@ -208,6 +208,6 @@ export interface AgentRunHook {
 }
 export const AgentRunHooks = adapterToken<AgentRunHook>(`${ID}/run-hook`);
 
-/** The name an agent's calls carry in their token (core.access `asAgent`): path rules for agents
+/** The name an agent's calls carry in their token (core.app-runtime/access `asAgent`): path rules for agents
  * hold for them. */
 export const AGENT = "assistant";

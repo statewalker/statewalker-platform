@@ -54,7 +54,7 @@ A member's view (`params.user`) comes only on that member's connection: `await a
 
 ## An agent's call
 
-`asAgent(token, "assistant")` (`@statewalker/core.access`, a devDependency) narrows a user's token for an agent: it runs only the commands exposed to agents, and anything else is refused with a 403. Through the edge, on the test application:
+`asAgent(token, "assistant")` (`@statewalker/core.app-runtime/access`, a devDependency) narrows a user's token for an agent: it runs only the commands exposed to agents, and anything else is refused with a 403. Through the edge, on the test application:
 
 ```ts
 const agent = asAgent(await app.host.login("alice"), "assistant");

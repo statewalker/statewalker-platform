@@ -70,7 +70,7 @@ Version history for office documents: save versions of a `.docx`, `.odt` or othe
 ## Requires
 
 - `@statewalker/system.files` (`ProjectFiles`, `FileContent`, `ProjectChanges`, `FileSelection`), `@statewalker/system.l10n` (`L10n`), the runtime's `Views`.
-- `@statewalker/core.kernel`, `@statewalker/core.access` (`AuthError`), `@statewalker/webrun-files-rpc`, webrun-vcs (`@statewalker/vcs-core`, `@statewalker/vcs-store-files`, `@statewalker/vcs-commands` for its `DiffFormatter`, `@statewalker/vcs-utils` for SHA-1 where WebCrypto is missing), `fflate`.
+- `@statewalker/core.kernel`, `@statewalker/core.app-runtime/access` (`AuthError`), `@statewalker/webrun-files-rpc`, webrun-vcs (`@statewalker/vcs-core`, `@statewalker/vcs-store-files`, `@statewalker/vcs-commands` for its `DiffFormatter`, `@statewalker/vcs-utils` for SHA-1 where WebCrypto is missing), `fflate`.
 - For the client half: `@statewalker/core.workbench.view-shadcn` (`useModel`, `runOn`), `@statewalker/ui.view.shadcn`, React.
 
 ## Use
@@ -120,6 +120,6 @@ An application includes it by listing `org.statewalker.doc-versions` in `Applica
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.access`](../../packages/core.access), [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench), [`ui.view.shadcn`](../../packages-react/ui.view.shadcn).
+- Builds on: [`core.app-runtime`](../../packages/core.app-runtime), [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench), [`ui.view.shadcn`](../../packages-react/ui.view.shadcn).
 - Used by: nothing.
 <!-- layer:end -->

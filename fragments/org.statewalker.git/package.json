@@ -54,7 +54,7 @@
     "format": "biome format --write ."
   },
   "dependencies": {
-    "@statewalker/core.access": "workspace:^",
+    "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/core.kernel": "workspace:^",
     "@statewalker/core.workbench.view-shadcn": "workspace:^",
     "@statewalker/fragment.assistant": "workspace:^",
@@ -76,7 +76,6 @@
     "@statewalker/webrun-views-react": "catalog:"
   },
   "devDependencies": {
-    "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/core.host.workerd": "workspace:^",
     "@statewalker/httpeers-access": "catalog:",

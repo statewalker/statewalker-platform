@@ -6,7 +6,7 @@
 // clashes, free names, a folder never into itself, open tabs following) and packages/files.core
 // (the composite's cross-mount copy). Simplified: one dialog per clash (no "apply to all").
 
-import { AuthError } from "@statewalker/core.access";
+import { AuthError } from "@statewalker/core.app-runtime/access";
 import type { CommandScope, Resource, ResourceAccess } from "@statewalker/core.kernel";
 import {
   Access,

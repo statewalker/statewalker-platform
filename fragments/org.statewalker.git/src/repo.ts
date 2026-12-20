@@ -12,7 +12,7 @@
 //
 // One operation at a time per project: they share the index.
 
-import { AuthError } from "@statewalker/core.access";
+import { AuthError } from "@statewalker/core.app-runtime/access";
 import { Access, type CommandScope, type Mount, type Workspace } from "@statewalker/core.kernel";
 import { ProjectFiles } from "@statewalker/system.files/api";
 import { Git, type GitOptions } from "@statewalker/vcs-commands";

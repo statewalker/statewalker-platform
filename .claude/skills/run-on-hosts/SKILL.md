@@ -47,7 +47,7 @@ Models (statewalker-platform#344): `fragments/org.statewalker.search/tests/worke
 - **workerd**: `tests/hosts/entry-workerd.ts` is the fragment's test application on `runtimeWorker(newCatalog([app], fragments))` (`@statewalker/core.host.workerd/worker`); the test bundles it with Rolldown (`platform: "browser"`, conditions `source, browser, import, module, default`), writes a `config.capnp`, starts `workerd serve`, signs in at `/auth/dev-login` and runs commands at `/runtimes/<user>/<name>/api/run`.
 - **browser**: `tests/hosts/entry-browser.ts` runs the fragment's server half in a `FragmentCell` (`@statewalker/core.app-runtime`) over sqlite-wasm, as CellB's browser host keeps an instance, and leaves its answer on `globalThis`; the test bundles it, opens it in Chromium (`playwright-core`) and checks the answer.
 
-The fragment then has `workerd`, `rolldown`, `playwright-core`, `@statewalker/core.host.workerd`, `@statewalker/core.access`, `@statewalker/webrun-biscuit` and `@sqlite.org/sqlite-wasm` as `devDependencies`, as search has them. Done when both tests pass with `pnpm --filter @statewalker/fragment.<name> test`.
+The fragment then has `workerd`, `rolldown`, `playwright-core`, `@statewalker/core.host.workerd`, `@statewalker/core.app-runtime/access`, `@statewalker/webrun-biscuit` and `@sqlite.org/sqlite-wasm` as `devDependencies`, as search has them. Done when both tests pass with `pnpm --filter @statewalker/fragment.<name> test`.
 
 ## A fragment's test application on every host
 

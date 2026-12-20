@@ -52,7 +52,7 @@ Builds Projects as their files change: builder fragments (a server bundle, clien
 
 - `@statewalker/system.files` (`ProjectFiles`, `ProjectChanges`), `@statewalker/core.kernel` (`Projects`, `Access`, `Jobs`), `@statewalker/system.l10n` (`L10n`), the runtime's `Views`; optionally `@statewalker/system.workbench` (`Workbench`) for the notifications.
 - A host that runs Workflows (every host of the platform: `ctx.jobs`); `system.jobs` in the application for people to follow and cancel builds.
-- `@statewalker/webrun-builder`, `@statewalker/webrun-files`, `@statewalker/webrun-files-composite`, `@statewalker/webrun-files-rpc`; `@statewalker/core.access` (`AuthError`).
+- `@statewalker/webrun-builder`, `@statewalker/webrun-files`, `@statewalker/webrun-files-composite`, `@statewalker/webrun-files-rpc`; `@statewalker/core.app-runtime/access` (`AuthError`).
 - For the client half: `@statewalker/core.workbench.view-shadcn` (`useModel`, `runOn`), `@statewalker/ui.view.shadcn`, React.
 
 ## Use
@@ -98,6 +98,6 @@ An application includes it by listing `org.statewalker.build` in `Application.fr
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.access`](../../packages/core.access), [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench), [`ui.view.shadcn`](../../packages-react/ui.view.shadcn).
+- Builds on: [`core.app-runtime`](../../packages/core.app-runtime), [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench), [`ui.view.shadcn`](../../packages-react/ui.view.shadcn).
 - Used by: [`org.statewalker.build-astro`](../org.statewalker.build-astro), [`org.statewalker.build-bundle`](../org.statewalker.build-bundle), [`org.statewalker.build-modules`](../org.statewalker.build-modules), [`org.statewalker.build-notebooks`](../org.statewalker.build-notebooks), [`org.statewalker.preview`](../org.statewalker.preview), [`apps/code-studio`](../../apps/code-studio).
 <!-- layer:end -->

@@ -11,7 +11,7 @@ import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { hex } from "@statewalker/core.access";
+import { hex } from "@statewalker/core.app-runtime/access";
 import { type WorkflowDeclaration, workerdConfig } from "@statewalker/core.host.workerd";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 import { rolldown } from "rolldown";

@@ -5,7 +5,7 @@
 // (mount `notes`), `bob` is a viewer, `agent` is alice's token narrowed for an agent. TypeScript's
 // libraries come from Node (`./node`).
 
-import { asAgent } from "@statewalker/core.access";
+import { asAgent } from "@statewalker/core.app-runtime/access";
 import { localHost } from "@statewalker/core.host.node";
 import { type AnyFragment, type Application, newCatalog } from "@statewalker/core.kernel";
 import files from "@statewalker/system.files";

@@ -11,10 +11,12 @@
     // site.json `aliases`, and these paths give tsc the same modules (their built types).
     "paths": {
       "@statewalker/core.kernel": ["../packages/core.kernel/dist/index.d.ts"],
-      "@statewalker/core.access": ["../packages/core.access/dist/index.d.ts"],
       "@statewalker/core.app-runtime": ["../packages/core.app-runtime/dist/index.d.ts"],
       "@statewalker/core.app-runtime/testing": ["../packages/core.app-runtime/dist/testing.d.ts"],
-      "@statewalker/core.edge": ["../packages/core.edge/dist/index.d.ts"],
+      "@statewalker/core.app-runtime/access": [
+        "../packages/core.app-runtime/dist/access/index.d.ts"
+      ],
+      "@statewalker/core.app-runtime/edge": ["../packages/core.app-runtime/dist/edge/index.d.ts"],
       "@statewalker/cellb": [
         "../packages/core.host.node/node_modules/@statewalker/cellb/dist/index.d.ts"
       ],
@@ -59,7 +61,7 @@
       "@statewalker/system.jobs/api": ["../fragments/system.jobs/dist/api.d.ts"],
       "@statewalker/system.jobs.l10n": ["../fragments/system.jobs.l10n/dist/index.d.ts"],
       "@statewalker/webrun-biscuit": [
-        "../packages/core.access/node_modules/@statewalker/webrun-biscuit/dist/index.d.ts"
+        "../packages/core.app-runtime/node_modules/@statewalker/webrun-biscuit/dist/index.d.ts"
       ]
     }
   },

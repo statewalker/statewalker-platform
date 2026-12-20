@@ -1,7 +1,7 @@
 // The search fragment's commands: search and status for people, views, agents and MCP; reindex and
 // a block's text for the views and fragments built on it (the wiki); the search view's opener.
 
-import { AuthError } from "@statewalker/core.access";
+import { AuthError } from "@statewalker/core.app-runtime/access";
 import { type CommandScope, command, menu, Views } from "@statewalker/core.kernel";
 import { L10n } from "@statewalker/system.l10n/api";
 import {

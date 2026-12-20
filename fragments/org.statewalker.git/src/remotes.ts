@@ -4,7 +4,7 @@
 // only `http(s)://`, `httpeers://` and `httpeers+git://` (never a path or `file://`, which would
 // reach the host's own files, nor ssh). A `vault:<key>` token is the owner's vault's secret.
 
-import { AuthError } from "@statewalker/core.access";
+import { AuthError } from "@statewalker/core.app-runtime/access";
 import {
   type CommandScope,
   command,

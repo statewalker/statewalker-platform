@@ -30,8 +30,8 @@ import type { Server } from "node:http";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { hex } from "@statewalker/core.access";
 import { connectionPath, type Port, socketPort } from "@statewalker/core.app-runtime";
+import { hex } from "@statewalker/core.app-runtime/access";
 import {
   catalogObjects,
   catalogWorkflows,

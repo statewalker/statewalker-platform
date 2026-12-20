@@ -4,8 +4,8 @@
 // workerd / CellB). Adapter and command ids come from the fragments' api.ts (their tokens).
 
 import assert from "node:assert/strict";
-import { attenuate } from "@statewalker/core.access";
 import type { Port } from "@statewalker/core.app-runtime";
+import { attenuate } from "@statewalker/core.app-runtime/access";
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import type { CommandToken } from "@statewalker/core.kernel";
 import { isRuntimeEvent, Vault } from "@statewalker/core.kernel";

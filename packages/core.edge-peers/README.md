@@ -10,14 +10,14 @@ Reaching an app runtime on another machine over HTTPeers: a host serves its edge
 - The host's mesh: `joinHostMesh({ self, fetch })`, `hostMesh()` and `meshOverPeersFetch(self, peersFetch)`. There is one per realm, kept on `globalThis` under a registered symbol, so a Worker bundle that CellB imports into the host's realm (a tab's worker) sees the mesh its host's script joined. Fragments read it (org.statewalker.file-sync's `GitMesh`).
 - `./libp2p`: `servePlatformOnNode({ node, issuer, edge })` serves the platform on a libp2p node (httpeers-libp2p's `servePeer`, relayed peers too); its `call` reaches other peers through `peerCallFetch`. A host that runs a node (a tab's worker over a relay, a Node process over TCP) is on the mesh with it. It re-exports `peerCallFetch` and `platformDispatch`.
 
-A runtime is there for a peer only when it has `system.peers` and that fragment's list admits the peer. Over a peer only the HTTP routes under a runtime's prefix cross, never the WebSockets (`@statewalker/core.edge`).
+A runtime is there for a peer only when it has `system.peers` and that fragment's list admits the peer. Over a peer only the HTTP routes under a runtime's prefix cross, never the WebSockets (`@statewalker/core.app-runtime/edge`).
 
 ## Requires
 
 - `@statewalker/httpeers-core` and `@statewalker/httpeers-bridge`: fetch over a peer link.
 - `@statewalker/httpeers-access`: the mesh's membership rules.
 - `@statewalker/httpeers-libp2p`: the libp2p transport of `./libp2p`.
-- An edge to serve: `@statewalker/core.edge`'s `edge` in practice (`system.peers/host`'s `workerEdge` for a Worker host).
+- An edge to serve: `@statewalker/core.app-runtime/edge`'s `edge` in practice (`system.peers/host`'s `workerEdge` for a Worker host).
 
 ## Use
 
@@ -51,7 +51,7 @@ The whole path runs in `apps/files/tests/peers.test.ts`.
 ## Layer
 
 <!-- layer:begin (pnpm run docs) -->
-**Edge**, layer 3 of 8: the one HTTP entry of every host: tokens, the JSON API, WebSockets, MCP, HTTPeers.
+**Edge**, layer 3 of 8: the edge across a peer mesh: HTTPeers.
 
 - Builds on: nothing.
 - Used by: [`org.statewalker.file-sync`](../../fragments/org.statewalker.file-sync), [`system.peers`](../../fragments/system.peers).

@@ -2,7 +2,7 @@
 // implementation, reached through `edge` (statewalker/statewalker-root#851).
 
 import { expect, test } from "vitest";
-import * as entry from "../src/index.js";
+import * as entry from "../../src/edge/index.js";
 
 test("the entry exports edge alone", () => {
   expect(Object.keys(entry)).toEqual(["edge"]);

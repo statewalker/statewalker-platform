@@ -71,7 +71,7 @@ An agent session for each member of a runtime, with a Chat view: the agent's too
 
 - `@statewalker/system.workbench` (`Workbench`: the approval and ask-user dialogs, when the caller does not answer in band), `@statewalker/system.l10n` (`L10n`), the runtime's `Views`.
 - `@statewalker/system.agents` (`Agents`, statewalker/statewalker-root#940; required since statewalker/statewalker-root#945 retired the fake model and the model proxy): Send runs the member's turn on statewalker-ai's harness, under the owner's model and key, and shows its items in the Chat view as they come; History reads the member's harness session and New Session starts another. Where the host runs no harness (plain Node), or the owner has not chosen the agents' model, a turn throws the agents' reason, which the Chat view shows. The turn gets this fragment's tools, policy, hooks and plugins (statewalker/statewalker-root#941, `turnHost`): the commands exposed to agents are its tools (each by its id with `.` and `/` as `_`), run as the member's agent; the policy decides each call (a command by its level; a file tool runs only when reads are allowed, since it cannot wait on the member's approval, and a tool that may change files is refused when writes are blocked, else the harness asks about the change unless writes are allowed); the `AgentRunHooks` run before its first tool call; the `AgentPlugin` instructions join the agent's at every turn. An Ask shows the dialog to the turn's member; with no page of theirs the approval waits in the harness, even while the runtime sleeps: `Approvals` lists the caller's, `AnswerApproval` (`{ id, allow }`) answers one and the turn goes on. `StopTurn` stops the caller's running turn.
-- `@statewalker/core.kernel` (the registry's commands, `validate`, `withCaller`; `./a2ui`), `@statewalker/core.access` (`asAgent`).
+- `@statewalker/core.kernel` (the registry's commands, `validate`, `withCaller`; `./a2ui`), `@statewalker/core.app-runtime/access` (`asAgent`).
 
 ## Use
 
@@ -107,6 +107,6 @@ All on Node: `pnpm test`.
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.access`](../../packages/core.access), [`core.kernel`](../../packages/core.kernel), [`system.agents`](../system.agents), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
+- Builds on: [`core.app-runtime`](../../packages/core.app-runtime), [`core.kernel`](../../packages/core.kernel), [`system.agents`](../system.agents), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench).
 - Used by: [`org.statewalker.chat`](../org.statewalker.chat), [`org.statewalker.git`](../org.statewalker.git), [`org.statewalker.planner`](../org.statewalker.planner), [`org.statewalker.todos`](../org.statewalker.todos), [`org.statewalker.wiki`](../org.statewalker.wiki), [`apps/assistant`](../../apps/assistant), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio).
 <!-- layer:end -->

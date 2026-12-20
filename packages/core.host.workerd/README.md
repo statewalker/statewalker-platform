@@ -19,7 +19,7 @@ On workerd and CellB one Worker binds every class. On Cloudflare `FragmentDO` is
 
 ## Requires
 
-- `@statewalker/core.app-runtime` (the cells), `@statewalker/core.edge` (the fetch), `@statewalker/core.kernel` (`Catalog`, fragments), `@statewalker/core.access`.
+- `@statewalker/core.app-runtime` (the cells), `@statewalker/core.app-runtime/edge` (the fetch), `@statewalker/core.kernel` (`Catalog`, fragments), `@statewalker/core.app-runtime/access`.
 - `@statewalker/db-sqlite-do`: the cells over Durable Object SQL storage.
 - workerd, CellB or Cloudflare Workers for `./worker` (`cloudflare:workers`); `.` runs anywhere. `workerd` (a dev dependency) for the Workflows test.
 
@@ -54,6 +54,6 @@ More in `apps/files/tests/cloudflare.test.ts`, and on workerd in the application
 <!-- layer:begin (pnpm run docs) -->
 **Hosts**, layer 4 of 8: where the runtime runs: Node in process, workerd, Cloudflare and CellB, the browser.
 
-- Builds on: [`core.access`](../core.access), [`core.app-runtime`](../core.app-runtime), [`core.edge`](../core.edge), [`core.kernel`](../core.kernel).
+- Builds on: [`core.app-runtime`](../core.app-runtime), [`core.kernel`](../core.kernel).
 - Used by: [`devkit.app-shell.node`](../devkit.app-shell.node), [`apps/assistant`](../../apps/assistant), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes), [`apps/peershare`](../../apps/peershare), [`apps/processes`](../../apps/processes), [`apps/sandbox`](../../apps/sandbox), [`apps/template`](../../apps/template).
 <!-- layer:end -->

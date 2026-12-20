@@ -15,7 +15,7 @@ A worker cannot ask for permission (it has no user gesture): the page asks when 
 
 - `@statewalker/core.app-runtime`: `registerFilesBackend`, `registerFilesWatcher`.
 - `@statewalker/webrun-files-browser`: `BrowserFilesApi` over a directory handle.
-- For `./worker`: `@statewalker/cellb` (`browserProjectRuntime`), `@sqlite.org/sqlite-wasm`, `@statewalker/core.access` and `@statewalker/webrun-biscuit` (the gateway's key pair).
+- For `./worker`: `@statewalker/cellb` (`browserProjectRuntime`), `@sqlite.org/sqlite-wasm`, `@statewalker/core.app-runtime/access` and `@statewalker/webrun-biscuit` (the gateway's key pair).
 - A browser or a Dedicated Worker: OPFS, IndexedDB, the File System Access API.
 
 ## Use
@@ -49,6 +49,6 @@ In a real tab: the applications' browser jobs (`<app> (browser)`).
 <!-- layer:begin (pnpm run docs) -->
 **Hosts**, layer 4 of 8: where the runtime runs: Node in process, workerd, Cloudflare and CellB, the browser.
 
-- Builds on: [`core.access`](../core.access), [`core.app-runtime`](../core.app-runtime).
+- Builds on: [`core.app-runtime`](../core.app-runtime).
 - Used by: [`core.page.browser`](../core.page.browser), [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`system.explorer`](../../fragments/system.explorer), [`apps/assistant`](../../apps/assistant), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio), [`apps/file-sync`](../../apps/file-sync), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes), [`apps/peershare`](../../apps/peershare), [`apps/processes`](../../apps/processes), [`apps/sandbox`](../../apps/sandbox), [`apps/template`](../../apps/template).
 <!-- layer:end -->

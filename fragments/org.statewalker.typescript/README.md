@@ -70,7 +70,7 @@ There is no symbol index in the platform: the code studio's editor gets symbols 
 
 - `@statewalker/system.files`: `FileContent`, `ProjectChanges` and `ProjectFiles`, plus `OpenResource` and `./code-editor` in the client.
 - `@statewalker/system.l10n`: `L10n`.
-- `@statewalker/core.kernel` (`Access`, `Projects`, with `./a2ui` and `./client`), `@statewalker/core.access` (`AuthError`).
+- `@statewalker/core.kernel` (`Access`, `Projects`, with `./a2ui` and `./client`), `@statewalker/core.app-runtime/access` (`AuthError`).
 - `typescript-js` (`npm:typescript@6.0.3`), `@codemirror/autocomplete`, `@codemirror/lint`, `@codemirror/view`, `@codemirror/state`.
 
 ## Use
@@ -124,6 +124,6 @@ An application includes it by listing `org.statewalker.typescript` in its `Appli
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.access`](../../packages/core.access), [`core.kernel`](../../packages/core.kernel), [`system.files`](../system.files), [`system.l10n`](../system.l10n).
+- Builds on: [`core.app-runtime`](../../packages/core.app-runtime), [`core.kernel`](../../packages/core.kernel), [`system.files`](../system.files), [`system.l10n`](../system.l10n).
 - Used by: [`apps/code-studio`](../../apps/code-studio).
 <!-- layer:end -->

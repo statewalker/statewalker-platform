@@ -5,7 +5,7 @@
 // only the owner sets it; and the page's token narrowed to a grant (what the broker runs with)
 // passes the granted commands, the file commands with a folder, and nothing else, until revoked.
 
-import { attenuate } from "@statewalker/core.access";
+import { attenuate } from "@statewalker/core.app-runtime/access";
 import { testApplication } from "@statewalker/core.host.node/testing";
 import notes from "@statewalker/fragment.notes";
 import { AddNote, ListNotes } from "@statewalker/fragment.notes/api";

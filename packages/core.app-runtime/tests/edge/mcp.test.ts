@@ -7,10 +7,10 @@
 // a tool's questions come back as `input_required` with `elicitation/create` input requests, and
 // the retry's `inputResponses` and `requestState` go to the runtime.
 
-import type { EntryReply } from "@statewalker/core.app-runtime";
 import Ajv2020 from "ajv/dist/2020.js";
 import { expect, test } from "vitest";
-import { mcp } from "../src/mcp.js";
+import { mcp } from "../../src/edge/mcp.js";
+import type { EntryReply } from "../../src/index.js";
 import schema from "./mcp-2026-07-28.schema.json" with { type: "json" };
 
 const V = "2026-07-28";

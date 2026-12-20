@@ -64,7 +64,7 @@
     "@statewalker/webrun-views-react": "catalog:"
   },
   "devDependencies": {
-    "@statewalker/core.access": "workspace:^",
+    "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/fragment.notes": "workspace:^",
     "@statewalker/system.files": "workspace:^",

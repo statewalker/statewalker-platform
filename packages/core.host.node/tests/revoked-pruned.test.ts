@@ -2,7 +2,7 @@
 // (#304): each id is kept with its token's expiry (the first block's), and the expired ones are
 // dropped on the next revoke, so grant changes do not grow the list forever.
 
-import { attenuate } from "@statewalker/core.access";
+import { attenuate } from "@statewalker/core.app-runtime/access";
 import { type Application, defineFragment, newCatalog } from "@statewalker/core.kernel";
 import { afterEach, expect, test, vi } from "vitest";
 import { localHost } from "../src/index.js";

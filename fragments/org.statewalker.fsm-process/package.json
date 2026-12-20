@@ -61,7 +61,6 @@
   "devDependencies": {
     "@sqlite.org/sqlite-wasm": "catalog:",
     "@statewalker/ai-environment": "catalog:",
-    "@statewalker/core.access": "workspace:^",
     "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/core.host.browser": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",

@@ -22,7 +22,6 @@
     "screenshots": "node scripts/run.ts screenshots"
   },
   "dependencies": {
-    "@statewalker/core.access": "workspace:^",
     "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/core.host.browser": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",

@@ -61,7 +61,7 @@
   "dependencies": {
     "@libp2p/circuit-relay-v2": "catalog:",
     "@libp2p/websockets": "catalog:",
-    "@statewalker/core.edge": "workspace:^",
+    "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/core.edge-peers": "workspace:^",
     "@statewalker/core.kernel": "workspace:^",
     "@statewalker/httpeers-libp2p": "catalog:"
@@ -70,8 +70,6 @@
     "@chainsafe/libp2p-noise": "catalog:",
     "@chainsafe/libp2p-yamux": "catalog:",
     "@libp2p/identify": "catalog:",
-    "@statewalker/core.access": "workspace:^",
-    "@statewalker/core.edge": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/httpeers-access": "catalog:",
     "@statewalker/httpeers-bridge": "catalog:",

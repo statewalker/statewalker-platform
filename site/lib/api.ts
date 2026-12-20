@@ -19,9 +19,7 @@ import { oneLineHtml } from "@statewalker/site-astro/api";
 
 export const CORE = [
   "packages/core.kernel",
-  "packages/core.access",
   "packages/core.app-runtime",
-  "packages/core.edge",
   "packages/core.host.node",
   "packages/core.host.workerd",
   "packages/core.host.browser",

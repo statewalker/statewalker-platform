@@ -15,7 +15,7 @@ import {
   redact,
   resourceOf,
   verifyToken,
-} from "../src/index.js";
+} from "../../src/access/index.js";
 
 const root = generateKeypair();
 const SECRET = hex(root.secretKey);
@@ -69,7 +69,7 @@ describe("roles and teams", () => {
   });
 
   test("a team claimed in a narrowing block counts for nothing", async () => {
-    const { attenuate } = await import("../src/index.js");
+    const { attenuate } = await import("../../src/access/index.js");
     const eve = attenuate(issueToken(SECRET, "eve"), 'team("acme"); check if true;');
     expect(verifyToken(eve, PUBLIC).teams).toEqual([]);
     expect(status(() => authorize(eve, PUBLIC, facts({ needs: "read" })))).toBe(403);

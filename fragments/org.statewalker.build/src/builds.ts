@@ -16,7 +16,7 @@
 // the next job, which starts when this one ends. The server half keeps which job runs each build,
 // so after a sleep or a host restart the runtime finds it again.
 
-import { AuthError } from "@statewalker/core.access";
+import { AuthError } from "@statewalker/core.app-runtime/access";
 import {
   Access,
   type CommandScope,

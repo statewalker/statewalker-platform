@@ -7,7 +7,7 @@
 //   serveBrowserHost({ name: "template" });
 //
 // The page (@statewalker/core.page.browser) talks to it over the worker's messages:
-//   { id, path, method, body, headers }  a request to the edge (@statewalker/core.edge); the reply
+//   { id, path, method, body, headers }  a request to the edge (@statewalker/core.app-runtime/edge); the reply
 //                                         is { id, status, type, headers, body } (the response's
 //                                         bytes); a request that throws is a 500
 //   { connect: <runtime>, kind, token }  with a MessagePort: the runtime's WebSocket
@@ -21,7 +21,7 @@
 
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import { browserProjectRuntime } from "@statewalker/cellb/browser";
-import { hex } from "@statewalker/core.access";
+import { hex } from "@statewalker/core.app-runtime/access";
 import { connectionPath } from "@statewalker/core.app-runtime/page";
 import { generateKeypair } from "@statewalker/webrun-biscuit";
 

@@ -7,7 +7,7 @@
 // Simplified against kernel-legacy.core (docs/platform-notes.md §3): one Worker holds every class ("stub" placement of
 // do-active-runtime); one generic FragmentDO hosts every fragment's server half, named
 // "<app runtime>/<fragment id>"; one RPC method per class, `call(method, args)`, answering only the
-// methods its kind lists (core.app-runtime rpc.ts). Requests go through the edge (@statewalker/core.edge):
+// methods its kind lists (core.app-runtime rpc.ts). Requests go through the edge (@statewalker/core.app-runtime/edge):
 // the runtime's public methods, the content route and the WebSocket upgrades; the debug routes
 // only with DEBUG_API = "1".
 //
@@ -18,7 +18,6 @@
 // stays in memory while someone watches; hibernatable sockets are not tried here (docs/platform-notes.md §11).
 
 import { DurableObject, WorkerEntrypoint, WorkflowEntrypoint } from "cloudflare:workers";
-import { bearer } from "@statewalker/core.access";
 import type { AlarmPort, Env } from "@statewalker/core.app-runtime";
 import {
   connectionOf,
@@ -32,7 +31,8 @@ import {
   socketPort,
   workflowBindings,
 } from "@statewalker/core.app-runtime";
-import { edge } from "@statewalker/core.edge";
+import { bearer } from "@statewalker/core.app-runtime/access";
+import { edge } from "@statewalker/core.app-runtime/edge";
 import { type Catalog, objectBindings } from "@statewalker/core.kernel";
 import { cellEnv, RUNTIME_SERVICE_METHODS, type RuntimeService } from "./cloudflare.js";
 

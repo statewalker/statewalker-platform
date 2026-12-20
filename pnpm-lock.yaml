@@ -920,9 +920,6 @@ importers:
 
   apps/files:
     dependencies:
-      '@statewalker/core.access':
-        specifier: workspace:^
-        version: link:../../packages/core.access
       '@statewalker/core.app-runtime':
         specifier: workspace:^
         version: link:../../packages/core.app-runtime
@@ -1065,9 +1062,6 @@ importers:
 
   apps/notes:
     dependencies:
-      '@statewalker/core.access':
-        specifier: workspace:^
-        version: link:../../packages/core.access
       '@statewalker/core.app-runtime':
         specifier: workspace:^
         version: link:../../packages/core.app-runtime
@@ -1401,9 +1395,9 @@ importers:
 
   apps/sandbox:
     dependencies:
-      '@statewalker/core.access':
+      '@statewalker/core.app-runtime':
         specifier: workspace:^
-        version: link:../../packages/core.access
+        version: link:../../packages/core.app-runtime
       '@statewalker/core.host.browser':
         specifier: workspace:^
         version: link:../../packages/core.host.browser
@@ -1565,9 +1559,9 @@ importers:
 
   fragments/org.statewalker.assistant:
     dependencies:
-      '@statewalker/core.access':
+      '@statewalker/core.app-runtime':
         specifier: workspace:^
-        version: link:../../packages/core.access
+        version: link:../../packages/core.app-runtime
       '@statewalker/core.kernel':
         specifier: workspace:^
         version: link:../../packages/core.kernel
@@ -1584,9 +1578,6 @@ importers:
       '@modelcontextprotocol/client':
         specifier: 'catalog:'
         version: 2.4.0
-      '@statewalker/core.app-runtime':
-        specifier: workspace:^
-        version: link:../../packages/core.app-runtime
       '@statewalker/core.host.node':
         specifier: workspace:^
         version: link:../../packages/core.host.node
@@ -1608,9 +1599,9 @@ importers:
 
   fragments/org.statewalker.build:
     dependencies:
-      '@statewalker/core.access':
+      '@statewalker/core.app-runtime':
         specifier: workspace:^
-        version: link:../../packages/core.access
+        version: link:../../packages/core.app-runtime
       '@statewalker/core.kernel':
         specifier: workspace:^
         version: link:../../packages/core.kernel
@@ -1651,9 +1642,6 @@ importers:
       '@sqlite.org/sqlite-wasm':
         specifier: 'catalog:'
         version: 3.54.1-build1
-      '@statewalker/core.app-runtime':
-        specifier: workspace:^
-        version: link:../../packages/core.app-runtime
       '@statewalker/core.host.browser':
         specifier: workspace:^
         version: link:../../packages/core.host.browser
@@ -1769,9 +1757,6 @@ importers:
         specifier: 'catalog:'
         version: 0.28.2
     devDependencies:
-      '@statewalker/core.access':
-        specifier: workspace:^
-        version: link:../../packages/core.access
       '@statewalker/core.app-runtime':
         specifier: workspace:^
         version: link:../../packages/core.app-runtime
@@ -1870,9 +1855,6 @@ importers:
         specifier: 'catalog:'
         version: 0.28.2
     devDependencies:
-      '@statewalker/core.access':
-        specifier: workspace:^
-        version: link:../../packages/core.access
       '@statewalker/core.app-runtime':
         specifier: workspace:^
         version: link:../../packages/core.app-runtime
@@ -1968,9 +1950,6 @@ importers:
         specifier: 'catalog:'
         version: 0.5.2
     devDependencies:
-      '@statewalker/core.access':
-        specifier: workspace:^
-        version: link:../../packages/core.access
       '@statewalker/core.app-runtime':
         specifier: workspace:^
         version: link:../../packages/core.app-runtime
@@ -2072,9 +2051,6 @@ importers:
         specifier: 'catalog:'
         version: 0.18.15
     devDependencies:
-      '@statewalker/core.access':
-        specifier: workspace:^
-        version: link:../../packages/core.access
       '@statewalker/core.app-runtime':
         specifier: workspace:^
         version: link:../../packages/core.app-runtime
@@ -2265,9 +2241,9 @@ importers:
 
   fragments/org.statewalker.doc-versions:
     dependencies:
-      '@statewalker/core.access':
+      '@statewalker/core.app-runtime':
         specifier: workspace:^
-        version: link:../../packages/core.access
+        version: link:../../packages/core.app-runtime
       '@statewalker/core.kernel':
         specifier: workspace:^
         version: link:../../packages/core.kernel
@@ -2317,9 +2293,6 @@ importers:
         specifier: 'catalog:'
         version: 0.8.4
     devDependencies:
-      '@statewalker/core.app-runtime':
-        specifier: workspace:^
-        version: link:../../packages/core.app-runtime
       '@statewalker/core.host.node':
         specifier: workspace:^
         version: link:../../packages/core.host.node
@@ -2399,9 +2372,9 @@ importers:
 
   fragments/org.statewalker.file-sync:
     dependencies:
-      '@statewalker/core.access':
+      '@statewalker/core.app-runtime':
         specifier: workspace:^
-        version: link:../../packages/core.access
+        version: link:../../packages/core.app-runtime
       '@statewalker/core.edge-peers':
         specifier: workspace:^
         version: link:../../packages/core.edge-peers
@@ -2436,9 +2409,6 @@ importers:
         specifier: 'catalog:'
         version: 0.12.1
     devDependencies:
-      '@statewalker/core.app-runtime':
-        specifier: workspace:^
-        version: link:../../packages/core.app-runtime
       '@statewalker/core.host.node':
         specifier: workspace:^
         version: link:../../packages/core.host.node
@@ -2525,9 +2495,6 @@ importers:
       '@statewalker/ai-environment':
         specifier: 'catalog:'
         version: 0.5.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
-      '@statewalker/core.access':
-        specifier: workspace:^
-        version: link:../../packages/core.access
       '@statewalker/core.app-runtime':
         specifier: workspace:^
         version: link:../../packages/core.app-runtime
@@ -2622,9 +2589,9 @@ importers:
 
   fragments/org.statewalker.git:
     dependencies:
-      '@statewalker/core.access':
+      '@statewalker/core.app-runtime':
         specifier: workspace:^
-        version: link:../../packages/core.access
+        version: link:../../packages/core.app-runtime
       '@statewalker/core.kernel':
         specifier: workspace:^
         version: link:../../packages/core.kernel
@@ -2683,9 +2650,6 @@ importers:
         specifier: file:../../vendor/webrun-views/webrun-views-react-0.5.0-2108d19.tgz
         version: file:vendor/webrun-views/webrun-views-react-0.5.0-2108d19.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
-      '@statewalker/core.app-runtime':
-        specifier: workspace:^
-        version: link:../../packages/core.app-runtime
       '@statewalker/core.host.node':
         specifier: workspace:^
         version: link:../../packages/core.host.node
@@ -3455,9 +3419,9 @@ importers:
 
   fragments/org.statewalker.preview:
     dependencies:
-      '@statewalker/core.access':
+      '@statewalker/core.app-runtime':
         specifier: workspace:^
-        version: link:../../packages/core.access
+        version: link:../../packages/core.app-runtime
       '@statewalker/core.kernel':
         specifier: workspace:^
         version: link:../../packages/core.kernel
@@ -3486,9 +3450,6 @@ importers:
         specifier: file:../../vendor/webrun-views/webrun-views-react-0.5.0-2108d19.tgz
         version: file:vendor/webrun-views/webrun-views-react-0.5.0-2108d19.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
-      '@statewalker/core.app-runtime':
-        specifier: workspace:^
-        version: link:../../packages/core.app-runtime
       '@statewalker/core.host.node':
         specifier: workspace:^
         version: link:../../packages/core.host.node
@@ -3605,9 +3566,9 @@ importers:
         specifier: file:../../vendor/webrun-views/webrun-views-react-0.5.0-2108d19.tgz
         version: file:vendor/webrun-views/webrun-views-react-0.5.0-2108d19.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
-      '@statewalker/core.access':
+      '@statewalker/core.app-runtime':
         specifier: workspace:^
-        version: link:../../packages/core.access
+        version: link:../../packages/core.app-runtime
       '@statewalker/core.host.node':
         specifier: workspace:^
         version: link:../../packages/core.host.node
@@ -3659,9 +3620,9 @@ importers:
 
   fragments/org.statewalker.search:
     dependencies:
-      '@statewalker/core.access':
+      '@statewalker/core.app-runtime':
         specifier: workspace:^
-        version: link:../../packages/core.access
+        version: link:../../packages/core.app-runtime
       '@statewalker/core.kernel':
         specifier: workspace:^
         version: link:../../packages/core.kernel
@@ -3702,9 +3663,6 @@ importers:
       '@sqlite.org/sqlite-wasm':
         specifier: 'catalog:'
         version: 3.54.1-build1
-      '@statewalker/core.app-runtime':
-        specifier: workspace:^
-        version: link:../../packages/core.app-runtime
       '@statewalker/core.host.node':
         specifier: workspace:^
         version: link:../../packages/core.host.node
@@ -3861,9 +3819,9 @@ importers:
       '@codemirror/view':
         specifier: 'catalog:'
         version: 6.43.15
-      '@statewalker/core.access':
+      '@statewalker/core.app-runtime':
         specifier: workspace:^
-        version: link:../../packages/core.access
+        version: link:../../packages/core.app-runtime
       '@statewalker/core.kernel':
         specifier: workspace:^
         version: link:../../packages/core.kernel
@@ -3880,9 +3838,6 @@ importers:
         specifier: 'catalog:'
         version: typescript@6.0.3
     devDependencies:
-      '@statewalker/core.app-runtime':
-        specifier: workspace:^
-        version: link:../../packages/core.app-runtime
       '@statewalker/core.host.node':
         specifier: workspace:^
         version: link:../../packages/core.host.node
@@ -3984,9 +3939,6 @@ importers:
       '@statewalker/ai-environment':
         specifier: 'catalog:'
         version: 0.5.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
-      '@statewalker/core.access':
-        specifier: workspace:^
-        version: link:../../packages/core.access
       '@statewalker/core.app-runtime':
         specifier: workspace:^
         version: link:../../packages/core.app-runtime
@@ -4102,9 +4054,9 @@ importers:
       '@statewalker/ai-host-do':
         specifier: 'catalog:'
         version: 0.7.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(typescript@7.0.2)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
-      '@statewalker/core.access':
+      '@statewalker/core.app-runtime':
         specifier: workspace:^
-        version: link:../../packages/core.access
+        version: link:../../packages/core.app-runtime
       '@statewalker/core.kernel':
         specifier: workspace:^
         version: link:../../packages/core.kernel
@@ -4124,9 +4076,6 @@ importers:
         specifier: 'catalog:'
         version: 0.3.1
     devDependencies:
-      '@statewalker/core.app-runtime':
-        specifier: workspace:^
-        version: link:../../packages/core.app-runtime
       '@statewalker/core.host.node':
         specifier: workspace:^
         version: link:../../packages/core.host.node
@@ -4294,9 +4243,9 @@ importers:
       '@lezer/highlight':
         specifier: 'catalog:'
         version: 1.2.5
-      '@statewalker/core.access':
+      '@statewalker/core.app-runtime':
         specifier: workspace:^
-        version: link:../../packages/core.access
+        version: link:../../packages/core.app-runtime
       '@statewalker/core.kernel':
         specifier: workspace:^
         version: link:../../packages/core.kernel
@@ -4316,9 +4265,6 @@ importers:
         specifier: 'catalog:'
         version: 0.3.1
     devDependencies:
-      '@statewalker/core.app-runtime':
-        specifier: workspace:^
-        version: link:../../packages/core.app-runtime
       '@statewalker/core.host.node':
         specifier: workspace:^
         version: link:../../packages/core.host.node
@@ -4387,9 +4333,6 @@ importers:
         specifier: file:../../vendor/webrun-views/webrun-views-react-0.5.0-2108d19.tgz
         version: file:vendor/webrun-views/webrun-views-react-0.5.0-2108d19.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
-      '@statewalker/core.access':
-        specifier: workspace:^
-        version: link:../../packages/core.access
       '@statewalker/core.app-runtime':
         specifier: workspace:^
         version: link:../../packages/core.app-runtime
@@ -4507,9 +4450,9 @@ importers:
       '@libp2p/websockets':
         specifier: 'catalog:'
         version: 10.1.29
-      '@statewalker/core.edge':
+      '@statewalker/core.app-runtime':
         specifier: workspace:^
-        version: link:../../packages/core.edge
+        version: link:../../packages/core.app-runtime
       '@statewalker/core.edge-peers':
         specifier: workspace:^
         version: link:../../packages/core.edge-peers
@@ -4529,9 +4472,6 @@ importers:
       '@libp2p/identify':
         specifier: 'catalog:'
         version: 4.1.21
-      '@statewalker/core.access':
-        specifier: workspace:^
-        version: link:../../packages/core.access
       '@statewalker/core.host.node':
         specifier: workspace:^
         version: link:../../packages/core.host.node
@@ -4818,39 +4758,17 @@ importers:
         specifier: 'catalog:'
         version: 5.0.3(@opentelemetry/api@1.9.1)(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
-  packages/core.access:
-    dependencies:
-      '@statewalker/webrun-biscuit':
-        specifier: catalog:platform
-        version: 0.3.1
-    devDependencies:
-      '@types/node':
-        specifier: 'catalog:'
-        version: 26.6.4
-      rimraf:
-        specifier: 'catalog:'
-        version: 6.1.5
-      tsdown:
-        specifier: 'catalog:'
-        version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)
-      typescript:
-        specifier: 'catalog:'
-        version: 7.0.2
-      vitest:
-        specifier: 'catalog:'
-        version: 5.0.3(@opentelemetry/api@1.9.1)(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
-
   packages/core.app-runtime:
     dependencies:
-      '@statewalker/core.access':
-        specifier: workspace:^
-        version: link:../core.access
       '@statewalker/core.kernel':
         specifier: workspace:^
         version: link:../core.kernel
       '@statewalker/db-sqlite-do':
         specifier: 'catalog:'
         version: 0.1.4
+      '@statewalker/webrun-biscuit':
+        specifier: catalog:platform
+        version: 0.3.1
       '@statewalker/webrun-files':
         specifier: 'catalog:'
         version: 0.12.1
@@ -4864,37 +4782,6 @@ importers:
         specifier: file:../../vendor/webrun-views/webrun-views-0.3.0-2108d19.tgz
         version: file:vendor/webrun-views/webrun-views-0.3.0-2108d19.tgz
     devDependencies:
-      '@types/node':
-        specifier: 'catalog:'
-        version: 26.6.4
-      rimraf:
-        specifier: 'catalog:'
-        version: 6.1.5
-      tsdown:
-        specifier: 'catalog:'
-        version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)
-      typescript:
-        specifier: 'catalog:'
-        version: 7.0.2
-      vitest:
-        specifier: 'catalog:'
-        version: 5.0.3(@opentelemetry/api@1.9.1)(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
-
-  packages/core.edge:
-    dependencies:
-      '@statewalker/core.access':
-        specifier: workspace:^
-        version: link:../core.access
-      '@statewalker/core.app-runtime':
-        specifier: workspace:^
-        version: link:../core.app-runtime
-    devDependencies:
-      '@modelcontextprotocol/client':
-        specifier: 'catalog:'
-        version: 2.4.0
-      '@statewalker/webrun-biscuit':
-        specifier: catalog:platform
-        version: 0.3.1
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.4
@@ -4953,9 +4840,6 @@ importers:
       '@statewalker/cellb':
         specifier: file:../../vendor/cellb/cellb-0.29.0-7ab9010.tgz
         version: file:vendor/cellb/cellb-0.29.0-7ab9010.tgz(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)
-      '@statewalker/core.access':
-        specifier: workspace:^
-        version: link:../core.access
       '@statewalker/core.app-runtime':
         specifier: workspace:^
         version: link:../core.app-runtime
@@ -4987,15 +4871,9 @@ importers:
       '@statewalker/cellb':
         specifier: file:../../vendor/cellb/cellb-0.29.0-7ab9010.tgz
         version: file:vendor/cellb/cellb-0.29.0-7ab9010.tgz(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@26.6.4))(typescript@7.0.2)
-      '@statewalker/core.access':
-        specifier: workspace:^
-        version: link:../core.access
       '@statewalker/core.app-runtime':
         specifier: workspace:^
         version: link:../core.app-runtime
-      '@statewalker/core.edge':
-        specifier: workspace:^
-        version: link:../core.edge
       '@statewalker/core.kernel':
         specifier: workspace:^
         version: link:../core.kernel
@@ -5030,15 +4908,9 @@ importers:
 
   packages/core.host.workerd:
     dependencies:
-      '@statewalker/core.access':
-        specifier: workspace:^
-        version: link:../core.access
       '@statewalker/core.app-runtime':
         specifier: workspace:^
         version: link:../core.app-runtime
-      '@statewalker/core.edge':
-        specifier: workspace:^
-        version: link:../core.edge
       '@statewalker/core.kernel':
         specifier: workspace:^
         version: link:../core.kernel
@@ -5107,9 +4979,6 @@ importers:
 
   packages/core.page.browser:
     dependencies:
-      '@statewalker/core.access':
-        specifier: workspace:^
-        version: link:../core.access
       '@statewalker/core.app-runtime':
         specifier: workspace:^
         version: link:../core.app-runtime
@@ -5153,9 +5022,6 @@ importers:
       '@statewalker/cellb':
         specifier: file:../../vendor/cellb/cellb-0.29.0-7ab9010.tgz
         version: file:vendor/cellb/cellb-0.29.0-7ab9010.tgz(@statewalker/webrun-bundler@0.2.0(esbuild-wasm@0.28.2))(@statewalker/webrun-modules@0.4.0)(@statewalker/webrun-site-builder@0.3.1(@statewalker/webrun-files@0.12.1))(esbuild@0.28.2)(sharp@0.35.5(@types/node@24.19.5))(typescript@7.0.2)
-      '@statewalker/core.access':
-        specifier: workspace:^
-        version: link:../core.access
       '@statewalker/core.app-runtime':
         specifier: workspace:^
         version: link:../core.app-runtime

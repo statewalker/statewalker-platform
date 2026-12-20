@@ -88,7 +88,7 @@ An application includes it by listing `org.statewalker.sandbox` in its `Applicat
 ## Test
 
 - `tests/grant.test.ts`: the grant is empty by default, never names a system command nor the sandbox's own, takes a folder as a resource URI with no `.` or `..` segment and http(s) origins only; paths stay inside the folder, an encoded dot segment included; the narrowing is one fact per command and one check, every value a parameter.
-- `tests/broker.test.ts`: the broker's port protocol against a fake runtime that decides every call with core.access's authorizer on the narrowed token: commands, re-issue and revocation, the folder, the network, unknown and malformed requests, closing.
+- `tests/broker.test.ts`: the broker's port protocol against a fake runtime that decides every call with core.app-runtime/access's authorizer on the narrowed token: commands, re-issue and revocation, the folder, the network, unknown and malformed requests, closing.
 - `tests/origin.test.ts`: a random `*.localhost` origin per sandbox on the loopback, a configured template elsewhere, never the page's origin. `tests/proxied-fetch.test.ts`: the proxied `fetch`, null-body statuses included.
 - `tests/client.test.tsx` (jsdom): the client half and its runtime page, the grant panel (none, offered commands unchecked, Apply, a granted grant).
 - `tests/contract.test.ts`: its id, no command is a tool, `set-grant` needs the owner's level, and the client half and asset are declared.
