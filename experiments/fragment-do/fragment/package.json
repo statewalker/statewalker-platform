@@ -1,0 +1,7 @@
+{
+  "name": "@statewalker/fragment.example-counter",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "PROTOTYPE (statewalker-root#974): the test fragment org.example.counter, built alone by ../build.mjs."
+}

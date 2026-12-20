@@ -1,0 +1,24 @@
+# with patch-cellb-500.mjs applied (cellb.dev#500 and the browser loader's bare imports, local, to measure only)
+# FragmentDO scenario on browser
+create runtime: 255 ms
+install before upload refused
+upload v1: "org.example.counter@8923d27eff84d046"
+install (runtime facet restarts on runtime@<new version>): 157 ms
+bump (instance facet starts): 112 ms {"count":1,"alarms":0,"version":"1.0.0","variant":"v0","key":null}
+bump (warm): 24 ms {"count":2,"alarms":0,"version":"1.0.0","variant":"v0","key":null}
+one dynamic worker in each object: {"runtime":["runtime@1"],"instance":["org.example.counter@8923d27eff84d046"]}
+burn 50 ms, write 64 KB into the facet's SQLite: {"loops":1092752,"bytes":65536}
+alarm armed in the facet, held by the supervisor: "2026-12-20T11:40:29.909Z"
+after restart, read (cold: both facets start): 339 ms {"count":2,"alarms":0,"version":"1.0.0","variant":"v0","key":null}
+the alarm fired through the supervisor: {"count":2,"alarms":1,"version":"1.0.0","variant":"v0","key":null}
+upload v2: "org.example.counter@7d239f29c1017ac3"
+v2 runs, the count kept: {"value":{"count":3,"alarms":1,"version":"1.1.0","variant":"v0","key":null},"instance":"org.example.counter@7d239f29c1017ac3","runtime":"runtime@2"}
+the facet's own table kept across the code change: 66560
+remove from the runtime: ["system.l10n","system.workbench"]
+unload from the store: 3
+install after unload refused
+reinstalled, the count kept: {"count":3,"alarms":1,"version":"1.1.0","variant":"v0","key":null}
+keyed instances, each its object and counter, one code id: {"k1":2,"k2":1,"code":"org.example.counter@7d239f29c1017ac3"}
+k2's alarm fired in k2 only: {"count":1,"alarms":1,"version":"1.1.0","variant":"v0","key":"k2"}
+
+OK

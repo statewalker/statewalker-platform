@@ -1,0 +1,36 @@
+<!doctype html>
+<!-- The prototype's page: it starts CellB's browser host in a Dedicated Worker and exposes
+     window.host.request(path, method, body) to the runner (hosts/hosts.mjs). -->
+<html lang="en">
+  <head><meta charset="utf-8" /><title>FragmentDO prototype</title></head>
+  <body>
+    <script type="module">
+      const worker = new Worker("./cellb-host.js", { type: "module" });
+      let next = 0;
+      const waiting = new Map();
+      let ready;
+      const booted = new Promise((r, j) => (ready = { r, j }));
+      worker.onmessage = ({ data }) => {
+        if (data.ready) return ready.r(true);
+        if (data.failed) return ready.j(new Error(data.failed));
+        const w = waiting.get(data.id);
+        if (!w) return;
+        waiting.delete(data.id);
+        w(data);
+      };
+      worker.onerror = (e) => ready.j(new Error(e.message));
+      window.host = {
+        booted,
+        request: (path, method = "GET", body) =>
+          new Promise((resolve) => {
+            const id = ++next;
+            waiting.set(id, (d) => {
+              const text = typeof d.body === "string" ? d.body : new TextDecoder().decode(d.body);
+              resolve({ status: d.status, text });
+            });
+            worker.postMessage({ id, path, method, body, headers: { "content-type": "application/json" } });
+          }),
+      };
+    </script>
+  </body>
+</html>

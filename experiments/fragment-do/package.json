@@ -1,0 +1,29 @@
+{
+  "name": "@statewalker/experiment.fragment-do",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "PROTOTYPE (statewalker-root#974): a generic FragmentDO that loads fragment code into a facet with Worker Loader, on workerd, CellB on Node and CellB in the browser, and the limits of each.",
+  "scripts": {
+    "build": "node build.mjs",
+    "scenario": "node scenario.mjs",
+    "limits": "node limits.mjs"
+  },
+  "dependencies": {
+    "@sqlite.org/sqlite-wasm": "catalog:",
+    "@statewalker/cellb": "catalog:platform",
+    "@statewalker/core.access": "workspace:^",
+    "@statewalker/core.app-runtime": "workspace:^",
+    "@statewalker/core.edge": "workspace:^",
+    "@statewalker/core.host.browser": "workspace:^",
+    "@statewalker/core.host.workerd": "workspace:^",
+    "@statewalker/core.kernel": "workspace:^",
+    "@statewalker/devkit.app-shell.node": "workspace:^",
+    "@statewalker/system.l10n": "workspace:^",
+    "@statewalker/system.workbench": "workspace:^",
+    "@statewalker/webrun-biscuit": "catalog:platform",
+    "playwright-core": "catalog:",
+    "rolldown": "catalog:",
+    "workerd": "catalog:"
+  }
+}

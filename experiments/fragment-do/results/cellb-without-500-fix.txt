@@ -1,0 +1,12 @@
+# without the local patch: fails at the first code change (statewalker/cellb.dev#500)
+# FragmentDO scenario on cellb
+create runtime: 489 ms
+install before upload refused
+upload v1: "org.example.counter@8923d27eff84d046"
+
+FAILED: Error: No fragment or feature "org.example.counter"
+    at json (file:///home/user/statewalker-platform/experiments/fragment-do/hosts/hosts.mjs:269:13)
+    at Object.runtime (file:///home/user/statewalker-platform/experiments/fragment-do/hosts/hosts.mjs:282:15)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async timed (file:///home/user/statewalker-platform/experiments/fragment-do/scenario.mjs:30:13)
+    at async file:///home/user/statewalker-platform/experiments/fragment-do/scenario.mjs:58:25
