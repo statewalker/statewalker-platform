@@ -2515,12 +2515,12 @@ importers:
       '@statewalker/core.workbench.view-shadcn':
         specifier: workspace:^
         version: link:../../packages-react/core.workbench.view-shadcn
-      '@statewalker/fragment.model-proxy':
-        specifier: workspace:^
-        version: link:../org.statewalker.model-proxy
       '@statewalker/fsm.process':
         specifier: file:../../vendor/statewalker-fsm/fsm.process-0.0.0-20a95c6.tgz
         version: file:vendor/statewalker-fsm/fsm.process-0.0.0-20a95c6.tgz
+      '@statewalker/system.agents':
+        specifier: workspace:^
+        version: link:../system.agents
       '@statewalker/system.l10n':
         specifier: workspace:^
         version: link:../system.l10n
@@ -2540,6 +2540,9 @@ importers:
       '@sqlite.org/sqlite-wasm':
         specifier: 'catalog:'
         version: 3.54.1-build1
+      '@statewalker/ai-environment':
+        specifier: 'catalog:'
+        version: 0.5.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
       '@statewalker/core.access':
         specifier: workspace:^
         version: link:../../packages/core.access
@@ -2555,6 +2558,9 @@ importers:
       '@statewalker/core.host.workerd':
         specifier: workspace:^
         version: link:../../packages/core.host.workerd
+      '@statewalker/core.page.browser':
+        specifier: workspace:^
+        version: link:../../packages/core.page.browser
       '@statewalker/devkit.app-shell.node':
         specifier: workspace:^
         version: link:../../packages/devkit.app-shell.node
@@ -4002,12 +4008,12 @@ importers:
       '@statewalker/fragment.assistant':
         specifier: workspace:^
         version: link:../org.statewalker.assistant
-      '@statewalker/fragment.model-proxy':
-        specifier: workspace:^
-        version: link:../org.statewalker.model-proxy
       '@statewalker/fragment.search':
         specifier: workspace:^
         version: link:../org.statewalker.search
+      '@statewalker/system.agents':
+        specifier: workspace:^
+        version: link:../system.agents
       '@statewalker/system.files':
         specifier: workspace:^
         version: link:../system.files
@@ -4030,6 +4036,9 @@ importers:
       '@sqlite.org/sqlite-wasm':
         specifier: 'catalog:'
         version: 3.54.1-build1
+      '@statewalker/ai-environment':
+        specifier: 'catalog:'
+        version: 0.5.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
       '@statewalker/core.access':
         specifier: workspace:^
         version: link:../../packages/core.access
@@ -4142,6 +4151,9 @@ importers:
       '@flue/runtime':
         specifier: 'catalog:'
         version: 2.3.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(typescript@7.0.2)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
+      '@statewalker/ai-environment':
+        specifier: 'catalog:'
+        version: 0.5.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
       '@statewalker/ai-host-do':
         specifier: 'catalog:'
         version: 0.7.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(typescript@7.0.2)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
@@ -4167,9 +4179,6 @@ importers:
         specifier: 'catalog:'
         version: 0.3.1
     devDependencies:
-      '@statewalker/ai-environment':
-        specifier: 'catalog:'
-        version: 0.5.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
       '@statewalker/core.app-runtime':
         specifier: workspace:^
         version: link:../../packages/core.app-runtime

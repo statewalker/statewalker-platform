@@ -1,11 +1,12 @@
 // A question answered from the wikis (wiki.core's WikiQuery, its lean path: retrieve, compose,
-// verify). The sections a search finds go to the model provider (the model proxy) as one step: the
-// sources as a system message, the question as the user's. With no provider set, the answer
-// quotes the sections found. Either way only the citations that resolve to a section found are
+// verify). The sections a search finds go to the owner's model (system.agents' `Model`, a one-shot
+// request through the harness's model gateway, statewalker/statewalker-root#944) as one step: the
+// sources as a system message, the question as the user's. With no model chosen or no key set, the
+// answer quotes the sections found. Either way only the citations that resolve to a section found are
 // kept, and an unresolved one leaves the text.
 
 import type { CommandScope } from "@statewalker/core.kernel";
-import { ModelProxy } from "@statewalker/fragment.model-proxy/api";
+import { Model } from "@statewalker/system.agents/api";
 import type { Answer, Citation, SearchResult } from "./api.js";
 import { find, textsOf } from "./find.js";
 import { parseCitations } from "./index-core.js";
@@ -16,12 +17,12 @@ const SOURCES = 8;
 const SOURCE_TEXT = 1500;
 const QUOTED = 3;
 
-/** The model proxy, when the application has one and the user set it. */
+/** The owner's model, when the application has system.agents and the owner set it up. */
 async function provider(scope: CommandScope) {
   const ws = scope.workspace;
-  if (!ws.registry.has(ModelProxy.id)) return undefined;
-  const proxy = ws.require(ModelProxy);
-  return (await proxy.ready()) ? proxy : undefined;
+  if (!ws.registry.has(Model.id)) return undefined;
+  const model = ws.require(Model);
+  return (await model.ready()) ? model : undefined;
 }
 
 export const INSTRUCTIONS =
@@ -72,8 +73,8 @@ export async function ask(
       citations: [],
       mode: "extractive",
     };
-  const proxy = await provider(scope);
-  if (!proxy) {
+  const model = await provider(scope);
+  if (!model) {
     const quoted = found.slice(0, QUOTED);
     return {
       ...base,
@@ -81,12 +82,14 @@ export async function ask(
       mode: "extractive",
     };
   }
-  const answer = await proxy.step({
-    messages: [
-      { role: "system", text: `${INSTRUCTIONS}\n\n${sourcesOf(found)}` },
-      { role: "user", text: asked },
-    ],
-    tools: [],
-  });
+  const answer = await model.step(
+    {
+      messages: [
+        { role: "system", text: `${INSTRUCTIONS}\n\n${sourcesOf(found)}` },
+        { role: "user", text: asked },
+      ],
+    },
+    { caller: scope.caller ? (scope.runtime.principal().user ?? "") : "" },
+  );
   return { ...base, ...verify(String(answer.text ?? ""), found), mode: "model" };
 }

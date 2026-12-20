@@ -4,13 +4,20 @@
 // its commands. fsm.process's Summarize asks for a text, its agent state Draft runs on the
 // model, through the runtime half's `ModelProxy`, and a person approves the summary.
 
+import { servePageFiles } from "@statewalker/core.app-runtime/page";
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
+import { vaultAgent } from "@statewalker/core.page.browser/vault";
+import agents from "@statewalker/system.agents";
+import { SetProviderKey } from "@statewalker/system.agents/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
-import { beforeEach, expect, test } from "vitest";
+import { SetSetting } from "@statewalker/system.workbench/api";
+import { MemFilesApi } from "@statewalker/webrun-files-mem";
+import { afterEach, beforeEach, expect, test } from "vitest";
 import { AnswerRequest, ID, ListRuns, OpenDebugger, OpenRun, StartRun } from "../src/api.js";
 import fsmProcess from "../src/index.js";
+import { standInEndpoint } from "./agents/endpoint.js";
 import model, { forgetSteps, ModelSteps } from "./agents/model.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
@@ -18,7 +25,9 @@ type Json = any;
 
 const SETTINGS = { [`${ID}/library`]: "examples", [`${ID}/agents`]: "model" };
 
-async function agentsApp(fragments = [l10n, workbench, fsmProcess, model]) {
+async function agentsApp(
+  fragments: Parameters<typeof testApplication>[0] = [l10n, workbench, fsmProcess, model],
+) {
   const app = await testApplication(fragments, { owner: "alice", settings: SETTINGS });
   const run = app.run as (command: { id: string }, args?: object) => Promise<Json>;
   return {
@@ -39,6 +48,10 @@ async function agentsApp(fragments = [l10n, workbench, fsmProcess, model]) {
 const SOURCE = { text: "The nightly build failed for three days.", audience: "managers" };
 
 beforeEach(() => forgetSteps());
+const servers: { close(): void }[] = [];
+afterEach(() => {
+  for (const s of servers.splice(0)) s.close();
+});
 
 test("an agent state runs on the model provider through the runtime half", async () => {
   const { run } = await agentsApp();
@@ -135,4 +148,48 @@ test("an agent gets no more than its run's owner: a rule leaving them read-only 
   expect(answered.status).toBe("failed");
   expect(await run(ModelSteps)).toEqual([]);
   expect(await history(bobs.run)).toMatch(/bob may not write run r0001: its agent takes no step/);
+});
+
+test("through system.agents: the steps go to the owner's model with her key, and the run completes", async () => {
+  const endpoint = await standInEndpoint();
+  servers.push(endpoint.server);
+  const { app, run, history } = await agentsApp([l10n, workbench, agents, fsmProcess]);
+  servePageFiles(
+    app.host.connect(app.runtime, "storage") as never,
+    async () => new MemFilesApi(),
+    vaultAgent(async () => "pw"),
+  );
+  // no model chosen yet: the agent state fails with the reason, and nothing reaches the endpoint
+  const early = await run(StartRun, { process: "Summarize" });
+  const failed = await run(AnswerRequest, { run: early.run, key: "source", value: SOURCE });
+  expect(failed.status).toBe("failed");
+  expect(await history(early.run)).toMatch(/The model provider is not set/);
+  expect(endpoint.model.requests).toHaveLength(0);
+
+  // the owner's model (system.agents' settings, her own) and its key, in her vault
+  await run(SetProviderKey, { key: "owner-key-944" });
+  for (const [key, value] of Object.entries({
+    provider: "openai",
+    endpoint: endpoint.base,
+    model: "scripted-model",
+  }))
+    await run(SetSetting, { key: `system.agents/${key}`, value, scope: "user" });
+
+  const started = await run(StartRun, { process: "Summarize" });
+  await run(AnswerRequest, { run: started.run, key: "source", value: SOURCE });
+  // Draft ran on the model: three requests (read the data, write the summary, finish)
+  expect(endpoint.steps).toHaveLength(3);
+  const [first] = endpoint.steps;
+  expect(first?.messages[0]?.role).toBe("system");
+  expect(first?.messages.at(-1)?.text).toContain("Summarize the text in the `source` variable");
+  expect(first?.tools?.map((t) => t.name).sort()).toEqual(["Read", "Write", "finish", "read_data"]);
+  // the tool's answer went back as the conversation's next message
+  expect(endpoint.steps[1]?.messages.at(-1)).toMatchObject({ role: "tool" });
+  expect(endpoint.steps[1]?.messages.at(-1)?.text).toContain("managers");
+  for (const sent of endpoint.model.requests) {
+    expect(sent.model).toBe("scripted-model");
+    expect(sent.authorization).toBe("Bearer owner-key-944");
+  }
+  const done = await run(AnswerRequest, { run: started.run, key: "ok", value: true });
+  expect(done.status).toBe("completed");
 });

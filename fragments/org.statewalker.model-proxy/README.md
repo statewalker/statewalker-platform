@@ -76,5 +76,5 @@ An application includes it by listing `org.statewalker.model-proxy` in its `Appl
 **Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
 
 - Builds on: [`core.kernel`](../../packages/core.kernel).
-- Used by: [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.fsm-process`](../org.statewalker.fsm-process), [`org.statewalker.wiki`](../org.statewalker.wiki), [`apps/assistant`](../../apps/assistant), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio).
+- Used by: [`org.statewalker.assistant`](../org.statewalker.assistant), [`apps/assistant`](../../apps/assistant), [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio).
 <!-- layer:end -->

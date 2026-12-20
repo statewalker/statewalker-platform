@@ -1,0 +1,162 @@
+// One-shot requests of the owner's model (statewalker/statewalker-root#944), on plain Node, where
+// the harness's objects do not run: the `Model` adapter reaches the scripted model (served over
+// HTTP as an OpenAI-compatible endpoint) through the harness's model gateway, with the owner's
+// settings and the key from her vault, and nothing else.
+
+import { type ScriptedModel, scriptedModel } from "@statewalker/ai-environment/scripted-model";
+import { servePageFiles } from "@statewalker/core.app-runtime/page";
+import { testApplication } from "@statewalker/core.host.node/testing";
+import { command, commandToken, defineFragment } from "@statewalker/core.kernel";
+import { vaultAgent } from "@statewalker/core.page.browser/vault";
+import l10n from "@statewalker/system.l10n";
+import workbench from "@statewalker/system.workbench";
+import { SetSetting } from "@statewalker/system.workbench/api";
+import { MemFilesApi } from "@statewalker/webrun-files-mem";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { Model, type ModelStep, SetProviderKey } from "../src/api.ts";
+import agents from "../src/index.ts";
+import { KEY, SETTING, serve } from "./helpers.ts";
+
+// biome-ignore lint/suspicious/noExplicitAny: answers are JSON
+type Json = any;
+
+let scripted: ScriptedModel;
+let endpoint: Awaited<ReturnType<typeof serve>>;
+
+beforeAll(async () => {
+  scripted = scriptedModel();
+  endpoint = await serve((r) => scripted.fetch(r));
+});
+afterAll(() => endpoint?.server.close());
+
+/** A fragment stepping the model as the wiki or fsm-process do, through commands. */
+const PROBE = "org.statewalker.test.model-probe";
+const Ready = commandToken<Record<string, never>, boolean>(`${PROBE}/ready`);
+const Step = commandToken<{ step: ModelStep; caller?: string }, Json>(`${PROBE}/step`);
+const probe = defineFragment({
+  id: PROBE,
+  version: "0.0.0",
+  title: "Model probe",
+  contributes: () => [
+    command(Ready, async ({ workspace }) => workspace.require(Model).ready(), "Ready"),
+    command(
+      Step,
+      async ({ workspace }, { step, caller }) =>
+        workspace.require(Model).step(step, caller ? { caller } : {}),
+      "Step",
+    ),
+  ],
+});
+
+async function setup() {
+  const app = await testApplication([l10n, workbench, agents, probe], { owner: "alice" });
+  servePageFiles(
+    app.host.connect(app.runtime, "storage") as never,
+    async () => new MemFilesApi(),
+    vaultAgent(async () => "pw"),
+  );
+  const run = app.run as (command: { id: string }, args?: object) => Promise<Json>;
+  const runAs = app.runAs as (
+    user: string,
+    command: { id: string },
+    args?: object,
+  ) => Promise<Json>;
+  const model = () => ({
+    ready: () => run(Ready) as Promise<boolean>,
+    step: (step: ModelStep, options?: { caller?: string }) =>
+      run(Step, { step, ...(options ?? {}) }),
+  });
+  return { app, run, runAs, model };
+}
+
+async function chooseModel(run: (command: { id: string }, args?: object) => Promise<Json>) {
+  for (const [key, value] of Object.entries({
+    provider: "openai",
+    endpoint: `${endpoint.base}/v1`,
+    model: "scripted-model",
+  }))
+    await run(SetSetting, { key: SETTING(key), value, scope: "user" });
+}
+
+test("a step goes to the owner's model with her key: its text and tool calls come back", async () => {
+  const { run, model } = await setup();
+  expect(await model().ready()).toBe(false);
+  await expect(model().step({ messages: [{ role: "user", text: "hello" }] })).rejects.toThrow(
+    /not chosen a model provider/,
+  );
+  await chooseModel(run);
+  // a model, but no key yet
+  expect(await model().ready()).toBe(false);
+  await expect(model().step({ messages: [{ role: "user", text: "hello" }] })).rejects.toThrow(
+    /key/,
+  );
+  await run(SetProviderKey, { key: KEY });
+  expect(await model().ready()).toBe(true);
+
+  const before = scripted.requests.length;
+  const said = await model().step(
+    {
+      messages: [
+        { role: "system", text: "Answer from the sources." },
+        { role: "user", text: "SAY It is blue [[/sky.txt]]." },
+      ],
+    },
+    { caller: "alice" },
+  );
+  expect(said).toEqual({ text: "It is blue [[/sky.txt]]." });
+  const sent = scripted.requests.at(-1);
+  expect(scripted.requests.length).toBe(before + 1);
+  expect(sent?.model).toBe("scripted-model");
+  expect(sent?.system).toBe("Answer from the sources.");
+  expect(sent?.authorization).toBe(`Bearer ${KEY}`);
+  // no harness tools: only none were offered
+  expect(sent?.tools).toEqual([]);
+
+  // the fragment's tools go as definitions; the model's calls come back for it to run
+  const called = await model().step({
+    messages: [{ role: "user", text: 'CALL finish {"title":"Done"}' }],
+    tools: [
+      { name: "read_data", description: "Read the data" },
+      { name: "finish", input: { type: "object", properties: { title: { type: "string" } } } },
+    ],
+  });
+  expect(called).toEqual({ toolCalls: [{ name: "finish", args: { title: "Done" } }] });
+  expect(scripted.requests.at(-1)?.tools).toEqual(["read_data", "finish"]);
+
+  // a call and its result are the conversation's text: the agent's side, then the user's
+  const after = await model().step({
+    messages: [
+      { role: "user", text: "Summarize." },
+      { role: "agent", text: "read_data {}" },
+      { role: "tool", text: 'read_data: {"text":"x"}' },
+    ],
+    tools: [{ name: "read_data" }],
+  });
+  expect(after).toEqual({ text: "OK" });
+  const last = scripted.requests.at(-1);
+  expect(last?.messages.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
+  expect(last?.messages[1]?.text).toBe("read_data {}");
+  expect(last?.messages[2]?.text).toBe('Tool result: read_data: {"text":"x"}');
+});
+
+test("a provider's refusal is the step's error, the key never in it", async () => {
+  const { run, model } = await setup();
+  await chooseModel(run);
+  await run(SetProviderKey, { key: KEY });
+  await expect(model().step({ messages: [{ role: "user", text: "FAIL" }] })).rejects.toThrow(
+    /refuses/,
+  );
+  scripted.fail("scripted-model", 401);
+  try {
+    const error = await model()
+      .step({ messages: [{ role: "user", text: "hello" }] })
+      .then(
+        () => "",
+        (e) => String(e?.message ?? e),
+      );
+    expect(error).toMatch(/401/);
+    expect(error).not.toContain(KEY);
+  } finally {
+    scripted.heal("scripted-model");
+  }
+});

@@ -3,8 +3,10 @@
 // classes are declared here by their module (objects.ts, which only the Worker imports) and bound
 // by the host; the embedding host (host.ts) gives them the runtime's members, its files under the
 // path rules for agents, and the owner's model and key; the `Agents` adapter (agents.ts) runs a
-// member's turns through the fragment's instance (server.ts). On a host that binds no class
-// (plain Node) the status says "unavailable" and every send does.
+// member's turns through the fragment's instance (server.ts); the `Model` adapter (model.ts) sends
+// one-shot requests of the owner's model through the harness's model gateway, in the runtime, for
+// fragments running their own loop (statewalker/statewalker-root#944). On a host that binds no class
+// (plain Node) the status says "unavailable" and every send does; `Model` works there too.
 
 import {
   command,
@@ -21,11 +23,13 @@ import {
   ClearProviderKey,
   GetAgentsStatus,
   ID,
+  Model,
   OBJECT_NAMES,
   SetProviderKey,
   VAULT_KEY,
 } from "./api.js";
 import { answers } from "./host.js";
+import { model } from "./model.js";
 import { type Link, type Settings, server } from "./server.js";
 
 const GROUP = `${ID}/model`;
@@ -63,6 +67,7 @@ export default defineFragment({
 
 const contributions = (f: Link) => [
   provide(Agents, { level: "workspace", create: (workspace) => agents(workspace, f) }),
+  provide(Model, { level: "workspace", create: (workspace) => model(workspace) }),
   command(
     GetAgentsStatus,
     async ({ workspace }) => workspace.require(Agents).status(),

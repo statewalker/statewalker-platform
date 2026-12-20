@@ -1,8 +1,9 @@
 // The engine's agent states on the platform's agent path (statewalker/statewalker-root#789): the
 // agent-adapter port (`AgentAdapter`, fsm.process's agents/port.ts) given in the server half by an
-// adapter whose agent is the application's model provider, the model proxy's `ModelProxy`
-// (org.statewalker.model-proxy, #847). The instance holds no key and reaches no provider: the key
-// is in the runtime owner's vault, and only the runtime half steps the model. So the agent's loop
+// adapter whose agent is the owner's model, system.agents' `Model` (a one-shot request through the
+// harness's model gateway, statewalker/statewalker-root#944). The instance holds no key and reaches
+// no provider: the key is in the runtime owner's vault, and only the runtime half steps the model.
+// So the agent's loop
 // runs here, beside the engine and its tools, and each step of it crosses to the runtime half:
 //
 //   server half   builds the step (the call's system text and prompt, its tools, the
@@ -10,7 +11,7 @@
 //                 the app runtime by name) and waits for its answer (`answerStep`), at most
 //                 `STEP_TIMEOUT_MS` or until the call's signal aborts;
 //   runtime half  (model.ts) checks the run's owner may still write the run, steps the model
-//                 through `ModelProxy` and answers with what the provider answered, or why not.
+//                 through `Model` and answers with what the provider answered, or why not.
 //
 // The agent's tools are the call's: the engine's (`ask`, `read_data`), `Read` and `Write` on the
 // call's files where the state lists them as the agent's own, and `finish`, whose input is the
@@ -20,7 +21,6 @@
 // bundles' stand-ins, by default; `model`), unless its chart or its run binds one.
 
 import type { Kv, ServerContext } from "@statewalker/core.kernel";
-import type { Step, StepAnswer } from "@statewalker/fragment.model-proxy/api";
 import {
   type AgentAdapter,
   type AgentCall,
@@ -31,6 +31,10 @@ import {
   type TranscriptEntry,
   utf8Text,
 } from "@statewalker/fsm.process";
+import type {
+  ModelStep as Step,
+  ModelStepAnswer as StepAnswer,
+} from "@statewalker/system.agents/api";
 
 /** The adapters an application picks the default of (the setting `agents`). */
 export const AGENT_ADAPTERS = ["scripted", "model"] as const;

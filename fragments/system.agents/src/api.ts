@@ -162,3 +162,29 @@ export const ClearProviderKey = commandToken<Record<string, never>, { ok: true }
   `${ID}/clear-key`,
   { access: "admin" },
 );
+
+/** One request of the model for a fragment's own loop (statewalker/statewalker-root#944): the
+ * messages so far and the tools the fragment offers, as text. No harness session, no harness
+ * tools: the fragment runs the tools the model calls. `system` messages are the instructions. */
+export interface ModelStep {
+  messages: { role: "system" | "user" | "agent" | "tool"; text: string }[];
+  tools?: { name: string; description?: string; input?: unknown }[];
+}
+
+/** The model's answer: some text, tool calls, or both. */
+export interface ModelStepAnswer {
+  text?: string;
+  toolCalls?: { name: string; args?: unknown }[];
+}
+
+export interface ModelApi {
+  /** Whether the owner chose a model and set its key (no key is read). */
+  ready(): Promise<boolean>;
+  /** One request through the harness's model gateway on the owner's model and key; the key is
+   * cut out of what it answers. `caller` is who it is for, recorded with its usage. Throws why
+   * there is no answer. It runs in the runtime, so on every host, plain Node too. */
+  step(step: ModelStep, options?: { caller?: string }): Promise<ModelStepAnswer>;
+}
+
+/** The owner's model for one-shot requests (the wiki's ask, fsm-process's agent steps). */
+export const Model = adapterToken<ModelApi>(`${ID}/model`);
