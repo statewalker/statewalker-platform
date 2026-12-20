@@ -67,3 +67,14 @@ test("a folder holding an entry hidden from the agent is neither moved nor remov
   expect((await run(ReadFile, { uri: "resource://notes/docs/private.md" })).text).toBe("PRIVATE-7");
   await expect(run(ReadFile, { uri: "resource://notes/docs3/a.md" })).rejects.toThrow();
 });
+
+test("an agent's folder copy or move onto a folder holding a hidden entry is refused", async () => {
+  const { act, run } = await project();
+  await run(WriteFile, { uri: "resource://notes/src/private.md", text: "OVERWRITTEN" });
+  expect(await act({ op: "copy", from: "/src", to: "/docs" })).toMatchObject({ ok: false });
+  expect(await act({ op: "move", from: "/src", to: "/docs" })).toMatchObject({ ok: false });
+  expect((await run(ReadFile, { uri: "resource://notes/docs/private.md" })).text).toBe("PRIVATE-7");
+  expect((await run(ReadFile, { uri: "resource://notes/src/private.md" })).text).toBe(
+    "OVERWRITTEN",
+  );
+});
