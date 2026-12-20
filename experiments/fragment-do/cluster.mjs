@@ -38,6 +38,8 @@ const NODES = arg("nodes", mode === "cellb-browser" ? 4 : 3);
 const TABS = mode === "cellb-browser" ? arg("tabs", 2) : 0;
 const PAIRS = arg("pairs", 300);
 const CODES = arg("codes", 60);
+// CellB nodes' lease (cellb serve --lease-ttl; workerd's is a constant 20 s): #978's baseline
+const LEASE_TTL = arg("lease-ttl", 0);
 const root = import.meta.dirname;
 const dist = join(root, "dist");
 const base = join(root, ".data", `cluster-${mode}`);
@@ -344,6 +346,7 @@ function node(i) {
             CLUSTER_KEY,
             "--data",
             join(dir, "data"),
+            ...(LEASE_TTL ? ["--lease-ttl", String(LEASE_TTL)] : []),
           ],
         ];
   const n = { i, id, kind, port, url: `http://127.0.0.1:${port}`, stderr: "", exited: null };
@@ -665,6 +668,7 @@ try {
   await chromium?.close().catch(() => {});
   pageServer?.close();
   const ser = (_k, v) => (v instanceof Set ? [...v] : v);
-  writeFileSync(join(root, `results/cluster-${mode}.txt`), `${out.join("\n")}\n`);
-  writeFileSync(join(root, `results/cluster-${mode}.json`), `${JSON.stringify(summary, ser, 2)}\n`);
+  const tag = `${mode}${LEASE_TTL ? `-ttl${LEASE_TTL}` : ""}`;
+  writeFileSync(join(root, `results/cluster-${tag}.txt`), `${out.join("\n")}\n`);
+  writeFileSync(join(root, `results/cluster-${tag}.json`), `${JSON.stringify(summary, ser, 2)}\n`);
 }

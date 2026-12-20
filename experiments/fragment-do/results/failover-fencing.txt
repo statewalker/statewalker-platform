@@ -1,0 +1,23 @@
+# Rebalancing and failover of fragment instances over RustFS (2026-12-20T16:01:38.939Z)
+
+## Fencing: kills and zombies during writes (4 nodes, 40 objects, 8 writers, 8 rounds of each)
+- SIGKILL n3 (led 6)
+- SIGSTOP n4 4 s then SIGCONT (led 8; after resume: exited 75; peers it fenced: 0)
+- SIGKILL n0 (led 14)
+- SIGSTOP n1 4 s then SIGCONT (led 8; after resume: exited 75; peers it fenced: 0)
+- SIGKILL n5 (led 8)
+- SIGSTOP n7 4 s then SIGCONT (led 16; after resume: exited 75; peers it fenced: 0)
+- SIGKILL n9 (led 13)
+- SIGSTOP n10 4 s then SIGCONT (led 16; after resume: exited 75; peers it fenced: 0)
+- SIGKILL n2 (led 9)
+- SIGSTOP n8 4 s then SIGCONT (led 3; after resume: exited 75; peers it fenced: 0)
+- SIGKILL n6 (led 12)
+- SIGSTOP n12 4 s then SIGCONT (led 10; after resume: exited 75; peers it fenced: 0)
+- SIGKILL n15 (led 5)
+- SIGSTOP n16 4 s then SIGCONT (led 11; after resume: exited 75; peers it fenced: 0)
+- SIGKILL n17 (led 8)
+- SIGSTOP n11 4 s then SIGCONT (led 11; after resume: exited 75; peers it fenced: 0)
+writes: 8716 calls acknowledged, 0 failed at the adapters; zombie calls after resume: 7 acknowledged, 62 refused
+**5821 acknowledged writes checked: 0 lost, 0 applied twice**
+
+DONE

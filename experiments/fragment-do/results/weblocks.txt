@@ -1,0 +1,8 @@
+# Web Locks as host-down notifications (2026-12-20T15:49:53.652Z)
+Node v22.23.5: navigator.locks is undefined
+tab closed: host tab held 1 locks (0 granted early); after tab closed: all granted to the waiting tab, first after 9 ms, last after 9 ms
+tab closed, 1000 object locks: host tab held 1000 locks (0 granted early); after tab closed, 1000 object locks: all granted to the waiting tab, first after 18 ms, last after 51 ms
+tab navigated away: host tab held 1 locks (0 granted early); after tab navigated away: all granted to the waiting tab, first after 5 ms, last after 5 ms
+worker terminated: all 100 locks granted to the page, first after 1 ms, last after 4 ms
+another origin (localhost:40393) waiting on the same name: granted at once (1), so it sees nothing of the first origin's holder
+tab crashed (Page.crash): the waiting tab crashed with the host (same renderer process: unknown)

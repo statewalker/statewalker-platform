@@ -1,0 +1,163 @@
+{
+  "rebalance": {
+    "join": {
+      "ms": 1286,
+      "onTarget": 120,
+      "unowned": 0,
+      "per": {
+        "n1": 32,
+        "n0": 34,
+        "n3": 24,
+        "n2": 30
+      },
+      "total": 120,
+      "moved": 24
+    },
+    "leave": {
+      "ms": 2322,
+      "onTarget": 120,
+      "unowned": 0,
+      "per": {
+        "n2": 38,
+        "n0": 48,
+        "n3": 34
+      },
+      "total": 120,
+      "moved": 32
+    },
+    "errors": 0,
+    "ops": 1570,
+    "notices": 54,
+    "retried": 6,
+    "latency": {
+      "steady": [
+        39,
+        123
+      ],
+      "join": [
+        71,
+        454
+      ],
+      "leave": [
+        46,
+        342
+      ]
+    },
+    "verify": {
+      "checked": 1051,
+      "lost": 0,
+      "dups": 0,
+      "lostSamples": []
+    }
+  },
+  "failover": {
+    "lease20": {
+      "victimObjects": 20,
+      "recovered": 20,
+      "firstMs": 15901,
+      "p50Ms": 15987,
+      "allMs": 16080,
+      "runtimeToldMs": 20,
+      "runtimeToldBy": "runtime: runtime's stream to it ended",
+      "adapterErrors": 331,
+      "firstAdapterError": "The Durable Object owner is currently unreachable (n2 looks dead, its lease runs until it expires)",
+      "notices": 19,
+      "retried": 338,
+      "verify": {
+        "checked": 746,
+        "lost": 0,
+        "dups": 0,
+        "lostSamples": []
+      },
+      "placedBefore": {
+        "n1": 19,
+        "n0": 21,
+        "n2": 20
+      }
+    },
+    "lease5": {
+      "victimObjects": 20,
+      "recovered": 20,
+      "firstMs": 4085,
+      "p50Ms": 4267,
+      "allMs": 4410,
+      "runtimeToldMs": 27,
+      "runtimeToldBy": "runtime: runtime's stream to it ended",
+      "adapterErrors": 71,
+      "firstAdapterError": "The Durable Object owner is currently unreachable (n2 looks dead, its lease runs until it expires)",
+      "notices": 20,
+      "retried": 77,
+      "verify": {
+        "checked": 414,
+        "lost": 0,
+        "dups": 0,
+        "lostSamples": []
+      },
+      "placedBefore": {
+        "n1": 19,
+        "n0": 21,
+        "n2": 20
+      }
+    },
+    "fast": {
+      "victimObjects": 20,
+      "recovered": 20,
+      "firstMs": 286,
+      "p50Ms": 354,
+      "allMs": 526,
+      "runtimeToldMs": 17,
+      "runtimeToldBy": "runtime: runtime's stream to it ended",
+      "adapterErrors": 0,
+      "firstAdapterError": null,
+      "notices": 19,
+      "retried": 3,
+      "verify": {
+        "checked": 274,
+        "lost": 0,
+        "dups": 0,
+        "lostSamples": []
+      },
+      "placedBefore": {
+        "n1": 19,
+        "n0": 21,
+        "n2": 20
+      }
+    }
+  },
+  "fencing": {
+    "zombieFencedOthers": 0,
+    "rounds": [
+      "SIGKILL n0 (led 15)",
+      "SIGSTOP n2 4 s then SIGCONT (led 15; after resume: exited 75; peers it fenced: 0)",
+      "SIGKILL n3 (led 5)",
+      "SIGSTOP n5 4 s then SIGCONT (led 10; after resume: exited 75; peers it fenced: 0)",
+      "SIGKILL n4 (led 5)",
+      "SIGSTOP n1 4 s then SIGCONT (led 5; after resume: exited 75; peers it fenced: 0)"
+    ],
+    "ops": 3823,
+    "adapterErrors": 0,
+    "firstError": null,
+    "zombieAcked": 1,
+    "zombieRefused": 24,
+    "verify": {
+      "checked": 2554,
+      "lost": 0,
+      "dups": 0,
+      "lostSamples": []
+    }
+  },
+  "alarms": {
+    "kill": {
+      "fired": 8,
+      "of": 8,
+      "lateMin": 79,
+      "lateMax": 915
+    },
+    "drain": {
+      "fired": 8,
+      "of": 8,
+      "lateMin": 0,
+      "lateMax": 438
+    }
+  }
+}

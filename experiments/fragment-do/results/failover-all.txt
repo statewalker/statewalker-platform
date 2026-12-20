@@ -1,0 +1,32 @@
+# Rebalancing and failover of fragment instances over RustFS (2026-12-20T15:59:20.290Z)
+
+## Rebalancing: a node joins, a node leaves (120 objects, lease 20 s, fast detection)
+seeded 120 instances (a key and a write each) through the link layer in 3470 ms
+placement after seeding: 120/120 on target, 0 not open; per node {"n1":41,"n0":40,"n2":39}
+join n3: every object on its target 1286 ms after the node started; 24 of 120 moved (ideal 30); 120/120 on target, 0 not open; per node {"n1":32,"n0":34,"n3":24,"n2":30}
+leave n1 (SIGTERM): every object on its target 2322 ms after the signal (n1 exited after 1193 ms); 32 moved (n1 led 32); 120/120 on target, 0 not open; per node {"n2":38,"n0":48,"n3":34}
+load: 1570 calls, 0 errors seen by adapters; adapters notified 54 times; links retried 6
+latency p50/p99 ms: steady 39/123, during join 71/454, during leave 46/342
+state: 1051 acknowledged writes checked, 0 lost, 0 applied twice
+keyed-instance registry of alice/demo/org.example.counter:k5 after two moves: k5
+
+## Failover after a SIGKILL (3 nodes, 60 objects, 6 writers through the link layer)
+lease 20 s (today): n2 led 20 objects; the runtime was told after 20 ms (runtime: runtime's stream to it ended); first answered again after 15901 ms, half after 15987 ms, all after 16080 ms; adapters saw 331 errors (first: The Durable Object owner is currently unreachable (n2 looks dead, its lease runs until it expires)), 338 calls retried; 746 acknowledged writes checked, 0 lost, 0 twice
+lease 5 s: n2 led 20 objects; the runtime was told after 27 ms (runtime: runtime's stream to it ended); first answered again after 4085 ms, half after 4267 ms, all after 4410 ms; adapters saw 71 errors (first: The Durable Object owner is currently unreachable (n2 looks dead, its lease runs until it expires)), 77 calls retried; 414 acknowledged writes checked, 0 lost, 0 twice
+fast: stream closed → record fenced (lease 20 s): n2 led 20 objects; the runtime was told after 17 ms (runtime: runtime's stream to it ended); first answered again after 286 ms, half after 354 ms, all after 526 ms; adapters saw 0 errors, 3 calls retried; 274 acknowledged writes checked, 0 lost, 0 twice
+
+## Fencing: kills and zombies during writes (4 nodes, 40 objects, 8 writers, 3 rounds of each)
+- SIGKILL n0 (led 15)
+- SIGSTOP n2 4 s then SIGCONT (led 15; after resume: exited 75; peers it fenced: 0)
+- SIGKILL n3 (led 5)
+- SIGSTOP n5 4 s then SIGCONT (led 10; after resume: exited 75; peers it fenced: 0)
+- SIGKILL n4 (led 5)
+- SIGSTOP n1 4 s then SIGCONT (led 5; after resume: exited 75; peers it fenced: 0)
+writes: 3823 calls acknowledged, 0 failed at the adapters; zombie calls after resume: 1 acknowledged, 24 refused
+**2554 acknowledged writes checked: 0 lost, 0 applied twice**
+
+## Alarms due while no node owns the object, and across a drain (3 nodes, fast detection)
+owner killed before the alarms were due: 8/8 alarms fired on survivors without a call to their objects; late by (recorded by the object): min 79 ms, max 915 ms (alarm@n0+99ms)
+owner drained (SIGTERM) before the alarms were due: 8/8 alarms fired on survivors without a call to their objects; late by (recorded by the object): min 0 ms, max 438 ms (alarm@n1+0ms)
+
+DONE

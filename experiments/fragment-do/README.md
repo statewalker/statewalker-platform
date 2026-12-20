@@ -34,6 +34,10 @@ object+facet pairs up to 10,000 to find each host's limits. The numbers are in s
   bucket (workerd's experimental cluster, `cellb serve --format workerd`, and Chromium tabs joined
   through the page server's relay `/cluster` and S3 proxy `/s3`): where the objects run, each
   node's memory, a clean leave and a kill. `hosts/cellb-cluster-host.mjs` is the tab's node.
+- `failover/` (statewalker/statewalker-root#978): placement by rendezvous hashing, draining moves,
+  fast failover by fencing a dead node's record, notifications to the app runtime's links, and the
+  fencing test that kills nodes during writes; `cluster.mjs --lease-ttl MS` for CellB's lease.
+  See `failover/README.md`.
 - `archives.mjs`: v1 and the generated variants (another id and constant, so another code id).
 - `patch-cellb-500.mjs`: a LOCAL patch of the installed CellB, to measure only, for
   statewalker/cellb.dev#500 (`facets.abort` keeps the old class) and statewalker/cellb.dev#501
