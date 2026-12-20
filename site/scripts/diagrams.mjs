@@ -663,16 +663,8 @@ const client = (x, y, w, h, name, title, sub) => {
       ),
       ...COLS.map((x) => tab(x)),
       `<rect x="70" y="136" width="196" height="42" rx="6" fill="${KINDS.runtime.fill}"/>`,
-      `<rect x="572" y="136" width="180" height="40" rx="6" fill="${KINDS.runtime.fill}"/>`,
       line(76, 152, "App runtime", { size: 14.5, weight: 700, fill: KINDS.runtime.label }),
       line(76, 170, "workspace · projects · resources", { size: 11.5, fill: MUTED }),
-      line(744, 152, "commands and views", {
-        size: 11.5,
-        weight: 600,
-        fill: KINDS.runtime.label,
-        anchor: "end",
-      }),
-      line(744, 168, "the same for people and agents", { size: 11, fill: MUTED, anchor: "end" }),
       `<rect x="250" y="184" width="320" height="86" rx="12" fill="#ffffff" stroke="${KINDS.contract.stroke}" stroke-width="1.5"/>`,
       line(410, 214, "Your context", { size: 15, weight: 700, fill: INK, anchor: "middle" }),
       line(410, 236, "files · data · settings · members", {
@@ -719,6 +711,7 @@ const client = (x, y, w, h, name, title, sub) => {
       bracket(48, 286, 500, "FRAGMENTS", KINDS.server.stroke),
       // benefits
       note(45, "People and AI", "one command, one access", 770),
+      note(120, "Commands and views", "the same for both", 694),
       note(227, "Context stays", "features come to it", 570),
       note(314, "Added at run time", "no export, no rebuild", 732),
       note(416, "Isolation, scale", "own storage, own object", 726),
