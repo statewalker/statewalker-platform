@@ -26,6 +26,30 @@ export const History = commandToken<Record<string, never>, { events: SessionEven
   `${ID}/history`,
   { access: "read" },
 );
+/** The approvals the caller's agent waits on (statewalker/statewalker-root#941): a call their
+ * policy asks about, or a file change the harness asks about, kept while the runtime sleeps. */
+export const Approvals = commandToken<
+  Record<string, never>,
+  { approvals: { id: string; reason: string; action?: { method: string; path?: string } }[] }
+>(`${ID}/approvals`, { access: "read" });
+/** Answers one of the caller's approvals: allowed, the call runs once and the turn goes on; the
+ * events the turn adds. */
+export const AnswerApproval = commandToken<
+  { id: string; allow: boolean; stream?: string },
+  { events: SessionEvent[] }
+>(`${ID}/answer-approval`, {
+  access: "read",
+  input: {
+    type: "object",
+    properties: { id: { type: "string" }, allow: { type: "boolean" }, stream: { type: "string" } },
+    required: ["id", "allow"],
+    additionalProperties: false,
+  },
+});
+/** Stops the caller's running turn: whether one was running. */
+export const StopTurn = commandToken<Record<string, never>, { stopped: boolean }>(`${ID}/stop`, {
+  access: "read",
+});
 /** A new session for the caller: their events go. */
 export const ClearSession = commandToken<Record<string, never>, { events: SessionEvent[] }>(
   `${ID}/clear`,

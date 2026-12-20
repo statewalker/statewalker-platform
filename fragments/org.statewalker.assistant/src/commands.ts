@@ -6,6 +6,8 @@ import { Workbench } from "@statewalker/system.workbench/api";
 import {
   AgentContext,
   type AgentContextApi,
+  AnswerApproval,
+  Approvals,
   AskUser,
   CHAT_TYPE,
   ClearSession,
@@ -16,9 +18,10 @@ import {
   Send,
   type SessionEvent,
   ShowChat,
+  StopTurn,
 } from "./api.js";
 import type { Link } from "./server.js";
-import { progressOf, turn } from "./session.js";
+import { modeOf, progressOf, turn, turnHost } from "./session.js";
 
 /** Whose session a command works on: its caller's. The runtime's own work (no caller: an
  * in-process call) has its own, "". */
@@ -56,7 +59,10 @@ export const commands = (f: Link) => [
       const user = whose(scope);
       const agents = agentsOf(scope);
       const events = agents
-        ? await agents.send(memberOf(scope), said, progressOf(scope, stream))
+        ? await agents.send(memberOf(scope), said, progressOf(scope, stream), {
+            ...turnHost(scope, said),
+            mode: await modeOf(scope),
+          })
         : (await turn(scope, await f.server.events(user), said, progressOf(scope, stream))).filter(
             (e) => e !== undefined,
           );
@@ -65,6 +71,43 @@ export const commands = (f: Link) => [
       return { events };
     },
     "Send to the Assistant",
+  ),
+  command(
+    Approvals,
+    async (scope) => {
+      const agents = agentsOf(scope);
+      if (!agents || !scope.caller) return { approvals: [] };
+      return { approvals: await agents.approvals(memberOf(scope)) };
+    },
+    "Waiting Approvals",
+  ),
+  command(
+    AnswerApproval,
+    async (scope, { id, allow, stream }) => {
+      const agents = agentsOf(scope);
+      if (!agents) throw new Error("No agent waits here");
+      const user = whose(scope);
+      const events = await agents.answer(
+        memberOf(scope),
+        String(id),
+        allow === true,
+        progressOf(scope, stream),
+        { ...turnHost(scope, ""), mode: await modeOf(scope) },
+      );
+      await f.server.append(user, events);
+      await refresh(scope.workspace, user);
+      return { events };
+    },
+    "Answer an Approval",
+  ),
+  command(
+    StopTurn,
+    async (scope) => {
+      const agents = agentsOf(scope);
+      if (!agents || !scope.caller) return { stopped: false };
+      return { stopped: await agents.stop(memberOf(scope)) };
+    },
+    "Stop",
   ),
   command(
     AskUser,

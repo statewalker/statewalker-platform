@@ -43,8 +43,9 @@ Gives an application's members a real agent: statewalker-ai's agent harness (Flu
   - short-lived tokens the runtime mints for a member's turn (never the member's own token);
   - the runtime's projects as first-level folders, each as the member's agent may reach it: a path hidden from agents is missing, and a path the member may only read refuses writes;
   - the member alone, in the role their level gives (admin: owner and the workspace's admin; write: editor; read: reader);
-  - the owner's model as the harness's catalog, and the key as a deployment secret that may go only to the model gateway and the endpoint's host.
-- **`Agents`** (workspace adapter): `status()`, `send(member, text, progress)`, `history(member)`, `clear(user)`. `send` puts the member's grant in the registry, starts their session if they have none, posts the message and follows the turn to its end, reading its items as they come: `progress` gets the events so far each time they grow.
+  - the owner's model as the harness's catalog, and the key as a deployment secret that may go only to the model gateway and the endpoint's host;
+  - the turn's host (`AgentTurnHost`, given by the assistant): its tools (the commands exposed to agents), its gate (the owner's policy), its run hooks before the first tool call, and its instructions (the agent plugins').
+- **`Agents`** (workspace adapter): `status()`, `send(member, text, progress, host)`, `approvals(member)`, `answer(member, id, allow, progress, host)`, `stop(member)`, `history(member)`, `clear(user)`. `send` puts the member's grant in the registry, sets the mode `host.mode` names, starts their session if they have none, posts the message and follows the turn to its end, reading its items as they come: `progress` gets the events so far each time they grow. A turn that waits on an approval asks `host.approve`; answered, the turn goes on. Left unanswered (no page to ask), the approval waits in the harness, even while the runtime sleeps, until `answer` takes it. `stop` cancels the member's running turn.
 - **`GetAgentsStatus`** answers whether the host runs the harness (`available`) and whether the owner has chosen a model (`configured`), with the reason when an agent cannot answer.
 - **`SetProviderKey`** and **`ClearProviderKey`** keep the provider's key in the owner's vault. Only the owner runs them (admin).
 - **Settings** (group "Agents' model"): `provider` (`anthropic` or `openai`), `endpoint` (the provider's base URL) and `model`. They are read from the owner's own settings (the user scope) only, so an editor of the runtime never chooses where the owner's key goes.
@@ -53,7 +54,7 @@ Gives an application's members a real agent: statewalker-ai's agent harness (Flu
 
 - The runtime's `Settings` and `Vault`; `@statewalker/system.files` (`ProjectFiles`) for the projects' files. Without a project, a member's session runs in a scratch project held in memory.
 - `@statewalker/ai-host-do` (statewalker-ai's harness; it pins `@flue/runtime` 2.3.0 and `@earendil-works/pi-ai` ~1.4.0, and so does this package) and `@statewalker/core.access` (`asAgent`, to narrow the member's token for their agent).
-- A host that runs the application's Worker and binds fragments' Durable Object classes: CellB on Node. On plain Node, `GetAgentsStatus` says "unavailable" and every send does. workerd and Cloudflare come with statewalker/statewalker-root#941.
+- A host that runs the application's Worker and binds fragments' Durable Object classes: CellB on Node. On plain Node, `GetAgentsStatus` says "unavailable" and every send does. workerd and Cloudflare come with statewalker/statewalker-root#942.
 - The Worker and the harness's objects share one realm (CellB on Node runs them in one). The registry the runtime fills before a turn lives there; after a restart it is empty until the member's next message.
 
 ## Use
@@ -77,7 +78,7 @@ An application includes it by listing `system.agents` in `Application.fragments`
 
 ## Test
 
-`tests/app/` is the fragment's test application: `system.l10n`, `system.workbench`, `system.files`, this fragment and the assistant. The tests drive it through the edge as alice (the owner) and bob (an editor). Its model is statewalker-ai's scripted model, served by the test over HTTP as an OpenAI-compatible endpoint.
+`tests/app/` is the fragment's test application: `system.l10n`, `system.workbench`, `system.files`, this fragment and the assistant, and the same with a probe fragment. The tests drive it through the edge as alice (the owner) and bob (an editor). Its model is statewalker-ai's scripted model, served by the test over HTTP as an OpenAI-compatible endpoint.
 
 - `tests/agents.test.ts`, on CellB on Node:
   - an editor's settings don't choose the model, and nothing reaches the endpoint they name;
@@ -88,6 +89,13 @@ An application includes it by listing `system.agents` in `Application.fragments`
   - each member's sessions are their own;
   - a new session starts the history again.
 - `tests/agents.test.ts`, on plain Node: the status and a send say "unavailable".
+- `tests/tools.test.ts`, on CellB on Node, with the probe fragment (`tests/app/probe`: commands at each level, a run hook, an agent plugin, a view's context):
+  - a read command runs as the member's agent, after the run hook, and the agent answers with its result; a turn without a tool call runs no hook;
+  - the probe plugin's instructions reach the model (and not in the application without the probe);
+  - an admin command is blocked by the default policy; a write asks in a dialog that only the turn's member sees, and runs once when allowed, not when denied;
+  - get-context returns what the open Chat view describes; ask-user's question reaches the member and her answer continues the turn;
+  - stop ends a running turn;
+  - with no page to ask, a write's approval waits through two restarts of the runtime; another member cannot answer it, and the member's answer runs it once.
 
 `pnpm test`.
 
