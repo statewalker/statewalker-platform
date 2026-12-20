@@ -7,7 +7,8 @@ import type { Kv, Principal, ServerContext } from "@statewalker/core.kernel";
 import type { Act } from "@statewalker/fsm.process";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { expect, test } from "vitest";
-import { grants, ownRunsOnly } from "../src/engine.js";
+import { engineOf, grants, HOST, ownRunsOnly } from "../src/engine.js";
+import { LIBRARIES } from "../src/library/index.js";
 import { server } from "../src/server.js";
 
 test("levels map onto the engine's acts: read reads, write starts, answers and cancels its own, admin all", () => {
@@ -423,6 +424,23 @@ test("a library set switches while a run is live in its own instance, which keep
   // the live run's own engine runs the set it started with: it is answered and ends
   expect(await call("answer", alice, run.run, "approved", true)).toMatchObject({
     status: "completed",
+  });
+}, 30_000);
+
+test("a new run never takes the id of a run the main instance holds (imported, or started before runs had instances)", async () => {
+  const { call, disk: d } = instance();
+  await call("processes", bob);
+  const host = await engineOf(d.awake as ServerContext);
+  const greet = LIBRARIES.apps.BUNDLES.find((b) => b.manifest.name === "greet")?.manifest.hash;
+  await host.api.start(HOST, { process: greet as string, runId: "r0001" });
+  // the next instance over the same storage numbers past it
+  evict(d);
+  const again = instance(d).call;
+  const started = await again("start", bob, "greet", {});
+  expect(started.run).toBe("r0002");
+  expect((await again("runs", bob)).map((r) => r.run).sort()).toEqual(["r0001", "r0002"]);
+  expect(await again("run", bob, "r0001")).toMatchObject({
+    run: { run: "r0001", process: "greet" },
   });
 }, 30_000);
 

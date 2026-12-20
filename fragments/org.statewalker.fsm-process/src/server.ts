@@ -671,6 +671,8 @@ export const server = defineServer({
         await files.write(`/bundles/${hash}/${path}`, [bytes]);
     const unbundle = webrunVcs({ reflog: false }).unbundle;
     if (!unbundle) throw new Error("the vcs layer cannot read bundles");
+    host.held.add(fixture.run);
+    for (const sc of fixture.scenarios) host.held.add(sc.id);
     await unbundle(files, runFolder(fixture.run), [checked.repository], []);
     await files.write(`/${runIndexPath(fixture.run)}`, [checked.index]);
     for (const s of fixture.scenarios)

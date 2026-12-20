@@ -154,8 +154,12 @@ export interface EngineHost {
   settle(run: string): Promise<void>;
   /** The alarm came: the due timers fire. */
   wake(): Promise<void>;
-  /** The id of the next run (`r0001`, …). */
+  /** The id of the next run (`r0001`, …), never one of `held`. */
   nextRun(): string;
+  /** The runs this instance's own store holds (an imported run and its scenarios, a run started
+   * before runs had instances of their own): a new run never takes their ids
+   * (statewalker-root#793). */
+  held: Set<string>;
   /** The library set it runs. */
   library: LibrarySet;
   /** The debuggers of this engine (#786): each member's Debug session per target, while the
@@ -284,6 +288,7 @@ async function makeHost(ctx: ServerContext): Promise<EngineHost> {
     bundles: Promise.resolve(LIBRARIES[library].BUNDLES),
   });
   api = hosted.api;
+  const held = new Set((await hosted.api.runs(HOST)).map((r) => r.run));
   // a run rests when it ended, or nothing is at work on it and it waits: for a person, a timer,
   // its data, or (paused by a debugger) with a proposal held
   const rests = (run: string) => {
@@ -325,10 +330,14 @@ async function makeHost(ctx: ServerContext): Promise<EngineHost> {
     },
     debuggers: new Map(),
     library,
+    held,
     nextRun() {
-      const seq = (kv.get<number>("seq") ?? 0) + 1;
-      kv.put("seq", seq);
-      return `r${String(seq).padStart(4, "0")}`;
+      for (;;) {
+        const seq = (kv.get<number>("seq") ?? 0) + 1;
+        kv.put("seq", seq);
+        const run = `r${String(seq).padStart(4, "0")}`;
+        if (!held.has(run)) return run;
+      }
     },
   };
 }
