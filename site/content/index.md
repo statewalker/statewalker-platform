@@ -1,9 +1,9 @@
 ---
-title: Applications composed from fragments, where the work already is
-description: "The StateWalker Platform composes applications at run time from fragments that work together, for people and AI agents alike, on Durable Objects: the same code in a browser tab, on a server, in a mesh of peers and in the cloud."
-agentSummary: "The StateWalker Platform composes applications at run time from fragments: small packages, each with its commands, views and storage, that share one app runtime. A command is written once and serves people (a view), programs (the JSON API) and AI agents (MCP). It runs on Durable Objects, the same code in a browser tab (CellB), on a server (Node, CellB or workerd), in an HTTPeers mesh of peers and in the cloud (Cloudflare or self-hosted workerd). Start with Why, Architecture, Runs everywhere and Elements."
+title: "One isomorphic environment for rich applications: features come to your context"
+description: "The StateWalker Platform is an isomorphic execution environment for rich applications. Features arrive as fragments into the workspace where your context already is, for people and AI agents alike, on isolated Durable Objects that scale: the same code in a browser tab, on a server, in a mesh of peers and in the cloud."
+agentSummary: "The StateWalker Platform is an isomorphic execution environment for rich applications: the same code runs in a browser tab (CellB), on a server (Node, Bun, CellB or workerd), in an HTTPeers mesh of peers and in the cloud (Cloudflare or self-hosted workerd). Features come to the context: an application is a list of fragments, small packages loaded at run time into one workspace (the app runtime) that holds the projects, files, data and members, so people and AI agents never move their context from one application to another. A command is written once and serves people (a view), programs (the JSON API) and AI agents (MCP) under the same access. Each fragment keeps its data in a Durable Object of its own: isolated, asleep when idle, spread over machines. Start with The parts and how they talk, Why, Architecture, Runs everywhere and Elements."
 kind: landing
-tagline: "An application on the StateWalker Platform is a list of <strong>fragments</strong>: small features, each with its commands, its views and its storage. The platform loads them at run time, joins them, and runs them on Durable Objects, in a browser tab, on a server, in a mesh of peers or in the cloud."
+tagline: "The StateWalker Platform is an isomorphic execution environment for rich applications: the same code runs in a browser tab, on a server, in a mesh of peers and in the cloud. Features arrive as <strong>fragments</strong> in the workspace where your projects, files and people already are, so neither people nor AI agents move their context from one application to another."
 cta: { text: Why fragments, link: /why/ }
 links:
   - { text: How it fits together, link: /parts/ }
@@ -11,26 +11,26 @@ links:
   - { text: GitHub, link: "https://github.com/statewalker/statewalker-platform" }
 ---
 
-<p class="swp-eyebrow">How it fits together</p>
+<p class="swp-eyebrow">Why it is built this way</p>
 
-## The parts and how they talk
+## Features come to your context
 
-Every fragment is built from the same parts. Its **server part**, a Durable Object or a facet,
-keeps its data and caches. Its **adapters** are thin typed gateways to that data in the app
-runtime. Its **views** hold the state of the user interface and serve it as A2UI to every page and
-agent, and its **commands** are one API for people, agents, MCP and programs. Views and commands
-use only adapters, and long work runs as **Workflows** the server part starts.
+Most work today is split across applications, and people (and now AI agents) carry their files,
+data and decisions from one to the next. Here it goes the other way: the workspace holds the
+context, and features join it as fragments. Each fragment brings its views for people and its
+commands for agents, and keeps its data apart from the others.
 
-![The parts of a StateWalker application and how they talk: clients reach the edge, then the app runtime, whose view objects and commands use adapters, which call the fragment's server part; the server part reaches its keyed instances and starts Workflows](../../docs/diagrams/overview.svg)
+![What the platform gives: people and AI agents work in one workspace on one context; fragments are added to it at run time; each keeps its data in a Durable Object of its own; the same code runs in a browser tab, on a server, in a mesh of peers and on Cloudflare](../../docs/diagrams/benefits.svg)
 
 <div class="swp-cards">
-<div class="swp-card"><p class="swp-card-title">Server part</p><p>A Durable Object (or a facet) per runtime and fragment: SQLite, key-value, caches, an alarm, keyed instances that spread over machines. Reached only through its own fragment's adapters.</p></div>
-<div class="swp-card"><p class="swp-card-title">Adapters</p><p>Typed and mostly stateless, found by token on the workspace, a project or a resource. They carry the caller to the server part and announce typed changes.</p></div>
-<div class="swp-card"><p class="swp-card-title">Views and commands</p><p>View objects hold the runtime UI state and send it as A2UI; commands serve a button, a menu, an agent and MCP alike. Both use adapters only.</p></div>
-<div class="swp-card"><p class="swp-card-title">Workflows</p><p>Durable steps run by the host's engine: started by the server part as a member's job, calling back into it, resumed after a restart.</p></div>
+<div class="swp-card"><p class="swp-card-title">Your context stays</p><p>Projects, files, data and members live in one workspace. Notes, a wiki, a build, a chat or your own fragment come to them, at run time, without an export or an import.</p></div>
+<div class="swp-card"><p class="swp-card-title">People and AI, one surface</p><p>A command written once is a button for people, a tool for an AI agent and an MCP call, under the same access. An agent never gets more than the person it acts for.</p></div>
+<div class="swp-card"><p class="swp-card-title">Isolated by design</p><p>Each fragment keeps its data in a Durable Object of its own, per user and application, reached only through its typed adapters. One fragment can't read another's storage.</p></div>
+<div class="swp-card"><p class="swp-card-title">Scales object by object</p><p>Every runtime, fragment and run is an object that sleeps when idle and wakes on the next call, so the work spreads over machines instead of piling on one server.</p></div>
+<div class="swp-card"><p class="swp-card-title">Isomorphic</p><p>The same code runs in a browser tab, on a server (Node, Bun, workerd), in a mesh of peers and on Cloudflare. Each application's scenario runs on the hosts it targets.</p></div>
 </div>
 
-<p><a href="/parts/">The parts and how they talk, in detail, with every diagram →</a></p>
+<p><a href="/parts/">How the parts work: server parts, adapters, views, commands and Workflows, with the detailed diagrams →</a></p>
 
 <p class="swp-eyebrow">A fragment, as it is on main</p>
 

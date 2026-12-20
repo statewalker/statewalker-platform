@@ -534,4 +534,118 @@ svg(
   ].join(""),
 );
 
+// ---- 5. the home page: what the architecture gives its users ------------------------------------
+
+{
+  const chip = (x, y, w, label, dashed = false) =>
+    `<rect x="${x}" y="${y}" width="${w}" height="30" rx="15" fill="${KINDS.adapter.fill}" stroke="${KINDS.adapter.stroke}" stroke-width="1.4"${dashed ? ' stroke-dasharray="5 4"' : ""}/>` +
+    line(x + w / 2, y + 20, label, {
+      size: 12.5,
+      weight: 600,
+      fill: KINDS.adapter.label,
+      anchor: "middle",
+    });
+  const pill = (y, title, sub, toX, toY) =>
+    `<path d="M776 ${y + 26} L${toX} ${toY}" fill="none" stroke="#9aa3af" stroke-width="1.2" stroke-dasharray="3 3"/>` +
+    `<rect x="776" y="${y}" width="168" height="52" rx="12" fill="#1f2430"/>` +
+    line(790, y + 21, title, { size: 13, weight: 700, fill: "#ffffff" }) +
+    line(790, y + 40, sub, { size: 11.5, fill: "#d1d5db" });
+  const store = (x, label) =>
+    `<rect x="${x}" y="398" width="96" height="40" rx="8" fill="${KINDS.server.fill}" stroke="${KINDS.server.stroke}" stroke-width="1.4"/>` +
+    line(x + 48, 423, label, { size: 12, weight: 600, fill: KINDS.server.label, anchor: "middle" });
+  const host = (x, w, label) =>
+    `<rect x="${x}" y="508" width="${w}" height="34" rx="17" fill="${KINDS.edge.fill}" stroke="${KINDS.edge.stroke}" stroke-width="1.3"/>` +
+    line(x + w / 2, 530, label, {
+      size: 12.5,
+      weight: 600,
+      fill: KINDS.edge.label,
+      anchor: "middle",
+    });
+  svg(
+    "benefits",
+    960,
+    566,
+    "What the platform gives: features come to your context, for people and AI agents, on isolated objects that scale, with the same code everywhere",
+    "People in a browser tab and AI agents through MCP work in one workspace, the app runtime, on one context: projects, files, data and members. Fragments such as notes, files, wiki, build, chat and jobs, or your own, are loaded into that workspace at run time, so the features come to the context instead of the context moving between applications. Each fragment keeps its data in a Durable Object of its own, which isolates it, sleeps when idle and spreads over machines. The same code runs in a browser tab, on a server, in a mesh of peers and on Cloudflare.",
+    [
+      // people and agents
+      box(220, 22, 240, 62, "client", "People", ["views in a browser tab"]),
+      box(500, 22, 240, 62, "client", "AI agents · MCP", ["the same commands and access"]),
+      arrow([
+        [340, 84],
+        [340, 126],
+      ]),
+      arrow([
+        [620, 84],
+        [620, 126],
+      ]),
+      // fragments coming in
+      `<rect x="16" y="150" width="162" height="190" rx="12" fill="#ffffff" stroke="${KINDS.adapter.stroke}" stroke-width="1.4" stroke-dasharray="6 4"/>`,
+      line(97, 174, "Fragments", {
+        size: 14,
+        weight: 700,
+        fill: KINDS.adapter.label,
+        anchor: "middle",
+      }),
+      line(97, 192, "small features", { size: 11.5, fill: MUTED, anchor: "middle" }),
+      chip(36, 204, 122, "Git"),
+      chip(36, 242, 122, "Planner"),
+      chip(36, 280, 122, "your own", true),
+      arrow([
+        [178, 245],
+        [218, 245],
+      ]),
+      line(97, 362, "added at run time", { size: 11.5, fill: MUTED, anchor: "middle" }),
+      // the workspace
+      `<rect x="220" y="126" width="520" height="220" rx="14" fill="${KINDS.runtime.fill}" stroke="${KINDS.runtime.stroke}" stroke-width="1.5"/>`,
+      line(236, 150, "Your workspace", { size: 14.5, weight: 700, fill: KINDS.runtime.label }),
+      line(236, 168, "one app runtime per user and application", { size: 11.5, fill: MUTED }),
+      `<rect x="372" y="186" width="216" height="92" rx="12" fill="#ffffff" stroke="${KINDS.contract.stroke}" stroke-width="1.5"/>`,
+      line(480, 216, "Your context", { size: 15, weight: 700, fill: INK, anchor: "middle" }),
+      line(480, 238, "projects · files · data", { size: 12, fill: MUTED, anchor: "middle" }),
+      line(480, 256, "members · settings", { size: 12, fill: MUTED, anchor: "middle" }),
+      chip(240, 190, 112, "Notes"),
+      chip(240, 232, 112, "Files"),
+      chip(608, 190, 112, "Wiki"),
+      chip(608, 232, 112, "Build"),
+      chip(300, 296, 112, "Chat"),
+      chip(424, 296, 112, "Jobs"),
+      chip(548, 296, 112, "Processes"),
+      // storage
+      arrow([
+        [480, 346],
+        [480, 380],
+      ]),
+
+      store(232, "Notes"),
+      store(338, "Files"),
+      store(444, "Wiki"),
+      store(550, "Build"),
+      store(656, "Run ×N"),
+      line(
+        480,
+        460,
+        "each fragment's data in a Durable Object of its own: isolated, asleep when idle",
+        {
+          size: 11.5,
+          fill: MUTED,
+          anchor: "middle",
+        },
+      ),
+      // hosts
+      line(480, 494, "the same code runs on", { size: 11.5, fill: MUTED, anchor: "middle" }),
+      host(222, 112, "Browser tab"),
+      host(344, 152, "Server (Node, Bun)"),
+      host(506, 110, "Peer mesh"),
+      host(626, 114, "Cloudflare"),
+      // benefits
+      pill(28, "People and AI", "one command, one access", 740, 53),
+      pill(204, "Context stays", "features come to it", 740, 230),
+      pill(330, "Isolation", "own storage, own trust", 752, 418),
+      pill(394, "Scales by object", "spreads, sleeps when idle", 752, 430),
+      pill(500, "Isomorphic", "one code, every host", 740, 525),
+    ].join(""),
+  );
+}
+
 console.log(`diagrams written to ${out}`);
