@@ -807,6 +807,12 @@ export class RuntimeCell {
       void this.#hub?.then((hub) => hub.resourceChanged(uri));
       for (const send of this.#events.keys()) send({ type: "resource-changed", uri });
     });
+    // typed changes (changeToken): the hub reloads the objects whose types declare them; a hub
+    // not reopened since the wake has nothing to reload (it loads everything when it reopens)
+    workspace.onPublish((change, payload) => {
+      if (this.#active?.workspace !== workspace) return;
+      void this.#hub?.then((hub) => hub.changed(change, payload));
+    });
     return { registry, workspace, listeners, answers, starts, stops: [] };
   }
 

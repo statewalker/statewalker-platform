@@ -16,7 +16,7 @@
 import { Adaptable } from "./adaptable.js";
 import type { Registry } from "./registry.js";
 import type { DeclaredProject, ProjectData, ProjectManifest } from "./storage.js";
-import type { View, ViewContext, ViewToken } from "./tokens.js";
+import type { ChangeToken, View, ViewContext, ViewToken } from "./tokens.js";
 
 /** A mount as the runtime configuration stores it: where a storage attaches to the one composite
  * file system (ADR projects-natures-builders-and-history 2). Fragments read their own options
@@ -143,6 +143,7 @@ export class Workspace extends Adaptable {
   #mounts = new Map<string, Mount>();
   #versions = new Map<string, number>();
   #listeners = new Set<(uri: string) => void>();
+  #published = new Set<(change: string, payload: unknown) => void>();
 
   constructor(o: {
     id: string;
@@ -314,6 +315,18 @@ export class Workspace extends Adaptable {
   onChange(listener: (uri: string) => void): () => void {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
+  }
+
+  /** Announces a typed change (`changeToken`): the view types that declare it (`ViewType.on`)
+   * reload their open objects. The payload is cloned for each listener. */
+  publish<T>(token: ChangeToken<T>, payload: T): void {
+    for (const l of this.#published) l(token.id, structuredClone(payload));
+  }
+
+  /** Hears every typed change published here; returns what stops it. */
+  onPublish(listener: (change: string, payload: unknown) => void): () => void {
+    this.#published.add(listener);
+    return () => this.#published.delete(listener);
   }
 }
 

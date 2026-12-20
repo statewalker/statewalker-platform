@@ -5,21 +5,23 @@
 
 import { viewType } from "@statewalker/core.kernel";
 import { act, bind, column, field, row, text } from "@statewalker/core.kernel/a2ui";
-import { Greet, GreetLater, HELLO_TYPE } from "./api.js";
+import { Greet, Greeter, GreetingsChanged, GreetLater, HELLO_TYPE } from "./api.js";
 import { textsOf } from "./commands.js";
-import type { Link } from "./server.js";
 
 /** How long the view's Greet later waits, in seconds. */
 const LATER = 10;
 
-export const views = (f: Link) => [
+export const views = () => [
   viewType({
     type: HELLO_TYPE,
     fields: ["name"],
     data: ["title", "labels", "message", "count"],
+    // the greetings changed, wherever from (a command, an agent, a Workflow): read them again.
+    // Declared, not subscribed: nothing to undo when the view closes or the runtime sleeps.
+    on: [GreetingsChanged.when()],
     async load(object, { workspace }) {
       const t = await textsOf(workspace);
-      const { count } = await f.server.greetings();
+      const { count } = await workspace.require(Greeter).greetings();
       object.data.title = t("view.title", "Hello");
       object.data.labels = {
         name: t("view.name", "Your name"),

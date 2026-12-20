@@ -5,6 +5,7 @@ import { L10n } from "@statewalker/system.l10n/api";
 import {
   CountGreetings,
   Greet,
+  Greeter,
   GreetingJob,
   GreetLater,
   HELLO_TYPE,
@@ -28,16 +29,18 @@ export const commands = (f: Link) => [
         throw new Error(
           t("error.name", "A name of 1 to {max} characters", { max: String(MAX_NAME) }),
         );
-      const count = await f.server.greet(who);
+      // through the adapter, which announces the change: the view reloads by itself
+      const count = await scope.workspace.require(Greeter).greet(who);
       const greeting = String((await f.setting(scope.workspace, "greeting")) ?? "Hello");
-      // the view, if open, shows the new count
-      const views = scope.workspace.require(Views);
-      if ((await views.list()).includes(HELLO_VIEW)) void views.reload(HELLO_VIEW).catch(() => {});
       return { message: `${greeting}, ${who}!`, count };
     },
     "Greet",
   ),
-  command(CountGreetings, async () => f.server.greetings(), "Greetings"),
+  command(
+    CountGreetings,
+    async (scope) => scope.workspace.require(Greeter).greetings(),
+    "Greetings",
+  ),
   // a greeting later, as a job: its Workflow (workflow.ts) greets once after the wait
   command(
     GreetLater,

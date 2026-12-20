@@ -111,6 +111,10 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
   /** The live connections under each client id, authenticated or not: its connection views go
    * with the last one. */
   readonly #clients = new Map<string, Set<object>>();
+  /** The fragments' view types, looked up live. */
+  readonly #types: (type: string) => ViewType | undefined;
+  /** Objects a typed change reloads at the end of this turn: one reload however many changes. */
+  #pending: Set<string> | undefined;
 
   constructor(types: (type: string) => ViewType | undefined, scope: CommandScope) {
     const readOnly = new Set<string>();
@@ -128,6 +132,7 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
     });
     this.#readOnly = readOnly;
     this.#tokens = tokens;
+    this.#types = types;
     // A member's view reaches only that member (and the runtime's own connections): it is never
     // sent to another member, and their writes and actions on it are refused as for a view that
     // does not exist (webrun-views' `canSee`; DeclarativeViews takes no option for it).
@@ -176,6 +181,41 @@ export class RuntimeViews extends DeclarativeViews<CommandScope> {
 
   list(): string[] {
     return this.hub.list().map((o) => o.id);
+  }
+
+  /** A typed change was published (`Workspace.publish`): every open object whose type declares it
+   * (`ViewType.on`, its `test` passing for that object) reloads, once per turn however many
+   * changes came. A test that throws counts as "not interested". Returns the ids it scheduled. */
+  changed(change: string, payload: unknown): string[] {
+    const hit: string[] = [];
+    for (const { id, type } of this.hub.list()) {
+      const watches = this.#types(type)?.on?.filter((w) => w.change === change);
+      if (!watches?.length) continue;
+      const view = this.get(id);
+      if (!view) continue;
+      const wants = watches.some((w) => {
+        try {
+          return !w.test || w.test(view, payload);
+        } catch {
+          return false;
+        }
+      });
+      if (wants) hit.push(id);
+    }
+    if (!hit.length) return hit;
+    if (!this.#pending) {
+      const pending = new Set<string>();
+      this.#pending = pending;
+      queueMicrotask(() => {
+        this.#pending = undefined;
+        for (const id of pending)
+          this.reload(id).catch(() => {
+            // closed meanwhile
+          });
+      });
+    }
+    for (const id of hit) this.#pending.add(id);
+    return hit;
   }
 
   #forget(client: string, connection: object) {

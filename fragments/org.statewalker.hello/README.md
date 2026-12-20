@@ -23,6 +23,12 @@ A starting point for a new fragment: a Hello view that greets the name typed int
 
 - View: Hello (`show`)
 
+**Adapters and resource views**
+
+| Adapter | On | For | View |
+| --- | --- | --- | --- |
+| `org.statewalker.hello/greeter` | workspace | any |  |
+
 **Settings**
 
 | Setting | Default | In the settings dialog |

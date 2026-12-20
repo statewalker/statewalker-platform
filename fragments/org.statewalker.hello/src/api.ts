@@ -2,7 +2,7 @@
 // fragment, statewalker/statewalker-root#763). Copy it to start a fragment: every key is built from
 // `ID`, `<id>/<local>` in kebab-case.
 
-import { commandToken, type JsonSchema } from "@statewalker/core.kernel";
+import { adapterToken, changeToken, commandToken, type JsonSchema } from "@statewalker/core.kernel";
 
 export const ID = "org.statewalker.hello";
 
@@ -88,3 +88,18 @@ export const ShowHello = commandToken<Record<string, never>, { surfaceId: string
 /** The Hello view's object (one per runtime) and its type. */
 export const HELLO_VIEW = "hello";
 export const HELLO_TYPE = `${ID}/hello`;
+
+/** The greetings as other fragments and the Hello view reach them: the only part of the runtime
+ * half that knows the server half. Every change it makes, or hears of, it announces as
+ * `GreetingsChanged`. */
+export interface GreeterApi {
+  greetings(): Promise<Greetings>;
+  /** Counts a greeting of `name`; the new count. */
+  greet(name: string): Promise<number>;
+}
+export const Greeter = adapterToken<GreeterApi>(`${ID}/greeter`);
+
+/** The greetings changed: a greeting counted, by a command or by a greeting later's Workflow. */
+export const GreetingsChanged = changeToken<{ count: number; last: string }>(
+  `${ID}/greetings-changed`,
+);

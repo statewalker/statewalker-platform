@@ -12,15 +12,27 @@ const greetLater = (workflows: Readonly<Record<string, Workflow>> | undefined) =
   return workflow as Workflow<GreetLaterParams>;
 };
 
+/** The event the server half sends when it counted a greeting: the runtime half announces it as
+ * `GreetingsChanged`. It knows nothing of views. */
+export const GREETED = "greeted";
+export interface Greeted {
+  type: typeof GREETED;
+  count: number;
+  last: string;
+}
+
 export const server = defineServer({
   greetings: ({ kv }): Greetings => ({
     count: kv.get<number>("count") ?? 0,
     last: kv.get<string>("last") ?? null,
   }),
-  greet: ({ kv }, name: string): number => {
+  greet: ({ kv, emit }, name: string): number => {
     const count = (kv.get<number>("count") ?? 0) + 1;
     kv.put("count", count);
     kv.put("last", name);
+    // the runtime half hears it (adapters.ts `relayChanges`): a Workflow's greeting has no caller
+    // in the runtime to announce it
+    emit({ type: GREETED, count, last: name } satisfies Greeted);
     return count;
   },
   /** Starts a greeting later (workflow.ts) as a job of the caller's (`ctx.jobs`): its id. */

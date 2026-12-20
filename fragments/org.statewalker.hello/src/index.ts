@@ -4,6 +4,7 @@
 
 import { defineFragment, setting, settingsGroup, Views } from "@statewalker/core.kernel";
 import { L10n } from "@statewalker/system.l10n/api";
+import { adapters, relayChanges } from "./adapters.js";
 import { ID } from "./api.js";
 import { commands, menus } from "./commands.js";
 import { type Settings, server } from "./server.js";
@@ -24,7 +25,8 @@ export default defineFragment({
   // its Workflow, a greeting later as a job (statewalker/statewalker-root#879): ctx.workflows
   bindings: { workflows: [{ name: "greet-later", class: GreetLaterFlow }] },
   contributes: (f) => [
-    ...views(f),
+    ...adapters(f),
+    ...views(),
     ...commands(f),
     ...menus(),
     settingsGroup({ id: `${ID}/hello`, title: "Hello", order: 30 }),
@@ -36,4 +38,6 @@ export default defineFragment({
       type: "string",
     }),
   ],
+  // the server half's own changes (a greeting later) reach the views as GreetingsChanged
+  start: (scope, f) => relayChanges(scope.workspace, f),
 });

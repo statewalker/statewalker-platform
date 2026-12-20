@@ -10,6 +10,7 @@
 // shared-adapters; the phantom type of the walkthrough.
 
 import type { JsonSchema } from "./json-schema.js";
+import type { View as ViewCopy } from "./views.js";
 
 /** Phantom fields: never set, only read by the compiler. */
 declare const ADAPTER: unique symbol;
@@ -59,6 +60,32 @@ export interface ViewToken<R> {
 export type Token = AdapterToken<unknown> | CommandToken<unknown, unknown> | ViewToken<unknown>;
 
 export const adapterToken = <T>(id: string): AdapterToken<T> => ({ kind: "adapter", id });
+
+/** A typed change a fragment announces on the workspace (`Workspace.publish`), usually from the
+ * adapter that made it: "the greetings changed", with what changed as `T`. Views declare which
+ * changes reload them (`ViewType.on`, `when`); nothing subscribes, so nothing is cleaned up when a
+ * view closes, a fragment goes or the runtime sleeps. `T` must be cloneable. */
+export interface ChangeToken<T> {
+  readonly kind: "change";
+  readonly id: string;
+  /** A view's interest in this change: every one, or those `test` accepts for that view. */
+  when(test?: (view: ViewCopy, change: T) => boolean): ChangeWatch;
+}
+
+/** What a view type declares it reloads on (`ViewType.on`). */
+export interface ChangeWatch {
+  readonly change: string;
+  readonly test?: (view: ViewCopy, change: unknown) => boolean;
+}
+
+export const changeToken = <T = Record<string, never>>(id: string): ChangeToken<T> => ({
+  kind: "change",
+  id,
+  when: (test) => ({
+    change: id,
+    ...(test ? { test: test as (view: ViewCopy, change: unknown) => boolean } : {}),
+  }),
+});
 
 export type CommandAccess = "read" | "write" | "admin";
 

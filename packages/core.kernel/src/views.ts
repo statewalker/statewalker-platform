@@ -12,6 +12,7 @@ import type {
   ViewCopy,
 } from "@statewalker/webrun-views/declarative";
 import type { CommandScope } from "./fragment.js";
+import type { ChangeWatch } from "./tokens.js";
 
 export type { ViewRef } from "@statewalker/webrun-views/declarative";
 /** A connection view: one connection's state of a shared view (the explorer's window of rows),
@@ -31,4 +32,7 @@ export type ActionContext = Omit<DeclarativeActionContext<CommandScope>, "contex
  * (only the app writes them), `load`, `components`, `actions`, `watches`, `autosave`. */
 export type ViewType = Omit<DeclarativeType<CommandScope>, "actions"> & {
   actions?: Readonly<Record<string, (context: ActionContext) => Promise<void>>>;
+  /** The typed changes (`changeToken(...).when(...)`) that reload this type's open objects. The
+   * hub holds the one subscription: a view never subscribes nor cleans up. */
+  on?: readonly ChangeWatch[];
 };
