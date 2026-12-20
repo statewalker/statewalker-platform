@@ -17,6 +17,11 @@ host's catalog here and brought in at run time. The findings are in statewalker-
   - `build-vendor.mjs`: the shared packages as a Worker Loader modules map, named by specifier.
   - `supervisor.mjs`: the app runtime's Worker as supervisors over facets, holding no fragment code.
   - `run.mjs`: the scenario on workerd, or `HOST=cellb` for CellB on Node.
+- `facets/`: each fragment in a facet of its own, the runtime routing proxies (Mikhail's model,
+  2026-12-20). `fragments.mjs` holds the real markdown adapters over a files fragment, written once.
+  `facet-host.mjs` places them in the runtime's facet or in their own, and checks `requires` and the
+  principal. `supervisor.mjs` and `run.mjs` run the benchmark, the access probes and the CPU check
+  (`HOST=cellb` for CellB).
 - `browser/run.mjs`: the client half loaded by URL in a page whose import map shares the kernel.
 - `results/`: the runs the research note quotes.
 
@@ -30,6 +35,8 @@ node workerd/run.mjs         # workerd: supervisors + facets
 HOST=cellb node workerd/run.mjs
 ./workerd/probe.sh           # the facet questions alone
 node browser/run.mjs         # the client half in Chromium
+node facets/run.mjs          # facet per fragment: latency, access probes, parallelism
+HOST=cellb node facets/run.mjs
 ```
 
 ## Test
