@@ -38,7 +38,7 @@ type Model = NonNullable<Awaited<ReturnType<typeof ownerModel>>>;
 export const isProvider = (p: string): p is ProviderKind => Object.hasOwn(PROVIDERS, p);
 
 /** The harness's secret holding the owner's key. */
-const SECRET = "SYSTEM_AGENTS_MODEL_KEY";
+export const SECRET = "SYSTEM_AGENTS_MODEL_KEY";
 /** The agent a member's turns run as, in their token's narrowing. */
 const AGENT = ID;
 /** The project a session is in when the runtime has none (a chat with no files). */
@@ -73,6 +73,18 @@ export async function ownerModel(workspace: Workspace) {
     return undefined;
   }
   return { provider, api: kind.api, endpoint, model, host };
+}
+
+/** Whether the owner's vault holds the provider's key (its value is not read). */
+export async function hasOwnerKey(workspace: Workspace): Promise<boolean> {
+  return (await workspace.require(Vault).keys()).includes(VAULT_KEY);
+}
+
+/** The provider's key from the owner's vault, when it is there and a page can open it. */
+export async function ownerKey(workspace: Workspace): Promise<string | undefined> {
+  if (!(await hasOwnerKey(workspace))) return undefined;
+  const filled = await workspace.require(Vault).fill(vaultRef(VAULT_KEY));
+  return typeof filled === "string" && filled && !isVaultRef(filled) ? filled : undefined;
 }
 
 /** The turn statuses that are still going. */
@@ -133,11 +145,7 @@ export function agents(workspace: Workspace, f: Link): AgentsApi {
   async function grant(member: AgentMember, model?: Model, turn?: AgentTurnHost) {
     let key = "";
     if (model) {
-      const vault = workspace.require(Vault);
-      if ((await vault.keys()).includes(VAULT_KEY)) {
-        const filled = await vault.fill(vaultRef(VAULT_KEY));
-        if (typeof filled === "string" && !isVaultRef(filled)) key = filled;
-      }
+      key = (await ownerKey(workspace)) ?? "";
       if (!key) throw new Error("The owner has not set the model provider's key");
     }
     const agent = asAgent(member.caller, AGENT);

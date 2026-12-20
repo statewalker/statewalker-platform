@@ -45,8 +45,8 @@ open chat doesn't bring it to the front.
   one, else Playwright's (`pnpm exec playwright-core install chromium`); `CHROME=/path` picks another.
 - No model key: on every host but plain Node, once the owner sets `system.agents`' model and key,
   a chat runs on statewalker-ai's harness. Without a provider, a chat runs on the fake model and a wiki's answer quotes the
-  sections found. With the user's provider (`org.statewalker.model-proxy`'s endpoint setting and
-  key), the answer is the model's.
+  sections found. Once the owner sets `system.agents`' model and key, the wiki's answer is that
+  model's, on every host.
 
 ## Use
 
@@ -74,8 +74,9 @@ The page's runtime is `alice/chat`.
 - `tests/wiki.test.ts`: every top-level folder is a wiki, indexed when searched and following its
   files; search is an agent's and MCP's read, answering only what the caller may read; the wiki
   viewer asks, cites, saves and opens a source; the wiki's language sidecar.
-- `tests/wiki-ask.test.ts`: an answer quotes the sections found without a provider, and is the
-  model's with one, keeping only verified citations; answers and reports saved, frozen and kept
+- `tests/wiki-ask.test.ts`: an answer quotes the sections found without a model, and is the
+  owner's model's (system.agents' `Model`, on statewalker-ai's scripted model) once she sets one,
+  keeping only verified citations; answers and reports saved, frozen and kept
   across a sleep; ask is an agent's and MCP's read, saving is not.
 - `tests/build.test.ts`: the build makes the Worker for each host and the page.
 - `tests/agents.test.ts`, on CellB on Node and workerd, and in CI's `apps` matrix on Bun, the page

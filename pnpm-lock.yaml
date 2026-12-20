@@ -139,11 +139,11 @@ catalogs:
       specifier: ^3.54.1-build1
       version: 3.54.1-build1
     '@statewalker/ai-environment':
-      specifier: ^0.5.0
-      version: 0.5.0
+      specifier: ^0.5.1
+      version: 0.5.1
     '@statewalker/ai-host-do':
-      specifier: ^0.7.0
-      version: 0.7.0
+      specifier: ^0.7.1
+      version: 0.7.1
     '@statewalker/db-sqlite-do':
       specifier: ^0.1.4
       version: 0.1.4
@@ -466,7 +466,7 @@ importers:
         version: 3.54.1-build1
       '@statewalker/ai-environment':
         specifier: 'catalog:'
-        version: 0.5.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
+        version: 0.5.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
       '@statewalker/webrun-files-mem':
         specifier: 'catalog:'
         version: 0.12.1
@@ -602,7 +602,7 @@ importers:
         version: 3.54.1-build1
       '@statewalker/ai-environment':
         specifier: 'catalog:'
-        version: 0.5.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
+        version: 0.5.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
       '@statewalker/webrun-files-mem':
         specifier: 'catalog:'
         version: 0.12.1
@@ -768,7 +768,7 @@ importers:
         version: 3.54.1-build1
       '@statewalker/ai-environment':
         specifier: 'catalog:'
-        version: 0.5.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
+        version: 0.5.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
       '@statewalker/core.page.browser':
         specifier: workspace:^
         version: link:../../packages/core.page.browser
@@ -2515,12 +2515,12 @@ importers:
       '@statewalker/core.workbench.view-shadcn':
         specifier: workspace:^
         version: link:../../packages-react/core.workbench.view-shadcn
-      '@statewalker/fragment.model-proxy':
-        specifier: workspace:^
-        version: link:../org.statewalker.model-proxy
       '@statewalker/fsm.process':
         specifier: file:../../vendor/statewalker-fsm/fsm.process-0.0.0-20a95c6.tgz
         version: file:vendor/statewalker-fsm/fsm.process-0.0.0-20a95c6.tgz
+      '@statewalker/system.agents':
+        specifier: workspace:^
+        version: link:../system.agents
       '@statewalker/system.l10n':
         specifier: workspace:^
         version: link:../system.l10n
@@ -2540,6 +2540,9 @@ importers:
       '@sqlite.org/sqlite-wasm':
         specifier: 'catalog:'
         version: 3.54.1-build1
+      '@statewalker/ai-environment':
+        specifier: 'catalog:'
+        version: 0.5.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
       '@statewalker/core.access':
         specifier: workspace:^
         version: link:../../packages/core.access
@@ -2555,6 +2558,9 @@ importers:
       '@statewalker/core.host.workerd':
         specifier: workspace:^
         version: link:../../packages/core.host.workerd
+      '@statewalker/core.page.browser':
+        specifier: workspace:^
+        version: link:../../packages/core.page.browser
       '@statewalker/devkit.app-shell.node':
         specifier: workspace:^
         version: link:../../packages/devkit.app-shell.node
@@ -4002,12 +4008,12 @@ importers:
       '@statewalker/fragment.assistant':
         specifier: workspace:^
         version: link:../org.statewalker.assistant
-      '@statewalker/fragment.model-proxy':
-        specifier: workspace:^
-        version: link:../org.statewalker.model-proxy
       '@statewalker/fragment.search':
         specifier: workspace:^
         version: link:../org.statewalker.search
+      '@statewalker/system.agents':
+        specifier: workspace:^
+        version: link:../system.agents
       '@statewalker/system.files':
         specifier: workspace:^
         version: link:../system.files
@@ -4030,6 +4036,9 @@ importers:
       '@sqlite.org/sqlite-wasm':
         specifier: 'catalog:'
         version: 3.54.1-build1
+      '@statewalker/ai-environment':
+        specifier: 'catalog:'
+        version: 0.5.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
       '@statewalker/core.access':
         specifier: workspace:^
         version: link:../../packages/core.access
@@ -4142,9 +4151,12 @@ importers:
       '@flue/runtime':
         specifier: 'catalog:'
         version: 2.3.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(typescript@7.0.2)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
+      '@statewalker/ai-environment':
+        specifier: 'catalog:'
+        version: 0.5.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
       '@statewalker/ai-host-do':
         specifier: 'catalog:'
-        version: 0.7.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(typescript@7.0.2)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
+        version: 0.7.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(typescript@7.0.2)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
       '@statewalker/core.access':
         specifier: workspace:^
         version: link:../../packages/core.access
@@ -4167,9 +4179,6 @@ importers:
         specifier: 'catalog:'
         version: 0.3.1
     devDependencies:
-      '@statewalker/ai-environment':
-        specifier: 'catalog:'
-        version: 0.5.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
       '@statewalker/core.app-runtime':
         specifier: workspace:^
         version: link:../../packages/core.app-runtime
@@ -8664,36 +8673,36 @@ packages:
     peerDependencies:
       esbuild-wasm: ^0.28.0
 
-  '@statewalker/ai-environment@0.5.0':
-    resolution: {integrity: sha512-Sb9n6RLPhcH4NCygCXU8IrJ6rZS8q642+S7h3U5zdU97opKmSskvDiNF8bFhlhT3DePkisrtt7XuPsoJf9tCCw==}
+  '@statewalker/ai-environment@0.5.1':
+    resolution: {integrity: sha512-pKLuVbgRkselZ84qrCa7xst8MIBk8z3SlLsKrFQ02be6Bu1816EZUKVaydoYjSjkSLZnqB7GbKXPgP6KqVf/Tg==}
     engines: {node: '>=22.13'}
 
-  '@statewalker/ai-flue@0.5.0':
-    resolution: {integrity: sha512-yOO0gTpE/rGu+YHVAt/N7/nog9cB++qk7ZupwMhGgTmFj87zr87p9NwlstFrrQS+uB5NJGIAISzq3807GnV80A==}
+  '@statewalker/ai-flue@0.5.1':
+    resolution: {integrity: sha512-TB9SLIXYe1NPTWJICSqCY4utmH1AG5KkQgirqdUgv/AFk6O1GYUNlhxOW9Dh+tqq/pcT3BqxpiK5LAuduF+KHw==}
     engines: {node: '>=22.13'}
 
-  '@statewalker/ai-host-do@0.7.0':
-    resolution: {integrity: sha512-HofjosJndXYzPfYrkn4e5eaQ9yShGoE/PDmP5YBwIaSBFgUr03CBcH6Ju2nsDLKGxm1dWlCa7UQmCwSoj/0BYQ==}
+  '@statewalker/ai-host-do@0.7.1':
+    resolution: {integrity: sha512-PTy4idmlV5kVGp+KgLbwYCHLu1nYL99kBarcV8K9/SaZnNGiNGqd2l4O0YThfdn/dqfhumyr12y3/58KfYdpyw==}
     engines: {node: '>=22.13'}
 
   '@statewalker/ai-memory@0.3.0':
     resolution: {integrity: sha512-m/yIZcWDaJMckZzQ/U/0KDV+yVDMbOmNjLc0+UxWF8d16ilA+R6mlyYpC9oWnlbbZT5DLxy3V1gMshET1J+ySg==}
     engines: {node: '>=22.13'}
 
-  '@statewalker/ai-openai-compat@0.5.0':
-    resolution: {integrity: sha512-P788TNiuL1TK8VGHdS42oF3wYkxXJ84qOTO/T2Q02Erjuug3OVmEDNLDgFsjSKamEnfQmzg0YAMF/vNDPyGXfw==}
+  '@statewalker/ai-openai-compat@0.5.1':
+    resolution: {integrity: sha512-bDXbUFMnS5cAg5hhKoO78jtlBfDIhbfrPIdgQD4cyXQYiFo45KSWs/pqs8qdChAxM2Ja/MdD9SoCbh595S9DXg==}
     engines: {node: '>=22.13'}
 
-  '@statewalker/ai-sessions@0.5.0':
-    resolution: {integrity: sha512-FXQlBfpjALwjWVm1IJRGo2iPZ8iQq6svJTCKrAHFEYsTwPXzN1MZBsJbXRFx8EQv/5EkQg0XV/iRRLNFA/X9fw==}
+  '@statewalker/ai-sessions@0.5.1':
+    resolution: {integrity: sha512-v84aCwR/S4Yao90+37OgekbTqq1qRoFprfal92lujrz+2/CtzEUymHfh1yUZr9MnylBG8kBbr5XZGQSY/GtLEg==}
     engines: {node: '>=22.13'}
 
-  '@statewalker/ai-uhp-client@0.5.0':
-    resolution: {integrity: sha512-gRl977abV5m9HYqK5Hp1swEnPbz2wDbzJpIKUW5GXkw6GzYbnnkZ+TVFbvPvj7nvCbtibRfBzzc/7gdCjgdNtw==}
+  '@statewalker/ai-uhp-client@0.5.1':
+    resolution: {integrity: sha512-FrUMB9N7nvjyoDHa4JCguVKrgFJvH3MDizJc/CcxkktDljNeMt5QnN3PpzQxKf0kKZYgFxzV4wWESQvp6SsxiQ==}
     engines: {node: '>=22.13'}
 
-  '@statewalker/ai-uhp@0.5.0':
-    resolution: {integrity: sha512-io8CgBJ8nlqt4bMnMf095Y56WntjiB0NN1cUqX0ekHNJzFEIbpDsvHWTjsPzgnh5u5TMT7elUGKPTP0w3uJBxQ==}
+  '@statewalker/ai-uhp@0.5.1':
+    resolution: {integrity: sha512-HvS41TeaOeeiwzun+LLRcoqa2RzgtQrm38TT6iqJGQ6Y71W9Y+/U7KuGMbZMUAnLTrKZDVUPQeb3UZEw4TGB4Q==}
     engines: {node: '>=22.13'}
 
   '@statewalker/cellb@file:vendor/cellb/cellb-0.29.0-7ab9010.tgz':
@@ -15879,7 +15888,7 @@ snapshots:
       eslint-scope: 9.1.3
       yaml: 2.9.1
 
-  '@statewalker/ai-environment@0.5.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)':
+  '@statewalker/ai-environment@0.5.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)':
     dependencies:
       '@earendil-works/pi-ai': 1.4.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
       '@statewalker/ai-access': 0.3.0
@@ -15906,12 +15915,12 @@ snapshots:
       - ws
       - zod
 
-  '@statewalker/ai-flue@0.5.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(typescript@7.0.2)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)':
+  '@statewalker/ai-flue@0.5.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(typescript@7.0.2)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)':
     dependencies:
       '@earendil-works/pi-ai': 1.4.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
       '@flue/runtime': 2.3.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(typescript@7.0.2)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
-      '@statewalker/ai-environment': 0.5.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
-      '@statewalker/ai-sessions': 0.5.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
+      '@statewalker/ai-environment': 0.5.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
+      '@statewalker/ai-sessions': 0.5.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
       '@statewalker/webrun-files': 0.12.1
       just-bash: 3.6.5
     transitivePeerDependencies:
@@ -15929,18 +15938,18 @@ snapshots:
       - ws
       - zod
 
-  '@statewalker/ai-host-do@0.7.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(typescript@7.0.2)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)':
+  '@statewalker/ai-host-do@0.7.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(typescript@7.0.2)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)':
     dependencies:
       '@aws-sdk/client-s3': 3.1155.0
       '@statewalker/ai-access': 0.3.0
       '@statewalker/ai-definitions': 0.5.0(esbuild-wasm@0.28.2)
-      '@statewalker/ai-environment': 0.5.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
-      '@statewalker/ai-flue': 0.5.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(typescript@7.0.2)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
+      '@statewalker/ai-environment': 0.5.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
+      '@statewalker/ai-flue': 0.5.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(typescript@7.0.2)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
       '@statewalker/ai-memory': 0.3.0
-      '@statewalker/ai-openai-compat': 0.5.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
-      '@statewalker/ai-sessions': 0.5.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
-      '@statewalker/ai-uhp': 0.5.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
-      '@statewalker/ai-uhp-client': 0.5.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
+      '@statewalker/ai-openai-compat': 0.5.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
+      '@statewalker/ai-sessions': 0.5.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
+      '@statewalker/ai-uhp': 0.5.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
+      '@statewalker/ai-uhp-client': 0.5.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
       '@statewalker/db-api': 0.1.7
       '@statewalker/db-rpc': 0.1.0
       '@statewalker/db-sqlite-do': 0.1.4
@@ -15978,10 +15987,10 @@ snapshots:
       '@statewalker/webrun-files-mem': 0.12.1
       yaml: 2.9.1
 
-  '@statewalker/ai-openai-compat@0.5.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)':
+  '@statewalker/ai-openai-compat@0.5.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)':
     dependencies:
       '@statewalker/ai-access': 0.3.0
-      '@statewalker/ai-sessions': 0.5.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
+      '@statewalker/ai-sessions': 0.5.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
     transitivePeerDependencies:
       - '@aws-sdk/credential-provider-node'
       - '@modelcontextprotocol/sdk'
@@ -15995,10 +16004,10 @@ snapshots:
       - ws
       - zod
 
-  '@statewalker/ai-sessions@0.5.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)':
+  '@statewalker/ai-sessions@0.5.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)':
     dependencies:
       '@statewalker/ai-access': 0.3.0
-      '@statewalker/ai-environment': 0.5.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
+      '@statewalker/ai-environment': 0.5.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
       '@statewalker/ai-memory': 0.3.0
       '@statewalker/db-api': 0.1.7
       '@statewalker/db-rpc': 0.1.0
@@ -16021,11 +16030,11 @@ snapshots:
       - ws
       - zod
 
-  '@statewalker/ai-uhp-client@0.5.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)':
+  '@statewalker/ai-uhp-client@0.5.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)':
     dependencies:
       '@statewalker/ai-access': 0.3.0
-      '@statewalker/ai-environment': 0.5.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
-      '@statewalker/ai-sessions': 0.5.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
+      '@statewalker/ai-environment': 0.5.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
+      '@statewalker/ai-sessions': 0.5.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
       '@statewalker/webrun-files': 0.12.1
     transitivePeerDependencies:
       - '@aws-sdk/credential-provider-node'
@@ -16040,11 +16049,11 @@ snapshots:
       - ws
       - zod
 
-  '@statewalker/ai-uhp@0.5.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)':
+  '@statewalker/ai-uhp@0.5.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)':
     dependencies:
       '@statewalker/ai-access': 0.3.0
-      '@statewalker/ai-openai-compat': 0.5.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
-      '@statewalker/ai-sessions': 0.5.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
+      '@statewalker/ai-openai-compat': 0.5.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
+      '@statewalker/ai-sessions': 0.5.1(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(undici@8.13.1)(ws@8.23.1)(zod@4.6.6)
     transitivePeerDependencies:
       - '@aws-sdk/credential-provider-node'
       - '@modelcontextprotocol/sdk'

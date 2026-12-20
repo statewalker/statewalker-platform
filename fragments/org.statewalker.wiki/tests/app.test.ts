@@ -10,9 +10,9 @@ import assistant from "@statewalker/fragment.assistant";
 import { Send } from "@statewalker/fragment.assistant/api";
 import chat from "@statewalker/fragment.chat";
 import { NewSession, SendMessage } from "@statewalker/fragment.chat/api";
-import modelProxy from "@statewalker/fragment.model-proxy";
 import search from "@statewalker/fragment.search";
 import { Search, Status } from "@statewalker/fragment.search/api";
+import agents from "@statewalker/system.agents";
 import files from "@statewalker/system.files";
 import { Delete, WriteFile } from "@statewalker/system.files/api";
 import l10n from "@statewalker/system.l10n";
@@ -35,7 +35,7 @@ import wiki from "../src/index.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;
-const fragments = () => [l10n, workbench, files, search, modelProxy, assistant, chat, wiki];
+const fragments = () => [l10n, workbench, files, search, agents, assistant, chat, wiki];
 
 async function wikiRuntime() {
   const app = await testApplication(fragments());
@@ -60,7 +60,7 @@ async function wikiRuntime() {
 
 test("an application with the wiki but not the search fragment fails clearly", async () => {
   await expect(
-    testApplication([l10n, workbench, files, modelProxy, assistant, chat, wiki]),
+    testApplication([l10n, workbench, files, agents, assistant, chat, wiki]),
   ).rejects.toThrow(/requires command "org\.statewalker\.search\/search"/);
 });
 

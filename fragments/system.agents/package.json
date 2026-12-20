@@ -55,6 +55,7 @@
   "dependencies": {
     "@earendil-works/pi-ai": "catalog:",
     "@flue/runtime": "catalog:",
+    "@statewalker/ai-environment": "catalog:",
     "@statewalker/ai-host-do": "catalog:",
     "@statewalker/core.access": "workspace:^",
     "@statewalker/core.kernel": "workspace:^",
@@ -65,7 +66,6 @@
     "@statewalker/webrun-files-rpc": "catalog:"
   },
   "devDependencies": {
-    "@statewalker/ai-environment": "catalog:",
     "@statewalker/core.app-runtime": "workspace:^",
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/core.host.workerd": "workspace:^",
