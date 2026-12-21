@@ -4,10 +4,11 @@
 // manifest's output folder, path for path. Configured by the manifest's entry for it:
 // `builders: [{ "id": "org.statewalker.build-modules", "cdn": "https://esm.sh/" }]`.
 
-import { adapterToken } from "@statewalker/core.kernel";
+import { declare } from "@statewalker/core.kernel";
 import type { FilesApi } from "@statewalker/webrun-files";
 
 export const ID = "org.statewalker.build-modules";
+const { adapter } = declare(ID);
 
 /** The fragment's own gateway to its server part (ADR fragment-declaration-api): the storage its
  * builder's engines keep their state in, its instance's, reached as the runtime (a build is the
@@ -15,7 +16,7 @@ export const ID = "org.statewalker.build-modules";
 export interface BuilderState {
   storage: FilesApi;
 }
-export const State = adapterToken<BuilderState>(`${ID}/state`);
+export const State = adapter<BuilderState>("state");
 
 /** The manifest's entry for this builder (every field optional). */
 export interface ModulesConfig {

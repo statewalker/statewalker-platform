@@ -40,14 +40,20 @@ Turns a Project's notebooks into web pages that run their cells in the browser: 
 
 ```ts
 import { testApplication } from "@statewalker/core.host.node/testing";
-import build from "@statewalker/fragment.build";
+import { withServer } from "@statewalker/core.kernel";
+import buildRuntime from "@statewalker/fragment.build";
 import { Build } from "@statewalker/fragment.build/api";
-import notebooks from "@statewalker/fragment.build-notebooks";
+import { server as buildServer } from "@statewalker/fragment.build/server";
+import notebooksRuntime from "@statewalker/fragment.build-notebooks";
+import { server as notebooksServer } from "@statewalker/fragment.build-notebooks/server";
 import files from "@statewalker/system.files";
 import { ListFiles, WriteFile } from "@statewalker/system.files/api";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 
+// each fragment's two halves are built and loaded apart: pair them (a host's loader does the same)
+const build = withServer(buildRuntime, buildServer);
+const notebooks = withServer(notebooksRuntime, notebooksServer);
 const app = await testApplication([l10n, workbench, files, build, notebooks]);
 const write = (path: string, text: string) => app.run(WriteFile, { uri: `resource://notes/lab/${path}`, text });
 await write(".project/manifest.json", JSON.stringify({ name: "lab" }));

@@ -7,10 +7,11 @@
 // isolated (the application's `hosting.crossOriginIsolated`). Configured by the manifest's entry:
 // `builders: [{ "id": "org.statewalker.build-astro", "npm": true }]`.
 
-import { adapterToken } from "@statewalker/core.kernel";
+import { declare } from "@statewalker/core.kernel";
 import type { FilesApi } from "@statewalker/webrun-files";
 
 export const ID = "org.statewalker.build-astro";
+const { adapter } = declare(ID);
 
 /** A build's failure, as it crosses the instance's RPC: esbuild's messages kept. */
 export interface IsolatedFailure {
@@ -33,7 +34,7 @@ export interface AstroServerApi {
   /** Builds the project (its files as a ZIP) in a loaded Worker. */
   build(project: Uint8Array, npm: boolean): Promise<IsolatedBuild>;
 }
-export const AstroServer = adapterToken<AstroServerApi>(`${ID}/server`);
+export const AstroServer = adapter<AstroServerApi>("server");
 
 export interface AstroConfig {
   /** Packages from the npm registry too, after the project's `node_modules` (default true:

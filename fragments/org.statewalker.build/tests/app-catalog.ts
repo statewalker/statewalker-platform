@@ -4,12 +4,17 @@
 // host runs it (`tests/app.ts`), and workerd (`tests/hosts/entry-workerd.ts`). It declares the
 // hosting need the builders bring: a cross-origin isolated page.
 
-import type { AnyFragment, Application } from "@statewalker/core.kernel";
+import { type AnyFragment, type Application, withServer } from "@statewalker/core.kernel";
 import files from "@statewalker/system.files";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
-import build from "../src/index.js";
+import pkg from "../package.json" with { type: "json" };
+import runtimeHalf from "../src/index.js";
+import { server } from "../src/server.js";
 import upper from "./stand-in.js";
+
+// the build's halves are built apart: its runtime half, its server part, its version
+const build = withServer(runtimeHalf, server, { version: pkg.version });
 
 export const buildTestApp: Application = {
   id: "org.statewalker.build.tests",

@@ -66,6 +66,8 @@ export interface Provider {
   needs?: readonly string[];
   /** A view whose result depends only on its resource: cached per (params, version, revision). */
   cache?: boolean;
+  /** What it is, as data (`provide(Token, { facts })`): readable without `create`. */
+  facts?: Readonly<Record<string, unknown>>;
   /** Created for each caller (`adapter(Token, …)`, `Adaptable.getFor`): `create` gets the
    * caller, and the handle caches only the runtime's. */
   perCaller?: boolean;
