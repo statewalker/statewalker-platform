@@ -26,7 +26,6 @@ import {
   type ServerMethods,
   type State,
   stateDeclarationOf,
-  validate,
   type WorkerLoader,
 } from "@statewalker/core.kernel";
 import type { DoSqlStorage } from "@statewalker/db-sqlite-do";
@@ -156,7 +155,7 @@ export class ServerFacetCell {
   }
 
   #stateOf(): State {
-    this.#state ??= openState(this.#kv, stateDeclarationOf(this.#server), validate);
+    this.#state ??= openState(this.#kv, stateDeclarationOf(this.#server));
     return this.#state;
   }
 
