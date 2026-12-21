@@ -1322,8 +1322,8 @@ export class RuntimeCell {
     if (store && archived) await store.call("use", [owner, runtime, id, archived.hash]);
     let changed = false;
     try {
-      const fragments = this.#installNow(id, archived);
-      changed = true;
+      const { fragments, committed } = this.#installNow(id, archived);
+      changed = committed;
       return fragments;
     } finally {
       // not recorded (refused, or already installed as it was): the use goes, unless it is the
@@ -1334,14 +1334,15 @@ export class RuntimeCell {
   }
 
   /** `install`'s change of the configuration, with no await: `archived` is the store's archive
-   * it resolves to, if any. */
+   * it resolves to, if any. `committed` is false when nothing changed (already installed). */
   #installNow(id: string, archived?: ArchiveEntry) {
     this.#known(id);
     this.#dropProposal(id);
     const config = structuredClone(this.config);
     if (config.consent?.[id] === "block")
       throw new AuthError(403, `"${id}" is blocked in ${config.id}`);
-    if (this.#includes(config, id)) return this.fragmentIds(config);
+    if (this.#includes(config, id))
+      return { fragments: this.fragmentIds(config), committed: false };
     config.overlay.exclude = config.overlay.exclude.filter((x) => x !== id);
     // a sidecar comes back with its main fragment; any other is added
     if (!this.#includes(config, id) && !this.sidecarIds(config).includes(id))
@@ -1358,7 +1359,7 @@ export class RuntimeCell {
         [id]: { version: archived.version, archive: archived.hash },
       };
     this.#commit(config);
-    return this.fragmentIds(config);
+    return { fragments: this.fragmentIds(config), committed: true };
   }
 
   /** Moves fragment `id`, installed from the archive store, to another of its archives: `hash`,

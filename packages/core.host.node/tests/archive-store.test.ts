@@ -143,6 +143,27 @@ test("the resolved section is an optional field of format 2, which the previous 
   await app.host.close();
 }, 60_000);
 
+test("installing a fragment already installed changes nothing and marks no archive used", async () => {
+  const app = await testApplication([], { offered: [counted] });
+  const h1 = ((await app.call("uploadArchive", v1)) as { hash: string }).hash;
+  await app.call("install", ID);
+  const h2 = ((await app.call("uploadArchive", v2)) as { hash: string }).hash;
+  await app.call("install", ID);
+  expect(await app.call("archives")).toEqual([
+    { id: ID, version: "1.0.0", hash: h1, runtimes: [app.runtime] },
+    { id: ID, version: "1.1.0", hash: h2, runtimes: [] },
+  ]);
+  // one installed from the compiled-in catalog stays so, its archive unmarked
+  const plain = await testApplication([counted]);
+  const h = ((await plain.call("uploadArchive", v1)) as { hash: string }).hash;
+  await plain.call("install", ID);
+  expect(await plain.call("archives")).toEqual([
+    { id: ID, version: "1.0.0", hash: h, runtimes: [] },
+  ]);
+  await app.host.close();
+  await plain.host.close();
+}, 60_000);
+
 test("installs that run at once each keep their change", async () => {
   // the store's answers are awaited first; the configuration is then changed with no await
   const app = await testApplication([], { offered: [counted, other] });
