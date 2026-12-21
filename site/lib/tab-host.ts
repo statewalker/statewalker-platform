@@ -136,7 +136,8 @@ export async function startTabHost({ catalog = templateCatalog }: { catalog?: Ca
     throw new Error(`CellB does not run: ${project.unsupported.join("; ")}`);
   const runtime = project.runtime;
   const env = runtime.env as unknown as Env;
-  const stubOf = (kind: Kind, name: string) =>
+  // the tab host binds no archive store (STORE): the in-browser demo runs the compiled-in catalog
+  const stubOf = (kind: keyof typeof BINDINGS, name: string) =>
     (
       env[BINDINGS[kind].binding] as unknown as { getByName(n: string): DurableObjectStub }
     ).getByName(name);
