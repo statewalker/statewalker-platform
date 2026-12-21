@@ -1453,6 +1453,9 @@ importers:
       '@statewalker/core.kernel':
         specifier: workspace:^
         version: link:../../packages/core.kernel
+      '@statewalker/core.ui.view-shadcn':
+        specifier: workspace:^
+        version: link:../../packages/core.ui.view-shadcn
       '@statewalker/core.workbench.view-shadcn':
         specifier: workspace:^
         version: link:../../packages/core.workbench.view-shadcn
@@ -1465,9 +1468,6 @@ importers:
       '@statewalker/system.workbench':
         specifier: workspace:^
         version: link:../system.workbench
-      '@statewalker/ui.view.shadcn':
-        specifier: workspace:^
-        version: link:../../packages/ui.view.shadcn
       '@statewalker/webrun-builder':
         specifier: 'catalog:'
         version: 0.5.1
@@ -1890,6 +1890,9 @@ importers:
       '@statewalker/core.kernel':
         specifier: workspace:^
         version: link:../../packages/core.kernel
+      '@statewalker/core.ui.view-shadcn':
+        specifier: workspace:^
+        version: link:../../packages/core.ui.view-shadcn
       '@statewalker/core.workbench.view-shadcn':
         specifier: workspace:^
         version: link:../../packages/core.workbench.view-shadcn
@@ -1905,9 +1908,6 @@ importers:
       '@statewalker/system.workbench':
         specifier: workspace:^
         version: link:../system.workbench
-      '@statewalker/ui.view.shadcn':
-        specifier: workspace:^
-        version: link:../../packages/ui.view.shadcn
       '@statewalker/webrun-views':
         specifier: file:../../vendor/webrun-views/webrun-views-0.3.0-2108d19.tgz
         version: file:vendor/webrun-views/webrun-views-0.3.0-2108d19.tgz
@@ -1963,6 +1963,9 @@ importers:
       '@statewalker/core.kernel':
         specifier: workspace:^
         version: link:../../packages/core.kernel
+      '@statewalker/core.ui.view-shadcn':
+        specifier: workspace:^
+        version: link:../../packages/core.ui.view-shadcn
       '@statewalker/core.workbench.view-shadcn':
         specifier: workspace:^
         version: link:../../packages/core.workbench.view-shadcn
@@ -1975,9 +1978,6 @@ importers:
       '@statewalker/system.workbench':
         specifier: workspace:^
         version: link:../system.workbench
-      '@statewalker/ui.view.shadcn':
-        specifier: workspace:^
-        version: link:../../packages/ui.view.shadcn
       '@statewalker/vcs-commands':
         specifier: 'catalog:'
         version: 0.23.1
@@ -2136,6 +2136,9 @@ importers:
       '@statewalker/core.kernel':
         specifier: workspace:^
         version: link:../../packages/core.kernel
+      '@statewalker/core.ui.view-shadcn':
+        specifier: workspace:^
+        version: link:../../packages/core.ui.view-shadcn
       '@statewalker/core.workbench.view-shadcn':
         specifier: workspace:^
         version: link:../../packages/core.workbench.view-shadcn
@@ -2151,9 +2154,6 @@ importers:
       '@statewalker/system.workbench':
         specifier: workspace:^
         version: link:../system.workbench
-      '@statewalker/ui.view.shadcn':
-        specifier: workspace:^
-        version: link:../../packages/ui.view.shadcn
       '@statewalker/webrun-views':
         specifier: file:../../vendor/webrun-views/webrun-views-0.3.0-2108d19.tgz
         version: file:vendor/webrun-views/webrun-views-0.3.0-2108d19.tgz
@@ -2245,6 +2245,9 @@ importers:
       '@statewalker/core.kernel':
         specifier: workspace:^
         version: link:../../packages/core.kernel
+      '@statewalker/core.ui.view-shadcn':
+        specifier: workspace:^
+        version: link:../../packages/core.ui.view-shadcn
       '@statewalker/core.workbench.view-shadcn':
         specifier: workspace:^
         version: link:../../packages/core.workbench.view-shadcn
@@ -2260,9 +2263,6 @@ importers:
       '@statewalker/system.workbench':
         specifier: workspace:^
         version: link:../system.workbench
-      '@statewalker/ui.view.shadcn':
-        specifier: workspace:^
-        version: link:../../packages/ui.view.shadcn
       '@statewalker/vcs-commands':
         specifier: 'catalog:'
         version: 0.23.1
@@ -2409,6 +2409,9 @@ importers:
       '@statewalker/core.kernel':
         specifier: workspace:^
         version: link:../../packages/core.kernel
+      '@statewalker/core.ui.view-shadcn':
+        specifier: workspace:^
+        version: link:../../packages/core.ui.view-shadcn
       '@statewalker/core.workbench.view-shadcn':
         specifier: workspace:^
         version: link:../../packages/core.workbench.view-shadcn
@@ -2418,9 +2421,6 @@ importers:
       '@statewalker/system.l10n':
         specifier: workspace:^
         version: link:../system.l10n
-      '@statewalker/ui.view.shadcn':
-        specifier: workspace:^
-        version: link:../../packages/ui.view.shadcn
       '@statewalker/webrun-views-react':
         specifier: file:../../vendor/webrun-views/webrun-views-react-0.5.0-2108d19.tgz
         version: file:vendor/webrun-views/webrun-views-react-0.5.0-2108d19.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -2556,6 +2556,9 @@ importers:
       '@statewalker/core.kernel':
         specifier: workspace:^
         version: link:../../packages/core.kernel
+      '@statewalker/core.ui.view-shadcn':
+        specifier: workspace:^
+        version: link:../../packages/core.ui.view-shadcn
       '@statewalker/core.workbench.view-shadcn':
         specifier: workspace:^
         version: link:../../packages/core.workbench.view-shadcn
@@ -2568,9 +2571,6 @@ importers:
       '@statewalker/system.workbench':
         specifier: workspace:^
         version: link:../system.workbench
-      '@statewalker/ui.view.shadcn':
-        specifier: workspace:^
-        version: link:../../packages/ui.view.shadcn
       '@statewalker/webrun-views':
         specifier: file:../../vendor/webrun-views/webrun-views-0.3.0-2108d19.tgz
         version: file:vendor/webrun-views/webrun-views-0.3.0-2108d19.tgz
@@ -2709,6 +2709,9 @@ importers:
       '@statewalker/core.kernel':
         specifier: workspace:^
         version: link:../../packages/core.kernel
+      '@statewalker/core.ui.view-shadcn':
+        specifier: workspace:^
+        version: link:../../packages/core.ui.view-shadcn
       '@statewalker/core.workbench.view-shadcn':
         specifier: workspace:^
         version: link:../../packages/core.workbench.view-shadcn
@@ -2736,9 +2739,6 @@ importers:
       '@statewalker/system.workbench':
         specifier: workspace:^
         version: link:../system.workbench
-      '@statewalker/ui.view.shadcn':
-        specifier: workspace:^
-        version: link:../../packages/ui.view.shadcn
       '@statewalker/webrun-http-browser':
         specifier: 'catalog:'
         version: 0.19.0
@@ -2879,15 +2879,15 @@ importers:
       '@statewalker/core.kernel':
         specifier: workspace:^
         version: link:../../packages/core.kernel
+      '@statewalker/core.ui.view-shadcn':
+        specifier: workspace:^
+        version: link:../../packages/core.ui.view-shadcn
       '@statewalker/system.files':
         specifier: workspace:^
         version: link:../system.files
       '@statewalker/system.l10n':
         specifier: workspace:^
         version: link:../system.l10n
-      '@statewalker/ui.view.shadcn':
-        specifier: workspace:^
-        version: link:../../packages/ui.view.shadcn
       lucide-react:
         specifier: 'catalog:'
         version: 1.78.0(@types/react@19.3.0)(react@19.3.1)
@@ -2943,6 +2943,9 @@ importers:
       '@statewalker/core.kernel':
         specifier: workspace:^
         version: link:../../packages/core.kernel
+      '@statewalker/core.ui.view-shadcn':
+        specifier: workspace:^
+        version: link:../../packages/core.ui.view-shadcn
       '@statewalker/core.workbench.view-shadcn':
         specifier: workspace:^
         version: link:../../packages/core.workbench.view-shadcn
@@ -2958,9 +2961,6 @@ importers:
       '@statewalker/system.l10n':
         specifier: workspace:^
         version: link:../system.l10n
-      '@statewalker/ui.view.shadcn':
-        specifier: workspace:^
-        version: link:../../packages/ui.view.shadcn
       '@statewalker/webrun-views':
         specifier: file:../../vendor/webrun-views/webrun-views-0.3.0-2108d19.tgz
         version: file:vendor/webrun-views/webrun-views-0.3.0-2108d19.tgz
@@ -3043,15 +3043,15 @@ importers:
       '@statewalker/core.kernel':
         specifier: workspace:^
         version: link:../../packages/core.kernel
+      '@statewalker/core.ui.view-shadcn':
+        specifier: workspace:^
+        version: link:../../packages/core.ui.view-shadcn
       '@statewalker/core.workbench.view-shadcn':
         specifier: workspace:^
         version: link:../../packages/core.workbench.view-shadcn
       '@statewalker/system.workbench':
         specifier: workspace:^
         version: link:../system.workbench
-      '@statewalker/ui.view.shadcn':
-        specifier: workspace:^
-        version: link:../../packages/ui.view.shadcn
       '@statewalker/webrun-files-mem':
         specifier: 'catalog:'
         version: 0.12.1
@@ -3122,6 +3122,9 @@ importers:
       '@statewalker/core.kernel':
         specifier: workspace:^
         version: link:../../packages/core.kernel
+      '@statewalker/core.ui.view-shadcn':
+        specifier: workspace:^
+        version: link:../../packages/core.ui.view-shadcn
       '@statewalker/core.workbench.view-shadcn':
         specifier: workspace:^
         version: link:../../packages/core.workbench.view-shadcn
@@ -3143,9 +3146,6 @@ importers:
       '@statewalker/system.l10n':
         specifier: workspace:^
         version: link:../system.l10n
-      '@statewalker/ui.view.shadcn':
-        specifier: workspace:^
-        version: link:../../packages/ui.view.shadcn
       '@statewalker/webrun-files':
         specifier: 'catalog:'
         version: 0.12.1
@@ -3354,6 +3354,9 @@ importers:
       '@statewalker/core.kernel':
         specifier: workspace:^
         version: link:../../packages/core.kernel
+      '@statewalker/core.ui.view-shadcn':
+        specifier: workspace:^
+        version: link:../../packages/core.ui.view-shadcn
       '@statewalker/core.workbench.view-shadcn':
         specifier: workspace:^
         version: link:../../packages/core.workbench.view-shadcn
@@ -3372,9 +3375,6 @@ importers:
       '@statewalker/system.l10n':
         specifier: workspace:^
         version: link:../system.l10n
-      '@statewalker/ui.view.shadcn':
-        specifier: workspace:^
-        version: link:../../packages/ui.view.shadcn
       '@statewalker/webrun-files':
         specifier: 'catalog:'
         version: 0.12.1
@@ -3554,6 +3554,9 @@ importers:
       '@statewalker/core.page.browser':
         specifier: workspace:^
         version: link:../../packages/core.page.browser
+      '@statewalker/core.ui.view-shadcn':
+        specifier: workspace:^
+        version: link:../../packages/core.ui.view-shadcn
       '@statewalker/core.workbench.view-shadcn':
         specifier: workspace:^
         version: link:../../packages/core.workbench.view-shadcn
@@ -3566,9 +3569,6 @@ importers:
       '@statewalker/system.workbench':
         specifier: workspace:^
         version: link:../system.workbench
-      '@statewalker/ui.view.shadcn':
-        specifier: workspace:^
-        version: link:../../packages/ui.view.shadcn
       '@statewalker/webrun-files':
         specifier: 'catalog:'
         version: 0.12.1
@@ -3703,6 +3703,9 @@ importers:
       '@statewalker/core.kernel':
         specifier: workspace:^
         version: link:../../packages/core.kernel
+      '@statewalker/core.ui.view-shadcn':
+        specifier: workspace:^
+        version: link:../../packages/core.ui.view-shadcn
       '@statewalker/core.workbench.view-shadcn':
         specifier: workspace:^
         version: link:../../packages/core.workbench.view-shadcn
@@ -3712,9 +3715,6 @@ importers:
       '@statewalker/system.workbench':
         specifier: workspace:^
         version: link:../system.workbench
-      '@statewalker/ui.view.shadcn':
-        specifier: workspace:^
-        version: link:../../packages/ui.view.shadcn
       '@statewalker/webrun-views-react':
         specifier: file:../../vendor/webrun-views/webrun-views-react-0.5.0-2108d19.tgz
         version: file:vendor/webrun-views/webrun-views-react-0.5.0-2108d19.tgz(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -4196,6 +4196,82 @@ importers:
         specifier: 'catalog:'
         version: 5.0.3(@opentelemetry/api@1.9.1)(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
+  packages/core.ui.view-shadcn:
+    dependencies:
+      '@radix-ui/react-alert-dialog':
+        specifier: 'catalog:'
+        version: 1.2.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@radix-ui/react-dialog':
+        specifier: 'catalog:'
+        version: 1.3.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@radix-ui/react-label':
+        specifier: 'catalog:'
+        version: 2.1.17(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@radix-ui/react-scroll-area':
+        specifier: 'catalog:'
+        version: 1.4.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@radix-ui/react-select':
+        specifier: 'catalog:'
+        version: 2.4.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@radix-ui/react-separator':
+        specifier: 'catalog:'
+        version: 1.2.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@radix-ui/react-tabs':
+        specifier: 'catalog:'
+        version: 1.2.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      class-variance-authority:
+        specifier: 'catalog:'
+        version: 0.7.1
+      clsx:
+        specifier: 'catalog:'
+        version: 2.1.1
+      cmdk:
+        specifier: 'catalog:'
+        version: 1.1.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      lucide-react:
+        specifier: 'catalog:'
+        version: 1.78.0(@types/react@19.3.0)(react@19.3.1)
+      radix-ui:
+        specifier: 'catalog:'
+        version: 1.8.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      react-resizable-panels:
+        specifier: 'catalog:'
+        version: 4.24.1(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      sonner:
+        specifier: 'catalog:'
+        version: 2.0.8(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      tailwind-merge:
+        specifier: 'catalog:'
+        version: 3.7.1
+    devDependencies:
+      '@testing-library/react':
+        specifier: 'catalog:'
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: 'catalog:'
+        version: 19.3.0(@types/react@19.3.0)
+      react:
+        specifier: 'catalog:'
+        version: 19.3.1
+      react-dom:
+        specifier: 'catalog:'
+        version: 19.3.1(react@19.3.1)
+      rimraf:
+        specifier: 'catalog:'
+        version: 6.1.5
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.3(@opentelemetry/api@1.9.1)(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
   packages/core.workbench.view-shadcn:
     dependencies:
       '@statewalker/core.host.browser':
@@ -4207,12 +4283,12 @@ importers:
       '@statewalker/core.page.browser':
         specifier: workspace:^
         version: link:../core.page.browser
+      '@statewalker/core.ui.view-shadcn':
+        specifier: workspace:^
+        version: link:../core.ui.view-shadcn
       '@statewalker/system.workbench':
         specifier: workspace:^
         version: link:../../fragments/system.workbench
-      '@statewalker/ui.view.shadcn':
-        specifier: workspace:^
-        version: link:../ui.view.shadcn
       '@statewalker/webrun-views':
         specifier: file:../../vendor/webrun-views/webrun-views-0.3.0-2108d19.tgz
         version: file:vendor/webrun-views/webrun-views-0.3.0-2108d19.tgz
@@ -4317,82 +4393,6 @@ importers:
       wrangler:
         specifier: 'catalog:'
         version: 4.173.1(@types/node@24.19.5)(vitest@5.0.3(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
-
-  packages/ui.view.shadcn:
-    dependencies:
-      '@radix-ui/react-alert-dialog':
-        specifier: 'catalog:'
-        version: 1.2.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@radix-ui/react-dialog':
-        specifier: 'catalog:'
-        version: 1.3.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@radix-ui/react-label':
-        specifier: 'catalog:'
-        version: 2.1.17(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@radix-ui/react-scroll-area':
-        specifier: 'catalog:'
-        version: 1.4.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@radix-ui/react-select':
-        specifier: 'catalog:'
-        version: 2.4.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@radix-ui/react-separator':
-        specifier: 'catalog:'
-        version: 1.2.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@radix-ui/react-tabs':
-        specifier: 'catalog:'
-        version: 1.2.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      class-variance-authority:
-        specifier: 'catalog:'
-        version: 0.7.1
-      clsx:
-        specifier: 'catalog:'
-        version: 2.1.1
-      cmdk:
-        specifier: 'catalog:'
-        version: 1.1.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      lucide-react:
-        specifier: 'catalog:'
-        version: 1.78.0(@types/react@19.3.0)(react@19.3.1)
-      radix-ui:
-        specifier: 'catalog:'
-        version: 1.8.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      react-resizable-panels:
-        specifier: 'catalog:'
-        version: 4.24.1(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      sonner:
-        specifier: 'catalog:'
-        version: 2.0.8(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      tailwind-merge:
-        specifier: 'catalog:'
-        version: 3.7.1
-    devDependencies:
-      '@testing-library/react':
-        specifier: 'catalog:'
-        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@types/react':
-        specifier: 'catalog:'
-        version: 19.3.0
-      '@types/react-dom':
-        specifier: 'catalog:'
-        version: 19.3.0(@types/react@19.3.0)
-      react:
-        specifier: 'catalog:'
-        version: 19.3.1
-      react-dom:
-        specifier: 'catalog:'
-        version: 19.3.1(react@19.3.1)
-      rimraf:
-        specifier: 'catalog:'
-        version: 6.1.5
-      tsdown:
-        specifier: 'catalog:'
-        version: 0.23.0(tsx@4.23.15)(typescript@7.0.2)
-      typescript:
-        specifier: 'catalog:'
-        version: 7.0.2
-      vitest:
-        specifier: 'catalog:'
-        version: 5.0.3(@opentelemetry/api@1.9.1)(@types/node@26.6.4)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
 packages:
 

@@ -98,7 +98,7 @@ made the change.
 ```
 
 When a form, a list and buttons are not enough, a fragment draws its view with a React component
-of its own, built from [`@statewalker/ui.view.shadcn`](/modules/core/ui.view.shadcn/), as
+of its own, built from [`@statewalker/core.ui.view-shadcn`](/modules/core/core.ui.view-shadcn/), as
 [`org.statewalker.build`](/modules/fragments/org.statewalker.build/) does for its Problems view. A
 view with a member's data is opened per member, so each person sees only their own.
 

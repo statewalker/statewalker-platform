@@ -46,7 +46,7 @@
     "@statewalker/core.kernel": "workspace:^",
     "@statewalker/core.page.browser": "workspace:^",
     "@statewalker/system.workbench": "workspace:^",
-    "@statewalker/ui.view.shadcn": "workspace:^",
+    "@statewalker/core.ui.view-shadcn": "workspace:^",
     "@statewalker/webrun-views": "catalog:",
     "@statewalker/webrun-views-react": "catalog:",
     "dockview-react": "catalog:"

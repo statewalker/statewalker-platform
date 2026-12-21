@@ -8,7 +8,7 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
-} from "@statewalker/ui.view.shadcn";
+} from "@statewalker/core.ui.view-shadcn";
 import { useState } from "react";
 import { type CompositionState, OPTIONAL, startComposition } from "./composition-model.ts";
 import { mount, registryFor, Surface, viewClient } from "./surfaces.tsx";

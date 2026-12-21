@@ -134,7 +134,7 @@ The core is a fixed list: what every application needs and no fragment can provi
 | [`core.app-runtime`](/modules/core/core.app-runtime/) | the three Durable Objects, their RPC, the view hub; Biscuit tokens and the authorizer (`./access`); the one HTTP entry: sign-in, the token check, MCP, WebSockets (`./edge`) |
 | [`core.host.node`](/modules/core/core.host.node/), [`core.host.workerd`](/modules/core/core.host.workerd/), [`core.host.browser`](/modules/core/core.host.browser/) | one host seam per runtime |
 | [`core.page.browser`](/modules/core/core.page.browser/) | the page's runtime, without React |
-| [`core.workbench.view-shadcn`](/modules/core/core.workbench.view-shadcn/), [`ui.view.shadcn`](/modules/core/ui.view.shadcn/) | the page's renderer and its shadcn/ui kit |
+| [`core.workbench.view-shadcn`](/modules/core/core.workbench.view-shadcn/), [`core.ui.view-shadcn`](/modules/core/core.ui.view-shadcn/) | the page's renderer and its shadcn/ui kit |
 
 Everything else is a fragment ([Modules](/modules/)).
 

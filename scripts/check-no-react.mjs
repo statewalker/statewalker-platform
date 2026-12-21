@@ -23,9 +23,6 @@ const DEPENDENCY_FIELDS = [
   "optionalDependencies",
 ];
 const SKIP = new Set(["node_modules", "dist", "dist-browser", ".turbo"]);
-/** Published names kept until their next release, React packages under the old naming rule.
- * `ui.view.shadcn` leaves with its rename to `core.ui.view-shadcn` (statewalker-root#950). */
-const LEGACY_REACT = new Set(["ui.view.shadcn"]);
 
 const problems = [];
 const where = (file) => relative(ROOT, file);
@@ -82,7 +79,6 @@ function walk(dir) {
  * package.json, the folder's name when it has none.
  */
 function mayUseReact(unscopedName) {
-  if (LEGACY_REACT.has(unscopedName)) return true;
   const aspect = unscopedName.split(".").at(-1) ?? "";
   return unscopedName.includes(".") && aspect.startsWith("view-");
 }

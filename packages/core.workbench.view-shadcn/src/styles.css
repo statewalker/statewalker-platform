@@ -13,7 +13,7 @@
 */
 
 @import "dockview-react/dist/styles/dockview.css";
-@import "@statewalker/ui.view.shadcn/styles";
+@import "@statewalker/core.ui.view-shadcn/styles";
 
 /* the page */
 @source "./";

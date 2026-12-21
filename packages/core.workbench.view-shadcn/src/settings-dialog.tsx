@@ -32,7 +32,7 @@ import {
   Tabs,
   TabsList,
   TabsTrigger,
-} from "@statewalker/ui.view.shadcn";
+} from "@statewalker/core.ui.view-shadcn";
 import { type ComponentProps, SurfaceCtx, ViewsSurface } from "@statewalker/webrun-views-react";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { runOn, useModel, useT } from "./workbench.js";

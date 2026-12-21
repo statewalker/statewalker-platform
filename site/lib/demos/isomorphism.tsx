@@ -1,7 +1,7 @@
 // Isomorphism (the Runs everywhere page): the template application's hello fragment answering the
 // same requests on two hosts. The left column is a run on workerd, recorded by
 // scripts/record-workerd.ts; the right one runs now, on CellB in this tab, when the reader asks.
-import { Badge, Button } from "@statewalker/ui.view.shadcn";
+import { Badge, Button } from "@statewalker/core.ui.view-shadcn";
 import { useState } from "react";
 import { startTabHost } from "../tab-host.ts";
 import { type Answer, EXCHANGES, runExchanges, same } from "./hello-exchanges.ts";

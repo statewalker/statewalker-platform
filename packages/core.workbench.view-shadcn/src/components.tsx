@@ -13,7 +13,7 @@ import type {
   ClientRenderer,
   ComponentRender,
 } from "@statewalker/core.kernel/client";
-import { Button, cn, Icon } from "@statewalker/ui.view.shadcn";
+import { Button, cn, Icon } from "@statewalker/core.ui.view-shadcn";
 import {
   basicComponents,
   bindable,

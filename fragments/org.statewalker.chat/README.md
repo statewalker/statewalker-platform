@@ -48,7 +48,7 @@ Many chat sessions with an agent for each member of a runtime, with a Sessions v
 - Each session is a harness session of its member (statewalker/statewalker-root#943): `SendMessage` gives `RunTurn` the session's thread (`org.statewalker.chat/<id>`), the harness keeps the conversation and compacts it as it grows, and only the new message is sent. `DeleteSession` forgets the thread; its harness session stays in the harness. Nothing is migrated: a session's turns from before it had a thread (on the retired fake model or model proxy, statewalker/statewalker-root#945) stay readable in its view, and its next turn starts its thread without them.
 - Sessions are each member's own: a command works on its caller's sessions, so another member of the runtime neither lists, reads nor changes them. The view objects are per member: `sessionsView(user)` (`chat-list-<user>`) and `sessionView(user, id)` (`chat-session-<user>-<id>`), each loading as the member it was opened for.
 - The views' tabs are their view types' ("Chats" and "Chat", a session's tab its title); the client half places the Sessions view in the aside column. The server part announces each change of a member's sessions (`ChatsChanged`), which reloads both views; the commands and views reach the sessions only through the `Chats` adapter.
-- The client half: `ChatSession` draws the session's messages and tool calls (a collapsible badge with the arguments) and a composer (Enter sends, Shift+Enter starts a new line); `ChatSessions` draws the list with New, Rename and Delete (Delete confirmed in an alert dialog). Both are drawn with `ui.view.shadcn`, inside `webrun-views-react`'s tree.
+- The client half: `ChatSession` draws the session's messages and tool calls (a collapsible badge with the arguments) and a composer (Enter sends, Shift+Enter starts a new line); `ChatSessions` draws the list with New, Rename and Delete (Delete confirmed in an alert dialog). Both are drawn with `core.ui.view-shadcn`, inside `webrun-views-react`'s tree.
 - A turn streams into its session's view while it runs (statewalker/statewalker-root#908): `busy`, and `current`, the turn's events so far with the agent's text growing, written whole at most every 100 ms through the action's `flush()` from the assistant's `TurnStreams` (`SendMessage` takes the `stream` key it passes on to `RunTurn`); `events` is written once, when the turn ends. `ChatSession` draws `current` after the events.
 - The server half (`src/server.ts`, the package's `./server` entry, which the runtime half never imports) keeps each member's sessions and each one's last 500 events across the runtime's sleep; its methods are checked against `ChatsApi` (`ServerOf<ChatsApi>`), and the `Chats` adapter forwards to them (`forward(...)`).
 - `src/api.ts` builds every key from `ID` written once (`declare(ID)`, `@statewalker/core.kernel/schema`), its schemas the kernel's builders; `src/index.ts` declares its contributions as data, an array; its version is its `package.json`'s.
@@ -57,7 +57,7 @@ Many chat sessions with an agent for each member of a runtime, with a Sessions v
 ## Requires
 
 - `@statewalker/fragment.assistant` (`RunTurn`), `@statewalker/system.l10n` (`L10n`), the runtime's `Views`. The assistant in turn needs `system.agents` and `system.workbench`.
-- `@statewalker/core.kernel`; for the client half `@statewalker/core.workbench.view-shadcn` (`useModel`, `runOn`), `@statewalker/ui.view.shadcn`, `@statewalker/webrun-views-react`.
+- `@statewalker/core.kernel`; for the client half `@statewalker/core.workbench.view-shadcn` (`useModel`, `runOn`), `@statewalker/core.ui.view-shadcn`, `@statewalker/webrun-views-react`.
 
 ## Use
 
@@ -99,6 +99,6 @@ Its language, with its sidecar, runs in `apps/chat/tests/chat.test.ts`. All on N
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages/core.workbench.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`system.agents`](../system.agents), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench), [`ui.view.shadcn`](../../packages/ui.view.shadcn).
+- Builds on: [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages/core.workbench.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`system.agents`](../system.agents), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn).
 - Used by: [`apps/chat`](../../apps/chat), [`apps/code-studio`](../../apps/code-studio).
 <!-- layer:end -->

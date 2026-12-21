@@ -50,7 +50,7 @@ function publicPackageDirs(): string[] {
 describe("release coverage", () => {
   // A guard that the scan sees public packages at all. packages/ holds only private ones until the
   // core.* packages are first published (statewalker-root#760 emptied the attic); the public one
-  // is ui.view.shadcn.
+  // is core.ui.view-shadcn (published as ui.view.shadcn up to 0.1.5).
   it("finds public packages in packages/", () => {
     const dirs = publicPackageDirs();
     expect(dirs.some((d) => d.startsWith("packages/"))).toBe(true);

@@ -43,7 +43,7 @@ Runs code nobody has reviewed, such as a user's or an agent's script, in an isol
 - The grant (`src/grant.ts`, the entry `@statewalker/fragment.sandbox/grant`: `checkGrant`, `narrowing`, `inFolder`, `isGrantable`): a folder (a resource URI, `resource://notes/demo`, the sandbox's `/`), commands (only those exposed to agents, never a system fragment's nor the sandbox's own) and network origins (http(s) only). It is kept in the fragment's instance, one per app runtime, with a revision, reached only through the fragment's own `Grants` adapter (`src/grants.ts`, not in its api), which checks every grant it keeps (`checkGrant`) whoever reaches it.
 - The view object `sandbox` (one per runtime), with its action `grant`, which the grant panel's Apply runs.
 - A client half (`client/`):
-  - `SandboxGrant`: the grant ("none" for each empty part), the offered commands as checkboxes (unchecked until granted), the folder and the origins, Apply (shadcn/ui through `@statewalker/ui.view.shadcn`);
+  - `SandboxGrant`: the grant ("none" for each empty part), the offered commands as checkboxes (unchecked until granted), the folder and the origins, Apply (shadcn/ui through `@statewalker/core.ui.view-shadcn`);
   - `SandboxScript`: the sandbox's origin, a script, Run, and the sandbox's answer;
   - `origin.ts`: a random origin per sandbox, `sbx-<16 hex>.localhost` on the loopback, else the template in the page's `<meta name="sandbox-origin">` (`{id}` in its host name); never the page's origin;
   - `frame.ts`: the iframe (`sandbox="allow-scripts allow-same-origin"`) on that origin, loading the asset `frame.html` (its CSP: `default-src 'none'; script-src 'self' blob:; connect-src 'none'; …`), handed two ports once it says it listens;
@@ -69,7 +69,7 @@ A refused call rejects with an error whose `code` says why: `forbidden` (outside
 
 - The runtime's `Views` (its `requires`).
 - `@statewalker/core.kernel` (`./a2ui`; `./client`: `ClientContext.narrow`, `NarrowedLink`), `@statewalker/system.workbench` (its activity bar).
-- For the client half: a page that gives `narrow` (`@statewalker/core.page.browser` through `@statewalker/core.workbench.view-shadcn`), `@statewalker/ui.view.shadcn`, React, `@statewalker/cellb` and `@statewalker/webrun-files-mem` (the iframe's runtime); a page served on the loopback (or a configured origin template) whose server answers the sandbox's origin too.
+- For the client half: a page that gives `narrow` (`@statewalker/core.page.browser` through `@statewalker/core.workbench.view-shadcn`), `@statewalker/core.ui.view-shadcn`, React, `@statewalker/cellb` and `@statewalker/webrun-files-mem` (the iframe's runtime); a page served on the loopback (or a configured origin template) whose server answers the sandbox's origin too.
 
 ## Use
 
@@ -112,7 +112,7 @@ Its tests pair the halves by its package's entries and take its version from `pa
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages/core.workbench.view-shadcn), [`system.workbench`](../system.workbench), [`ui.view.shadcn`](../../packages/ui.view.shadcn).
+- Builds on: [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages/core.workbench.view-shadcn), [`system.workbench`](../system.workbench), [`core.ui.view-shadcn`](../../packages/core.ui.view-shadcn).
 - Used by: [`apps/sandbox`](../../apps/sandbox).
 <!-- layer:end -->
 

@@ -49,9 +49,9 @@ import {
   runPageItem,
   servePageStorages,
 } from "@statewalker/core.page.browser";
+import type { PointMenuEntry } from "@statewalker/core.ui.view-shadcn";
+import { Button, cn, fileIconName, Icon, setAssetBase } from "@statewalker/core.ui.view-shadcn";
 import { DIALOGS_VIEW_PREFIX, ShowWorkbench } from "@statewalker/system.workbench/api";
-import type { PointMenuEntry } from "@statewalker/ui.view.shadcn";
-import { Button, cn, fileIconName, Icon, setAssetBase } from "@statewalker/ui.view.shadcn";
 import { ClientStub, type Port } from "@statewalker/webrun-views";
 import {
   type SurfaceMirror,

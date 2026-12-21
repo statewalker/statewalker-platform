@@ -65,12 +65,7 @@
       }
     },
     {
-      "includes": [
-        "fragments/*/src/**",
-        "packages/**",
-        "!packages/*.view-*/**",
-        "!packages/ui.view.shadcn/**"
-      ],
+      "includes": ["fragments/*/src/**", "packages/**", "!packages/*.view-*/**"],
       "linter": {
         "rules": {
           "style": {

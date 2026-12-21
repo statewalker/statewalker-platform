@@ -5,8 +5,8 @@
 // (broker.ts), whose token the page narrows to the grant and narrows again on every change.
 
 import type { ClientContext, ClientRenderer } from "@statewalker/core.kernel/client";
+import { Badge, Button, Checkbox, Input, Label, Textarea } from "@statewalker/core.ui.view-shadcn";
 import { runOn, useModel } from "@statewalker/core.workbench.view-shadcn";
-import { Badge, Button, Checkbox, Input, Label, Textarea } from "@statewalker/ui.view.shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useRef, useState } from "react";
 import { ID, type OfferedCommand } from "../src/api.js";

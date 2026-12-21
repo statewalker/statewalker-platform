@@ -171,10 +171,10 @@ link under a narrowed token). Never an adapter's method: the runtime's edge is c
 ## One React, shared modules, prebuilt styles
 
 **Status: today.** The page is `core.workbench.view-shadcn`'s `startPage`: one React tree, Dockview
-for the tabs and zones, the components of `@statewalker/ui.view.shadcn` (shadcn/ui). Every client
+for the tabs and zones, the components of `@statewalker/core.ui.view-shadcn` (shadcn/ui). Every client
 half renders in that tree, with the page's React. An application is built once
 (`devkit.app-shell.node`'s `appBuilder().buildWeb()`, one Rolldown build): the page, one
-`fragments/<id>.js` per client half, and what they share (React, ui.view.shadcn, CodeMirror) in
+`fragments/<id>.js` per client half, and what they share (React, core.ui.view-shadcn, CodeMirror) in
 `chunks/`, loaded once. One Tailwind build gives `app.css`; the application lists every source
 whose utilities it uses. From `apps/template/web/styles.css`:
 
@@ -187,7 +187,7 @@ whose utilities it uses. From `apps/template/web/styles.css`:
 @source "../../../fragments/system.jobs/client";
 ```
 
-So a client half imports `react`, `@statewalker/ui.view.shadcn` and
+So a client half imports `react`, `@statewalker/core.ui.view-shadcn` and
 `@statewalker/core.workbench.view-shadcn` (`useModel`, `runOn`) and bundles none of them.
 
 **Status: planned, under review.** ADR *react-only-shell-with-shared-modules* decided an import map
@@ -204,7 +204,7 @@ use only Tailwind utilities over the shared tokens: they work either way.
 - **Logical CSS only.** Use `ms-`, `me-`, `ps-`, `pe-`, `start-`, `end-`, `text-start`, never `ml-`,
   `pl-`, `left-`, `text-left`. `tests/architecture.test.ts` refuses new physical utilities in our
   client halves. The page sets `dir` from the locale; panel contents follow it.
-- **Icons by name.** Use `Icon` from ui.view.shadcn: directional icons mirror there, in one place.
+- **Icons by name.** Use `Icon` from core.ui.view-shadcn: directional icons mirror there, in one place.
   ArrowLeft and ArrowRight swap in trees and lists.
 - **No colours of your own.** Use the shadcn tokens (`bg-muted`, `text-muted-foreground`,
   `border`): an application's brand sets them as CSS variables. A fragment cannot contribute a

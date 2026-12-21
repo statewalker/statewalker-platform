@@ -18,16 +18,6 @@
 import { connectionViewOf } from "@statewalker/core.kernel/views";
 import { grantFolder, pageStorages, run } from "@statewalker/core.page.browser";
 import {
-  dragProps,
-  runOn,
-  useCoarse,
-  useContextMenu,
-  useDrop,
-  useModel,
-  useNarrow,
-  useT,
-} from "@statewalker/core.workbench.view-shadcn";
-import {
   Button,
   cn,
   fileIconName,
@@ -43,7 +33,17 @@ import {
   SelectTrigger,
   SelectValue,
   Tree,
-} from "@statewalker/ui.view.shadcn";
+} from "@statewalker/core.ui.view-shadcn";
+import {
+  dragProps,
+  runOn,
+  useCoarse,
+  useContextMenu,
+  useDrop,
+  useModel,
+  useNarrow,
+  useT,
+} from "@statewalker/core.workbench.view-shadcn";
 import type { ComponentProps } from "@statewalker/webrun-views-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Refresh } from "../src/api.js";

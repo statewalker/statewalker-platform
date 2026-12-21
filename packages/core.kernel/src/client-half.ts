@@ -107,7 +107,7 @@ export interface SurfaceInfo {
     | ((surfaceId: string, model: unknown, t: PageTranslate) => string);
   /** A short title for a phone's tab bar. */
   shortTitle?: [key: string, english: string];
-  /** The tab's icon (ui.view.shadcn's `Icon` names). */
+  /** The tab's icon (core.ui.view-shadcn's `Icon` names). */
   icon?: string;
   /** Where the page places it: `main`, with the editors (the default); `side`, a column left of
    * them (the first one `home`, more stacked below the last); `aside`, a column on their right;

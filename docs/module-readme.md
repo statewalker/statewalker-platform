@@ -83,7 +83,7 @@ From the bottom up:
 3. **Edge**: `core.edge-peers`. The edge across a peer mesh: HTTPeers.
 4. **Hosts**: `core.host.node`, `core.host.workerd`, `core.host.browser`. Where the runtime runs:
    in a Node process, on workerd, on Cloudflare and CellB, and in the browser.
-5. **Page**: `core.page.browser`, `ui.view.shadcn`, `core.workbench.view-shadcn`. The page's
+5. **Page**: `core.page.browser`, `core.ui.view-shadcn`, `core.workbench.view-shadcn`. The page's
    runtime and the React renderer that draws view objects.
 6. **Core fragments**: `system.*`. The fragments every application runs: files, explorer,
    workbench, languages, S3 and peers.
