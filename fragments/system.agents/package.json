@@ -65,6 +65,10 @@
     "@statewalker/webrun-files-mem": "catalog:",
     "@statewalker/webrun-files-rpc": "catalog:"
   },
+  "peerDependencies": {
+    "@valibot/to-json-schema": "catalog:peers",
+    "valibot": "catalog:peers"
+  },
   "devDependencies": {
     "@statewalker/core.host.node": "workspace:^",
     "@statewalker/core.host.workerd": "workspace:^",
@@ -74,9 +78,11 @@
     "@statewalker/system.l10n": "workspace:^",
     "@statewalker/system.workbench": "workspace:^",
     "@types/node": "catalog:",
+    "@valibot/to-json-schema": "catalog:",
     "rimraf": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
+    "valibot": "catalog:",
     "vitest": "catalog:"
   },
   "sideEffects": [

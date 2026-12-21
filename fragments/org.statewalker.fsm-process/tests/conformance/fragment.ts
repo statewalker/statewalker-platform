@@ -7,10 +7,13 @@
 // build their own libraries. Only the test application has it: the fragment ships without it.
 
 import {
+  adapter,
+  adapterToken,
   command,
   defineFragment,
   defineServer,
-  type FragmentLink,
+  fail,
+  type Remote,
   type ServerContext,
 } from "@statewalker/core.kernel";
 import { type Bundler, CI_SCALE, filesRunStore } from "@statewalker/fsm.process";
@@ -61,6 +64,9 @@ const server = defineServer({
   },
 });
 
+/** The fragment's gateway to its server part. */
+const Scenarios = adapterToken<Remote<typeof server>>(`${ID}/scenarios`);
+
 export default defineFragment({
   id: ID,
   version: "0.0.0",
@@ -68,13 +74,18 @@ export default defineFragment({
   // the host's Worker Loader, where it has one: the processes' code runs in Workers of its own
   bindings: { loader: true },
   server,
-  contributes: (f: FragmentLink<typeof server>) => [
-    command(ListScenarios, async () => f.server.scenarios(), "Conformance scenarios"),
-    command(
-      RunScenario,
-      async (_scope, { scenario, replay, bundler }) =>
-        f.server.run(String(scenario), replay === true, String(bundler)),
-      "Run a conformance scenario",
+  contributes: () => [
+    adapter<Remote<typeof server>, typeof server>(Scenarios, ({ server }) => ({
+      scenarios: () => server.scenarios(),
+      run: (name, replay, bundler) => server.run(name, replay, bundler),
+    })),
+    command(ListScenarios, async (ctx) => ctx.get(Scenarios).scenarios()),
+    command(RunScenario, async (ctx, { scenario, replay, bundler }) =>
+      ctx
+        .get(Scenarios)
+        .run(String(scenario), replay === true, String(bundler))
+        // the scenario's own error, as the suite judges it (expected.ts)
+        .catch((e: Error) => fail(RunScenario, "failed", { message: String(e?.message ?? e) })),
     ),
   ],
 });

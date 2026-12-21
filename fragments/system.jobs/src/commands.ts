@@ -1,8 +1,9 @@
-// The jobs commands (statewalker/statewalker-root#880): for people, views, agents and MCP alike,
-// each acting as its caller through the runtime's `Jobs` adapter (what they see, what they may
-// cancel), and the commands that open a member's Jobs views.
+// The jobs commands (statewalker/statewalker-root#880), one declaration each (its handler, its
+// title and its menu item): for people, views, agents and MCP alike, each acting as its caller
+// through the runtime's `Jobs` adapter (what they see, what they may cancel), and the commands
+// that open a member's Jobs views.
 
-import { type CommandScope, command, Jobs, menu, Views } from "@statewalker/core.kernel";
+import { type Ctx, command, Jobs, Views } from "@statewalker/core.kernel";
 import {
   CancelJob,
   GetJob,
@@ -17,62 +18,36 @@ import {
 import { jobOf, listOf } from "./views.js";
 
 /** The caller's user ("" for the runtime's own work). */
-const whose = (scope: CommandScope) =>
-  scope.caller ? scope.runtime.principal({ caller: scope.caller }).user : "";
+const whose = (ctx: Ctx) => (ctx.caller ? ctx.runtime.principal({ caller: ctx.caller }).user : "");
 
-const caller = (scope: CommandScope) => (scope.caller ? { caller: scope.caller } : {});
+const caller = (ctx: Ctx) => (ctx.caller ? { caller: ctx.caller } : {});
 
 export const commands = () => [
-  command(
-    ListJobs,
-    async (scope) => ({ jobs: await scope.workspace.require(Jobs).list(caller(scope)) }),
-    "Jobs",
+  command(ListJobs, async (ctx) => ({ jobs: await ctx.get(Jobs).list(caller(ctx)) })),
+  command(GetJob, async (ctx, { job, since }) =>
+    ctx.get(Jobs).get(job, { ...caller(ctx), since: since ?? 0 }),
   ),
-  command(
-    GetJob,
-    async (scope, { job, since }) =>
-      scope.workspace
-        .require(Jobs)
-        .get(String(job), { ...caller(scope), since: Number(since ?? 0) || 0 }),
-    "Job",
-  ),
-  command(
-    CancelJob,
-    async (scope, { job }) => scope.workspace.require(Jobs).cancel(String(job), caller(scope)),
-    "Cancel job",
-  ),
+  command(CancelJob, async (ctx, { job }) => ctx.get(Jobs).cancel(job, caller(ctx))),
   command(
     ShowJobs,
-    async (scope) => {
-      const user = whose(scope);
-      const views = scope.workspace.require(Views);
+    async (ctx) => {
+      const user = whose(ctx);
+      const views = ctx.get(Views);
       const id = jobsView(user);
       await views.open({ id, type: JOBS_TYPE, params: user ? { user } : {} });
-      await views.update(id, await listOf(scope));
+      await views.update(id, await listOf(ctx));
       return { surfaceId: id };
     },
-    "Jobs",
+    { menu: { menu: "view", group: "5", icon: "list" } },
   ),
-  command(
-    OpenJob,
-    async (scope, { job }) => {
-      const user = whose(scope);
-      // read first: a job the caller does not see opens nothing (a 404)
-      const data = await jobOf(scope, String(job));
-      const views = scope.workspace.require(Views);
-      const id = jobView(user, String(job));
-      await views.open({
-        id,
-        type: JOB_TYPE,
-        params: { ...(user ? { user } : {}), job: String(job) },
-      });
-      await views.update(id, data);
-      return { surfaceId: id };
-    },
-    "Job",
-  ),
-];
-
-export const menus = () => [
-  menu(ShowJobs, { menu: "view", title: "Jobs", group: "5", icon: "list" }),
+  command(OpenJob, async (ctx, { job }) => {
+    const user = whose(ctx);
+    // read first: a job the caller does not see opens nothing (a 404)
+    const data = await jobOf(ctx, job);
+    const views = ctx.get(Views);
+    const id = jobView(user, job);
+    await views.open({ id, type: JOB_TYPE, params: { ...(user ? { user } : {}), job } });
+    await views.update(id, data);
+    return { surfaceId: id };
+  }),
 ];

@@ -2,8 +2,17 @@
 // mesh may reach this runtime (the runtime's `Peers` adapter, from the list its own instance
 // keeps), the admin commands that change it, and the host's transport (`./host`, its library
 // @statewalker/core.edge-peers).
-import { checkKeys, contribute, Peers, Registry, Workspace } from "@statewalker/core.kernel";
+import { testApplication } from "@statewalker/core.host.node/testing";
+import {
+  checkKeys,
+  contractProblems,
+  contribute,
+  Peers,
+  Registry,
+  Workspace,
+} from "@statewalker/core.kernel";
 import { expect, test } from "vitest";
+import * as api from "../src/api.js";
 import { ANY_PEER, Expose, ID, ListPeers, Unexpose } from "../src/api.js";
 import * as host from "../src/host.js";
 import peers from "../src/index.js";
@@ -53,8 +62,25 @@ test("a runtime admits no peer until one is exposed to; then that one, or any wi
   // kept in the fragment's own instance, never a setting anyone with write could change
   expect(store.get("peers")).toEqual(["bob-laptop"]);
   expect(peers.settings).toBeUndefined();
-  await expect(run(Expose, { peer: " " })).rejects.toThrow(/peer id/);
+  // spaces around a peer id go
+  expect(await run(Expose, { peer: " carol " })).toEqual(["bob-laptop", "carol"]);
 });
+
+test("every command declares its title, its output and descriptions (statewalker/statewalker-root#1004)", () => {
+  expect(contractProblems(api)).toEqual([]);
+});
+
+test("a peer id with whitespace is refused as invalid input; only an admin exposes", async () => {
+  const app = await testApplication([peers], { owner: "alice" });
+  for (const peer of [" ", "bob laptop", "x".repeat(api.MAX_PEER + 1)])
+    await expect(app.run(Expose, { peer }), JSON.stringify(peer)).rejects.toMatchObject({
+      code: "invalid-input",
+    });
+  expect(await app.run(Expose, { peer: "bob-laptop" })).toEqual(["bob-laptop"]);
+  await app.call("share", "bob", "editor");
+  await expect(app.runAs("bob", Expose, { peer: "*" })).rejects.toThrow();
+  expect(await app.runAs("bob", ListPeers, {})).toEqual(["bob-laptop"]);
+}, 60_000);
 
 test("./host is the transport: core.edge-peers' and the Worker hosts' attested edge", () => {
   expect(Object.keys(host).sort()).toEqual([
