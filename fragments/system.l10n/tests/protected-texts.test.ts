@@ -23,7 +23,7 @@ function keysAsked(dir: string): string[] {
 }
 
 test("every vault text the page asks for is protected", () => {
-  const page = join(ROOT, "packages-react/core.workbench.view-shadcn/src");
+  const page = join(ROOT, "packages/core.workbench.view-shadcn/src");
   // the page's own texts are its workbench's `page.*` keys (workbench.tsx `useT`)
   const vault = keysAsked(page)
     .filter((k) => /vault/i.test(k))

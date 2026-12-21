@@ -21,7 +21,7 @@ const folders = (parent: string) =>
         .map((e) => e.name)
     : [];
 
-const libraries = [...folders("packages"), ...folders("packages-react")];
+const libraries = folders("packages");
 /** Fragments, without the translation sidecar packages (`<host>.l10n-<locale>`), which §5 lists by host. */
 const fragments = folders("fragments").filter((f) => !/\.l10n-[a-z]+$/.test(f));
 /** The default sidecars (`<host>.l10n`): their hosts' `./l10n` entries, `src/l10n/` (statewalker-root#951). */

@@ -1,6 +1,7 @@
-// `packages/` holds the UI-free, isomorphic packages of the platform; React lives in
-// `packages-react/` (ADR 2026-11-19-platform-project-and-fragment-repositories in
-// statewalker-root). The rule is a Biome lint, so `lint:check` fails any React import there.
+// Only a package whose aspect starts with `view-` may use React (`core.workbench.view-shadcn`);
+// every other package in `packages/` is UI-free and isomorphic (ADR
+// 2026-12-19-packaging-and-first-publish in statewalker-root, decision 2). The rule is a Biome
+// lint, so `lint:check` fails any React import there.
 // These tests write a probe file, run Biome on it, and remove it.
 
 import { spawnSync } from "node:child_process";
@@ -28,7 +29,7 @@ afterEach(() => {
   for (const probe of probes.splice(0)) rmSync(probe, { recursive: true, force: true });
 });
 
-describe("the no-React rule on packages/", () => {
+describe("the no-React rule on packages without a view-* aspect", () => {
   const imports = [
     'import { useState } from "react";\nexport const s = useState;\n',
     'import { createRoot } from "react-dom/client";\nexport const r = createRoot;\n',
@@ -45,9 +46,18 @@ describe("the no-React rule on packages/", () => {
     });
   }
 
-  it("lets packages-react/ import React", () => {
+  it("fails lint for a React import in a package whose aspect is view, not view-*", () => {
     const result = lint(
-      "packages-react/__no-react-probe__/src/probe.ts",
+      "packages/core.no-react-probe.view/src/probe.ts",
+      'import { useState } from "react";\nexport const s = useState;\n',
+    );
+    expect(result.status).not.toBe(0);
+    expect(result.output).toContain("noRestrictedImports");
+  });
+
+  it("lets a package whose aspect starts with view- import React", () => {
+    const result = lint(
+      "packages/core.no-react-probe.view-probe/src/probe.ts",
       'import { useState } from "react";\nexport const s = useState;\n',
     );
     expect(result.output).not.toContain("noRestrictedImports");
@@ -80,7 +90,7 @@ function probe(relativePath: string, source: string) {
   writeFileSync(join(ROOT, relativePath), source);
 }
 
-describe("check-no-react on packages/", () => {
+describe("check-no-react on packages without a view-* aspect", () => {
   it("passes on the repository as it is", () => {
     expect(checkNoReact()).toMatchObject({ status: 0 });
   });
@@ -127,13 +137,28 @@ describe("check-no-react on packages/", () => {
     });
   }
 
-  it("lets packages-react/ hold .tsx files and React dependencies", () => {
-    probe("packages-react/__no-react-probe__/src/view.tsx", "export const C = () => <div />;\n");
+  it("lets a package whose aspect starts with view- hold .tsx files and React dependencies", () => {
+    probe("packages/__no-react-probe__/src/view.tsx", "export const C = () => <div />;\n");
     probe(
-      "packages-react/__no-react-probe__/package.json",
-      '{ "name": "probe", "dependencies": { "react": "^19.0.0" } }\n',
+      "packages/__no-react-probe__/package.json",
+      '{ "name": "@statewalker/core.probe.view-probe", "dependencies": { "react": "^19.0.0" } }\n',
+    );
+    probe(
+      "packages/__no-react-probe__/tsconfig.json",
+      '{ "compilerOptions": { "jsx": "react-jsx" } }\n',
     );
     expect(checkNoReact()).toMatchObject({ status: 0 });
+  });
+
+  it("goes by the package's name, not its folder", () => {
+    probe("packages/__no-react-probe__/src/view.tsx", "export const C = () => <div />;\n");
+    probe(
+      "packages/__no-react-probe__/package.json",
+      '{ "name": "@statewalker/core.probe.view" }\n',
+    );
+    const result = checkNoReact();
+    expect(result.status).toBe(1);
+    expect(result.output).toContain("packages/__no-react-probe__/src/view.tsx");
   });
 });
 

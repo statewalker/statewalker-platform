@@ -106,6 +106,6 @@ Its tests pair the halves by its package's entries (`fragmentPackage`, `@statewa
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.search`](../org.statewalker.search), [`system.agents`](../system.agents), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`ui.view.shadcn`](../../packages-react/ui.view.shadcn).
+- Builds on: [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages/core.workbench.view-shadcn), [`org.statewalker.assistant`](../org.statewalker.assistant), [`org.statewalker.search`](../org.statewalker.search), [`system.agents`](../system.agents), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`ui.view.shadcn`](../../packages/ui.view.shadcn).
 - Used by: [`apps/chat`](../../apps/chat).
 <!-- layer:end -->

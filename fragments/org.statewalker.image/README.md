@@ -70,6 +70,6 @@ An application includes it by listing `org.statewalker.image` in its `Applicatio
 <!-- layer:begin (pnpm run docs) -->
 **Feature fragments**, layer 7 of 8: what an application is made of: editors, viewers, git, search, agents, builders.
 
-- Builds on: [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`ui.view.shadcn`](../../packages-react/ui.view.shadcn).
+- Builds on: [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages/core.workbench.view-shadcn), [`system.files`](../system.files), [`system.l10n`](../system.l10n), [`ui.view.shadcn`](../../packages/ui.view.shadcn).
 - Used by: [`apps/chat`](../../apps/chat), [`apps/files`](../../apps/files), [`apps/notes`](../../apps/notes).
 <!-- layer:end -->

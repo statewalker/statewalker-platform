@@ -157,7 +157,7 @@ components; catalog components; client adapters and page work; why most fragment
 - **Diagrams:** `06-client-half.svg` (the clients lane zoomed: the page, its renderer, the
   component catalog, a fragment's `client.ts`; the A2UI arrow to the view hub unchanged).
 - **Code:** `fragments/system.files/src/client.ts` (editors), the workbench's renderer in
-  `packages-react/core.workbench.view-shadcn`; `packages/core.kernel/src/client-half.ts`.
+  `packages/core.workbench.view-shadcn`; `packages/core.kernel/src/client-half.ts`.
 - **Demo:** `apps/files` (the explorer and its editors): `cd apps/files && node scripts/run.ts serve`.
 
 ### 07 Runtime and server over RPC

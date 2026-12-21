@@ -1,6 +1,5 @@
 packages:
   - "packages/*"
-  - "packages-react/*"
   - "fragments/*"
   - "apps/*"
   # the create-fragment skill's reference fragment, so CI typechecks, builds and tests it
@@ -15,7 +14,7 @@ catalog:
   "@valibot/to-json-schema": ^1.8.1
   valibot: ^1.6.0
   zod: ^4.6.6
-  # React packages (packages-react/ only; packages/ stays React-free: scripts/check-no-react.mjs).
+  # React packages (only the `*.view-*` packages and fragments' client halves: scripts/check-no-react.mjs).
   "@radix-ui/react-alert-dialog": "^1.1.23"
   "@radix-ui/react-dialog": "^1.1.23"
   "@radix-ui/react-label": "^2.1.15"
@@ -178,7 +177,7 @@ catalog:
   "@napi-rs/wasm-runtime": 1.2.7
   "@emnapi/core": 1.11.3
   "@emnapi/runtime": 1.11.3
-# Peer ranges of the React packages in packages-react/.
+# Peer ranges of the React packages (the `*.view-*` packages).
 catalogs:
   peers:
     "react": ">=18"

@@ -121,7 +121,7 @@ jsdom with React Testing Library, `pnpm test`:
 
 Components use semantic tokens (`bg-primary`, `text-muted-foreground`,
 `border`, `ring`). Their values are CSS variables the host defines (as
-`packages-react/core.workbench.view-shadcn/src/styles.css` does), not here. Without them the
+`packages/core.workbench.view-shadcn/src/styles.css` does), not here. Without them the
 components render, but with no colors, borders or focus rings.
 
 ### Classes missing from the host CSS

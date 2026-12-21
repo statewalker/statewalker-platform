@@ -65,7 +65,12 @@
       }
     },
     {
-      "includes": ["packages/**", "fragments/*/src/**"],
+      "includes": [
+        "fragments/*/src/**",
+        "packages/**",
+        "!packages/*.view-*/**",
+        "!packages/ui.view.shadcn/**"
+      ],
       "linter": {
         "rules": {
           "style": {
@@ -73,13 +78,13 @@
               "level": "error",
               "options": {
                 "paths": {
-                  "react": "packages/ and a fragment's src/ hold UI-free, isomorphic code: React belongs in packages-react/ or a fragment's client/ (statewalker-root ADR 2026-11-19-platform-project-and-fragment-repositories).",
-                  "react-dom": "packages/ and a fragment's src/ hold UI-free, isomorphic code: React belongs in packages-react/ or a fragment's client/ (statewalker-root ADR 2026-11-19-platform-project-and-fragment-repositories)."
+                  "react": "Only a package whose aspect starts with view- (core.workbench.view-shadcn) or a fragment's client/ may use React; other packages and a fragment's src/ hold UI-free, isomorphic code (statewalker-root ADR 2026-12-19-packaging-and-first-publish).",
+                  "react-dom": "Only a package whose aspect starts with view- (core.workbench.view-shadcn) or a fragment's client/ may use React; other packages and a fragment's src/ hold UI-free, isomorphic code (statewalker-root ADR 2026-12-19-packaging-and-first-publish)."
                 },
                 "patterns": [
                   {
                     "group": ["react/**", "react-dom/**"],
-                    "message": "packages/ and a fragment's src/ hold UI-free, isomorphic code: React belongs in packages-react/ or a fragment's client/ (statewalker-root ADR 2026-11-19-platform-project-and-fragment-repositories)."
+                    "message": "Only a package whose aspect starts with view- (core.workbench.view-shadcn) or a fragment's client/ may use React; other packages and a fragment's src/ hold UI-free, isomorphic code (statewalker-root ADR 2026-12-19-packaging-and-first-publish)."
                   }
                 ]
               }

@@ -94,6 +94,6 @@ An application includes it by listing `system.jobs` in `Application.fragments`, 
 <!-- layer:begin (pnpm run docs) -->
 **Core fragments**, layer 6 of 8: the fragments every application runs: files, explorer, workbench, languages, S3, peers.
 
-- Builds on: [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages-react/core.workbench.view-shadcn), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench), [`ui.view.shadcn`](../../packages-react/ui.view.shadcn).
+- Builds on: [`core.kernel`](../../packages/core.kernel), [`core.workbench.view-shadcn`](../../packages/core.workbench.view-shadcn), [`system.l10n`](../system.l10n), [`system.workbench`](../system.workbench), [`ui.view.shadcn`](../../packages/ui.view.shadcn).
 - Used by: [`org.statewalker.notes-export`](../org.statewalker.notes-export), [`apps/notes`](../../apps/notes), [`apps/processes`](../../apps/processes), [`apps/template`](../../apps/template).
 <!-- layer:end -->

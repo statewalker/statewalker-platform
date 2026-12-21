@@ -222,3 +222,28 @@ describe("the catalog", () => {
     expect(entries.filter((name) => !used.has(name))).toEqual([]);
   });
 });
+
+describe("packages-react/", () => {
+  // Folded into packages/ by statewalker-root#949 (ADR packaging-and-first-publish 2): a package's
+  // name, not its folder, says whether it may use React (scripts/check-no-react.mjs).
+  it("is gone, with its workspace glob, its place in the release job and its site source", () => {
+    const named = [
+      "pnpm-workspace.yaml",
+      ".github/workflows/ci.yml",
+      ".github/workflows/site.yml",
+      "site/site.json",
+    ].filter((f) => readFileSync(join(ROOT, f), "utf8").includes("packages-react"));
+    // a clone that had it may keep its packages' ignored node_modules/ and dist/: no source is left
+    const dir = join(ROOT, "packages-react");
+    const left = existsSync(dir)
+      ? readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+          e.isDirectory()
+            ? readdirSync(join(dir, e.name))
+                .filter((f) => !["node_modules", "dist", ".turbo"].includes(f))
+                .map((f) => `${e.name}/${f}`)
+            : [e.name],
+        )
+      : [];
+    expect({ left, named }).toEqual({ left: [], named: [] });
+  });
+});

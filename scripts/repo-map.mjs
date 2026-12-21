@@ -39,7 +39,7 @@ const line = (m) => `- [\`${m.pkg.name}\`](${m.dir}): ${firstSentence(m.pkg.desc
 
 /** The map's markdown, without its markers. */
 export function repoMap(root) {
-  const libraries = [...packages(root, "packages"), ...packages(root, "packages-react")];
+  const libraries = packages(root, "packages");
   const core = CORE.map((name) => libraries.find((m) => m.folder === name)).filter(Boolean);
   const other = libraries.filter((m) => m.folder.startsWith("core.") && !CORE.includes(m.folder));
   const tooling = libraries.filter((m) => m.folder.startsWith("devkit."));

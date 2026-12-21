@@ -7,12 +7,12 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/statewalker/statewalker-platform.git",
-    "directory": "packages-react/ui.view.shadcn"
+    "directory": "packages/ui.view.shadcn"
   },
   "bugs": {
     "url": "https://github.com/statewalker/statewalker-platform/issues"
   },
-  "homepage": "https://github.com/statewalker/statewalker-platform/tree/main/packages-react/ui.view.shadcn#readme",
+  "homepage": "https://github.com/statewalker/statewalker-platform/tree/main/packages/ui.view.shadcn#readme",
   "author": {
     "name": "Mikhail Kotelnikov",
     "email": "mikhail.kotelnikov@gmail.com"

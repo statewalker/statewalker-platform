@@ -192,8 +192,8 @@ from one package, `@statewalker/ui.view.shadcn`. An application's page is one ca
 
 A fragment whose views are all A2UI needs no React. One that needs a component A2UI lacks, such
 as an editor, writes it in its `client/` folder with `ui.view.shadcn`, registers it in its client
-half, and places it in a view by name. In `packages/` and a fragment's `src/`, a lint rule refuses React: it
-belongs in a fragment's `client/` or in `packages-react/`.
+half, and places it in a view by name. In a fragment's `src/` and in a package whose aspect is not
+`view-*`, a lint rule refuses React: it belongs in a fragment's `client/` or in a `view-*` package.
 
 ## Which part do I write?
 

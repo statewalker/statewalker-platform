@@ -139,11 +139,6 @@
       "prefix": "modules/core"
     },
     {
-      "base": "packages-react",
-      "pattern": "*/README.md",
-      "prefix": "modules/core"
-    },
-    {
       "base": "fragments",
       "pattern": "*/README.md",
       "prefix": "modules/fragments"
@@ -169,15 +164,15 @@
     "@statewalker/cellb": "../packages/core.host.node/node_modules/@statewalker/cellb/dist/index.js",
     "@statewalker/webrun-files-mem": "../packages/core.host.node/node_modules/@statewalker/webrun-files-mem/dist/esm/index.js",
     "@sqlite.org/sqlite-wasm": "../packages/core.host.browser/node_modules/@sqlite.org/sqlite-wasm/dist/index.mjs",
-    "react": "../packages-react/core.workbench.view-shadcn/node_modules/react/index.js",
-    "react/jsx-runtime": "../packages-react/core.workbench.view-shadcn/node_modules/react/jsx-runtime.js",
-    "react/jsx-dev-runtime": "../packages-react/core.workbench.view-shadcn/node_modules/react/jsx-dev-runtime.js",
-    "react-dom": "../packages-react/core.workbench.view-shadcn/node_modules/react-dom/index.js",
-    "react-dom/client": "../packages-react/core.workbench.view-shadcn/node_modules/react-dom/client.js",
-    "@statewalker/core.workbench.view-shadcn": "../packages-react/core.workbench.view-shadcn/dist/index.js",
-    "@statewalker/ui.view.shadcn": "../packages-react/core.workbench.view-shadcn/node_modules/@statewalker/ui.view.shadcn/dist/index.js",
-    "@statewalker/webrun-views": "../packages-react/core.workbench.view-shadcn/node_modules/@statewalker/webrun-views/dist/index.js",
-    "@statewalker/webrun-views-react": "../packages-react/core.workbench.view-shadcn/node_modules/@statewalker/webrun-views-react/dist/index.js",
+    "react": "../packages/core.workbench.view-shadcn/node_modules/react/index.js",
+    "react/jsx-runtime": "../packages/core.workbench.view-shadcn/node_modules/react/jsx-runtime.js",
+    "react/jsx-dev-runtime": "../packages/core.workbench.view-shadcn/node_modules/react/jsx-dev-runtime.js",
+    "react-dom": "../packages/core.workbench.view-shadcn/node_modules/react-dom/index.js",
+    "react-dom/client": "../packages/core.workbench.view-shadcn/node_modules/react-dom/client.js",
+    "@statewalker/core.workbench.view-shadcn": "../packages/core.workbench.view-shadcn/dist/index.js",
+    "@statewalker/ui.view.shadcn": "../packages/core.workbench.view-shadcn/node_modules/@statewalker/ui.view.shadcn/dist/index.js",
+    "@statewalker/webrun-views": "../packages/core.workbench.view-shadcn/node_modules/@statewalker/webrun-views/dist/index.js",
+    "@statewalker/webrun-views-react": "../packages/core.workbench.view-shadcn/node_modules/@statewalker/webrun-views-react/dist/index.js",
     "@statewalker/fragment.tally": "../fragments/org.statewalker.tally/dist/index.js",
     "@statewalker/fragment.tally/api": "../fragments/org.statewalker.tally/dist/api.js",
     "@statewalker/fragment.tally/server": "../fragments/org.statewalker.tally/dist/server.js",

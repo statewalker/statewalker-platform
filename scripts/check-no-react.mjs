@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// packages/ holds UI-free, isomorphic packages; React belongs in packages-react/ (statewalker-root
-// ADR 2026-11-19-platform-project-and-fragment-repositories). Biome's noRestrictedImports refuses
+// Only a package whose aspect starts with `view-` may use React (`core.workbench.view-shadcn`: the
+// name decides, not the folder; statewalker-root ADR 2026-12-19-packaging-and-first-publish, decision
+// 2). Every other package in packages/ is UI-free and isomorphic. Biome's noRestrictedImports refuses
 // React imports there; this script refuses the ways React enters without an import: .tsx/.jsx
 // files (JSX under the automatic runtime), a tsconfig `jsx` option, and React in a package.json.
 // A core fragment's src/ is React-free too (its client half is in client/, which may use React,
@@ -9,7 +10,7 @@
 // Usage: `node scripts/check-no-react.mjs` (part of `lint:check`). Exit 0 when clean, 1 otherwise.
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { basename, join, relative, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const PACKAGES = join(ROOT, "packages");
@@ -22,6 +23,9 @@ const DEPENDENCY_FIELDS = [
   "optionalDependencies",
 ];
 const SKIP = new Set(["node_modules", "dist", "dist-browser", ".turbo"]);
+/** Published names kept until their next release, React packages under the old naming rule.
+ * `ui.view.shadcn` leaves with its rename to `core.ui.view-shadcn` (statewalker-root#950). */
+const LEGACY_REACT = new Set(["ui.view.shadcn"]);
 
 const problems = [];
 const where = (file) => relative(ROOT, file);
@@ -57,7 +61,7 @@ function walk(dir) {
     if (entry.isDirectory()) {
       walk(full);
     } else if (/\.(tsx|jsx)$/.test(entry.name)) {
-      problems.push(`${where(full)}: JSX file in packages/`);
+      problems.push(`${where(full)}: JSX file in a UI-free package`);
     } else if (/^tsconfig.*\.json$/.test(entry.name)) {
       const jsx = readJson(full)?.compilerOptions?.jsx;
       if (jsx !== undefined) problems.push(`${where(full)}: sets compilerOptions.jsx ("${jsx}")`);
@@ -72,7 +76,30 @@ function walk(dir) {
   }
 }
 
-if (existsSync(PACKAGES)) walk(PACKAGES);
+/**
+ * Whether a package may use React: its aspect (the last segment of its unscoped name,
+ * `@statewalker/{family}.{domain}[.{aspect}]`) starts with `view-`. The name comes from its
+ * package.json, the folder's name when it has none.
+ */
+function mayUseReact(unscopedName) {
+  if (LEGACY_REACT.has(unscopedName)) return true;
+  const aspect = unscopedName.split(".").at(-1) ?? "";
+  return unscopedName.includes(".") && aspect.startsWith("view-");
+}
+
+function unscopedNameOf(dir) {
+  const manifest = join(dir, "package.json");
+  const name = existsSync(manifest) ? readJson(manifest)?.name : undefined;
+  return typeof name === "string" ? name.replace(/^@[^/]+\//, "") : basename(dir);
+}
+
+if (existsSync(PACKAGES)) {
+  for (const entry of readdirSync(PACKAGES, { withFileTypes: true })) {
+    if (!entry.isDirectory() || SKIP.has(entry.name)) continue;
+    const dir = join(PACKAGES, entry.name);
+    if (!mayUseReact(unscopedNameOf(dir))) walk(dir);
+  }
+}
 if (existsSync(FRAGMENTS)) {
   for (const entry of readdirSync(FRAGMENTS, { withFileTypes: true })) {
     const src = join(FRAGMENTS, entry.name, "src");
@@ -82,7 +109,7 @@ if (existsSync(FRAGMENTS)) {
 
 if (problems.length > 0) {
   console.error(
-    "React is not allowed in packages/ or a fragment's src/ (it belongs in packages-react/ or a fragment's client/):",
+    "React is allowed only in a package whose aspect starts with view- and in a fragment's client/:",
   );
   for (const problem of problems) console.error(`  ${problem}`);
   process.exit(1);
