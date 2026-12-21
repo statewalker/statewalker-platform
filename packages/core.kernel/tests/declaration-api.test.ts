@@ -20,6 +20,7 @@ import {
   jsonSchemaOf,
   Registry,
   validate,
+  Workspace,
 } from "../src/index.js";
 
 const Name = v.pipe(v.string(), v.minLength(1), v.maxLength(5), v.description("Who (1 to 5)"));
@@ -231,6 +232,27 @@ describe("changeToken", () => {
       change: "org.example.hi/greetings-changed",
       payload: { count: 2 },
     });
+  });
+
+  test("a workspace announces it to its listeners, each with its own copy of the payload", () => {
+    const GreetingsChanged = changeToken<{ count: number }>("org.example.hi/greetings-changed");
+    const workspace = new Workspace({ id: "t/w", registry: new Registry(), mounts: [] });
+    const heard: [string, unknown][] = [];
+    const stop = workspace.onPublish((change, payload) => {
+      heard.push([change, payload]);
+      (payload as { count: number }).count = -1; // a listener's copy is its own
+    });
+    workspace.onPublish((change, payload) => heard.push([change, payload]));
+    const payload = { count: 2 };
+    workspace.publish(GreetingsChanged, payload);
+    stop();
+    workspace.publish(GreetingsChanged, { count: 3 });
+    expect(payload).toEqual({ count: 2 });
+    expect(heard).toEqual([
+      ["org.example.hi/greetings-changed", { count: -1 }],
+      ["org.example.hi/greetings-changed", { count: 2 }],
+      ["org.example.hi/greetings-changed", { count: 3 }],
+    ]);
   });
 });
 

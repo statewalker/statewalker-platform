@@ -48,7 +48,7 @@ if ((HOSTS as readonly string[]).includes(command)) {
         .first()
         .waitFor();
       await run.page.page.getByRole("button", { name: "Greet", exact: true }).waitFor();
-      console.log("   the Hello view, its tab named by the fragment's client half");
+      console.log("   the Hello view, its tab named by its view type (no client half, statewalker-root#1007)");
       await run.page.page
         .locator(".dv-tab")
         .filter({ hasText: /^Jobs$/ })

@@ -830,6 +830,14 @@ export class RuntimeCell {
       void this.#hub?.then((hub) => hub.resourceChanged(uri));
       for (const send of this.#events.keys()) send({ type: "resource-changed", uri });
     });
+    // the one subscription to the workspace's typed changes (`changeToken`), whoever announces
+    // them (a command's adapter, an agent's call, a server part's Workflow): the hub reloads the
+    // objects whose types declare them, once per turn. A hub not reopened since a wake has
+    // nothing open to reload: it loads every object when it reopens.
+    workspace.onPublish((change, payload) => {
+      if (this.#active?.workspace !== workspace) return;
+      void this.#hub?.then((hub) => hub.changed(change, payload));
+    });
     return { registry, workspace, listeners, answers, starts, stops: [] };
   }
 
