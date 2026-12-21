@@ -2,11 +2,13 @@
 // names is under its id and declares its title, its output and descriptions; an empty key is
 // refused before the vault is reached; its tokens are plain data.
 
-import { testApplication } from "@statewalker/core.host.node/testing";
+import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import { contractProblems } from "@statewalker/core.kernel";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
-import agents from "../src/index.js";
+
+// its runtime half and its server part, paired by its package's entries (`.`, `./server`)
+const agents = await fragmentPackage(new URL("..", import.meta.url));
 
 test("every command declares its title, its output and descriptions (statewalker/statewalker-root#1004)", () => {
   expect(agents.id).toBe(api.ID);

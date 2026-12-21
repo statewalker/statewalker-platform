@@ -14,8 +14,10 @@ import assistant from "@statewalker/fragment.assistant";
 import chat from "@statewalker/fragment.chat";
 import searchRuntime from "@statewalker/fragment.search";
 import { server as searchServer } from "@statewalker/fragment.search/server";
-import agents from "@statewalker/system.agents";
+import agentsRuntime from "@statewalker/system.agents";
 import { SetProviderKey } from "@statewalker/system.agents/api";
+import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
+import { server as agentsServer } from "@statewalker/system.agents/server";
 import filesRuntime from "@statewalker/system.files";
 import { WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
@@ -37,6 +39,8 @@ import wiki from "../src/index.js";
 // the fragments built in halves (a runtime half, a `./server` entry), paired
 const files = withServer(filesRuntime, filesServer);
 const search = withServer(searchRuntime, searchServer);
+// system.agents' halves are built apart: its runtime half, its server part, its version
+const agents = withServer(agentsRuntime, agentsServer, { version: agentsPackage.version });
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are JSON
 type Json = any;

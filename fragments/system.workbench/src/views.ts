@@ -29,7 +29,7 @@
 // after Theia's preferences view (groups as a tree, search, User and Workspace scopes, reset).
 
 import type { CommandToken, Ctx, Workspace } from "@statewalker/core.kernel";
-import { Settings, Views, viewType } from "@statewalker/core.kernel";
+import { declare, Settings, Views, viewType } from "@statewalker/core.kernel";
 import { L10n, type Translate } from "@statewalker/system.l10n/api";
 import {
   ACTIVITYBAR,
@@ -43,7 +43,7 @@ import {
 } from "./api.js";
 import { DIALOGS_TYPE, WORKBENCH_TYPE, type WorkbenchState } from "./state.js";
 
-export const SETTINGS_TYPE = `${WORKBENCH}/settings`;
+export const SETTINGS_TYPE = declare(WORKBENCH).key("settings");
 
 /** The menu bar's menus, in this order; other menus without a "/" follow. */
 const BAR: Record<string, string> = { file: "File", edit: "Edit", view: "View", help: "Help" };

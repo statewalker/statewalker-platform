@@ -17,7 +17,9 @@ import searchPackage from "@statewalker/fragment.search/package.json" with { typ
 import { server as searchServer } from "@statewalker/fragment.search/server";
 import wiki from "@statewalker/fragment.wiki";
 import wikiTexts from "@statewalker/fragment.wiki/l10n";
-import agents from "@statewalker/system.agents";
+import agentsRuntime from "@statewalker/system.agents";
+import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
+import { server as agentsServer } from "@statewalker/system.agents/server";
 import explorer from "@statewalker/system.explorer";
 import explorerTexts from "@statewalker/system.explorer/l10n";
 import filesRuntime from "@statewalker/system.files";
@@ -33,6 +35,8 @@ import { chatApp } from "./application.ts";
 // the fragments built in halves (a runtime half, a `./server` entry), paired
 const files = withServer(filesRuntime, filesServer, { version: filesPackage.version });
 const search = withServer(searchRuntime, searchServer, { version: searchPackage.version });
+// system.agents' halves are built apart: its runtime half, its server part, its version
+const agents = withServer(agentsRuntime, agentsServer, { version: agentsPackage.version });
 
 export const catalog = newCatalog(
   [chatApp],

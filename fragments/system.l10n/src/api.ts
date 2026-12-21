@@ -17,11 +17,12 @@
 //   page.<…>                               the page's own texts (the workbench's)
 // Any other key is the fragment's own, read with `translator(namespace)`.
 
-import { adapterToken } from "@statewalker/core.kernel";
+import { declare } from "@statewalker/core.kernel";
 
 export const ID = "system.l10n";
+const { adapter, key } = declare(ID);
 /** The interface language's setting: a BCP 47 tag ("fr", "pt-BR"). */
-export const LOCALE_SETTING = `${ID}/locale`;
+export const LOCALE_SETTING = key("locale");
 /** The language of the inline texts. */
 export const DEFAULT_LOCALE = "en";
 
@@ -58,4 +59,4 @@ export interface L10nApi {
   languageName(tag: string): string;
 }
 
-export const L10n = adapterToken<L10nApi>(`${ID}/api`);
+export const L10n = adapter<L10nApi>("api");

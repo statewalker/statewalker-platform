@@ -16,8 +16,10 @@ import filesRuntime from "@statewalker/system.files";
 import { ReadFile, WriteFile } from "@statewalker/system.files/api";
 import { server as filesServer } from "@statewalker/system.files/server";
 import l10n from "@statewalker/system.l10n";
-import peers from "@statewalker/system.peers";
+import peersRuntime from "@statewalker/system.peers";
 import { peersFetch, servePlatform } from "@statewalker/system.peers/host";
+import peersPackage from "@statewalker/system.peers/package.json" with { type: "json" };
+import { server as peersServer } from "@statewalker/system.peers/server";
 import workbench from "@statewalker/system.workbench";
 import type { MeshLink } from "../src/api.js";
 import { peersMeshLink } from "../src/host.js";
@@ -27,6 +29,9 @@ import { server } from "../src/server.js";
 // the fragments' halves are built apart: each runtime half paired with its server part
 const files = withServer(filesRuntime, filesServer);
 const git = withServer(gitRuntime, gitServer);
+
+// system.peers' halves are built apart: its runtime half, its server part, its version
+const peers = withServer(peersRuntime, peersServer, { version: peersPackage.version });
 
 // biome-ignore lint/suspicious/noExplicitAny: replies are any JSON
 type Json = any;

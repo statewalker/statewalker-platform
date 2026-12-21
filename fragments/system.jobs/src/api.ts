@@ -6,9 +6,8 @@
 // those; an agent sees its user's jobs and cancels only its own. A job the caller does not see is
 // answered `not-found`, as one that does not exist.
 
-import { changeToken, commandToken, JOB_WAITS } from "@statewalker/core.kernel";
-import { toStandardJsonSchema as json } from "@valibot/to-json-schema";
-import * as v from "valibot";
+import { JOB_WAITS } from "@statewalker/core.kernel";
+import { declare, s } from "@statewalker/core.kernel/schema";
 
 export type {
   JobDetail,
@@ -19,104 +18,98 @@ export type {
 } from "@statewalker/core.kernel";
 
 export const ID = "system.jobs";
+const { change, command, key } = declare(ID);
 
 /** The longest job id the commands take, in characters. */
 export const MAX_JOB = 200;
 
-const Job = v.pipe(
-  v.string(),
-  v.minLength(1),
-  v.maxLength(MAX_JOB),
-  v.description("The job's id, as the command that started it gave it"),
-);
-const Status = v.picklist(["queued", "running", "waiting", "complete", "errored", "cancelled"]);
-const Info = v.object({
-  id: v.string(),
-  fragment: v.string(),
-  workflow: v.string(),
-  title: v.string(),
-  starter: v.string(),
-  agent: v.optional(v.string()),
+const Job = s.string({
+  minLength: 1,
+  maxLength: MAX_JOB,
+  description: "The job's id, as the command that started it gave it",
+});
+const Status = s.enum(["queued", "running", "waiting", "complete", "errored", "cancelled"]);
+const info = {
+  id: s.string(),
+  fragment: s.string(),
+  workflow: s.string(),
+  title: s.string(),
+  starter: s.string(),
+  agent: s.optional(s.string()),
   status: Status,
-  cancelling: v.optional(v.boolean()),
-  progress: v.optional(v.object({ done: v.number(), total: v.optional(v.number()) })),
-  waitsOn: v.optional(v.picklist(JOB_WAITS)),
-  error: v.optional(v.string()),
-  created: v.number(),
-  updated: v.number(),
-  ended: v.optional(v.number()),
+  cancelling: s.optional(s.boolean()),
+  progress: s.optional(s.object({ done: s.number(), total: s.optional(s.number()) })),
+  waitsOn: s.optional(s.enum(JOB_WAITS)),
+  error: s.optional(s.string()),
+  created: s.number(),
+  updated: s.number(),
+  ended: s.optional(s.number()),
+};
+const Info = s.object(info);
+const Detail = s.object({
+  ...info,
+  log: s.array(s.object({ stamp: s.number(), at: s.number(), text: s.string() })),
+  stamp: s.number(),
+  output: s.optional(s.unknown()),
 });
-const Detail = v.object({
-  ...Info.entries,
-  log: v.array(v.object({ stamp: v.number(), at: v.number(), text: v.string() })),
-  stamp: v.number(),
-  output: v.optional(v.unknown()),
-});
-const Shown = v.object({ surfaceId: v.pipe(v.string(), v.description("The view's id")) });
+const Shown = s.object({ surfaceId: s.string({ description: "The view's id" }) });
 
 /** The jobs the caller sees, newest first. */
-export const ListJobs = commandToken(`${ID}/list`, {
+export const ListJobs = command("list", {
   title: "Jobs",
   access: "read",
   expose: ["agent", "mcp"],
-  input: json(v.strictObject({})),
-  output: json(v.object({ jobs: v.array(Info) })),
+  input: {},
+  output: s.object({ jobs: s.array(Info) }),
 });
 
 /** A job the caller sees: where it stands, its progress, its log after stamp `since` (all of it
  * without), and its result once complete. */
-export const GetJob = commandToken(`${ID}/get`, {
+export const GetJob = command("get", {
   title: "Job",
   access: "read",
   expose: ["agent", "mcp"],
-  input: json(
-    v.strictObject({
-      job: Job,
-      since: v.optional(
-        v.pipe(
-          v.number(),
-          v.integer(),
-          v.minValue(0),
-          v.description("The last log stamp read: only the lines after it"),
-        ),
-      ),
-    }),
-  ),
-  output: json(Detail),
+  input: {
+    job: Job,
+    since: s.optional(
+      s.integer({ minimum: 0, description: "The last log stamp read: only the lines after it" }),
+    ),
+  },
+  output: Detail,
 });
 
 /** Cancels a job the caller may cancel: a waiting job ends at once, a running one when its step
  * returns (`cancelling` until then). */
-export const CancelJob = commandToken(`${ID}/cancel`, {
+export const CancelJob = command("cancel", {
   title: "Cancel job",
   access: "read",
   expose: ["agent", "mcp"],
-  input: json(v.strictObject({ job: Job })),
-  output: json(Info),
+  input: { job: Job },
+  output: Info,
 });
 
 /** Opens the caller's Jobs list. */
-export const ShowJobs = commandToken(`${ID}/show`, {
+export const ShowJobs = command("show", {
   title: "Jobs",
   access: "read",
-  input: json(v.strictObject({})),
-  output: json(Shown),
+  input: {},
+  output: Shown,
 });
 
 /** Opens a job's view for the caller: its progress, log, result and Cancel. */
-export const OpenJob = commandToken(`${ID}/open`, {
+export const OpenJob = command("open", {
   title: "Job",
   access: "read",
-  input: json(v.strictObject({ job: Job })),
-  output: json(Shown),
+  input: { job: Job },
+  output: Shown,
 });
 
 /** A job changed (started, moved on, cancelled, ended): the open Jobs views reload, and their
  * panels read them again as their member. */
-export const JobsChanged = changeToken<{ job: string }>(`${ID}/jobs-changed`);
+export const JobsChanged = change<{ job: string }>("jobs-changed");
 
 /** A member's Jobs list (`params.user`: the runtime's view hub serves it to that member alone). */
-export const JOBS_TYPE = `${ID}/jobs`;
+export const JOBS_TYPE = key("jobs");
 export const JOBS_VIEW_PREFIX = "jobs-";
 /** Users and job ids are encoded without loss (as the workbench's `dialogsView`): two members
  * never share a view. */
@@ -124,7 +117,7 @@ const enc = (s: string) => encodeURIComponent(s);
 export const jobsView = (user: string) => `${JOBS_VIEW_PREFIX}${enc(user)}`;
 
 /** A member's view of one job. */
-export const JOB_TYPE = `${ID}/job`;
+export const JOB_TYPE = key("job");
 export const JOB_VIEW_PREFIX = "job-";
 /** ":" separates the member from the job: `encodeURIComponent` escapes it in both. */
 export const jobView = (user: string, job: string) => `${JOB_VIEW_PREFIX}${enc(user)}:${enc(job)}`;
