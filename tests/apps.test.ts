@@ -245,7 +245,7 @@ describe("the import rules between fragments", () => {
   test("an api.ts imports only the platform's types and tokens and other fragments' api", () => {
     // and the schema library its contracts are written in (ADR fragment-declaration-api, 11)
     const allowed =
-      /^@statewalker\/(core\.kernel|core\.kernel\/valibot|core\.a2ui|core\.runtime-storage)$|\/api$|^valibot$|^@valibot\/to-json-schema$/;
+      /^@statewalker\/(core\.kernel|core\.kernel\/valibot|core\.kernel\/schema|core\.a2ui|core\.runtime-storage)$|\/api$|^valibot$|^@valibot\/to-json-schema$/;
     const offences: string[] = [];
     // any package for its types; for values, only the model and other fragments' api
     for (const file of apis)
@@ -272,6 +272,8 @@ describe("the import rules between fragments", () => {
       ...exported("jobs.ts"),
       // the token constructors with Valibot schemas (prototype P1)
       ...exported("valibot.ts"),
+      // the kernel's own schema API (research 08), its builders `s` included
+      ...exported("schema.ts"),
     ]);
     expect(allowed.has("commandToken")).toBe(true);
     expect(apis.length).toBeGreaterThan(5);
@@ -282,7 +284,7 @@ describe("the import rules between fragments", () => {
         ),
       ]
         .flatMap((m) =>
-          m[2] && m[2] !== "/valibot"
+          m[2] && m[2] !== "/valibot" && m[2] !== "/schema"
             ? [`@statewalker/core.kernel${m[2]}`]
             : (m[1] ?? "")
                 .split(",")

@@ -48,6 +48,12 @@
       "types": "./dist/valibot.d.ts",
       "import": "./dist/valibot.js",
       "default": "./dist/valibot.js"
+    },
+    "./schema": {
+      "source": "./src/schema.ts",
+      "types": "./dist/schema.d.ts",
+      "import": "./dist/schema.js",
+      "default": "./dist/schema.js"
     }
   },
   "files": [

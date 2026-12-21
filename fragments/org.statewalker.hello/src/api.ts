@@ -1,13 +1,12 @@
 // The hello fragment's public contract (the template's fragment, statewalker/statewalker-root#763),
 // in the fragment declaration API (ADR fragment-declaration-api, statewalker/statewalker-root#1004):
-// its id, its commands with their title, input, output and errors (written in Valibot, plain JSON
-// Schema at run time), its adapter, its typed change and its view. Copy it to start a fragment:
+// its id, its commands with their title, input, output and errors (written in the kernel's schema
+// API, plain JSON Schema as they are), its adapter, its typed change and its view. Copy it to start a fragment:
 // every key is `<id>/<local>` in kebab-case, built by `declare(ID)` from the id written once. It
-// imports only the kernel's declaration API and the schema library, so a build can evaluate it
+// imports only the kernel's declaration and schema API, so a build can evaluate it
 // into `api.json`.
 
-import { declare } from "@statewalker/core.kernel/valibot";
-import * as v from "valibot";
+import { declare, type Infer, s } from "@statewalker/core.kernel/schema";
 
 export const ID = "org.statewalker.hello";
 const { command, adapter, change, viewObject } = declare(ID);
@@ -18,26 +17,25 @@ export const MAX_NAME = 100;
 /** The longest wait of a greeting later, in seconds. */
 export const MAX_WAIT = 3600;
 
-const Name = v.pipe(
-  v.string(),
-  v.regex(/\S/),
-  v.maxLength(MAX_NAME),
-  v.description(`Who to greet (1 to ${MAX_NAME} characters)`),
-);
-const Count = v.pipe(v.number(), v.integer(), v.minValue(0));
-const Greeting = v.object({ message: v.string(), count: Count });
-const GreetingsSchema = v.object({ count: Count, last: v.nullable(v.string()) });
-const Status = v.object({
-  status: v.string(),
-  output: v.optional(Greeting),
-  error: v.optional(v.unknown()),
+const Name = s.string({
+  pattern: /\S/,
+  maxLength: MAX_NAME,
+  description: `Who to greet (1 to ${MAX_NAME} characters)`,
+});
+const Count = s.integer({ minimum: 0 });
+const Greeting = s.object({ message: s.string(), count: Count });
+const GreetingsSchema = s.object({ count: Count, last: s.nullable(s.string()) });
+const Status = s.object({
+  status: s.string(),
+  output: s.optional(Greeting),
+  error: s.optional(s.unknown()),
 });
 
 /** How many greetings, and the last name greeted. */
-export type Greetings = v.InferOutput<typeof GreetingsSchema>;
+export type Greetings = Infer<typeof GreetingsSchema>;
 
 /** A greeting job's status, as its Workflow's instance has it, with its greeting once done. */
-export type GreetingJobStatus = v.InferOutput<typeof Status>;
+export type GreetingJobStatus = Infer<typeof Status>;
 
 // a record of schemas is a strict object: `{ name: Name }` takes `name` and nothing else
 
@@ -66,15 +64,13 @@ export const GreetLater = command("greet-later", {
   expose: ["agent", "mcp"],
   input: {
     name: Name,
-    seconds: v.pipe(
-      v.number(),
-      v.integer(),
-      v.minValue(1),
-      v.maxValue(MAX_WAIT),
-      v.description(`How long to wait first (1 to ${MAX_WAIT} seconds)`),
-    ),
+    seconds: s.integer({
+      minimum: 1,
+      maximum: MAX_WAIT,
+      description: `How long to wait first (1 to ${MAX_WAIT} seconds)`,
+    }),
   },
-  output: v.object({ job: v.pipe(v.string(), v.description("The job's id")) }),
+  output: s.object({ job: s.string({ description: "The job's id" }) }),
 });
 
 /** A greeting job's status: its Workflow instance's, and its greeting once complete. */
@@ -82,10 +78,10 @@ export const GreetingJob = command("greeting-job", {
   title: "Greeting job",
   access: "read",
   expose: ["agent", "mcp"],
-  input: { job: v.pipe(v.string(), v.description("The job's id, as greet-later gave it")) },
+  input: { job: s.string({ description: "The job's id, as greet-later gave it" }) },
   output: Status,
   errors: {
-    "not-found": v.pipe(v.object({ job: v.string() }), v.description('No greeting job "{job}"')),
+    "not-found": s.object({ job: s.string() }, { description: 'No greeting job "{job}"' }),
   },
 });
 
@@ -93,7 +89,7 @@ export const GreetingJob = command("greeting-job", {
 export const ShowHello = command("show", {
   title: "Hello",
   access: "read",
-  output: v.object({ surfaceId: v.string() }),
+  output: s.object({ surfaceId: s.string() }),
 });
 
 /** The greetings, as the commands, the Hello view and other fragments reach them: the only part
