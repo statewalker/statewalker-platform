@@ -39,14 +39,18 @@ test("sessions are created, kept apart, and survive a sleep; where no agents run
   const a = await run(NewSession);
   const b = await run(NewSession, { title: "Second" });
   expect(a.id).not.toBe(b.id);
-  await expect(run(SendMessage, { id: a.id, text: "hello" })).rejects.toThrow(/unavailable/);
+  await expect(run(SendMessage, { id: a.id, text: "hello" })).rejects.toMatchObject({
+    code: "unavailable",
+  });
   app.sleep();
   expect((await run(SessionHistory, { id: a.id })).events).toEqual([]);
   const { sessions } = await run(ListSessions);
   expect(sessions.map((s: Json) => s.id).sort()).toEqual([a.id, b.id].sort());
   expect(sessions.find((s: Json) => s.id === b.id).title).toBe("Second");
-  await expect(run(SendMessage, { id: "nope", text: "hi" })).rejects.toThrow(/no session/i);
-  await expect(run(SendMessage, { id: a.id, text: "  " })).rejects.toThrow(/nothing/i);
+  await expect(run(SendMessage, { id: "nope", text: "hi" })).rejects.toMatchObject({
+    code: "not-found",
+  });
+  await expect(run(SendMessage, { id: a.id, text: "  " })).rejects.toMatchObject({ code: "empty" });
 });
 
 test("sessions are renamed and deleted; the commands are not agents' tools", async () => {
@@ -54,10 +58,10 @@ test("sessions are renamed and deleted; the commands are not agents' tools", asy
   const { id } = await run(NewSession);
   await run(RenameSession, { id, title: "Plans" });
   expect((await run(ListSessions)).sessions[0]).toMatchObject({ id, title: "Plans" });
-  await expect(run(RenameSession, { id, title: " " })).rejects.toThrow(/title/i);
+  await expect(run(RenameSession, { id, title: " " })).rejects.toMatchObject({ code: "no-title" });
   await run(DeleteSession, { id });
   expect((await run(ListSessions)).sessions).toEqual([]);
-  await expect(run(SessionHistory, { id })).rejects.toThrow(/no session/i);
+  await expect(run(SessionHistory, { id })).rejects.toMatchObject({ code: "not-found" });
   const tools = ((await app.call("tools")) as { name: string }[]).map((t) => t.name);
   expect(tools.filter((t) => t.startsWith("org_statewalker_chat"))).toEqual([]);
 });
@@ -113,10 +117,14 @@ test("each member has their own sessions: another member neither lists nor reads
   ]);
   // bob sees none of them, and cannot reach one by its id
   expect((await run(bob, ListSessions)).sessions).toEqual([]);
-  await expect(run(bob, SessionHistory, { id })).rejects.toThrow(/no session/i);
-  await expect(run(bob, RenameSession, { id, title: "Mine" })).rejects.toThrow(/no session/i);
-  await expect(run(bob, DeleteSession, { id })).rejects.toThrow(/no session/i);
-  await expect(run(bob, SendMessage, { id, text: "hi" })).rejects.toThrow(/no session/i);
+  await expect(run(bob, SessionHistory, { id })).rejects.toMatchObject({ code: "not-found" });
+  await expect(run(bob, RenameSession, { id, title: "Mine" })).rejects.toMatchObject({
+    code: "not-found",
+  });
+  await expect(run(bob, DeleteSession, { id })).rejects.toMatchObject({ code: "not-found" });
+  await expect(run(bob, SendMessage, { id, text: "hi" })).rejects.toMatchObject({
+    code: "not-found",
+  });
   // his own are his
   const his = await run(bob, NewSession, { title: "Bob's" });
   expect((await run(bob, ListSessions)).sessions.map((s: Json) => s.id)).toEqual([his.id]);

@@ -12,7 +12,7 @@ const said = (text: string): SessionEvent[] => [{ role: "user", text, at: 0 }];
 /** A command's scope as `user` (the runtime's own with none). */
 const scopeOf = (streams: ReturnType<typeof turnStreams>, user?: string) =>
   ({
-    workspace: { registry: { has: () => true }, require: () => streams },
+    workspace: { registry: { has: () => true }, getFor: () => streams },
     ...(user ? { caller: `token-of-${user}` } : {}),
     runtime: { principal: () => ({ user }) },
   }) as unknown as CommandScope;

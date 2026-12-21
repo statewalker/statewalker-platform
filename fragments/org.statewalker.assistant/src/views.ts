@@ -1,26 +1,40 @@
 // The Chat view: one object per member (`params.user`, served to that member alone), their
 // session's events, a message field (subscribers write it) and Send; a refused or failed send
 // shows why. A turn streams into `current` while it runs (its rows so far, the agent's text
-// growing, statewalker/statewalker-root#908) and `busy`; `events` is written once, at its end.
-// A view without `params.user` (the shared one of earlier versions, restored from a
-// snapshot) shows no session.
+// growing, statewalker/statewalker-root#908) and `busy`; `events` is written once, at its end,
+// when the server part announces the transcript's change (`on: [TranscriptChanged]`). A view
+// without `params.user` (the shared one of earlier versions, restored from a snapshot) shows no
+// session. Its tab's title and icon are its view type's.
 
 import { viewType } from "@statewalker/core.kernel";
 import { act, bind, column, field, list, row, text } from "@statewalker/core.kernel/a2ui";
-import { CHAT_TYPE, Send, type SessionEvent, streamKey, TurnStreams, throttled } from "./api.js";
+import {
+  CHAT_TYPE,
+  Send,
+  type SessionEvent,
+  streamKey,
+  TranscriptChanged,
+  Transcripts,
+  TurnStreams,
+  throttled,
+} from "./api.js";
 import { whose } from "./commands.js";
-import type { Link } from "./server.js";
 
-export const views = (f: Link) => [
+export const views = () => [
   viewType({
     type: CHAT_TYPE,
+    title: "Chat",
+    icon: "messages-square",
+    on: [TranscriptChanged],
     fields: ["text"],
-    data: ["title", "labels", "events", "rows", "current", "busy", "status"],
-    async load(object) {
+    data: ["labels", "events", "rows", "current", "busy", "status"],
+    async load(object, ctx) {
       const user = object.params.user;
-      const events = typeof user === "string" ? await f.server.events(user) : [];
-      object.data.title = "Chat";
-      object.data.labels = { text: "Message", send: "Send" };
+      const events = typeof user === "string" ? await ctx.get(Transcripts).events(user) : [];
+      object.data.labels = {
+        text: await ctx.t("view.text", "Message"),
+        send: await ctx.t("view.send", "Send"),
+      };
       object.data.events = events;
       object.data.rows = events.map((e) => ({ who: e.role, text: e.text }));
       object.data.status ??= "";
@@ -43,15 +57,14 @@ export const views = (f: Link) => [
       text("status", bind("/status"), "caption"),
     ],
     actions: {
-      async send({ object, scope, flush }) {
+      async send({ object, ctx, flush }) {
         const said = String(object.fields.text ?? "");
         object.fields.text = "";
         const rows = (events: SessionEvent[]) => events.map((e) => ({ who: e.role, text: e.text }));
-        const ws = scope.workspace;
         const stream = streamKey();
         const shown = throttled(flush);
-        const stop = ws.registry.has(TurnStreams.id)
-          ? ws.require(TurnStreams).listen(stream, whose(scope), (events) => {
+        const stop = ctx.workspace.registry.has(TurnStreams.id)
+          ? ctx.get(TurnStreams).listen(stream, whose(ctx), (events) => {
               object.data.current = rows(events);
               shown.push();
             })
@@ -59,7 +72,7 @@ export const views = (f: Link) => [
         object.data.busy = true;
         await flush();
         try {
-          await scope.runtime.run(Send, { text: said, stream });
+          await ctx.runtime.run(Send, { text: said, stream });
           object.data.status = "";
         } catch (e) {
           object.data.status = String((e as Error).message ?? e);

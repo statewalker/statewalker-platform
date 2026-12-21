@@ -26,24 +26,24 @@ The user's todo list: a Todos view where they add items and clear the list, and 
 
 | Adapter | On | For | View |
 | --- | --- | --- | --- |
+| `org.statewalker.todos/todos` | workspace | any |  |
 | `org.statewalker.assistant/context` | workspace | any |  |
 
 **Halves**
 
 - Server half (its fragment instance): `list`, `add`, `clear`.
-- Client half (`client.ts`): no components of its own.
 
 **Requires**
 
 `system.l10n/api` (adapter), `runtime/views` (adapter)
 <!-- provides:end -->
 
-- `list` answers `{ items }`, oldest first. `add` (`{ text }`) adds the text trimmed and answers the list; a blank todo or one over 200 characters is refused, saying why. Both are agents' and MCP's tools.
+- `list` answers `{ items }`, oldest first. `add` (`{ text }`) adds the text trimmed and answers the list; a blank todo or one over 200 characters is refused as `invalid-input`, saying why. Both are agents' and MCP's tools.
 - `clear` empties the list and is the user's only: it is not exposed, so no agent gets it. `show` opens the Todos view.
 - The view object `todos` (one per runtime): a text field, Add, the list and Clear. It follows an add from any caller.
 - An `AgentContext` (`@statewalker/fragment.assistant/api`): when an agent asks, the Todos view tells it the items ("The user's todo list").
 - The server half keeps the list in the fragment's instance, so it survives the runtime's sleep.
-- The client half names the Todos view's tab in the page by the view's title, with the `list` icon.
+- No client half: the Todos view's tab is its view type's (its title, translated as `views.todos`, and the `list` icon). The server part keeps the list and announces each change (`TodosChanged`), which reloads the view; the commands, the view and the agent context reach it only through the `Todos` adapter.
 - Texts: English inline.
 
 ## Requires
@@ -72,7 +72,6 @@ An application includes it by listing `org.statewalker.todos` in its `Applicatio
 
 - `tests/contract.test.ts`: the fragment's id is its api's `ID`; its commands are under it, and agents get `list` and `add`, not `clear`.
 - `tests/app.test.ts`, on its own test application (`system.l10n` and the fragment, Node): todos are added trimmed, listed oldest first, kept across a sleep and cleared; a blank or too long todo is refused; agents list and add, never clear; the Todos view adds the text typed, follows another caller's add, and clears.
-- `tests/client.test.ts`: the client half names the view's tab.
 - The todos also run in `apps/assistant/tests/assistant.test.ts`.
 
 ## Layer
