@@ -2358,7 +2358,10 @@ export class RuntimeCell {
     const command = this.#tool(name);
     if (!command) throw new Error(`Unknown tool "${name}"`);
     const errors = command.input ? validate(command.input, args) : [];
-    if (errors.length) throw new Error(`Invalid arguments: ${errors.join("; ")}`);
+    if (errors.length)
+      throw new Error(
+        `Invalid arguments: ${errors.map((e) => `${e.at}: ${e.message}`).join("; ")}`,
+      );
     const gate = this.#ws.registry.has(AgentGate.id) ? this.#ws.require(AgentGate) : undefined;
     const go = async (ask?: AskCaller) => {
       const scope = withCaller({ workspace: this.#ws, runtime: this.#runtime }, caller, ask);
@@ -2453,7 +2456,10 @@ export class RuntimeCell {
     const command = this.#httpCommand(id);
     if (!command) throw new Error(`No command "${id}" over HTTP`);
     const errors = command.input ? validate(command.input, args) : [];
-    if (errors.length) throw new BadRequest(`Invalid arguments: ${errors.join("; ")}`);
+    if (errors.length)
+      throw new BadRequest(
+        `Invalid arguments: ${errors.map((e) => `${e.at}: ${e.message}`).join("; ")}`,
+      );
     return await command.run(args, caller);
   }
 

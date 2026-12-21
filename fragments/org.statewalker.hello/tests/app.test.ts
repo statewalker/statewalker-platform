@@ -56,6 +56,18 @@ test("the Hello view greets the name typed in it, and shows the count", async ()
   await tab.until(() => tab.model(surfaceId).count === "Greetings so far: 1");
 }, 60_000);
 
+// The view reloads on the typed change its type declares (`on: [GreetingsChanged]`), which the
+// server part announces with each greeting: a greeting run by anyone, not only by the view.
+test("the open Hello view shows a greeting run elsewhere, and its tab's title", async () => {
+  const { app, run } = await helloRuntime();
+  const tab = new Subscriber("tab", await app.connect());
+  const { surfaceId } = await run(ShowHello);
+  await tab.until(() => tab.model(surfaceId)?.labels);
+  expect(tab.model(surfaceId).title).toBe("Hello");
+  await run(Greet, { name: "Ada" });
+  await tab.until(() => tab.model(surfaceId).count === "Greetings so far: 1");
+}, 60_000);
+
 test("agents and MCP reach greet and the count, not the view; a stranger is refused", async () => {
   const { app } = await helloRuntime();
   const tools = ((await app.call("tools")) as { name: string }[]).map((t) => t.name);
@@ -86,7 +98,8 @@ test("greet-later starts a job that waits, then greets once; its status follows 
   expect(await run(CountGreetings)).toEqual({ count: 1, last: "Lin" });
   await expect(run(GreetLater, { name: " ", seconds: 1 })).rejects.toThrow(/1 to 100/);
   await expect(run(GreetLater, { name: "Lin", seconds: 0 })).rejects.toThrow(/1 to 3600/);
-  await expect(run(GreetingJob, { job: "nobody" })).rejects.toThrow(/not_found/);
+  // a declared error (`fail(GreetingJob, "not-found", { job })`), its message its description
+  await expect(run(GreetingJob, { job: "nobody" })).rejects.toThrow(/No greeting job "nobody"/);
 }, 60_000);
 
 // The greeting later is a job of its caller's (statewalker/statewalker-root#880): system.jobs lists

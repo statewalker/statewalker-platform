@@ -186,7 +186,10 @@ export function turnHost(scope: CommandScope, text: string): AgentTurnHost {
           async run(args) {
             const errors = c.input ? validate(c.input, args) : [];
             if (errors.length)
-              return { output: `Invalid arguments: ${errors.join("; ")}`, isError: true };
+              return {
+                output: `Invalid arguments: ${errors.map((e) => `${e.at}: ${e.message}`).join("; ")}`,
+                isError: true,
+              };
             try {
               const agent = withCaller(scope, scope.caller && asAgent(scope.caller, AGENT));
               const result = await agent.runtime.run(commandToken<object, unknown>(c.id), args);

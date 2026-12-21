@@ -1,6 +1,7 @@
 // The fragment's contract as a package: its id is its api's ID, every command it names is under
 // that id, and agents reach greet and the count.
 
+import { contractProblems } from "@statewalker/core.kernel";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import fragment from "../src/index.js";
@@ -24,4 +25,13 @@ test("every command the api names is under the fragment's id; greet and the coun
 
 test("the fragment declares its Workflow greet-later (statewalker/statewalker-root#879)", () => {
   expect(fragment.bindings?.workflows?.map((w) => w.name)).toEqual(["greet-later"]);
+});
+
+test("every command declares its title, its output and descriptions (statewalker/statewalker-root#1004)", () => {
+  expect(contractProblems(api)).toEqual([]);
+});
+
+test("its tokens are plain data: api.json is them as JSON", () => {
+  for (const [name, value] of Object.entries(api))
+    expect(JSON.parse(JSON.stringify(value)), name).toEqual(value);
 });

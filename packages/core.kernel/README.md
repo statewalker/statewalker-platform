@@ -31,9 +31,17 @@ The platform's model, which every fragment, runtime, host and page builds on: ho
     ```
 
     The engine keeps an event sent before the step waits for it (on every host). The work runs as the runtime, so a member never gets its result directly: filter by the caller where it is read (`access.check`), or answer only what the job's starter may see. An answer that never comes (the runtime restarted during the work) ends the wait at its timeout.
-- `.`: typed tokens (`commandToken`, `adapterToken`, `viewToken`; a command token's `http: { method, path }` is the route it answers at, `HttpRoute`) and keys (`splitKey`, `ownsKey`, `toolName`, `commandOfTool`, `isHttpPath`, `matchHttpPath`).
+- `.`: typed tokens (`commandToken`, `adapterToken`, `viewToken`, `changeToken`; a command token's `http: { method, path }` is the route it answers at, `HttpRoute`) and keys (`splitKey`, `ownsKey`, `toolName`, `commandOfTool`, `isHttpPath`, `matchHttpPath`).
+- `.`: the fragment declaration API (ADR fragment-declaration-api, statewalker/statewalker-root#1004), beside the old forms, which stay deprecated until every fragment has moved:
+  - `commandToken(id, { title, access, expose, http, input, output, errors })`: each schema plain JSON Schema or a Standard JSON Schema object (Valibot's `toStandardJsonSchema`, zod 4, TypeBox, ArkType), converted once to plain JSON Schema 2020-12 (`jsonSchemaOf`; a refinement or a transform JSON Schema cannot say throws), the token plain data; the handler's argument and result types and the errors' data inferred from them (`ArgsOf`, `ResultOf`, `ErrorsOf`).
+  - `command(Token, run, { title?, menu? })`: the handler, its title (the token's by default) and its menu items (one or a list, each titled as the command unless it says otherwise). A token with a title has its input checked before `run`: a refused input fails with `invalid-input` and `data.problems`, each told by its property's `description`.
+  - `adapter(Token, (f) => impl)`: the fragment's own gateway to its server part, created for each caller (`Adaptable.getFor`); its link (`AdapterLink`) has `server` and `instance(key).server` acting as that caller, `asRuntime()`, `setting(key)` and `publish(change, payload)`. Commands and views reach adapters with `ctx.get(Token)` (`Ctx`, with `t(key, english, params)` from the runtime's `Texts`), which acts as the call's caller, also on another fragment's adapter; `workspace.require(Token)` acts as the runtime, for unmigrated code. A view's `load` has no caller; its actions have their connection's.
+  - `viewType({ …, title, icon, on })`: its tab's title (translated as `views.<local name>`, in its data as `title`) and icon, and the typed changes that reload its open objects (`reloadOn`); a server part announces one with `ctx.emit(changed(Token, payload))`, an adapter with `f.publish`.
+  - `fail(Token, code, data)`, typed by the token's `errors`: a `CommandFailure` (`code`, `message` from the error's `description`, `data`).
+  - `defineServer(methods, { workflows })` and the short `workflow(({ payload, step, server, job }) => …)`: the fragment's `bindings.workflows` are derived from them.
+  - `validate(schema, value)`: `@cfworker/json-schema` behind the kernel's own function, answering problems `{ at, message }`; `contractProblems(api)` names every command token of an `api.ts` without a title, an output or descriptions, for contract tests.
 - `.`: the `Registry` of contributions; `Registry.fragments()` lists the fragments contributed, those that contribute nothing too.
-- `.`: the `Workspace` with its `Mount` (where a storage attaches: `MountDeclaration`, `mount://<name>`), its `Project` (a folder with `.project/manifest.json`, or a declared one: `project://<name>`, kept by `setProjects` from what the files fragment finds; `ProjectManifest`, `DeclaredProject`, `ProjectData`, the `Projects` adapter), `Resource` (its `mount`, its `project`) and `ResourceView`; URIs (`parseUri`, `parentUri`, `childUri`, `mimeOfName`), JSON Schema `validate`, `toBase64` / `fromBase64`.
+- `.`: the `Workspace` with its `Mount` (where a storage attaches: `MountDeclaration`, `mount://<name>`), its `Project` (a folder with `.project/manifest.json`, or a declared one: `project://<name>`, kept by `setProjects` from what the files fragment finds; `ProjectManifest`, `DeclaredProject`, `ProjectData`, the `Projects` adapter), `Resource` (its `mount`, its `project`) and `ResourceView`; URIs (`parseUri`, `parentUri`, `childUri`, `mimeOfName`), `toBase64` / `fromBase64`.
 - `.`: the catalog (`newCatalog`, `applicationOf`, `compareVersions`), an application's brand (`Application.branding`, a `Branding`: `title`, `accent`, and optionally `logo`, `favicon`, `tokens: { light, dark }`, `fonts` and `runtimeBadge`, which its page applies; statewalker/statewalker-root#915, #917), an application's rewording of the chrome's texts (`Application.messages`, as bundles ranked above every sidecar: `applicationBundles`; the protected texts it may not reword, the vault's, consent, access, grants and permissions: `isProtectedKey`; statewalker/statewalker-root#916) and an application's hosting needs (`Application.hosting`: `crossOriginIsolated`). `hostingOf(catalog)` is the union a host serves; `hostingHeaders(hosting, "page" | "frame")` gives the headers: COOP and COEP on the page, COEP and CORP on a frame it embeds.
 - `.`: the app runtime's API tokens: `Settings`, `Vault`, `Content`, `Views` (its `members()`: the members the view hub serves now, each with `sees(uri)` under every token their connections hold, which stay in the runtime; for what a fragment sends one member alone), `PageFiles`, `Peers` (which a fragment provides: the peers that may reach the runtime) and `Access`. `Access.run` runs a command in process for a caller (through `withCaller`) past the same checks as the runtime's entry; `Access.covers(from, to)` says whether whoever may read under `to` may read `from` too. `AgentGate` (`runtime/agent-gate`, provided by a fragment: the assistant's policy) is what every MCP tool call passes before it runs; it may refuse, or ask first. `RuntimeApi.proposeInstall(ids, { reason })` asks the owner to install fragments the runtime lacks (`InstallProposal`); it installs nothing.
 - `.`: a call's questions (ADR agent-and-ui-protocols 9, statewalker/statewalker-root#921): `CommandScope.ask` (an `AskCaller`) asks the caller's person in band when the caller answers that way (an MCP client's input requests); a command that asks (`ask-user`, an approval under Ask) asks there when present, else on the page. A registry command's `run(args, caller, ask)` and `withCaller(scope, caller, ask)` carry it to the commands it runs. A `Question` is a title, a message and the `fields` it asks for (none: accept or decline); a `QuestionAnswer` is accepted with a value per field, or declined. The runtime may answer by running the call again from the start, so a command asks before it acts.
@@ -49,22 +57,48 @@ For one release the old names still read: `ProjectDeclaration` (a `MountDeclarat
 
 - `@statewalker/webrun-files`: the `FilesApi` type behind a mount's storage.
 - `@statewalker/webrun-views`: the declarative view types `./views` builds on, and the `ui` builders behind `./a2ui`.
+- `@cfworker/json-schema`: the validator behind `validate` (JSON Schema 2020-12, in every runtime, workerd included). No schema library: a fragment that writes its contracts in Valibot (or another Standard JSON Schema library) has it as a peer dependency.
 - Any JavaScript runtime: no host API.
 
 ## Use
 
 ```ts
-import { command, commandToken, defineFragment } from "@statewalker/core.kernel";
+import { adapter, adapterToken, command, commandToken, defineFragment, defineServer, fail } from "@statewalker/core.kernel";
+import { toStandardJsonSchema as json } from "@valibot/to-json-schema";
+import * as v from "valibot";
 
 const ID = "org.example.hello";
-export const Greet = commandToken<{ name: string }, { message: string }>(`${ID}/greet`, {
+// api.ts: the contract, plain JSON Schema at run time; the handler's types come from it
+export const Greet = commandToken(`${ID}/greet`, {
+  title: "Greet",
   expose: ["agent", "mcp"],
+  input: json(v.strictObject({ name: v.pipe(v.string(), v.maxLength(100), v.description("Who to greet")) })),
+  output: json(v.object({ message: v.string(), count: v.number() })),
+  errors: { busy: json(v.pipe(v.object({}), v.description("Too many greetings"))) },
 });
+export const Greeter = adapterToken<{ greet(name: string): Promise<number> }>(`${ID}/greeter`);
+
+const server = defineServer({ greet: ({ kv }, _name: string) => kv.get<number>("n") ?? 0 });
 
 export default defineFragment({
   id: ID,
   version: "1.0.0",
-  contributes: () => [command(Greet, async (_scope, { name }) => ({ message: `Hello, ${name}` }))],
+  server,
+  contributes: () => [
+    // the only gateway to the server part, acting as each call's caller
+    adapter<{ greet(name: string): Promise<number> }, typeof server>(Greeter, (f) => ({
+      greet: (name) => f.server.greet(name),
+    })),
+    command(
+      Greet,
+      async (ctx, { name }) => {
+        const count = await ctx.get(Greeter).greet(name);
+        if (count > 1000) fail(Greet, "busy", {});
+        return { message: `Hello, ${name}`, count };
+      },
+      { menu: { menu: "view", key: "Ctrl+G" } },
+    ),
+  ],
 });
 ```
 
@@ -85,6 +119,9 @@ Node only, `pnpm test`:
 - `tests/hosting.test.ts`: hosting needs and their headers.
 - `tests/a2ui-entries.test.ts`: what `./a2ui` and `./client` offer.
 - `tests/boundaries.test.ts`: it imports only its declared dependencies.
+- `tests/declaration-api.test.ts`: the declaration API: schemas from Valibot and plain JSON Schema, a refinement refused, `validate`'s problems, `fail`, a command's title, menu items and refused input, `changeToken`, `contractProblems`.
+- `tests/declaration-types.test.ts`, checked by `pnpm typecheck`: the handler's types inferred from its token, `fail`'s codes and data, an adapter's typed link.
+- `tests/adapter-cost.measure.ts` (run it with `pnpm exec tsx --conditions=source`): what an adapter created per call costs a command, against the kept one.
 
 ## Layer
 

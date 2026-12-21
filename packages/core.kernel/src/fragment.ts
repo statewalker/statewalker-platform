@@ -25,9 +25,10 @@
 
 import type { FilesApi } from "@statewalker/webrun-files";
 import type { Adaptable, Level } from "./adaptable.js";
+import { CommandFailure, fillParams, isChangeEvent } from "./errors.js";
 import { checkInstanceKey } from "./instances.js";
 import type { ServerJobs } from "./jobs.js";
-import type { JsonSchema } from "./json-schema.js";
+import { type JsonSchema, validate } from "./json-schema.js";
 import {
   HTTP_METHODS,
   httpShape,
@@ -40,22 +41,37 @@ import {
 } from "./keys.js";
 import { type ObjectDeclaration, type ObjectNamespace, objectBindingOf } from "./objects.js";
 import type { Registry } from "./registry.js";
-import { Access, type ResourceAccess, type RuntimeApi, Settings } from "./runtime-api.js";
+import {
+  Access,
+  type ResourceAccess,
+  type RuntimeApi,
+  Settings,
+  Texts,
+  Views,
+} from "./runtime-api.js";
 import type { FilesSpec, Kv } from "./storage.js";
 import type {
   AdapterToken,
+  ArgsOf,
+  ChangeToken,
   CommandAccess,
   CommandToken,
   HttpRoute,
+  ResultOf,
   Token,
   View,
   ViewToken,
 } from "./tokens.js";
-import type { ViewType } from "./views.js";
+import type { ActionContext, View as ViewObject, ViewType } from "./views.js";
 import {
   scopedWorkflow,
   type Workflow,
+  type WorkflowClass,
   type WorkflowDeclaration,
+  WorkflowEntrypoint,
+  type WorkflowEnv,
+  type WorkflowEvent,
+  type WorkflowStep,
   workflowBindingOf,
 } from "./workflows.js";
 import type { Mount, Project, Resource, Workspace } from "./workspace.js";
@@ -308,8 +324,53 @@ export type ServerFetch = (
   request: ForwardedRequest,
 ) => ForwardedResponse | Promise<ForwardedResponse>;
 
-/** Types the server methods' context; returns them unchanged. */
-export const defineServer = <S extends ServerMethods>(server: S): S => server;
+/** Where `defineServer` keeps the server part's Workflows (read by `defineFragment`). */
+const WORKFLOWS = Symbol.for("statewalker.core.kernel.workflows");
+
+/**
+ * The server part: its methods, run in the fragment's instance (its Durable Object), their
+ * context typed; returned unchanged. `workflows`: its Workflows by name (ADR
+ * fragment-declaration-api, point 4: Workflows only in the server part), each a Workflow class or
+ * the shorter `workflow(fn)`; the fragment's `bindings.workflows` are derived from them.
+ */
+export function defineServer<S extends ServerMethods>(
+  server: S,
+  o: { workflows?: Readonly<Record<string, WorkflowClass>> } = {},
+): S {
+  if (o.workflows)
+    Object.defineProperty(server, WORKFLOWS, { value: o.workflows, configurable: true });
+  return server;
+}
+
+/** What the shorter form of a Workflow gets (`workflow(fn)`). */
+export interface WorkflowRun<P, S> {
+  payload: Readonly<P>;
+  step: WorkflowStep;
+  /** Its server part's methods, typed, on its app runtime's instance (`env.server`). */
+  server: Remote<S>;
+  /** The platform's job, when it was started as one (`ctx.jobs`). */
+  job: WorkflowEnv["job"];
+  event: WorkflowEvent<P>;
+}
+
+/** The shorter form of a Workflow (ADR point 4): a function of its payload, its steps and its
+ * server part's methods, typed (`server.greet(name)`, not `env.server("greet", name)`). */
+export function workflow<P, S extends ServerMethods = ServerMethods, R = unknown>(
+  run: (o: WorkflowRun<P, S>) => Promise<R>,
+): WorkflowClass {
+  return class extends WorkflowEntrypoint<P> {
+    async run(event: WorkflowEvent<P>, step: WorkflowStep): Promise<R> {
+      const env = this.env;
+      const server = new Proxy({} as Remote<S>, {
+        get:
+          (_, method) =>
+          (...args: unknown[]) =>
+            env.server(String(method), ...args),
+      });
+      return run({ payload: event.payload, step, server, job: env.job, event });
+    }
+  };
+}
 
 // ---- the runtime half -----------------------------------------------------------------------------
 
@@ -319,14 +380,18 @@ export type SettingValues = Record<string, unknown>;
 export interface FragmentLink<S = ServerMethods, St extends SettingValues = SettingValues> {
   id: string;
   /** The fragment's own instance (its DO): arguments and results must be cloneable. Calls through
-   * it are the runtime's own work: their envelope names no principal. */
+   * it are the runtime's own work: their envelope names no principal.
+   * @deprecated Reach the server part through the fragment's adapter (`adapter(Token, (f) => …)`,
+   * whose `f.server` acts as the caller) and `ctx.get(Token)` (ADR fragment-declaration-api). */
   server: Remote<S>;
   /** The instance as reached for `caller` (a command's `scope.caller`): the envelope names the
    * principal the runtime verified, so the instance can check what it answers
-   * (`ServerContext.access`). Without a caller, `server`. */
+   * (`ServerContext.access`). Without a caller, `server`.
+   * @deprecated An adapter's `f.server` acts as the caller already (`adapter(Token, …)`). */
   for(caller: string | undefined): { server: Remote<S> };
   /** The fragment's instance keyed `key` (keyed fragment instances, instances.ts): `server` and
-   * `for(caller)` as above, on that instance, created on its first call. */
+   * `for(caller)` as above, on that instance, created on its first call.
+   * @deprecated An adapter's `f.instance(key).server` (`adapter(Token, …)`). */
   instance(key: string): {
     server: Remote<S>;
     for(caller: string | undefined): { server: Remote<S> };
@@ -395,6 +460,42 @@ export type QuestionAnswer =
 /** How a call asks its caller (`CommandScope.ask`). */
 export type AskCaller = (question: Question) => Promise<QuestionAnswer>;
 
+/**
+ * What a command's handler, a view's `load` and a view's action get (ADR
+ * fragment-declaration-api): the command scope, adapters bound to the call's caller, and the
+ * fragment's texts. A view's `load` has no caller (one view object serves every connection); an
+ * action has its connection's.
+ */
+export interface Ctx extends CommandScope {
+  /** An adapter acting as this call's caller: the fragment's own or another fragment's (the
+   * caller crosses fragments). A provider of the old form (`provide`) gives what it gives
+   * everyone. Throws when nothing provides it. */
+  get<T>(token: AdapterToken<T>): T;
+  /** The fragment's text `key` in the interface language (system.l10n), `english` by default,
+   * `{name}` filled from `params`. */
+  t(key: string, english: string, params?: Record<string, unknown>): Promise<string>;
+}
+
+/** What an adapter's factory gets (`adapter(Token, (f) => impl)`): the fragment's server part,
+ * acting as the caller the adapter was created for; acting as the runtime only when asked. */
+export interface AdapterLink<S = ServerMethods, St extends SettingValues = SettingValues> {
+  id: string;
+  workspace: Workspace;
+  /** The caller the adapter acts for; undefined when it acts as the runtime (an unmigrated
+   * fragment's `workspace.require(Token)`, a view's `load`). */
+  caller?: string;
+  /** The server part, as the caller (ADR point 3). */
+  server: Remote<S>;
+  /** The server part's instance keyed `key` (instances.ts), as the caller. */
+  instance(key: string): { server: Remote<S> };
+  /** The same, acting as the runtime: an explicit choice. */
+  asRuntime(): { server: Remote<S>; instance(key: string): { server: Remote<S> } };
+  /** A setting of this fragment, through the workspace's scope chain. */
+  setting<K extends keyof St & string>(key: K): Promise<St[K]>;
+  /** Announces a typed change: the open views whose type declares it (`on`) reload. */
+  publish<T>(change: ChangeToken<T>, payload: T): Promise<void>;
+}
+
 /** `scope` acting for `caller`: commands it runs through `runtime.run` act for the same caller,
  * and its mount changes (`runtime.addMount`, …) carry it to the owner's profile. With `ask`, the
  * scope and the commands it runs ask that caller (`CommandScope.ask`). */
@@ -456,6 +557,9 @@ export interface AdapterContribution {
   /** A view whose result depends only on its resource: the kernel caches it. */
   cache?: boolean;
   create: (handle: Adaptable) => unknown;
+  /** The fragment's own gateway (`adapter(Token, factory)`): created for each caller, its link
+   * acting as them. `create` is unused then. */
+  factory?: (f: AdapterLink) => unknown;
 }
 
 export interface CommandContribution {
@@ -465,13 +569,24 @@ export interface CommandContribution {
   access?: CommandAccess;
   expose?: readonly string[];
   input?: JsonSchema;
+  output?: JsonSchema;
+  errors?: Readonly<Record<string, JsonSchema>>;
   http?: HttpRoute;
+  /** Its menu items (`command(Token, run, { menu })`). */
+  menus?: readonly MenuContribution[];
+  /** `scope` is a `Ctx`: the kernel gives every command one. */
   run: (scope: CommandScope, args: unknown) => Promise<unknown>;
 }
 
 /** A kind of view object the runtime may publish (src/views/view-hub.ts). */
 export interface ViewTypeContribution extends ViewType {
   kind: "viewType";
+  /** Its tab's title in English, translated as `views.<the type's local name>` (ADR point 5). */
+  title?: string;
+  /** Its tab's icon: one the page draws by name, or "asset:<file>". */
+  icon?: string;
+  /** The ids of the typed changes that reload its open objects (`viewType({ on })`). */
+  on?: readonly string[];
 }
 
 /** A menu item: a command, shown in a menu (`file`, `edit`, `view`, `help`: the menu bar;
@@ -575,7 +690,8 @@ export type Contribution =
   | SettingContribution
   | MessagesContribution;
 
-/** A menu item that runs `token`. */
+/** A menu item that runs `token`. A command's own items go in its declaration
+ * (`command(Token, run, { menu })`); `menu` stays for items of other fragments' commands. */
 export const menu = <A, R>(
   token: CommandToken<A, R>,
   item: Omit<MenuItem, "command" | "args"> & { args?: Partial<A> },
@@ -599,8 +715,27 @@ export const messages = (
   namespace?: string,
 ): MessagesContribution => ({ kind: "messages", locale, messages: texts, namespace });
 
+/** A view type as a fragment declares it: its `load` and actions get a `Ctx` (`load` none of a
+ * caller, an action its connection's), its tab's `title` and `icon` (an A2UI-only fragment then
+ * needs no client half), and the typed changes that reload its open objects (`on`). */
+export type ViewDeclaration = Omit<ViewType, "load" | "actions"> & {
+  /** Its tab's title in English, translated as `views.<the type's local name>`; the view's data
+   * gets it as `title`. */
+  title?: string;
+  icon?: string;
+  /** The typed changes that reload its open objects: no `Views.reload` by hand. */
+  on?: readonly ChangeToken<unknown>[];
+  load?: (object: ViewObject, ctx: Ctx) => void | Promise<void>;
+  actions?: Readonly<Record<string, (context: ActionContext & { ctx: Ctx }) => Promise<void>>>;
+};
+
 /** A view object type: how its objects load, draw and act. */
-export const viewType = (type: ViewType): ViewTypeContribution => ({ kind: "viewType", ...type });
+export const viewType = ({ on, ...type }: ViewDeclaration): ViewTypeContribution =>
+  ({
+    kind: "viewType",
+    ...type,
+    ...(on ? { on: on.map((c) => c.id) } : {}),
+  }) as ViewTypeContribution;
 
 export interface ProvideOptions<T, L extends Level> {
   level: L;
@@ -643,12 +778,52 @@ export function provide<T, L extends Level>(
   };
 }
 
-/** A command: `run` gets the token's arguments and must reply with its result. */
-export function command<A, R>(
-  token: CommandToken<A, R>,
-  run: (scope: CommandScope, args: A) => Promise<R>,
-  title?: string,
+// biome-ignore lint/suspicious/noExplicitAny: a token of any contract
+type AnyCommandToken = CommandToken<any, any, any>;
+
+/** A menu item of a command (`command(Token, run, { menu })`): its title is the command's unless
+ * given. */
+export type MenuOptions<A = unknown> = Omit<MenuItem, "command" | "title" | "args"> & {
+  title?: string;
+  args?: Partial<A>;
+};
+
+/** The page's side of a command's declaration. */
+export interface CommandOptions<A = unknown> {
+  /** The page's wording, when it differs from the token's title. */
+  title?: string;
+  /** Its menu items: one, or several (the menu bar, the status bar, the activity bar). */
+  menu?: MenuOptions<A> | readonly MenuOptions<A>[];
+}
+
+/**
+ * A command, its title and its menu items in one declaration (ADR fragment-declaration-api, point
+ * 1). `run` gets a `Ctx` (adapters as the caller, `ctx.get(Token)`) and the token's arguments,
+ * and must reply with its result. A token with a contract (a `title`) has its input checked
+ * first: a refused input fails with `invalid-input` and its `problems`, each told by its
+ * property's `description`.
+ */
+export function command<K extends AnyCommandToken>(
+  token: K,
+  run: (ctx: Ctx, args: ArgsOf<K>) => Promise<ResultOf<K>>,
+  o?: CommandOptions<ArgsOf<K>>,
+): CommandContribution;
+/** @deprecated Give the title on the token, or as `{ title }`, and the menu items as `{ menu }`
+ * (ADR fragment-declaration-api): this form goes once every fragment has moved. */
+export function command<K extends AnyCommandToken>(
+  token: K,
+  run: (scope: Ctx, args: ArgsOf<K>) => Promise<ResultOf<K>>,
+  title: string | undefined,
+): CommandContribution;
+export function command<A, R, E extends object>(
+  token: CommandToken<A, R, E>,
+  run: (ctx: Ctx, args: A) => Promise<R>,
+  o?: string | CommandOptions<A>,
 ): CommandContribution {
+  const options = typeof o === "object" ? o : {};
+  const title = typeof o === "string" ? o : (options.title ?? token.title);
+  const items = options.menu ? ([] as MenuOptions<A>[]).concat(options.menu) : [];
+  const checked = token.title !== undefined && token.input !== undefined;
   return {
     kind: "command",
     id: token.id,
@@ -656,8 +831,68 @@ export function command<A, R>(
     access: token.access,
     expose: token.expose,
     input: token.input,
+    ...(token.output ? { output: token.output } : {}),
+    ...(token.errors ? { errors: token.errors as Record<string, JsonSchema> } : {}),
     ...(token.http ? { http: token.http } : {}),
-    run: run as (scope: CommandScope, args: unknown) => Promise<unknown>,
+    ...(items.length
+      ? {
+          menus: items.map(
+            (m): MenuContribution => ({
+              kind: "menu",
+              command: token.id,
+              ...m,
+              title: m.title ?? title ?? token.id,
+            }),
+          ),
+        }
+      : {}),
+    run: checked
+      ? async (scope, args) => {
+          refuseInput(token, args);
+          return run(scope as Ctx, args as A);
+        }
+      : (run as (scope: CommandScope, args: unknown) => Promise<unknown>),
+  };
+}
+
+/** Throws `invalid-input` when `args` do not fit `token.input`: each problem told by its
+ * property's `description`, else by the validator (English; the runtime translates it,
+ * statewalker/statewalker-root#1005). */
+function refuseInput(token: CommandToken<unknown, unknown, object>, args: unknown): void {
+  if (!token.input) return;
+  const problems = validate(token.input, args ?? {});
+  if (!problems.length) return;
+  const said = problems.map((p) => {
+    if (p.at === "/") return p.message;
+    const name = p.at.split("/")[1] ?? "";
+    const description = token.input?.properties?.[name]?.description;
+    return `${name}: ${typeof description === "string" ? description : p.message}`;
+  });
+  throw new CommandFailure(token.id, {
+    code: "invalid-input",
+    message: `Invalid arguments: ${said.join("; ")}`,
+    data: { problems },
+  });
+}
+
+/**
+ * The fragment's own adapter, declared once (ADR fragment-declaration-api, point 2): the only
+ * gateway of its commands and views to its server part, and what other fragments reach through
+ * `requires`. The kernel creates it for each caller (`ctx.get(Token)` in a command or a view's
+ * action, the fragment's own or another's); `f.server` acts as that caller, and acting as the
+ * runtime is explicit (`f.asRuntime().server`). Reached by `workspace.require(Token)` (unmigrated
+ * code), it acts as the runtime.
+ */
+export function adapter<T, S = ServerMethods, St extends SettingValues = SettingValues>(
+  token: AdapterToken<T>,
+  factory: (f: AdapterLink<S, St>) => NoInfer<T>,
+): AdapterContribution {
+  return {
+    kind: "adapter",
+    id: token.id,
+    level: "workspace",
+    create: () => undefined,
+    factory: factory as unknown as (f: AdapterLink) => unknown,
   };
 }
 
@@ -687,7 +922,9 @@ export interface Fragment<
   /** Adapters, commands and views of other fragments (or the runtime) this one needs, by token. */
   requires?: readonly Token[];
   /** The host bindings its server half uses, each reached in its `ServerContext` under the same
-   * name (`{ loader: true }`: `ctx.loader`), where the host has it. */
+   * name (`{ loader: true }`: `ctx.loader`), where the host has it. Its `workflows` are derived
+   * from the server part (`defineServer(methods, { workflows })`); naming them here is
+   * deprecated. */
   bindings?: BindingDeclarations;
   server?: S;
   contributes?: (f: FragmentLink<S, St>) => Contribution[];
@@ -769,12 +1006,22 @@ export function defineSidecar(o: {
   };
 }
 
-export const defineFragment = <
+/** A fragment. Its `bindings.workflows` are derived from its server part's Workflows
+ * (`defineServer(methods, { workflows })`), after those it names itself (deprecated). */
+export function defineFragment<
   S extends ServerMethods = ServerMethods,
   St extends SettingValues = SettingValues,
->(
-  fragment: Fragment<S, St>,
-): Fragment<S, St> => fragment;
+>(fragment: Fragment<S, St>): Fragment<S, St> {
+  const declared = (
+    fragment.server as { [WORKFLOWS]?: Readonly<Record<string, WorkflowClass>> } | undefined
+  )?.[WORKFLOWS];
+  if (!declared) return fragment;
+  const named = fragment.bindings?.workflows ?? [];
+  const derived = Object.entries(declared)
+    .filter(([name]) => !named.some((w) => w.name === name))
+    .map(([name, c]): WorkflowDeclaration => ({ name, class: c }));
+  return { ...fragment, bindings: { ...fragment.bindings, workflows: [...named, ...derived] } };
+}
 
 /**
  * Registers a fragment's contributions (app-runtime side). Checks first, then adds: a taken
@@ -818,6 +1065,29 @@ export function contribute(
     answer,
   };
   const contributions = fragment.contributes?.(f) ?? [];
+  const namespace = fragment.sidecarOf ?? fragment.id;
+  /** The context of a call: the scope, adapters as its caller, the fragment's texts. */
+  const ctxOf = (s: CommandScope): Ctx => contextOf(s, namespace);
+  /** What an adapter's factory gets, acting as `caller` (none: the runtime). */
+  const adapterLink = (workspace: Workspace, caller: string | undefined): AdapterLink => ({
+    id: fragment.id,
+    workspace,
+    ...(caller ? { caller } : {}),
+    server: caller ? remote(caller) : server,
+    instance: (key) => {
+      checkInstanceKey(key);
+      return { server: remote(caller, key) };
+    },
+    asRuntime: () => ({
+      server,
+      instance: (key) => {
+        checkInstanceKey(key);
+        return { server: remote(undefined, key) };
+      },
+    }),
+    setting: (key) => workspace.require(Settings).get(`${fragment.id}/${key}`) as never,
+    publish: (change) => reloadOn(workspace, change.id),
+  });
   if (fragment.assets?.length) {
     const namespace = fragment.sidecarOf ?? fragment.id;
     // a multi-locale sidecar's files are `<locale>/<file>`: one entry per locale, in its folder
@@ -848,9 +1118,22 @@ export function contribute(
   }
   registry.addFragment(fragment.id);
   for (const c of contributions) {
-    if (c.kind === "adapter") registry.add({ ...c, source: fragment.id });
-    else if (c.kind === "menu") registry.addMenu({ ...c, source: fragment.id });
-    else if (c.kind === "viewType") registry.addViewType({ ...c, source: fragment.id });
+    if (c.kind === "adapter") {
+      const { factory, ...provider } = c;
+      registry.add(
+        factory
+          ? {
+              ...provider,
+              source: fragment.id,
+              perCaller: true,
+              create: (handle, o) =>
+                factory(adapterLink(handle as unknown as Workspace, o?.caller)),
+            }
+          : { ...provider, source: fragment.id },
+      );
+    } else if (c.kind === "menu") registry.addMenu({ ...c, source: fragment.id });
+    else if (c.kind === "viewType")
+      registry.addViewType({ ...viewOf(c, ctxOf), source: fragment.id });
     else if (c.kind === "settingsGroup") registry.addSettingsGroup({ ...c, source: fragment.id });
     else if (c.kind === "messages")
       registry.addMessages({
@@ -866,7 +1149,7 @@ export function contribute(
       });
     else if (c.kind === "setting")
       registry.addSetting({ ...c, key: `${fragment.id}/${c.key}`, source: fragment.id });
-    else
+    else {
       registry.addCommand({
         id: c.id,
         source: fragment.id,
@@ -876,12 +1159,114 @@ export function contribute(
         expose:
           c.http && !c.expose?.includes("http") ? [...(c.expose ?? []), "http"] : (c.expose ?? []),
         input: c.input,
+        ...(c.output ? { output: c.output } : {}),
+        ...(c.errors ? { errors: c.errors } : {}),
         ...(c.http ? { http: c.http } : {}),
-        run: (args, caller, ask) => c.run(withCaller(scope, caller, ask), args),
+        run: (args, caller, ask) => c.run(ctxOf(withCaller(scope, caller, ask)), args),
       });
+      for (const m of c.menus ?? []) registry.addMenu({ ...m, source: fragment.id });
+    }
   }
   const start = fragment.start;
-  return start ? () => start(scope, f) : undefined;
+  // the typed changes its instance announces (`ctx.emit(changed(Token, payload))`) reload the
+  // open views that declare them, whichever fragment's they are
+  return () => {
+    const stop = listen((event) => {
+      if (isChangeEvent(event)) void reloadOn(scope.workspace, event.change);
+    });
+    const own = start?.(scope, f);
+    return () => {
+      stop();
+      own?.();
+    };
+  };
+}
+
+/** `scope` as a call's context (`Ctx`): its adapters as its caller, kept for the call, and the
+ * texts of `namespace`. */
+function contextOf(scope: CommandScope, namespace: string): Ctx {
+  const bound = new Map<string, unknown>();
+  let texts: Promise<(key: string, english: string, params?: object) => string> | undefined;
+  return {
+    ...scope,
+    get<T>(token: AdapterToken<T>): T {
+      if (bound.has(token.id)) return bound.get(token.id) as T;
+      const value = scope.workspace.getFor(token, scope.caller);
+      if (value === undefined)
+        throw new Error(`No adapter "${token.id}" on ${scope.workspace.uri}`);
+      bound.set(token.id, value);
+      return value;
+    },
+    async t(key, english, params) {
+      texts ??= translatorOf(scope.workspace, namespace);
+      return (await texts)(key, english, params);
+    },
+  };
+}
+
+/** The texts of `namespace` in the interface language (`Texts`); English, filled, without. */
+async function translatorOf(
+  workspace: Workspace,
+  namespace: string,
+): Promise<(key: string, english: string, params?: object) => string> {
+  const texts = workspace.get(Texts);
+  return texts
+    ? ((await texts.translator(namespace)) as (
+        key: string,
+        english: string,
+        params?: object,
+      ) => string)
+    : (_key, english, params) => fillParams(english, params);
+}
+
+/** Reloads the open views whose type declares change `id` (`viewType({ on })`). */
+export async function reloadOn(workspace: Workspace, id: string): Promise<void> {
+  const views = workspace.get(Views);
+  if (!views) return;
+  for (const open of await views.list()) {
+    const view = await views.get(open).catch(() => undefined);
+    const type =
+      view && (workspace.registry.viewType(view.type) as ViewTypeContribution | undefined);
+    if (type?.on?.includes(id)) void views.reload(open).catch(() => {});
+  }
+}
+
+/** A view type as the hub runs it: its `load` and actions given a `Ctx` (`load` without a
+ * caller), and its translated title in its data. */
+function viewOf(
+  c: ViewTypeContribution,
+  ctxOf: (scope: CommandScope) => Ctx,
+): ViewTypeContribution {
+  const { load, actions, title } = c as ViewDeclaration & ViewTypeContribution;
+  const local = c.type.slice(c.type.indexOf("/") + 1);
+  return {
+    ...c,
+    ...(title ? { data: [...new Set(["title", ...(c.data ?? [])])] } : {}),
+    ...(load || title
+      ? {
+          async load(object: ViewObject, scope: CommandScope) {
+            // one view object serves every connection: its load acts as the runtime
+            const { caller: _, ask: __, ...runtime } = scope;
+            const ctx = ctxOf(runtime);
+            if (title) object.data.title = await ctx.t(`views.${local}`, title);
+            await load?.(object, ctx);
+          },
+        }
+      : {}),
+    ...(actions
+      ? {
+          actions: Object.fromEntries(
+            Object.entries(actions).map(([name, act]) => [
+              name,
+              (context: ActionContext) => {
+                const ctx = ctxOf(context.scope);
+                return act({ ...context, scope: ctx, ctx });
+              },
+            ]),
+          ),
+        }
+      : {}),
+  } as ViewTypeContribution;
 }
 
 /** The resource views several fragments may provide by design (ADR resource-views, 2, and

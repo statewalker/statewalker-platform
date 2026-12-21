@@ -59,14 +59,17 @@
     "format": "biome format --write ."
   },
   "dependencies": {
+    "@cfworker/json-schema": "catalog:",
     "@statewalker/webrun-files": "catalog:",
     "@statewalker/webrun-views": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",
+    "@valibot/to-json-schema": "catalog:",
     "rimraf": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
+    "valibot": "catalog:",
     "vitest": "catalog:"
   },
   "sideEffects": false

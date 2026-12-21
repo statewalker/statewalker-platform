@@ -89,6 +89,18 @@ export interface ContentApi {
 }
 export const Content = adapterToken<ContentApi>("runtime/content");
 
+/** The texts of the interface language, as a declaration's `ctx.t` reads them (`Ctx`): the
+ * runtime's, provided by its l10n fragment (system.l10n). */
+export interface TextsApi {
+  /** The texts of `namespace` (a fragment id): `key`'s text, `english` without one, `{name}`
+   * filled from `params`. */
+  translator(
+    namespace: string,
+  ): Promise<(key: string, english: string, params?: Readonly<Record<string, unknown>>) => string>;
+}
+
+export const Texts = adapterToken<TextsApi>("runtime/texts");
+
 /** The runtime's view hub, as fragments reach it: publish a view object (every subscriber
  * connection gets its surface), reload or close one. */
 export interface ViewsApi {

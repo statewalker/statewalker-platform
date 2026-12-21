@@ -36,6 +36,23 @@ export class Adaptable {
     return value;
   }
 
+  /** The adapter `token` as `caller` would have it (ADR fragment-declaration-api): a fragment's
+   * own gateway (`adapter(Token, …)`) is created for the caller, acting as them; any other
+   * provider gives what `get` gives. Without a caller, `get`. */
+  getFor<T>(token: AdapterToken<T>, caller: string | undefined): T | undefined {
+    if (!caller) return this.get(token);
+    const providers = this.registry.match(this, token.id);
+    if (!providers.some((p) => p.perCaller))
+      return (providers.length ? this.get(token) : this.parent?.getFor(token, caller)) as
+        | T
+        | undefined;
+    for (const p of providers) {
+      const value = p.perCaller ? p.create(this, { caller }) : p.create(this);
+      if (value !== undefined) return value as T;
+    }
+    return this.parent?.getFor(token, caller);
+  }
+
   /** Untyped lookup, for ids that arrive as strings (the JSON API). */
   getById(id: string): unknown {
     const hit = this.#cache.get(id);

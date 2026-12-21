@@ -6,6 +6,8 @@ export * from "./adaptable.js";
 export * from "./base64.js";
 export * from "./catalog.js";
 export * from "./client.js";
+export * from "./contract.js";
+export * from "./errors.js";
 export * from "./fragment.js";
 export * from "./instances.js";
 export * from "./jobs.js";
