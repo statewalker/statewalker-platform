@@ -35,6 +35,7 @@ import type {
   ModelStep as Step,
   ModelStepAnswer as StepAnswer,
 } from "@statewalker/system.agents/api";
+import type { AgentStepAnswer } from "./api.js";
 
 /** The adapters an application picks the default of (the setting `agents`). */
 export const AGENT_ADAPTERS = ["scripted", "model"] as const;
@@ -57,8 +58,8 @@ export type AgentStepRequest = {
   step: Step;
 };
 
-/** What the runtime half answers: the provider's answer, or why there is none. */
-export type AgentStepAnswer = { answer: StepAnswer } | { error: string };
+/** What the runtime half answers: the provider's answer, or why there is none (api.ts). */
+export type { AgentStepAnswer };
 
 export const isAgentStepRequest = (event: unknown): event is AgentStepRequest =>
   (event as AgentStepRequest)?.type === "org.statewalker.fsm-process/agent-step";

@@ -9,7 +9,6 @@ import { join } from "node:path";
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
 import { testApplication } from "@statewalker/core.host.node/testing";
 import { defineSidecar, type JobDetail } from "@statewalker/core.kernel";
-import notes from "@statewalker/fragment.notes";
 import { AddNote, ShowNotes } from "@statewalker/fragment.notes/api";
 import jobs from "@statewalker/system.jobs";
 import { GetJob } from "@statewalker/system.jobs/api";
@@ -18,7 +17,7 @@ import { LOCALE_SETTING } from "@statewalker/system.l10n/api";
 import workbench from "@statewalker/system.workbench";
 import { expect, test } from "vitest";
 import { ExportSlowly, ID } from "../src/api.js";
-import notesExport from "../src/index.js";
+import { notes, notesExport } from "./app.js";
 
 const SIDECAR = join(import.meta.dirname, "..", "src", "l10n");
 /** Every text of the fragment in English, by key, as its code gives them (`ctx.t`). */

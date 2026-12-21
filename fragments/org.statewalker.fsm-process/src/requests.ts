@@ -24,9 +24,16 @@
 import { Access, type CommandScope, Views, type Workspace } from "@statewalker/core.kernel";
 import { L10n } from "@statewalker/system.l10n/api";
 import { Workbench } from "@statewalker/system.workbench/api";
-import { ID, OpenRequestView, REQUEST_TYPE, RunsChanged, runUri, viewPrefixes } from "./api.js";
-import { Engine } from "./link.js";
-import type { AddressedRequest } from "./server.js";
+import {
+  type AddressedRequest,
+  Engine,
+  ID,
+  OpenRequestView,
+  REQUEST_TYPE,
+  RunsChanged,
+  runUri,
+  viewPrefixes,
+} from "./api.js";
 import { type RequestRef, viewIds } from "./views.js";
 
 const same = (q: AddressedRequest, p: Partial<RequestRef>) =>

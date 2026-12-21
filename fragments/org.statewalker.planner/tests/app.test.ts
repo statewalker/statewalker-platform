@@ -4,10 +4,12 @@
 // session's agent (its AgentPlugin point): the planner's joins while it is installed, and leaves
 // with it. Its instructions reaching the model: fragments/system.agents/tests/tools.test.ts.
 
-import { testApplication } from "@statewalker/core.host.node/testing";
+import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import { command, commandToken, defineFragment, withServer } from "@statewalker/core.kernel";
-import assistant from "@statewalker/fragment.assistant";
+import assistantRuntime from "@statewalker/fragment.assistant";
 import { AgentPlugin, type AgentPluginApi } from "@statewalker/fragment.assistant/api";
+import assistantPackage from "@statewalker/fragment.assistant/package.json" with { type: "json" };
+import { server as assistantServer } from "@statewalker/fragment.assistant/server";
 import agentsRuntime from "@statewalker/system.agents";
 import agentsPackage from "@statewalker/system.agents/package.json" with { type: "json" };
 import { server as agentsServer } from "@statewalker/system.agents/server";
@@ -15,7 +17,12 @@ import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 import { expect, test } from "vitest";
 import { ID } from "../src/api.js";
-import planner from "../src/index.js";
+
+// the fragment from its package, its version its package.json's; the assistant's halves paired
+const planner = await fragmentPackage(new URL("..", import.meta.url));
+const assistant = withServer(assistantRuntime, assistantServer, {
+  version: assistantPackage.version,
+});
 
 // system.agents' halves are built apart: its runtime half, its server part, its version
 const agents = withServer(agentsRuntime, agentsServer, { version: agentsPackage.version });

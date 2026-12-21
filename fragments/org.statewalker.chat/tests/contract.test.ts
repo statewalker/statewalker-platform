@@ -2,12 +2,20 @@
 // that id with its title, output and descriptions, none is exposed to agents, its menu items are
 // as before, and a turn runs through the assistant's RunTurn.
 
-import { contractProblems, type MenuContribution } from "@statewalker/core.kernel";
+import { readFileSync } from "node:fs";
+import { fragmentPackage } from "@statewalker/core.host.node/testing";
+import {
+  contractProblems,
+  declaredContributions,
+  type MenuContribution,
+} from "@statewalker/core.kernel";
 import { RunTurn } from "@statewalker/fragment.assistant/api";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
 import { titleOf } from "../src/commands.js";
-import fragment from "../src/index.js";
+import runtimeHalf from "../src/index.js";
+
+const fragment = await fragmentPackage(new URL("..", import.meta.url));
 
 const commands = () =>
   Object.values(api)
@@ -52,5 +60,36 @@ test("its menu items and key are as before", () => {
   expect(menus.map((m) => [m.menu, m.title, m.command, m.group, m.icon, m.key])).toEqual([
     ["file", "New Chat", api.NewSession.id, "2", undefined, "Ctrl+Alt+C"],
     ["view", "Chats", api.ShowSessions.id, "5", "messages-square", undefined],
+  ]);
+});
+
+// the tokens built by `declare(ID)` from the kernel's schemas equal those of the API before it
+// (`commandToken(\`${ID}/…\`, { input: json(v.strictObject(…)) })`, in Valibot), kept in
+// tests/fixtures/api-before.json, byte for byte
+test("its tokens are byte for byte those of the API before declare(ID)", () => {
+  const before = JSON.parse(
+    readFileSync(new URL("./fixtures/api-before.json", import.meta.url), "utf8"),
+  ) as Record<string, unknown>;
+  for (const [name, value] of Object.entries(before))
+    expect(JSON.stringify((api as Record<string, unknown>)[name]), name).toBe(
+      JSON.stringify(value),
+    );
+});
+
+test("the runtime half stands alone; the package pairs it with its server part and version", () => {
+  expect(runtimeHalf.server).toBeUndefined();
+  expect(runtimeHalf.version).toBeUndefined();
+  expect(declaredContributions(runtimeHalf)?.length).toBeGreaterThan(0);
+  const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  expect(fragment.version).toBe(pkg.version);
+  expect(Object.keys(fragment.server ?? {})).toEqual([
+    "list",
+    "create",
+    "get",
+    "find",
+    "rename",
+    "remove",
+    "events",
+    "append",
   ]);
 });

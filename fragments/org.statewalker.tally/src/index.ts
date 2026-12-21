@@ -2,9 +2,18 @@
 // fragment declaration API (ADR fragment-declaration-api, statewalker/statewalker-root#1012): a
 // count its server part keeps, reached only through its `Tally` adapter; a view with +1 and
 // Reset, its tab's title and icon its view type's (so no client half), reloaded by the change
-// the server part announces; and commands for them.
+// the server part announces; and commands for them. Its contributions are data (an array). It
+// never imports the server part (src/server.ts, the `./server` entry): the host pairs the two
+// halves.
 
-import { adapter, command, defineFragment, Views, viewType } from "@statewalker/core.kernel";
+import {
+  adapter,
+  command,
+  defineFragment,
+  forward,
+  Views,
+  viewType,
+} from "@statewalker/core.kernel";
 import { act, bind, column, row, text } from "@statewalker/core.kernel/a2ui";
 import { L10n } from "@statewalker/system.l10n/api";
 import {
@@ -13,40 +22,29 @@ import {
   Increment,
   ResetTally,
   ShowTally,
-  TALLY_TYPE,
-  TALLY_VIEW,
   Tally,
-  type TallyApi,
   TallyChanged,
+  TallyView,
 } from "./api.js";
-import { server } from "./server.js";
 
-export default defineFragment<typeof server>({
+export default defineFragment({
   id: ID,
-  version: "1.0.0",
   title: "Tally",
   requires: [L10n, Views],
-  server,
-  contributes: () => [
-    adapter<TallyApi, typeof server>(Tally, ({ server }) => ({
-      count: () => server.count(),
-      add: (n) => server.add(n),
-      reset: () => server.reset(),
-    })),
+  contributes: [
+    // the gateway: forwards these methods to the server part, as each call's caller
+    adapter(Tally, forward("count", "add", "reset")),
 
+    // handlers: each answers the count as `{ count }`
     command(Increment, async (ctx) => ({ count: await ctx.get(Tally).add(1) })),
     command(ResetTally, async (ctx) => ({ count: await ctx.get(Tally).reset() })),
     command(CountTally, async (ctx) => ({ count: await ctx.get(Tally).count() })),
-    command(
-      ShowTally,
-      async (ctx) => ({
-        surfaceId: await ctx.get(Views).open({ id: TALLY_VIEW, type: TALLY_TYPE }),
-      }),
-      { menu: { menu: "view", group: "5", icon: "check" } },
-    ),
+    command(ShowTally, async (ctx) => ({ surfaceId: await ctx.get(Views).open(TallyView) }), {
+      menu: { menu: "view", group: "5", icon: "check" },
+    }),
 
     viewType({
-      type: TALLY_TYPE,
+      type: TallyView.type,
       title: "Tally",
       icon: "check",
       on: [TallyChanged],

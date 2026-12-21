@@ -6,11 +6,14 @@
 
 import { asAgent } from "@statewalker/core.app-runtime/access";
 import { localHost } from "@statewalker/core.host.node";
+import { fragmentPackage } from "@statewalker/core.host.node/testing";
 import { type Application, newCatalog } from "@statewalker/core.kernel";
 import jobs from "@statewalker/system.jobs";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
-import fsmProcess from "../../src/index.js";
+
+// its runtime half and its server part, paired from its package's entries (`.`, `./server`)
+const fsmProcess = await fragmentPackage(new URL("../..", import.meta.url));
 
 export const fsmJobsApp: Application = {
   id: "org.statewalker.fsm-process.jobs-tests",

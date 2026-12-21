@@ -75,21 +75,27 @@ A refused call rejects with an error whose `code` says why: `forbidden` (outside
 
 ```ts
 import { testApplication } from "@statewalker/core.host.node/testing";
-import notes from "@statewalker/fragment.notes";
+import { withServer } from "@statewalker/core.kernel";
+import notesRuntime from "@statewalker/fragment.notes";
 import { ListNotes } from "@statewalker/fragment.notes/api";
-import sandbox from "@statewalker/fragment.sandbox";
+import { server as notesServer } from "@statewalker/fragment.notes/server";
+import sandboxRuntime from "@statewalker/fragment.sandbox";
 import { GetGrant, SetGrant } from "@statewalker/fragment.sandbox/api";
+import { server as sandboxServer } from "@statewalker/fragment.sandbox/server";
 import files from "@statewalker/system.files";
 import l10n from "@statewalker/system.l10n";
 import workbench from "@statewalker/system.workbench";
 
+// each fragment's two halves are built and loaded apart: pair them (a host's loader does the same)
+const notes = withServer(notesRuntime, notesServer);
+const sandbox = withServer(sandboxRuntime, sandboxServer);
 const app = await testApplication([l10n, workbench, files, notes, sandbox], { owner: "alice" });
 await app.run(GetGrant); // { grant: { commands: [], network: [] }, revision: 0, offered: [{ id: "org.statewalker.notes/add", … }, …] }
 await app.run(SetGrant, { folder: "resource://notes/demo", commands: [ListNotes.id], network: [] });
 // { grant: { folder: "resource://notes/demo", commands: ["org.statewalker.notes/list"], network: [] }, revision: 1, … }
 ```
 
-An application includes it by listing `org.statewalker.sandbox` in its `Application.fragments`, as the sandbox application (`apps/sandbox/application.ts`) does, with the notes fragment whose commands it offers. Its layout opens the sandbox view when the page starts; `window.statewalkerSandbox` holds the broker and the frame for the console (another origin's script cannot reach it).
+Its tests pair the halves by its package's entries and take its version from `package.json`: `await fragmentPackage(new URL("..", import.meta.url))` (`@statewalker/core.host.node/testing`); an application's catalog pairs them with `withServer(runtime, server, { version })`, as `apps/sandbox/catalog.ts` does. An application includes it by listing `org.statewalker.sandbox` in its `Application.fragments`, as the sandbox application (`apps/sandbox/application.ts`) does, with the notes fragment whose commands it offers. Its layout opens the sandbox view when the page starts; `window.statewalkerSandbox` holds the broker and the frame for the console (another origin's script cannot reach it).
 
 ## Test
 
@@ -97,7 +103,7 @@ An application includes it by listing `org.statewalker.sandbox` in its `Applicat
 - `tests/broker.test.ts`: the broker's port protocol against a fake runtime that decides every call with core.app-runtime/access's authorizer on the narrowed token: commands, re-issue and revocation, the folder, the network, unknown and malformed requests, closing.
 - `tests/origin.test.ts`: a random `*.localhost` origin per sandbox on the loopback, a configured template elsewhere, never the page's origin. `tests/proxied-fetch.test.ts`: the proxied `fetch`, null-body statuses included.
 - `tests/client.test.tsx` (jsdom): the client half and its runtime page, the grant panel (none, offered commands unchecked, Apply, a granted grant).
-- `tests/contract.test.ts`: its id, no command is a tool, `set-grant` needs the owner's level, every command's title, output and descriptions, its tokens as plain data, its menu items as before, and the client half and asset are declared.
+- `tests/contract.test.ts`: its id, no command is a tool, `set-grant` needs the owner's level, every command's title, output and descriptions, its tokens as plain data, byte for byte the tokens of the API before `declare(ID)` (`tests/fixtures/api-before.json`), its menu items as before, and the client half and asset are declared; the runtime half alone has no server part and no version, and its package pairs it with both.
 - `tests/app.test.ts`, on its own test application (`system.l10n`, `system.workbench`, `system.files`, `org.statewalker.notes` and the fragment, Node, through the edge): the grant empty by default and offering only agents' commands; `set-grant` refusing system commands, the sandbox's own and unknown ones; only the owner sets it; the page's token narrowed to a grant runs the granted commands only, the file commands only with a folder; a revoked narrowed token is refused; an encoded dot segment stays a name inside the folder.
 - In Chromium: `node scripts/run.ts browser` in `apps/sandbox`.
 

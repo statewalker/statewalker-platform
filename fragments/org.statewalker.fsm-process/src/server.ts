@@ -13,6 +13,7 @@ import {
   type Principal,
   type Remote,
   type ServerContext,
+  type ServerOf,
 } from "@statewalker/core.kernel";
 import {
   type ActorApi,
@@ -20,9 +21,7 @@ import {
   applyDebuggerEffect,
   bindActor,
   bundleRun,
-  type DebuggerModels,
   type DebuggerPanel,
-  type DebuggerRead,
   type DebuggerTarget,
   debuggerAction,
   ENGINE_API_METHODS,
@@ -47,7 +46,21 @@ import {
   webrunVcs,
 } from "@statewalker/fsm.process";
 import { AGENTS_KEY, type AgentStepAnswer, answerStep, useAgents } from "./agents.js";
-import { type LibraryProcess, RunsChanged } from "./api.js";
+import {
+  type AddressedRequest,
+  type DebuggerPanelRead,
+  type EngineApi,
+  type FilesArchive,
+  type JobLog,
+  type LibraryProcess,
+  type RunFixture,
+  type RunJob,
+  type RunListEntry,
+  RunsChanged,
+  type RunView,
+  type StagedUpload,
+  type UploadedFile,
+} from "./api.js";
 import {
   addressedTo,
   type EngineHost,
@@ -76,35 +89,6 @@ import {
   type WireCopy,
   wire,
 } from "./runs.js";
-
-/** A run as the Jobs views list it (jobs.ts). */
-export type RunJob = {
-  run: string;
-  process: string;
-  owner: string;
-  status: RunInfo["status"];
-  startedAt?: number;
-  endedAt?: number;
-  agent?: string;
-  /** It has an open request (statewalker-platform#461): it waits on a person's answer. */
-  waitsOn?: "request";
-};
-
-/** A run's log as a job's: its history entries, numbered from 1, and the last one's number. */
-export type JobLog = { log: { stamp: number; at: number; text: string }[]; stamp: number };
-
-/** An open request of a live run, as the runtime half opens its view and tells its addressee
- * (requests.ts): its run, the run's process and owner (the addressee), and the request. */
-export type AddressedRequest = {
-  run: string;
-  process: string;
-  owner: string;
-  instance: string;
-  key: string;
-  visit: number;
-  kind: string;
-  message: string;
-};
 
 /** The open requests already told to their addressees, in the instance's kv: each told once,
  * whenever the runtime half first hears of it (an act, or this instance's alarm). */
@@ -177,12 +161,6 @@ async function debuggerOf(host: EngineHost, api: ActorApi, who: Principal, targe
   return state;
 }
 
-/** What a debugger's panel shows: every panel's context, the panel's model (the timeline read
- * apart, only for it). */
-export type DebuggerPanelRead = Omit<DebuggerRead, "models"> & {
-  models: { [P in DebuggerPanel]?: DebuggerModels[P] };
-};
-
 /** The library as the views show it: each process the caller may start, its parameters and the
  * required ones (the Start form's drafts). */
 async function library(api: ActorApi, set: LibrarySet): Promise<LibraryProcess[]> {
@@ -220,23 +198,7 @@ const accept = (kind: string, value: unknown): AnswerWrite => ({
         : { answer: value },
 });
 
-/** A request's file, as an upload carries it: its name, media type and bytes (base64). */
-export type UploadedFile = { name: string; type: string; data: string };
-
 const bytesOf = (base64: string) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-
-/** A registered run to import (statewalker-fsm's DocSite example keeps one, `examples/run`): its
- * id, the bundles it is pinned to (each file's bytes in base64, by its path in the bundle), its
- * repository as a git bundle and its run index entry (base64), and its scenarios: alternatives of
- * it from a step (`at`), their agents replaying the run's recorded calls, opened paused or not. */
-export type RunFixture = {
-  run: string;
-  bundles: Record<string, Record<string, string>>;
-  repository: string;
-  index: string;
-  owner: { kind: "person"; id: string };
-  scenarios: { id: string; at: string; paused?: boolean }[];
-};
 
 /** A run or scenario id: letters, digits, `_` and `-`. */
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
@@ -379,10 +341,7 @@ async function runHere(ctx: ServerContext, who: Principal, run: string) {
   };
 }
 
-/** A run as `runs` lists it. */
-type ListedRun = Awaited<ReturnType<typeof readRuns>>["model"]["runs"][number];
-
-export const server = defineServer({
+const methods = {
   /** Runs the library set `set` (the app runtime's `library` setting, told once per workspace by
    * link.ts). */
   useLibrary: (ctx, set: string) => useLibrary(ctx, set),
@@ -526,19 +485,19 @@ export const server = defineServer({
     (await (await engineOf(ctx)).api.run(HOST, run).catch(() => undefined))?.process,
   /** The runs `who` reads, each with the open requests addressed to them (none of another
    * member's, but for an admin). */
-  runs: async (ctx, who: Principal): Promise<ListedRun[]> => {
+  runs: async (ctx, who: Principal): Promise<RunListEntry[]> => {
     const here = (
       await readRuns((await engineOf(ctx)).as(who), { runsPage: Number.MAX_SAFE_INTEGER })
     ).model.runs
       .filter((r) => ownRun(ctx, r.run))
       .map((r) => (addressedTo(who, r.owner.id) ? r : { ...r, requests: [] }));
-    const placed = await eachRun<ListedRun[]>(ctx, (r) => r.runs(who));
+    const placed = await eachRun<RunListEntry[]>(ctx, (r) => r.runs(who));
     return [...here, ...placed.flat()].sort(newest);
   },
   /** One run as its view shows it: the engine's projection, each open request with what its form
    * needs (its answer's schema, a choice's options, a files request's limits), and the files its
    * states show (`ctx.show`), to preview. */
-  run: async (ctx, who: Principal, run: string): ReturnType<typeof runHere> =>
+  run: async (ctx, who: Principal, run: string): Promise<RunView> =>
     away(ctx, run, (r) => r.run(who, run)) ?? runHere(ctx, who, run),
   /** Answers the open request `key` (of `instance`, when several instances ask it). */
   answer: async (
@@ -591,10 +550,8 @@ export const server = defineServer({
     key: string,
     file: UploadedFile,
     of?: string,
-  ): Promise<Awaited<ReturnType<EngineHost["engine"]["uploadFile"]>>> => {
-    const there = away<Awaited<ReturnType<EngineHost["engine"]["uploadFile"]>>>(ctx, run, (r) =>
-      r.upload(who, run, key, file, of),
-    );
+  ): Promise<StagedUpload> => {
+    const there = away<StagedUpload>(ctx, run, (r) => r.upload(who, run, key, file, of));
     if (there) return there;
     const host = await engineOf(ctx);
     const api = host.as(who);
@@ -629,10 +586,8 @@ export const server = defineServer({
     instance: string,
     format: "zip" | "tar.gz",
     at?: string,
-  ): Promise<{ name: string; type: string; data: string }> => {
-    const there = away<{ name: string; type: string; data: string }>(ctx, run, (r) =>
-      r.archive(who, run, instance, format, at),
-    );
+  ): Promise<FilesArchive> => {
+    const there = away<FilesArchive>(ctx, run, (r) => r.archive(who, run, instance, format, at));
     if (there) return there;
     const host = await engineOf(ctx);
     const uri = formatRunFolderUri({ scope: instance, path: "", ...(at ? { at } : {}) });
@@ -913,4 +868,6 @@ export const server = defineServer({
     await (await engineOf(ctx)).wake();
     ctx.emit(changed(RunsChanged, {}));
   },
-});
+} satisfies ServerOf<EngineApi>; // the gateway's methods (api.ts), each with its context
+
+export const server = defineServer(methods);

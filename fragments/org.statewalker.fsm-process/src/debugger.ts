@@ -19,13 +19,14 @@ import {
   type DebuggerPanel,
   type DebuggerTarget,
   debugType,
+  Engine,
+  type EngineApi,
   viewPrefixes as P,
   processUri,
   RunsChanged,
   TARGETS_COMPONENT,
   TARGETS_TYPE,
 } from "./api.js";
-import { Engine, type EngineApi } from "./link.js";
 import { callerOf, type Member, onProcess, onRun, visibleRuns } from "./members.js";
 import { loadAs, openFor } from "./views.js";
 
@@ -152,7 +153,7 @@ function panelType(panel: DebuggerPanel) {
   });
 }
 
-export const debuggerViews = () => [
+export const debuggerViews = [
   // the targets: every run and every definition the owner may debug
   viewType({
     type: TARGETS_TYPE,

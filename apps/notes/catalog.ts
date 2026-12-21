@@ -11,10 +11,16 @@ import markdownRuntime from "@statewalker/fragment.markdown";
 import markdownTexts from "@statewalker/fragment.markdown/l10n";
 import markdownPackage from "@statewalker/fragment.markdown/package.json" with { type: "json" };
 import { server as markdownServer } from "@statewalker/fragment.markdown/server";
-import notes from "@statewalker/fragment.notes";
+import notesRuntime from "@statewalker/fragment.notes";
 import notesTexts from "@statewalker/fragment.notes/l10n";
-import notesExport from "@statewalker/fragment.notes-export";
+import notesPackage from "@statewalker/fragment.notes/package.json" with { type: "json" };
+import { server as notesServer } from "@statewalker/fragment.notes/server";
+import notesExportRuntime from "@statewalker/fragment.notes-export";
 import notesExportTexts from "@statewalker/fragment.notes-export/l10n";
+import notesExportPackage from "@statewalker/fragment.notes-export/package.json" with {
+  type: "json",
+};
+import { server as notesExportServer } from "@statewalker/fragment.notes-export/server";
 import pdf from "@statewalker/fragment.pdf";
 import explorer from "@statewalker/system.explorer";
 import explorerTexts from "@statewalker/system.explorer/l10n";
@@ -28,6 +34,11 @@ import workbench from "@statewalker/system.workbench";
 import workbenchTexts from "@statewalker/system.workbench/l10n";
 import { notesApp } from "./application.ts";
 
+// the notes fragments' halves are built apart: each runtime half, its server part, its version
+const notes = withServer(notesRuntime, notesServer, { version: notesPackage.version });
+const notesExport = withServer(notesExportRuntime, notesExportServer, {
+  version: notesExportPackage.version,
+});
 // markdown's halves are built apart: its runtime half, its server part, its package's version
 const markdown = withServer(markdownRuntime, markdownServer, { version: markdownPackage.version });
 

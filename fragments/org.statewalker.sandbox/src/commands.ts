@@ -15,8 +15,7 @@ import {
   GetGrant,
   type GrantState,
   type OfferedCommand,
-  SANDBOX_TYPE,
-  SANDBOX_VIEW,
+  Sandbox,
   SetGrant,
   ShowSandbox,
 } from "./api.js";
@@ -60,7 +59,7 @@ export const commands = () => [
   command(
     ShowSandbox,
     async (ctx) => ({
-      surfaceId: await ctx.get(Views).open({ id: SANDBOX_VIEW, type: SANDBOX_TYPE }),
+      surfaceId: await ctx.get(Views).open(Sandbox),
     }),
     {
       menu: [

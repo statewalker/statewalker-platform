@@ -41,8 +41,16 @@
       ],
       "@statewalker/fragment.tally": ["../fragments/org.statewalker.tally/dist/index.d.ts"],
       "@statewalker/fragment.tally/api": ["../fragments/org.statewalker.tally/dist/api.d.ts"],
+      "@statewalker/fragment.tally/server": ["../fragments/org.statewalker.tally/dist/server.d.ts"],
+      "@statewalker/fragment.tally/package.json": [
+        "../fragments/org.statewalker.tally/package.json"
+      ],
       "@statewalker/fragment.todos": ["../fragments/org.statewalker.todos/dist/index.d.ts"],
       "@statewalker/fragment.todos/api": ["../fragments/org.statewalker.todos/dist/api.d.ts"],
+      "@statewalker/fragment.todos/server": ["../fragments/org.statewalker.todos/dist/server.d.ts"],
+      "@statewalker/fragment.todos/package.json": [
+        "../fragments/org.statewalker.todos/package.json"
+      ],
       "react": [
         "../packages-react/core.workbench.view-shadcn/node_modules/@types/react/index.d.ts"
       ],

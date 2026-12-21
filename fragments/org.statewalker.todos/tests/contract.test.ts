@@ -2,8 +2,10 @@
 // that id with its title, output and descriptions, agents get list and add but never clear, its
 // menu item is as before and its view's tab is its view type's (no client half).
 
+import { fragmentPackage } from "@statewalker/core.host.node/testing";
 import {
   contractProblems,
+  declaredContributions,
   type MenuContribution,
   type ViewTypeContribution,
 } from "@statewalker/core.kernel";
@@ -35,7 +37,7 @@ test("its tokens are plain data: api.json is them as JSON", () => {
 });
 
 test("its menu item is as before; no client half: the Todos tab is the view type's", () => {
-  const contributions = fragment.contributes?.({} as never) ?? [];
+  const contributions = declaredContributions(fragment) ?? [];
   const menus = contributions.flatMap((c) => (c as { menus?: MenuContribution[] }).menus ?? []);
   expect(menus.map((m) => [m.menu, m.title, m.command, m.icon])).toEqual([
     ["view", "Todos", api.ShowTodos.id, "list"],
@@ -43,4 +45,12 @@ test("its menu item is as before; no client half: the Todos tab is the view type
   expect(fragment.client).toBeUndefined();
   const type = contributions.find((c): c is ViewTypeContribution => c.kind === "viewType");
   expect(type).toMatchObject({ type: api.TODOS_TYPE, title: "Todos", icon: "list" });
+});
+
+test("the runtime half stands alone; the package pairs it with its server part and version", async () => {
+  expect(fragment.server).toBeUndefined();
+  expect(fragment.version).toBeUndefined();
+  const paired = await fragmentPackage(new URL("..", import.meta.url));
+  expect(Object.keys(paired.server ?? {})).toEqual(["list", "add", "clear"]);
+  expect(paired.version).toBe("0.0.0");
 });

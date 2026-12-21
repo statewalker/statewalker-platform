@@ -1,47 +1,48 @@
 // The tally fragment's public contract (the assistant application, statewalker/statewalker-root#847),
 // in the fragment declaration API (ADR fragment-declaration-api, statewalker/statewalker-root#1012):
 // a count its server part keeps, reached through its adapter; its view shows it with +1 and
-// Reset, and reloads on the typed change the server part announces.
+// Reset, and reloads on the typed change the server part announces. Every key is built by
+// `declare(ID)` from the id written once; its schemas are the kernel's builders.
 
-import { adapterToken, changeToken, commandToken } from "@statewalker/core.kernel";
-import { toStandardJsonSchema as json } from "@valibot/to-json-schema";
-import * as v from "valibot";
+import { declare, type Infer, s } from "@statewalker/core.kernel/schema";
 
 export const ID = "org.statewalker.tally";
+const { command, adapter, change, viewObject } = declare(ID);
 
-const None = json(v.strictObject({}));
-const Count = json(
-  v.object({ count: v.pipe(v.number(), v.integer(), v.minValue(0), v.description("The count")) }),
-);
+const CountSchema = s.object({ count: s.integer({ minimum: 0, description: "The count" }) });
+
+/** The count. */
+export type TallyCount = Infer<typeof CountSchema>;
 
 /** Adds one. */
-export const Increment = commandToken(`${ID}/increment`, {
+export const Increment = command("increment", {
   title: "+1",
-  input: None,
-  output: Count,
+  input: {},
+  output: CountSchema,
 });
 /** Back to zero. */
-export const ResetTally = commandToken(`${ID}/reset`, {
+export const ResetTally = command("reset", {
   title: "Reset Tally",
-  input: None,
-  output: Count,
+  input: {},
+  output: CountSchema,
 });
 /** The count. */
-export const CountTally = commandToken(`${ID}/count`, {
+export const CountTally = command("count", {
   title: "Tally",
   access: "read",
-  input: None,
-  output: Count,
+  input: {},
+  output: CountSchema,
 });
 /** Opens the Tally view. */
-export const ShowTally = commandToken(`${ID}/show`, {
+export const ShowTally = command("show", {
   title: "Tally",
   access: "read",
-  output: json(v.object({ surfaceId: v.pipe(v.string(), v.description("The view's surface")) })),
+  output: s.object({ surfaceId: s.string({ description: "The view's surface" }) }),
 });
 
 /** The count, as the commands and the view reach it: the only part of the runtime half that
- * knows the server part. It acts as its caller. */
+ * knows the server part. It acts as its caller. The server part's methods are checked against it
+ * (`ServerOf<TallyApi>`, src/server.ts). */
 export interface TallyApi {
   count(): Promise<number>;
   /** Adds `n`; the new count. */
@@ -49,10 +50,12 @@ export interface TallyApi {
   /** Back to zero; 0. */
   reset(): Promise<number>;
 }
-export const Tally = adapterToken<TallyApi>(`${ID}/tally`);
+export const Tally = adapter<TallyApi>("tally");
 
 /** The count changed. */
-export const TallyChanged = changeToken<{ count: number }>(`${ID}/changed`);
+export const TallyChanged = change<TallyCount>("changed");
 
-export const TALLY_VIEW = "tally";
-export const TALLY_TYPE = `${ID}/tally`;
+/** The Tally view's object (one per runtime) and its type. */
+export const TallyView = viewObject("tally");
+export const TALLY_VIEW = TallyView.id;
+export const TALLY_TYPE = TallyView.type;
