@@ -282,6 +282,23 @@ export interface ServerInstances<S = ServerMethods> {
   delete(key: string): Promise<void>;
 }
 
+/**
+ * The fragment's own instances (`ctx.instances`), typed by its server methods `S`: each instance's
+ * methods are `Remote<S>`, so a call needs neither `?.` nor a cast on its result. A type only (the
+ * same object at run time): `S` must be the server methods of the fragment `ctx` belongs to, as
+ * every instance of a fragment has the same methods (ADR keyed-fragment-instances). Give `S` as
+ * the type of the fragment's `defineServer(...)` value; a method whose body reaches a keyed
+ * instance declares its return type, so that type does not depend on itself.
+ *
+ * @example
+ *   export const runInstance = (ctx: ServerContext, run: string) =>
+ *     instancesOf<typeof server>(ctx).get(run);
+ *   await runInstance(ctx, run).settle(run); // typed: (run: string) => Promise<void>
+ */
+export const instancesOf = <S extends ServerMethods>(ctx: {
+  instances: ServerInstances;
+}): ServerInstances<S> => ctx.instances as unknown as ServerInstances<S>;
+
 /** The server method a fragment instance's alarm calls (`ServerContext.alarm`). */
 export const ALARM = "alarm";
 
