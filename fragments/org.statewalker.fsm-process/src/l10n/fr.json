@@ -7,14 +7,14 @@
   "debug.held": "Événements retenus",
   "debug.history": "Historique",
   "debug.open": "Déboguer",
-  "debug.targets": "Débogueur",
+  "views.debug-targets": "Débogueur",
   "debug.timeline": "Chronologie",
   "debug.toolbar": "Contrôle de l'exécution",
   "debug.tree": "Arbre de l'exécution",
   "debug.watches": "Expressions suivies",
   "library.empty": "Aucun processus que vous pouvez démarrer",
   "library.start": "Démarrer",
-  "library.title": "Processus",
+  "views.library": "Processus",
   "menus.view.org.statewalker.fsm-process/show-processes": "Processus",
   "menus.view.org.statewalker.fsm-process/show-runs": "Exécutions",
   "run.approve": "Approuver",
@@ -41,6 +41,7 @@
   "runs.requests": "Demandes ouvertes",
   "runs.status": "État",
   "runs.title": "Exécutions",
+  "views.runs": "Exécutions",
   "start.required": "{name} (obligatoire)",
   "start.start": "Démarrer",
   "start.title": "Démarrer {process}",
@@ -49,5 +50,7 @@
   "request.open": "Ouvrir l'exécution",
   "request.closed": "Cette demande n'est plus ouverte.",
   "notify.request": "{process} {run} demande : {message}",
-  "notify.open": "Ouvrir"
+  "notify.open": "Ouvrir",
+  "error.not-found": "{reason}",
+  "error.refused": "{reason}"
 }

@@ -100,3 +100,19 @@ test("the schema API imports no validator: a bundle that only declares schemas c
   expect(source).not.toMatch(/^import \{[^}]*\bvalidate\b[^}]*\} from/m);
   expect(source).not.toMatch(/from "(@cfworker[^"]*|valibot)"/);
 });
+
+test("s.describe keeps an optional property optional (merge gate, #529 H1)", () => {
+  const shape = s.object({ a: s.describe(s.optional(s.string()), "x"), b: s.string() });
+  expect((shape as unknown as { required?: string[] }).required).toEqual(["b"]);
+  expect((shape as unknown as { properties: { a: object } }).properties.a).toEqual({
+    type: "string",
+    description: "x",
+  });
+});
+
+test("s.string refuses a RegExp pattern with flags, which JSON Schema cannot carry (#529 H2)", () => {
+  expect(() => s.string({ pattern: /^[a-z]+$/i })).toThrow(/flags/);
+  expect((s.string({ pattern: /^[a-z]+$/ }) as unknown as { pattern: string }).pattern).toBe(
+    "^[a-z]+$",
+  );
+});

@@ -7,14 +7,14 @@
   "debug.held": "Angehaltene Ereignisse",
   "debug.history": "Verlauf",
   "debug.open": "Debuggen",
-  "debug.targets": "Debugger",
+  "views.debug-targets": "Debugger",
   "debug.timeline": "Zeitleiste",
   "debug.toolbar": "Ablaufsteuerung",
   "debug.tree": "Ablaufbaum",
   "debug.watches": "Beobachtete Ausdrücke",
   "library.empty": "Kein Prozess, den Sie starten dürfen",
   "library.start": "Starten",
-  "library.title": "Prozesse",
+  "views.library": "Prozesse",
   "menus.view.org.statewalker.fsm-process/show-processes": "Prozesse",
   "menus.view.org.statewalker.fsm-process/show-runs": "Läufe",
   "run.approve": "Genehmigen",
@@ -41,6 +41,7 @@
   "runs.requests": "Offene Anfragen",
   "runs.status": "Status",
   "runs.title": "Läufe",
+  "views.runs": "Läufe",
   "start.required": "{name} (erforderlich)",
   "start.start": "Starten",
   "start.title": "{process} starten",
@@ -49,5 +50,7 @@
   "request.open": "Lauf öffnen",
   "request.closed": "Diese Anfrage ist nicht mehr offen.",
   "notify.request": "{process} {run} fragt: {message}",
-  "notify.open": "Öffnen"
+  "notify.open": "Öffnen",
+  "error.not-found": "{reason}",
+  "error.refused": "{reason}"
 }

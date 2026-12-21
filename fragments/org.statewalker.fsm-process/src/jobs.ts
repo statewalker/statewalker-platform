@@ -13,8 +13,9 @@
 //                    only its own), after the fragment's: a run a path rule hides from the caller
 //                    is not theirs to see (members.ts), and each read is the caller's own.
 //   cancel           the fragment's own cancel (the engine's, which offers the run's charts the
-//                    cancel), as the caller, then every open view of the fragment reads again.
-//   changes          heard where the fragment's own views are refreshed (views.ts `refresh`) and
+//                    cancel), as the caller; its `Engine` adapter announces `RunsChanged`, so
+//                    every open view of the fragment reads again.
+//   changes          heard as `RunsChanged` (any act, and a timer the server part announces) and
 //                    on every list or read: each run whose status moved since is told to the index
 //                    (`ended` once, as it ends). A run that ends with nobody acting on the
 //                    runtime (a timer, while no one reads) is told at the next list or read.
@@ -27,13 +28,11 @@ import {
   type JobStatus,
   Jobs,
   jobEnded,
-  type Workspace,
 } from "@statewalker/core.kernel";
-import { ID, runUri } from "./api.js";
-import { serverOf } from "./link.js";
+import { ID, RunsChanged, runUri } from "./api.js";
+import { Engine } from "./link.js";
 import { type Member, onRun } from "./members.js";
-import type { Link, RunJob } from "./server.js";
-import { refresh } from "./views.js";
+import type { RunJob } from "./server.js";
 
 type Job = Omit<JobInfo, "fragment">;
 
@@ -76,19 +75,13 @@ function memberFor(scope: CommandScope, caller: string | undefined): Member | un
   return { who, at: access ?? (() => who.level) };
 }
 
-/** What tells the index of the runs' changes, per workspace (views.ts `refresh` calls it). */
-const notifiers = new WeakMap<Workspace, () => Promise<void>>();
-
-/** The runs of `workspace` changed (an act, a view's action): the index hears what moved. */
-export function runsChanged(workspace: Workspace): Promise<void> {
-  return notifiers.get(workspace)?.() ?? Promise.resolve();
-}
-
 /** The fragment's runs as jobs, for the runtime's job index: its runtime half's `start`. */
-export function startJobs(scope: CommandScope, f: Link): (() => void) | undefined {
+export function startJobs(scope: CommandScope): (() => void) | undefined {
   const { workspace } = scope;
   if (!workspace.registry.has(Jobs.id)) return undefined;
-  const server = () => serverOf(f, workspace);
+  // its own adapter, acting as the runtime: the index's reads name their caller to the engine
+  const engine = workspace.require(Engine);
+  const server = async () => engine;
   const listeners = new Set<(event: { job: Job; ended?: boolean }) => void>();
   /** Each run's status and wait as last told; undefined until first read (what was there is not
    * news). */
@@ -123,7 +116,7 @@ export function startJobs(scope: CommandScope, f: Link): (() => void) | undefine
   const at = async (run: string, caller: string | undefined) => {
     const member = memberFor(scope, caller);
     if (!member) return undefined;
-    return onRun(f, workspace, member, run).catch(() => undefined);
+    return onRun(engine, workspace, member, run).catch(() => undefined);
   };
   const source: JobSource = {
     fragment: ID,
@@ -154,7 +147,6 @@ export function startJobs(scope: CommandScope, f: Link): (() => void) | undefine
       const s = await server();
       // the fragment's own cancel: the engine's, as the caller (the runtime's own work: as an admin)
       const ended = await s.cancel(who ?? { user: "", level: "admin" }, run);
-      await refresh(workspace);
       await look();
       const job = (await s.jobRuns()).find((r) => r.run === ended.run);
       if (!job) throw new RangeError(`No run ${run}`);
@@ -165,10 +157,13 @@ export function startJobs(scope: CommandScope, f: Link): (() => void) | undefine
       return () => void listeners.delete(listener);
     },
   };
-  notifiers.set(workspace, () => look());
+  // the runs moved (an act, a timer): the index hears what moved
+  const off = workspace.onPublish((change) => {
+    if (change === RunsChanged.id) void look();
+  });
   const stop = workspace.require(Jobs).provide(source);
   return () => {
     stop();
-    notifiers.delete(workspace);
+    off();
   };
 }

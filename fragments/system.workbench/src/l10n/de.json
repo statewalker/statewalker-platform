@@ -49,5 +49,7 @@
   "language.message": "Menüs, Ansichten und Dialoge folgen sofort. Jetzt: {current}.",
   "language.cancel": "Abbrechen",
   "page.vault.usePasskey": "Passkey verwenden",
-  "page.vault.remember": "Auf diesem Gerät mit einem Passkey merken"
+  "page.vault.remember": "Auf diesem Gerät mit einem Passkey merken",
+  "error.not-a-language": "Kein Sprach-Tag: „{locale}“",
+  "error.no-page": "Keine Seite offen, um nach der Sprache zu fragen: Geben Sie die Sprache an"
 }

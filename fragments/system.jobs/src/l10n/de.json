@@ -28,5 +28,7 @@
   "notify.errored": "Auftrag „{title}“ ist fehlgeschlagen: {error}",
   "notify.cancelled": "Auftrag „{title}“ wurde abgebrochen",
   "notify.open": "Öffnen",
-  "menus.view.system.jobs/show": "Aufträge"
+  "menus.view.system.jobs/show": "Aufträge",
+  "views.jobs": "Aufträge",
+  "views.job": "Auftrag"
 }
