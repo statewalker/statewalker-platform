@@ -15,6 +15,7 @@ import {
   EXPLORER_ACTIONS as A,
   EXPLORER_COMPONENTS as C,
   type Can,
+  Engine,
   LIBRARY_TYPE,
   type LibraryProcess,
   viewPrefixes as P,
@@ -30,7 +31,6 @@ import {
 } from "./api.js";
 import { openDebugger } from "./debugger.js";
 import { addressedTo, grants, type Level, PARAMETERS } from "./engine.js";
-import { Engine } from "./link.js";
 import { at, callerOf, type Member, memberOf, onRun, toStart, visibleRuns } from "./members.js";
 
 /** A user id as a part of a view id. */
@@ -239,10 +239,17 @@ const onItsRequest = (context: Action): Action => ({
   },
 });
 
+/** Where the run view keeps the files staged for a request: by its instance and key. */
+const stagedKey = (instance: string, key: string) => `${instance}/${key}`;
+
+const draftField = (parameter: string) => `draft/${parameter}`;
+const draftId = (parameter: string) => `draft.${part(parameter)}`;
+const parametersOf = (object: View): string[] => object.data.process?.parameters ?? [];
+
 /** Closes a request's view once its request is answered or declined: nothing is left there. */
 const closeAnswered = (scope: Ctx, id: string) => scope.get(Views).close(id);
 
-export const views = () => [
+export const views = [
   viewType({
     type: LIBRARY_TYPE,
     title: "Processes",
@@ -593,10 +600,3 @@ export const views = () => [
     },
   }),
 ];
-
-/** Where the run view keeps the files staged for a request: by its instance and key. */
-const stagedKey = (instance: string, key: string) => `${instance}/${key}`;
-
-const draftField = (parameter: string) => `draft/${parameter}`;
-const draftId = (parameter: string) => `draft.${part(parameter)}`;
-const parametersOf = (object: View): string[] => object.data.process?.parameters ?? [];

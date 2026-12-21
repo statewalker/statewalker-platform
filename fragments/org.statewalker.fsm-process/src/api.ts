@@ -1,25 +1,31 @@
 // The FSM process engine fragment's public contract (statewalker-root ADR
 // fsm-process-engine-as-fragment, #783), in the fragment declaration API (ADR
-// fragment-declaration-api, statewalker/statewalker-root#1012): its id, its commands with their
-// title, input, output and errors (in Valibot, plain JSON Schema at run time), its typed change,
-// its view types and the explorer's surface contract. Its types are the engine's own (`@statewalker/fsm.process`'s
-// `explorer/contract.ts`, statewalker-root#785); the view ids, component names and actions keep
-// the engine explorer's names.
+// fragment-declaration-api, statewalker/statewalker-root#1012, as amended #1023): its id, its
+// commands with their title, input, output and errors, its adapter (the runtime half's only gateway
+// to its server part, `ServerOf<EngineApi>` in server.ts), its typed change, its view types and the
+// explorer's surface contract. Every key is `<id>/<local>`, built by `declare(ID)` from the id
+// written once; the schemas are the kernel's (`s.*`, plain JSON Schema). Its types are the engine's
+// own (`@statewalker/fsm.process`'s `explorer/contract.ts`, statewalker-root#785); the view ids,
+// component names and actions keep the engine explorer's names.
 
-import { changeToken, commandToken } from "@statewalker/core.kernel";
+import type { Principal } from "@statewalker/core.kernel";
+import { declare, s } from "@statewalker/core.kernel/schema";
 import type {
   Actor,
+  DebuggerModels,
   DebuggerPanel,
+  DebuggerRead,
   DebuggerTarget,
   LibraryProcess as EngineLibraryProcess,
   ExplorerModels,
+  InputRequest,
   OpenRequest,
   RunInfo,
   RunInstance,
   RunListEntry,
+  StagedUpload,
 } from "@statewalker/fsm.process";
-import { toStandardJsonSchema as json } from "@valibot/to-json-schema";
-import * as v from "valibot";
+import type { ModelStepAnswer } from "@statewalker/system.agents/api";
 
 export type {
   Actor,
@@ -29,6 +35,7 @@ export type {
   RunInfo,
   RunInstance,
   RunListEntry,
+  StagedUpload,
 };
 
 /** The debugger's contract (#786), as the engine's `debug/debugger-contract.ts` has it (the page
@@ -88,18 +95,20 @@ export const ID = "org.statewalker.fsm-process";
 
 export type RunStatus = RunInfo["status"];
 
+const { command, adapter, change, key } = declare(ID);
+
 /** The view types: the explorer's surfaces, each opened per principal (`viewId`). */
-export const LIBRARY_TYPE = `${ID}/library`;
-export const START_TYPE = `${ID}/start`;
-export const RUNS_TYPE = `${ID}/runs`;
-export const RUN_TYPE = `${ID}/run`;
+export const LIBRARY_TYPE = key("library");
+export const START_TYPE = key("start");
+export const RUNS_TYPE = key("runs");
+export const RUN_TYPE = key("run");
 /** One open request of a run, as a view of its own (#788): opened for its addressee (the run's
  * owner) or an admin, answered or declined there. */
-export const REQUEST_TYPE = `${ID}/request`;
+export const REQUEST_TYPE = key("request");
 /** The debugger (#786): the targets to debug (a run or a definition), and one view type per
  * panel (`debugType(panel)`), each panel its own view. */
-export const TARGETS_TYPE = `${ID}/debug-targets`;
-export const debugType = (panel: DebuggerPanel) => `${ID}/debug-${panel}`;
+export const TARGETS_TYPE = key("debug-targets");
+export const debugType = (panel: DebuggerPanel) => key(`debug-${panel}`);
 
 /** The component of the debugger's targets. */
 export const TARGETS_COMPONENT = "DebugTargets";
@@ -179,168 +188,317 @@ export interface LibraryProcess extends EngineLibraryProcess {
 /** `run`: one run, its instances, open requests and its processes' charts. */
 export type RunModel = ExplorerModels["run"];
 
+/** One run as its view shows it (`EngineApi.run`): the engine's projection, each open request
+ * with what its form needs (its answer's schema, a choice's options, a files request's limits),
+ * and the files its states show, to preview. */
+export type RunView = Omit<RunModel, "requests"> & {
+  requests: (OpenRequest & Partial<Pick<InputRequest, "schema" | "options" | "files">>)[];
+  shown: { instance: string; key: string; path: string | undefined; label: string | undefined }[];
+};
+
+/** A run as the Jobs views list it (jobs.ts). */
+export type RunJob = {
+  run: string;
+  process: string;
+  owner: string;
+  status: RunInfo["status"];
+  startedAt?: number;
+  endedAt?: number;
+  agent?: string;
+  /** It has an open request (statewalker-platform#461): it waits on a person's answer. */
+  waitsOn?: "request";
+};
+
+/** A run's log as a job's: its history entries, numbered from 1, and the last one's number. */
+export type JobLog = { log: { stamp: number; at: number; text: string }[]; stamp: number };
+
+/** An open request of a live run, as the runtime half opens its view and tells its addressee
+ * (requests.ts): its run, the run's process and owner (the addressee), and the request. */
+export type AddressedRequest = {
+  run: string;
+  process: string;
+  owner: string;
+  instance: string;
+  key: string;
+  visit: number;
+  kind: string;
+  message: string;
+};
+
+/** The runtime half's answer to an agent's step (agents.ts, model.ts): the model's step, or why
+ * there is none. */
+export type AgentStepAnswer = { answer: ModelStepAnswer } | { error: string };
+
+/** A request's file, as an upload carries it: its name, media type and bytes (base64). */
+export type UploadedFile = { name: string; type: string; data: string };
+
+/** An archive of an instance's files: its file name, media type and bytes (base64). */
+export type FilesArchive = { name: string; type: string; data: string };
+
+/** A registered run to import (statewalker-fsm's DocSite example keeps one, `examples/run`): its
+ * id, the bundles it is pinned to (each file's bytes in base64, by its path in the bundle), its
+ * repository as a git bundle and its run index entry (base64), and its scenarios: alternatives of
+ * it from a step (`at`), their agents replaying the run's recorded calls, opened paused or not. */
+export type RunFixture = {
+  run: string;
+  bundles: Record<string, Record<string, string>>;
+  repository: string;
+  index: string;
+  owner: { kind: "person"; id: string };
+  scenarios: { id: string; at: string; paused?: boolean }[];
+};
+
+/** What a debugger's panel shows: every panel's context, the panel's model (the timeline read
+ * apart, only for it). */
+export type DebuggerPanelRead = Omit<DebuggerRead, "models"> & {
+  models: { [P in DebuggerPanel]?: DebuggerModels[P] };
+};
+
+/** The engine of the app runtime, as the commands, the views and the runtime half's own work
+ * reach it: the runtime half's only gateway to the server part (its adapter `Engine`, link.ts),
+ * internal to the fragment. Through a command or a view's action it acts as their caller; through
+ * a view's load or the runtime half's own work (`workspace.require(Engine)`), as the runtime. Each
+ * call first tells the instance the workspace's library set and agents (the settings `library`
+ * and `agents`), once per workspace; the acts that move the runs announce `RunsChanged`. The
+ * member a call names (`who`) is the one the runtime half authorized: the engine's policy grants
+ * by their level (members.ts). The server part's methods are checked against it
+ * (`ServerOf<EngineApi>`, server.ts). What the engine refuses is thrown, its message the
+ * engine's: the commands answer it as their declared `not-found` or `refused` (commands.ts), the
+ * views show it. */
+export interface EngineApi {
+  /** Runs the library set `set`: "apps" or "examples". */
+  useLibrary(set: string): Promise<void>;
+  /** Runs the agent states nothing binds on `name`: "scripted" or "model". */
+  useAgents(name: string): Promise<void>;
+  /** The runtime half's answer to an agent's step: true when a call was waiting for it. */
+  agentStep(id: string, answer: AgentStepAnswer, run?: string): Promise<boolean>;
+  /** The processes `who` may start. */
+  processes(who: Principal): Promise<LibraryProcess[]>;
+  /** Starts a run of `process`; the run. */
+  start(
+    who: Principal,
+    process: string,
+    params?: Record<string, unknown>,
+    runId?: string,
+  ): Promise<RunInfo>;
+  /** Every run as a job, read as `who` (the runtime's own work without). */
+  jobRuns(who?: Principal): Promise<RunJob[]>;
+  /** One run as a job, with its log after the `since`-th history entry. */
+  jobRun(who: Principal, run: string, since?: number): Promise<RunJob & JobLog>;
+  /** Every open request of the live runs, and those not told yet (`fresh`), now marked told. */
+  requests(): Promise<{ open: AddressedRequest[]; fresh: AddressedRequest[] }>;
+  /** The process `run` is of; undefined for no such run. */
+  processOf(run: string): Promise<string | undefined>;
+  /** The runs `who` reads, each with the open requests addressed to them. */
+  runs(who: Principal): Promise<RunListEntry[]>;
+  /** One run as its view shows it. */
+  run(who: Principal, run: string): Promise<RunView>;
+  /** Answers the open request `key` (of `instance`, when several instances ask it). */
+  answer(
+    who: Principal,
+    run: string,
+    key: string,
+    value: unknown,
+    instance?: string,
+  ): Promise<RunInfo>;
+  /** Declines the open request `key` with a reason. */
+  decline(
+    who: Principal,
+    run: string,
+    key: string,
+    reason: string,
+    instance?: string,
+  ): Promise<RunInfo>;
+  /** Stages a file for the run's open files request `key`. */
+  upload(
+    who: Principal,
+    run: string,
+    key: string,
+    file: UploadedFile,
+    instance?: string,
+  ): Promise<StagedUpload>;
+  /** An instance's files as one archive, now or at a history entry (`at`). */
+  archive(
+    who: Principal,
+    run: string,
+    instance: string,
+    format: "zip" | "tar.gz",
+    at?: string,
+  ): Promise<FilesArchive>;
+  /** Imports a registered run and its scenarios (an owner's). */
+  importRun(who: Principal, fixture: RunFixture): Promise<{ run: string; scenarios: string[] }>;
+  /** The paths of an instance's files. */
+  files(who: Principal, run: string, instance: string): Promise<string[]>;
+  /** An instance's file as text, now or at a history entry (`at`). */
+  readFile(
+    who: Principal,
+    run: string,
+    instance: string,
+    path: string,
+    at?: string,
+  ): Promise<string | undefined>;
+  /** Ends a live run at once. */
+  terminate(who: Principal, run: string): Promise<RunInfo>;
+  /** Cancels a live run. */
+  cancel(who: Principal, run: string): Promise<RunInfo>;
+  /** The debugger's panels of `target` for the member: the context and `panel`'s model. */
+  debugRead(
+    who: Principal,
+    target: DebuggerTarget,
+    panel: DebuggerPanel,
+  ): Promise<DebuggerPanelRead>;
+  /** An action of a debugger's panel, as the member; the run a Start or a Restart from here
+   * created, to open. */
+  debugAct(
+    who: Principal,
+    target: DebuggerTarget,
+    panel: DebuggerPanel,
+    action: string,
+    input?: Record<string, unknown>,
+  ): Promise<{ started: string | null }>;
+}
+/** The fragment's own gateway to its server part (link.ts). */
+export const Engine = adapter<EngineApi>("engine");
+
 /** The runs changed: one started, answered, declined, cancelled, terminated, imported or moved
  * by the debugger (by a command, a view's action or a job's cancel), or moved by itself (a timer:
  * the server part announces it). Every view of the fragment declares it, and the runtime half's
  * job index and request views follow it. */
-export const RunsChanged = changeToken<{ run?: string }>(`${ID}/runs-changed`);
+export const RunsChanged = change<{ run?: string }>("runs-changed");
 
-const Shown = json(
-  v.object({ surfaceId: v.pipe(v.string(), v.description("The view's surface")) }),
-);
-const Run = v.pipe(v.string(), v.description("The run's id"));
-const Key = v.pipe(v.string(), v.description("The request's key"));
-const Reason = v.object({
-  reason: v.pipe(v.string(), v.description("Why, in the engine's words")),
-});
+const Shown = s.object({ surfaceId: s.string({ description: "The view's surface" }) });
+const Run = s.string({ description: "The run's id" });
+const Key = s.string({ description: "The request's key" });
+const Reason = (description: string) =>
+  s.object({ reason: s.string({ description: "Why, in the engine's words" }) }, { description });
 /** What the engine refuses: a run, a request or a process the caller does not see (or that does
  * not exist), or an act its policy, a rule or its checks refuse. Its message is the engine's. */
 const errors = {
-  "not-found": json(v.pipe(Reason, v.description("{reason}"))),
-  refused: json(v.pipe(Reason, v.description("{reason}"))),
+  "not-found": Reason("{reason}"),
+  refused: Reason("{reason}"),
 };
 
-const ActorSchema = v.object({ kind: v.string(), id: v.string() });
-const RunInfoSchema = v.object({
-  run: v.string(),
-  process: v.string(),
-  hash: v.string(),
-  owner: ActorSchema,
-  status: v.string(),
-  startedAt: v.optional(v.number()),
-  endedAt: v.optional(v.number()),
-  stamp: v.optional(v.string()),
-  live: v.boolean(),
-});
-const RunInfoOutput = json(v.pipe(RunInfoSchema, v.description("The run as the engine has it")));
-const OpenRequestSchema = v.object({
-  instance: v.string(),
-  state: v.string(),
-  visit: v.number(),
-  key: v.string(),
-  kind: v.string(),
-  message: v.string(),
-  surface: v.string(),
+const actorShape = { kind: s.string(), id: s.string() };
+const runInfoShape = {
+  run: s.string(),
+  process: s.string(),
+  hash: s.string(),
+  owner: s.object(actorShape),
+  status: s.string(),
+  startedAt: s.optional(s.number()),
+  endedAt: s.optional(s.number()),
+  stamp: s.optional(s.string()),
+  live: s.boolean(),
+};
+const RunInfoOutput = s.object(runInfoShape, { description: "The run as the engine has it" });
+const OpenRequestSchema = s.object({
+  instance: s.string(),
+  state: s.string(),
+  visit: s.number(),
+  key: s.string(),
+  kind: s.string(),
+  message: s.string(),
+  surface: s.string(),
 });
 
 /** Opens the caller's Processes view (the library). */
-export const ShowProcesses = commandToken(`${ID}/show-processes`, {
+export const ShowProcesses = command("show-processes", {
   title: "Processes",
   access: "read",
   output: Shown,
 });
 /** Opens the caller's Runs view. */
-export const ShowRuns = commandToken(`${ID}/show-runs`, {
+export const ShowRuns = command("show-runs", {
   title: "Runs",
   access: "read",
   output: Shown,
 });
 /** Opens one run's view, for the caller. */
-export const OpenRun = commandToken(`${ID}/open-run`, {
+export const OpenRun = command("open-run", {
   title: "Open Run",
   access: "read",
-  input: json(v.strictObject({ run: Run })),
+  input: { run: Run },
   output: Shown,
   errors,
 });
 
 /** For agents and the JSON API. */
-export const ListProcesses = commandToken(`${ID}/processes`, {
+export const ListProcesses = command("processes", {
   title: "List Processes",
   access: "read",
   expose: ["agent"],
-  input: json(v.strictObject({})),
-  output: json(
-    v.pipe(
-      v.array(
-        v.object({
-          name: v.string(),
-          hash: v.string(),
-          hashes: v.array(v.string()),
-          version: v.number(),
-          description: v.string(),
-          parameters: v.array(v.string()),
-          required: v.array(v.string()),
-        }),
-      ),
-      v.description("The processes the caller may start, with their parameters"),
-    ),
+  input: {},
+  output: s.array(
+    s.object({
+      name: s.string(),
+      hash: s.string(),
+      hashes: s.array(s.string()),
+      version: s.number(),
+      description: s.string(),
+      parameters: s.array(s.string()),
+      required: s.array(s.string()),
+    }),
+    { description: "The processes the caller may start, with their parameters" },
   ),
   errors,
 });
-export const ListRuns = commandToken(`${ID}/runs`, {
+export const ListRuns = command("runs", {
   title: "List Runs",
   access: "read",
   expose: ["agent"],
-  input: json(v.strictObject({})),
-  output: json(
-    v.pipe(
-      v.array(v.object({ ...RunInfoSchema.entries, requests: v.array(OpenRequestSchema) })),
-      v.description("The runs the caller may read, with their open requests; newest first"),
-    ),
-  ),
+  input: {},
+  output: s.array(s.object({ ...runInfoShape, requests: s.array(OpenRequestSchema) }), {
+    description: "The runs the caller may read, with their open requests; newest first",
+  }),
   errors,
 });
-export const StartRun = commandToken(`${ID}/start`, {
+export const StartRun = command("start", {
   title: "Start Run",
   access: "write",
   expose: ["agent"],
-  input: json(
-    v.strictObject({
-      process: v.pipe(v.string(), v.description("The process to start, by its name")),
-      params: v.optional(
-        v.pipe(
-          v.record(v.string(), v.unknown()),
-          v.description("Its parameters, by name (the library lists them)"),
-        ),
-      ),
-    }),
-  ),
+  input: {
+    process: s.string({ description: "The process to start, by its name" }),
+    params: s.optional(
+      s.record(s.unknown(), { description: "Its parameters, by name (the library lists them)" }),
+    ),
+  },
   output: RunInfoOutput,
   errors,
 });
-export const AnswerRequest = commandToken(`${ID}/answer`, {
+export const AnswerRequest = command("answer", {
   title: "Answer Request",
   access: "write",
   expose: ["agent"],
-  input: json(
-    v.strictObject({
-      run: Run,
-      key: Key,
-      value: v.optional(v.pipe(v.unknown(), v.description("The answer, as the request asks it"))),
-    }),
-  ),
+  input: {
+    run: Run,
+    key: Key,
+    value: s.optional(s.unknown({ description: "The answer, as the request asks it" })),
+  },
   output: RunInfoOutput,
   errors,
 });
-export const DeclineRequest = commandToken(`${ID}/decline`, {
+export const DeclineRequest = command("decline", {
   title: "Decline Request",
   access: "write",
   expose: ["agent"],
-  input: json(
-    v.strictObject({
-      run: Run,
-      key: Key,
-      reason: v.pipe(v.string(), v.description("Why it is declined")),
-    }),
-  ),
+  input: { run: Run, key: Key, reason: s.string({ description: "Why it is declined" }) },
   output: RunInfoOutput,
   errors,
 });
-export const CancelRun = commandToken(`${ID}/cancel`, {
+export const CancelRun = command("cancel", {
   title: "Cancel Run",
   access: "write",
   expose: ["agent"],
-  input: json(v.strictObject({ run: Run })),
+  input: { run: Run },
   output: RunInfoOutput,
   errors,
 });
 /** Ends a live run at once: the app runtime's owners only (`admin`). */
-export const TerminateRun = commandToken(`${ID}/terminate`, {
+export const TerminateRun = command("terminate", {
   title: "Terminate Run",
   access: "admin",
   expose: ["agent"],
-  input: json(v.strictObject({ run: Run })),
+  input: { run: Run },
   output: RunInfoOutput,
   errors,
 });
@@ -348,96 +506,83 @@ export const TerminateRun = commandToken(`${ID}/terminate`, {
 /** Opens an open request of a run as a view of the caller's: theirs to answer when the run is
  * theirs, or they are an admin (#788); refused as missing for anyone else. `instance` picks one
  * where several instances ask the same key. */
-export const OpenRequestView = commandToken(`${ID}/open-request`, {
+export const OpenRequestView = command("open-request", {
   title: "Open Request",
   access: "read",
-  input: json(
-    v.strictObject({
-      run: Run,
-      key: Key,
-      instance: v.optional(
-        v.pipe(v.string(), v.description("The instance asking, where several ask the key")),
-      ),
-    }),
-  ),
+  input: {
+    run: Run,
+    key: Key,
+    instance: s.optional(
+      s.string({ description: "The instance asking, where several ask the key" }),
+    ),
+  },
   output: Shown,
   errors,
 });
 
 /** Opens the caller's debugger targets: the runs and definitions to debug (an owner's). */
-export const ShowDebugger = commandToken(`${ID}/show-debugger`, {
+export const ShowDebugger = command("show-debugger", {
   title: "Debugger",
   access: "admin",
   output: Shown,
 });
 /** Opens the debugger's panels of a run or a definition, for the caller (an owner's). */
-export const OpenDebugger = commandToken(`${ID}/open-debugger`, {
+export const OpenDebugger = command("open-debugger", {
   title: "Open Debugger",
   access: "admin",
-  input: json(
-    v.strictObject({
-      run: v.optional(v.pipe(v.string(), v.description("The run to debug"))),
-      process: v.optional(
-        v.pipe(v.string(), v.description("The process definition to debug, without a run")),
-      ),
-    }),
-  ),
+  input: {
+    run: s.optional(s.string({ description: "The run to debug" })),
+    process: s.optional(
+      s.string({ description: "The process definition to debug, without a run" }),
+    ),
+  },
   output: Shown,
   errors,
 });
 
 /** An instance's files (`data/` and `inputs/`) as one zip or tar.gz archive the engine makes,
  * now or as they were at a history entry (`at`): its file name, media type and bytes (base64). */
-export const DownloadFiles = commandToken(`${ID}/download-files`, {
+export const DownloadFiles = command("download-files", {
   title: "Download Files",
   access: "read",
   expose: ["agent"],
-  input: json(
-    v.strictObject({
-      run: Run,
-      instance: v.pipe(v.string(), v.description("The run's instance whose files to archive")),
-      format: v.pipe(v.picklist(["zip", "tar.gz"]), v.description("The archive's format")),
-      at: v.optional(
-        v.pipe(v.string(), v.description("A history entry's stamp: the files as they were then")),
-      ),
-    }),
-  ),
-  output: json(
-    v.object({
-      name: v.pipe(v.string(), v.description("The archive's file name")),
-      type: v.pipe(v.string(), v.description("Its media type")),
-      data: v.pipe(v.string(), v.description("Its bytes, in base64")),
-    }),
-  ),
+  input: {
+    run: Run,
+    instance: s.string({ description: "The run's instance whose files to archive" }),
+    format: s.enum(["zip", "tar.gz"], { description: "The archive's format" }),
+    at: s.optional(
+      s.string({ description: "A history entry's stamp: the files as they were then" }),
+    ),
+  },
+  output: s.object({
+    name: s.string({ description: "The archive's file name" }),
+    type: s.string({ description: "Its media type" }),
+    data: s.string({ description: "Its bytes, in base64" }),
+  }),
   errors,
 });
 
-/** Imports a registered run and its scenarios (`RunFixture` of the server half), an owner's: the
- * DocSite example's registered run, for one. */
-export const ImportRun = commandToken(`${ID}/import-run`, {
+/** Imports a registered run and its scenarios (`RunFixture`), an owner's: the DocSite example's
+ * registered run, for one. */
+export const ImportRun = command("import-run", {
   title: "Import Run",
   access: "admin",
-  input: json(
-    v.object({
-      run: v.pipe(v.string(), v.description("The registered run's id")),
-      bundles: v.pipe(
-        v.record(v.string(), v.record(v.string(), v.string())),
-        v.description("The bundles it is pinned to: each file's bytes in base64, by path"),
-      ),
-      repository: v.pipe(v.string(), v.description("Its repository, a git bundle in base64")),
-      index: v.pipe(v.string(), v.description("Its run index entry, in base64")),
-      owner: v.pipe(ActorSchema, v.description("Its owner, a person")),
-      scenarios: v.pipe(
-        v.array(v.object({ id: v.string(), at: v.string(), paused: v.optional(v.boolean()) })),
-        v.description("Its scenarios: alternatives of it from a step"),
-      ),
+  input: s.object({
+    run: s.string({ description: "The registered run's id" }),
+    bundles: s.record(s.record(s.string()), {
+      description: "The bundles it is pinned to: each file's bytes in base64, by path",
     }),
-  ),
-  output: json(
-    v.object({
-      run: v.pipe(v.string(), v.description("The run imported")),
-      scenarios: v.pipe(v.array(v.string()), v.description("Its scenarios' runs")),
-    }),
-  ),
+    repository: s.string({ description: "Its repository, a git bundle in base64" }),
+    index: s.string({ description: "Its run index entry, in base64" }),
+    owner: s.object(actorShape, { description: "Its owner, a person" }),
+    scenarios: s.array(
+      s.object({ id: s.string(), at: s.string(), paused: s.optional(s.boolean()) }),
+      { description: "Its scenarios: alternatives of it from a step" },
+    ),
+  }),
+  output: s.object({
+    run: s.string({ description: "The run imported" }),
+    scenarios: s.array(s.string(), { description: "Its scenarios' runs" }),
+  }),
   errors,
 });

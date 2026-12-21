@@ -20,6 +20,7 @@ import {
   CancelRun,
   DeclineRequest,
   DownloadFiles,
+  Engine,
   ImportRun,
   LIBRARY_TYPE,
   ListProcesses,
@@ -29,6 +30,7 @@ import {
   OpenRun,
   RUN_TYPE,
   RUNS_TYPE,
+  type RunFixture,
   ShowDebugger,
   ShowProcesses,
   ShowRuns,
@@ -37,9 +39,7 @@ import {
   TerminateRun,
 } from "./api.js";
 import { debugIds, openDebugger, targetFrom } from "./debugger.js";
-import { Engine } from "./link.js";
 import { callerOf, onRun, toStart, visibleRuns } from "./members.js";
-import type { RunFixture } from "./server.js";
 import { openFor, openRequest, startable, viewIds } from "./views.js";
 
 /** The caller at `run`: their level there; missing where a rule hides it. */
@@ -74,7 +74,7 @@ async function engineAct<R>(token: EngineToken, act: () => Promise<R>): Promise<
   }
 }
 
-export const commands = () => [
+export const commands = [
   command(
     ShowProcesses,
     async (scope) => ({ surfaceId: await openFor(scope, LIBRARY_TYPE, viewIds.library) }),

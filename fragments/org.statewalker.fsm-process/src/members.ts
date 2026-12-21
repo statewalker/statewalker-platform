@@ -23,8 +23,7 @@ import {
   type Workspace,
 } from "@statewalker/core.kernel";
 import type { View } from "@statewalker/core.kernel/views";
-import { processUri, runUri } from "./api.js";
-import type { EngineApi } from "./link.js";
+import { type EngineApi, processUri, runUri } from "./api.js";
 
 /** A principal and what the runtime's rules let them do at a URI. */
 export interface Member {

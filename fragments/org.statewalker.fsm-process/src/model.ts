@@ -17,8 +17,7 @@
 import { Access, type CommandScope, type ResourceAccess } from "@statewalker/core.kernel";
 import { Model, type ModelStepAnswer } from "@statewalker/system.agents/api";
 import { type AgentStepRequest, isAgentStepRequest } from "./agents.js";
-import { ID, runUri } from "./api.js";
-import { Engine } from "./link.js";
+import { Engine, ID, runUri } from "./api.js";
 
 /** The run's owner's access to it now: their level, narrowed by the rules on the run. Throws for
  * one who is no longer a member. */

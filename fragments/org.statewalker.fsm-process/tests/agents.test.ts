@@ -6,7 +6,7 @@
 
 import { servePageFiles } from "@statewalker/core.app-runtime/page";
 import { Subscriber } from "@statewalker/core.app-runtime/testing";
-import { testApplication } from "@statewalker/core.host.node/testing";
+import { fragmentPackage, testApplication } from "@statewalker/core.host.node/testing";
 import { vaultAgent } from "@statewalker/core.page.browser/vault";
 import agents from "@statewalker/system.agents";
 import { SetProviderKey } from "@statewalker/system.agents/api";
@@ -16,9 +16,11 @@ import { SetSetting } from "@statewalker/system.workbench/api";
 import { MemFilesApi } from "@statewalker/webrun-files-mem";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { AnswerRequest, ID, ListRuns, OpenDebugger, OpenRun, StartRun } from "../src/api.js";
-import fsmProcess from "../src/index.js";
 import { standInEndpoint } from "./agents/endpoint.js";
 import model, { forgetSteps, ModelSteps } from "./agents/model.js";
+
+// its runtime half and its server part, paired from its package's entries (`.`, `./server`)
+const fsmProcess = await fragmentPackage(new URL("..", import.meta.url));
 
 // biome-ignore lint/suspicious/noExplicitAny: answers are any JSON
 type Json = any;

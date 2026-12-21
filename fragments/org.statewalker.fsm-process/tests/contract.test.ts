@@ -1,8 +1,13 @@
 // The fragment's contract as a package: its id is its api's ID, every command it names is under
 // that id, and the client half and assets it declares are files of the package.
 
-import { existsSync } from "node:fs";
-import { contractProblems, type MenuContribution } from "@statewalker/core.kernel";
+import { existsSync, readFileSync } from "node:fs";
+import { fragmentPackage } from "@statewalker/core.host.node/testing";
+import {
+  contractProblems,
+  declaredContributions,
+  type MenuContribution,
+} from "@statewalker/core.kernel";
 import * as engine from "@statewalker/fsm.process";
 import { expect, test } from "vitest";
 import * as api from "../src/api.js";
@@ -30,6 +35,24 @@ test("every command declares its title, its output and descriptions (statewalker
 test("its tokens are plain data: api.json is them as JSON", () => {
   for (const [name, value] of Object.entries(api))
     if (typeof value !== "function") expect(JSON.parse(JSON.stringify(value)), name).toEqual(value);
+});
+
+test("the runtime half stands alone, its contributions data; the package pairs it with its server part", async () => {
+  expect(fragment.server).toBeUndefined();
+  expect(fragment.version).toBeUndefined();
+  const declared = declaredContributions(fragment);
+  expect(declared?.[0]).toMatchObject({ kind: "adapter", id: api.Engine.id });
+  const tokens = Object.values(api).filter(
+    (v) => typeof v === "object" && (v as { kind?: unknown }).kind === "command",
+  );
+  expect(declared?.filter((c) => c.kind === "command")).toHaveLength(tokens.length);
+  const paired = await fragmentPackage(new URL("..", import.meta.url));
+  expect(paired.version).toBe(
+    JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version,
+  );
+  expect(Object.keys(paired.server ?? {})).toEqual(
+    expect.arrayContaining(["processes", "start", "run", "alarm"]),
+  );
 });
 
 test("its menu items are as before: Processes, Runs and Debugger in the View menu", () => {

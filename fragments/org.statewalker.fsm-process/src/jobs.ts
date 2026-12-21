@@ -29,10 +29,8 @@ import {
   Jobs,
   jobEnded,
 } from "@statewalker/core.kernel";
-import { ID, RunsChanged, runUri } from "./api.js";
-import { Engine } from "./link.js";
+import { Engine, ID, type RunJob, RunsChanged, runUri } from "./api.js";
 import { type Member, onRun } from "./members.js";
-import type { RunJob } from "./server.js";
 
 type Job = Omit<JobInfo, "fragment">;
 
