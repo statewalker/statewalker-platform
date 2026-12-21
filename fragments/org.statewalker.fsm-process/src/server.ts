@@ -3,11 +3,12 @@
 // app runtime calls it, so the caller it names (`who`) is the one the runtime authorized; the
 // policy grants by that caller's level (point 5). What the views show comes from the engine's own
 // projection (`readRun`, `readRuns`, `openRequests`, statewalker-root#784). An act returns once
-// what it changed is written, so the views read again see it.
+// what it changed is written, so the views read again see it: its adapter (link.ts) announces
+// `RunsChanged` after it, and the alarm announces what a timer moved.
 
 import {
+  changed,
   defineServer,
-  type FragmentLink,
   type Kv,
   type Principal,
   type ServerContext,
@@ -45,7 +46,7 @@ import {
   webrunVcs,
 } from "@statewalker/fsm.process";
 import { AGENTS_KEY, type AgentStepAnswer, answerStep, useAgents } from "./agents.js";
-import type { LibraryProcess } from "./api.js";
+import { type LibraryProcess, RunsChanged } from "./api.js";
 import {
   addressedTo,
   type EngineHost,
@@ -72,10 +73,6 @@ import {
   type WireCopy,
   wire,
 } from "./runs.js";
-
-/** The event the instance sends its app runtime (`ctx.emit`) when its runs moved by themselves
- * (a timer): the runtime half reads them again. */
-export const RUNS_MOVED = { type: "runs-moved" } as const;
 
 /** A run as the Jobs views list it (jobs.ts). */
 export type RunJob = {
@@ -913,8 +910,6 @@ export const server = defineServer({
    * runtime half reads the runs again (requests.ts, jobs.ts; statewalker-platform#454). */
   alarm: async (ctx) => {
     await (await engineOf(ctx)).wake();
-    ctx.emit(RUNS_MOVED);
+    ctx.emit(changed(RunsChanged, {}));
   },
 });
-
-export type Link = FragmentLink<typeof server>;

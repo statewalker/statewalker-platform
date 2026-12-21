@@ -2,7 +2,9 @@
 // fsm-process-engine-as-fragment). Its instance holds the app runtime's engine (statewalker-fsm's,
 // #785: server.ts, engine.ts); its view types are the explorer's panels and the debugger's
 // (#786: debugger.ts), opened per principal from the View menu and drawn by its React client half on the shadcn kit; its commands give agents and the JSON API the engine's
-// acts, granted by the caller's level on the app runtime.
+// acts, granted by the caller's level on the app runtime. In the fragment declaration API (ADR
+// fragment-declaration-api, statewalker/statewalker-root#1012): its `Engine` adapter (link.ts) is
+// the only gateway to its server part, and every view reloads on the typed change `RunsChanged`.
 
 import { defineFragment, Views } from "@statewalker/core.kernel";
 import { L10n } from "@statewalker/system.l10n/api";
@@ -13,15 +15,16 @@ import {
   REQUEST_COMPONENT,
   TARGETS_COMPONENT,
 } from "./api.js";
-import { commands, menus } from "./commands.js";
+import { commands } from "./commands.js";
 import { debuggerViews } from "./debugger.js";
 import { startJobs } from "./jobs.js";
+import { engine, type Settings } from "./link.js";
 import { startAgents } from "./model.js";
 import { startRequests } from "./requests.js";
 import { server } from "./server.js";
 import { views } from "./views.js";
 
-export default defineFragment({
+export default defineFragment<typeof server, Settings>({
   id: ID,
   version: "0.1.0",
   title: "Processes",
@@ -41,12 +44,12 @@ export default defineFragment({
       ...Object.values(DEBUGGER_PANELS).map((p) => p.component),
     ],
   },
-  contributes: (f) => [...views(f), ...debuggerViews(f), ...commands(f), ...menus()],
+  contributes: () => [engine, ...views(), ...debuggerViews(), ...commands()],
   // its runs in the runtime's Jobs views (jobs.ts), where the runtime has a job index; its runs'
   // open requests as their addressees' views, announced by a notification (requests.ts); its
   // agents' steps answered with the application's model provider (model.ts)
   start: (scope, f) => {
-    const stops = [startJobs(scope, f), startRequests(scope, f), startAgents(scope, f)];
+    const stops = [startJobs(scope), startRequests(scope), startAgents(scope, f)];
     return () => {
       for (const stop of stops) stop?.();
     };

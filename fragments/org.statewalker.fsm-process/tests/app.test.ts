@@ -40,8 +40,14 @@ test("the library, a run started by command and its views, cancelled, kept acros
   const { app, run } = await processesRuntime();
   const names = ((await run(ListProcesses)) as Json[]).map((p) => p.name);
   expect(names).toEqual(expect.arrayContaining(["review", "greet", "Hello"]));
-  // a required parameter missing: refused, with the reason
+  // a required parameter missing: refused, with the reason, as the declared code `refused`
   await expect(run(StartRun, { process: "review" })).rejects.toThrow(/title is required/);
+  await expect(run(StartRun, { process: "review" })).rejects.toMatchObject({
+    code: "refused",
+    data: { reason: expect.stringMatching(/title is required/) },
+  });
+  // an input the contract refuses never reaches the engine
+  await expect(run(StartRun, {})).rejects.toMatchObject({ code: "invalid-input" });
 
   const tab = new Subscriber("tab", await app.connect());
   const { surfaceId: library } = await run(ShowProcesses);

@@ -18,7 +18,7 @@ import { Access, type CommandScope, type ResourceAccess } from "@statewalker/cor
 import { Model, type ModelStepAnswer } from "@statewalker/system.agents/api";
 import { type AgentStepRequest, isAgentStepRequest } from "./agents.js";
 import { ID, runUri } from "./api.js";
-import type { Link } from "./server.js";
+import { Engine } from "./link.js";
 
 /** The run's owner's access to it now: their level, narrowed by the rules on the run. Throws for
  * one who is no longer a member. */
@@ -51,7 +51,10 @@ export async function agentStep(
 
 /** Answers the instance's agent steps while the workspace is assembled (the runtime half's
  * `start`); returns what stops it. */
-export function startAgents(scope: CommandScope, f: Link): () => void {
+export function startAgents(
+  scope: CommandScope,
+  f: { on(l: (e: unknown) => void): () => void },
+): () => void {
   return f.on((event) => {
     if (!isAgentStepRequest(event)) return;
     void (async () => {
@@ -59,7 +62,8 @@ export function startAgents(scope: CommandScope, f: Link): () => void {
         (answer) => ({ answer }),
         (e) => ({ error: String((e as Error)?.message ?? e) }),
       );
-      await f.server.agentStep(event.id, answer, event.run);
+      // its own adapter, as the runtime: the step's answer is the runtime half's own work
+      await scope.workspace.require(Engine).agentStep(event.id, answer, event.run);
     })().catch((e) => console.error(`${ID}: an agent's step was not answered:`, e));
   });
 }
